@@ -464,7 +464,12 @@ function resumeFrames(
   let at = byId.get(pending.wait_step_id)
   if (at?.step_type !== 'wait') return null
   const frames: Frame[] = []
+  // Rows an admin's own database session can write: a step that is its own
+  // ancestor would walk for ever, in the cron every workspace shares.
+  const seen = new Set<string>()
   while (at) {
+    if (seen.has(at.id)) return null
+    seen.add(at.id)
     frames.push({
       parentStepId: at.parent_step_id ?? null,
       branch: at.branch ?? null,
@@ -915,7 +920,19 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       if (!(await isDeliverableUrl(cfg.url))) {
         throw new Error('send_webhook: destination not allowed')
       }
-      const body = cfg.body_template ? interpolate(cfg.body_template, args) : JSON.stringify(args.context)
+      // A customer's text is a value inside the JSON, never JSON of its own:
+      // a quote in it must not close the string and add keys.
+      const contentType = Object.entries(cfg.headers ?? {}).find(
+        ([k]) => k.toLowerCase() === 'content-type',
+      )?.[1]
+      const json = !contentType || /json/i.test(String(contentType))
+      const body = cfg.body_template
+        ? interpolate(
+            cfg.body_template,
+            args,
+            json ? (value) => JSON.stringify(value).slice(1, -1) : undefined,
+          )
+        : JSON.stringify(args.context)
       const res = await safeFetch(cfg.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(cfg.headers ?? {}) },
@@ -1294,7 +1311,7 @@ async function judgeIntentAutomations(
     accountId: input.accountId,
     messageKey,
     text,
-    recentTurns: conversationId ? () => loadMeaningTurns(conversationId, text) : [],
+    recentTurns: conversationId ? () => loadMeaningTurns(input.accountId, conversationId, text) : [],
     // An invalid stored config is skipped, never sent to Jev.
     candidates: automations.flatMap((a) => {
       const c = meaningCandidate(`automation:${a.id}`, a.trigger_config, a.updated_at)

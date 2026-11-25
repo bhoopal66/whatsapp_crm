@@ -116,3 +116,16 @@ describe('valuesByPlaceholder', () => {
     expect(missing(cleared)).toEqual(['{{1}}']);
   });
 });
+
+describe('a placeholder no template has', () => {
+  it('is missing, not a list that long', () => {
+    const t0 = performance.now();
+    const out = resolveTemplateValues(
+      { body_text: 'Hi {{1}} {{100000000}} {{4000000000}}' } as never,
+      { variables: { '1': 'A', '100000000': 'B' } } as never
+    );
+    expect(out.params).toEqual(['A']);
+    expect(out.missing).toEqual(['{{100000000}}', '{{4000000000}}']);
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
+});

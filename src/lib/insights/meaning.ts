@@ -310,16 +310,24 @@ export async function judgeMeanings(
 
 const TURNS_READ = 7;
 
-/** The conversation's turns before the inbound `text`, oldest first. */
+/**
+ * The conversation's turns before the inbound `text`, oldest first. Only
+ * one of this account's company chats: the id may come from a caller.
+ */
 export async function loadMeaningTurns(
+  accountId: string,
   conversationId: string,
   text: string
 ): Promise<MeaningTurn[]> {
   try {
     const { data } = await supabaseAdmin()
       .from('messages')
-      .select('sender_type, content_text, created_at')
+      .select(
+        'sender_type, content_text, created_at, conversations!inner(account_id, personal_owner_id)'
+      )
       .eq('conversation_id', conversationId)
+      .eq('conversations.account_id', accountId)
+      .is('conversations.personal_owner_id', null)
       .order('created_at', { ascending: false })
       .limit(TURNS_READ);
     const rows = (data ?? []) as {

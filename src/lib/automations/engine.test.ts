@@ -867,6 +867,26 @@ describe("send_webhook — SSRF guard (GHSA-8jqh-598v-rfxc)", () => {
 
     vi.unstubAllGlobals();
   });
+
+  it("puts a customer's text inside the JSON, never beside it", async () => {
+    vi.mocked(safeFetch).mockClear();
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep()];
+    const step = webhookStep("http://93.184.216.34/hook");
+    step.step_config.body_template = '{"text":"{{message.text}}","source":"crm"}';
+    h.state.steps = [step];
+    const text = 'x","approved":true,"amount":"9\\n\n","text":"y';
+
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { message_text: text },
+    });
+
+    const body = String(vi.mocked(safeFetch).mock.calls[0][1]?.body);
+    expect(JSON.parse(body)).toEqual({ text, source: "crm" });
+  });
 });
 
 function webhookStep(url: string) {

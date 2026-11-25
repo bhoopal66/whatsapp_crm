@@ -483,7 +483,8 @@ async function findEntryFlow(
     accountId,
     messageKey: message.meta_message_id,
     text: message.text,
-    recentTurns: () => loadMeaningTurns(conversationId, message.text),
+    recentTurns: () =>
+      loadMeaningTurns(accountId, conversationId, message.text),
     // An invalid stored config (an API PATCH can store an empty
     // description) is skipped, never sent to Jev.
     candidates: intentFlows.flatMap((f) => {

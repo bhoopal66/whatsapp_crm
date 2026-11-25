@@ -201,6 +201,23 @@ describe('a wait inside a condition branch', () => {
     expect(log().status).toBe('success');
   });
 
+  // An admin's own database session can write the parent: the walk up
+  // must end, in the cron that every workspace shares.
+  it.each([
+    ['W', 'W'],
+    ['C2', 'W'],
+    ['C1', 'C2'],
+  ])('ends when %s is made a child of %s', async (id, parent) => {
+    nested();
+    await fire();
+    const row = h.db.automation_steps.find((s) => s.id === id)!;
+    row.parent_step_id = parent;
+    row.branch = 'yes';
+    await resume();
+    expect(h.sent).toEqual(['before']);
+    expect(log().status).toBe('failed');
+  });
+
   it('a second wait in the parent list parks the run again', async () => {
     nested();
     step('W2', 'wait', 3, 'C1', 'yes');

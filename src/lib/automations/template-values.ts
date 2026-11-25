@@ -62,6 +62,9 @@ export function valuesByPlaceholder(
   );
 }
 
+/** The highest `{{N}}` filled in; Meta's own limit is far lower. */
+const MAX_PLACEHOLDER = 200;
+
 /**
  * The values a send of `template` uses, and which are missing. `fill`
  * resolves the step's own `{{ vars.x }}`; a value that comes out empty is
@@ -77,6 +80,11 @@ export function resolveTemplateValues(
   const params: string[] = [];
   const missing: string[] = [];
   keys.forEach((key, i) => {
+    // Nothing a template has: a `{{100000000}}` would make a list that long.
+    if (/^\d+$/.test(key) && Number(key) > MAX_PLACEHOLDER) {
+      missing.push(`{{${key}}}`);
+      return;
+    }
     const value = fill(values[key]);
     // renderTemplateBody reads `{{N}}` at N - 1 and a name at its rank.
     params[/^\d+$/.test(key) ? Number(key) - 1 : i] = value;
