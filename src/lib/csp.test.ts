@@ -15,7 +15,7 @@ describe('contentSecurityPolicy', () => {
         "worker-src 'self' blob:",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob: https:",
-        "media-src 'self' blob: https://*.supabase.co",
+        "media-src 'self' blob: https:",
         "font-src 'self' data:",
         "frame-src 'self' https://*.supabase.co",
         "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com",
@@ -69,7 +69,7 @@ describe('contentSecurityPolicy', () => {
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com https://db.example.com wss://db.example.com https://pbx.example.com:8088 wss://pbx.example.com:8088"
     );
     expect(directive(csp, 'media-src')).toBe(
-      "media-src 'self' blob: https://*.supabase.co https://db.example.com"
+      "media-src 'self' blob: https: https://db.example.com"
     );
     expect(directive(csp, 'frame-src')).toBe(
       "frame-src 'self' https://*.supabase.co https://db.example.com"

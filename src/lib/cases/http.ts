@@ -35,6 +35,7 @@ import type { Case, CaseRole } from './types';
 import { CaseViewsRefusedError } from './views';
 import { inPostgresRange } from '@/lib/pg-date';
 import { AuthUnavailableError } from '@/lib/auth/auth-unavailable';
+import { WorkspaceChangedError } from '@/lib/auth/workspace-changed';
 
 export { isUuid };
 
@@ -224,6 +225,7 @@ export function caseErrorResponse(err: unknown, route?: string): NextResponse {
   if (
     err instanceof UnauthorizedError ||
     err instanceof ForbiddenError ||
+    err instanceof WorkspaceChangedError ||
     err instanceof AuthUnavailableError
   )
     return toErrorResponse(err);

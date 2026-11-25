@@ -122,7 +122,7 @@ describe("getCurrentAccount — the workspace the screen shows", () => {
   it("refuses a change asked for by a screen of another workspace", async () => {
     const err = await from({ "x-workspace": "acct-2" }).catch((e) => e);
     expect(err).toBeInstanceOf(WorkspaceChangedError);
-    expect(toErrorResponse(err).status).toBe(409);
+    expect(toErrorResponse(err).status).toBe(412);
   });
 
   it("passes the same workspace, a request that does not say, and no request", async () => {

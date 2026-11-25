@@ -10,6 +10,7 @@ import { ForbiddenError, UnauthorizedError } from '@/lib/auth/account';
 import { vaultStore } from './server';
 import { VaultStoreError, type VaultStore } from './store';
 import { AuthUnavailableError } from '@/lib/auth/auth-unavailable';
+import { WorkspaceChangedError } from '@/lib/auth/workspace-changed';
 
 /** migration 121's token CHECK. */
 export const VAULT_TOKEN_RE = /^vlt_[ghjkmnpqrstvwxyz]{26}$/;
@@ -37,6 +38,8 @@ export function vaultJson(body: unknown, status = 200): NextResponse {
 
 export function vaultErrorResponse(err: unknown): NextResponse {
   if (err instanceof VaultHttpError) return vaultJson(err.body, err.status);
+  if (err instanceof WorkspaceChangedError)
+    return vaultJson(err.toBody(), err.status);
   if (
     err instanceof UnauthorizedError ||
     err instanceof ForbiddenError ||

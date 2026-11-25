@@ -18,15 +18,16 @@ export const PROFILE_CHECK_EVERY_MS = 120_000;
 
 /**
  * Whether to read the profile now: when the tab is shown, unless it asked
- * a moment ago, and whenever the session's token was refreshed (hourly).
+ * a moment ago, whenever the session's token was refreshed (hourly), and
+ * when the server refused a change as another workspace's.
  */
 export function profileCheckDue(state: {
-  trigger: 'visibility' | 'token';
+  trigger: 'visibility' | 'token' | 'refused';
   visible: boolean;
   lastCheckAt: number | null;
   now: number;
 }): boolean {
-  if (state.trigger === 'token') return true;
+  if (state.trigger !== 'visibility') return true;
   if (!state.visible) return false;
   return (
     state.lastCheckAt === null ||

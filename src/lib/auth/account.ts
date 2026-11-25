@@ -33,6 +33,7 @@ import { createClient } from "@/lib/supabase/server";
 import { pickActiveProfile } from "./active-profile";
 import { AuthUnavailableError, isAuthUnavailable } from "./auth-unavailable";
 import { hasMinRole, isAccountRole, type AccountRole } from "./roles";
+import { WorkspaceChangedError } from "./workspace-changed";
 import { WORKSPACE_HEADER } from "./workspace-header";
 import {
   isSalesRestricted,
@@ -55,16 +56,7 @@ export class UnauthorizedError extends Error {
   }
 }
 
-/** The screen that asked shows another workspace than the active one. */
-export class WorkspaceChangedError extends Error {
-  readonly status = 409 as const;
-  constructor(
-    message = "You have switched to another workspace. Reload this page first.",
-  ) {
-    super(message);
-    this.name = "WorkspaceChangedError";
-  }
-}
+export { WorkspaceChangedError };
 
 export class ForbiddenError extends Error {
   readonly status = 403 as const;
@@ -87,10 +79,12 @@ export class ForbiddenError extends Error {
  * server internals out of the wire.
  */
 export function toErrorResponse(err: unknown): NextResponse {
+  if (err instanceof WorkspaceChangedError) {
+    return NextResponse.json(err.toBody(), { status: err.status });
+  }
   if (
     err instanceof UnauthorizedError ||
     err instanceof ForbiddenError ||
-    err instanceof WorkspaceChangedError ||
     err instanceof AuthUnavailableError
   ) {
     return NextResponse.json({ error: err.message }, { status: err.status });

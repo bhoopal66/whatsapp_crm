@@ -1,5 +1,6 @@
 'use client';
 
+import { WORKSPACE_CHANGED_STATUS } from '@/lib/auth/workspace-changed';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -417,6 +418,10 @@ export async function deliverOnServer(
       await waitForDeliveryPass(supabase, broadcastId, total, onProgress);
       if (await passStopped(supabase, broadcastId)) return;
       continue;
+    }
+    // Another workspace is active now: no pass will be started from here.
+    if (res.status === WORKSPACE_CHANGED_STATUS) {
+      throw new Error(data.error || 'You have switched to another workspace');
     }
     if (!res.ok) {
       if (data.code === 'nothing_to_resume') {

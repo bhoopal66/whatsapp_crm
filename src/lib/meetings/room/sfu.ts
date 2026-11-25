@@ -2,6 +2,8 @@
 // as-is (TracksResponse / CloseTracksResponse / RenegotiateResponse);
 // our own failures are `{ error: string }` with a 4xx/5xx status.
 
+import { WORKSPACE_CHANGED_STATUS } from '@/lib/auth/workspace-changed';
+
 export type RoomError =
   /** 503 meetings_not_configured: no Cloudflare keys on the server. */
   | 'not_configured'
@@ -33,6 +35,8 @@ export function classifyRoomFailure(status: number, body: unknown): RoomError {
       : null;
   if (status === 503 && error === NOT_CONFIGURED) return 'not_configured';
   if (status === 409) return 'meeting_closed';
+  // Another workspace is active now (lib/auth/workspace-changed.ts).
+  if (status === WORKSPACE_CHANGED_STATUS) return 'access_lost';
   if (status === 403 && error === REMOVED) return 'removed_from_meeting';
   if (status === 423 && error === LOCKED) return 'meeting_locked';
   if (status === 403 || status === 404) return 'forbidden';

@@ -332,6 +332,24 @@ describe('a change made elsewhere', () => {
     expect(db.profileReads).toBe(3);
   });
 
+  it('is looked for at once when a change is refused as another workspace', async () => {
+    const answer = new Response(
+      JSON.stringify({ error: 'x', code: 'workspace_changed' }),
+      { status: 412 }
+    );
+    vi.stubGlobal('window', {
+      ...window,
+      location: { ...location, origin: 'https://crm.example' },
+      fetch: async () => answer,
+    });
+    await start();
+    db.rows = AWAY;
+    await window.fetch('/api/tasks', { method: 'POST' });
+    await tick();
+    await tick();
+    expect(auth().profileNotice).toEqual(SWITCHED);
+  });
+
   it('is nothing to act on when nothing changed', async () => {
     const before = await start();
     const after = await token();

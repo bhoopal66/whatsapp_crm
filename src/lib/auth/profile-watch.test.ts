@@ -28,6 +28,10 @@ describe('profileCheckDue', () => {
     expect(at({ lastCheckAt: null, visible: false })).toBe(false);
   });
 
+  it('is always due on a refused change', () => {
+    expect(at({ trigger: 'refused', visible: false })).toBe(true);
+  });
+
   it('is always due on a refreshed token', () => {
     expect(at({ trigger: 'token', visible: false })).toBe(true);
   });

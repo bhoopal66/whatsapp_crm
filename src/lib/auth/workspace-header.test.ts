@@ -78,3 +78,33 @@ describe('fetchWithWorkspace', () => {
     expect(new Headers((call[1] as RequestInit).headers).get('x-a')).toBe('1');
   });
 });
+
+describe('an answer that the workspace changed', () => {
+  const ask = async (status: number, body: string) => {
+    const changed = vi.fn();
+    const res = await fetchWithWorkspace(
+      (async () => new Response(body, { status })) as never,
+      () => A,
+      ORIGIN,
+      changed
+    )('/api/tasks', { method: 'POST' });
+    const read = await res.text();
+    await new Promise((r) => setTimeout(r, 0));
+    return { changed, read };
+  };
+
+  it('is told once, and the caller still reads it', async () => {
+    const body = JSON.stringify({ error: 'x', code: 'workspace_changed' });
+    const { changed, read } = await ask(412, body);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(read).toBe(body);
+  });
+
+  it('is nothing else', async () => {
+    expect((await ask(412, '{"code":"other"}')).changed).not.toBeCalled();
+    expect((await ask(412, 'not json')).changed).not.toBeCalled();
+    expect(
+      (await ask(409, '{"code":"workspace_changed"}')).changed
+    ).not.toBeCalled();
+  });
+});

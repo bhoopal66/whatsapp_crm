@@ -99,7 +99,10 @@ export function contentSecurityPolicy(
     "img-src 'self' data: blob: https:",
     // Outbound media previews (blob: from MediaRecorder + file picker)
     // and Supabase audio/video the inbox and call screens render.
-    join("media-src 'self' blob: https://*.supabase.co", supabase),
+    // `https:` for the same reason as img-src: a row whose video or voice
+    // is an external link (an API client's, a gateway's own link to a
+    // group's media), on hosts nobody here chooses.
+    join("media-src 'self' blob: https:", supabase),
     "font-src 'self' data:",
     // The case desk's file preview (248) shows a PDF from a short-lived
     // signed URL on the Supabase origin in an <iframe>; without this
