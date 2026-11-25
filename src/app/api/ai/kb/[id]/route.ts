@@ -101,8 +101,12 @@ export async function PATCH(request: Request, { params }: Params) {
 
 /**
  * DELETE /api/ai/kb/[id]  (admin+)
+ *
+ * `?expectedUpdatedAt=` (the row's `updated_at` as the screen read it) makes
+ * the delete conditional: discarding an untouched hand-off draft must not
+ * remove a row a colleague has meanwhile written or approved (409).
  */
-export async function DELETE(_request: Request, { params }: Params) {
+export async function DELETE(request: Request, { params }: Params) {
   try {
     const { supabase, accountId } = assertSalesAccess(
       await requireRole('admin')
@@ -111,12 +115,16 @@ export async function DELETE(_request: Request, { params }: Params) {
     if (!isKbEntryId(id)) {
       return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
     }
-    const { data, error } = await supabase
+    const expectedUpdatedAt = new URL(request.url).searchParams.get(
+      'expectedUpdatedAt'
+    );
+    let del = supabase
       .from('kb_entries')
       .delete()
       .eq('account_id', accountId)
-      .eq('id', id)
-      .select('id');
+      .eq('id', id);
+    if (expectedUpdatedAt) del = del.eq('updated_at', expectedUpdatedAt);
+    const { data, error } = await del.select('id');
     if (error) {
       console.error('[ai/kb/[id] DELETE] error:', error);
       return NextResponse.json(
@@ -125,6 +133,17 @@ export async function DELETE(_request: Request, { params }: Params) {
       );
     }
     if (!data || data.length === 0) {
+      if (expectedUpdatedAt) {
+        const { data: current } = await supabase
+          .from('kb_entries')
+          .select('id')
+          .eq('account_id', accountId)
+          .eq('id', id)
+          .maybeSingle();
+        if (current) {
+          return NextResponse.json({ error: STALE_ERROR }, { status: 409 });
+        }
+      }
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
     return NextResponse.json({ success: true });

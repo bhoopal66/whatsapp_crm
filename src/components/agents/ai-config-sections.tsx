@@ -145,6 +145,7 @@ export function AssistantSection({ form }: { form: AiConfigForm }) {
   const t = useTranslations('Settings.aiConfig');
   const ta = useTranslations('AiAgents');
   const [showKey, setShowKey] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const { values: v, set } = form;
   const disabled = !form.canEdit || form.saving;
 
@@ -319,7 +320,7 @@ export function AssistantSection({ form }: { form: AiConfigForm }) {
         <div>
           <Button
             variant="ghost"
-            onClick={() => void form.remove()}
+            onClick={() => setConfirmRemove(true)}
             disabled={!form.canEdit || form.removing}
             className="text-destructive hover:text-destructive"
           >
@@ -330,6 +331,19 @@ export function AssistantSection({ form }: { form: AiConfigForm }) {
             )}
             {t('remove')}
           </Button>
+          <ConfirmDialog
+            open={confirmRemove}
+            onOpenChange={setConfirmRemove}
+            title={t('removeConfirmTitle')}
+            description={t('removeConfirmBody')}
+            cancelLabel={t('removeConfirmCancel')}
+            confirmLabel={t('removeConfirmAction')}
+            onConfirm={() => {
+              setConfirmRemove(false);
+              void form.remove();
+            }}
+            destructive
+          />
         </div>
       ) : null}
     </div>

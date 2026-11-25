@@ -5,7 +5,7 @@
 // coordinator-banks; an empty selection removes the person as a
 // coordinator. The RPC decides eligibility again.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { invalidateCached } from '@/lib/client-cache';
+import { createRequestGuard } from '@/lib/request-guard';
 import { Input } from '@/components/ui/input';
 import {
   banksChanged,
@@ -56,9 +57,14 @@ export function CoordinatorBanksDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const userId = member?.user_id ?? null;
+  const requests = useRef(createRequestGuard());
 
   // Re-seed the draft each time the dialog opens for a person.
   useEffect(() => {
+    // A save still in flight for the previous person (or before a close)
+    // must not touch this person's draft.
+    requests.current.invalidate();
+    setSaving(false);
     if (!userId) return;
     setSelected([...saved]);
     setPhone(phoneDraftFrom(savedPhone));
@@ -88,6 +94,10 @@ export function CoordinatorBanksDialog({
 
   async function save() {
     if (!member) return;
+    const request = requests.current.begin();
+    // Past a switch or close, an answer only updates the list for the
+    // person it was for; the open dialog is not touched.
+    const live = () => requests.current.isCurrent(request);
     setSaving(true);
     setError(null);
     try {
@@ -114,13 +124,13 @@ export function CoordinatorBanksDialog({
             // Another admin was first: show theirs, to change again.
             if (payload.bank_codes) {
               invalidateCached('coordinators:');
-              setSelected(payload.bank_codes);
+              if (live()) setSelected(payload.bank_codes);
               onSaved(member.user_id, payload.bank_codes, savedPhone);
             }
-            setError(t('changedMeanwhile'));
+            if (live()) setError(t('changedMeanwhile'));
             return;
           }
-          setError(payload.error || t('saveError'));
+          if (live()) setError(payload.error || t('saveError'));
           return;
         }
       }
@@ -144,18 +154,18 @@ export function CoordinatorBanksDialog({
             invalidateCached('coordinators:');
             onSaved(member.user_id, selected, savedPhone);
           }
-          setError(payload.error || t('saveError'));
+          if (live()) setError(payload.error || t('saveError'));
           return;
         }
         nextPhone = payload.phone ?? null;
       }
       invalidateCached('coordinators:');
       onSaved(member.user_id, selected, nextPhone);
-      onOpenChange(false);
+      if (live()) onOpenChange(false);
     } catch {
-      setError(t('saveError'));
+      if (live()) setError(t('saveError'));
     } finally {
-      setSaving(false);
+      if (live()) setSaving(false);
     }
   }
 

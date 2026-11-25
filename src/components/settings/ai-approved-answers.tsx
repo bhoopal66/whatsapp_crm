@@ -218,11 +218,23 @@ export function AiApprovedAnswers({
     }
   };
 
-  const discardDraft = async (id: string) => {
+  const discardDraft = async (id: string, updatedAt?: string) => {
     try {
-      const res = await fetch(`/api/ai/kb/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      // Only while the row is still as this screen read it: a colleague's
+      // answer written meanwhile is kept (409) and the list reloaded.
+      const query = updatedAt
+        ? `?expectedUpdatedAt=${encodeURIComponent(updatedAt)}`
+        : '';
+      const res = await fetch(`/api/ai/kb/${encodeURIComponent(id)}${query}`, {
+        method: 'DELETE',
+      });
       if (res.ok || res.status === 404) {
         setEntries((list) => list.filter((e) => e.id !== id));
+        return;
+      }
+      if (res.status === 409) {
+        toast.error(tk('draftChangedMeanwhile'));
+        await fetchEntries();
         return;
       }
     } catch {
@@ -240,7 +252,12 @@ export function AiApprovedAnswers({
     );
     pendingDraftRef.current = null;
     setEditing(null);
-    if (discard) void discardDraft(discard);
+    if (discard) {
+      void discardDraft(
+        discard,
+        entries.find((e) => e.id === discard)?.updated_at
+      );
+    }
   };
   const onSaved = (entry: KbEntry) => {
     pendingDraftRef.current = null;

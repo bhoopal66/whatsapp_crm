@@ -56,7 +56,10 @@ import {
   type Department,
 } from "@/lib/auth/departments";
 import { clearClientCache } from "@/lib/client-cache";
-import { sweepPerUserBrowserStorage } from "@/lib/browser-storage-sweep";
+import {
+  sweepPerUserBrowserStorage,
+  sweepWorkspaceHandoffs,
+} from "@/lib/browser-storage-sweep";
 import {
   isLeavingSession,
   leaveSession,
@@ -255,6 +258,12 @@ interface AuthContextValue {
    * page.
    */
   reloadIntoActiveWorkspace: (role: AccountRole | null) => void;
+  /**
+   * A switch that already happened server-side but whose navigation
+   * waits (creating a workspace shows its results first): drop caches,
+   * stop this page's fetches and tell the other tabs, as a switch does.
+   */
+  announceWorkspaceSwitch: (role: AccountRole | null) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -287,6 +296,18 @@ interface ProfileRow {
   may_review_all_calls?: boolean | null;
   /** Migration 259. Absent on a database that predates it. */
   preferred_language?: string | null;
+}
+
+// What one workspace handed over to a screen of this tab (campaign and
+// recycle audiences, a composer prefill) is not carried into another.
+function sweepWorkspaceHandoffsFromBrowser(): void {
+  for (const of of ["localStorage", "sessionStorage"] as const) {
+    try {
+      sweepWorkspaceHandoffs(window[of]);
+    } catch {
+      // storage blocked: nothing was written either
+    }
+  }
 }
 
 /** Other tabs of this browser follow a workspace switch (see below). */
@@ -425,18 +446,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // checked it is an in-app path that role may open. The other tabs
   // go to the landing page.
   const workspaceChannelRef = useRef<BroadcastChannel | null>(null);
+  // The part of a switch that can happen before the navigation (a
+  // workspace created while its results dialog is still open).
+  const announceWorkspaceSwitch = useCallback((role: AccountRole | null) => {
+    clearClientCache();
+    leaveSession();
+    sweepWorkspaceHandoffsFromBrowser();
+    try {
+      workspaceChannelRef.current?.postMessage({ type: "switched", role });
+    } catch {
+      // Closed channel: the other tabs follow on their next load.
+    }
+  }, []);
   const enterWorkspace = useCallback(
     (role: AccountRole | null, next?: string) => {
-      clearClientCache();
-      leaveSession();
-      try {
-        workspaceChannelRef.current?.postMessage({ type: "switched", role });
-      } catch {
-        // Closed channel: the other tabs follow on their next load.
-      }
+      announceWorkspaceSwitch(role);
       window.location.assign(workspaceEntryPath(role, next));
     },
-    [],
+    [announceWorkspaceSwitch],
   );
 
   // Load the workspace that is already the active one, telling nobody:
@@ -444,6 +471,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const followWorkspace = useCallback((role: AccountRole | null) => {
     clearClientCache();
     leaveSession();
+    sweepWorkspaceHandoffsFromBrowser();
     window.location.assign(workspaceHomePath(role));
   }, []);
 
@@ -1116,6 +1144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       activeWorkspaceId,
       switchWorkspace,
       reloadIntoActiveWorkspace: enterWorkspace,
+      announceWorkspaceSwitch,
     }),
     [
       user,
@@ -1139,6 +1168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       activeWorkspaceId,
       switchWorkspace,
       enterWorkspace,
+      announceWorkspaceSwitch,
     ],
   );
 
@@ -1194,6 +1224,7 @@ export function useAuth(): AuthContextValue {
       isBankGuest: false,
       switchWorkspace: async () => {},
       reloadIntoActiveWorkspace: () => {},
+      announceWorkspaceSwitch: () => {},
     };
   }
   return ctx;

@@ -272,6 +272,68 @@ describe('DELETE /api/ai/kb/[id]', () => {
     expect(q.calls).toContainEqual(['select', ['id']]);
   });
 
+  it('with expectedUpdatedAt deletes only the row as the screen read it', async () => {
+    const { q } = setup({ data: [{ id: ID }], error: null });
+    const res = await DELETE(
+      new Request(
+        `http://x/?expectedUpdatedAt=${encodeURIComponent('2026-11-25T10:00:00.123456+00:00')}`,
+        {
+          method: 'DELETE',
+        }
+      ),
+      params
+    );
+    expect(res.status).toBe(200);
+    expect(q.calls).toContainEqual([
+      'eq',
+      ['updated_at', '2026-11-25T10:00:00.123456+00:00'],
+    ]);
+  });
+
+  it('answers 409 and keeps a row a colleague changed meanwhile', async () => {
+    // First query (the conditional delete) matches nothing; the re-read
+    // finds the row still there.
+    const gone = query({ data: [], error: null });
+    const still = query({ data: { id: ID }, error: null });
+    const from = vi
+      .fn()
+      .mockReturnValueOnce(gone.builder)
+      .mockReturnValueOnce(still.builder);
+    mocks.requireRole.mockResolvedValue({
+      supabase: { from },
+      accountId: 'a1',
+      userId: 'u1',
+    });
+    const res = await DELETE(
+      new Request('http://x/?expectedUpdatedAt=2026-11-25T10:00:00%2B00:00', {
+        method: 'DELETE',
+      }),
+      params
+    );
+    expect(res.status).toBe(409);
+  });
+
+  it('with expectedUpdatedAt a missing row is still 404', async () => {
+    const gone = query({ data: [], error: null });
+    const none = query({ data: null, error: null });
+    const from = vi
+      .fn()
+      .mockReturnValueOnce(gone.builder)
+      .mockReturnValueOnce(none.builder);
+    mocks.requireRole.mockResolvedValue({
+      supabase: { from },
+      accountId: 'a1',
+      userId: 'u1',
+    });
+    const res = await DELETE(
+      new Request('http://x/?expectedUpdatedAt=2026-11-25T10:00:00%2B00:00', {
+        method: 'DELETE',
+      }),
+      params
+    );
+    expect(res.status).toBe(404);
+  });
+
   it('answers 404 when nothing was deleted', async () => {
     setup({ data: [], error: null });
     const res = await DELETE(del(), params);

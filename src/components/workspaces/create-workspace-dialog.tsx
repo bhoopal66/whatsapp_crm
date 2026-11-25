@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ADDABLE_ROLES, type AddableRole } from '@/lib/account/add-member';
+import { useAuth } from '@/hooks/use-auth';
 import { clearClientCache } from '@/lib/client-cache';
 import { cn } from '@/lib/utils';
 import {
@@ -102,6 +103,7 @@ export function CreateWorkspaceDialog({
   const t = useTranslations('Workspaces.create');
   const tRoles = useTranslations('Settings.roles');
   const fieldId = useId();
+  const { announceWorkspaceSwitch } = useAuth();
 
   const [name, setName] = useState('');
   const [shortName, setShortName] = useState('');
@@ -180,6 +182,10 @@ export function CreateWorkspaceDialog({
         if (body?.accountId) onCreatedElsewhere?.();
         return;
       }
+      // The switch has happened server-side: this browser's other tabs
+      // (and a page restored from the back button) must not go on writing
+      // into the old workspace while the results stay open.
+      announceWorkspaceSwitch('owner');
       const results = body?.invites ?? [];
       if (results.length === 0) {
         setCreated({ name: name.trim() });

@@ -14,7 +14,7 @@
 // shouts this in copy.
 // ============================================================
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Copy, Loader2, MessageCircle, Sparkles } from 'lucide-react';
 
@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/select';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
+import { createRequestGuard } from '@/lib/request-guard';
 import {
   ASSIGNABLE_ROLES,
   grantableRoles,
@@ -91,12 +92,22 @@ export function InviteMemberDialog({
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<CreatedInvite | null>(null);
 
+  const requests = useRef(createRequestGuard());
+
   function reset() {
     setRole('agent');
     setExpiry('7');
     setLabel('');
     setResult(null);
     setSubmitting(false);
+  }
+
+  // Every way of closing (Done, Cancel, Esc, outside click) comes here: the
+  // link is shown once and must not greet the next person invited.
+  function close() {
+    requests.current.invalidate();
+    reset();
+    onOpenChange(false);
   }
 
   async function handleCreate() {
@@ -111,6 +122,7 @@ export function InviteMemberDialog({
       toast.error(t('labelTooLong', { max: MAX_LABEL_LEN }));
       return;
     }
+    const request = requests.current.begin();
     setSubmitting(true);
     try {
       const res = await fetch('/api/account/invitations', {
@@ -125,6 +137,7 @@ export function InviteMemberDialog({
 
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
+        if (!requests.current.isCurrent(request)) return;
         toast.error(payload.error || 'Failed to create invitation');
         return;
       }
@@ -134,6 +147,12 @@ export function InviteMemberDialog({
         expiresInDays: number;
       };
 
+      // Answered after the dialog was closed: the invitation exists, so
+      // the list refreshes, but its link is never shown.
+      if (!requests.current.isCurrent(request)) {
+        onCreated();
+        return;
+      }
       setResult({
         url: data.url,
         role,
@@ -148,9 +167,11 @@ export function InviteMemberDialog({
       onCreated();
     } catch (err) {
       console.error('[InviteMemberDialog] create error:', err);
-      toast.error('Could not reach the server. Try again?');
+      if (requests.current.isCurrent(request)) {
+        toast.error('Could not reach the server. Try again?');
+      }
     } finally {
-      setSubmitting(false);
+      if (requests.current.isCurrent(request)) setSubmitting(false);
     }
   }
 
@@ -185,11 +206,9 @@ export function InviteMemberDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        // Reset state when the dialog closes — both for cancel and
-        // for dismissal after a successful create. The plaintext URL
-        // is intentionally NOT preserved across opens.
-        if (!next) reset();
-        onOpenChange(next);
+        // The plaintext URL is intentionally NOT preserved across opens.
+        if (!next) close();
+        else onOpenChange(next);
       }}
     >
       <DialogContent className="bg-popover border-border sm:max-w-md">
@@ -261,7 +280,7 @@ export function InviteMemberDialog({
 
             <DialogFooter className="bg-popover border-border">
               <Button
-                onClick={() => onOpenChange(false)}
+                onClick={close}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {t('done')}
@@ -350,7 +369,7 @@ export function InviteMemberDialog({
             <DialogFooter className="bg-popover border-border">
               <Button
                 variant="outline"
-                onClick={() => onOpenChange(false)}
+                onClick={close}
                 className="border-border text-muted-foreground hover:bg-muted"
               >
                 {t('cancel')}
