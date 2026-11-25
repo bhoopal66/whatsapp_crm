@@ -67,7 +67,7 @@ export function planStaffNumber(
 export function samePhone(a: string | null, b: string | null): boolean {
   if (!a || !b) return false;
   const want = new Set(forms(a).filter(Boolean));
-  return forms(b.replace(/@.*$/, '')).some((f) => want.has(f));
+  return forms(b.replace(/@.*/s, '')).some((f) => want.has(f));
 }
 
 export interface StaffNumberDeps {

@@ -71,11 +71,11 @@ const MAGNITUDE: Record<string, number> = {
   مليار: 1e9,
 };
 
-const NUM = String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)`;
+const NUM = String.raw`(\d{1,3}(?:,\d{3}){1,8}(?:\.\d{1,9})?|\d{1,20}(?:\.\d{1,9})?)`;
 const UNIT = String.raw`(k|thousand|mn|mil|million|millions|m|bn|billion|ألف|الف|آلاف|الاف|مليون|ملايين|مليار)`;
 const CUR = String.raw`(?:aed|dhs?|dirhams?|درهم|دراهم)`;
 const AMOUNT_RE = new RegExp(
-  String.raw`(?:(${CUR})\s*)?${NUM}\s*${UNIT}?(?![a-z؀-ۿ])\s*(${CUR})?`,
+  String.raw`(?:(${CUR})\s{0,20})?${NUM}(?:\s{0,20}${UNIT})?(?![a-z؀-ۿ])\s{0,20}(${CUR})?`,
   'gi'
 );
 

@@ -17,7 +17,7 @@ export const MODERATION_REASON_MAX = 500;
 
 /** chat_assert_reason trims exactly these: btrim(p, E' \t\r\n'). */
 const trimReason = (s: string): string =>
-  s.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  s.replace(/^[ \t\r\n]+|(?<![ \t\r\n])[ \t\r\n]+$/g, '');
 
 /** Length after that trim, as Postgres's char_length sees it (code points). */
 export const reasonLength = (s: string): number => [...trimReason(s)].length;

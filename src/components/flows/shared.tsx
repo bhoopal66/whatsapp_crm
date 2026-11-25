@@ -290,7 +290,7 @@ export function slugify(s: string, fallback: string): string {
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
+    .replace(/^_+|(?<!_)_+$/g, '');
   return cleaned || fallback;
 }
 

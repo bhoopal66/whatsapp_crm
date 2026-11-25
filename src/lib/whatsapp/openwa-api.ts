@@ -41,7 +41,7 @@ import { readCapped } from '@/lib/media/capped-body';
 /** The gateway's origin; REST lives under `/api`. */
 export function openwaBaseUrl(): string {
   return (process.env.OPENWA_URL || 'http://127.0.0.1:2785').replace(
-    /\/+$/,
+    /(?<!\/)\/+$/,
     ''
   );
 }
@@ -63,7 +63,7 @@ export function openwaAdminApiKey(): string | null {
 export function openwaWebhookBaseUrl(): string {
   return (
     process.env.OPENWA_WEBHOOK_BASE_URL || 'http://host.docker.internal:3000'
-  ).replace(/\/+$/, '');
+  ).replace(/(?<!\/)\/+$/, '');
 }
 
 /** Per-request ceiling; a hung engine page must not pin a route. */
@@ -462,7 +462,7 @@ export async function assertGatewayFetchableUrl(
   }
   if (url.username || url.password) return refuse();
   const base = (opts.publicStorageBase ?? publicSupabaseUrl() ?? '').replace(
-    /\/+$/,
+    /(?<!\/)\/+$/,
     ''
   );
   if (
@@ -999,7 +999,7 @@ export function isOpenWAMediaUrl(url: URL, sessionId: string): boolean {
     return false;
   }
   if (url.origin !== base.origin || url.username || url.password) return false;
-  const prefix = `${base.pathname.replace(/\/+$/, '')}/api/sessions/${encodeURIComponent(sessionId)}/messages/`;
+  const prefix = `${base.pathname.replace(/(?<!\/)\/+$/, '')}/api/sessions/${encodeURIComponent(sessionId)}/messages/`;
   return url.pathname.startsWith(prefix) && url.pathname.endsWith('/media');
 }
 

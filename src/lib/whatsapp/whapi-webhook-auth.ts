@@ -97,7 +97,7 @@ export function extractWebhookSecret(request: Request): string | null {
  * letting `PATCH /settings` fail opaquely later.
  */
 export function buildWebhookUrl(origin: string, secret: string): string {
-  const base = origin.replace(/\/+$/, '')
+  const base = origin.replace(/(?<!\/)\/+$/, '')
 
   if (!/^https:\/\//i.test(base)) {
     throw new Error(

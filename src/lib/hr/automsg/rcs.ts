@@ -74,7 +74,7 @@ export function createRcsSendPort(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = DEFAULT_RCS_TIMEOUT_MS
 ): SendPort {
-  const url = `${cfg.baseUrl.replace(/\/+$/, '')}/messages`;
+  const url = `${cfg.baseUrl.replace(/(?<!\/)\/+$/, '')}/messages`;
   return {
     async send(req) {
       if (req.metaTemplateName.trim() === '')

@@ -32,7 +32,7 @@ export function metricsToken(
 /** `Authorization: Bearer <token>`, compared without leaking timing. */
 export function bearerMatches(header: string | null, token: string): boolean {
   if (!header) return false;
-  const m = /^Bearer\s+(.+)$/i.exec(header.trim());
+  const m = /^Bearer\s+(\S.*)$/i.exec(header.trim());
   if (!m) return false;
   // Hash both sides so the comparison is fixed-length whatever was sent.
   const a = createHash('sha256').update(m[1]).digest();

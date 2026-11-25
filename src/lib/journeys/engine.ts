@@ -2,6 +2,7 @@
  * Pure journey engine: step(def, file, event, now, ctx) → { file, actions, warnings, error? }.
  * No I/O, no clock, no randomness; inputs are never mutated (works on a structured clone).
  */
+import { analysisText } from '@/lib/text/linear';
 import {
   EVENT_REASON,
   PREV,
@@ -69,10 +70,10 @@ export function newFile(init: {
 
 /** Case-, diacritic- and surrounding-punctuation-insensitive keyword form. */
 export function normalizeKeyword(text: string): string {
-  return text
+  return analysisText(text)
     .normalize('NFD')
     .replace(/[\p{M}ـ]/gu, '')
-    .replace(/^[\p{P}\p{Z}\s]+|[\p{P}\p{Z}\s]+$/gu, '')
+    .replace(/^[\p{P}\p{Z}\s]+|(?<![\p{P}\p{Z}\s])[\p{P}\p{Z}\s]+$/gu, '')
     .toUpperCase()
     .normalize('NFC');
 }

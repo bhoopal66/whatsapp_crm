@@ -57,7 +57,7 @@ export async function ownConnection(
 /** The callback URL to paste into Yeastar's webhook settings. */
 export function pbxWebhookUrl(token: string, requestUrl: string): string {
   const origin =
-    process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') ||
+    process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/(?<!\/)\/+$/, '') ||
     new URL(requestUrl).origin;
   return `${origin}/api/pbx/yeastar/events/${token}`;
 }

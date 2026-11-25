@@ -84,7 +84,7 @@ export function CreateMemberDialog({
     setSubmitting(false);
   }
 
-  const emailLooksValid = /.+@.+\..+/.test(email.trim());
+  const emailLooksValid = /.@.[^.@\n]*\../.test(email.trim());
   const isGuest = role === 'bank_guest';
   const canSubmit =
     emailLooksValid &&

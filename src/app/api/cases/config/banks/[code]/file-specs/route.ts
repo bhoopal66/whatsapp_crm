@@ -41,7 +41,7 @@ type Params = { params: Promise<{ code: string }> };
 const TEXT_MAX = 200;
 
 /** 181's `lower(btrim(product))`: btrim strips spaces only. */
-const productKey = (p: string) => p.replace(/^ +| +$/g, '').toLowerCase();
+const productKey = (p: string) => p.replace(/^ +|(?<! ) +$/g, '').toLowerCase();
 
 export async function GET(request: Request, { params }: Params) {
   try {

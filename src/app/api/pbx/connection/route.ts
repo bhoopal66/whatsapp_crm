@@ -85,7 +85,7 @@ function parse(b: Record<string, unknown>): Input | string {
   const apiPath =
     b.apiPath === undefined
       ? 'openapi/v1.0'
-      : text(b.apiPath, 100)?.replace(/^\/+|\/+$/g, '');
+      : text(b.apiPath, 100)?.replace(/^\/+|(?<!\/)\/+$/g, '');
   if (!apiPath || !/^[A-Za-z0-9._/-]+$/.test(apiPath))
     return 'apiPath is invalid';
   const input: Input = { label, edition, baseUrl: url.origin, apiPath };

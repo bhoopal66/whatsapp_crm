@@ -54,7 +54,7 @@ import { readCapped } from '@/lib/media/capped-body'
  */
 export const WHAPI_BASE_URL = (
   process.env.WHAPI_BASE_URL || 'https://gate.whapi.cloud'
-).replace(/\/+$/, '')
+).replace(/(?<!\/)\/+$/, '')
 
 /** Per-request ceiling. Whapi is usually <1s; a hung socket must not pin a route. */
 const WHAPI_TIMEOUT_MS = Number(process.env.WHAPI_TIMEOUT_MS || 30_000)
@@ -418,7 +418,7 @@ export async function getChannelInfo(
  */
 export const WHAPI_TOOLS_URL = (
   process.env.WHAPI_TOOLS_URL || 'https://tools.whapi.cloud'
-).replace(/\/+$/, '')
+).replace(/(?<!\/)\/+$/, '')
 
 /** 1 = use caution, 2 = needs attention, 3 = good. Null when absent. */
 export type WhapiSafetyScore = 1 | 2 | 3 | null
@@ -1146,7 +1146,7 @@ export function isWhapiMediaHost(url: URL): boolean {
     return false
   }
   if (url.origin !== base.origin) return false
-  const prefix = `${base.pathname.replace(/\/+$/, '')}/media/`
+  const prefix = `${base.pathname.replace(/(?<!\/)\/+$/, '')}/media/`
   return url.pathname.startsWith(prefix) && !url.username && !url.password
 }
 

@@ -153,7 +153,7 @@ const DEFERRAL_AR =
   /^(?:(?:تمام|حاضر|مرحبا|اهلا|طيب|نعم)[\s،,]+)*(?:(?:سوف|راح|رح)\s+)?(?:[سب])?[انت]?(?:عود|تواصل|تصل|رد|تاكد|سال|تحقق|راجع|شيك|بلغك|خبرك)(?:ك|كم)?(?!\p{L})(?=\s+(?:معك|معكم|اليك|اليكم|عليك|عليكم|بك|بكم|لك|لكم|من|مع|و|ال|قريبا|لاحقا|الان)|\s*$)/u;
 // A reply that only asks the customer for something.
 const ASK =
-  /^(?:(?:hi|hello|dear|sir|madam|ok(?:ay)?|sure)[\s,]+)*(?:(?:can|could|would) you\s+)?(?:please|kindly|pls|plz)?\s*(?:share|send|provide|tell|give|upload|advise|confirm)\s+(?:us\s+|me\s+)?(?:your|the following|a copy|copy|more details?|details)(?!\p{L})/iu;
+  /^\s*(?:(?:hi|hello|dear|sir|madam|ok(?:ay)?|sure)[\s,]+)*(?:(?:can|could|would) you\s+)?(?:(?:please|kindly|pls|plz)\s*)?(?:share|send|provide|tell|give|upload|advise|confirm)\s+(?:us\s+|me\s+)?(?:your|the following|a copy|copy|more details?|details)(?!\p{L})/iu;
 const ASK_AR =
   /^(?:يرجي|الرجاء|ممكن|من فضلك|لو سمحت)\s+(?:تزويدنا|ارسال|ترسل|ارسل|مشاركه)/u;
 
@@ -181,7 +181,7 @@ export function isNonAnswer(text: string): boolean {
 
 /** Customer lines that ask nothing new. */
 const NUDGE =
-  /^(?:(?:(?:hi|hello|hey|ok(?:ay)?|please|pls|sir|madam|dear|any (?:updates?|news)|update|(?:are )?(?:you|u) there|still there|مرحبا|السلام عليكم|في جديد|اي (?:جديد|تحديث|اخبار)|وينك|وينكم|لو سمحت)[\s,.!]*)*[?؟\s.!]*)$/iu;
+  /^(?:(?:(?:hi|hello|hey|ok(?:ay)?|please|pls|sir|madam|dear|any (?:updates?|news)|update|(?:are )?(?:you|u) there|still there|مرحبا|السلام عليكم|في جديد|اي (?:جديد|تحديث|اخبار)|وينك|وينكم|لو سمحت)[\s,.!]*)+(?:[?؟][?؟\s.!]*)?|[?؟\s.!]*)$/iu;
 
 const QUESTION_START =
   /^(?:(?:and|also|ok|so|then)\s+)?(?:can|could|what|how|when|where|which|who|why|is|are|do|does|did|will|would|should|may|هل|كم|كيف|متى|وين|أين|اين|ما|ماذا|شو|ليش|لماذا|من)(?![\p{L}\p{N}])/iu;
@@ -295,16 +295,16 @@ const DIGIT_RUN =
 const AMOUNT = /^\p{Nd}{1,3}(?:,\p{Nd}{3})+(?:\.\p{Nd}{1,2})?$/u;
 const UUID =
   /(?<![\p{L}\p{N}])[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?![\p{L}\p{N}])/giu;
-const URL_LIKE = /(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+/giu;
+const URL_LIKE = /(?:[a-z][a-z0-9+.-]{0,40}:\/\/|www\.)\S+/giu;
 const TLD = '(?:com|ae|net|org|io|co|me|gov|info|biz|app|link)';
 const DOMAIN = new RegExp(
-  `(?<![\\p{L}\\p{N}.@])(?:[\\p{L}\\p{N}-]+\\.)+${TLD}(?![\\p{L}\\p{N}])(?:/\\S*)?`,
+  `(?<![\\p{L}\\p{N}.@])(?:[\\p{L}\\p{N}-]{1,63}\\.){1,10}${TLD}(?![\\p{L}\\p{N}])(?:/\\S*)?`,
   'giu'
 );
 const SPELLED_EMAIL = new RegExp(
-  '[\\p{L}\\p{N}._-]+\\s*[([]?\\s*(?:@|(?<![\\p{L}])(?:at|آت|ات)(?![\\p{L}]))\\s*[)\\]]?\\s*' +
-    '[\\p{L}\\p{N}-]+(?:\\s*[([]?\\s*(?:\\.|(?<![\\p{L}])(?:dot|دوت|نقطة)(?![\\p{L}]))\\s*[)\\]]?\\s*[\\p{L}\\p{N}-]+){0,2}?' +
-    `\\s*[([]?\\s*(?:\\.|(?<![\\p{L}])(?:dot|دوت|نقطة)(?![\\p{L}]))\\s*[)\\]]?\\s*${TLD}(?![\\p{L}\\p{N}])`,
+  '[\\p{L}\\p{N}._-]{1,64}\\s{0,9}(?:[([]\\s{0,9})?(?:@|(?<![\\p{L}])(?:at|آت|ات)(?![\\p{L}]))\\s{0,9}(?:[)\\]]\\s{0,9})?' +
+    '[\\p{L}\\p{N}-]{1,63}(?:\\s{0,9}(?:[([]\\s{0,9})?(?:\\.|(?<![\\p{L}])(?:dot|دوت|نقطة)(?![\\p{L}]))\\s{0,9}(?:[)\\]]\\s{0,9})?[\\p{L}\\p{N}-]{1,63}){0,2}?' +
+    `\\s{0,9}(?:[([]\\s{0,9})?(?:\\.|(?<![\\p{L}])(?:dot|دوت|نقطة)(?![\\p{L}]))\\s{0,9}(?:[)\\]]\\s{0,9})?${TLD}(?![\\p{L}\\p{N}])`,
   'giu'
 );
 const PO_BOX =
@@ -511,7 +511,7 @@ export function parseLearnedAnswer(
   const body = raw
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/, '');
+    .replace(/(?<!\s)\s*```$/, '');
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);

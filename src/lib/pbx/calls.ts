@@ -363,7 +363,7 @@ export function parseOutcome(
       return 'notes must be text or null';
     if (
       typeof b.notes === 'string' &&
-      Array.from(b.notes.replace(/^ +| +$/g, '')).length > NOTES_MAX
+      Array.from(b.notes.replace(/^ +|(?<! ) +$/g, '')).length > NOTES_MAX
     )
       return `Notes are limited to ${NOTES_MAX} characters`;
     out.notes = b.notes;
@@ -582,7 +582,7 @@ export async function jsonObject(
 }
 
 /** The PBX's address for the Linkus SDK, without a trailing slash. */
-export const pbxUrl = (baseUrl: string) => baseUrl.trim().replace(/\/+$/, '');
+export const pbxUrl = (baseUrl: string) => baseUrl.trim().replace(/(?<!\/)\/+$/, '');
 
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

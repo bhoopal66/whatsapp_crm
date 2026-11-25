@@ -105,7 +105,7 @@ export function pickMimeType(
 export function recordingFileName(title: string, date: Date): string {
   const safe = title
     .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-+|(?<!-)-+$/g, '')
     .slice(0, 60);
   const stamp = date.toISOString().slice(0, 16).replace(/[T:]/g, '-');
   return `${safe || 'meeting'}-${stamp}.webm`;

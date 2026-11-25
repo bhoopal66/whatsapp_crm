@@ -5,6 +5,8 @@
  * Not redacted (disclosed in spec §9.2): personal and company names.
  */
 
+import { emailSpans } from '@/lib/text/linear';
+
 const ND = /\p{Nd}/u;
 
 /**
@@ -68,9 +70,9 @@ export const IBAN_OTHER = /\b[A-Z]{2}\d{2}(?:[\s\-]?[A-Z0-9]){11,30}\b/gi;
 export const CARD = /(?<!\d)(?:\d[\s.\-/]{0,3}){12,18}\d(?!\d)/g;
 // Bank account numbers after an explicit label
 const ACCOUNT =
-  /\b(?:account|acct|a\/c)\s*(?:no\.?|number|num|#)?\s*(?:is)?\s*[:\-]?\s*\d[\d\s\-]{5,}\d/gi;
+  /\b(?:account|acct|a\/c)\s*(?:(?:no\.?|number|num|#)\s*)?(?:is\s*)?(?:[:\-]\s*)?\d[\d\s\-]{5,}\d/gi;
 const ACCOUNT_AR =
-  /(?:رقم الحساب|حساب رقم|رقم حسابي)\s*[:\-]?\s*\d[\d\s\-]{5,}\d/g;
+  /(?:رقم الحساب|حساب رقم|رقم حسابي)\s*(?:[:\-]\s*)?\d[\d\s\-]{5,}\d/g;
 // UAE phone numbers (+971 / 00971 / 971 / local 0-prefixed, optional parentheses)
 export const PHONE_UAE =
   // No '/' here: this runs before the date exemption, and "27/09/2026 10"
@@ -79,15 +81,16 @@ export const PHONE_UAE =
 // Other international numbers: +CC then groups (checked for 8–15 digits)
 export const PHONE_INTL =
   /\+\s?\d{1,3}[\s.\-]*(?:\(?\d{1,4}\)?[\s.\-]*){1,5}\d{2,4}(?!\d)/g;
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const EMAIL_LOCAL = /^[A-Za-z0-9._%+-]$/;
+const EMAIL_DOMAIN = /[A-Za-z0-9.-]+\.[A-Za-z]{2,}/y;
 // Passport / document numbers: 1–2 letters + 6–8 digits
 const DOC_NO = /\b[A-Za-z]{1,2}\d{6,8}\b/g;
 // Passport number written with a space after an explicit label ("passport no Z 1234567")
 const PASSPORT_LABELLED =
-  /\b(passport|جواز)\s*(?:no\.?|number|#|رقم)?\s*[:\-]?\s*[A-Za-z]{1,2}\s\d{6,8}\b/gi;
+  /\b(passport|جواز)\s*(?:(?:no\.?|number|#|رقم)\s*)?(?:[:\-]\s*)?[A-Za-z]{1,2}\s\d{6,8}\b/gi;
 // Trade licence numbers after a label; the value must contain a digit
 const LICENCE =
-  /(\btrade\s+licen[cs]e|\blicen[cs]e|\bTL|رخصة تجارية|رخصة)\s*(?:no\.?|number|#|is|رقم)?\s*[:\-]?\s*(?=[A-Z0-9-]*\d)[A-Z0-9-]{5,}/gi;
+  /(\btrade\s+licen[cs]e|\blicen[cs]e|\bTL|رخصة تجارية|رخصة)\s*(?:(?:no\.?|number|#|is|رقم)\s*)?(?:[:\-]\s*)?(?=[A-Z0-9-]{0,200}\d)[A-Z0-9-]{5,}/gi;
 // Safety net: any remaining run of ≥ 9 digits (space . - / ( ) separators, up to 3
 // between digits; commas break a run, so comma-grouped amounts are never matched).
 // Dates and currency amounts are exempt.
@@ -125,7 +128,15 @@ function benignSpans(t: string): [number, number][] {
   ); // 27.09.2026, 27/9/26
   add(CURRENCY_BEFORE); // AED 150 000 000
   add(CURRENCY_AFTER); // 150000000 AED
-  return spans;
+  // Sorted and merged, so digitsOutside can walk them once per match.
+  spans.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const [s, e] of spans) {
+    const last = merged[merged.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
+  }
+  return merged;
 }
 /** Digits of text[s,e) that fall outside every benign span. */
 function digitsOutside(
@@ -135,9 +146,19 @@ function digitsOutside(
   e: number
 ): number {
   let n = 0;
+  // The first span that ends after s (a binary search: there can be
+  // thousands of spans and of matches in one text).
+  let lo = 0;
+  let hi = spans.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (spans[mid]![1] > s) hi = mid;
+    else lo = mid + 1;
+  }
   for (let i = s; i < e; i++) {
+    while (lo < spans.length && spans[lo]![1] <= i) lo++;
     const c = t.charCodeAt(i);
-    if (c >= 48 && c <= 57 && !spans.some(([a, b]) => i >= a && i < b)) n++;
+    if (c >= 48 && c <= 57 && !(lo < spans.length && i >= spans[lo]![0])) n++;
   }
   return n;
 }
@@ -156,10 +177,17 @@ export function redact(input: string): RedactionResult {
   };
   let t = normaliseDigits(input);
 
-  t = t.replace(EMAIL, () => {
-    bump('EMAIL');
-    return '[EMAIL]';
-  });
+  const emails = emailSpans(t, EMAIL_LOCAL, EMAIL_DOMAIN);
+  if (emails.length > 0) {
+    const parts: string[] = [];
+    let at = 0;
+    for (const [start, end] of emails) {
+      bump('EMAIL');
+      parts.push(t.slice(at, start), '[EMAIL]');
+      at = end;
+    }
+    t = parts.join('') + t.slice(at);
+  }
   t = t.replace(EID, () => {
     bump('EID');
     return '[EID]';
@@ -237,8 +265,7 @@ export function redactDeep<T>(value: T): T {
  */
 export function containsRawIdentifier(text: string): boolean {
   const t = normaliseDigits(text);
-  EMAIL.lastIndex = 0;
-  if (EMAIL.test(t)) return true;
+  if (emailSpans(t, EMAIL_LOCAL, EMAIL_DOMAIN).length > 0) return true;
   // Commas break a run (comma-grouped amounts); dates and currency amounts are exempt.
   const benign = benignSpans(t);
   for (const m of t.matchAll(RUN_9)) {

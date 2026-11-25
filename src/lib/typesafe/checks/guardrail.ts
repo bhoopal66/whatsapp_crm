@@ -91,7 +91,7 @@ export function extractFigures(text: string): string[] {
   const NUM = String.raw`(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?`;
   // Next to a currency word, space-grouped thousands ("AED 25 000",
   // "750 000 AED") are one amount; elsewhere a space separates numbers.
-  const NUM_CUR = String.raw`(?<![\d,.])(\d{1,3}(?:[,\u00a0\u202f ]\d{3})+|\d+)(?:\.(\d+))?`;
+  const NUM_CUR = String.raw`(?<![\d,.])(\d{1,3}(?:[,\u00a0\u202f ]\d{3}){1,8}|\d+)(?:\.(\d+))?`;
   const UNIT = String.raw`(k|mn|m|million|thousand|bn|billion|مليون|ألف|الف|مليار)(?![a-z\u0600-\u06FF])`;
   const CUR_PRE = String.raw`(?:aed|dhs?\.?|dirhams?|درهم)`;
   const CUR_POST = String.raw`(?:aed|dhs?\.?|dirhams?|درهم)`;

@@ -13,6 +13,7 @@
 // route isolates them (a webhook must not throw).
 // ============================================================
 
+import { boundStoredText } from '@/lib/text/linear';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
@@ -105,7 +106,7 @@ export function extractWhapiGroupMessages(
         senderWaId: senderOf(item.from),
         senderName: item.from_name ?? null,
         type: m.type.slice(0, 32),
-        body: m.text ?? m.location?.name ?? null,
+        body: boundStoredText(m.text ?? m.location?.name ?? null),
         media,
         sentAt: new Date(Number(m.timestamp) * 1000).toISOString(),
       });

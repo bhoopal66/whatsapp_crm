@@ -59,7 +59,7 @@ export interface NoteAnswer {
 
 /** A text as the database stores it (btrim, '' as null). */
 export const storedText = (v: string | null | undefined): string | null =>
-  (v ?? '').replace(/^ +| +$/g, '') || null;
+  (v ?? '').replace(/^ +|(?<! ) +$/g, '') || null;
 
 export const onNotes = (d: NoteDraft, notes: string): NoteDraft => ({
   ...d,

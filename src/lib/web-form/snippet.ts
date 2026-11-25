@@ -12,7 +12,7 @@
 import { HONEYPOT_FIELD } from './submission';
 
 function base(siteUrl: string): string {
-  return siteUrl.replace(/\/+$/, '');
+  return siteUrl.replace(/(?<!\/)\/+$/, '');
 }
 
 export function hostedFormUrl(siteUrl: string, token: string): string {

@@ -162,7 +162,7 @@ const SUFFIX_AFTER = new RegExp(
   `^[\\s,.()-]{0,3}${SUFFIX}\\.?(?![\\p{L}\\p{N}])\\)?`,
   'iu'
 );
-const SUFFIX_END = new RegExp(`[\\s,.(-]+${SUFFIX}[.)\\s]*$`, 'iu');
+const SUFFIX_END = new RegExp(`(?<![\\s,.(-])[\\s,.(-]+${SUFFIX}[.)\\s]*$`, 'iu');
 
 const list = (text: string) => new Set(text.split(/\s+/u).filter(Boolean));
 /** Ordinary words brands are made of; two of them are a name. */

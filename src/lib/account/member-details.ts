@@ -16,7 +16,7 @@ export const MAX_MEMBER_NAME_LENGTH = 120;
 export const MAX_MEMBER_EMAIL_LENGTH = 254;
 
 /** A rough shape check; GoTrue is the real validator. */
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 
 export interface MemberDetailsInput {
   full_name: string;

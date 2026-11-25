@@ -88,14 +88,14 @@ const UAE_LANDLINE = /^[1-46-9]\d{7}$/;
 const UAE_SERVICE = /^(?:600\d{6}|800\d{2,9})$/;
 
 /** "9.71505E+11" — Excel's rendering of a long number column. */
-const SCIENTIFIC_NOTATION = /\d[.,]?\d*e\+?\d/i;
+const SCIENTIFIC_NOTATION = /\d[.,]?e\+?\d/i;
 /**
  * "919876543210.0" — a phone column written out as floats (pandas
  * does it whenever the column has a blank). Stripping the dot would
  * keep the 0 as an extra digit, a different number. Seven digits
  * before the dot keeps "971.50.123.4567" out of it.
  */
-const DECIMAL_SUFFIX = /\d{7,}\.0+$/;
+const DECIMAL_SUFFIX = /(?<!\d)\d{7,}\.0+$/;
 /**
  * Invisible marks that come along when a number is copied out of
  * right-to-left text or a web page: soft hyphen, Arabic letter mark,

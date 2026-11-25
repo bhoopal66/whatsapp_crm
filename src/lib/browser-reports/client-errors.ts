@@ -107,7 +107,8 @@ function frame(line: string): string | null {
 export function stackFrames(stack: string): string[] {
   const out: string[] = [];
   for (const line of stack.split('\n')) {
-    const f = frame(line);
+    // The pattern is quadratic in a line; a real frame is short.
+    const f = line.length > 1000 ? null : frame(line);
     if (f) out.push(f);
     if (out.length === FRAMES_MAX) break;
   }

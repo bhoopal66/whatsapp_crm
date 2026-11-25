@@ -18,7 +18,7 @@ export function normalizeChannelName(raw: string): string {
 
 /** As saved: the typed form without leading or trailing hyphens. */
 export const finalChannelName = (raw: string): string =>
-  normalizeChannelName(raw.trim()).replace(/^-+|-+$/g, '');
+  normalizeChannelName(raw.trim()).replace(/^-+|(?<!-)-+$/g, '');
 
 export type NameProblem = 'empty' | 'taken';
 

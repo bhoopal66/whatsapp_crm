@@ -67,7 +67,7 @@ export function openChatId(
   pathname: string | null | undefined,
   search: string | null | undefined
 ): string | null {
-  const path = (pathname ?? '').replace(/\/+$/, '');
+  const path = (pathname ?? '').replace(/(?<!\/)\/+$/, '');
   if (!INBOX_ROUTES.includes(path)) return null;
   const id = new URLSearchParams(search ?? '').get('c');
   return id ? id : null;

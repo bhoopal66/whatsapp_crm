@@ -189,7 +189,7 @@ export function ownPublicMediaUrl(
   publicStorageBase: string,
   accountId: string
 ): string | null {
-  const base = publicStorageBase.replace(/\/+$/, '');
+  const base = publicStorageBase.replace(/(?<!\/)\/+$/, '');
   if (!base || !accountId) return null;
   let path: string;
   try {

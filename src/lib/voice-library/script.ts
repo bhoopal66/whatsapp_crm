@@ -128,7 +128,7 @@ function tidy(text: string): string {
       line
         .replace(/[ \t]{2,}/g, ' ')
         // "Hello , welcome" / "Hello ،" → no space before punctuation.
-        .replace(/[ \t]+([,.!?;:،؟])/g, '$1')
+        .replace(/(?<![ \t])[ \t]+([,.!?;:،؟])/g, '$1')
         // A comma left doubled or leading a line.
         .replace(/([,،])(\s*[,،])+/g, '$1')
         .replace(/^\s*[,،]\s*/, '')

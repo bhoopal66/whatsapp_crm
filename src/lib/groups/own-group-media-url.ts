@@ -52,5 +52,5 @@ export function parseOwnGroupMedia(
 
 /** The public link the gateway is sent for a checked object path. */
 export function ownGroupMediaLink(objectPath: string): string {
-  return `${publicSupabaseUrl().replace(/\/+$/, '')}${PUBLIC_PREFIX}${objectPath}`;
+  return `${publicSupabaseUrl().replace(/(?<!\/)\/+$/, '')}${PUBLIC_PREFIX}${objectPath}`;
 }

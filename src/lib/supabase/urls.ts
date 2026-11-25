@@ -171,7 +171,7 @@ export function toPublicSupabaseUrl(url: string): string {
   // sits on the inbound-media path where the caller swallows throws into
   // a null URL — an unset variable would silently cost every attachment
   // its link. Degrade to the input instead.
-  const stripSlash = (u: string | undefined) => (u ?? '').replace(/\/+$/, '')
+  const stripSlash = (u: string | undefined) => (u ?? '').replace(/(?<!\/)\/+$/, '')
   const internal = stripSlash(serverSupabaseUrl())
   const publicBase = stripSlash(publicSupabaseUrl())
 

@@ -20,6 +20,7 @@
  * the same read again.
  */
 
+import { boundStoredText } from '@/lib/text/linear';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
@@ -132,7 +133,7 @@ export function historyMessageToRow(
     sender_type: fromMe ? 'agent' : 'customer',
     sender_id: fromMe ? ctx.ownerId : null,
     content_type: 'text',
-    content_text: text,
+    content_text: boundStoredText(text),
     message_id: msg.id,
     status: fromMe ? 'sent' : 'delivered',
     provider: 'openwa',

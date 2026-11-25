@@ -292,8 +292,8 @@ export function renameFor(
     .replaceAll('{{doc}}', lit(vars.doc))
     .replaceAll('{{yyyymmdd}}', lit(vars.date.replaceAll('-', '')));
   v = v.replace(/[^A-Za-z0-9._-]+/g, '_');
-  v = v.replace(/^[._-]+|[._-]+$/g, '');
-  v = v.slice(0, 120 - ext.length).replace(/[._-]+$/, '');
+  v = v.replace(/^[._-]+|(?<![._-])[._-]+$/g, '');
+  v = v.slice(0, 120 - ext.length).replace(/(?<![._-])[._-]+$/, '');
   if (v === '') v = 'file';
   return v + ext;
 }

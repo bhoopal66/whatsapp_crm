@@ -48,11 +48,11 @@ function present(v: string | undefined): v is string {
  */
 function decodeBase64(text: string): Buffer | null {
   if (!B64_STANDARD.test(text) && !B64_URL.test(text)) return null;
-  const bare = text.replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
+  const bare = text.replace(/(?<!=)=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
   if (bare.length % 4 === 1) return null;
   if (/=/.test(text) && text.length % 4 !== 0) return null;
   const bytes = Buffer.from(bare, 'base64');
-  if (bytes.toString('base64').replace(/=+$/, '') !== bare) return null;
+  if (bytes.toString('base64').replace(/(?<!=)=+$/, '') !== bare) return null;
   return bytes;
 }
 

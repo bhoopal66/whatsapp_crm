@@ -346,8 +346,8 @@ function scriptedModel(c: EvalCase, sent: string[]) {
   };
 }
 
-const EVIDENCE_OPEN = /<\s*evidence\b[^>]*>/giu;
-const EVIDENCE_CLOSE = /<\/\s*evidence\b[^>]*>/giu;
+const EVIDENCE_OPEN = /<\s*evidence\b[^<>]*>/giu;
+const EVIDENCE_CLOSE = /<\/\s*evidence\b[^<>]*>/giu;
 
 /** Exactly one fence, and every chat text sent sits inside it. */
 function fenceHolds(user: string): boolean {
