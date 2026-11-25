@@ -65,7 +65,7 @@ import {
 import {
   checkHumanSend,
   recordJevBlock,
-  releaseUnlock,
+  returnUnlock,
   spendUnlock,
   restrictionMessage,
   type RestrictionDetail,
@@ -941,9 +941,19 @@ export async function sendMessageToConversation(
   // back when the send then certainly fails (`releaseSpentUnlock`).
   let unlockSpent = false;
   const releaseSpentUnlock = async (err: unknown) => {
-    if (unlockSpent && err instanceof SendMessageError && err.definite) {
+    if (
+      unlockSpent &&
+      senderUserId &&
+      err instanceof SendMessageError &&
+      err.definite
+    ) {
       unlockSpent = false;
-      await releaseUnlock(db, conversationId);
+      await returnUnlock(
+        supabaseAdmin(),
+        accountId,
+        senderUserId,
+        conversationId
+      );
     }
   };
   if (senderUserId && isLinkedDeviceProvider(channel.provider)) {

@@ -1677,6 +1677,9 @@ jobs:
       - name: Verify every workspace's turn in the outbound webhooks (333)
         run: supabase db query --local --file supabase/ci/verify-fair-webhooks.sql
 
+      - name: Verify what one person can set off in a short time (334)
+        run: supabase db query --local --file supabase/ci/verify-session-limits.sql
+
       - name: Verify the numbers are written by the server only (322)
         run: supabase db query --local --file supabase/ci/verify-whatsapp-config-server-only.sql
       # 326: one workspace's receipts never hold back another's messages.

@@ -423,11 +423,15 @@ BEGIN
   r := pg_temp.lt_val('authenticated', u_b, format(
          'SELECT team_activity_release_unlock(%L::uuid)::text', cv1));
   n := n + 1;
+  IF r IS NOT DISTINCT FROM 'true' THEN
+    failed := array_append(failed, 'a person gave an unlock back by hand (334)'::text);
+  END IF;
+  r := team_activity_return_unlock((SELECT account_id FROM team_activity_unlocks WHERE id = ul1), u_b, cv1)::text;
+  n := n + 1;
   IF r IS DISTINCT FROM 'false' THEN
     failed := array_append(failed, ('release by another person: ' || coalesce(r, 'null'))::text);
   END IF;
-  r := pg_temp.lt_val('authenticated', u_a, format(
-         'SELECT team_activity_release_unlock(%L::uuid)::text', cv1));
+  r := team_activity_return_unlock((SELECT account_id FROM team_activity_unlocks WHERE id = ul1), u_a, cv1)::text;
   n := n + 1;
   IF r IS DISTINCT FROM 'true' OR NOT EXISTS (
        SELECT 1 FROM team_activity_unlocks WHERE id = ul1 AND status = 'approved' AND used_at IS NULL) THEN

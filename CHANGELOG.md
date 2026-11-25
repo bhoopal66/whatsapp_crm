@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Security: bells, refusals, team chat posts and unlocks are bounded per person
+
+One person can no longer ring a colleague thousands of times, use one approved
+unlock again and again, or post without end; a chat file belongs to one message.
+
+**Migration required: 334** (`334_session_limits.sql`), before or after the build.
+
 ### Security: every workspace's turn in the outbound webhooks
 
 One workspace's webhook events, or its slow receivers, no longer hold back the

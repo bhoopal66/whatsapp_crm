@@ -171,12 +171,12 @@ BEGIN
   END LOOP;
 
   -- ---------- S2 ----------
-  r := pg_temp.rr_try(u_a, format('SELECT team_activity_release_unlock(%L)::text', va));
+  r := team_activity_return_unlock(acct, u_a, va)::text;
   IF r <> 'true' THEN failed := failed || format('S2 a failed send gives it back (%s)', r); END IF;
   UPDATE team_activity_unlocks SET status = 'used', used_at = now() WHERE id = un;
   INSERT INTO messages (conversation_id, sender_type, sender_id, content_type, content_text, created_at)
   VALUES (va, 'agent', u_a, 'text', 'out', now() + interval '1 second');
-  r := pg_temp.rr_try(u_a, format('SELECT team_activity_release_unlock(%L)::text', va));
+  r := team_activity_return_unlock(acct, u_a, va)::text;
   IF r <> 'false' THEN failed := failed || format('S2 not after a message went out (%s)', r); END IF;
 
   -- ---------- system paths pass the deal and note rules ----------

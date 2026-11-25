@@ -163,13 +163,11 @@ export async function checkHumanSend(
 
 async function unlockRpc(
   db: SupabaseClient,
-  fn: 'team_activity_use_unlock' | 'team_activity_release_unlock',
-  conversationId: string
+  fn: 'team_activity_use_unlock' | 'team_activity_return_unlock',
+  args: Record<string, string>
 ): Promise<boolean> {
   try {
-    const { data, error } = await db.rpc(fn, {
-      p_conversation: conversationId,
-    });
+    const { data, error } = await db.rpc(fn, args);
     if (error) {
       console.error(`[team-activity] ${fn} failed:`, error.message);
       return false;
@@ -193,19 +191,29 @@ export function spendUnlock(
   db: SupabaseClient,
   conversationId: string
 ): Promise<boolean> {
-  return unlockRpc(db, 'team_activity_use_unlock', conversationId);
+  return unlockRpc(db, 'team_activity_use_unlock', {
+    p_conversation: conversationId,
+  });
 }
 
 /**
- * Give back the caller's unlock spent on this chat in the last 10
- * minutes (team_activity_release_unlock), after the send it was spent
- * on certainly did not go out. Best-effort: never throws.
+ * Give back a person's unlock spent on this chat in the last 10 minutes
+ * (team_activity_return_unlock), after the send it was spent on certainly
+ * did not go out. On the service role, for the person the send was
+ * authenticated as: the person could otherwise give it back while the
+ * send was under way, and use it again (334). Best-effort: never throws.
  */
-export function releaseUnlock(
-  db: SupabaseClient,
+export function returnUnlock(
+  admin: SupabaseClient,
+  accountId: string,
+  userId: string,
   conversationId: string
 ): Promise<boolean> {
-  return unlockRpc(db, 'team_activity_release_unlock', conversationId);
+  return unlockRpc(admin, 'team_activity_return_unlock', {
+    p_account: accountId,
+    p_user: userId,
+    p_conversation: conversationId,
+  });
 }
 
 /**

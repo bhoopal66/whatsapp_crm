@@ -250,8 +250,13 @@ vi.mock('@/lib/team-activity/auto-guard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/team-activity/auto-guard')>()),
   checkAutoStartAllowed: (...args: unknown[]) => autoCheck(...args),
 }));
+const adminRpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
+    rpc: async (...args: unknown[]) => {
+      adminRpc(...args);
+      return { data: true, error: null };
+    },
     from: (table: string) => ({
       insert: (row: Record<string, unknown>) => {
         adminInserts.rows.push({ table, row });
@@ -1146,6 +1151,7 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
   // one is reported as available and spent here only for Jev.
   function withUnlock(check: Record<string, unknown>, spent = true) {
     sendTextMessage.mockClear();
+    adminRpc.mockClear();
     coldPitch.mockReset();
     const captured: CapturedWrites = {};
     const inner = sendPathDb([], captured, { provider: 'whapi' });
@@ -1154,9 +1160,7 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
         ? { data: { blocked: false, is_start: true, ...check }, error: null }
         : name === 'team_activity_use_unlock'
           ? { data: spent, error: null }
-          : name === 'team_activity_release_unlock'
-            ? { data: true, error: null }
-            : { data: 'b-jev', error: null }
+          : { data: 'b-jev', error: null }
     );
     const db = {
       from: (table: string) => inner.from(table),
@@ -1222,9 +1226,17 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
     const error = await send();
     log.mockRestore();
     expect(error).toMatchObject({ code: 'whatsapp_error', definite: true });
-    expect(rpc).toHaveBeenCalledWith('team_activity_release_unlock', {
+    // On the service role, for the person who sent: nobody gives their own
+    // unlock back while a send is under way (334).
+    expect(adminRpc).toHaveBeenCalledWith('team_activity_return_unlock', {
+      p_account: 'acct-1',
+      p_user: 'u-1',
       p_conversation: 'cv-1',
     });
+    expect(rpc).not.toHaveBeenCalledWith(
+      'team_activity_release_unlock',
+      expect.anything()
+    );
   });
 
   it('keeps a spent unlock when the send may have gone out', async () => {
@@ -1236,10 +1248,7 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
     const error = await send();
     log.mockRestore();
     expect(error).toMatchObject({ code: 'whatsapp_error', definite: false });
-    expect(rpc).not.toHaveBeenCalledWith(
-      'team_activity_release_unlock',
-      expect.anything()
-    );
+    expect(adminRpc).not.toHaveBeenCalled();
   });
 
   it('checks the rendered body of a template send', async () => {
