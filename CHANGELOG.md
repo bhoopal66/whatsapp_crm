@@ -12,6 +12,26 @@ and polish.
 
 ## [Unreleased]
 
+### Security: no row a person writes can stop the app
+
+A repeat rule written past the calendar's own checks could freeze the whole
+app; it is refused in the database and never parsed. A person has at most 300
+running series and cancels at most 60 dates an hour. An automation step made
+its own ancestor, a template with a `{{100000000}}` and a crafted text no
+longer hold the server; the manual automation trigger takes 60 calls a minute.
+
+**Migration required: 324** (`324_calendar_limits.sql`, after 278).
+
+### Security: sign-in and webhooks
+
+Password attempts on one person are limited to 60 an hour from every address
+together; a device that has signed in as them before is not kept out by
+guesses from elsewhere. A deactivated login answers like any wrong password.
+Inbound webhooks read at most a few megabytes before they are verified, an
+API key subscribes only to events it may read, and an endpoint stops when its
+key expires. A stranger's number is never matched to a customer stored
+without a country code by its last eight digits.
+
 ### Security: what a signed-in session may reach in the database
 
 An invitation can be used only with its link (the stored hash opened it
