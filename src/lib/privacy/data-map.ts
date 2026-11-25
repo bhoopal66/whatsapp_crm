@@ -1102,6 +1102,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'webhook_inbox',
             // 326: when each workspace was last served (ids and times).
             'webhook_inbox_turns',
+            // 333: the same for outbound webhooks.
+            'webhook_outbox_turns',
             'workspace_audit',
             'privacy_requests',
             'privacy_retention_settings',

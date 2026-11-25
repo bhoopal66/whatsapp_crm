@@ -38,3 +38,17 @@ not switch its endpoints off. Message events (`MESSAGE_EVENTS`) need
 only switch off or delete. A new outbox payload that names a customer carries
 `contact_id` or `conversation_id`, which is how the erase finds it.
 `verify-webhook-keys.sql`.
+
+**Turns and limits (333).** `webhook_outbox_claim_turns` serves the workspaces
+in turns (`webhook_outbox_turns`), at most `OUTBOX_ACCOUNT_SHARE` rows each and
+none of a workspace whose rows are still being sent, a finished pass included;
+`webhook_outbox_claim(p_limit)` stays for the build before it and is the
+fallback on a database before 333. `webhook_enqueue` drops a second
+`contact.opted_out` of a contact (one undelivered, or queued within a minute)
+and everything past 20,000 undelivered rows of an account: one warning per
+transaction, counted in `webhook_outbox_dropped_seq`. No counter row: a writer
+would hold its lock until commit and stop the claim. The trigger
+`webhook_endpoints_limits` holds every writer to 20 endpoints per account
+(INSERT only) and checks a new or changed url and events; a new event goes into
+`WEBHOOK_EVENTS` and a restated `webhook_endpoints_limits` together
+(`outbox.test.ts` compares). `verify-fair-webhooks.sql`.

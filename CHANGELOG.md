@@ -12,6 +12,16 @@ and polish.
 
 ## [Unreleased]
 
+### Security: every workspace's turn in the outbound webhooks
+
+One workspace's webhook events, or its slow receivers, no longer hold back the
+events of the others. Opting the same contact out again and again queues one
+`contact.opted_out`, and a workspace holds at most about 20,000 undelivered
+events. A workspace has at most 20 webhook endpoints (one with more keeps
+them), and an endpoint's URL is `https://` and at most 2,048 characters.
+
+**Migration required: 333** (`333_fair_webhooks.sql`, after 134 and 315).
+
 ### Security: nobody keeps listening to a meeting they left or were removed from
 
 Joining a meeting again ends what the earlier join was receiving, a removal
