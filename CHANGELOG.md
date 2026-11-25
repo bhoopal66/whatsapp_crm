@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Security: a file somebody sends cannot stop the app
+
+PDFs are read in a thread of their own with a time and memory limit, so a
+crafted file is an unreadable document instead of an outage. A PDF over 2,000
+pages fails its checks, and a case file holds at most 5,000 pages.
+
 ### Fixed: going back to an earlier case document had no effect
 
 Attaching a good document again after a bad upload, or one whose expiry date

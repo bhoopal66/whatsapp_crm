@@ -10,10 +10,11 @@
  *   sanitizeOriginalName - the name a file is registered under.
  *
  * Never throws on bytes, mime or spec: a file a check cannot judge fails
- * that check.
+ * that check. Throws only when nothing looked at it (IsolateError `ours`).
  */
 import { createHash } from 'node:crypto';
-import { PDFDocument } from 'pdf-lib';
+
+import { IsolateError, runIsolated } from '@/lib/isolate/isolate';
 
 /** The closed list: the SQL table check refuses any other `allowed_mime`. */
 export const CASE_FILE_MIME = [
@@ -140,14 +141,32 @@ function addDays(isoDate: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-async function pdfPageCount(bytes: Uint8Array): Promise<number> {
+/** More than any statement or agreement we have been sent. */
+export const MAX_PDF_PAGES = 2000;
+
+/**
+ * 0 for a file that cannot be read, in time and within its memory. Read in
+ * a thread of its own: the file is a customer's. Throws an IsolateError of
+ * `ours` when it was never looked at (no thread, too many in line).
+ */
+async function pdfPageCount(
+  bytes: Uint8Array,
+  maxBytes: number
+): Promise<number> {
   try {
-    const doc = await PDFDocument.load(bytes, {
-      ignoreEncryption: true,
-      updateMetadata: false,
-    });
-    return doc.isEncrypted ? 0 : doc.getPageCount();
-  } catch {
+    const { pages } = await runIsolated<{ pages: number }>(
+      'pdf-pages',
+      { bytes, maxPages: MAX_PDF_PAGES },
+      {
+        timeoutMs: 10_000,
+        heapMb: 384,
+        externalMb: 256 + Math.ceil(maxBytes / MIB),
+        maxInputBytes: maxBytes,
+      }
+    );
+    return pages;
+  } catch (err) {
+    if (err instanceof IsolateError && err.ours) throw err;
     return 0;
   }
 }
@@ -189,7 +208,10 @@ export async function runChecks(
 
   if (magicOk && type === 'application/pdf') {
     // Never hand the parser more than the limit allows.
-    const n = await pdfPageCount(bytes.subarray(0, Math.max(0, maxBytes)));
+    const n = await pdfPageCount(
+      bytes.subarray(0, Math.max(0, maxBytes)),
+      maxBytes
+    );
     checks.push({
       name: 'readable',
       ok: n > 0,

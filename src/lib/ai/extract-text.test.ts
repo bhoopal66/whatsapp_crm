@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { beforeDeadline, extractKnowledgeText } from './extract-text';
+import { extractKnowledgeText } from './extract-text';
 
 /** A minimal PDF, one line of Helvetica text per page, with a true xref. */
 function pdf(pages: string[]): ArrayBuffer {
@@ -67,6 +67,15 @@ describe('extractKnowledgeText (PDF)', () => {
     );
   });
 
+  it('stops a read that outlives its time', async () => {
+    // Long enough for a thread to start, far too short to load pdf.js.
+    await expect(
+      read(pdf(['Hello world']), { timeoutMs: 1 })
+    ).rejects.toMatchObject({
+      code: expect.stringMatching(/^pdf_(timeout|busy)$/),
+    });
+  });
+
   it('reports a file that is not a PDF as unreadable', async () => {
     await expect(
       read(new TextEncoder().encode('not a pdf').buffer as ArrayBuffer)
@@ -87,20 +96,5 @@ describe('extractKnowledgeText (text)', () => {
     await expect(
       text(Uint8Array.from(new TextEncoder().encode('a\ufffdb')))
     ).rejects.toMatchObject({ code: 'text_encoding', status: 400 });
-  });
-});
-
-describe('beforeDeadline', () => {
-  it('rejects with pdf_timeout when the work outlives the deadline', async () => {
-    await expect(
-      beforeDeadline(new Promise(() => {}), Date.now() + 10)
-    ).rejects.toMatchObject({ code: 'pdf_timeout' });
-  });
-
-  it('passes the work through when it settles in time', async () => {
-    expect(await beforeDeadline(Promise.resolve(7), Date.now() + 1000)).toBe(7);
-    await expect(
-      beforeDeadline(Promise.reject(new Error('bad')), Date.now() + 1000)
-    ).rejects.toThrow('bad');
   });
 });

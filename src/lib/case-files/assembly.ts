@@ -32,15 +32,12 @@
  * TENANCY: a route has already checked the case belongs to the actor's
  * active account (see store.ts). `actor` NULL is the system job.
  */
-import {
-  PDFDocument,
-  StandardFonts,
-  degrees,
-  type PDFFont,
-  type PDFPage,
-} from 'pdf-lib';
-
 import { recordCustomerDocumentInternal } from '@/lib/customer-docs/record';
+import {
+  IsolateError,
+  runIsolatedBuild,
+  type Limits,
+} from '@/lib/isolate/isolate';
 
 import {
   readDocumentBytes as defaultReadDocumentBytes,
@@ -48,8 +45,6 @@ import {
 } from './bytes';
 import { sha256Hex } from './checks';
 import { dubaiDay } from './day';
-import { exifOrientation } from './exif';
-import { drawFormValues } from './form-appearances';
 import { CASE_FILES_BUCKET, isAlreadyExists } from './intake-file';
 import {
   CASE_FILES_REFUSALS,
@@ -265,33 +260,6 @@ async function planManifest(
 
 // ------------------------------------------------------------ PDF
 
-type Kind = 'pdf' | 'jpeg' | 'png';
-
-/** By the bytes, not the stored MIME. */
-function sniff(bytes: Uint8Array): Kind | null {
-  if (
-    bytes[0] === 0x25 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x44 &&
-    bytes[3] === 0x46
-  )
-    return 'pdf';
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
-    return 'jpeg';
-  if (
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47
-  )
-    return 'png';
-  return null;
-}
-
-const A4: [number, number] = [595.28, 841.89];
-const MARGIN = 48;
-const ROW_H = 16;
-
 interface CoverInfo {
   caseRef: string;
   customerRef: string | null;
@@ -302,160 +270,76 @@ interface CoverInfo {
   merged: boolean;
 }
 
-function fit(text: string, font: PDFFont, size: number, max: number): string {
-  let s = asciiSafe(text);
-  if (font.widthOfTextAtSize(s, size) <= max) return s;
-  while (s.length > 1 && font.widthOfTextAtSize(`${s}...`, size) > max)
-    s = s.slice(0, -1);
-  return `${s}...`;
-}
+/** One build's worst case: the documents, a decoded picture, the output. */
+const BUILD_LIMITS: Limits = {
+  timeoutMs: 120_000,
+  heapMb: 512,
+  externalMb: 1024,
+  maxInputBytes: MAX_BUILD_INPUT_BYTES,
+};
 
-function drawCover(
-  doc: PDFDocument,
-  info: CoverInfo,
-  manifest: readonly ManifestEntry[],
-  font: PDFFont,
-  bold: PDFFont
-): void {
-  const cols = { pos: MARGIN, name: MARGIN + 40, pages: 430, sha: 475 };
-  const nameWidth = cols.pages - cols.name - 8;
-  let page: PDFPage = doc.addPage(A4);
-  let y = A4[1] - MARGIN;
-  const text = (s: string, x: number, size = 10, f = font) =>
-    page.drawText(asciiSafe(s), { x, y, size, font: f });
-
-  text(`Case file ${info.caseRef}`, MARGIN, 18, bold);
-  y -= 28;
-  const lines: [string, string][] = [
-    ['Case reference', info.caseRef],
-    ['Customer reference', info.customerRef ?? '-'],
-    ['Bank', info.bankCode ?? '-'],
-    ['Product', info.product ?? '-'],
-    ['Built', dubaiDay(info.builtAt)],
-    ['Version', String(info.version)],
-    ['Contents', info.merged ? 'Index and every document' : 'Index only'],
-  ];
-  for (const [label, value] of lines) {
-    text(label, MARGIN, 10, bold);
-    page.drawText(fit(value, font, 10, A4[0] - MARGIN - 170), {
-      x: MARGIN + 130,
-      y,
-      size: 10,
-      font,
-    });
-    y -= ROW_H;
-  }
-  y -= ROW_H;
-
-  const header = () => {
-    text('#', cols.pos, 10, bold);
-    text('Document', cols.name, 10, bold);
-    text('Pages', cols.pages, 10, bold);
-    text('SHA-256', cols.sha, 10, bold);
-    y -= ROW_H;
-  };
-  header();
-  for (const e of manifest) {
-    if (y < MARGIN) {
-      page = doc.addPage(A4);
-      y = A4[1] - MARGIN;
-      header();
+type Rendered = { partlyRead: string[] } & (
+  | { bytes: Uint8Array; refused?: undefined }
+  | {
+      refused: 'form' | 'file' | 'too_large';
+      fileId: string | null;
+      why: string | null;
     }
-    text(String(e.position), cols.pos);
-    page.drawText(fit(e.renamedName ?? e.docKey, font, 10, nameWidth), {
-      x: cols.name,
-      y,
-      size: 10,
-      font,
-    });
-    text(e.pages === null ? '-' : String(e.pages), cols.pages);
-    text(e.sha256.slice(0, 12), cols.sha);
-    y -= ROW_H;
-  }
-}
+);
 
-async function appendDocument(
-  doc: PDFDocument,
-  bytes: Uint8Array,
-  fileId: string,
-  name: string
-): Promise<void> {
-  const kind = sniff(bytes);
-  if (kind === 'pdf') {
-    const src = await PDFDocument.load(bytes);
-    try {
-      if (!drawFormValues(src))
-        console.warn(`[case-files] form of ${fileId} not read in full`);
-    } catch (err) {
-      // pdf-lib's message may quote a value: only the kind of error.
-      console.error(
-        `[case-files] form of ${fileId} not drawn (${err instanceof Error ? err.name : '-'})`
-      );
-      throw new CaseFilesRefusedError(
-        'FORM_NOT_FLATTENED',
-        undefined,
-        undefined,
-        name
-      );
-    }
-    const pages = await doc.copyPages(src, src.getPageIndices());
-    for (const p of pages) doc.addPage(p);
-    return;
-  }
-  if (kind === 'jpeg' || kind === 'png') {
-    const img =
-      kind === 'jpeg' ? await doc.embedJpg(bytes) : await doc.embedPng(bytes);
-    const page = doc.addPage(A4);
-    const boxW = A4[0] - 2 * MARGIN;
-    const boxH = A4[1] - 2 * MARGIN;
-    const turn = kind === 'jpeg' ? exifOrientation(bytes) : 1;
-    const sideways = turn === 6 || turn === 8;
-    const scale = sideways
-      ? Math.min(boxW / img.height, boxH / img.width)
-      : Math.min(boxW / img.width, boxH / img.height);
-    const width = img.width * scale;
-    const height = img.height * scale;
-    // The box it fills on the page, and the corner it is turned about.
-    const w = sideways ? height : width;
-    const h = sideways ? width : height;
-    const x = (A4[0] - w) / 2;
-    const y = (A4[1] - h) / 2;
-    page.drawImage(img, {
-      x: turn === 3 || turn === 8 ? x + w : x,
-      y: turn === 3 || turn === 6 ? y + h : y,
-      width,
-      height,
-      rotate: degrees(
-        turn === 3 ? 180 : turn === 6 ? -90 : turn === 8 ? 90 : 0
-      ),
-    });
-    return;
-  }
-  throw new CaseFilesStoreError(`assembly.file ${fileId}`, null);
-}
-
+/** In a thread of its own (isolate/worker/bundle.mjs). */
 async function renderPdf(
   info: CoverInfo,
   manifest: readonly ManifestEntry[],
   documents: readonly { fileId: string; bytes: Uint8Array }[]
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.create({ updateMetadata: false });
-  doc.setCreationDate(info.builtAt);
-  doc.setModificationDate(info.builtAt);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  drawCover(doc, info, manifest, font, bold);
-  if (info.merged)
-    for (const d of documents) {
-      const e = manifest.find((m) => m.fileId === d.fileId);
-      await appendDocument(
-        doc,
-        d.bytes,
-        d.fileId,
-        e?.renamedName ?? e?.docKey ?? d.fileId
-      );
-    }
-  return doc.save();
+  const safe = (s: string | null) => (s === null ? null : asciiSafe(s));
+  let out: Rendered;
+  try {
+    out = await runIsolatedBuild<Rendered>(
+      'bundle',
+      {
+        info: {
+          ...info,
+          caseRef: asciiSafe(info.caseRef),
+          customerRef: safe(info.customerRef),
+          bankCode: safe(info.bankCode),
+          product: safe(info.product),
+          builtDay: dubaiDay(info.builtAt),
+        },
+        manifest: manifest.map((e) => ({
+          ...e,
+          docKey: asciiSafe(e.docKey),
+          renamedName: safe(e.renamedName),
+        })),
+        documents,
+      },
+      BUILD_LIMITS
+    );
+  } catch (err) {
+    if (!(err instanceof IsolateError)) throw err;
+    if (err.ours) throw new CaseFilesRefusedError('STORAGE_UNAVAILABLE');
+    if (err.kind === 'failed')
+      throw new CaseFilesStoreError('assembly.render', null);
+    // More work than one build may be, whatever the bytes add up to.
+    throw new CaseFilesRefusedError('BUILD_TOO_LARGE');
+  }
+  for (const id of out.partlyRead)
+    console.warn(`[case-files] form of ${id} not read in full`);
+  if (out.refused === undefined) return out.bytes;
+  if (out.refused === 'too_large')
+    throw new CaseFilesRefusedError('BUILD_TOO_LARGE');
+  if (out.refused === 'file')
+    throw new CaseFilesStoreError(`assembly.file ${out.fileId}`, null);
+  // pdf-lib's message may quote a value: only the kind of error.
+  console.error(`[case-files] form of ${out.fileId} not drawn (${out.why})`);
+  const e = manifest.find((m) => m.fileId === out.fileId);
+  throw new CaseFilesRefusedError(
+    'FORM_NOT_FLATTENED',
+    undefined,
+    undefined,
+    e?.renamedName ?? e?.docKey ?? out.fileId ?? ''
+  );
 }
 
 // ------------------------------------------------------------ build
