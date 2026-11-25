@@ -171,6 +171,34 @@ describe('what it answers', () => {
     expect(decodeURIComponent(value.split("''")[1])).toContain('تقرير');
   });
 
+  it('never draws a picture that claims a billion pixels', async () => {
+    const png = (w: number, h: number) => {
+      const b = new Uint8Array(64);
+      const v = new DataView(b.buffer);
+      b.set([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10], 0);
+      b.set([0x49, 0x48, 0x44, 0x52], 12);
+      v.setUint32(16, w);
+      v.setUint32(20, h);
+      return b;
+    };
+    const drawn = (bytes: Uint8Array, dest: string) => {
+      fetchMock.mockResolvedValue(
+        new Response(bytes as BodyInit, {
+          headers: { 'content-type': 'image/png' },
+        })
+      );
+      return GET(ask(file, { 'sec-fetch-dest': dest }));
+    };
+    const bomb = await drawn(png(40_000, 30_000), 'image');
+    expect(bomb.status).toBe(413);
+    expect(bomb.headers.get('cache-control')).toBe('no-store');
+    // Opened or downloaded by hand it is a file like any other.
+    expect((await drawn(png(40_000, 30_000), 'document')).status).toBe(200);
+    const photo = await drawn(png(4000, 3000), 'image');
+    expect(photo.status).toBe(200);
+    expect((await photo.arrayBuffer()).byteLength).toBe(64);
+  });
+
   it('passes a range through', async () => {
     answers(
       'audio/ogg',

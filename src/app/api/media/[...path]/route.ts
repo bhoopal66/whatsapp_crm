@@ -18,6 +18,12 @@ import {
 } from '@/lib/auth/auth-unavailable';
 import { isBankGuest } from '@/lib/auth/roles';
 import { streamDeadline } from '@/lib/media/capped-body';
+import {
+  IMAGE_HEAD_BYTES,
+  imagePixels,
+  MAX_DRAWN_PIXELS,
+  peekBody,
+} from '@/lib/media/image-pixels';
 import { mediaViewer } from '@/lib/media/media-viewer';
 import { parseOwnObjectPath } from '@/lib/media/own-object';
 import { ownObjectHeaders } from '@/lib/media/own-object-headers';
@@ -112,7 +118,26 @@ async function serve(
     }
     return new Response(null, { status, headers: out });
   }
-  return new Response(upstream.body, { status, headers: out });
+  let body: ReadableStream<Uint8Array> | null = upstream.body;
+  // A picture about to be drawn: one that claims a billion pixels takes
+  // the tab of everyone who opens the chat. It can still be downloaded.
+  if (
+    body &&
+    status === 200 &&
+    request.headers.get('sec-fetch-dest') === 'image' &&
+    /^image\//.test(out.get('content-type') ?? '')
+  ) {
+    const peeked = await peekBody(body, IMAGE_HEAD_BYTES);
+    if ((imagePixels(peeked.head) ?? 0) > MAX_DRAWN_PIXELS) {
+      await peeked.body.cancel().catch(() => undefined);
+      return NextResponse.json(
+        { error: 'This picture is too large to show. Download it instead.' },
+        { status: 413, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    body = peeked.body;
+  }
+  return new Response(body as BodyInit | null, { status, headers: out });
 }
 
 export function GET(request: Request): Promise<Response> {

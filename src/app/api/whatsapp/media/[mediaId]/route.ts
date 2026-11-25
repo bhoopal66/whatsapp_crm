@@ -1,3 +1,9 @@
+import {
+  IMAGE_HEAD_BYTES,
+  imagePixels,
+  MAX_DRAWN_PIXELS,
+  peekBody,
+} from '@/lib/media/image-pixels'
 import { pickActiveProfile } from '@/lib/auth/active-profile'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
@@ -137,6 +143,22 @@ export async function GET(
       contentType || mimeType
     )
     if (contentLength !== null) headers['Content-Length'] = String(contentLength)
+    if (
+      body &&
+      request.headers.get('sec-fetch-dest') === 'image' &&
+      /^image\//.test(headers['Content-Type'] ?? '')
+    ) {
+      // As /api/media: a picture that claims a billion pixels is not drawn.
+      const peeked = await peekBody(body, IMAGE_HEAD_BYTES)
+      if ((imagePixels(peeked.head) ?? 0) > MAX_DRAWN_PIXELS) {
+        await peeked.body.cancel().catch(() => undefined)
+        return NextResponse.json(
+          { error: 'This picture is too large to show' },
+          { status: 413 }
+        )
+      }
+      return new Response(peeked.body, { status: 200, headers })
+    }
     return new Response(body, { status: 200, headers })
   } catch (error) {
     if (error instanceof BodyTooLargeError) {
