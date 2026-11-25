@@ -83,6 +83,21 @@ describe('POST /api/journeys/[fileId]/advisor', () => {
     expect(h.handle).not.toHaveBeenCalled();
   });
 
+  it('answers 409 for a workflow key every object has', async () => {
+    setup({
+      data: {
+        id: FILE_ID,
+        state: 'P_QUOTE_WAIT',
+        workflow_key: 'constructor',
+        outcome: null,
+      },
+    });
+    const res = await post({ decision: 'QUOTE_READY' });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'UNKNOWN_WORKFLOW' });
+    expect(h.handle).not.toHaveBeenCalled();
+  });
+
   it('runs a decision the state handles on the service-role runner', async () => {
     const queries = setup(fileRow('P_QUOTE_WAIT'));
     h.handle.mockResolvedValue(okResult('P_DECIDE'));

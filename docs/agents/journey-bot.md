@@ -44,6 +44,12 @@ outside the engine barrel. `docs/journey-bot.md` is the contract.
 - The tick (`runJourneyTick`) runs from `GET /api/journeys/cron` and the
   automations cron. `SHIPPED_WORKFLOW_KEY` (`host/tick.ts`) equals 086's
   default key; `host/tick.test.ts` reads the migration. `verify-journeys.sql`.
+- **Workspaces share the tick** (328): due files come from `fairDueRows`, held
+  ones from `journey_drain_candidates`, one file of each account per round. A
+  file whose timer did not fire (an error, or any answer but `ok`) is parked:
+  the tick moves `next_timer_at` forward, 1 minute to 1 hour. That is its only
+  write besides `journey_commit`, which recomputes the column. A workflow is
+  looked up with `Object.hasOwn` (the key comes from a row an admin writes).
 
 - **Overdue sends.** `drain` drops a SEND more than `STALE_AFTER_MS` (24 h)
   past its `notBefore`, or past its commit when it was not held, as `STALE`.

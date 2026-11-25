@@ -1665,6 +1665,9 @@ jobs:
       # 326: one workspace's receipts never hold back another's messages.
       - name: Verify every workspace's turn in the inbound queue (326)
         run: supabase db query --local --file supabase/ci/verify-fair-inbox.sql
+      # 328: one workspace's journeys never hold back another's.
+      - name: Verify every workspace's turn in the journey bot's queues (328)
+        run: supabase db query --local --file supabase/ci/verify-journey-fairness.sql
 
       # Migration 316: the rest of the case desk findings.
       - name: Verify the rest of the case desk

@@ -208,6 +208,27 @@ describe('dispatchInboundToJourney', () => {
     expect(on.handle.mock.calls[0][0]).toMatchObject({ fileId });
   });
 
+  it.each(['ghost.v9', 'constructor', '__proto__'])(
+    'leaves the message alone, without an error, on the unknown workflow %s',
+    async (workflow_key) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const r = run(
+        msg({}),
+        [settings({ workflow_key, start_on_first_inbound: true })],
+        []
+      );
+      expect(await r.out).toEqual({ consumed: false });
+      expect(r.handle).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(`unknown workflow ${workflow_key}`)
+      );
+      expect(error).not.toHaveBeenCalled();
+      warn.mockRestore();
+      error.mockRestore();
+    }
+  );
+
   it('re-runs the event on the file a delivered START_NEW_JOURNEY opened', async () => {
     const start: Action = {
       type: 'START_NEW_JOURNEY',
