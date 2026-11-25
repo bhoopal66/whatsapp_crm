@@ -20,9 +20,7 @@ import { TALK_COLOR, TREND_SERIES } from './trend-chart';
 const axis = {
   tickLine: false,
   axisLine: false,
-  fill: '',
-  stroke: '',
-  className: 'fill-muted-foreground text-xs',
+  tick: { fontSize: 11, fill: 'var(--muted-foreground)' },
 };
 /** The bars the chosen metric is in; the others step back. */
 const SHOWN: Record<CallMetric, readonly string[]> = {
@@ -48,8 +46,8 @@ export function TrendPlot({
       <ComposedChart data={data} margin={{ top: 5, right: 0, left: 0 }}>
         <CartesianGrid className="stroke-border stroke-1" vertical={false} />
         <XAxis dataKey="label" minTickGap={8} {...axis} />
-        <YAxis yAxisId="calls" width={36} allowDecimals={false} {...axis} />
-        <YAxis yAxisId="talk" orientation="right" width={40} {...axis} />
+        <YAxis yAxisId="calls" width={44} allowDecimals={false} {...axis} />
+        <YAxis yAxisId="talk" orientation="right" width={44} {...axis} />
         <Tooltip
           cursor={{ fill: 'var(--muted)', opacity: 0.4 }}
           content={({ active, payload, label }) =>
