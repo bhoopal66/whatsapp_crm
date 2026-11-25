@@ -71,6 +71,13 @@ const createClient = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
   createClient: () => createClient(),
 }));
+const request = vi.hoisted(() => ({ headers: null as Headers | null }));
+vi.mock("next/headers", () => ({
+  headers: async () => {
+    if (!request.headers) throw new Error("outside a request scope");
+    return request.headers;
+  },
+}));
 
 const {
   getCurrentAccount,
@@ -78,6 +85,7 @@ const {
   toErrorResponse,
   UnauthorizedError,
   ForbiddenError,
+  WorkspaceChangedError,
 } = await import("./account");
 
 // Departments (migration 192): one agent/admin row with a department,
@@ -100,6 +108,29 @@ function departmentClient(
   createClient.mockReturnValue({ ...client, rpc });
   return rpc;
 }
+
+describe("getCurrentAccount — the workspace the screen shows", () => {
+  afterEach(() => {
+    request.headers = null;
+  });
+  const from = (headers: Record<string, string> | null) => {
+    request.headers = headers && new Headers(headers);
+    departmentClient({ account_role: "admin" }, { data: false, error: null });
+    return getCurrentAccount();
+  };
+
+  it("refuses a change asked for by a screen of another workspace", async () => {
+    const err = await from({ "x-workspace": "acct-2" }).catch((e) => e);
+    expect(err).toBeInstanceOf(WorkspaceChangedError);
+    expect(toErrorResponse(err).status).toBe(409);
+  });
+
+  it("passes the same workspace, a request that does not say, and no request", async () => {
+    await expect(from({ "x-workspace": "acct-1" })).resolves.toBeTruthy();
+    await expect(from({})).resolves.toBeTruthy();
+    await expect(from(null)).resolves.toBeTruthy();
+  });
+});
 
 describe("getCurrentAccount — departments (192)", () => {
   it("marks an HR agent restricted when the account says so", async () => {

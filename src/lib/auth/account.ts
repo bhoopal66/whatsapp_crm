@@ -25,6 +25,7 @@
 //   }
 // ============================================================
 
+import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -32,6 +33,7 @@ import { createClient } from "@/lib/supabase/server";
 import { pickActiveProfile } from "./active-profile";
 import { AuthUnavailableError, isAuthUnavailable } from "./auth-unavailable";
 import { hasMinRole, isAccountRole, type AccountRole } from "./roles";
+import { WORKSPACE_HEADER } from "./workspace-header";
 import {
   isSalesRestricted,
   toDepartment,
@@ -50,6 +52,17 @@ export class UnauthorizedError extends Error {
   constructor(message = "Unauthorized") {
     super(message);
     this.name = "UnauthorizedError";
+  }
+}
+
+/** The screen that asked shows another workspace than the active one. */
+export class WorkspaceChangedError extends Error {
+  readonly status = 409 as const;
+  constructor(
+    message = "You have switched to another workspace. Reload this page first.",
+  ) {
+    super(message);
+    this.name = "WorkspaceChangedError";
   }
 }
 
@@ -77,6 +90,7 @@ export function toErrorResponse(err: unknown): NextResponse {
   if (
     err instanceof UnauthorizedError ||
     err instanceof ForbiddenError ||
+    err instanceof WorkspaceChangedError ||
     err instanceof AuthUnavailableError
   ) {
     return NextResponse.json({ error: err.message }, { status: err.status });
@@ -190,6 +204,13 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     throw new ForbiddenError(`Unknown account role: ${data.account_role}`);
   }
 
+  // A change asked for by a screen of another workspace (lib/auth/
+  // workspace-header.ts): nothing is done in the wrong one.
+  const shown = await shownWorkspace();
+  if (shown !== null && shown !== data.account_id) {
+    throw new WorkspaceChangedError();
+  }
+
   // Load the account with a plain point lookup by id rather than an
   // embedded FK join (`account:accounts!inner(...)`). The embed forces
   // PostgREST to resolve the profiles.account_id → accounts.id
@@ -238,6 +259,15 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     department,
     salesRestricted,
   };
+}
+
+/** The workspace the asking screen shows; null when it does not say. */
+async function shownWorkspace(): Promise<string | null> {
+  try {
+    return (await headers()).get(WORKSPACE_HEADER) || null;
+  } catch {
+    return null; // no request around us (tests, a job)
+  }
 }
 
 /** PostgREST / Postgres codes for "no such function": 192 not applied. */

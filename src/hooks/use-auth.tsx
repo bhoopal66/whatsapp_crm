@@ -15,6 +15,7 @@ import type { User } from "@supabase/supabase-js";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { DEFAULT_CURRENCY } from "@/lib/currency";
+import { installWorkspaceHeader } from "@/lib/auth/workspace-header";
 import {
   canEditSettings as canEditSettingsFor,
   canManageMembers as canManageMembersFor,
@@ -406,6 +407,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const [profileNotice, setProfileNotice] = useState<ProfileNotice | null>(
     null,
+  );
+
+  // Every change this tab asks for names the workspace it shows.
+  useEffect(
+    () =>
+      installWorkspaceHeader(
+        () => shownRef.current?.profile.account_id ?? null,
+      ),
+    [],
   );
 
   // Every switch lands here: drop what the old workspace cached, tell
