@@ -67,6 +67,7 @@ import {
   providerLabel,
 } from '@/lib/whatsapp/channel-management';
 import { isLinkedStatus } from '@/lib/whatsapp/openwa-connect';
+import { waitingFor, type WaitingAnswer } from '@/lib/whatsapp/number-removal';
 import { OpenWAConnectDialog } from './openwa-connect-dialog';
 import {
   effectiveAccess,
@@ -164,8 +165,10 @@ export function WhatsAppNumbers() {
 
   const [removing, setRemoving] = useState<NumberRow | null>(null);
   // Set after the server answered 409 messages_waiting: the dialog then
-  // asks once more, with this count.
-  const [waitingCount, setWaitingCount] = useState<number | null>(null);
+  // asks once more, with this count. It carries the number it answered
+  // for; `waitingCount` is only that number's own.
+  const [waiting, setWaiting] = useState<WaitingAnswer | null>(null);
+  const waitingCount = waitingFor(removing, waiting);
   const [health, setHealth] = useState<Record<string, NumberHealth>>({});
   // The member roster is what the access dialog edits. If it failed to
   // load, an empty checklist saved back would un-allocate everyone —
@@ -571,7 +574,7 @@ export function WhatsAppNumbers() {
         body?.code === 'messages_waiting' &&
         typeof body?.count === 'number'
       ) {
-        setWaitingCount(body.count);
+        setWaiting({ id: row.id, count: body.count });
         return;
       }
       if (!res.ok) {
@@ -586,7 +589,7 @@ export function WhatsAppNumbers() {
         toast.success(t('removed', { name: channelDisplayName(row) }));
       }
       setRemoving(null);
-      setWaitingCount(null);
+      setWaiting(null);
       invalidateNumberCaches();
       await load();
     } catch {
@@ -1221,7 +1224,7 @@ export function WhatsAppNumbers() {
         onOpenChange={(o) => {
           if (o) return;
           setRemoving(null);
-          setWaitingCount(null);
+          setWaiting(null);
         }}
       >
         <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-sm">
@@ -1254,7 +1257,7 @@ export function WhatsAppNumbers() {
               autoFocus
               onClick={() => {
                 setRemoving(null);
-                setWaitingCount(null);
+                setWaiting(null);
               }}
             >
               {t('cancel')}
