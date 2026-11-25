@@ -13,6 +13,10 @@
  *
  * Only http:// and https:// URLs become links; mentions (<@uuid>,
  * @channel, @here) are atomic tokens resolved as mentionSegments does.
+ *
+ * One pass over the text whatever is in it (format-linear.test.ts): every
+ * reader's browser parses what anyone in the channel wrote. A closer is
+ * looked up, never searched for.
  */
 import { pickedLabelRanges, type ComposerDraft } from './composer';
 import { mentionSegments, type MentionSegment } from './mentions';
@@ -81,10 +85,47 @@ interface Atom {
   node: Inline;
 }
 
+/** Runs of backticks that may close a code span, by length. */
+function codeClosers(line: string): Map<number, number[]> {
+  const byLength = new Map<number, number[]>();
+  for (let k = line.indexOf('`'); k >= 0;) {
+    let m = 1;
+    while (line[k + m] === '`') m++;
+    const after =
+      k + m >= line.length || isWs(line[k + m]) || isPunct(line[k + m]);
+    if (k > 0 && !isWs(line[k - 1]) && after) {
+      const list = byLength.get(m);
+      if (list) list.push(k);
+      else byLength.set(m, [k]);
+    }
+    k = line.indexOf('`', k + m);
+  }
+  return byLength;
+}
+
+/** Where the values from `from` on begin in `list` (ascending). */
+function firstIndexFrom(list: readonly number[], from: number): number {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid] < from) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** The first of `list` (ascending) that is at least `from`; -1 when none. */
+function firstFrom(list: readonly number[] | undefined, from: number): number {
+  if (!list) return -1;
+  return list[firstIndexFrom(list, from)] ?? -1;
+}
+
 /** Code spans, mentions and links of one line: the ranges emphasis never looks inside. */
 function atomsOf(line: string, people: People): Atom[] {
   const atoms: Atom[] = [];
   const free: [number, number][] = [];
+  const closers = codeClosers(line);
   let at = 0;
   for (let i = 0; i < line.length;) {
     if (line[i] !== '`') {
@@ -93,22 +134,11 @@ function atomsOf(line: string, people: People): Atom[] {
     }
     let n = 1;
     while (line[i + n] === '`') n++;
-    let close = -1;
     const before = i === 0 || isWs(line[i - 1]) || isPunct(line[i - 1]);
-    if (before && i + n < line.length && !isWs(line[i + n])) {
-      for (let k = i + n + 1; k < line.length; k++) {
-        if (line[k] !== '`') continue;
-        let m = 1;
-        while (line[k + m] === '`') m++;
-        const after =
-          k + m >= line.length || isWs(line[k + m]) || isPunct(line[k + m]);
-        if (m === n && !isWs(line[k - 1]) && after) {
-          close = k;
-          break;
-        }
-        k += m - 1;
-      }
-    }
+    const close =
+      before && i + n < line.length && !isWs(line[i + n])
+        ? firstFrom(closers.get(n), i + n + 1)
+        : -1;
     if (close < 0) {
       i += n;
       continue;
@@ -156,11 +186,16 @@ function atomsOf(line: string, people: People): Atom[] {
 export function parseInline(line: string, people: People): Inline[] {
   const atoms = atomsOf(line, people);
   const atomAt = new Map(atoms.map((a) => [a.start, a]));
+  const starts = atoms.map((a) => a.start);
   const plain = (from: number, to: number): Inline[] => {
     const out: Inline[] = [];
     let t = from;
-    for (const a of atoms) {
-      if (a.start < from || a.start >= to) continue;
+    for (
+      let k = firstIndexFrom(starts, from);
+      k < atoms.length && atoms[k].start < to;
+      k++
+    ) {
+      const a = atoms[k];
       if (a.start > t) out.push({ type: 'text', text: line.slice(t, a.start) });
       out.push(a.node);
       t = a.end;
@@ -173,17 +208,14 @@ export function parseInline(line: string, people: People): Inline[] {
   // is never a closer.
   const covered = new Uint8Array(line.length);
   for (const a of atoms) covered.fill(1, a.start, a.end);
+  const closers: Record<string, number[]> = { '*': [], _: [], '~': [] };
+  for (let k = 0; k < line.length; k++) {
+    const list = closers[line[k]];
+    if (list && !covered[k] && closeOk(line, k)) list.push(k);
+  }
   const findClose = (c: string, from: number, to: number): number => {
-    for (let k = from; k < to;) {
-      const a = atomAt.get(k);
-      if (a) {
-        k = a.end;
-        continue;
-      }
-      if (line[k] === c && !covered[k] && closeOk(line, k)) return k;
-      k++;
-    }
-    return -1;
+    const k = firstFrom(closers[c], from);
+    return k < to ? k : -1;
   };
   const range = (from: number, to: number): Inline[] => {
     const out: Inline[] = [];
@@ -230,6 +262,12 @@ const joinLines = (lines: string[], people: People): Inline[] =>
 export function parseBody(body: string, people: People): Block[] {
   const lines = body.replace(/\r\n?/g, '\n').split('\n');
   const out: Block[] = [];
+  // The next line, from each, that ends a fence.
+  const fenceEnd: number[] = [];
+  for (let k = lines.length - 1, next = -1; k >= 0; k--) {
+    if (lines[k].trimEnd().endsWith(FENCE)) next = k;
+    fenceEnd[k] = next;
+  }
   let para: string[] = [];
   const flush = () => {
     if (para.length)
@@ -246,12 +284,7 @@ export function parseBody(body: string, people: People): Block[] {
         i++;
         continue;
       }
-      let end = -1;
-      for (let k = i + 1; k < lines.length; k++)
-        if (lines[k].trimEnd().endsWith(FENCE)) {
-          end = k;
-          break;
-        }
+      const end = fenceEnd[i + 1] ?? -1;
       if (end > 0) {
         flush();
         const last = lines[end].trimEnd().slice(0, -3);

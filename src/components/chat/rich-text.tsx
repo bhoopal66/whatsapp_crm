@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 
 import { parseBody, type Block, type Inline } from '@/lib/chat/format';
 import type { ChatPerson } from '@/lib/chat/types';
@@ -121,7 +121,7 @@ export function RichText({
   trailing,
   className,
 }: RichTextProps) {
-  const blocks = parseBody(body, people);
+  const blocks = useMemo(() => parseBody(body, people), [body, people]);
   const last = blocks.length - 1;
   const inLast = blocks[last]?.type === 'paragraph';
   return (
