@@ -1680,6 +1680,9 @@ jobs:
       - name: Verify what one person can set off in a short time (334)
         run: supabase db query --local --file supabase/ci/verify-session-limits.sql
 
+      - name: Verify that a deal room's customer can be erased (335)
+        run: supabase db query --local --file supabase/ci/verify-privacy-deal-rooms.sql
+
       - name: Verify the numbers are written by the server only (322)
         run: supabase db query --local --file supabase/ci/verify-whatsapp-config-server-only.sql
       # 326: one workspace's receipts never hold back another's messages.

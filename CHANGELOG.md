@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: a customer of a deal room can be erased
+
+Erasing a customer who is in a deal room was refused as a whole; it now works
+and takes the files they sent in the room.
+
+**Migration required: 335** (`335_privacy_deal_rooms.sql`), before or after the
+build.
+
 ### Security: bells, refusals, team chat posts and unlocks are bounded per person
 
 One person can no longer ring a colleague thousands of times, use one approved
