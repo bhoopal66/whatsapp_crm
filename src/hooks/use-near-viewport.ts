@@ -13,31 +13,43 @@ import { useEffect, useRef, useState } from 'react';
  * `data-inbox-scroll-root`) because a margin on the document root can't
  * reach past that scroller's clipping. Without IntersectionObserver
  * (very old browsers) it loads straight away, as before.
+ *
+ * `nearNow` does not latch: it follows the element in and out of reach,
+ * for work that is dropped when the reader has scrolled on. It is only
+ * kept up with `{ follow: true }`.
  */
 export function useNearViewport<T extends HTMLElement = HTMLDivElement>(
-  rootMargin = '600px 0px'
+  rootMargin = '600px 0px',
+  { follow = false }: { follow?: boolean } = {}
 ) {
   const ref = useRef<T>(null);
+  const [nearNow, setNearNow] = useState(
+    () => typeof IntersectionObserver === 'undefined'
+  );
   const [near, setNear] = useState(
     () => typeof IntersectionObserver === 'undefined'
   );
 
+  // A latched element is not watched any longer, unless it is followed.
+  const done = near && !follow;
+
   useEffect(() => {
-    if (near) return;
+    if (done) return;
+    if (typeof IntersectionObserver === 'undefined') return;
     const el = ref.current;
     if (!el) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setNear(true);
-          observer.disconnect();
-        }
+        if (entries.some((e) => e.isIntersecting)) setNear(true);
+        // Entries queue up; the last one is where the element is now.
+        if (follow) setNearNow(entries[entries.length - 1].isIntersecting);
+        else if (entries.some((e) => e.isIntersecting)) observer.disconnect();
       },
       { root: el.closest('[data-inbox-scroll-root]'), rootMargin }
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [near, rootMargin]);
+  }, [done, follow, rootMargin]);
 
-  return { ref, near };
+  return { ref, near, nearNow };
 }

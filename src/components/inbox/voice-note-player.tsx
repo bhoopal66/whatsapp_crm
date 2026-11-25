@@ -12,12 +12,17 @@ import { AlertCircle, Download, Loader2, Mic, Pause, Play } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { loadMediaBlob } from '@/lib/media/blob-cache';
+import type { VoiceBounds } from '@/lib/media/voice-bounds';
+import {
+  decodeVoice,
+  measureVoice,
+  type Decoded,
+} from '@/lib/media/voice-decode';
 import { useNearViewport } from '@/hooks/use-near-viewport';
 import {
   formatClock,
   formatRate,
   nextPlaybackRate,
-  peaksFromSamples,
   seededPeaks,
   seekFraction,
   voiceDuration,
@@ -35,63 +40,34 @@ import { browserMediaUrl } from '@/lib/media/own-object';
  * (cached for the inbound proxy) and played from an object URL, so the
  * waveform decode and playback share one download. That also fixes the
  * length: Chrome reports `Infinity` for an Ogg/Opus file without a
- * duration header (every browser-recorded note), and the decoded buffer
- * knows the real one. If the load fails the element falls back to the
+ * duration header (every browser-recorded note), and the note's own
+ * frames say the real one (voice-bounds.ts), which is also what decides
+ * whether it may be decoded at all. If the load fails the element falls back to the
  * plain URL and the waveform stays the seeded stand-in.
  */
 
 /** One note plays at a time across the page, as on the phone. */
 let playingNow: HTMLAudioElement | null = null;
 
-/** Above this the clip is music, not a voice note: skip the PCM decode. */
-const MAX_DECODE_BYTES = 8 * 1024 * 1024;
-const MAX_DECODED = 60;
-
-interface Decoded {
-  peaks: number[];
-  duration: number;
-}
-
-/** Decoded waveforms by URL, so reopening a chat doesn't decode again. */
-const decodedCache = new Map<string, Decoded | null>();
-
-async function decodeVoice(url: string, blob: Blob): Promise<Decoded | null> {
-  if (decodedCache.has(url)) return decodedCache.get(url) ?? null;
-  let result: Decoded | null = null;
-  try {
-    const Ctx =
-      typeof OfflineAudioContext === 'undefined' ? null : OfflineAudioContext;
-    if (Ctx && blob.size <= MAX_DECODE_BYTES) {
-      // An offline context needs no user gesture and owns no device.
-      const ctx = new Ctx(1, 1, 44100);
-      const buffer = await ctx.decodeAudioData(await blob.arrayBuffer());
-      result = {
-        peaks: peaksFromSamples(buffer.getChannelData(0)),
-        duration: buffer.duration,
-      };
-    }
-  } catch {
-    result = null;
-  }
-  decodedCache.set(url, result);
-  while (decodedCache.size > MAX_DECODED) {
-    const oldest = decodedCache.keys().next().value;
-    if (oldest === undefined) break;
-    decodedCache.delete(oldest);
-  }
-  return result;
-}
-
 /** A settled load, tagged with the URL it belongs to. */
 interface Loaded {
   url: string;
+  blob: Blob | null;
   objectUrl: string | null;
-  failed: boolean;
-  decoded: Decoded | null;
+  bounds: VoiceBounds | null;
 }
 
-function useVoiceSource(url: string, enabled: boolean) {
+/**
+ * The bytes once `enabled`, and the real waveform while `near`. Playback
+ * never waits for the waveform: a note that may not be decoded, or whose
+ * turn hasn't come, plays with the stand-in and the counted length.
+ */
+function useVoiceSource(url: string, enabled: boolean, near: boolean) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [decoded, setDecoded] = useState<{
+    url: string;
+    value: Decoded;
+  } | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -101,15 +77,14 @@ function useVoiceSource(url: string, enabled: boolean) {
     loadMediaBlob(url)
       .then(async (blob) => {
         if (cancelled) return;
-        const decoded = await decodeVoice(url, blob);
+        const bounds = await measureVoice(url, blob);
         if (cancelled) return;
         objectUrl = URL.createObjectURL(blob);
-        setLoaded({ url, objectUrl, failed: false, decoded });
+        setLoaded({ url, blob, objectUrl, bounds });
       })
       .catch(() => {
-        if (!cancelled) {
-          setLoaded({ url, objectUrl: null, failed: true, decoded: null });
-        }
+        if (!cancelled)
+          setLoaded({ url, blob: null, objectUrl: null, bounds: null });
       });
 
     return () => {
@@ -119,10 +94,25 @@ function useVoiceSource(url: string, enabled: boolean) {
   }, [url, enabled]);
 
   const current = loaded?.url === url ? loaded : null;
+  const blob = current?.blob ?? null;
+  const value = decoded?.url === url ? decoded.value : null;
+  const wanted = near && value === null;
+
+  useEffect(() => {
+    if (!blob || !wanted) return;
+    // Scrolled away before its turn: skipped, and queued again on return.
+    const stop = new AbortController();
+    decodeVoice(url, blob, stop.signal).then((v) => {
+      if (v && !stop.signal.aborted) setDecoded({ url, value: v });
+    });
+    return () => stop.abort();
+  }, [url, blob, wanted]);
+
   return {
     // Fallback to the plain URL lets the element stream what we couldn't fetch.
     src: current ? (current.objectUrl ?? browserMediaUrl(url)) : null,
-    decoded: current?.decoded ?? null,
+    peaks: value?.peaks,
+    duration: value?.duration ?? current?.bounds?.seconds,
   };
 }
 
@@ -234,8 +224,16 @@ export function VoiceNotePlayer({
 }) {
   const t = useTranslations('Inbox.voice');
   const c = TONES[tone];
-  const { ref: nearRef, near } = useNearViewport();
-  const { src: audioSrc, decoded } = useVoiceSource(src ?? '', near && !!src);
+  const {
+    ref: nearRef,
+    near,
+    nearNow,
+  } = useNearViewport(undefined, { follow: true });
+  const {
+    src: audioSrc,
+    peaks: realPeaks,
+    duration: realDuration,
+  } = useVoiceSource(src ?? '', near && !!src, nearNow);
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -250,12 +248,8 @@ export function VoiceNotePlayer({
   const dragging = useRef(false);
 
   const [fallbackPeaks] = useState(() => seededPeaks(seed));
-  const peaks = decoded?.peaks ?? fallbackPeaks;
-  const duration = voiceDuration(
-    decoded?.duration,
-    elementDuration,
-    knownDuration
-  );
+  const peaks = realPeaks ?? fallbackPeaks;
+  const duration = voiceDuration(realDuration, elementDuration, knownDuration);
   const progress = duration > 0 ? Math.min(1, current / duration) : 0;
 
   const startPlayback = useCallback(() => {

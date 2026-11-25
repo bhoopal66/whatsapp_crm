@@ -45,6 +45,14 @@ them), and an endpoint's URL is `https://` and at most 2,048 characters.
 
 **Migration required: 333** (`333_fair_webhooks.sql`, after 134 and 315).
 
+### Security: a voice note cannot freeze the chat it is sent to
+
+A small file can hold hours of silent audio, and drawing its waveform made the
+tab of everyone who opened the chat unpack all of it. A note's real length is
+now counted from its own frames first, and only a note of up to ten minutes is
+unpacked, one at a time. A longer note, an M4A/AAC or a WAV shows its length
+and a stand-in waveform, and plays as before.
+
 ### Security: nobody keeps listening to a meeting they left or were removed from
 
 Joining a meeting again ends what the earlier join was receiving, a removal
