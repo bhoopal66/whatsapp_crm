@@ -1,50 +1,45 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   MirrorNotSavedError,
   saveMirrorInboundMedia,
 } from './mirror-media-setting';
 
-function client(answer: { data: unknown; error: unknown }) {
-  const calls: unknown[] = [];
-  const chain = {
-    update: (patch: unknown) => {
-      calls.push(patch);
-      return chain;
-    },
-    eq: (col: string, v: string) => {
-      calls.push([col, v]);
-      return chain;
-    },
-    select: (cols: string) => {
-      calls.push(cols);
-      return Promise.resolve(answer);
-    },
-  };
-  return { sb: { from: () => chain } as never, calls };
+function answer(status: number) {
+  const fetchMock = vi.fn<
+    (url: string, init?: RequestInit) => Promise<Response>
+  >(async () => new Response('{}', { status }));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('saveMirrorInboundMedia', () => {
-  it('saves when the row changed', async () => {
-    const { sb, calls } = client({ data: [{ id: 'c1' }], error: null });
-    await expect(
-      saveMirrorInboundMedia(sb, 'c1', true)
-    ).resolves.toBeUndefined();
-    expect(calls).toContainEqual({ mirror_inbound_media: true });
-    expect(calls).toContainEqual(['id', 'c1']);
+  it('saves through the server', async () => {
+    const fetchMock = answer(200);
+    await saveMirrorInboundMedia('c1', true);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/whatsapp/channels/c1');
+    expect(init?.method).toBe('PATCH');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      mirror_inbound_media: true,
+    });
   });
 
-  it('refuses a write that changed no row (RLS filtered it)', async () => {
-    const { sb } = client({ data: [], error: null });
-    await expect(saveMirrorInboundMedia(sb, 'c1', true)).rejects.toBeInstanceOf(
-      MirrorNotSavedError
-    );
+  it('says when the number or the right to change it went', async () => {
+    for (const status of [403, 404]) {
+      answer(status);
+      await expect(saveMirrorInboundMedia('c1', true)).rejects.toBeInstanceOf(
+        MirrorNotSavedError
+      );
+    }
   });
 
-  it('throws the database error', async () => {
-    const { sb } = client({ data: null, error: { message: 'boom' } });
-    await expect(saveMirrorInboundMedia(sb, 'c1', false)).rejects.toThrow(
-      'boom'
-    );
+  it('throws any other failure', async () => {
+    answer(500);
+    const err = await saveMirrorInboundMedia('c1', false).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(MirrorNotSavedError);
   });
 });

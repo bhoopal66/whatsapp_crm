@@ -5,12 +5,15 @@ import {
   disconnectOpenWANumber,
   loadOpenWARow,
 } from '@/lib/whatsapp/openwa-number';
+import { personalNumbersAdmin } from '@/lib/whatsapp/personal-numbers';
 import { wantsForce } from '@/lib/whatsapp/waiting-messages';
 
 /**
  * DELETE /api/whatsapp/config/openwa/[configId] — disconnect an OpenWA
  * number (also the Cancel of a QR that was never scanned). Admin+, and
- * any number of the account, a person's own one included.
+ * any number of the account, a person's own one included: taking the
+ * permission away needs the number gone first (190), and a leaver's
+ * number has to be removable by the admin who handles the leaving.
  *
  * Gateway teardown, row delete and default promotion are
  * `disconnectOpenWANumber`. Answers `{ ok: true, gatewayCleanup }`:
@@ -42,7 +45,7 @@ export async function DELETE(
   }
   if (!row) return NextResponse.json({ ok: true, gatewayCleanup: 'complete' });
 
-  return disconnectOpenWANumber(supabase, accountId, row, {
+  return disconnectOpenWANumber(personalNumbersAdmin(), accountId, row, {
     force: wantsForce(request),
   });
 }

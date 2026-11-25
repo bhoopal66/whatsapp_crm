@@ -5,9 +5,10 @@
 // Body (every field optional):
 //   { label?: string, member_ids?: string[], team_ids?: string[],
 //     expected_member_ids?, expected_team_ids?: the lists the screen
-//     showed, is_primary?: true }
+//     showed, is_primary?: true, mirror_inbound_media?: boolean }
 //
-// Admin-only. Connecting and disconnecting stay on the provider routes
+// Admin-only; a personal number (190) is renamed or switched only by its
+// person or the workspace owner. Connecting and disconnecting stay on the provider routes
 // (`/api/whatsapp/config`, `/api/whatsapp/config/meta`), which own the
 // credential checks; this route only edits what is shared by both.
 //
@@ -23,13 +24,16 @@
 import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
-import { isBankGuest } from '@/lib/auth/roles';
+import { isBankGuest, isOwner } from '@/lib/auth/roles';
 import {
   normalizeChannelLabel,
   validateIdList,
   validateMemberIds,
 } from '@/lib/whatsapp/channel-management';
-import { personalNumberRefusal } from '@/lib/whatsapp/personal-numbers';
+import {
+  personalNumberRefusal,
+  personalNumbersAdmin,
+} from '@/lib/whatsapp/personal-numbers';
 
 const TEAM_NOT_IN_ACCOUNT = 'Every team allocated must belong to this account';
 
@@ -44,7 +48,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { supabase, accountId } = await requireRole('admin');
+    const { supabase, accountId, userId, role } = await requireRole('admin');
     const { id } = await context.params;
     const body = (await request.json().catch(() => ({}))) as Record<
       string,
@@ -55,7 +59,7 @@ export async function PATCH(
     // a cross-account write would otherwise read as "0 rows updated".
     const { data: channel, error: findError } = await supabase
       .from('whatsapp_config')
-      .select('id')
+      .select('id, user_id, is_personal')
       .eq('id', id)
       .eq('account_id', accountId)
       .maybeSingle();
@@ -163,17 +167,50 @@ export async function PATCH(
       );
     }
 
-    if (label !== undefined) {
-      const { error } = await supabase
+    const mirror = body.mirror_inbound_media;
+    if (mirror !== undefined && typeof mirror !== 'boolean') {
+      return NextResponse.json(
+        { error: 'mirror_inbound_media must be true or false' },
+        { status: 400 }
+      );
+    }
+
+    if (label !== undefined || mirror !== undefined) {
+      if (
+        channel.is_personal === true &&
+        channel.user_id !== userId &&
+        !isOwner(role)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'Only its person or the workspace owner can change a personal WhatsApp number.',
+          },
+          { status: 403 }
+        );
+      }
+      // Service role: no session may write whatsapp_config (322).
+      const { data: changed, error } = await personalNumbersAdmin()
         .from('whatsapp_config')
-        .update({ label, updated_at: new Date().toISOString() })
+        .update({
+          ...(label !== undefined ? { label } : {}),
+          ...(mirror !== undefined ? { mirror_inbound_media: mirror } : {}),
+          updated_at: new Date().toISOString(),
+        })
         .eq('id', id)
-        .eq('account_id', accountId);
+        .eq('account_id', accountId)
+        .select('id');
       if (error) {
         console.error('[whatsapp/channels] rename failed:', error);
         return NextResponse.json(
           { error: 'Failed to rename WhatsApp number' },
           { status: 500 }
+        );
+      }
+      if (!changed || changed.length === 0) {
+        return NextResponse.json(
+          { error: 'WhatsApp number not found' },
+          { status: 404 }
         );
       }
     }

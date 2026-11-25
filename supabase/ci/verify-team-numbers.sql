@@ -50,6 +50,7 @@ DECLARE
   t5       UUID;
   r        TEXT;
   n        INT := 0;
+  n_gone int;
   failed   TEXT[] := '{}';
 BEGIN
   BEGIN
@@ -295,7 +296,14 @@ BEGIN
   END IF;
 
   PERFORM pg_temp.tn_try(u_admin, format('SELECT set_team_channels(%L, ARRAY[%L, %L]::uuid[])::text', t2, w1, w2));
-  r := pg_temp.tn_try(u_admin, format('DELETE FROM whatsapp_config WHERE id = %L', w2));
+  -- The server removes it (322: no session writes whatsapp_config).
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  SET LOCAL ROLE service_role;
+  DELETE FROM whatsapp_config WHERE id = w2;
+  GET DIAGNOSTICS n_gone = ROW_COUNT;
+  RESET ROLE;
+  r := CASE WHEN n_gone = 1 THEN 'ok' ELSE n_gone::text END;
   n := n + 1;
   IF r <> 'ok'
      OR EXISTS (SELECT 1 FROM whatsapp_channel_teams WHERE config_id = w2)

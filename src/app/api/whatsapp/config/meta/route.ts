@@ -21,7 +21,6 @@ import {
   waitingMessages,
   wantsForce,
 } from '@/lib/whatsapp/waiting-messages';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   authUnavailableResponse,
   isAuthUnavailable,
@@ -190,8 +189,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    let ctx;
     try {
-      await requireRole('admin');
+      ctx = await requireRole('admin');
     } catch (err) {
       return toErrorResponse(err);
     }
@@ -206,13 +206,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const accountId = await resolveAccountId(supabase, user.id);
-    if (!accountId) {
-      return NextResponse.json(
-        { error: 'Your profile is not linked to an account.' },
-        { status: 403 }
-      );
-    }
+    // The workspace the admin check was made in, never a second read:
+    // the writes below bypass RLS (322).
+    const { accountId } = ctx;
 
     const body = (await request.json()) as {
       phone_number_id?: string;
@@ -444,10 +440,12 @@ export async function POST(request: Request) {
     };
 
     if (existing) {
-      const { error } = await supabase
+      const { error } = await personalNumbersAdmin()
         .from('whatsapp_config')
         .update(baseRow)
-        .eq('id', existing.id);
+        .eq('id', existing.id)
+        .eq('account_id', accountId)
+        .eq('provider', 'meta');
       if (claimedByAnother(error)) return claimedResponse();
       if (error) {
         console.error('[whatsapp/config/meta] update failed:', error);
@@ -476,14 +474,16 @@ export async function POST(request: Request) {
         );
       }
 
-      const { error } = await supabase.from('whatsapp_config').insert({
-        account_id: accountId,
-        user_id: user.id,
-        provider: 'meta',
-        label: body.label?.trim() || 'Marketing (Cloud API)',
-        is_primary: (siblingCount ?? 0) === 0,
-        ...baseRow,
-      });
+      const { error } = await personalNumbersAdmin()
+        .from('whatsapp_config')
+        .insert({
+          account_id: accountId,
+          user_id: user.id,
+          provider: 'meta',
+          label: body.label?.trim() || 'Marketing (Cloud API)',
+          is_primary: (siblingCount ?? 0) === 0,
+          ...baseRow,
+        });
       if (claimedByAnother(error)) return claimedResponse();
       if (error) {
         console.error('[whatsapp/config/meta] insert failed:', error);
@@ -527,8 +527,9 @@ export async function POST(request: Request) {
 /** Disconnect the Meta number. Leaves the Whapi channel untouched. */
 export async function DELETE(request: Request) {
   try {
+    let ctx;
     try {
-      await requireRole('admin');
+      ctx = await requireRole('admin');
     } catch (err) {
       return toErrorResponse(err);
     }
@@ -543,13 +544,9 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const accountId = await resolveAccountId(supabase, user.id);
-    if (!accountId) {
-      return NextResponse.json(
-        { error: 'Your profile is not linked to an account.' },
-        { status: 403 }
-      );
-    }
+    // The workspace the admin check was made in, never a second read:
+    // the writes below bypass RLS (322).
+    const { accountId } = ctx;
 
     // Customer messages the gateway was told we got, not processed yet,
     // go with the number (webhook_inbox cascades): ask once more. The
@@ -568,7 +565,7 @@ export async function DELETE(request: Request) {
 
     // Routes pointing at this channel go with it (ON DELETE CASCADE),
     // so every surface routed to Meta falls back to the primary.
-    const { error } = await supabase
+    const { error } = await personalNumbersAdmin()
       .from('whatsapp_config')
       .delete()
       .eq('account_id', accountId)
@@ -585,10 +582,7 @@ export async function DELETE(request: Request) {
     // If the Meta number was the default, hand the flag to the oldest
     // remaining number, so every "Use default" still names a real one
     // rather than whatever `primaryChannel` happens to see first.
-    await promoteOldestToPrimary(
-      supabase as unknown as SupabaseClient,
-      accountId
-    );
+    await promoteOldestToPrimary(personalNumbersAdmin(), accountId);
 
     return NextResponse.json({ success: true });
   } catch (error) {

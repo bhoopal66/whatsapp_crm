@@ -1652,6 +1652,9 @@ jobs:
       - name: Verify what a signed-in session may reach (321)
         run: supabase db query --local --file supabase/ci/verify-session-grants.sql
 
+      - name: Verify the numbers are written by the server only (322)
+        run: supabase db query --local --file supabase/ci/verify-whatsapp-config-server-only.sql
+
       # Migration 316: the rest of the case desk findings.
       - name: Verify the rest of the case desk
         run: supabase db query --local --file supabase/ci/verify-desk-rest.sql

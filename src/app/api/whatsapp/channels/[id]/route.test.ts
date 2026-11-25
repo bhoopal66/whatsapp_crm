@@ -6,7 +6,32 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // is refused before anything is written, and the RPC's own refusals map
 // onto the route's status codes by SQLSTATE and hint.
 
-const mocks = vi.hoisted(() => ({ requireRole: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  requireRole: vi.fn(),
+  rpc: vi.fn(),
+  adminUpdates: [] as Array<{ patch: unknown; eqs: unknown[][] }>,
+}));
+
+// The numbers are written with the service role only (322).
+vi.mock('@/lib/whatsapp/personal-numbers', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  personalNumbersAdmin: () => ({
+    from: () => ({
+      update: (patch: unknown) => {
+        const call = { patch, eqs: [] as unknown[][] };
+        mocks.adminUpdates.push(call);
+        const b: Record<string, unknown> = {
+          eq: (...args: unknown[]) => {
+            call.eqs.push(args);
+            return b;
+          },
+          select: async () => ({ data: [{ id: 'cfg-1' }], error: null }),
+        };
+        return b;
+      },
+    }),
+  }),
+}));
 
 vi.mock('@/lib/auth/account', () => ({
   requireRole: mocks.requireRole,
@@ -23,7 +48,7 @@ const neqCalls: unknown[][] = [];
 
 function query(result: Result) {
   const builder: Record<string, unknown> = {};
-  for (const m of ['select', 'eq', 'update']) {
+  for (const m of ['select', 'eq']) {
     builder[m] = () => builder;
   }
   builder.neq = (...args: unknown[]) => {
@@ -56,6 +81,8 @@ function ctx(tables: Record<string, Result> = {}) {
       rpc: mocks.rpc,
     },
     accountId: 'account-1',
+    userId: 'user-1',
+    role: 'admin',
   };
 }
 
@@ -230,5 +257,51 @@ describe('PATCH /api/whatsapp/channels/[id] — personal numbers (190)', () => {
     expect(mocks.rpc).toHaveBeenCalledWith('set_primary_channel', {
       p_config_id: 'cfg-1',
     });
+  });
+});
+
+describe('PATCH /api/whatsapp/channels/[id] { label, mirror_inbound_media }', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.adminUpdates.length = 0;
+  });
+
+  it('writes through the service role, in the active workspace only', async () => {
+    mocks.requireRole.mockResolvedValue(ctx());
+    const res = await PATCH(request({ mirror_inbound_media: false }), params);
+    expect(res.status).toBe(200);
+    expect(mocks.requireRole).toHaveBeenCalledWith('admin');
+    expect(mocks.adminUpdates[0].patch).toMatchObject({
+      mirror_inbound_media: false,
+    });
+    expect(mocks.adminUpdates[0].eqs).toEqual([
+      ['id', 'cfg-1'],
+      ['account_id', 'account-1'],
+    ]);
+  });
+
+  it("leaves a colleague's personal number to them and the owner", async () => {
+    const personal = {
+      whatsapp_config: {
+        data: { id: 'cfg-1', is_personal: true, user_id: 'ana' },
+      },
+    };
+    mocks.requireRole.mockResolvedValue(ctx(personal));
+    const refused = await PATCH(request({ label: 'Mine' }), params);
+    expect(refused.status).toBe(403);
+    expect(mocks.adminUpdates).toHaveLength(0);
+
+    mocks.requireRole.mockResolvedValue({ ...ctx(personal), role: 'owner' });
+    expect((await PATCH(request({ label: 'Mine' }), params)).status).toBe(200);
+    mocks.requireRole.mockResolvedValue({ ...ctx(personal), userId: 'ana' });
+    expect((await PATCH(request({ label: 'Mine' }), params)).status).toBe(200);
+  });
+
+  it('answers 404 for a number of another workspace', async () => {
+    mocks.requireRole.mockResolvedValue(
+      ctx({ whatsapp_config: { data: null } })
+    );
+    expect((await PATCH(request({ label: 'x' }), params)).status).toBe(404);
+    expect(mocks.adminUpdates).toHaveLength(0);
   });
 });

@@ -12,6 +12,17 @@ and polish.
 
 ## [Unreleased]
 
+### Security: WhatsApp numbers are written by the server only
+
+Nobody's session can add, change or delete a connected number straight in the
+database any more; the Settings screens work as before. A workspace holds at
+most 200 numbers, a phone is refused as connected in another workspace only
+while it really is, and a colleague's personal number is renamed only by them
+or the workspace owner (an admin can still remove one).
+
+**Migration required: 322** (`322_whatsapp_config_server_only.sql`, after 314;
+start the new build first).
+
 ### Security: what a signed-in session may reach in the database
 
 An invitation can be used only with its link (the stored hash opened it
