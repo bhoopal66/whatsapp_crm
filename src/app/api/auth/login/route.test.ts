@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   profileFilter: vi.fn(),
   cookieSet: vi.fn(),
   cookieDelete: vi.fn(),
+  device: undefined as string | undefined,
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -35,7 +36,17 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }));
 vi.mock('next/headers', () => ({
-  cookies: async () => ({ set: mocks.cookieSet, delete: mocks.cookieDelete }),
+  cookies: async () => ({
+    get: (name: string) =>
+      name === 'wacrm-device' && mocks.device
+        ? { name, value: mocks.device }
+        : undefined,
+    set: (name: string, value: string, options: unknown) => {
+      if (name === 'wacrm-device') mocks.device = value;
+      else mocks.cookieSet(name, value, options);
+    },
+    delete: mocks.cookieDelete,
+  }),
 }));
 vi.mock('@/lib/auth/edge-guards', () => ({
   edgeAuthGuards: () => mocks.guards,
@@ -104,6 +115,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   mocks.signIn.mockReset();
   mocks.profiles = [];
+  mocks.device = undefined;
   mocks.cookieSet.mockClear();
   mocks.cookieDelete.mockClear();
   mocks.profileFilter.mockClear();
@@ -267,14 +279,61 @@ describe('POST /api/auth/login', () => {
     expect((await login('alice@example.com', PASSWORD)).status).toBe(200);
   });
 
-  it('keeps the deactivated message for a banned member, and counts the attempt', async () => {
+  it('answers a banned member as any wrong password, and counts the attempt', async () => {
     answer(apiError(400, 'user_banned', 'User is banned'));
-    const res = await login('gone@example.com', 'anything');
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({
-      error: 'Your access has been deactivated. Contact your administrator.',
-    });
-    expect(store.fail).toHaveBeenCalledTimes(1);
+    const gone = await login('gone@example.com', 'anything');
+    answer();
+    const wrong = await login('alice@example.com');
+    expect(gone.status).toBe(wrong.status);
+    expect(await gone.json()).toEqual(await wrong.json());
+    expect(store.fail).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops guessing at one person from any number of addresses', async () => {
+    // A new /64 every time: no address is ever locked or rate limited.
+    const at = (n: number) => `2001:db8:${n.toString(16)}::1`;
+    const statuses: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      statuses.push((await login('alice@example.com', 'wrong', at(i))).status);
+    }
+    expect(statuses.filter((s) => s === 401)).toHaveLength(60);
+    expect(new Set(statuses.slice(60))).toEqual(new Set([429]));
+    expect(mocks.signIn).toHaveBeenCalledTimes(60);
+    // Not even with the right password, from a device never seen before.
+    expect((await login('alice@example.com', PASSWORD, at(999))).status).toBe(
+      429
+    );
+    // Nobody else is affected, and it passes within the hour.
+    expect((await login('bob@example.com', PASSWORD, at(1000))).status).toBe(
+      200
+    );
+    vi.setSystemTime(Date.now() + 3_600_000);
+    expect((await login('alice@example.com', PASSWORD, at(1001))).status).toBe(
+      200
+    );
+  });
+
+  it('a device that has signed in before is not kept out by guesses from elsewhere', async () => {
+    expect((await login('alice@example.com', PASSWORD)).status).toBe(200);
+    const mine = mocks.device;
+    expect(mine).toMatch(/^\d{13}\.[\w-]{22}\.[\w-]{43}$/);
+    mocks.device = undefined;
+    for (let i = 0; i < 70; i++) {
+      await login('alice@example.com', 'wrong', `2001:db8:${i}::1`);
+    }
+    expect(
+      (await login('alice@example.com', PASSWORD, '198.51.100.1')).status
+    ).toBe(429);
+    mocks.device = mine;
+    expect((await login('alice@example.com', PASSWORD)).status).toBe(200);
+    // Alice's device is nothing for Bob, and has a budget of its own.
+    expect(mocks.device!.split('~')).toHaveLength(1);
+    let refused = 0;
+    for (let i = 0; i < 80; i++) {
+      const res = await login('alice@example.com', 'wrong', `2001:dba:${i}::1`);
+      if (res.status === 429) refused++;
+    }
+    expect(refused).toBeGreaterThanOrEqual(20);
   });
 
   it('does not count GoTrue throttling (429) or GoTrue being down (503)', async () => {
@@ -320,7 +379,7 @@ describe('POST /api/auth/login', () => {
   });
 
   describe('the saved interface language (migration 259)', () => {
-    it('writes the active row\'s language into NEXT_LOCALE', async () => {
+    it("writes the active row's language into NEXT_LOCALE", async () => {
       mocks.profiles = [
         { is_active: false, preferred_language: 'ko' },
         { is_active: true, preferred_language: 'ar' },

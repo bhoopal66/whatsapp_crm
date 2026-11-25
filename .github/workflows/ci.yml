@@ -35,7 +35,7 @@ jobs:
       # Matches vitest.config.ts: the dial tests run with calling on.
       NEXT_PUBLIC_PBX_OUTBOUND_CALLS: 'on'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Node 22: @supabase/supabase-js (2.108) builds its Realtime client
       # in createClient and throws on Node < 22, which has no global
@@ -43,7 +43,7 @@ jobs:
       # support"). On 20 every route that makes a server client
       # answered 500, and the groups route tests failed only here.
       # Keep in step with the Dockerfile.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm

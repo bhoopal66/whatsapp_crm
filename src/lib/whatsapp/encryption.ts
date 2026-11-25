@@ -69,6 +69,7 @@ export function decrypt(encryptedText: string): string {
       'aes-256-gcm',
       Buffer.from(ENCRYPTION_KEY, 'hex'),
       iv,
+      { authTagLength: AUTH_TAG_LENGTH },
     )
     decipher.setAuthTag(authTag)
     let decrypted = decipher.update(ctHex, 'hex', 'utf8')

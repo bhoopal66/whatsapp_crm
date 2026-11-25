@@ -7,6 +7,8 @@
 //   1. The lock and the admin rate limits (`admitAdmin`) for the pair
 //      (client IP, lower-cased email). A locked pair answers 423 and a
 //      refused rate 429 without GoTrue ever seeing the password.
+//      Then the attempts on this person from everywhere together
+//      (password-check.ts), so a pool of addresses is stopped as well.
 //   2. `signInWithPassword` on the SSR client, which writes the session
 //      cookies onto this response.
 //   3. The outcome through the lockout (`settleAdmin`): a failure counts
@@ -18,8 +20,9 @@
 //      language clears a cookie a previous login on this browser left.
 //
 // Every credential failure is one 401 with one message, so the answer
-// never says whether the email exists. A banned (deactivated) member
-// keeps the message the page has always shown them (403). The lockout
+// never says whether the email exists or belonged to somebody who has
+// left: GoTrue refuses a banned login before it reads the password, so a
+// message of its own told anyone who used to work here. The lockout
 // fails CLOSED: if its store cannot be read or written, sign-in answers
 // 503 rather than let guesses through uncounted. GoTrue being down or
 // throttling us is neither a failure nor a success, and is not counted.
@@ -43,12 +46,18 @@ import {
 } from '@/lib/auth/password-check';
 import { isLocale, LOCALE_COOKIE, LOCALE_COOKIE_OPTIONS } from '@/i18n/locales';
 import { pickActiveProfile } from '@/lib/auth/active-profile';
+import {
+  DEVICE_COOKIE,
+  DEVICE_COOKIE_OPTIONS,
+  knownDevice,
+  rememberDevice,
+} from '@/lib/auth/device-cookie';
 import { createClient } from '@/lib/supabase/server';
+import { authCookieOptions } from '@/lib/supabase/urls';
 
 const MESSAGES = {
   badRequest: 'Email and password are required',
   invalid: 'Invalid email or password',
-  deactivated: 'Your access has been deactivated. Contact your administrator.',
   locked: 'Too many failed sign-in attempts. Try again later.',
   throttled: 'Too many sign-in requests. Try again shortly.',
   unavailable: 'Sign-in is temporarily unavailable',
@@ -61,9 +70,11 @@ export async function POST(request: Request) {
 
   let signedIn: { supabase: SupabaseClient; userId: string | null } | null =
     null;
+  const store = await cookies();
   const check = await checkPassword({
     headers: request.headers,
     email,
+    device: knownDevice(store.get(DEVICE_COOKIE)?.value, email),
     label: 'POST /api/auth/login',
     attempt: async (user) => {
       const result = await signIn(user, password);
@@ -83,7 +94,6 @@ export async function POST(request: Request) {
     case 'unavailable':
       return json(503, MESSAGES.unavailable);
     case 'banned':
-      return json(403, MESSAGES.deactivated);
     case 'invalid':
       return json(401, MESSAGES.invalid);
   }
@@ -92,6 +102,18 @@ export async function POST(request: Request) {
     supabase: null,
     userId: null,
   };
+  try {
+    store.set(
+      DEVICE_COOKIE,
+      rememberDevice(store.get(DEVICE_COOKIE)?.value, email),
+      {
+        ...DEVICE_COOKIE_OPTIONS,
+        secure: authCookieOptions().secure,
+      }
+    );
+  } catch (err) {
+    console.error('[POST /api/auth/login] device cookie failed:', err);
+  }
   if (supabase && userId) await applySavedLanguage(supabase, userId);
   return NextResponse.json({ ok: true });
 }

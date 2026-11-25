@@ -18,6 +18,11 @@ export const DEFAULT_SCOPES = {
   'webhook.ip': { limit: 600, windowMs: 1000, failOpen: true },
   'admin.ip': { limit: 10, windowMs: 1000, failOpen: false },
   'admin.user': { limit: 30, windowMs: 1000, failOpen: false },
+  // Password attempts on one person, from every address together (and, for
+  // a device that has signed in as them before, on that device alone). The
+  // lockout counts per address, so a rented pool of addresses was not
+  // stopped by it. Fail closed, as the lockout does.
+  'signin.person': { limit: 60, windowMs: 3_600_000, failOpen: false },
   'brain.search': { limit: 60, windowMs: 60_000, failOpen: true },
   // The public web form (migration 249): 10 a minute per client IP
   // (submissions and preflights), 5 an hour per client IP on one form,

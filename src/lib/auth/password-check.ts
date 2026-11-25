@@ -6,16 +6,22 @@
 //   1. The lock and the admin rate limits (`admitAdmin`) for the pair
 //      (client IP, lower-cased email). A refused caller never reaches
 //      `attempt`.
-//   2. `attempt`, which asks GoTrue.
-//   3. The outcome through the lockout (`settleAdmin`).
+//   2. The attempts on this person from every address together
+//      ('signin.person'), counted per device for a device that has signed
+//      in as them before (device-cookie.ts).
+//   3. `attempt`, which asks GoTrue.
+//   4. The outcome through the lockout (`settleAdmin`).
 //
 // Fails CLOSED: a lockout store that cannot be read, or a failure that
 // cannot be counted, is `unavailable`. GoTrue being down or throttling
 // us is neither a failure nor a success, and is not counted.
 // ============================================================
 
+import crypto from 'node:crypto';
+
 import { edgeAuthGuards } from '@/lib/auth/edge-guards';
 import { admitAdmin, clientIp, settleAdmin } from '@/lib/edge';
+import { countEdgeRefusal } from '@/lib/metrics/registry';
 
 export type SignInOutcome =
   'ok' | 'invalid' | 'banned' | 'throttled' | 'unavailable';
@@ -30,6 +36,8 @@ export const MAX_PASSWORD_LENGTH = 1024;
 export async function checkPassword(opts: {
   headers: Headers;
   email: string;
+  /** `knownDevice(...)`: this device has signed in as them before. */
+  device?: string | null;
   /** For the log, e.g. `POST /api/auth/login`. */
   label: string;
   /** Asks GoTrue about the exact string the lockout keys on. */
@@ -47,6 +55,15 @@ export async function checkPassword(opts: {
         outcome: refused.status === 423 ? 'locked' : 'rate_limited',
         retryAfterMs: refused.retryAfterMs,
       };
+    }
+    const person = await guards.limiter.check(
+      'signin.person',
+      opts.device ? `device:${opts.device}` : `email:${emailKey(user)}`
+    );
+    if (person.degraded) return { outcome: 'unavailable' };
+    if (!person.allowed) {
+      countEdgeRefusal('signin_rate_limited');
+      return { outcome: 'rate_limited', retryAfterMs: person.retryAfterMs };
     }
   } catch (err) {
     console.error(`[${label}] lockout store failed:`, err);
@@ -72,6 +89,10 @@ export async function checkPassword(opts: {
   }
   return { outcome };
 }
+
+/** The email, not readable in the rate table. */
+const emailKey = (email: string) =>
+  crypto.createHash('sha256').update(email).digest('base64url').slice(0, 24);
 
 /**
  * GoTrue's answer → what it means here. A ban is checked before the
