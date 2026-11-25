@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Security: what a person writes is of a sane size and date
+
+Rows written straight into the database by a signed-in person are held to a
+size, real dates and real numbers, and a person's task cannot pose as a
+system task.
+
+**Migration required: 332** (`332_session_rows.sql`).
+
 ### Security: access ends when a person leaves
 
 Removing somebody from a workspace ends their private team-chat channels, HR
