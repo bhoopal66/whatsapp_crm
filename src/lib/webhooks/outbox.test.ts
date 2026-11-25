@@ -69,7 +69,8 @@ describe('drainWebhookOutbox', () => {
         occurred_at: '2026-10-21T10:00:00Z',
         account_id: 'acct-1',
         data: { case_id: 'k1', occurred_at: '2026-10-21T10:00:00Z' },
-      }
+      },
+      { outbox: true }
     );
     // No occurred_at in the payload: the row's created_at.
     expect(deliverSigned).toHaveBeenNthCalledWith(
@@ -77,7 +78,8 @@ describe('drainWebhookOutbox', () => {
       db,
       'acct-2',
       'contact.opted_out',
-      expect.objectContaining({ occurred_at: '2026-10-21T10:00:02Z' })
+      expect.objectContaining({ occurred_at: '2026-10-21T10:00:02Z' }),
+      { outbox: true }
     );
   });
 
@@ -230,6 +232,94 @@ describe('drainWebhookOutbox', () => {
     await new Promise((r) => setTimeout(r, 0));
     deliverSigned.mockImplementation(async () => true);
     expect((await drainWebhookOutbox(db)).claimed).toBe(48);
+  });
+
+  it.each([
+    ['all of a short queue', 20, 60],
+    ['up to the limit', 100, OUTBOX_CLAIM_LIMIT],
+  ])(
+    'rows sent while a claim runs do not end the pass: %s',
+    async (_name, each, claimed) => {
+      const rows = ['a', 'b', 'c'].flatMap((acct, n) =>
+        Array.from({ length: each }, (_, i) => row(n * 1000 + i, acct))
+      );
+      const claim = queue(rows);
+      const open: (() => void)[] = [];
+      // One row ends the wait; the others are sent during the next claim,
+      // which still names their workspaces as busy.
+      deliverSigned.mockImplementation((async () => {
+        await new Promise<void>((r) => open.push(r));
+        return true;
+      }) as never);
+      rpc.mockImplementation((async (fn: string, args: never) => {
+        const answer = await claim(fn, args);
+        const sendAll = () => open.splice(0).forEach((r) => r());
+        sendAll();
+        await new Promise((r) => setTimeout(r, 0));
+        const last = rows.length === 3 * each - claimed;
+        setTimeout(last ? sendAll : () => open.shift()?.(), 0);
+        return answer;
+      }) as never);
+      const res = await drainWebhookOutbox(db, { now: () => 0, passMs: 5000 });
+      deliverSigned.mockImplementation(async () => true);
+      expect(res).toEqual({
+        claimed,
+        delivered: claimed,
+        failed: 0,
+        stoppedEarly: false,
+      });
+      expect(rows).toHaveLength(3 * each - claimed);
+    }
+  );
+
+  it('does not spin for a workspace another pass is sending', async () => {
+    const rows = Array.from({ length: 10 }, (_, i) => row(i, 'shared'));
+    const claim = queue(rows);
+    let hold: Promise<void> | null = null;
+    let open = () => {};
+    let claims = 0;
+    rpc.mockImplementation((async (fn: string, args: never) => {
+      // A spinning pass never lets a timer run: end it here instead.
+      if (++claims > 20) throw new Error('spinning');
+      const wait = hold;
+      const answer = await claim(fn, args);
+      await wait;
+      return answer;
+    }) as never);
+
+    // The first pass has its two rows but not the answer yet, so a second
+    // one takes two more of the same workspace, and hangs on them.
+    let arrive = () => {};
+    hold = new Promise<void>((r) => (arrive = r));
+    const first = drainWebhookOutbox(db, { now: () => 0, passMs: 5000 });
+    hold = null;
+    deliverSigned.mockImplementation((async () => {
+      await new Promise<void>((r) => {
+        const before = open;
+        open = () => (before(), r());
+      });
+      return true;
+    }) as never);
+    expect(await drainWebhookOutbox(db, { passMs: 20 })).toMatchObject({
+      claimed: 2,
+      delivered: 0,
+      stoppedEarly: true,
+    });
+
+    deliverSigned.mockImplementation(async () => true);
+    arrive();
+    expect(await first).toEqual({
+      claimed: 2,
+      delivered: 2,
+      failed: 0,
+      stoppedEarly: false,
+    });
+    // Free again: the rest goes in one pass.
+    open();
+    await new Promise((r) => setTimeout(r, 0));
+    claims = 0;
+    expect((await drainWebhookOutbox(db)).claimed).toBe(6);
+    expect(rows).toHaveLength(0);
   });
 
   it('a database before 333 is drained a batch at a time', async () => {

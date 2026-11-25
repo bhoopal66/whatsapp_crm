@@ -50,6 +50,9 @@ events of the others. Opting the same contact out again and again queues one
 `contact.opted_out`, and a workspace holds at most about 20,000 undelivered
 events. A workspace has at most 20 webhook endpoints (one with more keeps
 them), and an endpoint's URL is `https://` and at most 2,048 characters.
+A slow endpoint no longer drops the deliveries of the workspace's other
+endpoints, queued events (cases, submission groups, opt-outs) do not wait behind
+live ones, and an endpoint switched off while its deliveries wait gets no more.
 
 **Migration required: 333** (`333_fair_webhooks.sql`, after 134 and 315).
 
