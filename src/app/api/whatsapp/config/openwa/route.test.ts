@@ -73,15 +73,20 @@ function fakeDb() {
 vi.mock('@/lib/whatsapp/personal-numbers', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   personalNumbersAdmin: () => ({
+    // The service role writes the row (322) and reads the same phone.
     from: () => {
-      const b: Record<string, unknown> = { select: () => b };
+      const b = fakeDb().from() as Record<string, unknown>;
+      const then = b.then as (r: (v: unknown) => unknown) => unknown;
+      let samePhone = false;
       for (const m of ['in', 'neq']) {
         b[m] = (...args: unknown[]) => {
+          samePhone = true;
           h.samePhoneReads.push([m, ...args]);
           return b;
         };
       }
-      b.then = (resolve: (r: unknown) => unknown) => resolve(h.samePhone);
+      b.then = (resolve: (r: unknown) => unknown) =>
+        samePhone ? resolve(h.samePhone) : then(resolve);
       return b;
     },
   }),
@@ -369,9 +374,35 @@ describe('GET /api/whatsapp/config/openwa/[configId]/status', () => {
       ]);
     });
 
+    it('a row of another workspace that is not connected refuses nothing', async () => {
+      for (const claim of [
+        { status: 'disconnected', connected_at: null },
+        { status: 'connected', connected_at: null },
+        { status: 'disconnected', connected_at: '2026-01-01T00:00:00Z' },
+      ]) {
+        h.samePhone = {
+          data: [{ ...clash, account_id: 'acct-2', ...claim }],
+          error: null,
+        };
+        const res = await GET(
+          new Request('https://crm.test/x?fresh=1'),
+          params
+        );
+        expect(res.status).toBe(200);
+        expect(h.gw.deleteSession).not.toHaveBeenCalled();
+      }
+    });
+
     it('names no label of another workspace', async () => {
       h.samePhone = {
-        data: [{ ...clash, account_id: 'acct-2' }],
+        data: [
+          {
+            ...clash,
+            account_id: 'acct-2',
+            status: 'connected',
+            connected_at: '2026-01-01T00:00:00Z',
+          },
+        ],
         error: null,
       };
       const res = await GET(new Request('https://crm.test/x'), params);

@@ -20,7 +20,7 @@ import { GET } from './route';
 
 const TRAY = '22222222-2222-4222-8222-222222222222';
 const CHAT_URL =
-  'http://localhost:8000/storage/v1/object/public/chat-media/account-1/inbound/a.jpg';
+  'http://localhost:8000/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/a.jpg';
 const get = () =>
   GET(new Request('http://x'), { params: Promise.resolve({ id: TRAY }) });
 const doc = (over: Record<string, unknown>) => ({
@@ -59,13 +59,13 @@ beforeEach(() => {
 });
 
 describe('GET /api/desk/tray/[id]/preview', () => {
-  it('serves a public chat-media document on the public origin', async () => {
+  it('serves a chat-media document through the signed-in media route', async () => {
     m.rpc.mockResolvedValue(doc({}));
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(await res.json()).toEqual({
-      url: 'https://pub.example/storage/v1/object/public/chat-media/account-1/inbound/a.jpg',
+      url: '/api/media/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/a.jpg',
       expiresAt: null,
       mime: 'image/jpeg',
       name: 'id.jpg',

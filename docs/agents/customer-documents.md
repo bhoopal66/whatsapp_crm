@@ -21,6 +21,14 @@ copied to the NAS by a worker. Archive only: nothing is sent or changed.
   (logic in `nas-worker.ts`) is its own systemd service: the NAS is a
   `hard` CIFS mount and an outage would block the app. It claims nothing
   until the mount is live and the root holds `.wacrm-customer-docs`.
+  Plain Node loads it: its imports, all the way down, are `node:`
+  built-ins and src files with erasable TypeScript only, resolved by the
+  script's hook (`worker-start.test.ts` starts it; its file list and the
+  "What it reads and writes" section change together).
+- **The copier's downloads**: the service key opens every account's
+  files, so a `chat-media` link is read only when the object is in the
+  ROW's account (`makeAccountOf`), by `fetchStorageObject`, never from
+  the link's host. Every other link goes through `safeFetch`, hop by hop.
 - **Writes are RPCs**: `_record`, `_claim`, `_existing`, `_settle`
   (service role) and `_retry` (owner/admin). RLS on both tables reuses the
   contacts policy; a deleted contact's rows are admin-only.

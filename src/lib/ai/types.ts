@@ -160,14 +160,31 @@ export class AiError extends Error {
   readonly status: number;
   /** Tokens the provider billed for the failed call, when it said. */
   readonly usage: AiUsage | null;
+  /**
+   * The provider's own words: they name the account's key, organisation
+   * and limits, so they are for the admin who sets it up (`adminMessage`),
+   * never part of `message`, which any staff member may be shown.
+   */
+  readonly detail: string | null;
   constructor(
     message: string,
-    opts: { code?: string; status?: number; usage?: AiUsage | null } = {}
+    opts: {
+      code?: string;
+      status?: number;
+      usage?: AiUsage | null;
+      detail?: string | null;
+    } = {}
   ) {
     super(message);
     this.name = 'AiError';
     this.code = opts.code ?? 'ai_error';
     this.status = opts.status ?? 502;
     this.usage = opts.usage ?? null;
+    this.detail = opts.detail || null;
+  }
+
+  /** For an admin's own settings screen. */
+  get adminMessage(): string {
+    return this.detail ? `${this.message}: ${this.detail}` : this.message;
   }
 }

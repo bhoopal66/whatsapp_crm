@@ -136,10 +136,10 @@ BEGIN
   n := n + 1;
   IF r IS NOT NULL THEN failed := failed || ('whatsapp_config column grants: ' || r); END IF;
 
-  -- An admin still saves a token (Settings), reading the id back.
+  -- An admin's session saves no token: the server does (322).
   n := n + 1;
   r := pg_temp.rr_try(u_admin, format('UPDATE whatsapp_config SET access_token = ''enc2'', label = ''x'' WHERE id = %L AND account_id = %L', num, acct));
-  IF r <> '1' THEN failed := failed || ('admin saves a token: ' || r); END IF;
+  IF r <> '42501' THEN failed := failed || ('admin''s session saves a token: ' || r); END IF;
 
   -- Customer notes: the app's own INSERT, then the two it must refuse.
   FOR it IN

@@ -288,7 +288,7 @@ export function WhatsAppConfig({
       // This number only (`config.id`) — the toggle belongs to this panel;
       // keyed wider it also flips the Meta channel's setting and every
       // other Whapi number's. `none` (number gone, right withdrawn) throws.
-      await saveMirrorInboundMedia(supabase, config.id, next);
+      await saveMirrorInboundMedia(config.id, next);
       setConfig({ ...config, mirror_inbound_media: next });
     } catch (error) {
       console.error('Failed to update media retention setting:', error);

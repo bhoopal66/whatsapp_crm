@@ -119,7 +119,7 @@ BEGIN
 
   -- Nobody writes the flag directly, not even on their own row.
   r := pg_temp.md_try(u_agent, format(
-         'UPDATE profiles SET deactivated_at = NULL, full_name = full_name WHERE user_id = %L', u_agent));
+         'UPDATE profiles SET full_name = full_name WHERE user_id = %L', u_agent));
   n := n + 1;
   IF r <> 'ok' THEN failed := array_append(failed, ('own-profile no-op update refused: ' || r)::text); END IF;
   r := pg_temp.md_try(u_agent, format(

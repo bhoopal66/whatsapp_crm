@@ -4,11 +4,11 @@
  * Only two sources are read, both inside this install's own Supabase:
  *   - a storage pair in the private 'case-files' bucket (a staff upload or
  *     case build, migration 180), through the service-role storage client;
- *   - a `media_url` that is a public chat-media object (an inbound file
- *     the mirror copied, `/storage/v1/object/public/chat-media/`). The
- *     public origin may carry a prefix (production's is `.../supabase`)
- *     and changes with the tunnel, so only the object path is kept and it
- *     is fetched from the INTERNAL Supabase URL (`serverSupabaseUrl()`).
+ *   - a `media_url` that names a chat-media object of the document's OWN
+ *     account (an inbound file the mirror copied). A `media_url` can be a
+ *     link a gateway handed over, so the account in it is compared before
+ *     the service role reads it; the bucket may be private, and the host
+ *     the row names is never contacted (`own-object-server.ts`).
  * Anything else is null: the server never fetches an arbitrary URL.
  *
  * Never throws. `readDocument` says WHY there are no bytes, because the two
@@ -19,11 +19,11 @@
  * about the document. `readDocumentBytes` is null for both, for the callers
  * that only need the bytes.
  */
-import { serverSupabaseUrl } from '@/lib/supabase/urls';
+import { parseOwnObjectUrl } from '@/lib/media/own-object';
+import { fetchOwnObject } from '@/lib/media/own-object-server';
 
 export const MAX_READ_BYTES = 100 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 30_000;
-const CHAT_MEDIA_MARKER = '/storage/v1/object/public/chat-media/';
 
 /** The storage surface used here: supabase-js `admin.storage` fits it. */
 export interface CaseFilesStorage {
@@ -40,41 +40,14 @@ export interface CaseFilesStorage {
 export interface ReadBytesDeps {
   storage: CaseFilesStorage;
   fetch?: typeof fetch;
-  /** Defaults to `serverSupabaseUrl()`. */
-  internalBaseUrl?: string;
 }
 
 export interface DocumentBytesSource {
+  /** Whose document it is: the only account whose objects are read. */
+  accountId: string;
   mediaUrl: string | null;
   storageBucket: string | null;
   storagePath: string | null;
-}
-
-/**
- * The object path of a public chat-media URL, or null. Percent-decoded
- * once to reject '..' segments, then sent as it was written.
- */
-export function chatMediaObjectPath(mediaUrl: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(mediaUrl);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-  const at = url.pathname.indexOf(CHAT_MEDIA_MARKER);
-  if (at < 0) return null;
-  const rest = url.pathname.slice(at + CHAT_MEDIA_MARKER.length);
-  if (rest === '') return null;
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(rest);
-  } catch {
-    return null;
-  }
-  if (decoded.split('/').some((s) => s === '..' || s === '.' || s === ''))
-    return null;
-  return rest;
 }
 
 export type DocumentRead =
@@ -153,15 +126,11 @@ export async function readDocument(
     }
     if (doc.storageBucket) return UNREADABLE;
 
-    const objectPath = doc.mediaUrl ? chatMediaObjectPath(doc.mediaUrl) : null;
-    if (!objectPath) return UNREADABLE;
-    const base = (deps.internalBaseUrl ?? serverSupabaseUrl()).replace(
-      /(?<!\/)\/+$/,
-      ''
-    );
-    const doFetch = deps.fetch ?? fetch;
-    const res = await doFetch(`${base}${CHAT_MEDIA_MARKER}${objectPath}`, {
-      redirect: 'manual',
+    const ref = parseOwnObjectUrl(doc.mediaUrl);
+    if (ref?.bucket !== 'chat-media' || ref.accountId !== doc.accountId)
+      return UNREADABLE;
+    const res = await fetchOwnObject(ref, {
+      fetch: deps.fetch,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!res.ok) {

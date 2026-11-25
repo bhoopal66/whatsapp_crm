@@ -53,6 +53,7 @@ import { usableNumbers } from '@/lib/whatsapp/channel-management';
 import { cn } from '@/lib/utils';
 
 import { CreateGroupDialog } from './create-group-dialog';
+import { browserMediaUrl } from '@/lib/media/own-object';
 
 /** Keeps each subscription's topic unique (see use-presence.ts). */
 let topicSeq = 0;
@@ -637,7 +638,7 @@ function GroupRow({
             // allow-listed for every gateway.
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={g.icon_url}
+              src={browserMediaUrl(g.icon_url)}
               alt=""
               className="size-12 rounded-full object-cover"
             />

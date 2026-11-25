@@ -3,7 +3,7 @@
 -- claims, as PostgREST runs it; fixtures (prefix ci284) are rolled back.
 
 DO $verify$
-DECLARE
+DECLARE n_gone int;
   u_owner  UUID := '00000000-0000-4000-8000-000000284001';
   u_agent  UUID := '00000000-0000-4000-8000-000000284002';
   u_agent2 UUID := '00000000-0000-4000-8000-000000284003';  -- has a personal number
@@ -204,20 +204,33 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- Removing a number (as an agent: their own personal one; as the
-  -- owner: a company one) still clears it from its chats and messages,
+  -- Removing a number (a personal one, a company one) still clears it from its chats and messages,
   -- and deleting a contact still takes its chat and messages.
-  r := pg_temp.ci284(u_owner, format('DELETE FROM whatsapp_config WHERE id=%L', w1), true);
+  -- The server removes it (322: no session writes whatsapp_config).
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  SET LOCAL ROLE service_role;
+  DELETE FROM whatsapp_config WHERE id = w1;
+  GET DIAGNOSTICS n_gone = ROW_COUNT;
+  RESET ROLE;
+  r := 'ok:' || n_gone;
   r := r || '/' || (SELECT (channel_id IS NULL)::text FROM conversations WHERE id = cv)
          || '/' || (SELECT (channel_id IS NULL)::text FROM messages WHERE id = m_cust);
   n := n + 1;
   IF r IS DISTINCT FROM 'ok:1/true/true' THEN
     failed := failed || ('owner removes a number: ' || r);
   END IF;
-  r := pg_temp.ci284(u_agent2, format('DELETE FROM whatsapp_config WHERE id=%L', wp), true);
+  -- The server removes it (322: no session writes whatsapp_config).
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  SET LOCAL ROLE service_role;
+  DELETE FROM whatsapp_config WHERE id = wp;
+  GET DIAGNOSTICS n_gone = ROW_COUNT;
+  RESET ROLE;
+  r := 'ok:' || n_gone;
   r := r || '/' || (SELECT (channel_id IS NULL)::text FROM conversations WHERE id = cv_pers);
   n := n + 1;
-  IF r NOT IN ('ok:1/true', 'ok:0/false') THEN  -- 0 rows: not theirs to delete under RLS
+  IF r IS DISTINCT FROM 'ok:1/true' THEN
     failed := failed || ('holder removes their number: ' || r);
   END IF;
   r := pg_temp.ci284(u_agent, format('DELETE FROM contacts WHERE id=%L', c_gone), true);

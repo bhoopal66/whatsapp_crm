@@ -11,6 +11,7 @@ import {
   type GroupMediaView,
 } from '@/lib/groups/group-media';
 import { cn } from '@/lib/utils';
+import { browserMediaUrl } from '@/lib/media/own-object';
 
 /**
  * A group message's attachment, drawn like the inbox draws one (photo,
@@ -34,7 +35,7 @@ export function GroupMessageMedia({
 }) {
   const t = useTranslations('Inbox.bubble');
   const [broken, setBroken] = useState(false);
-  const url = broken ? null : view.url;
+  const url = broken ? null : browserMediaUrl(view.url);
   const onError = () => setBroken(true);
 
   let content: React.ReactNode;

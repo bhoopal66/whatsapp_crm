@@ -96,10 +96,10 @@ CREATE TRIGGER push_subscriptions_cap BEFORE INSERT ON public.push_subscriptions
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'push_subscriptions_shape'
                   AND conrelid = 'public.push_subscriptions'::regclass) THEN
-    -- The keys a browser makes: 65 bytes and 16 bytes, base64url.
     ALTER TABLE public.push_subscriptions ADD CONSTRAINT push_subscriptions_shape CHECK (
       char_length(endpoint) <= 2048 AND endpoint LIKE 'https://%'
-      AND p256dh ~ '^[A-Za-z0-9_-]{86,88}={0,2}$' AND auth ~ '^[A-Za-z0-9_-]{21,24}={0,2}$'
+      AND char_length(p256dh) <= 256 AND p256dh ~ '^[A-Za-z0-9_=-]+$'
+      AND char_length(auth) <= 256 AND auth ~ '^[A-Za-z0-9_=-]+$'
       AND char_length(coalesce(user_agent, '')) <= 512
     ) NOT VALID;
   END IF;

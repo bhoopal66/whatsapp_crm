@@ -1,6 +1,9 @@
 import { uploadResumableMedia } from '@/lib/whatsapp/meta-api'
 import type { TemplatePayload } from '@/lib/whatsapp/template-validators'
 import { isDeliverableUrl, safeFetch } from '@/lib/webhooks/ssrf'
+import { MediaLinkError } from '@/lib/media/media-link-error'
+import { parseOwnObjectUrl } from '@/lib/media/own-object'
+import { fetchOwnObject } from '@/lib/media/own-object-server'
 import { BodyTooLargeError, readCapped } from '@/lib/media/capped-body'
 
 /**
@@ -23,6 +26,7 @@ const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png']
 export async function ensureImageHeaderHandle(
   payload: TemplatePayload,
   accessToken: string,
+  accountId: string,
 ): Promise<void> {
   if (payload.header_type !== 'image') return
   if (payload.header_handle) return // already have one
@@ -35,6 +39,9 @@ export async function ensureImageHeaderHandle(
     )
   }
 
+  const own = parseOwnObjectUrl(payload.header_media_url)
+  if (own && own.accountId !== accountId) throw new MediaLinkError('other_account')
+
   // SSRF guard: `header_media_url` is caller-supplied (any authenticated
   // member can submit a template) and the fetch below happens server-side,
   // so refuse any destination that resolves to a private / loopback /
@@ -43,21 +50,26 @@ export async function ensureImageHeaderHandle(
   // the unreachable-host message keeps the failure from being an oracle.
   // safeFetch below re-vets the address it connects to (DNS rebinding),
   // and its refusal lands in the same catch, so it reads the same too.
-  if (!(await isDeliverableUrl(payload.header_media_url))) {
+  if (!own && !(await isDeliverableUrl(payload.header_media_url))) {
     throw new Error('Could not fetch the header image URL. Make sure it is publicly reachable.')
   }
 
-  // Fetch the sample image bytes (works for our uploaded chat-media URL
-  // and for a manually-pasted public link).
+  // Fetch the sample image bytes: our uploaded chat-media object by its
+  // path with the service role (its bucket may be private), a pasted
+  // public link by itself.
   let res: Response
   try {
-    res = await safeFetch(payload.header_media_url, {
-      // Do NOT follow redirects — a public URL could 3xx-bounce to an
-      // internal address, defeating the guard above. Bound the request so
-      // a hung host can't tie up the template-submit handler.
-      redirect: 'manual',
-      signal: AbortSignal.timeout(10_000),
-    })
+    // Bound the request so a hung host can't tie up the template-submit
+    // handler.
+    const signal = AbortSignal.timeout(10_000)
+    res = own
+      ? await fetchOwnObject(own, { signal })
+      : await safeFetch(payload.header_media_url, {
+          // Do NOT follow redirects — a public URL could 3xx-bounce to an
+          // internal address, defeating the guard above.
+          redirect: 'manual',
+          signal,
+        })
   } catch {
     throw new Error('Could not fetch the header image URL. Make sure it is publicly reachable.')
   }

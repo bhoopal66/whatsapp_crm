@@ -130,6 +130,26 @@ Edit the paths in the unit first if your checkout or mount differs
 --once` runs one batch and exits (1 if anything failed, 2 on bad
 configuration).
 
+### What it reads and writes
+
+For running it as its own user in a read-only sandbox:
+
+- **Code**: `scripts/customer-docs-worker.mjs`, and from `src/lib` only
+  `customer-docs/nas-worker.ts`, `media/own-object.ts`,
+  `media/capped-body.ts`, `webhooks/ssrf.ts` and
+  `webhooks/safe-fetch.ts`, plus the root `package.json` (Node looks up
+  the module type). No `node_modules`, and no env file: systemd reads
+  `EnvironmentFile`, the worker only its environment.
+  `worker-start.test.ts` starts it with just these readable. Grant
+  `scripts`, `src/lib` and `package.json`, so that a new import does not
+  stop the service.
+- **System**: `/proc/self/mountinfo` (the readiness check), and what the
+  C library reads to resolve names.
+- **Network**: the configured Supabase URL, DNS, and public https hosts.
+- **Writes**: the NAS root only (creating it needs write access to the
+  mount). Nothing else, no temporary or cache files: a file is written to
+  `<root>/.incoming` first, then published from there.
+
 ### Configuration
 
 The worker reads its environment, not the app's. The unit loads the
@@ -170,11 +190,23 @@ start of the next batch and is written into, so check the mount source
 - A stop signal finishes the current file only.
 - A staff upload or case build (migration 180) has no media link: its
   bytes are in the private `case-files` bucket, and the worker fetches
-  the object with the service key. That is the only request that sends
-  the key to Storage: only for bucket `case-files` and a path with no
-  leading `/` and no `..` segment (else the row is `failed`,
-  "unsupported storage location"), never following a redirect. A row
-  with neither a media link nor a storage object is `failed`.
+  the object with the service key: only for bucket `case-files` and a
+  path with no leading `/` and no `..` segment (else the row is
+  `failed`, "unsupported storage location"). A row with neither a media
+  link nor a storage object is `failed`.
+- A media link that names an object of ours in the private `chat-media`
+  bucket is read with the service key too, from the configured Supabase
+  URL and never from the host in the link. The worker first reads the
+  row's account: an object in any other account's folder is `failed`
+  ("media of another account") and nothing is fetched; when the account
+  cannot be read the row is retried. Any other Storage link is `failed`,
+  "unsupported media URL". These two are the only requests that send the
+  key to Storage, and neither follows a redirect.
+- Any other link is a gateway's. It is fetched with no credentials, over
+  https only, and through the app's SSRF guard
+  (`src/lib/webhooks/ssrf.ts`): a name that resolves to a private
+  address is refused when the connection is made, on every redirect
+  (3 at most).
 
 ### Logs
 

@@ -167,6 +167,12 @@ BEGIN
   INSERT INTO pg_temp.wa_seen SELECT id FROM public.workspace_audit;
 
   -- ---------- 1. sign-up: handle_new_user's owner row ----------
+  -- 321: the hash functions are nobody's to call; the rules below are theirs.
+  EXECUTE $vt$CREATE FUNCTION public.vt_redeem(h text) RETURNS uuid LANGUAGE sql SECURITY DEFINER
+    SET search_path = '' AS 'SELECT public.redeem_invitation(h)'$vt$;
+  EXECUTE $vt$CREATE FUNCTION public.vt_peek(h text) RETURNS json LANGUAGE sql SECURITY DEFINER
+    SET search_path = '' AS 'SELECT public.peek_invitation(h)'$vt$;
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.vt_redeem(text), public.vt_peek(text) TO anon, authenticated';
   INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
     (u_own, 'wa-owner-a@example.invalid', '{"full_name":"Audit Owner A"}'),
     (u_adm, 'wa-admin-a@example.invalid', '{"full_name":"Audit Admin"}'),
@@ -413,7 +419,7 @@ BEGIN
   INSERT INTO account_invitations (account_id, token_hash, role, created_by_user_id, expires_at)
   VALUES (a_acct, 'wa-092-invite', 'viewer', u_adm, now() + interval '1 day');
   SELECT account_id INTO home FROM profiles WHERE user_id = u_red;
-  r := pg_temp.wa_val(u_red, 'SELECT public.redeem_invitation(''wa-092-invite'')::text');
+  r := pg_temp.wa_val(u_red, 'SELECT public.vt_redeem(''wa-092-invite'')::text');
   r := r || '/' || EXISTS (SELECT 1 FROM accounts WHERE id = home)
     || '/' || (SELECT count(*) FROM workspace_audit WHERE account_id = home);
   f := pg_temp.wa_step('redeem_invitation (new login)', r, a_acct || '/false/0', pg_temp.wa_set(

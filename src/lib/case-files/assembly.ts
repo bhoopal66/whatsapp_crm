@@ -77,8 +77,6 @@ export interface AssemblyDeps {
   storage: CaseFilesStorage;
   readDocumentBytes?: typeof defaultReadDocumentBytes;
   fetch?: typeof fetch;
-  /** Defaults to `serverSupabaseUrl()`. */
-  internalBaseUrl?: string;
   clock?: () => Date;
   /** Defaults to MAX_BUILD_INPUT_BYTES (tests pass a small one). */
   maxInputBytes?: number;
@@ -405,7 +403,6 @@ export async function assembleCaseFile(input: {
       ? await read(doc, {
           storage: deps.storage,
           fetch: deps.fetch,
-          internalBaseUrl: deps.internalBaseUrl,
         })
       : null;
     if (!bytes) throw new CaseFilesStoreError(`assembly.read ${file.id}`, null);

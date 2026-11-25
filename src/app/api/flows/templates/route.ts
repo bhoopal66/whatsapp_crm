@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import {
+  assertSalesAccess,
+  requireRole,
+  toErrorResponse,
+} from '@/lib/auth/account'
 import { listFlowTemplates } from '@/lib/flows/templates'
 
 /**
@@ -17,7 +21,7 @@ import { listFlowTemplates } from '@/lib/flows/templates'
  */
 export async function GET() {
   try {
-    await requireRole('admin')
+    assertSalesAccess(await requireRole('admin'))
   } catch (err) {
     return toErrorResponse(err)
   }

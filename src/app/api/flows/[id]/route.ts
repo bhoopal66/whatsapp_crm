@@ -10,6 +10,7 @@ import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { resolveFallbackPolicy } from '@/lib/flows/fallback';
 import { flowVersion } from '@/lib/flows/save-request';
 import type { FlowRow } from '@/lib/flows/types';
+import { mediaLinkRefusal } from '@/lib/media/media-link-refusal';
 import { validateFlowForActivation } from '@/lib/flows/validate';
 import { serverErrorResponse } from '@/lib/api/server-error';
 import {
@@ -208,6 +209,19 @@ export async function PUT(
       { error: 'nodes must be a list' },
       { status: 400 }
     );
+  }
+
+  for (const node of body.nodes ?? []) {
+    const link = (node.config as { media_url?: unknown } | null | undefined)
+      ?.media_url;
+    const refusal =
+      typeof link === 'string' ? mediaLinkRefusal(link, ctx.accountId) : null;
+    if (refusal) {
+      return NextResponse.json(
+        { error: `media_url ${refusal}` },
+        { status: 400 }
+      );
+    }
   }
 
   const { supabase } = guard;

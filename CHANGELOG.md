@@ -12,6 +12,26 @@ and polish.
 
 ## [Unreleased]
 
+### Security: keys and provider messages
+
+The encrypted AI keys, webhook secrets and API key hashes are read by the
+server only. What the AI provider says about the account (its key,
+organisation, limits) is shown to the admin who sets it up, not to everyone
+who meets the error.
+
+**Migration required: 329** (`329_secret_columns.sql`; deploy the build first).
+
+### Security: every workspace's turn in the inbound retry queue
+
+Messages whose first try failed were retried oldest first over all
+workspaces, one at a time. One workspace's thousands of receipts, or one slow
+automation, kept everybody else's waiting. Workspaces now take turns, messages
+go before receipts, receipts have 30 rows a tick of their own, and an event
+holds the next one back for 15 seconds at most.
+
+**Migration required: 326** (`326_fair_inbox.sql`, after 264; apply it before
+the new build).
+
 ### Security: one workspace's automations never hold the others
 
 The jobs of every workspace are scheduled before the waiting automations run;
@@ -28,7 +48,10 @@ running series and cancels at most 60 dates an hour. An automation step made
 its own ancestor, a template with a `{{100000000}}` and a crafted text no
 longer hold the server; the manual automation trigger takes 60 calls a minute.
 
-**Migration required: 324** (`324_calendar_limits.sql`, after 278).
+Automations, flows and quick replies are written by the server only.
+
+**Migration required: 324** (`324_calendar_limits.sql`, after 278) and
+**327** (`327_server_rows.sql`, after 300).
 
 ### Security: sign-in and webhooks
 
@@ -39,6 +62,26 @@ Inbound webhooks read at most a few megabytes before they are verified, an
 API key subscribes only to events it may read, and an endpoint stops when its
 key expires. A stranger's number is never matched to a customer stored
 without a country code by its last eight digits.
+
+### Security: WhatsApp numbers are written by the server only
+
+Nobody's session can add, change or delete a connected number straight in the
+database any more; the Settings screens work as before. A workspace holds at
+most 200 numbers, a phone is refused as connected in another workspace only
+while it really is, and a colleague's personal number is renamed only by them
+or the workspace owner (an admin can still remove one).
+
+**Migration required: 322** (`322_whatsapp_config_server_only.sql`, after 314;
+start the new build first).
+
+### Security: the NAS copier reads chat files as their own account
+
+The customer documents worker no longer needs the `chat-media` bucket to be
+public: it reads a customer's file with the service key, and only when the file
+is in the account of the document it files. A gateway's link that leads to a
+private address is refused when the connection is made, not only by its name.
+Restart the `wacrm-customer-docs` service after the update (a running worker
+keeps the old code, which a private bucket would refuse).
 
 ### Security: what a signed-in session may reach in the database
 

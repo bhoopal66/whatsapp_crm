@@ -73,6 +73,7 @@ import {
 } from '@/lib/storage/upload-media';
 import { cn } from '@/lib/utils';
 import type { QuickReply } from '@/types';
+import { browserMediaUrl } from '@/lib/media/own-object';
 
 export type { GroupMediaSendPayload } from '@/lib/groups/composer';
 
@@ -717,13 +718,17 @@ function GroupDraftPreview({
           {draft.kind === 'image' && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={draft.url}
+              src={browserMediaUrl(draft.url)}
               alt={draft.filename}
               className="max-h-40 rounded-lg object-cover"
             />
           )}
           {draft.kind === 'video' && (
-            <video src={draft.url} controls className="max-h-40 rounded-lg" />
+            <video
+              src={browserMediaUrl(draft.url)}
+              controls
+              className="max-h-40 rounded-lg"
+            />
           )}
           {draft.kind === 'document' && (
             <div className="text-wa-text flex items-center gap-2 text-sm">

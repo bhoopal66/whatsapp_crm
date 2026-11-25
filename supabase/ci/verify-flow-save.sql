@@ -120,7 +120,7 @@ BEGIN
     IF r <> 'ERROR P0002 FLOW_NOT_FOUND' THEN failed := failed || ('caller: ' || u || ' ' || r); END IF;
   END LOOP;
   IF has_function_privilege('anon', 'public.flow_save(uuid,jsonb,jsonb,timestamptz)', 'EXECUTE')
-     OR (SELECT prosecdef FROM pg_proc WHERE oid = 'public.flow_save(uuid,jsonb,jsonb,timestamptz)'::regprocedure) THEN
+     OR NOT (SELECT prosecdef FROM pg_proc WHERE oid = 'public.flow_save(uuid,jsonb,jsonb,timestamptz)'::regprocedure) THEN
     failed := failed || 'grants'::text; END IF;
 
   -- After every refusal: the flow and its nodes as they were.

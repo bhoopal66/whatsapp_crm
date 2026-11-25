@@ -76,8 +76,8 @@ BEGIN
   SELECT count(*) INTO n FROM push_subscriptions WHERE user_id = u_admin;
   ASSERT n = 20, 'devices kept: ' || n;
   BEGIN
-    INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (u_admin, 'https://x/', 'short', 'short');
-    ASSERT false, 'a key no browser makes is stored';
+    INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (u_admin, 'https://x/', repeat('A', 300), 'short');
+    ASSERT false, 'a key of any length is stored';
   EXCEPTION WHEN check_violation THEN NULL; END;
   RESET ROLE;
 

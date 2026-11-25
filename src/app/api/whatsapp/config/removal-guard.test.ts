@@ -27,7 +27,19 @@ vi.mock('@/lib/whatsapp/waiting-messages', async (importOriginal) => ({
   },
 }));
 vi.mock('@/lib/whatsapp/personal-numbers', () => ({
-  personalNumbersAdmin: () => ({}),
+  // 322: the number is removed with the service role.
+  personalNumbersAdmin: () => ({
+    from: () => {
+      const b: Record<string, unknown> = {};
+      b.eq = () => b;
+      b.delete = () => {
+        h.deleted++;
+        return b;
+      };
+      b.then = (r: (v: unknown) => unknown) => r({ error: null });
+      return b;
+    },
+  }),
   promoteOldestToPrimary: async () => {},
 }));
 vi.mock('@/lib/whatsapp/openwa-number', () => ({

@@ -11,8 +11,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { chatMediaObjectPath } from '@/lib/case-files/bytes';
-import type { CaseFilesSigner } from '@/lib/case-files/download';
+import { chatMediaLink, type CaseFilesSigner } from '@/lib/case-files/download';
 import { toPublicSupabaseUrl } from '@/lib/supabase/urls';
 
 import { isIntakeObjectPath, PREVIEW_URL_TTL_SECONDS } from './preview';
@@ -166,8 +165,7 @@ export async function intakePreviewUrl(
 
 /**
  * A tray document's URL: a 'case-files' object is signed for 300 s; a
- * public chat-media object (already public) is served on the public
- * origin; anything else has no preview (null), so the server never hands
+ * chat-media object goes through the signed-in media route; anything else has no preview (null), so the server never hands
  * out an arbitrary link.
  */
 export async function trayPreviewUrl(
@@ -180,6 +178,5 @@ export async function trayPreviewUrl(
     return signCaseFiles(signer, file.storagePath, now);
   }
   if (file.storageBucket) return null;
-  if (!file.mediaUrl || !chatMediaObjectPath(file.mediaUrl)) return null;
-  return { url: toPublicSupabaseUrl(file.mediaUrl), expiresAt: null };
+  return chatMediaLink(file.mediaUrl);
 }

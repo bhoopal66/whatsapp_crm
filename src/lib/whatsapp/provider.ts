@@ -38,6 +38,8 @@
 // ============================================================
 
 import { streamCapped, streamDeadline } from '@/lib/media/capped-body';
+import { MediaLinkError } from '@/lib/media/media-link-error';
+import { gatewayMediaLink } from '@/lib/media/own-object-server';
 import type { MessageTemplate } from '@/types';
 
 import {
@@ -152,7 +154,11 @@ export interface SendMediaArgs {
   channel: WhatsAppChannel;
   to: string;
   kind: ProviderMediaKind;
-  /** Public URL the gateway fetches at send time. */
+  /**
+   * What the gateway fetches at send time: our own object by its stored
+   * URL (signed here, whether its bucket is public or private), or an
+   * external link, passed on as it is.
+   */
   link: string;
   caption?: string;
   filename?: string;
@@ -162,7 +168,8 @@ export interface SendMediaArgs {
 export async function sendMedia(
   args: SendMediaArgs
 ): Promise<ProviderSendResult> {
-  const { channel, to, kind, link, caption, filename, quotedMessageId } = args;
+  const { channel, to, kind, caption, filename, quotedMessageId } = args;
+  const link = await gatewayMediaLink(args.link, channel.accountId);
 
   switch (channel.provider) {
     case 'whapi': {
@@ -223,6 +230,23 @@ export interface SendTemplateArgs {
 }
 
 /**
+ * A template's header link as `sendMedia` would send it, or undefined
+ * when the one given can stay: only the link the send uses is signed, so
+ * a stale unused one cannot fail it.
+ */
+async function signedHeaderLink(
+  channel: WhatsAppChannel,
+  template: MessageTemplate,
+  link: string | null | undefined
+): Promise<string | undefined> {
+  if (!link || !template.header_type || template.header_type === 'text') {
+    return undefined;
+  }
+  const signed = await gatewayMediaLink(link, channel.accountId);
+  return signed === link ? undefined : signed;
+}
+
+/**
  * Send a template row.
  *
  * The asymmetry worth knowing: on Meta this addresses a template that
@@ -247,12 +271,18 @@ export async function sendTemplate(
 
   switch (channel.provider) {
     case 'whapi': {
+      const rendered = renderedForLinkedDevice(template, messageParams);
       const res = await whapi.sendTemplateMessage({
         token: channel.accessToken,
         to,
-        template: renderedForLinkedDevice(template, messageParams),
+        template: rendered,
         bodyParams,
-        headerMediaUrl,
+        headerMediaUrl:
+          (await signedHeaderLink(
+            channel,
+            rendered,
+            headerMediaUrl || rendered.header_content
+          )) ?? headerMediaUrl,
         quotedMessageId,
       });
       return { messageId: res.messageId, provider: 'whapi' };
@@ -273,6 +303,14 @@ export async function sendTemplate(
       if (headerMediaUrl && !metaParams.headerMediaUrl) {
         metaParams.headerMediaUrl = headerMediaUrl;
       }
+      const signed = metaParams.headerMediaId
+        ? undefined
+        : await signedHeaderLink(
+            channel,
+            template,
+            metaParams.headerMediaUrl ?? template.header_media_url
+          );
+      if (signed) metaParams.headerMediaUrl = signed;
       const res = await meta.sendTemplateMessage({
         phoneNumberId: channel.phoneNumberId,
         accessToken: channel.accessToken,
@@ -289,12 +327,18 @@ export async function sendTemplate(
     case 'openwa': {
       // Rendered locally like Whapi; of `messageParams` (Meta's registry
       // shape) only the header's value has a place here.
+      const rendered = renderedForLinkedDevice(template, messageParams);
       const res = await openwa.sendTemplateMessage({
         ...openwaCredentials(channel),
         to,
-        template: renderedForLinkedDevice(template, messageParams),
+        template: rendered,
         bodyParams,
-        headerMediaUrl,
+        headerMediaUrl:
+          (await signedHeaderLink(
+            channel,
+            rendered,
+            headerMediaUrl || rendered.header_content
+          )) ?? headerMediaUrl,
         quotedMessageId,
       });
       return { messageId: res.messageId, provider: 'openwa' };
@@ -792,6 +836,9 @@ export async function getNumberSafetyRating(
 export function isChannelLevelFailure(err: unknown): boolean {
   // Whoever the recipient is, the gateway cannot be reached.
   if (neverConnected(err)) return true;
+  // Not the number, but Storage, which the next recipient's file needs
+  // too. A file that is missing or refused fails its recipient instead.
+  if (err instanceof MediaLinkError) return err.transient;
   if (err instanceof whapi.WhapiError) {
     return err.isAuthError || err.isUnknownChannel || err.isBillingError;
   }
@@ -851,7 +898,8 @@ export function isGatewayUnavailable(err: unknown): boolean {
  *     apart from the others.
  *
  * The Meta template builder's own checks are the exception: they throw
- * TemplateParamError, before any request, so they count as refusals.
+ * TemplateParamError, before any request, so they count as refusals. So
+ * does a link to our own file that could not be signed (MediaLinkError).
  *
  * OpenWA follows the same rule: its 409 ("engine not ready") and 429
  * (pacing) are refusals before anything was sent, while its synthetic
@@ -871,7 +919,7 @@ export function isDefiniteSendRefusal(err: unknown): boolean {
   ) {
     return err.status >= 400 && err.status < 500 && err.status !== 408;
   }
-  return err instanceof TemplateParamError;
+  return err instanceof TemplateParamError || err instanceof MediaLinkError;
 }
 
 /**

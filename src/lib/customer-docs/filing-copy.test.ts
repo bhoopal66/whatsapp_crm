@@ -23,14 +23,14 @@ import {
 // ============================================================
 
 const STORED =
-  'https://crm.example.com/storage/v1/object/public/chat-media/account-acct-1/inbound/x.pdf';
+  'https://crm.example.com/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/x.pdf';
 const LOOKASIDE =
   'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1';
 const S3 = 'https://s3.eu-central-1.wasabisys.com/in-files/1/x.pdf';
 
 const channel: WhatsAppChannel = {
   id: 'ch-1',
-  accountId: 'acct-1',
+  accountId: '11111111-1111-4111-8111-111111111111',
   provider: 'meta',
   label: null,
   phoneNumberId: 'pn-1',
@@ -46,7 +46,7 @@ const channel: WhatsAppChannel = {
 
 const record: FilingRecordInput = {
   source: 'chat',
-  accountId: 'acct-1',
+  accountId: '11111111-1111-4111-8111-111111111111',
   contactId: 'contact-1',
   conversationId: 'conv-1',
   messageRowId: 'row-1',
@@ -115,22 +115,32 @@ afterEach(() => {
 
 describe('isOwnStorageUrl', () => {
   it('matches the chat-media public path on any origin', () => {
-    expect(isOwnStorageUrl(STORED)).toBe(true);
+    expect(isOwnStorageUrl(STORED, channel.accountId)).toBe(true);
     expect(
       isOwnStorageUrl(
-        'https://quick-tunnel.trycloudflare.com/storage/v1/object/public/chat-media/account-a/staged/y.jpg'
+        'https://quick-tunnel.trycloudflare.com/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/staged/y.jpg',
+        channel.accountId
       )
     ).toBe(true);
   });
 
   it('refuses gateway links, other buckets and garbage', () => {
-    expect(isOwnStorageUrl(LOOKASIDE)).toBe(false);
+    expect(isOwnStorageUrl(LOOKASIDE, channel.accountId)).toBe(false);
     expect(
       isOwnStorageUrl(
-        'https://crm.example.com/storage/v1/object/public/chat-files/x.pdf'
+        'https://crm.example.com/storage/v1/object/public/chat-files/x.pdf',
+        channel.accountId
       )
     ).toBe(false);
-    expect(isOwnStorageUrl('not a url')).toBe(false);
+    expect(isOwnStorageUrl('not a url', channel.accountId)).toBe(false);
+  });
+});
+
+describe('isOwnStorageUrl tenancy', () => {
+  it("refuses another account's object", () => {
+    expect(
+      isOwnStorageUrl(STORED, '22222222-2222-4222-8222-222222222222')
+    ).toBe(false);
   });
 });
 
@@ -179,7 +189,7 @@ describe('fileWithDurableCopy', () => {
     expect(mirror).toHaveBeenCalledWith(
       expect.objectContaining({
         storage,
-        accountId: 'acct-1',
+        accountId: '11111111-1111-4111-8111-111111111111',
         mediaId: 'media-1',
         downloadUrl: LOOKASIDE,
         accessToken: 'token',

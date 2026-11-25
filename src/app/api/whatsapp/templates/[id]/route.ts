@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { mediaLinkRefusal } from '@/lib/media/media-link-refusal'
 import {
   assertSalesAccess,
   ForbiddenError,
@@ -104,6 +105,16 @@ export async function PATCH(
     } catch (e) {
       return NextResponse.json(
         { error: e instanceof Error ? e.message : 'Validation failed.' },
+        { status: 400 },
+      )
+    }
+
+    const linkRefusal = payload.header_media_url
+      ? mediaLinkRefusal(payload.header_media_url, accountId)
+      : null
+    if (linkRefusal) {
+      return NextResponse.json(
+        { error: `header_media_url ${linkRefusal}` },
         { status: 400 },
       )
     }

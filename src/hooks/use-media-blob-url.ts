@@ -1,9 +1,10 @@
-"use client";
+'use client';
 
-import { useEffect, useState } from "react";
-import { isProxiedMediaUrl, loadMediaBlob } from "@/lib/media/blob-cache";
+import { useEffect, useState } from 'react';
+import { isProxiedMediaUrl, loadMediaBlob } from '@/lib/media/blob-cache';
+import { browserMediaUrl } from '@/lib/media/own-object';
 
-export type MediaLoadStatus = "idle" | "loading" | "ready" | "error";
+export type MediaLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 interface MediaBlobUrlState {
   /** Ready-to-render URL: the original for public media, an object URL for proxied. */
@@ -22,8 +23,8 @@ interface ResolvedMedia {
 /**
  * Resolve a `messages.media_url` into something an `<img>` can render.
  *
- * Public `chat-media` URLs are handed straight back — the browser fetches
- * and caches them itself. Inbound `/api/whatsapp/media/*` URLs are pulled
+ * Our own objects come back as their signed-in `/api/media` path and any
+ * other link as is: the browser fetches and caches both itself. Inbound `/api/whatsapp/media/*` URLs are pulled
  * through `loadMediaBlob` (credentialed, cached, de-duplicated) and turned
  * into an object URL that is revoked when the URL changes or the component
  * unmounts.
@@ -65,19 +66,21 @@ export function useMediaBlobUrl(
     };
   }, [url, attempt]);
 
-  if (!url) return { src: null, status: "idle" };
+  if (!url) return { src: null, status: 'idle' };
 
   // Nothing to load for a public URL — derived here rather than pushed
   // through state so the first paint already has the image.
-  if (!isProxiedMediaUrl(url)) return { src: url, status: "ready" };
+  if (!isProxiedMediaUrl(url)) {
+    return { src: browserMediaUrl(url), status: 'ready' };
+  }
 
   // A result for a *previous* URL is stale; the new URL's load is already
   // in flight, so report loading rather than flashing the old image.
   if (resolved?.url === url && resolved.attempt === attempt) {
     return resolved.failed
-      ? { src: null, status: "error" }
-      : { src: resolved.objectUrl, status: "ready" };
+      ? { src: null, status: 'error' }
+      : { src: resolved.objectUrl, status: 'ready' };
   }
 
-  return { src: null, status: "loading" };
+  return { src: null, status: 'loading' };
 }

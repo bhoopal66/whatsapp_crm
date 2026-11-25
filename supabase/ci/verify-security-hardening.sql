@@ -90,6 +90,12 @@ BEGIN
   $fn$;
 
   -- Fixture: each auth user gets a personal account and its owner row.
+  -- 321: the hash functions are nobody's to call; the rules below are theirs.
+  EXECUTE $vt$CREATE FUNCTION public.vt_redeem(h text) RETURNS uuid LANGUAGE sql SECURITY DEFINER
+    SET search_path = '' AS 'SELECT public.redeem_invitation(h)'$vt$;
+  EXECUTE $vt$CREATE FUNCTION public.vt_peek(h text) RETURNS json LANGUAGE sql SECURITY DEFINER
+    SET search_path = '' AS 'SELECT public.peek_invitation(h)'$vt$;
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.vt_redeem(text), public.vt_peek(text) TO anon, authenticated';
   INSERT INTO auth.users (id, email) VALUES
     (u_ow, 'sh-owner@example.invalid'),
     (u_ad, 'sh-admin@example.invalid'),
@@ -169,8 +175,8 @@ BEGIN
   n := n + 1;
   r := pg_temp.sh_try('authenticated', u_ag, format(
     'UPDATE automations SET is_active = true WHERE id = %L', auto_a));
-  IF r <> 'ok' OR (SELECT is_active FROM automations WHERE id = auto_a) THEN
-    failed := array_append(failed, ('agent activates an automation (want no change): ' || r)::text);
+  IF r NOT LIKE 'ERROR 42501%' OR (SELECT is_active FROM automations WHERE id = auto_a) THEN
+    failed := array_append(failed, ('agent activates an automation (want 42501, no change): ' || r)::text);
   END IF;
   n := n + 1;
   r := pg_temp.sh_try('authenticated', u_ag, format(
@@ -190,15 +196,15 @@ BEGIN
   r := pg_temp.sh_try('authenticated', u_ad, format(
     'INSERT INTO automations (account_id, user_id, name, trigger_type) VALUES (%L, %L, ''y'', ''keyword'')',
     a_acct, u_ad));
-  IF r <> 'ok' THEN
-    failed := array_append(failed, ('admin inserts an automation (want ok): ' || r)::text);
+  IF r NOT LIKE 'ERROR 42501%' THEN
+    failed := array_append(failed, ('admin inserts an automation past the server (want 42501, 327): ' || r)::text);
   END IF;
   n := n + 1;
   r := pg_temp.sh_try('authenticated', u_ad, format(
     'INSERT INTO flows (account_id, user_id, name, trigger_type) VALUES (%L, %L, ''y'', ''keyword'')',
     a_acct, u_ad));
-  IF r <> 'ok' THEN
-    failed := array_append(failed, ('admin inserts a flow (want ok): ' || r)::text);
+  IF r NOT LIKE 'ERROR 42501%' THEN
+    failed := array_append(failed, ('admin inserts a flow past the server (want 42501, 327): ' || r)::text);
   END IF;
   n := n + 1;
   r := pg_temp.sh_try('authenticated', u_ad, format(
@@ -218,8 +224,8 @@ BEGIN
   r := pg_temp.sh_try('authenticated', u_ad, format(
     'INSERT INTO automation_steps (automation_id, step_type, position) VALUES (%L, ''add_tag'', 0)',
     auto_a));
-  IF r <> 'ok' THEN
-    failed := array_append(failed, ('admin inserts an automation step (want ok): ' || r)::text);
+  IF r NOT LIKE 'ERROR 42501%' THEN
+    failed := array_append(failed, ('admin inserts an automation step past the server (want 42501, 327): ' || r)::text);
   END IF;
 
   -- ---------- 3. profiles.email is not self-editable ----------
@@ -257,19 +263,19 @@ BEGIN
   UPDATE accounts SET archived_at = now(), archived_by = u_ow WHERE id = e_acct;
 
   n := n + 1;
-  r := pg_temp.sh_val('anon', NULL, 'SELECT public.peek_invitation(''sh135-valid'')->>''ok''');
+  r := pg_temp.sh_val('anon', NULL, 'SELECT public.vt_peek(''sh135-valid'')->>''ok''');
   IF r <> 'true' THEN
     failed := array_append(failed, ('peek of a valid link (want true): ' || r)::text);
   END IF;
   n := n + 1;
   r := pg_temp.sh_val('anon', NULL,
-    'SELECT (public.peek_invitation(''sh135-archive'')->>''ok'') || '':'' || coalesce(public.peek_invitation(''sh135-archive'')->>''reason'', '''')');
+    'SELECT (public.vt_peek(''sh135-archive'')->>''ok'') || '':'' || coalesce(public.vt_peek(''sh135-archive'')->>''reason'', '''')');
   IF r <> 'false:expired' THEN
     failed := array_append(failed, ('peek of an archived workspace''s link (want false:expired): ' || r)::text);
   END IF;
   n := n + 1;
   r := pg_temp.sh_val('anon', NULL,
-    'SELECT (public.peek_invitation(''sh135-byagent'')->>''ok'') || '':'' || coalesce(public.peek_invitation(''sh135-byagent'')->>''reason'', '''')');
+    'SELECT (public.vt_peek(''sh135-byagent'')->>''ok'') || '':'' || coalesce(public.vt_peek(''sh135-byagent'')->>''reason'', '''')');
   IF r <> 'false:expired' THEN
     failed := array_append(failed, ('peek of a link its creator may not grant (want false:expired): ' || r)::text);
   END IF;
