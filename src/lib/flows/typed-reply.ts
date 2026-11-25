@@ -20,6 +20,7 @@
 // (typed-reply-judge.ts). Ambiguity is null, never a guess.
 // ============================================================
 
+import { analysisText } from '@/lib/text/linear';
 import type { SendButtonsNodeConfig, SendListNodeConfig } from './types';
 
 export interface ReplyOption {
@@ -84,7 +85,7 @@ function asciiDigits(s: string): string {
 
 export function normaliseReplyText(s: string): string {
   return asciiDigits(
-    s
+    analysisText(s)
       .normalize('NFKC')
       .toLowerCase()
       .replace(ARABIC_MARKS, '')

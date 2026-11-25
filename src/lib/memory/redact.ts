@@ -152,49 +152,81 @@ interface Rule {
   token?: (value: string) => string;
 }
 
-/** A greedy match may run into a number or word before or after the real value: try every span that starts at a group
- *  start accepted by startOk and ends at a group end; the longest accepted span wins (earliest on a tie). */
-function bestSpan(
-  value: string,
-  startOk: (rest: string) => boolean,
-  ok: (span: string) => boolean
-): readonly [number, number] | null {
-  const isSep = (i: number) => SEP_CHAR.test(value[i]!);
-  const starts: number[] = [];
-  const ends: number[] = [value.length];
-  for (let i = 0; i < value.length; i++) {
-    if (!isSep(i) && (i === 0 || isSep(i - 1)) && startOk(value.slice(i)))
-      starts.push(i);
-    if (i > 0 && isSep(i) && !isSep(i - 1)) ends.push(i);
-  }
+/** One separated group of a card or IBAN candidate. */
+const groupsOf = (value: string) =>
+  [...value.matchAll(GROUP_G)].map((m) => ({ at: m.index, text: m[0] }));
+
+/** A greedy match may run into a number or word before or after the real value: the longest span from a group start to a
+ *  group end that is a card (13..19 digits, Luhn, every group but the last 4+ digits); earliest on a tie. Walked group by
+ *  group: checking every start against every end is seconds of work on one long text of single digits. */
+export function bestCardSpan(value: string): readonly [number, number] | null {
+  // Every accepted span opens with four digits in a row.
+  if (!/[0-9]{4}/.test(value)) return null;
+  const groups = groupsOf(value);
   let best: readonly [number, number] | null = null;
-  for (const s of starts) {
-    for (const e of ends) {
+  for (let s = 0; s < groups.length; s++) {
+    const start = groups[s]!.at;
+    if (value[start] === '0') continue;
+    let digits = '';
+    for (let e = s; e < groups.length; e++) {
+      const g = groups[e]!;
+      digits += g.text;
+      if (digits.length > 19) break;
+      const end = g.at + g.text.length;
       if (
-        e > s &&
-        (!best || e - s > best[1] - best[0]) &&
-        ok(value.slice(s, e))
+        digits.length >= 13 &&
+        (!best || end - start > best[1] - best[0]) &&
+        luhnValid(digits)
       )
-        best = [s, e];
+        best = [start, end];
+      if (g.text.length < 4) break;
     }
   }
   return best;
 }
 
+/** The same for an IBAN: the longest span that passes the mod-97 check, its remainder carried along. */
+export function bestIbanSpan(value: string): readonly [number, number] | null {
+  const groups = groupsOf(value);
+  const step = (rem: number, text: string) => {
+    let r = rem;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i) & (text.charCodeAt(i) > 57 ? 0xdf : 0xff);
+      r = c > 57 ? (r * 100 + c - 55) % 97 : (r * 10 + c - 48) % 97;
+    }
+    return r;
+  };
+  let best: readonly [number, number] | null = null;
+  for (let s = 0; s < groups.length; s++) {
+    const start = groups[s]!.at;
+    const head = /^[A-Za-z]{2}[0-9]{2}/.exec(groups[s]!.text)?.[0];
+    if (!head) continue;
+    let rem = 0;
+    let n = -4;
+    for (let e = s; e < groups.length; e++) {
+      const g = groups[e]!;
+      rem = step(rem, e === s ? g.text.slice(4) : g.text);
+      n += g.text.length;
+      if (n > 30) break;
+      const end = g.at + g.text.length;
+      if (
+        n >= 11 &&
+        (!best || end - start > best[1] - best[0]) &&
+        step(rem, head) === 1
+      )
+        best = [start, end];
+    }
+  }
+  return best;
+}
 /** Separator characters: whitespace, '.', '-', '_', '/', every dash (\p{Pd}), minus sign U+2212, non-breaking hyphen U+2011.
  *  Regexes built from these need the u flag. */
 const SEP_CLASS = '[\\s.\\-_\\/\\p{Pd}\\u2212\\u2011]';
-const SEP_CHAR = new RegExp(SEP_CLASS, 'u');
+const GROUP_G = new RegExp(`[^${SEP_CLASS.slice(1)}+`, 'gu');
 const SEP_CHARS_G = new RegExp(`${SEP_CLASS}+`, 'gu');
 /** 0..3 separator characters between two characters of a card, EID or IBAN. */
 const SEP = `${SEP_CLASS}{0,3}`;
 
-function cardOk(span: string): boolean {
-  const d = digitsOnly(span);
-  if (d.length < 13 || d.length > 19 || !luhnValid(d)) return false;
-  const groups = span.split(SEP_CHARS_G);
-  return groups.slice(0, -1).every((g) => g.length >= 4);
-}
 const AR_DIGIT_BOUNDARY = '(?<![0-9])';
 
 /** Card catch-all (019c): a maximal run of digits joined by separators or parentheses, with an optional leading '+' and
@@ -306,8 +338,7 @@ const RULES: readonly Rule[] = [
       'gu'
     ),
     group: 0,
-    refine: (v) =>
-      bestSpan(v, (r) => /^[A-Za-z]{2}[0-9]{2}/.test(r), ibanValid),
+    refine: bestIbanSpan,
   },
   {
     type: 'EID',
@@ -321,11 +352,11 @@ const RULES: readonly Rule[] = [
     type: 'CARD',
     re: new RegExp(`(?<![0-9+])[1-9](?:${SEP}[0-9]){12,18}(?![0-9])`, 'gu'),
     group: 0,
-    refine: (v) => bestSpan(v, (r) => /^[1-9]/.test(r), cardOk),
+    refine: bestCardSpan,
   },
   {
     type: 'OTP',
-    re: /(?:\b(?:otp|pin|cvv2?|cvc|passcode|one[- ]time (?:password|code|pin)|verification code|security code|auth(?:entication)? code)(?!\p{L})|\u0631\u0645\u0632 \u0627\u0644\u062a\u062d\u0642\u0642|\u0631\u0645\u0632 \u0627\u0644\u062a\u0641\u0639\u064a\u0644|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631\u064a|\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631|\u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631|\u0627\u0644\u0631\u0645\u0632|\u0631\u0645\u0632)[\s:=#.\-]*(?:(?:code|number|no|is|was|\u0647\u0648)[\s:=#.\-]*)*(?:\p{L}{1,100}[\s:=#.\-]+){0,3}([0-9]{3,8})(?![0-9])/giu,
+    re: /(?:\b(?:otp|pin|cvv2?|cvc|passcode|one[- ]time (?:password|code|pin)|verification code|security code|auth(?:entication)? code)(?!\p{L})|\u0631\u0645\u0632 \u0627\u0644\u062a\u062d\u0642\u0642|\u0631\u0645\u0632 \u0627\u0644\u062a\u0641\u0639\u064a\u0644|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631\u064a|\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631|\u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631|\u0627\u0644\u0631\u0645\u0632|\u0631\u0645\u0632)[\s:=#.\-]*(?:(?:code|number|no|is|was|\u0647\u0648)[\s:=#.\-]*){0,20}(?:\p{L}{1,64}[\s:=#.\-]+){0,3}([0-9]{3,8})(?![0-9])/giu,
     group: 1,
   },
   {

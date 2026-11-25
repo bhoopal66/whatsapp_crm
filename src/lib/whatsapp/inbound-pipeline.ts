@@ -50,6 +50,7 @@ import {
 } from '@/lib/whatsapp/broadcast-core';
 import { buildHandoffSummary } from '@/lib/ai/handoff';
 import { buildConversationContext } from '@/lib/ai/context';
+import { analysisText, boundStoredText } from '@/lib/text/linear';
 import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
 import {
   InboundPersistError,
@@ -780,7 +781,7 @@ export async function processMessage(
 }
 
 async function runInboundMessage(
-  message: NormalizedInboundMessage,
+  incoming: NormalizedInboundMessage,
   // Tenancy. Resolved from the matched whatsapp_config row; every
   // contact / conversation / message row created downstream is
   // stamped with this so any member of the account can see it.
@@ -803,6 +804,12 @@ async function runInboundMessage(
   // Set when a STOP could not be recorded.
   owed: { stop: boolean }
 ) {
+  // WhatsApp allows 65,536 characters; only a forged callback has more.
+  const message: NormalizedInboundMessage = {
+    ...incoming,
+    text: boundStoredText(incoming.text),
+    interactiveReplyTitle: boundStoredText(incoming.interactiveReplyTitle),
+  };
   // Before the idempotency boundary only: the message is not in the inbox.
   const notStored = (stage: InboundPersistStage, code?: string) => {
     if (options.onPersistFailure === 'throw')
@@ -871,12 +878,16 @@ async function runInboundMessage(
   }
 
   // Parse message content based on type
-  const { contentText, mediaUrl, mediaType, interactiveReplyId } =
-    await parseMessageContent(
-      message,
-      channel,
-      mirrorMedia ? { accountId } : null
-    );
+  const parsed = await parseMessageContent(
+    message,
+    channel,
+    mirrorMedia ? { accountId } : null
+  );
+  const { mediaUrl, mediaType, interactiveReplyId } = parsed;
+  const contentText = boundStoredText(parsed.contentText);
+  // What the bots, keyword matches and AI checks read (lib/text/linear.ts);
+  // the row and the inbox keep the whole text.
+  const analysedText = analysisText(contentText ?? message.text);
 
   // Resolve swipe-reply context if present. A missing parent is fine —
   // we just store NULL and the UI renders the message without a quote.
@@ -1000,7 +1011,7 @@ async function runInboundMessage(
       conversationId: conversation.id,
       contactId: contactRecord.id,
       channelId: channel.id,
-      text: contentText ?? message.text ?? '',
+      text: analysedText,
       retry,
     }));
   };
@@ -1243,6 +1254,7 @@ async function runInboundMessage(
       supabaseAdmin(),
       accountId,
       contactRecord.id,
+      // Whole: it tests its own length, and a cut could leave a bare STOP.
       message.text
     );
   }
@@ -1264,7 +1276,7 @@ async function runInboundMessage(
       conversationId: conversation.id,
       contactId: contactRecord.id,
       messageId: message.id,
-      text: contentText ?? message.text ?? '',
+      text: analysedText,
       configOwnerUserId,
     });
     if (later) later.push(personalWatch);
@@ -1285,7 +1297,7 @@ async function runInboundMessage(
           conversationId: conversation.id,
           contactId: contactRecord.id,
           messageId: insertedRows[0].id,
-          text: contentText ?? message.text ?? '',
+          text: analysedText,
         })
       );
     if (later) later.push(personalHr);
@@ -1341,7 +1353,7 @@ async function runInboundMessage(
         accountId,
         recipientId: campaignReply.recipientId,
         broadcastId: campaignReply.broadcastId,
-        replyText: contentText ?? message.text ?? '',
+        replyText: analysedText,
         tappedButton: interactiveReplyId ? (contentText ?? null) : null,
         deadlineMs: CAMPAIGN_REPLY_CLASS_DEADLINE_MS,
         inboundMessageId: insertedRows[0].id,
@@ -1401,7 +1413,7 @@ async function runInboundMessage(
         }
       : {
           kind: 'text',
-          text: contentText ?? message.text ?? '',
+          text: analysedText,
           meta_message_id: message.id,
         },
     isFirstInboundMessage,
@@ -1469,7 +1481,7 @@ async function runInboundMessage(
   // message all exist before any step — including send_message — runs.
   // Fire-and-forget: a slow or failing automation must not block the
   // webhook's 200 OK response to Meta.
-  const inboundText = contentText ?? message.text ?? '';
+  const inboundText = analysedText;
   const automationTriggers: (
     | 'new_contact_created'
     | 'first_inbound_message'

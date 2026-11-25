@@ -17,6 +17,7 @@
  * wrong one; `sg_settle_send`, whose id is the gateway's own answer,
  * corrects it. An echo without a text or caption is ignored.
  */
+import { boundStoredText } from '@/lib/text/linear';
 import type { GroupChannel, GroupInboundMessage } from '@/lib/groups/inbound';
 import type { WhapiGroupEvent } from '@/lib/whatsapp/whapi-group-events';
 
@@ -135,7 +136,8 @@ export async function recordSubmissionGroupInbound(
   const groups = new Map<string, Promise<SubmissionGroup | null>>();
   const phones = new Map<string, Promise<string | null>>();
   const caseIds = new Map<string, Promise<string | null>>();
-  for (const m of messages) {
+  for (const raw of messages) {
+    const m = { ...raw, body: boundStoredText(raw.body) };
     // An echo without a text or caption cannot be matched to a send: ignored.
     if (m.fromMe && !m.body) continue;
     try {

@@ -337,3 +337,9 @@ in Settings → API keys.
 - The rate card tables need a live staff membership
   (`current_account_id()`); `filter_contacts_by_tags` is not executable by
   `anon`.
+
+## Text patterns
+
+One message must never hold the server: patterns that read outside text stay linear (`src/lib/text/linear.ts`).
+`src/lib/text/linear.test.ts` times them at 65,536 characters in CI; text that is only analysed goes through `analysisText` (8,000).
+Before merging a new regex run `node scripts/redos-check.mjs` (it fetches `recheck` with npx); an exception needs a reason in its list.
