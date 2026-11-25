@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { readCapped } from '@/lib/media/capped-body';
 import { safeStoredMime } from '@/lib/storage/safe-mime';
 
 import { pbxApiFor, PbxConnectionError, type PbxHandle } from './connection';
+import { PBX_API_MAX_BYTES, PBX_AUDIO_MAX_BYTES, pbxFetch } from './safe-fetch';
 import { YeastarError } from './yeastar/errors';
 
 /**
@@ -45,6 +47,8 @@ import { YeastarError } from './yeastar/errors';
 
 export const RECORDING_BUCKET = 'call-recordings';
 export const MAX_RECORDING_ATTEMPTS = 5;
+/** One recording, headers to last byte; a dripping PBX is cut off. */
+const DOWNLOAD_TOTAL_MS = 120_000;
 
 const DAY_MS = 86_400_000;
 
@@ -127,8 +131,15 @@ const message = (err: unknown) =>
 async function download(fetchFn: FetchFn, url: string): Promise<Uint8Array> {
   const res = await fetchFn(url);
   if (!res.ok) throw new Error(`recording download answered ${res.status}`);
-  if ((res.headers.get('content-type') ?? '').includes('json')) {
-    const body = (await res.json().catch(() => null)) as Row | null;
+  const type = (res.headers.get('content-type') ?? '').toLowerCase();
+  if (type.includes('json')) {
+    const text = (await readCapped(res, PBX_API_MAX_BYTES)).toString('utf8');
+    let body: Row | null = null;
+    try {
+      body = JSON.parse(text) as Row | null;
+    } catch {
+      // Not the envelope either: refused below as not audio.
+    }
     const errcode = Number(body?.errcode);
     throw new YeastarError({
       endpoint: 'recording file',
@@ -136,7 +147,12 @@ async function download(fetchFn: FetchFn, url: string): Promise<Uint8Array> {
       errmsg: String(body?.errmsg ?? 'not audio'),
     });
   }
-  return new Uint8Array(await res.arrayBuffer());
+  // A page or a text answer is not a recording: never stored as one.
+  if (/^text\/|html|xml/.test(type)) {
+    await res.body?.cancel().catch(() => {});
+    throw new Error(`recording download answered ${type.slice(0, 60)}`);
+  }
+  return readCapped(res, PBX_AUDIO_MAX_BYTES);
 }
 
 /** Tries at writing a call whose row keeps changing underneath. */
@@ -186,7 +202,9 @@ export async function fetchPendingRecordings(
   input: FetchRecordingsInput
 ): Promise<RecordingsSummary> {
   const { db, limit = 20, now = Date.now, deadline } = input;
-  const fetchFn = input.fetch ?? ((url: string) => fetch(url));
+  const fetchFn =
+    input.fetch ??
+    ((url: string) => pbxFetch(url, {}, { totalMs: DOWNLOAD_TOTAL_MS }));
   const apiFor = input.apiFor ?? ((d, id) => pbxApiFor(d, id, { now }));
   const summary: RecordingsSummary = {
     fetched: 0,

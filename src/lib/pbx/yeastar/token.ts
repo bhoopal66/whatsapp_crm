@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { YeastarError } from './errors';
 import {
   callYeastar,
+  defaultPbxFetch,
   resolveConnection,
   type FetchFn,
   type YeastarConnection,
@@ -97,8 +98,7 @@ export function createTokenManager(options: {
   const { cache } = options;
   const conn = resolveConnection(options.connection);
   const { clientId, clientSecret } = options.connection;
-  const fetchImpl: FetchFn =
-    options.fetch ?? ((input, init) => fetch(input, init));
+  const fetchImpl: FetchFn = options.fetch ?? defaultPbxFetch;
   const now = options.now ?? Date.now;
   const backoffKey = createHash('sha256')
     .update(`${conn.baseUrl}\n${clientId}\n${clientSecret}`)

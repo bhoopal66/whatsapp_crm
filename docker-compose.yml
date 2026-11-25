@@ -65,6 +65,7 @@ services:
     command: ['node', '/gateway/pbx-gateway.mjs']
     volumes:
       - ./scripts/pbx-gateway.mjs:/gateway/pbx-gateway.mjs:ro
+      - ./scripts/pbx-gateway-guard.mjs:/gateway/pbx-gateway-guard.mjs:ro
     env_file:
       - .env.local
     environment:

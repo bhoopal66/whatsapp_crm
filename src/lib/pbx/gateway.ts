@@ -5,6 +5,8 @@ import { pbxApiFor, PbxConnectionError, type PbxHandle } from './connection';
 import { ingestPbxEvent } from './process';
 import { CDR_MAX_PAGE_SIZE, type CdrRecord } from './yeastar/api';
 import { dedupeRecords } from './yeastar/cdr';
+import { isAllowedPbxBaseUrl, PBX_HOST_REFUSED } from './base-url-guard';
+import { isListedPbxHost } from './safe-fetch';
 import { YEASTAR_EVENT } from './yeastar/events';
 import { YeastarError } from './yeastar/errors';
 import { DEFAULT_TOPICS, wsUrl } from './yeastar/ws';
@@ -81,6 +83,8 @@ export interface GatewaySession {
   connectionId: string;
   /** Embeds a live access token: the gateway must never log it. */
   wsUrl: string;
+  /** The operator listed the host: it may be on the LAN (gateway-guard). */
+  hostListed: boolean;
   topics: number[];
   refreshAfterMs: number;
 }
@@ -91,10 +95,13 @@ export async function gatewaySession(
 ): Promise<GatewaySession> {
   const connectionId = await gatewayConnectionId(db);
   const { connection, tokens } = await open(db, connectionId);
+  if (!(await isAllowedPbxBaseUrl(connection.baseUrl)))
+    throw new GatewayConfigError(409, PBX_HOST_REFUSED);
   const token = await tokens.getAccessToken();
   return {
     connectionId,
     wsUrl: wsUrl(connection.baseUrl, token),
+    hostListed: isListedPbxHost(new URL(connection.baseUrl)),
     topics: [...DEFAULT_TOPICS],
     refreshAfterMs: GATEWAY_REFRESH_AFTER_MS,
   };

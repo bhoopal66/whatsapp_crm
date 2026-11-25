@@ -52,8 +52,11 @@ export function normalizeRemoteNumber(
   const digits = normalizePhone(text);
   if (!digits) return null;
   let intl: string;
-  if (/^\D*\+/.test(text)) intl = digits;
-  else if (digits.startsWith('00')) intl = digits.slice(2);
+  if (/^\D*\+/.test(text)) {
+    // "+00971…" and "+050…": a 00 or a trunk 0 typed after the plus.
+    const bare = digits.replace(/^00/, '');
+    intl = bare.startsWith('0') ? defaultCountry + bare.slice(1) : bare;
+  } else if (digits.startsWith('00')) intl = digits.slice(2);
   else if (digits.length <= MAX_INTERNAL_DIGITS)
     return { internal: true, number: digits };
   else if (digits.startsWith('0')) intl = defaultCountry + digits.slice(1);
@@ -61,6 +64,27 @@ export function normalizeRemoteNumber(
   else intl = digits;
   const checked = validateContactPhone(intl);
   return { internal: false, number: checked.ok ? checked.normalized : intl };
+}
+
+/** UAE shared-cost and toll-free numbers as dialled at home. */
+const UAE_SERVICE = /^(?:600\d{6}|800\d{2,9})$/;
+
+/**
+ * A number a person typed (or a room holds) as the one the PBX may be
+ * asked to dial: an internal number, a number the contact rules accept,
+ * or a UAE 600/800 number; null for anything else. Unlike a trunk's
+ * caller ID a typed number is not authoritative, and one kept in an odd
+ * form would be looked up under another key than the customer's
+ * do-not-contact stamp while the PBX still reaches them.
+ */
+export function dialableNumber(
+  raw: string | null | undefined
+): RemoteNumber | null {
+  const n = normalizeRemoteNumber(raw);
+  if (!n || n.internal) return n;
+  return validateContactPhone(n.number).ok || UAE_SERVICE.test(n.number)
+    ? n
+    : null;
 }
 
 /**
@@ -90,6 +114,11 @@ export function storedPhoneCandidates(normalized: string): string[] {
   if (national) {
     out.add(`0${national}`);
     if (/^5\d{8}$/.test(national)) out.add(national);
+  }
+  // A 600/800 number is dialled, and saved, with and without 971.
+  const service = digits.replace(/^971/, '');
+  if (UAE_SERVICE.test(service)) {
+    for (const s of [service, `0${service}`, `971${service}`]) out.add(s);
   }
   return [...out];
 }
