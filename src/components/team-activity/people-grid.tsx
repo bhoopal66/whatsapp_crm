@@ -4,6 +4,7 @@ import { Bot } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { staffAvatarUrl } from '@/lib/media/staff-avatar';
 import type { PersonAssessment, Finding } from '@/lib/team-activity/risk';
 import type { SenderActivity } from '@/lib/team-activity/report';
 
@@ -75,7 +76,12 @@ export function PeopleGrid({
               >
                 <div className="flex items-start gap-3">
                   <Avatar className="h-9 w-9">
-                    {s.avatarUrl && <AvatarImage src={s.avatarUrl} alt="" />}
+                    {staffAvatarUrl(s.avatarUrl) && (
+                      <AvatarImage
+                        src={staffAvatarUrl(s.avatarUrl) ?? undefined}
+                        alt=""
+                      />
+                    )}
                     <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
                       {initials(n)}
                     </AvatarFallback>

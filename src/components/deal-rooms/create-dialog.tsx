@@ -86,7 +86,9 @@ function CreateBody({
     phone: '',
     role: 'partner',
   });
-  const [consent, setConsent] = useState(false);
+  // What was agreed is the text as it stood at the tick: another customer,
+  // name or list of people needs its own.
+  const [consentFor, setConsentFor] = useState<string | null>(null);
   const [method, setMethod] = useState<ConsentMethod>('verbal');
   const [busy, setBusy] = useState(false);
 
@@ -144,11 +146,26 @@ function CreateBody({
         })
       : '';
   const pick = async (c: Contact) => {
+    if (c.id !== contact?.id) {
+      // Nothing of the customer before is kept: their name on the group,
+      // or the people added for them.
+      setNamed(false);
+      setSubject('');
+      setDeals([]);
+      setInvitees(withCustomer([], c));
+    } else {
+      setInvitees((list) => withCustomer(list, c));
+    }
     setContact(c);
     setDealId('');
-    setInvitees((list) => withCustomer(list, c));
     await loadDeals(c.id, null);
   };
+  const agreed = JSON.stringify([
+    contact?.id ?? null,
+    name.trim(),
+    invitees.map((p) => [p.displayName, p.phone, p.role, p.bankCode ?? null]),
+  ]);
+  const consent = consentFor === agreed;
   const issues = inviteeIssues(invitees, banks);
   const ready =
     !!contact && groupNameOk(name) && issues.length === 0 && consent && !busy;
@@ -415,7 +432,7 @@ function CreateBody({
           <input
             type="checkbox"
             checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
+            onChange={(e) => setConsentFor(e.target.checked ? agreed : null)}
             className="mt-0.5"
           />
           <span className="font-medium">{t('consent')}</span>

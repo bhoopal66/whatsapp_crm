@@ -27,9 +27,11 @@ const ELEMENTS = new Set(
 const SOURCE_ATTRIBUTES = new Set(['src', 'poster', 'data']);
 const FILE_NAME =
   /(media|avatar|icon|image|file|attachment)_?url|publicUrl|previewUrl|\b(item|doc|d|draft|file|view|link|entry)\??\.(url|link)\b/i;
-const SAFE = /\b(browserMediaUrl|useMediaBlobUrl|groupDownloadUrl)\(/;
+const SAFE =
+  /\b(browserMediaUrl|useMediaBlobUrl|groupDownloadUrl|staffAvatarUrl)\(/;
 
-const STAFF = 'staff picture: the avatars bucket, which stays public';
+const STAFF =
+  'staff picture: the person’s own, or one `avatarOf` made safe (staffAvatarUrl)';
 const LOCAL = 'a blob: or data: URL made on this device';
 /** `<file> <expression>` → why it is not one of our media objects. */
 const ALLOWED: Record<string, string> = {
@@ -52,19 +54,15 @@ const ALLOWED: Record<string, string> = {
     'from useVoiceSource: a blob: URL or the wrapped address',
   'src/components/layout/header.tsx profile.avatar_url': STAFF,
   'src/components/layout/sidebar.tsx profile.avatar_url': STAFF,
-  'src/components/meetings/person-avatars.tsx person.avatarUrl': STAFF,
   'src/components/meetings/room/lobby-people.tsx photo': STAFF,
   'src/components/meetings/room/lobby-preview.tsx photo': STAFF,
   'src/components/meetings/room/room-tile.tsx photo': STAFF,
   'src/components/meetings/session/float-stage.tsx photo': STAFF,
   'src/components/pbx/voicemail-panel.tsx voicemailAudioPath(m.id)':
     'the voicemail route of our own API',
-  'src/components/settings/members-tab.tsx member.avatar_url': STAFF,
   'src/components/settings/openwa-connect-dialog.tsx state.qrCode': LOCAL,
   'src/components/settings/profile-form.tsx currentAvatar': STAFF,
   'src/components/settings/settings-overview.tsx profile.avatar_url': STAFF,
-  'src/components/settings/teams/people.tsx member.avatar_url': STAFF,
-  'src/components/team-activity/people-grid.tsx s.avatarUrl': STAFF,
 };
 
 interface Found {

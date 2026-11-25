@@ -528,6 +528,7 @@ export function ThreadHeader({
           >
             {fullContact && (
               <CallButton
+                key={conversation.id}
                 contact={fullContact}
                 conversationId={conversation.id}
               />

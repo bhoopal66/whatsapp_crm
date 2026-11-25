@@ -97,8 +97,10 @@ export function CallButton({
             : { number: number as string },
       { overrideReason, success }
     );
-    if (r?.kind === 'ok') setAsking(false);
-    else if (r?.kind === 'do_not_contact') setRefused({ reason: r.reason });
+    if (r?.kind === 'ok') {
+      setAsking(false);
+      setReason('');
+    } else if (r?.kind === 'do_not_contact') setRefused({ reason: r.reason });
     else if (r?.kind === 'blocked') setBlocked(r.code);
   };
 
@@ -149,7 +151,14 @@ export function CallButton({
           {t('callAnyway')}
         </Button>
       )}
-      <Dialog open={asking} onOpenChange={setAsking}>
+      <Dialog
+        open={asking}
+        onOpenChange={(open) => {
+          setAsking(open);
+          // The reason was for that call.
+          if (!open) setReason('');
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('callAnyway')}</DialogTitle>

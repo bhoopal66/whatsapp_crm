@@ -76,7 +76,9 @@ export interface CleanSubmission {
   pageUrl: string | null;
 }
 
-const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
+/** No `?`, `&`, `,`, `;` or brackets: an address goes into a mailto: link. */
+const EMAIL =
+  /^[^\s@?&#,;:<>()[\]"'\\]+@[^\s@?&#,;:<>()[\]"'\\.][^\s@?&#,;:<>()[\]"'\\]*$/;
 
 function text(value: string | undefined): string | null {
   const cleaned = (value ?? '')

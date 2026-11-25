@@ -10,6 +10,7 @@ import {
   REFERENCE_CACHE_TTL_MS,
 } from '@/lib/client-cache';
 import { resolveMeetingTimeZone } from '@/lib/meetings/schedule';
+import { staffAvatarUrl } from '@/lib/media/staff-avatar';
 import { createClient } from '@/lib/supabase/client';
 import type { Profile } from '@/types';
 
@@ -67,7 +68,7 @@ export function useWorkspaceMembers(): {
 
   const avatarOf = useMemo(() => {
     const byUser = new Map(members.map((p) => [p.user_id, p.avatar_url]));
-    return (userId: string) => byUser.get(userId) || null;
+    return (userId: string) => staffAvatarUrl(byUser.get(userId));
   }, [members]);
 
   return { members, nameOf, avatarOf };

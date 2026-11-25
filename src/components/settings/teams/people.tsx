@@ -19,6 +19,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { staffAvatarUrl } from '@/lib/media/staff-avatar';
 import { cn } from '@/lib/utils';
 import { displayName, initialsOf } from '@/lib/teams/teams';
 import { channelNameWithPhone } from '@/lib/whatsapp/channel-management';
@@ -38,6 +39,7 @@ export function MemberAvatar({
   };
 }) {
   const name = displayName(member);
+  const picture = staffAvatarUrl(member.avatar_url);
   return (
     <Avatar
       {...rest}
@@ -50,9 +52,7 @@ export function MemberAvatar({
         className
       )}
     >
-      {member.avatar_url ? (
-        <AvatarImage src={member.avatar_url} alt={name} />
-      ) : null}
+      {picture ? <AvatarImage src={picture} alt={name} /> : null}
       <AvatarFallback className="bg-primary/10 text-primary font-medium group-data-[size=sm]/avatar:text-xs">
         {initialsOf(name)}
       </AvatarFallback>

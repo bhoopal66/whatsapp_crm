@@ -30,6 +30,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { staffAvatarUrl } from '@/lib/media/staff-avatar';
 import { MEMBERS_CACHE_KEY, invalidateCached } from '@/lib/client-cache';
 import {
   AlertTriangle,
@@ -848,9 +849,12 @@ export function MembersTab() {
                         <TooltipTrigger
                           render={
                             <Avatar className="size-9 shrink-0">
-                              {member.avatar_url ? (
+                              {staffAvatarUrl(member.avatar_url) ? (
                                 <AvatarImage
-                                  src={member.avatar_url}
+                                  src={
+                                    staffAvatarUrl(member.avatar_url) ??
+                                    undefined
+                                  }
                                   alt={member.full_name || 'Member'}
                                 />
                               ) : null}

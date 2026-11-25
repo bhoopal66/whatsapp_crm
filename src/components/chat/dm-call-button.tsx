@@ -68,5 +68,5 @@ function DmCall({
     role: accountRole,
   });
   if (!number) return null;
-  return <CallButton number={number} label={t('callPerson')} />;
+  return <CallButton key={number} number={number} label={t('callPerson')} />;
 }

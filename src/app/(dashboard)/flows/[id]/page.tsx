@@ -87,5 +87,7 @@ export default function FlowEditorPage() {
     );
   }
 
-  return <FlowEditorShell initialFlow={flow} initialNodes={nodes} />;
+  return (
+    <FlowEditorShell key={flow.id} initialFlow={flow} initialNodes={nodes} />
+  );
 }

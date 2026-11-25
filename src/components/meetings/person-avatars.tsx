@@ -1,6 +1,7 @@
 'use client';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { staffAvatarUrl } from '@/lib/media/staff-avatar';
 import { avatarTint } from '@/lib/chat/view';
 import { cn } from '@/lib/utils';
 
@@ -34,9 +35,10 @@ export function PersonAvatar({
   size?: 'default' | 'sm' | 'lg';
   className?: string;
 }) {
+  const picture = staffAvatarUrl(person.avatarUrl);
   return (
     <Avatar size={size} className={className}>
-      {person.avatarUrl && <AvatarImage src={person.avatarUrl} alt="" />}
+      {picture && <AvatarImage src={picture} alt="" />}
       {/* The person's team chat tint, so a colleague looks the same in
           both places. */}
       <AvatarFallback className={avatarTint(person.userId)}>

@@ -287,14 +287,19 @@ function Panel() {
     action: Parameters<typeof calls.control>[1]
   ) => {
     if (calls.softphone) {
-      await sp().catch((e) =>
+      // Refused is not done: a button that read "muted" over a live
+      // microphone let the customer hear what was meant for a colleague.
+      try {
+        await sp();
+        return true;
+      } catch (e) {
         toast.error(
           t('actionFailed', {
             message: e instanceof Error ? e.message : String(e),
           })
-        )
-      );
-      return true;
+        );
+        return false;
+      }
     }
     return calls.control(p.pbxCallId, action);
   };

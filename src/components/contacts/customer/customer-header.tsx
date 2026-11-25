@@ -49,6 +49,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import type { AccountNumber } from '@/hooks/use-whatsapp-numbers';
 import type { CustomerAccess } from '@/lib/contacts/customer-access';
+import { mailtoHref } from '@/lib/contacts/mailto';
 import { deleteContacts } from '@/lib/contacts/delete-contacts';
 import { reasonsText } from '@/lib/contacts/delete-preview';
 import {
@@ -360,7 +361,7 @@ export function CustomerHeader({
             )}
             {contact.email && (
               <a
-                href={`mailto:${contact.email}`}
+                href={mailtoHref(contact.email) ?? undefined}
                 className="inline-flex min-w-0 items-center gap-1 hover:underline"
               >
                 <Mail className="size-3.5 shrink-0" />
