@@ -1,0 +1,124 @@
+/**
+ * GET / HEAD /api/media/<bucket>/account-<id>/… : one of our own Storage
+ * objects (`chat-media`, `flow-media`), for signed-in staff whose ACTIVE
+ * workspace is the one the path names. That is the buckets' own read
+ * policy (083), which a bank guest is not part of: team chat and deal
+ * rooms keep their files in buckets of their own. Streamed, never
+ * buffered; Range and revalidation are Storage's answers.
+ *
+ * Every refusal is the same 404, so an answer never tells whether a file
+ * or a workspace exists.
+ */
+import { NextResponse } from 'next/server';
+
+import { getCurrentAccount } from '@/lib/auth/account';
+import {
+  AuthUnavailableError,
+  authUnavailableResponse,
+} from '@/lib/auth/auth-unavailable';
+import { isBankGuest } from '@/lib/auth/roles';
+import { streamDeadline } from '@/lib/media/capped-body';
+import { mediaViewer } from '@/lib/media/media-viewer';
+import { parseOwnObjectPath } from '@/lib/media/own-object';
+import { ownObjectHeaders } from '@/lib/media/own-object-headers';
+import { fetchOwnObject } from '@/lib/media/own-object-server';
+import { createClient } from '@/lib/supabase/server';
+
+export const dynamic = 'force-dynamic';
+
+const PREFIX = '/api/media/';
+const HEADERS_MS = 15_000;
+/** A 100 MB document on a slow phone. */
+const BODY_MS = 30 * 60_000;
+const ASKED = ['range', 'if-range', 'if-none-match', 'if-modified-since'];
+
+const refuse = (status: 404 | 503 = 404) =>
+  NextResponse.json(
+    { error: status === 404 ? 'Not found' : 'The file store is not answering' },
+    { status, headers: { 'Cache-Control': 'no-store' } }
+  );
+
+async function mayRead(accountId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return false;
+  const viewer = await mediaViewer(token, accountId, async () => {
+    const { accountId, role } = await getCurrentAccount();
+    return { accountId, role };
+  });
+  return viewer.accountId === accountId && !isBankGuest(viewer.role);
+}
+
+async function serve(
+  request: Request,
+  method: 'GET' | 'HEAD'
+): Promise<Response> {
+  const url = new URL(request.url);
+  // From the URL as sent: a decoded parameter can no longer be told from
+  // an encoded slash.
+  const ref = url.pathname.startsWith(PREFIX)
+    ? parseOwnObjectPath(url.pathname.slice(PREFIX.length))
+    : null;
+  if (!ref) return refuse();
+
+  try {
+    if (!(await mayRead(ref.accountId))) return refuse();
+  } catch (err) {
+    if (err instanceof AuthUnavailableError) return authUnavailableResponse();
+    return refuse();
+  }
+
+  const headers: Record<string, string> = {};
+  for (const name of ASKED) {
+    const value = request.headers.get(name);
+    if (value !== null) headers[name] = value;
+  }
+  const deadline = streamDeadline(HEADERS_MS, BODY_MS);
+  let upstream: Response;
+  try {
+    upstream = await fetchOwnObject(ref, {
+      method,
+      headers,
+      signal: AbortSignal.any([deadline.signal, request.signal]),
+    });
+  } catch (err) {
+    if (!request.signal.aborted) {
+      // The name only: an undici error can carry the request.
+      console.error('[media] storage read failed:', (err as Error)?.name);
+    }
+    return refuse(503);
+  } finally {
+    deadline.started();
+  }
+
+  const { status } = upstream;
+  if (![200, 206, 304, 416].includes(status)) {
+    await upstream.body?.cancel().catch(() => undefined);
+    return refuse(
+      status >= 500 || status === 408 || status === 429 ? 503 : 404
+    );
+  }
+  const out = ownObjectHeaders(upstream.headers, {
+    path: ref.path,
+    download: url.searchParams.get('download'),
+  });
+  if (method === 'HEAD' || status === 304 || status === 416) {
+    await upstream.body?.cancel().catch(() => undefined);
+    if (status === 416) {
+      // Storage's own error body was dropped with its length.
+      out.delete('content-length');
+      out.set('Cache-Control', 'no-store');
+    }
+    return new Response(null, { status, headers: out });
+  }
+  return new Response(upstream.body, { status, headers: out });
+}
+
+export function GET(request: Request): Promise<Response> {
+  return serve(request, 'GET');
+}
+
+export function HEAD(request: Request): Promise<Response> {
+  return serve(request, 'HEAD');
+}
