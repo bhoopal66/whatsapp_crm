@@ -94,6 +94,8 @@ vi.mock('@/lib/deal-rooms/webhook', async (importActual) => ({
   handleGroupWebhook: h.handleGroupWebhook,
 }));
 
+const lookups = vi.hoisted(() => ({ n: 0 }));
+
 vi.mock('@/lib/whatsapp/encryption', () => ({
   // Identity, so fixtures can carry plaintext credentials; an `enc:`
   // prefix shows where a test needs to see that decryption happened.
@@ -131,11 +133,22 @@ vi.mock('@supabase/supabase-js', () => ({
           rows = rows.filter((r) => vals.includes(r[col]));
           return b;
         },
+        // The secret index's paged read.
+        filter: () => b,
+        order: () => b,
+        limit: () => b,
+        abortSignal: () => b,
+        gt: (col: string, val: string) => {
+          rows = rows.filter((r) => String(r[col]) > val);
+          return b;
+        },
         // The phone_number_id lookup.
-        maybeSingle: async () =>
+        maybeSingle: async () => (
+          lookups.n++,
           h.state.failLookup === 'phone'
             ? failure
-            : { data: rows[0] ?? null, error: null },
+            : { data: rows[0] ?? null, error: null }
+        ),
         // The WABA lookup and the verify-token / app-secret scans await
         // the builder directly; only the WABA lookup uses `in`.
         then: (resolve: (r: unknown) => unknown) =>
@@ -966,8 +979,16 @@ describe('POST — edge screening', () => {
       ip: '203.0.113.7',
       events: [
         { key: 'status:109876543210:wamid.OUT:delivered', kind: 'status' },
-        { key: MSG_KEY, senderKey: '15551234567', kind: 'message' },
-        { key: 'msg:555:wamid.ABC', senderKey: '15551234567', kind: 'message' },
+        {
+          key: MSG_KEY,
+          senderKey: `${h.state.metaConfigs[0].id}:15551234567`,
+          kind: 'message',
+        },
+        {
+          key: 'msg:555:wamid.ABC',
+          senderKey: `${h.state.metaConfigs[1].id}:15551234567`,
+          kind: 'message',
+        },
       ],
     });
 
@@ -1261,7 +1282,7 @@ describe('POST — deal-room group traffic', () => {
     expect(h.screenWebhook.mock.calls[0][1].events).toEqual([
       {
         key: `msg:${NUMBER}:wamid.G1`,
-        senderKey: '15559990000',
+        senderKey: `${h.state.metaConfigs[0].id}:15559990000`,
         kind: 'message',
       },
     ]);
@@ -1630,5 +1651,91 @@ describe('POST — Meta number health (migration 188, watch-only)', () => {
     await runAfterCallbacks();
     expect(h.processMessage).toHaveBeenCalled();
     expect(rpcNames().filter((n) => HEALTH_RPCS.includes(n))).toEqual([]);
+  });
+});
+
+describe('work done for a caller nobody has verified (S02-02-1)', () => {
+  const naming = (ids: string[]) => ({
+    entry: [
+      {
+        changes: ids.map((id) => ({
+          value: { metadata: { phone_number_id: id } },
+        })),
+      },
+    ],
+  });
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `u${i}`);
+  const warned = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+  let POST: typeof import('./route').POST;
+  beforeEach(async () => {
+    ({ POST } = await import('./route'));
+    lookups.n = 0;
+  });
+
+  it.each([
+    ['no signature', null],
+    ['a wrong signature', sign('something else')],
+  ])('50,000 distinct ids with %s: few lookups, at once', async (_, sig) => {
+    const warn = warned();
+    const payload = naming(many(50_000));
+    // Best of three: the wall clock includes other workers' load, and the
+    // quadratic code took over 20 s.
+    let best = Infinity;
+    for (let i = 0; i < 3 && best >= 300; i++) {
+      lookups.n = 0;
+      warn.mockClear();
+      const request = post(payload, sig);
+      const started = performance.now();
+      const res = await POST(request);
+      best = Math.min(best, performance.now() - started);
+      expect(res.status).toBe(200);
+      expect(lookups.n).toBeLessThanOrEqual(20);
+      expect(warn.mock.calls.length).toBeLessThanOrEqual(1);
+    }
+    expect(best).toBeLessThan(300);
+    warn.mockRestore();
+  });
+
+  it('20 unknown ids: a lookup each, and one log line', async () => {
+    const warn = warned();
+    const res = await POST(post(naming(many(20)), null));
+    expect(res.status).toBe(200);
+    expect(lookups.n).toBe(20);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it('a body over the cap is 413, and nothing is looked up', async () => {
+    const res = await POST(post({ pad: 'x'.repeat(3 * 1024 * 1024) }, null));
+    expect(res.status).toBe(413);
+    expect(lookups.n).toBe(0);
+  });
+
+  it('a SIGNED batch of more numbers than that keeps its messages', async () => {
+    const warn = warned();
+    const payload = {
+      entry: [...naming(many(150)).entry, ...messagePayload().entry],
+    };
+    const res = await POST(post(payload, sign(JSON.stringify(payload))));
+    expect(res.status).toBe(200);
+    const { events } = h.screenWebhook.mock.calls[0][1] as ScreenInputArg;
+    expect(events.map((e) => e.key)).toEqual(['msg:109876543210:wamid.ABC']);
+    expect(lookups.n).toBe(0);
+    warn.mockRestore();
+  });
+
+  it('a verified callback of over 2,000 events is 413 before any claim', async () => {
+    const warn = warned();
+    const payload = messagePayload();
+    const value = payload.entry[0].changes[0].value;
+    value.messages = Array.from({ length: 2001 }, (_, i) => ({
+      ...value.messages[0],
+      id: `wamid.${i}`,
+    }));
+    const res = await POST(post(payload, sign(JSON.stringify(payload))));
+    expect(res.status).toBe(413);
+    expect(h.screenWebhook).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

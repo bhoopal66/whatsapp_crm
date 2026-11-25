@@ -11,6 +11,11 @@ const h = vi.hoisted(() => ({
   searchCdr: vi.fn(),
   getAccessToken: vi.fn(async () => 'TOKEN-abc'),
 }));
+const guard = vi.hoisted(() => ({ allowed: true }));
+vi.mock('@/lib/pbx/base-url-guard', async (orig) => ({
+  ...(await orig<typeof import('@/lib/pbx/base-url-guard')>()),
+  isAllowedPbxBaseUrl: async () => guard.allowed,
+}));
 vi.mock('@/lib/pbx/admin', async (orig) => ({
   ...(await orig<typeof import('@/lib/pbx/admin')>()),
   pbxServiceDb: () => h.db,
@@ -68,12 +73,29 @@ describe('gateway auth', () => {
 });
 
 describe('POST session', () => {
+  it('answers no socket URL for a PBX at an internal address', async () => {
+    guard.allowed = false;
+    try {
+      const res = await session(req('session', ''));
+      expect(res.status).toBe(409);
+      expect(await res.text()).not.toContain('wss://');
+    } finally {
+      guard.allowed = true;
+    }
+  });
+
   it('answers the socket URL and topics, and nothing of the credentials', async () => {
     const res = await session(req('session', ''));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(Object.keys(body).sort()).toEqual(
-      ['connectionId', 'refreshAfterMs', 'topics', 'wsUrl'].sort()
+      [
+        'connectionId',
+        'hostListed',
+        'refreshAfterMs',
+        'topics',
+        'wsUrl',
+      ].sort()
     );
     expect(body.connectionId).toBe('c1');
     expect(body.wsUrl).toBe(

@@ -31,7 +31,9 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   compare-and-set through `pbx_token_swap` (3 tries). `pbx_token_lock` is
   deliberately unused: through PostgREST its transaction ends before the
   locked work runs. Recording and socket URLs embed a live token: never log or
-  store them.
+  store them. A cached token carries a `tokenBinding` (address and
+  application); moving the address empties the secrets first, then writes
+  the address, then the new secrets, and never restores.
 - **Events** come by webhook (`/api/pbx/yeastar/events/[token]`: the path
   token finds the connection, `X-Signature` is an HMAC-SHA256 of the raw body,
   fail closed) or from the WebSocket gateway (`scripts/pbx-gateway.mjs`, which
@@ -69,6 +71,9 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   country code added), so a contact is found by number with
   `storedPhoneCandidates` (national and `00` forms too), never by `phone`.
   A number search goes through `numberSearchTerm` (`phone.ts`).
+  A number somebody typed, or a room holds, is dialled only through
+  `dialableNumber`; `normalizeRemoteNumber` stays lenient for a trunk's
+  caller ID and a contact's own number.
 - **Call-backs** (`callback_requests`, written by the journey sink, which
   gives a do-not-contact customer a task instead; hours restated untested) are
   dialled by `callbacks.ts` 09:00–20:00 Asia/Dubai, at most 3 attempts (30 min,
@@ -137,3 +142,8 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   (113), and naming a person outside that scope raises 42501. It uses
   098's attribution, so it agrees with `pbx_call_report`.
   `verify-pbx-call-stats.sql`.
+- **Every server request to a PBX goes through `pbxFetch`**
+  (`safe-fetch.ts`): the connected address is judged, no redirect is
+  followed, one deadline covers the body, and the caller reads with a cap.
+  Never a bare `fetch` of a PBX URL. The gateway process does the same with
+  `scripts/pbx-gateway-guard.mjs` (mounted beside it in docker-compose).

@@ -108,14 +108,22 @@ vi.mock('@supabase/supabase-js', () => ({
             ],
             error: h.state.configError,
           });
-          // The secret index reads `.select('id, verify_token').eq(...)`
-          // (all rows); a hit then reads that one row with
+          // The secret index pages through `.select('id, verify_token')`
+          // (one page here, then an empty one); a hit then reads that one row with
           // `.select('*').eq('id').eq('provider').maybeSingle()`.
           return {
             select: () => ({
               eq: () => {
-                const all = Promise.resolve(result());
-                return Object.assign(all, {
+                let done = false;
+                const page = {
+                  gt: () => ((done = true), page),
+                  order: () => page,
+                  limit: () => page,
+                  abortSignal: async () =>
+                    done ? { data: [], error: null } : result(),
+                };
+                return Object.assign({}, {
+                  filter: () => page,
                   eq: () => ({
                     maybeSingle: () => {
                       const r = result();
@@ -354,6 +362,11 @@ import { POST } from './route';
 // seam. By default every event is accepted with a claim token, which is
 // the pre-screening behaviour the older tests describe. (The real stores
 // would also land in `rpcCalls`, which several tests count.)
+/** A request body, as the route reads it: a stream of JSON bytes. */
+function bodyOf(value: unknown) {
+  return new Response(JSON.stringify(value)).body;
+}
+
 vi.mock('@/lib/edge', () => ({
   clientIp: h.clientIp,
   screenWebhook: h.screenWebhook,
@@ -431,7 +444,7 @@ function inboundRequest(
     : 'https://crm.test/api/whatsapp/webhook';
   return {
     url,
-    json: async () => body,
+    body: bodyOf(body),
     headers: { get: () => null },
   } as unknown as Request;
 }
@@ -440,7 +453,7 @@ function inboundRequest(
 function statusRequest(status: Record<string, unknown>) {
   return {
     url: `https://crm.test/api/whatsapp/webhook?secret=${WEBHOOK_SECRET}`,
-    json: async () => ({
+    body: bodyOf({
       statuses: [status],
       event: { type: 'statuses', event: 'post' },
       channel_id: 'CHANNEL-1',
@@ -538,7 +551,7 @@ describe('inbound webhook: caller authentication', () => {
     // account.
     const req = {
       url: `https://crm.test/api/whatsapp/webhook?secret=${WEBHOOK_SECRET}`,
-      json: async () => ({
+      body: bodyOf({
         messages: [TEXT_MESSAGE],
         event: { type: 'messages', event: 'post' },
         channel_id: 'SOMEONE-ELSE',
@@ -565,7 +578,7 @@ describe('inbound webhook: caller authentication', () => {
 
     const req = {
       url: `https://crm.test/api/whatsapp/webhook?secret=${WEBHOOK_SECRET}`,
-      json: async () => ({
+      body: bodyOf({
         messages: [TEXT_MESSAGE],
         event: { type: 'messages', event: 'post' },
         channel_id: 'NIGHTW-JJC9J',
@@ -588,7 +601,7 @@ describe('inbound webhook: caller authentication', () => {
     // Guard stays strict after the first callback taught it the id.
     const req = {
       url: `https://crm.test/api/whatsapp/webhook?secret=${WEBHOOK_SECRET}`,
-      json: async () => ({
+      body: bodyOf({
         messages: [TEXT_MESSAGE],
         event: { type: 'messages', event: 'post' },
         channel_id: 'CHANNEL-1',
@@ -641,7 +654,7 @@ describe('inbound webhook: group events', () => {
   it('answers 200 and processes nothing for a groups.put callback', async () => {
     const res = await POST({
       url: `https://crm.test/api/whatsapp/webhook?secret=${WEBHOOK_SECRET}`,
-      json: async () => ({
+      body: bodyOf({
         groups_participants: [
           {
             group_id: '120363271212442249@g.us',
@@ -1113,7 +1126,7 @@ describe('inbound webhook: edge screening (module 017a)', () => {
   ) {
     return {
       url: `https://crm.test/api/whatsapp/webhook?secret=${opts.secret ?? WEBHOOK_SECRET}`,
-      json: async () => ({
+      body: bodyOf({
         messages,
         statuses: [STATUS],
         event: { type: 'messages', event: 'post' },
@@ -1150,7 +1163,7 @@ describe('inbound webhook: edge screening (module 017a)', () => {
       ip: '203.0.113.7',
       events: [
         { key: STATUS_KEY, kind: 'status' },
-        { key: MSG_KEY, senderKey: '15551230000', kind: 'message' },
+        { key: MSG_KEY, senderKey: 'cfg-1:15551230000', kind: 'message' },
       ],
     });
     // The first callback still adopts the real channel id, in after().
@@ -1379,4 +1392,14 @@ describe('inbound webhook: edge screening (module 017a)', () => {
     expect(h.screenWebhook).not.toHaveBeenCalled();
     expect(h.state.afterCallbacks).toHaveLength(0);
   });
+});
+
+it('refuses a body over the cap with 413, before it is parsed', async () => {
+  const res = await POST(
+    new Request(
+      `https://crm.example.com/api/whatsapp/webhook?secret=${WEBHOOK_SECRET}`,
+      { method: 'POST', body: 'x'.repeat(8 * 1024 * 1024 + 1) }
+    )
+  );
+  expect((res as unknown as { init?: ResponseInit }).init?.status ?? res.status).toBe(413);
 });

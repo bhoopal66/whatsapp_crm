@@ -15,7 +15,10 @@
 //         caches and the backoff. Changing the address (origin or
 //         apiPath) of an existing connection requires clientSecret again
 //         (and both SDK credentials when any are stored), so a stored
-//         secret is never sent to a new host.
+//         secret is never sent to a new host. The stored secrets are
+//         emptied before the address moves and the new ones written
+//         after: a failure in between leaves the connection without a
+//         secret (type it again), never a new address with an old one.
 //
 // Admin+. Secrets are written with the service role and never returned.
 // ============================================================
@@ -253,6 +256,27 @@ export async function PUT(request: Request) {
       input.sdkAccessId !== undefined ||
       input.sdkAccessKey !== undefined;
 
+    // Before the address, and never put back: see the header.
+    if (existing && moved) {
+      const emptied = new Date().toISOString();
+      const { error: emptyError } = await db
+        .from('pbx_connection_secrets')
+        .update({
+          client_secret_enc: null,
+          sdk_access_id_enc: null,
+          sdk_access_key_enc: null,
+          token_cache_enc: null,
+          token_cache_updated_at: emptied,
+          sdk_token_cache_enc: null,
+          sdk_token_cache_updated_at: emptied,
+          backoff_until: null,
+          updated_at: emptied,
+        })
+        .eq('connection_id', existing.id);
+      if (emptyError)
+        throw new Error(`pbx secrets write failed: ${emptyError.message}`);
+    }
+
     const fields = {
       label: input.label,
       edition: input.edition,
@@ -266,8 +290,13 @@ export async function PUT(request: Request) {
           .from('pbx_connections')
           .update(fields)
           .eq('id', existing.id)
+          // `moved` was judged on this address: a save that did not
+          // move it must not undo a move made since, which would pair
+          // the new secret with the old address.
+          .eq('base_url', existing.base_url)
+          .eq('api_path', existing.api_path)
           .select('id')
-          .single()
+          .maybeSingle()
       : await db
           .from('pbx_connections')
           .insert({
@@ -278,8 +307,14 @@ export async function PUT(request: Request) {
           })
           .select('id')
           .single();
-    if (error || !saved)
-      throw new Error(`pbx_connections write failed: ${error?.message}`);
+    if (error)
+      throw new Error(`pbx_connections write failed: ${error.message}`);
+    if (!saved) {
+      return NextResponse.json(
+        { error: 'The PBX address was changed meanwhile. Reload and retry.' },
+        { status: 409 }
+      );
+    }
     const id = (saved as { id: string }).id;
 
     // A new stamp (not NULL) makes any in-flight token swap lose.

@@ -319,7 +319,7 @@ describe('POST /api/whatsapp/config/meta — one Meta number per account', () =>
     const changed = vi.spyOn(lookup, 'webhookSecretsChanged');
     db.existing = connected;
     await save({ phone_number_id: PHONE, waba_id: WABA });
-    expect(changed).toHaveBeenCalledWith('meta');
+    expect(changed).toHaveBeenCalledWith('meta', undefined);
   });
 
   it('lets a row saved without a WABA id have one filled in', async () => {

@@ -197,6 +197,28 @@ describe('POST /api/pbx/calls/dial', () => {
     expect(dial).not.toHaveBeenCalled();
   });
 
+  it.each([
+    '+0509999999',
+    '+00971509999999',
+    '00971 0 50 999 9999',
+    '971 0 50 999 9999',
+    '+٠٥٠٩٩٩٩٩٩٩',
+  ])(
+    'finds the do-not-contact stamp however it is typed: %s',
+    async (typed) => {
+      const res = await post({ number: typed });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: 'do_not_contact' });
+      expect(dial).not.toHaveBeenCalled();
+    }
+  );
+
+  it('refuses a typed number that is no real number', async () => {
+    const res = await post({ number: '+0000971509999999' });
+    expect(res.status).toBe(400);
+    expect(dial).not.toHaveBeenCalled();
+  });
+
   it('refuses a do-not-contact customer, even one the caller cannot see', async () => {
     as('agent', [contact(C2, '971509999999', 'x')]);
     let res = await post({ contactId: C2 });
@@ -344,6 +366,14 @@ describe('POST /api/pbx/calls/dial', () => {
         caller: '201',
         callee: '971501112222',
       });
+    });
+
+    it('refuses a participant’s number that is no real number', async () => {
+      service.tables.deal_room_participants[0].phone = '9710000501112222';
+      const res = await post({ participantId: P });
+      expect(res.status).toBe(422);
+      expect((await res.json()).code).toBe('no_number');
+      expect(dial).not.toHaveBeenCalled();
     });
 
     it('refuses someone who cannot post in the room, and another workspace’s participant', async () => {

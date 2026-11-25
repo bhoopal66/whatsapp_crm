@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { decrypt } from '@/lib/whatsapp/encryption';
-import { createDbTokenCache } from './token-cache';
+import { createDbTokenCache, tokenBinding } from './token-cache';
 import {
   createSdkSignature,
   createTokenManager,
@@ -17,6 +17,7 @@ export type PbxConnectionErrorCode =
   | 'no_credentials'
   | 'no_sdk_credentials'
   | 'undecryptable'
+  | 'address_changed'
   | 'auth_backoff';
 
 export class PbxConnectionError extends Error {
@@ -114,6 +115,23 @@ export async function loadPbxConnection(
   if (secretsError) {
     throw new Error(`PBX secrets read failed: ${secretsError.message}`);
   }
+  // Two reads: the address may have been changed between them, and the
+  // secrets of one PBX must never be paired with the address of another.
+  // The settings route empties the secrets before it moves the address
+  // and writes the new ones after, so an unchanged address means a pair.
+  const { data: again, error: againError } = await db
+    .from('pbx_connections')
+    .select('base_url, api_path')
+    .eq('id', connectionId)
+    .maybeSingle();
+  if (againError)
+    throw new Error(`PBX connection read failed: ${againError.message}`);
+  if (again?.base_url !== row.base_url || again?.api_path !== row.api_path) {
+    throw new PbxConnectionError(
+      'address_changed',
+      `PBX connection ${connectionId}: the address changed while it was read`
+    );
+  }
   const s = (secrets ?? {}) as Record<string, unknown>;
   const clientId = open(s.client_id_enc, connectionId);
   const clientSecret = open(s.client_secret_enc, connectionId);
@@ -197,7 +215,12 @@ export async function pbxApiFor(
       clientId: conn.clientId,
       clientSecret: conn.clientSecret,
     },
-    cache: createDbTokenCache(db, conn.id, 'api'),
+    cache: createDbTokenCache(
+      db,
+      conn.id,
+      'api',
+      tokenBinding(conn.baseUrl, conn.clientId)
+    ),
     fetch: options.fetch,
     now: options.now,
   });
@@ -235,7 +258,12 @@ export async function sdkSignerFor(
       clientId: conn.sdkAccessId,
       clientSecret: conn.sdkAccessKey,
     },
-    cache: createDbTokenCache(db, conn.id, 'sdk'),
+    cache: createDbTokenCache(
+      db,
+      conn.id,
+      'sdk',
+      tokenBinding(conn.baseUrl, conn.sdkAccessId)
+    ),
     fetch: options.fetch,
     now: options.now,
   });

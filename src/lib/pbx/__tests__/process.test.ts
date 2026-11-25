@@ -190,6 +190,20 @@ describe('ingestPbxEvent', () => {
     });
   });
 
+  it('a trunk-0 variant that is another line is no match', async () => {
+    fake.tables.contacts.push({
+      id: 'k2',
+      account_id: A2,
+      name: 'Turkish number',
+      phone: '9071501234567',
+      phone_normalized: '9071501234567',
+      user_id: null,
+    });
+    await ingest(ring('call-1', [inbound('ALERT'), ext('1001', 'RING')]));
+    expect(fake.tables.calls[0].contact_id).toBe('k1');
+    expect(fake.tables.call_live[0].contact_id).toBe('k1');
+  });
+
   it('several matching contacts link none and keep the candidates', async () => {
     fake.tables.contacts.push({
       id: 'k2',

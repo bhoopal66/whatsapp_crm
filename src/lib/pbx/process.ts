@@ -249,6 +249,21 @@ export async function storePbxEvent(input: IngestInput): Promise<StoreResult> {
   };
 }
 
+/** Frames of one POST written at the same time, in the order sent. */
+export const STORE_CONCURRENCY = 10;
+
+async function inBatches<T, R>(
+  items: T[],
+  run: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += STORE_CONCURRENCY) {
+    const batch = items.slice(i, i + STORE_CONCURRENCY);
+    out.push(...(await Promise.all(batch.map((item, j) => run(item, i + j)))));
+  }
+  return out;
+}
+
 /** The wait before the second try at frames the first one lost. */
 export const STORE_RETRY_MS = 150;
 
@@ -269,11 +284,11 @@ export async function storePbxEvents(
 ): Promise<{ events: StoredEventInput[]; lost: number }> {
   const again = (r: StoreResult) =>
     !r.stored && !r.duplicate && r.refused === false;
-  let results = await Promise.all(inputs.map(storePbxEvent));
+  let results = await inBatches(inputs, storePbxEvent);
   if (results.some(again)) {
     await sleep(STORE_RETRY_MS);
-    results = await Promise.all(
-      results.map((r, i) => (again(r) ? storePbxEvent(inputs[i]) : r))
+    results = await inBatches(results, async (r, i) =>
+      again(r) ? storePbxEvent(inputs[i]) : r
     );
   }
   return {
@@ -592,11 +607,12 @@ async function matchContact(
     .in('phone_normalized', contactPhoneCandidates(remote.number))
     .limit(10);
   if (exact.error) fail('contacts read', exact.error);
-  let found = (exact.data ?? []) as {
-    id: string;
-    name: string | null;
-    phone: string;
-  }[];
+  // The candidates insert and drop a 0 after one, two and three digits,
+  // so some are another line ("+49 30…" without its 0): the same test
+  // the loose match takes.
+  let found = (
+    (exact.data ?? []) as { id: string; name: string | null; phone: string }[]
+  ).filter((c) => phonesMatch(c.phone, remote.number));
   if (found.length === 0 && remote.number.length >= 8) {
     const loose = await ctx.db
       .from('contacts')

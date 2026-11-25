@@ -312,7 +312,7 @@ describe('OpenWA webhook: processing', () => {
     expect(keys[0]).toEqual([
       expect.objectContaining({
         key: 'openwa:cfg-openwa-1:wamid-7',
-        senderKey: '971500000001',
+        senderKey: 'cfg-openwa-1:971500000001',
         kind: 'message',
       }),
     ]);

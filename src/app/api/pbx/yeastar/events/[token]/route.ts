@@ -2,6 +2,11 @@ import crypto from 'node:crypto';
 import { after } from 'next/server';
 
 import { clientIp, RateLimiter, RpcRateStore } from '@/lib/edge';
+import {
+  MAX_YEASTAR_EVENTS,
+  readWebhookBody,
+  YEASTAR_MAX_BODY_BYTES,
+} from '@/lib/edge/webhook-body';
 import { pbxServiceDb } from '@/lib/pbx/admin';
 import { loadPbxWebhookSecret, PbxConnectionError } from '@/lib/pbx/connection';
 import { processStoredPbxEvent, storePbxEvents } from '@/lib/pbx/process';
@@ -45,17 +50,18 @@ export async function POST(
     [SCOPE]: { limit: 100, windowMs: 1000, failOpen: true },
   });
   const tokenKey = crypto.createHash('sha256').update(token).digest('hex');
-  const [lookup, rate] = await Promise.all([
-    db
-      .from('pbx_connections')
-      .select('id')
-      .eq('webhook_path_token', token)
-      .maybeSingle(),
-    limiter.check(SCOPE, tokenKey),
-  ]);
+  // The connection first, and the limiter only for one that exists: the
+  // limiter keeps a row per key, so a caller naming a fresh token on every
+  // request would otherwise write a row each time.
+  const lookup = await db
+    .from('pbx_connections')
+    .select('id')
+    .eq('webhook_path_token', token)
+    .maybeSingle();
   if (lookup.error) return refuse(503, 'Temporarily unavailable');
   const connectionId = (lookup.data as { id: string } | null)?.id;
   if (!connectionId) return refuse(404, 'Not found');
+  const rate = await limiter.check(SCOPE, tokenKey);
   if (!rate.allowed) {
     return refuse(429, 'Too many requests', {
       'Retry-After': String(Math.max(1, Math.ceil(rate.retryAfterMs / 1000))),
@@ -72,7 +78,8 @@ export async function POST(
     console.error(`[pbx] ${connectionId}: ${err.message}`);
     secret = null;
   }
-  const rawBody = await request.text();
+  const rawBody = await readWebhookBody(request, YEASTAR_MAX_BODY_BYTES);
+  if (rawBody === null) return refuse(413, 'Payload too large');
   if (
     !secret ||
     !verifyYeastarWebhookSignature(
@@ -91,6 +98,9 @@ export async function POST(
     // Kept as text: the processor records why it could not be read.
   }
   const events = Array.isArray(body) ? body : [body];
+  if (events.length > MAX_YEASTAR_EVENTS) {
+    return refuse(413, 'Too many events');
+  }
   const receivedAt = new Date().toISOString();
   const { events: stored, lost } = await storePbxEvents(
     events.map((payload) => ({

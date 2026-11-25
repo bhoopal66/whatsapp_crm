@@ -28,6 +28,9 @@ export const MAX_OFFSET_MINUTES = 40320;
 /** Series read per page (keyset on id). */
 export const RECURRING_PAGE_SIZE = 500;
 /** Series read per pass at most; hitting it is logged. */
+/** One pass, in all and before other work gets a turn. */
+const RECURRING_BUDGET_MS = 15_000;
+const RECURRING_YIELD_MS = 50;
 export const RECURRING_MAX_ROWS = 20_000;
 
 export interface ReminderEventRow {
@@ -157,6 +160,10 @@ export async function runRecurringReminders(
   const due: DueReminder[] = [];
   let lastId: string | null = null;
   let read = 0;
+  // Every workspace's series are expanded here, on the app's only thread:
+  // one pass never holds it for long, and lets other work in between.
+  const deadline = Date.now() + RECURRING_BUDGET_MS;
+  let yieldAt = Date.now() + RECURRING_YIELD_MS;
   for (;;) {
     let rows: EventWithAttendees[];
     try {
@@ -184,6 +191,10 @@ export async function runRecurringReminders(
     }
     // One series at a time, so a row that will not expand costs only itself.
     for (const ev of rows) {
+      if (Date.now() >= yieldAt) {
+        await new Promise((resolve) => setImmediate(resolve));
+        yieldAt = Date.now() + RECURRING_YIELD_MS;
+      }
       try {
         due.push(
           ...dueRecurringReminders({
@@ -205,6 +216,14 @@ export async function runRecurringReminders(
     }
     read += rows.length;
     if (rows.length < RECURRING_PAGE_SIZE) break;
+    if (Date.now() >= deadline) {
+      console.error(
+        '[calendar] recurring reminders: out of time after',
+        read,
+        'series this pass'
+      );
+      break;
+    }
     if (read >= RECURRING_MAX_ROWS) {
       console.error(
         '[calendar] recurring reminders: stopped at',

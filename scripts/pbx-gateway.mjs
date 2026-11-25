@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // Yeastar event gateway: holds the PBX's event WebSocket and forwards
 // every frame to the app. Plain Node >= 22 (global WebSocket and fetch),
-// no app imports. See docs/yeastar.md, "Running the gateway".
+// no app imports (its connect guard is pbx-gateway-guard.mjs). See docs/yeastar.md, "Running the gateway".
 //
 //   APP_URL=http://127.0.0.1:3000 PBX_GATEWAY_SECRET=... npm run pbx:gateway
 //
 // The app mints the PBX token and answers only the socket URL that
 // embeds it: this process never sees the Client ID / Secret. The URL is
 // never logged. A gap (any reconnect) is backfilled from call records.
+
+import { guardSocketHost, installLookupGuard } from './pbx-gateway-guard.mjs';
+
+installLookupGuard();
 
 const APP_URL = (process.env.APP_URL || '').replace(/\/+$/, '');
 const SECRET = process.env.PBX_GATEWAY_SECRET || '';
@@ -148,6 +152,13 @@ async function main() {
       session = await post('session', '');
     } catch (err) {
       log('session failed:', err.message);
+      await sleep(backoffMs(failures++));
+      continue;
+    }
+    try {
+      guardSocketHost(session.wsUrl, session.hostListed);
+    } catch (err) {
+      log('socket refused:', err.message);
       await sleep(backoffMs(failures++));
       continue;
     }

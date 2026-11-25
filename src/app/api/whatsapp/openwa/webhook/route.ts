@@ -31,6 +31,12 @@ import {
   recordInboundEvents,
   type InboundEventKind,
 } from '@/lib/whatsapp/webhook-inbox';
+import { senderKeyOn } from '@/lib/edge/screen';
+import {
+  MAX_EVENTS_PER_CALLBACK,
+  OPENWA_MAX_BODY_BYTES,
+  readWebhookBody,
+} from '@/lib/edge/webhook-body';
 import { serverSupabaseUrl } from '@/lib/supabase/urls';
 import {
   applyGroupEvents,
@@ -106,7 +112,10 @@ function edgeCtx(): ScreenCtx {
 export async function POST(request: Request) {
   // The signature is over the EXACT bytes OpenWA sent. Re-serialising a
   // parsed object changes key order and whitespace and will never match.
-  const rawBody = await request.text();
+  const rawBody = await readWebhookBody(request, OPENWA_MAX_BODY_BYTES);
+  if (rawBody === null) {
+    return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
+  }
   const signature = request.headers.get('x-openwa-signature');
 
   let parsed: unknown;
@@ -190,9 +199,15 @@ export async function POST(request: Request) {
 
   // Edge screening: one call per request, after the signature has
   // authenticated it.
+  const events = screenEvents(event, config.id, groupEventKey(event, rawBody));
+  // Before any claim. OpenWA sends one event per request.
+  if (events.length > MAX_EVENTS_PER_CALLBACK) {
+    console.warn('[openwa-webhook] refused a callback with too many events');
+    return NextResponse.json({ error: 'Too many events' }, { status: 413 });
+  }
   const screen = await screenWebhook(edgeCtx(), {
     ip: clientIp(request.headers),
-    events: screenEvents(event, config.id, groupEventKey(event, rawBody)),
+    events,
   });
   if (screen.status === 503) {
     // Another delivery holds a claim on one of these events and has not
@@ -290,6 +305,8 @@ function isOpenWAWebhookShape(value: unknown): value is OpenWAPayload {
   return (
     typeof v.sessionId === 'string' &&
     v.sessionId.length > 0 &&
+    // It goes into a lookup's URL before anything is verified.
+    v.sessionId.length <= 256 &&
     typeof v.event === 'string'
   );
 }
@@ -344,7 +361,7 @@ function screenEvents(
   for (const message of event.messages) {
     events.push({
       key: `openwa:${configId}:${message.id}`,
-      senderKey: message.from || message.chatId,
+      senderKey: senderKeyOn(configId, message.from || message.chatId),
       kind: 'message',
     });
   }

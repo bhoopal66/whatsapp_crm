@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { RateLimiter } from '@/lib/edge';
 import { createFakeDb, type FakeDb } from '@/lib/pbx/__tests__/fake-db';
 import { encrypt } from '@/lib/whatsapp/encryption';
 
@@ -199,4 +200,23 @@ describe('POST /api/pbx/yeastar/events/[token]: storing before answering', () =>
     expect(h.after).toHaveLength(0);
     expect(fake.tables.pbx_events_raw).toHaveLength(1);
   });
+});
+
+it('an unknown token costs one lookup and never a limiter row', async () => {
+  const body = JSON.stringify(presence('101'));
+  const check = vi.spyOn(RateLimiter.prototype, 'check');
+  const res = await post(body, sign(body), 'b'.repeat(64));
+  expect(res.status).toBe(404);
+  expect(check).not.toHaveBeenCalled();
+  check.mockRestore();
+});
+
+it('refuses a body over the cap, and more than 200 events, storing none', async () => {
+  expect((await post('x'.repeat(256 * 1024 + 1))).status).toBe(413);
+  const frames = Array.from({ length: 201 }, (_, i) => presence(`${i}`));
+  expect((await post(JSON.stringify(frames))).status).toBe(413);
+  expect(fake.tables.pbx_events_raw ?? []).toHaveLength(0);
+  const ok = await post(JSON.stringify(frames.slice(0, 200)));
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toEqual({ ok: true, received: 200 });
 });

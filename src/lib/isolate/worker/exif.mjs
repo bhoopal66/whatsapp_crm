@@ -2,7 +2,7 @@
  * The EXIF orientation of a JPEG (1 when it names none). A phone stores a
  * portrait photo as a landscape one plus this tag, which a PDF ignores.
  */
-export function exifOrientation(b: Uint8Array): number {
+export function exifOrientation(b) {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (v.byteLength < 4 || v.getUint16(0) !== 0xffd8) return 1;
   let at = 2;
@@ -19,12 +19,7 @@ export function exifOrientation(b: Uint8Array): number {
   }
   return 1;
 }
-
-function tiffOrientation(
-  v: DataView,
-  start: number,
-  end: number
-): number | null {
+function tiffOrientation(v, start, end) {
   // "Exif\0\0", then a TIFF header.
   if (start + 14 > end || v.getUint32(start) !== 0x45786966) return null;
   const tiff = start + 6;

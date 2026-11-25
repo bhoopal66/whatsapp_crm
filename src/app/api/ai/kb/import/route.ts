@@ -11,6 +11,16 @@ import { isKbWorkbookName, MAX_KB_UPLOAD_BYTES } from '@/lib/kb/requests';
 import type { KbImportIssue } from '@/lib/kb/types';
 
 /**
+ * Read on the event loop, so far below what the reader itself allows: a
+ * review workbook is some hundred rows, and these take well under a second.
+ */
+const KB_XLSX_LIMITS = {
+  maxCells: 300_000,
+  maxEntryBytes: 12 * 1024 * 1024,
+  maxTotalBytes: 24 * 1024 * 1024,
+} as const;
+
+/**
  * POST /api/ai/kb/import  (admin+)
  *
  * multipart/form-data with one `.xlsx` `file`, the approved-answers
@@ -46,7 +56,10 @@ export async function POST(request: Request) {
 
     let sheets: { name: string; rows: string[][] }[];
     try {
-      sheets = await readXlsxSheets(new Uint8Array(await file.arrayBuffer()));
+      sheets = await readXlsxSheets(
+        new Uint8Array(await file.arrayBuffer()),
+        KB_XLSX_LIMITS
+      );
     } catch (err) {
       console.error('[ai/kb/import] read error:', err);
       return NextResponse.json(

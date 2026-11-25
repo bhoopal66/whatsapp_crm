@@ -112,6 +112,23 @@ const nextConfig: NextConfig = {
   output: 'standalone',
 
   /**
+   * The thread that reads people's files (src/lib/isolate) loads its code
+   * and its libraries from disk, by a path no trace can follow. Without
+   * these lines every PDF check answers "unavailable" in the standalone
+   * build, and only there.
+   */
+  outputFileTracingIncludes: {
+    '/**': [
+      'src/lib/isolate/worker/*.mjs',
+      'node_modules/pdf-lib/package.json',
+      'node_modules/pdf-lib/dist/pdf-lib.min.js',
+      'node_modules/unpdf/package.json',
+      'node_modules/unpdf/dist/index.mjs',
+      'node_modules/unpdf/dist/pdfjs.mjs',
+    ],
+  },
+
+  /**
    * Cross-origin dev access (Next.js 16).
    *
    * Next 16 blocks requests to dev-only resources (`/_next/*` internals,

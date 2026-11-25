@@ -566,5 +566,6 @@ describe('no input throws', () => {
       });
       expect(out.checks.length).toBeGreaterThanOrEqual(2);
     }
-  });
+    // A thread per PDF.
+  }, 60_000);
 });

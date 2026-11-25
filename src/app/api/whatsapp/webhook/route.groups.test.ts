@@ -72,6 +72,12 @@ function query(table: string) {
   const b: Record<string, unknown> = {
     select: () => b,
     eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), b),
+    // The secret index's paged read.
+    filter: () => b,
+    gt: (c: string, v: string) => (filters.push((r) => String(r[c]) > v), b),
+    abortSignal: () => b,
+    order: () => b,
+    limit: () => b,
     in: (c: string, vs: unknown[]) => (
       filters.push((r) => vs.includes(r[c])),
       b
@@ -168,7 +174,8 @@ async function post(body: Record<string, unknown>) {
   h.afterCallbacks = [];
   const res = await POST({
     url: `https://crm.test/api/whatsapp/webhook?secret=${h.SECRET}`,
-    json: async () => ({ channel_id: 'CHANNEL-1', ...body }),
+    body: new Response(JSON.stringify({ channel_id: 'CHANNEL-1', ...body }))
+      .body,
     headers: { get: () => null },
   } as unknown as Request);
   for (const cb of h.afterCallbacks) await cb();

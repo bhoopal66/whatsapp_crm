@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import type { CachedTokens, TokenCache } from './yeastar';
@@ -53,12 +54,28 @@ function isCachedTokens(v: unknown): v is CachedTokens {
   );
 }
 
-/** An unreadable cache (a rotated key, a corrupt row) is an empty one. */
-export function openCachedTokens(enc: string | null): CachedTokens | null {
+/** Which PBX and application a cached token belongs to. */
+export function tokenBinding(baseUrl: string, clientId: string): string {
+  return createHash('sha256').update(`${baseUrl}\n${clientId}`).digest('hex');
+}
+
+/**
+ * An unreadable cache (a rotated key, a corrupt row) is an empty one.
+ * With `binding`, so is one that was stored for another address or
+ * application, or before tokens carried a binding.
+ */
+export function openCachedTokens(
+  enc: string | null,
+  binding?: string
+): CachedTokens | null {
   if (!enc) return null;
   try {
     const parsed: unknown = JSON.parse(decrypt(enc));
-    return isCachedTokens(parsed) ? parsed : null;
+    if (!isCachedTokens(parsed)) return null;
+    const { binding: stored, ...tokens } = parsed as CachedTokens & {
+      binding?: unknown;
+    };
+    return binding !== undefined && stored !== binding ? null : tokens;
   } catch {
     return null;
   }
@@ -84,11 +101,17 @@ export function openCachedTokens(enc: string | null): CachedTokens | null {
  * Yeastar's cap of 8 live tokens per application tolerates (each lives
  * 30 minutes). After `MAX_SWAP_ATTEMPTS` losses it throws rather than
  * keep an unshared token.
+ *
+ * Tokens carry a `binding` (`tokenBinding`): a handle built before the
+ * PBX's address changed may still mint at the old one, and re-runs `fn`
+ * when its swap loses, so what it stores must never be sent to the new
+ * address, nor a new token to the old one.
  */
 export function createDbTokenCache(
   db: SupabaseClient,
   connectionId: string,
-  kind: PbxTokenKind
+  kind: PbxTokenKind,
+  binding: string
 ): TokenCache {
   const cols = COLUMNS[kind];
   const key = `${connectionId}:${kind}`;
@@ -109,7 +132,7 @@ export function createDbTokenCache(
     }
     const row = data as Record<string, string | null>;
     return {
-      tokens: openCachedTokens(row[cols.enc] ?? null),
+      tokens: openCachedTokens(row[cols.enc] ?? null, binding),
       stamp: row[cols.stamp] ?? null,
     };
   }
@@ -121,7 +144,7 @@ export function createDbTokenCache(
     const { data, error } = await db.rpc('pbx_token_swap', {
       p_connection_id: connectionId,
       p_expected_updated_at: expected,
-      p_new_enc: encrypt(JSON.stringify(tokens)),
+      p_new_enc: encrypt(JSON.stringify({ ...tokens, binding })),
       p_kind: kind,
     });
     if (error) {

@@ -7,6 +7,8 @@
 // migration is needed — same model as API scopes).
 // ============================================================
 
+import type { ApiScope } from '@/lib/api-keys/scopes';
+
 // Migration 134: enqueued in SQL (webhook_event_outbox), sent by
 // drainWebhookOutbox (outbox.ts) from the automations cron.
 export const OUTBOX_EVENTS = [
@@ -29,17 +31,51 @@ export const WEBHOOK_EVENTS = [
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 /**
- * Events that carry a conversation's messages: a key subscribes to them
- * only if it may read messages (`messages:read`).
+ * A key subscribes only to what it may read: one of these scopes per
+ * event. A case or opt-out event carries customers' numbers, amounts and
+ * outcomes, so 'webhooks:manage' alone receives none of them.
  */
-export const MESSAGE_EVENTS: readonly WebhookEvent[] = [
-  'message.received',
-  'message.status_updated',
-];
+export const EVENT_SCOPES: Record<WebhookEvent, readonly ApiScope[]> = {
+  'message.received': ['messages:read'],
+  'message.status_updated': ['messages:read'],
+  'conversation.created': ['conversations:read', 'messages:read'],
+  'contact.opted_out': ['contacts:read', 'compass_contacts:read'],
+  'submission_group.ready': [
+    'submission_groups:read',
+    'submission_groups:write',
+  ],
+  'submission_group.failed': [
+    'submission_groups:read',
+    'submission_groups:write',
+  ],
+  'submission_group.ended': [
+    'submission_groups:read',
+    'submission_groups:write',
+  ],
+  'case.lead_created': ['submission_groups:read', 'submission_groups:write'],
+  'case.stage_changed': ['submission_groups:read', 'submission_groups:write'],
+  'case.file_ready': ['submission_groups:read', 'submission_groups:write'],
+};
 
-/** Whether any of these events is one of `MESSAGE_EVENTS`. */
-export function hasMessageEvent(events: readonly string[]): boolean {
-  return events.some((e) => (MESSAGE_EVENTS as readonly string[]).includes(e));
+/** The first event the key may not read, or null. An unknown one counts. */
+export function forbiddenEvent(
+  events: readonly string[],
+  scopes: readonly string[]
+): string | null {
+  return (
+    events.find(
+      (e) =>
+        !(EVENT_SCOPES[e as WebhookEvent] ?? []).some((s) => scopes.includes(s))
+    ) ?? null
+  );
+}
+
+/** Why `event` was refused, for the caller. */
+export function forbiddenEventMessage(event: string): string {
+  const need = EVENT_SCOPES[event as WebhookEvent] ?? [];
+  return need.length === 0
+    ? `'${event}' is not an event`
+    : `'${event}' needs the ${need.map((s) => `'${s}'`).join(' or ')} scope`;
 }
 
 /** Human-readable descriptions (surfaced in docs / a future UI). */

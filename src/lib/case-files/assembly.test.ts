@@ -390,6 +390,33 @@ describe('assembleCaseFile', () => {
     expect(w.rpcNames()).not.toContain('case_file_build_record');
   });
 
+  it('refuses a document that expands past any build, and stores nothing', async () => {
+    // 10,000 x 10,000 pixels in 33 bytes.
+    const png = new Uint8Array(33);
+    png.set(PNG.subarray(0, 33));
+    new DataView(png.buffer).setUint32(16, 10_000);
+    new DataView(png.buffer).setUint32(20, 10_000);
+    // A page tree whose every node lists the next one twice.
+    let dag = '%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n';
+    for (let i = 2; i < 47; i++)
+      dag += `${i} 0 obj\n<</Type/Pages/Count 1/Kids[${i < 46 ? `${i + 1} 0 R ${i + 1} 0 R` : ''}]>>\nendobj\n`;
+    dag += 'trailer\n<</Root 1 0 R/Size 99>>\n%%EOF';
+    for (const bytes of [png, new TextEncoder().encode(dag)]) {
+      const w = await world();
+      w.bytes['f-pass'] = bytes;
+      await expect(
+        assembleCaseFile({
+          admin: w.admin,
+          actor: 'u-1',
+          caseId: CASE,
+          deps: w.deps,
+          now: NOW,
+        })
+      ).rejects.toThrow();
+      expect(w.uploads).toEqual([]);
+    }
+  });
+
   describe('size limits (BUILD_TOO_LARGE)', () => {
     async function refusal(
       w: Awaited<ReturnType<typeof world>>,

@@ -10,8 +10,11 @@
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { hasScope } from '@/lib/api-keys/scopes';
-import { hasMessageEvent, normalizeEvents } from '@/lib/webhooks/events';
+import {
+  forbiddenEvent,
+  forbiddenEventMessage,
+  normalizeEvents,
+} from '@/lib/webhooks/events';
 import {
   WEBHOOK_PUBLIC_COLUMNS,
   serializeWebhookEndpoint,
@@ -84,13 +87,8 @@ export async function POST(request: Request) {
       );
     }
 
-    if (hasMessageEvent(events) && !hasScope(ctx.scopes, 'messages:read')) {
-      return fail(
-        'forbidden',
-        "Message events need the 'messages:read' scope",
-        403
-      );
-    }
+    const refused = forbiddenEvent(events, ctx.scopes);
+    if (refused) return fail('forbidden', forbiddenEventMessage(refused), 403);
 
     const secret = generateWebhookSecret();
 

@@ -1,6 +1,7 @@
 import { YeastarError } from './errors';
 import {
   callYeastar,
+  defaultPbxFetch,
   joinUrl,
   resolveConnection,
   type FetchFn,
@@ -41,8 +42,7 @@ export function createYeastarClient(options: {
   fetch?: FetchFn;
 }): YeastarClient {
   const conn = resolveConnection(options.connection);
-  const fetchImpl: FetchFn =
-    options.fetch ?? ((input, init) => fetch(input, init));
+  const fetchImpl: FetchFn = options.fetch ?? defaultPbxFetch;
 
   return {
     async request<T extends object>(

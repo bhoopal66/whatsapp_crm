@@ -262,6 +262,46 @@ describe('bounded walk', () => {
   });
 });
 
+describe('a stored rule the routes would have refused', () => {
+  // A person's own database session can write one. rrule.js never returns
+  // from the first two: the process that serves everybody would hang.
+  const ev = (rrule: string) => ({
+    start_at: '2026-11-24T06:00:00Z',
+    end_at: '2026-11-24T07:00:00Z',
+    all_day: false,
+    time_zone: 'Asia/Dubai',
+    rrule,
+  });
+  const from = Date.parse('2026-11-24T00:00:00Z');
+  const to = Date.parse('2026-12-24T00:00:00Z');
+  it.each([
+    'FREQ=HOURLY;BYHOUR=24',
+    'FREQ=SECONDLY;BYSECOND=99',
+    'FREQ=MINUTELY',
+    'FREQ=DAILY;BYHOUR=0,1,2;BYMINUTE=0,1;BYSECOND=0,1',
+    'FREQ=DAILY;BYWEEKNO=60',
+    'FREQ=DAILY;FREQ=HOURLY',
+    'FREQ=x',
+    `FREQ=DAILY;BYMONTHDAY=${'1,'.repeat(300)}1`,
+    'RRULE:FREQ=DAILY',
+    'FREQ=DAILY\nDTSTART:19700101T000000Z',
+  ])('has no occurrence: %s', (rrule) => {
+    const t0 = performance.now();
+    expect(expandEvent(ev(rrule), from, to)).toEqual({
+      occurrences: [],
+      truncated: false,
+    });
+    expect(isOccurrence(ev(rrule), from)).toBe(false);
+    expect(rruleError(rrule)).not.toBeNull();
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+  it('a good rule beside it still expands', () => {
+    expect(
+      expandEvent(ev('FREQ=WEEKLY;BYDAY=TU;COUNT=3'), from, to).occurrences
+    ).toHaveLength(3);
+  });
+});
+
 describe('rruleSanity', () => {
   const anchor = {
     start_at: '2026-01-05T05:00:00Z',

@@ -1,3 +1,6 @@
+import { BodyTooLargeError, readCapped } from '@/lib/media/capped-body';
+
+import { PBX_API_MAX_BYTES, pbxFetch } from '../safe-fetch';
 import { YeastarError } from './errors';
 
 /** Where the PBX's Open API lives. */
@@ -15,6 +18,10 @@ export interface YeastarConnection {
 export type YeastarMethod = 'GET' | 'POST';
 export type YeastarQuery = Record<string, string | number | undefined>;
 export type FetchFn = typeof fetch;
+
+/** The default transport: pinned, no redirects, bounded in time. */
+export const defaultPbxFetch: FetchFn = (input, init) =>
+  pbxFetch(String(input), init);
 
 export const DEFAULT_API_PATH = 'openapi/v1.0';
 export const DEFAULT_USER_AGENT = 'wacrm';
@@ -104,8 +111,16 @@ export async function callYeastar(
       signal: controller.signal,
     });
     status = res.status;
-    text = await res.text();
+    text = (await readCapped(res, PBX_API_MAX_BYTES)).toString('utf8');
   } catch (err) {
+    if (err instanceof BodyTooLargeError) {
+      throw new YeastarError({
+        endpoint,
+        errcode: null,
+        errmsg: 'RESPONSE TOO LARGE',
+        detail: `over ${PBX_API_MAX_BYTES} bytes`,
+      });
+    }
     throw new YeastarError({
       endpoint,
       errcode: null,
