@@ -504,7 +504,7 @@ export async function maySendFromPersonal(
  * the stamp then failed after the fact on every such send ("Only an
  * admin can move a conversation to another WhatsApp number", logged 23
  * times in a week). So a person is asked first, on their own RLS
- * client, and a "no" leaves the thread as it is: the next inbound
+ * client (`db`), and a "no" leaves the thread as it is: the next inbound
  * message records the number on the service role. No sender means a
  * service-role caller, which the guard always lets through. Never
  * moves a thread (`.is('channel_id', null)`) and never throws.
@@ -514,7 +514,9 @@ export async function recordConversationNumber(
   accountId: string,
   conversationId: string,
   channelId: string,
-  senderUserId: string | null | undefined
+  senderUserId: string | null | undefined,
+  /** The client that writes: the server's, once the person was asked. */
+  record: SupabaseClient = db
 ): Promise<void> {
   try {
     if (senderUserId) {
@@ -524,10 +526,11 @@ export async function recordConversationNumber(
       });
       if (error || data !== true) return;
     }
-    const { error: stampError } = await db
+    const { error: stampError } = await record
       .from('conversations')
       .update({ channel_id: channelId })
       .eq('id', conversationId)
+      .eq('account_id', accountId)
       .is('channel_id', null);
     if (stampError) {
       console.warn(
@@ -593,6 +596,47 @@ export async function reachesOnlyByShare(
   } catch {
     return false;
   }
+}
+
+/**
+ * May this person record a message in this chat, on this number? Asked
+ * of `message_send_allowed` (migration 323) on their own client, BEFORE
+ * the gateway call: it restates messages_insert and
+ * messages_coordinator_insert, which used to judge the send only after
+ * it had gone out.
+ *
+ * 'unasked' is a database without 323, where the session still writes
+ * the row and those policies still judge it. Anything else that is not
+ * a plain yes refuses: nothing has been sent, so it can be tried again.
+ */
+async function sendAllowed(
+  db: SupabaseClient,
+  conversationId: string,
+  channelId: string
+): Promise<'yes' | 'unasked'> {
+  const { data, error } = await db.rpc('message_send_allowed', {
+    p_conversation: conversationId,
+    p_channel: channelId,
+  });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return 'unasked';
+    console.error('[send-message] could not check who may send:', error);
+    throw new SendMessageError(
+      'send_check_failed',
+      'The message was not sent: your access to this chat could not be checked. Try again.',
+      503,
+      true
+    );
+  }
+  if (data !== true) {
+    throw new SendMessageError(
+      'not_allowed',
+      'The message was not sent: you cannot send in this chat.',
+      403,
+      true
+    );
+  }
+  return 'yes';
 }
 
 export async function sendMessageToConversation(
@@ -793,6 +837,15 @@ export async function sendMessageToConversation(
       409
     );
   }
+
+  // Who records the send. A person's session never writes messages or
+  // the chat's summary (323): they are asked first, then the server
+  // writes. A bot or the public API already runs on the service role.
+  const record =
+    senderUserId &&
+    (await sendAllowed(db, conversationId, channel.id)) === 'yes'
+      ? supabaseAdmin()
+      : db;
 
   // Template row — needed for the send-builder's header + button
   // components AND for the body we persist. The lookup tolerates the
@@ -1164,7 +1217,7 @@ export async function sendMessageToConversation(
     channel_id: channel.id,
     is_forwarded: forwarded,
   };
-  let { data: messageRecord, error: msgError } = await db
+  let { data: messageRecord, error: msgError } = await record
     .from('messages')
     .insert(messageRow)
     .select()
@@ -1225,12 +1278,13 @@ export async function sendMessageToConversation(
     last_message_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
-  const { data: summarised, error: summaryError } = await db
+  const { data: summarised, error: summaryError } = await record
     .from('conversations')
     .update(summary)
     .eq('id', conversationId)
+    .eq('account_id', accountId)
     .select('id');
-  // A coordinator reaches a shared chat through SELECT and INSERT
+  // Before 323 (the session still writes): a coordinator reaches a shared chat through SELECT and INSERT
   // policies only (migration 133): under RLS this update matches 0 rows,
   // silently, and the inbox list would show a stale last message. Only
   // for a sender who reaches the chat by the share alone, this one write
@@ -1268,7 +1322,8 @@ export async function sendMessageToConversation(
       accountId,
       conversationId,
       channel.id,
-      senderUserId
+      senderUserId,
+      record
     );
   }
 
