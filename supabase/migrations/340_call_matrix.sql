@@ -204,8 +204,10 @@ BEGIN
             UNION ALL
             SELECT NULL WHERE v_all) r
      CROSS JOIN (VALUES (true), (false)) w(cur)
+      -- The nil id for nobody: an OR here is a loop over every number.
       LEFT JOIN by_number n ON n.cur = w.cur
-            AND ((n.who = r.u) OR (n.who IS NULL AND r.u IS NULL))
+            AND coalesce(n.who, '00000000-0000-0000-0000-000000000000'::uuid)
+              = coalesce(r.u, '00000000-0000-0000-0000-000000000000'::uuid)
      GROUP BY r.u, w.cur
   ),
   -- The talk of each call in hour buckets: a piece per quarter of an
