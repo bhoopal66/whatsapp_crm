@@ -71,6 +71,9 @@ const nextConfig: NextConfig = {
   // No "X-Powered-By: Next.js": the framework and its version are one
   // less thing to look up for an attacker scanning the site.
   poweredByHeader: false,
+  // No screen uses next/image, and its resizer (/_next/image) answers
+  // anyone: every size and quality is work and a cached file on disk.
+  images: { unoptimized: true },
   /**
    * Client-side route cache.
    *
