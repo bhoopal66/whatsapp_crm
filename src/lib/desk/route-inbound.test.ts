@@ -108,6 +108,8 @@ describe('routeDeskDocument', () => {
       store as unknown as DeskStore
     );
     expect(store.bankByShortCode).toHaveBeenCalledWith('acct-1', 'RAK');
+    // The only account whose objects the service role may read for it.
+    expect(h.read.mock.calls[0][0]).toMatchObject({ accountId: 'acct-1' });
     expect(store.whatsappIntake.mock.calls[0]![2].tags).toMatchObject({
       kind: 'new_case',
       bankCode: 'RAK',

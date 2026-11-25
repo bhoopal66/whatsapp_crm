@@ -145,6 +145,46 @@ describe('DeskStore', () => {
   });
 });
 
+describe("the tray list and the customer's file (S05-03-4)", () => {
+  const object =
+    'chat-media/account-11111111-1111-4111-8111-111111111111/inbound/a.pdf';
+  const list = async (state: string) => {
+    const row = {
+      tray_id: 't',
+      reason: 'many_cases',
+      state,
+      received_at: '2026-11-25T00:00:00Z',
+      contact_name: 'A',
+      contact_phone: '+971500000001',
+      caption: 'my passport',
+      media_url: `https://crm.example/supabase/storage/v1/object/public/${object}`,
+    };
+    const rpc = async () => ({
+      data: [{ items: [row], total: 1 }],
+      error: null,
+    });
+    const store = new DeskStore({ rpc } as never);
+    return (await store.tray('u', 'a', state as never)).items[0];
+  };
+
+  it.each(['filed', 'dismissed'])('is gone once it is %s', async (state) => {
+    expect(await list(state)).toMatchObject({
+      trayId: 't',
+      mediaUrl: null,
+      caption: null,
+      contactPhone: null,
+    });
+  });
+
+  it('an open item opens through the signed-in media route', async () => {
+    expect(await list('open')).toMatchObject({
+      mediaUrl: `/api/media/${object}`,
+      caption: 'my passport',
+      contactPhone: '+971500000001',
+    });
+  });
+});
+
 describe('settings versions (316)', () => {
   const V = '2026-11-24T08:00:00.123456+00:00';
 

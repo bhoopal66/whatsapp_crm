@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { parseOwnObjectUrl } from '@/lib/media/own-object';
 import type {
   WhatsAppChannel,
   WhatsAppProvider,
@@ -21,21 +22,14 @@ import { recordCustomerDocument, type CustomerDocumentInput } from './record';
  */
 export const FILING_COPY_TIMEOUT_MS = 20_000;
 
-/** The path every public object of our `chat-media` bucket sits under. */
-const OWN_STORAGE_PATH = '/storage/v1/object/public/chat-media/';
-
 /**
- * A URL in our own `chat-media` bucket: the worker can fetch it with no
- * credentials. Matched on the path, whatever the origin, because the
- * public origin changes with the tunnel (the staged-media sweep does the
- * same).
+ * A URL naming an object of this account in our own `chat-media` bucket:
+ * the worker reads it from Storage. Matched on the path, whatever the
+ * origin, because the public origin changes with the tunnel.
  */
-export function isOwnStorageUrl(url: string): boolean {
-  try {
-    return new URL(url).pathname.includes(OWN_STORAGE_PATH);
-  } catch {
-    return false;
-  }
+export function isOwnStorageUrl(url: string, accountId: string): boolean {
+  const ref = parseOwnObjectUrl(url);
+  return ref?.bucket === 'chat-media' && ref.accountId === accountId;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { PDFDocument } from 'pdf-lib';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readDocument, readDocumentBytes } from './bytes';
 import {
@@ -18,6 +18,8 @@ const CASE = 'c0000000-0000-4000-8000-000000000001';
 const FILE = 'f0000000-0000-4000-8000-000000000001';
 const DOC = 'd0000000-0000-4000-8000-000000000001';
 const ACTOR = 'a0000000-0000-4000-8000-000000000001';
+const ACCOUNT = '11111111-1111-4111-8111-111111111111';
+const OTHER = '22222222-2222-4222-8222-222222222222';
 const clock = () => new Date('2026-11-10T08:00:00Z');
 
 async function pdfBytes() {
@@ -48,13 +50,14 @@ const fileRow = {
 };
 const docRow = (over: Record<string, unknown> = {}) => ({
   id: DOC,
+  account_id: ACCOUNT,
   contact_id: 'k1',
   source: 'chat',
   kind: 'document',
   mime: 'application/pdf',
   original_name: 'p.pdf',
   media_url:
-    'https://crm.example/supabase/storage/v1/object/public/chat-media/account-1/inbound/p.pdf',
+    'https://crm.example/supabase/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/p.pdf',
   storage_bucket: null,
   storage_path: null,
   sha256: null,
@@ -74,6 +77,14 @@ const specRow = {
   from_spec: true,
 };
 const cls = ok([{ classify_seq: 7, version: 1, renamed_name: 'passport.pdf' }]);
+
+beforeEach(() => {
+  vi.stubEnv('SUPABASE_INTERNAL_URL', 'http://localhost:8000/');
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'svc-key');
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('store hint mapping', () => {
   it('maps a known hint to CaseFilesRefusedError and keeps SQLSTATE otherwise', async () => {
@@ -99,17 +110,77 @@ describe('readDocumentBytes', () => {
       async () => new Response(new Uint8Array([1, 2, 3]))
     );
     const out = await readDocumentBytes(
-      { mediaUrl: docRow().media_url, storageBucket: null, storagePath: null },
+      {
+        accountId: ACCOUNT,
+        mediaUrl: docRow().media_url,
+        storageBucket: null,
+        storagePath: null,
+      },
       {
         storage: fakeStorage({}).storage,
         fetch: f as unknown as typeof fetch,
-        internalBaseUrl: 'http://localhost:8000/',
       }
     );
     expect(Array.from(out!)).toEqual([1, 2, 3]);
+    expect(f).toHaveBeenCalledTimes(1);
     expect(f.mock.calls[0][0]).toBe(
-      'http://localhost:8000/storage/v1/object/public/chat-media/account-1/inbound/p.pdf'
+      'http://localhost:8000/storage/v1/object/authenticated/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/p.pdf'
     );
+    expect(new Headers(f.mock.calls[0][1]?.headers).get('authorization')).toBe(
+      'Bearer svc-key'
+    );
+  });
+  it('reads while the bucket is private (object/public answers 400)', async () => {
+    const f = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes('/object/public/')
+        ? new Response('Bucket not found', { status: 400 })
+        : new Response(new Uint8Array([7]))
+    );
+    const out = await readDocumentBytes(
+      {
+        accountId: ACCOUNT,
+        mediaUrl: docRow().media_url,
+        storageBucket: null,
+        storagePath: null,
+      },
+      {
+        storage: fakeStorage({}).storage,
+        fetch: f as unknown as typeof fetch,
+      }
+    );
+    expect(Array.from(out!)).toEqual([7]);
+  });
+  it.each([
+    ['another account', `account-${OTHER}/inbound/p.pdf`],
+    ['no account folder', 'a/p.pdf'],
+    ['a path that walks', `account-${ACCOUNT}/%2e%2e/p.pdf`],
+  ])('never reads an object of %s', async (_label, path) => {
+    const f = vi.fn();
+    const read = await readDocument(
+      {
+        accountId: ACCOUNT,
+        mediaUrl: `https://crm.example/storage/v1/object/public/chat-media/${path}`,
+        storageBucket: null,
+        storagePath: null,
+      },
+      { storage: fakeStorage({}).storage, fetch: f as unknown as typeof fetch }
+    );
+    expect(read).toEqual({ kind: 'unreadable' });
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('never reads an object of flow-media', async () => {
+    const f = vi.fn();
+    const read = await readDocument(
+      {
+        accountId: ACCOUNT,
+        mediaUrl: docRow().media_url.replace('chat-media', 'flow-media'),
+        storageBucket: null,
+        storagePath: null,
+      },
+      { storage: fakeStorage({}).storage, fetch: f as unknown as typeof fetch }
+    );
+    expect(read).toEqual({ kind: 'unreadable' });
+    expect(f).not.toHaveBeenCalled();
   });
   it('reads a case-files storage pair through the storage client', async () => {
     const st = fakeStorage({
@@ -117,6 +188,7 @@ describe('readDocumentBytes', () => {
     });
     const out = await readDocumentBytes(
       {
+        accountId: ACCOUNT,
         mediaUrl: null,
         storageBucket: 'case-files',
         storagePath: 'cases/x.pdf',
@@ -129,6 +201,7 @@ describe('readDocumentBytes', () => {
     const f = vi.fn();
     const out = await readDocumentBytes(
       {
+        accountId: ACCOUNT,
         mediaUrl: 'https://evil.example/file.pdf',
         storageBucket: null,
         storagePath: null,
@@ -136,7 +209,6 @@ describe('readDocumentBytes', () => {
       {
         storage: fakeStorage({}).storage,
         fetch: f as unknown as typeof fetch,
-        internalBaseUrl: 'http://i',
       }
     );
     expect(out).toBeNull();
@@ -146,12 +218,14 @@ describe('readDocumentBytes', () => {
 
 describe('readDocument', () => {
   const chat = {
+    accountId: ACCOUNT,
     mediaUrl:
-      'https://crm.example/supabase/storage/v1/object/public/chat-media/a/p.pdf',
+      'https://crm.example/supabase/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/p.pdf',
     storageBucket: null,
     storagePath: null,
   };
   const kept = {
+    accountId: ACCOUNT,
     mediaUrl: null,
     storageBucket: 'case-files',
     storagePath: 'cases/c/x.pdf',
@@ -160,7 +234,6 @@ describe('readDocument', () => {
     readDocument(chat, {
       storage: fakeStorage({}).storage,
       fetch: f as unknown as typeof fetch,
-      internalBaseUrl: 'http://i',
     });
   const viaStorage = (downloadError: unknown) =>
     readDocument(kept, { storage: fakeStorage({ downloadError }).storage });
@@ -381,7 +454,6 @@ describe('attachCustomerDocument', () => {
       deps: {
         storage: fakeStorage({}).storage,
         fetch: f as unknown as typeof fetch,
-        internalBaseUrl: 'http://i',
         clock,
       },
     });
@@ -422,7 +494,6 @@ describe('attachCustomerDocument', () => {
       deps: {
         storage: fakeStorage({}).storage,
         fetch: f as unknown as typeof fetch,
-        internalBaseUrl: 'http://i',
         clock,
       },
     });
@@ -461,7 +532,6 @@ describe('attachCustomerDocument', () => {
           deps: {
             storage: fakeStorage({}).storage,
             fetch: (async () => new Response(bytes)) as typeof fetch,
-            internalBaseUrl: 'http://i',
             clock,
           },
         })
@@ -490,7 +560,6 @@ describe('attachCustomerDocument', () => {
         deps: {
           storage: fakeStorage({}).storage,
           fetch: f as unknown as typeof fetch,
-          internalBaseUrl: 'http://i',
           clock,
         },
       })
@@ -522,7 +591,6 @@ describe('attachCustomerDocument', () => {
       deps: {
         storage: fakeStorage({}).storage,
         fetch: f as unknown as typeof fetch,
-        internalBaseUrl: 'http://i',
         clock,
       },
     });

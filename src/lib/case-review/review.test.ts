@@ -6,9 +6,15 @@ import { reviewCase, runCaseReviewTick, type ReviewDeps } from './review';
 
 const CASE = '11111111-1111-4111-8111-111111111111';
 const ACC = '22222222-2222-4222-8222-222222222222';
+const OTHER_ACC = '33333333-3333-4333-8333-333333333333';
 
 function fakeDb(
-  opts: { enabled?: boolean; model?: boolean; queued?: number } = {}
+  opts: {
+    enabled?: boolean;
+    model?: boolean;
+    queued?: number;
+    mediaUrl?: string;
+  } = {}
 ) {
   let queued = opts.queued ?? 1;
   const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
@@ -30,9 +36,9 @@ function fakeDb(
         id: 'd1',
         sha256: null,
         mime: 'application/pdf',
-        storage_bucket: 'case-files',
-        storage_path: 'p',
-        media_url: null,
+        storage_bucket: opts.mediaUrl ? null : 'case-files',
+        storage_path: opts.mediaUrl ? null : 'p',
+        media_url: opts.mediaUrl ?? null,
       },
     ],
   };
@@ -179,6 +185,45 @@ describe('reviewCase', () => {
       'NEEDS_MANUAL_REVIEW',
       'MODEL_ERROR',
     ]);
+  });
+
+  it.each([
+    ['its own account, from a private bucket', ACC, 1],
+    ['another account', OTHER_ACC, 0],
+  ])('reads an object of %s: %s, %i read(s)', async (_label, owner, reads) => {
+    vi.stubEnv('SUPABASE_INTERNAL_URL', 'http://localhost:8000');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'svc-key');
+    const f = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes('/object/authenticated/')
+        ? new Response(new Uint8Array([1]))
+        : new Response('Bucket not found', { status: 400 })
+    );
+    vi.stubGlobal('fetch', f);
+    try {
+      const { db } = fakeDb({
+        model: true,
+        mediaUrl: `https://x/storage/v1/object/public/chat-media/account-${owner}/inbound/p.pdf`,
+      });
+      const extract = vi.fn(async () => ({ ok: true as const, text: 't' }));
+      await reviewCase(
+        deps(db, {
+          readBytes: undefined,
+          loadConfig: async () =>
+            ({ provider: 'openai', model: 'm', accountId: ACC }) as never,
+          extract: extract as never,
+          generate: (async () => {
+            throw new Error('off');
+          }) as never,
+        }),
+        CASE,
+        ACC
+      );
+      expect(f).toHaveBeenCalledTimes(reads);
+      expect(extract).toHaveBeenCalledTimes(reads);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('says so when the model is on but no AI key is configured', async () => {

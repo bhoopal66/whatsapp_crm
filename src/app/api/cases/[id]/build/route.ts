@@ -77,8 +77,6 @@ export async function POST(_request: Request, { params }: Params) {
     const { case: c } = await loadCaseForCaller(ctx, id, caseStore());
     const admin = supabaseAdmin();
     const now = new Date();
-    // internalBaseUrl is left to its default, serverSupabaseUrl(), as the
-    // upload and attach routes do.
     const built = await assembleCaseFile({
       admin,
       actor: ctx.userId,

@@ -255,7 +255,7 @@ import { processMessage } from './inbound-pipeline';
 
 const channel: WhatsAppChannel = {
   id: 'ch-1',
-  accountId: 'acct-1',
+  accountId: '11111111-1111-4111-8111-111111111111',
   provider: 'meta',
   label: null,
   phoneNumberId: 'pn-1',
@@ -364,7 +364,10 @@ describe('processMessage — broadcast first-reply rotation', () => {
         id: 'rec-1',
         status: 'read',
         broadcast_id: 'bc-1',
-        broadcasts: { account_id: 'acct-1', follow_up_flow_id: null },
+        broadcasts: {
+          account_id: '11111111-1111-4111-8111-111111111111',
+          follow_up_flow_id: null,
+        },
       },
     ];
     h.assignFromCalls.mockImplementation(async () => {
@@ -382,17 +385,27 @@ describe('processMessage — broadcast first-reply rotation', () => {
   });
 
   it('does nothing while the switch is off', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.loadAssignment).toHaveBeenCalledTimes(1);
     expect(h.rotate).not.toHaveBeenCalled();
   });
 
   it('rotates the first reply through the broadcast pool', async () => {
     rotationOn(['agent-1', 'agent-2']);
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.rotate).toHaveBeenCalledTimes(1);
     expect(h.rotate.mock.calls[0][1]).toEqual({
-      accountId: 'acct-1',
+      accountId: '11111111-1111-4111-8111-111111111111',
       conversationId: 'conv-1',
       poolKey: 'broadcast',
       candidates: ['agent-1', 'agent-2'],
@@ -404,13 +417,18 @@ describe('processMessage — broadcast first-reply rotation', () => {
   it("leaves a candidate's chat, and one it cannot check, alone", async () => {
     rotationOn();
     h.hrRow = { conversation_id: 'conv-1' };
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     h.hrRow = null;
     h.refuse = 'hr_conversations:select';
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await processMessage(
       { ...message, id: 'wamid.unchecked' },
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'owner-1',
       channel
     );
@@ -421,7 +439,12 @@ describe('processMessage — broadcast first-reply rotation', () => {
   it('is not asked when the message answers no campaign', async () => {
     rotationOn();
     h.recipientRows = [];
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.loadAssignment).not.toHaveBeenCalled();
     expect(h.rotate).not.toHaveBeenCalled();
   });
@@ -429,12 +452,17 @@ describe('processMessage — broadcast first-reply rotation', () => {
   it('leaves a held or engaged chat alone', async () => {
     rotationOn();
     h.assignee = 'agent-9';
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     h.assignee = null;
     h.engagedAt = '2026-01-01T00:00:00Z';
     await processMessage(
       { ...message, id: 'wamid.second' },
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'owner-1',
       channel
     );
@@ -445,7 +473,12 @@ describe('processMessage — broadcast first-reply rotation', () => {
     rotationOn();
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
     h.rotate.mockRejectedValue(new Error('db down'));
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.flows).toHaveBeenCalledTimes(1);
     expect(h.automations).toHaveBeenCalled();
     quiet.mockRestore();
@@ -453,28 +486,40 @@ describe('processMessage — broadcast first-reply rotation', () => {
 
   it('a sender over the rate limit is not rotated', async () => {
     rotationOn();
-    await processMessage(message, 'acct-1', 'owner-1', channel, undefined, {
-      fanOut: false,
-    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel,
+      undefined,
+      {
+        fanOut: false,
+      }
+    );
     expect(h.rotate).not.toHaveBeenCalled();
   });
 });
 
 describe('processMessage — desk reminder STOP (migration 234)', () => {
   it('asks the desk to opt the person out on a STOP reply, and only then', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.rpcs).not.toContain('desk_digest_stop');
 
     await processMessage(
       { ...message, id: 'wamid.stop', text: 'STOP' },
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'owner-1',
       channel
     );
     const i = h.rpcs.indexOf('desk_digest_stop');
     expect(i).toBeGreaterThanOrEqual(0);
     expect(h.rpcArgs[i]).toEqual({
-      p_account: 'acct-1',
+      p_account: '11111111-1111-4111-8111-111111111111',
       p_contact: 'contact-1',
     });
   });
@@ -482,11 +527,16 @@ describe('processMessage — desk reminder STOP (migration 234)', () => {
 
 describe('processMessage — assigning from call history', () => {
   it('looks up an unassigned chat before the unread bump and the push', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
 
     expect(h.assignFromCalls).toHaveBeenCalledTimes(1);
     expect(h.assignFromCalls.mock.calls[0][1]).toEqual({
-      accountId: 'acct-1',
+      accountId: '11111111-1111-4111-8111-111111111111',
       conversationId: 'conv-1',
       contactId: 'contact-1',
       contactOwnerId: 'owner-1',
@@ -500,45 +550,79 @@ describe('processMessage — assigning from call history', () => {
   });
 
   it('assigns a sender over the rate limit too', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel, undefined, {
-      fanOut: false,
-    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel,
+      undefined,
+      {
+        fanOut: false,
+      }
+    );
     expect(h.assignFromCalls).toHaveBeenCalledTimes(1);
   });
 
   it('leaves a chat that already has someone', async () => {
     h.assignee = 'agent-9';
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.assignFromCalls).not.toHaveBeenCalled();
   });
 
   it('leaves a chat a person replied in or released, with no assignee', async () => {
     h.engagedAt = '2026-11-01T00:00:00Z';
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.assignFromCalls).not.toHaveBeenCalled();
   });
 
   it('does nothing on a replayed delivery', async () => {
     h.upsertRows = [];
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.assignFromCalls).not.toHaveBeenCalled();
   });
 
   it('leaves a chat on a personal number with its owner', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', {
-      ...channel,
-      isPersonal: true,
-      personalUserId: 'owner-1',
-    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      {
+        ...channel,
+        isPersonal: true,
+        personalUserId: 'owner-1',
+      }
+    );
     expect(h.assignFromCalls).not.toHaveBeenCalled();
   });
 });
 
 describe('processMessage — fanOut', () => {
   it('fanOut: false persists the message and stops before the fan-out', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel, undefined, {
-      fanOut: false,
-    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel,
+      undefined,
+      {
+        fanOut: false,
+      }
+    );
 
     const upsert = h.calls.find(
       (c) => c.table === 'messages' && c.op === 'upsert'
@@ -568,7 +652,12 @@ describe('processMessage — fanOut', () => {
   });
 
   it('by default the same message fans out', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
 
     expect(h.rpcs).toEqual([
       'bump_conversation_on_inbound',
@@ -579,7 +668,7 @@ describe('processMessage — fanOut', () => {
     expect(h.ai).toHaveBeenCalledTimes(1);
     expect(h.webhook).toHaveBeenCalledWith(
       expect.anything(),
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'message.received',
       expect.anything()
     );
@@ -595,24 +684,39 @@ describe('processMessage — fanOut', () => {
 // when a gateway reconnects.
 describe('processMessage — when the push rings', () => {
   it('a message on a personal number is stored but rings nobody', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', {
-      ...channel,
-      isPersonal: true,
-      personalUserId: 'owner-1',
-    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      {
+        ...channel,
+        isPersonal: true,
+        personalUserId: 'owner-1',
+      }
+    );
     expect(h.rpcs).toContain('bump_conversation_on_inbound');
     expect(h.rpcs).not.toContain('push_whatsapp_inbound');
   });
 
   it('a message older than five minutes (a backlog replay) rings nobody', async () => {
     vi.setSystemTime(MESSAGE_SENT_MS + 6 * 60_000);
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.rpcs).toContain('bump_conversation_on_inbound');
     expect(h.rpcs).not.toContain('push_whatsapp_inbound');
   });
 
   it('control: a live message on a company number rings', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.rpcs).toContain('push_whatsapp_inbound');
   });
 });
@@ -621,7 +725,12 @@ describe('processMessage — replay', () => {
   it('a replayed message queues no push and bumps nothing', async () => {
     h.upsertRows = [];
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     info.mockRestore();
 
     expect(h.rpcs).not.toContain('push_whatsapp_inbound');
@@ -632,10 +741,15 @@ describe('processMessage — replay', () => {
 
 describe('processMessage — reminder suggestions', () => {
   it('suggests for a customer message, with the persisted message id', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.reminder).toHaveBeenCalledTimes(1);
     expect(h.reminder.mock.calls[0][0]).toMatchObject({
-      accountId: 'acct-1',
+      accountId: '11111111-1111-4111-8111-111111111111',
       conversationId: 'conv-1',
       // Our messages row, never the gateway id (the suggestion's FK).
       messageId: 'row-1',
@@ -648,7 +762,12 @@ describe('processMessage — reminder suggestions', () => {
   it('a replayed message suggests nothing', async () => {
     h.upsertRows = [];
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     info.mockRestore();
     expect(h.reminder).not.toHaveBeenCalled();
   });
@@ -658,7 +777,7 @@ describe('processMessage — reminder suggestions', () => {
 // alike, with our messages row id, inside the promise handed to later.
 describe('processMessage — recruiter agents hook', () => {
   const expected = {
-    accountId: 'acct-1',
+    accountId: '11111111-1111-4111-8111-111111111111',
     conversationId: 'conv-1',
     contactId: 'contact-1',
     messageId: 'row-1',
@@ -680,7 +799,13 @@ describe('processMessage — recruiter agents hook', () => {
         h.order.push('hrAgents');
       });
       const later: Promise<unknown>[] = [];
-      await processMessage(message, 'acct-1', 'owner-1', ch, later);
+      await processMessage(
+        message,
+        '11111111-1111-4111-8111-111111111111',
+        'owner-1',
+        ch,
+        later
+      );
       expect(h.autoOpen).toHaveBeenCalledTimes(1);
       expect(h.autoOpen.mock.calls[0][0]).toEqual({
         conversationId: 'conv-1',
@@ -696,7 +821,13 @@ describe('processMessage — recruiter agents hook', () => {
     it(`on ${name}, a rejected auto-open still runs the agents hook`, async () => {
       h.autoOpen.mockRejectedValue(new Error('boom'));
       const later: Promise<unknown>[] = [];
-      await processMessage(message, 'acct-1', 'owner-1', ch, later);
+      await processMessage(
+        message,
+        '11111111-1111-4111-8111-111111111111',
+        'owner-1',
+        ch,
+        later
+      );
       await Promise.all(later);
       expect(h.hrAgents).toHaveBeenCalledTimes(1);
       expect(h.hrAgents.mock.calls[0][0]).toEqual(expected);
@@ -704,12 +835,24 @@ describe('processMessage — recruiter agents hook', () => {
   }
 
   it('never runs over the rate limit (fanOut: false) or on a replay', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel, undefined, {
-      fanOut: false,
-    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel,
+      undefined,
+      {
+        fanOut: false,
+      }
+    );
     h.upsertRows = [];
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     info.mockRestore();
     expect(h.hrAgents).not.toHaveBeenCalled();
     expect(h.autoOpen).not.toHaveBeenCalled();
@@ -726,14 +869,14 @@ describe('processMessage — recording a STOP', () => {
   ): Promise<void> =>
     processMessage(
       { ...message, text: 'STOP' },
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'owner-1',
       ch,
       undefined,
       opts
     );
   const asked = {
-    accountId: 'acct-1',
+    accountId: '11111111-1111-4111-8111-111111111111',
     conversationId: 'conv-1',
     contactId: 'contact-1',
     channelId: 'ch-1',
@@ -814,11 +957,16 @@ describe('processMessage — journey bot', () => {
     );
 
   it('hands an unconsumed message to the journey with the contact and thread', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
 
     expect(h.journey).toHaveBeenCalledTimes(1);
     expect(h.journey.mock.calls[0][0]).toMatchObject({
-      accountId: 'acct-1',
+      accountId: '11111111-1111-4111-8111-111111111111',
       contactId: 'contact-1',
       conversationId: 'conv-1',
       message: { id: 'wamid.over-limit' },
@@ -832,7 +980,12 @@ describe('processMessage — journey bot', () => {
   });
 
   it('hands intent_match the gateway message id as its memo key', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     const call = h.automations.mock.calls.find(
       (c) => (c[0] as { triggerType: string }).triggerType === 'intent_match'
     );
@@ -842,7 +995,12 @@ describe('processMessage — journey bot', () => {
   });
 
   it('tells every automation it dispatches that the customer just wrote', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.automations).toHaveBeenCalled();
     for (const [input] of h.automations.mock.calls) {
       expect(input).toMatchObject({ customerJustWrote: true });
@@ -851,7 +1009,12 @@ describe('processMessage — journey bot', () => {
 
   it('never dispatches intent_match while meaning triggers are off', async () => {
     h.meaningOn = false;
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(triggers()).toEqual(['new_message_received', 'keyword_match']);
   });
 
@@ -860,7 +1023,12 @@ describe('processMessage — journey bot', () => {
       async (input: { triggerType: string }) =>
         input.triggerType === 'keyword_match'
     );
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(triggers()).toEqual(['new_message_received', 'keyword_match']);
   });
 
@@ -873,7 +1041,12 @@ describe('processMessage — journey bot', () => {
       h.automations.mockImplementation(
         async (input: { triggerType: string }) => input.triggerType === trigger
       );
-      await processMessage(message, 'acct-1', 'owner-1', channel);
+      await processMessage(
+        message,
+        '11111111-1111-4111-8111-111111111111',
+        'owner-1',
+        channel
+      );
       expect(h.ai).toHaveBeenCalledWith(
         expect.objectContaining({ meaningTriggerActed: acted })
       );
@@ -882,13 +1055,18 @@ describe('processMessage — journey bot', () => {
 
   it('a journey that consumes suppresses content automations and the AI reply', async () => {
     h.journey.mockResolvedValue({ consumed: true });
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
 
     expect(triggers()).toEqual([]);
     expect(h.ai).not.toHaveBeenCalled();
     expect(h.webhook).toHaveBeenCalledWith(
       expect.anything(),
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'message.received',
       expect.anything()
     );
@@ -898,7 +1076,12 @@ describe('processMessage — journey bot', () => {
   it('a message a Flow consumed never reaches the journey', async () => {
     h.flows.mockResolvedValue({ consumed: true });
     h.journey.mockResolvedValue({ consumed: true });
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
 
     expect(h.journey).not.toHaveBeenCalled();
     expect(triggers()).toEqual([]);
@@ -907,7 +1090,12 @@ describe('processMessage — journey bot', () => {
 
   it('a failing journey hook leaves the rest of the fan-out running', async () => {
     h.journey.mockRejectedValue(new Error('boom'));
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
 
     expect(triggers()).toEqual([
       'new_message_received',
@@ -929,16 +1117,26 @@ describe('processMessage — case CSAT reply', () => {
   const rating = { ...message, id: 'wamid.csat', text: '5' };
 
   it('asks nothing of the database for a message that is not a rating', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.rpcs).not.toContain('case_csat_capture');
   });
 
   it('a captured rating stands the journey, content automations and AI down', async () => {
     h.csatRpc.mockResolvedValue({ data: true, error: null });
-    await processMessage(rating, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      rating,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     const i = h.rpcs.indexOf('case_csat_capture');
     expect(h.rpcArgs[i]).toEqual({
-      p_account: 'acct-1',
+      p_account: '11111111-1111-4111-8111-111111111111',
       p_contact: 'contact-1',
       p_conversation: 'conv-1',
       p_message: 'row-1',
@@ -955,7 +1153,7 @@ describe('processMessage — case CSAT reply', () => {
     h.csatRpc.mockResolvedValue({ data: true, error: null });
     await processMessage(
       { ...rating, text: '1, please call me' },
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'owner-1',
       channel
     );
@@ -965,7 +1163,12 @@ describe('processMessage — case CSAT reply', () => {
   });
 
   it('a rating no request was open for fans out as usual', async () => {
-    await processMessage(rating, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      rating,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.rpcs).toContain('case_csat_capture');
     expect(h.journey).toHaveBeenCalledTimes(1);
     expect(h.ai).toHaveBeenCalledTimes(1);
@@ -974,14 +1177,26 @@ describe('processMessage — case CSAT reply', () => {
   it('a Flow that consumed the reply wins: nothing is captured', async () => {
     h.flows.mockResolvedValue({ consumed: true });
     h.csatRpc.mockResolvedValue({ data: true, error: null });
-    await processMessage(rating, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      rating,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.rpcs).not.toContain('case_csat_capture');
   });
 
   it('never runs over the rate limit (fanOut: false)', async () => {
-    await processMessage(rating, 'acct-1', 'owner-1', channel, undefined, {
-      fanOut: false,
-    });
+    await processMessage(
+      rating,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel,
+      undefined,
+      {
+        fanOut: false,
+      }
+    );
     expect(h.rpcs).not.toContain('case_csat_capture');
   });
 });
@@ -997,7 +1212,13 @@ describe('processMessage — Smart insights', () => {
       })
     );
     const later: Promise<unknown>[] = [];
-    await processMessage(message, 'acct-1', 'owner-1', channel, later);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel,
+      later
+    );
 
     // The insights chain, the reminder suggestion and the HR agents hook.
     expect(later).toHaveLength(3);
@@ -1008,7 +1229,7 @@ describe('processMessage — Smart insights', () => {
     await Promise.all(later);
     expect(h.insights).toHaveBeenCalledTimes(1);
     expect(h.insights.mock.calls[0][0]).toEqual({
-      accountId: 'acct-1',
+      accountId: '11111111-1111-4111-8111-111111111111',
       conversationId: 'conv-1',
       contactId: 'contact-1',
       messageId: 'wamid.over-limit',
@@ -1026,7 +1247,12 @@ describe('processMessage — Smart insights', () => {
   });
 
   it('without later, processMessage awaits it before returning', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.insights).toHaveBeenCalledTimes(1);
     expect(h.watch.mock.invocationCallOrder[0]).toBeLessThan(
       h.insights.mock.invocationCallOrder[0]
@@ -1041,7 +1267,13 @@ describe('processMessage — Smart insights', () => {
       })
     );
     const later: Promise<unknown>[] = [];
-    await processMessage(message, 'acct-1', 'owner-1', channel, later);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel,
+      later
+    );
     let settled = false;
     void Promise.all(later).then(() => {
       settled = true;
@@ -1050,7 +1282,7 @@ describe('processMessage — Smart insights', () => {
     expect(h.autoTag).toHaveBeenCalledTimes(1);
     expect(h.autoTag.mock.calls[0]).toEqual([
       {
-        accountId: 'acct-1',
+        accountId: '11111111-1111-4111-8111-111111111111',
         conversationId: 'conv-1',
         contactId: 'contact-1',
         salesChat: expect.any(Function),
@@ -1075,7 +1307,10 @@ describe('processMessage — campaign reply sorting', () => {
         id: 'rec-1',
         status: 'read',
         broadcast_id: 'bc-1',
-        broadcasts: { account_id: 'acct-1', follow_up_flow_id: 'flow-9' },
+        broadcasts: {
+          account_id: '11111111-1111-4111-8111-111111111111',
+          follow_up_flow_id: 'flow-9',
+        },
       },
     ];
     h.flows.mockImplementation(async () => {
@@ -1093,10 +1328,15 @@ describe('processMessage — campaign reply sorting', () => {
 
   it('classifies the first reply with a 1.5 s budget and seeds the class', async () => {
     h.classify.mockResolvedValue({ cls: 'interested', p: 0.91 });
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
 
     expect(h.classify).toHaveBeenCalledWith({
-      accountId: 'acct-1',
+      accountId: '11111111-1111-4111-8111-111111111111',
       recipientId: 'rec-1',
       broadcastId: 'bc-1',
       replyText: 'hello',
@@ -1115,7 +1355,7 @@ describe('processMessage — campaign reply sorting', () => {
       },
     });
     expect(h.tagInterested).toHaveBeenCalledWith({
-      accountId: 'acct-1',
+      accountId: '11111111-1111-4111-8111-111111111111',
       conversationId: 'conv-1',
       replyClass: { cls: 'interested', p: 0.91 },
       salesChat: expect.any(Function),
@@ -1135,7 +1375,7 @@ describe('processMessage — campaign reply sorting', () => {
         interactiveReplyId: 'btn_yes',
         interactiveReplyTitle: 'Yes please',
       } as NormalizedInboundMessage,
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'owner-1',
       channel
     );
@@ -1146,7 +1386,12 @@ describe('processMessage — campaign reply sorting', () => {
   });
 
   it('starts the flow without a class when none came back', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.flows.mock.calls[0]![0]).toMatchObject({
       campaign: { followUpFlowId: 'flow-9', replyClass: null },
     });
@@ -1158,7 +1403,10 @@ describe('processMessage — campaign reply sorting', () => {
         id: 'rec-1',
         status: 'read',
         broadcast_id: 'bc-1',
-        broadcasts: { account_id: 'acct-1', follow_up_flow_id: null },
+        broadcasts: {
+          account_id: '11111111-1111-4111-8111-111111111111',
+          follow_up_flow_id: null,
+        },
       },
     ];
     h.classify.mockImplementation(
@@ -1170,7 +1418,12 @@ describe('processMessage — campaign reply sorting', () => {
           }, 20)
         )
     );
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
 
     // Flows did not wait for the judgment…
     expect(h.order.indexOf('flows')).toBeLessThan(
@@ -1186,7 +1439,12 @@ describe('processMessage — campaign reply sorting', () => {
 
   it('classifies nothing when the message answers no campaign', async () => {
     h.recipientRows = [];
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.classify).not.toHaveBeenCalled();
     expect(h.tagInterested).toHaveBeenCalledWith(
       expect.objectContaining({ replyClass: null })
@@ -1200,7 +1458,7 @@ describe('processMessage — campaign reply sorting', () => {
 // These files are already in our own bucket, so they are recorded inline.
 describe('processMessage — customer documents', () => {
   const FILE_URL =
-    'https://crm.example.com/storage/v1/object/public/chat-media/account-acct-1/inbound/abc.pdf';
+    'https://crm.example.com/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/abc.pdf';
 
   function media(
     type: NormalizedInboundMessage['type'],
@@ -1225,14 +1483,14 @@ describe('processMessage — customer documents', () => {
   it('records a customer document with the stored row, URL and MIME', async () => {
     await processMessage(
       media('document', 'salary.pdf', 'application/pdf', 'my salary slip'),
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'owner-1',
       channel
     );
 
     expect(docCalls()).toEqual([
       {
-        p_account_id: 'acct-1',
+        p_account_id: '11111111-1111-4111-8111-111111111111',
         p_contact_id: 'contact-1',
         p_source: 'chat',
         p_kind: 'document',
@@ -1264,7 +1522,7 @@ describe('processMessage — customer documents', () => {
       'desk_route_customer_document',
     ]);
     expect(h.rpcArgs.at(-1)).toMatchObject({
-      p_account: 'acct-1',
+      p_account: '11111111-1111-4111-8111-111111111111',
       p_document: DOC_ROW_ID,
       p_channel: channel.id,
     });
@@ -1273,7 +1531,7 @@ describe('processMessage — customer documents', () => {
   it('records a customer document for a photo, with no caption', async () => {
     await processMessage(
       media('image', null, 'image/jpeg', null),
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'owner-1',
       channel
     );
@@ -1297,7 +1555,7 @@ describe('processMessage — customer documents', () => {
   ] as const)('records nothing for a %s', async (type, mime) => {
     await processMessage(
       media(type, null, mime, null),
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'owner-1',
       channel
     );
@@ -1309,7 +1567,12 @@ describe('processMessage — customer documents', () => {
   });
 
   it('records nothing for a text', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(docCalls()).toEqual([]);
   });
 
@@ -1318,7 +1581,7 @@ describe('processMessage — customer documents', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     await processMessage(
       media('document', 'salary.pdf', 'application/pdf', null),
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'owner-1',
       channel
     );
@@ -1329,7 +1592,7 @@ describe('processMessage — customer documents', () => {
   it('records a customer document from a sender over the rate limit', async () => {
     await processMessage(
       media('document', 'salary.pdf', 'application/pdf', null),
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'owner-1',
       channel,
       undefined,
@@ -1354,7 +1617,7 @@ describe('processMessage — customer documents', () => {
       await expect(
         processMessage(
           media('document', 'salary.pdf', 'application/pdf', null),
-          'acct-1',
+          '11111111-1111-4111-8111-111111111111',
           'owner-1',
           channel
         )
@@ -1372,7 +1635,7 @@ describe('processMessage — customer documents', () => {
       expect(h.ai).toHaveBeenCalledTimes(1);
       expect(h.webhook).toHaveBeenCalledWith(
         expect.anything(),
-        'acct-1',
+        '11111111-1111-4111-8111-111111111111',
         'message.received',
         expect.anything()
       );
@@ -1389,7 +1652,7 @@ describe('processMessage — customer documents without our own copy', () => {
   const LOOKASIDE =
     'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1';
   const STORED =
-    'https://crm.example.com/storage/v1/object/public/chat-media/account-acct-1/inbound/media-1.pdf';
+    'https://crm.example.com/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/media-1.pdf';
   const mirror = vi.mocked(mirrorInboundMedia);
 
   // A Meta number with mirroring off (039): the row keeps the lookaside URL.
@@ -1419,7 +1682,12 @@ describe('processMessage — customer documents without our own copy', () => {
   });
 
   it('never records the lookaside URL inline', async () => {
-    await processMessage(pdf, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      pdf,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
 
     expect(docUrls()).not.toContain(LOOKASIDE);
     // The message row is not changed: it keeps the link it had.
@@ -1430,12 +1698,17 @@ describe('processMessage — customer documents without our own copy', () => {
   });
 
   it('the deferred copy records the mirrored URL, after the fan-out', async () => {
-    await processMessage(pdf, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      pdf,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
 
     expect(mirror).toHaveBeenCalledTimes(1);
     expect(mirror).toHaveBeenCalledWith(
       expect.objectContaining({
-        accountId: 'acct-1',
+        accountId: '11111111-1111-4111-8111-111111111111',
         mediaId: 'media-1',
         downloadUrl: LOOKASIDE,
         accessToken: 'token',
@@ -1456,7 +1729,12 @@ describe('processMessage — customer documents without our own copy', () => {
     mirror.mockResolvedValue(null);
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await processMessage(pdf, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      pdf,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     const lines = log.mock.calls.map((c) => String(c[0]));
     log.mockRestore();
 
@@ -1467,9 +1745,16 @@ describe('processMessage — customer documents without our own copy', () => {
   });
 
   it('runs on fanOut: false too', async () => {
-    await processMessage(pdf, 'acct-1', 'owner-1', channel, undefined, {
-      fanOut: false,
-    });
+    await processMessage(
+      pdf,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel,
+      undefined,
+      {
+        fanOut: false,
+      }
+    );
 
     expect(docUrls()).toEqual([STORED]);
     expect(h.flows).not.toHaveBeenCalled();
@@ -1487,7 +1772,14 @@ describe('processMessage — customer documents without our own copy', () => {
       );
       const later: Promise<unknown>[] = [];
 
-      await processMessage(pdf, 'acct-1', 'owner-1', channel, later, options);
+      await processMessage(
+        pdf,
+        '11111111-1111-4111-8111-111111111111',
+        'owner-1',
+        channel,
+        later,
+        options
+      );
 
       // processMessage returned while the copy is still running.
       expect(mirror).toHaveBeenCalledTimes(1);
@@ -1508,7 +1800,7 @@ describe('processMessage — personal number (migration 190)', () => {
     personalUserId: 'owner-1',
   };
   const FILE_URL =
-    'https://crm.example.com/storage/v1/object/public/chat-media/account-acct-1/inbound/abc.pdf';
+    'https://crm.example.com/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/abc.pdf';
 
   it('runs no bot: no flow, journey, automation, AI, insights or reply stamp', async () => {
     h.recipientRows = [
@@ -1516,10 +1808,18 @@ describe('processMessage — personal number (migration 190)', () => {
         id: 'rec-1',
         status: 'read',
         broadcast_id: 'bc-1',
-        broadcasts: { account_id: 'acct-1', follow_up_flow_id: 'flow-9' },
+        broadcasts: {
+          account_id: '11111111-1111-4111-8111-111111111111',
+          follow_up_flow_id: 'flow-9',
+        },
       },
     ];
-    await processMessage(message, 'acct-1', 'owner-1', personal);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      personal
+    );
 
     expect(h.flows).not.toHaveBeenCalled();
     expect(h.journey).not.toHaveBeenCalled();
@@ -1531,7 +1831,12 @@ describe('processMessage — personal number (migration 190)', () => {
   });
 
   it('sends no message.received webhook but still runs the opt-out watch', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', personal);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      personal
+    );
 
     expect(h.webhook).not.toHaveBeenCalled();
     expect(h.watch).toHaveBeenCalledTimes(1);
@@ -1539,7 +1844,12 @@ describe('processMessage — personal number (migration 190)', () => {
 
   it('sends no conversation.created webhook for a new personal chat', async () => {
     h.convRows = [];
-    await processMessage(message, 'acct-1', 'owner-1', personal);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      personal
+    );
     expect(
       h.calls.some((c) => c.table === 'conversations' && c.op === 'insert')
     ).toBe(true);
@@ -1548,10 +1858,15 @@ describe('processMessage — personal number (migration 190)', () => {
 
   it('control: a new shared-number chat still sends conversation.created', async () => {
     h.convRows = [];
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.webhook).toHaveBeenCalledWith(
       expect.anything(),
-      'acct-1',
+      '11111111-1111-4111-8111-111111111111',
       'conversation.created',
       expect.anything()
     );
@@ -1559,7 +1874,13 @@ describe('processMessage — personal number (migration 190)', () => {
 
   it('defers the watch into later when given one', async () => {
     const later: Promise<unknown>[] = [];
-    await processMessage(message, 'acct-1', 'owner-1', personal, later);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      personal,
+      later
+    );
     expect(later.length).toBeGreaterThan(0);
     await Promise.all(later);
     expect(h.watch).toHaveBeenCalledTimes(1);
@@ -1578,14 +1899,24 @@ describe('processMessage — personal number (migration 190)', () => {
         fileSize: 1,
       },
     };
-    await processMessage(pdf, 'acct-1', 'owner-1', personal);
+    await processMessage(
+      pdf,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      personal
+    );
 
     expect(h.rpcs).not.toContain('customer_documents_record');
     expect(h.flows).not.toHaveBeenCalled();
   });
 
   it('control: a shared number still runs flows and automations', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.flows).toHaveBeenCalledTimes(1);
     expect(h.automations).toHaveBeenCalled();
     expect(h.ai).toHaveBeenCalledTimes(1);
@@ -1597,9 +1928,16 @@ describe('processMessage — personal chats (migration 191)', () => {
     h.calls.filter((c) => c.table === 'conversations' && c.op === op);
 
   it('a company inbound looks only in the company chat (personal_owner_id IS NULL)', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel, undefined, {
-      fanOut: false,
-    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel,
+      undefined,
+      {
+        fanOut: false,
+      }
+    );
     const lookup = convCalls('select')[0];
     expect(lookup.filters).toContainEqual(['is', 'personal_owner_id', null]);
     expect(lookup.filters?.some(([, col]) => col === 'personal_owner_id')).toBe(
@@ -1616,9 +1954,16 @@ describe('processMessage — personal chats (migration 191)', () => {
       isPersonal: true,
       personalUserId: 'person-1',
     };
-    await processMessage(message, 'acct-1', 'owner-1', personal, undefined, {
-      fanOut: false,
-    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      personal,
+      undefined,
+      {
+        fanOut: false,
+      }
+    );
     expect(convCalls('select')[0].filters).toContainEqual([
       'eq',
       'personal_owner_id',
@@ -1634,11 +1979,18 @@ describe('processMessage — personal chats (migration 191)', () => {
       isPersonal: true,
       personalUserId: 'person-1',
     };
-    await processMessage(message, 'acct-1', 'owner-1', personal, undefined, {
-      fanOut: false,
-    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      personal,
+      undefined,
+      {
+        fanOut: false,
+      }
+    );
     expect(convCalls('insert')[0].payload).toEqual({
-      account_id: 'acct-1',
+      account_id: '11111111-1111-4111-8111-111111111111',
       contact_id: 'contact-1',
       user_id: 'person-1',
       assigned_agent_id: 'person-1',
@@ -1652,7 +2004,14 @@ describe('processMessage — personal chats (migration 191)', () => {
 // message that was not stored is retried instead of settled.
 describe('processMessage: onPersistFailure', () => {
   const run = (opts?: { onPersistFailure: 'throw' }) =>
-    processMessage(message, 'acct-1', 'owner-1', channel, undefined, opts);
+    processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel,
+      undefined,
+      opts
+    );
 
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -1737,10 +2096,15 @@ describe('processMessage — an open case without a group hears the customer', (
       // A group that could not be read is not taken for none.
       { id: 'unknown', group_id: 'g-4', group: null },
     ];
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(caseReads().map((c) => c.filters)).toEqual([
       [
-        ['eq', 'account_id', 'acct-1'],
+        ['eq', 'account_id', '11111111-1111-4111-8111-111111111111'],
         ['eq', 'contact_id', 'contact-1'],
         ['is', 'closed_at', null],
       ],
@@ -1756,29 +2120,51 @@ describe('processMessage — an open case without a group hears the customer', (
 
   it('one read and nothing else for a contact with no lead', async () => {
     h.caseRows = [];
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(caseReads()).toHaveLength(1);
     expect(h.slaRpc).not.toHaveBeenCalled();
   });
 
   it('a sender over the rate limit answered too', async () => {
     h.caseRows = [{ id: 'lead-1' }];
-    await processMessage(message, 'acct-1', 'owner-1', channel, undefined, {
-      fanOut: false,
-    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel,
+      undefined,
+      {
+        fanOut: false,
+      }
+    );
     expect(h.slaRpc).toHaveBeenCalledTimes(1);
   });
 
   it('never on a replay or a personal number', async () => {
     h.caseRows = [{ id: 'lead-1' }];
-    await processMessage(message, 'acct-1', 'owner-1', {
-      ...channel,
-      isPersonal: true,
-      personalUserId: 'owner-1',
-    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      {
+        ...channel,
+        isPersonal: true,
+        personalUserId: 'owner-1',
+      }
+    );
     h.upsertRows = [];
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     info.mockRestore();
     expect(caseReads()).toHaveLength(0);
     expect(h.slaRpc).not.toHaveBeenCalled();
@@ -1791,12 +2177,22 @@ describe('processMessage — an open case without a group hears the customer', (
       data: null,
       error: { code: '57014', message: 'timeout' },
     });
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.slaRpc).toHaveBeenCalledTimes(2);
     expect(h.flows).toHaveBeenCalledTimes(1);
 
     h.refuse = 'cases:select';
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     h.refuse = null;
     expect(h.slaRpc).toHaveBeenCalledTimes(2);
     expect(h.flows).toHaveBeenCalledTimes(2);
@@ -1809,7 +2205,12 @@ describe('processMessage — an open case without a group hears the customer', (
 
 describe('the sales-chat decision', () => {
   it('flows, the journey, every automation and the bot share the same sales-chat check', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     const check = h.flows.mock.calls[0][0].salesChat;
     expect(check).toBeTypeOf('function');
     expect(h.journey.mock.calls[0][0].salesChat).toBe(check);
@@ -1826,10 +2227,18 @@ describe('the sales-chat decision', () => {
         id: 'rec-1',
         status: 'read',
         broadcast_id: 'bc-1',
-        broadcasts: { account_id: 'acct-1', follow_up_flow_id: null },
+        broadcasts: {
+          account_id: '11111111-1111-4111-8111-111111111111',
+          follow_up_flow_id: null,
+        },
       },
     ];
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     const check = h.flows.mock.calls[0][0].salesChat;
     expect(check).toBeTypeOf('function');
     expect(h.insights.mock.calls[0][0].salesChat).toBe(check);
@@ -1855,7 +2264,12 @@ describe('a consumed message and the bot', () => {
   ])('goes to the bot as consumed: %s', async (_name, closes, calls) => {
     closesBurst.value = closes;
     h.flows.mockResolvedValue({ consumed: true, outcome: 'advanced' });
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(h.ai).toHaveBeenCalledTimes(calls);
     if (calls) expect(h.ai.mock.calls[0][0].consumedBy).toBe('A flow');
     expect(noteTaken).toHaveBeenCalledExactlyOnceWith(message.id);
@@ -1869,14 +2283,24 @@ describe('a consumed message and the bot', () => {
     "does not when the flow's own AI fallback took it: %s",
     async (ai_outcome, outcome, taken) => {
       h.flows.mockResolvedValue({ consumed: true, outcome, ai_outcome });
-      await processMessage(message, 'acct-1', 'owner-1', channel);
+      await processMessage(
+        message,
+        '11111111-1111-4111-8111-111111111111',
+        'owner-1',
+        channel
+      );
       expect(h.ai).not.toHaveBeenCalled();
       expect(noteTaken).toHaveBeenCalledTimes(taken ? 1 : 0);
     }
   );
 
   it('an unconsumed message is nobody else’s', async () => {
-    await processMessage(message, 'acct-1', 'owner-1', channel);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
     expect(noteTaken).not.toHaveBeenCalled();
   });
 });
