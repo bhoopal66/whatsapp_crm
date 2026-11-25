@@ -408,3 +408,16 @@ conversation and links personal chats apart (`splitConversations`).
 `select('*')` from `whatsapp_config` through a session. Read the visible
 columns with the caller's client (RLS decides the rows), then
 `withChannelSecrets()`; `loadChannels` and `loadOpenWARow` already do.
+
+**`whatsapp_config` is written by the server only** (322): no session holds
+INSERT/UPDATE/DELETE. A route checks `requireRole('admin')`, then writes with
+`personalNumbersAdmin()` (or its own service-role client) and
+`.eq('account_id', ctx.accountId)` on every statement, with the account of
+that same check, never a second profile read. A personal number is renamed or
+switched only by its person or the workspace owner; an admin may still remove
+one (`DELETE config/openwa/[configId]`: revoking the permission and a leaver
+need it). `set_channel_members`, `set_channel_teams`, `set_channel_access`
+(3 arguments) and `set_primary_channel` are SECURITY DEFINER by `ALTER` in
+322: a file that restates one puts it back, so re-run 322 after it. Another
+workspace's row refuses a scan only while it is `connected` with a
+`connected_at`.

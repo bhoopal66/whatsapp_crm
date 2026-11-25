@@ -96,6 +96,11 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => makeSupabase(),
 }));
 
+vi.mock('@/lib/whatsapp/personal-numbers', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  personalNumbersAdmin: () => makeSupabase(),
+}));
+
 const requireRole = vi.fn();
 vi.mock('@/lib/auth/account', () => ({
   requireRole: (...a: unknown[]) => requireRole(...a),
@@ -258,7 +263,11 @@ describe('POST /api/whatsapp/config/meta — one Meta number per account', () =>
     expect(db.writes[0]).toMatchObject({
       op: 'update',
       payload: { phone_number_id: PHONE, waba_id: WABA },
-      filters: [['eq', 'id', 'cfg-meta']],
+      filters: [
+        ['eq', 'id', 'cfg-meta'],
+        ['eq', 'account_id', 'acc-1'],
+        ['eq', 'provider', 'meta'],
+      ],
     });
   });
 
@@ -310,7 +319,11 @@ describe('POST /api/whatsapp/config/meta — one Meta number per account', () =>
     expect(db.writes[0]).toMatchObject({
       op: 'update',
       payload: { phone_number_id: PHONE, waba_id: WABA },
-      filters: [['eq', 'id', 'cfg-meta']],
+      filters: [
+        ['eq', 'id', 'cfg-meta'],
+        ['eq', 'account_id', 'acc-1'],
+        ['eq', 'provider', 'meta'],
+      ],
     });
   });
 

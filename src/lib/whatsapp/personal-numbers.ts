@@ -67,10 +67,11 @@ export async function promoteOldestToPrimary(
 let _admin: SupabaseClient | null = null;
 
 /**
- * Service-role client for the self-service routes. `whatsapp_config`
- * writes are admin-only under RLS (017), so a staff member's own
- * connect, status and disconnect go through this, and only after the
- * route has checked the permission and the row's owner itself.
+ * Service-role client for every `whatsapp_config` write. No session may
+ * write the table (322), so the admin routes and a staff member's own
+ * connect, status and disconnect go through this, only after the route
+ * has checked the role (or the permission and the row's owner) itself,
+ * and with the account on every statement.
  */
 export function personalNumbersAdmin(): SupabaseClient {
   if (!_admin) {

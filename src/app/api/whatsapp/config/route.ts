@@ -7,10 +7,7 @@ import {
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
-import {
-  createClient as createAdminClient,
-  type SupabaseClient,
-} from '@supabase/supabase-js'
+import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { promoteOldestToPrimary } from '@/lib/whatsapp/personal-numbers'
 import {
   WhapiError,
@@ -131,18 +128,15 @@ async function findWhapiRow<T>(
  * fallback is a deliberate choice rather than whatever `primaryChannel`
  * happens to see first.
  */
-async function ensurePrimary(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  accountId: string,
-): Promise<void> {
+async function ensurePrimary(accountId: string): Promise<void> {
   // Personal numbers are skipped (migration 190 refuses one as default).
-  await promoteOldestToPrimary(supabase as unknown as SupabaseClient, accountId)
+  await promoteOldestToPrimary(supabaseAdmin(), accountId)
 }
 
-// Lazy-initialised service-role client. Needed to detect a channel id
-// already claimed by a *different* account — under RLS the user's own
-// session can't see other accounts' rows, so the conflict would be
-// invisible without the service role.
+// Lazy-initialised service-role client. Every whatsapp_config write goes
+// through it, after requireRole('admin') and scoped to that account: no
+// session may write the table (322). It also detects a channel id already
+// claimed by a *different* account, which RLS hides from the session.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _adminClient: any = null
 function supabaseAdmin() {
@@ -225,8 +219,9 @@ export async function GET(request: Request) {
     // where the business's messages come from and where inbound
     // callbacks are delivered. Settings -> WhatsApp is an admin-only
     // section, and the API behind it has to agree.
+    let ctx
     try {
-      await requireRole('admin')
+      ctx = await requireRole('admin')
     } catch (err) {
       return toErrorResponse(err)
     }
@@ -244,7 +239,9 @@ export async function GET(request: Request) {
     }
 
     const accountId = await resolveAccountId(supabase, user.id)
-    if (!accountId) {
+    // The pairing write below bypasses RLS (322): only in the workspace
+    // the admin check was made in.
+    if (!accountId || accountId !== ctx.accountId) {
       return NextResponse.json(
         {
           connected: false,
@@ -329,7 +326,7 @@ export async function GET(request: Request) {
     // keep the stored display number (read by the inbox and alerts) in
     // step with what Whapi reports. Best-effort, never throws.
     await syncPairedNumber(
-      supabase,
+      supabaseAdmin(),
       { id: config.id, accountId, wabaId: config.waba_id, label: config.label },
       channel.phone,
     )
@@ -412,8 +409,9 @@ export async function POST(request: Request) {
     // where the business's messages come from and where inbound
     // callbacks are delivered. Settings -> WhatsApp is an admin-only
     // section, and the API behind it has to agree.
+    let ctx
     try {
-      await requireRole('admin')
+      ctx = await requireRole('admin')
     } catch (err) {
       return toErrorResponse(err)
     }
@@ -430,13 +428,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const accountId = await resolveAccountId(supabase, user.id)
-    if (!accountId) {
-      return NextResponse.json(
-        { error: 'Your profile is not linked to an account.' },
-        { status: 403 },
-      )
-    }
+    // The workspace the admin check was made in, never a second read:
+    // the writes below bypass RLS (322).
+    const { accountId } = ctx
 
     const body = await request.json()
     const {
@@ -772,7 +766,7 @@ export async function POST(request: Request) {
 
     let savedId: string | null = existing?.id ?? null
     if (existing) {
-      const { error: updateError } = await supabase
+      const { error: updateError } = await supabaseAdmin()
         .from('whatsapp_config')
         .update({
           ...baseRow,
@@ -783,6 +777,7 @@ export async function POST(request: Request) {
             : {}),
         })
         .eq('account_id', accountId)
+        .eq('provider', 'whapi')
         // This row only: the account may hold other Whapi numbers and a
         // Meta one, and none of them should get these credentials.
         .eq('id', existing.id)
@@ -831,7 +826,7 @@ export async function POST(request: Request) {
         ...baseRow,
         connected_at: status === 'connected' ? now : null,
       }
-      let { data: inserted, error: insertError } = await supabase
+      let { data: inserted, error: insertError } = await supabaseAdmin()
         .from('whatsapp_config')
         .insert(newRow)
         .select('id')
@@ -845,7 +840,7 @@ export async function POST(request: Request) {
         insertError?.code === '23505' &&
         insertError.message.includes('idx_whatsapp_config_one_primary')
       ) {
-        ;({ data: inserted, error: insertError } = await supabase
+        ;({ data: inserted, error: insertError } = await supabaseAdmin()
           .from('whatsapp_config')
           .insert({ ...newRow, is_primary: false })
           .select('id')
@@ -932,8 +927,9 @@ export async function DELETE(request: Request) {
     // where the business's messages come from and where inbound
     // callbacks are delivered. Settings -> WhatsApp is an admin-only
     // section, and the API behind it has to agree.
+    let ctx
     try {
-      await requireRole('admin')
+      ctx = await requireRole('admin')
     } catch (err) {
       return toErrorResponse(err)
     }
@@ -950,13 +946,9 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const accountId = await resolveAccountId(supabase, user.id)
-    if (!accountId) {
-      return NextResponse.json(
-        { error: 'Your profile is not linked to an account.' },
-        { status: 403 },
-      )
-    }
+    // The workspace the admin check was made in, never a second read:
+    // the writes below bypass RLS (322).
+    const { accountId } = ctx
 
     // One number at a time (migration 060): the named row, or the
     // first Whapi row for an older client. The Meta number, the other
@@ -987,10 +979,11 @@ export async function DELETE(request: Request) {
       if (waiting > 0) return messagesWaitingResponse(waiting)
     }
 
-    const { error: deleteError } = await supabase
+    const { error: deleteError } = await supabaseAdmin()
       .from('whatsapp_config')
       .delete()
       .eq('account_id', accountId)
+      .eq('provider', 'whapi')
       .eq('id', target.id)
 
     if (deleteError) {
@@ -1001,7 +994,7 @@ export async function DELETE(request: Request) {
       )
     }
 
-    await ensurePrimary(supabase, accountId)
+    await ensurePrimary(accountId)
 
     return NextResponse.json({ success: true })
   } catch (error) {

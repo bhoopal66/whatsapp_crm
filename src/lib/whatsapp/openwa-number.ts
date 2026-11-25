@@ -1,10 +1,10 @@
 // ============================================================
 // OpenWA numbers, server side: connect, live status and disconnect.
 //
-// Shared by the admin routes (`/api/whatsapp/config/openwa/*`, a shared
-// number, on the caller's RLS client) and the self-service ones
-// (`/api/whatsapp/personal/*`, a person's own number, on the service
-// role once the route has checked who may touch it). Each route decides
+// Shared by the admin routes (`/api/whatsapp/config/openwa/*`) and the
+// self-service ones (`/api/whatsapp/personal/*`, a person's own number).
+// `db` is the service role: no session may write whatsapp_config (322),
+// so every statement here names the account. Each route decides
 // who the caller is and which row they may name; everything after that
 // is the same, so it lives here once.
 // ============================================================
@@ -319,8 +319,10 @@ export async function loadOpenWARow(
  *
  * Whapi and OpenWA rows keep their phone in `waba_id`; a Meta row keeps
  * the WABA id there and no phone, so it cannot be compared. Every
- * workspace counts, so `admin` is the service role. Returns the refusal
- * text or null; throws when the rows cannot be read.
+ * workspace counts, so `admin` is the service role, but a row of another
+ * workspace only while it is really connected: it must not be able to
+ * log a phone out here by naming it (322). Returns the refusal text or
+ * null; throws when the rows cannot be read.
  */
 export async function phoneAlreadyConnected(
   admin: SupabaseClient,
@@ -329,16 +331,23 @@ export async function phoneAlreadyConnected(
 ): Promise<string | null> {
   const { data, error } = await admin
     .from('whatsapp_config')
-    .select('id, account_id, label, is_personal')
+    .select('id, account_id, label, is_personal, status, connected_at')
     .in('provider', ['whapi', 'openwa'])
     .in('waba_id', [phone, `+${phone}`])
     .neq('id', row.id);
   if (error) throw new Error(`phoneAlreadyConnected: ${error.message}`);
-  const clashes = (data ?? []) as Array<{
+  const rows = (data ?? []) as Array<{
     account_id: string;
     label: string | null;
     is_personal: boolean | null;
+    status: string | null;
+    connected_at: string | null;
   }>;
+  const clashes = rows.filter(
+    (r) =>
+      r.account_id === row.accountId ||
+      (r.connected_at != null && r.status === 'connected')
+  );
   if (clashes.length === 0) return null;
   const clash =
     clashes.find((r) => r.account_id === row.accountId) ?? clashes[0];

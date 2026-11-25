@@ -1,5 +1,6 @@
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { connectOpenWANumber } from '@/lib/whatsapp/openwa-number';
+import { personalNumbersAdmin } from '@/lib/whatsapp/personal-numbers';
 
 /**
  * POST /api/whatsapp/config/openwa — connect a shared number on the
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
     typeof body.label === 'string' ? body.label.trim().slice(0, 80) : '';
 
   return connectOpenWANumber({
-    db: ctx.supabase,
+    db: personalNumbersAdmin(),
     accountId: ctx.accountId,
     userId: ctx.userId,
     label,

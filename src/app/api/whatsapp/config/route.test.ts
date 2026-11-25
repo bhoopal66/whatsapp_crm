@@ -25,7 +25,7 @@ vi.mock('@/lib/whatsapp/waiting-messages', async (importOriginal) => ({
 }));
 
 vi.mock('@/lib/auth/account', () => ({
-  requireRole: async () => ({}),
+  requireRole: async () => ({ accountId: 'acct-1' }),
   toErrorResponse: () => new Response(null, { status: 403 }),
 }));
 
@@ -44,7 +44,7 @@ vi.mock('@/lib/whatsapp/whapi-api', async (importOriginal) => ({
 }));
 
 /** A chainable, awaitable Supabase fake; `maybeSingle` answers by table. */
-function fakeDb() {
+function fakeDb(session = false) {
   return {
     auth: {
       getUser: async () => ({ data: { user: { id: 'user-1' } }, error: null }),
@@ -57,7 +57,14 @@ function fakeDb() {
       for (const m of ['neq', 'order', 'limit']) {
         builder[m] = () => builder;
       }
+      // 322: no session may write the numbers.
+      const serverOnly = () => {
+        if (session && table === 'whatsapp_config') {
+          throw new Error('whatsapp_config written with the session');
+        }
+      };
       builder.delete = () => {
+        serverOnly();
         if (table === 'whatsapp_config') h.deletes++;
         return builder;
       };
@@ -71,6 +78,7 @@ function fakeDb() {
         return builder;
       };
       builder.insert = (payload: Record<string, unknown>) => {
+        serverOnly();
         h.inserts.push(payload);
         return builder;
       };
@@ -79,6 +87,7 @@ function fakeDb() {
         error: h.fail.insert ?? null,
       });
       builder.update = (payload: Record<string, unknown>) => {
+        serverOnly();
         if (table === 'whatsapp_config') h.updates.push(payload);
         updating = true;
         return builder;
@@ -118,7 +127,7 @@ function fakeDb() {
 }
 
 vi.mock('@/lib/supabase/server', () => ({
-  createClient: async () => fakeDb(),
+  createClient: async () => fakeDb(true),
 }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => fakeDb(),
