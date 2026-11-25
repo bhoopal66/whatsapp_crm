@@ -238,6 +238,26 @@ describe('continuing a scheduled campaign', () => {
     expect(w.broadcasts[2].delivery_locked_at).toBeNull();
   });
 
+  it('continues no second campaign of an account whose first is slow', async () => {
+    const w = use(world([1, 1]));
+    const db = h.db as { from: (t: string) => unknown };
+    const from = db.from;
+    const hangs: unknown = new Proxy(() => {}, {
+      get: (_t, key) => (key === 'then' ? () => {} : () => hangs),
+    });
+    let hung = false;
+    db.from = (t: string) => {
+      if (t !== 'whatsapp_config' || hung) return from(t);
+      hung = true;
+      return hangs;
+    };
+    const answer = tick();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await answer).toMatchObject({ started: 0, skipped: 1 });
+    expect(hung).toBe(true);
+    expect(w.broadcasts[1].delivery_locked_at).toBeNull();
+  });
+
   it("starts another workspace's in the same tick", async () => {
     const w = use(world([1, 1, 1]));
     for (const rows of Object.values(w as Record<string, Row[]>))

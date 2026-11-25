@@ -130,9 +130,13 @@ import {
   clockSkewMs,
   HEARTBEAT_INTERVAL_MS,
   REFUSED_FOR_MS,
+  seatClosedAction,
+  SLEPT_AFTER_MS,
   liveSince,
+  PRESENCE_WINDOW_MS,
   presentParticipants,
 } from '@/lib/meetings/room/presence';
+import { WORKSPACE_CHANGED_STATUS } from '@/lib/auth/workspace-changed';
 import { createSerialQueue } from '@/lib/meetings/room/queue';
 import { isOwnRemoval } from '@/lib/meetings/room/removed';
 import {
@@ -379,6 +383,8 @@ export class MeetingCallEngine {
   private recordingMemo: RecordingMemo | null = null;
   /** When the server began answering 401/403 about our seat. */
   private refusedSince: number | null = null;
+  /** When the server last took a beat of this seat. */
+  private lastBeatAt: number | null = null;
   /** The last recording we raised a notice for; kept across a rejoin. */
   private recordingAnnounced: RecordingFlag | null = null;
   /** Bumped per newer view of the row, so an older read cannot undo it. */
@@ -1014,6 +1020,7 @@ export class MeetingCallEngine {
     );
     void this.audioCtx?.resume().catch(() => {});
     this.emit({ phase: 'live' });
+    this.lastBeatAt = Date.now();
     void this.heartbeat();
     this.replan();
     this.announceRunningRecording();
@@ -1456,11 +1463,18 @@ export class MeetingCallEngine {
   }
 
   private async onSeatAnswer(res: ApiAnswer) {
-    if (res.status === 401 || res.status === 403) return this.refused();
+    if (
+      res.status === 401 ||
+      res.status === 403 ||
+      res.status === WORKSPACE_CHANGED_STATUS
+    ) {
+      return this.refused();
+    }
     // Refused twice in a row ends the call. Any other answer breaks the
     // row, no answer (0) and a server fault included: kept over a sleep,
     // one stray refusal and another minutes later would have ended it.
     this.refusedSince = null;
+    if (res.ok) this.lastBeatAt = Date.now();
     if (res.status === 409) return this.ended();
     if (res.status !== 404 || !this.isLive()) return;
     // 404: the seat was closed under us — by the host (removed_at), or
@@ -1486,12 +1500,41 @@ export class MeetingCallEngine {
     ) {
       return this.removed();
     }
+    const now = Date.now();
+    const lastBeatAt = this.lastBeatAt;
+    // Asked only after a gap: with beats until now it changes nothing.
+    const seatedElsewhere =
+      lastBeatAt !== null && now - lastBeatAt > SLEPT_AFTER_MS
+        ? await this.seatedElsewhere(seat)
+        : false;
+    if (seat !== this.participantId || !this.isLive()) return;
+    if (seatClosedAction({ now, lastBeatAt, seatedElsewhere }) === 'rejoin') {
+      this.attempts = 0;
+      void this.reconnect();
+      return;
+    }
     // Same as removed(): the seat is gone, so release the camera and mic
     // and refuse a device open still in flight (it checks the session).
     this.session += 1;
     this.teardown();
     this.stopMedia();
     this.emit({ phase: 'left', error: 'seat_closed' });
+  }
+
+  /** Whether this person is in the meeting on another device or tab. */
+  private async seatedElsewhere(seat: string | null): Promise<boolean> {
+    if (!this.viewer.userId) return false;
+    const { data } = await this.supabase
+      .from('meeting_participants')
+      .select('id, last_seen_at')
+      .eq('meeting_id', this.meetingId)
+      .eq('user_id', this.viewer.userId)
+      .is('left_at', null);
+    const now = Date.now() + this.skew;
+    return ((data ?? []) as { id: string; last_seen_at: string }[]).some(
+      (r) =>
+        r.id !== seat && now - Date.parse(r.last_seen_at) < PRESENCE_WINDOW_MS
+    );
   }
 
   /**

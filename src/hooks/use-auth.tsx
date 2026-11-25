@@ -430,11 +430,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     null,
   );
 
-  // Every change this tab asks for names the workspace it shows.
+  // Set by the effect that watches the profile.
+  const checkProfileRef = useRef<() => void>(() => {});
+
+  // Every change this tab asks for names the workspace it shows; refused
+  // as another one's, the check that says so runs at once.
   useEffect(
     () =>
       installWorkspaceHeader(
         () => shownRef.current?.profile.account_id ?? null,
+        () => checkProfileRef.current(),
       ),
     [],
   );
@@ -921,7 +926,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // answer that is doubtful or late changes nothing.
     let lastWatchAt: number | null = null;
     let watches = 0;
-    const watchProfile = async (trigger: "visibility" | "token") => {
+    const watchProfile = async (trigger: "visibility" | "token" | "refused") => {
       const before = shownRef.current;
       if (!mounted || !before) return;
       const now = Date.now();
@@ -987,6 +992,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.warn("[AuthProvider] profile check failed:", err);
       }
     };
+    checkProfileRef.current = () => void watchProfile("refused");
     const onVisibility = () => {
       recheck();
       void watchProfile("visibility");
@@ -1012,6 +1018,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       mounted = false;
+      checkProfileRef.current = () => {};
       clearTimeout(stalledTimer);
       clearTimeout(recheckTimer);
       document.removeEventListener("visibilitychange", onVisibility);

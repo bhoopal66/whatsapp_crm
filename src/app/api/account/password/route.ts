@@ -6,7 +6,9 @@
 //   1. The current password is checked against the login's own address
 //      (auth.users, never profiles.email) on a throwaway client that
 //      writes no cookies, behind the same lockout as sign-in
-//      (`checkPassword`), so a stolen session cannot guess freely.
+//      (`checkPassword`), so a stolen session cannot guess freely. It is
+//      counted on the person, not on the email: guessing at sign-in
+//      cannot keep them from changing their password.
 //   2. The caller's own session sets the new one. Not the admin API:
 //      GoTrue ends every session of the person on that path, this one
 //      included; here it keeps this one.
@@ -92,6 +94,7 @@ export async function POST(request: Request) {
   const check = await checkPassword({
     headers: request.headers,
     email: user.email,
+    userId: user.id,
     label: LABEL,
     attempt: (email) => verify(email, current, user.id),
   });

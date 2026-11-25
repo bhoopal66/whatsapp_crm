@@ -1,7 +1,7 @@
 // ============================================================
 // Checking a password behind the sign-in lockout (module 017a), shared
 // by POST /api/auth/login and POST /api/account/password, so a guess
-// costs the same wherever it is made:
+// is limited wherever it is made:
 //
 //   1. The lock and the admin rate limits (`admitAdmin`) for the pair
 //      (client IP, lower-cased email). A refused caller never reaches
@@ -9,6 +9,10 @@
 //   2. The attempts on this person from every address together
 //      ('signin.person'), counted per device for a device that has signed
 //      in as them before (device-cookie.ts).
+//      A person already signed in (`userId`) is counted under their own
+//      id in 1 and 2, never under the email: anyone can spend the email's
+//      attempts by guessing at sign-in, and that must not keep a person
+//      from changing the password being guessed at.
 //   3. `attempt`, which asks GoTrue.
 //   4. The outcome through the lockout (`settleAdmin`).
 //
@@ -38,6 +42,8 @@ export async function checkPassword(opts: {
   email: string;
   /** `knownDevice(...)`: this device has signed in as them before. */
   device?: string | null;
+  /** The caller is signed in as this person: counted on their id. */
+  userId?: string;
   /** For the log, e.g. `POST /api/auth/login`. */
   label: string;
   /** Asks GoTrue about the exact string the lockout keys on. */
@@ -45,11 +51,12 @@ export async function checkPassword(opts: {
 }): Promise<PasswordCheck> {
   const { headers, label, attempt } = opts;
   const user = opts.email.toLowerCase();
-  const ip = clientIp(headers) ?? `unknown:${user}`;
+  const counted = opts.userId ?? user;
+  const ip = clientIp(headers) ?? `unknown:${counted}`;
   const guards = edgeAuthGuards();
 
   try {
-    const refused = await admitAdmin(guards, { ip, userId: user });
+    const refused = await admitAdmin(guards, { ip, userId: counted });
     if (refused) {
       return {
         outcome: refused.status === 423 ? 'locked' : 'rate_limited',
@@ -58,7 +65,11 @@ export async function checkPassword(opts: {
     }
     const person = await guards.limiter.check(
       'signin.person',
-      opts.device ? `device:${opts.device}` : `email:${emailKey(user)}`
+      opts.userId
+        ? `user:${opts.userId}`
+        : opts.device
+          ? `device:${opts.device}`
+          : `email:${emailKey(user)}`
     );
     if (person.degraded) return { outcome: 'unavailable' };
     if (!person.allowed) {
@@ -79,7 +90,7 @@ export async function checkPassword(opts: {
 
   const authOk = outcome === 'ok';
   try {
-    await settleAdmin(guards, { ip, userId: user, authOk });
+    await settleAdmin(guards, { ip, userId: counted, authOk });
   } catch (err) {
     console.error(`[${label}] lockout store failed:`, err);
     // The password was right: failing to clear the pair only leaves its

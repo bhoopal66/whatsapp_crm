@@ -23,6 +23,7 @@ import { SupabaseBrainPageStore } from './pages';
 import type { SearchDeps } from './search';
 import { BrainError, SupabaseBrainStore, SupabaseCosineIndex } from './store';
 import { AuthUnavailableError } from '@/lib/auth/auth-unavailable';
+import { WorkspaceChangedError } from '@/lib/auth/workspace-changed';
 
 export function brainDeps(): IngestDeps & SearchDeps {
   const admin = supabaseAdmin();
@@ -101,6 +102,7 @@ export function brainErrorResponse(err: unknown, route: string): NextResponse {
   if (
     err instanceof UnauthorizedError ||
     err instanceof ForbiddenError ||
+    err instanceof WorkspaceChangedError ||
     err instanceof AuthUnavailableError
   )
     return toErrorResponse(err);

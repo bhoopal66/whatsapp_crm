@@ -1,3 +1,8 @@
+import {
+  WORKSPACE_CHANGED_CODE,
+  WORKSPACE_CHANGED_STATUS,
+} from './workspace-changed';
+
 /**
  * The workspace a screen shows, sent with every change it asks for.
  *
@@ -5,7 +10,7 @@
  * person who switched on another device still has this screen open, and
  * what it saves (an AI key, a WhatsApp token, retention days) would land
  * in the other workspace. The server compares (`getCurrentAccount`) and
- * answers 409 instead. Reads need no check: they show the active
+ * answers 412 instead. Reads need no check: they show the active
  * workspace, whatever the screen thinks.
  */
 export const WORKSPACE_HEADER = 'x-workspace';
@@ -35,13 +40,18 @@ export function carriesWorkspace(
 
 type Fetch = typeof globalThis.fetch;
 
-/** `fetch` that names the shown workspace on such requests. */
+/**
+ * `fetch` that names the shown workspace on such requests. The answer
+ * that it is another one now is told to `onChanged` and still given to
+ * the caller, as any refused request.
+ */
 export function fetchWithWorkspace(
   original: Fetch,
   shown: () => string | null,
-  origin: string
+  origin: string,
+  onChanged: () => void = () => {}
 ): Fetch {
-  return (input, init) => {
+  return async (input, init) => {
     const accountId = shown();
     if (!accountId) return original(input, init);
     const request =
@@ -52,18 +62,33 @@ export function fetchWithWorkspace(
     const headers = new Headers(init?.headers ?? request?.headers);
     if (!headers.has(WORKSPACE_HEADER))
       headers.set(WORKSPACE_HEADER, accountId);
-    return original(input, { ...init, headers });
+    const answer = await original(input, { ...init, headers });
+    if (answer.status === WORKSPACE_CHANGED_STATUS) {
+      // A copy: the caller reads the body itself.
+      void answer
+        .clone()
+        .json()
+        .then((body: { code?: unknown } | null) => {
+          if (body?.code === WORKSPACE_CHANGED_CODE) onChanged();
+        })
+        .catch(() => {});
+    }
+    return answer;
   };
 }
 
 /** Installs it on the window; the answer takes it off again. */
-export function installWorkspaceHeader(shown: () => string | null): () => void {
+export function installWorkspaceHeader(
+  shown: () => string | null,
+  onChanged?: () => void
+): () => void {
   const original = window.fetch;
   if (typeof original !== 'function') return () => {};
   const wrapped = fetchWithWorkspace(
     original.bind(window),
     shown,
-    window.location.origin
+    window.location.origin,
+    onChanged
   );
   window.fetch = wrapped;
   return () => {

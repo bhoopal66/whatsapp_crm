@@ -21,6 +21,7 @@ import { loadChannels } from '@/lib/whatsapp/channels';
 import type { TemplateMetaAnswer } from '@/lib/whatsapp/template-save-outcome';
 import { isLocalTemplate } from '@/lib/whatsapp/template-submit-row';
 import { AuthUnavailableError } from '@/lib/auth/auth-unavailable';
+import { WorkspaceChangedError } from '@/lib/auth/workspace-changed';
 
 /**
  * POST /api/whatsapp/templates/submit — save a message template.
@@ -469,6 +470,7 @@ export async function POST(request: Request) {
     if (
       error instanceof UnauthorizedError ||
       error instanceof ForbiddenError ||
+      error instanceof WorkspaceChangedError ||
       error instanceof AuthUnavailableError
     ) {
       return toErrorResponse(error);

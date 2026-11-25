@@ -1,5 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { WorkspaceChangedError } from '@/lib/auth/workspace-changed';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
 import { fakeDb, type Row } from '@/lib/whatsapp/broadcast.fake';
@@ -120,6 +121,19 @@ describe('deliverOnServer', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     await expect(run(t)).rejects.toThrow('quiet');
+  });
+
+  it('ends with the reason when another workspace is active', async () => {
+    // The server's own answer, whatever its status is.
+    const err = new WorkspaceChangedError();
+    fetchMock.mockImplementation(async () => answer(err.status, err.toBody()));
+    await expect(
+      run({
+        ...tables({ status: 'pending' }),
+        broadcasts: [{ id: 'bc-1', delivery_locked_at: null }],
+      })
+    ).rejects.toThrow('another workspace');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the status to the route when nothing is left to send', async () => {

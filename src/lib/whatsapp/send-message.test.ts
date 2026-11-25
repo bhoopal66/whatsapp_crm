@@ -254,8 +254,7 @@ const adminRpc = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
     rpc: async (...args: unknown[]) => {
-      adminRpc(...args);
-      return { data: true, error: null };
+      return (await adminRpc(...args)) ?? { data: true, error: null };
     },
     from: (table: string) => ({
       insert: (row: Record<string, unknown>) => {
@@ -1237,6 +1236,23 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
       'team_activity_release_unlock',
       expect.anything()
     );
+  });
+
+  it("gives it back on the sender's own client until 334 is applied", async () => {
+    const { rpc, send } = withUnlock({ unlock_used: true });
+    adminRpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PGRST202', message: 'no function' },
+    });
+    sendTextMessage.mockImplementationOnce(async () => {
+      throw new WhapiError('bad recipient', 400);
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await send();
+    log.mockRestore();
+    expect(rpc).toHaveBeenCalledWith('team_activity_release_unlock', {
+      p_conversation: 'cv-1',
+    });
   });
 
   it('keeps a spent unlock when the send may have gone out', async () => {

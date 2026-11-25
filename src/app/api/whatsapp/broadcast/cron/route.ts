@@ -162,8 +162,10 @@ export async function GET(request: Request) {
     const outcome = await settleInTime(admin, row, deadline, () =>
       startDue(admin, row, now)
     );
-    count[outcome]++;
-    if (outcome === 'started') startedOf.add(row.account_id);
+    count[outcome === 'slow' ? 'skipped' : outcome]++;
+    // A slow one may yet start behind the answer: it is the account's turn.
+    if (outcome === 'started' || outcome === 'slow')
+      startedOf.add(row.account_id);
   }
 
   // Scheduled and API campaigns a capped, stopped or killed pass left
@@ -207,8 +209,9 @@ export async function GET(request: Request) {
     const outcome = await settleInTime(admin, row, deadline, () =>
       continueBroadcast(admin, row, now)
     );
-    count[outcome]++;
-    if (outcome === 'started') continued.add(row.account_id);
+    count[outcome === 'slow' ? 'skipped' : outcome]++;
+    if (outcome === 'started' || outcome === 'slow')
+      continued.add(row.account_id);
   }
 
   return NextResponse.json({ ...count, reconciled });
@@ -218,14 +221,15 @@ type Outcome = 'started' | 'deferred' | 'skipped';
 
 /**
  * One campaign's try, which never stops the next one's: one that throws is
- * set aside, one that takes too long goes on by itself behind the answer.
+ * set aside, one that takes too long ('slow') goes on by itself behind the
+ * answer and may still start.
  */
 async function settleInTime(
   admin: SupabaseClient,
   row: { id: string },
   deadline: number,
   run: () => Promise<Outcome>
-): Promise<Outcome> {
+): Promise<Outcome | 'slow'> {
   const settled = run().catch(async (err): Promise<Outcome> => {
     console.error(
       `[broadcast-cron] ${row.id} failed:`,
@@ -246,7 +250,7 @@ async function settleInTime(
   if (outcome) return outcome;
   console.error(`[broadcast-cron] ${row.id} is slow, left to itself`);
   after(() => settled.then(() => undefined));
-  return 'skipped';
+  return 'slow';
 }
 
 /** To the back of its queue: any write sets `updated_at` (trigger). */

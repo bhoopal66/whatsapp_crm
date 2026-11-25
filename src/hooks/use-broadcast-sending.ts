@@ -1,5 +1,6 @@
 'use client';
 
+import { WORKSPACE_CHANGED_STATUS } from '@/lib/auth/workspace-changed';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -397,11 +398,14 @@ export async function deliverOnServer(
     // Wait out a 429 rather than failing the campaign; nothing else is
     // retried (see batchRetryDelayMs).
     for (let attempt = 1; ; attempt++) {
-      res = await fetch(`/api/whatsapp/broadcast/${encodeURIComponent(broadcastId)}/resume`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scope: 'pending' }),
-      });
+      res = await fetch(
+        `/api/whatsapp/broadcast/${encodeURIComponent(broadcastId)}/resume`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scope: 'pending' }),
+        }
+      );
       data = await res.json().catch(() => ({}));
       const retryIn =
         !res.ok && attempt < BATCH_SEND_ATTEMPTS
@@ -417,6 +421,10 @@ export async function deliverOnServer(
       await waitForDeliveryPass(supabase, broadcastId, total, onProgress);
       if (await passStopped(supabase, broadcastId)) return;
       continue;
+    }
+    // Another workspace is active now: no pass will be started from here.
+    if (res.status === WORKSPACE_CHANGED_STATUS) {
+      throw new Error(data.error || 'You have switched to another workspace');
     }
     if (!res.ok) {
       if (data.code === 'nothing_to_resume') {
@@ -1202,9 +1210,12 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             .select('id'),
         // The status is the server's too (migration 331).
         markFailed: () =>
-          fetch(`/api/whatsapp/broadcast/${encodeURIComponent(broadcast.id)}/fail`, {
-            method: 'POST',
-          }),
+          fetch(
+            `/api/whatsapp/broadcast/${encodeURIComponent(broadcast.id)}/fail`,
+            {
+              method: 'POST',
+            }
+          ),
         onCampaignCreated: () => payload.onCampaignCreated?.(broadcast.id),
         prepare: async () => {
           setProgress(20);

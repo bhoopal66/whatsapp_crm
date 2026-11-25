@@ -48,7 +48,7 @@ describe('a seat the server refuses', () => {
     vi.useRealTimers();
   });
 
-  it.each([401, 403])('ends the room on a second %i', async (status) => {
+  it.each([401, 403, 412])('ends the room on a second %i', async (status) => {
     const s = live([status, status]);
     await s.next();
     expect(s.error()).toBeNull();

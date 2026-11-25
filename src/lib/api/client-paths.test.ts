@@ -18,6 +18,8 @@ const ALLOWED: Record<string, string> = {
     'a fixed query',
   "src/components/groups/group-page.tsx opts?.refresh ? '?refresh=1' : ''":
     'a fixed query',
+  'src/components/settings/ai-approved-answers.tsx query':
+    'a query (or nothing), its value encoded where it is built',
   'src/components/settings/cases-settings-panel.tsx part':
     'one of the fixed names of the panel',
   'src/components/submission-groups/submission-group-page.tsx path':
@@ -89,14 +91,12 @@ describe('values in the path of an /api/ request', () => {
       .flatMap((f) => rawPathValues(f, readFileSync(f, 'utf8')))
       .filter((f) => !(f in ALLOWED));
     expect(raw).toEqual([]);
-  });
+  }, 60_000); // parses every source file
 
   it('sees a plain template, one on a base, and leaves the query alone', () => {
     const at = (code: string) => rawPathValues('x.ts', code);
     expect(at('fetch(`/api/a/${id}/end`)')).toEqual(['x.ts id']);
-    expect(at('fetch(`${base}/threads/${t.id}/posts`)')).toEqual([
-      'x.ts t.id',
-    ]);
+    expect(at('fetch(`${base}/threads/${t.id}/posts`)')).toEqual(['x.ts t.id']);
     expect(at('fetch(`/api/a/${encodeURIComponent(id)}`)')).toEqual([]);
     expect(at('fetch(`/api/a?x=${y}`)')).toEqual([]);
     expect(at('new Error(`/api/a answered ${res.status}`)')).toEqual([]);

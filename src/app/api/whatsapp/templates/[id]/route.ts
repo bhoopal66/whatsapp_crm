@@ -14,6 +14,7 @@ import {
 } from '@/lib/whatsapp/template-validators'
 import type { TemplateMetaAnswer } from '@/lib/whatsapp/template-save-outcome';
 import { AuthUnavailableError } from '@/lib/auth/auth-unavailable';
+import { WorkspaceChangedError } from '@/lib/auth/workspace-changed';
 
 /**
  * Per-template lifecycle endpoint.
@@ -180,7 +181,7 @@ export async function PATCH(
     const meta: TemplateMetaAnswer = { submitted: false, reason: 'edit' };
     return NextResponse.json({ success: true, template: row, meta })
   } catch (error) {
-    if (error instanceof UnauthorizedError || error instanceof ForbiddenError || error instanceof AuthUnavailableError) {
+    if (error instanceof UnauthorizedError || error instanceof ForbiddenError || error instanceof WorkspaceChangedError || error instanceof AuthUnavailableError) {
       return toErrorResponse(error)
     }
     console.error('Error editing template:', error)
@@ -236,7 +237,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    if (error instanceof UnauthorizedError || error instanceof ForbiddenError || error instanceof AuthUnavailableError) {
+    if (error instanceof UnauthorizedError || error instanceof ForbiddenError || error instanceof WorkspaceChangedError || error instanceof AuthUnavailableError) {
       return toErrorResponse(error)
     }
     console.error('Error deleting template:', error)

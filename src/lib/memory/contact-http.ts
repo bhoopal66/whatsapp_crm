@@ -12,6 +12,7 @@ import {
 } from '@/lib/auth/account';
 import { MemoryStoreError, type MemoryScope } from './store';
 import { AuthUnavailableError } from '@/lib/auth/auth-unavailable';
+import { WorkspaceChangedError } from '@/lib/auth/workspace-changed';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,6 +35,8 @@ export const memoryBadRequest = (message: string) =>
 export function memoryErrorResponse(err: unknown): NextResponse {
   if (err instanceof MemoryHttpError)
     return NextResponse.json({ error: err.message }, { status: err.status });
+  if (err instanceof WorkspaceChangedError)
+    return NextResponse.json(err.toBody(), { status: err.status });
   if (
     err instanceof UnauthorizedError ||
     err instanceof ForbiddenError ||

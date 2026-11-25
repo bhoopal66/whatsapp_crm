@@ -236,11 +236,11 @@ function LightboxImage({
   const { src, status } = useMediaBlobUrl(item.url);
   const [broken, setBroken] = useState(false);
 
-  if (status === 'error' || broken) {
+  if (status === 'error' || status === 'tooLarge' || broken) {
     return (
       <div className="bg-muted text-muted-foreground flex h-64 w-full min-w-64 flex-col items-center justify-center gap-2 rounded-lg text-sm">
         <ImageOff className="h-8 w-8" />
-        <span>{t('failed')}</span>
+        <span>{t(status === 'tooLarge' ? 'tooLarge' : 'failed')}</span>
       </div>
     );
   }

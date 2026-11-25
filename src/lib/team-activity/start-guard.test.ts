@@ -5,6 +5,7 @@ import {
   checkHumanSend,
   recordJevBlock,
   restrictionMessage,
+  returnUnlock,
 } from './start-guard';
 
 function client(result: unknown): SupabaseClient {
@@ -94,6 +95,38 @@ describe('checkHumanSend', () => {
     }
     warn.mockRestore();
     error.mockRestore();
+  });
+});
+
+describe('returnUnlock', () => {
+  const give = async (result: unknown, old: unknown = null) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const admin = client(result);
+    const sender = client(old);
+    const done = await returnUnlock(admin, sender, 'acc', 'u-1', 'cv-1');
+    log.mockRestore();
+    return { done, sender };
+  };
+
+  it('uses the older function as the sender until 334 is applied', async () => {
+    const { done, sender } = await give(
+      { data: null, error: { code: 'PGRST202', message: 'no function' } },
+      { data: true, error: null }
+    );
+    expect(done).toBe(true);
+    expect(sender.rpc).toHaveBeenCalledWith('team_activity_release_unlock', {
+      p_conversation: 'cv-1',
+    });
+  });
+
+  it.each([
+    [{ data: null, error: { code: '57014', message: 'timeout' } }, false],
+    [{ data: false, error: null }, false],
+    [{ data: true, error: null }, true],
+  ])('never does once it is: %j', async (result, expected) => {
+    const { done, sender } = await give(result, { data: true, error: null });
+    expect(done).toBe(expected);
+    expect(sender.rpc).not.toHaveBeenCalled();
   });
 });
 

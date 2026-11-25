@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -140,6 +142,40 @@ describe('POST /api/account/password', () => {
     expect((await res.json()).retryAfterSeconds).toBeGreaterThan(0);
     expect(mocks.verify).toHaveBeenCalledTimes(5);
     expect(mocks.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('is not kept from its owner by guesses at sign-in', async () => {
+    const { limiter, lockout } = mocks.guards;
+    const email = createHash('sha256')
+      .update('alice@example.com')
+      .digest('base64url')
+      .slice(0, 24);
+    for (let i = 0; i < 60; i++)
+      await limiter.check('signin.person', `email:${email}`);
+    for (let i = 0; i < 5; i++)
+      await lockout.recordFailure(
+        '203.0.113.7',
+        undefined,
+        'alice@example.com'
+      );
+    expect((await change()).status).toBe(200);
+  });
+
+  it('limits a wrong password on every address together', async () => {
+    vi.spyOn(mocks.guards.lockout, 'state').mockResolvedValue({
+      locked: false,
+      retryAfterMs: 0,
+    });
+    vi.useFakeTimers({ now: Date.now() });
+    const statuses: number[] = [];
+    for (let i = 0; i < 61; i++) {
+      vi.advanceTimersByTime(7_000);
+      const wrong = { currentPassword: 'nope', newPassword: 'new-pass-1' };
+      statuses.push((await change(wrong)).status);
+    }
+    vi.useRealTimers();
+    expect(new Set(statuses.slice(0, 60))).toEqual(new Set([403]));
+    expect(statuses[60]).toBe(429);
   });
 
   it('is rate limited per user', async () => {

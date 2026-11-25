@@ -11,6 +11,29 @@ export const HEARTBEAT_INTERVAL_MS = 20_000;
  */
 export const REFUSED_FOR_MS = 10_000;
 
+/**
+ * This client's own beats stopped for longer than this: the device slept.
+ * More than a throttled tab's minute, less than the silent-seat sweep's
+ * two (lapse.ts), which is what closes a sleeping seat.
+ */
+export const SLEPT_AFTER_MS = 90_000;
+
+/**
+ * What a seat closed under us, with nobody having removed us, means. With
+ * beats until now another tab took it: leave. After a gap the sweep closed
+ * it while the device slept: take a new one, unless this person is in the
+ * meeting from somewhere else by now, whose seat a join would close. The
+ * join counts as a beat, so it is one rejoin a sleep.
+ */
+export function seatClosedAction(s: {
+  now: number;
+  lastBeatAt: number | null;
+  seatedElsewhere: boolean;
+}): 'rejoin' | 'leave' {
+  const slept = s.lastBeatAt !== null && s.now - s.lastBeatAt > SLEPT_AFTER_MS;
+  return slept && !s.seatedElsewhere ? 'rejoin' : 'leave';
+}
+
 /** A row whose last heartbeat is older than this is not in the room. */
 export const PRESENCE_WINDOW_MS = 60_000;
 

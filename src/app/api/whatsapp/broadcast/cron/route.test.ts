@@ -402,6 +402,18 @@ describe('GET /api/whatsapp/broadcast/cron — every workspace its turn', () => 
     expect(claimed()).toEqual(['a-1', 'b-1']);
   });
 
+  it('counts one that hangs as the turn of its account', async () => {
+    h.due = [...rows('a', 2), ...'bcdef'.split('').flatMap((x) => rows(x, 1))];
+    h.claim.mockReturnValueOnce(new Promise(() => {}));
+    const answer = GET(req('s3cret'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await (await answer).json()).toMatchObject({
+      started: 5,
+      skipped: 1,
+    });
+    expect(claimed()).not.toContain('a-2');
+  });
+
   it('begins nothing after its deadline', async () => {
     h.due = rows('a', 8);
     h.claim.mockReturnValue(new Promise(() => {}));
