@@ -21,6 +21,10 @@ DECLARE n_gone int;
   who RECORD; chk RECORD; r TEXT; n INT := 0; failed TEXT[] := '{}';
 BEGIN
   BEGIN
+  -- 323 took these grants from a session; the policies and guards tested here
+  -- stay behind them. Lent for this block only: the rollback at its end takes
+  -- them back. verify-session-message-writes.sql asserts the grants.
+  GRANT INSERT, UPDATE, DELETE ON TABLE public.messages, public.conversations TO authenticated;
   -- Run p_sql as p_uid's session: 'ok:<rows>', or '<sqlstate>: <message>'.
   -- The statement is undone unless p_keep.
   EXECUTE $fn$

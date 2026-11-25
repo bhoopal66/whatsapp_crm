@@ -11,6 +11,10 @@ DECLARE
   n integer; got text; r record;
 BEGIN
   BEGIN
+  -- 323 took these grants from a session; the policies and guards tested here
+  -- stay behind them. Lent for this block only: the rollback at its end takes
+  -- them back. verify-session-message-writes.sql asserts the grants.
+  GRANT INSERT, UPDATE, DELETE ON TABLE public.messages, public.conversations TO authenticated;
     INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
       (u,  'mfr-owner@verify.local', '{"full_name": "mfr owner"}'::jsonb),
       (u2, 'mfr-other@verify.local', '{"full_name": "mfr other"}'::jsonb);

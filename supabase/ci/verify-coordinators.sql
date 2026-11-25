@@ -54,6 +54,10 @@ DECLARE
   failed   TEXT[] := '{}';
 BEGIN
   BEGIN
+  -- 323 took these grants from a session; the policies and guards tested here
+  -- stay behind them. Lent for this block only: the rollback at its end takes
+  -- them back. verify-session-message-writes.sql asserts the grants.
+  GRANT INSERT, UPDATE, DELETE ON TABLE public.messages, public.conversations TO authenticated;
   -- Run a statement as p_role (NULL: as the current user) signed in as
   -- p_uid: a SELECT's value, 'ok', or 'ERROR <sqlstate> <hint>: <message>'.
   EXECUTE $fn$

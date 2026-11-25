@@ -113,3 +113,10 @@
   them DEFINER. A new column the send core writes, or a new client write,
   needs `messages_session_guard` changed too; other writes go through the
   service role after the route's own check. Re-apply 284 after 062.
+- **The server records sends (323).** A session has no INSERT / UPDATE /
+  DELETE on `messages`; on `conversations` only the columns 323 grants (a new
+  session write needs its column there and in
+  `verify-session-message-writes.sql`). `sendMessageToConversation` asks
+  `message_send_allowed` (it restates `messages_insert` and
+  `messages_coordinator_insert`: change them together) on the sender's client
+  before the gateway, then writes with the service role. Re-apply 323 after 284.
