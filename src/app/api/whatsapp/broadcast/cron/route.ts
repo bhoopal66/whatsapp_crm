@@ -24,7 +24,7 @@
 // campaign needs more than one pass, and a pass can stop early (quiet
 // hours, the number's daily limit, a logged-out phone) or die with the
 // process: leftovers stay 'pending', the campaign stays 'sending', and a
-// later tick continues it, at most one per tick, for a week after its
+// later tick continues it, one per account and tick, for a week after its
 // appointment. So is a campaign the public API created, for a week after
 // that: nobody has a tab open on it. The mark of one is a NULL
 // `audience_filter`: the wizard always writes it, and
@@ -72,14 +72,21 @@ import {
 } from '@/lib/broadcasts/quiet-hours';
 import { DEFAULT_TIMEZONE } from '@/lib/response-times/hours';
 import { serverErrorResponse } from '@/lib/api/server-error';
+import { FAIR_PAGE, fairDueRows } from '@/lib/cron/fair';
 
 export const maxDuration = 300;
 
-/** Campaigns started per tick. Each is up to 1 000 sequential sends. */
+/**
+ * Campaigns started per tick, each up to 1 000 sequential sends. Only an
+ * account's second and later ones: every account gets its first.
+ */
 const MAX_PER_TICK = 5;
 
-/** Unfinished campaigns looked at per tick; the first that may run does. */
-const CONTINUE_CANDIDATES = 20;
+/** No campaign is begun after this long; the next tick goes on. */
+const TICK_MS = 40_000;
+
+/** A campaign still being planned after this long is left to itself. */
+const ROW_MS = 10_000;
 
 /** How long after its appointment (API: its creation) one is continued. */
 const CONTINUE_WITHIN_MS = 7 * 24 * 60 * 60 * 1000;
@@ -118,118 +125,45 @@ export async function GET(request: Request) {
   // after it. Awaited here, never floated — see the after() rule.
   const reconciled = await reconcileBroadcastStatuses();
 
-  const { data: due, error } = await admin
-    .from('broadcasts')
-    .select('id, account_id, scheduled_at, quiet_hours')
-    .eq('status', 'scheduled')
-    .lte('scheduled_at', now.toISOString())
-    .order('scheduled_at', { ascending: true })
-    .limit(MAX_PER_TICK);
-
-  if (error) {
+  // Every workspace's turn, longest untouched first: every try writes the
+  // row (the lock, the release, `setAside`), so one that threw or hung goes
+  // to the back instead of heading the next tick. One whose lock is held is
+  // not read at all.
+  const deadline = Date.now() + TICK_MS;
+  const nowIso = now.toISOString();
+  const stale = new Date(+now - DELIVERY_LOCK_STALE_MS).toISOString();
+  let due: DueRow[];
+  try {
+    due = await fairDueRows(async (excluded) => {
+      let query = admin
+        .from('broadcasts')
+        .select('id, account_id, scheduled_at, quiet_hours')
+        .eq('status', 'scheduled')
+        .lte('scheduled_at', nowIso)
+        .or(`delivery_locked_at.is.null,delivery_locked_at.lt.${stale}`);
+      if (excluded.length)
+        query = query.not('account_id', 'in', `(${excluded.join(',')})`);
+      const { data, error } = await query
+        .order('updated_at', { ascending: true })
+        .limit(FAIR_PAGE);
+      if (error) throw error;
+      return (data ?? []) as DueRow[];
+    });
+  } catch (error) {
     return serverErrorResponse('GET /api/whatsapp/broadcast/cron', error);
   }
-  let started = 0;
-  let deferred = 0;
-  let skipped = 0;
+  const count = { started: 0, deferred: 0, skipped: 0 };
+  const startedOf = new Set<string>();
 
-  for (const row of (due ?? []) as DueRow[]) {
-    // Quiet hours: don't send, move the appointment.
-    const quiet = parseQuietHours(row.quiet_hours);
-    if (quiet && isInQuietHours(now, quiet)) {
-      const next = nextAllowedSendTime(now, quiet);
-      await admin
-        .from('broadcasts')
-        .update({ scheduled_at: next.toISOString() })
-        .eq('id', row.id)
-        .eq('status', 'scheduled');
-      deferred++;
+  for (const row of due) {
+    if (Date.now() >= deadline) break;
+    if (count.started >= MAX_PER_TICK && startedOf.has(row.account_id))
       continue;
-    }
-
-    // Claim BEFORE planning — the same guard as the Resume button. A
-    // second tick overlapping this one finds the lock taken and moves on.
-    const claimedAt = new Date();
-    const token = claimedAt.toISOString();
-    const claimed = await claimBroadcastDelivery(
-      admin,
-      row.account_id,
-      row.id,
-      claimedAt
+    const outcome = await settleInTime(admin, row, deadline, () =>
+      startDue(admin, row, now)
     );
-    if (!claimed) {
-      skipped++;
-      continue;
-    }
-
-    try {
-      const { plan } = await planBroadcastResume(
-        admin,
-        row.account_id,
-        row.id,
-        'pending'
-      );
-      await markBroadcastSending(admin, row.id);
-      started++;
-
-      after(() => runBroadcastPass(admin, plan, token));
-    } catch (err) {
-      await releaseBroadcastDelivery(admin, row.id, token).catch(() => {});
-      if (err instanceof BroadcastError && err.code === 'nothing_to_resume') {
-        // Every recipient already terminal (e.g. all stamped failed for
-        // want of a phone) — settle the status so it stops coming due.
-        await finalizeBroadcastStatus(admin, row.id).catch(() => {});
-        skipped++;
-        continue;
-      }
-      if (
-        err instanceof BroadcastError &&
-        (err.code === 'quiet_hours' ||
-          err.code === 'internal' ||
-          err.code === 'campaign_stopped')
-      ) {
-        // The window began since the check above: the next tick moves
-        // the appointment. Or the database did not answer: it stays due.
-        // Or someone stopped it in between.
-        skipped++;
-        continue;
-      }
-      if (
-        err instanceof BroadcastError &&
-        err.code === 'whatsapp_not_configured' &&
-        (await waitForNumber(admin, row, err.message, now))
-      ) {
-        // Someone may connect the number again: the appointment moved.
-        deferred++;
-        continue;
-      }
-      // Other channel / template problems are per-account and won't fix
-      // themselves by retrying every minute: mark the campaign failed so
-      // it surfaces on the detail page instead of silently re-queuing.
-      console.error(
-        `[broadcast-cron] planning ${row.id} failed:`,
-        err instanceof Error ? err.message : err
-      );
-      if (err instanceof BroadcastError && err.code === 'template_refused') {
-        await failRefusedCampaign(admin, row.id, err.message);
-        skipped++;
-        continue;
-      }
-      // The page shows why it failed; the rest stay pending for Resume.
-      await recordContinueRefusal(
-        admin,
-        row.id,
-        err instanceof BroadcastError
-          ? err.message
-          : 'The campaign could not be started.'
-      ).catch(() => {});
-      await admin
-        .from('broadcasts')
-        .update({ status: 'failed', updated_at: now.toISOString() })
-        .eq('id', row.id)
-        .eq('status', 'scheduled');
-      skipped++;
-    }
+    count[outcome]++;
+    if (outcome === 'started') startedOf.add(row.account_id);
   }
 
   // Scheduled and API campaigns a capped, stopped or killed pass left
@@ -237,37 +171,191 @@ export async function GET(request: Request) {
   // covers one whose request could not take the delivery lock.
   // Longest untouched first: a campaign that just had its pass goes to
   // the back, and one that may not run yet does not use the tick.
-  const nowIso = now.toISOString();
-  const stale = new Date(+now - DELIVERY_LOCK_STALE_MS).toISOString();
   const weekAgo = new Date(+now - CONTINUE_WITHIN_MS).toISOString();
-  const { data: unfinished, error: unfinishedError } = await admin
-    .from('broadcasts')
-    .select('id, account_id, scheduled_at, quiet_hours, updated_at')
-    .eq('status', 'sending')
-    .or(
-      `and(scheduled_at.lte.${nowIso},scheduled_at.gte.${weekAgo}),` +
-        `and(scheduled_at.is.null,audience_filter.is.null,created_at.lte.${stale},created_at.gte.${weekAgo})`
-    )
-    .or(`delivery_locked_at.is.null,delivery_locked_at.lt.${stale}`)
-    .order('updated_at', { ascending: true })
-    .limit(CONTINUE_CANDIDATES);
-  if (unfinishedError) {
+  let unfinished: UnfinishedRow[] = [];
+  try {
+    unfinished = await fairDueRows(async (excluded) => {
+      let query = admin
+        .from('broadcasts')
+        .select('id, account_id, scheduled_at, quiet_hours, updated_at')
+        .eq('status', 'sending')
+        .or(
+          `and(scheduled_at.lte.${nowIso},scheduled_at.gte.${weekAgo}),` +
+            `and(scheduled_at.is.null,audience_filter.is.null,created_at.lte.${stale},created_at.gte.${weekAgo})`
+        )
+        .or(`delivery_locked_at.is.null,delivery_locked_at.lt.${stale}`);
+      if (excluded.length)
+        query = query.not('account_id', 'in', `(${excluded.join(',')})`);
+      const { data, error } = await query
+        .order('updated_at', { ascending: true })
+        .limit(FAIR_PAGE);
+      if (error) throw error;
+      return (data ?? []) as UnfinishedRow[];
+    });
+  } catch (error) {
     console.error(
       '[broadcast-cron] unfinished campaigns:',
-      unfinishedError.message
+      (error as { message?: string }).message
     );
   }
 
-  for (const row of (unfinished ?? []) as UnfinishedRow[]) {
-    const outcome = await continueBroadcast(admin, row, now);
-    if (outcome === 'started') {
-      started++;
-      break;
-    }
-    skipped++;
+  // One per account and tick.
+  const continued = new Set<string>();
+  for (const row of unfinished) {
+    if (Date.now() >= deadline) break;
+    if (continued.has(row.account_id)) continue;
+    const outcome = await settleInTime(admin, row, deadline, () =>
+      continueBroadcast(admin, row, now)
+    );
+    count[outcome]++;
+    if (outcome === 'started') continued.add(row.account_id);
   }
 
-  return NextResponse.json({ started, deferred, skipped, reconciled });
+  return NextResponse.json({ ...count, reconciled });
+}
+
+type Outcome = 'started' | 'deferred' | 'skipped';
+
+/**
+ * One campaign's try, which never stops the next one's: one that throws is
+ * set aside, one that takes too long goes on by itself behind the answer.
+ */
+async function settleInTime(
+  admin: SupabaseClient,
+  row: { id: string },
+  deadline: number,
+  run: () => Promise<Outcome>
+): Promise<Outcome> {
+  const settled = run().catch(async (err): Promise<Outcome> => {
+    console.error(
+      `[broadcast-cron] ${row.id} failed:`,
+      err instanceof Error ? err.message : err
+    );
+    await setAside(admin, row.id);
+    return 'skipped';
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<null>((resolve) => {
+    timer = setTimeout(
+      () => resolve(null),
+      Math.max(0, Math.min(ROW_MS, deadline - Date.now()))
+    );
+  });
+  const outcome = await Promise.race([settled, slow]);
+  clearTimeout(timer);
+  if (outcome) return outcome;
+  console.error(`[broadcast-cron] ${row.id} is slow, left to itself`);
+  after(() => settled.then(() => undefined));
+  return 'skipped';
+}
+
+/** To the back of its queue: any write sets `updated_at` (trigger). */
+async function setAside(admin: SupabaseClient, id: string): Promise<void> {
+  try {
+    await admin
+      .from('broadcasts')
+      .update({ updated_at: new Date().toISOString() })
+      .eq('id', id);
+  } catch {
+    // The next tick tries it again.
+  }
+}
+
+/** Start a campaign that has come due, if it may be sent now. */
+async function startDue(
+  admin: SupabaseClient,
+  row: DueRow,
+  now: Date
+): Promise<Outcome> {
+  // Quiet hours: don't send, move the appointment.
+  const quiet = parseQuietHours(row.quiet_hours);
+  if (quiet && isInQuietHours(now, quiet)) {
+    const next = nextAllowedSendTime(now, quiet);
+    await admin
+      .from('broadcasts')
+      .update({ scheduled_at: next.toISOString() })
+      .eq('id', row.id)
+      .eq('status', 'scheduled');
+    return 'deferred';
+  }
+
+  // Claim BEFORE planning — the same guard as the Resume button. A
+  // second tick overlapping this one finds the lock taken and moves on.
+  const claimedAt = new Date();
+  const token = claimedAt.toISOString();
+  const claimed = await claimBroadcastDelivery(
+    admin,
+    row.account_id,
+    row.id,
+    claimedAt
+  );
+  if (!claimed) {
+    return 'skipped';
+  }
+
+  try {
+    const { plan } = await planBroadcastResume(
+      admin,
+      row.account_id,
+      row.id,
+      'pending'
+    );
+    await markBroadcastSending(admin, row.id);
+    after(() => runBroadcastPass(admin, plan, token));
+    return 'started';
+  } catch (err) {
+    await releaseBroadcastDelivery(admin, row.id, token).catch(() => {});
+    if (err instanceof BroadcastError && err.code === 'nothing_to_resume') {
+      // Every recipient already terminal (e.g. all stamped failed for
+      // want of a phone) — settle the status so it stops coming due.
+      await finalizeBroadcastStatus(admin, row.id).catch(() => {});
+      return 'skipped';
+    }
+    if (
+      err instanceof BroadcastError &&
+      (err.code === 'quiet_hours' ||
+        err.code === 'internal' ||
+        err.code === 'campaign_stopped')
+    ) {
+      // The window began since the check above: the next tick moves
+      // the appointment. Or the database did not answer: it stays due.
+      // Or someone stopped it in between.
+      return 'skipped';
+    }
+    if (
+      err instanceof BroadcastError &&
+      err.code === 'whatsapp_not_configured' &&
+      (await waitForNumber(admin, row, err.message, now))
+    ) {
+      // Someone may connect the number again: the appointment moved.
+      return 'deferred';
+    }
+    // Other channel / template problems are per-account and won't fix
+    // themselves by retrying every minute: mark the campaign failed so
+    // it surfaces on the detail page instead of silently re-queuing.
+    console.error(
+      `[broadcast-cron] planning ${row.id} failed:`,
+      err instanceof Error ? err.message : err
+    );
+    if (err instanceof BroadcastError && err.code === 'template_refused') {
+      await failRefusedCampaign(admin, row.id, err.message);
+      return 'skipped';
+    }
+    // The page shows why it failed; the rest stay pending for Resume.
+    await recordContinueRefusal(
+      admin,
+      row.id,
+      err instanceof BroadcastError
+        ? err.message
+        : 'The campaign could not be started.'
+    ).catch(() => {});
+    await admin
+      .from('broadcasts')
+      .update({ status: 'failed', updated_at: now.toISOString() })
+      .eq('id', row.id)
+      .eq('status', 'scheduled');
+    return 'skipped';
+  }
 }
 
 interface UnfinishedRow extends ContinueCandidate {

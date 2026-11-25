@@ -93,8 +93,10 @@ BEGIN
     EXCEPTION WHEN OTHERS THEN code := SQLSTATE;
     END;
     IF code IS DISTINCT FROM '23514' THEN RAISE EXCEPTION '301: skip_recent_days 0 gave %', code; END IF;
+    -- 331: written with the campaign, not changed afterwards.
     SET LOCAL ROLE authenticated;
-    UPDATE public.broadcasts SET skip_recent_days = 7 WHERE id = b;
+    INSERT INTO public.broadcasts (user_id, account_id, name, template_name, skip_recent_days)
+    SELECT x.user_id, x.account_id, 'cst-cap', 't', 7 FROM public.broadcasts x WHERE x.id = b;
     GET DIAGNOSTICS n = ROW_COUNT;
     RESET ROLE;
     IF n <> 1 THEN RAISE EXCEPTION '301: the admin could not set skip_recent_days'; END IF;

@@ -31,9 +31,21 @@ vi.mock('@/lib/flows/admin-client', () => ({
       select: () => ({
         eq: () => ({
           lte: () => ({
-            order: () => ({
-              limit: () => Promise.resolve({ data: h.due, error: null }),
-            }),
+            or: () => {
+              let rows = h.due;
+              const q = {
+                not: (_col: string, _op: string, list: string) => {
+                  rows = rows.filter(
+                    (r) => !list.includes(String(r.account_id))
+                  );
+                  return q;
+                },
+                order: () => q,
+                limit: (n: number) =>
+                  Promise.resolve({ data: rows.slice(0, n), error: null }),
+              };
+              return q;
+            },
           }),
           // Unfinished campaigns: cron-continue.test.ts.
           or: () => ({
@@ -339,6 +351,64 @@ describe('GET /api/whatsapp/broadcast/cron — delivery', () => {
       'No number'
     );
     expect(h.updates[0].payload).toMatchObject({ status: 'failed' });
+  });
+});
+
+describe('GET /api/whatsapp/broadcast/cron — every workspace its turn', () => {
+  const rows = (account: string, n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...DUE,
+      id: `${account}-${i + 1}`,
+      account_id: account,
+    }));
+  const claimed = () => h.claim.mock.calls.map((c) => c[2]);
+
+  it('starts the one campaign of B beside 30 of A', async () => {
+    h.due = [...rows('a', 30), ...rows('b', 1)];
+    const res = await GET(req('s3cret'));
+    expect(await res.json()).toMatchObject({ started: 5 });
+    expect(claimed()).toEqual(['a-1', 'b-1', 'a-2', 'a-3', 'a-4']);
+  });
+
+  it('finds B behind more than a page of A', async () => {
+    h.due = [...rows('a', 120), ...rows('b', 1)];
+    await GET(req('s3cret'));
+    expect(claimed()).toContain('b-1');
+  });
+
+  it('starts one of every account, however many there are', async () => {
+    h.due = 'abcdefgh'.split('').flatMap((account) => rows(account, 3));
+    await GET(req('s3cret'));
+    expect(claimed()).toEqual('abcdefgh'.split('').map((x) => `${x}-1`));
+  });
+
+  it('sets a campaign that throws aside, and goes on with the next', async () => {
+    h.due = [...rows('a', 1), ...rows('b', 1)];
+    h.claim.mockRejectedValueOnce(new Error('boom'));
+    const res = await GET(req('s3cret'));
+    expect(await res.json()).toMatchObject({ started: 1, skipped: 1 });
+    expect(claimed()).toEqual(['a-1', 'b-1']);
+    expect(h.updates).toEqual([
+      { id: 'a-1', payload: { updated_at: '2026-09-16T08:00:00.000Z' } },
+    ]);
+  });
+
+  it('leaves a campaign that hangs to itself, and goes on with the next', async () => {
+    h.due = [...rows('a', 1), ...rows('b', 1)];
+    h.claim.mockReturnValueOnce(new Promise(() => {}));
+    const answer = GET(req('s3cret'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await (await answer).json()).toMatchObject({ started: 1 });
+    expect(claimed()).toEqual(['a-1', 'b-1']);
+  });
+
+  it('begins nothing after its deadline', async () => {
+    h.due = rows('a', 8);
+    h.claim.mockReturnValue(new Promise(() => {}));
+    const answer = GET(req('s3cret'));
+    await vi.advanceTimersByTimeAsync(40_000);
+    await answer;
+    expect(claimed()).toEqual(['a-1', 'a-2', 'a-3', 'a-4']);
   });
 });
 

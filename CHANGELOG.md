@@ -26,6 +26,20 @@ system task.
 
 **Migration required: 332** (`332_session_rows.sql`).
 
+### Security: every workspace's turn in the shared queues
+
+A campaign's delivery lock, counters and status, and the sent and failed
+stamps of its recipients, are written by the server only; a person's session
+writes the campaign's own fields. Campaigns that are due, HR automated
+messages, satisfaction questions and document reminders are shared out
+between workspaces, so one workspace's backlog never holds up another's. A
+campaign that cannot be started is tried again later instead of staying
+first. HR automated messages take canonical time zone names only
+(`Asia/Dubai`, `UTC`).
+
+**Migration required: 331** (`331_fair_queues.sql`, after 302). Deploy the
+build first: the one before it cannot send or resume a campaign after 331.
+
 ### Security: access ends when a person leaves
 
 Removing somebody from a workspace ends their private team-chat channels, HR

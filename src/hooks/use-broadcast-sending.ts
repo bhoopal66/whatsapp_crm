@@ -1154,12 +1154,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             follow_up_flow_id: payload.followUpFlowId ?? null,
             scheduled_at: sendAt ? sendAt.toISOString() : null,
             status: sendAt ? 'scheduled' : 'sending',
+            // The counters are the server's (migration 331).
             total_recipients: contacts.length,
-            sent_count: 0,
-            delivered_count: 0,
-            read_count: 0,
-            replied_count: 0,
-            failed_count: 0,
             ...cap,
           })
           .select()
@@ -1204,11 +1200,11 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             .delete()
             .eq('id', broadcast.id)
             .select('id'),
+        // The status is the server's too (migration 331).
         markFailed: () =>
-          supabase
-            .from('broadcasts')
-            .update({ status: 'failed', failed_count: contacts.length })
-            .eq('id', broadcast.id),
+          fetch(`/api/whatsapp/broadcast/${broadcast.id}/fail`, {
+            method: 'POST',
+          }),
         onCampaignCreated: () => payload.onCampaignCreated?.(broadcast.id),
         prepare: async () => {
           setProgress(20);
@@ -1231,7 +1227,6 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           const recipientRows = contacts.map((contact) => ({
             broadcast_id: broadcast.id,
             contact_id: contact.id,
-            status: 'pending' as const,
             template_params: paramsByContact.get(contact.id) ?? [],
           }));
 
