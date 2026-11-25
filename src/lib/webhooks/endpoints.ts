@@ -51,7 +51,7 @@ export function serializeWebhookEndpoint(
 /**
  * Validate a webhook target URL: must be a well-formed absolute
  * `https://` URL (an unencrypted `http://` sink would leak signed
- * event payloads). Returns the normalized string or null.
+ * event payloads) of at most 2048 characters (333). Returns the normalized string or null.
  */
 export function normalizeWebhookUrl(input: unknown): string | null {
   if (typeof input !== 'string') return null;
@@ -59,7 +59,8 @@ export function normalizeWebhookUrl(input: unknown): string | null {
   try {
     const u = new URL(trimmed);
     if (u.protocol !== 'https:') return null;
-    return u.toString();
+    const url = u.toString();
+    return url.length > 2048 ? null : url;
   } catch {
     return null;
   }

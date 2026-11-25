@@ -10,6 +10,7 @@ vi.mock('@/lib/webhooks/deliver', () => ({ deliverSigned }));
 import { OUTBOX_EVENTS, WEBHOOK_EVENTS } from './events';
 import {
   drainWebhookOutbox,
+  OUTBOX_ACCOUNT_SHARE,
   OUTBOX_BATCH_SIZE,
   OUTBOX_CLAIM_LIMIT,
   purgeWebhookOutbox,
@@ -44,8 +45,10 @@ describe('drainWebhookOutbox', () => {
       error: null,
     });
     const res = await drainWebhookOutbox(db);
-    expect(rpc).toHaveBeenCalledWith('webhook_outbox_claim', {
+    expect(rpc).toHaveBeenCalledWith('webhook_outbox_claim_turns', {
       p_limit: OUTBOX_BATCH_SIZE,
+      p_per_account: OUTBOX_ACCOUNT_SHARE,
+      p_skip: [],
     });
     expect(OUTBOX_CLAIM_LIMIT).toBe(200);
     expect(OUTBOX_BATCH_SIZE).toBe(10);
@@ -127,22 +130,22 @@ describe('drainWebhookOutbox', () => {
   it('stops when a claim returns fewer rows than asked', async () => {
     rpc
       .mockResolvedValueOnce(full(OUTBOX_BATCH_SIZE))
-      .mockResolvedValueOnce(full(3));
+      .mockResolvedValueOnce(full(1))
+      .mockResolvedValue(full(0));
     const res = await drainWebhookOutbox(db, { now: () => 0 });
     expect(rpc).toHaveBeenCalledTimes(2);
-    expect(res.claimed).toBe(OUTBOX_BATCH_SIZE + 3);
+    expect(res.claimed).toBe(OUTBOX_BATCH_SIZE + 1);
     expect(res.stoppedEarly).toBe(false);
   });
 
   it('stops at the overall row cap', async () => {
     rpc.mockResolvedValue(full(OUTBOX_BATCH_SIZE));
     const res = await drainWebhookOutbox(db, { now: () => 0 });
-    expect(rpc).toHaveBeenCalledTimes(OUTBOX_CLAIM_LIMIT / OUTBOX_BATCH_SIZE);
     expect(res.claimed).toBe(OUTBOX_CLAIM_LIMIT);
   });
 
   it('counts a rejected delivery as failed and still delivers the rest', async () => {
-    rpc.mockResolvedValue(full(2));
+    rpc.mockResolvedValueOnce(full(2)).mockResolvedValue(full(0));
     deliverSigned.mockRejectedValueOnce(new Error('boom'));
     const res = await drainWebhookOutbox(db, { now: () => 0 });
     expect(res).toMatchObject({ claimed: 2, delivered: 1, failed: 1 });
@@ -170,6 +173,79 @@ describe('drainWebhookOutbox', () => {
     });
   });
 
+  const row = (id: number, account_id: string) => ({
+    id,
+    account_id,
+    event: 'case.stage_changed',
+    payload: {},
+    created_at: 'x',
+  });
+
+  /** A queue as 333 hands it out: per account, skipping the named. */
+  function queue(rows: ReturnType<typeof row>[]) {
+    return async (
+      fn: string,
+      a: { p_limit: number; p_per_account?: number; p_skip?: string[] }
+    ) => {
+      expect(fn).toBe('webhook_outbox_claim_turns');
+      const out: ReturnType<typeof row>[] = [];
+      const n = new Map<string, number>();
+      for (const r of [...rows]) {
+        if (out.length >= a.p_limit || a.p_skip!.includes(r.account_id))
+          continue;
+        if ((n.get(r.account_id) ?? 0) >= a.p_per_account!) continue;
+        n.set(r.account_id, (n.get(r.account_id) ?? 0) + 1);
+        rows.splice(rows.indexOf(r), 1);
+        out.push(r);
+      }
+      return { data: out, error: null };
+    };
+  }
+
+  it('a workspace whose receiver hangs holds no other, and only its share', async () => {
+    const slow = Array.from({ length: 50 }, (_, i) => row(i, 'slow'));
+    const fast = Array.from({ length: 30 }, (_, i) => row(100 + i, 'fast'));
+    const rows = [...slow, ...fast];
+    rpc.mockImplementation(queue(rows) as never);
+    const open: (() => void)[] = [];
+    deliverSigned.mockImplementation((async (_db: unknown, acct: string) => {
+      if (acct === 'slow') await new Promise<void>((r) => open.push(r));
+      return true;
+    }) as never);
+    const res = await drainWebhookOutbox(db, { passMs: 60 });
+    expect(res).toEqual({
+      claimed: 32,
+      delivered: 30,
+      failed: 0,
+      stoppedEarly: true,
+    });
+    expect(open).toHaveLength(OUTBOX_ACCOUNT_SHARE);
+    // The next pass leaves it alone until its rows are sent.
+    rows.push(row(200, 'fast'));
+    expect(await drainWebhookOutbox(db, { passMs: 60 })).toMatchObject({
+      claimed: 1,
+      delivered: 1,
+    });
+    open.forEach((r) => r());
+    await new Promise((r) => setTimeout(r, 0));
+    deliverSigned.mockImplementation(async () => true);
+    expect((await drainWebhookOutbox(db)).claimed).toBe(48);
+  });
+
+  it('a database before 333 is drained a batch at a time', async () => {
+    rpc
+      .mockResolvedValueOnce({ data: null, error: { code: 'PGRST202' } })
+      .mockResolvedValueOnce(full(OUTBOX_BATCH_SIZE))
+      .mockResolvedValueOnce(full(3));
+    expect(await drainWebhookOutbox(db)).toMatchObject({
+      claimed: OUTBOX_BATCH_SIZE + 3,
+      delivered: OUTBOX_BATCH_SIZE + 3,
+    });
+    expect(rpc).toHaveBeenLastCalledWith('webhook_outbox_claim', {
+      p_limit: OUTBOX_BATCH_SIZE,
+    });
+  });
+
   it('throws when the claim fails, delivering nothing', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'down' } });
     await expect(drainWebhookOutbox(db)).rejects.toThrow(/claim/);
@@ -191,6 +267,17 @@ describe('purgeWebhookOutbox', () => {
 });
 
 describe('the vocabulary covers migration 134', () => {
+  it('333 lets an endpoint subscribe to WEBHOOK_EVENTS and nothing else', () => {
+    const sql = readFileSync(
+      join(process.cwd(), 'supabase/migrations/333_fair_webhooks.sql'),
+      'utf8'
+    );
+    const list = sql.match(/NEW\.events <@ ARRAY\[([^\]]+)\]/)![1];
+    expect([...list.matchAll(/'([a-z_.]+)'/g)].map((m) => m[1]).sort()).toEqual(
+      [...WEBHOOK_EVENTS].sort()
+    );
+  });
+
   it('every event 134 enqueues is a WEBHOOK_EVENTS entry', () => {
     const sql = readFileSync(
       join(process.cwd(), 'supabase/migrations/134_compass_case_sync.sql'),

@@ -15,6 +15,10 @@
 //     owners and admins are rung. A success resets the counter (the
 //     293 trigger clears `first_failure_at` with it) and stamps
 //     `last_delivery_at`.
+//   - At most MAX_DELIVERIES at once in the process and
+//     MAX_DELIVERIES_PER_ACCOUNT of one workspace, workspaces in turns;
+//     past MAX_WAITING_PER_ACCOUNT waiting ones a delivery is dropped.
+//     A DNS lookup has a time limit of its own (bounded-lookup.ts).
 //   - Durable retry-with-backoff would need a queue/worker (a
 //     follow-up); in-process retries inside `after()` would burn the
 //     route's duration budget without a real durability guarantee.
@@ -26,11 +30,40 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { buildSignatureHeader } from '@/lib/webhooks/sign';
-import { isDeliverableUrl, safeFetch } from '@/lib/webhooks/ssrf';
+import { boundedLookup } from '@/lib/webhooks/bounded-lookup';
+import { FairQueue, QueueFullError } from '@/lib/webhooks/fair-queue';
+import {
+  isDeliverableUrl,
+  safeFetch,
+  type Resolver,
+} from '@/lib/webhooks/ssrf';
 import type { WebhookEvent } from '@/lib/webhooks/events';
 
 /** Per-endpoint HTTP timeout. Kept short — this runs in `after()`. */
 export const DELIVERY_TIMEOUT_MS = 5000;
+
+/** Deliveries at once, in the process and of one workspace. */
+export const MAX_DELIVERIES = 8;
+export const MAX_DELIVERIES_PER_ACCOUNT = 2;
+/** Deliveries of one workspace waiting for a slot. */
+export const MAX_WAITING_PER_ACCOUNT = 2000;
+/**
+ * How long dispatchWebhookEvent waits. The inbound pipeline awaits it
+ * before it stores a message, so a workspace's queue must not hold up
+ * its own chats; the deliveries go on.
+ */
+export const DISPATCH_WAIT_MS = 8000;
+
+// One per process, on globalThis: Next.js may bundle this module more
+// than once.
+function deliveries(): FairQueue {
+  const g = globalThis as unknown as Record<string, FairQueue | undefined>;
+  return (g.__wacrmWebhookDeliveries ??= new FairQueue({
+    total: MAX_DELIVERIES,
+    perKey: MAX_DELIVERIES_PER_ACCOUNT,
+    maxWaiting: MAX_WAITING_PER_ACCOUNT,
+  }));
+}
 
 /** Auto-disable an endpoint after this many consecutive failures, once
  *  they span 30 minutes (record_webhook_failure, 293). */
@@ -62,13 +95,21 @@ export async function dispatchWebhookEvent(
   // HMAC over the raw request body. `id` is a per-delivery uuid the
   // receiver can dedupe on (deliveries are at-least-once and may
   // repeat / arrive out of order).
-  await deliverSigned(db, accountId, event, {
+  const sent = deliverSigned(db, accountId, event, {
     id: randomUUID(),
     event,
     occurred_at: new Date().toISOString(),
     account_id: accountId,
     data,
   });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    sent,
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, DISPATCH_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
 }
 
 /**
@@ -109,11 +150,21 @@ export async function deliverSigned(
 
   try {
     const payload = JSON.stringify(envelope);
-    const tsSeconds = Math.floor(Date.now() / 1000);
-
-    await Promise.allSettled(
-      rows.map((row) => deliverOne(db, row, event, payload, tsSeconds))
+    const settled = await Promise.allSettled(
+      rows.map((row) =>
+        deliveries().run(accountId, row.id, () =>
+          deliverOne(db, accountId, row, event, payload)
+        )
+      )
     );
+    const dropped = settled.filter(
+      (s) => s.status === 'rejected' && s.reason instanceof QueueFullError
+    ).length;
+    if (dropped > 0) {
+      console.warn(
+        `[webhooks] ${event}: ${dropped} deliveries of account ${accountId} dropped, its queue is full`
+      );
+    }
   } catch (err) {
     // Never let a delivery problem bubble into the webhook response.
     console.error('[webhooks] dispatch failed:', err);
@@ -131,17 +182,23 @@ function keyStillLive(row: EndpointRow): boolean {
 
 async function deliverOne(
   db: SupabaseClient,
+  accountId: string,
   row: EndpointRow,
   event: WebhookEvent,
-  payload: string,
-  tsSeconds: number
+  payload: string
 ): Promise<void> {
+  // One lookup a delivery: the check below and safeFetch's connect see
+  // the same answer, and safeFetch vets it again.
+  let answer: ReturnType<Resolver> | undefined;
+  const resolve: Resolver = (host) =>
+    (answer ??= boundedLookup(accountId, host));
+
   // SSRF guard: refuse to POST to a host that resolves to a private /
   // loopback / link-local address. Counts as a failure so a
   // misconfigured internal URL surfaces and eventually auto-disables.
   // This is the early check; `safeFetch` below re-vets the address it
-  // connects to, so a DNS answer that flips in between is refused too.
-  if (!(await isDeliverableUrl(row.url))) {
+  // connects to. A lookup that takes too long fails here as well.
+  if (!(await isDeliverableUrl(row.url, { resolve }))) {
     console.warn('[webhooks] refusing non-public delivery target for', row.id);
     await recordFailure(db, row);
     return;
@@ -158,32 +215,42 @@ async function deliverOne(
     return;
   }
 
-  const signature = buildSignatureHeader(payload, secret, tsSeconds);
+  // Signed when it is sent: a receiver refuses an old timestamp, and the
+  // delivery may have waited.
+  const signature = buildSignatureHeader(
+    payload,
+    secret,
+    Math.floor(Date.now() / 1000)
+  );
 
   try {
-    const res = await safeFetch(row.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Taamul-Event': event,
-        'X-Taamul-Webhook-Id': row.id,
-        'X-Taamul-Signature': signature,
-        // Legacy header names, kept because receivers registered
-        // before the wacrm → Taamul Connect rename verify against
-        // them. Same value, same secret — dropping them silently
-        // breaks every endpoint whose handler still reads the old
-        // name. Remove once integrators have migrated.
-        'X-Wacrm-Event': event,
-        'X-Wacrm-Webhook-Id': row.id,
-        'X-Wacrm-Signature': signature,
+    const res = await safeFetch(
+      row.url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Taamul-Event': event,
+          'X-Taamul-Webhook-Id': row.id,
+          'X-Taamul-Signature': signature,
+          // Legacy header names, kept because receivers registered
+          // before the wacrm → Taamul Connect rename verify against
+          // them. Same value, same secret — dropping them silently
+          // breaks every endpoint whose handler still reads the old
+          // name. Remove once integrators have migrated.
+          'X-Wacrm-Event': event,
+          'X-Wacrm-Webhook-Id': row.id,
+          'X-Wacrm-Signature': signature,
+        },
+        body: payload,
+        // Do NOT follow redirects — a public URL could 3xx-bounce to an
+        // internal address, bypassing the SSRF check above. A 3xx is a
+        // misconfiguration; treat it as a failure.
+        redirect: 'manual',
+        signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
       },
-      body: payload,
-      // Do NOT follow redirects — a public URL could 3xx-bounce to an
-      // internal address, bypassing the SSRF check above. A 3xx is a
-      // misconfiguration; treat it as a failure.
-      redirect: 'manual',
-      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
-    });
+      { resolve }
+    );
     // The body is never read; release the socket now.
     void res.body?.cancel().catch(() => {});
     if (!res.ok) throw new Error(`endpoint responded ${res.status}`);

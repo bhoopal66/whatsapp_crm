@@ -38,3 +38,25 @@ not switch its endpoints off. Message events (`MESSAGE_EVENTS`) need
 only switch off or delete. A new outbox payload that names a customer carries
 `contact_id` or `conversation_id`, which is how the erase finds it.
 `verify-webhook-keys.sql`.
+
+**Turns and limits (333).** `webhook_outbox_claim_turns` serves the workspaces
+in turns (`webhook_outbox_turns`), at most `OUTBOX_ACCOUNT_SHARE` rows each and
+none of a workspace whose rows are still being sent, a finished pass included;
+`webhook_outbox_claim(p_limit)` stays for the build before it and is the
+fallback on a database before 333. `webhook_enqueue` drops a second
+`contact.opted_out` of a contact (one undelivered, or queued within a minute)
+and everything past 20,000 undelivered rows of an account: one warning per
+transaction, counted in `webhook_outbox_dropped_seq`. No counter row: a writer
+would hold its lock until commit and stop the claim. The trigger
+`webhook_endpoints_limits` holds every writer to 20 endpoints per account
+(INSERT only) and checks a new or changed url and events; a new event goes into
+`WEBHOOK_EVENTS` and a restated `webhook_endpoints_limits` together
+(`outbox.test.ts` compares). `verify-fair-webhooks.sql`.
+
+**Delivery bounds (2026-11-25).** `deliverSigned` sends through a process-wide
+`FairQueue` (8 at once, 2 per workspace, workspaces in turns, an idle endpoint
+before a busy one; past 2,000 waiting a delivery is dropped, logged and not
+counted as the endpoint's failure). DNS goes through `boundedLookup` (4 at
+once, 1 per workspace, 3 s each, c-ares so that no libuv thread hangs); a
+lookup that times out is a failed delivery. `dispatchWebhookEvent` waits at
+most 8 s, the deliveries go on.

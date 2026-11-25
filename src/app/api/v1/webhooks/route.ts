@@ -106,6 +106,14 @@ export async function POST(request: Request) {
       .select(WEBHOOK_PUBLIC_COLUMNS)
       .single();
 
+    // webhook_endpoints_limits (333).
+    if (error?.hint === 'TOO_MANY_WEBHOOKS') {
+      return fail(
+        'bad_request',
+        'This workspace already has 20 webhooks; delete one first',
+        400
+      );
+    }
     if (error || !created) {
       console.error('[api/v1/webhooks] create error:', error);
       return fail('internal', 'Failed to create webhook', 500);
