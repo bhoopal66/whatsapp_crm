@@ -31,7 +31,8 @@ contract; `verify-edge-security.sql` asserts the SQL.
   limits (429, **fail closed**) before GoTrue; `settleAdmin` then counts the
   failure or clears the pair. `POST /api/account/password` (a person
   changing their own password) runs the same check: both go through
-  `checkPassword` in `lib/auth/password-check.ts`.
+  `checkPassword` in `lib/auth/password-check.ts`, the change counted on the
+  person's id, never on the email a guesser can spend.
 - **API keys.** `requireApiKey` locks per client IP before the key lookup and
   answers the ordinary 429 `rate_limited`; it fails open, and is off when no
   client IP is known.
