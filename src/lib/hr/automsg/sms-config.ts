@@ -29,6 +29,8 @@
  */
 
 export interface SmsSendConfig {
+  /** The one workspace that may send (`accounts.id`). */
+  accountId: string;
   /** https base URL of the gateway; the API is {baseUrl}/api/send_sms. */
   baseUrl: string;
   username: string;
@@ -133,7 +135,13 @@ export function smsSendConfig(env: Env = process.env): SmsSendConfig | null {
     return null;
   }
 
+  const accountId = read(env, 'SMS_WORKSPACE_ID');
+  if (!accountId || !UUID.test(accountId)) {
+    warnOnce('sending off: SMS_WORKSPACE_ID must be the workspace id');
+    return null;
+  }
   return {
+    accountId,
     baseUrl,
     username,
     password,

@@ -269,7 +269,8 @@ which works exactly as before.
   provider's API first (their shapes are the package's placeholders, never
   tested against a real provider), then set `RCS_BASE_URL` (https),
   `RCS_TOKEN`, `RCS_SENDER_ID` and, for receipts, `RCS_WEBHOOK_SECRET`
-  and `RCS_WORKSPACE_ID` (see `.env.local.example`), and restart.
+  and `RCS_WORKSPACE_ID` (see `.env.local.example`), and restart. Only that
+  workspace sends; another one's rows wait as "channel not connected".
   `GET /api/hr/automsg/rcs` reports whether sending and receipts are on.
 - **A message keeps its channel.** The channel is fixed when a message is
   queued: switching a trigger's channel changes new messages only, so a
@@ -330,8 +331,9 @@ Chosen per trigger in HR → Automated messages, like RCS.
   were written from Dinstar's API document and never tested against a real
   gateway). Then set `DINSTAR_BASE_URL` (https), `DINSTAR_USERNAME`,
   `DINSTAR_PASSWORD` and optionally `DINSTAR_PORTS`,
-  `DINSTAR_TLS_FINGERPRINT`, `DINSTAR_MAX_PER_MINUTE`; for reports,
-  `SMS_WEBHOOK_SECRET` and `SMS_WORKSPACE_ID`, optionally
+  `DINSTAR_TLS_FINGERPRINT`, `DINSTAR_MAX_PER_MINUTE`, and
+  `SMS_WORKSPACE_ID` (the one workspace that sends through it); for reports,
+  `SMS_WEBHOOK_SECRET` as well, optionally
   `SMS_WEBHOOK_ALLOW_IPS` and `SMS_ALLOW_QUERY_TOKEN` (see
   `.env.local.example`), and restart. `GET /api/hr/automsg/sms` reports
   whether sending and reports are on.

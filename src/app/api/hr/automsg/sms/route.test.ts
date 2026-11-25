@@ -85,6 +85,7 @@ describe('GET /api/hr/automsg/sms', () => {
 
   it('reports only sending when only sending is set', async () => {
     setSending();
+    vi.stubEnv('SMS_WORKSPACE_ID', '11111111-2222-3333-4444-555555555555');
     const res = await GET();
     await expect(res.json()).resolves.toEqual({
       connected: true,

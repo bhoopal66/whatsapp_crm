@@ -7,6 +7,7 @@ import { RcsSendError, createRcsSendPort } from './rcs';
 
 const TOKEN = 'secret-token-xyz';
 const CFG = {
+  accountId: '11111111-1111-4111-8111-111111111111',
   baseUrl: 'https://rcs.example/v1/',
   token: TOKEN,
   senderId: 'S1',

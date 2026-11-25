@@ -118,6 +118,12 @@ export interface SendPort {
    * that cannot happen yet. Absent = always ready.
    */
   hasCapacity?(): boolean;
+  /**
+   * The one workspace this sender is for: an SMS or RCS gateway is set for
+   * the whole instance, and another workspace's admin writes and approves
+   * its own texts. Absent = the sender asks per message (WhatsApp).
+   */
+  accountId?: string;
 }
 
 export interface ClockPort {

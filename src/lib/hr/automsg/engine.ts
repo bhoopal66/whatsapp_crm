@@ -17,7 +17,7 @@
  *      never resent.
  */
 import { classifySendFailure } from './failure';
-import { decide } from './guards';
+import { decide, type Decision } from './guards';
 import {
   SEND_REQUEST_KEYS,
   type EngineDeps,
@@ -104,23 +104,37 @@ export async function processRow(
     return 'cancelled';
   }
 
-  const d = decide({
-    settings: st.settings,
-    trigger: cur.trigger,
-    triggerEnabled: st.triggerEnabled,
-    template: st.template,
-    state: {
-      closed: st.closed,
-      stale: st.stale,
-      optedOut: st.optedOut,
-      consent: st.consent,
-      lastInboundAt: st.lastInboundAt,
-      sentToday: st.sentToday,
-    },
-    now,
-    // Dedupe is enforced by the outbox's unique (account_id, dedupe_key) in SQL.
-    duplicate: false,
-  });
+  let d: Decision;
+  try {
+    d = decide({
+      settings: st.settings,
+      trigger: cur.trigger,
+      triggerEnabled: st.triggerEnabled,
+      template: st.template,
+      state: {
+        closed: st.closed,
+        stale: st.stale,
+        optedOut: st.optedOut,
+        consent: st.consent,
+        lastInboundAt: st.lastInboundAt,
+        sentToday: st.sentToday,
+      },
+      now,
+      // Dedupe is enforced by the outbox's unique (account_id, dedupe_key) in SQL.
+      duplicate: false,
+    });
+  } catch (err) {
+    // A setting this build cannot read (a time zone PostgreSQL knows and
+    // Node does not): held, or the row would stay first in the queue that
+    // every workspace shares.
+    console.error(
+      `[hr-automsg] row ${row.id} cannot be decided:`,
+      messageOf(err).replace(PHONE_LIKE, '[number]')
+    );
+    if (!(cur.status === 'held' && cur.holdReason === 'quiet_hours'))
+      await store.hold(row.id, 'quiet_hours');
+    return 'held:quiet_hours';
+  }
   if (!d.allow) {
     if (d.hold === null) {
       await store.cancel(row.id, d.cancel);
@@ -141,8 +155,13 @@ export async function processRow(
   // 226): an RCS or SMS row with no provider waits, it is not sent on
   // WhatsApp. Only 'whatsapp' reaches deps.sender.
   const channel = st.channel;
-  const sender =
+  const gateway =
     channel === 'whatsapp' ? deps.sender : (deps.senders?.[channel] ?? null);
+  // Another workspace's gateway is no gateway.
+  const sender =
+    channel === 'whatsapp' || gateway?.accountId === cur.accountId
+      ? gateway
+      : null;
   if (!sender) {
     if (!(cur.status === 'held' && cur.holdReason === 'channel_not_connected'))
       await store.hold(row.id, 'channel_not_connected');

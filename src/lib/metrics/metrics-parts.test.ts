@@ -176,6 +176,7 @@ describe('posture', () => {
       DINSTAR_BASE_URL: 'https://gw.example',
       DINSTAR_USERNAME: 'u',
       DINSTAR_PASSWORD: 'p-secret-value',
+      SMS_WORKSPACE_ID: '11111111-2222-3333-4444-555555555555',
       TYPESAFE_API_KEY: 'ts-secret-value',
     };
     const p = startupPosture(env);

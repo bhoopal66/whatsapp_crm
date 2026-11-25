@@ -76,6 +76,7 @@ export function createRcsSendPort(
 ): SendPort {
   const url = `${cfg.baseUrl.replace(/(?<!\/)\/+$/, '')}/messages`;
   return {
+    accountId: cfg.accountId,
     async send(req) {
       if (req.metaTemplateName.trim() === '')
         throw new RcsSendError('unknown_template', false);

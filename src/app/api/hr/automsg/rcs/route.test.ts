@@ -78,6 +78,7 @@ describe('GET /api/hr/automsg/rcs', () => {
     vi.stubEnv('RCS_BASE_URL', 'https://rcs.example.test');
     vi.stubEnv('RCS_TOKEN', 'tok');
     vi.stubEnv('RCS_SENDER_ID', 'sender-1');
+    vi.stubEnv('RCS_WORKSPACE_ID', '11111111-2222-3333-4444-555555555555');
     const res = await GET();
     await expect(res.json()).resolves.toEqual({
       connected: true,

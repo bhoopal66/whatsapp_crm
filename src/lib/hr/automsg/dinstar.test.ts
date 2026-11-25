@@ -13,6 +13,7 @@ import type { SmsSendConfig } from './sms-config';
 
 const PASSWORD = 'gw-password-xyz';
 const CFG: SmsSendConfig = {
+  accountId: '11111111-1111-4111-8111-111111111111',
   baseUrl: 'https://gw.example/',
   username: 'admin',
   password: PASSWORD,

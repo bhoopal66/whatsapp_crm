@@ -20,6 +20,8 @@
  */
 
 export interface RcsSendConfig {
+  /** The one workspace that may send (`accounts.id`). */
+  accountId: string;
   /** https base URL of the provider API. */
   baseUrl: string;
   token: string;
@@ -76,7 +78,12 @@ export function rcsSendConfig(env: Env = process.env): RcsSendConfig | null {
     warnOnce('sending off: RCS_BASE_URL must be https');
     return null;
   }
-  return { baseUrl, token, senderId };
+  const accountId = read(env, 'RCS_WORKSPACE_ID');
+  if (!accountId || !UUID.test(accountId)) {
+    warnOnce('sending off: RCS_WORKSPACE_ID must be the workspace id');
+    return null;
+  }
+  return { accountId, baseUrl, token, senderId };
 }
 
 /** The receipt webhook settings, or null when the webhook is off. */

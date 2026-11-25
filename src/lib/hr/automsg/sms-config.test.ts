@@ -6,6 +6,7 @@ const SEND = {
   DINSTAR_BASE_URL: ' https://192.168.1.50/ ',
   DINSTAR_USERNAME: 'admin',
   DINSTAR_PASSWORD: 'gw-secret-pass',
+  SMS_WORKSPACE_ID: ACCOUNT,
 };
 
 afterEach(() => vi.restoreAllMocks());
@@ -17,6 +18,7 @@ describe('smsSendConfig', () => {
 
   it('reads the three, trimmed, with the default pace', () => {
     expect(smsSendConfig(SEND)).toEqual({
+      accountId: ACCOUNT,
       baseUrl: 'https://192.168.1.50/',
       username: 'admin',
       password: 'gw-secret-pass',
@@ -62,6 +64,9 @@ describe('smsSendConfig', () => {
     ['DINSTAR_MAX_PER_MINUTE', '0'],
     ['DINSTAR_MAX_PER_MINUTE', '121'],
     ['DINSTAR_MAX_PER_MINUTE', '2.5'],
+    // The gateway is one workspace's: without its id nobody sends.
+    ['SMS_WORKSPACE_ID', ''],
+    ['SMS_WORKSPACE_ID', 'acme'],
   ])('is off with %s=%s', (key, value) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(smsSendConfig({ ...SEND, [key]: value })).toBeNull();

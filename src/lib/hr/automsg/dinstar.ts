@@ -171,6 +171,7 @@ export function createDinstarSmsSendPort(
   const cap = cfg.maxPerMinute;
 
   return {
+    accountId: cfg.accountId,
     hasCapacity() {
       return refill(base, cap, now()).tokens >= 1;
     },

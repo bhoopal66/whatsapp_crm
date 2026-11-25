@@ -16,8 +16,10 @@ describe('rcsSendConfig', () => {
         RCS_BASE_URL: ' https://rcs.example.com/v1 ',
         RCS_TOKEN: 'tok',
         RCS_SENDER_ID: 'sender-1',
+        RCS_WORKSPACE_ID: ACCOUNT,
       })
     ).toEqual({
+      accountId: ACCOUNT,
       baseUrl: 'https://rcs.example.com/v1',
       token: 'tok',
       senderId: 'sender-1',
@@ -35,6 +37,17 @@ describe('rcsSendConfig', () => {
     const line = String(log.mock.calls[0]?.[0] ?? '');
     expect(line).toContain('RCS_SENDER_ID');
     expect(line).not.toContain('secret-token');
+  });
+
+  it('is off without the workspace it is for', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const all = {
+      RCS_BASE_URL: 'https://rcs.example.com',
+      RCS_TOKEN: 't',
+      RCS_SENDER_ID: 's',
+    };
+    expect(rcsSendConfig(all)).toBeNull();
+    expect(rcsSendConfig({ ...all, RCS_WORKSPACE_ID: 'acme' })).toBeNull();
   });
 
   it('refuses a plain-http or malformed base URL', () => {

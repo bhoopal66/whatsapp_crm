@@ -175,6 +175,7 @@ describe('runHrAutomsgDrain: RCS sender', () => {
     vi.stubEnv('RCS_BASE_URL', 'https://rcs.example');
     vi.stubEnv('RCS_TOKEN', 't');
     vi.stubEnv('RCS_SENDER_ID', 's');
+    vi.stubEnv('RCS_WORKSPACE_ID', '11111111-1111-4111-8111-111111111111');
     await runHrAutomsgDrain({ now: NOW });
     const rcs = h.processDue.mock.calls[0][1].senders.rcs;
     expect(typeof rcs?.send).toBe('function');
@@ -196,6 +197,7 @@ describe('runHrAutomsgDrain: SMS sender', () => {
     vi.stubEnv('DINSTAR_BASE_URL', 'https://gw.example');
     vi.stubEnv('DINSTAR_USERNAME', 'u');
     vi.stubEnv('DINSTAR_PASSWORD', 'p');
+    vi.stubEnv('SMS_WORKSPACE_ID', '11111111-1111-4111-8111-111111111111');
     await runHrAutomsgDrain({ now: NOW });
     const sms = h.processDue.mock.calls[0][1].senders.sms;
     expect(typeof sms?.send).toBe('function');

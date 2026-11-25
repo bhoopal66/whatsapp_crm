@@ -388,6 +388,7 @@ describe('SMS channel (migration 226)', () => {
     r.ctx.channel = 'sms';
     const smsSent: TemplateSendRequest[] = [];
     const port: SendPort | null = sms && {
+      accountId: sms.accountId,
       async send(req) {
         smsSent.push(req);
         return sms.send(req);
@@ -398,8 +399,32 @@ describe('SMS channel (migration 226)', () => {
     return { ...r, deps, smsSent };
   }
   const ok: SendPort = {
+    accountId: 'acc',
     send: async () => ({ providerMessageId: 'T1:42', messageId: null }),
   };
+
+  it('another workspace’s gateway is no gateway', async () => {
+    const { store, sent, smsSent, deps } = smsRig({ ...ok, accountId: 'other' });
+    store.add(row('r1'));
+    expect(await processRow(row('r1'), deps)).toBe(
+      'held:channel_not_connected'
+    );
+    expect([...sent, ...smsSent]).toEqual([]);
+  });
+
+  it('a setting that cannot be read holds the row', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const r = rig();
+    r.store.add(row('r1'));
+    const read = r.store.state.bind(r.store);
+    vi.spyOn(r.store, 'state').mockImplementation(async (id) => {
+      const st = await read(id);
+      return st && { ...st, settings: { ...st.settings, tz: 'Factory' } };
+    });
+    expect(await processRow(row('r1'), r.deps)).toBe('held:quiet_hours');
+    expect(r.sent).toEqual([]);
+    vi.mocked(console.error).mockRestore();
+  });
 
   it('no SMS sender -> held channel_not_connected; neither WhatsApp nor RCS is used', async () => {
     const rcsCalls: TemplateSendRequest[] = [];
@@ -452,6 +477,7 @@ describe('RCS channel (migration 215)', () => {
     r.ctx.channel = 'rcs';
     const rcsSent: TemplateSendRequest[] = [];
     const port: SendPort | null = rcs && {
+      accountId: rcs.accountId,
       async send(req) {
         rcsSent.push(req);
         return rcs.send(req);
@@ -461,6 +487,7 @@ describe('RCS channel (migration 215)', () => {
     return { ...r, deps, rcsSent };
   }
   const ok: SendPort = {
+    accountId: 'acc',
     send: async () => ({ providerMessageId: 'rcs-1', messageId: null }),
   };
 
