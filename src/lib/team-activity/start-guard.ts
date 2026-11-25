@@ -163,22 +163,25 @@ export async function checkHumanSend(
 
 async function unlockRpc(
   db: SupabaseClient,
-  fn: 'team_activity_use_unlock' | 'team_activity_return_unlock',
+  fn:
+    | 'team_activity_use_unlock'
+    | 'team_activity_return_unlock'
+    | 'team_activity_release_unlock',
   args: Record<string, string>
-): Promise<boolean> {
+): Promise<{ done: boolean; missing?: boolean }> {
   try {
     const { data, error } = await db.rpc(fn, args);
     if (error) {
       console.error(`[team-activity] ${fn} failed:`, error.message);
-      return false;
+      return { done: false, missing: error.code === 'PGRST202' };
     }
-    return data === true;
+    return { done: data === true };
   } catch (err) {
     console.error(
       `[team-activity] ${fn} failed:`,
       err instanceof Error ? err.message : String(err)
     );
-    return false;
+    return { done: false };
   }
 }
 
@@ -187,13 +190,14 @@ async function unlockRpc(
  * once. True only when it was spent; any error is false, so the send
  * that needed it stays refused. `db` is the sender's own client.
  */
-export function spendUnlock(
+export async function spendUnlock(
   db: SupabaseClient,
   conversationId: string
 ): Promise<boolean> {
-  return unlockRpc(db, 'team_activity_use_unlock', {
+  const { done } = await unlockRpc(db, 'team_activity_use_unlock', {
     p_conversation: conversationId,
   });
+  return done;
 }
 
 /**
@@ -201,19 +205,27 @@ export function spendUnlock(
  * (team_activity_return_unlock), after the send it was spent on certainly
  * did not go out. On the service role, for the person the send was
  * authenticated as: the person could otherwise give it back while the
- * send was under way, and use it again (334). Best-effort: never throws.
+ * send was under way, and use it again (334). Until 334
+ * is applied that function is missing, and the older one gives it back on
+ * `sender`, the sender's own client. Best-effort: never throws.
  */
-export function returnUnlock(
+export async function returnUnlock(
   admin: SupabaseClient,
+  sender: SupabaseClient,
   accountId: string,
   userId: string,
   conversationId: string
 ): Promise<boolean> {
-  return unlockRpc(admin, 'team_activity_return_unlock', {
-    p_account: accountId,
-    p_user: userId,
+  const { done, missing } = await unlockRpc(
+    admin,
+    'team_activity_return_unlock',
+    { p_account: accountId, p_user: userId, p_conversation: conversationId }
+  );
+  if (!missing) return done;
+  const old = await unlockRpc(sender, 'team_activity_release_unlock', {
     p_conversation: conversationId,
   });
+  return old.done;
 }
 
 /**

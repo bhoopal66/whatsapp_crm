@@ -950,6 +950,7 @@ export async function sendMessageToConversation(
       unlockSpent = false;
       await returnUnlock(
         supabaseAdmin(),
+        db,
         accountId,
         senderUserId,
         conversationId
