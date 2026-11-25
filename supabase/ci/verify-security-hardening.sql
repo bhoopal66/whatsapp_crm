@@ -215,7 +215,7 @@ BEGIN
   END IF;
   n := n + 1;
   r := pg_temp.sh_try('authenticated', u_ad, format(
-    'INSERT INTO broadcast_recipients (broadcast_id, contact_id, status) VALUES (%L, %L, ''pending'')',
+    'INSERT INTO broadcast_recipients (broadcast_id, contact_id) VALUES (%L, %L)',  -- 331: no status
     bc_a, ct));
   IF r <> 'ok' THEN
     failed := array_append(failed, ('admin inserts a broadcast recipient (want ok): ' || r)::text);

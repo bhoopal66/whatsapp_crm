@@ -117,8 +117,8 @@ BEGIN
   r := pg_temp.rc_try('authenticated', u_admin, format(
          'UPDATE broadcast_recipients SET status = ''sent'', sent_at = now() WHERE id = %L', rc));
   n := n + 1;
-  IF r <> '1' THEN
-    failed := array_append(failed, ('an admin''s status update failed: ' || r)::text);
+  IF r NOT LIKE 'ERROR 42501%' THEN  -- 331: the server's
+    failed := array_append(failed, ('an admin''s status update: ' || r)::text);
   END IF;
 
   r := pg_temp.rc_try('authenticated', u_admin, format(
@@ -164,8 +164,8 @@ BEGIN
   r := pg_temp.rc_try('authenticated', u_admin, format(
          'UPDATE broadcast_recipients SET status = ''replied'', replied_at = now() WHERE id = %L', rc));
   n := n + 1;
-  IF r <> '1' THEN
-    failed := array_append(failed, ('an admin''s status update on a classified row failed: ' || r)::text);
+  IF r NOT LIKE 'ERROR 42501%' THEN  -- 331: the server's
+    failed := array_append(failed, ('an admin''s status update on a classified row: ' || r)::text);
   END IF;
 
   r := pg_temp.rc_try('authenticated', u_admin, format(

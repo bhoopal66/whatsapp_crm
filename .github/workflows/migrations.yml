@@ -1666,6 +1666,9 @@ jobs:
 
       - name: Verify that access ends with the person (330)
         run: supabase db query --local --file supabase/ci/verify-leaving-access.sql
+      # 331: one workspace never holds up the queues all of them share.
+      - name: Verify every workspace's turn in the shared queues (331)
+        run: supabase db query --local --file supabase/ci/verify-fair-queues.sql
       - name: Verify the numbers are written by the server only (322)
         run: supabase db query --local --file supabase/ci/verify-whatsapp-config-server-only.sql
       # 326: one workspace's receipts never hold back another's messages.

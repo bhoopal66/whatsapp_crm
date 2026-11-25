@@ -395,7 +395,11 @@ describe('continuing a campaign the API created', () => {
         .replace(/--.*$/gm, '')
         .includes('audience_filter')
     );
-    expect(writers).toEqual(['001_initial_schema.sql']); // the column itself
+    // The column, and the session's grant on it (331: no function writes it).
+    expect(writers).toEqual([
+      '001_initial_schema.sql',
+      '331_fair_queues.sql',
+    ]);
 
     const wizard = 'src/hooks/use-broadcast-sending.ts';
     const draft = 'src/app/(dashboard)/broadcasts/new/page.tsx';
