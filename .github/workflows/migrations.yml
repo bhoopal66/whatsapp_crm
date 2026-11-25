@@ -1655,6 +1655,10 @@ jobs:
       - name: Verify what a calendar row may ask of the app (324)
         run: supabase db query --local --file supabase/ci/verify-calendar-limits.sql
 
+      # 326: one workspace's receipts never hold back another's messages.
+      - name: Verify every workspace's turn in the inbound queue (326)
+        run: supabase db query --local --file supabase/ci/verify-fair-inbox.sql
+
       # Migration 316: the rest of the case desk findings.
       - name: Verify the rest of the case desk
         run: supabase db query --local --file supabase/ci/verify-desk-rest.sql
