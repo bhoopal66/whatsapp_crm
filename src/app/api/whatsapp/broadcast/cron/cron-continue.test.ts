@@ -225,7 +225,7 @@ describe('continuing a scheduled campaign', () => {
     expect(h.afterCallbacks).toHaveLength(1);
   });
 
-  it('starts one campaign per tick; one with nothing left does not use it', async () => {
+  it('starts one campaign per account and tick; one with nothing left does not use it', async () => {
     const w = use(world([1, 1, 1]));
     w.broadcast_recipients[0].status = 'sent';
     expect(await tick()).toMatchObject({ started: 1, skipped: 1 });
@@ -236,6 +236,18 @@ describe('continuing a scheduled campaign', () => {
     });
     expect(w.broadcasts[1].delivery_locked_at).not.toBeNull();
     expect(w.broadcasts[2].delivery_locked_at).toBeNull();
+  });
+
+  it("starts another workspace's in the same tick", async () => {
+    const w = use(world([1, 1, 1]));
+    for (const rows of Object.values(w as Record<string, Row[]>))
+      for (const row of [...rows])
+        if (row.account_id === 'acct-1' && !w.broadcasts.includes(row))
+          rows.push({ ...row, account_id: 'acct-other' });
+    w.broadcasts[2].account_id = 'acct-other';
+    await tick();
+    const locks = w.broadcasts.map((b) => b.delivery_locked_at != null);
+    expect(locks).toEqual([true, false, true]);
   });
 
   it.each([
@@ -396,10 +408,7 @@ describe('continuing a campaign the API created', () => {
         .includes('audience_filter')
     );
     // The column, and the session's grant on it (331: no function writes it).
-    expect(writers).toEqual([
-      '001_initial_schema.sql',
-      '331_fair_queues.sql',
-    ]);
+    expect(writers).toEqual(['001_initial_schema.sql', '331_fair_queues.sql']);
 
     const wizard = 'src/hooks/use-broadcast-sending.ts';
     const draft = 'src/app/(dashboard)/broadcasts/new/page.tsx';

@@ -309,11 +309,6 @@ function NewBroadcastWizard() {
             account_id: accountId,
             status: 'draft',
             total_recipients: 0,
-            sent_count: 0,
-            delivered_count: 0,
-            read_count: 0,
-            replied_count: 0,
-            failed_count: 0,
           })
           .select('id')
           .single(),

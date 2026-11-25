@@ -77,9 +77,7 @@ export async function POST(
     // Same gate as the batch send endpoint: running a broadcast is a
     // write, and viewers are read-only. Resuming is no different — it
     // puts real messages on real phones.
-    const { supabase, accountId, userId } = assertSalesAccess(
-      await requireRole('admin')
-    );
+    const { accountId, userId } = assertSalesAccess(await requireRole('admin'));
 
     const limit = checkRateLimit(
       `broadcast-resume:${userId}`,
@@ -96,13 +94,18 @@ export async function POST(
     // own next pass must not undo a Stop.
     const opts = { resumeStopped: body?.resume_stopped === true };
 
+    // The lock, the status and the recipients' stamps are the server's
+    // (migration 331): the claim names the account, so nothing below
+    // touches another workspace's campaign.
+    const admin = supabaseAdmin();
+
     // Claim BEFORE planning. Two clicks on Resume, or a click while an
     // earlier pass is still running, would otherwise both build a plan
     // from the same 'pending' rows and message everyone twice — and a
     // WhatsApp message cannot be recalled. The claim is one conditional
     // UPDATE, so exactly one caller wins.
     const claimed = await claimBroadcastDelivery(
-      supabase,
+      admin,
       accountId,
       id,
       claimedAt
@@ -120,20 +123,16 @@ export async function POST(
     settleId = id;
 
     const { plan, remaining, unsendable } = await planBroadcastResume(
-      supabase,
+      admin,
       accountId,
       id,
       scope,
       opts
     );
 
-    await markBroadcastSending(supabase, id, opts);
+    await markBroadcastSending(admin, id, opts);
     claimedId = null; // ownership passes to the after() block
 
-    // Service-role client for the fan-out: it outlives the request, and
-    // every id in the plan was already resolved through an
-    // account-scoped read above.
-    const admin = supabaseAdmin();
     after(() => runBroadcastPass(admin, plan, token));
 
     return NextResponse.json(
