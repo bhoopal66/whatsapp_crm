@@ -11,13 +11,17 @@
 export const WHATSAPP_MAX_FILE_BYTES = 100 * 1024 * 1024;
 
 export class BodyTooLargeError extends Error {
-  constructor(
-    /** The declared size, or what had been read when it was cut off. */
-    readonly bytes: number,
-    readonly maxBytes: number
-  ) {
+  /** The declared size, or what had been read when it was cut off. */
+  readonly bytes: number;
+  readonly maxBytes: number;
+
+  // No parameter properties: the customer-docs worker loads this file
+  // with type stripping, which cannot compile them.
+  constructor(bytes: number, maxBytes: number) {
     super(`Body of ${bytes} bytes exceeds the ${maxBytes}-byte limit`);
     this.name = 'BodyTooLargeError';
+    this.bytes = bytes;
+    this.maxBytes = maxBytes;
   }
 }
 

@@ -7,10 +7,13 @@
 // app: the share is a `hard` CIFS mount, so a NAS outage blocks file I/O,
 // and that must never stall the app.
 //
-// Node loads this file directly with type stripping, so it imports only
-// `node:` built-ins and uses only erasable TypeScript: no `@/` aliases,
-// no relative or npm imports, no enums, namespaces or parameter
-// properties.
+// Node loads this file directly with type stripping, and
+// scripts/customer-docs-worker.mjs resolves `@/` and extensionless
+// relative imports for it. So this file and everything it imports, all
+// the way down, may import only `node:` built-ins and other such src
+// files (no npm package: the worker's sandbox need not see
+// node_modules), and may use only erasable TypeScript: no enums,
+// namespaces or parameter properties. worker-start.test.ts starts it.
 //
 // Logging rule: ids and refs only. Never a URL (a storage URL is a
 // bearer link), file contents, the service key or a customer's file
@@ -19,7 +22,7 @@
 
 import { createHash } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
-import { BlockList, isIP } from 'node:net';
+import { isIP } from 'node:net';
 import {
   copyFile,
   link,
@@ -31,6 +34,18 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
+
+import { BodyTooLargeError } from '@/lib/media/capped-body';
+import {
+  encodedObjectPath,
+  parseOwnObjectUrl,
+  type OwnObjectRef,
+} from '@/lib/media/own-object';
+import {
+  isPrivateOrReservedIp,
+  safeFetch,
+  UnsafeUrlError,
+} from '@/lib/webhooks/ssrf';
 
 export const MARKER_FILE = '.wacrm-customer-docs';
 export const INCOMING_DIR = '.incoming';
@@ -101,7 +116,11 @@ export type Downloaded =
   | { ok: true; bytes: Uint8Array }
   | { ok: false; outcome: 'retry' | 'failed'; error: string };
 
-export type Download = (mediaUrl: string) => Promise<Downloaded>;
+/** A row's media link; `docId` is the row, whose account decides. */
+export type Download = (mediaUrl: string, docId: string) => Promise<Downloaded>;
+
+/** The account a row belongs to, null when there is no such row. */
+export type AccountOf = (docId: string) => Promise<string | null>;
 
 /** A private Storage object, fetched with the service key. */
 export type StorageDownload = (
@@ -425,47 +444,20 @@ export function fileNameFor(
 
 // ------------------------------------------------------------ download
 
-const PUBLIC_CHAT_MEDIA = '/storage/v1/object/public/chat-media/';
 const MAX_REDIRECTS = 3;
-
-// Private, loopback, link-local and unique-local ranges (plus "this
-// network", CGNAT and the deprecated site-local block). BlockList also
-// matches an IPv4-mapped IPv6 literal against the IPv4 subnets.
-const PRIVATE_IPS = new BlockList();
-for (const [net, bits] of [
-  ['0.0.0.0', 8],
-  ['10.0.0.0', 8],
-  ['100.64.0.0', 10],
-  ['127.0.0.0', 8],
-  ['169.254.0.0', 16],
-  ['172.16.0.0', 12],
-  ['192.168.0.0', 16],
-] as const) {
-  PRIVATE_IPS.addSubnet(net, bits, 'ipv4');
-}
-for (const [net, bits] of [
-  ['::', 128],
-  ['::1', 128],
-  ['fe80::', 10],
-  ['fec0::', 10],
-  ['fc00::', 7],
-] as const) {
-  PRIVATE_IPS.addSubnet(net, bits, 'ipv6');
-}
 
 /**
  * An external download hop: https, and not a name or IP literal that
- * points into a private network. No DNS lookup: this is defence in depth
- * on top of the URL the gateway handed us, not an SSRF guard.
+ * points into a private network. The early check only: `safeFetch` vets
+ * the address the socket connects to, so a public name that resolves to
+ * a private address is refused too.
  */
 export function isSafeExternalUrl(u: URL): boolean {
   if (u.protocol !== 'https:') return false;
   let host = u.hostname.toLowerCase().replace(/(?<!\.)\.+$/, '');
   if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
   if (!host) return false;
-  const family = isIP(host);
-  if (family === 4) return !PRIVATE_IPS.check(host, 'ipv4');
-  if (family === 6) return !PRIVATE_IPS.check(host, 'ipv6');
+  if (isIP(host)) return !isPrivateOrReservedIp(host);
   return !(
     host === 'localhost' ||
     host.endsWith('.localhost') ||
@@ -474,88 +466,171 @@ export function isSafeExternalUrl(u: URL): boolean {
   );
 }
 
+/** The one bucket a media link may name. */
+const MEDIA_BUCKET = 'chat-media';
+
 /**
- * Where to fetch a stored media URL from. Only a public chat-media object
- * is fetched from the configured base: the public origin changes with the
- * Cloudflare tunnel, so it is matched on the path, never the origin, and
- * the public Supabase URL may sit under a path prefix (production's is
- * `https://<host>/supabase`), so the object path is found anywhere in the
- * URL's path and everything before it is dropped. Any other Storage path
- * (a private bucket) is refused. Anything else must be a safe https URL
- * (`isSafeExternalUrl`).
+ * What a stored media URL names: an object of ours in chat-media
+ * (`parseOwnObjectUrl`: matched on the path, since the public origin
+ * changes with the tunnel and may sit under a prefix, and the host is
+ * never contacted), or a file at a safe external https URL. Any other
+ * Storage path (a private bucket, a signed link, an object outside an
+ * account's folder) is refused.
  */
 export function resolveMediaUrl(
-  mediaUrl: string,
-  baseUrl: string
-): { ok: true; url: string; internal: boolean } | { ok: false } {
+  mediaUrl: string
+):
+  | { ok: true; own: OwnObjectRef }
+  | { ok: true; own: null; url: string }
+  | { ok: false } {
+  const own = parseOwnObjectUrl(mediaUrl);
+  if (own) {
+    return own.bucket === MEDIA_BUCKET ? { ok: true, own } : { ok: false };
+  }
   let u: URL;
   try {
     u = new URL(mediaUrl);
   } catch {
     return { ok: false };
   }
-  const at = u.pathname.indexOf(PUBLIC_CHAT_MEDIA);
-  if (at >= 0) {
-    return {
-      ok: true,
-      url: `${baseUrl.replace(/(?<!\/)\/+$/, '')}${u.pathname.slice(at)}${u.search}`,
-      internal: true,
-    };
-  }
   if (u.pathname.includes('/storage/v1/object/')) return { ok: false };
   if (!isSafeExternalUrl(u)) return { ok: false };
-  return { ok: true, url: u.toString(), internal: false };
+  return { ok: true, own: null, url: u.toString() };
 }
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
+const UNSUPPORTED_URL: Downloaded = {
+  ok: false,
+  outcome: 'failed',
+  error: 'unsupported media URL',
+};
+const TOO_LARGE: Downloaded = {
+  ok: false,
+  outcome: 'failed',
+  error: 'too large',
+};
+
+/**
+ * Reads the row's account over PostgREST (178 lets the service role
+ * SELECT it). Throws when it cannot be read; the message carries no URL.
+ */
+export function makeAccountOf(opts: {
+  baseUrl: string;
+  serviceKey: string;
+  fetchImpl?: FetchLike;
+  timeoutMs?: number;
+}): AccountOf {
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const base = opts.baseUrl.replace(/(?<!\/)\/+$/, '');
+  return async (docId) => {
+    if (!ID_RE.test(docId)) return null;
+    const res = await fetchImpl(
+      `${base}/rest/v1/customer_documents?select=account_id&id=eq.${docId}`,
+      {
+        headers: serviceHeaders(opts.serviceKey),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(opts.timeoutMs ?? RPC_TIMEOUT_MS),
+      }
+    );
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const rows = (await res.json()) as { account_id?: unknown }[];
+    if (!Array.isArray(rows)) throw new Error('not a row list');
+    const account = rows[0]?.account_id;
+    return typeof account === 'string' ? account : null;
+  };
+}
+
+/**
+ * Downloads what a row's media link names.
+ *
+ * Our own chat-media object is read from the configured base with the
+ * service key, which opens every account's files. So the row's account
+ * is looked up first and the object must be in that account's folder:
+ * the link alone (it came in with a message) never decides.
+ *
+ * Anything else is a gateway's link: no credentials, and every hop goes
+ * through `externalFetch`, by default the app's SSRF guard. That is an
+ * option of its own so that a stub for our own requests can't weaken it.
+ */
 export function makeDownload(opts: {
   baseUrl: string;
+  serviceKey: string;
+  /** Default: `makeAccountOf` on the same base, key and `fetchImpl`. */
+  accountOf?: AccountOf;
+  /** Our own Supabase only. */
   fetchImpl?: FetchLike;
+  externalFetch?: FetchLike;
   maxBytes?: number;
   timeoutMs?: number;
 }): Download {
-  const fetchImpl = opts.fetchImpl ?? fetch;
   const maxBytes = opts.maxBytes ?? MAX_BYTES;
   const timeoutMs = opts.timeoutMs ?? DOWNLOAD_TIMEOUT_MS;
-  const unsupported: Downloaded = {
-    ok: false,
-    outcome: 'failed',
-    error: 'unsupported media URL',
+  const accountOf = opts.accountOf ?? makeAccountOf(opts);
+  const externalFetch: FetchLike =
+    opts.externalFetch ??
+    ((url, init) => safeFetch(url, init, { maxDecodedBytes: maxBytes }));
+  const base = opts.baseUrl.replace(/(?<!\/)\/+$/, '');
+
+  const downloadOwn = async (
+    ref: OwnObjectRef,
+    docId: string
+  ): Promise<Downloaded> => {
+    let account: string | null;
+    try {
+      account = await accountOf(docId);
+    } catch (e) {
+      return {
+        ok: false,
+        outcome: 'retry',
+        error: `account lookup: ${describeError(e)}`,
+      };
+    }
+    if (account !== ref.accountId) {
+      return {
+        ok: false,
+        outcome: 'failed',
+        error: 'media of another account',
+      };
+    }
+    return fetchStorageObject(
+      `${base}/storage/v1/object/authenticated/${encodedObjectPath(ref)}`,
+      opts
+    );
   };
-  return async (mediaUrl) => {
-    const target = resolveMediaUrl(mediaUrl, opts.baseUrl);
-    if (!target.ok) return unsupported;
-    // No credentials on a media URL download: a public chat-media object
-    // needs none, and the service key must never reach a gateway or any
-    // storage path but makeStorageDownload's. Redirects are followed by
-    // hand so every hop is checked;
-    // our own Storage never redirects a public object.
+
+  return async (mediaUrl, docId) => {
+    const target = resolveMediaUrl(mediaUrl);
+    if (!target.ok) return UNSUPPORTED_URL;
+    if (target.own) return downloadOwn(target.own, docId);
+    // Redirects are followed by hand so every hop is checked.
     try {
       const signal = AbortSignal.timeout(timeoutMs);
       let url = target.url;
       let res: Response;
       for (let hops = 0; ; hops++) {
-        res = await fetchImpl(url, { redirect: 'manual', signal });
+        res = await externalFetch(url, { redirect: 'manual', signal });
         if (!REDIRECT_STATUSES.has(res.status)) break;
         await res.body?.cancel().catch(() => {});
         const location = res.headers.get('location');
-        if (target.internal || hops >= MAX_REDIRECTS || !location)
-          return unsupported;
+        if (hops >= MAX_REDIRECTS || !location) return UNSUPPORTED_URL;
         let next: URL;
         try {
           next = new URL(location, url);
         } catch {
-          return unsupported;
+          return UNSUPPORTED_URL;
         }
-        if (!isSafeExternalUrl(next)) return unsupported;
+        if (!isSafeExternalUrl(next)) return UNSUPPORTED_URL;
         url = next.toString();
       }
       return await readBody(res, maxBytes);
     } catch (e) {
-      return { ok: false, outcome: 'retry', error: describeDownloadError(e) };
+      return downloadFailure(e);
     }
   };
 }
@@ -573,7 +648,7 @@ async function readBody(res: Response, maxBytes: number): Promise<Downloaded> {
   const declared = Number(res.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxBytes) {
     await res.body?.cancel().catch(() => {});
-    return { ok: false, outcome: 'failed', error: 'too large' };
+    return TOO_LARGE;
   }
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -585,7 +660,7 @@ async function readBody(res: Response, maxBytes: number): Promise<Downloaded> {
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel().catch(() => {});
-        return { ok: false, outcome: 'failed', error: 'too large' };
+        return TOO_LARGE;
       }
       chunks.push(value);
     }
@@ -593,7 +668,51 @@ async function readBody(res: Response, maxBytes: number): Promise<Downloaded> {
   return { ok: true, bytes: Buffer.concat(chunks, total) };
 }
 
-/** The one private bucket the worker may read (migration 180). */
+function serviceHeaders(serviceKey: string): Record<string, string> {
+  return { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+}
+
+/**
+ * The one request that sends the service key to Storage. Its callers
+ * build the URL from the configured base and a checked object. Never
+ * follows a redirect (a redirect would carry nothing, but its target is
+ * not ours to trust either).
+ */
+async function fetchStorageObject(
+  url: string,
+  opts: {
+    serviceKey: string;
+    fetchImpl?: FetchLike;
+    maxBytes?: number;
+    timeoutMs?: number;
+  }
+): Promise<Downloaded> {
+  try {
+    const res = await (opts.fetchImpl ?? fetch)(url, {
+      headers: {
+        ...serviceHeaders(opts.serviceKey),
+        // The stored bytes: fetch would undo a compressed body and leave
+        // its length wrong.
+        'Accept-Encoding': 'identity',
+      },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(opts.timeoutMs ?? DOWNLOAD_TIMEOUT_MS),
+    });
+    if (REDIRECT_STATUSES.has(res.status)) {
+      await res.body?.cancel().catch(() => {});
+      return {
+        ok: false,
+        outcome: 'failed',
+        error: 'storage redirect refused',
+      };
+    }
+    return await readBody(res, opts.maxBytes ?? MAX_BYTES);
+  } catch (e) {
+    return downloadFailure(e);
+  }
+}
+
+/** The one bucket a storage pair may name (migration 180). */
 export const CASE_FILES_BUCKET = 'case-files';
 
 /**
@@ -616,12 +735,7 @@ export function storageObjectUrl(
   return `${baseUrl.replace(/(?<!\/)\/+$/, '')}/storage/v1/object/${bucket}/${encoded}`;
 }
 
-/**
- * Downloads a staff upload or case build from the private bucket. This is
- * the only request that carries the service key to Storage, so it goes
- * only to `storageObjectUrl` and never follows a redirect (a redirect
- * would carry nothing, but its target is not ours to trust either).
- */
+/** Downloads a staff upload or case build (`storageObjectUrl` only). */
 export function makeStorageDownload(opts: {
   baseUrl: string;
   serviceKey: string;
@@ -629,48 +743,33 @@ export function makeStorageDownload(opts: {
   maxBytes?: number;
   timeoutMs?: number;
 }): StorageDownload {
-  const fetchImpl = opts.fetchImpl ?? fetch;
-  const maxBytes = opts.maxBytes ?? MAX_BYTES;
-  const timeoutMs = opts.timeoutMs ?? DOWNLOAD_TIMEOUT_MS;
-  const unsupported: Downloaded = {
-    ok: false,
-    outcome: 'failed',
-    error: 'unsupported storage location',
-  };
   return async (bucket, path) => {
     const url = storageObjectUrl(opts.baseUrl, bucket, path);
-    if (url === null) return unsupported;
-    try {
-      const res = await fetchImpl(url, {
-        headers: {
-          apikey: opts.serviceKey,
-          Authorization: `Bearer ${opts.serviceKey}`,
-        },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (REDIRECT_STATUSES.has(res.status)) {
-        await res.body?.cancel().catch(() => {});
-        return {
-          ok: false,
-          outcome: 'failed',
-          error: 'storage redirect refused',
-        };
-      }
-      return await readBody(res, maxBytes);
-    } catch (e) {
-      return { ok: false, outcome: 'retry', error: describeDownloadError(e) };
+    if (url === null) {
+      return {
+        ok: false,
+        outcome: 'failed',
+        error: 'unsupported storage location',
+      };
     }
+    return fetchStorageObject(url, opts);
   };
+}
+
+function downloadFailure(e: unknown): Downloaded {
+  if (e instanceof UnsafeUrlError) return UNSUPPORTED_URL;
+  if (e instanceof BodyTooLargeError) return TOO_LARGE;
+  return { ok: false, outcome: 'retry', error: describeDownloadError(e) };
 }
 
 function describeDownloadError(e: unknown): string {
   const name = (e as { name?: unknown })?.name;
   if (name === 'TimeoutError' || name === 'AbortError')
     return 'download timed out';
-  const cause = (e as { cause?: { code?: unknown } })?.cause;
-  if (cause && typeof cause.code === 'string')
-    return `download failed (${cause.code})`;
+  // safeFetch's errors carry the code themselves, fetch's on the cause.
+  const code =
+    errCode(e) ?? errCode((e as { cause?: unknown } | undefined)?.cause);
+  if (code) return `download failed (${code})`;
   return 'download failed';
 }
 
@@ -969,7 +1068,7 @@ async function processRow(
   // (180) has a storage pair instead. A row with neither is refused.
   let got: Downloaded;
   if (typeof doc.media_url === 'string') {
-    got = await deps.download(doc.media_url);
+    got = await deps.download(doc.media_url, doc.id);
   } else if (doc.storage_bucket != null || doc.storage_path != null) {
     got = await deps.storageDownload(
       doc.storage_bucket ?? null,
