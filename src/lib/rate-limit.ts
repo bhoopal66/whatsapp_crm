@@ -151,6 +151,8 @@ export const RATE_LIMITS = {
    *  while some are left. 5/min once cut campaigns short (issue #472);
    *  60/min per user bounds a script in a loop. */
   broadcast: { limit: 60, windowMs: 60_000 },
+  /** POST /api/push/test, per person: each runs a delivery pass. */
+  pushTest: { limit: 6, windowMs: 60_000 },
   /** POST /api/automations/engine, per workspace: each call may queue
    *  work in the cron that every workspace shares. */
   automationEngine: { limit: 60, windowMs: 60_000 },

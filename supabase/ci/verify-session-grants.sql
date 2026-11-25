@@ -68,6 +68,8 @@ BEGIN
     ASSERT false, 'a name has no length limit';
   EXCEPTION WHEN check_violation THEN NULL; END;
 
+  RESET ROLE;
+
   -- ---------- 4. Push devices ----------
   FOR i IN 1..25 LOOP
     INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth)
@@ -79,7 +81,6 @@ BEGIN
     INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (u_admin, 'https://x/', repeat('A', 300), 'short');
     ASSERT false, 'a key of any length is stored';
   EXCEPTION WHEN check_violation THEN NULL; END;
-  RESET ROLE;
 
   -- ---------- 5. Roles ----------
   FOR r IN

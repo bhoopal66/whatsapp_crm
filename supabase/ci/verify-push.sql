@@ -174,7 +174,8 @@ BEGIN
   r := pg_temp.pu_try('authenticated', u_c, format(
     'INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (%L, %L, %L, %L)', u_c, 'https://push.example.invalid/c-own', 'k', 'a'));
   n := n + 1;
-  IF r <> 'ok' THEN failed := array_append(failed, ('a person adds their own device: ' || r)::text); END IF;
+  IF r NOT LIKE 'ERROR 42501:%' THEN failed := array_append(failed, ('a session registered a device (329: the server does): ' || r)::text); END IF;
+  INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (u_c, 'https://push.example.invalid/c-own', 'k', 'a');
   r := pg_temp.pu_try('authenticated', u_c, format(
     'INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (%L, %L, %L, %L)', u_b, 'https://push.example.invalid/c-forged', 'k', 'a'));
   n := n + 1;

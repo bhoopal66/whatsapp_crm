@@ -17,6 +17,8 @@
 // password is ever logged.
 // ============================================================
 
+import { supabaseAdmin } from '@/lib/flows/admin-client';
+import { forgetPushDevices } from '@/lib/push/forget';
 import { NextResponse } from 'next/server';
 import { createClient as createThrowawayClient } from '@supabase/supabase-js';
 
@@ -127,6 +129,7 @@ export async function POST(request: Request) {
     return json(503, MESSAGES.unavailable);
   }
 
+  await forgetPushDevices(supabaseAdmin(), user.id);
   const { error: signOutError } = await supabase.auth.signOut({
     scope: 'others',
   });

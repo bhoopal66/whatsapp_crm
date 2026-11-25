@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// A device registers under the caller's RLS client; an endpoint that
-// already exists is updated by the service role (no client UPDATE grant
-// on push_subscriptions), only for its own holder or the same keys.
+// The server registers the device for the signed-in person (329); an
+// endpoint that already exists is updated only for its own holder or the
+// same keys.
 
 const mocks = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
@@ -21,6 +21,7 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
     from: () => ({
+      insert: mocks.insert,
       upsert: mocks.upsert,
       select: () => ({
         eq: () => ({ maybeSingle: () => mocks.existing() }),
@@ -61,7 +62,7 @@ describe('POST /api/push/subscribe', () => {
       userId: 'user-1',
       accountId: 'acct-1',
       role: 'agent',
-      supabase: { from: () => ({ insert: mocks.insert }) },
+      supabase: {},
     });
     mocks.insert.mockResolvedValue({ error: null });
     mocks.upsert.mockResolvedValue({ error: null });

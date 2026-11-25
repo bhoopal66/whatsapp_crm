@@ -10,11 +10,19 @@ import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { pushConfig } from '@/lib/push/config';
 import { dispatchPush } from '@/lib/push/dispatch';
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
 import { testOutcome, type PushTestOutcome } from '@/lib/push/test-outcome';
 
 export async function POST() {
   try {
     const { userId, accountId } = await getCurrentAccount();
+    // Each test runs a pass over everybody's queue.
+    const limit = checkRateLimit(`push:test:${userId}`, RATE_LIMITS.pushTest);
+    if (!limit.success) return rateLimitResponse(limit);
     if (!pushConfig()) {
       return NextResponse.json(
         { error: 'push_not_configured' },

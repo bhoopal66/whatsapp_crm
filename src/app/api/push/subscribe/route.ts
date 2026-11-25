@@ -1,6 +1,6 @@
 // ============================================================
 // POST /api/push/subscribe — register this browser for web push
-// (migration 109). Insert under the caller's RLS client. An endpoint
+// (migration 109). The server inserts for the signed-in person. An endpoint
 // that already exists is updated with the service role (clients have no
 // UPDATE grant on push_subscriptions), but only when the row is the
 // caller's own (keys refreshed) or carries the very keys posted, which
@@ -41,7 +41,7 @@ function isKey(value: unknown): value is string {
 
 export async function POST(request: Request) {
   try {
-    const { supabase, userId } = await getCurrentAccount();
+    const { userId } = await getCurrentAccount();
     const body = (await request.json().catch(() => null)) as {
       endpoint?: unknown;
       keys?: { p256dh?: unknown; auth?: unknown } | null;
@@ -73,7 +73,11 @@ export async function POST(request: Request) {
       auth,
       user_agent: userAgent,
     };
-    const { error } = await supabase.from('push_subscriptions').insert(row);
+    // The server's own write (329): a session that has ended registers no
+    // device with what is left of its token.
+    const { error } = await supabaseAdmin()
+      .from('push_subscriptions')
+      .insert(row);
     if (error && error.code === '23505') {
       return await takeOver(row);
     } else if (error) {

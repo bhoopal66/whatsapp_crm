@@ -38,4 +38,7 @@ END $$;
 
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.ai_configs FROM anon, authenticated;
 
+-- Push devices are registered by the server, for a session that still exists.
+REVOKE INSERT ON TABLE public.push_subscriptions FROM anon, authenticated;
+
 RESET lock_timeout;

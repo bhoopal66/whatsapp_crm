@@ -15,6 +15,7 @@ BEGIN
   FOREACH q IN ARRAY ARRAY[
     'SELECT api_key FROM ai_configs', 'SELECT embeddings_api_key FROM ai_configs', 'SELECT * FROM ai_configs',
     'SELECT key_hash FROM api_keys', 'SELECT secret FROM webhook_endpoints',
+    format('INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (%L, ''https://x.example/'', ''a'', ''b'')', u),
     'UPDATE ai_configs SET api_key = ''x''', 'UPDATE ai_configs SET is_active = true', 'DELETE FROM ai_configs',
     format('INSERT INTO ai_configs (account_id, created_by, provider, model, api_key) VALUES (%L, %L, ''openai'', ''m'', ''x'')', a, u)
   ] LOOP

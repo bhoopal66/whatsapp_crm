@@ -27,6 +27,7 @@
 // Neither the request body nor the password is ever logged.
 // ============================================================
 
+import { forgetPushDevices } from '@/lib/push/forget';
 import { NextResponse } from 'next/server';
 import {
   createClient as createAdminClient,
@@ -150,6 +151,8 @@ export async function POST(
       );
       return NextResponse.json({ error: NOT_CHANGED }, { status: 502 });
     }
+
+    await forgetPushDevices(admin, userId);
 
     const { error: auditError } = await admin.rpc(
       'log_member_password_change',

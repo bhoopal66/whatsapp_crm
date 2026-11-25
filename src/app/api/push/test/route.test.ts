@@ -13,6 +13,10 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
 }));
 vi.mock('@/lib/push/config', () => ({ pushConfig: mocks.pushConfig }));
 vi.mock('@/lib/push/dispatch', () => ({ dispatchPush: mocks.dispatchPush }));
+vi.mock('@/lib/rate-limit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/rate-limit')>()),
+  checkRateLimit: () => ({ success: true }),
+}));
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({ rpc: mocks.rpc }),
 }));

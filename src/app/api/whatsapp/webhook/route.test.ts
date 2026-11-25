@@ -32,7 +32,7 @@ const h = vi.hoisted(() => ({
     priorCustomerMsgCount: 0,
     /** Row `lookupInternalIdByWhatsAppId` resolves for a quoted id. */
     replyContextParent: null as { id: string } | null,
-    conversation: { id: 'conv-1', unread_count: 0, account_id: 'acc-1' },
+    conversation: { id: 'conv-1', unread_count: 0, account_id: '11111111-1111-4111-8111-111111111111' },
     upsertCalls: [] as { row: Record<string, unknown>; options: unknown }[],
     rpcCalls: [] as { name: string; args: Record<string, unknown> }[],
     afterCallbacks: [] as (() => Promise<void> | void)[],
@@ -93,7 +93,7 @@ vi.mock('@supabase/supabase-js', () => ({
             data: [
               {
                 id: 'cfg-1',
-                account_id: 'acc-1',
+                account_id: '11111111-1111-4111-8111-111111111111',
                 user_id: 'user-1',
                 provider: 'whapi',
                 label: 'Support',
@@ -226,7 +226,7 @@ vi.mock('@supabase/supabase-js', () => ({
                         {
                           id: `row-${messageId}`,
                           conversation_id: 'conv-1',
-                          conversations: { account_id: 'acc-1' },
+                          conversations: { account_id: '11111111-1111-4111-8111-111111111111' },
                         },
                       ],
                       error: null,
@@ -478,7 +478,7 @@ beforeEach(() => {
   h.state.messageUpsertResult = [{ id: 'msg-1' }];
   h.state.priorCustomerMsgCount = 0;
   h.state.replyContextParent = null;
-  h.state.conversation = { id: 'conv-1', unread_count: 0, account_id: 'acc-1' };
+  h.state.conversation = { id: 'conv-1', unread_count: 0, account_id: '11111111-1111-4111-8111-111111111111' };
   h.state.upsertCalls = [];
   h.state.rpcCalls = [];
   h.inbox = new FakeInbox();
@@ -921,11 +921,11 @@ describe('inbound webhook: inbound media is mirrored (#466)', () => {
     expect(h.state.storageUploads).toHaveLength(1);
     expect(h.state.storageUploads[0].bucket).toBe('chat-media');
     expect(h.state.storageUploads[0].path).toBe(
-      'account-acc-1/inbound/1234567890123456-image-1700000000.jpg'
+      'account-11111111-1111-4111-8111-111111111111/inbound/1234567890123456-image-1700000000.jpg'
     );
     expect(h.state.upsertCalls[0].row).toMatchObject({
       media_url:
-        'https://cdn.test/storage/v1/object/public/chat-media/account-acc-1/inbound/1234567890123456-image-1700000000.jpg',
+        'https://cdn.test/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/1234567890123456-image-1700000000.jpg',
       media_type: 'image/jpeg',
     });
   });
@@ -1027,7 +1027,7 @@ describe('inbound webhook: inbound media is mirrored (#466)', () => {
     });
 
     expect(h.state.storageUploads[0].path).toBe(
-      'account-acc-1/inbound/1234567890123456-invoice.pdf'
+      'account-11111111-1111-4111-8111-111111111111/inbound/1234567890123456-invoice.pdf'
     );
   });
 
@@ -1066,7 +1066,7 @@ describe('inbound webhook: inbound media is mirrored (#466)', () => {
     // The one upload is the filing copy, made after the row was written.
     expect(h.state.storageUploads).toHaveLength(1);
     expect(h.state.storageUploads[0].path).toBe(
-      'account-acc-1/inbound/1234567890123456-image-1700000000.jpg'
+      'account-11111111-1111-4111-8111-111111111111/inbound/1234567890123456-image-1700000000.jpg'
     );
   });
 
@@ -1293,8 +1293,8 @@ describe('inbound webhook: edge screening (module 017a)', () => {
     expect(
       h.inbox.rows.map((r) => [r.event_key, r.kind, r.account_id, r.channel])
     ).toEqual([
-      [STATUS_KEY, 'status', 'acc-1', 'cfg-1'],
-      [MSG_KEY, 'message', 'acc-1', 'cfg-1'],
+      [STATUS_KEY, 'status', '11111111-1111-4111-8111-111111111111', 'cfg-1'],
+      [MSG_KEY, 'message', '11111111-1111-4111-8111-111111111111', 'cfg-1'],
     ]);
     expect(mockProcessMessage).not.toHaveBeenCalled();
   });
