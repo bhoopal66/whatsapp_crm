@@ -678,3 +678,81 @@ html[data-mode='light'] [data-nav='primary'][data-mode='dark'] {
     animation: none;
   }
 }
+
+/* The Call report on paper (components/calls/report/print-table.tsx).
+ * :has() keeps these rules to a page that holds the printed table: no
+ * other page's printing changes. Light tokens whatever the mode. */
+@page call-report {
+  size: A4 landscape;
+  margin: 10mm;
+}
+@media screen {
+  #call-report-print {
+    display: none;
+  }
+}
+@media print {
+  html:has(#call-report-print),
+  body:has(> #call-report-print) {
+    height: auto;
+    overflow: visible;
+    background: white;
+  }
+  body:has(> #call-report-print) > :not(#call-report-print) {
+    display: none !important;
+  }
+  #call-report-print {
+    page: call-report;
+    color-scheme: light;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    --background: white;
+    --foreground: oklch(0.21 0.02 264);
+    --card: white;
+    --card-2: oklch(0.976 0.0025 264);
+    --card-foreground: oklch(0.21 0.02 264);
+    --muted: oklch(0.958 0.0035 264);
+    --muted-foreground: oklch(0.5 0.018 264);
+    --border: oklch(0.9 0.005 264);
+    --primary: oklch(0.53 0.16 250);
+    --primary-text: oklch(0.48 0.16 250);
+    --chart-2: oklch(0.6 0.12 185);
+    --destructive: oklch(0.5 0.19 27);
+    --success: oklch(0.47 0.12 155);
+    --warning: oklch(0.5 0.13 60);
+    --info: oklch(0.47 0.15 245);
+    color: var(--foreground);
+    font-size: 8pt;
+  }
+  #call-report-print h1 {
+    font-size: 13pt;
+    font-weight: 600;
+  }
+  #call-report-print > p {
+    margin-bottom: 3mm;
+    color: var(--muted-foreground);
+  }
+  #call-report-print * {
+    position: static !important;
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  #call-report-print .sr-only {
+    display: none;
+  }
+  #call-report-print table {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  #call-report-print :is(th, td) {
+    min-width: 0 !important;
+    padding: 0.6mm 0.8mm !important;
+    font-size: 7pt;
+  }
+  #call-report-print thead {
+    display: table-header-group;
+  }
+  #call-report-print tr {
+    break-inside: avoid;
+  }
+}
