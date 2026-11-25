@@ -863,7 +863,10 @@ export async function POST(request: Request) {
     }
 
     // The webhook looks the secret up in memory: the new one counts now.
-    webhookSecretsChanged('whapi')
+    webhookSecretsChanged(
+      'whapi',
+      savedId ? { id: savedId, secret: webhookSecret } : undefined
+    )
     return NextResponse.json({
       success: !registrationError && channel.authorized,
       saved: true,

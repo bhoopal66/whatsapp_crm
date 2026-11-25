@@ -28,28 +28,71 @@ function indexes(): Map<Provider, SecretIndex<KeyRow>> {
   return (g[GLOBAL_KEY] ??= new Map());
 }
 
-/** A number of this provider was saved: its secret may be new. */
-export function webhookSecretsChanged(provider: Provider): void {
-  indexes().get(provider)?.invalidate();
+/**
+ * A number of this provider was saved: its secret may be new. `saved`
+ * names the row and its secret, which then counts at once; without it the
+ * next unknown secret reads afresh. Neither forgets any other row: any
+ * workspace's admin can cause a save, so it must cost nobody else theirs.
+ */
+export function webhookSecretsChanged(
+  provider: Provider,
+  saved?: { id: string; secret: string }
+): void {
+  const index = indexes().get(provider);
+  if (saved) index?.put(saved.id, saved.secret);
+  else index?.invalidate();
 }
+
+/**
+ * The read is over EVERY workspace's rows, and a workspace admin can write
+ * rows of their own through PostgREST: pages, not one answer of any size
+ * (which also outlives a PostgREST row cap), and never a row whose token
+ * is not of a size our own encryption produces. Past MAX_PAGES the read
+ * has failed (the rest is unread, so "unknown" would be a guess); what it
+ * got through still counts. The lasting fix is a hash column (S02-04-1).
+ */
+const PAGE = 200;
+const MAX_PAGES = 100;
+/** Hex parts joined by colons, at most 1,020 characters. */
+const STORED_TOKEN = '^([0-9a-f:]{1,255}){1,4}$';
 
 function indexFor(provider: Provider, db: () => SupabaseClient) {
   let idx = indexes().get(provider);
   if (!idx) {
     idx = new SecretIndex<KeyRow>({
-      loadAll: async () => {
-        const { data, error } = await db()
-          .from('whatsapp_config')
-          .select('id, verify_token')
-          .eq('provider', provider);
-        if (error || !data) {
-          console.error(
-            `[webhook-secret] could not load ${provider} configs:`,
-            error
-          );
-          return null;
+      loadAll: async (onPage, signal) => {
+        const all: KeyRow[] = [];
+        let after: string | null = null;
+        for (let page = 0; page < MAX_PAGES; page++) {
+          let query = db()
+            .from('whatsapp_config')
+            .select('id, verify_token')
+            .eq('provider', provider)
+            .filter('verify_token', 'match', STORED_TOKEN);
+          if (after !== null) query = query.gt('id', after);
+          const { data, error } = await query
+            .order('id')
+            .limit(PAGE)
+            .abortSignal(signal);
+          if (error || !data) {
+            console.error(
+              `[webhook-secret] could not load ${provider} configs:`,
+              error?.code ?? 'no answer'
+            );
+            return null;
+          }
+          const rows = data as KeyRow[];
+          // An empty page ends it, not a short one: PostgREST may cap a
+          // page below PAGE.
+          if (rows.length === 0) return all;
+          all.push(...rows);
+          onPage(rows);
+          after = rows[rows.length - 1].id;
         }
-        return data as KeyRow[];
+        console.error(
+          `[webhook-secret] more than ${PAGE * MAX_PAGES} ${provider} configs`
+        );
+        return null;
       },
       idOf: (r) => r.id,
       // A row encrypted under a rotated ENCRYPTION_KEY throws and is

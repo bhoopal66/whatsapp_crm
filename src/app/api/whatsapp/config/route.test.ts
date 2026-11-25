@@ -385,7 +385,10 @@ describe('POST /api/whatsapp/config — failed reads and a failed save', () => {
     expect(changed).not.toHaveBeenCalled();
     delete (h.fail as Record<string, unknown>).update;
     await save({ rotate_secret: true });
-    expect(changed).toHaveBeenCalledWith('whapi');
+    expect(changed).toHaveBeenCalledWith('whapi', {
+      id: expect.any(String),
+      secret: expect.any(String),
+    });
   });
 
   it('does not restore when the secret was kept', async () => {

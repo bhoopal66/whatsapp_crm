@@ -495,7 +495,13 @@ export async function POST(request: Request) {
     }
 
     // Meta's handshake may follow at once, with the token just saved.
-    webhookSecretsChanged('meta');
+    const savedToken = body.verify_token?.trim();
+    webhookSecretsChanged(
+      'meta',
+      existing && savedToken
+        ? { id: existing.id, secret: savedToken }
+        : undefined
+    );
 
     return NextResponse.json({
       success: true,

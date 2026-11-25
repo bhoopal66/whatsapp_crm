@@ -27,11 +27,25 @@ export type ScreenCtx = {
 export type ScreenEvent = {
   /** Replay key, e.g. `msg:<id>`, or `status:<id>:<status>` per transition. */
   key: string;
-  /** Per-sender limit bucket; a message without one shares the "" bucket. */
+  /** Per-sender limit bucket: always `senderKeyOn(...)`, see there. */
   senderKey?: string;
   /** Statuses are deduped but never sender-limited. */
   kind: 'message' | 'status';
 };
+
+/**
+ * A sender's bucket on ONE number. The bare sender would be one bucket
+ * for the whole install: another workspace, with its own valid secret,
+ * could keep a customer's bucket full and so switch off every other
+ * workspace's bots and flows for that customer. `configId` is the row
+ * the callback was authenticated as, never anything from the payload.
+ */
+export function senderKeyOn(
+  configId: string,
+  sender: string | undefined
+): string {
+  return `${configId}:${sender ?? ''}`;
+}
 
 export type ScreenInput = { ip: string | undefined; events: ScreenEvent[] };
 

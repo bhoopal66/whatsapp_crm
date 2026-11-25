@@ -651,16 +651,33 @@ export function isWabaLevelWebhookPayload(
  * a stack trace per unauthenticated POST.
  */
 export function metaPhoneNumberIds(payload: RawMetaWebhookPayload): string[] {
-  const ids: string[] = [];
+  // A Set: `ids.includes` made this quadratic on an unsigned body.
+  const ids = new Set<string>();
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
       if (change.field && change.field !== 'messages' && !isGroupChange(change))
         continue;
       const id: unknown = change.value?.metadata?.phone_number_id;
-      if (typeof id === 'string' && id && !ids.includes(id)) ids.push(id);
+      if (typeof id === 'string' && id) ids.add(id);
     }
   }
-  return ids;
+  return [...ids];
+}
+
+/**
+ * How many events a callback carries: its messages and receipts, a change
+ * with neither (a template or group event) counting as one.
+ */
+export function countMetaEvents(payload: RawMetaWebhookPayload): number {
+  const length = (list: unknown) => (Array.isArray(list) ? list.length : 0);
+  let events = 0;
+  for (const entry of payload.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      const value = change.value;
+      events += Math.max(1, length(value?.messages) + length(value?.statuses));
+    }
+  }
+  return events;
 }
 
 /**
