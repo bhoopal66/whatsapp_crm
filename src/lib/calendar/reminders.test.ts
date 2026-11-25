@@ -270,6 +270,87 @@ describe('runRecurringReminders', () => {
   });
 });
 
+describe('runRecurringReminders out of time', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** A table of `n` daily series, each 6 s of work, read with the real id
+   *  bounds. */
+  function table(n: number) {
+    const rows = Array.from({ length: n }, (_, i) => ({
+      ...series({ id: `id-${i}` }),
+      get calendar_event_attendees() {
+        vi.setSystemTime(Date.now() + 6_000);
+        return [];
+      },
+    }));
+    const rang: string[] = [];
+    const client = {
+      from: () => {
+        let hit = rows;
+        const chain: Record<string, unknown> = {};
+        for (const m of ['select', 'eq', 'not', 'or', 'order', 'limit'])
+          chain[m] = () => chain;
+        chain.gt = (_c: string, v: string) => (
+          (hit = hit.filter((r) => r.id > v)),
+          chain
+        );
+        chain.lte = (c: string, v: string) => (
+          (hit = c === 'id' ? hit.filter((r) => r.id <= v) : hit),
+          chain
+        );
+        chain.then = (ok: (v: unknown) => unknown) =>
+          Promise.resolve({ data: hit, error: null }).then(ok);
+        return chain;
+      },
+      rpc: async (_fn: string, a: { p_event: string }) => {
+        rang.push(a.p_event);
+        return { data: true, error: null };
+      },
+    };
+    return { admin: client as unknown as SupabaseClient, rang };
+  }
+
+  it('the next pass goes on after the last series handled, and round again', async () => {
+    vi.resetModules();
+    const { runRecurringReminders: run } = await import('./reminders');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const now = new Date('2026-10-20T04:50:00Z');
+    const { admin, rang } = table(7);
+    const pass = async () => {
+      rang.length = 0;
+      await run(admin, now);
+      return rang.join(' ');
+    };
+    expect(await pass()).toBe('id-0 id-1 id-2');
+    expect(await pass()).toBe('id-3 id-4 id-5');
+    expect(await pass()).toBe('id-6 id-0 id-1');
+    expect(await pass()).toBe('id-2 id-3 id-4');
+  });
+
+  it('a pass that gets round handles each series once', async () => {
+    vi.resetModules();
+    const { runRecurringReminders: run } = await import('./reminders');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const now = new Date('2026-10-20T04:50:00Z');
+    await run(table(4).admin, now); // stops after id-2
+    const { admin, rang } = table(0);
+    const few = table(2);
+    await run(few.admin, now); // id-3 is gone: round, id-0 and id-1
+    expect(few.rang).toEqual(['id-0', 'id-1']);
+    // All of them were reached: from the lowest again, and none twice.
+    const again = table(2);
+    await run(again.admin, now);
+    expect(again.rang).toEqual(['id-0', 'id-1']);
+    await expect(run(admin, now)).resolves.toBe(0);
+    expect(rang).toEqual([]);
+  });
+});
+
 describe('runRecurringReminders paging', () => {
   afterEach(() => vi.restoreAllMocks());
   const now = new Date('2026-10-20T04:50:00Z');

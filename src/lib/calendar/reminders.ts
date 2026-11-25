@@ -27,10 +27,10 @@ const DAY_MS = 24 * 60 * 60_000;
 export const MAX_OFFSET_MINUTES = 40320;
 /** Series read per page (keyset on id). */
 export const RECURRING_PAGE_SIZE = 500;
-/** Series read per pass at most; hitting it is logged. */
 /** One pass, in all and before other work gets a turn. */
 const RECURRING_BUDGET_MS = 15_000;
 const RECURRING_YIELD_MS = 50;
+/** Series read per pass at most; hitting it is logged. */
 export const RECURRING_MAX_ROWS = 20_000;
 
 export interface ReminderEventRow {
@@ -145,9 +145,14 @@ type EventWithAttendees = ReminderEventRow & {
   calendar_event_attendees: Omit<ReminderAttendeeRow, 'event_id'>[] | null;
 };
 
+/** The last series an unfinished pass handled: the next one goes on there,
+ *  so the same later ids are not left out every time. */
+let resumeAfter: string | null = null;
+
 /**
- * One pass over every confirmed series (service role). Never throws;
- * returns how many reminders rang.
+ * One pass over every confirmed series (service role), from where the last
+ * one stopped and round to there again. Never throws; returns how many
+ * reminders rang.
  */
 export async function runRecurringReminders(
   admin: SupabaseClient,
@@ -158,12 +163,17 @@ export async function runRecurringReminders(
   // offset ahead, and not ended before the window (series_end_at is
   // NULL for an open-ended series). Paged by id so none is skipped.
   const due: DueReminder[] = [];
-  let lastId: string | null = null;
+  const from = resumeAfter;
+  let lastId = from;
+  let wrapped = from === null;
+  /** Null once the pass has been all the way round. */
+  let handled = from;
   let read = 0;
   // Every workspace's series are expanded here, on the app's only thread:
   // one pass never holds it for long, and lets other work in between.
   const deadline = Date.now() + RECURRING_BUDGET_MS;
   let yieldAt = Date.now() + RECURRING_YIELD_MS;
+  let outOfTime = false;
   for (;;) {
     let rows: EventWithAttendees[];
     try {
@@ -182,6 +192,8 @@ export async function runRecurringReminders(
           `series_end_at.is.null,series_end_at.gte.${new Date(nowMs - REMINDER_WINDOW_MS).toISOString()}`
         );
       if (lastId) q = q.gt('id', lastId);
+      // Round again: only what came before this pass's start.
+      if (wrapped && from) q = q.lte('id', from);
       const { data, error } = await q.order('id').limit(RECURRING_PAGE_SIZE);
       if (error) throw error;
       rows = (data ?? []) as EventWithAttendees[];
@@ -213,16 +225,30 @@ export async function runRecurringReminders(
           err
         );
       }
+      // After the first at the earliest, so every pass gets somewhere.
+      handled = ev.id;
+      read++;
+      if (Date.now() >= deadline) {
+        outOfTime = true;
+        break;
+      }
     }
-    read += rows.length;
-    if (rows.length < RECURRING_PAGE_SIZE) break;
-    if (Date.now() >= deadline) {
+    if (outOfTime) {
       console.error(
         '[calendar] recurring reminders: out of time after',
         read,
         'series this pass'
       );
       break;
+    }
+    if (rows.length < RECURRING_PAGE_SIZE) {
+      if (wrapped) {
+        handled = null;
+        break;
+      }
+      wrapped = true;
+      lastId = null;
+      continue;
     }
     if (read >= RECURRING_MAX_ROWS) {
       console.error(
@@ -232,8 +258,9 @@ export async function runRecurringReminders(
       );
       break;
     }
-    lastId = rows[rows.length - 1].id;
+    lastId = handled;
   }
+  resumeAfter = handled;
 
   let rung = 0;
   for (const d of due) {

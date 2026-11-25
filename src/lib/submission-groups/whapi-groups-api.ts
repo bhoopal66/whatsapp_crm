@@ -133,7 +133,13 @@ export function createWhapiGroupsApi(
         name: subject,
         deadline,
       });
-      const ours = normalizePhone(channel.wabaId ?? '') || null;
+      // Without a stored number nothing proves a group is ours; the health
+      // check may have stored it since.
+      const ours =
+        normalizePhone(channel.wabaId ?? '') ||
+        (named.length > 0 &&
+          normalizePhone((await channelFor(channelId)).wabaId ?? '')) ||
+        null;
       const found: FoundGroup[] = [];
       for (const g of named) {
         if (g.createdAt !== null && g.createdAt * 1000 < since.getTime())
@@ -161,12 +167,19 @@ export function createWhapiGroupsApi(
           continue;
         const createdAt = full.createdAt ?? g.createdAt;
         // A hidden creator proves nothing: anyone may make a group of this
-        // name and add our number. Ours is the one our number owns.
+        // name and add our number. Ours is the one our number owns, under
+        // its phone or under a hidden id an entry of the same answer gives
+        // beside it.
+        const creators = [full.createdBy, g.createdBy].filter((c) => !!c);
+        const ourIds = new Set(
+          [...creators, ...full.participants, ...g.participants]
+            .filter((p) => ours !== null && p.waId === ours)
+            .map((p) => p.jid)
+        );
         const owned =
-          ours === null ||
-          creator === ours ||
+          creators.some((c) => ourIds.has(c.jid)) ||
           full.participants.some(
-            (p) => p.waId === ours && p.role === 'superadmin'
+            (p) => p.role === 'superadmin' && ourIds.has(p.jid)
           );
         found.push({
           owned,

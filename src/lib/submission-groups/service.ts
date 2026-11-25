@@ -149,7 +149,7 @@ export interface GroupsApi {
 /** A WhatsApp group found on the hosting number by its name. */
 export interface FoundGroup {
   waGroupId: string;
-  /** Made by our number, or our number is its superadmin. */
+  /** Certainly made by our number, or our number is its superadmin. */
   owned: boolean;
   /** null = the gateway did not say. */
   createdAt: Date | null;
@@ -895,7 +895,7 @@ export class SubmissionGroupService {
     const [it] = free;
     if (!it.owned)
       throw unsettled(
-        'a WhatsApp group has this name, but who made it is hidden'
+        'a WhatsApp group has this name, but not certainly made by our number'
       );
     if (it.createdAt === null || it.createdAt.getTime() < first)
       throw unsettled(
