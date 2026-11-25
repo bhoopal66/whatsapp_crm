@@ -21,8 +21,11 @@ export class BodyTooLargeError extends Error {
   }
 }
 
+/** A response, or a request somebody posted to us (a webhook). */
+type SizedBody = Pick<Response, 'headers' | 'body'>;
+
 /** The declared size; null when absent or of a compressed body. */
-function declaredLength(response: Response): number | null {
+function declaredLength(response: SizedBody): number | null {
   if (response.headers.get('content-encoding')) return null;
   const raw = response.headers.get('content-length');
   if (raw === null || raw.trim() === '') return null;
@@ -31,7 +34,7 @@ function declaredLength(response: Response): number | null {
 }
 
 async function checkDeclared(
-  response: Response,
+  response: SizedBody,
   maxBytes: number
 ): Promise<number | null> {
   const declared = declaredLength(response);
@@ -44,7 +47,7 @@ async function checkDeclared(
 
 /** The whole body, or `BodyTooLargeError` with the rest left unread. */
 export async function readCapped(
-  response: Response,
+  response: SizedBody,
   maxBytes: number
 ): Promise<Buffer> {
   await checkDeclared(response, maxBytes);

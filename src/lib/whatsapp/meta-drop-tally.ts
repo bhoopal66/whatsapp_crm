@@ -47,26 +47,30 @@ export interface DroppedCallback {
 }
 
 /**
- * How many messages and receipts one callback carried for one number.
+ * How many messages and receipts one callback carried, per number.
  * Walks the same changes `metaPhoneNumberIds` does: `field: 'messages'`
- * (or unnamed) with a matching `metadata.phone_number_id`.
+ * (or unnamed) with a `metadata.phone_number_id`. One pass for every
+ * number: a walk per number was quadratic on an unsigned body.
  */
 export function countDroppedEvents(
-  payload: RawMetaWebhookPayload,
-  phoneNumberId: string
-): { messages: number; statuses: number } {
-  let messages = 0;
-  let statuses = 0;
+  payload: RawMetaWebhookPayload
+): Map<string, { messages: number; statuses: number }> {
+  const counts = new Map<string, { messages: number; statuses: number }>();
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
       if (change.field && change.field !== 'messages') continue;
       const value = change.value;
-      if (value?.metadata?.phone_number_id !== phoneNumberId) continue;
-      if (Array.isArray(value.messages)) messages += value.messages.length;
-      if (Array.isArray(value.statuses)) statuses += value.statuses.length;
+      const id: unknown = value?.metadata?.phone_number_id;
+      if (!value || typeof id !== 'string') continue;
+      let count = counts.get(id);
+      if (!count) counts.set(id, (count = { messages: 0, statuses: 0 }));
+      if (Array.isArray(value.messages))
+        count.messages += value.messages.length;
+      if (Array.isArray(value.statuses))
+        count.statuses += value.statuses.length;
     }
   }
-  return { messages, statuses };
+  return counts;
 }
 
 interface Bucket {

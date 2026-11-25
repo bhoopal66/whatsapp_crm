@@ -172,20 +172,18 @@ describe('countDroppedEvents', () => {
   };
 
   it('counts messages and statuses for one number across entries', () => {
-    expect(countDroppedEvents(payload, 'PN-1')).toEqual({
+    const counts = countDroppedEvents(payload);
+    expect(counts.get('PN-1')).toEqual({
       messages: 2,
       statuses: 3,
     });
-    expect(countDroppedEvents(payload, 'PN-2')).toEqual({
+    expect(counts.get('PN-2')).toEqual({
       messages: 1,
       statuses: 0,
     });
   });
 
-  it('is zero for a number the payload does not mention', () => {
-    expect(countDroppedEvents(payload, 'PN-9')).toEqual({
-      messages: 0,
-      statuses: 0,
-    });
+  it('has nothing for a number the payload does not mention', () => {
+    expect(countDroppedEvents(payload).get('PN-9')).toBeUndefined();
   });
 });

@@ -5,10 +5,18 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { findConfigBySecret } from '@/lib/whatsapp/webhook-secret-lookup';
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature';
 import { secretsMatch } from '@/lib/whatsapp/whapi-webhook-auth';
+import { senderKeyOn } from '@/lib/edge/screen';
+import {
+  MAX_EVENTS_PER_CALLBACK,
+  META_MAX_BODY_BYTES,
+  readWebhookBody,
+} from '@/lib/edge/webhook-body';
 import {
   collectMetaStatuses,
+  countMetaEvents,
   isMetaHealthWebhookField,
   isMetaWebhookShape,
+  isWabaLevelWebhookField,
   isWabaLevelWebhookPayload,
   metaPhoneNumberIds,
   normalizeMetaWebhook,
@@ -149,6 +157,21 @@ function edgeCtx(): ScreenCtx {
 // tally spans requests in the long-lived standalone server.
 const droppedCallbacks = createDropTally();
 
+// Distinct phone numbers (and, apart, WABAs) one UNVERIFIED callback may
+// have looked up. Meta batches a handful; a body naming more is checked
+// against the app secrets first, and only a signed one goes on.
+const MAX_UNVERIFIED_IDS = 20;
+/** Ids per `in (...)` lookup of a signed callback naming more than that. */
+const LOOKUP_CHUNK = 100;
+
+function chunks<T>(list: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) {
+    out.push(list.slice(i, i + size));
+  }
+  return out;
+}
+
 /**
  * GET — Meta's subscription handshake.
  *
@@ -217,7 +240,10 @@ async function verifyTokenMatches(provided: string): Promise<boolean> {
 export async function POST(request: Request) {
   // The signature is over the EXACT bytes Meta sent. Re-serialising a
   // parsed object changes key order and whitespace and will never match.
-  const rawBody = await request.text();
+  const rawBody = await readWebhookBody(request, META_MAX_BODY_BYTES);
+  if (rawBody === null) {
+    return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
+  }
   const signature = request.headers.get('x-hub-signature-256');
 
   let parsed: unknown;
@@ -236,6 +262,27 @@ export async function POST(request: Request) {
   }
   const payload: RawMetaWebhookPayload = parsed;
 
+  // Everything up to here, and everything below until a signature has
+  // passed, is one walk over the payload: never one walk per id.
+  const phoneNumberIds = metaPhoneNumberIds(payload);
+  let checked: Promise<AppSignature> | null = null;
+  const signed = () => (checked ??= signedByThisApp(rawBody, signature));
+  if (
+    phoneNumberIds.length > MAX_UNVERIFIED_IDS ||
+    wabaIdsWith(payload, isWabaLevelWebhookField).length > MAX_UNVERIFIED_IDS
+  ) {
+    const verdict = await signed();
+    // Our database, not their signature: Meta has to come back.
+    if (verdict === 'unknown') return lookupFailed();
+    if (verdict === 'unsigned') {
+      console.warn(
+        '[meta-webhook] unsigned callback names too many ids; ignoring'
+      );
+      return NextResponse.json({ status: 'ignored' }, { status: 200 });
+    }
+    if (countMetaEvents(payload) > MAX_EVENTS_PER_CALLBACK) return tooLarge();
+  }
+
   // One POST can mix two concerns, and each half is looked up and
   // verified on its own terms against the same body. Template lifecycle
   // events (review result, quality, components) carry no phone number to
@@ -249,12 +296,12 @@ export async function POST(request: Request) {
     ? await templateHalf(payload, rawBody, signature)
     : null;
   if (template?.lookupFailed) return lookupFailed();
+  if (template?.tooLarge) return tooLarge();
 
   // One POST can batch several numbers (Meta groups by app). Each is
   // resolved to its own account, authenticated with its own key, and
   // processed as its own channel — filing everything under the first
   // number would put one account's customers in another's inbox.
-  const phoneNumberIds = metaPhoneNumberIds(payload);
   let phone: HalfResult | null = null;
   if (phoneNumberIds.length > 0) {
     phone = await phoneNumberHalf(
@@ -262,9 +309,11 @@ export async function POST(request: Request) {
       phoneNumberIds,
       rawBody,
       signature,
-      clientIp(request.headers)
+      clientIp(request.headers),
+      signed
     );
     if (phone.lookupFailed) return lookupFailed();
+    if (phone.tooLarge) return tooLarge();
   } else if (!template) {
     // No metadata.phone_number_id — nothing we can route. 200 so Meta
     // does not retry a payload we will never be able to place.
@@ -331,6 +380,8 @@ interface HalfResult {
   lookupFailed: boolean;
   /** Edge screening found an event claimed by a delivery in flight. */
   inFlight: boolean;
+  /** It verified, and carries more events than one callback may. */
+  tooLarge?: boolean;
   /**
    * The watch-only health record (188) for the verified WABAs. Never
    * part of `work`, never sets a flag above: it cannot change the answer.
@@ -363,6 +414,12 @@ function lookupFailed(): Response {
   return NextResponse.json({ error: 'Lookup failed' }, { status: 503 });
 }
 
+/** 413 for a verified callback past MAX_EVENTS_PER_CALLBACK (see there). */
+function tooLarge(): Response {
+  console.warn('[meta-webhook] refused a callback with too many events');
+  return NextResponse.json({ error: 'Too many events' }, { status: 413 });
+}
+
 /**
  * The per-number half — `messages` changes and the Groups API's
  * `group_*` changes: every distinct `metadata.phone_number_id`,
@@ -373,15 +430,25 @@ async function phoneNumberHalf(
   phoneNumberIds: string[],
   rawBody: string,
   signature: string | null,
-  ip: string | undefined
+  ip: string | undefined,
+  signed: () => Promise<AppSignature>
 ): Promise<HalfResult> {
   // Every lookup first: one that fails part-way must not leave a tally
   // line calling an earlier, connected number "unconnected".
   const found: { phoneNumberId: string; config: MetaConfigRow | null }[] = [];
-  for (const phoneNumberId of phoneNumberIds) {
-    const lookup = await findMetaConfigByPhoneNumberId(phoneNumberId);
-    if (lookup.failed) return LOOKUP_FAILED;
-    found.push({ phoneNumberId, config: lookup.row });
+  if (phoneNumberIds.length > MAX_UNVERIFIED_IDS) {
+    // Only a body signed by this app gets here with this many.
+    const rows = await findMetaConfigsByPhoneNumberIds(phoneNumberIds);
+    if (!rows) return LOOKUP_FAILED;
+    for (const phoneNumberId of phoneNumberIds) {
+      found.push({ phoneNumberId, config: rows.get(phoneNumberId) ?? null });
+    }
+  } else {
+    for (const phoneNumberId of phoneNumberIds) {
+      const lookup = await findMetaConfigByPhoneNumberId(phoneNumberId);
+      if (lookup.failed) return LOOKUP_FAILED;
+      found.push({ phoneNumberId, config: lookup.row });
+    }
   }
 
   const verified: Array<{
@@ -392,7 +459,10 @@ async function phoneNumberHalf(
     groups: GroupWebhookValue[];
   }> = [];
   let knownButUnverified = false;
-  let signedHere: Promise<boolean> | null = null;
+  let tooMany: boolean | null = null;
+  // One log line per request, however many ids it names.
+  const notes: string[] = [];
+  let dropped: ReturnType<typeof countDroppedEvents> | null = null;
 
   for (const { phoneNumberId, config } of found) {
     if (!config) {
@@ -400,12 +470,12 @@ async function phoneNumberHalf(
       // not failed: failing would make Meta retry forever and
       // eventually disable the subscription. Tallied rather than logged
       // per POST — one such number once filled most of the app log.
-      signedHere ??= signedByThisApp(rawBody, signature);
+      dropped ??= countDroppedEvents(payload);
       const line = droppedCallbacks.record(phoneNumberId, {
-        ...countDroppedEvents(payload, phoneNumberId),
-        signed: await signedHere,
+        ...(dropped.get(phoneNumberId) ?? { messages: 0, statuses: 0 }),
+        signed: (await signed()) === 'signed',
       });
-      if (line) console.warn(line);
+      if (line) notes.push(line);
       continue;
     }
 
@@ -422,12 +492,15 @@ async function phoneNumberHalf(
     }
     if (!verifyMetaWebhookSignature(rawBody, signature, appSecret)) {
       knownButUnverified = true;
-      console.warn(
+      // First in the line: it is the one an operator has to act on.
+      notes.unshift(
         `[meta-webhook] bad or missing signature for phone_number_id "${phoneNumberId}"`
       );
       continue;
     }
 
+    tooMany ??= countMetaEvents(payload) > MAX_EVENTS_PER_CALLBACK;
+    if (tooMany) return { ...NOTHING_TO_DO, tooLarge: true };
     verified.push({
       event: normalizeMetaWebhook(payload, phoneNumberId),
       config,
@@ -441,6 +514,13 @@ async function phoneNumberHalf(
     });
   }
 
+  if (notes.length > 0) {
+    console.warn(
+      notes.length > 1
+        ? `${notes[0]} (and ${notes.length - 1} more id(s) in this callback)`
+        : notes[0]
+    );
+  }
   if (verified.length === 0) {
     return { ...NOTHING_TO_DO, unauthorized: knownButUnverified };
   }
@@ -461,7 +541,7 @@ async function phoneNumberHalf(
     for (const message of event.messages) {
       events.push({
         key: `msg:${number}:${message.id}`,
-        senderKey: message.from || message.bsuid,
+        senderKey: senderKeyOn(config.id, message.from || message.bsuid),
         kind: 'message',
       });
     }
@@ -469,7 +549,10 @@ async function phoneNumberHalf(
     for (const message of groups.flatMap(screenedGroupMessages)) {
       events.push({
         key: `msg:${number}:${message.id}`,
-        senderKey: typeof message.from === 'string' ? message.from : undefined,
+        senderKey: senderKeyOn(
+          config.id,
+          typeof message.from === 'string' ? message.from : undefined
+        ),
         kind: 'message',
       });
     }
@@ -716,38 +799,30 @@ async function templateHalf(
   // Only entries that carry a template change. In a mixed batch the
   // `messages` entry's WABA verifying must not pass for the template
   // half — that half answers for its own entries.
-  const wabaIdsWith = (pick: (field: string) => boolean) => [
-    ...new Set(
-      (payload.entry ?? [])
-        .filter((entry) =>
-          (entry.changes ?? []).some(
-            (change) => !!change.field && pick(change.field)
-          )
-        )
-        .map((entry) => (entry.id == null ? '' : String(entry.id)))
-        .filter(Boolean)
-    ),
-  ];
   // Template entries decide this half's answer exactly as before 188.
   // Entries carrying only health fields (188) ride the same lookup and
   // signature check, but are watch-only: they never answer 401 or 503.
-  const templateWabaIds = wabaIdsWith(isTemplateWebhookField);
+  const templateWabaIds = wabaIdsWith(payload, isTemplateWebhookField);
   const wabaIds = [
-    ...new Set([...templateWabaIds, ...wabaIdsWith(isMetaHealthWebhookField)]),
+    ...new Set([
+      ...templateWabaIds,
+      ...wabaIdsWith(payload, isMetaHealthWebhookField),
+    ]),
   ];
 
-  let rows: {
+  const rows: {
     id: string;
     account_id: string;
     waba_id: string | null;
     app_secret: string | null;
   }[] = [];
-  if (wabaIds.length > 0) {
+  // One read for any real callback; more only for a signed one (POST).
+  for (const ids of chunks(wabaIds, LOOKUP_CHUNK)) {
     const { data, error } = await supabaseAdmin()
       .from('whatsapp_config')
       .select('id, account_id, waba_id, app_secret')
       .eq('provider', 'meta')
-      .in('waba_id', wabaIds);
+      .in('waba_id', ids);
     if (error) {
       // Not "no WABA connected here": that answer is a 200, and a
       // decision for the connected WABA would stay PENDING for good.
@@ -755,8 +830,10 @@ async function templateHalf(
       if (templateWabaIds.length === 0) return NOTHING_TO_DO;
       return LOOKUP_FAILED;
     }
-    rows = ((data ?? []) as typeof rows).filter(
-      (row) => !!row.waba_id && wabaIds.includes(row.waba_id)
+    rows.push(
+      ...((data ?? []) as typeof rows).filter(
+        (row) => !!row.waba_id && ids.includes(row.waba_id)
+      )
     );
   }
 
@@ -793,6 +870,13 @@ async function templateHalf(
       accountId: row.account_id,
       configId: row.id,
     });
+  }
+
+  if (
+    healthTargets.length > 0 &&
+    countMetaEvents(payload) > MAX_EVENTS_PER_CALLBACK
+  ) {
+    return { ...NOTHING_TO_DO, tooLarge: true };
   }
 
   const healthWork =
@@ -843,6 +927,25 @@ async function templateHalf(
       }
     },
   };
+}
+
+/** The distinct WABA ids of the entries carrying such a change. */
+function wabaIdsWith(
+  payload: RawMetaWebhookPayload,
+  pick: (field: string) => boolean
+): string[] {
+  return [
+    ...new Set(
+      (payload.entry ?? [])
+        .filter((entry) =>
+          (entry.changes ?? []).some(
+            (change) => !!change.field && pick(change.field)
+          )
+        )
+        .map((entry) => (entry.id == null ? '' : String(entry.id)))
+        .filter(Boolean)
+    ),
+  ];
 }
 
 /** A Meta row whose own app secret verified this body. */
@@ -980,23 +1083,33 @@ function errorCode(error: unknown): string {
 
 /**
  * Does this body verify against an app secret stored here (or
- * META_APP_SECRET)? Only for the drop tally: it tells whether a callback
- * for an unconnected number was delivered by THIS app — a WABA
+ * META_APP_SECRET)? Two callers. The drop tally: it tells whether a
+ * callback for an unconnected number was delivered by THIS app — a WABA
  * subscribed to it — or by another app whose callback URL points here.
- * Nothing acts on the answer, and it never throws.
+ * And POST, for a body naming more ids than an unverified one may have
+ * looked up; `unknown` (the secrets could not all be read) is not
+ * `unsigned` there. It proves no tenancy: each number still verifies with
+ * its own key. Never throws.
  */
+type AppSignature = 'signed' | 'unsigned' | 'unknown';
+
 async function signedByThisApp(
   rawBody: string,
   signature: string | null
-): Promise<boolean> {
-  if (!signature) return false;
+): Promise<AppSignature> {
+  if (!signature) return 'unsigned';
   try {
     const secrets = new Set<string>();
-    if (process.env.META_APP_SECRET) secrets.add(process.env.META_APP_SECRET);
-    const { data } = await supabaseAdmin()
+    // The environment's is free: no read and no decrypt when it verifies.
+    const own = process.env.META_APP_SECRET;
+    if (own && verifyMetaWebhookSignature(rawBody, signature, own)) {
+      return 'signed';
+    }
+    const { data, error } = await supabaseAdmin()
       .from('whatsapp_config')
       .select('app_secret')
       .eq('provider', 'meta');
+    if (error) return 'unknown';
     for (const row of (data ?? []) as { app_secret: string | null }[]) {
       if (!row.app_secret) continue;
       try {
@@ -1008,15 +1121,18 @@ async function signedByThisApp(
     // Only ever called WITH a secret: the verifier logs an error for
     // every call that has none, which would be a line per POST again.
     for (const secret of secrets) {
-      if (verifyMetaWebhookSignature(rawBody, signature, secret)) return true;
+      if (verifyMetaWebhookSignature(rawBody, signature, secret)) {
+        return 'signed';
+      }
     }
+    return 'unsigned';
   } catch (error) {
     console.error(
       '[meta-webhook] app-secret lookup for the tally failed:',
       error
     );
+    return 'unknown';
   }
-  return false;
 }
 
 /**
@@ -1065,6 +1181,28 @@ async function findMetaConfigByPhoneNumberId(
     return { row: null, failed: true };
   }
   return { row: data, failed: false };
+}
+
+/** The connected rows among many ids (a signed callback); null = failed. */
+async function findMetaConfigsByPhoneNumberIds(
+  ids: string[]
+): Promise<Map<string, MetaConfigRow> | null> {
+  const rows = new Map<string, MetaConfigRow>();
+  for (const chunk of chunks(ids, LOOKUP_CHUNK)) {
+    const { data, error } = await supabaseAdmin()
+      .from('whatsapp_config')
+      .select('*')
+      .eq('provider', 'meta')
+      .in('phone_number_id', chunk);
+    if (error) {
+      console.error('[meta-webhook] config lookup failed:', error);
+      return null;
+    }
+    for (const row of (data ?? []) as MetaConfigRow[]) {
+      rows.set(row.phone_number_id, row);
+    }
+  }
+  return rows;
 }
 
 /**

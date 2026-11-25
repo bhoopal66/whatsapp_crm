@@ -1,5 +1,11 @@
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import {
+  MAX_EVENTS_PER_CALLBACK,
+  readWebhookBody,
+  WHAPI_MAX_BODY_BYTES,
+} from '@/lib/edge/webhook-body'
+import { senderKeyOn } from '@/lib/edge/screen'
 import { findConfigBySecret } from '@/lib/whatsapp/webhook-secret-lookup'
 import { extractWebhookSecret } from '@/lib/whatsapp/whapi-webhook-auth'
 import {
@@ -186,9 +192,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid webhook secret' }, { status: 401 })
   }
 
+  const rawBody = await readWebhookBody(request, WHAPI_MAX_BODY_BYTES)
+  if (rawBody === null) {
+    return NextResponse.json({ error: 'Payload too large' }, { status: 413 })
+  }
   let payload: RawWhapiWebhookPayload
   try {
-    payload = (await request.json()) as RawWhapiWebhookPayload
+    payload = JSON.parse(rawBody) as RawWhapiWebhookPayload
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
@@ -214,9 +224,15 @@ export async function POST(request: Request) {
 
   // Edge screening (module 017a): one call per request, after the
   // secret has authenticated it. Never a 429 — that only brings a retry.
+  const events = screenEvents(event, groupMessages, config.id)
+  // Before any claim: nothing of an over-long callback has been touched.
+  if (events.length + groupEvents.length > MAX_EVENTS_PER_CALLBACK) {
+    console.warn('[whapi-webhook] refused a callback with too many events')
+    return NextResponse.json({ error: 'Too many events' }, { status: 413 })
+  }
   const screen = await screenWebhook(edgeCtx(), {
     ip: clientIp(request.headers),
-    events: screenEvents(event, groupMessages, config.id),
+    events,
   })
   if (screen.status === 503) {
     // Another delivery holds a claim on one of these events and has not
@@ -381,7 +397,7 @@ function screenEvents(
   for (const message of event.messages) {
     events.push({
       key: `whapi:${configId}:${message.id}`,
-      senderKey: message.from || message.chatId,
+      senderKey: senderKeyOn(configId, message.from || message.chatId),
       kind: 'message',
     })
   }
