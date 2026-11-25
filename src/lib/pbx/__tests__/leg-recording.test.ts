@@ -133,10 +133,11 @@ describe('the recording of a call with several legs', () => {
 });
 
 describe('what a recording download may answer', () => {
-  it.each([
-    ['a page', 'text/html', 'x'],
-    ['an oversized body', 'audio/wav', null],
-  ])('%s is never stored', async (_n, type, body) => {
+  const answering = async (
+    type: string,
+    body: BodyInit,
+    headers: Record<string, string> = {}
+  ) => {
     const fake = createFakeDb({
       calls: [
         {
@@ -157,14 +158,39 @@ describe('what a recording download may answer', () => {
           api: { recordingDownloadUrl: async () => 'https://pbx/dl' },
         }) as never,
       fetch: async () =>
-        new Response(body ?? 'y', {
-          headers: {
-            'content-type': type,
-            ...(body ? {} : { 'content-length': String(300 * 1024 * 1024) }),
-          },
-        }),
+        new Response(body, { headers: { 'content-type': type, ...headers } }),
     });
+    return { out, fake };
+  };
+
+  it.each([
+    ['a page', 'text/html', 'x', {}],
+    [
+      'an oversized body',
+      'audio/wav',
+      'y',
+      { 'content-length': String(300 * 1024 * 1024) },
+    ],
+    ['an HTML page as plain text', 'text/plain', '<html>no</html>', {}],
+    ['an error as plain text', 'text/plain', '{"errcode":70651}', {}],
+    ['an error envelope', 'application/json', '{"errcode":10004}', {}],
+    ['text in UTF-16', 'text/plain', new Uint8Array([0xff, 0xfe, 0x7b, 0]), {}],
+  ])('%s is never stored', async (_n, type, body, headers) => {
+    const { out, fake } = await answering(type, body, headers as never);
     expect(out).toMatchObject({ fetched: 0, failed: 1 });
     expect(fake.objects).toEqual({});
+  });
+
+  const latin1 = (s: string) => new Uint8Array(Buffer.from(s, 'latin1'));
+  it.each([
+    ['a WAV', 'text/plain', latin1('RIFF$\x00\x00\x00WAVEfmt ')],
+    ['an Ogg', 'text/plain; charset=utf-8', latin1('OggS\x00\x02')],
+    ['a tagged MP3', 'text/html', latin1('ID3\x03\x00')],
+    ['an MP3 frame', 'application/json', latin1('\xff\xfb\x90\x64')],
+    ['an MP4', 'text/xml', latin1('\x00\x00\x00\x18ftypM4A ')],
+  ])('%s is stored whatever its type says', async (_n, type, body) => {
+    const { out, fake } = await answering(type, body);
+    expect(out).toMatchObject({ fetched: 1, failed: 0 });
+    expect(Object.keys(fake.objects)).toHaveLength(1);
   });
 });

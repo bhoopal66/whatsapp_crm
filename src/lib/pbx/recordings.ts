@@ -127,16 +127,37 @@ function formatOf(file: string): string {
 const message = (err: unknown) =>
   (err instanceof Error ? err.message : String(err)).slice(0, 500);
 
-/** A JSON body where audio should be is the PBX's error envelope. */
+/** Whether the first bytes are a recording's own: WAV, Ogg, MP3 (tagged, or
+ *  a Layer II/III frame), MP4. Raw GSM has none. */
+export function hasAudioSignature(bytes: Uint8Array): boolean {
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const is = (at: number, tag: string) =>
+    b.toString('latin1', at, at + tag.length) === tag;
+  if (is(0, 'RIFF') && is(8, 'WAVE')) return true;
+  if (is(0, 'OggS') || is(0, 'ID3') || is(4, 'ftyp')) return true;
+  if (b.length < 4 || b[0] !== 0xff || (b[1] & 0xe0) !== 0xe0) return false;
+  const version = (b[1] >> 3) & 3;
+  const layer = (b[1] >> 1) & 3;
+  const reserved = version === 1 || b[2] >> 4 === 15 || ((b[2] >> 2) & 3) === 3;
+  return (layer === 1 || layer === 2) && !reserved;
+}
+
+/**
+ * The recording. Its own first bytes outrank the content type (a PBX may
+ * serve a .wav as text/plain). Otherwise JSON is the PBX's error envelope,
+ * and a page or a text answer is never stored as a recording.
+ */
 async function download(fetchFn: FetchFn, url: string): Promise<Uint8Array> {
   const res = await fetchFn(url);
   if (!res.ok) throw new Error(`recording download answered ${res.status}`);
   const type = (res.headers.get('content-type') ?? '').toLowerCase();
+  const bytes = await readCapped(res, PBX_AUDIO_MAX_BYTES);
+  if (hasAudioSignature(bytes)) return bytes;
   if (type.includes('json')) {
-    const text = (await readCapped(res, PBX_API_MAX_BYTES)).toString('utf8');
     let body: Row | null = null;
     try {
-      body = JSON.parse(text) as Row | null;
+      if (bytes.byteLength <= PBX_API_MAX_BYTES)
+        body = JSON.parse(bytes.toString('utf8')) as Row | null;
     } catch {
       // Not the envelope either: refused below as not audio.
     }
@@ -147,12 +168,9 @@ async function download(fetchFn: FetchFn, url: string): Promise<Uint8Array> {
       errmsg: String(body?.errmsg ?? 'not audio'),
     });
   }
-  // A page or a text answer is not a recording: never stored as one.
-  if (/^text\/|html|xml/.test(type)) {
-    await res.body?.cancel().catch(() => {});
+  if (/^text\/|html|xml/.test(type))
     throw new Error(`recording download answered ${type.slice(0, 60)}`);
-  }
-  return readCapped(res, PBX_AUDIO_MAX_BYTES);
+  return bytes;
 }
 
 /** Tries at writing a call whose row keeps changing underneath. */
