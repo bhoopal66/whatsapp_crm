@@ -150,6 +150,7 @@ import {
 import { createUnsentTakes } from '@/lib/inbox/unsent-takes';
 import type { MicProblem, RecordedTake } from '@/lib/media/take-recorder';
 import { ComposeCheckDialog } from './compose-check-dialog';
+import { browserMediaUrl } from '@/lib/media/own-object';
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = 'image' | 'video' | 'document' | 'audio';
@@ -2155,14 +2156,14 @@ function MediaDraftPreview({
           {draft.kind === 'image' && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={draft.mediaUrl}
+              src={browserMediaUrl(draft.mediaUrl)}
               alt={draft.filename}
               className="max-h-40 rounded-lg object-cover"
             />
           )}
           {draft.kind === 'video' && (
             <video
-              src={draft.mediaUrl}
+              src={browserMediaUrl(draft.mediaUrl)}
               controls
               className="max-h-40 rounded-lg"
             />

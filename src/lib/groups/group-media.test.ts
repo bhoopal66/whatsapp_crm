@@ -137,14 +137,18 @@ describe('groupContactCards', () => {
 
 describe('groupDownloadUrl', () => {
   const OURS =
-    'https://crm.example/storage/v1/object/public/chat-media/account-1/inbound/123-a.pdf';
+    'https://crm.example/storage/v1/object/public/chat-media/account-0a1b2c3d-0000-4000-8000-000000000001/inbound/123-a.pdf';
+  const OPENED =
+    '/api/media/chat-media/account-0a1b2c3d-0000-4000-8000-000000000001/inbound/123-a.pdf';
 
   it('offers the file name on a file of our own storage', () => {
-    expect(
-      new URL(groupDownloadUrl(OURS, 'Trade & licence.pdf')).searchParams.get(
-        'download'
-      )
-    ).toBe('Trade & licence.pdf');
+    const want = `${OPENED}?download=Trade%20%26%20licence.pdf`;
+    expect(groupDownloadUrl(OURS, 'Trade & licence.pdf')).toBe(want);
+    // The path the screen already made of it, with or without a version.
+    expect(groupDownloadUrl(OPENED, 'Trade & licence.pdf')).toBe(want);
+    expect(groupDownloadUrl(`${OURS}?v=7`, 'a.pdf')).toBe(
+      `${OPENED}?v=7&download=a.pdf`
+    );
   });
 
   it('leaves a gateway link, and a file with no name, alone', () => {

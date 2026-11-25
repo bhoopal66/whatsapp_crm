@@ -38,7 +38,10 @@ export function decideContextMenu(
 export interface ResolvedLink {
   /** Absolute URL. */
   url: string;
-  /** http(s) on this page's origin: open through the Next router. */
+  /**
+   * http(s) on this page's origin: open through the Next router. Not an
+   * `/api/` address: a file (`/api/media/…`) is no page to route to.
+   */
   sameOrigin: boolean;
   /** Path + query + hash, for the router when `sameOrigin`. */
   path: string;
@@ -69,7 +72,10 @@ export function resolveLink(
   const openable = parsed.protocol === 'http:' || parsed.protocol === 'https:';
   return {
     url: parsed.href,
-    sameOrigin: openable && parsed.origin === page.origin,
+    sameOrigin:
+      openable &&
+      parsed.origin === page.origin &&
+      !parsed.pathname.startsWith('/api/'),
     path: parsed.pathname + parsed.search + parsed.hash,
     openable,
   };

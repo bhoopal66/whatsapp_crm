@@ -51,6 +51,7 @@ import { useChatTags } from "@/hooks/use-chat-tags";
 import { uploadAccountMedia, MEDIA_MAX_BYTES } from "@/lib/storage/upload-media";
 import { slugify, type BuilderNode } from "../shared";
 import { NextNodeRow, NodeKeySelect, TextRow } from "./fields";
+import { browserMediaUrl } from "@/lib/media/own-object";
 
 interface NodeConfigFormProps {
   node: BuilderNode;
@@ -1070,7 +1071,7 @@ function SendMediaForm({
           <div className="flex items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-xs">
             <Paperclip className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
             <a
-              href={cfg.media_url}
+              href={browserMediaUrl(cfg.media_url)}
               target="_blank"
               rel="noopener noreferrer"
               className="min-w-0 flex-1 truncate text-foreground hover:text-cyan-700 dark:hover:text-cyan-300"

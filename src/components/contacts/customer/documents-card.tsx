@@ -26,6 +26,7 @@ import {
 import { cn } from '@/lib/utils';
 
 import { SideCard } from './customer-cards';
+import { browserMediaUrl } from '@/lib/media/own-object';
 
 const chip =
   'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium';
@@ -193,7 +194,7 @@ export function DocumentsCard({ contactId }: { contactId: string }) {
                         )}
                         {d.url && (
                           <a
-                            href={d.url}
+                            href={browserMediaUrl(d.url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-primary inline-flex items-center gap-1 text-xs hover:underline"
