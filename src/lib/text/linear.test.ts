@@ -18,7 +18,13 @@ import { normaliseReplyText, parseOrdinal } from '@/lib/flows/typed-reply';
 import { normalizeKeyword } from '@/lib/journeys/engine';
 import { redact as memoryRedact } from '@/lib/memory/redact';
 import { tokenizeSensitive } from '@/lib/vault/tokenize';
-import { containsRawIdentifier, redact } from '@/lib/typesafe/redact';
+import { redactClipped } from '@/lib/typesafe/checks/common';
+import {
+  containsRawIdentifier,
+  maskLongRuns,
+  redact,
+} from '@/lib/typesafe/redact';
+import { cutOnToken, matchView } from './disguise';
 
 const N = 65_536;
 const fill = (unit: string, before = '', after = '') =>
@@ -66,6 +72,13 @@ const PUMPS: ReadonlyArray<readonly [string, string]> = (
     ['4111 1111 1111 1111 ', '', ''],
     ['+4111 1111 1111 1111, ', '', ''],
     ['(1', '', ''],
+    ['1|·_', '', 'x'],
+    ['7!!!!!', '', ''],
+    ['1, ', '', 'x'],
+    ['1,111', '', 'x'],
+    ['1 111 ', 'aed ', ' aed'],
+    ['licence 1 ', '', ''],
+    ['1️⃣', '', ''],
     ['ﷺ', '', ''],
   ] as const
 ).map(([u, b, a]) => [
@@ -93,6 +106,13 @@ const TARGETS: ReadonlyArray<
   ['journey keyword', normalizeKeyword],
   ['typesafe redact', redact],
   ['typesafe leak check', containsRawIdentifier],
+  ['long runs', (t) => maskLongRuns(t, '[ID]')],
+  ['redactClipped', (t) => redactClipped(t, 4000)],
+  ['matching view', matchView],
+  [
+    'cut on a token',
+    (t) => [cutOnToken(t, 4000), cutOnToken(t, 4000, true)],
+  ],
   ['memory redact', memoryRedact],
   ['vault tokenize', (t) => tokenizeSensitive(t, ctx, vault)],
 ];

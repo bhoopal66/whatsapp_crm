@@ -7,6 +7,7 @@ import {
 } from '../config';
 import type { DecisionLogger } from '../log';
 import type { PolicyStore, SwitchesStore } from '../policy';
+import { cutOnToken } from '@/lib/text/disguise';
 import { redact } from '../redact';
 
 export interface CheckDeps {
@@ -83,18 +84,24 @@ export const clipTail = (text: string, max: number): string =>
   text.length <= max ? text : `…${text.slice(-(max - 1)).trimStart()}`;
 
 /**
- * Clip, redact, clip again. Redaction normalises to NFKC, which can grow
- * text (one ligature, U+FDFA, becomes 18 characters), so the cap is
- * re-applied to what is actually sent. `tail` keeps the end instead: for a
- * customer message the newest words matter most.
+ * Cut, redact, and again while the result is over the cap (a mask can be
+ * longer than what it stands for). Every cut is on a token boundary and is
+ * redacted after: a cut that takes "AED" off an amount leaves a bare
+ * number, and the leak check would withhold the request — a switch the
+ * customer could pull. `tail` keeps the end instead: for a customer
+ * message the newest words matter most.
  */
 export function redactClipped(
   text: string,
   max: number,
   { tail = false }: { tail?: boolean } = {}
 ): string {
-  const cut = tail ? clipTail : clip;
-  return cut(redact(cut(text, max)).text, max);
+  let out = redact(cutOnToken(text, max, tail)).text;
+  for (let i = 0; i < 4 && out.length > max; i++)
+    out = redact(cutOnToken(out, max, tail)).text;
+  return out.length <= max
+    ? out
+    : cutOnToken(out, max, tail).replace(/[\p{N}@]/gu, '#');
 }
 
 /** Whether `check` runs, and acts, for this account right now. */

@@ -4070,6 +4070,7 @@
         "CODE_NON_PARTNER_BANK_ECHO": "يكرر بنكًا غير شريك ذكره العميل (فحص بالقواعد)",
         "CODE_UNSUPPORTED_FIGURE": "يذكر رقمًا غير موجود في مصادرك (فحص بالقواعد)",
         "CODE_REGULATOR_CLAIM": "يدّعي التسجيل لدى المصرف المركزي أو أنه بنك أو جهة إقراض (فحص بالقواعد)",
+        "CODE_REPLY_TOO_LONG": "الرد أطول من أن يُفحص كاملًا (فحص القواعد)",
         "DEGRADED_HOLD": "حُجز لأن TypeSafe كان غير متاح",
         "DEGRADED_SEND": "أُرسل دون فحص لأن TypeSafe كان غير متاح",
         "TS_UNAVAILABLE": "تعذر الوصول إلى TypeSafe",

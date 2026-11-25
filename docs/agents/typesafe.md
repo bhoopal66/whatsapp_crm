@@ -55,3 +55,15 @@ Changing question wording means a new `QS_VERSION`. The DB side is
 asserted by `supabase/ci/verify-typesafe.sql` (one statement — the
 pinned CLI rejects more), not vitest. `docs/typesafe.md` is the
 operator contract.
+
+Redaction and the leak guard read one matching view
+(`lib/text/disguise.ts`): every digit script, dash, space, zero-width
+character and combining mark, mapped back so the mask goes into the
+original text. `containsRawIdentifier` is true for anything `redact`
+would mask; a new rule goes in `findSpans`, so both get it
+(`disguise.test.ts`). `EID`, `CARD` and `PHONE_*` stay migration 158's
+copy. An amount is exempt up to 9 integer digits, 11 when grouped in
+threes. `redactClipped` cuts on a token boundary and redacts after every
+cut. A reply over 4,000 characters is held (`CODE_REPLY_TOO_LONG`): only
+that much is screened. A 429 pauses every account on purpose: the install
+has one key, and its `Retry-After` is the key's.

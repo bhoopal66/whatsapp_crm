@@ -1,3 +1,4 @@
+import { matchView } from '@/lib/text/disguise';
 import {
   CARD,
   EID,
@@ -189,7 +190,11 @@ const PASSPORT =
  * replace (which reset lastIndex), never .test().
  */
 export function containsSensitiveData(text: string): boolean {
-  return (
-    sensitiveKinds(text).length > 0 || PASSPORT.test(normaliseDigits(text))
-  );
+  if (sensitiveKinds(text).length > 0 || PASSPORT.test(normaliseDigits(text)))
+    return true;
+  // Again as the shared view reads it: typographic dashes, zero-width
+  // characters, keycaps, `_` `|` `·` `:` between the digits. Only here:
+  // `sensitiveKinds` stays migration 158's copy.
+  const seen = matchView(text).text.replace(/ ?[_|·:] ?/g, ' ');
+  return sensitiveKinds(seen).length > 0 || PASSPORT.test(seen);
 }
