@@ -12,6 +12,32 @@ and polish.
 
 ## [Unreleased]
 
+### Security: HR SMS and RCS send for one named workspace
+
+The SMS gateway and the RCS provider belong to one workspace, and only that
+workspace's HR automated messages use them.
+
+**Required:** where SMS (`DINSTAR_*`) or RCS (`RCS_BASE_URL`, ...) is set up,
+set `SMS_WORKSPACE_ID` / `RCS_WORKSPACE_ID` to that workspace's id before
+restarting. Without it sending switches off (the messages are held as "channel
+not connected"), not only the delivery reports.
+
+### Fixed: media links, a workspace switched in another tab, a device that slept
+
+- Video and audio that a message holds as an outside `https://` link play
+  again.
+- A picture that claims more than 60 million pixels is offered as a download
+  in a chat's thumbnail and viewer, not drawn.
+- A request made while another tab switched workspace says that the workspace
+  changed, instead of reading as a conflict (a campaign that polled for ever,
+  a meeting that "had ended").
+- A device that slept rejoins its meeting once when it wakes, instead of being
+  put out of it.
+- Wrong guesses at a person's password on the sign-in page no longer keep that
+  person, signed in, from changing it.
+
+No migration.
+
 ### Security: templates, customer ownership and bank checks are the server's
 
 Message templates are written by the app's own routes only, a customer's owner
