@@ -325,7 +325,7 @@ export const HeatTable = memo(function HeatTable({
 
   return (
     <div>
-      <div className="max-h-[75dvh] overflow-auto overscroll-x-contain lg:max-h-[calc(100dvh-8rem)]">
+      <div className="relative max-h-[75dvh] overflow-auto overscroll-x-contain lg:max-h-[calc(100dvh-8rem)]">
         <table className="w-full border-separate border-spacing-0 text-sm">
           <caption className="sr-only">
             {t('table.caption', {

@@ -53,7 +53,7 @@ export function WeekdayHourGrid({
         </div>
       </div>
       <div
-        className="overflow-x-auto"
+        className="relative overflow-x-auto"
         tabIndex={0}
         role="group"
         aria-label={t('title')}

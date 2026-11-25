@@ -52,7 +52,7 @@ export function CallTrend({
   );
   const title = t(hourly ? 'titleHour' : 'titleDay');
   return (
-    <section className="border-border bg-card rounded-xl border p-4">
+    <section className="border-border bg-card relative overflow-hidden rounded-xl border p-4">
       <h2 className="text-sm font-semibold">{title}</h2>
       <ul className="text-muted-foreground mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {TREND_SERIES.map((s) => (
