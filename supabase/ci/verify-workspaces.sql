@@ -121,6 +121,12 @@ BEGIN
   $fn$;
 
   -- Fixture: each auth user gets a personal account and its owner row.
+  -- 321: the hash functions are nobody's to call; the rules below are theirs.
+  EXECUTE $vt$CREATE FUNCTION public.vt_redeem(h text) RETURNS uuid LANGUAGE sql SECURITY DEFINER
+    SET search_path = '' AS 'SELECT public.redeem_invitation(h)'$vt$;
+  EXECUTE $vt$CREATE FUNCTION public.vt_peek(h text) RETURNS json LANGUAGE sql SECURITY DEFINER
+    SET search_path = '' AS 'SELECT public.peek_invitation(h)'$vt$;
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.vt_redeem(text), public.vt_peek(text) TO anon, authenticated';
   INSERT INTO auth.users (id, email) VALUES
     (u_oa, 'ws-owner-a@example.invalid'),
     (u_ob, 'ws-owner-b@example.invalid'),
@@ -527,7 +533,7 @@ BEGIN
       (a_acct, 'ws-083-invite-1', 'agent', u_ad, now() + interval '1 day'),
       (a_acct, 'ws-083-invite-2', 'agent', u_ad, now() + interval '1 day');
     SELECT count(*) INTO acct_n FROM accounts;
-    r := pg_temp.ws_val(u_r, 'SELECT public.redeem_invitation(''ws-083-invite-1'')::text');
+    r := pg_temp.ws_val(u_r, 'SELECT public.vt_redeem(''ws-083-invite-1'')::text');
     n := n + 1;
     IF r IS DISTINCT FROM a_acct::text
        OR (SELECT string_agg(account_id || '/' || is_active, ',' ORDER BY is_active DESC) FROM profiles WHERE user_id = u_r)
@@ -535,7 +541,7 @@ BEGIN
        OR (SELECT count(*) FROM accounts) <> acct_n THEN
       failed := array_append(failed, ('redeem (already in B): ' || r)::text);
     END IF;
-    r := pg_temp.ws_try('authenticated', u_r, 'SELECT public.redeem_invitation(''ws-083-invite-2'')');
+    r := pg_temp.ws_try('authenticated', u_r, 'SELECT public.vt_redeem(''ws-083-invite-2'')');
     n := n + 1;
     IF r NOT LIKE 'ERROR 23505:%' THEN
       failed := array_append(failed, ('redeem into an account already joined: ' || r)::text);
@@ -935,7 +941,8 @@ BEGIN
       || ' | ' || pg_temp.ws_try('authenticated', u_l, 'DELETE FROM account_invitations WHERE token_hash = ''ldinv-own''')
       || ' | ' || pg_temp.ws_try('authenticated', u_l, 'DELETE FROM account_invitations');
     n := n + 1;
-    IF r <> 'ok | ok | ok'
+    -- 321: nobody updates a link, and nobody names the hash.
+    IF r NOT LIKE 'ERROR 42501% | ERROR 42501% | ok'
        OR (SELECT string_agg(token_hash || '/' || role, ',' ORDER BY token_hash || '/' || role) FROM account_invitations
             WHERE token_hash LIKE 'ldinv-%')
           IS DISTINCT FROM (SELECT string_agg(x, ',' ORDER BY x) FROM unnest(ARRAY['ldinv-admin/agent', 'ldinv-lb/agent',
@@ -956,14 +963,14 @@ BEGIN
       DECLARE
         tok TEXT := CASE i WHEN 1 THEN 'ldinv-own' WHEN 2 THEN 'ldinv-own-2' WHEN 3 THEN 'ldinv-lb' ELSE 'ldinv-deact' END;
       BEGIN
-        r := pg_temp.ws_try('authenticated', u_r3, format('SELECT public.redeem_invitation(%L)', tok));
+        r := pg_temp.ws_try('authenticated', u_r3, format('SELECT public.vt_redeem(%L)', tok));
         n := n + 1;
         IF r IS DISTINCT FROM expired
            OR EXISTS (SELECT 1 FROM profiles WHERE user_id = u_r3 AND account_id = a_acct)
            OR EXISTS (SELECT 1 FROM account_invitations WHERE token_hash = tok AND accepted_at IS NOT NULL) THEN
           failed := array_append(failed, ('team leader link: redeem ' || tok || ' (want 22023 expired, nobody joined): ' || r)::text);
         END IF;
-        r := pg_temp.ws_val(u_r3, format('SELECT public.peek_invitation(%L)::text', tok));
+        r := pg_temp.ws_val(u_r3, format('SELECT public.vt_peek(%L)::text', tok));
         n := n + 1;
         IF r IS DISTINCT FROM '{"ok" : false, "reason" : "expired"}' THEN
           failed := array_append(failed, ('team leader link: peek ' || tok || ' (want ok false, expired): ' || r)::text);
@@ -973,21 +980,21 @@ BEGIN
     -- The rule reads the creator's role now: the same link is good while
     -- L is an admin of A and dead again once L is not.
     UPDATE profiles SET account_role = 'admin' WHERE user_id = u_l AND account_id = a_acct;
-    r := pg_temp.ws_val(u_r3, 'SELECT public.peek_invitation(''ldinv-own'')->>''ok''');
+    r := pg_temp.ws_val(u_r3, 'SELECT public.vt_peek(''ldinv-own'')->>''ok''');
     UPDATE profiles SET account_role = 'team_leader' WHERE user_id = u_l AND account_id = a_acct;
     n := n + 1;
     IF r IS DISTINCT FROM 'true' THEN
       failed := array_append(failed, ('peek a link while its creator is an admin (want ok): ' || r)::text);
     END IF;
     -- A live admin's and a live owner's links still work.
-    r := pg_temp.ws_val(u_r1, 'SELECT public.peek_invitation(''ldinv-admin'')->>''ok''')
-      || ' | ' || pg_temp.ws_val(u_r2, 'SELECT public.peek_invitation(''ldinv-owner'')->>''ok''');
+    r := pg_temp.ws_val(u_r1, 'SELECT public.vt_peek(''ldinv-admin'')->>''ok''')
+      || ' | ' || pg_temp.ws_val(u_r2, 'SELECT public.vt_peek(''ldinv-owner'')->>''ok''');
     n := n + 1;
     IF r IS DISTINCT FROM 'true | true' THEN
       failed := array_append(failed, ('peek an admin''s / an owner''s link (want ok x2): ' || r)::text);
     END IF;
-    r := pg_temp.ws_val(u_r1, 'SELECT public.redeem_invitation(''ldinv-admin'')::text')
-      || ' | ' || pg_temp.ws_val(u_r2, 'SELECT public.redeem_invitation(''ldinv-owner'')::text');
+    r := pg_temp.ws_val(u_r1, 'SELECT public.vt_redeem(''ldinv-admin'')::text')
+      || ' | ' || pg_temp.ws_val(u_r2, 'SELECT public.vt_redeem(''ldinv-owner'')::text');
     n := n + 1;
     IF r IS DISTINCT FROM a_acct || ' | ' || a_acct
        OR (SELECT string_agg(account_role::text, ',' ORDER BY user_id) FROM profiles
@@ -1195,7 +1202,7 @@ BEGIN
       || pg_temp.ws_val(u_ad2, format('SELECT count(*)::text FROM public.contacts WHERE account_id = %L', t_acct))
       || ' | ' || pg_temp.ws_try('authenticated', u_m1, format('SELECT public.switch_account(%L)', t_acct))
       || ' | ' || pg_temp.ws_try('authenticated', u_ow, format('SELECT public.switch_account(%L)', t_acct))
-      || ' | ' || pg_temp.ws_try('authenticated', u_rd, 'SELECT public.redeem_invitation(''wsarch-late'')')
+      || ' | ' || pg_temp.ws_try('authenticated', u_rd, 'SELECT public.vt_redeem(''wsarch-late'')')
       || ' | ' || pg_temp.ws_val(u_ow, format('SELECT (public.archive_workspace(%L, true)->>''moved'')', t_acct))
       || ' | ' || pg_temp.ws_val(u_ow, format('SELECT archived::text FROM public.my_workspaces() WHERE account_id = %L', t_acct))
       || ' | ' || pg_temp.ws_val(u_m1, format('SELECT archived::text FROM public.my_workspaces() WHERE account_id = %L', t_acct));

@@ -165,7 +165,7 @@ BEGIN
   r := pg_temp.dp_try(u_h, format(
     'UPDATE profiles SET department = ''hr'' WHERE user_id = %L AND account_id = %L', u_h, a_acct));
   n := n + 1;
-  IF r NOT LIKE 'ERROR 42501 :%' THEN
+  IF r NOT LIKE 'ERROR 42501%' THEN
     failed := array_append(failed, ('a person set their own department: ' || r)::text);
   END IF;
   SELECT department INTO v_t FROM profiles WHERE user_id = u_h AND account_id = a_acct;

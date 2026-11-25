@@ -146,10 +146,11 @@ BEGIN
   -- ---------- 4. quick replies ----------
   q := 'INSERT INTO quick_replies (account_id, user_id, title, kind, content_text) VALUES (%L, %L, ''ap289'', ''text'', ''x'')';
   n := n + 1; failed := failed || pg_temp.ap_is('quick reply: written in another''s name', u_a, format(q, acct, u_b), 'ERROR 42501%');
-  n := n + 1; failed := failed || pg_temp.ap_is('quick reply: one''s own was refused', u_a, format(q, acct, u_a), 'ok');
+  n := n + 1; failed := failed || pg_temp.ap_is('quick reply: written past the server (327)', u_a, format(q, acct, u_a), 'ERROR 42501%');
+  INSERT INTO quick_replies (account_id, user_id, title, kind, content_text) VALUES (acct, u_a, 'ap289', 'text', 'x');
   n := n + 1; failed := failed || pg_temp.ap_is('quick reply: its author was changed', u_b, 'UPDATE quick_replies SET user_id = user_id', 'ERROR 42501%');
-  n := n + 1; failed := failed || pg_temp.ap_is('quick reply: a colleague could not edit it', u_b, 'UPDATE quick_replies SET title = ''ap289b'' WHERE title = ''ap289''', 'ok');
-  n := n + 1; failed := failed || pg_temp.ap_is('quick reply: a colleague''s edit was lost', u_b, 'SELECT count(*)::text FROM quick_replies WHERE title = ''ap289b''', '1');
+  n := n + 1; failed := failed || pg_temp.ap_is('quick reply: edited past the server (327)', u_b, 'UPDATE quick_replies SET title = ''ap289b'' WHERE title = ''ap289''', 'ERROR 42501%');
+  n := n + 1; failed := failed || pg_temp.ap_is('quick reply: a colleague cannot read it', u_b, 'SELECT count(*)::text FROM quick_replies WHERE title = ''ap289''', '1');
 
   -- ---------- 5. recycle: c1 and c4 have an open case ----------
   q := format('SELECT coalesce(string_agg(x::text, '',''), ''none'') FROM recycle_excluded_among(%L::uuid[], %L::timestamptz[]) x',

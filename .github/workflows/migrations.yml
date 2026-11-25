@@ -1655,6 +1655,9 @@ jobs:
       - name: Verify what a calendar row may ask of the app (324)
         run: supabase db query --local --file supabase/ci/verify-calendar-limits.sql
 
+      - name: Verify what only the server writes (327)
+        run: supabase db query --local --file supabase/ci/verify-server-rows.sql
+
       # Migration 316: the rest of the case desk findings.
       - name: Verify the rest of the case desk
         run: supabase db query --local --file supabase/ci/verify-desk-rest.sql

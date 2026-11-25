@@ -20,7 +20,10 @@ running series and cancels at most 60 dates an hour. An automation step made
 its own ancestor, a template with a `{{100000000}}` and a crafted text no
 longer hold the server; the manual automation trigger takes 60 calls a minute.
 
-**Migration required: 324** (`324_calendar_limits.sql`, after 278).
+Automations, flows and quick replies are written by the server only.
+
+**Migration required: 324** (`324_calendar_limits.sql`, after 278) and
+**327** (`327_server_rows.sql`, after 300).
 
 ### Security: sign-in and webhooks
 

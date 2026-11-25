@@ -48,6 +48,12 @@ BEGIN
     END $body$
   $fn$;
 
+  -- 321: the hash functions are nobody's to call; the rules below are theirs.
+  EXECUTE $vt$CREATE FUNCTION public.vt_redeem(h text) RETURNS uuid LANGUAGE sql SECURITY DEFINER
+    SET search_path = '' AS 'SELECT public.redeem_invitation(h)'$vt$;
+  EXECUTE $vt$CREATE FUNCTION public.vt_peek(h text) RETURNS json LANGUAGE sql SECURITY DEFINER
+    SET search_path = '' AS 'SELECT public.peek_invitation(h)'$vt$;
+  EXECUTE 'GRANT EXECUTE ON FUNCTION public.vt_redeem(text), public.vt_peek(text) TO anon, authenticated';
   INSERT INTO auth.users (id, email) VALUES
     (u_own, 'gd-owner@example.test'), (u_adm, 'gd-admin@example.test'),
     (u_adm2, 'gd-admin2@example.test'), (u_agt, 'gd-agent@example.test');
@@ -68,7 +74,7 @@ BEGIN
   p_acct := r.account_id;
   INSERT INTO public.account_invitations (account_id, token_hash, role, created_by_user_id, expires_at)
   VALUES (a_acct, 'gd-token', 'agent', u_adm, now() + interval '1 day');
-  t := pg_temp.gd_try(u_agt, 'SELECT public.redeem_invitation(''gd-token'')');
+  t := pg_temp.gd_try(u_agt, 'SELECT public.vt_redeem(''gd-token'')');
   SELECT * INTO r FROM public.profiles WHERE user_id = u_agt AND account_id = a_acct;
   failed := array_append(failed, pg_temp.gd_ok(t = 'ok' AND r.user_id IS NOT NULL
     AND NOT r.may_review_all_calls AND NOT r.may_connect_personal_whatsapp AND r.department = 'sales',
