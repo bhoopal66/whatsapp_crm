@@ -77,20 +77,20 @@ BEGIN
   ASSERT clock_timestamp() - t < interval '2 seconds', 'infinity took long';
   ASSERT response_business_minutes(NULL, 'Asia/Dubai', now() - interval '40 days', now()) > 0, 'a real span';
 
-  -- 5. Team chat: a file belongs to one message; a person posts 60 a minute.
+  -- 5. Team chat: a file belongs to one message; a person posts 120 a minute.
   INSERT INTO chat_channels (account_id, kind, name, created_by) VALUES (a, 'team', 'sl334', ua) RETURNING id INTO ch;
   n := 0;
   BEGIN
-    FOR i IN 1..61 LOOP
+    FOR i IN 1..121 LOOP
       INSERT INTO internal_messages (channel_id, account_id, author_kind, author_id, body)
       VALUES (ch, a, 'user', ua, 'm' || i);
       n := i;
     END LOOP;
-    ASSERT false, 'the 61st message';
+    ASSERT false, 'the 121st message';
   EXCEPTION WHEN raise_exception THEN
     ASSERT SQLERRM LIKE 'You are posting too fast%', SQLERRM;
   END;
-  ASSERT n = 60, 'messages before the limit: ' || n;
+  ASSERT n = 120, 'messages before the limit: ' || n;
   PERFORM set_config('request.jwt.claims', '', true);
   PERFORM set_config('request.jwt.claim.sub', '', true);
   INSERT INTO internal_messages (channel_id, account_id, author_kind, author_id, body)

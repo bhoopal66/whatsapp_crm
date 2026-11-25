@@ -215,7 +215,7 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.tc_check('an attachment kind other than file/voice was accepted', u_ag,
     format(post, ch, 'x', NULL, format(att, to_json(pg_temp.tc_up(a, ch, 'probe.ogg')), 'v.ogg', 'audio/ogg', ',"kind":"image"'), NULL), 'ERROR 22023:%');
   n := n + 1; failed := failed || pg_temp.tc_check('a direct non-audio voice row passed the table CHECK', NULL,
-    format('INSERT INTO message_attachments (message_id, storage_path, name, mime, bytes, kind, duration_ms) VALUES (%L, %L, ''v'', ''application/pdf'', 1, ''voice'', 5) RETURNING 1', m1, vp),
+    format('INSERT INTO message_attachments (message_id, storage_path, name, mime, bytes, kind, duration_ms) VALUES (%L, %L, ''v'', ''application/pdf'', 1, ''voice'', 5) RETURNING 1', m1, vp || 'x'),
     'ERROR 23514:%');
   r := pg_temp.tc_try('authenticated', u_own, format(post, ch, 'a pdf', NULL, format(att, to_json(pg_temp.tc_up(a, ch, 'p.pdf')), 'p.pdf', 'application/pdf', ''), NULL));
   n := n + 1; failed := failed || pg_temp.tc_check('an attachment without kind is not a file with no duration', NULL,

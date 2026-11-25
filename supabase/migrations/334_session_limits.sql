@@ -16,7 +16,7 @@
 -- 4. response_business_minutes: an infinite end never ended its loop.
 -- 5. Team chat: a file belongs to one message (two posts at the same moment
 --    could share it, and deleting one swapped the other's content), and one
---    author writes at most 60 messages a minute.
+--    author writes at most 120 messages a minute.
 --
 -- Safe to run twice. Works with the build before it (which can no longer give
 -- an unlock back by itself: the person asks again). RESTATES
@@ -237,8 +237,8 @@ BEGIN
     SELECT 1 FROM public.internal_messages m
      WHERE m.account_id = NEW.account_id AND m.author_id = NEW.author_id
        AND m.created_at > now() - interval '1 minute'
-     LIMIT 60) x;
-  IF v_count >= 60 THEN
+     LIMIT 120) x;
+  IF v_count >= 120 THEN
     RAISE EXCEPTION 'You are posting too fast. Wait a minute.' USING ERRCODE = 'P0001', HINT = 'RATE_LIMITED';
   END IF;
   RETURN NEW;
