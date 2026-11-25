@@ -90,9 +90,12 @@ export function contentSecurityPolicy(
     "worker-src 'self' blob:",
     // Tailwind + inline style attributes on lots of components.
     "style-src 'self' 'unsafe-inline'",
-    // Supabase public-bucket avatars, contact avatars (arbitrary
-    // https URLs paste-able from the UI), OG images, data URLs for
-    // tiny inline assets.
+    // Our own files are same-origin (/api/media). `https:` stays for what
+    // is hosted elsewhere, on hosts nobody here chooses: a picture sent
+    // or pasted as an external link (the public API's media_url, a
+    // template or broadcast header), a WhatsApp group's picture, and the
+    // gateway's own link to a submission group's photo; and for staff
+    // avatars and signed links on the Supabase origin.
     "img-src 'self' data: blob: https:",
     // Outbound media previews (blob: from MediaRecorder + file picker)
     // and Supabase audio/video the inbox and call screens render.

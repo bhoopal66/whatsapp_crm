@@ -159,3 +159,16 @@ describe('isTouchContextMenu', () => {
     ).toBe(false);
   });
 });
+
+describe('a file address of our own origin', () => {
+  it('is opened by the browser, not the page router', () => {
+    const link = resolveLink(
+      '/api/media/chat-media/account-1/a.pdf',
+      'https://crm.example/inbox'
+    );
+    expect(link?.url).toBe(
+      'https://crm.example/api/media/chat-media/account-1/a.pdf'
+    );
+    expect(link?.sameOrigin).toBe(false);
+  });
+});
