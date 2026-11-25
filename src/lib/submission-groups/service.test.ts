@@ -851,6 +851,8 @@ describe('SubmissionGroupService.openForSubmission', () => {
         (s: Awaited<ReturnType<typeof timedOut>>) =>
           void (s.api.found = [s.found({ createdAt: null })]),
         (s: Awaited<ReturnType<typeof timedOut>>) =>
+          void (s.api.found = [s.found({ owned: false })]),
+        (s: Awaited<ReturnType<typeof timedOut>>) =>
           void (s.api.found = [
             s.found({ createdAt: new Date(s.g.createdAt.getTime() - 60_000) }),
           ]),

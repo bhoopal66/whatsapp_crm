@@ -144,6 +144,46 @@ describe('findCreatedGroups', () => {
     expect(await find()).toMatchObject([{ owned: false }]);
   });
 
+  it('calls no group ours while our own number is unknown', async () => {
+    h.findGroupsNamed.mockResolvedValue([g()]);
+    for (const o of [{}, { createdBy: identity('971507777777') }]) {
+      h.loadChannels.mockResolvedValue([{ ...whapi, wabaId: null }]);
+      h.getGroup.mockResolvedValue(g(o));
+      expect(await find()).toMatchObject([{ owned: false }]);
+    }
+    // Stored by the health check since the channel was first read.
+    h.loadChannels
+      .mockResolvedValueOnce([{ ...whapi, wabaId: null }])
+      .mockResolvedValue([whapi]);
+    h.getGroup.mockResolvedValue(g());
+    expect(await find()).toMatchObject([{ owned: true }]);
+  });
+
+  it('knows our number by a hidden id only when an entry gives both', async () => {
+    const lid = { jid: '123@lid', waId: null };
+    const customer = { ...identity('971501234567'), role: 'member' };
+    h.findGroupsNamed.mockResolvedValue([
+      g({ createdBy: lid, participants: [] }),
+    ]);
+    h.getGroup.mockResolvedValue(
+      g({
+        createdBy: lid,
+        participants: [
+          { jid: '123@lid', waId: '971500000000', role: 'admin' },
+          customer,
+        ],
+      })
+    );
+    expect(await find()).toMatchObject([{ owned: true }]);
+    h.getGroup.mockResolvedValue(
+      g({
+        createdBy: lid,
+        participants: [{ ...lid, role: 'superadmin' }, customer],
+      })
+    );
+    expect(await find()).toMatchObject([{ owned: false }]);
+  });
+
   it('throws when the list or the group could not be read', async () => {
     h.findGroupsNamed.mockRejectedValueOnce(new Error('not whole'));
     await expect(find()).rejects.toThrow('not whole');
