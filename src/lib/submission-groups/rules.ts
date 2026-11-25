@@ -237,7 +237,7 @@ export function phoneWasRefused(
 ): boolean {
   const wanted = new Set(forms(phone));
   return refused.some((r) =>
-    forms(r.replace(/@.*/s, '')).some((f) => wanted.has(f))
+    forms(r.replace(/@[\s\S]*/, '')).some((f) => wanted.has(f))
   );
 }
 

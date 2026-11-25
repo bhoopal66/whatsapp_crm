@@ -116,7 +116,7 @@ export function isPrivateOrReservedIp(rawIp: string): boolean {
   // Brackets from a URL host, and a zone id (`fe80::1%eth0`).
   const ip = rawIp
     .replace(/^\[|\]$/g, '')
-    .replace(/%.*/s, '')
+    .replace(/%[\s\S]*/, '')
     .toLowerCase();
   const family = isIP(ip);
   if (family === 4) return blockList.check(ip, 'ipv4');

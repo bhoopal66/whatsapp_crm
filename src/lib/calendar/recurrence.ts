@@ -92,8 +92,20 @@ const RRULE_KEYS = new Set([
 const FREQS = new Set(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']);
 
 /** Why an RRULE body is refused, or null when it is usable. Mirrors
- *  108's CHECK (≤ 500, starts FREQ=, no spaces) plus what we expand. */
+ *  108's CHECK (≤ 500, starts FREQ=, no spaces) plus what we expand
+ *  (the CHECK of 324 as well). */
 export function rruleError(body: string): string | null {
+  const err = syntaxError(body);
+  if (err) return err;
+  try {
+    parseOptions(body, 'UTC');
+  } catch {
+    return 'Repeat rule could not be read';
+  }
+  return null;
+}
+
+function syntaxError(body: string): string | null {
   if (body.length > RRULE_MAX || !/^FREQ=\S+$/.test(body)) {
     return `Repeat rule must start with FREQ= and be at most ${RRULE_MAX} characters`;
   }
@@ -111,18 +123,24 @@ export function rruleError(body: string): string | null {
   if (seen.has('COUNT') && seen.has('UNTIL')) {
     return 'A repeat rule ends on a date or after a count, not both';
   }
-  try {
-    parseOptions(body, 'UTC');
-  } catch {
-    return 'Repeat rule could not be read';
-  }
   return null;
 }
+
+/**
+ * A stored rule we do not expand. A person's own database session can
+ * write a row without the API routes, and rrule.js searches for ever for
+ * some rules (FREQ=HOURLY;BYHOUR=24: its addHours loops until an hour
+ * matches), which no step budget reaches. So nothing is parsed here that
+ * the routes would have refused.
+ */
+class UnusableRule extends Error {}
 
 /** rrule options on the floating clock. UNTIL with Z is an instant (so
  *  converted to the zone's wall clock); a date-only UNTIL is that whole
  *  day, a zoneless one is already wall clock. */
 function parseOptions(body: string, timeZone: string): Partial<Options> {
+  const bad = syntaxError(body);
+  if (bad) throw new UnusableRule(bad);
   const opts = RRule.parseString(body);
   const until = /(?:^|;)UNTIL=(\d{8})(T\d{6}Z?)?(?:;|$)/.exec(body);
   if (until) {
@@ -252,7 +270,8 @@ function walk(
 /**
  * The event's occurrences overlapping [from, to) (instants, ms), in
  * order, without exdates, at most MAX_INSTANCES. A one-off event is its
- * own single occurrence.
+ * own single occurrence. A stored rule we do not expand has none, so one
+ * bad row never costs anybody their calendar.
  */
 export function expandEvent(
   ev: ExpandableEvent,
@@ -276,11 +295,17 @@ export function expandEvent(
   // the event's length (an occurrence that started before `from`).
   const after = toFloating(from, 'UTC') - lengthMs - 2 * DAY_MS;
   const before = to + 2 * DAY_MS;
-  const rule = boundedRule(
-    parseOptions(ev.rrule, ev.time_zone),
-    startFloat,
-    before
-  );
+  let rule: RRule;
+  try {
+    rule = boundedRule(
+      parseOptions(ev.rrule, ev.time_zone),
+      startFloat,
+      before
+    );
+  } catch (err) {
+    if (!(err instanceof UnusableRule)) throw err;
+    return { occurrences: [], truncated: false };
+  }
   let truncated = false;
   walk(rule, after, before, (d) => {
     const start = fromFloating(d, ev.time_zone);
