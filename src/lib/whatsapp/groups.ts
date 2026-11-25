@@ -12,6 +12,8 @@
 // normalised to a wa_id before anything reaches the gateway, and every
 // failure is worded through `describeGroupFailure`.
 
+import { gatewayMediaLink } from '@/lib/media/own-object-server';
+
 import type { WhatsAppChannel } from './channels';
 import { isValidE164, normalizePhone } from './phone-utils';
 import * as whapi from './whapi-api';
@@ -1087,7 +1089,8 @@ export function sendGroupText(
   });
 }
 
-export function sendGroupMedia(
+/** Media into a group; a link to our own file is signed (`provider.ts`). */
+export async function sendGroupMedia(
   args: GroupRef & {
     kind: whapi.MediaKind;
     link: string;
@@ -1098,12 +1101,13 @@ export function sendGroupMedia(
 ): Promise<{ messageId: string }> {
   const gw = gatewayFor(args.channel);
   const to = groupRecipient(gw, args.groupId);
+  const link = await gatewayMediaLink(args.link, args.channel.accountId);
   if (gw.kind === 'openwa') {
     return openwaApi.sendMediaMessage({
       ...gw.creds,
       to,
       kind: args.kind,
-      link: args.link,
+      link,
       caption: args.caption,
       filename: args.filename,
       mimeType: args.mimeType,
@@ -1113,7 +1117,7 @@ export function sendGroupMedia(
     token: gw.token,
     to,
     kind: args.kind,
-    link: args.link,
+    link,
     caption: args.caption,
     filename: args.filename,
     mimeType: args.mimeType,

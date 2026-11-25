@@ -119,3 +119,60 @@ export function browserMediaUrl<T extends string | null | undefined>(
   if (!own) return url as unknown as Out;
   return `/api/media/${encodedObjectPath(own.ref)}${own.query}` as Out;
 }
+
+/**
+ * A link a person or an API client may not hand us, judged loosely where
+ * `parseOwnObjectUrl` is strict (any query, any encoding), because here a
+ * match REFUSES:
+ *
+ *   - `signed`: a signed link to our own Storage (one of our media
+ *     buckets on any host, or anything on `ownBases`). It expires and
+ *     opens the file for whoever reads the row, so it is never stored.
+ *   - `foreign`: an object in another workspace's folder. Sending it
+ *     would deliver that workspace's file to the caller's own number.
+ *
+ * Null for everything else, including every external link. With no
+ * `accountId` only `signed` is judged.
+ */
+export function ownMediaUrlProblem(
+  link: string,
+  accountId?: string | null,
+  ownBases: readonly (string | null | undefined)[] = []
+): 'signed' | 'foreign' | null {
+  let pathname: string;
+  let host: string;
+  try {
+    const url = new URL(link);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    pathname = url.pathname;
+    host = url.host;
+  } catch {
+    return null;
+  }
+  try {
+    pathname = decodeURIComponent(pathname);
+  } catch {
+    // Not decodable: judged as written.
+  }
+  pathname = pathname.replace(/\/{2,}/g, '/').toLowerCase();
+  const match =
+    /\/storage\/v1\/(?:object|render\/image)\/(public|sign|authenticated)\/([^/]+)\/([^/]*)/.exec(
+      pathname
+    );
+  if (!match) return null;
+  const [, access, bucket, folder] = match;
+  const ours = (OWN_MEDIA_BUCKETS as readonly string[]).includes(bucket);
+  if (access === 'sign') {
+    const onOwnHost = ownBases.some((base) => {
+      try {
+        return !!base && new URL(base).host === host;
+      } catch {
+        return false;
+      }
+    });
+    if (ours || onOwnHost) return 'signed';
+  }
+  if (!ours || !accountId) return null;
+  const owner = ACCOUNT_FOLDER.exec(folder);
+  return owner && owner[1] !== accountId.toLowerCase() ? 'foreign' : null;
+}
