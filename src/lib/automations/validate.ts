@@ -1,5 +1,6 @@
 import type { AutomationTriggerType } from '@/types'
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
+import { MAX_RUN_STEPS, MAX_RUN_WEBHOOKS } from './limits'
 import { isConditionContactField } from './contact-fields'
 import { TRIGGER_META, triggerRuns } from './trigger-meta'
 import { TEAM_CHAT_BODY_MAX } from './team-chat-post'
@@ -23,6 +24,8 @@ export interface ValidationIssue {
   /** Dot-path for the UI to highlight; stable enough to build a table. */
   path: string
   message: string
+  /** Names the message in the builder's own language (`limits.*`). */
+  code?: 'too_many_steps' | 'too_many_webhooks'
 }
 
 /** Every trigger the engine dispatches. TRIGGER_META is a
@@ -51,7 +54,33 @@ export function validateStepsForActivation(steps: StepLike[]): ValidationIssue[]
     return issues
   }
   walk(steps, '', issues)
+  if (longestRun(steps, () => true) > MAX_RUN_STEPS) {
+    issues.push({
+      path: 'steps',
+      code: 'too_many_steps',
+      message: `an automation may take at most ${MAX_RUN_STEPS} steps in one run`,
+    })
+  }
+  if (longestRun(steps, (s) => s.step_type === 'send_webhook') > MAX_RUN_WEBHOOKS) {
+    issues.push({
+      path: 'steps',
+      code: 'too_many_webhooks',
+      message: `an automation may call at most ${MAX_RUN_WEBHOOKS} webhooks in one run`,
+    })
+  }
   return issues
+}
+
+/** The most counted steps one run can take: a condition takes one branch. */
+function longestRun(steps: StepLike[], counts: (s: StepLike) => boolean): number {
+  return steps.reduce((sum, s) => {
+    const { yes = [], no = [] } = s.branches ?? {}
+    const inside =
+      s.step_type === 'condition'
+        ? Math.max(longestRun(yes ?? [], counts), longestRun(no ?? [], counts))
+        : 0
+    return sum + (counts(s) ? 1 : 0) + inside
+  }, 0)
 }
 
 function walk(steps: StepLike[], prefix: string, issues: ValidationIssue[]): void {

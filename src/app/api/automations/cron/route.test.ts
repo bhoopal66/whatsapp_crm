@@ -56,15 +56,24 @@ vi.mock('@/lib/automations/admin-client', () => ({
   supabaseAdmin: () => ({
     rpc: h.rpc,
     from: () => {
+      let excluded = '';
       const builder: Record<string, unknown> = {
+        not: (_c: string, _op: string, list: string) => (
+          (excluded = list),
+          builder
+        ),
         select: () => builder,
         eq: () => builder,
         lte: () => builder,
         order: () => builder,
         update: (p: unknown) => (h.claims.push(p), builder),
-        limit: () =>
+        limit: (n: number) =>
           Promise.resolve({
-            data: h.dueError ? null : h.due,
+            data: h.dueError
+              ? null
+              : h.due
+                  .filter((r) => !excluded.includes(String(r.account_id)))
+                  .slice(0, n),
             error: h.dueError,
           }),
         maybeSingle: () => Promise.resolve({ data: { id: 'x' }, error: null }),
@@ -228,6 +237,71 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('GET /api/automations/cron — a workspace never holds the others', () => {
+  const due = (account: string, n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `${account}-${i}`,
+      account_id: account,
+    }));
+  const ran = (account: string) =>
+    h.resume.mock.calls.filter(([r]) => r.account_id === account).length;
+
+  it('runs the one row of B in the first tick, behind 60 of A', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    h.due = [...due('acct-a', 60), ...due('acct-b', 1)];
+    await GET(req());
+    expect(ran('acct-b')).toBe(1);
+    expect(ran('acct-a')).toBe(10);
+  });
+
+  it('gives an account alone the whole page', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    h.due = due('acct-a', 60);
+    expect(await (await GET(req())).json()).toEqual({ processed: 50 });
+  });
+
+  it('answers and runs the schedulers while a run never ends', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    h.due = [...due('acct-a', 3), ...due('acct-b', 2)];
+    h.resume.mockImplementation((r: { account_id: string }) =>
+      r.account_id === 'acct-a' ? new Promise(() => {}) : Promise.resolve()
+    );
+    const answer = GET(req());
+    // Scheduled before the drain, so before anything it waits for.
+    expect(h.afterCallbacks.length).toBeGreaterThan(5);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await (await answer).json()).toEqual({ processed: 2 });
+    expect(ran('acct-a')).toBe(1);
+    expect(ran('acct-b')).toBe(2);
+  });
+
+  it('claims nothing after its 25 seconds', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    h.due = due('acct-a', 50);
+    h.resume.mockImplementation(
+      () => new Promise((done) => setTimeout(done, 4_000))
+    );
+    const answer = GET(req());
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect((await answer).status).toBe(200);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.resume).toHaveBeenCalledTimes(7);
+  });
+
+  it('goes on with the next row when a run throws', async () => {
+    vi.resetModules();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { GET } = await import('./route');
+    h.due = due('acct-a', 2);
+    h.resume.mockRejectedValueOnce(new Error('boom'));
+    expect(await (await GET(req())).json()).toEqual({ processed: 1 });
+  });
 });
 
 describe('GET /api/automations/cron — HR rule sweep piggy-back', () => {

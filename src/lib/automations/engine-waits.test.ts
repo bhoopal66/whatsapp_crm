@@ -29,7 +29,11 @@ vi.mock('./admin-client', () => {
       if (type === 'update') hit.forEach((r) => Object.assign(r, payload));
       if (table === 'automation_steps')
         hit.sort((x, y) => Number(x.position) - Number(y.position));
-      return { data: many ? [...hit] : (hit[0] ?? null), error: null };
+      return {
+        data: many ? [...hit] : (hit[0] ?? null),
+        count: hit.length,
+        error: null,
+      };
     };
     const b: Record<string, unknown> = {
       select: () => b,
@@ -61,6 +65,14 @@ vi.mock('./admin-client', () => {
     }),
   };
 });
+
+vi.mock('@/lib/webhooks/ssrf', () => ({
+  isDeliverableUrl: async () => true,
+  safeFetch: async (url: string) => {
+    h.sent.push(url);
+    return new Response(null, { status: 200 });
+  },
+}));
 
 vi.mock('./channel-send', () => ({
   engineSendText: async ({ text }: { text: string }) => {
@@ -96,6 +108,7 @@ function step(
   const config: Record<string, Row> = {
     send_message: { text: id },
     wait: { amount: 1, unit: 'hours' },
+    send_webhook: { url: 'https://hook.example' },
     condition: { subject: 'message_content', value: 'hi' },
   };
   const row = {
@@ -371,5 +384,47 @@ describe('a run a restart cut off', () => {
     expect(h.db.automation_logs[1].status).toBe('partial');
     // The run reached its end; only its row was not marked.
     expect(h.db.automation_logs[4].status).toBe('success');
+  });
+});
+
+describe('a run is bounded', () => {
+  it('stops after 100 steps and says why', async () => {
+    for (let i = 0; i < 101; i++) step(`s${i}`, 'send_message', i);
+    await fire();
+    expect(h.sent).toHaveLength(100);
+    expect(log()).toMatchObject({
+      status: 'failed',
+      error_message: 'stopped: more than 100 steps in one run',
+    });
+  });
+
+  it('calls at most 10 webhooks, its waits included', async () => {
+    for (let i = 0; i < 6; i++) step(`a${i}`, 'send_webhook', i);
+    step('W', 'wait', 6);
+    for (let i = 7; i < 13; i++) step(`b${i}`, 'send_webhook', i);
+    await fire();
+    await resume();
+    expect(h.sent).toHaveLength(10);
+    expect(log()).toMatchObject({
+      status: 'failed',
+      error_message: 'stopped: more than 10 webhook calls in one run',
+    });
+  });
+
+  it('parks at most 5,000 runs of one account', async () => {
+    step('W', 'wait', 0);
+    const waiting = (account_id: string) =>
+      Array.from({ length: 5_000 }, () => ({ account_id, status: 'pending' }));
+    h.db.automation_pending_executions = waiting('acct-2');
+    await fire();
+    expect(pendings()).toHaveLength(5_001);
+    h.db.automation_pending_executions = waiting('acct-1');
+    h.db.automation_logs = [];
+    await fire();
+    expect(pendings()).toHaveLength(5_000);
+    expect(log()).toMatchObject({
+      status: 'failed',
+      error_message: 'wait: this workspace already has 5000 waiting runs',
+    });
   });
 });

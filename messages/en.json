@@ -1907,6 +1907,8 @@
         "saved": "Automation saved",
         "created": "Automation created",
         "saveFailed": "Save failed",
+        "tooManySteps": "An automation can take at most {max} steps in one run. Remove some steps.",
+        "tooManyWebhooks": "An automation can call at most {max} webhooks in one run. Remove some webhook steps.",
         "changedElsewhere": "Someone else changed this automation since you opened it. Your changes are not saved. Reload the page to see the latest version."
       },
       "chatTags": {

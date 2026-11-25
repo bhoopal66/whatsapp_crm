@@ -1,3 +1,4 @@
+import { FAIR_PAGE, fairDueRows } from '@/lib/cron/fair'
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse, after } from 'next/server'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
@@ -1082,71 +1083,150 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  // Before the drain, which runs what any workspace's automations ask for.
+  // Their after() work starts when this answers, so the drain is bounded too.
+  scheduleChannelHealthCheck()
+  scheduleMeetingLapseSweep()
+  scheduleSeatAccessSweep()
+  scheduleTeamActivitySweep()
+  scheduleResponseEscalation()
+  scheduleEdgePurge()
+  scheduleChatFileSweep()
+  scheduleStagedMediaSweep()
+  scheduleRetentionSweep()
+  scheduleCaseReview()
+  scheduleJourneyTick()
+  scheduleDealRoomReconcile()
+  scheduleSubmissionGroups()
+  scheduleCaseSla()
+  scheduleCaseGroupEnds()
+  scheduleMemoryExpiry()
+  scheduleKbGapRecompute()
+  scheduleKbLearning()
+  scheduleWebhookInbox()
+  scheduleWebhookOutbox()
+  schedulePbxCron()
+  schedulePushDispatch()
+  scheduleCalendarReminders()
+  scheduleAssistHousekeeping()
+  schedulePersonalHistoryImport()
+  scheduleHrSweep()
+  scheduleDeskTrayEscalation()
+  scheduleDeskDigests()
+  scheduleCaseCsat()
+  scheduleHrAutomsgDrain()
+
+  return drainDueExecutions()
+}
+
+/** No new row is claimed after this; the tick answers at the latest then. */
+export const DRAIN_BUDGET_MS = 25_000
+/** Accounts worked at the same time. */
+const DRAIN_LANES = 5
+/** A run that takes longer goes on by itself; its account's other rows
+ *  wait for the next tick and the lane turns to the next account. */
+const DRAIN_ROW_MS = 5_000
+
+const SLOW = Symbol('slow')
+
+/** `work`, or SLOW after `ms`; the work itself goes on. */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | typeof SLOW> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const slow = new Promise<typeof SLOW>((resolve) => {
+    timer = setTimeout(() => resolve(SLOW), Math.max(0, ms))
+  })
   try {
-    return await drainDueExecutions()
+    return await Promise.race([work, slow])
   } finally {
-    scheduleChannelHealthCheck()
-    scheduleMeetingLapseSweep()
-    scheduleSeatAccessSweep()
-    scheduleTeamActivitySweep()
-    scheduleResponseEscalation()
-    scheduleEdgePurge()
-    scheduleChatFileSweep()
-    scheduleStagedMediaSweep()
-    scheduleRetentionSweep()
-    scheduleCaseReview()
-    scheduleJourneyTick()
-    scheduleDealRoomReconcile()
-    scheduleSubmissionGroups()
-    scheduleCaseSla()
-    scheduleCaseGroupEnds()
-    scheduleMemoryExpiry()
-    scheduleKbGapRecompute()
-    scheduleKbLearning()
-    scheduleWebhookInbox()
-    scheduleWebhookOutbox()
-    schedulePbxCron()
-    schedulePushDispatch()
-    scheduleCalendarReminders()
-    scheduleAssistHousekeeping()
-    schedulePersonalHistoryImport()
-    scheduleHrSweep()
-    scheduleDeskTrayEscalation()
-    scheduleDeskDigests()
-    scheduleCaseCsat()
-    scheduleHrAutomsgDrain()
+    clearTimeout(timer)
   }
 }
 
+type PendingRow = Record<string, unknown> & { account_id: string }
+
 async function drainDueExecutions(): Promise<NextResponse> {
+  const deadline = Date.now() + DRAIN_BUDGET_MS
+  const progress = { processed: 0 }
+  const work = drainRows(deadline, progress)
+  const answer = await within(work, DRAIN_BUDGET_MS)
+  if (answer !== SLOW) return answer
+  // Keeps the process up for the runs still going (a restart waits).
+  after(() => work.then(() => undefined))
+  return NextResponse.json({ processed: progress.processed, unfinished: true })
+}
+
+async function drainRows(
+  deadline: number,
+  progress: { processed: number },
+): Promise<NextResponse> {
   const admin = supabaseAdmin()
   try {
     await failInterruptedExecutions()
   } catch (err) {
     console.error('[automations-cron] interrupted sweep failed:', err)
   }
-  const { data: due, error } = await admin
-    .from('automation_pending_executions')
-    .select('*')
-    .eq('status', 'pending')
-    .lte('run_at', new Date().toISOString())
-    .order('run_at', { ascending: true })
-    .limit(50)
 
-  if (error) return serverErrorResponse('GET /api/automations/cron', error)
-  if (!due || due.length === 0) return NextResponse.json({ processed: 0 })
+  let rows: PendingRow[]
+  try {
+    const now = new Date().toISOString()
+    rows = await fairDueRows(async (excluded) => {
+      let query = admin
+        .from('automation_pending_executions')
+        .select('*')
+        .eq('status', 'pending')
+        .lte('run_at', now)
+      if (excluded.length) query = query.not('account_id', 'in', `(${excluded.join(',')})`)
+      const { data, error } = await query.order('run_at', { ascending: true }).limit(FAIR_PAGE)
+      if (error) throw error
+      return (data ?? []) as PendingRow[]
+    })
+  } catch (error) {
+    return serverErrorResponse('GET /api/automations/cron', error)
+  }
 
-  let processed = 0
-  for (const row of due) {
+  // One row per account and round; an account whose run is slow is skipped
+  // for the rest of the tick, and never worked by two lanes at once.
+  const queue = [...rows]
+  const busy = new Set<string>()
+  const slowRuns: Promise<void>[] = []
+  const lane = async () => {
+    for (;;) {
+      if (Date.now() >= deadline) return
+      const at = queue.findIndex((row) => !busy.has(row.account_id))
+      if (at < 0) return
+      const [row] = queue.splice(at, 1)
+      busy.add(row.account_id)
+      const run = runPendingRow(admin, row, progress)
+      if ((await within(run, Math.min(DRAIN_ROW_MS, deadline - Date.now()))) === SLOW) {
+        slowRuns.push(run)
+        continue
+      }
+      busy.delete(row.account_id)
+    }
+  }
+  // A lane that finds only busy accounts ends; the lanes working those
+  // accounts take the rows that are left.
+  await Promise.all(Array.from({ length: DRAIN_LANES }, lane))
+  if (slowRuns.length) after(() => Promise.allSettled(slowRuns).then(() => undefined))
+  return NextResponse.json({ processed: progress.processed })
+}
+
+/** Claim one row and resume its run. Never throws: a run that throws is
+ *  left `running` for the interrupted sweep, as a killed one is. */
+async function runPendingRow(
+  admin: ReturnType<typeof supabaseAdmin>,
+  row: PendingRow,
+  progress: { processed: number },
+): Promise<void> {
+  try {
     const { data: claim } = await admin
       .from('automation_pending_executions')
       .update({ status: 'running', claimed_at: new Date().toISOString() })
-      .eq('id', row.id)
+      .eq('id', row.id as string)
       .eq('status', 'pending')
       .select('id')
       .maybeSingle()
-    if (!claim) continue
-
+    if (!claim) return
     await resumePendingExecution({
       id: row.id as string,
       automation_id: row.automation_id as string,
@@ -1163,8 +1243,8 @@ async function drainDueExecutions(): Promise<NextResponse> {
       attempts: (row.attempts as number | null) ?? 0,
       context: (row.context as AutomationContext) ?? {},
     })
-    processed++
+    progress.processed++
+  } catch (err) {
+    console.error('[automations-cron] a waiting run failed:', row.id, err)
   }
-
-  return NextResponse.json({ processed })
 }

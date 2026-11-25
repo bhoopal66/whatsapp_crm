@@ -21,6 +21,14 @@ who meets the error.
 
 **Migration required: 329** (`329_secret_columns.sql`; deploy the build first).
 
+### Security: one workspace's automations never hold the others
+
+The jobs of every workspace are scheduled before the waiting automations run;
+those take 25 seconds a tick, at most 10 runs of one workspace while another
+waits, and a slow run no longer keeps the rest. A run stops, with its reason in
+the log, after 100 steps or 10 webhook calls (a new automation over either is
+refused), and a workspace has at most 5,000 runs waiting. No migration.
+
 ### Security: no row a person writes can stop the app
 
 A repeat rule written past the calendar's own checks could freeze the whole

@@ -85,3 +85,11 @@ Cron / GitHub Actions / any pinger):
   `assign_conversation` and campaign rotation (who holds a chat may read
   it). A
   new customer-facing dispatcher takes the check too.
+
+**Bounds (2026-11-25).** The cron calls every `schedule*()` before the drain, because their
+`after()` work starts only once the route answers: keep a new job there. The drain
+(`fairDueRows`, `lib/cron/fair.ts`) works one row per account and round, at most 10 of an account
+while another waits, 5 lanes, 25 s; a run slower than 5 s goes on by itself and its account waits
+for the next tick. `lib/automations/limits.ts`: 100 steps per resume, 10 webhook calls per run
+(waits included), shared with the runs its chat-tag steps dispatch (`RunBudget`), and 5,000 parked
+runs per account. `validate.ts` refuses an automation over the first two; an older one stops there.
