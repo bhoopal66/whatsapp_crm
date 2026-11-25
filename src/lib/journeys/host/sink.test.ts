@@ -269,6 +269,22 @@ describe('journey sink: templates', () => {
     expect(h.sendTemplate).toHaveBeenCalledTimes(1);
   });
 
+  it('a template with a value to fill in is never sent with a literal {{1}}', async () => {
+    h.templateRow.mockResolvedValue({
+      row: { status: 'APPROVED', body_text: 'Dear {{1}}, your file {{2}}' },
+    });
+    h.botChannel.mockResolvedValue({ id: 'ch2', provider: 'openwa' });
+    const { sink: s, queries } = sink(FILE, { data: 'claimed' });
+    await s.deliver(item(send('pos_quote', 'UTILITY')));
+    expect(outboxUpdates(queries)).toEqual([
+      { status: 'dropped', drop_reason: 'TEMPLATE_UNAVAILABLE' },
+    ]);
+    expect(h.createTask.mock.calls[0][1].meta.reason).toBe(
+      'it needs values: {{1}}, {{2}}'
+    );
+    expect(h.sendTemplate).not.toHaveBeenCalled();
+  });
+
   it('a task failure is logged and the item still drops', async () => {
     h.templateRow.mockResolvedValue({ row: null });
     h.createTask.mockRejectedValue(new Error('tasks: boom'));

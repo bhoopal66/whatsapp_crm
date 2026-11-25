@@ -30,6 +30,7 @@
  *   MARK_OPTIN_WELCOME_SENT (the SEND claims the welcome itself; the
  *   committed MARK already holds the step-time cap) are no-ops.
  */
+import { resolveTemplateValues } from '@/lib/automations/template-values';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   engineSendInteractiveButtons,
@@ -287,6 +288,19 @@ export function createJourneySink({
                 : `status ${status || 'unknown'} on a Meta number`
             );
         }
+        // A journey fills nothing in: on a linked number the customer would
+        // read a literal {{1}}, and Meta refuses the send.
+        const { missing } = resolveTemplateValues(
+          { ...row, body_text: row.body_text ?? '' },
+          {}
+        );
+        if (missing.length > 0)
+          return await templateUnavailable(
+            item,
+            a,
+            ctx,
+            `it needs values: ${missing.join(', ')}`
+          );
         const r = await engineSendTemplate({
           ...base,
           templateName: a.template,
