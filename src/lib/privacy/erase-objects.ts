@@ -4,7 +4,7 @@
  * is left so privacy_erase_objects_done can record it for a retry. Never
  * throws: a file that cannot be deleted stays in `remaining`.
  */
-import { chatMediaObjectPath } from '@/lib/case-files/bytes';
+import { parseOwnObjectUrl } from '@/lib/media/own-object';
 
 import type { StoredObject } from './store';
 
@@ -28,7 +28,12 @@ export function objectPath(
   accountId: string,
   o: StoredObject
 ): { bucket: string; path: string } | null {
-  const path = 'path' in o ? o.path : chatMediaObjectPath(o.url);
+  let path = 'path' in o ? o.path : null;
+  if ('url' in o) {
+    // Decoded: `remove` takes the object's name, not its URL spelling.
+    const ref = parseOwnObjectUrl(o.url);
+    path = ref?.bucket === o.bucket ? ref.path : null;
+  }
   if (!path || !accountId) return null;
   if (path.split('/').some((s) => s === '' || s === '.' || s === '..'))
     return null;
