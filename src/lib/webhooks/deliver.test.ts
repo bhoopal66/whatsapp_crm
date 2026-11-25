@@ -16,6 +16,7 @@ vi.mock('@/lib/webhooks/ssrf', () => ({
 }));
 
 import {
+  AFTER_WAIT_MS,
   deliverSigned,
   DISPATCH_WAIT_MS,
   dispatchWebhookEvent,
@@ -444,6 +445,32 @@ describe('bounds', () => {
       release();
       await vi.advanceTimersByTimeAsync(0);
       expect(finished).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not hold a restart for a receiver which never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const release = heldReceivers();
+      const done = dispatchWebhookEvent(
+        makeDb(rows(1, 'held'), emptyCalls()),
+        'acct-restart',
+        'message.received',
+        {}
+      );
+      await vi.advanceTimersByTimeAsync(DISPATCH_WAIT_MS);
+      await done;
+      let finished = false;
+      void (vi.mocked(after).mock.calls[0][0] as Promise<unknown>).then(
+        () => (finished = true)
+      );
+      await vi.advanceTimersByTimeAsync(AFTER_WAIT_MS - 1);
+      const before = finished;
+      await vi.advanceTimersByTimeAsync(1);
+      release();
+      expect([before, finished]).toEqual([false, true]);
     } finally {
       vi.useRealTimers();
     }

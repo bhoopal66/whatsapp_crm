@@ -42,6 +42,9 @@ import {
 } from '@/lib/webhooks/ssrf';
 import type { WebhookEvent } from '@/lib/webhooks/events';
 
+/** How long a request's `after()` waits for deliveries still running. */
+export const AFTER_WAIT_MS = 20_000;
+
 /** Per-endpoint HTTP timeout. Kept short — this runs in `after()`. */
 export const DELIVERY_TIMEOUT_MS = 5000;
 
@@ -134,8 +137,16 @@ export async function dispatchWebhookEvent(
   clearTimeout(timer);
   if (!late) return;
   try {
-    // The runtime waits for what is left once the route has answered.
-    after(sent);
+    // The runtime waits for what is left once the route has answered,
+    // within bounds: it waits for it at a restart too, with the port shut.
+    after(
+      Promise.race([
+        sent,
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, AFTER_WAIT_MS).unref?.();
+        }),
+      ])
+    );
   } catch {
     // Outside a request: the deliveries go on, but nothing waits for them.
     console.warn(
