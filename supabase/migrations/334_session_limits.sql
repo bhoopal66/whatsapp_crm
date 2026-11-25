@@ -6,7 +6,8 @@
 --    sane number of times in ten minutes. Three statements made 4,000 bells,
 --    each with its push. What is done stays done; only the bell is not rung.
 --    An invitation rings a card on screen: one per meeting and minute, ten in
---    ten minutes. Bells of jobs and gateways are never counted.
+--    ten minutes. A bell rung by a job or a gateway is never dropped. (Counted
+--    without a lock: parallel requests may pass a little over.)
 -- 2. team_activity_blocks: a person's own refusals: at most 120 rows an hour,
 --    a small detail, and Jev's probability is a probability.
 -- 3. team_activity_return_unlock(account, person, chat): the app gives an
@@ -56,6 +57,9 @@ BEGIN
        AND n.created_at > now() - interval '10 minutes'
        AND n.type = NEW.type
        AND n.actor_user_id IS NOT DISTINCT FROM NEW.actor_user_id
+       -- This kind names the asker in its meta, not as the actor.
+       AND (NEW.type <> 'team_activity_unlock_request'
+            OR n.meta ->> 'requester_id' IS NOT DISTINCT FROM NEW.meta ->> 'requester_id')
      LIMIT v_max) x;
   IF v_count >= v_max THEN
     RETURN NULL;

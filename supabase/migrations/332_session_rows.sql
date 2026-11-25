@@ -66,35 +66,107 @@ END;
 $function$;
 REVOKE EXECUTE ON FUNCTION public.session_row_sane() FROM PUBLIC, anon, authenticated;
 
-DO $$
-DECLARE r record;
-BEGIN
-  FOR r IN SELECT * FROM (VALUES
-    -- table, bytes of the row as JSON text
-    ('account_invitations', 4096), ('accounts', 32768), ('ai_insight_settings', 65536),
-    ('ai_knowledge_chunks', 262144), ('ai_knowledge_documents', 16777216), ('ai_knowledge_gaps', 65536),
-    ('api_keys', 16384), ('bank_guest_policies', 65536), ('broadcast_drafts', 8388608),
-    ('broadcast_recipients', 65536), ('broadcasts', 8388608), ('calendar_event_attendees', 4096),
-    ('calendar_events', 131072), ('chat_tags', 16384), ('contact_custom_values', 65536),
-    ('contact_notes', 65536), ('contacts', 65536), ('conversation_notes', 65536), ('conversations', 262144),
-    ('custom_fields', 65536), ('deal_room_settings', 65536), ('deals', 65536), ('journey_settings', 131072),
-    ('kb_entries', 262144), ('kb_imports', 4194304), ('meeting_invitees', 4096), ('meetings', 65536),
-    ('message_reactions', 4096), ('message_templates', 262144), ('notifications', 65536),
-    ('pbx_bank_numbers', 8192), ('pbx_settings', 65536), ('pipeline_stages', 16384), ('pipelines', 16384),
-    ('profiles', 65536), ('push_preferences', 8192), ('saved_views', 65536), ('tasks', 32768),
-    ('team_activity_new_chat_notice', 65536), ('team_activity_settings', 65536), ('team_members', 4096),
-    ('teams', 16384), ('ts_account_settings', 262144), ('ts_label', 65536), ('ts_policy', 262144),
-    ('voice_note_subjects', 16384), ('webhook_endpoints', 32768), ('whatsapp_channel_members', 4096),
-    ('whatsapp_channel_teams', 4096), ('whatsapp_routes', 16384)
-  ) AS t(tbl, bytes) LOOP
-    IF to_regclass('public.' || r.tbl) IS NULL THEN
-      RAISE NOTICE '332: no table %', r.tbl;
-      CONTINUE;
-    END IF;
-    EXECUTE format('DROP TRIGGER IF EXISTS aa_session_row_sane ON public.%I', r.tbl);
-    EXECUTE format('CREATE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.%I '
-                   'FOR EACH ROW EXECUTE FUNCTION public.session_row_sane(%L)', r.tbl, r.bytes);
-  END LOOP;
-END $$;
+-- Table, and the bytes its row may take as JSON text. One statement each:
+-- together they would hold fifty tables at once.
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.account_invitations
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('4096');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.accounts
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('32768');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.ai_insight_settings
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.ai_knowledge_chunks
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('262144');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.ai_knowledge_documents
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('16777216');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.ai_knowledge_gaps
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.api_keys
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('16384');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.bank_guest_policies
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.broadcast_drafts
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('8388608');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.broadcast_recipients
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.broadcasts
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('8388608');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.calendar_event_attendees
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('4096');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.calendar_events
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('131072');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.chat_tags
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('16384');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.contact_custom_values
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.contact_notes
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.contacts
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.conversation_notes
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.conversations
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('262144');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.custom_fields
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.deal_room_settings
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.deals
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.journey_settings
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('131072');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.kb_entries
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('262144');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.kb_imports
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('4194304');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.meeting_invitees
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('4096');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.meetings
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.message_reactions
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('4096');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.message_templates
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('262144');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.notifications
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.pbx_bank_numbers
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('8192');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.pbx_settings
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.pipeline_stages
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('16384');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.pipelines
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('16384');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.push_preferences
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('8192');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.saved_views
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.tasks
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('32768');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.team_activity_new_chat_notice
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.team_activity_settings
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.team_members
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('4096');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.teams
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('16384');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.ts_account_settings
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('262144');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.ts_label
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('65536');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.ts_policy
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('262144');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.voice_note_subjects
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('16384');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.webhook_endpoints
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('32768');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.whatsapp_channel_members
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('4096');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.whatsapp_channel_teams
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('4096');
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.whatsapp_routes
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('16384');
 
 RESET lock_timeout;

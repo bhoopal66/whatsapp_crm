@@ -115,14 +115,17 @@ $function$;
 NOTIFY pgrst, 'reload schema';
 SELECT pg_sleep(15);
 
-REVOKE INSERT, UPDATE, DELETE ON TABLE public.messages FROM PUBLIC, anon, authenticated;
-REVOKE INSERT, UPDATE, DELETE ON TABLE public.conversations FROM PUBLIC, anon, authenticated;
-GRANT INSERT (account_id, user_id, contact_id, assigned_agent_id, personal_owner_id, channel_id)
-  ON TABLE public.conversations TO authenticated;
-GRANT UPDATE (assigned_agent_id, unread_count, chat_tag_id, chat_sub_tag_id,
-              ai_autoreply_disabled, ai_attention_at, ai_paused_reason, ai_paused_at,
-              ai_reply_count, ai_handoff_summary, ai_handoff_reason,
-              ai_pending_draft, ai_pending_draft_at)
-  ON TABLE public.conversations TO authenticated;
+-- One statement: between them nobody could assign a chat or clear a count.
+DO $$ BEGIN
+  REVOKE INSERT, UPDATE, DELETE ON TABLE public.messages FROM PUBLIC, anon, authenticated;
+  REVOKE INSERT, UPDATE, DELETE ON TABLE public.conversations FROM PUBLIC, anon, authenticated;
+  GRANT INSERT (account_id, user_id, contact_id, assigned_agent_id, personal_owner_id, channel_id)
+    ON TABLE public.conversations TO authenticated;
+  GRANT UPDATE (assigned_agent_id, unread_count, chat_tag_id, chat_sub_tag_id,
+                ai_autoreply_disabled, ai_attention_at, ai_paused_reason, ai_paused_at,
+                ai_reply_count, ai_handoff_summary, ai_handoff_reason,
+                ai_pending_draft, ai_pending_draft_at)
+    ON TABLE public.conversations TO authenticated;
+END $$;
 
 RESET lock_timeout;

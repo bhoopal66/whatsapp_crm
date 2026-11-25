@@ -67,19 +67,22 @@ END $$;
 REVOKE ALL ON FUNCTION public.broadcast_stop(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.broadcast_stop(uuid) TO authenticated, service_role;
 
--- DELETE stays: an admin deletes a campaign or a draft (RLS).
-REVOKE INSERT, UPDATE ON public.broadcasts FROM PUBLIC, anon, authenticated;
-GRANT INSERT (account_id, user_id, name, template_name, template_language, template_variables, audience_filter,
-              header_media_url, quiet_hours, follow_up_flow_id, scheduled_at, status, total_recipients,
-              skip_recent_days)
-  ON public.broadcasts TO authenticated;
--- A saved draft's fields.
-GRANT UPDATE (name, template_name, template_language, template_variables, audience_filter, header_media_url,
-              quiet_hours, follow_up_flow_id)
-  ON public.broadcasts TO authenticated;
+-- One statement: between them nobody could write a campaign.
+DO $$ BEGIN
+  -- DELETE stays: an admin deletes a campaign or a draft (RLS).
+  REVOKE INSERT, UPDATE ON public.broadcasts FROM PUBLIC, anon, authenticated;
+  GRANT INSERT (account_id, user_id, name, template_name, template_language, template_variables, audience_filter,
+                header_media_url, quiet_hours, follow_up_flow_id, scheduled_at, status, total_recipients,
+                skip_recent_days)
+    ON public.broadcasts TO authenticated;
+  -- A saved draft's fields.
+  GRANT UPDATE (name, template_name, template_language, template_variables, audience_filter, header_media_url,
+                quiet_hours, follow_up_flow_id)
+    ON public.broadcasts TO authenticated;
 
-REVOKE INSERT, UPDATE, DELETE ON public.broadcast_recipients FROM PUBLIC, anon, authenticated;
-GRANT INSERT (broadcast_id, contact_id, template_params) ON public.broadcast_recipients TO authenticated;
+  REVOKE INSERT, UPDATE, DELETE ON public.broadcast_recipients FROM PUBLIC, anon, authenticated;
+  GRANT INSERT (broadcast_id, contact_id, template_params) ON public.broadcast_recipients TO authenticated;
+END $$;
 
 -- ---------- 2. HR automated messages ----------
 CREATE OR REPLACE FUNCTION public.hr_automsg_due_page(p_limit integer, p_account_id uuid, p_exclude uuid[])

@@ -28,12 +28,16 @@ END $$;
 -- The token wrappers are SECURITY DEFINER: their owner keeps EXECUTE.
 REVOKE EXECUTE ON FUNCTION public.redeem_invitation(text), public.peek_invitation(text)
   FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON TABLE public.account_invitations FROM anon, authenticated;
-GRANT SELECT (id, account_id, role, created_by_user_id, label, created_at, expires_at, accepted_at,
-              accepted_by_user_id) ON TABLE public.account_invitations TO authenticated;
-GRANT INSERT (account_id, token_hash, role, created_by_user_id, label, expires_at)
-  ON TABLE public.account_invitations TO authenticated;
-GRANT DELETE ON TABLE public.account_invitations TO authenticated;
+-- A REVOKE and what is granted again are one statement everywhere below: a
+-- lost connection in between would leave people without either.
+DO $$ BEGIN
+  REVOKE ALL ON TABLE public.account_invitations FROM anon, authenticated;
+  GRANT SELECT (id, account_id, role, created_by_user_id, label, created_at, expires_at, accepted_at,
+                accepted_by_user_id) ON TABLE public.account_invitations TO authenticated;
+  GRANT INSERT (account_id, token_hash, role, created_by_user_id, label, expires_at)
+    ON TABLE public.account_invitations TO authenticated;
+  GRANT DELETE ON TABLE public.account_invitations TO authenticated;
+END $$;
 
 -- ---------- 2. A revoked API key stays revoked ----------
 CREATE OR REPLACE FUNCTION public.api_key_stays_revoked()
@@ -56,9 +60,11 @@ CREATE TRIGGER api_key_stays_revoked BEFORE UPDATE OF revoked_at ON public.api_k
   FOR EACH ROW EXECUTE FUNCTION public.api_key_stays_revoked();
 
 -- ---------- 3. profiles: a person's name and picture ----------
-REVOKE ALL ON TABLE public.profiles FROM anon, authenticated;
-GRANT SELECT ON TABLE public.profiles TO authenticated;
-GRANT UPDATE (full_name, avatar_url) ON TABLE public.profiles TO authenticated;
+DO $$ BEGIN
+  REVOKE ALL ON TABLE public.profiles FROM anon, authenticated;
+  GRANT SELECT ON TABLE public.profiles TO authenticated;
+  GRANT UPDATE (full_name, avatar_url) ON TABLE public.profiles TO authenticated;
+END $$;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'profiles_identity_length'
                   AND conrelid = 'public.profiles'::regclass) THEN
@@ -66,6 +72,14 @@ DO $$ BEGIN
       char_length(coalesce(full_name, '')) <= 200 AND char_length(coalesce(avatar_url, '')) <= 2048
     ) NOT VALID;
   END IF;
+  -- A row that is longer is refused its next change, the server's too.
+  BEGIN
+    ALTER TABLE public.profiles VALIDATE CONSTRAINT profiles_identity_length;
+  EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE '321: % profiles have a name over 200 or a picture address over 2048 characters: shorten them',
+      (SELECT count(*) FROM public.profiles
+        WHERE char_length(coalesce(full_name, '')) > 200 OR char_length(coalesce(avatar_url, '')) > 2048);
+  END;
 END $$;
 
 -- ---------- 4. Push devices ----------
@@ -104,8 +118,13 @@ DO $$ BEGIN
     ) NOT VALID;
   END IF;
 END $$;
-REVOKE INSERT ON TABLE public.push_subscriptions FROM authenticated;
-GRANT INSERT (user_id, endpoint, p256dh, auth, user_agent) ON TABLE public.push_subscriptions TO authenticated;
+-- Not once 329 took it away: the server registers devices from then on.
+DO $$ BEGIN
+  IF has_any_column_privilege('authenticated', 'public.push_subscriptions', 'INSERT') THEN
+    REVOKE INSERT ON TABLE public.push_subscriptions FROM authenticated;
+    GRANT INSERT (user_id, endpoint, p256dh, auth, user_agent) ON TABLE public.push_subscriptions TO authenticated;
+  END IF;
+END $$;
 
 -- ---------- 5. Roles ----------
 DO $$
