@@ -17,6 +17,8 @@
 # Apply the range BEFORE deploying the build that needs it: the changelog's
 # "Migration required" notes say which files must precede the deploy.
 set -euo pipefail
+# The backup is every customer's data: this user's alone.
+umask 077
 
 from="${1:?usage: apply-migrations.sh FROM TO (e.g. 236 256)}"
 to="${2:?usage: apply-migrations.sh FROM TO (e.g. 236 256)}"

@@ -53,7 +53,7 @@ services:
   # which carries the whole app. It reaches the app over the compose
   # network and needs
   # PBX_GATEWAY_SECRET (and PBX_CONNECTION_ID when several PBXs are
-  # configured) in .env.local.
+  # configured): `docker compose --env-file .env.local --profile pbx up -d`.
   pbx-gateway:
     profiles: ['pbx']
     image: node:22-alpine
@@ -66,10 +66,11 @@ services:
     volumes:
       - ./scripts/pbx-gateway.mjs:/gateway/pbx-gateway.mjs:ro
       - ./scripts/pbx-gateway-guard.mjs:/gateway/pbx-gateway-guard.mjs:ro
-    env_file:
-      - .env.local
+    # What it uses, and no more: it parses what a PBX sends.
     environment:
       APP_URL: http://app:3000
+      PBX_GATEWAY_SECRET: ${PBX_GATEWAY_SECRET:-}
+      PBX_CONNECTION_ID: ${PBX_CONNECTION_ID:-}
     depends_on:
       - app
     restart: unless-stopped
