@@ -279,19 +279,16 @@ export async function resolveTemplateRow(
 /**
  * The text to persist as `messages.content_text` for a template send.
  *
- * `callerText` wins when supplied — the dashboard composer renders the
- * body client-side and posts it, and it knows about header/button
- * values this function doesn't. Otherwise the body is rendered from the
- * local row. Null only when the account has no local copy of the
- * template, which is the one case where we genuinely don't know what
- * the customer saw.
+ * What the provider sends: the local row's body with its parameters. The
+ * caller's own text never replaces it (a send could otherwise be judged
+ * and recorded as something the customer never read); it is kept only
+ * when there is no body here to render. Null when there is neither.
  */
 export function templateContentText(
   row: MessageTemplate | null,
   params: string[],
   callerText?: string | null
 ): string | null {
-  if (callerText) return callerText;
-  if (!row?.body_text) return null;
+  if (!row?.body_text) return callerText || null;
   return renderTemplateBody(row.body_text, params);
 }

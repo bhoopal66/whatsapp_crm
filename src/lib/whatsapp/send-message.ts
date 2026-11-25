@@ -55,10 +55,12 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
 import type { MessageTemplate } from '@/types';
+import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder';
 import {
   resolveTemplateRow,
   templateBodyParams,
   templateContentText,
+  renderTemplateBody,
 } from '@/lib/whatsapp/template-body';
 import {
   checkHumanSend,
@@ -639,6 +641,48 @@ async function sendAllowed(
   return 'yes';
 }
 
+const joined = (parts: unknown[]) =>
+  parts.filter((p) => typeof p === 'string' && p.trim()).join('\n');
+
+/** Every text of an interactive message, for the sending rules. */
+function interactiveText(p: InteractiveMessagePayload): string {
+  return joined([
+    p.header,
+    p.body,
+    p.footer,
+    ...(p.kind === 'buttons'
+      ? p.buttons.map((b) => b.title)
+      : [
+          p.button_label,
+          ...p.sections.flatMap((s) => [
+            s.title,
+            ...s.rows.flatMap((r) => [r.title, r.description]),
+          ]),
+        ]),
+  ]);
+}
+
+/** Every text of a template send, for the sending rules. */
+function templateText(
+  row: MessageTemplate,
+  bodyParams: string[],
+  params: SendTimeParams | null,
+  callerText?: string | null
+): string {
+  return joined([
+    row.header_type === 'text'
+      ? renderTemplateBody(
+          row.header_content ?? '',
+          typeof params?.headerText === 'string' ? [params.headerText] : []
+        )
+      : null,
+    templateContentText(row, bodyParams, callerText),
+    row.footer_text,
+    ...(row.buttons ?? []).flatMap((b) => [b.text, 'url' in b ? b.url : null]),
+    ...Object.values(params?.buttonParams ?? {}),
+  ]);
+}
+
 export async function sendMessageToConversation(
   db: SupabaseClient,
   accountId: string,
@@ -903,16 +947,17 @@ export async function sendMessageToConversation(
     }
   };
   if (senderUserId && isLinkedDeviceProvider(channel.provider)) {
-    // A template send without the composer's pre-rendered text is
-    // checked on the body it will render to, so the link, same-opener
-    // and Jev rules see what the customer reads.
+    // Judged on what the customer reads, every part of it, never on the
+    // caller's own text for a template.
     const outgoingText =
       messageType === 'interactive'
-        ? (interactivePayload?.body ?? null)
+        ? interactiveText(interactivePayload!)
         : messageType === 'template'
-          ? templateContentText(
-              templateRow,
+          ? templateText(
+              templateRow!,
               templateBodyParams(templateParams, templateMessageParams),
+              // Any JSON from the route: only strings are read.
+              templateMessageParams as SendTimeParams | null,
               contentText
             )
           : (contentText ?? null);
@@ -1179,10 +1224,9 @@ export async function sendMessageToConversation(
   // conversation-list preview reads sensibly) plus the full structured
   // payload so the thread can re-render the buttons / rows.
   //
-  // Templates persist the *substituted* body. The composer pre-renders
-  // and posts it as contentText; every other caller (the public API,
-  // most importantly) sends none, and storing null there left the
-  // Inbox rendering an empty bubble — issue #483.
+  // Templates persist the *substituted* body, rendered here: what was
+  // sent, never the caller's contentText. Storing null left the Inbox
+  // rendering an empty bubble — issue #483.
   const persistedText =
     messageType === 'interactive'
       ? interactivePayload!.body
@@ -1284,8 +1328,8 @@ export async function sendMessageToConversation(
     .eq('id', conversationId)
     .eq('account_id', accountId)
     .select('id');
-  // Before 323 (the session still writes): a coordinator reaches a shared chat through SELECT and INSERT
-  // policies only (migration 133): under RLS this update matches 0 rows,
+  // Before 323 (the session still writes): a coordinator reaches a
+  // shared chat through SELECT and INSERT policies only (migration 133): under RLS this update matches 0 rows,
   // silently, and the inbox list would show a stale last message. Only
   // for a sender who reaches the chat by the share alone, this one write
   // goes through the service role, confined to this conversation in

@@ -334,10 +334,16 @@ describe('templateContentText', () => {
     );
   });
 
-  it("prefers the caller's pre-rendered text (the dashboard composer)", () => {
-    expect(
-      templateContentText(row({}), ['A123', 'Friday'], 'composer rendered')
-    ).toBe('composer rendered');
+  it("never takes the caller's text over what is sent", () => {
+    expect(templateContentText(row({}), ['A123', 'Friday'], 'ok thanks')).toBe(
+      'Your order A123 ships on Friday'
+    );
+  });
+
+  it("keeps the caller's text only when there is no body to render", () => {
+    expect(templateContentText(row({ body_text: '' }), [], 'shown')).toBe(
+      'shown'
+    );
   });
 
   it('is null when there is no local row to render from', () => {

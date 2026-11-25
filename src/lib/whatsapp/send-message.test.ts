@@ -456,7 +456,7 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
     );
   });
 
-  it("does not override the composer's pre-rendered text", async () => {
+  it("records what is sent, never the caller's own text", async () => {
     const captured: CapturedWrites = {};
     await sendMessageToConversation(
       sendPathDb([TEMPLATE_ROW], captured),
@@ -469,7 +469,9 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
         contentText: 'rendered by the composer',
       }
     );
-    expect(captured.message?.content_text).toBe('rendered by the composer');
+    expect(captured.message?.content_text).toBe(
+      'Your order A123 ships on Friday'
+    );
   });
 
   it('hands the resolved local row to the sender, with its body params', async () => {
@@ -1035,6 +1037,59 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
       );
     return { rpc, send, captured };
   }
+
+  it.each([
+    [
+      'a template: its body and parameters, never the caller text',
+      {
+        messageType: 'template',
+        templateName: 'order_update',
+        templateParams: ['Great loan', 'offers'],
+        contentText: 'ok thanks',
+      },
+      [/Great loan[^]*offers/],
+    ],
+    [
+      'a list: header, footer, button and rows',
+      {
+        messageType: 'interactive',
+        interactivePayload: {
+          kind: 'list' as const,
+          header: 'head-text',
+          body: 'body-text',
+          footer: 'foot-text',
+          button_label: 'open-text',
+          sections: [
+            {
+              title: 'sect-text',
+              rows: [{ id: 'r', title: 'row-text', description: 'desc-text' }],
+            },
+          ],
+        },
+      },
+      ['head', 'body', 'foot', 'open', 'sect', 'row', 'desc'].map(
+        (w) => new RegExp(`${w}-text`)
+      ),
+    ],
+  ])('judges what is sent: %s', async (_name, params, seen) => {
+    const { rpc } = withJev(0.5);
+    coldPitch.mockResolvedValue(0.9);
+    const inner = sendPathDb([TEMPLATE_ROW], {}, { provider: 'whapi' });
+    const db = {
+      from: (table: string) => inner.from(table),
+      rpc: without323(rpc),
+    } as unknown as SupabaseClient;
+    await expect(
+      sendMessageToConversation(db, 'acct-1', {
+        conversationId: 'cv-1',
+        senderUserId: 'u-1',
+        ...params,
+      })
+    ).rejects.toMatchObject({ rule: 'jev_cold_pitch' });
+    const judged = String((coldPitch.mock.calls as unknown[][])[0]?.[1]);
+    for (const part of seen) expect(judged).toMatch(part);
+    expect(judged).not.toMatch(/ok thanks/);
+  });
 
   it('refuses a start Jev reads as a cold pitch at or over the threshold', async () => {
     const { rpc, send } = withJev(0.85);
