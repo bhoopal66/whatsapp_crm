@@ -9706,6 +9706,7 @@
       "allHours": "24시간 전체",
       "search": "이름 또는 내선 검색",
       "hideEmpty": "통화 없는 직원 숨기기",
+      "print": "인쇄",
       "refresh": "새로 고침",
       "exportCsv": "CSV 내보내기",
       "updatedAt": "{time} 업데이트",
@@ -9774,6 +9775,9 @@
     "csv": {
       "talkMinutes": "통화 (분)",
       "extension": "내선"
+    },
+    "print": {
+      "title": "통화 보고서"
     },
     "state": {
       "loading": "통화 리포트를 불러오는 중",

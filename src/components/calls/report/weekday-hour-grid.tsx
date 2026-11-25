@@ -13,17 +13,8 @@ import {
 } from '@/lib/pbx/call-matrix-view';
 import { hourLabel } from '@/lib/pbx/call-report-extras';
 import { cn } from '@/lib/utils';
+import { heatClass, heatSteps } from './heat-classes';
 
-// Spelled out, so Tailwind sees them.
-const HEAT = [
-  'bg-card',
-  'bg-[color-mix(in_oklab,var(--primary)_8%,var(--card))]',
-  'bg-[color-mix(in_oklab,var(--primary)_16%,var(--card))]',
-  'bg-[color-mix(in_oklab,var(--primary)_24%,var(--card))]',
-  'bg-[color-mix(in_oklab,var(--primary)_32%,var(--card))]',
-  'bg-[color-mix(in_oklab,var(--primary)_41%,var(--card))]',
-  'bg-[color-mix(in_oklab,var(--primary)_50%,var(--card))]',
-];
 // 2026-01-05 is a Monday.
 const weekday = (i: number, locale: string, width: 'short' | 'long') =>
   new Intl.DateTimeFormat(locale, { timeZone: 'UTC', weekday: width }).format(
@@ -55,7 +46,7 @@ export function WeekdayHourGrid({
         </div>
         <div className="text-muted-foreground flex items-center gap-1 text-xs">
           {t('less')}
-          {HEAT.slice(1).map((c) => (
+          {heatSteps(metric).map((c) => (
             <span key={c} aria-hidden className={cn('size-3 rounded-xs', c)} />
           ))}
           {t('more')}
@@ -105,7 +96,7 @@ export function WeekdayHourGrid({
                       title={label}
                       className={cn(
                         'text-foreground h-7 min-w-9 rounded-sm px-1 whitespace-nowrap',
-                        HEAT[heatStep(v, top)]
+                        heatClass(metric, heatStep(v, top))
                       )}
                     >
                       <span aria-hidden>

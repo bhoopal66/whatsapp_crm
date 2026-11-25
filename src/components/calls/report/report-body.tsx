@@ -1,17 +1,30 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { Skeleton } from '@/components/dashboard/skeleton';
 import { Button } from '@/components/ui/button';
 import type { CallMatrix } from '@/lib/pbx/call-matrix';
 import type { CallReportParams } from '@/lib/pbx/call-matrix-params';
-import type { MatrixView } from '@/lib/pbx/call-matrix-view';
+import {
+  callBoards,
+  matrixView,
+  shownHours,
+  weekdayHourGrid,
+  type MatrixView,
+} from '@/lib/pbx/call-matrix-view';
+import { trendPoints } from '@/lib/pbx/call-report-extras';
+import { cn } from '@/lib/utils';
+import { CallBoards } from './boards';
 import { HeatTable, type HeatTableProps } from './heat-table';
 import { KpiCards } from './kpi-cards';
+import { reportControls } from './report-url';
+import { TeamCompare } from './team-compare';
+import { CallTrend } from './trend-chart';
 import type { MatrixError } from './use-call-matrix';
 import { useReportFormat } from './use-report-format';
+import { WeekdayHourGrid } from './weekday-hour-grid';
 
 /** A line in place of the report, with at most one thing to do. */
 export function ReportNotice({
@@ -76,6 +89,8 @@ export interface ReportBodyProps extends Omit<HeatTableProps, 'params'> {
   view: MatrixView;
   onShowHidden: () => void;
   onClear: () => void;
+  /** Show only this team's people (an id, or NO_TEAM). */
+  onTeam: (team: string) => void;
 }
 
 /** One period's figures and its table. */
@@ -90,9 +105,48 @@ export function ReportBody({
   onToggle,
   onShowHidden,
   onClear,
+  onTeam,
 }: ReportBodyProps) {
   const t = useTranslations('CallReports');
   const f = useReportFormat(matrix.range);
+  const hours = useMemo(
+    () => shownHours(matrix, params.hours),
+    [matrix, params.hours]
+  );
+  const boards = useMemo(() => callBoards(matrix, view), [matrix, view]);
+  const trend = useMemo(
+    () => trendPoints(matrix, view.indexes, hours),
+    [matrix, view, hours]
+  );
+  const grid = useMemo(
+    () => weekdayHourGrid(matrix, view.indexes, hours),
+    [matrix, view, hours]
+  );
+  // Every team, whatever the filter: the comparison is how one is picked.
+  const teams = useMemo(
+    () =>
+      reportControls(matrix).rows
+        ? matrixView(
+            matrix,
+            { ...params, rows: 'teams', team: null, q: '', sort: null },
+            { hideEmpty: false, nowHour }
+          ).groups.flatMap((g) => (g.subtotal ? [g.subtotal] : []))
+        : [],
+    [matrix, params, nowHour]
+  );
+  const onPerson = useCallback(
+    (userId: string) =>
+      onSlot({
+        title:
+          matrix.people.find((x) => x.userId === userId)?.name ??
+          t('table.unnamed'),
+        userIds: [userId],
+        from: matrix.range.from,
+        to: matrix.range.to,
+        self: matrix.scope === 'self',
+      }),
+    [matrix, onSlot, t]
+  );
   const empty = view.people.length === 0 && !view.unassigned;
   return (
     <div className="space-y-4">
@@ -117,8 +171,6 @@ export function ReportBody({
       ) : (
         <>
           <KpiCards matrix={matrix} view={view} />
-          {/* PLACE: trend-chart.tsx (more than one day) */}
-          {/* PLACE: team-compare.tsx (rows `teams`) */}
           <section className="border-border bg-card overflow-hidden rounded-xl border">
             <HeatTable
               matrix={matrix}
@@ -144,8 +196,22 @@ export function ReportBody({
               </button>
             </p>
           )}
-          {/* PLACE: weekday-hour-grid.tsx (week) */}
-          {/* PLACE: boards.tsx (not scope `self`) */}
+          <CallBoards boards={boards} matrix={matrix} onPerson={onPerson} />
+          <div
+            className={cn('grid gap-4', teams.length > 1 && 'xl:grid-cols-2')}
+          >
+            <CallTrend data={trend} metric={params.metric} />
+            {teams.length > 1 && (
+              <TeamCompare
+                teams={teams}
+                metric={params.metric}
+                onTeam={onTeam}
+              />
+            )}
+          </div>
+          {params.tab === 'week' && (
+            <WeekdayHourGrid grid={grid} hours={hours} metric={params.metric} />
+          )}
         </>
       )}
     </div>

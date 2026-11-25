@@ -184,6 +184,7 @@ describe('CallReports: states', () => {
             onToggle={() => {}}
             onShowHidden={() => {}}
             onClear={() => {}}
+            onTeam={() => {}}
           />
         </NextIntlClientProvider>
       );

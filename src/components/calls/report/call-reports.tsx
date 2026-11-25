@@ -1,11 +1,13 @@
 'use client';
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { Printer } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { CallStatsReport } from '@/components/calls/call-stats-report';
 import { BackLink } from '@/components/layout/back-link';
+import { Button } from '@/components/ui/button';
 import {
   callMatrixQuery,
   readCallReportParams,
@@ -16,12 +18,14 @@ import { zoneDay } from '@/lib/pbx/call-stats-ui';
 import { DEFAULT_TIME_ZONE } from '@/lib/pbx/call-status';
 import { cn } from '@/lib/utils';
 import { ExportCsvButton } from './export-csv';
+import { usePrintTable } from './print-table';
 import {
   ReportBody,
   ReportError,
   ReportNotice,
   ReportSkeleton,
 } from './report-body';
+import { ReportPrint } from './report-print';
 import { ReportToolbar } from './report-toolbar';
 import {
   effectiveParams,
@@ -29,6 +33,7 @@ import {
   reportControls,
   writeReportParams,
 } from './report-url';
+import { SlotSheet } from './slot-sheet';
 import type { ReportSlot } from './slots';
 import { useCallMatrix } from './use-call-matrix';
 
@@ -70,6 +75,7 @@ const onShowHidden = () => hideEmptyStore.set(false);
 const onSearch = (q: string) => writeReportParams({ q });
 const onSort = (sort: CallSort | null) => writeReportParams({ sort });
 const onClear = () => writeReportParams({ q: '', team: null });
+const onTeam = (team: string) => writeReportParams({ team, rows: 'people' });
 
 /** /calls/report: the Call report, by day, week, month or custom days. */
 export function CallReports() {
@@ -91,7 +97,9 @@ export function CallReports() {
   const [firstDay] = useState(() =>
     zoneDay(new Date().toISOString(), DEFAULT_TIME_ZONE)
   );
-  const [, setSlot] = useState<ReportSlot | null>(null);
+  const [slot, setSlot] = useState<ReportSlot | null>(null);
+  const closeSlot = useCallback(() => setSlot(null), []);
+  const { printing, print } = usePrintTable();
 
   const params = useMemo(() => effectiveParams(asked, matrix), [asked, matrix]);
   const controls = useMemo(() => reportControls(matrix), [matrix]);
@@ -140,7 +148,12 @@ export function CallReports() {
                 disabled={stale}
               />
             )}
-            {/* PLACE: the Print button (print-table.tsx) */}
+            {matrix && view && (
+              <Button variant="outline" size="sm" onClick={print}>
+                <Printer className="size-4" />
+                {t('toolbar.print')}
+              </Button>
+            )}
           </>
         }
       />
@@ -165,6 +178,7 @@ export function CallReports() {
             onToggle={onToggle}
             onShowHidden={onShowHidden}
             onClear={onClear}
+            onTeam={onTeam}
           />
         </div>
       ) : error && !stale && !loading ? (
@@ -172,8 +186,16 @@ export function CallReports() {
       ) : (
         <ReportSkeleton />
       )}
-      {/* PLACE: slot-sheet.tsx, open on the slot set above */}
-      {/* PLACE: print-table.tsx, portalled to the body while printing */}
+      {matrix && <SlotSheet slot={slot} matrix={matrix} onClose={closeSlot} />}
+      {printing && matrix && view && params.tab !== 'analysis' && (
+        <ReportPrint
+          matrix={matrix}
+          view={view}
+          params={params}
+          nowHour={nowHour}
+          expanded={expanded}
+        />
+      )}
     </div>
   );
 }
