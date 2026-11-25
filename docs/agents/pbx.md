@@ -137,3 +137,10 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   (113), and naming a person outside that scope raises 42501. It uses
   098's attribution, so it agrees with `pbx_call_report`.
   `verify-pbx-call-stats.sql`.
+- **Call matrix (340).** `pbx_call_matrix()` is the same report per
+  person and per local hour or day, shaped by `lib/pbx/call-matrix.ts`.
+  Its scope and counting restate `pbx_call_stats` (198): change both.
+  Talk time in hour cells is cut at real quarter hours, so the cells of
+  a person always add up to their talk time, on clock changes too. A
+  `team_id` is only ever a team of its `teams` list.
+  `verify-call-matrix.sql`.

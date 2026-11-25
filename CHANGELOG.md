@@ -12,6 +12,16 @@ and polish.
 
 ## [Unreleased]
 
+### Call report by hour, week and month, per person and team
+
+The data behind the new call report: for every person, the calls they made
+and answered and the minutes they spoke in each hour or day, and the same for
+the period before. Owners, admins and call reviewers get everyone and every
+team, a team leader their own people, anyone else themselves. A call counts
+in the hour it started, its talk time in the hours it was spoken in.
+
+**Migration required: 340** (`340_call_matrix.sql`).
+
 ### Fixed: going back to an earlier case document had no effect
 
 Attaching a good document again after a bad upload, or one whose expiry date

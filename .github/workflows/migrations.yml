@@ -1656,3 +1656,9 @@ jobs:
       # and two admins cannot overwrite each other. Rolled back.
       - name: Assert number access and expected lists (314)
         run: supabase db query --local --file supabase/ci/verify-number-access.sql
+
+      # Migration 340: the call report by hour and day: whose calls, the
+      # same figures as pbx_call_stats, talk split over its hours. Rolled
+      # back.
+      - name: Verify the call matrix
+        run: supabase db query --local --file supabase/ci/verify-call-matrix.sql
