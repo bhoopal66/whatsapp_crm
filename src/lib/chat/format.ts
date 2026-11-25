@@ -56,17 +56,22 @@ const URL_RE = /(?<![\p{L}\p{N}])https?:\/\/[^\s<>]+/giu;
 
 /** The URL as linked: trailing punctuation and an unbalanced ")" trimmed; null when nothing is left. */
 export function trimUrl(raw: string): string | null {
-  let u = raw;
-  for (;;) {
-    const last = u[u.length - 1];
-    if (last && URL_TRAIL.test(last)) u = u.slice(0, -1);
-    else if (
-      last === ')' &&
-      (u.match(/\(/g)?.length ?? 0) < (u.match(/\)/g)?.length ?? 0)
-    )
-      u = u.slice(0, -1);
-    else break;
+  // Counted once: counting again for every ")" taken off is quadratic, and
+  // one long message of them held every reader's browser for seconds.
+  let open = 0;
+  let close = 0;
+  for (const c of raw) {
+    if (c === '(') open++;
+    else if (c === ')') close++;
   }
+  let end = raw.length;
+  while (end > 0) {
+    const last = raw[end - 1];
+    if (last === ')' && open < close) close--;
+    else if (!URL_TRAIL.test(last)) break;
+    end--;
+  }
+  const u = raw.slice(0, end);
   return /^https?:\/\/[^\s/?#]+/i.test(u) ? u : null;
 }
 

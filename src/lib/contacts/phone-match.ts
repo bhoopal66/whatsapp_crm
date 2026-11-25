@@ -40,22 +40,53 @@ function withoutTrunkZero(phone: string): string {
     : digits;
 }
 
+/** Where a number typed without a country code is (the company's country). */
+const HOME_CALLING_CODE = '971';
+
+/**
+ * Whether a number stored without its country code is this international
+ * line. It is a home number, whole: never "the last 8 digits are the same",
+ * which any country has a number for (+1 xx0 523 4567 ends like 050 523
+ * 4567), so a stranger's message was filed as the customer's own. A
+ * ten-digit number with no trunk 0 may be another country's mobile typed
+ * in full ("98765 43210" is +91 98765 43210).
+ */
+function localIsLine(local: string, international: string): boolean {
+  const digits = internationalDigits(local);
+  const national = digits.replace(/^0+/, '');
+  if (national.length < 7) return false;
+  const line = withoutTrunkZero(international);
+  // "0971 50 …": the whole number after one stray 0.
+  if (line === HOME_CALLING_CODE + national || line === national) return true;
+  if (digits !== national || national.length !== MAX_LOCAL_DIGITS) return false;
+  const code = callingCodeOf(line);
+  return !!code && line === code + national;
+}
+
 /**
  * Whether two phone numbers are the same line. Two international numbers
  * match only when equal, or equal but for the trunk 0 after the country
  * code ("370063949836" and "37063949836"): +971 50 123 4567 and
- * +966 50 123 4567 share their last 8 digits and are two people. Only a
- * number with no country code is compared by those 8 digits, which is a
- * guess: callers accept it only when exactly one contact matches.
+ * +966 50 123 4567 share their last 8 digits and are two people. A number
+ * with no country code is compared as `localIsLine`, which is a guess:
+ * callers accept it only when exactly one contact matches.
  */
 export function phonesMatch(phone1: string, phone2: string): boolean {
   const n1 = normalizePhone(phone1);
   const n2 = normalizePhone(phone2);
   if (n1 === n2) return true;
   if (n1.length < 8 || n2.length < 8) return false;
-  return isLocalPhone(n1) || isLocalPhone(n2)
-    ? n1.slice(-8) === n2.slice(-8)
-    : withoutTrunkZero(n1) === withoutTrunkZero(n2);
+  const local1 = isLocalPhone(n1);
+  const local2 = isLocalPhone(n2);
+  if (local1 && local2) {
+    return (
+      internationalDigits(n1).replace(/^0+/, '') ===
+      internationalDigits(n2).replace(/^0+/, '')
+    );
+  }
+  if (local1) return localIsLine(n1, n2);
+  if (local2) return localIsLine(n2, n1);
+  return withoutTrunkZero(n1) === withoutTrunkZero(n2);
 }
 
 /**
