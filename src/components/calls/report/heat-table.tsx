@@ -1,0 +1,401 @@
+'use client';
+
+import { Fragment, memo } from 'react';
+import { useTranslations } from 'next-intl';
+import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
+
+import type { CallMatrix } from '@/lib/pbx/call-matrix';
+import {
+  FIXED_SORT_KEYS,
+  type CallReportParams,
+  type CallSort,
+} from '@/lib/pbx/call-matrix-params';
+import {
+  countMetric,
+  formatMinutes,
+  hasCalls,
+  heatStep,
+  metricValue,
+  type MatrixColumn,
+  type MatrixRow,
+  type MatrixView,
+} from '@/lib/pbx/call-matrix-view';
+import { cn } from '@/lib/utils';
+import { heatClass, heatSteps } from './heat-classes';
+import { canOpen, cellSlot, rowSlot, type ReportSlot } from './slots';
+import { TONE_CLASS, totalKeys, totalText, type TotalKey } from './totals';
+import { useReportFormat } from './use-report-format';
+
+const FOCUS =
+  'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
+const NAME_WIDTH = 'w-40 min-w-40 max-w-40 sm:w-56 sm:min-w-56 sm:max-w-56';
+/** Sticky cells paint over what scrolls under them: opaque, always. */
+const NAME_CELL = cn('sticky start-0 z-10 px-3 py-1 text-start', NAME_WIDTH);
+
+export interface HeatTableProps {
+  matrix: CallMatrix;
+  view: MatrixView;
+  params: Pick<CallReportParams, 'metric' | 'rows' | 'sort'>;
+  nowHour: number | null;
+  onSlot: (slot: ReportSlot) => void;
+  onSort: (sort: CallSort | null) => void;
+  /** Group keys opened in the Teams view. */
+  expanded: ReadonlySet<string>;
+  onToggle: (key: string) => void;
+}
+
+/** The report's table, for every period: people or teams by hour or day. */
+export const HeatTable = memo(function HeatTable({
+  matrix,
+  view,
+  params: { metric, rows, sort },
+  nowHour,
+  onSlot,
+  onSort,
+  expanded,
+  onToggle,
+}: HeatTableProps) {
+  const t = useTranslations('CallReports');
+  const f = useReportFormat(matrix.range);
+  const { range } = matrix;
+  const teams = rows === 'teams';
+  const totals = totalKeys(range.view, rows, metric);
+  const pair = view.cellMode === 'pair';
+  const current = sort ?? { key: metric, dir: 'desc' as const };
+
+  const pickSort = (key: string) => {
+    const dir =
+      current.key === key
+        ? current.dir === 'desc'
+          ? 'asc'
+          : 'desc'
+        : key === 'name'
+          ? 'asc'
+          : 'desc';
+    onSort(key === metric && dir === 'desc' ? null : { key, dir });
+  };
+  const isNow = (c: MatrixColumn) =>
+    c.kind === 'hour'
+      ? range.days.length === 1 &&
+        range.days[0] === range.today &&
+        c.hour === nowHour
+      : c.days.some((d) => range.days[d] === range.today);
+
+  const header = (
+    key: string,
+    label: string,
+    title: string,
+    className: string,
+    over = ''
+  ) => {
+    const on = current.key === key;
+    const Arrow = current.dir === 'desc' ? ArrowDown : ArrowUp;
+    return (
+      <th
+        key={key}
+        scope="col"
+        aria-sort={
+          on ? (current.dir === 'desc' ? 'descending' : 'ascending') : 'none'
+        }
+        className={cn(
+          'bg-card border-border sticky top-0 z-20 border-b p-0 font-medium',
+          className
+        )}
+      >
+        <button
+          type="button"
+          title={t('table.sortBy', { column: title })}
+          aria-label={t('table.sortBy', { column: title })}
+          onClick={() => pickSort(key)}
+          className={cn(
+            'hover:text-foreground flex h-11 w-full flex-col justify-center px-2 text-xs leading-tight whitespace-nowrap',
+            key === 'name' ? 'items-start px-3' : 'items-center',
+            on ? 'text-foreground' : 'text-muted-foreground',
+            FOCUS
+          )}
+        >
+          {over && <span className="text-[10px] font-normal">{over}</span>}
+          <span className="inline-flex items-center gap-0.5 tabular-nums">
+            {label}
+            {on && <Arrow className="size-3 shrink-0" aria-hidden />}
+          </span>
+        </button>
+      </th>
+    );
+  };
+
+  const heatCell = (row: MatrixRow, c: MatrixColumn, i: number) => {
+    const x = row.cells[i];
+    const label = f.cellLabel(row, c, x);
+    if (!hasCalls(x))
+      return c.future ? (
+        <td key={c.key} />
+      ) : (
+        <td
+          key={c.key}
+          title={label}
+          aria-label={label}
+          className="text-muted-foreground/50 px-0.5 text-center"
+        >
+          <span aria-hidden>·</span>
+        </td>
+      );
+    const value = metricValue(x, metric);
+    // A row's shade compares with rows of its own kind; a subtotal, the
+    // total and the unassigned calls have none.
+    const top =
+      row.kind === 'person'
+        ? view.heatTop
+        : row.kind === 'team' && teams
+          ? view.teamHeatTop
+          : 0;
+    const body = (
+      <>
+        <span className="block font-medium">
+          {pair
+            ? f.nf(metricValue(x, countMetric(metric)))
+            : f.metric(value, metric)}
+        </span>
+        {pair && (
+          <span className="block text-[10px]">
+            {formatMinutes(x.talkSeconds)}
+          </span>
+        )}
+      </>
+    );
+    const box =
+      'text-foreground flex min-h-9 w-full min-w-10 flex-col items-center justify-center rounded px-1 text-xs leading-tight whitespace-nowrap tabular-nums';
+    return (
+      <td key={c.key} className="p-0.5">
+        {canOpen(row) ? (
+          <button
+            type="button"
+            title={label}
+            aria-label={label}
+            onClick={() =>
+              onSlot(cellSlot(matrix, row, c, f.cellTitle(row, c)))
+            }
+            className={cn(
+              box,
+              heatClass(metric, heatStep(value, top)),
+              'hover:ring-foreground/30 hover:ring-1 hover:ring-inset',
+              FOCUS
+            )}
+          >
+            {body}
+          </button>
+        ) : (
+          <div title={label} className={box}>
+            {body}
+          </div>
+        )}
+      </td>
+    );
+  };
+
+  const rowName = (row: MatrixRow, groupKey: string | null) => {
+    const name = f.rowName(row);
+    const open = groupKey !== null && expanded.has(groupKey);
+    const sub =
+      row.kind === 'person'
+        ? row.person?.extension
+          ? t('table.extension', { n: row.person.extension })
+          : null
+        : row.kind === 'team'
+          ? [
+              row.team?.leaderName &&
+                t('table.leader', { name: row.team.leaderName }),
+              t('table.people', { count: row.members }),
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : null;
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        {groupKey !== null && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={t(open ? 'table.collapse' : 'table.expand', { name })}
+            onClick={() => onToggle(groupKey)}
+            className={cn('hover:bg-muted -ms-1 rounded p-0.5', FOCUS)}
+          >
+            <ChevronRight
+              className={cn(
+                'size-4 transition-transform',
+                open ? 'rotate-90' : 'rtl:rotate-180'
+              )}
+              aria-hidden
+            />
+          </button>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {canOpen(row) ? (
+              <button
+                type="button"
+                title={t('table.openPeriod', { name })}
+                onClick={() =>
+                  onSlot(
+                    rowSlot(
+                      matrix,
+                      row,
+                      t('table.slot', { who: name, when: f.period })
+                    )
+                  )
+                }
+                className={cn('truncate rounded hover:underline', FOCUS)}
+              >
+                {name}
+              </button>
+            ) : (
+              <span className="truncate">{name}</span>
+            )}
+            {row.person?.left && (
+              <span
+                title={t('table.leftHint')}
+                className="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[10px]"
+              >
+                {t('table.left')}
+              </span>
+            )}
+          </div>
+          {sub && (
+            <div className="text-muted-foreground truncate text-[11px] font-normal">
+              {sub}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const totalCell = (row: MatrixRow, key: TotalKey, i: number) => {
+    const { text, tone } = totalText(row, key, metric, f, t('table.new'));
+    return (
+      <td
+        key={key}
+        dir="ltr"
+        className={cn(
+          'px-2 py-1 text-center text-xs whitespace-nowrap tabular-nums',
+          i === 0 && 'border-border border-s',
+          (key === metric || key === 'made') && 'font-medium',
+          tone && TONE_CLASS[tone]
+        )}
+      >
+        {text}
+      </td>
+    );
+  };
+
+  const line = (
+    row: MatrixRow,
+    style: { tr: string; name: string; groupKey?: string | null }
+  ) => (
+    <tr key={row.key} className={cn('group/row', style.tr)}>
+      <th scope="row" className={cn(NAME_CELL, style.name)}>
+        {rowName(row, style.groupKey ?? null)}
+      </th>
+      {view.columns.map((c, i) => heatCell(row, c, i))}
+      {totals.map((k, i) => totalCell(row, k, i))}
+    </tr>
+  );
+  const person = (row: MatrixRow, indent = false) =>
+    line(row, {
+      tr: 'hover:[&>td]:bg-muted/40',
+      name: cn(
+        'bg-card group-hover/row:bg-muted text-sm font-normal',
+        indent && 'ps-8'
+      ),
+    });
+  const grouped = !teams && view.groups.length > 1;
+
+  return (
+    <div>
+      <div className="max-h-[75dvh] overflow-auto overscroll-x-contain lg:max-h-[calc(100dvh-8rem)]">
+        <table className="w-full border-separate border-spacing-0 text-sm">
+          <caption className="sr-only">
+            {t('table.caption', {
+              metric: t(`metric.${metric}`),
+              period: f.period,
+            })}
+          </caption>
+          <thead>
+            <tr>
+              {header(
+                'name',
+                t(teams ? 'table.team' : 'table.person'),
+                t(teams ? 'table.team' : 'table.person'),
+                cn('start-0 z-30', NAME_WIDTH)
+              )}
+              {view.columns.map((c) => {
+                const [over, label] = f.columnShort(c);
+                return header(
+                  c.key,
+                  label,
+                  f.columnLong(c),
+                  isNow(c)
+                    ? '[&_button]:text-primary border-b-primary border-b-2'
+                    : '',
+                  over
+                );
+              })}
+              {totals.map((k, i) =>
+                header(
+                  k,
+                  t(`table.columns.${k}`),
+                  t(`table.columns.${k}`),
+                  i === 0 ? 'border-s' : ''
+                )
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {view.groups.map((g) => (
+              <Fragment key={g.key}>
+                {teams &&
+                  line(g.subtotal, {
+                    tr: '[&>*]:border-border/60 [&>*]:border-b',
+                    name: 'bg-card group-hover/row:bg-muted font-medium',
+                    groupKey: g.key,
+                  })}
+                {grouped &&
+                  line(g.subtotal, {
+                    tr: 'bg-muted/50 font-medium',
+                    name: 'bg-muted font-semibold',
+                  })}
+                {(!teams || expanded.has(g.key)) &&
+                  g.rows.map((r) => person(r, teams))}
+              </Fragment>
+            ))}
+            {view.unassigned &&
+              line(view.unassigned, {
+                tr: 'text-muted-foreground',
+                name: 'bg-card font-normal italic',
+              })}
+          </tbody>
+          <tfoot>
+            {line(view.total, {
+              tr: '[&>*]:bg-card [&>*]:border-border font-semibold [&>*]:sticky [&>*]:bottom-0 [&>*]:border-t',
+              name: 'z-20 font-semibold',
+            })}
+          </tfoot>
+        </table>
+      </div>
+      <div className="text-muted-foreground border-border flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t px-3 py-2 text-xs">
+        <span>{t('table.startNote')}</span>
+        <span className="flex items-center gap-1">
+          {t(`metric.${metric}`)}: {t('table.less')}
+          {heatSteps(metric).map((s) => (
+            <span key={s} className={cn('size-3 rounded-sm', s)} aria-hidden />
+          ))}
+          {t('table.more')}
+        </span>
+      </div>
+    </div>
+  );
+});
+
+/** A sort which names a column of one period says nothing in another. */
+export const keepSort = (s: CallSort | null) =>
+  s && (FIXED_SORT_KEYS as readonly string[]).includes(s.key) ? s : null;
