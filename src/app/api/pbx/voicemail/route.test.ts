@@ -16,6 +16,11 @@ vi.mock('@/lib/auth/account', () => ({
     Response.json({ error: 'Forbidden' }, { status: 403 })
   ),
 }));
+// The transport (pinning, redirects, deadline) is tested in safe-fetch.test.ts.
+vi.mock('@/lib/pbx/safe-fetch', async (orig) => ({
+  ...(await orig<typeof import('@/lib/pbx/safe-fetch')>()),
+  pbxFetch: (url: string, init: RequestInit) => fetch(url, init),
+}));
 vi.mock('@/lib/pbx/admin', async (orig) => ({
   ...(await orig<typeof import('@/lib/pbx/admin')>()),
   pbxServiceDb: () => mocks.service,

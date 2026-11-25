@@ -192,8 +192,13 @@ outbound webhooks. A public Yeastar Cloud or a PBX on a public address
 needs nothing. An on-premises PBX on the office network does: list its
 host (or `host:port`) in `PBX_ALLOWED_HOSTS`, comma-separated, on the
 server. That is the operator's decision, not a workspace admin's. The
-check is made on the name when it is saved and tested; it does not pin
-the address a later call connects to, nor what that host redirects to.
+name is checked when it is saved and tested, and every call, recording and
+voicemail download and the gateway's socket is refused at connect time when
+the name resolves to such an address (`src/lib/pbx/safe-fetch.ts`). A listed
+host may be on the LAN, never link-local or a metadata address. Redirects are
+never followed, an API answer is cut at 8 MB and a recording at 200 MB. The
+gateway is two files, `scripts/pbx-gateway.mjs` and `pbx-gateway-guard.mjs`:
+restart it together with the app.
 
 ## 6. Live events
 

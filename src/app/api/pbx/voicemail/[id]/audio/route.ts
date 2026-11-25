@@ -10,12 +10,16 @@
 // ============================================================
 
 import { toErrorResponse } from '@/lib/auth/account';
+import { BodyTooLargeError, streamCapped } from '@/lib/media/capped-body';
 import { fail, pbxFailure } from '@/lib/pbx/calls';
+import { PBX_AUDIO_MAX_BYTES, pbxFetch } from '@/lib/pbx/safe-fetch';
 import { voicemailAudioType } from '@/lib/pbx/voicemail-server';
 import { ownVoicemail } from '../own';
 
 /** The PBX's time to send headers; a long message may stream longer. */
 const HEADERS_TIMEOUT_MS = 10_000;
+/** The whole message, at the listener's speed. */
+const TOTAL_TIMEOUT_MS = 10 * 60_000;
 
 const notReturned = () =>
   fail('The phone system did not return the voicemail', 502);
@@ -49,12 +53,16 @@ export async function GET(
     if (request.signal.aborted) leave();
     else request.signal.addEventListener('abort', leave, { once: true });
     try {
-      upstream = await fetch(url, {
-        cache: 'no-store',
-        redirect: 'error',
-        signal: abort.signal,
-        ...(range ? { headers: { Range: range } } : {}),
-      });
+      // Follows no redirect (safe-fetch.ts).
+      upstream = await pbxFetch(
+        url,
+        {
+          redirect: 'error',
+          signal: abort.signal,
+          ...(range ? { headers: { Range: range } } : {}),
+        },
+        { totalMs: TOTAL_TIMEOUT_MS }
+      );
     } catch {
       // The error may carry the URL, and with it the token: not logged.
       return timedOut
@@ -68,6 +76,13 @@ export async function GET(
     if (!upstream.ok || !upstream.body || (sent ?? '').includes('json')) {
       await upstream.body?.cancel().catch(() => undefined);
       return notReturned();
+    }
+    let audio: ReadableStream<Uint8Array> | null;
+    try {
+      audio = (await streamCapped(upstream, PBX_AUDIO_MAX_BYTES)).body;
+    } catch (err) {
+      if (err instanceof BodyTooLargeError) return notReturned();
+      throw err;
     }
     const headers = new Headers({
       'Content-Type': voicemailAudioType(own.message.fileName, sent),
@@ -84,9 +99,9 @@ export async function GET(
     const contentRange = upstream.headers.get('content-range');
     if (upstream.status === 206 && contentRange) {
       headers.set('Content-Range', contentRange);
-      return new Response(upstream.body, { status: 206, headers });
+      return new Response(audio, { status: 206, headers });
     }
-    return new Response(upstream.body, { status: 200, headers });
+    return new Response(audio, { status: 200, headers });
   } catch (err) {
     return pbxFailure(err) ?? toErrorResponse(err);
   }

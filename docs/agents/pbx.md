@@ -137,3 +137,8 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   (113), and naming a person outside that scope raises 42501. It uses
   098's attribution, so it agrees with `pbx_call_report`.
   `verify-pbx-call-stats.sql`.
+- **Every server request to a PBX goes through `pbxFetch`**
+  (`safe-fetch.ts`): the connected address is judged, no redirect is
+  followed, one deadline covers the body, and the caller reads with a cap.
+  Never a bare `fetch` of a PBX URL. The gateway process does the same with
+  `scripts/pbx-gateway-guard.mjs` (mounted beside it in docker-compose).

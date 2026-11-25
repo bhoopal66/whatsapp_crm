@@ -131,3 +131,40 @@ describe('the recording of a call with several legs', () => {
     expect(fake.tables.calls[0].recording_state).toBe('fetched');
   });
 });
+
+describe('what a recording download may answer', () => {
+  it.each([
+    ['a page', 'text/html', 'x'],
+    ['an oversized body', 'audio/wav', null],
+  ])('%s is never stored', async (_n, type, body) => {
+    const fake = createFakeDb({
+      calls: [
+        {
+          id: 'k1',
+          account_id: 'acc-1',
+          connection_id: 'conn-1',
+          recording_state: 'pending',
+          recording_file: 'a.wav',
+          updated_at: '2026-01-01T00:00:00Z',
+          meta: {},
+        },
+      ],
+    });
+    const out = await fetchPendingRecordings({
+      db: fake.db,
+      apiFor: async () =>
+        ({
+          api: { recordingDownloadUrl: async () => 'https://pbx/dl' },
+        }) as never,
+      fetch: async () =>
+        new Response(body ?? 'y', {
+          headers: {
+            'content-type': type,
+            ...(body ? {} : { 'content-length': String(300 * 1024 * 1024) }),
+          },
+        }),
+    });
+    expect(out).toMatchObject({ fetched: 0, failed: 1 });
+    expect(fake.objects).toEqual({});
+  });
+});
