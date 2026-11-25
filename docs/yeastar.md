@@ -641,8 +641,8 @@ section describes the behaviour once it is on.
   themselves (decided in the database: `pbx_call_matrix`, migration 340).
   Only calls with outside numbers; a call counts in the hour it started, its
   talk time in the hours it was spoken in, so the two can fall in different
-  columns. Calls with no person are a row of their own for those who see
-  everyone. _Analysis_ is the earlier page: outcomes, talk lengths, top
+  columns. A team leader who is in no team counts in the one they lead.
+  Calls with no person are a row of their own for those who see everyone. _Analysis_ is the earlier page: outcomes, talk lengths, top
   customers, longest calls. (`GET /api/pbx/calls/matrix`.)
 - **Team call recordings** (`/calls/recordings`: team leaders, admins
   and owners). Browse and listen only: pick a period (as the Call

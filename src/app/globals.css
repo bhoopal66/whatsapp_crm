@@ -725,6 +725,8 @@ html[data-mode='light'] [data-nav='primary'][data-mode='dark'] {
     --info: oklch(0.47 0.15 245);
     color: var(--foreground);
     font-size: 8pt;
+    line-height: 1.2;
+    text-rendering: geometricPrecision;
   }
   #call-report-print h1 {
     font-size: 13pt;
@@ -755,7 +757,16 @@ html[data-mode='light'] [data-nav='primary'][data-mode='dark'] {
   }
   #call-report-print :is(th, td) > * {
     min-width: 0 !important;
+    min-height: 0 !important;
     padding-inline: 0 !important;
+    line-height: 1.15;
+  }
+  #call-report-print td > div {
+    padding-block: 0.4mm;
+  }
+  #call-report-print thead th > * {
+    height: auto !important;
+    padding-block: 1mm;
   }
   #call-report-print tbody th {
     white-space: nowrap;
@@ -767,7 +778,6 @@ html[data-mode='light'] [data-nav='primary'][data-mode='dark'] {
   #call-report-print table[data-wide] :is(th, td),
   #call-report-print table[data-wide] :is(th, td) * {
     font-size: 6pt !important;
-    letter-spacing: -0.01em;
   }
   #call-report-print table[data-wide] tbody th {
     max-width: 32mm !important;
@@ -775,6 +785,10 @@ html[data-mode='light'] [data-nav='primary'][data-mode='dark'] {
   }
   #call-report-print thead {
     display: table-header-group;
+  }
+  /* Once, at the end: a footer group takes its room on every page. */
+  #call-report-print tfoot {
+    display: table-row-group;
   }
   #call-report-print tr {
     break-inside: avoid;

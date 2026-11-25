@@ -49,7 +49,7 @@ export interface CallMatrixPerson {
   userId: string;
   name: string | null;
   extension: string | null;
-  /** The team they are in (one at most), null for none. */
+  /** The team they are in, else the only one they lead; null for none. */
   teamId: string | null;
   /** Deactivated, or no longer in the workspace. */
   left: boolean;

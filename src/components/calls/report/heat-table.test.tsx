@@ -27,7 +27,12 @@ const MONTH: CallMatrix = {
   cells: M.cells.map((c) => ({ ...c, d: 22, h: null })),
 };
 
-function render(m: CallMatrix, qs = '', expanded: string[] = []) {
+function render(
+  m: CallMatrix,
+  qs = '',
+  expanded: string[] = [],
+  plain = false
+) {
   const q = new URLSearchParams(qs);
   const params = readCallReportParams((k) => q.get(k));
   const view = matrixView(m, params, { nowHour: 14 });
@@ -42,6 +47,7 @@ function render(m: CallMatrix, qs = '', expanded: string[] = []) {
         onSort={vi.fn()}
         expanded={new Set(expanded)}
         onToggle={vi.fn()}
+        plain={plain}
       />
     </NextIntlClientProvider>
   );
@@ -119,6 +125,25 @@ describe('HeatTable, a day', () => {
     expect(tr).toContain('2 missed');
     const total = html.split('<tfoot')[1].split('</tfoot')[0];
     expect(total).not.toContain('<button');
+  });
+});
+
+describe('HeatTable on paper', () => {
+  it('has the same cells and shades, and no button (none repeats on the next page)', () => {
+    for (const qs of ['', 'rows=teams', 'metric=talk']) {
+      const screen = render(M, qs);
+      const paper = render(M, qs, [], true);
+      expect(screen.html).toContain('<button');
+      expect(paper.html).not.toContain('<button');
+      const shades = (html: string) =>
+        html.match(/bg-\[color-mix[^"\s]*(?=[^>]*>(?:<span))/g);
+      expect(shades(paper.html)).toEqual(shades(screen.html));
+      expect(shades(paper.html)!.length).toBeGreaterThan(2);
+      const text = (html: string) => html.replace(/<[^>]+>/g, '|');
+      expect(text(paper.html).split('|').filter(Boolean)).toEqual(
+        text(screen.html).split('|').filter(Boolean)
+      );
+    }
   });
 });
 

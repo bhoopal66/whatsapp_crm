@@ -110,6 +110,29 @@ describe('parseCallMatrix', () => {
     ]);
   });
 
+  it('files a leader of no team under the only team they lead', () => {
+    const leader = (over: object) => ({
+      ...person('u9'),
+      team_id: null,
+      ...over,
+    });
+    const of = (over: object, teams?: unknown[]) =>
+      parse({ people: [leader(over)], ...(teams && { teams }) }).people[0]
+        .teamId;
+    expect(of({})).toBe('t1');
+    // A member of another team stays there; one who left is nobody's.
+    expect(of({ team_id: 't2' })).toBe('t2');
+    expect(of({ left: true })).toBeNull();
+    expect(of({ user_id: 'u8' })).toBeNull();
+    // Of two teams there is no telling which.
+    expect(
+      of({}, [
+        { id: 't1', name: 'North', leader_user_id: 'u9' },
+        { id: 't2', name: 'South', leader_user_id: 'u9' },
+        { id: 't3', name: 'West', leader_user_id: 'u9' },
+      ])
+    ).toBeNull();
+  });
   it('is null when the answer is not an object', () => {
     for (const bad of [null, undefined, 'x', 7, true, [], [answer()]])
       expect(parseCallMatrix(bad, RANGE)).toBeNull();

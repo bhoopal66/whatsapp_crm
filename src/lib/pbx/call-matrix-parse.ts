@@ -79,6 +79,23 @@ function person(value: unknown): CallMatrixPerson | null {
   };
 }
 
+/**
+ * A leader is in none of the teams, as a rule: their own calls belong
+ * with the team they lead. With several there is no telling which.
+ */
+function withLeaders(
+  people: CallMatrixPerson[],
+  teams: CallMatrixTeam[]
+): CallMatrixPerson[] {
+  const led = new Map<string, string | null>();
+  for (const t of teams)
+    if (t.leaderUserId)
+      led.set(t.leaderUserId, led.has(t.leaderUserId) ? null : t.id);
+  return people.map((p) =>
+    p.teamId || p.left ? p : { ...p, teamId: led.get(p.userId) ?? null }
+  );
+}
+
 /** A whole number from `min` up to, not including, `end`. */
 const isIndex = (v: unknown, min: number, end: number): v is number =>
   Number.isInteger(v) && (v as number) >= min && (v as number) < end;
@@ -129,13 +146,14 @@ export function parseCallMatrix(
   }
 
   const unassigned = object(root.unassigned);
+  const teams = list(root.teams)
+    .map(team)
+    .filter((t) => t !== null);
   return {
     scope,
     range,
-    teams: list(root.teams)
-      .map(team)
-      .filter((t) => t !== null),
-    people,
+    teams,
+    people: withLeaders(people, teams),
     unassigned:
       scope === 'workspace' && unassigned
         ? {

@@ -204,7 +204,10 @@ export const HeatTable = memo(function HeatTable({
             {body}
           </button>
         ) : (
-          <div title={label} className={box}>
+          <div
+            title={label}
+            className={cn(box, heatClass(metric, heatStep(value, top)))}
+          >
             {body}
           </div>
         )}
