@@ -3559,6 +3559,10 @@
       "saveFailed": "Failed to save.",
       "removeSuccess": "AI configuration removed.",
       "removeFailed": "Failed to remove.",
+      "removeConfirmTitle": "Remove the AI configuration?",
+      "removeConfirmBody": "This deletes the provider key, instructions and auto-reply settings of the workspace you are working in now. It cannot be undone.",
+      "removeConfirmCancel": "Keep it",
+      "removeConfirmAction": "Remove",
       "campaignOnly": "Campaign replies only",
       "invalidThreshold": "The retrieval threshold must be a number between 0 and 1.",
       "escalationKeywords": "Escalation keywords",
@@ -12312,6 +12316,7 @@
     "changed": "That topic has changed — reloaded",
     "dismissedGroup": "Dismissed ({count})",
     "draftDiscardFailed": "Couldn't remove the unsaved draft — delete it from the list",
+    "draftChangedMeanwhile": "A colleague changed this answer meanwhile, so the draft was kept",
     "intent": {
       "account_opening": "Business bank account",
       "pos_terminal": "POS machine",

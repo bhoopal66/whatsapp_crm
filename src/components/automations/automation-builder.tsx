@@ -7,6 +7,7 @@ import {
   useEffect,
   useMemo,
   useId,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
@@ -1083,6 +1084,9 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
   const isEditing = !!initial.id
   const [state, setState] = useState<BuilderInitial>(initial)
   const [saving, setSaving] = useState(false)
+  // Set once a create answered: `saving` clears while the route to the
+  // new automation is still loading, and a second Save would make a twin.
+  const createdRef = useRef(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
   function patchTop<K extends keyof BuilderInitial>(key: K, value: BuilderInitial[K]) {
@@ -1116,6 +1120,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
   }
 
   async function save() {
+    if (createdRef.current) return
     setSaving(true)
     try {
       const payload = {
@@ -1167,6 +1172,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
       toast.success(isEditing ? t("toasts.saved") : t("toasts.created"))
       if (typeof body?.updated_at === "string") patchTop("updated_at", body.updated_at)
       if (!isEditing && body?.automation?.id) {
+        createdRef.current = true
         router.replace(`/automations/${body.automation.id}/edit`)
       }
     } finally {

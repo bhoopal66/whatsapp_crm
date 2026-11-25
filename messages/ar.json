@@ -3559,6 +3559,10 @@
       "saveFailed": "تعذّر الحفظ.",
       "removeSuccess": "أُزيلت إعدادات الذكاء الاصطناعي.",
       "removeFailed": "تعذّرت الإزالة.",
+      "removeConfirmTitle": "إزالة إعدادات الذكاء الاصطناعي؟",
+      "removeConfirmBody": "يحذف هذا مفتاح المزوّد والتعليمات وإعدادات الرد التلقائي لمساحة العمل التي تعمل فيها الآن. لا يمكن التراجع عن ذلك.",
+      "removeConfirmCancel": "الإبقاء عليها",
+      "removeConfirmAction": "إزالة",
       "campaignOnly": "ردود الحملات فقط",
       "invalidThreshold": "يجب أن يكون حد الاسترجاع رقماً بين 0 و1.",
       "escalationKeywords": "كلمات التصعيد",
@@ -12312,6 +12316,7 @@
     "changed": "تغير هذا الموضوع، تمت إعادة التحميل",
     "dismissedGroup": "المتجاهَلة ({count})",
     "draftDiscardFailed": "تعذرت إزالة المسودة غير المحفوظة، احذفها من القائمة",
+    "draftChangedMeanwhile": "عدّل زميل هذه الإجابة في هذه الأثناء، لذا بقيت المسودة",
     "intent": {
       "account_opening": "حساب مصرفي للأعمال",
       "pos_terminal": "جهاز نقاط البيع",
