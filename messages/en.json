@@ -781,6 +781,7 @@
       "download": "Download",
       "downloadFailed": "Couldn't download the attachment",
       "failed": "This attachment is no longer available",
+      "tooLarge": "This picture is too large to show. Download it instead.",
       "imageAlt": "Shared image"
     },
     "actions": {

@@ -146,6 +146,22 @@ export function MediaImageBubble({
   const [broken, setBroken] = useState(false);
   const { downloading, download } = useMediaDownload(message, t);
 
+  if (status === 'tooLarge') {
+    return (
+      <MediaPlaceholder>
+        <button
+          type="button"
+          onClick={download}
+          disabled={downloading}
+          className="text-wa-meta flex flex-col items-center gap-1 text-xs hover:opacity-80"
+        >
+          <Download className="h-8 w-8" />
+          {t('download')}
+        </button>
+      </MediaPlaceholder>
+    );
+  }
+
   if (status === 'error' || broken) {
     return (
       <MediaPlaceholder>
