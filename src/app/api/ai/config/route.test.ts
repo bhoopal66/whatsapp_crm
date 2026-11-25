@@ -16,6 +16,10 @@ vi.mock('@/lib/auth/account', () => ({
     throw err;
   },
 }));
+// The key columns and the write are the server's (329).
+vi.mock('@/lib/flows/admin-client', () => ({
+  supabaseAdmin: () => ctx.client,
+}));
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => ({ success: true }),
   rateLimitResponse: vi.fn(),

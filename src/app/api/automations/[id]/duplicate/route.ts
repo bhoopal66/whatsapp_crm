@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import {
+  assertSalesAccess,
+  requireRole,
+  toErrorResponse,
+} from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { serverErrorResponse } from '@/lib/api/server-error';
 import {
@@ -20,7 +24,7 @@ export async function POST(
   // The caller's CURRENT account — see automations/[id]/route.ts.
   let ctx: Awaited<ReturnType<typeof requireRole>>
   try {
-    ctx = await requireRole('admin')
+    ctx = assertSalesAccess(await requireRole('admin'))
   } catch (err) {
     return toErrorResponse(err)
   }

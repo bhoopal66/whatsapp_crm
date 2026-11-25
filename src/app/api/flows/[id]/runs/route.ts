@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import {
+  assertSalesAccess,
+  requireRole,
+  toErrorResponse,
+} from '@/lib/auth/account'
 import { serverErrorResponse } from '@/lib/api/server-error';
 
 /**
@@ -28,7 +32,7 @@ export async function GET(
   // a run timeline replays what the bot said to named customers — so
   // read-only is not a reason to leave it open to agents and viewers.
   try {
-    await requireRole('admin')
+    assertSalesAccess(await requireRole('admin'))
   } catch (err) {
     return toErrorResponse(err)
   }

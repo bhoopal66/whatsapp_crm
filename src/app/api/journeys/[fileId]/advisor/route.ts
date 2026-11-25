@@ -1,4 +1,8 @@
-import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import {
+  assertSalesAccess,
+  requireRole,
+  toErrorResponse,
+} from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/automations/admin-client';
 import { advisorDecisionsFor } from '@/lib/journeys/host/advisor';
 import type { AdvisorDecision } from '@/lib/journeys/types';
@@ -25,7 +29,9 @@ export async function POST(
   { params }: { params: Promise<{ fileId: string }> }
 ) {
   try {
-    const { supabase, userId, accountId } = await requireRole('agent');
+    const { supabase, userId, accountId } = assertSalesAccess(
+      await requireRole('agent')
+    );
     const { fileId } = await params;
     if (!isUuid(fileId)) return fail(404, 'Journey not found');
 

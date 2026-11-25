@@ -20,6 +20,7 @@ import { embedTexts } from '@/lib/ai/embeddings';
 import { AiError, type AiProvider } from '@/lib/ai/types';
 import { parseEscalationKeywords } from '@/lib/ai/escalation';
 import { isBankGuest } from '@/lib/auth/roles';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 
 /** Longest handoff message accepted — it is one WhatsApp bubble. */
 const MAX_HANDOFF_MESSAGE_LENGTH = 1000;
@@ -43,10 +44,8 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from('ai_configs')
-      // `api_key` is selected only to derive `has_key` — it is stripped
-      // out below and never returned to the client.
       .select(
-        'provider, model, system_prompt, is_active, auto_reply_enabled, auto_reply_campaign_only, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key, escalation_keywords, retrieval_min_score, strict_grounding, handoff_message, model_small, model_large, model_routing, pause_on_agent_reply, auto_resume_minutes, guardrail_retry, reply_on_all_numbers, answer_mode, approved_min_score, sensitive_data_reply, updated_at'
+        'provider, model, system_prompt, is_active, auto_reply_enabled, auto_reply_campaign_only, auto_reply_max_per_conversation, handoff_agent_id, escalation_keywords, retrieval_min_score, strict_grounding, handoff_message, model_small, model_large, model_routing, pause_on_agent_reply, auto_resume_minutes, guardrail_retry, reply_on_all_numbers, answer_mode, approved_min_score, sensitive_data_reply, updated_at'
       )
       .eq('account_id', accountId)
       .maybeSingle();
@@ -60,14 +59,25 @@ export async function GET() {
     }
 
     if (!data) return NextResponse.json({ configured: false });
-    // The keys are selected only to derive the has_* flags; neither is
-    // returned to the client.
-    const { api_key, embeddings_api_key, ...safe } = data;
+    // A person's own session cannot read the key columns (329). The row was
+    // theirs to see; the keys only become the has_* flags.
+    const { data: keys, error: keysError } = await supabaseAdmin()
+      .from('ai_configs')
+      .select('api_key, embeddings_api_key')
+      .eq('account_id', accountId)
+      .maybeSingle();
+    if (keysError) {
+      console.error('[ai/config GET] key read error:', keysError);
+      return NextResponse.json(
+        { error: 'Failed to load AI configuration' },
+        { status: 500 }
+      );
+    }
     return NextResponse.json({
       configured: true,
-      has_key: !!api_key,
-      has_embeddings_key: !!embeddings_api_key,
-      ...safe,
+      has_key: !!keys?.api_key,
+      has_embeddings_key: !!keys?.embeddings_api_key,
+      ...data,
     });
   } catch (err) {
     return toErrorResponse(err);
@@ -209,7 +219,7 @@ export async function POST(request: Request) {
     const clearEmbeddingsKey = body.embeddings_api_key === null;
 
     // Reuse the stored key when the form didn't send a fresh one.
-    const { data: existing, error: existingError } = await supabase
+    const { data: existing, error: existingError } = await supabaseAdmin()
       .from('ai_configs')
       .select('id, provider, model, api_key, updated_at')
       .eq('account_id', accountId)
@@ -281,7 +291,7 @@ export async function POST(request: Request) {
       } catch (err) {
         if (err instanceof AiError) {
           return NextResponse.json(
-            { error: err.message, code: err.code },
+            { error: err.adminMessage, code: err.code },
             { status: 400 }
           );
         }
@@ -298,7 +308,7 @@ export async function POST(request: Request) {
       } catch (err) {
         if (err instanceof AiError) {
           return NextResponse.json(
-            { error: `Embeddings key: ${err.message}`, code: err.code },
+            { error: `Embeddings key: ${err.adminMessage}`, code: err.code },
             { status: 400 }
           );
         }
@@ -330,7 +340,7 @@ export async function POST(request: Request) {
 
     let savedAt: string | undefined;
     if (existing) {
-      let update = supabase
+      let update = supabaseAdmin()
         .from('ai_configs')
         .update(encryptedKey ? { ...shared, api_key: encryptedKey } : shared)
         .eq('account_id', accountId);
@@ -349,7 +359,7 @@ export async function POST(request: Request) {
       if (!written?.length) return staleSaveResponse();
       savedAt = written[0].updated_at;
     } else {
-      const { data: inserted, error: insErr } = await supabase
+      const { data: inserted, error: insErr } = await supabaseAdmin()
         .from('ai_configs')
         .insert({
           account_id: accountId,
@@ -382,10 +392,10 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const { supabase, accountId } = assertSalesAccess(
+    const { accountId } = assertSalesAccess(
       await requireRole('admin')
     );
-    const { error } = await supabase
+    const { error } = await supabaseAdmin()
       .from('ai_configs')
       .delete()
       .eq('account_id', accountId);

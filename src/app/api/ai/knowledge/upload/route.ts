@@ -6,6 +6,7 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { loadEmbeddingsKey } from '@/lib/ai/config';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { ingestDocument } from '@/lib/ai/knowledge';
 import { ingestWarning } from '@/lib/ai/ingest-warning';
 import { AiError } from '@/lib/ai/types';
@@ -77,7 +78,7 @@ export async function POST(request: Request) {
     }
 
     const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-      supabase,
+      supabaseAdmin(),
       accountId
     );
     try {

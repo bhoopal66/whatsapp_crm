@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Security: keys and provider messages
+
+The encrypted AI keys, webhook secrets and API key hashes are read by the
+server only. What the AI provider says about the account (its key,
+organisation, limits) is shown to the admin who sets it up, not to everyone
+who meets the error.
+
+**Migration required: 329** (`329_secret_columns.sql`; deploy the build first).
+
 ### Security: no row a person writes can stop the app
 
 A repeat rule written past the calendar's own checks could freeze the whole
