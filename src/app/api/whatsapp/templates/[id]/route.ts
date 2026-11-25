@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server'
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { mediaLinkRefusal } from '@/lib/media/media-link-refusal'
 import {
   assertSalesAccess,
   ForbiddenError,
-  getCurrentAccount,
+  requireRole,
   toErrorResponse,
   UnauthorizedError,
 } from '@/lib/auth/account'
@@ -75,8 +76,10 @@ export async function PATCH(
       return NextResponse.json({ error: 'Invalid template id.' }, { status: 400 })
     }
 
+    // The row is the server's to write (336), so the role is asked here,
+    // not left to RLS.
     const { supabase, accountId } = assertSalesAccess(
-      await getCurrentAccount(),
+      await requireRole('admin'),
     )
 
     let payload: TemplatePayload
@@ -135,7 +138,7 @@ export async function PATCH(
       )
     }
 
-    const { data: row, error: updErr } = await supabase
+    const { data: row, error: updErr } = await supabaseAdmin()
       .from('message_templates')
       .update({
         category: payload.category,
@@ -156,6 +159,7 @@ export async function PATCH(
         last_submitted_at: new Date().toISOString(),
       })
       .eq('id', id)
+      .eq('account_id', accountId)
       // Asked again as it is written: a submission or a Sync may have
       // made the row Meta's since it was read.
       .is('meta_template_id', null)
@@ -201,8 +205,10 @@ export async function DELETE(
       return NextResponse.json({ error: 'Invalid template id.' }, { status: 400 })
     }
 
+    // The row is the server's to write (336), so the role is asked here,
+    // not left to RLS.
     const { supabase, accountId } = assertSalesAccess(
-      await getCurrentAccount(),
+      await requireRole('admin'),
     )
 
     const { data: existing, error: lookupErr } = await supabase
@@ -215,10 +221,11 @@ export async function DELETE(
       return NextResponse.json({ error: 'Template not found.' }, { status: 404 })
     }
 
-    const { error: delErr } = await supabase
+    const { error: delErr } = await supabaseAdmin()
       .from('message_templates')
       .delete()
       .eq('id', id)
+      .eq('account_id', accountId)
 
     if (delErr) {
       return NextResponse.json(

@@ -11,6 +11,7 @@ import {
   validateTemplatePayload,
   type TemplatePayload,
 } from '@/lib/whatsapp/template-validators';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { mediaLinkRefusal } from '@/lib/media/media-link-refusal';
 import { gatewayMediaLink } from '@/lib/media/own-object-server';
 import { buildMetaTemplatePayload } from '@/lib/whatsapp/template-components';
@@ -398,8 +399,10 @@ export async function POST(request: Request) {
         named ? (named.status ?? 'DRAFT') : 'APPROVED'
       ),
     };
+    // A template's row is the server's to write (336): its text, its Meta
+    // id and its status are what every send and check reads.
     const { data: row, error: saveErr } = await writeRow(
-      supabase,
+      supabaseAdmin(),
       targetRow(existing),
       userId,
       { ...core, ...contentColumns(payload) }
@@ -416,7 +419,12 @@ export async function POST(request: Request) {
       const now = await rowsOfThatName(supabase, accountId, payload).catch(
         () => existing
       );
-      const again = await writeRow(supabase, targetRow(now), userId, core);
+      const again = await writeRow(
+        supabaseAdmin(),
+        targetRow(now),
+        userId,
+        core
+      );
       if (again.error) {
         console.error(
           `[templates/submit] Meta template ${verdict.id} is not saved here:`,

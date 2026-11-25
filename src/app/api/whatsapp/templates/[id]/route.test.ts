@@ -6,6 +6,10 @@ const ctx = vi.hoisted(() => ({
   /** What another request did to the row between our read and write. */
   meanwhile: null as Record<string, unknown> | null,
 }));
+const fake = vi.hoisted(() => ({ query: null as unknown as () => unknown }));
+vi.mock('@/lib/flows/admin-client', () => ({
+  supabaseAdmin: () => ({ from: () => fake.query() }),
+}));
 vi.mock('@/lib/auth/account', () => {
   class E extends Error {}
   const query = () => {
@@ -54,9 +58,10 @@ vi.mock('@/lib/auth/account', () => {
     };
     return q;
   };
+  fake.query = query;
   return {
     assertSalesAccess: (x: unknown) => x,
-    getCurrentAccount: async () => ({
+    requireRole: async () => ({
       supabase: { from: query },
       accountId: 'acc-1',
     }),

@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Security: templates, customer ownership and bank checks are the server's
+
+Message templates are written by the app's own routes only, a customer's owner
+follows the chat, a bank check names who made it, and opening deal rooms and
+moving HR chats is limited per person.
+
+**Migration required: 336** (`336_server_rows_two.sql`), after the build.
+
 ### Fixed: a customer of a deal room can be erased
 
 Erasing a customer who is in a deal room was refused as a whole; it now works

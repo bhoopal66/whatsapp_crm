@@ -1,3 +1,4 @@
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { NextResponse } from 'next/server';
 import {
   requireRole,
@@ -95,6 +96,8 @@ export async function POST() {
       byNameLang.set(`${row.name} ${row.language ?? ''}`, row.id);
     }
 
+    // The rows are the server's to write (336), in this account only.
+    const admin = supabaseAdmin();
     let created = 0;
     let updated = 0;
     let skipped = 0;
@@ -110,7 +113,7 @@ export async function POST() {
         byNameLang.get(`${row.name} ${row.language}`);
       const { status, ...columns } = row;
       if (id) {
-        const { error } = await supabase
+        const { error } = await admin
           .from('message_templates')
           .update({
             ...columns,
@@ -124,7 +127,7 @@ export async function POST() {
         touched.add(id);
         updated++;
       } else {
-        const { error } = await supabase.from('message_templates').insert({
+        const { error } = await admin.from('message_templates').insert({
           ...columns,
           status: status ?? 'PENDING',
           account_id: accountId,
@@ -153,7 +156,7 @@ export async function POST() {
         // sender offers it.
         if (row.status === 'PENDING') continue;
         // The id again: a row resubmitted meanwhile carries a new one.
-        const { data, error } = await supabase
+        const { data, error } = await admin
           .from('message_templates')
           .update({ status: 'DISABLED' })
           .eq('id', row.id)

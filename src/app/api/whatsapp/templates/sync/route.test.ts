@@ -24,6 +24,9 @@ vi.mock('@/lib/auth/account', () => ({
     throw err;
   },
 }));
+vi.mock('@/lib/flows/admin-client', () => ({
+  supabaseAdmin: () => fakeSupabase(mocks.db),
+}));
 vi.mock('@/lib/whatsapp/channels', () => ({
   loadChannels: async () => mocks.channels,
 }));
