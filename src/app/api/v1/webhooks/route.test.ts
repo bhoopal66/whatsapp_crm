@@ -48,6 +48,7 @@ vi.mock('@/lib/auth/api-context', () => ({
 
 import { POST } from './route';
 import { PATCH } from './[id]/route';
+import { EVENT_SCOPES } from '@/lib/webhooks/events';
 
 const req = (body: unknown) =>
   new Request('https://crm.test/api/v1/webhooks', {
@@ -85,12 +86,21 @@ describe('POST /api/v1/webhooks', () => {
     );
   });
 
-  it('asks for no more than webhooks:manage for other events', async () => {
-    const res = await POST(
-      req({ url: 'https://x.test/', events: ['contact.opted_out'] })
-    );
-    expect(res.status).toBe(201);
-  });
+  it.each(Object.entries(EVENT_SCOPES))(
+    'subscribes to %s only with a scope that reads it',
+    async (event, scopes) => {
+      h.scopes = ['webhooks:manage'];
+      const bare = await POST(req({ url: 'https://x.test/', events: [event] }));
+      expect(bare.status).toBe(403);
+      for (const scope of scopes) {
+        h.scopes = ['webhooks:manage', scope];
+        const res = await POST(
+          req({ url: 'https://x.test/', events: [event] })
+        );
+        expect(res.status).toBe(201);
+      }
+    }
+  );
 });
 
 describe('PATCH /api/v1/webhooks/{id}', () => {
@@ -104,7 +114,17 @@ describe('PATCH /api/v1/webhooks/{id}', () => {
     expect(h.update).not.toHaveBeenCalled();
   });
 
+  it('refuses to re-point a case endpoint without its scope', async () => {
+    h.scopes = ['webhooks:manage'];
+    h.current = { events: ['case.stage_changed'] };
+    expect((await patch({ url: 'https://elsewhere.test/' })).status).toBe(403);
+    expect((await patch({ is_active: true })).status).toBe(403);
+    expect(h.update).not.toHaveBeenCalled();
+  });
+
   it('makes a changed endpoint the calling key’s', async () => {
+    h.scopes = ['webhooks:manage', 'contacts:read'];
+    h.current = { events: ['contact.opted_out'] };
     expect((await patch({ url: 'https://elsewhere.test/' })).status).toBe(200);
     expect(h.update).toHaveBeenCalledWith(
       expect.objectContaining({ api_key_id: 'key-1' })

@@ -40,6 +40,12 @@ interface EndpointRow {
   id: string;
   url: string;
   secret: string;
+  api_key?: EndpointKey | EndpointKey[] | null;
+}
+
+interface EndpointKey {
+  expires_at: string | null;
+  revoked_at: string | null;
 }
 
 /**
@@ -83,13 +89,15 @@ export async function deliverSigned(
   try {
     const { data, error } = await db
       .from('webhook_endpoints')
-      .select('id, url, secret')
+      .select('id, url, secret, api_key:api_keys(expires_at, revoked_at)')
       .eq('account_id', accountId)
       .eq('is_active', true)
       .contains('events', [event]);
 
     if (error) throw new Error(error.message);
-    rows = (data ?? []) as EndpointRow[];
+    // An expired key ends the endpoint it made: nothing fires at that
+    // moment (315 switches off on revoke), so it is asked here.
+    rows = ((data ?? []) as unknown as EndpointRow[]).filter(keyStillLive);
   } catch (err) {
     console.error(
       `[webhooks] ${event}: endpoints could not be read, nothing sent:`,
@@ -111,6 +119,14 @@ export async function deliverSigned(
     console.error('[webhooks] dispatch failed:', err);
   }
   return true;
+}
+
+/** Made by no key (before 315), or by one that still works. */
+function keyStillLive(row: EndpointRow): boolean {
+  const key = Array.isArray(row.api_key) ? row.api_key[0] : row.api_key;
+  if (!key) return true;
+  if (key.revoked_at) return false;
+  return !key.expires_at || Date.parse(key.expires_at) > Date.now();
 }
 
 async function deliverOne(

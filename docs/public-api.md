@@ -853,10 +853,10 @@ produce a webhook event.
 
 All under scope `webhooks:manage`.
 
-- `POST /api/v1/webhooks` — register `{ "url": "https://…", "events": ["message.received"] }`. `url` must be `https://` and must resolve to a public internet address. A URL that resolves to a private, loopback or link-local address is rejected with `400 bad_request` when you save it, not only skipped at delivery time. **The response includes `secret` exactly once** — store it to verify signatures; Taamul Connect keeps only an encrypted copy. To subscribe to `message.received` or `message.status_updated` the key also needs `messages:read` (`403 forbidden` otherwise).
+- `POST /api/v1/webhooks` — register `{ "url": "https://…", "events": ["message.received"] }`. `url` must be `https://` and must resolve to a public internet address. A URL that resolves to a private, loopback or link-local address is rejected with `400 bad_request` when you save it, not only skipped at delivery time. **The response includes `secret` exactly once** — store it to verify signatures; Taamul Connect keeps only an encrypted copy. The key also needs a scope to read each event it subscribes to (`403 forbidden` otherwise): `messages:read` for `message.*`; `conversations:read` or `messages:read` for `conversation.created`; `contacts:read` or `compass_contacts:read` for `contact.opted_out`; `submission_groups:read` or `submission_groups:write` for `case.*` and `submission_group.*`. An endpoint stops receiving when the key that made it expires or is revoked.
 - `GET /api/v1/webhooks` — list your endpoints (never returns the secret).
 - `GET /api/v1/webhooks/{id}` — read one.
-- `PATCH /api/v1/webhooks/{id}` — update `url`, `events`, or `is_active` (re-enabling clears the failure counter). Changing `url` or `events`, or switching it on, makes it the endpoint of the key you call with; on an endpoint with message events that key needs `messages:read`.
+- `PATCH /api/v1/webhooks/{id}` — update `url`, `events`, or `is_active` (re-enabling clears the failure counter). Changing `url` or `events`, or switching it on, makes it the endpoint of the key you call with; that key needs the scopes for the endpoint's events, as above.
 - `DELETE /api/v1/webhooks/{id}` — remove one.
 
 **An endpoint belongs to an API key.** When that key is revoked or deleted, its

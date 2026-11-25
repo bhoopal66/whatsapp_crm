@@ -24,6 +24,7 @@ interface Row {
   id: string;
   url: string;
   secret: string;
+  api_key?: { expires_at: string | null; revoked_at: string | null } | null;
 }
 interface Calls {
   updates: { id: string; payload: Record<string, unknown> }[];
@@ -72,6 +73,40 @@ beforeEach(() => {
 afterEach(() => {
   expect(fetch).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
+});
+
+describe('an endpoint and the key that made it', () => {
+  it('sends nothing for an expired or revoked key, and to keyless endpoints as before', async () => {
+    vi.mocked(safeFetch).mockResolvedValue(new Response('ok'));
+    const past = new Date(Date.now() - 1000).toISOString();
+    const soon = new Date(Date.now() + 60_000).toISOString();
+    const row = (id: string, api_key: Row['api_key']) => ({
+      id,
+      url: `https://${id}.test/`,
+      secret: 's',
+      api_key,
+    });
+    await dispatchWebhookEvent(
+      makeDb(
+        [
+          row('expired', { expires_at: past, revoked_at: null }),
+          row('revoked', { expires_at: null, revoked_at: past }),
+          row('keyless', null),
+          row('live', { expires_at: soon, revoked_at: null }),
+          row('lasting', { expires_at: null, revoked_at: null }),
+        ],
+        emptyCalls()
+      ),
+      'acc',
+      'conversation.created',
+      {}
+    );
+    expect(vi.mocked(safeFetch).mock.calls.map((c) => String(c[0]))).toEqual([
+      'https://keyless.test/',
+      'https://live.test/',
+      'https://lasting.test/',
+    ]);
+  });
 });
 
 describe('dispatchWebhookEvent', () => {
