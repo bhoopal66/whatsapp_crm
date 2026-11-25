@@ -458,3 +458,27 @@ describe("contact_field condition", () => {
     expect(issuesFor(field)).toEqual([])
   })
 })
+
+describe("how much one run may do", () => {
+  const hook = { step_type: "send_webhook", step_config: { url: "https://x.example" } };
+  const close = { step_type: "close_conversation", step_config: {} };
+  const codes = (steps: Parameters<typeof validateStepsForActivation>[0]) =>
+    validateStepsForActivation(steps).map((i) => i.code);
+
+  it("takes 100 steps and 10 webhooks, and no more", () => {
+    expect(codes(Array(100).fill(close))).toEqual([]);
+    expect(codes(Array(101).fill(close))).toEqual(["too_many_steps"]);
+    expect(codes(Array(10).fill(hook))).toEqual([]);
+    expect(codes(Array(11).fill(hook))).toEqual(["too_many_webhooks"]);
+  });
+
+  it("counts the longer branch of a condition, not both", () => {
+    const condition = (yes: number, no: number) => ({
+      step_type: "condition",
+      step_config: { subject: "message_content", operand: "contains", value: "x" },
+      branches: { yes: Array(yes).fill(hook), no: Array(no).fill(hook) },
+    });
+    expect(codes([condition(10, 10)])).toEqual([]);
+    expect(codes([hook, condition(10, 2)])).toEqual(["too_many_webhooks"]);
+  });
+});

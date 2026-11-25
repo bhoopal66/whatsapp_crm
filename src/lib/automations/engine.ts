@@ -20,6 +20,7 @@ import type {
   CreateDealStepConfig,
   AssignConversationStepConfig,
 } from '@/types'
+import { MAX_PENDING_RUNS, MAX_RUN_STEPS, MAX_RUN_WEBHOOKS } from './limits'
 import { supabaseAdmin } from './admin-client'
 import { isActiveStaff } from '@/lib/auth/active-staff'
 import { notSalesChat, salesAnswersOff, type SalesChatCheck } from '@/lib/ai/not-sales-chat'
@@ -95,6 +96,8 @@ export interface DispatchInput {
    *  sales chat. In any other (HR, another department, or a check that
    *  could not be read) message steps are skipped; the rest still runs. */
   salesChat?: SalesChatCheck | null
+  /** The budget of the run whose step dispatched this one. */
+  budget?: RunBudget
 }
 
 /**
@@ -291,6 +294,14 @@ export async function resumePendingExecution(pending: {
         ),
         results: [],
         errorMessage: null,
+        // A run's webhook calls are counted across its waits, its steps
+        // per resume.
+        budget: {
+          steps: 0,
+          webhooks: (
+            (log?.steps_executed as AutomationLogStepResult[] | undefined) ?? []
+          ).filter((r) => r.step_type === 'send_webhook').length,
+        },
       },
       frames,
     )
@@ -361,6 +372,7 @@ async function executeAutomation(
         alreadyRun: new Set(),
         results,
         errorMessage: null,
+        budget: input.budget ?? { steps: 0, webhooks: 0 },
       },
       [{ parentStepId: null, branch: null, startPosition: 0 }],
     )
@@ -398,6 +410,27 @@ interface ExecuteArgs {
   /** See DispatchInput.salesChat; null in a resumed run, whose answer is
    *  `context.sales_answers_off`. */
   salesChat?: SalesChatCheck | null
+  budget: RunBudget
+}
+
+/**
+ * What a run has used, shared with the runs its chat-tag steps start: one
+ * automation never holds the lane every workspace waits for.
+ */
+export interface RunBudget {
+  steps: number
+  webhooks: number
+}
+
+/** Why the run stops before this step, or null; counts the step. */
+function overBudget(step: AutomationStep, budget: RunBudget): string | null {
+  if (budget.steps >= MAX_RUN_STEPS) return `stopped: more than ${MAX_RUN_STEPS} steps in one run`
+  if (step.step_type === 'send_webhook' && budget.webhooks >= MAX_RUN_WEBHOOKS) {
+    return `stopped: more than ${MAX_RUN_WEBHOOKS} webhook calls in one run`
+  }
+  budget.steps++
+  if (step.step_type === 'send_webhook') budget.webhooks++
+  return null
 }
 
 /** One run of an automation: its steps as they were when it (re)started. */
@@ -497,6 +530,19 @@ async function runFrames(run: Run, frames: Frame[]): Promise<RunOutcome> {
   return outcome
 }
 
+/** Why another wait may not be parked for this account, or null. A count
+ *  that cannot be read parks it: the limit is about a runaway, not a run. */
+async function waitingRunsFull(accountId: string): Promise<{ message: string } | null> {
+  const { count, error } = await supabaseAdmin()
+    .from('automation_pending_executions')
+    .select('id', { count: 'exact', head: true })
+    .eq('account_id', accountId)
+    .eq('status', 'pending')
+  if (error) console.error('[automations] waiting runs not counted:', accountId, error)
+  if (error || (count ?? 0) < MAX_PENDING_RUNS) return null
+  return { message: `this workspace already has ${MAX_PENDING_RUNS} waiting runs` }
+}
+
 async function runStepList(args: Run, frame: Frame): Promise<RunOutcome> {
   const db = supabaseAdmin()
   const { results } = args
@@ -506,6 +552,19 @@ async function runStepList(args: Run, frame: Frame): Promise<RunOutcome> {
     if (frame.parentStepId !== null && step.branch !== (frame.branch ?? 'yes')) continue
     if (step.position < frame.startPosition || args.alreadyRun.has(step.id)) continue
 
+    const stopped = overBudget(step, args.budget)
+    if (stopped) {
+      console.warn('[automations] run stopped:', args.automation.id, stopped)
+      args.errorMessage = stopped
+      results.push({
+        step_id: step.id,
+        step_type: step.step_type,
+        status: 'failed',
+        detail: stopped,
+      })
+      return 'failed'
+    }
+
     // `wait` is the suspension point: enqueue and suspend the whole run.
     // The cron endpoint will pick it up later.
     if (step.step_type === 'wait') {
@@ -513,7 +572,8 @@ async function runStepList(args: Run, frame: Frame): Promise<RunOutcome> {
       const ms = waitMs(cfg)
       // Kept for the resumed run, which has no inbound message to ask about.
       const salesOff = await notSalesReason(args)
-      const { error: waitErr } = await db.from('automation_pending_executions').insert({
+      const full = await waitingRunsFull(args.automation.account_id)
+      const { error: waitErr } = full ? { error: full } : await db.from('automation_pending_executions').insert({
         automation_id: args.automation.id,
         // Tenancy: account_id required NOT NULL post-017.
         account_id: args.automation.account_id,
@@ -531,7 +591,9 @@ async function runStepList(args: Run, frame: Frame): Promise<RunOutcome> {
       if (waitErr) {
         console.error('[automations] wait insert failed:', args.automation.id, waitErr)
         // Nothing is parked, so nothing will resume: a failed step.
-        args.errorMessage = 'wait: the wait could not be saved'
+        args.errorMessage = full
+          ? `wait: ${full.message}`
+          : 'wait: the wait could not be saved'
         results.push({
           step_id: step.id,
           step_type: step.step_type,
@@ -750,6 +812,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         // A tag automation that answers the customer is still an answer to
         // the message this run reacted to.
         salesChat: args.salesChat,
+        budget: args.budget,
         context: {
           ...(args.context.sales_answers_off
             ? { sales_answers_off: args.context.sales_answers_off }
