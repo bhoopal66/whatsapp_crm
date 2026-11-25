@@ -19,7 +19,7 @@
 // unreadable typo expensive.
 // ============================================================
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { MEMBERS_CACHE_KEY, invalidateCached } from '@/lib/client-cache';
 import { useTranslations } from 'next-intl';
@@ -43,6 +43,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { createRequestGuard } from '@/lib/request-guard';
 import { ADDABLE_ROLES, type AddableRole } from '@/lib/account/add-member';
 import {
   MIN_PASSWORD_LENGTH,
@@ -74,6 +75,8 @@ export function CreateMemberDialog({
   const [needsPassword, setNeedsPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const requests = useRef(createRequestGuard());
+
   function reset() {
     setEmail('');
     setFullName('');
@@ -82,6 +85,15 @@ export function CreateMemberDialog({
     setBankCode('');
     setNeedsPassword(false);
     setSubmitting(false);
+  }
+
+  // Every way of closing (Cancel, Esc, outside click, success) comes here:
+  // the next person added must not inherit this one's e-mail, role, bank
+  // or password, and an answer still in flight is dropped.
+  function close() {
+    requests.current.invalidate();
+    reset();
+    onOpenChange(false);
   }
 
   const emailLooksValid = /.@.[^.@\n]*\../.test(email.trim());
@@ -94,6 +106,7 @@ export function CreateMemberDialog({
 
   async function handleCreate() {
     if (!canSubmit) return;
+    const request = requests.current.begin();
     setSubmitting(true);
     try {
       const res = await fetch('/api/account/members', {
@@ -109,7 +122,9 @@ export function CreateMemberDialog({
       });
 
       const payload = await res.json().catch(() => ({}));
+      const stale = !requests.current.isCurrent(request);
       if (!res.ok) {
+        if (stale) return;
         if (!needsPassword && isNoLoginError(payload?.error)) {
           setNeedsPassword(true);
           return;
@@ -122,6 +137,9 @@ export function CreateMemberDialog({
       // added here has to show up there without a reload.
       invalidateCached(MEMBERS_CACHE_KEY);
       onCreated(payload.member as AccountMember);
+      // Answered after the dialog was closed (or reopened): the person
+      // exists and the list is told, but this form is not touched.
+      if (stale) return;
       // Deliberately not echoing the password into the toast — it is
       // still on screen behind the closing dialog, and toasts linger.
       toast.success(
@@ -129,12 +147,13 @@ export function CreateMemberDialog({
           ? t('added', { email: email.trim() })
           : t('created', { email: email.trim() })
       );
-      reset();
-      onOpenChange(false);
+      close();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('failed'));
+      if (requests.current.isCurrent(request)) {
+        toast.error(err instanceof Error ? err.message : t('failed'));
+      }
     } finally {
-      setSubmitting(false);
+      if (requests.current.isCurrent(request)) setSubmitting(false);
     }
   }
 
@@ -142,8 +161,8 @@ export function CreateMemberDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) reset();
-        onOpenChange(next);
+        if (!next) close();
+        else onOpenChange(next);
       }}
     >
       <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-md">
@@ -266,11 +285,7 @@ export function CreateMemberDialog({
         </div>
 
         <DialogFooter>
-          <Button
-            variant="ghost"
-            onClick={() => onOpenChange(false)}
-            disabled={submitting}
-          >
+          <Button variant="ghost" onClick={close} disabled={submitting}>
             {t('cancel')}
           </Button>
           <Button
