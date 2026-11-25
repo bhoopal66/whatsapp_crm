@@ -95,7 +95,7 @@ describe('SlotCallList', () => {
           contactName: null,
         }),
       ],
-      next: { startedAt: 'x', id: 'a' },
+      next: { window: 0, after: { startedAt: 'x', id: 'a' } },
     });
     expect(html).toContain('text-destructive');
     expect(html).toContain('Missed');
@@ -110,7 +110,10 @@ describe('SlotCallList', () => {
     expect(failed).toContain('Couldn’t load the calls');
     expect(failed).toContain('Try again');
     expect(failed).not.toContain('No calls here');
-    const cut = list({ cut: true, next: { startedAt: 'x', id: 'a' } });
+    const cut = list({
+      cut: true,
+      next: { window: 0, after: { startedAt: 'x', id: 'a' } },
+    });
     expect(cut).toContain('0 calls found so far');
     expect(cut).toContain('Load more');
     expect(cut).not.toContain('No calls here');

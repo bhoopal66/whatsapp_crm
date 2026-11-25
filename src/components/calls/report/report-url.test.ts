@@ -6,7 +6,10 @@ import {
   TEAM_A,
   TEAM_B,
 } from '@/lib/pbx/call-matrix.fixture';
-import { readCallReportParams } from '@/lib/pbx/call-matrix-params';
+import {
+  analysisSearch,
+  readCallReportParams,
+} from '@/lib/pbx/call-matrix-params';
 import {
   customProblem,
   effectiveParams,
@@ -70,6 +73,51 @@ describe('writeReportParams', () => {
 });
 
 describe('mergeReportSearch', () => {
+  it('keeps what the other tabs were on', () => {
+    // Custom's days, and Analysis' own, wait in the URL.
+    const week = mergeReportSearch(
+      'tab=custom&from=2026-11-01&to=2026-11-10&metric=talk',
+      { tab: 'week' }
+    );
+    expect(week).toBe('tab=week&metric=talk&from=2026-11-01&to=2026-11-10');
+    expect(mergeReportSearch(week, { tab: 'custom' })).toBe(
+      'tab=custom&from=2026-11-01&to=2026-11-10&metric=talk'
+    );
+    const analysis = analysisSearch(week, 'period=month&user=all');
+    expect(analysis).toContain('tab=analysis');
+    const day = mergeReportSearch(analysis, { tab: 'day' });
+    expect(Object.fromEntries(new URLSearchParams(day))).toEqual({
+      tab: 'day',
+      metric: 'talk',
+      from: '2026-11-01',
+      to: '2026-11-10',
+      period: 'month',
+      user: 'all',
+    });
+    // … and today is today: what a change empties does not come back.
+    expect(mergeReportSearch('tab=week&date=2026-11-03', { date: null })).toBe(
+      'tab=week'
+    );
+    expect(
+      mergeReportSearch('tab=custom&from=2026-11-01&to=2026-11-10', {
+        from: '2026-11-02',
+        to: '2026-11-03',
+      })
+    ).toBe('tab=custom&from=2026-11-02&to=2026-11-03');
+  });
+  it('Analysis leaves the other tabs alone', () => {
+    expect(
+      analysisSearch('tab=analysis&period=month&user=all&date=2026-11-03', '')
+    ).toBe('tab=analysis&date=2026-11-03');
+    expect(
+      analysisSearch(
+        'metric=talk',
+        'period=custom&from=2026-11-01&to=2026-11-02'
+      )
+    ).toBe(
+      'metric=talk&tab=analysis&period=custom&from=2026-11-01&to=2026-11-02'
+    );
+  });
   it('starts a tab with days as columns and no column sort', () => {
     expect(
       mergeReportSearch('tab=week&by=hour&sort=-h9', { tab: 'month' })
@@ -91,10 +139,14 @@ describe('mergeReportSearch', () => {
     );
   });
 
-  it('leaves the Analysis tab with nothing of its own', () => {
+  it('leaves the Analysis tab for the tab picked, also from an old link', () => {
     const old = 'period=week&user=everyone';
     expect(read(old).tab).toBe('analysis');
-    expect(mergeReportSearch(old, { tab: 'day' })).toBe('');
+    const day = mergeReportSearch(old, { tab: 'day' });
+    expect(read(day).tab).toBe('day');
+    expect(mergeReportSearch(day, { tab: 'analysis' })).toContain(
+      'period=week&user=everyone'
+    );
   });
 });
 

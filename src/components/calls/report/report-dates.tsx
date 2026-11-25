@@ -27,15 +27,14 @@ export function PeriodNav({
   onChange: (change: ReportChange) => void;
 }) {
   const t = useTranslations('CallReports.toolbar');
-  // What is being typed, until it is a day.
+  // What is being typed: a day of the period shown is stored as its
+  // today, which must not jump under the keys.
   const [typed, setTyped] = useState<string | null>(null);
   const shown = date ?? today;
   const [first, last] = periodDays(tab, shown);
   const pick = (value: string) => {
     const next = pickedDate(tab, value, today);
-    if (next === undefined) return false;
-    onChange({ date: next });
-    return true;
+    if (next !== undefined) onChange({ date: next });
   };
   const next = shiftPeriod(tab, shown, 1);
   return (
@@ -55,7 +54,10 @@ export function PeriodNav({
         value={typed ?? shown}
         min="2000-01-01"
         max={today}
-        onChange={(e) => setTyped(pick(e.target.value) ? null : e.target.value)}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          pick(e.target.value);
+        }}
         onBlur={() => setTyped(null)}
         className={FIELD}
       />

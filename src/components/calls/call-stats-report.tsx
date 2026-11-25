@@ -35,6 +35,7 @@ import {
   type CallStats,
   type CallStatsPerson,
 } from '@/lib/pbx/call-stats';
+import { analysisSearch } from '@/lib/pbx/call-matrix-params';
 import {
   CALL_LIST_PAGE,
   DAILY_SERIES,
@@ -173,7 +174,7 @@ export function CallStatsReport({ embedded = false }: { embedded?: boolean }) {
   const view = reportView(params, ownId);
   const setParams = (next: Partial<ReportParams>) => {
     const own = reportSearch({ ...params, ...next });
-    const qs = embedded ? `tab=analysis${own && `&${own}`}` : own;
+    const qs = embedded ? analysisSearch(search.toString(), own) : own;
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 

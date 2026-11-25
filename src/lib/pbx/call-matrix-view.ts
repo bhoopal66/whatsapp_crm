@@ -162,7 +162,7 @@ export interface MatrixRow {
   figures: CallMatrixFigures;
   previous: CallMatrixFigures;
   cells: CellCounts[];
-  /** People still here. */
+  /** People still here, and those who left but called in the period. */
   members: number;
   /** People with a call in the period. */
   active: number;
@@ -195,6 +195,9 @@ export function sumFigures(list: CallMatrixFigures[]): CallMatrixFigures {
 
 const isActive = (p: CallMatrixPerson) => hasCalls(p.figures);
 
+/** Still here, or called in the period: who the figures are of. */
+export const isCounted = (p: CallMatrixPerson) => !p.left || isActive(p);
+
 /** Each person's counts per column, and the days they called on. */
 function tally(m: CallMatrix, columns: MatrixColumn[]) {
   const byDay = new Map<number, number[]>();
@@ -210,7 +213,8 @@ function tally(m: CallMatrix, columns: MatrixColumn[]) {
       cells.set(c.p, columns.map(emptyCounts));
       days.set(c.p, new Set());
     }
-    if (hasCalls(c)) days.get(c.p)!.add(c.d);
+    // A call over midnight talks on a day it was not made on.
+    if (c.made + c.inbound > 0) days.get(c.p)!.add(c.d);
     const at =
       byHour.size > 0
         ? c.h !== null && byHour.has(c.h)
@@ -378,7 +382,7 @@ export function matrixView(
       figures: sumFigures(all.map((x) => x.figures)),
       previous: sumFigures(all.map((x) => x.previous)),
       ...sums.of(indexes),
-      members: people.filter((x) => !x.left).length,
+      members: people.filter(isCounted).length,
       active: people.filter(isActive).length,
     };
   };
@@ -568,18 +572,20 @@ export function callBoards(m: CallMatrix, v: MatrixView): CallBoards | null {
   return {
     made: top((f) => f.made),
     talk: top((f) => f.talkSeconds),
-    // A day nobody called on is nobody's fault; a person without an
-    // extension, or who left, cannot call.
-    attention: made.length
-      ? v.people
-          .filter(
-            (x) =>
-              !x.left &&
-              !!x.extension &&
-              (!isActive(x) || x.figures.made < median / 4)
-          )
-          .sort((a, b) => a.figures.made - b.figures.made)
-      : [],
+    // A day nobody called on is nobody's fault, and while it runs a few
+    // early calls are not a measure; a person without an extension, or
+    // who left, cannot call.
+    attention:
+      median >= (m.range.running ? 4 : 1)
+        ? v.people
+            .filter(
+              (x) =>
+                !x.left &&
+                !!x.extension &&
+                (!isActive(x) || x.figures.made < median / 4)
+            )
+            .sort((a, b) => a.figures.made - b.figures.made)
+        : [],
   };
 }
 

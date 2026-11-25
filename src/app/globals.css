@@ -697,6 +697,8 @@ html[data-mode='light'] [data-nav='primary'][data-mode='dark'] {
     height: auto;
     overflow: visible;
     background: white;
+    /* The page's margins too: dark mode paints them black. */
+    color-scheme: light;
   }
   body:has(> #call-report-print) > :not(#call-report-print) {
     display: none !important;
@@ -745,9 +747,31 @@ html[data-mode='light'] [data-nav='primary'][data-mode='dark'] {
     min-width: 0 !important;
   }
   #call-report-print :is(th, td) {
+    width: auto !important;
     min-width: 0 !important;
-    padding: 0.6mm 0.8mm !important;
-    font-size: 7pt;
+    max-width: none !important;
+    padding: 0.5mm 0.6mm !important;
+    font-size: 7.5pt;
+  }
+  #call-report-print :is(th, td) > * {
+    min-width: 0 !important;
+    padding-inline: 0 !important;
+  }
+  #call-report-print tbody th {
+    white-space: nowrap;
+  }
+  /* Thirty-one days on one sheet. */
+  #call-report-print table[data-wide] :is(th, td) {
+    padding: 0.4mm 0.2mm !important;
+  }
+  #call-report-print table[data-wide] :is(th, td),
+  #call-report-print table[data-wide] :is(th, td) * {
+    font-size: 6pt !important;
+    letter-spacing: -0.01em;
+  }
+  #call-report-print table[data-wide] tbody th {
+    max-width: 32mm !important;
+    white-space: normal;
   }
   #call-report-print thead {
     display: table-header-group;

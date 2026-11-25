@@ -67,37 +67,56 @@ describe('readSlotCalls', () => {
   });
   it('reads one page of a plain slot, and knows where to go on', async () => {
     const fetchPage = vi.fn(async () => page(100, '06'));
-    const got = await readSlotCalls(slot(), TZ, null, fetchPage, () => true);
+    const got = await readSlotCalls(slot(), null, fetchPage, () => true);
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect(got).toMatchObject({ cut: false });
-    expect(got?.next?.id).toBe(got?.calls.at(-1)?.id);
+    expect(got?.next).toMatchObject({
+      window: 0,
+      after: { id: got?.calls.at(-1)?.id },
+    });
   });
-  it('pages a disjoint slot until it has 50 of its hours', async () => {
-    const fetchPage = vi
-      .fn<() => Promise<CallPage>>()
-      .mockResolvedValueOnce(page(200, '09'))
-      .mockResolvedValueOnce(page(30, '06'))
-      .mockResolvedValue(page(30, '06'));
-    // 06:00Z is 10:00 in Dubai.
-    const got = await readSlotCalls(
-      slot({ hours: [10] }),
-      TZ,
-      null,
-      fetchPage,
-      () => true
-    );
-    expect(fetchPage).toHaveBeenCalledTimes(3);
-    expect(got?.calls).toHaveLength(60);
-    expect(got?.cut).toBe(false);
+  it('asks for an hour of several days day by day, newest first', async () => {
+    const windows = ['21', '22', '23'].map((d) => ({
+      from: `2026-11-${d}T06:00:00.000Z`,
+      to: `2026-11-${d}T07:00:00.000Z`,
+    }));
+    const asked: string[] = [];
+    const s = slot({ windows, hours: [10] });
+    const days = (full: string | null) => async (query: string) => {
+      const q = new URLSearchParams(query);
+      const day = q.get('from')!.slice(8, 10);
+      asked.push(day + (q.get('before') ? '+' : ''));
+      return {
+        calls: [
+          call(`${day}${q.get('before') ?? ''}`, `2026-11-${day}T06:05:00Z`),
+        ],
+        truncated: day === full && !q.get('before'),
+      };
+    };
+    const got = await readSlotCalls(s, null, days(null), () => true);
+    expect(asked).toEqual(['23', '22', '21']);
+    expect(got?.calls.map((c) => c.id)).toEqual(['23', '22', '21']);
+    expect(got).toMatchObject({ next: null, cut: false });
+
+    // A day with more than a page: what follows it comes with "Load more".
+    asked.length = 0;
+    const part = await readSlotCalls(s, null, days('22'), () => true);
+    expect(part?.calls.map((c) => c.id)).toEqual(['23', '22']);
+    expect(part?.next).toMatchObject({ window: 1, after: { id: '22' } });
+    asked.length = 0;
+    const rest = await readSlotCalls(s, part!.next, days('22'), () => true);
+    expect(asked).toEqual(['22+', '21']);
+    expect(rest).toMatchObject({ next: null, cut: false });
+    expect(rest?.calls).toHaveLength(2);
   });
-  it('stops after ten pages and says so', async () => {
+  const crowd = Array.from({ length: 150 }, (_, i) => `p${i}`);
+  it('stops after ten pages of other people\u2019s calls and says so', async () => {
     const fetchPage = vi.fn(async () => {
       if (fetchPage.mock.calls.length > 15) throw new Error('never stops');
       return page(200, '09');
     });
     const got = await readSlotCalls(
-      slot({ hours: [10] }),
-      TZ,
+      slot({ userIds: crowd }),
       null,
       fetchPage,
       () => true
@@ -106,15 +125,22 @@ describe('readSlotCalls', () => {
     expect(got).toMatchObject({ calls: [], cut: true });
     expect(got?.next).not.toBeNull();
   });
-  it('ends with the last page', async () => {
+  it('ends with the last page, and asks nothing about nobody', async () => {
     const got = await readSlotCalls(
-      slot({ hours: [10] }),
-      TZ,
+      slot(),
       null,
       async () => page(3, '06', false),
       () => true
     );
     expect(got).toMatchObject({ next: null, cut: false });
+    const fetchPage = vi.fn();
+    expect(
+      await readSlotCalls(slot({ userIds: [] }), null, fetchPage, () => true)
+    ).toEqual({ calls: [], next: null, cut: false });
+    expect(
+      await readSlotCalls(slot({ windows: [] }), null, fetchPage, () => true)
+    ).toEqual({ calls: [], next: null, cut: false });
+    expect(fetchPage).not.toHaveBeenCalled();
   });
 });
 
@@ -127,15 +153,15 @@ describe('slotLoader', () => {
       (l) => (shown = l)
     );
     const at = '2026-11-23T06:00:00Z';
-    const first = loader.load(slot(), TZ);
-    const second = loader.load(slot({ userIds: ['u2'] }), TZ);
+    const first = loader.load(slot());
+    const second = loader.load(slot({ userIds: ['u2'] }));
     answers[1]({ calls: [call('new', at)], truncated: false });
     await second;
     answers[0]({ calls: [call('old', at)], truncated: false });
     await first;
     expect(shown!.calls.map((c) => c.id)).toEqual(['new']);
 
-    const third = loader.load(slot(), TZ);
+    const third = loader.load(slot());
     loader.close();
     answers[2]({ calls: [call('closed', at)], truncated: false });
     await third;
@@ -151,10 +177,10 @@ describe('slotLoader', () => {
     );
     const had = {
       calls: [call('a', '2026-11-23T06:00:00Z')],
-      next: { startedAt: 'x', id: 'a' },
+      next: { window: 0, after: { startedAt: 'x', id: 'a' } },
       cut: false,
     };
-    await loader.load(slot(), TZ, had);
+    await loader.load(slot(), had);
     expect(lists.at(-1)).toEqual({ ...had, status: 'failed' });
   });
 });

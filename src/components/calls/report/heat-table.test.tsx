@@ -98,7 +98,8 @@ describe('HeatTable, a day', () => {
   });
 
   it('sums teams and everything', () => {
-    expect(row('Alpha')).toContain('Leader: Lina · 2 people');
+    // Isolated, or an Arabic line would read "2 · Lina".
+    expect(row('Alpha')).toContain('Leader: \u2068Lina\u2069 · 2 people');
     expect(row('Alpha').slice(-5)).toEqual([
       '22',
       '25m',
@@ -180,6 +181,10 @@ describe('slots', () => {
       from: WEEK.range.from,
       to: WEEK.range.to,
       hours: [9],
+      // That hour of each day so far; those to come have no calls.
+      windows: [
+        { from: '2026-11-23T05:00:00.000Z', to: '2026-11-23T06:00:00.000Z' },
+      ],
     });
     const tue = matrixView(WEEK, params).columns[1];
     expect(cellSlot(WEEK, ahmed, tue, 'x')).toMatchObject({

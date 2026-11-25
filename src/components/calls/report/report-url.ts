@@ -4,6 +4,7 @@
 import { checkCustomDays, type CustomDaysProblem } from '@/lib/pbx/call-report';
 import type { CallMatrix, CallMatrixTeam } from '@/lib/pbx/call-matrix';
 import {
+  ANALYSIS_KEYS,
   NO_TEAM,
   callReportSearch,
   periodDays,
@@ -72,12 +73,17 @@ export function effectiveParams(
   };
 }
 
+/** Read by some tabs only; they wait in the URL of the others. */
+const KEPT_KEYS = ['date', 'from', 'to', ...ANALYSIS_KEYS];
+
 /** The query string after a change, without `?`. */
 export function mergeReportSearch(
   search: string,
   change: ReportChange
 ): string {
   const now = new URLSearchParams(search);
+  // As the tab to come reads them.
+  if (change.tab) now.set('tab', change.tab);
   const p = { ...readCallReportParams((k) => now.get(k)), ...change };
   if (change.tab) p.by = 'day';
   // Another period, or other columns: a sort by one of the old says nothing.
@@ -89,7 +95,15 @@ export function mergeReportSearch(
     'to' in change
   )
     p.sort = keepSort(p.sort);
-  return callReportSearch(p);
+  const next = new URLSearchParams(callReportSearch(p));
+  for (const k of KEPT_KEYS) {
+    const v = now.get(k);
+    if (v && !(k in change) && !next.has(k)) next.set(k, v);
+  }
+  // Without a tab they would be Analysis' (a link of before the tabs).
+  if (!next.has('tab') && ANALYSIS_KEYS.some((k) => next.has(k)))
+    next.set('tab', p.tab);
+  return next.toString();
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   callKpis,
   changeRatio,
   formatMinutes,
+  isCounted,
   type KpiFigure,
   type MatrixView,
 } from '@/lib/pbx/call-matrix-view';
@@ -89,7 +90,10 @@ export function KpiCards({
     >
       <dt className="text-muted-foreground truncate text-xs">{label}</dt>
       <dd className="mt-1 flex flex-wrap items-baseline gap-x-2">
-        <span className="text-xl font-semibold tracking-tight tabular-nums">
+        <span
+          dir="ltr"
+          className="text-xl font-semibold tracking-tight tabular-nums"
+        >
           {value}
         </span>
         <span
@@ -108,7 +112,7 @@ export function KpiCards({
     </div>
   );
   const count = (n: number | null) => (n === null ? '—' : nf(n));
-  const people = view.people.filter((x) => !x.left).length;
+  const people = view.people.filter(isCounted).length;
 
   return (
     <section className="space-y-2">

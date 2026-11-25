@@ -43,6 +43,8 @@ export interface HeatTableProps {
   /** Group keys opened in the Teams view. */
   expanded: ReadonlySet<string>;
   onToggle: (key: string) => void;
+  /** On paper: no buttons (a browser repeats no button on the next page). */
+  plain?: boolean;
 }
 
 /** The report's table, for every period: people or teams by hour or day. */
@@ -55,6 +57,7 @@ export const HeatTable = memo(function HeatTable({
   onSort,
   expanded,
   onToggle,
+  plain = false,
 }: HeatTableProps) {
   const t = useTranslations('CallReports');
   const f = useReportFormat(matrix.range);
@@ -67,6 +70,7 @@ export const HeatTable = memo(function HeatTable({
   const lead = totals.slice(0, ahead);
   const tail = totals.slice(ahead);
   const pair = view.cellMode === 'pair';
+  const opens = (row: MatrixRow) => !plain && canOpen(row);
   const current = sort ?? { key: metric, dir: 'desc' as const };
 
   const pickSort = (key: string) => {
@@ -96,6 +100,20 @@ export const HeatTable = memo(function HeatTable({
   ) => {
     const on = current.key === key;
     const Arrow = current.dir === 'desc' ? ArrowDown : ArrowUp;
+    const look = cn(
+      'flex h-11 w-full flex-col justify-center px-1.5 text-xs leading-tight whitespace-nowrap',
+      key === 'name' ? 'items-start px-3' : 'items-center',
+      on ? 'text-foreground' : 'text-muted-foreground'
+    );
+    const content = (
+      <>
+        {over && <span className="text-[10px] font-normal">{over}</span>}
+        <span className="inline-flex items-center gap-0.5 tabular-nums">
+          {label}
+          {on && <Arrow className="size-3 shrink-0" aria-hidden />}
+        </span>
+      </>
+    );
     return (
       <th
         key={key}
@@ -108,24 +126,19 @@ export const HeatTable = memo(function HeatTable({
           className
         )}
       >
-        <button
-          type="button"
-          title={t('table.sortBy', { column: title })}
-          aria-label={t('table.sortBy', { column: title })}
-          onClick={() => pickSort(key)}
-          className={cn(
-            'hover:text-foreground flex h-11 w-full flex-col justify-center px-1.5 text-xs leading-tight whitespace-nowrap',
-            key === 'name' ? 'items-start px-3' : 'items-center',
-            on ? 'text-foreground' : 'text-muted-foreground',
-            FOCUS
-          )}
-        >
-          {over && <span className="text-[10px] font-normal">{over}</span>}
-          <span className="inline-flex items-center gap-0.5 tabular-nums">
-            {label}
-            {on && <Arrow className="size-3 shrink-0" aria-hidden />}
-          </span>
-        </button>
+        {plain ? (
+          <div className={look}>{content}</div>
+        ) : (
+          <button
+            type="button"
+            title={t('table.sortBy', { column: title })}
+            aria-label={t('table.sortBy', { column: title })}
+            onClick={() => pickSort(key)}
+            className={cn('hover:text-foreground', look, FOCUS)}
+          >
+            {content}
+          </button>
+        )}
       </th>
     );
   };
@@ -163,7 +176,7 @@ export const HeatTable = memo(function HeatTable({
             : f.metric(value, metric)}
         </span>
         {pair && (
-          <span className="block text-[10px]">
+          <span dir="ltr" className="block text-[10px]">
             {formatMinutes(x.talkSeconds)}
           </span>
         )}
@@ -173,7 +186,7 @@ export const HeatTable = memo(function HeatTable({
       'text-foreground flex min-h-9 w-full min-w-10 flex-col items-center justify-center rounded px-1 text-xs leading-tight whitespace-nowrap tabular-nums';
     return (
       <td key={c.key} className="p-0.5">
-        {canOpen(row) ? (
+        {opens(row) ? (
           <button
             type="button"
             title={label}
@@ -210,7 +223,10 @@ export const HeatTable = memo(function HeatTable({
         : row.kind === 'team'
           ? [
               row.team?.leaderName &&
-                t('table.leader', { name: row.team.leaderName }),
+                // Isolated: a Latin name would take the number after it.
+                t('table.leader', {
+                  name: `\u2068${row.team.leaderName}\u2069`,
+                }),
               t('table.people', { count: row.members }),
             ]
               .filter(Boolean)
@@ -218,7 +234,7 @@ export const HeatTable = memo(function HeatTable({
           : null;
     return (
       <div className="flex min-w-0 items-center gap-1">
-        {groupKey !== null && (
+        {groupKey !== null && !plain && (
           <button
             type="button"
             aria-expanded={open}
@@ -237,7 +253,7 @@ export const HeatTable = memo(function HeatTable({
         )}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            {canOpen(row) ? (
+            {opens(row) ? (
               <button
                 type="button"
                 title={t('table.openPeriod', { name })}
@@ -326,7 +342,10 @@ export const HeatTable = memo(function HeatTable({
   return (
     <div>
       <div className="relative max-h-[75dvh] overflow-auto overscroll-x-contain lg:max-h-[calc(100dvh-8rem)]">
-        <table className="w-full border-separate border-spacing-0 text-sm">
+        <table
+          data-wide={view.columns.length > 14 || undefined}
+          className="w-full border-separate border-spacing-0 text-sm"
+        >
           <caption className="sr-only">
             {t('table.caption', {
               metric: t(`metric.${metric}`),
@@ -356,7 +375,7 @@ export const HeatTable = memo(function HeatTable({
                   label,
                   f.columnLong(c),
                   isNow(c)
-                    ? '[&_button]:text-primary border-b-primary border-b-2'
+                    ? '[&>*]:text-primary border-b-primary border-b-2'
                     : '',
                   over
                 );
@@ -404,7 +423,11 @@ export const HeatTable = memo(function HeatTable({
         </table>
       </div>
       <div className="text-muted-foreground border-border flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t px-3 py-2 text-xs">
-        <span>{t('table.startNote')}</span>
+        <span>
+          {t(
+            range.bucket === 'hour' ? 'table.startNote' : 'table.startNoteDay'
+          )}
+        </span>
         <span className="flex items-center gap-1">
           {t(`metric.${metric}`)}: {t('table.less')}
           {heatSteps(metric).map((s) => (

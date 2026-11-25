@@ -75,10 +75,10 @@ function SlotBody({ slot, matrix }: { slot: ReportSlot; matrix: CallMatrix }) {
   // The body is mounted anew for each slot (its key), so a refreshed
   // matrix does not read the list again.
   useEffect(() => {
-    void loader.load(slot, timeZone);
+    void loader.load(slot);
     return loader.close;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loader, timeZone]);
+  }, [loader]);
 
   const person =
     slot.userIds.length === 1
@@ -137,7 +137,7 @@ function SlotBody({ slot, matrix }: { slot: ReportSlot; matrix: CallMatrix }) {
         timeZone={timeZone}
         oneDay={Date.parse(slot.to) - Date.parse(slot.from) <= 90_000_000}
         showPerson={!person && !slot.self}
-        onMore={() => void loader.load(slot, timeZone, list)}
+        onMore={() => void loader.load(slot, list)}
       />
     </div>
   );
@@ -158,6 +158,7 @@ export function PersonFigures({
     ...(days.length > 1 ? { day: 'numeric', month: 'short' } : {}),
     hour: '2-digit',
     minute: '2-digit',
+    hourCycle: 'h23',
   });
   const n = new Intl.NumberFormat(locale);
   const at = (iso: string | null) => (iso ? time.format(new Date(iso)) : '—');

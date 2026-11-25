@@ -78,6 +78,26 @@ describe('periods', () => {
       from: '2026-11-24T05:00:00.000Z',
       to: '2026-11-24T06:00:00.000Z',
     });
+    // Clocks back in New York on 1 November: 01:00 comes twice, and every
+    // hour after it is one further from midnight.
+    const ny = (day: string, hour: number) =>
+      slotInstants(day, day, hour, 'America/New_York');
+    expect(ny('2026-11-01', 1)).toEqual({
+      from: '2026-11-01T05:00:00.000Z',
+      to: '2026-11-01T07:00:00.000Z',
+    });
+    expect(ny('2026-11-01', 9)).toEqual({
+      from: '2026-11-01T14:00:00.000Z',
+      to: '2026-11-01T15:00:00.000Z',
+    });
+    // … and forward on 8 March: there is no 02:00.
+    expect(ny('2026-03-08', 9).from).toBe('2026-03-08T13:00:00.000Z');
+    const none = ny('2026-03-08', 2);
+    expect(none.from).toBe(none.to);
+    // No midnight at all in Santiago on 6 September.
+    expect(
+      slotInstants('2026-09-06', '2026-09-06', null, 'America/Santiago').from
+    ).toBe('2026-09-06T04:00:00.000Z');
     const gate = latestGate();
     const first = gate.start();
     const second = gate.start();
@@ -160,6 +180,57 @@ describe('rows', () => {
     expect(v.unassigned?.figures.missed).toBe(2);
     expect(v.total.figures.missed).toBe(3);
   });
+  it('counts those who left among the people while their calls show', () => {
+    const [ahmed, ...rest] = M.people;
+    const left = {
+      ...M,
+      people: [{ ...ahmed, left: true, teamId: null }, ...rest],
+    };
+    const v = matrixView(left, D);
+    const none = v.groups.at(-1)!.subtotal;
+    // Ahmed left (22 calls) and Dan, who never called.
+    expect([none.members, none.active, perPerson(none, 'made')]).toEqual([
+      2, 1, 11,
+    ]);
+    // Bilal left without a call in the period: nobody to count.
+    const gone = matrixView(
+      {
+        ...M,
+        people: M.people.map((p) =>
+          p.name === 'Bilal' ? { ...p, left: true } : p
+        ),
+      },
+      D
+    );
+    expect(gone.groups[0].subtotal.members).toBe(1);
+  });
+  it('an active day is a day with a call, not one still talked on', () => {
+    const m = {
+      ...M,
+      range: {
+        ...M.range,
+        view: 'week' as const,
+        days: ['2026-11-22', '2026-11-23'],
+      },
+      cells: [
+        { ...M.cells[0], d: 0, h: 23 },
+        {
+          ...M.cells[0],
+          d: 1,
+          h: 0,
+          made: 0,
+          connected: 0,
+          inbound: 0,
+          answered: 0,
+          missed: 0,
+        },
+      ],
+    };
+    const ahmed = matrixView(m, D).groups[0].rows.find(
+      (r) => r.person!.name === 'Ahmed'
+    )!;
+    expect(ahmed.activeDays).toBe(1);
+  });
   it('filters by team and search and hides people without calls', () => {
     expect(names(matrixView(M, { ...D, team: TEAM_B }))).toEqual(['Cara']);
     expect(names(matrixView(M, { ...D, team: 'none' }))).toEqual(['Dan']);
@@ -217,6 +288,26 @@ describe('figures', () => {
     // Dan has no extension.
     expect(b.attention.map((p) => p.name)).toEqual(['Bilal']);
     expect(callBoards({ ...M, scope: 'self' }, matrixView(M, D))).toBeNull();
+    // First thing in the morning: one person's first calls are no measure.
+    const few = (running: boolean) => {
+      const m = {
+        ...M,
+        range: { ...M.range, running },
+        people: M.people.map((p) => ({
+          ...p,
+          figures: {
+            ...p.figures,
+            made: p.name === 'Ahmed' ? 3 : 0,
+            connected: 0,
+            inbound: 0,
+            talkSeconds: 0,
+          },
+        })),
+      };
+      return callBoards(m, matrixView(m, D))!.attention.map((p) => p.name);
+    };
+    expect(few(true)).toEqual([]);
+    expect(few(false)).toEqual(['Bilal', 'Cara']);
   });
   it('exports what is on screen, neutralised', () => {
     const L = {

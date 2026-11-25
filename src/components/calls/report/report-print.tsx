@@ -41,6 +41,7 @@ export function ReportPrint({
         onSort={nothing}
         expanded={expanded}
         onToggle={nothing}
+        plain
       />
     </PrintTable>
   );

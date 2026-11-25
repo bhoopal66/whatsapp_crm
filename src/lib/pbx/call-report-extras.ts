@@ -4,6 +4,7 @@
 
 import type { CallMatrix, CallMatrixPerson } from '@/lib/pbx/call-matrix';
 import {
+  hourClock,
   latestGate,
   NO_TEAM,
   type CallMetric,
@@ -20,13 +21,7 @@ export const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`;
 
 /** The hour (0–23) on the clock of `timeZone` at `iso`. */
 export const localHour = (iso: string, timeZone: string) =>
-  Number(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone,
-      hour: '2-digit',
-      hourCycle: 'h23',
-    }).format(new Date(iso))
-  );
+  hourClock(timeZone)(Date.parse(iso));
 
 // ---------- The slot's calls ----------
 
@@ -48,6 +43,7 @@ interface SlotQuestion {
   userIds: string[];
   from: string;
   to: string;
+  windows?: { from: string; to: string }[];
   hours?: number[];
   self: boolean;
 }
@@ -62,21 +58,25 @@ const FILTERED_PAGE = 200;
 const URL_IDS = 100;
 
 const tooMany = (s: SlotQuestion) => !s.self && s.userIds.length > URL_IDS;
-const filtered = (s: SlotQuestion) => !!s.hours || tooMany(s);
+
+/** Newest first, as the calls are listed. */
+const slotWindows = (s: SlotQuestion) =>
+  s.windows ? [...s.windows].reverse() : [{ from: s.from, to: s.to }];
 
 /** The slot's calls newest first, after `cursor`; null: nobody to list. */
 export function slotQuery(
   s: SlotQuestion,
-  cursor: CallCursor | null = null
+  cursor: CallCursor | null = null,
+  window: { from: string; to: string } = s
 ): string | null {
   if (s.userIds.length === 0) return null;
   const q = new URLSearchParams({ scope: s.self ? 'mine' : 'all' });
   if (s.self || s.userIds.length === 1) q.set('userId', s.userIds[0]);
   else if (!tooMany(s)) q.set('userIds', s.userIds.join(','));
   q.set('direction', 'external');
-  q.set('from', s.from);
-  q.set('to', s.to);
-  q.set('limit', String(filtered(s) ? FILTERED_PAGE : PAGE));
+  q.set('from', window.from);
+  q.set('to', window.to);
+  q.set('limit', String(tooMany(s) ? FILTERED_PAGE : PAGE));
   if (cursor) {
     q.set('before', cursor.startedAt);
     q.set('beforeId', cursor.id);
@@ -84,19 +84,22 @@ export function slotQuery(
   return q.toString();
 }
 
-/** What the route cannot ask for: some hours of many days, many people. */
-export function slotKeeps(s: SlotQuestion, timeZone: string) {
-  const hours = s.hours ? new Set(s.hours) : null;
+/** What the route cannot ask for: very many people. */
+export function slotKeeps(s: SlotQuestion) {
   const people = tooMany(s) ? new Set(s.userIds) : null;
-  return (c: SlotCall) =>
-    (!hours || hours.has(localHour(c.startedAt, timeZone))) &&
-    (!people || (!!c.userId && people.has(c.userId)));
+  return (c: SlotCall) => !people || (!!c.userId && people.has(c.userId));
+}
+
+/** Where a read goes on: in which window, after which call of it. */
+export interface SlotPosition {
+  window: number;
+  after: CallCursor | null;
 }
 
 export interface SlotRead {
   calls: SlotCall[];
   /** Where the next read goes on; null at the end. */
-  next: CallCursor | null;
+  next: SlotPosition | null;
   /** Stopped at SLOT_MAX_PAGES: older calls were not looked at. */
   cut: boolean;
 }
@@ -104,26 +107,47 @@ export interface SlotRead {
 /** Null when a later question was asked meanwhile. */
 export async function readSlotCalls(
   s: SlotQuestion,
-  timeZone: string,
-  after: CallCursor | null,
+  after: SlotPosition | null,
   fetchPage: (query: string) => Promise<CallPage>,
   isCurrent: () => boolean
 ): Promise<SlotRead | null> {
-  const keep = slotKeeps(s, timeZone);
+  const done: SlotRead = { calls: [], next: null, cut: false };
+  const windows = slotWindows(s);
+  if (s.userIds.length === 0 || windows.length === 0) return done;
+  const keep = slotKeeps(s);
   const calls: SlotCall[] = [];
-  let next = after;
-  for (let page = 1; ; page++) {
-    const query = slotQuery(s, next);
-    if (!query) return { calls, next: null, cut: false };
-    const got = await fetchPage(query);
+  const ask = (window: number, cursor: CallCursor | null) =>
+    fetchPage(slotQuery(s, cursor, windows[window])!);
+  const behind = (window: number, page: CallPage): SlotPosition | null => {
+    const last = page.calls.at(-1);
+    if (page.truncated && last)
+      return { window, after: { startedAt: last.startedAt, id: last.id } };
+    return window + 1 < windows.length
+      ? { window: window + 1, after: null }
+      : null;
+  };
+  // An hour of each day: one short question a day, asked at once.
+  if (!after && windows.length > 1) {
+    const pages = await Promise.all(windows.map((_, w) => ask(w, null)));
+    if (!isCurrent()) return null;
+    for (const [w, page] of pages.entries()) {
+      calls.push(...page.calls.filter(keep));
+      if (page.truncated && page.calls.length > 0)
+        return { calls, next: behind(w, page), cut: false };
+    }
+    return { ...done, calls };
+  }
+  let next: SlotPosition | null = after ?? { window: 0, after: null };
+  for (let page = 1; next; page++) {
+    const { window, after: cursor }: SlotPosition = next;
+    const got = await ask(window, cursor);
     if (!isCurrent()) return null;
     calls.push(...got.calls.filter(keep));
-    const last = got.calls.at(-1);
-    if (!got.truncated || !last) return { calls, next: null, cut: false };
-    next = { startedAt: last.startedAt, id: last.id };
-    if (calls.length >= SLOT_WANT) return { calls, next, cut: false };
-    if (page >= SLOT_MAX_PAGES) return { calls, next, cut: true };
+    next = behind(window, got);
+    if (next && calls.length >= SLOT_WANT) return { calls, next, cut: false };
+    if (next && page >= SLOT_MAX_PAGES) return { calls, next, cut: true };
   }
+  return { ...done, calls };
 }
 
 export interface SlotList extends SlotRead {
@@ -142,21 +166,11 @@ export function slotLoader(
   show: (list: SlotList) => void
 ) {
   const gate = latestGate();
-  const load = async (
-    s: SlotQuestion,
-    timeZone: string,
-    had: SlotRead = EMPTY_SLOT_LIST
-  ) => {
+  const load = async (s: SlotQuestion, had: SlotRead = EMPTY_SLOT_LIST) => {
     const isCurrent = gate.start();
     show({ ...had, status: 'loading' });
     try {
-      const got = await readSlotCalls(
-        s,
-        timeZone,
-        had.next,
-        fetchPage,
-        isCurrent
-      );
+      const got = await readSlotCalls(s, had.next, fetchPage, isCurrent);
       if (!got) return;
       const seen = new Set(had.calls.map((c) => c.id));
       show({

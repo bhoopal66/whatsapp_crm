@@ -149,7 +149,7 @@ export function CallReports() {
               />
             )}
             {matrix && view && (
-              <Button variant="outline" onClick={print}>
+              <Button variant="outline" disabled={stale} onClick={print}>
                 <Printer className="size-4" aria-hidden />
                 <span className="max-sm:sr-only">{t('toolbar.print')}</span>
               </Button>
@@ -187,7 +187,7 @@ export function CallReports() {
         <ReportSkeleton />
       )}
       {matrix && <SlotSheet slot={slot} matrix={matrix} onClose={closeSlot} />}
-      {printing && matrix && view && params.tab !== 'analysis' && (
+      {printing && !stale && matrix && view && params.tab !== 'analysis' && (
         <ReportPrint
           matrix={matrix}
           view={view}

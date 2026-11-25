@@ -9,7 +9,9 @@ export interface ReportSlot {
   userIds: string[];
   from: string;
   to: string;
-  /** only calls started in these local hours */
+  /** An hour over several days: that hour of each, oldest first. */
+  windows?: { from: string; to: string }[];
+  /** The local hours it is about (marked in the sheet's bars). */
   hours?: number[];
   self: boolean;
 }
@@ -38,7 +40,7 @@ export function rowSlot(
   };
 }
 
-/** One cell; an hour over several days is the period and the hour. */
+/** One cell; an hour over several days is that hour of each. */
 export function cellSlot(
   m: CallMatrix,
   row: MatrixRow,
@@ -47,7 +49,15 @@ export function cellSlot(
 ): ReportSlot {
   const { days, timeZone } = m.range;
   const slot = rowSlot(m, row, title);
-  if (c.hour !== null && days.length > 1) return { ...slot, hours: [c.hour] };
+  if (c.hour !== null && days.length > 1)
+    return {
+      ...slot,
+      hours: [c.hour],
+      windows: c.days
+        .filter((d) => days[d] <= m.range.today)
+        .map((d) => slotInstants(days[d], days[d], c.hour, timeZone))
+        .filter((w) => w.from < w.to),
+    };
   const first = days[c.days[0]];
   const last = days[c.days[c.days.length - 1]];
   return { ...slot, ...slotInstants(first, last, c.hour, timeZone) };

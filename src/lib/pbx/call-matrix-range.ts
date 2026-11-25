@@ -45,7 +45,7 @@ function localDay(at: number, timeZone: string): number {
  * of the day before (America/Santiago, 2026-09-06): step to the first
  * instant that is the day. Clocks change on a quarter of an hour.
  */
-function dayStart(day: number, timeZone: string): Date {
+export function dayStart(day: number, timeZone: string): Date {
   let at = zonedMidnight(1970, 1, 1 + day, timeZone).getTime();
   while (localDay(at, timeZone) < day) at += QUARTER_MS;
   return new Date(at);

@@ -1,7 +1,8 @@
 // The Call report's URL and its periods (module 015, /calls/report).
 // Pure and safe for the browser; garbage in the URL is the default.
 
-import { checkCustomDays, zonedMidnight } from '@/lib/pbx/call-report';
+import { dayStart } from '@/lib/pbx/call-matrix-range';
+import { checkCustomDays } from '@/lib/pbx/call-report';
 
 export const CALL_REPORT_TABS = [
   'day',
@@ -131,6 +132,18 @@ export function callReportSearch(p: CallReportParams): string {
   return q.toString();
 }
 
+/** What the Analysis tab reads of its own (`call-stats-ui`). */
+export const ANALYSIS_KEYS = ['period', 'user'] as const;
+
+/** Analysis writes its own parameters and leaves the other tabs' be. */
+export function analysisSearch(search: string, own: string): string {
+  const q = new URLSearchParams(search);
+  for (const k of ANALYSIS_KEYS) q.delete(k);
+  q.set('tab', 'analysis');
+  for (const [k, v] of new URLSearchParams(own)) q.set(k, v);
+  return q.toString();
+}
+
 /** The matrix request; null while a custom period has no days. */
 export function callMatrixQuery(
   p: CallReportParams,
@@ -202,27 +215,47 @@ export function periodLabel(
   );
 }
 
-/** The instants [from, to) of some whole local days, or one hour of one. */
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+const QUARTER_MS = 900_000;
+
+/** The hour (0–23) on the clock of `timeZone`. */
+export function hourClock(timeZone: string): (at: number) => number {
+  const f = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    hourCycle: 'h23',
+  });
+  return (at) => Number(f.format(at));
+}
+
+/**
+ * The instants [from, to) of some whole local days, or one hour of one.
+ * On a day whose clocks change the hour is looked for on the clock: it
+ * may last two hours, and one is missing (from = to).
+ */
 export function slotInstants(
   first: string,
   last: string,
   hour: number | null,
   timeZone: string
 ): { from: string; to: string } {
-  const at = (day: string) => {
-    const [y, m, d] = day.split('-').map(Number);
-    return zonedMidnight(y, m, d, timeZone).getTime();
-  };
+  const at = (day: string) => dayStart(utc(day) / DAY_MS, timeZone).getTime();
+  const span = (from: number, to: number) => ({
+    from: new Date(from).toISOString(),
+    to: new Date(to).toISOString(),
+  });
   const start = at(first);
-  if (hour === null)
-    return {
-      from: new Date(start).toISOString(),
-      to: new Date(at(addDays(last, 1))).toISOString(),
-    };
-  return {
-    from: new Date(start + hour * 3_600_000).toISOString(),
-    to: new Date(start + (hour + 1) * 3_600_000).toISOString(),
-  };
+  if (hour === null) return span(start, at(addDays(last, 1)));
+  const end = at(addDays(first, 1));
+  if (end - start === DAY_MS)
+    return span(start + hour * HOUR_MS, start + (hour + 1) * HOUR_MS);
+  const hourAt = hourClock(timeZone);
+  let from = start;
+  while (from < end && hourAt(from) !== hour) from += QUARTER_MS;
+  let to = from;
+  while (to < end && hourAt(to) === hour) to += QUARTER_MS;
+  return span(from, to);
 }
 
 /**

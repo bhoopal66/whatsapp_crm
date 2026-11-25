@@ -9766,6 +9766,7 @@
         "perPerson": "Per person"
       },
       "startNote": "A call counts in the hour it started; its talk time in the hours it was spoken in.",
+      "startNoteDay": "A call and its talk time count on the day the call started.",
       "less": "less",
       "more": "more",
       "soFar": "so far",
