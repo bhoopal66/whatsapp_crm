@@ -13,6 +13,21 @@ export interface SharedContact {
   org: string | null;
 }
 
+/** What one message may hold: every viewer's screen draws all of it. */
+export const MAX_CARDS = 20;
+const MAX_VALUES = 10;
+const MAX_FIELD = 200;
+
+function bound(c: SharedContact): SharedContact {
+  const field = (s: string) => s.slice(0, MAX_FIELD);
+  return {
+    name: field(c.name),
+    phones: c.phones.slice(0, MAX_VALUES).map(field),
+    emails: c.emails.slice(0, MAX_VALUES).map(field),
+    org: c.org === null ? null : field(c.org),
+  };
+}
+
 /** Undo vCard line folding (a line starting with a space/tab continues the previous one). */
 function unfold(vcard: string): string[] {
   const out: string[] = [];
@@ -82,10 +97,12 @@ export function parseVcard(vcard: string): SharedContact | null {
         break;
       }
       case 'TEL':
-        if (!phones.includes(value)) phones.push(value);
+        if (phones.length < MAX_VALUES && !phones.includes(value))
+          phones.push(value);
         break;
       case 'EMAIL':
-        if (!emails.includes(value)) emails.push(value);
+        if (emails.length < MAX_VALUES && !emails.includes(value))
+          emails.push(value);
         break;
       case 'ORG':
         org = value.split(';')[0].trim() || null;
@@ -95,7 +112,7 @@ export function parseVcard(vcard: string): SharedContact | null {
 
   const name = fn || n || phones[0] || '';
   if (!name && phones.length === 0) return null;
-  return { name, phones, emails, org };
+  return bound({ name, phones, emails, org });
 }
 
 /** Meta Cloud API `contacts[]` entry on an inbound message. */
@@ -114,9 +131,11 @@ export function metaContactToShared(
   c: MetaContactPayload
 ): SharedContact | null {
   const phones = (c.phones ?? [])
+    .slice(0, MAX_VALUES)
     .map((p) => p.phone?.trim() || (p.wa_id ? `+${p.wa_id}` : ''))
     .filter((p, i, arr) => p && arr.indexOf(p) === i);
   const emails = (c.emails ?? [])
+    .slice(0, MAX_VALUES)
     .map((e) => e.email?.trim() ?? '')
     .filter((e, i, arr) => e && arr.indexOf(e) === i);
   const name =
@@ -125,7 +144,7 @@ export function metaContactToShared(
     phones[0] ||
     '';
   if (!name && phones.length === 0) return null;
-  return { name, phones, emails, org: c.org?.company?.trim() || null };
+  return bound({ name, phones, emails, org: c.org?.company?.trim() || null });
 }
 
 /** Preview line for the conversation list and search: the names on the card(s). */

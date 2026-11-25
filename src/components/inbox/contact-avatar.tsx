@@ -4,7 +4,7 @@ import { UserRound } from 'lucide-react';
 import { avatarTint } from '@/lib/chat/view';
 import { cn } from '@/lib/utils';
 import type { Contact } from '@/types';
-import { browserMediaUrl } from '@/lib/media/own-object';
+import { browserMediaUrl, parseOwnObjectUrl } from '@/lib/media/own-object';
 
 /**
  * A contact's round avatar, the same everywhere in the inbox: the photo
@@ -28,7 +28,9 @@ export function ContactAvatar({
   className?: string;
 }) {
   const style = { width: size, height: size };
-  if (contact?.avatar_url) {
+  // Only a picture of ours: the row's URL is one any agent may write, and
+  // an outside one would tell its host who looks at this row, and when.
+  if (contact?.avatar_url && parseOwnObjectUrl(contact.avatar_url)) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img

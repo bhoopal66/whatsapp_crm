@@ -2,9 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   recentDialsKey,
+  SWEPT_KEYS,
   sweepPerUserBrowserStorage,
 } from './browser-storage-sweep';
+import { AUDIENCE_HANDOFF_KEY } from './broadcasts/audience-handoff';
 import { draftStorageKey } from './chat/composer';
+import { EFFECT_PREF_KEY } from './meetings/effects/prefs';
+import { REJOIN_MARKER_KEY } from './meetings/session/session';
+import { COMPOSER_PREFILL_PREFIX } from './pbx/timeline';
+import { RECYCLE_HANDOFF_KEY } from './recycle/handoff';
 
 function fakeStorage(init: Record<string, string>) {
   const m = new Map(Object.entries(init));
@@ -25,10 +31,25 @@ describe('browser storage sweep', () => {
       [draftStorageKey('U1', 'c1', 't1')]: '2',
       'pbx:recent-dials': '3',
       [recentDialsKey('a1', 'u1')]: '4',
+      'wacrm:composer-prefill:c1': 'Hello Ahmed',
+      'meetings:rejoin': '{}',
+      'meetings:background': 'data:image/png;base64,AA==',
+      'recycle.audience.v1': '[]',
+      'taamul.broadcast.audienceHandoff': '[]',
       theme: 'dark',
     });
     sweepPerUserBrowserStorage(s);
     expect([...s.m.keys()]).toEqual(['theme']);
+  });
+
+  it('names the keys their own modules use', () => {
+    expect([...SWEPT_KEYS]).toEqual([
+      COMPOSER_PREFILL_PREFIX,
+      AUDIENCE_HANDOFF_KEY,
+      RECYCLE_HANDOFF_KEY,
+      REJOIN_MARKER_KEY,
+      EFFECT_PREF_KEY,
+    ]);
   });
 
   it('never throws when storage does', () => {

@@ -291,13 +291,16 @@ interface ProfileRow {
 /** Other tabs of this browser follow a workspace switch (see below). */
 const WORKSPACE_CHANNEL = "taamul-connect:workspace";
 
-// Per-user localStorage (team-chat drafts, recent dials) is shared by every
-// login on a browser: sign-out and a user change remove it.
+// Per-user browser storage (team-chat drafts, recent dials, handed-over
+// audiences) is shared by every login on a browser: sign-out and a user
+// change remove it.
 function sweepBrowserStorage(): void {
-  try {
-    sweepPerUserBrowserStorage(window.localStorage);
-  } catch {
-    // storage blocked: nothing was written either
+  for (const of of ["localStorage", "sessionStorage"] as const) {
+    try {
+      sweepPerUserBrowserStorage(window[of]);
+    } catch {
+      // storage blocked: nothing was written either
+    }
   }
 }
 

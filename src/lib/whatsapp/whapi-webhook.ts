@@ -22,7 +22,12 @@ import { chatIdToPhone } from './whapi-api'
 // Normalised shapes
 // ============================================================
 
-import { parseVcard, contactCardsText, type SharedContact } from './contact-card'
+import {
+  contactCardsText,
+  MAX_CARDS,
+  parseVcard,
+  type SharedContact,
+} from './contact-card'
 import type {
   NormalizedInboundMessage,
   NormalizedMedia,
@@ -312,10 +317,12 @@ export function normalizeWhapiMessage(
     case 'contact_list': {
       const entries = raw.contact ? [raw.contact] : (raw.contact_list?.list ?? [])
       const cards = entries
+        .slice(0, MAX_CARDS)
         .map((c) => {
           const parsed = c.vcard ? parseVcard(c.vcard) : null
-          if (parsed) return c.name && !parsed.name ? { ...parsed, name: c.name } : parsed
-          return c.name ? { name: c.name, phones: [], emails: [], org: null } : null
+          const name = c.name?.slice(0, 200)
+          if (parsed) return name && !parsed.name ? { ...parsed, name } : parsed
+          return name ? { name, phones: [], emails: [], org: null } : null
         })
         .filter((c): c is SharedContact => c !== null)
       return {

@@ -316,6 +316,8 @@ export class MeetingCallEngine {
   private spares = new Map<TrackKind, RTCRtpTransceiver>();
   /** Device opens in flight, so a double click opens one camera. */
   private opening = new Set<'audio' | 'video' | 'screen'>();
+  /** The microphone a failed publish released was muted. */
+  private releasedMuted = false;
   private channel: RealtimeChannel | null = null;
   private timers: ReturnType<typeof setInterval>[] = [];
   private disconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1140,6 +1142,9 @@ export class MeetingCallEngine {
       this[kind] = await this.open(kind).finally(() =>
         this.opening.delete(kind)
       );
+      // Muted when it was released: still muted.
+      if (kind === 'audio' && this.audio && this.releasedMuted)
+        this.audio.enabled = false;
     }
     if (!pc || pc !== this.pc) return;
     this.attempts = 0;
@@ -1628,6 +1633,7 @@ export class MeetingCallEngine {
     const devices = { ...this.snap.devices };
     for (const { kind, error } of released) {
       if (kind === 'video') this.stopEffect();
+      if (kind === 'audio') this.releasedMuted = this.audio?.enabled === false;
       this[kind]?.stop();
       this[kind] = null;
       if (error) devices[kind] = error;

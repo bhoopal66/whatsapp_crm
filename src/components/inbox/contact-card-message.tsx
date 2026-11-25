@@ -19,7 +19,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { validateContactPhone } from '@/lib/contacts/phone-validation';
 import { findCardContact, saveCardContact } from '@/lib/contacts/shared-card';
-import type { SharedContact } from '@/lib/whatsapp/contact-card';
+import { MAX_CARDS, type SharedContact } from '@/lib/whatsapp/contact-card';
 
 /**
  * A contact card the customer shared, rendered the way WhatsApp shows
@@ -33,7 +33,7 @@ import type { SharedContact } from '@/lib/whatsapp/contact-card';
 export function ContactCardMessage({ cards }: { cards: SharedContact[] }) {
   return (
     <div className="flex flex-col gap-2">
-      {cards.map((card, i) => (
+      {cards.slice(0, MAX_CARDS).map((card, i) => (
         <ContactCard key={`${card.name}-${i}`} card={card} />
       ))}
     </div>

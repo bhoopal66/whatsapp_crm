@@ -44,6 +44,7 @@
  */
 
 import {
+  MAX_CARDS,
   metaContactToShared,
   contactCardsText,
   type MetaContactPayload,
@@ -333,6 +334,7 @@ export function normalizeMetaMessage(
   const sharedContacts =
     raw.type === 'contacts' && raw.contacts?.length
       ? raw.contacts
+          .slice(0, MAX_CARDS)
           .map(metaContactToShared)
           .filter((c): c is SharedContact => c !== null)
       : null;

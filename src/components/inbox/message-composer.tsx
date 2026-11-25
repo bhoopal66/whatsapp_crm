@@ -1022,6 +1022,7 @@ export function MessageComposer({
     return true;
   }, [freeTextBlocked, freeTextBlockedText]);
 
+  const interactiveSentAt = useRef(0);
   const sendInteractive = useCallback(() => {
     if (refuseBlocked()) return;
     const result = validateInteractivePayload(interactivePayload);
@@ -1029,6 +1030,10 @@ export function MessageComposer({
       toast.error(result.error);
       return;
     }
+    // The dialog stays on screen for a moment while it closes: a second
+    // tap there would send the customer the message again.
+    if (Date.now() - interactiveSentAt.current < 1500) return;
+    interactiveSentAt.current = Date.now();
     onSendInteractive(interactivePayload, replyTo?.id);
     setInteractiveFor(null);
     onClearReply?.();

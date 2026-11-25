@@ -1,6 +1,7 @@
-// localStorage is shared by every login on a browser, so anything a
-// person keeps there about customers is keyed by user and removed on
-// sign-out and on a user change (`use-auth.tsx`), like `session-cache.ts`.
+// localStorage is shared by every login on a browser (sessionStorage by
+// every login in the tab), so anything a person keeps there about
+// customers is removed on sign-out and on a user change (`use-auth.tsx`),
+// like `session-cache.ts`.
 
 /** Team-chat composer drafts: `wacrm.chat.draft.<userId>.<channelId>…`. */
 export const DRAFT_KEY_PREFIX = 'wacrm.chat.draft.';
@@ -14,7 +15,21 @@ export const recentDialsKey = (
 ): string =>
   `${RECENT_DIALS_KEY_PREFIX}:${accountId ?? 'none'}:${userId ?? 'none'}`;
 
-const PREFIXES = [DRAFT_KEY_PREFIX, RECENT_DIALS_KEY_PREFIX];
+/**
+ * A draft left for a chat's composer (customer name), the audience handed
+ * to a campaign or the recycle list, the meeting to rejoin, and a person's
+ * own meeting background. Spelled out, so this file (on every page) pulls
+ * in none of theirs; the test holds them equal.
+ */
+export const SWEPT_KEYS = [
+  'wacrm:composer-prefill:',
+  'taamul.broadcast.audienceHandoff',
+  'recycle.audience.v1',
+  'meetings:rejoin',
+  'meetings:background',
+] as const;
+
+const PREFIXES = [DRAFT_KEY_PREFIX, RECENT_DIALS_KEY_PREFIX, ...SWEPT_KEYS];
 
 /**
  * Remove every per-user key, including the un-keyed ones older builds

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioLines,
   Loader2,
@@ -402,7 +402,12 @@ function EntryRow({
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  // The picker stays on screen for a moment while it closes: a second tap
+  // there would send the note again.
+  const sentAt = useRef(0);
   const send = async () => {
+    if (Date.now() - sentAt.current < 1500) return;
+    sentAt.current = Date.now();
     if (!entry.personalised) {
       if (entry.media_url) onSend({ mediaUrl: entry.media_url, path: '' });
       return;

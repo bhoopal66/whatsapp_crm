@@ -78,14 +78,21 @@ export function ContactSidebar({
 
   const { accountId, user } = useAuth();
   const [copied, setCopied] = useState(false);
-  const [newNote, setNewNote] = useState('');
-  const [addingNote, setAddingNote] = useState(false);
+  // Each customer's own draft: the panel stays mounted from chat to chat,
+  // and a note typed for one must never be saved on the next.
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [addingNoteFor, setAddingNoteFor] = useState<string | null>(null);
 
   // Deals and notes are in the session cache per chat and contact
   // (lib/inbox/contact-panel.ts): a revisit shows them at once, and
   // every showing revalidates. The Inbox starts both on the click, so
   // these join that read rather than waiting for the full row.
   const contactId = contact?.id ?? null;
+  const newNote = contactId ? (noteDrafts[contactId] ?? '') : '';
+  const addingNote = contactId !== null && addingNoteFor === contactId;
+  const setNewNote = (text: string) => {
+    if (contactId) setNoteDrafts((prev) => ({ ...prev, [contactId]: text }));
+  };
   const dealsKey = panelPartKey(
     accountId,
     user?.id,
@@ -121,7 +128,8 @@ export function ContactSidebar({
   const handleAddNote = useCallback(async () => {
     if (!contact || !newNote.trim()) return;
     if (!accountId) return;
-    setAddingNote(true);
+    const target = contact.id;
+    setAddingNoteFor(target);
 
     const supabase = createClient();
     const {
@@ -132,7 +140,7 @@ export function ContactSidebar({
     const { data, error } = await supabase
       .from('contact_notes')
       .insert({
-        contact_id: contact.id,
+        contact_id: target,
         account_id: accountId,
         user_id: user?.id,
         note_text: newNote.trim(),
@@ -152,9 +160,12 @@ export function ContactSidebar({
       if (!patched || (notesKey && sessionCache.isFetching(notesKey))) {
         void refreshNotes();
       }
-      setNewNote('');
+      // What was typed since stays.
+      setNoteDrafts((prev) =>
+        prev[target] === newNote ? { ...prev, [target]: '' } : prev
+      );
     }
-    setAddingNote(false);
+    setAddingNoteFor((id) => (id === target ? null : id));
   }, [contact, newNote, accountId, notesKey, refreshNotes]);
 
   if (!contact) {

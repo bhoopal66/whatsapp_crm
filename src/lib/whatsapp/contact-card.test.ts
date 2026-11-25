@@ -130,3 +130,29 @@ describe('contactCardsText', () => {
     ).toBe('Contact card');
   });
 });
+
+describe('a card never grows past what a screen draws', () => {
+  it('keeps ten numbers and addresses of at most 200 characters', () => {
+    const many = Array.from(
+      { length: 50_000 },
+      (_, i) => `TEL;type=CELL:+97150${String(i).padStart(7, '0')}`
+    );
+    const started = performance.now();
+    const card = parseVcard(
+      ['BEGIN:VCARD', `FN:${'n'.repeat(5000)}`, ...many, 'END:VCARD'].join('\n')
+    );
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(card?.phones).toHaveLength(10);
+    expect(card?.name).toHaveLength(200);
+    const meta = metaContactToShared({
+      name: { formatted_name: 'x'.repeat(5000) },
+      phones: Array.from({ length: 5000 }, (_, i) => ({ phone: `+${i}` })),
+      emails: Array.from({ length: 5000 }, (_, i) => ({ email: `${i}@a.b` })),
+      org: { company: 'o'.repeat(5000) },
+    });
+    expect(meta?.phones).toHaveLength(10);
+    expect(meta?.emails).toHaveLength(10);
+    expect(meta?.name).toHaveLength(200);
+    expect(meta?.org).toHaveLength(200);
+  });
+});
