@@ -55,6 +55,15 @@ or the workspace owner (an admin can still remove one).
 **Migration required: 322** (`322_whatsapp_config_server_only.sql`, after 314;
 start the new build first).
 
+### Security: the NAS copier reads chat files as their own account
+
+The customer documents worker no longer needs the `chat-media` bucket to be
+public: it reads a customer's file with the service key, and only when the file
+is in the account of the document it files. A gateway's link that leads to a
+private address is refused when the connection is made, not only by its name.
+Restart the `wacrm-customer-docs` service after the update (a running worker
+keeps the old code, which a private bucket would refuse).
+
 ### Security: what a signed-in session may reach in the database
 
 An invitation can be used only with its link (the stored hash opened it

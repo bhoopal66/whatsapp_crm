@@ -64,8 +64,6 @@ export interface CaseFilesDeps {
   /** The service-role storage client (`admin.storage`). */
   storage: CaseFilesStorage;
   fetch?: typeof fetch;
-  /** Defaults to `serverSupabaseUrl()`. */
-  internalBaseUrl?: string;
   clock?: () => Date;
 }
 

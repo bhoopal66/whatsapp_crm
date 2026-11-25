@@ -3,8 +3,8 @@
 // file's document (migration 182).
 //
 //   GET case readers -> 200 `{ url, expiresAt }`: a 'case-files' object
-//       is signed for 600 s (expiresAt ISO); a public chat-media object is
-//       returned on the public origin (expiresAt null). A file of another
+//       is signed for 600 s (expiresAt ISO); a chat-media object is
+//       answered as its `/api/media/…` path (expiresAt null). A file of another
 //       case, or a document at any other location, is 404 FILE_NOT_FOUND.
 //       501 NOT_CONFIGURED when this install cannot sign.
 //

@@ -132,6 +132,7 @@ export async function reviewCase(
           db
             .from('customer_documents')
             .select('id, sha256, mime, storage_bucket, storage_path, media_url')
+            .eq('account_id', accountId)
             .in('id', docIds),
           'customer documents'
         )
@@ -183,6 +184,7 @@ export async function reviewCase(
         ((d: DocRow) =>
           readDocumentBytes(
             {
+              accountId,
               storageBucket: d.storage_bucket,
               storagePath: d.storage_path,
               mediaUrl: d.media_url,

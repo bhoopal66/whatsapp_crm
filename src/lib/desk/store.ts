@@ -10,6 +10,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { browserMediaUrl } from '@/lib/media/own-object';
+
 import type {
   DeskCompany,
   DeskCompanyContact,
@@ -671,31 +673,36 @@ export class DeskStore {
     });
     if (!page || !Array.isArray(page.items))
       throw new DeskStoreError('desk_tray_page', null);
-    const items = (page.items as Record<string, unknown>[]).map((r) => ({
-      trayId: String(r.tray_id),
-      reason: String(r.reason) as TrayReason,
-      candidates: parseCandidates(r.candidates),
-      state: String(r.state) as TrayState,
-      receivedAt: String(r.received_at),
-      ageSeconds: num(r.age_seconds) ?? 0,
-      escalatedAt: str(r.escalated_at),
-      dutyUserId: str(r.duty_user_id),
-      contactId: str(r.contact_id),
-      contactName: str(r.contact_name),
-      contactPhone: str(r.contact_phone),
-      senderCompanies: Array.isArray(r.sender_companies)
-        ? (r.sender_companies as { company: string; role: string }[])
-        : [],
-      documentKind: str(r.document_kind),
-      mime: str(r.mime),
-      originalName: str(r.original_name),
-      caption: str(r.caption),
-      mediaUrl: str(r.media_url),
-      sizeBytes: num(r.size_bytes),
-      conversationId: str(r.conversation_id),
-      resolvedCaseId: str(r.resolved_case_id),
-      dismissReason: str(r.dismiss_reason),
-    }));
+    const items = (page.items as Record<string, unknown>[]).map((r) => {
+      // A sorted item is another bank's case, or nobody's: the list no
+      // longer hands out the customer's file, words or number (S05-03-4).
+      const open = r.state === 'open';
+      return {
+        trayId: String(r.tray_id),
+        reason: String(r.reason) as TrayReason,
+        candidates: parseCandidates(r.candidates),
+        state: String(r.state) as TrayState,
+        receivedAt: String(r.received_at),
+        ageSeconds: num(r.age_seconds) ?? 0,
+        escalatedAt: str(r.escalated_at),
+        dutyUserId: str(r.duty_user_id),
+        contactId: str(r.contact_id),
+        contactName: str(r.contact_name),
+        contactPhone: open ? str(r.contact_phone) : null,
+        senderCompanies: Array.isArray(r.sender_companies)
+          ? (r.sender_companies as { company: string; role: string }[])
+          : [],
+        documentKind: str(r.document_kind),
+        mime: str(r.mime),
+        originalName: str(r.original_name),
+        caption: open ? str(r.caption) : null,
+        mediaUrl: open ? browserMediaUrl(str(r.media_url)) : null,
+        sizeBytes: num(r.size_bytes),
+        conversationId: str(r.conversation_id),
+        resolvedCaseId: str(r.resolved_case_id),
+        dismissReason: str(r.dismiss_reason),
+      };
+    });
     const total = num(page.total) ?? items.length;
     return { items, total, hasMore: total > items.length };
   }

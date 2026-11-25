@@ -145,6 +145,39 @@ describe('recordCustomerDocument', () => {
     }
   );
 
+  it.each(['chat-media', 'flow-media'])(
+    "never records a URL naming another account's %s object",
+    async (bucket) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { rpc, admin } = fakeAdmin(async () => ({
+        data: 'TC-000123',
+        error: null,
+      }));
+      const accountId = '11111111-1111-4111-8111-111111111111';
+      const url = (id: string) =>
+        `https://x/storage/v1/object/public/${bucket}/account-${id}/a.pdf`;
+
+      await expect(
+        recordCustomerDocument(admin, {
+          ...input,
+          accountId,
+          mediaUrl: url('22222222-2222-4222-8222-222222222222'),
+        })
+      ).resolves.toBeNull();
+      expect(rpc).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith(
+        "[customer-docs] refused for message row-1: another account's object"
+      );
+
+      await recordCustomerDocument(admin, {
+        ...input,
+        accountId,
+        mediaUrl: url(accountId),
+      });
+      expect(rpc).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it('records nothing when the kind is null', async () => {
     const { rpc, admin } = fakeAdmin(async () => ({
       data: 'TC-000123',

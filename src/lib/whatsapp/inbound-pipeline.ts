@@ -1190,7 +1190,7 @@ async function runInboundMessage(
   // customer folder is visible to anyone who can see the contact.
   if (channel.isPersonal) {
     // nothing to file
-  } else if (mediaUrl && isOwnStorageUrl(mediaUrl)) {
+  } else if (mediaUrl && isOwnStorageUrl(mediaUrl, accountId)) {
     const ref = await recordCustomerDocument(supabaseAdmin(), {
       ...documentRecord,
       mediaUrl,
