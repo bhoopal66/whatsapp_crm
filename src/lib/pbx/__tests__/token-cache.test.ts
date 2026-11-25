@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { createTokenManager, type CachedTokens } from '../yeastar';
 import { BASE, endpointOf, fakeFetch } from '../yeastar/__tests__/fixtures';
-import { MAX_SWAP_ATTEMPTS, createDbTokenCache } from '../token-cache';
+import {
+  MAX_SWAP_ATTEMPTS,
+  createDbTokenCache,
+  tokenBinding,
+} from '../token-cache';
 import { createFakeDb, type FakeDb, type Row } from './fake-db';
 
+const BINDING = tokenBinding(BASE, 'id');
 const NOW = Date.parse('2026-10-12T08:00:00Z');
 const tokens = (access: string): CachedTokens => ({
   accessToken: access,
@@ -44,7 +49,7 @@ function setup(row: Row = {}) {
 describe('createDbTokenCache', () => {
   it('stores the tokens encrypted through pbx_token_swap, with the stamp it read', async () => {
     const fake = setup({ token_cache_updated_at: '2026-10-12T07:00:00.000Z' });
-    const cache = createDbTokenCache(fake.db, 'c1', 'api');
+    const cache = createDbTokenCache(fake.db, 'c1', 'api', BINDING);
     expect(await cache.read()).toBeNull();
     await cache.withLock(async () => cache.write(tokens('plaintext-token')));
 
@@ -58,21 +63,27 @@ describe('createDbTokenCache', () => {
     expect(String(stored.token_cache_enc)).not.toContain('plaintext-token');
     expect(await cache.read()).toEqual(tokens('plaintext-token'));
     // The SDK pair has its own columns.
-    expect(await createDbTokenCache(fake.db, 'c1', 'sdk').read()).toBeNull();
+    expect(
+      await createDbTokenCache(fake.db, 'c1', 'sdk', BINDING).read()
+    ).toBeNull();
   });
 
   it('a locked function that writes nothing makes no swap', async () => {
     const fake = setup();
-    const cache = createDbTokenCache(fake.db, 'c1', 'api');
+    const cache = createDbTokenCache(fake.db, 'c1', 'api', BINDING);
     expect(await cache.withLock(async () => 'x')).toBe('x');
     expect(fake.log.some((l) => l.op === 'rpc')).toBe(false);
   });
 
   it('treats an unreadable cache as empty', async () => {
     const fake = setup({ token_cache_enc: 'not-ciphertext' });
-    expect(await createDbTokenCache(fake.db, 'c1', 'api').read()).toBeNull();
+    expect(
+      await createDbTokenCache(fake.db, 'c1', 'api', BINDING).read()
+    ).toBeNull();
     fake.tables.pbx_connection_secrets[0].token_cache_enc = encrypt('{"x":1}');
-    expect(await createDbTokenCache(fake.db, 'c1', 'api').read()).toBeNull();
+    expect(
+      await createDbTokenCache(fake.db, 'c1', 'api', BINDING).read()
+    ).toBeNull();
   });
 
   it("a lost swap hands back the winner's token, not the one it minted", async () => {
@@ -84,7 +95,9 @@ describe('createDbTokenCache', () => {
     // Another process stores its token between our read and our swap.
     withSwap(fake, (row, call) => {
       if (call !== 1) return;
-      row.token_cache_enc = encrypt(JSON.stringify(tokens('winner')));
+      row.token_cache_enc = encrypt(
+        JSON.stringify({ ...tokens('winner'), binding: BINDING })
+      );
       row.token_cache_updated_at = '2026-10-12T08:00:00.500Z';
     });
     const { fetch, calls } = fakeFetch(() => ({
@@ -97,21 +110,69 @@ describe('createDbTokenCache', () => {
     }));
     const manager = createTokenManager({
       connection: { baseUrl: BASE, clientId: 'id', clientSecret: 'secret' },
-      cache: createDbTokenCache(fake.db, 'c1', 'api'),
+      cache: createDbTokenCache(fake.db, 'c1', 'api', BINDING),
       fetch,
       now: () => NOW,
     });
 
     expect(await manager.getAccessToken()).toBe('winner');
     expect(calls.map(endpointOf)).toEqual(['get_token']);
-    const reread = await createDbTokenCache(fake.db, 'c1', 'api').read();
+    const reread = await createDbTokenCache(
+      fake.db,
+      'c1',
+      'api',
+      BINDING
+    ).read();
     expect(reread?.accessToken).toBe('winner');
+  });
+
+  it('ignores a token stored for another address or application, or with no binding', async () => {
+    const put = (binding?: string) =>
+      encrypt(JSON.stringify({ ...tokens('other'), binding }));
+    const fake = setup();
+    const row = fake.tables.pbx_connection_secrets[0];
+    const cache = createDbTokenCache(fake.db, 'c1', 'api', BINDING);
+    for (const binding of [
+      undefined,
+      tokenBinding('https://old.example.com', 'id'),
+      tokenBinding(BASE, 'other-id'),
+    ]) {
+      row.token_cache_enc = put(binding);
+      expect(await cache.read()).toBeNull();
+    }
+    row.token_cache_enc = put(BINDING);
+    expect(await cache.read()).toEqual(tokens('other'));
+  });
+
+  it('a swap loser that mints at the old address again leaves no token for the new one', async () => {
+    const fake = createFakeDb({
+      pbx_connection_secrets: [
+        { connection_id: 'c1', token_cache_updated_at: null },
+      ],
+    });
+    // The address moves while the old handle mints: emptied, new stamp.
+    withSwap(fake, (row, call) => {
+      if (call !== 1) return;
+      row.token_cache_enc = null;
+      row.token_cache_updated_at = '2026-10-12T08:00:00.500Z';
+    });
+    const old = createDbTokenCache(fake.db, 'c1', 'api', BINDING);
+    await old.withLock(() => old.write(tokens('old-pbx')));
+    const row = fake.tables.pbx_connection_secrets[0];
+    expect(row.token_cache_enc).toBeTruthy();
+    const moved = createDbTokenCache(
+      fake.db,
+      'c1',
+      'api',
+      tokenBinding('https://new.example.com', 'id')
+    );
+    expect(await moved.read()).toBeNull();
   });
 
   it(`gives up after ${MAX_SWAP_ATTEMPTS} lost swaps instead of keeping its own token`, async () => {
     const fake = setup();
     fake.rpcs.pbx_token_swap = () => ({ data: false, error: null });
-    const cache = createDbTokenCache(fake.db, 'c1', 'api');
+    const cache = createDbTokenCache(fake.db, 'c1', 'api', BINDING);
     await expect(
       cache.withLock(async () => {
         await cache.write(tokens('mine'));
@@ -133,15 +194,15 @@ describe('createDbTokenCache', () => {
     };
     // Two caches, as two requests would build them.
     await Promise.all([
-      createDbTokenCache(fake.db, 'c1', 'api').withLock(slow('a')),
-      createDbTokenCache(fake.db, 'c1', 'api').withLock(slow('b')),
+      createDbTokenCache(fake.db, 'c1', 'api', BINDING).withLock(slow('a')),
+      createDbTokenCache(fake.db, 'c1', 'api', BINDING).withLock(slow('b')),
     ]);
     expect(order).toEqual(['a:start', 'a:end', 'b:start', 'b:end']);
   });
 
   it('throws when the connection has no secrets row', async () => {
     const fake = createFakeDb({ pbx_connection_secrets: [] });
-    const cache = createDbTokenCache(fake.db, 'c1', 'api');
+    const cache = createDbTokenCache(fake.db, 'c1', 'api', BINDING);
     await expect(cache.withLock(async () => 1)).rejects.toThrow(
       /no secrets row/
     );

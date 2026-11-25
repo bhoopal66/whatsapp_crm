@@ -289,6 +289,89 @@ describe('PUT /api/pbx/connection', () => {
       ).toBe('new-secret');
     });
 
+    describe('a failure midway never pairs the new address with an old secret', () => {
+      const full = {
+        ...moved,
+        clientSecret: 'new-secret',
+        sdkAccessId: 'i',
+        sdkAccessKey: 'k',
+      };
+      const state = () => ({
+        address: fake.tables.pbx_connections[0].base_url,
+        secrets: fake.tables.pbx_connection_secrets[0],
+      });
+      const expectNoSecret = () => {
+        expect(state().secrets).toMatchObject({
+          client_secret_enc: null,
+          sdk_access_id_enc: null,
+          sdk_access_key_enc: null,
+          token_cache_enc: null,
+          sdk_token_cache_enc: null,
+          backoff_until: null,
+        });
+        expect(state().secrets.token_cache_updated_at).not.toBe(
+          '2026-01-01T00:00:00.000Z'
+        );
+        expect(state().secrets.sdk_token_cache_updated_at).toBeTruthy();
+      };
+      beforeEach(() => {
+        Object.assign(fake.tables.pbx_connection_secrets[0], {
+          sdk_access_id_enc: encrypt('sdk-id'),
+          sdk_access_key_enc: encrypt('sdk-key'),
+          sdk_token_cache_enc: 'cached-sdk',
+          backoff_until: '2099-01-01T00:00:00Z',
+        });
+      });
+      const failing = async (table: string, op: string) => {
+        fake.fail(table, op, { message: 'down' });
+        expect((await put(full)).status).toBe(403); // the mocked error answer
+      };
+
+      it('emptying the secrets fails: nothing moved', async () => {
+        await failing('pbx_connection_secrets', 'update');
+        expect(state().address).toBe('https://pbx.example.com');
+        expect(decrypt(String(state().secrets.client_secret_enc))).toBe(SECRET);
+      });
+
+      it('the address write fails: the old address, no secret', async () => {
+        await failing('pbx_connections', 'update');
+        expect(state().address).toBe('https://pbx.example.com');
+        expectNoSecret();
+        // Not restored: it must be typed again, even for the old address.
+        expect((await put(VALID)).status).toBe(400);
+      });
+
+      it('the new secrets fail: the new address, no secret', async () => {
+        await failing('pbx_connection_secrets', 'upsert');
+        expect(state().address).toBe('https://other.example.com');
+        expectNoSecret();
+        expect((await put(moved)).status).toBe(400);
+        expect((await put(full)).status).toBe(200);
+        expect(decrypt(String(state().secrets.client_secret_enc))).toBe(
+          'new-secret'
+        );
+      });
+    });
+
+    it('a save that did not move the address never undoes a move made meanwhile', async () => {
+      const db = fake.db;
+      mocks.db = {
+        ...db,
+        from: (table: string) => {
+          // Another admin's move lands after this save read the row.
+          if (table === 'pbx_connection_secrets')
+            fake.tables.pbx_connections[0].base_url =
+              'https://other.example.com';
+          return db.from(table);
+        },
+      };
+      expect((await put({ ...VALID, label: 'Renamed' })).status).toBe(409);
+      expect(fake.tables.pbx_connections[0]).toMatchObject({
+        base_url: 'https://other.example.com',
+        label: 'Main',
+      });
+    });
+
     it('also needs the SDK credentials again when some are stored', async () => {
       Object.assign(fake.tables.pbx_connection_secrets[0], {
         sdk_access_id_enc: encrypt('sdk-id'),

@@ -88,6 +88,27 @@ describe('loadPbxConnection', () => {
   });
 });
 
+describe('loadPbxConnection while the address moves', () => {
+  it('refuses when the address changed between its reads', async () => {
+    for (const change of [
+      { base_url: 'https://new.example.com' },
+      { api_path: 'openapi/v2.0' },
+    ]) {
+      const fake = setup();
+      const db = {
+        from: (table: string) => {
+          const query = fake.db.from(table);
+          if (table === 'pbx_connection_secrets')
+            Object.assign(fake.tables.pbx_connections[0], change);
+          return query;
+        },
+      } as unknown as typeof fake.db;
+      // The first read is over before the secrets are asked for.
+      expect(await code(loadPbxConnection(db, 'c1'))).toBe('address_changed');
+    }
+  });
+});
+
 describe('pbxApiFor', () => {
   it('mints with the API credentials and caches the token in the DB', async () => {
     const fake = setup();
