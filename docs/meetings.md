@@ -320,8 +320,14 @@ Known limits:
   for example).
 - A seat opened between end's read and its status update is closed by
   the trigger but not cut; its heartbeat answers 409.
-- Joining again closes the person's previous seat without cutting it
-  (same person, so nothing is exposed; the old tab's session lapses).
+- Joining again closes the person's previous seat and cuts it, and a
+  removal, deactivation or departure cuts every session the person opened
+  in the last day, so nobody keeps listening through an earlier join.
+- A client that stops sending its 20-second beat leaves everybody's list
+  after a minute. Asking for a track marks it here again, and a seat
+  silent for two minutes while others beat is closed and cut by the
+  minute sweep (two passes in a row, so an outage cuts nobody).
+- Joining is limited to 40 times in ten minutes per person (429).
 
 ## Network and browser requirements
 

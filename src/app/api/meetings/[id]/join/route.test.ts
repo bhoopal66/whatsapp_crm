@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   removal: null as unknown,
   removalEq: [] as [string, unknown][],
   adminCalls: [] as string[],
+  replaced: [] as { cf_session_id: string }[],
   insertResults: [] as { data: unknown; error: unknown }[],
 }));
 
@@ -41,7 +42,9 @@ vi.mock('@/lib/meetings/server', async (importOriginal) => ({
       const q: Record<string, unknown> = {};
       q.update = () => (mocks.adminCalls.push('close'), q);
       q.eq = () => q;
-      q.is = async () => ({ error: null });
+      q.is = () => ({
+        select: async () => ({ data: mocks.replaced, error: null }),
+      });
       q.insert = (row: unknown) => (
         mocks.adminCalls.push(`insert ${JSON.stringify(row)}`),
         q
@@ -53,6 +56,8 @@ vi.mock('@/lib/meetings/server', async (importOriginal) => ({
     },
   }),
 }));
+
+import { __resetRateLimitForTests } from '@/lib/rate-limit';
 
 import { POST } from './route';
 
@@ -83,6 +88,8 @@ describe('POST /api/meetings/[id]/join', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.adminCalls = [];
+    mocks.replaced = [];
+    __resetRateLimitForTests();
     mocks.removal = null;
     mocks.removalEq = [];
     mocks.insertResults = [];
@@ -131,6 +138,24 @@ describe('POST /api/meetings/[id]/join', () => {
       'close',
       `insert ${JSON.stringify({ meeting_id: M, account_id: 'acct-1', user_id: 'user-1', cf_session_id: 'sess-1' })}`,
     ]);
+  });
+
+  it('cuts the session of the seat it replaces', async () => {
+    mocks.replaced = [{ cf_session_id: 'sess-0' }];
+    expect((await join()).status).toBe(200);
+    expect(mocks.cutSeats).toHaveBeenCalledWith([{ cf_session_id: 'sess-0' }]);
+  });
+
+  it('cuts nothing on a first join', async () => {
+    await join();
+    expect(mocks.cutSeats).not.toHaveBeenCalled();
+  });
+
+  it('is limited per person, before any Cloudflare call', async () => {
+    for (let i = 0; i < 40; i += 1) await join();
+    mocks.createSession.mockClear();
+    expect((await join()).status).toBe(429);
+    expect(mocks.createSession).not.toHaveBeenCalled();
   });
 
   it('retries once when a racing tab took the open seat (23505)', async () => {

@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
   rpc: vi.fn(),
   cutSeats: vi.fn(),
+  earlierOf: vi.fn(),
+  earlier: Promise.resolve([]) as Promise<unknown[]>,
   adminUpdate: vi.fn(),
   adminUpsert: vi.fn(),
   adminDelete: vi.fn(),
@@ -32,6 +34,10 @@ vi.mock('@/lib/meetings/cut', () => ({
   cutSeats: (...a: unknown[]) => (
     mocks.calls.push('cut'),
     mocks.cutSeats(...a)
+  ),
+  recentSeatsOf: (_admin: unknown, who: unknown) => (
+    mocks.earlierOf(who),
+    mocks.earlier
   ),
 }));
 vi.mock('@/lib/meetings/server', async (importOriginal) => ({
@@ -132,6 +138,7 @@ const moderate = (body: unknown) =>
 describe('POST /api/meetings/[id]/moderate', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.earlier = Promise.resolve([]);
     mocks.adminEq = [];
     mocks.adminFilters = [];
     mocks.adminError = null;
@@ -203,6 +210,28 @@ describe('POST /api/meetings/[id]/moderate', () => {
     expect(mocks.cutSeats).toHaveBeenCalledWith([
       { id: T, cf_session_id: 'sess-2' },
       other,
+    ]);
+  });
+
+  it('cuts the sessions of seats the person replaced by rejoining', async () => {
+    mocks.earlier = Promise.resolve([{ cf_session_id: 'sess-0' }]);
+    expect((await moderate({ target: T, action: 'remove' })).status).toBe(200);
+    expect(mocks.earlierOf).toHaveBeenCalledWith({
+      accountId: 'acct-1',
+      userId: 'user-2',
+      meetingId: M,
+    });
+    expect(mocks.cutSeats).toHaveBeenCalledWith([
+      { id: T, cf_session_id: 'sess-2' },
+      { cf_session_id: 'sess-0' },
+    ]);
+  });
+
+  it('still cuts the open seat when the earlier ones cannot be read', async () => {
+    mocks.earlier = Promise.reject({ code: '57014' });
+    expect((await moderate({ target: T, action: 'remove' })).status).toBe(200);
+    expect(mocks.cutSeats).toHaveBeenCalledWith([
+      { id: T, cf_session_id: 'sess-2' },
     ]);
   });
 

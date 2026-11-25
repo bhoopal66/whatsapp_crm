@@ -12,12 +12,14 @@ import { isUuid } from '@/lib/meetings/requests';
 import {
   jsonError,
   loadOwnParticipant,
+  markSeen,
   notConfiguredResponse,
   readErrorResponse,
   readJson,
   requireMeetingsUser,
   seatClosedMeanwhile,
   sfuErrorResponse,
+  supabaseAdmin,
   type Params,
 } from '@/lib/meetings/server';
 import { renegotiate } from '@/lib/meetings/sfu';
@@ -49,6 +51,8 @@ export async function PUT(request: Request, { params }: Params) {
     const own = ownRead.participant;
     if (!own || own.left_at)
       return jsonError('You are not in this meeting', 404);
+    const seen = await markSeen(supabaseAdmin(), own.id);
+    if (seen.error) return readErrorResponse(seen.error);
 
     let answer;
     try {

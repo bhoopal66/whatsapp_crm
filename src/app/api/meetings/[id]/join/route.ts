@@ -12,7 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { toErrorResponse } from '@/lib/auth/account';
 import { mayEnterLocked } from '@/lib/meetings/attendance';
-import { cutSeats } from '@/lib/meetings/cut';
+import { cutSeats, type SeatToCut } from '@/lib/meetings/cut';
 import { isUuid } from '@/lib/meetings/requests';
 import {
   jsonError,
@@ -28,6 +28,11 @@ import {
 } from '@/lib/meetings/server';
 import { createSession } from '@/lib/meetings/sfu';
 import { meetingIceServers } from '@/lib/meetings/turn';
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
 
 export async function POST(_request: Request, { params }: Params) {
   try {
@@ -36,6 +41,13 @@ export async function POST(_request: Request, { params }: Params) {
     if (unconfigured) return unconfigured;
     const { id } = await params;
     if (!isUuid(id)) return jsonError('Invalid meeting id', 400);
+
+    // Each join is a Cloudflare session, relay credentials and a row.
+    const limit = checkRateLimit(
+      `meetings:join:${userId}`,
+      RATE_LIMITS.meetingJoin
+    );
+    if (!limit.success) return rateLimitResponse(limit);
 
     // The caller reads their own removal (110's policy: user_id = auth.uid()).
     const [canView, loaded, removal] = await Promise.all([
@@ -92,19 +104,23 @@ export async function POST(_request: Request, { params }: Params) {
     }
 
     const admin = supabaseAdmin();
+    // What the seats this one replaces were receiving stops with them.
+    const replaced: SeatToCut[] = [];
     // One open seat per person: a rejoin (another tab, a reload) closes
     // the old one. Close and insert are two writes, so two tabs at once
     // can race; 106's partial unique index refuses the second open seat
     // (23505) and the loser closes and inserts once more.
     const openSeat = async () => {
-      const { error: closeErr } = await admin
+      const { data: closed, error: closeErr } = await admin
         .from('meeting_participants')
         .update({ left_at: new Date().toISOString() })
         .eq('meeting_id', id)
         .eq('account_id', meeting.account_id)
         .eq('user_id', userId)
-        .is('left_at', null);
+        .is('left_at', null)
+        .select('cf_session_id');
       if (closeErr) return { data: null, error: closeErr };
+      replaced.push(...((closed ?? []) as SeatToCut[]));
       return admin
         .from('meeting_participants')
         .insert({
@@ -118,6 +134,7 @@ export async function POST(_request: Request, { params }: Params) {
     };
     let { data, error } = await openSeat();
     if (error?.code === '23505') ({ data, error } = await openSeat());
+    if (replaced.length > 0) await cutSeats(replaced);
     // Removed after the check above (110's trigger refuses the seat): the
     // same answer, and the session just made for them is cut.
     if (

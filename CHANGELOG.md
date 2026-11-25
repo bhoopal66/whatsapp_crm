@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Security: nobody keeps listening to a meeting they left or were removed from
+
+Joining a meeting again ends what the earlier join was receiving, a removal
+ends every session that person opened, and a participant who disappears from
+the list no longer keeps receiving the call.
+
 ### Security: what a person writes is of a sane size and date
 
 Rows written straight into the database by a signed-in person are held to a

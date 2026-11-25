@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   newTracks: vi.fn(),
   configured: vi.fn(() => true),
   adminUpdate: vi.fn(),
+  adminError: null as unknown,
   cutSeats: vi.fn(),
   /** Set: the own-row read that follows Cloudflare's answer. */
   reread: null as null | { data: unknown; error: unknown },
@@ -33,7 +34,7 @@ vi.mock('@/lib/meetings/server', async (importOriginal) => ({
       const q = {
         update: (v: unknown) => (mocks.adminUpdate(v), q),
         eq: () => q,
-        is: () => Promise.resolve({ error: null }),
+        is: () => Promise.resolve({ error: mocks.adminError }),
       };
       return q;
     },
@@ -86,6 +87,7 @@ describe('POST /api/meetings/[id]/sfu/tracks', () => {
       supabase: { from: participants },
     });
     mocks.reread = null;
+    mocks.adminError = null;
     mocks.own = {
       id: P,
       cf_session_id: 'sess-own',
@@ -121,7 +123,21 @@ describe('POST /api/meetings/[id]/sfu/tracks', () => {
       ],
     });
     expect(res.status).toBe(200);
-    expect(mocks.adminUpdate).not.toHaveBeenCalled();
+    // Whoever takes a track is here: no tracks of their own recorded.
+    expect(mocks.adminUpdate.mock.calls).toEqual([
+      [{ last_seen_at: expect.any(String) }],
+    ]);
+  });
+
+  it('gives no track to a seat that cannot be marked seen', async () => {
+    mocks.adminError = { code: '57014' };
+    const res = await post({
+      tracks: [
+        { location: 'remote', sessionId: 'sess-b', trackName: 'b:audio' },
+      ],
+    });
+    expect(res.status).toBe(503);
+    expect(mocks.newTracks).not.toHaveBeenCalled();
   });
 
   it('refuses a track from a session not present in this meeting', async () => {
@@ -165,7 +181,9 @@ describe('POST /api/meetings/[id]/sfu/tracks', () => {
     expect(mocks.cutSeats).toHaveBeenCalledWith([
       expect.objectContaining({ cf_session_id: 'sess-own' }),
     ]);
-    expect(mocks.adminUpdate).not.toHaveBeenCalled();
+    expect(mocks.adminUpdate).not.toHaveBeenCalledWith(
+      expect.objectContaining({ tracks: expect.anything() })
+    );
   });
 
   it('does not read a failed re-read as closed', async () => {

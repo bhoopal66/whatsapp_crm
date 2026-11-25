@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
+  adminUpdate: vi.fn(),
+  adminError: null as unknown,
   updateTracks: vi.fn(),
   configured: vi.fn(() => true),
   own: null as unknown,
@@ -19,6 +21,19 @@ vi.mock('@/lib/meetings/sfu', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/meetings/sfu')>()),
   isMeetingsConfigured: mocks.configured,
   updateTracks: mocks.updateTracks,
+}));
+vi.mock('@/lib/meetings/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/meetings/server')>()),
+  supabaseAdmin: () => ({
+    from: () => {
+      const q = {
+        update: (v: unknown) => (mocks.adminUpdate(v), q),
+        eq: () => q,
+        is: () => Promise.resolve({ error: mocks.adminError }),
+      };
+      return q;
+    },
+  }),
 }));
 
 import { PUT } from './route';
@@ -60,6 +75,7 @@ const pull = (over: Record<string, unknown> = {}) => ({
 describe('PUT /api/meetings/[id]/sfu/tracks/update', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.adminError = null;
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.configured.mockReturnValue(true);
     mocks.getCurrentAccount.mockResolvedValue({

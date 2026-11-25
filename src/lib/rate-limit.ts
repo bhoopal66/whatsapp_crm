@@ -153,6 +153,9 @@ export const RATE_LIMITS = {
   broadcast: { limit: 60, windowMs: 60_000 },
   /** POST /api/push/test, per person: each runs a delivery pass. */
   pushTest: { limit: 6, windowMs: 60_000 },
+  /** POST /api/meetings/[id]/join, per person: each is a Cloudflare
+   *  session, relay credentials and a seat. A flaky line rejoins often. */
+  meetingJoin: { limit: 40, windowMs: 10 * 60_000 },
   /** POST /api/automations/engine, per workspace: each call may queue
    *  work in the cron that every workspace shares. */
   automationEngine: { limit: 60, windowMs: 60_000 },

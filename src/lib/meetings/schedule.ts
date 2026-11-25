@@ -388,6 +388,12 @@ function presentPeople(v: unknown): PresentPerson[] | null {
   return [...byUser.values()];
 }
 
+/** A moment a screen can show: 'infinity' makes `Intl` throw. */
+function when(v: unknown): string | null {
+  const s = str(v);
+  return s !== null && Number.isFinite(Date.parse(s)) ? s : null;
+}
+
 /**
  * One meeting from the API: a `meetings` row (column names) plus the
  * list's `invitee_user_ids` and `present_count`. Null when it is not a
@@ -409,13 +415,13 @@ export function parseMeeting(raw: unknown): MeetingSummary | null {
     id,
     title: str(r.title) ?? '',
     description: str(r.description),
-    scheduledStart: str(r.scheduled_start),
-    scheduledEnd: str(r.scheduled_end),
+    scheduledStart: when(r.scheduled_start),
+    scheduledEnd: when(r.scheduled_end),
     hostUserId,
     openToWorkspace: r.open_to_workspace === true,
     status,
-    endedAt: str(r.ended_at),
-    createdAt: str(r.created_at),
+    endedAt: when(r.ended_at),
+    createdAt: when(r.created_at),
     inviteeUserIds,
     presentCount: Number.isFinite(count) && count > 0 ? Math.floor(count) : 0,
     present: present ?? [],

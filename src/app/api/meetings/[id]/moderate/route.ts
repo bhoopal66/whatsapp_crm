@@ -24,7 +24,11 @@
 import { NextResponse } from 'next/server';
 
 import { toErrorResponse } from '@/lib/auth/account';
-import { cutSeats } from '@/lib/meetings/cut';
+import {
+  cutSeats,
+  recentSeatsOf,
+  type SeatToCut,
+} from '@/lib/meetings/cut';
 import {
   isUuid,
   parseBulkModeration,
@@ -223,14 +227,23 @@ export async function POST(request: Request, { params }: Params) {
       .select('id, cf_session_id');
     if (error) return meetingDbErrorResponse(error, 'Failed to moderate');
     // The seat closed between the lookup and the write (the person left or
-    // rejoined on a new seat): nothing changed, so cut nothing and say so.
-    // A removal still did its job: the person is recorded, and barred.
-    if (!changed?.length) {
-      if (action === 'remove') return NextResponse.json({ ok: true });
-      return jsonError('That person is not in this meeting', 404);
-    }
+    // rejoined on a new seat): nothing changed, so say so. A removal still
+    // did its job: the person is recorded, and barred.
     if (action === 'remove') {
-      await cutSeats(changed as Pick<ParticipantRow, 'cf_session_id'>[]);
+      // Not the open seat alone: one replaced by a rejoin may still relay.
+      const earlier = await recentSeatsOf(supabaseAdmin(), {
+        accountId: meeting.account_id,
+        userId: row.user_id,
+        meetingId: id,
+      }).catch((err: unknown) => {
+        const e = err as { code?: unknown } | null;
+        console.error('[meetings] reading earlier seats failed', e?.code);
+        return [] as SeatToCut[];
+      });
+      const cut = [...((changed ?? []) as SeatToCut[]), ...earlier];
+      if (cut.length > 0) await cutSeats(cut);
+    } else if (!changed?.length) {
+      return jsonError('That person is not in this meeting', 404);
     }
     return NextResponse.json({ ok: true });
   } catch (err) {

@@ -8,7 +8,8 @@
 // therefore also close the session's tracks with `force: true`, which
 // per the SFU's OpenAPI schema stops their media flow without an SDP
 // exchange (no sessionDescription), for published and pulled tracks
-// alike.
+// alike. Joining again cuts the seat it replaces too: a removal that
+// came later would close only the new one.
 //
 // Best-effort by contract: awaited by the caller, never throws, and
 // a no-op when the SFU is not configured. The seat is already closed in
@@ -54,6 +55,36 @@ export async function cutSeats(seats: readonly SeatToCut[]): Promise<void> {
       })
     )
   );
+}
+
+/** A seat older than this has no call left in it. */
+const SESSION_LIFE_MS = 24 * 60 * 60_000;
+/** Rejoins of one person worth looking at. */
+const RECENT_SEATS = 50;
+
+/**
+ * Every Cloudflare session one person opened lately (in one meeting, or
+ * in the whole workspace), whatever its seat's `left_at`: a seat whose
+ * cut failed when it was replaced still relays what it had pulled. For
+ * the moment someone loses the right to listen. Throws on a failed read.
+ */
+export async function recentSeatsOf(
+  admin: SupabaseClient,
+  who: { accountId: string; userId: string; meetingId?: string }
+): Promise<SeatToCut[]> {
+  const seats = admin
+    .from('meeting_participants')
+    .select('cf_session_id')
+    .eq('account_id', who.accountId)
+    .eq('user_id', who.userId)
+    .gt('joined_at', new Date(Date.now() - SESSION_LIFE_MS).toISOString());
+  const { data, error } = await (
+    who.meetingId ? seats.eq('meeting_id', who.meetingId) : seats
+  )
+    .order('joined_at', { ascending: false })
+    .limit(RECENT_SEATS);
+  if (error) throw error;
+  return (data ?? []) as SeatToCut[];
 }
 
 /** How long an admin's answer may wait for a departed member's cut. */
@@ -108,5 +139,13 @@ async function closeMemberSeats(
     .is('left_at', null)
     .select('cf_session_id');
   if (error) throw error;
-  await cutSeats((data ?? []) as SeatToCut[]);
+  const closed = (data ?? []) as SeatToCut[];
+  const recent = await recentSeatsOf(admin, { accountId, userId }).catch(
+    (err: unknown) => {
+      const e = err as { code?: unknown } | null;
+      console.error('[meetings] reading earlier seats failed', e?.code);
+      return [] as SeatToCut[];
+    }
+  );
+  await cutSeats([...closed, ...recent]);
 }

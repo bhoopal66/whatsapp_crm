@@ -93,14 +93,22 @@ describe('cutSeats', () => {
 describe('cutMemberSeats', () => {
   const calls: unknown[][] = [];
   let answer: { data: unknown; error: unknown };
+  let earlier: { data: unknown; error: unknown };
   const admin = {
     from: (table: string) => {
       calls.push(['from', table]);
       const q: Record<string, unknown> = {};
-      for (const m of ['update', 'eq', 'is']) {
-        q[m] = (...a: unknown[]) => (calls.push([m, ...a]), q);
+      let reading = true;
+      for (const m of ['update', 'eq', 'is', 'gt', 'order', 'limit']) {
+        q[m] = (...a: unknown[]) => {
+          if (m === 'update') reading = false;
+          calls.push([m, ...a]);
+          return q;
+        };
       }
-      q.select = async () => answer;
+      q.select = () => q;
+      q.then = (ok: (v: unknown) => unknown) =>
+        ok(reading ? earlier : answer);
       return q;
     },
   } as unknown as SupabaseClient;
@@ -112,6 +120,7 @@ describe('cutMemberSeats', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     calls.length = 0;
     answer = { data: [{ cf_session_id: 's1' }], error: null };
+    earlier = { data: [], error: null };
     mocks.configured.mockReturnValue(true);
     mocks.getSession.mockResolvedValue({
       tracks: [{ mid: '0', status: 'active' }],
@@ -128,10 +137,31 @@ describe('cutMemberSeats', () => {
       ['eq', 'account_id', 'acct-1'],
       ['eq', 'user_id', 'user-2'],
       ['is', 'left_at', null],
+      ['from', 'meeting_participants'],
+      ['eq', 'account_id', 'acct-1'],
+      ['eq', 'user_id', 'user-2'],
+      ['gt', 'joined_at', '2026-11-23T10:00:00.000Z'],
+      ['order', 'joined_at', { ascending: false }],
+      ['limit', 50],
     ]);
     expect(mocks.closeTracks).toHaveBeenCalledTimes(1);
     expect(console.error).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cuts the sessions of seats that were replaced by a rejoin', async () => {
+    earlier = {
+      data: [{ cf_session_id: 's1' }, { cf_session_id: 's0' }],
+      error: null,
+    };
+    await cutMemberSeats(admin, 'acct-1', 'user-2');
+    expect(mocks.closeTracks.mock.calls.map((c) => c[0])).toEqual(['s1', 's0']);
+  });
+
+  it('cuts the open seats when the earlier ones cannot be read', async () => {
+    earlier = { data: null, error: { code: '57014' } };
+    await cutMemberSeats(admin, 'acct-1', 'user-2');
+    expect(mocks.closeTracks.mock.calls.map((c) => c[0])).toEqual(['s1']);
   });
 
   it('logs and never throws when the seats could not be closed', async () => {

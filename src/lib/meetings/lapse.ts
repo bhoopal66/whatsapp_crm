@@ -245,3 +245,85 @@ async function seatsWithoutAccess(
   }
   return gone;
 }
+
+/** Six beats missed: longer than any throttled tab keeps quiet. */
+export const SILENT_SEAT_MS = 2 * 60_000;
+const SILENT_LIMIT = 1000;
+
+interface BeatingSeat extends SeatToCut {
+  id: string;
+  meeting_id: string;
+  user_id: string;
+  last_seen_at: string;
+}
+
+/**
+ * Open seats that stopped beating while somebody else in the same meeting
+ * still does. Pure. Nobody beating is an outage (or an empty room), not a
+ * listener; an unreadable date is not a silence.
+ */
+export function silentSeats<T extends BeatingSeat>(
+  seats: readonly T[],
+  nowMs: number
+): T[] {
+  return seats.filter(
+    (s) =>
+      nowMs - Date.parse(s.last_seen_at) > SILENT_SEAT_MS &&
+      seats.some(
+        (o) =>
+          o.meeting_id === s.meeting_id &&
+          o.user_id !== s.user_id &&
+          nowMs - Date.parse(o.last_seen_at) <= PRESENCE_WINDOW_MS
+      )
+  );
+}
+
+/** Seats the last pass found silent, with the beat they were silent since. */
+const silentInLastPass = new Map<string, string>();
+
+/**
+ * A client that stops beating leaves everybody's list after a minute, yet
+ * keeps receiving what it had pulled: its seat is closed and cut once two
+ * passes in a row find it silent. A beat in between keeps it. A seat that
+ * cannot be closed waits for the next pass; a failed read throws.
+ */
+export async function runSilentSeatSweep(
+  admin: SupabaseClient,
+  memory: Map<string, string> = silentInLastPass
+): Promise<{ checked: number; cut: number }> {
+  const before = new Map(memory);
+  memory.clear();
+  const { data, error } = await admin
+    .from('meeting_participants')
+    .select('id, meeting_id, user_id, last_seen_at, cf_session_id')
+    .is('left_at', null)
+    .order('last_seen_at', { ascending: false })
+    .limit(SILENT_LIMIT);
+  if (error) throw new Error(error.message);
+  const seats = (data ?? []) as BeatingSeat[];
+
+  const closed: SeatToCut[] = [];
+  for (const seat of silentSeats(seats, Date.now())) {
+    memory.set(seat.id, seat.last_seen_at);
+    if (before.get(seat.id) !== seat.last_seen_at) continue;
+    const { data: rows, error: closeError } = await admin
+      .from('meeting_participants')
+      .update({ left_at: new Date().toISOString() })
+      .eq('id', seat.id)
+      .eq('last_seen_at', seat.last_seen_at)
+      .is('left_at', null)
+      .select('cf_session_id');
+    if (closeError) {
+      console.error(
+        '[meeting-silent] could not close a seat:',
+        seat.id,
+        closeError.code
+      );
+      continue;
+    }
+    memory.delete(seat.id);
+    closed.push(...((rows ?? []) as SeatToCut[]));
+  }
+  if (closed.length > 0) await cutSeats(closed);
+  return { checked: seats.length, cut: closed.length };
+}

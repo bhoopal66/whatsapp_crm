@@ -8,7 +8,11 @@ import {
   everyInterval,
   runChannelHealthCheck,
 } from '@/lib/whatsapp/channel-health'
-import { runMeetingLapseSweep, runSeatAccessSweep } from '@/lib/meetings/lapse'
+import {
+  runMeetingLapseSweep,
+  runSeatAccessSweep,
+  runSilentSeatSweep,
+} from '@/lib/meetings/lapse'
 import { runHrSweep } from '@/lib/hr/sweep'
 import { runDeskDigests } from '@/lib/desk/digest'
 import { sendDeskDigest } from '@/lib/desk/digest-send'
@@ -135,6 +139,17 @@ function scheduleSeatAccessSweep() {
       } catch (err) {
         console.error(
           '[automations-cron] meeting access sweep failed:',
+          err instanceof Error ? err.message : err,
+        )
+      }
+      try {
+        const summary = await runSilentSeatSweep(supabaseAdmin())
+        if (summary.cut > 0) {
+          console.log('[automations-cron] meeting silent seats:', summary)
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] meeting silent seat sweep failed:',
           err instanceof Error ? err.message : err,
         )
       }

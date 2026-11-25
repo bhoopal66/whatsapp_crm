@@ -255,6 +255,22 @@ export async function loadOwnParticipant(
 }
 
 /**
+ * Whoever asks for media is here: marked seen, so a client that stops
+ * beating cannot take a new track while everyone's list says it left.
+ */
+export async function markSeen(
+  admin: Db,
+  seatId: string
+): Promise<{ error: unknown }> {
+  const { error } = await admin
+    .from('meeting_participants')
+    .update({ last_seen_at: new Date().toISOString() })
+    .eq('id', seatId)
+    .is('left_at', null);
+  return { error };
+}
+
+/**
  * True when the caller's seat was closed while Cloudflare was answering:
  * the cut that closed it listed the session's tracks before this request
  * added its own, so the session is cut again here. The caller answers 404.

@@ -16,11 +16,13 @@ import { isUuid, presenceCutoff } from '@/lib/meetings/requests';
 import {
   jsonError,
   loadOwnParticipant,
+  markSeen,
   notConfiguredResponse,
   readErrorResponse,
   readJson,
   requireMeetingsUser,
   sfuErrorResponse,
+  supabaseAdmin,
   type Params,
 } from '@/lib/meetings/server';
 import { updateTracks } from '@/lib/meetings/sfu';
@@ -61,6 +63,8 @@ export async function PUT(request: Request, { params }: Params) {
       new Set((present.data ?? []).map((p) => p.cf_session_id as string))
     );
     if (!checked.ok) return jsonError(checked.error, checked.status);
+    const seen = await markSeen(supabaseAdmin(), own.id);
+    if (seen.error) return readErrorResponse(seen.error);
 
     try {
       return NextResponse.json(

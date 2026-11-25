@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
+  adminUpdate: vi.fn(),
+  adminError: null as unknown,
   renegotiate: vi.fn(),
   cutSeats: vi.fn(),
   own: null as unknown,
@@ -22,6 +24,19 @@ vi.mock('@/lib/meetings/sfu', async (importOriginal) => ({
   renegotiate: mocks.renegotiate,
 }));
 vi.mock('@/lib/meetings/cut', () => ({ cutSeats: mocks.cutSeats }));
+vi.mock('@/lib/meetings/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/meetings/server')>()),
+  supabaseAdmin: () => ({
+    from: () => {
+      const q = {
+        update: (v: unknown) => (mocks.adminUpdate(v), q),
+        eq: () => q,
+        is: () => Promise.resolve({ error: mocks.adminError }),
+      };
+      return q;
+    },
+  }),
+}));
 
 import { SfuError } from '@/lib/meetings/sfu';
 import { PUT } from './route';
@@ -54,6 +69,7 @@ const put = () =>
 describe('PUT /api/meetings/[id]/sfu/renegotiate', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.adminError = null;
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.getCurrentAccount.mockResolvedValue({
       role: 'agent',
