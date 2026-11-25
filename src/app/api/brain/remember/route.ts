@@ -23,6 +23,11 @@ import { caseStore } from '@/lib/cases/server';
 import { ingestRemember } from '@/lib/brain/ingest';
 import { markPagesDirty } from '@/lib/brain/sink';
 import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
+import {
   BrainHttpError,
   brainDeps,
   brainPages,
@@ -39,6 +44,12 @@ export async function POST(request: Request) {
     const ctx = assertSalesAccess(await getCurrentAccount());
     await requireBrain(ctx);
     if (!hasMinRole(ctx.role, 'agent')) throw new ForbiddenError();
+    // Each note is redacted and embedded here.
+    const limit = checkRateLimit(
+      `brain:remember:${ctx.userId}`,
+      RATE_LIMITS.adminAction
+    );
+    if (!limit.success) return rateLimitResponse(limit);
     const body = await readObject(request);
     const text = requiredText(body.text, 'text', TEXT_MAX);
     const caseId = optionalUuid(body.caseId, 'caseId');

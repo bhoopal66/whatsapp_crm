@@ -13,8 +13,13 @@
 import { NextResponse } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/groups/server';
-import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { ConfirmationGate, humanOriginFromChannel } from '@/lib/assist/confirm';
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -24,7 +29,13 @@ const NONCE = /^[0-9a-f]{20}$/;
 
 export async function POST(request: Request, { params }: Params) {
   try {
-    const { userId, accountId } = await getCurrentAccount();
+    const { userId, accountId } = await requireRole('agent');
+    // A refusal is a row in the append-only audit.
+    const limit = checkRateLimit(
+      `assist:pending:${userId}`,
+      RATE_LIMITS.adminAction
+    );
+    if (!limit.success) return rateLimitResponse(limit);
     const { id } = await params;
     const body = (await request.json().catch(() => null)) as {
       decision?: unknown;

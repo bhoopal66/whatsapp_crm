@@ -160,7 +160,16 @@ export function createWhapiGroupsApi(
         )
           continue;
         const createdAt = full.createdAt ?? g.createdAt;
+        // A hidden creator proves nothing: anyone may make a group of this
+        // name and add our number. Ours is the one our number owns.
+        const owned =
+          ours === null ||
+          creator === ours ||
+          full.participants.some(
+            (p) => p.waId === ours && p.role === 'superadmin'
+          );
         found.push({
+          owned,
           waGroupId: g.id,
           createdAt: createdAt === null ? null : new Date(createdAt * 1000),
           others: members.filter((m) => m !== ours),

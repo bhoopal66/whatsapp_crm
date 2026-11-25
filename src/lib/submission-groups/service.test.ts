@@ -793,6 +793,7 @@ describe('SubmissionGroupService.openForSubmission', () => {
       t.ms += 180_000;
       const found = (o: Partial<FoundGroup> = {}): FoundGroup => ({
         waGroupId: 'wag-lost@g.us',
+        owned: true,
         createdAt: new Date(g.createdAt.getTime() + 2_000),
         others: [CUSTOMER],
         ...o,
@@ -888,7 +889,12 @@ describe('SubmissionGroupService.openForSubmission', () => {
       delete (s.store as Partial<FakeStore>).attachWaGroup;
       t.ms += 121_000;
       s.api.found = [
-        { waGroupId: 'wag-lost@g.us', createdAt: new Date(t.ms), others: [] },
+        {
+          waGroupId: 'wag-lost@g.us',
+          owned: true,
+          createdAt: new Date(t.ms),
+          others: [],
+        },
       ];
       expect(await s.open()).toMatchObject({
         group: { waGroupId: 'wag-lost@g.us' },

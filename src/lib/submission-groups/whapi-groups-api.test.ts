@@ -105,6 +105,7 @@ describe('findCreatedGroups', () => {
     expect(await find()).toEqual([
       {
         waGroupId: WA_GROUP,
+        owned: true,
         createdAt: new Date(1_800_000_010_000),
         others: ['971501234567'],
       },
@@ -124,6 +125,23 @@ describe('findCreatedGroups', () => {
       h.getGroup.mockResolvedValue(g(o));
       expect(await find()).toEqual([]);
     }
+  });
+
+  it('calls a group with a hidden creator ours only when our number owns it', async () => {
+    const hidden = { waId: null, jid: '123@lid' };
+    h.findGroupsNamed.mockResolvedValue([g({ createdBy: hidden })]);
+    h.getGroup.mockResolvedValue(g({ createdBy: hidden }));
+    expect(await find()).toMatchObject([{ owned: true }]);
+    h.getGroup.mockResolvedValue(
+      g({
+        createdBy: hidden,
+        participants: [
+          { ...hidden, role: 'superadmin' },
+          { ...identity('971500000000'), role: 'member' },
+        ],
+      })
+    );
+    expect(await find()).toMatchObject([{ owned: false }]);
   });
 
   it('throws when the list or the group could not be read', async () => {

@@ -47,6 +47,14 @@ export async function ingestDocument(
   let embedError: unknown = null;
   if (config.embeddingsApiKey && chunks.length > 0) {
     try {
+      // Documents leave for OpenAI too: the transfer register (224). A
+      // refusal leaves them searchable by words.
+      await assertAiTransfer(
+        { accountId, provider: 'openai' },
+        'embedding',
+        null,
+        content.length
+      );
       embeddings = await embedTexts(config.embeddingsApiKey, chunks);
     } catch (err) {
       embedError = err;

@@ -149,6 +149,8 @@ export interface GroupsApi {
 /** A WhatsApp group found on the hosting number by its name. */
 export interface FoundGroup {
   waGroupId: string;
+  /** Made by our number, or our number is its superadmin. */
+  owned: boolean;
   /** null = the gateway did not say. */
   createdAt: Date | null;
   /** Everyone but our number: phone digits, or the raw id of a hidden number (`…@lid`). */
@@ -891,6 +893,10 @@ export class SubmissionGroupService {
         'a WhatsApp group has this name, and another submission of the same name is waiting for its own'
       );
     const [it] = free;
+    if (!it.owned)
+      throw unsettled(
+        'a WhatsApp group has this name, but who made it is hidden'
+      );
     if (it.createdAt === null || it.createdAt.getTime() < first)
       throw unsettled(
         'a WhatsApp group has this name, but not certainly from this submission'

@@ -3,17 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeDb } from '@/lib/assist/test-fakes';
 
 const m = vi.hoisted(() => ({
-  getCurrentAccount: vi.fn(),
+  requireRole: vi.fn(),
   admin: null as unknown,
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/auth/account')>()),
-  getCurrentAccount: m.getCurrentAccount,
+  requireRole: m.requireRole,
 }));
 vi.mock('@/lib/groups/server', () => ({ supabaseAdmin: () => m.admin }));
 
 import { UnauthorizedError } from '@/lib/auth/account';
+import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { POST } from './route';
 
 const ID = '33333333-3333-4333-8333-333333333333';
@@ -44,9 +45,10 @@ const row = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  __resetRateLimitForTests();
   db = new FakeDb({ assist_pending_confirm: { data: false } });
   m.admin = db;
-  m.getCurrentAccount.mockResolvedValue({
+  m.requireRole.mockResolvedValue({
     userId: USER,
     accountId: ACCOUNT,
     role: 'agent',
@@ -126,7 +128,7 @@ describe('POST /api/assist/pending/[id]', () => {
   });
 
   it('answers 401 without a session', async () => {
-    m.getCurrentAccount.mockRejectedValue(new UnauthorizedError());
+    m.requireRole.mockRejectedValue(new UnauthorizedError());
     const res = await post({ decision: 'confirm', nonce: NONCE });
     expect(res.status).toBe(401);
     expect(db.calls).toEqual([]);
