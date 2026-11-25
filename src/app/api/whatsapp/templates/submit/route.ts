@@ -11,6 +11,8 @@ import {
   validateTemplatePayload,
   type TemplatePayload,
 } from '@/lib/whatsapp/template-validators';
+import { mediaLinkRefusal } from '@/lib/media/media-link-refusal';
+import { gatewayMediaLink } from '@/lib/media/own-object-server';
 import { buildMetaTemplatePayload } from '@/lib/whatsapp/template-components';
 import { submitMessageTemplate, MetaError } from '@/lib/whatsapp/meta-api';
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize';
@@ -252,6 +254,16 @@ export async function POST(request: Request) {
       );
     }
 
+    const linkRefusal = payload.header_media_url
+      ? mediaLinkRefusal(payload.header_media_url, accountId)
+      : null;
+    if (linkRefusal) {
+      return NextResponse.json(
+        { error: `header_media_url ${linkRefusal}` },
+        { status: 400 }
+      );
+    }
+
     // A media header is sent to Whapi as a plain URL at send time, so a
     // template that declares one but carries no URL would fail on every
     // send. Catch it here, where the author can still fix it.
@@ -328,7 +340,18 @@ export async function POST(request: Request) {
         const result = await submitMessageTemplate({
           wabaId: meta.wabaId,
           accessToken: meta.accessToken,
-          payload: buildMetaTemplatePayload(payload),
+          // Meta fetches the sample; the row keeps the stored URL.
+          payload: buildMetaTemplatePayload(
+            payload.header_media_url && payload.header_type !== 'text'
+              ? {
+                  ...payload,
+                  header_media_url: await gatewayMediaLink(
+                    payload.header_media_url,
+                    accountId
+                  ),
+                }
+              : payload
+          ),
         });
         verdict = {
           kind: 'taken',

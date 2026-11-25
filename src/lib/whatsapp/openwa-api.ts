@@ -430,8 +430,9 @@ export interface SendMediaMessageArgs extends Credentials {
  * and send the answer to a number the sender controls.
  *
  * So the link must be https and resolve only to public addresses
- * (`isDeliverableUrl`). Our own public storage URL passes unchecked, as
- * `isAcceptableMediaUrl` lets it: on a self-hosted install that host may
+ * (`isDeliverableUrl`). Our own storage URL (public, or the signed link
+ * `gatewayMediaLink` makes of it) passes unchecked, as
+ * `isAcceptableMediaUrl` lets the public one: on a self-hosted install that host may
  * well resolve to a private address, and every attachment lives there.
  * A `data:` link is bytes, not a fetch, and never reaches this check.
  *
@@ -468,7 +469,8 @@ export async function assertGatewayFetchableUrl(
   if (
     base &&
     (url.protocol === 'https:' || url.protocol === 'http:') &&
-    url.href.startsWith(`${base}/storage/v1/object/public/`) &&
+    (url.href.startsWith(`${base}/storage/v1/object/public/`) ||
+      url.href.startsWith(`${base}/storage/v1/object/sign/`)) &&
     // An encoded slash, backslash or dot survives URL normalisation, and
     // a proxy that decodes it could walk out of the storage prefix.
     !/%(2f|5c|2e)/i.test(url.pathname)

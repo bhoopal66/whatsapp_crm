@@ -46,6 +46,7 @@ import {
   type InteractiveMessagePayload,
 } from '@/lib/whatsapp/interactive';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
+import { mediaLinkRefusal } from '@/lib/media/media-link-refusal';
 import { publicSupabaseUrl } from '@/lib/supabase/urls';
 import {
   sanitizePhoneForMeta,
@@ -294,14 +295,20 @@ export const MAX_MEDIA_URL_LENGTH = 2048;
  * `file:`, a relative path. The download layer guards too; this keeps
  * the junk out of `messages` in the first place.
  *
+ * Refused besides: a signed link to our own storage (it must never be
+ * stored) and, given `accountId`, another workspace's object
+ * (`mediaLinkRefusal`).
+ *
  * `publicStorageBase` defaults to `publicSupabaseUrl()`; injectable so
  * this stays testable.
  */
 export function isAcceptableMediaUrl(
   mediaUrl: string,
-  publicStorageBase: string | undefined = publicSupabaseUrl()
+  publicStorageBase: string | undefined = publicSupabaseUrl(),
+  accountId?: string
 ): boolean {
   if (mediaUrl.length > MAX_MEDIA_URL_LENGTH) return false;
+  if (mediaLinkRefusal(mediaUrl, accountId, publicStorageBase)) return false;
   let url: URL;
   try {
     url = new URL(mediaUrl);
@@ -339,6 +346,10 @@ export function validateSendMessageParams(params: {
   mediaUrl?: string | null;
   templateName?: string | null;
   interactivePayload?: InteractiveMessagePayload | null;
+  /** `{ headerMediaUrl }` is judged like `mediaUrl`'s own storage links. */
+  templateMessageParams?: unknown;
+  /** Whose send this is: refuses another workspace's stored file. */
+  accountId?: string;
 }): void {
   const {
     messageType,
@@ -399,10 +410,31 @@ export function validateSendMessageParams(params: {
   // Checked whenever present, not only for media kinds: the send core
   // persists `media_url` for every type.
   if (mediaUrl != null && mediaUrl !== '') {
-    if (typeof mediaUrl !== 'string' || !isAcceptableMediaUrl(mediaUrl)) {
+    if (
+      typeof mediaUrl !== 'string' ||
+      !isAcceptableMediaUrl(mediaUrl, undefined, params.accountId)
+    ) {
+      const refusal =
+        typeof mediaUrl === 'string'
+          ? mediaLinkRefusal(mediaUrl, params.accountId)
+          : null;
       throw new SendMessageError(
         'bad_request',
-        'media_url must be an absolute https:// URL',
+        `media_url ${refusal ?? 'must be an absolute https:// URL'}`,
+        400
+      );
+    }
+  }
+
+  const headerLink = (
+    params.templateMessageParams as { headerMediaUrl?: unknown } | null
+  )?.headerMediaUrl;
+  if (typeof headerLink === 'string') {
+    const refusal = mediaLinkRefusal(headerLink, params.accountId);
+    if (refusal) {
+      throw new SendMessageError(
+        'bad_request',
+        `headerMediaUrl ${refusal}`,
         400
       );
     }
@@ -606,6 +638,8 @@ export async function sendMessageToConversation(
     mediaUrl,
     templateName,
     interactivePayload,
+    templateMessageParams,
+    accountId,
   });
 
   const isMediaKind = (MEDIA_KINDS as readonly string[]).includes(messageType);

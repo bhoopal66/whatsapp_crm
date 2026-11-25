@@ -201,9 +201,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        // A group's picture sets its own (no-store or a short private
-        // life): a header set here replaces the route's.
-        source: '/api/:path((?!whatsapp/groups/[^/]+/icon$).*)',
+        // A group's picture and a chat file set their own (no-store or a
+        // short private life): a header set here replaces the route's.
+        source: '/api/:path((?!whatsapp/groups/[^/]+/icon$|media/).*)',
         headers: [{ key: 'Cache-Control', value: 'no-store' }],
       },
       {
@@ -228,12 +228,15 @@ const nextConfig: NextConfig = {
         // middleware sets per request (the post's 303 is shown inside the
         // iframe): two frame-ancestors / XFO headers on one response
         // would combine to the stricter one.
-        source: '/:path((?!f/|api/public/web-form/).*)',
+        // Nor /api/media, whose files the app itself frames (PDF preview):
+        // the route answers SAMEORIGIN.
+        source: '/:path((?!f/|api/public/web-form/|api/media/).*)',
         headers: [...FRAME_HEADERS],
       },
       {
-        // As the matcher in src/middleware.ts leaves them out.
-        source: '/:path*.(svg|png|jpg|jpeg|gif|webp)',
+        // As the matcher in src/middleware.ts leaves them out. Not
+        // /api/media, whose own policy is stricter.
+        source: '/:path((?!api/media/).*\\.(?:svg|png|jpg|jpeg|gif|webp))',
         headers: [...NO_PAGE_HEADERS],
       },
       {

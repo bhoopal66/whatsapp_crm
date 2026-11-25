@@ -16,6 +16,7 @@
 // wizard still owns that; this makes an abandoned one recoverable.
 // ============================================================
 
+import { mediaLinkRefusal } from '@/lib/media/media-link-refusal';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
@@ -507,6 +508,18 @@ export async function planBroadcastResume(
     broadcast.header_media_url.trim()
       ? broadcast.header_media_url.trim()
       : null;
+
+  // The wizard writes this column itself, so it is judged here.
+  const linkRefusal = headerMediaUrl
+    ? mediaLinkRefusal(headerMediaUrl, accountId)
+    : null;
+  if (linkRefusal) {
+    throw new BroadcastError(
+      'bad_request',
+      `The header media link ${linkRefusal}.`,
+      400
+    );
+  }
 
   // Once per pass rather than once per recipient: a scheduled campaign
   // on a media template with no media fails here, with the reason,

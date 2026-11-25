@@ -11,6 +11,7 @@
  */
 import { MetaError } from '@/lib/whatsapp/meta-api';
 import { OpenWAError } from '@/lib/whatsapp/openwa-api';
+import { MediaLinkError } from '@/lib/media/media-link-error';
 import { neverConnected } from '@/lib/whatsapp/never-connected';
 import { WhapiError } from '@/lib/whatsapp/whapi-api';
 import { DinstarSendError } from './dinstar';
@@ -102,6 +103,10 @@ export function classifySendFailure(e: unknown): SendFailure {
 
   if (e instanceof HrSendRefusal)
     return { retryable: e.retryable, reason: e.reason };
+
+  // A template's header file could not be signed: no gateway was asked.
+  if (e instanceof MediaLinkError)
+    return e.transient ? retry('provider_unavailable') : stop('rejected');
 
   if (e instanceof MetaError) {
     const reason = metaCodeReason(e.code);
