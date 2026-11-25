@@ -105,9 +105,13 @@ describe('POST session', () => {
     expect(JSON.stringify(body)).not.toMatch(/ENC-SECRET|client_secret/i);
   });
 
-  it('refuses to guess between several connections', async () => {
+  // Another workspace adding a connection must not stop this gateway.
+  it('keeps to the oldest of several connections, or the pinned one', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     fake.tables.pbx_connections.push({ id: 'c2', created_at: '2' });
-    expect((await session(req('session', ''))).status).toBe(409);
+    expect(
+      (await (await session(req('session', ''))).json()).connectionId
+    ).toBe('c1');
     vi.stubEnv('PBX_CONNECTION_ID', 'c2');
     expect(
       (await (await session(req('session', ''))).json()).connectionId

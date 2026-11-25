@@ -29,6 +29,22 @@ import {
 } from '@/lib/pbx/calls';
 import { sdkSignerFor } from '@/lib/pbx/connection';
 
+const SIGNATURE_TTL_SECONDS = 30 * 60;
+
+/**
+ * When the signature stops working, as an absolute time in seconds: without
+ * one the PBX keeps it for good, past the person's deactivation. The
+ * softphone asks for a fresh one when it signs in again. The PBX's docs do
+ * not say whether a value is absolute; read as a duration this one is long,
+ * which is what it was before. PBX_SIGNATURE_TTL_SECONDS=0 sends none.
+ */
+function signatureExpiry(now = Date.now()): number | undefined {
+  const raw = process.env.PBX_SIGNATURE_TTL_SECONDS?.trim();
+  const ttl = raw ? Number(raw) : SIGNATURE_TTL_SECONDS;
+  if (!Number.isFinite(ttl) || ttl <= 0) return undefined;
+  return Math.floor(now / 1000) + Math.max(60, Math.floor(ttl));
+}
+
 export async function POST() {
   try {
     const ctx = await requireRole('agent');
@@ -51,7 +67,7 @@ export async function POST() {
     }
 
     const signer = await sdkSignerFor(pbxServiceDb(), ext.connectionId);
-    const sign = await signer.sign(username);
+    const sign = await signer.sign(username, signatureExpiry());
     return NextResponse.json(
       { username, sign, pbxUrl: pbxUrl(signer.connection.baseUrl) },
       { headers: { 'Cache-Control': 'no-store' } }

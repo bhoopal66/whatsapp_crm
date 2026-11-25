@@ -198,6 +198,63 @@ async function writePending(
   return false;
 }
 
+function isTimeout(err: unknown): boolean {
+  for (let e: unknown = err, i = 0; e && i < 4; i++) {
+    const { name, code } = e as { name?: unknown; code?: unknown };
+    if (name === 'TimeoutError' || name === 'AbortError') return true;
+    if (code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT') return true;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+/** Pages read to find the connections that wait. */
+const MAX_FAIR_PAGES = 10;
+
+/**
+ * The recordings to fetch this time, one per PBX in turn. The queue is
+ * every workspace's: the oldest `limit` rows may all be one PBX's, so the
+ * next page leaves out the connections already seen. A PBX that cannot be
+ * reached then costs only its own turn.
+ */
+async function fairPending(db: SupabaseClient, limit: number): Promise<Row[]> {
+  const byConnection = new Map<string, Row[]>();
+  for (let page = 0; page < MAX_FAIR_PAGES; page++) {
+    let q = db
+      .from('calls')
+      .select(
+        'id, account_id, connection_id, recording_file, meta, started_at, created_at, updated_at'
+      )
+      .eq('recording_state', 'pending');
+    const seen = [...byConnection.keys()].filter(Boolean);
+    if (seen.length > 0) {
+      q = q.not('connection_id', 'in', `(${seen.join(',')})`);
+    }
+    const { data, error } = await q
+      .order('updated_at', { ascending: true })
+      .limit(limit);
+    if (error) throw new Error(`calls read failed: ${error.message}`);
+    const rows = (data ?? []) as Row[];
+    const before = byConnection.size;
+    for (const row of rows) {
+      const key = row.connection_id ? String(row.connection_id) : '';
+      const list = byConnection.get(key);
+      if (!list) byConnection.set(key, [row]);
+      else if (list.length < limit && !list.some((r) => r.id === row.id)) {
+        list.push(row);
+      }
+    }
+    if (rows.length < limit || byConnection.size === before) break;
+  }
+  const out: Row[] = [];
+  for (let turn = 0; turn < limit; turn++) {
+    for (const list of byConnection.values()) {
+      if (list[turn]) out.push(list[turn]);
+    }
+  }
+  return out;
+}
+
 export async function fetchPendingRecordings(
   input: FetchRecordingsInput
 ): Promise<RecordingsSummary> {
@@ -216,15 +273,7 @@ export async function fetchPendingRecordings(
     pastRetention: 0,
   };
 
-  const { data, error } = await db
-    .from('calls')
-    .select(
-      'id, account_id, connection_id, recording_file, meta, started_at, created_at, updated_at'
-    )
-    .eq('recording_state', 'pending')
-    .order('updated_at', { ascending: true })
-    .limit(limit);
-  if (error) throw new Error(`calls read failed: ${error.message}`);
+  const waiting = await fairPending(db, limit);
 
   const handles = new Map<string, PbxHandle | null>();
   const required = new Map<string, boolean>();
@@ -285,8 +334,11 @@ export async function fetchPendingRecordings(
     return storing.get(accountId)!;
   }
 
-  for (const call of (data ?? []) as Row[]) {
+  // Rows of a PBX that is set aside cost nothing, so they are not counted.
+  let tried = 0;
+  for (const call of waiting) {
     if (deadline !== undefined && now() >= deadline) break;
+    if (tried >= limit) break;
     const callId = String(call.id);
     const accountId = String(call.account_id);
     const file =
@@ -315,6 +367,7 @@ export async function fetchPendingRecordings(
         summary.skipped++;
         continue;
       }
+      tried++;
       const url = await handle.api.recordingDownloadUrl({ file });
       const bytes = await download(fetchFn, url);
       const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
@@ -353,8 +406,14 @@ export async function fetchPendingRecordings(
       if (stored) summary.fetched++;
     } catch (err) {
       if (err instanceof YeastarError && err.isRecordingDownloadBusy) {
+        // That PBX only: another workspace's is not kept waiting by it.
         summary.busy = true;
-        break;
+        handles.set(String(call.connection_id), null);
+        continue;
+      }
+      if (isTimeout(err)) {
+        // Not answering: its other recordings would each wait as long.
+        handles.set(String(call.connection_id), null);
       }
       if (
         err instanceof YeastarError &&

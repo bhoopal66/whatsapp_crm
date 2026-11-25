@@ -76,7 +76,18 @@ describe('POST /api/pbx/softphone/signature', () => {
     });
     expect(text).not.toMatch(/SDK-ACCESS/);
     expect(mocks.sdkSignerFor).toHaveBeenCalledWith('service-db', 'conn-1');
-    expect(sign).toHaveBeenCalledWith('201');
+    expect(sign).toHaveBeenCalledWith('201', expect.any(Number));
+  });
+
+  it('asks for a signature that ends by itself', async () => {
+    await POST();
+    const expiry = sign.mock.calls[0][1] as number;
+    const now = Date.now() / 1000;
+    expect(expiry).toBeGreaterThan(now + 29 * 60);
+    expect(expiry).toBeLessThan(now + 31 * 60);
+    vi.stubEnv('PBX_SIGNATURE_TTL_SECONDS', '0');
+    await POST();
+    expect(sign.mock.calls[1][1]).toBeUndefined();
   });
 
   it('is refused while the softphone is off for the extension', async () => {
@@ -111,7 +122,7 @@ describe('POST /api/pbx/softphone/signature', () => {
     vi.stubEnv('PBX_SDK_USERNAME_MODE', 'email');
     const res = await POST();
     expect((await res.json()).username).toBe('agent@acme.ae');
-    expect(sign).toHaveBeenCalledWith('agent@acme.ae');
+    expect(sign).toHaveBeenCalledWith('agent@acme.ae', expect.any(Number));
     getUser.mockResolvedValue({ data: { user: { id: 'u' } }, error: null });
     const none = await POST();
     expect(none.status).toBe(409);

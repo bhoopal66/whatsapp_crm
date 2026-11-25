@@ -165,8 +165,14 @@ export function createFakeDb(
       this.filters.push((r) => terms.some((f) => f(r)));
       return this;
     }
-    not(c: string, _op: 'is', v: unknown) {
-      this.filters.push((r) => (r[c] ?? null) !== v);
+    /** `is` and `in` (PostgREST's `(a,b)`); NULL is never "not in". */
+    not(c: string, op: 'is' | 'in', v: unknown) {
+      if (op === 'in') {
+        const out = new Set(String(v).replace(/^\(|\)$/g, '').split(','));
+        this.filters.push((r) => r[c] != null && !out.has(String(r[c])));
+      } else {
+        this.filters.push((r) => (r[c] ?? null) !== v);
+      }
       return this;
     }
     /** As PostgREST: each call adds a key, the earlier ones ranking first. */

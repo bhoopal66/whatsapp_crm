@@ -57,6 +57,70 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
+describe('recordings of several PBXs', () => {
+  const of = (connection: string, account: string, n: number, from: string) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...call(`${from}${String(i).padStart(3, '0')}`),
+      account_id: account,
+      connection_id: connection,
+    }));
+
+  it.each(['busy', 'timeout'])(
+    'a PBX that answers %s keeps nobody else waiting',
+    async (how) => {
+      fake = createFakeDb({
+        calls: [...of('c1', 'acc-1', 60, 'a'), ...of('c2', 'acc-2', 2, 'z')],
+        pbx_settings: [],
+      });
+      const asked: string[] = [];
+      const out = await fetchPendingRecordings({
+        db: fake.db,
+        limit: 20,
+        apiFor: (async (_db: unknown, id: string) => ({
+          api: {
+            recordingDownloadUrl: async () => {
+              asked.push(id);
+              if (id === 'c1') {
+                throw how === 'busy'
+                  ? busy()
+                  : Object.assign(new Error('x'), { name: 'TimeoutError' });
+              }
+              return 'https://pbx/dl';
+            },
+          },
+        })) as never,
+        fetch: async () => audio(),
+      });
+      expect(out.fetched).toBe(2);
+      // Set aside after its first answer.
+      expect(asked.filter((id) => id === 'c1')).toHaveLength(1);
+    }
+  );
+
+  it('takes turns, and no more than the limit', async () => {
+    fake = createFakeDb({
+      calls: [...of('c1', 'acc-1', 60, 'a'), ...of('c2', 'acc-2', 60, 'z')],
+      pbx_settings: [],
+    });
+    const asked: string[] = [];
+    await fetchPendingRecordings({
+      db: fake.db,
+      limit: 10,
+      apiFor: (async (_db: unknown, id: string) => ({
+        api: {
+          recordingDownloadUrl: async () => {
+            asked.push(id);
+            return 'https://pbx/dl';
+          },
+        },
+      })) as never,
+      fetch: async () => audio(),
+    });
+    expect(asked).toHaveLength(10);
+    expect(asked.filter((id) => id === 'c2')).toHaveLength(5);
+  });
+});
+
 describe('fetchPendingRecordings', () => {
   it('downloads one at a time into private storage and never stores the URL', async () => {
     fake = createFakeDb({

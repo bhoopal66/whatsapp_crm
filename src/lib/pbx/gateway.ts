@@ -56,7 +56,11 @@ export class GatewayConfigError extends Error {
   }
 }
 
-/** PBX_CONNECTION_ID, else the only configured connection. */
+/**
+ * PBX_CONNECTION_ID, else the oldest connection. A second one is another
+ * workspace's: refusing to choose let anybody who adds a connection stop
+ * this gateway.
+ */
 export async function gatewayConnectionId(db: SupabaseClient): Promise<string> {
   const pinned = process.env.PBX_CONNECTION_ID?.trim();
   if (pinned) return pinned;
@@ -71,9 +75,8 @@ export async function gatewayConnectionId(db: SupabaseClient): Promise<string> {
     throw new GatewayConfigError(404, 'no PBX connection is configured');
   }
   if (rows.length > 1) {
-    throw new GatewayConfigError(
-      409,
-      'several PBX connections: set PBX_CONNECTION_ID for this gateway'
+    console.warn(
+      '[pbx-gateway] several PBX connections: using the oldest; set PBX_CONNECTION_ID'
     );
   }
   return rows[0].id;
