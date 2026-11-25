@@ -2071,10 +2071,10 @@ export function MessageComposer({
           startRecording();
         }}
         onSend={(note) => {
-          if (refuseBlocked()) return;
+          if (refuseBlocked()) return false;
           // A render still in flight for the chat left: this closure is
           // that chat's, so it is dropped rather than sent to the open one.
-          if (openChatRef.current !== conversationId) return;
+          if (openChatRef.current !== conversationId) return false;
           onSendMedia({
             kind: 'audio',
             mediaUrl: note.mediaUrl,
@@ -2082,6 +2082,7 @@ export function MessageComposer({
             filename: 'voice-note.ogg',
             replyToId: replyTo?.id,
           });
+          return true;
         }}
       />
     </div>
