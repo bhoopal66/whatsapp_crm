@@ -149,9 +149,9 @@ export function CallReports() {
               />
             )}
             {matrix && view && (
-              <Button variant="outline" size="sm" onClick={print}>
-                <Printer className="size-4" />
-                {t('toolbar.print')}
+              <Button variant="outline" onClick={print}>
+                <Printer className="size-4" aria-hidden />
+                <span className="max-sm:sr-only">{t('toolbar.print')}</span>
               </Button>
             )}
           </>

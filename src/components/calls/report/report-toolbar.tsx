@@ -175,7 +175,7 @@ export function ReportToolbar({
           )}
           <Button variant="outline" disabled={loading} onClick={onRefresh}>
             <RefreshCw className={cn(loading && 'animate-spin')} aria-hidden />
-            {t('toolbar.refresh')}
+            <span className="max-sm:sr-only">{t('toolbar.refresh')}</span>
           </Button>
           {actions}
         </div>

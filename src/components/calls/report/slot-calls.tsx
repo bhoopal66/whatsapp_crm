@@ -39,6 +39,7 @@ export function SlotCallList({
     ...(oneDay ? {} : { day: 'numeric', month: 'short' }),
     hour: '2-digit',
     minute: '2-digit',
+    hourCycle: 'h23',
   });
   const { status, calls, next, cut } = list;
   const loading = status === 'loading';

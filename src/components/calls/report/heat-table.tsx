@@ -28,7 +28,8 @@ import { useReportFormat } from './use-report-format';
 
 const FOCUS =
   'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';
-const NAME_WIDTH = 'w-40 min-w-40 max-w-40 sm:w-56 sm:min-w-56 sm:max-w-56';
+const NAME_WIDTH =
+  'w-40 min-w-40 max-w-40 sm:w-48 sm:min-w-48 sm:max-w-48 2xl:w-56 2xl:min-w-56 2xl:max-w-56';
 /** Sticky cells paint over what scrolls under them: opaque, always. */
 const NAME_CELL = cn('sticky start-0 z-10 px-3 py-1 text-start', NAME_WIDTH);
 
@@ -113,7 +114,7 @@ export const HeatTable = memo(function HeatTable({
           aria-label={t('table.sortBy', { column: title })}
           onClick={() => pickSort(key)}
           className={cn(
-            'hover:text-foreground flex h-11 w-full flex-col justify-center px-2 text-xs leading-tight whitespace-nowrap',
+            'hover:text-foreground flex h-11 w-full flex-col justify-center px-1.5 text-xs leading-tight whitespace-nowrap',
             key === 'name' ? 'items-start px-3' : 'items-center',
             on ? 'text-foreground' : 'text-muted-foreground',
             FOCUS
@@ -287,7 +288,7 @@ export const HeatTable = memo(function HeatTable({
         key={key}
         dir="ltr"
         className={cn(
-          'px-2 py-1 text-center text-xs whitespace-nowrap tabular-nums',
+          'px-1.5 py-1 text-center text-xs whitespace-nowrap tabular-nums',
           i === 0 && 'border-border border-s',
           endsLead && 'border-border border-e',
           (key === metric || key === 'made') && 'font-medium',

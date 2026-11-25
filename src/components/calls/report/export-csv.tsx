@@ -70,7 +70,7 @@ export function ExportCsvButton({
   return (
     <Button variant="outline" disabled={disabled} onClick={save}>
       <Download aria-hidden />
-      {t('toolbar.exportCsv')}
+      <span className="max-sm:sr-only">{t('toolbar.exportCsv')}</span>
     </Button>
   );
 }
