@@ -2,7 +2,11 @@ import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { canViewUnroutedCalls, type AccountRole } from '@/lib/auth/roles';
 import { PbxConnectionError } from './connection';
-import { normalizeRemoteNumber, storedPhoneCandidates } from './phone';
+import {
+  dialableNumber,
+  normalizeRemoteNumber,
+  storedPhoneCandidates,
+} from './phone';
 import { YeastarError, type CallInfo, type CallMember } from './yeastar';
 import {
   DEFAULT_TIME_ZONE,
@@ -862,8 +866,12 @@ export async function resolveCallee(input: {
     visible = [data as ContactRow];
     number = n.number;
   } else {
-    const n = normalizeRemoteNumber(input.number);
-    if (!n) return refuse('Enter a phone number', 400);
+    const n = dialableNumber(input.number);
+    if (!n)
+      return refuse(
+        'Enter a full phone number, with the country code if it is not a UAE one',
+        400
+      );
     if (n.internal)
       return {
         ok: true,

@@ -32,7 +32,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
-import { normalizeRemoteNumber } from '@/lib/pbx/phone';
+import { dialableNumber } from '@/lib/pbx/phone';
 
 const CALLABLE_ROLES = new Set(['customer', 'partner', 'bank_guest']);
 const CALLABLE_STATUSES = new Set(['invited', 'joined', 'left']);
@@ -245,7 +245,7 @@ export async function participantCallee(
     };
   }
 
-  const n = normalizeRemoteNumber(p.phone ?? p.wa_id);
+  const n = dialableNumber(p.phone ?? p.wa_id);
   if (!n || n.internal) {
     return {
       ok: false,

@@ -592,11 +592,12 @@ async function matchContact(
     .in('phone_normalized', contactPhoneCandidates(remote.number))
     .limit(10);
   if (exact.error) fail('contacts read', exact.error);
-  let found = (exact.data ?? []) as {
-    id: string;
-    name: string | null;
-    phone: string;
-  }[];
+  // The candidates insert and drop a 0 after one, two and three digits,
+  // so some are another line ("+49 30…" without its 0): the same test
+  // the loose match takes.
+  let found = (
+    (exact.data ?? []) as { id: string; name: string | null; phone: string }[]
+  ).filter((c) => phonesMatch(c.phone, remote.number));
   if (found.length === 0 && remote.number.length >= 8) {
     const loose = await ctx.db
       .from('contacts')

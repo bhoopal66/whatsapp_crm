@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { contactPhoneCandidates, normalizeRemoteNumber } from '../phone';
+import {
+  contactPhoneCandidates,
+  dialableNumber,
+  normalizeRemoteNumber,
+  storedPhoneCandidates,
+} from '../phone';
 
 const intl = (number: string) => ({ internal: false, number });
 
@@ -63,6 +68,46 @@ describe('normalizeRemoteNumber', () => {
 
   it('keeps a number the contact rules would refuse: the trunk is authoritative', () => {
     expect(normalizeRemoteNumber('+1 202 555')).toEqual(intl('1202555'));
+  });
+});
+
+describe('dialableNumber', () => {
+  it.each([
+    '0501234567',
+    '+0501234567',
+    '+00971501234567',
+    '+00 0501234567',
+    '00971501234567',
+    '971 0 50 123 4567',
+    '+971 050 123 4567',
+    '50 123 4567',
+    '٠٥٠١٢٣٤٥٦٧',
+    '+٠٠٩٧١٥٠١٢٣٤٥٦٧',
+  ])('%s is the one key', (raw) => {
+    expect(dialableNumber(raw)).toEqual(intl('971501234567'));
+  });
+
+  it('keeps extensions and 600/800 numbers', () => {
+    expect(dialableNumber('2002')).toEqual({ internal: true, number: '2002' });
+    expect(dialableNumber('600 599 995')).toEqual(intl('600599995'));
+    expect(dialableNumber('8004444')).toEqual(intl('8004444'));
+    for (const typed of ['600599995', '971600599995'])
+      expect(storedPhoneCandidates(typed)).toEqual(
+        expect.arrayContaining(['600599995', '0600599995', '971600599995'])
+      );
+  });
+
+  it('refuses what the contact rules refuse', () => {
+    for (const raw of [
+      null,
+      '',
+      '+1 202 555',
+      '1234567',
+      '9715012345678',
+      '00000971501234567',
+      '0'.repeat(30),
+    ])
+      expect(dialableNumber(raw)).toBeNull();
   });
 });
 
