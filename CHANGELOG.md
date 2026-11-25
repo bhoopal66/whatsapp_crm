@@ -32,6 +32,17 @@ links that expire, and read on the server for one workspace. The public API's
 file rather than storing the link. The buckets themselves become private with
 a migration of its own, once everything runs on this build.
 
+### Security: every workspace's turn in the journey bot
+
+One workspace's journeys that fail on every tick, or a long list of its held
+messages, no longer keep the journeys of the others from running: due timers
+and held messages are shared out between workspaces, and a journey whose timer
+does not fire is tried again later (1 minute to 1 hour), not first every time.
+A journey workflow key has to look like one, and the journey bot's own texts
+hold at most 48 kB.
+
+**Migration required: 328** (`328_journey_fairness.sql`, after 086).
+
 ### Security: keys and provider messages
 
 The encrypted AI keys, webhook secrets and API key hashes are read by the

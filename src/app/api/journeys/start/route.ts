@@ -74,7 +74,9 @@ export async function POST(request: Request) {
         'The journey bot is switched off for this account',
         'JOURNEYS_DISABLED'
       );
-    const def = WORKFLOWS[settings.workflow_key];
+    const def = Object.hasOwn(WORKFLOWS, settings.workflow_key)
+      ? WORKFLOWS[settings.workflow_key]
+      : undefined;
     if (!def)
       return fail(
         409,

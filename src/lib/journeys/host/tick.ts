@@ -10,11 +10,16 @@
  * TIMER event whose id is `timer:<kind>:<fireAt>`, so a timer fired twice
  * (two overlapping ticks) is a duplicate the store refuses. The file is
  * reloaded before each timer: firing one can cancel the others.
+ *
+ * Due files are shared out between the accounts (`fairDueRows`), and a file
+ * whose timer did not fire is parked: the due query reads the oldest
+ * `next_timer_at`, so one left as it was would stay first for good.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { FAIR_PAGE, fairDueRows } from '@/lib/cron/fair';
 import { createRunner } from '../runner';
 import type { WorkflowDef } from '../schema';
-import { toMs } from '../time';
+import { toIso, toMs } from '../time';
 import { SHIPPED_WORKFLOW } from '../workflow';
 import { SupabaseConsentPort } from './consent';
 import { createJourneySink, withFailureRecording } from './sink';
@@ -27,6 +32,9 @@ export const SHIPPED_WORKFLOW_KEY = workflowKey(SHIPPED_WORKFLOW);
 
 /** At most this many timers fired per file per tick (a guard against a timer that never clears). */
 const MAX_TIMERS_PER_FILE = 10;
+/** How long a file whose timer did not fire waits: as long as it is overdue, within these. */
+const PARK_MIN_MS = 60_000;
+const PARK_MAX_MS = 60 * 60_000;
 
 export interface JourneyTickResult {
   accounts: number;
@@ -76,7 +84,9 @@ export async function runJourneyTick({
     account_id: string;
     workflow_key: string;
   }[]) {
-    const def = workflows[s.workflow_key];
+    const def = Object.hasOwn(workflows, s.workflow_key)
+      ? workflows[s.workflow_key]
+      : undefined;
     if (!def) {
       console.warn(
         `[journeys] account ${s.account_id}: unknown workflow ${s.workflow_key}; not ticked`
@@ -104,19 +114,44 @@ export async function runJourneyTick({
 
   // 1. Due timers. handle() drains the file after each commit.
   const handled = new Set<string>();
-  const { data: due, error: dueErr } = await db
-    .from('journey_files')
-    .select('id, account_id')
-    .in('account_id', accountIds)
-    .is('closed_at', null)
-    .lte('next_timer_at', at)
-    .order('next_timer_at', { ascending: true })
-    .limit(limit);
-  if (dueErr) throw new JourneyDbError('journey_files', dueErr);
-  for (const f of (due ?? []) as { id: string; account_id: string }[]) {
+  const due = await fairDueRows(async (excluded) => {
+    const ids = accountIds.filter((id) => !excluded.includes(id));
+    if (!ids.length) return [];
+    const { data, error: dueErr } = await db
+      .from('journey_files')
+      .select('id, account_id, next_timer_at')
+      .in('account_id', ids)
+      .is('closed_at', null)
+      .lte('next_timer_at', at)
+      .order('next_timer_at', { ascending: true })
+      .limit(FAIR_PAGE);
+    if (dueErr) throw new JourneyDbError('journey_files', dueErr);
+    return (data ?? []) as {
+      id: string;
+      account_id: string;
+      next_timer_at: string;
+    }[];
+  });
+  // Only while it is still due: a commit made meanwhile has set the real time, and the next one will again.
+  const park = async (fileId: string, dueSince: number) => {
+    const wait =
+      Math.min(Math.max(now.getTime() - dueSince, PARK_MIN_MS), PARK_MAX_MS) ||
+      PARK_MAX_MS; // NaN: an unreadable time
+    const { error: parkErr } = await db
+      .from('journey_files')
+      .update({ next_timer_at: toIso(now.getTime() + wait) })
+      .eq('id', fileId)
+      .lte('next_timer_at', at);
+    if (parkErr)
+      console.error(`[journeys] file ${fileId}: not parked:`, parkErr.message);
+  };
+  for (const f of due.slice(0, limit)) {
     const runner = runnerOf.get(f.account_id)!;
     handled.add(f.id);
     const tried = new Set<string>();
+    let dueSince = toMs(f.next_timer_at);
+    let fired = false;
+    let refused = false;
     try {
       for (let i = 0; i < MAX_TIMERS_PER_FILE; i++) {
         const file = await store.load(f.id);
@@ -127,6 +162,7 @@ export async function runJourneyTick({
         if (!timer) break;
         const id = `timer:${timer.kind}:${timer.fireAt}`;
         tried.add(id);
+        if (!refused) dueSince = toMs(timer.fireAt);
         const r = await runner.handle(
           {
             type: 'TIMER',
@@ -138,27 +174,33 @@ export async function runJourneyTick({
           at
         );
         if (r.status === 'ok') {
+          fired = true;
           result.timersFired++;
           result.delivered += r.drain.delivered;
           result.dropped += r.drain.dropped ?? 0;
           if (r.drain.error) throw r.drain.error;
-        } else if (r.status === 'rejected')
-          console.warn(
-            `[journeys] file ${f.id}: timer ${id} rejected: ${r.error.message}`
-          );
+        } else {
+          refused = true;
+          if (r.status === 'rejected')
+            console.warn(
+              `[journeys] file ${f.id}: timer ${id} rejected: ${r.error.message}`
+            );
+        }
       }
+      if (refused || !fired) await park(f.id, dueSince);
     } catch (err) {
       result.errors++;
       console.error(
         `[journeys] file ${f.id}: timer tick failed:`,
         err instanceof Error ? err.message : err
       );
+      await park(f.id, dueSince);
     }
   }
 
   // 2. Files whose head outbox item is due (a quiet-hours SEND and its LOG_COST wait until their not_before), fairly:
-  // a head that failed recently is backed off and never-tried heads go first (journey_drain_candidates, 086), so a
-  // file stuck on one item cannot hold a slot every tick and starve the others.
+  // a head that failed recently is backed off and never-tried heads go first, one file of each account per round
+  // (journey_drain_candidates, 328), so neither a file stuck on one item nor one account's backlog starves the others.
   const { data: pending, error: pendErr } = await db.rpc(
     'journey_drain_candidates',
     { p_now: at, p_limit: limit, p_account_ids: accountIds }

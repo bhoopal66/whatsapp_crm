@@ -169,7 +169,9 @@ export async function dispatchInboundToJourney(
     const workflows = deps.workflows ?? {
       [SHIPPED_WORKFLOW_KEY]: SHIPPED_WORKFLOW,
     };
-    const def = workflows[settings.workflow_key];
+    const def = Object.hasOwn(workflows, settings.workflow_key)
+      ? workflows[settings.workflow_key]
+      : undefined;
     if (!def) {
       console.warn(
         `[journeys] account ${accountId}: unknown workflow ${settings.workflow_key}; inbound not handled`

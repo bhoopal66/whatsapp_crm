@@ -132,6 +132,7 @@ describe('/api/journeys/settings', () => {
       { copy: [] },
       { copy: { footer: {} } },
       { copy: { titles: { POS: 3 } } },
+      { copy: { titles: { POS: 'x'.repeat(48 * 1024) } } },
       { copy: { messages: { welcome_menu: 'Hi' } } },
       { copy: { messages: { welcome_menu: { body: 1 } } } },
       { copy: { messages: { welcome_menu: { emoji: 'x' } } } },

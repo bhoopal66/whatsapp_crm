@@ -242,12 +242,12 @@ describe('runJourneyTick: timers', () => {
     });
     expect(queries[1]).toEqual([
       ['from', 'journey_files'],
-      ['select', 'id, account_id'],
+      ['select', 'id, account_id, next_timer_at'],
       ['in', 'account_id', ['a1']],
       ['is', 'closed_at', null],
       ['lte', 'next_timer_at', AT],
       ['order', 'next_timer_at', { ascending: true }],
-      ['limit', 7],
+      ['limit', 50],
       ['await'],
     ]);
   });
@@ -362,6 +362,185 @@ describe('runJourneyTick: timers', () => {
     );
     expect(runners[0].handle).toHaveBeenCalledTimes(2);
     expect(result).toEqual({ ...ZERO, accounts: 1, timersFired: 1 });
+  });
+});
+
+describe('runJourneyTick: no workspace holds back another', () => {
+  const dueRow = (id: string, account_id: string, m: number) => {
+    putFile(id, timer('REMIND', m));
+    return { id, account_id, next_timer_at: minutes(m) };
+  };
+  const parked = (queries: unknown[][][]) =>
+    queries
+      .filter((q) => q[1]?.[0] === 'update')
+      .map((q) => [
+        q[2][2],
+        (q[1][1] as { next_timer_at: string }).next_timer_at,
+      ]);
+
+  it("fires another account's only timer in the first tick, past 60 older files", async () => {
+    const all = Array.from({ length: 60 }, (_, i) =>
+      dueRow(`a-${i}`, 'a1', -1000 + i)
+    );
+    const b = dueRow('b-1', 'a2', -1);
+    const { result, queries } = await tick([
+      enabled(['a1', KEY], ['a2', KEY]),
+      { data: all.slice(0, 50) },
+      rows(b),
+    ]);
+    expect(queries[2]).toContainEqual(['in', 'account_id', ['a2']]);
+    expect(runners[0].handle.mock.calls.map(([e]) => e.fileId)).toEqual([
+      'a-0',
+      'b-1',
+      ...Array.from({ length: 9 }, (_, i) => `a-${i + 1}`),
+    ]);
+    expect(result.timersFired).toBe(11);
+  });
+
+  it('works at most `limit` files, still one of each account per round', async () => {
+    const due = [
+      dueRow('a-1', 'a1', -9),
+      dueRow('a-2', 'a1', -8),
+      dueRow('b-1', 'a2', -1),
+    ];
+    await tick([enabled(['a1', KEY], ['a2', KEY]), { data: due }], {
+      limit: 2,
+    });
+    expect(runners[0].handle.mock.calls.map(([e]) => e.fileId)).toEqual([
+      'a-1',
+      'b-1',
+    ]);
+  });
+
+  it('does not fail on a workflow key every object has; the account is not ticked', async () => {
+    const { result, queries } = await tick([
+      enabled(['a1', 'constructor'], ['a2', '__proto__']),
+    ]);
+    expect(result).toEqual(ZERO);
+    expect(queries).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/unknown workflow constructor/)
+    );
+  });
+
+  it('parks a file that fails, for as long as it is overdue (1 minute to 1 hour)', async () => {
+    handleImpl = async (e) => {
+      if (e.fileId !== 'ok') throw new TypeError('poisoned');
+      clearTimer(e);
+      return ok();
+    };
+    const { result, queries } = await tick([
+      enabled(['a1', KEY]),
+      rows(
+        dueRow('old', 'a1', -10_000),
+        dueRow('mid', 'a1', -7),
+        dueRow('new', 'a1', 0),
+        dueRow('ok', 'a1', -2)
+      ),
+    ]);
+    expect(result).toMatchObject({ timersFired: 1, errors: 3 });
+    expect(parked(queries)).toEqual([
+      ['old', minutes(60)],
+      ['mid', minutes(7)],
+      ['new', minutes(1)],
+    ]);
+    // Never over a time a commit set meanwhile.
+    expect(queries[2]).toEqual([
+      ['from', 'journey_files'],
+      ['update', { next_timer_at: minutes(60) }],
+      ['eq', 'id', 'old'],
+      ['lte', 'next_timer_at', AT],
+      ['await'],
+    ]);
+  });
+
+  it('parks by the age of the timer, not of the last parking, so the wait grows', async () => {
+    const row = dueRow('f1', 'a1', -30);
+    handleImpl = async () => Promise.reject(new Error('poisoned'));
+    const { queries } = await tick([
+      enabled(['a1', KEY]),
+      rows({ ...row, next_timer_at: AT }),
+    ]);
+    expect(parked(queries)).toEqual([['f1', minutes(30)]]);
+  });
+
+  it.each([
+    ['duplicate', { status: 'duplicate' }],
+    ['not_found', { status: 'not_found' }],
+    ['rejected', { status: 'rejected', error: { code: 'X', message: 'no' } }],
+  ] as [string, HandleResult][])(
+    'parks a file whose timer answers %s, and one that has no due timer',
+    async (_name, answer) => {
+      handleImpl = async () => answer;
+      const idle = dueRow('idle', 'a1', -5);
+      putFile('idle', timer('LATER', 30));
+      const { queries } = await tick([
+        enabled(['a1', KEY]),
+        rows(dueRow('f1', 'a1', -4), idle),
+      ]);
+      expect(parked(queries)).toEqual([
+        ['f1', minutes(4)],
+        ['idle', minutes(5)],
+      ]);
+    }
+  );
+
+  it('parks a file that cannot be read, and goes on when parking fails', async () => {
+    const bad = dueRow('bad', 'a1', -3);
+    const good = dueRow('good', 'a1', -1);
+    h.load.mockImplementation(async (id: string) => {
+      if (id === 'bad') throw new Error('unreadable');
+      return files.get(id) ?? null;
+    });
+    const { result, queries } = await tick([
+      enabled(['a1', KEY]),
+      rows(bad, good),
+      { error: { message: 'boom' } },
+    ]);
+    expect(parked(queries)).toEqual([['bad', minutes(3)]]);
+    expect(result).toMatchObject({ timersFired: 1, errors: 1 });
+    expect(error).toHaveBeenCalledWith(
+      '[journeys] file bad: not parked:',
+      'boom'
+    );
+  });
+
+  it('does not park a file whose timers all fired', async () => {
+    const { queries } = await tick([
+      enabled(['a1', KEY]),
+      rows(dueRow('f1', 'a1', -5)),
+    ]);
+    expect(parked(queries)).toEqual([]);
+  });
+
+  it('a file that fails every tick does not stop the others on the next one', async () => {
+    // 50 poisoned files are a whole page; `next_timer_at` orders the queue.
+    const queue = new Map<string, string>();
+    for (let i = 0; i < 50; i++)
+      queue.set(dueRow(`poison-${i}`, 'a1', -900 + i).id, minutes(-900 + i));
+    queue.set(dueRow('good', 'a1', -1).id, minutes(-1));
+    handleImpl = async (e) => {
+      if (e.fileId !== 'good') throw new TypeError('poisoned');
+      clearTimer(e);
+      return ok();
+    };
+    for (let m = 0; m < 2; m++) {
+      const due = [...queue]
+        .filter(([, t]) => t <= minutes(m))
+        .sort(([, x], [, y]) => x.localeCompare(y))
+        .slice(0, 50)
+        .map(([id, next_timer_at]) => ({
+          id,
+          account_id: 'a1',
+          next_timer_at,
+        }));
+      const { queries } = await tick([enabled(['a1', KEY]), { data: due }], {
+        now: new Date(minutes(m)),
+      });
+      for (const [id, t] of parked(queries))
+        queue.set(id as string, t as string);
+    }
+    expect(files.get('good')!.timers).toEqual([]);
   });
 });
 

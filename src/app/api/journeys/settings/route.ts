@@ -30,6 +30,9 @@ const toJson = (row: SettingsRow | null) => ({
 /** The CHECK on journey_settings.taamul_did (migration 086). */
 const E164 = /^\+[1-9][0-9]{6,14}$/;
 
+/** Below migration 328's CHECK (64 kB of jsonb text, which has more spaces). */
+const MAX_COPY_BYTES = 48 * 1024;
+
 const allStrings = (v: unknown): v is Record<string, string> =>
   isRecord(v) && Object.values(v).every((s) => typeof s === 'string');
 
@@ -41,6 +44,8 @@ const allStrings = (v: unknown): v is Record<string, string> =>
  */
 function copyError(copy: unknown): string | null {
   if (!isRecord(copy)) return 'copy must be an object';
+  if (Buffer.byteLength(JSON.stringify(copy)) > MAX_COPY_BYTES)
+    return 'copy is too long';
   for (const key of Object.keys(copy))
     if (key !== 'messages' && key !== 'titles')
       return `copy.${key} is not a copy section (messages, titles)`;

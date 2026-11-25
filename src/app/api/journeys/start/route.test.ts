@@ -140,6 +140,17 @@ describe('POST /api/journeys/start', () => {
     expect(h.ensureOpenFile).not.toHaveBeenCalled();
   });
 
+  it('answers 409 for a workflow key every object has', async () => {
+    setup(
+      { data: OPTED_IN },
+      { data: { enabled: true, workflow_key: 'constructor' } }
+    );
+    const res = await post({ contactId: CONTACT });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'UNKNOWN_WORKFLOW' });
+    expect(h.ensureOpenFile).not.toHaveBeenCalled();
+  });
+
   it('answers 400 for a bad contact id and 404 for one the caller cannot see', async () => {
     setup();
     expect((await post({})).status).toBe(400);

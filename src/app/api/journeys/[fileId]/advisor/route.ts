@@ -65,7 +65,9 @@ export async function POST(
       outcome: { kind: string; reason: string } | null;
     } | null;
     if (!file) return fail(404, 'Journey not found');
-    const def = WORKFLOWS[file.workflow_key];
+    const def = Object.hasOwn(WORKFLOWS, file.workflow_key)
+      ? WORKFLOWS[file.workflow_key]
+      : undefined;
     if (!def)
       return fail(
         409,
