@@ -1649,6 +1649,9 @@ jobs:
       - name: Verify case file versions
         run: supabase db query --local --file supabase/ci/verify-case-file-versions.sql
 
+      - name: Verify what a signed-in session may reach (321)
+        run: supabase db query --local --file supabase/ci/verify-session-grants.sql
+
       # Migration 316: the rest of the case desk findings.
       - name: Verify the rest of the case desk
         run: supabase db query --local --file supabase/ci/verify-desk-rest.sql

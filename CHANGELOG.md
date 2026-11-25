@@ -12,6 +12,23 @@ and polish.
 
 ## [Unreleased]
 
+### Security: what a signed-in session may reach in the database
+
+An invitation can be used only with its link (the stored hash opened it
+too), a revoked API key stays revoked, people change only their own name and
+picture on their profile, a login keeps its 20 newest push devices, and the
+anonymous role holds no table rights.
+
+**Migration required: 321** (`321_session_grants.sql`, after 287).
+
+### Security: scripts run only with the page's own nonce
+
+The Content-Security-Policy is enforced on every page (it was report-only):
+no inline script, no `eval`, no plug-ins, and script files only from this
+site. A custom reverse proxy must not cache pages or rewrite their HTML
+(Cloudflare: switch off Rocket Loader, Email Obfuscation and Web Analytics
+injection for the app's host).
+
 ### Fixed: going back to an earlier case document had no effect
 
 Attaching a good document again after a bad upload, or one whose expiry date
