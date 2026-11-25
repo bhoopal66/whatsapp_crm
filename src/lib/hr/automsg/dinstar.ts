@@ -165,7 +165,7 @@ export function createDinstarSmsSendPort(
           })
         )
       : fetch);
-  const base = cfg.baseUrl.replace(/\/+$/, '');
+  const base = cfg.baseUrl.replace(/(?<!\/)\/+$/, '');
   const url = `${base}/api/send_sms`;
   const auth = `Basic ${Buffer.from(`${cfg.username}:${cfg.password}`).toString('base64')}`;
   const cap = cfg.maxPerMinute;

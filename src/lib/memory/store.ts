@@ -454,7 +454,7 @@ export class MemoryStore {
         refused: 'EMPTY',
         reason: 'content is blank after redaction',
       };
-    const chars = Array.from(text.replace(/^ +| +$/g, '')).length;
+    const chars = Array.from(text.replace(/^ +|(?<! ) +$/g, '')).length;
     if (chars > MAX_CONTENT_CHARS)
       return {
         ok: false,
@@ -682,7 +682,7 @@ export class MemoryStore {
     }
     const r = redact(raw);
     if (!r.ok) return { ok: false, reason: 'REFUSED', detail: r.reason };
-    const text = r.text.replace(/^\s+|\s+$/g, '');
+    const text = r.text.replace(/^\s+|(?<!\s)\s+$/g, '');
     if (text === '')
       return {
         ok: false,

@@ -139,7 +139,7 @@ const words = (s: string) =>
 // a digit, and any '%', belong to the word.
 const EDGE = String.raw`[.,;:!?…"'“”‘’«»()\[\]{}،؛؟۔*_–—-]`;
 const LEADING = new RegExp(String.raw`^(?:(?![.,–-]\p{Nd})${EDGE})+`, 'u');
-const TRAILING = new RegExp(`${EDGE}+$`, 'u');
+const TRAILING = new RegExp(`(?<!${EDGE})${EDGE}+$`, 'u');
 
 /** An answer for comparing: case, whitespace and the punctuation at word
  *  edges aside, every word counts (a digit, a "not", a "%"). */
@@ -376,7 +376,7 @@ export function parseSkillUpdate(
   const body = raw
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/, '');
+    .replace(/(?<!\s)\s*```$/, '');
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);

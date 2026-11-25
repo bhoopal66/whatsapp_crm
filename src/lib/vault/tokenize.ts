@@ -34,6 +34,7 @@ import {
   type RedactResult,
   type RedactionType,
 } from '@/lib/memory/redact';
+import { emailSpans, SpanSet } from '@/lib/text/linear';
 import type { VaultKind } from './crypto';
 import type { VaultSubject } from './types';
 
@@ -216,12 +217,13 @@ function cardRuns(
   folded: string,
   claimed: readonly { start: number; end: number }[]
 ): Array<readonly [number, number]> {
-  let masked = folded;
-  for (const s of claimed)
-    masked =
-      masked.slice(0, s.start) +
-      'x'.repeat(s.end - s.start) +
-      masked.slice(s.end);
+  const parts: string[] = [];
+  let at = 0;
+  for (const s of claimed) {
+    parts.push(folded.slice(at, s.start), 'x'.repeat(s.end - s.start));
+    at = s.end;
+  }
+  const masked = parts.join('') + folded.slice(at);
   const out: Array<readonly [number, number]> = [];
   for (const m of masked.matchAll(RUN_RE))
     if (cardRun(m[0], true)) out.push([m.index, m.index + m[0].length]);
@@ -236,13 +238,11 @@ function cardRuns(
  *  is left alone. Returns the card ranges, view [start, end). */
 function wholeRunCards(
   folded: string,
-  spans: readonly { start: number; end: number; type: RedactionType }[]
+  spans: SpanSet<{ start: number; end: number; type: RedactionType }>
 ): Array<readonly [number, number]> {
   const out: Array<readonly [number, number]> = [];
   for (const m of folded.matchAll(RUN_RE)) {
-    const inside = spans.filter(
-      (x) => x.start < m.index + m[0].length && x.end > m.index
-    );
+    const inside = spans.inside(m.index, m.index + m[0].length);
     const values = inside.filter((x) => x.type !== 'CARD');
     if (
       values.length !== 1 ||
@@ -261,12 +261,12 @@ function wholeRunCards(
   return out;
 }
 
+/** An e-mail address, claimed before every rule (emailSpans: a regex for it is quadratic). */
+const EMAIL_LOCAL = /^[\p{L}\p{N}._%+-]$/u;
+const EMAIL_DOMAIN =
+  /[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/uy;
+
 const RULES: readonly Rule[] = [
-  {
-    type: 'EMAIL',
-    re: /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu,
-    group: 0,
-  },
   {
     type: 'IBAN',
     re: new RegExp(`(?<![A-Za-z0-9])AE(?:${SEP}[0-9]){21}(?![0-9])`, 'giu'),
@@ -298,7 +298,7 @@ const RULES: readonly Rule[] = [
   },
   {
     type: 'OTP',
-    re: /(?:\b(?:otp|pin|cvv2?|cvc|passcode|one[- ]time (?:password|code|pin)|verification code|security code|auth(?:entication)? code)(?!\p{L})|\u0631\u0645\u0632 \u0627\u0644\u062a\u062d\u0642\u0642|\u0631\u0645\u0632 \u0627\u0644\u062a\u0641\u0639\u064a\u0644|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631\u064a|\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631|\u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631|\u0627\u0644\u0631\u0645\u0632|\u0631\u0645\u0632)[\s:=#.\-]*(?:(?:code|number|no|is|was|\u0647\u0648)[\s:=#.\-]*)*(?:\p{L}+[\s:=#.\-]+){0,3}([0-9]{3,8})(?![0-9])/giu,
+    re: /(?:\b(?:otp|pin|cvv2?|cvc|passcode|one[- ]time (?:password|code|pin)|verification code|security code|auth(?:entication)? code)(?!\p{L})|\u0631\u0645\u0632 \u0627\u0644\u062a\u062d\u0642\u0642|\u0631\u0645\u0632 \u0627\u0644\u062a\u0641\u0639\u064a\u0644|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631\u064a|\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631|\u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631|\u0627\u0644\u0631\u0645\u0632|\u0631\u0645\u0632)[\s:=#.\-]*(?:(?:code|number|no|is|was|\u0647\u0648)[\s:=#.\-]*)*(?:\p{L}{1,100}[\s:=#.\-]+){0,3}([0-9]{3,8})(?![0-9])/giu,
     group: 1,
   },
   {
@@ -335,10 +335,10 @@ interface Span {
 }
 
 /** All redaction spans on the view, claimed in rule priority order (a later rule never touches an earlier span). */
-function detect(folded: string): Span[] {
-  const spans: Span[] = [];
-  const overlaps = (s: number, e: number) =>
-    spans.some((x) => s < x.end && e > x.start);
+function detect(folded: string): SpanSet<Span> {
+  const spans = new SpanSet<Span>();
+  for (const [start, end] of emailSpans(folded, EMAIL_LOCAL, EMAIL_DOMAIN))
+    spans.add({ start, end, type: 'EMAIL' });
   for (const rule of RULES) {
     const re = new RegExp(
       rule.re.source,
@@ -353,32 +353,29 @@ function detect(folded: string): Span[] {
         : ([0, value.length] as const);
       const start = idx[0] + (span ? span[0] : 0);
       const end = idx[0] + (span ? span[1] : 0);
-      if (end <= start || overlaps(start, end)) {
+      if (end <= start || spans.overlaps(start, end)) {
         if (rule.refine) re.lastIndex = m.index + 1;
         continue;
       }
       if (rule.refine) re.lastIndex = end;
-      spans.push({ start, end, type: rule.type });
+      spans.add({ start, end, type: rule.type });
     }
   }
-  for (const [start, end] of cardRuns(folded, spans))
-    spans.push({ start, end, type: 'CARD' });
-  return spans.sort((a, b) => a.start - b.start);
+  for (const [start, end] of cardRuns(folded, spans.list))
+    spans.add({ start, end, type: 'CARD' });
+  return spans;
 }
 
 /** Apply wholeRunCards to detect()'s spans: each card range replaces the spans it covers by one span of the PHONE /
  *  ACCT type it absorbed, marked card (so it is staged with a sentinel, written as [CARD] and never put). */
-function claimCardRuns(folded: string, spans: Span[]): Span[] {
-  let out = spans;
+function claimCardRuns(folded: string, spans: SpanSet<Span>): Span[] {
   for (const [start, end] of wholeRunCards(folded, spans)) {
-    const inside = out.filter((x) => x.start < end && x.end > start);
-    const type = inside.find(
-      (x) => x.type === 'PHONE' || x.type === 'ACCT'
-    )!.type;
-    out = out.filter((x) => !(x.start < end && x.end > start));
-    out.push({ start, end, type, card: true });
+    const type = spans
+      .inside(start, end)
+      .find((x) => x.type === 'PHONE' || x.type === 'ACCT')!.type;
+    spans.replace({ start, end, type, card: true });
   }
-  return out.sort((a, b) => a.start - b.start);
+  return spans.list;
 }
 
 // ---- tokenisation ---------------------------------------------------------------------------------------------------
@@ -475,15 +472,18 @@ export async function tokenizeSensitive(
 
   const red = redactImpl(staged);
   if (!red.ok) return { ok: false, reason: red.reason };
-  let out = red.text;
-  for (let i = 0; i < placeholders.length; i++) {
-    const sentinel = String.fromCharCode(SENTINEL_BASE + i);
-    const parts = out.split(sentinel);
-    if (parts.length !== 2)
-      return { ok: false, reason: 'tokenisation failed: placeholder lost' };
-    out = parts[0] + placeholders[i]! + parts[1];
-  }
-  if (PRIVATE_USE.test(out))
+  // One pass: splitting the whole text once per value is quadratic.
+  const seen = new Array<number>(placeholders.length).fill(0);
+  let stray = false;
+  const out = red.text.replace(/[\ue000-\uf8ff]/g, (c) => {
+    const i = c.charCodeAt(0) - SENTINEL_BASE;
+    if (i >= placeholders.length) stray = true;
+    else seen[i]!++;
+    return placeholders[i] ?? c;
+  });
+  if (seen.some((k) => k !== 1))
+    return { ok: false, reason: 'tokenisation failed: placeholder lost' };
+  if (stray || PRIVATE_USE.test(out))
     return { ok: false, reason: 'tokenisation failed: stray sentinel' };
   return { ok: true, text: out, vaulted };
 }

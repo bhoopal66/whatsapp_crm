@@ -501,7 +501,7 @@ export function identityIds(v: unknown): string[] {
     const r = (item ?? {}) as { waId?: unknown; jid?: unknown };
     if (typeof r.waId === 'string' && r.waId) out.push(r.waId);
     else if (typeof r.jid === 'string' && r.jid) {
-      out.push(r.jid.replace(/@.*$/, ''));
+      out.push(r.jid.replace(/@.*/s, ''));
     }
   }
   return out;

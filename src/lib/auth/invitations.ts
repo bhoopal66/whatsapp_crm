@@ -68,7 +68,7 @@ export function hashInviteToken(token: string): string {
  * without sweating slash hygiene).
  */
 export function inviteUrl(token: string, baseUrl: string): string {
-  const trimmed = baseUrl.replace(/\/+$/, "");
+  const trimmed = baseUrl.replace(/(?<!\/)\/+$/, "");
   return `${trimmed}/join/${token}`;
 }
 

@@ -74,7 +74,7 @@ export function csvTime(at: string | null | undefined): string {
  * Dubai's day: in UTC a file saved before 04:00 carried yesterday's.
  */
 export function csvFileName(stem: string, date: Date = new Date()): string {
-  const clean = stem.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  const clean = stem.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|(?<!-)-+$/g, '');
   return `${clean || 'export'}-${dubaiDay(date)}.csv`;
 }
 

@@ -666,7 +666,7 @@ const BLOCKS: RegExp[] = [
     S`(?<![\p{N}.,])\d[\d,.]*\s*(?:aed|dhs?|dirhams?|usd|sar|qar|eur|gbp|k|mn|million|thousand|درهم|دراهم|ريال|الف|الاف|مليون)${R0}`
   ),
   rx(S`(?<![\p{N}.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?`),
-  rx(S`\d+(?:[.,]\d+)?\s*%`),
+  rx(S`(?<!\d)\d+(?:[.,]\d+)?\s*%`),
   rx(S`${L0}24\s*/\s*7${R0}`),
   rx(S`${L0}(?:v|version\s*)\d+(?:\.\d+)+`),
   rx(S`${L0}good\s*(?:morning|afternoon|evening|night)${R0}`),

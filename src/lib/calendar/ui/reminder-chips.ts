@@ -29,9 +29,9 @@ export function toggleReminder(list: readonly number[], minutes: number) {
  * suffix ("90", "2h", "1d"). Null when it is not one, or out of range.
  */
 export function parseCustomReminder(input: string): number | null {
-  const m = /^\s*(\d{1,5})\s*([mhd]?)\s*$/i.exec(input);
+  const m = /^\s*(\d{1,5})(?:\s*([mhd]))?\s*$/i.exec(input);
   if (!m) return null;
-  const unit = m[2].toLowerCase();
+  const unit = (m[2] ?? '').toLowerCase();
   const minutes = Number(m[1]) * (unit === 'd' ? 1440 : unit === 'h' ? 60 : 1);
   if (minutes > REMINDER_MAX_MINUTES) return null;
   return minutes;

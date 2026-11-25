@@ -92,7 +92,7 @@ export function exportFileName(
     (channelName ?? '')
       .normalize('NFKD')
       .replace(/[^A-Za-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
+      .replace(/^-+|(?<!-)-+$/g, '')
       .toLowerCase()
       .slice(0, 40) || 'channel';
   const f = day(from);

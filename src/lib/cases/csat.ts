@@ -107,8 +107,10 @@ const STAR_CLASS = '[⭐★🌟]';
 const TRAIL =
   '[\\s.,،!؟?;؛:…*~)\'"’”»–—\\-\\p{Extended_Pictographic}\\u{1F3FB}-\\u{1F3FF}\\u200D\\u20E3]*';
 const END_WORD = '(?![\\p{L}\\p{M}\\p{N}])';
+// Star runs are bounded and the rest of a run is TRAIL's: an unbounded run
+// next to TRAIL (the same characters) was cubic, 4 s for 1,000 stars.
 // Unmistakably a rating, so a bare space may lead into the comment.
-const EXPLICIT = `(?:\\/ ?5|out of 5|stars?|نجوم|نجمة|نجمات)${END_WORD}|${STAR_CLASS}+`;
+const EXPLICIT = `(?:\\/ ?5|out of 5|stars?|نجوم|نجمة|نجمات)${END_WORD}|${STAR_CLASS}{1,20}`;
 // "4 of 5 documents sent" is not a rating: these need a separator.
 const OUT_OF = `(?:of 5|من ?5)${END_WORD}`;
 
@@ -121,11 +123,11 @@ const RE_SEPARATED = new RegExp(
   'iu'
 );
 const RE_EXPLICIT = new RegExp(
-  `^([1-5]) ?(?:${EXPLICIT})(?: ?${STAR_CLASS}+)? ((?!\\p{N})[\\s\\S]+)$`,
+  `^([1-5]) ?(?:${EXPLICIT})(?: ?${STAR_CLASS}{1,20})? ((?!\\p{N})[\\s\\S]+)$`,
   'iu'
 );
 const RE_STARS = new RegExp(
-  `^(${STAR_CLASS}(?: ?${STAR_CLASS})*)(?:${TRAIL}|\\s+((?!\\p{N})[\\s\\S]+))$`,
+  `^(${STAR_CLASS}(?: ?${STAR_CLASS}){0,5})(?:${TRAIL}|\\s+((?!\\p{N})[\\s\\S]+))$`,
   'u'
 );
 
@@ -153,11 +155,14 @@ const LIST_ITEM = /(?:^|\s)\p{N}\s?[-–—.):]\s/u;
 export function parseCsatReply(
   text: string | null | undefined
 ): CsatReply | null {
-  if (!text) return null;
+  // Tested before the clean-up: a rating with its comment is short, and a
+  // longer text is not worth cleaning to find out.
+  if (!text || text.length > 2 * MAX_REPLY) return null;
   const t = asciiDigits(text)
     .replace(/️/g, '')
     .replace(/[^\S\n]+/g, ' ')
-    .replace(/ *\n\s*/g, '\n')
+    .replace(/(?<! ) +\n/g, '\n')
+    .replace(/\n\s+/g, '\n')
     .trim();
   if (t.length === 0 || t.length > MAX_REPLY + 20) return null;
 
@@ -239,7 +244,7 @@ export function csatBankProduct(
 ): string {
   const bank = bankName?.trim() || '';
   let prod = (product ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
-  if (trigger === 'approved') prod = prod.replace(/\s*\baccount$/, '');
+  if (trigger === 'approved') prod = prod.replace(/(?<!\s)\s*\baccount$/, '');
   const out = [bank, prod].filter(Boolean).join(' ');
   return out || 'bank';
 }

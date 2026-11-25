@@ -120,7 +120,7 @@ export function parseContactTable(
   const companyIdx = headerIndex(headers, 'company');
   const cellAt = (cells: string[], idx: number) =>
     idx >= 0
-      ? cells[idx]?.trim().replace(/\s*[\r\n]+\s*/g, ' ') || undefined
+      ? cells[idx]?.trim().replace(/\s+/g, (m) => (/[\r\n]/.test(m) ? ' ' : m)) || undefined
       : undefined;
 
   const rows: ParsedContactRow[] = [];

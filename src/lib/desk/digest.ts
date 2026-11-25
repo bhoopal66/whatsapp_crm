@@ -23,11 +23,12 @@ const STOP_WORDS = new Set([
 ]);
 
 export function isStopWord(text: string | null | undefined): boolean {
-  if (!text) return false;
+  // A stop word is a short message; nothing longer is even cleaned.
+  if (!text || text.length > 200) return false;
   const t = text
     .trim()
     .toLowerCase()
-    .replace(/[.!؟?,،\s]+$/u, '')
+    .replace(/(?<![.!؟?,،\s])[.!؟?,،\s]+$/u, '')
     .replace(/\s+/g, ' ');
   return t.length > 0 && t.length <= 20 && STOP_WORDS.has(t);
 }

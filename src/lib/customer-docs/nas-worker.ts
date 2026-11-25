@@ -145,7 +145,7 @@ export function loadConfig(
 ): { config: WorkerConfig } | { error: string } {
   const base = (env.SUPABASE_INTERNAL_URL || env.NEXT_PUBLIC_SUPABASE_URL || '')
     .trim()
-    .replace(/\/+$/, '');
+    .replace(/(?<!\/)\/+$/, '');
   const key = (env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const rootRaw = (env.CUSTOMER_DOCS_NAS_ROOT || '').trim();
   const mountRaw = (env.CUSTOMER_DOCS_NAS_MOUNT || '').trim();
@@ -361,7 +361,7 @@ export function sanitizeBase(raw: string, fallback: string): string {
     .replace(/[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g, '')
     .replace(/[\\/:*?"<>|]/g, '-')
     .replace(/ {2,}/g, ' ')
-    .replace(/^[ .]+|[ .]+$/g, '');
+    .replace(/^[ .]+|(?<![ .])[ .]+$/g, '');
   return s || fallback;
 }
 
@@ -418,7 +418,7 @@ export function fileNameFor(
     Buffer.byteLength(prefix, 'utf8') -
     Buffer.byteLength(`.${ext}`, 'utf8');
   if (Buffer.byteLength(base, 'utf8') > budget) {
-    base = cutToBytes(base, budget).replace(/[ .]+$/, '');
+    base = cutToBytes(base, budget).replace(/(?<![ .])[ .]+$/, '');
   }
   return `${prefix}${base}.${ext}`;
 }
@@ -460,7 +460,7 @@ for (const [net, bits] of [
  */
 export function isSafeExternalUrl(u: URL): boolean {
   if (u.protocol !== 'https:') return false;
-  let host = u.hostname.toLowerCase().replace(/\.+$/, '');
+  let host = u.hostname.toLowerCase().replace(/(?<!\.)\.+$/, '');
   if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
   if (!host) return false;
   const family = isIP(host);
@@ -498,7 +498,7 @@ export function resolveMediaUrl(
   if (at >= 0) {
     return {
       ok: true,
-      url: `${baseUrl.replace(/\/+$/, '')}${u.pathname.slice(at)}${u.search}`,
+      url: `${baseUrl.replace(/(?<!\/)\/+$/, '')}${u.pathname.slice(at)}${u.search}`,
       internal: true,
     };
   }
@@ -613,7 +613,7 @@ export function storageObjectUrl(
   if (/^\s*$/.test(path) || path.startsWith('/')) return null;
   if (/(^|\/)\.\.(\/|$)/.test(path)) return null;
   const encoded = path.split('/').map(encodeURIComponent).join('/');
-  return `${baseUrl.replace(/\/+$/, '')}/storage/v1/object/${bucket}/${encoded}`;
+  return `${baseUrl.replace(/(?<!\/)\/+$/, '')}/storage/v1/object/${bucket}/${encoded}`;
 }
 
 /**
@@ -683,7 +683,7 @@ export function makeRpc(opts: {
   timeoutMs?: number;
 }): Rpc {
   const fetchImpl = opts.fetchImpl ?? fetch;
-  const base = opts.baseUrl.replace(/\/+$/, '');
+  const base = opts.baseUrl.replace(/(?<!\/)\/+$/, '');
   return async (name, args) => {
     const res = await fetchImpl(`${base}/rest/v1/rpc/${name}`, {
       method: 'POST',

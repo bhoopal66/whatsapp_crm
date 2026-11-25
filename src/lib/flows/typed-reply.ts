@@ -72,7 +72,7 @@ const ARABIC_MARKS = /[ؐ-ًؚ-ٰٟۖ-ۜ۟-۪ۨ-ۭـ]/g;
 // combiner (so "2️⃣" reads as "2") and emoji tag characters.
 const EMOJI =
   /[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}‍︎️⃣\u{E0020}-\u{E007F}]/gu;
-const EDGE = /^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu;
+const EDGE = /^[\p{P}\p{S}\s]+|(?<![\p{P}\p{S}\s])[\p{P}\p{S}\s]+$/gu;
 
 /** Arabic-Indic (U+0660..) and Extended Arabic-Indic (U+06F0..) to ASCII. */
 function asciiDigits(s: string): string {
@@ -102,7 +102,7 @@ function labelKey(s: string): string {
 
 // "no" is deliberately not a prefix: "no 2" may mean "not 2".
 const ORDINAL =
-  /^(?:(?:option|opt|choice|number|num|رقم|خيار|الخيار)\.?\s*)?#?\s*(\d{1,2})$/u;
+  /^(?:(?:option|opt|choice|number|num|رقم|خيار|الخيار)\.?\s*)?(?:#\s*)?(\d{1,2})$/u;
 
 /** The 1-based ordinal the text names, or null. Range is the caller's. */
 export function parseOrdinal(text: string): number | null {

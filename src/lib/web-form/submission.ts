@@ -76,7 +76,7 @@ export interface CleanSubmission {
   pageUrl: string | null;
 }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 
 function text(value: string | undefined): string | null {
   const cleaned = (value ?? '')

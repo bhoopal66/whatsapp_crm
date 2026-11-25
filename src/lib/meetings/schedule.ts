@@ -636,7 +636,7 @@ export type TextSegment =
 
 const URL_RE = /https?:\/\/[^\s<>"]+/gi;
 /** Sentence punctuation that ends a link rather than belonging to it. */
-const TRAILING_RE = /[.,;:!?)\]}'"]+$/;
+const TRAILING_RE = /(?<![.,;:!?)\]}'"])[.,;:!?)\]}'"]+$/;
 
 /**
  * Chat text as plain-text and link segments, for rendering as text

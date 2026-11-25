@@ -67,7 +67,7 @@ export function chatTagSubStyle(
   return {
     backgroundColor: `rgba(${r}, ${g}, ${b}, 0.06)`,
     borderColor: main.borderColor,
-    borderLeftColor: main.borderColor.replace(/[\d.]+\)$/, '0.3)'),
+    borderLeftColor: main.borderColor.replace(/(?<![\d.])[\d.]+\)$/, '0.3)'),
   };
 }
 

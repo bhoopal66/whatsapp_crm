@@ -78,7 +78,7 @@ export function buildMeetingIcs(
   opts: { origin: string; now: Date }
 ): string | null {
   if (!m.scheduledStart) return null;
-  const origin = opts.origin.replace(/\/+$/, '');
+  const origin = opts.origin.replace(/(?<!\/)\/+$/, '');
   const url = `${origin}/meetings/${m.id}`;
   const host = new URL(origin).hostname;
   const description = [m.description?.trim(), url].filter(Boolean).join('\n\n');
@@ -108,8 +108,8 @@ export function icsFileName(title: string): string {
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-+|(?<!-)-+$/g, '')
     .slice(0, 60)
-    .replace(/-+$/, '');
+    .replace(/(?<!-)-+$/, '');
   return `${slug || 'meeting'}.ics`;
 }

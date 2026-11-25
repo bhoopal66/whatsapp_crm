@@ -310,7 +310,7 @@ export function isAcceptableMediaUrl(
   }
   if (url.username || url.password) return false;
   if (url.protocol === 'https:') return true;
-  const base = (publicStorageBase ?? '').replace(/\/+$/, '');
+  const base = (publicStorageBase ?? '').replace(/(?<!\/)\/+$/, '');
   return (
     url.protocol === 'http:' &&
     !!base &&

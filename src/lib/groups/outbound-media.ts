@@ -106,7 +106,7 @@ export function parseGroupMedia(
     kind: kind as GroupOutboundKind,
     // The path is one checked file name under the account's folder, so
     // it needs no encoding.
-    url: `${publicOrigin.replace(/\/+$/, '')}${PUBLIC_PREFIX}${m.path}`,
+    url: `${publicOrigin.replace(/(?<!\/)\/+$/, '')}${PUBLIC_PREFIX}${m.path}`,
     path: m.path,
     caption:
       kind === 'voice'

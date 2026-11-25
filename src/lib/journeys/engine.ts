@@ -72,7 +72,7 @@ export function normalizeKeyword(text: string): string {
   return text
     .normalize('NFD')
     .replace(/[\p{M}ـ]/gu, '')
-    .replace(/^[\p{P}\p{Z}\s]+|[\p{P}\p{Z}\s]+$/gu, '')
+    .replace(/^[\p{P}\p{Z}\s]+|(?<![\p{P}\p{Z}\s])[\p{P}\p{Z}\s]+$/gu, '')
     .toUpperCase()
     .normalize('NFC');
 }

@@ -44,7 +44,7 @@ export type ChatPart =
   { type: 'text'; text: string } | { type: 'link'; text: string; href: string };
 
 const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
-const TRAILING = /[.,;:!?)\]}'"]+$/;
+const TRAILING = /(?<![.,;:!?)\]}'"])[.,;:!?)\]}'"]+$/;
 
 /** An http(s) href for a matched candidate, or null. */
 export function safeHref(candidate: string): string | null {

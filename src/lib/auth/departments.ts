@@ -150,7 +150,7 @@ export const RESTRICTED_SETTINGS_SECTIONS = ['templates', 'ai'] as const;
 
 /** True if `pathname` (no query string) is a screen kept from them. */
 export function isRestrictedPath(pathname: string): boolean {
-  const path = pathname.replace(/\/+$/, '') || '/';
+  const path = pathname.replace(/(?<!\/)\/+$/, '') || '/';
   return RESTRICTED_PATHS.some(
     (prefix) => path === prefix || path.startsWith(`${prefix}/`)
   );

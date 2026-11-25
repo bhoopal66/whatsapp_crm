@@ -29,8 +29,8 @@ export interface ResolvedConnection {
 
 export function resolveConnection(c: YeastarConnection): ResolvedConnection {
   return {
-    baseUrl: c.baseUrl.replace(/\/+$/, ''),
-    apiPath: (c.apiPath ?? DEFAULT_API_PATH).replace(/^\/+|\/+$/g, ''),
+    baseUrl: c.baseUrl.replace(/(?<!\/)\/+$/, ''),
+    apiPath: (c.apiPath ?? DEFAULT_API_PATH).replace(/^\/+|(?<!\/)\/+$/g, ''),
     userAgent: c.userAgent || DEFAULT_USER_AGENT,
     timeoutMs: c.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   };
@@ -42,7 +42,7 @@ export function resolveConnection(c: YeastarConnection): ResolvedConnection {
  * itself starts with `/api/...`.
  */
 export function joinUrl(base: string, path: string): string {
-  return `${base.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
+  return `${base.replace(/(?<!\/)\/+$/, '')}/${path.replace(/^\/+/, '')}`;
 }
 
 /** Error text must never carry the token that rides in the query string. */

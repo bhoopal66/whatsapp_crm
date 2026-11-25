@@ -141,7 +141,7 @@ export function capReached(
 }
 
 const PROMISE_EN =
-  /\b(salar(y|ies)|offer\w*|visa\w*|contract\w*|aed|dhs|dirhams?)\b|\d[\d,]*\s?(aed|dhs|usd|\$)/i;
+  /\b(salar(y|ies)|offer\w*|visa\w*|contract\w*|aed|dhs|dirhams?)\b|\d,*\s?(aed|dhs|usd|\$)/i;
 const PROMISE_AR = [
   '\u0631\u0627\u062A\u0628',
   '\u0639\u0631\u0636',

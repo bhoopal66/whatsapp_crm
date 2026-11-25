@@ -121,7 +121,7 @@ export interface InviteValidation {
   tooMany: boolean;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 
 function normaliseEmail(email: string): string {
   return email.trim().toLowerCase();

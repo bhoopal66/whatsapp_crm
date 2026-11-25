@@ -140,7 +140,7 @@ function isEmailTaken(err: {
 }): boolean {
   if (err.code === 'email_exists') return true;
   // Older GoTrue answers a bare 422 worded "... already been registered".
-  return err.status === 422 && /already.*registered/i.test(err.message ?? '');
+  return err.status === 422 && /already.{0,200}registered/i.test(err.message ?? '');
 }
 
 export async function PATCH(

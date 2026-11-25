@@ -156,7 +156,7 @@ export async function readDocument(
     const objectPath = doc.mediaUrl ? chatMediaObjectPath(doc.mediaUrl) : null;
     if (!objectPath) return UNREADABLE;
     const base = (deps.internalBaseUrl ?? serverSupabaseUrl()).replace(
-      /\/+$/,
+      /(?<!\/)\/+$/,
       ''
     );
     const doFetch = deps.fetch ?? fetch;
