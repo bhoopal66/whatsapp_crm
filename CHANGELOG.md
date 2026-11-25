@@ -21,6 +21,17 @@ who meets the error.
 
 **Migration required: 329** (`329_secret_columns.sql`; deploy the build first).
 
+### Security: every workspace's turn in the inbound retry queue
+
+Messages whose first try failed were retried oldest first over all
+workspaces, one at a time. One workspace's thousands of receipts, or one slow
+automation, kept everybody else's waiting. Workspaces now take turns, messages
+go before receipts, receipts have 30 rows a tick of their own, and an event
+holds the next one back for 15 seconds at most.
+
+**Migration required: 326** (`326_fair_inbox.sql`, after 264; apply it before
+the new build).
+
 ### Security: one workspace's automations never hold the others
 
 The jobs of every workspace are scheduled before the waiting automations run;
