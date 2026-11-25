@@ -11,6 +11,7 @@
 // working; nothing here reads or writes the old tag tables any more.
 // ============================================================
 
+import { outwardMediaUrl } from '@/lib/api/v1/media-links';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { unavailable } from '@/lib/api/v1/respond';
@@ -192,5 +193,7 @@ export async function getContactById(
     throw unavailable();
   }
   if (!data) return null;
-  return serializeContact(data as Record<string, unknown>);
+  const contact = serializeContact(data as Record<string, unknown>);
+  contact.avatar_url = await outwardMediaUrl(contact.avatar_url, accountId);
+  return contact;
 }

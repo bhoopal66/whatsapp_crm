@@ -34,6 +34,7 @@ import {
   resolveAuditUserId,
   ContactError,
 } from '@/lib/api/v1/contacts';
+import { withOutwardMedia } from '@/lib/api/v1/media-links';
 import { isLeadSource, LEAD_SOURCES } from '@/lib/leads/lead-source';
 import { validateContactPhone } from '@/lib/contacts/phone-validation';
 
@@ -82,7 +83,11 @@ export async function GET(request: Request) {
       limit
     );
     return okList(
-      items.map((r) => serializeContact(r as Record<string, unknown>)),
+      await withOutwardMedia(
+        items.map((r) => serializeContact(r as Record<string, unknown>)),
+        'avatar_url',
+        ctx.accountId
+      ),
       nextCursor
     );
   } catch (err) {

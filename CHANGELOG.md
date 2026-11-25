@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Security: files are opened by people who may see them
+
+Attachments, customer documents, pictures and voice notes are loaded through
+the app's signed-in route (`/api/media`), sent to the WhatsApp gateways as
+links that expire, and read on the server for one workspace. The public API's
+`media_url` and `avatar_url` are links that work for 24 hours: download the
+file rather than storing the link. The buckets themselves become private with
+a migration of its own, once everything runs on this build.
+
 ### Security: keys and provider messages
 
 The encrypted AI keys, webhook secrets and API key hashes are read by the

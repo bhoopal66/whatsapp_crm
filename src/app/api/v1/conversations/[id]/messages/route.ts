@@ -19,6 +19,7 @@ import {
   buildPage,
 } from '@/lib/api/v1/pagination';
 import { serializeMessage } from '@/lib/api/v1/conversations';
+import { withOutwardMedia } from '@/lib/api/v1/media-links';
 import type { Message } from '@/types';
 
 export async function GET(
@@ -67,7 +68,11 @@ export async function GET(
       limit
     );
     return okList(
-      items.map((m) => serializeMessage(m as unknown as Message)),
+      await withOutwardMedia(
+        items.map((m) => serializeMessage(m as unknown as Message)),
+        'media_url',
+        ctx.accountId
+      ),
       nextCursor
     );
   } catch (err) {

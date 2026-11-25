@@ -372,7 +372,9 @@ List a conversation's messages, newest first. Scope: `messages:read`.
 Paginated. Each message includes its `direction` (`inbound` /
 `outbound`), `status` (delivery state), `whatsapp_message_id`, and
 `content_*`. The conversation is verified to belong to your account
-first (`404` otherwise).
+first (`404` otherwise). A file's `media_url` is a link that works for
+24 hours: download the file rather than storing the link, and read the
+message again for a new one. It is `null` when no link could be made.
 
 ### `POST /api/v1/broadcasts`
 
