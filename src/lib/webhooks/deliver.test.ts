@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { after } from 'next/server';
 
+vi.mock('next/server', () => ({ after: vi.fn() }));
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (s: string) => s,
   encrypt: (s: string) => s,
@@ -19,6 +21,8 @@ import {
   dispatchWebhookEvent,
   MAX_DELIVERIES_PER_ACCOUNT,
   MAX_CONSECUTIVE_FAILURES,
+  MAX_WAITING_PER_ENDPOINT,
+  RECHECK_AFTER_MS,
 } from './deliver';
 import { isDeliverableUrl, safeFetch } from './ssrf';
 
@@ -33,7 +37,8 @@ interface Calls {
   rpcs: { name: string; args: Record<string, unknown> }[];
 }
 
-function makeDb(rows: Row[], calls: Calls) {
+/** `active` answers the read of an endpoint that waited. */
+function makeDb(rows: Row[], calls: Calls, active?: () => unknown) {
   const from = () => {
     let mode: 'select' | 'update' = 'select';
     let payload: Record<string, unknown> = {};
@@ -50,6 +55,7 @@ function makeDb(rows: Row[], calls: Calls) {
         return b;
       },
       contains: () => Promise.resolve({ data: rows, error: null }),
+      maybeSingle: async () => active!(),
       then: (resolve: (v: unknown) => unknown) => {
         if (mode === 'update' && id) calls.updates.push({ id, payload });
         return resolve({ data: null, error: null });
@@ -69,6 +75,7 @@ const emptyCalls = (): Calls => ({ updates: [], rpcs: [] });
 beforeEach(() => {
   vi.mocked(isDeliverableUrl).mockResolvedValue(true);
   vi.mocked(safeFetch).mockReset();
+  vi.mocked(after).mockReset();
   // Nothing may bypass the guard through the global fetch.
   vi.stubGlobal('fetch', vi.fn());
 });
@@ -299,6 +306,174 @@ describe('bounds', () => {
       expect(calls.updates).toHaveLength(1);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  /** Receivers under https://held hang until `release()`. */
+  function heldReceivers() {
+    const open: (() => void)[] = [];
+    let held = true;
+    vi.mocked(safeFetch).mockImplementation(async (url) => {
+      if (held && String(url).startsWith('https://held'))
+        await new Promise<void>((r) => open.push(r));
+      return new Response('ok');
+    });
+    return () => {
+      held = false;
+      open.splice(0).forEach((r) => r());
+    };
+  }
+  const posted = (host: string) =>
+    vi
+      .mocked(safeFetch)
+      .mock.calls.filter((c) => String(c[0]) === `https://${host}.test/`)
+      .length;
+
+  it('a full endpoint drops its own deliveries only, and says when nothing was sent', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const release = heldReceivers();
+    const send = (rs: Row[]) =>
+      deliverSigned(
+        makeDb(rs, emptyCalls(), () => ({ data: { is_active: true } })),
+        'acct-full',
+        'contact.opted_out',
+        {}
+      );
+    const [held] = rows(1, 'held');
+    const [good] = rows(1, 'good');
+    const waiting = Array.from(
+      { length: MAX_WAITING_PER_ENDPOINT + MAX_DELIVERIES_PER_ACCOUNT },
+      () => send([held])
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await send([held])).toBe(false);
+    const both = send([held, good]);
+    await new Promise((r) => setTimeout(r, 0));
+    release();
+    expect(await both).toBe(true);
+    expect(posted('good0')).toBe(1);
+    expect((await Promise.all(waiting)).every((sent) => sent)).toBe(true);
+    expect(posted('held0')).toBe(waiting.length);
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
+  it('an outbox delivery does not wait behind live events', async () => {
+    const release = heldReceivers();
+    const live = deliverSigned(
+      makeDb(rows(5, 'held'), emptyCalls()),
+      'acct-two-queues',
+      'message.received',
+      {}
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    const outbox = deliverSigned(
+      makeDb(rows(1, 'outbox'), emptyCalls()),
+      'acct-two-queues',
+      'contact.opted_out',
+      {},
+      { outbox: true }
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(posted('outbox0')).toBe(1);
+    release();
+    await Promise.all([live, outbox]);
+  });
+
+  it.each([
+    ['switched off', 1, { data: { is_active: false }, error: null }, 0, 1],
+    ['deleted', 1, { data: null, error: null }, 0, 1],
+    ['still on', 1, { data: { is_active: true }, error: null }, 1, 1],
+    ['not readable', 1, { data: null, error: { message: 'down' } }, 1, 1],
+    // Not asked at all: an immediate send costs no read.
+    ['hardly waiting', 0, { data: { is_active: false }, error: null }, 1, 0],
+  ])(
+    'an endpoint that waited and is %s',
+    async (name, extra, answer, sent, reads) => {
+      vi.useFakeTimers();
+      try {
+        const release = heldReceivers();
+        const acct = `acct-recheck-${name}`;
+        const send = (rs: Row[], active?: () => unknown) =>
+          deliverSigned(
+            makeDb(rs, emptyCalls(), active),
+            acct,
+            'contact.opted_out',
+            {}
+          );
+        const ahead = send(rows(MAX_DELIVERIES_PER_ACCOUNT, 'held'));
+        await vi.advanceTimersByTimeAsync(0);
+        const read = vi.fn(() => answer);
+        const done = send(rows(1, 'waited'), read);
+        await vi.advanceTimersByTimeAsync(RECHECK_AFTER_MS + extra);
+        expect(posted('waited0')).toBe(0);
+        release();
+        await vi.advanceTimersByTimeAsync(0);
+        await Promise.all([ahead, done]);
+        expect(posted('waited0')).toBe(sent);
+        expect(read).toHaveBeenCalledTimes(reads);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('hands what is left to the runtime when the wait is over, and not before', async () => {
+    vi.useFakeTimers();
+    try {
+      const release = heldReceivers();
+      const send = (tag: string) =>
+        dispatchWebhookEvent(
+          makeDb(rows(1, tag), emptyCalls()),
+          'acct-after',
+          'message.received',
+          {}
+        );
+      await send('quick');
+      expect(after).not.toHaveBeenCalled();
+      const done = send('held');
+      await vi.advanceTimersByTimeAsync(DISPATCH_WAIT_MS);
+      await done;
+      expect(after).toHaveBeenCalledTimes(1);
+      let finished = false;
+      void (vi.mocked(after).mock.calls[0][0] as Promise<unknown>).then(
+        () => (finished = true)
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(finished).toBe(false);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(finished).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('logs how many deliveries are left when no runtime waits for them', async () => {
+    vi.mocked(after).mockImplementation(() => {
+      throw new Error('`after` was called outside a request scope');
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      const release = heldReceivers();
+      const done = dispatchWebhookEvent(
+        makeDb([...rows(1, 'quick'), ...rows(3, 'held')], emptyCalls()),
+        'acct-no-after',
+        'message.received',
+        {}
+      );
+      await vi.advanceTimersByTimeAsync(DISPATCH_WAIT_MS);
+      await done;
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('3 deliveries of account acct-no-after')
+      );
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
     }
   });
 });

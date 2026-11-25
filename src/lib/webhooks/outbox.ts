@@ -7,9 +7,9 @@
 // out once and marks it delivered in the same statement, so delivery
 // is at-most-once like dispatchWebhookEvent; each row is then signed
 // and POSTed through deliver.ts (deliverSigned), which never throws.
-// A row whose endpoints could not be read is given back
-// (`webhook_outbox_release`, 293): that read comes before any POST, so
-// at-most-once still holds.
+// A row nothing was POSTed for, because its endpoints could not be read
+// or all of them have a full queue, is given back
+// (`webhook_outbox_release`, 293), so at-most-once still holds.
 //
 // Workspaces take turns (333): a claim asks for at most
 // OUTBOX_ACCOUNT_SHARE rows of one workspace and names the ones whose
@@ -83,14 +83,20 @@ async function deliverRow(
     typeof payload.occurred_at === 'string'
       ? payload.occurred_at
       : row.created_at;
-  const read = await deliverSigned(db, row.account_id, row.event, {
-    id: randomUUID(),
-    event: row.event,
-    occurred_at: occurredAt,
-    account_id: row.account_id,
-    data: payload,
-  });
-  if (read === false) {
+  const sent = await deliverSigned(
+    db,
+    row.account_id,
+    row.event,
+    {
+      id: randomUUID(),
+      event: row.event,
+      occurred_at: occurredAt,
+      account_id: row.account_id,
+      data: payload,
+    },
+    { outbox: true }
+  );
+  if (sent === false) {
     released();
     const { error } = await db.rpc('webhook_outbox_release', { p_id: row.id });
     if (error) {
@@ -206,7 +212,14 @@ export async function drainWebhookOutbox(
       for (const id of mayHaveMore)
         if (!skip.includes(id) && (served.get(id) ?? 0) < OUTBOX_ACCOUNT_SHARE)
           mayHaveMore.delete(id);
-      if (mayHaveMore.size === 0 || running.size === 0) break;
+      if (mayHaveMore.size === 0) break;
+      if (running.size === 0) {
+        // The rows were sent while the claim ran, so it skipped workspaces
+        // that are free now. One still busy belongs to another pass: it is
+        // skipped again, and waiting for it here would spin.
+        if ([...mayHaveMore].every((id) => busy.has(id))) break;
+        continue;
+      }
       if ((await Promise.race([...running, passOver])) === 'over') break;
       if (givenBack) break;
     }

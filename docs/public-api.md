@@ -943,7 +943,8 @@ const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1));
 ### Delivery semantics
 
 Delivery is **best-effort**: a single attempt per event with a short
-timeout, and **redirects are not followed**. `message.status_updated`
+timeout, and **redirects are not followed**. A slow endpoint can have
+2,000 deliveries waiting; more are dropped. `message.status_updated`
 covers messages Taamul Connect stores (inbox + API sends), not broadcast-only
 sends, and — because providers re-send and re-order status callbacks —
 the same status may arrive more than once or out of order; **dedupe on

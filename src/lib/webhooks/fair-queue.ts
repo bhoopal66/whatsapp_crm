@@ -2,10 +2,11 @@
 // A process-wide bound on concurrent work, shared out between keys
 // (workspaces): at most `total` jobs at once and `perKey` of one key;
 // the key served longest ago goes next. Within a key a job whose lane
-// (an endpoint) is not running goes before one whose lane is.
+// (an endpoint) is not running goes before one whose lane is, and a
+// full lane refuses only its own jobs.
 // ============================================================
 
-/** The key already has `maxWaiting` jobs waiting; this one never ran. */
+/** The lane already has `maxWaiting` jobs waiting; this one never ran. */
 export class QueueFullError extends Error {}
 
 interface Job {
@@ -22,6 +23,7 @@ export class FairQueue {
     private readonly limits: {
       total: number;
       perKey: number;
+      /** Of one lane of a key. */
       maxWaiting: number;
     }
   ) {}
@@ -29,8 +31,9 @@ export class FairQueue {
   run<T>(key: string, lane: string, job: () => Promise<T>): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const jobs = this.waiting.get(key) ?? [];
-      if (jobs.length >= this.limits.maxWaiting) {
-        reject(new QueueFullError(`${key} has ${jobs.length} jobs waiting`));
+      const ahead = jobs.filter((j) => j.lane === lane).length;
+      if (ahead >= this.limits.maxWaiting) {
+        reject(new QueueFullError(`${key}/${lane} has ${ahead} jobs waiting`));
         return;
       }
       jobs.push({

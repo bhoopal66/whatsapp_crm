@@ -20,8 +20,8 @@ The 134 outbox: SQL triggers enqueue `case.stage_changed`,
 `contact.opted_out` into `webhook_event_outbox` only when an active
 endpoint subscribes (`webhook_enqueue`); the automations cron drains it
 (`drainWebhookOutbox`, `webhook_outbox_claim`), at most once. A row whose
-endpoints could not be read (`deliverSigned` answers false, before any
-POST, so at most once holds) goes back with `webhook_outbox_release` (293)
+endpoints could not be read, or all have a full queue (`deliverSigned` answers
+false, before any POST, so at most once holds) goes back with `webhook_outbox_release` (293)
 for 24 hours, and that drain pass stops.
 `WEBHOOK_EVENTS` and 134's event names change together (`outbox.test.ts`
 checks).
@@ -55,8 +55,10 @@ would hold its lock until commit and stop the claim. The trigger
 
 **Delivery bounds (2026-11-25).** `deliverSigned` sends through a process-wide
 `FairQueue` (8 at once, 2 per workspace, workspaces in turns, an idle endpoint
-before a busy one; past 2,000 waiting a delivery is dropped, logged and not
-counted as the endpoint's failure). DNS goes through `boundedLookup` (4 at
+before a busy one; past 2,000 waiting of one endpoint a delivery is dropped,
+logged and not counted as the endpoint's failure), and the outbox through a
+second one of the same limits, never behind live events. A delivery that waited
+more than 1 s reads `is_active` again and is not sent to a switched-off endpoint. DNS goes through `boundedLookup` (4 at
 once, 1 per workspace, 3 s each, c-ares so that no libuv thread hangs); a
 lookup that times out is a failed delivery. `dispatchWebhookEvent` waits at
-most 8 s, the deliveries go on.
+most 8 s, the rest goes to `after()` (logged with its count outside a request).

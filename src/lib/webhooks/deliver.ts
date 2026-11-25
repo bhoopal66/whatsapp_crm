@@ -17,8 +17,10 @@
 //     `last_delivery_at`.
 //   - At most MAX_DELIVERIES at once in the process and
 //     MAX_DELIVERIES_PER_ACCOUNT of one workspace, workspaces in turns;
-//     past MAX_WAITING_PER_ACCOUNT waiting ones a delivery is dropped.
-//     A DNS lookup has a time limit of its own (bounded-lookup.ts).
+//     past MAX_WAITING_PER_ENDPOINT waiting ones of an endpoint a
+//     delivery is dropped. Outbox deliveries have a second queue of the
+//     same limits, so they never wait behind live events. A DNS lookup
+//     has a time limit of its own (bounded-lookup.ts).
 //   - Durable retry-with-backoff would need a queue/worker (a
 //     follow-up); in-process retries inside `after()` would burn the
 //     route's duration budget without a real durability guarantee.
@@ -27,6 +29,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { after } from 'next/server';
 
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { buildSignatureHeader } from '@/lib/webhooks/sign';
@@ -42,11 +45,13 @@ import type { WebhookEvent } from '@/lib/webhooks/events';
 /** Per-endpoint HTTP timeout. Kept short — this runs in `after()`. */
 export const DELIVERY_TIMEOUT_MS = 5000;
 
-/** Deliveries at once, in the process and of one workspace. */
+/** Deliveries at once, in the process and of one workspace, per queue. */
 export const MAX_DELIVERIES = 8;
 export const MAX_DELIVERIES_PER_ACCOUNT = 2;
-/** Deliveries of one workspace waiting for a slot. */
-export const MAX_WAITING_PER_ACCOUNT = 2000;
+/** Deliveries of one endpoint waiting for a slot. */
+export const MAX_WAITING_PER_ENDPOINT = 2000;
+/** After this long in the queue an endpoint is read again before its POST. */
+export const RECHECK_AFTER_MS = 1000;
 /**
  * How long dispatchWebhookEvent waits. The inbound pipeline awaits it
  * before it stores a message, so a workspace's queue must not hold up
@@ -54,14 +59,17 @@ export const MAX_WAITING_PER_ACCOUNT = 2000;
  */
 export const DISPATCH_WAIT_MS = 8000;
 
-// One per process, on globalThis: Next.js may bundle this module more
-// than once.
-function deliveries(): FairQueue {
+// One of each per process, on globalThis: Next.js may bundle this module
+// more than once.
+function deliveries(outbox: boolean): FairQueue {
   const g = globalThis as unknown as Record<string, FairQueue | undefined>;
-  return (g.__wacrmWebhookDeliveries ??= new FairQueue({
+  const name = outbox
+    ? '__wacrmWebhookOutboxDeliveries'
+    : '__wacrmWebhookDeliveries';
+  return (g[name] ??= new FairQueue({
     total: MAX_DELIVERIES,
     perKey: MAX_DELIVERIES_PER_ACCOUNT,
-    maxWaiting: MAX_WAITING_PER_ACCOUNT,
+    maxWaiting: MAX_WAITING_PER_ENDPOINT,
   }));
 }
 
@@ -74,6 +82,13 @@ interface EndpointRow {
   url: string;
   secret: string;
   api_key?: EndpointKey | EndpointKey[] | null;
+}
+
+interface DeliverOptions {
+  /** Send through the outbox's own queue. */
+  outbox?: boolean;
+  /** Kept up to date with the deliveries not finished yet. */
+  progress?: { left?: number };
 }
 
 interface EndpointKey {
@@ -95,21 +110,38 @@ export async function dispatchWebhookEvent(
   // HMAC over the raw request body. `id` is a per-delivery uuid the
   // receiver can dedupe on (deliveries are at-least-once and may
   // repeat / arrive out of order).
-  const sent = deliverSigned(db, accountId, event, {
-    id: randomUUID(),
+  const progress: { left?: number } = {};
+  const sent = deliverSigned(
+    db,
+    accountId,
     event,
-    occurred_at: new Date().toISOString(),
-    account_id: accountId,
-    data,
-  });
+    {
+      id: randomUUID(),
+      event,
+      occurred_at: new Date().toISOString(),
+      account_id: accountId,
+      data,
+    },
+    { progress }
+  );
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    sent,
-    new Promise((resolve) => {
-      timer = setTimeout(resolve, DISPATCH_WAIT_MS);
+  const late = await Promise.race([
+    sent.then(() => false),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(true), DISPATCH_WAIT_MS);
     }),
   ]);
   clearTimeout(timer);
+  if (!late) return;
+  try {
+    // The runtime waits for what is left once the route has answered.
+    after(sent);
+  } catch {
+    // Outside a request: the deliveries go on, but nothing waits for them.
+    console.warn(
+      `[webhooks] ${event}: ${progress.left ?? 'all'} deliveries of account ${accountId} unfinished, nothing waits for them`
+    );
+  }
 }
 
 /**
@@ -117,14 +149,16 @@ export async function dispatchWebhookEvent(
  * `accountId` subscribed to `event`. Shared by dispatchWebhookEvent and
  * the outbox drain (outbox.ts). Never throws.
  *
- * False only when the endpoints could not be read: nothing was sent, so
- * the caller may try again. True otherwise, however the POSTs went.
+ * False only when nothing was sent, because the endpoints could not be
+ * read or every one of them has a full queue: the caller may try again.
+ * True otherwise, however the POSTs went.
  */
 export async function deliverSigned(
   db: SupabaseClient,
   accountId: string,
   event: WebhookEvent,
-  envelope: Record<string, unknown>
+  envelope: Record<string, unknown>,
+  { outbox = false, progress = {} }: DeliverOptions = {}
 ): Promise<boolean> {
   let rows: EndpointRow[];
   try {
@@ -146,15 +180,24 @@ export async function deliverSigned(
     );
     return false;
   }
+  progress.left = rows.length;
   if (rows.length === 0) return true;
 
   try {
+    const queuedAt = Date.now();
     const payload = JSON.stringify(envelope);
     const settled = await Promise.allSettled(
       rows.map((row) =>
-        deliveries().run(accountId, row.id, () =>
-          deliverOne(db, accountId, row, event, payload)
-        )
+        deliveries(outbox)
+          .run(accountId, row.id, async () => {
+            const waited = Date.now() - queuedAt;
+            if (waited > RECHECK_AFTER_MS && !(await stillActive(db, row)))
+              return;
+            await deliverOne(db, accountId, row, event, payload);
+          })
+          .finally(() => {
+            progress.left! -= 1;
+          })
       )
     );
     const dropped = settled.filter(
@@ -162,8 +205,9 @@ export async function deliverSigned(
     ).length;
     if (dropped > 0) {
       console.warn(
-        `[webhooks] ${event}: ${dropped} deliveries of account ${accountId} dropped, its queue is full`
+        `[webhooks] ${event}: ${dropped} deliveries of account ${accountId} dropped, their queue is full`
       );
+      if (dropped === rows.length) return false;
     }
   } catch (err) {
     // Never let a delivery problem bubble into the webhook response.
@@ -178,6 +222,24 @@ function keyStillLive(row: EndpointRow): boolean {
   if (!key) return true;
   if (key.revoked_at) return false;
   return !key.expires_at || Date.parse(key.expires_at) > Date.now();
+}
+
+/** Whether an endpoint that waited is still switched on. An endpoint that
+ *  cannot be read is taken to be. */
+async function stillActive(
+  db: SupabaseClient,
+  row: EndpointRow
+): Promise<boolean> {
+  try {
+    const { data, error } = await db
+      .from('webhook_endpoints')
+      .select('is_active')
+      .eq('id', row.id)
+      .maybeSingle();
+    return error ? true : data?.is_active === true;
+  } catch {
+    return true;
+  }
 }
 
 async function deliverOne(
