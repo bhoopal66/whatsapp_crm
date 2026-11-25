@@ -234,6 +234,11 @@ interface AdminWrite {
   filters: [string, unknown][];
 }
 const adminWrites = vi.hoisted(() => [] as AdminWrite[]);
+// Every service-role insert, and the error the next ones answer (323).
+const adminInserts = vi.hoisted(() => ({
+  rows: [] as { table: string; row: Record<string, unknown> }[],
+  error: null as { code: string } | null,
+}));
 // The automatic senders' daily-number check (migration 204); allows by
 // default, so only the tests that say otherwise see a refusal.
 const autoCheck = vi.hoisted(() =>
@@ -248,11 +253,22 @@ vi.mock('@/lib/team-activity/auto-guard', async (importOriginal) => ({
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
     from: (table: string) => ({
+      insert: (row: Record<string, unknown>) => {
+        adminInserts.rows.push({ table, row });
+        const answer = adminInserts.error
+          ? { data: null, error: adminInserts.error }
+          : { data: { id: 'msg-server' }, error: null };
+        return { select: () => ({ single: async () => answer }) };
+      },
       update: (row: Record<string, unknown>) => {
         const write: AdminWrite = { table, row, filters: [] };
         adminWrites.push(write);
         const chain = {
           eq: (column: string, value: unknown) => {
+            write.filters.push([column, value]);
+            return chain;
+          },
+          is: (column: string, value: unknown) => {
             write.filters.push([column, value]);
             return chain;
           },
@@ -270,6 +286,19 @@ vi.mock('@/lib/flows/admin-client', () => ({
     }),
   }),
 }));
+
+/**
+ * A database before migration 323: it has no `message_send_allowed`, so
+ * the person's own session still records the send.
+ */
+function without323<R>(
+  rpc: (...args: never[]) => R
+): (fn: string, args?: unknown) => unknown {
+  return (fn, args) =>
+    fn === 'message_send_allowed'
+      ? Promise.resolve({ data: null, error: { code: 'PGRST202' } })
+      : (rpc as (...a: unknown[]) => R)(fn, args);
+}
 
 interface CapturedWrites {
   message?: Record<string, unknown>;
@@ -427,7 +456,7 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
     );
   });
 
-  it("does not override the composer's pre-rendered text", async () => {
+  it("records what is sent, never the caller's own text", async () => {
     const captured: CapturedWrites = {};
     await sendMessageToConversation(
       sendPathDb([TEMPLATE_ROW], captured),
@@ -440,7 +469,9 @@ describe('sendMessageToConversation — template persistence (#483)', () => {
         contentText: 'rendered by the composer',
       }
     );
-    expect(captured.message?.content_text).toBe('rendered by the composer');
+    expect(captured.message?.content_text).toBe(
+      'Your order A123 ships on Friday'
+    );
   });
 
   it('hands the resolved local row to the sender, with its body params', async () => {
@@ -869,7 +900,7 @@ describe('sendMessageToConversation — OpenWA echo filed first', () => {
         }
         return builder;
       },
-      rpc: async () => ({ data: { allowed: true }, error: null }),
+      rpc: without323(async () => ({ data: { allowed: true }, error: null })),
     } as unknown as SupabaseClient;
     adminWrites.length = 0;
     const result = await sendMessageToConversation(db, 'acct-1', {
@@ -911,7 +942,7 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
     const rpc = vi.fn(async () => result);
     const db = {
       from: (table: string) => inner.from(table),
-      rpc,
+      rpc: without323(rpc),
     } as unknown as SupabaseClient;
     return { db, rpc, captured };
   }
@@ -992,7 +1023,7 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
     );
     const db = {
       from: (table: string) => inner.from(table),
-      rpc,
+      rpc: without323(rpc),
     } as unknown as SupabaseClient;
     const send = () =>
       sendMessageToConversation(db, 'acct-1', {
@@ -1006,6 +1037,59 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
       );
     return { rpc, send, captured };
   }
+
+  it.each([
+    [
+      'a template: its body and parameters, never the caller text',
+      {
+        messageType: 'template',
+        templateName: 'order_update',
+        templateParams: ['Great loan', 'offers'],
+        contentText: 'ok thanks',
+      },
+      [/Great loan[^]*offers/],
+    ],
+    [
+      'a list: header, footer, button and rows',
+      {
+        messageType: 'interactive',
+        interactivePayload: {
+          kind: 'list' as const,
+          header: 'head-text',
+          body: 'body-text',
+          footer: 'foot-text',
+          button_label: 'open-text',
+          sections: [
+            {
+              title: 'sect-text',
+              rows: [{ id: 'r', title: 'row-text', description: 'desc-text' }],
+            },
+          ],
+        },
+      },
+      ['head', 'body', 'foot', 'open', 'sect', 'row', 'desc'].map(
+        (w) => new RegExp(`${w}-text`)
+      ),
+    ],
+  ])('judges what is sent: %s', async (_name, params, seen) => {
+    const { rpc } = withJev(0.5);
+    coldPitch.mockResolvedValue(0.9);
+    const inner = sendPathDb([TEMPLATE_ROW], {}, { provider: 'whapi' });
+    const db = {
+      from: (table: string) => inner.from(table),
+      rpc: without323(rpc),
+    } as unknown as SupabaseClient;
+    await expect(
+      sendMessageToConversation(db, 'acct-1', {
+        conversationId: 'cv-1',
+        senderUserId: 'u-1',
+        ...params,
+      })
+    ).rejects.toMatchObject({ rule: 'jev_cold_pitch' });
+    const judged = String((coldPitch.mock.calls as unknown[][])[0]?.[1]);
+    for (const part of seen) expect(judged).toMatch(part);
+    expect(judged).not.toMatch(/ok thanks/);
+  });
 
   it('refuses a start Jev reads as a cold pitch at or over the threshold', async () => {
     const { rpc, send } = withJev(0.85);
@@ -1076,7 +1160,7 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
     );
     const db = {
       from: (table: string) => inner.from(table),
-      rpc,
+      rpc: without323(rpc),
     } as unknown as SupabaseClient;
     const send = () =>
       sendMessageToConversation(db, 'acct-1', {
@@ -1164,7 +1248,7 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
     const rpc = vi.fn(async () => ({ data: { blocked: false }, error: null }));
     const db = {
       from: (table: string) => inner.from(table),
-      rpc,
+      rpc: without323(rpc),
     } as unknown as SupabaseClient;
     await sendMessageToConversation(db, 'acct-1', {
       conversationId: 'cv-1',
@@ -1351,7 +1435,7 @@ describe('sendMessageToConversation — a chat shared with a coordinator (migrat
     });
     const db = {
       from: (table: string) => inner.from(table),
-      rpc,
+      rpc: without323(rpc),
     } as unknown as SupabaseClient;
     return { db, rpc, captured };
   }
@@ -1621,7 +1705,7 @@ describe('recordConversationNumber', () => {
   function stampDb(rpcResult: unknown, updateError: unknown = null) {
     const rpc = vi.fn(async () => rpcResult);
     const isNull = vi.fn(async () => ({ error: updateError }));
-    const eq = vi.fn(() => ({ is: isNull }));
+    const eq: () => unknown = vi.fn(() => ({ eq, is: isNull }));
     const update = vi.fn(() => ({ eq }));
     const from = vi.fn(() => ({ update }));
     return {
@@ -1665,5 +1749,141 @@ describe('recordConversationNumber', () => {
     await recordConversationNumber(db, 'acct-1', 'conv-1', 'ch-1', null);
     expect(rpc).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith({ channel_id: 'ch-1' });
+  });
+});
+
+describe('sendMessageToConversation — the server records, the person is asked first (323)', () => {
+  const ask = {
+    conversationId: 'cv-1',
+    messageType: 'text',
+    contentText: 'Hello',
+    senderUserId: 'u-1',
+  } as const;
+
+  function withAnswer(
+    answer: unknown,
+    provider: 'whapi' | 'openwa' = 'whapi',
+    mayUseNumber = true
+  ) {
+    const captured: CapturedWrites = {};
+    const inner = sendPathDb([], captured, { provider });
+    const rpc = vi.fn(async (fn: string) =>
+      fn === 'message_send_allowed'
+        ? answer
+        : fn === 'can_use_channel'
+          ? { data: mayUseNumber, error: null }
+          : { data: { blocked: false }, error: null }
+    );
+    const db = {
+      from: (table: string) => inner.from(table),
+      rpc,
+    } as unknown as SupabaseClient;
+    return { db, rpc, captured };
+  }
+
+  beforeEach(() => {
+    sendTextMessage.mockClear();
+    adminWrites.length = 0;
+    adminInserts.rows.length = 0;
+    adminInserts.error = null;
+  });
+
+  it('asks about this chat and the number the send resolved to', async () => {
+    const { db, rpc } = withAnswer({ data: true, error: null });
+    await sendMessageToConversation(db, 'acct-1', ask);
+    expect(rpc).toHaveBeenCalledWith('message_send_allowed', {
+      p_conversation: 'cv-1',
+      p_channel: 'cfg-1',
+    });
+  });
+
+  it('writes the message, summary and number with the server client only', async () => {
+    const { db, captured } = withAnswer({ data: true, error: null });
+    const sent = await sendMessageToConversation(db, 'acct-1', ask);
+    expect(sent.messageId).toBe('msg-server');
+    expect(captured).toEqual({});
+    expect(adminInserts.rows).toHaveLength(1);
+    expect(adminInserts.rows[0]).toMatchObject({
+      table: 'messages',
+      row: {
+        conversation_id: 'cv-1',
+        sender_type: 'agent',
+        sender_id: 'u-1',
+        channel_id: 'cfg-1',
+        status: 'sent',
+      },
+    });
+    const chat = adminWrites.filter((w) => w.table === 'conversations');
+    expect(chat).toHaveLength(2);
+    expect(chat[0].row).toMatchObject({ last_message_text: 'Hello' });
+    expect(chat[1].row).toEqual({ channel_id: 'cfg-1' });
+    expect(chat[1].filters).toContainEqual(['channel_id', null]);
+    for (const write of chat) {
+      expect(write.filters).toContainEqual(['id', 'cv-1']);
+      expect(write.filters).toContainEqual(['account_id', 'acct-1']);
+    }
+  });
+
+  it('never stamps a number the person may not use', async () => {
+    const { db } = withAnswer({ data: true, error: null }, 'whapi', false);
+    await sendMessageToConversation(db, 'acct-1', ask);
+    expect(adminWrites.map((w) => w.row)).not.toContainEqual({
+      channel_id: 'cfg-1',
+    });
+  });
+
+  it.each([
+    ['no', { data: false, error: null }, 'not_allowed', 403],
+    ['nothing', { data: null, error: null }, 'not_allowed', 403],
+    [
+      'an error',
+      { data: null, error: { code: '57014' } },
+      'send_check_failed',
+      503,
+    ],
+  ])('%s: refused before the gateway', async (_what, answer, code, status) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { db, captured } = withAnswer(answer);
+    await expect(
+      sendMessageToConversation(db, 'acct-1', ask)
+    ).rejects.toMatchObject({ code, status, definite: true });
+    expect(sendTextMessage).not.toHaveBeenCalled();
+    expect(adminInserts.rows).toEqual([]);
+    expect(adminWrites).toEqual([]);
+    expect(captured).toEqual({});
+    log.mockRestore();
+  });
+
+  it('adopts the OpenWA echo when the server insert meets it', async () => {
+    adminInserts.error = { code: '23505' };
+    const { db } = withAnswer({ data: true, error: null }, 'openwa');
+    const sent = await sendMessageToConversation(db, 'acct-1', ask);
+    expect(sent.messageId).toBe('msg-adopted');
+    const adopted = adminWrites.find((w) => w.table === 'messages');
+    expect(adopted?.row).toMatchObject({ sender_id: 'u-1' });
+    expect(adopted?.row).not.toHaveProperty('status');
+  });
+
+  it('a database without 323: the session still records it', async () => {
+    const { db, captured } = withAnswer({
+      data: null,
+      error: { code: 'PGRST202' },
+    });
+    await sendMessageToConversation(db, 'acct-1', ask);
+    expect(captured.message).toMatchObject({ sender_id: 'u-1' });
+    expect(adminInserts.rows).toEqual([]);
+  });
+
+  it('asks nothing of a send no person makes', async () => {
+    const { db, rpc, captured } = withAnswer({ data: false, error: null });
+    await sendMessageToConversation(db, 'acct-1', {
+      ...ask,
+      senderUserId: undefined,
+    });
+    expect(rpc).not.toHaveBeenCalledWith(
+      'message_send_allowed',
+      expect.anything()
+    );
+    expect(captured.message).toMatchObject({ sender_id: null });
   });
 });

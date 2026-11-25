@@ -55,10 +55,12 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
 import type { MessageTemplate } from '@/types';
+import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder';
 import {
   resolveTemplateRow,
   templateBodyParams,
   templateContentText,
+  renderTemplateBody,
 } from '@/lib/whatsapp/template-body';
 import {
   checkHumanSend,
@@ -504,7 +506,7 @@ export async function maySendFromPersonal(
  * the stamp then failed after the fact on every such send ("Only an
  * admin can move a conversation to another WhatsApp number", logged 23
  * times in a week). So a person is asked first, on their own RLS
- * client, and a "no" leaves the thread as it is: the next inbound
+ * client (`db`), and a "no" leaves the thread as it is: the next inbound
  * message records the number on the service role. No sender means a
  * service-role caller, which the guard always lets through. Never
  * moves a thread (`.is('channel_id', null)`) and never throws.
@@ -514,7 +516,9 @@ export async function recordConversationNumber(
   accountId: string,
   conversationId: string,
   channelId: string,
-  senderUserId: string | null | undefined
+  senderUserId: string | null | undefined,
+  /** The client that writes: the server's, once the person was asked. */
+  record: SupabaseClient = db
 ): Promise<void> {
   try {
     if (senderUserId) {
@@ -524,10 +528,11 @@ export async function recordConversationNumber(
       });
       if (error || data !== true) return;
     }
-    const { error: stampError } = await db
+    const { error: stampError } = await record
       .from('conversations')
       .update({ channel_id: channelId })
       .eq('id', conversationId)
+      .eq('account_id', accountId)
       .is('channel_id', null);
     if (stampError) {
       console.warn(
@@ -593,6 +598,89 @@ export async function reachesOnlyByShare(
   } catch {
     return false;
   }
+}
+
+/**
+ * May this person record a message in this chat, on this number? Asked
+ * of `message_send_allowed` (migration 323) on their own client, BEFORE
+ * the gateway call: it restates messages_insert and
+ * messages_coordinator_insert, which used to judge the send only after
+ * it had gone out.
+ *
+ * 'unasked' is a database without 323, where the session still writes
+ * the row and those policies still judge it. Anything else that is not
+ * a plain yes refuses: nothing has been sent, so it can be tried again.
+ */
+async function sendAllowed(
+  db: SupabaseClient,
+  conversationId: string,
+  channelId: string
+): Promise<'yes' | 'unasked'> {
+  const { data, error } = await db.rpc('message_send_allowed', {
+    p_conversation: conversationId,
+    p_channel: channelId,
+  });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return 'unasked';
+    console.error('[send-message] could not check who may send:', error);
+    throw new SendMessageError(
+      'send_check_failed',
+      'The message was not sent: your access to this chat could not be checked. Try again.',
+      503,
+      true
+    );
+  }
+  if (data !== true) {
+    throw new SendMessageError(
+      'not_allowed',
+      'The message was not sent: you cannot send in this chat.',
+      403,
+      true
+    );
+  }
+  return 'yes';
+}
+
+const joined = (parts: unknown[]) =>
+  parts.filter((p) => typeof p === 'string' && p.trim()).join('\n');
+
+/** Every text of an interactive message, for the sending rules. */
+function interactiveText(p: InteractiveMessagePayload): string {
+  return joined([
+    p.header,
+    p.body,
+    p.footer,
+    ...(p.kind === 'buttons'
+      ? p.buttons.map((b) => b.title)
+      : [
+          p.button_label,
+          ...p.sections.flatMap((s) => [
+            s.title,
+            ...s.rows.flatMap((r) => [r.title, r.description]),
+          ]),
+        ]),
+  ]);
+}
+
+/** Every text of a template send, for the sending rules. */
+function templateText(
+  row: MessageTemplate,
+  bodyParams: string[],
+  params: SendTimeParams | null,
+  callerText?: string | null
+): string {
+  return joined([
+    row.header_type === 'text'
+      ? renderTemplateBody(
+          row.header_content ?? '',
+          typeof params?.headerText === 'string' ? [params.headerText] : []
+        )
+      : null,
+    templateContentText(row, bodyParams, callerText),
+    row.footer_text,
+    ...(row.buttons ?? []).flatMap((b) => [b.text, 'url' in b ? b.url : null]),
+    ...Object.values(params?.buttonParams ?? {}),
+  ]);
 }
 
 export async function sendMessageToConversation(
@@ -794,6 +882,15 @@ export async function sendMessageToConversation(
     );
   }
 
+  // Who records the send. A person's session never writes messages or
+  // the chat's summary (323): they are asked first, then the server
+  // writes. A bot or the public API already runs on the service role.
+  const record =
+    senderUserId &&
+    (await sendAllowed(db, conversationId, channel.id)) === 'yes'
+      ? supabaseAdmin()
+      : db;
+
   // Template row — needed for the send-builder's header + button
   // components AND for the body we persist. The lookup tolerates the
   // en / en_US split so a caller that omits the language still resolves
@@ -850,16 +947,17 @@ export async function sendMessageToConversation(
     }
   };
   if (senderUserId && isLinkedDeviceProvider(channel.provider)) {
-    // A template send without the composer's pre-rendered text is
-    // checked on the body it will render to, so the link, same-opener
-    // and Jev rules see what the customer reads.
+    // Judged on what the customer reads, every part of it, never on the
+    // caller's own text for a template.
     const outgoingText =
       messageType === 'interactive'
-        ? (interactivePayload?.body ?? null)
+        ? interactiveText(interactivePayload!)
         : messageType === 'template'
-          ? templateContentText(
-              templateRow,
+          ? templateText(
+              templateRow!,
               templateBodyParams(templateParams, templateMessageParams),
+              // Any JSON from the route: only strings are read.
+              templateMessageParams as SendTimeParams | null,
               contentText
             )
           : (contentText ?? null);
@@ -1126,10 +1224,9 @@ export async function sendMessageToConversation(
   // conversation-list preview reads sensibly) plus the full structured
   // payload so the thread can re-render the buttons / rows.
   //
-  // Templates persist the *substituted* body. The composer pre-renders
-  // and posts it as contentText; every other caller (the public API,
-  // most importantly) sends none, and storing null there left the
-  // Inbox rendering an empty bubble — issue #483.
+  // Templates persist the *substituted* body, rendered here: what was
+  // sent, never the caller's contentText. Storing null left the Inbox
+  // rendering an empty bubble — issue #483.
   const persistedText =
     messageType === 'interactive'
       ? interactivePayload!.body
@@ -1164,7 +1261,7 @@ export async function sendMessageToConversation(
     channel_id: channel.id,
     is_forwarded: forwarded,
   };
-  let { data: messageRecord, error: msgError } = await db
+  let { data: messageRecord, error: msgError } = await record
     .from('messages')
     .insert(messageRow)
     .select()
@@ -1225,13 +1322,14 @@ export async function sendMessageToConversation(
     last_message_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
-  const { data: summarised, error: summaryError } = await db
+  const { data: summarised, error: summaryError } = await record
     .from('conversations')
     .update(summary)
     .eq('id', conversationId)
+    .eq('account_id', accountId)
     .select('id');
-  // A coordinator reaches a shared chat through SELECT and INSERT
-  // policies only (migration 133): under RLS this update matches 0 rows,
+  // Before 323 (the session still writes): a coordinator reaches a
+  // shared chat through SELECT and INSERT policies only (migration 133): under RLS this update matches 0 rows,
   // silently, and the inbox list would show a stale last message. Only
   // for a sender who reaches the chat by the share alone, this one write
   // goes through the service role, confined to this conversation in
@@ -1268,7 +1366,8 @@ export async function sendMessageToConversation(
       accountId,
       conversationId,
       channel.id,
-      senderUserId
+      senderUserId,
+      record
     );
   }
 

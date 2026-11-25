@@ -63,6 +63,10 @@ DECLARE
   failed   TEXT[] := '{}';
 BEGIN
   BEGIN
+  -- 323 took these grants from a session; the policies and guards tested here
+  -- stay behind them. Lent for this block only: the rollback at its end takes
+  -- them back. verify-session-message-writes.sql asserts the grants.
+  GRANT INSERT, UPDATE, DELETE ON TABLE public.messages, public.conversations TO authenticated;
   -- The fixture labels, sorted, that p_uid sees of one table (p_kind
   -- conv / msg / react): through the policies (p_old false, as
   -- authenticated) or through 191's per-row rule (p_old true, as the

@@ -194,6 +194,12 @@ function makeSupabaseMock() {
       })),
     },
     from: vi.fn((table: string) => builder(table)),
+    // Yes before the gateway call (323); every other RPC is not mocked.
+    rpc: vi.fn(async (fn: string) =>
+      fn === 'message_send_allowed'
+        ? { data: true, error: null }
+        : { data: null, error: { code: 'PGRST202', message: fn } }
+    ),
   };
 }
 
@@ -205,7 +211,9 @@ vi.mock('@/lib/supabase/server', () => ({
 
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
-    from: () => {
+    from: (table: string) => {
+      // The server records the send (323), into the same tables.
+      if (table !== 'flow_runs') return supabaseMock.from(table);
       const b: Record<string, unknown> = {};
       const chain = () => b;
       for (const m of ['update', 'eq', 'select']) b[m] = vi.fn(chain);

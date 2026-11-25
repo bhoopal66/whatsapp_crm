@@ -43,6 +43,20 @@ hold at most 48 kB.
 
 **Migration required: 328** (`328_journey_fairness.sql`, after 086).
 
+### Security: chat records are written by the server
+
+A person's own database session no longer records a message, so a message that
+was never sent cannot appear in a chat or stop the customer's waiting clock. It
+changes only the assignee, the unread counter, the tags and the AI fields of a
+chat, not its owner, last message or number. Who may send is asked before the
+message goes out.
+
+A template is judged by the sending rules, and recorded, as the text that is
+sent; an interactive message with its header, footer, button and list texts.
+
+**Migration required: 323** (`323_session_message_writes.sql`, after 284;
+deploy the build first. It waits 15 seconds before it takes the grants).
+
 ### Security: keys and provider messages
 
 The encrypted AI keys, webhook secrets and API key hashes are read by the
