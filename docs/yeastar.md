@@ -350,7 +350,7 @@ credentials. Set:
 Run it one of three ways:
 
 - `APP_URL=… PBX_GATEWAY_SECRET=… npm run pbx:gateway`
-- Docker: `docker compose --profile pbx up -d` starts the `pbx-gateway`
+- Docker: `docker compose --env-file .env.local --profile pbx up -d` starts the `pbx-gateway`
   service (`node:22-alpine`, reading `.env.local`).
 - systemd: a unit with `ExecStart=/usr/bin/node /opt/taamul/scripts/pbx-gateway.mjs`,
   the variables in `Environment=` lines (or an `EnvironmentFile=`), and
