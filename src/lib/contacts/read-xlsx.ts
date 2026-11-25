@@ -50,13 +50,23 @@ export interface XlsxLimits {
   maxTotalBytes: number;
   /** Tabs (`<sheet>` elements) a workbook may have, hidden ones included. */
   maxSheets: number;
+  /**
+   * Characters its cells may hold together. One shared string may be named
+   * by every cell, so a few kilobytes of file are gigabytes of text to go
+   * through once per cell.
+   */
+  maxTextChars: number;
 }
+
+/** Excel's own limit for one cell; a longer text is cut to it. */
+const MAX_CELL_CHARS = 32_767;
 
 export const XLSX_LIMITS: Readonly<XlsxLimits> = {
   maxCells: 2_000_000,
   maxEntryBytes: 50 * 1024 * 1024,
   maxTotalBytes: 100 * 1024 * 1024,
   maxSheets: 50,
+  maxTextChars: 100_000_000,
 };
 
 /** A refusal because the workbook exceeds a limit; safe to show a user. */
@@ -72,6 +82,14 @@ interface Budget {
   limits: XlsxLimits;
   cells: number;
   bytes: number;
+  text: number;
+}
+
+function spendText(budget: Budget, n: number) {
+  budget.text += n;
+  if (budget.text > budget.limits.maxTextChars) {
+    throw new XlsxLimitError('The workbook holds too much text');
+  }
 }
 
 function spendCells(budget: Budget, n: number) {
@@ -387,7 +405,9 @@ function richText(xml: string): string {
 }
 
 function sharedStrings(xml: string): string[] {
-  return Array.from(elements(xml, 'si'), (si) => richText(si.body));
+  return Array.from(elements(xml, 'si'), (si) =>
+    richText(si.body).slice(0, MAX_CELL_CHARS)
+  );
 }
 
 /**
@@ -543,8 +563,10 @@ function sheetRows(
         shared,
         col === plain ? null : attr(c.attrs, 's'),
         styles
-      );
-      if (value !== '') found.push([col, value]);
+      ).slice(0, MAX_CELL_CHARS);
+      if (value === '') continue;
+      spendText(budget, value.length);
+      found.push([col, value]);
     }
     const ref = attr(row.attrs, 'r');
     const at = rowIndex(ref) ?? rows.length;
@@ -615,6 +637,7 @@ async function openWorkbook(
     limits: { ...XLSX_LIMITS, ...limits },
     cells: 0,
     bytes: 0,
+    text: 0,
   };
   const entries = readCentralDirectory(bytes);
   // Each entry is inflated at most once, however many relationships

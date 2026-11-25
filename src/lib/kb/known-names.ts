@@ -93,6 +93,9 @@ adcb fab enbd nbd mashreq rakbank hsbc wio adib nbf cbd cbi dib
 مشروع استثمار استثمارات قابضه محدوده ذمم ش م
 `;
 
+/** The longest name read; a longer one is cut. */
+const MAX_NAME_CHARS = 200;
+
 const ARABIC_LETTER = /[؀-ۿ]/u;
 
 /** Case, accents, hamza seats, ta marbuta, tatweel and invisibles out. */
@@ -347,8 +350,11 @@ export function buildNameMatcher(names: Iterable<KnownName>): NameMatcher {
   };
 
   for (const entry of names) {
-    const name = typeof entry === 'string' ? entry : entry?.name;
-    if (typeof name !== 'string') continue;
+    const raw = typeof entry === 'string' ? entry : entry?.name;
+    if (typeof raw !== 'string') continue;
+    // A person writes their own name and an agent a contact's; a phrase is
+    // kept for every length of it, so a page of text would be gigabytes.
+    const name = raw.slice(0, MAX_NAME_CHARS);
     const person = typeof entry === 'string' || entry.kind === 'person';
     let core = name.trim();
     let legal = false;

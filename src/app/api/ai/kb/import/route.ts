@@ -18,6 +18,7 @@ const KB_XLSX_LIMITS = {
   maxCells: 300_000,
   maxEntryBytes: 12 * 1024 * 1024,
   maxTotalBytes: 24 * 1024 * 1024,
+  maxTextChars: 8 * 1024 * 1024,
 } as const;
 
 /**

@@ -424,6 +424,22 @@ describe('limits', () => {
     expect((await readXlsxTable(last))[0]).toHaveLength(16_384);
   });
 
+  it('charges one shared string to every cell that names it', async () => {
+    // A few kilobytes of file; cut to Excel's cell, and held to a budget.
+    const long = 'x'.repeat(200_000);
+    const cells = Array.from(
+      { length: 400 },
+      (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" t="s"><v>0</v></c></row>`
+    ).join('');
+    const bytes = simpleBook(cells, `<sst><si><t>${long}</t></si></sst>`);
+    const rows = await readXlsxTable(bytes);
+    expect(rows).toHaveLength(400);
+    expect(rows[399][0]).toHaveLength(32_767);
+    await expect(
+      readXlsxTable(bytes, { maxTextChars: 8 * 1024 * 1024 })
+    ).rejects.toThrow(/too much text/);
+  });
+
   it('charges blank padding to the cell budget', async () => {
     const bytes = simpleBook(
       '<row r="200000"><c r="A200000"><v>1</v></c></row>'
