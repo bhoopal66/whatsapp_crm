@@ -60,6 +60,11 @@ export const HeatTable = memo(function HeatTable({
   const { range } = matrix;
   const teams = rows === 'teams';
   const totals = totalKeys(range.view, rows, metric);
+  // Over many days the totals stand before them: after thirty columns
+  // nobody sees them.
+  const ahead = view.columns.length > 14 ? totals.indexOf('talk') + 1 : 0;
+  const lead = totals.slice(0, ahead);
+  const tail = totals.slice(ahead);
   const pair = view.cellMode === 'pair';
   const current = sort ?? { key: metric, dir: 'desc' as const };
 
@@ -270,7 +275,12 @@ export const HeatTable = memo(function HeatTable({
     );
   };
 
-  const totalCell = (row: MatrixRow, key: TotalKey, i: number) => {
+  const totalCell = (
+    row: MatrixRow,
+    key: TotalKey,
+    i: number,
+    endsLead = false
+  ) => {
     const { text, tone } = totalText(row, key, metric, f, t('table.new'));
     return (
       <td
@@ -279,6 +289,7 @@ export const HeatTable = memo(function HeatTable({
         className={cn(
           'px-2 py-1 text-center text-xs whitespace-nowrap tabular-nums',
           i === 0 && 'border-border border-s',
+          endsLead && 'border-border border-e',
           (key === metric || key === 'made') && 'font-medium',
           tone && TONE_CLASS[tone]
         )}
@@ -296,8 +307,9 @@ export const HeatTable = memo(function HeatTable({
       <th scope="row" className={cn(NAME_CELL, style.name)}>
         {rowName(row, style.groupKey ?? null)}
       </th>
+      {lead.map((k, i) => totalCell(row, k, i, i === lead.length - 1))}
       {view.columns.map((c, i) => heatCell(row, c, i))}
-      {totals.map((k, i) => totalCell(row, k, i))}
+      {tail.map((k, i) => totalCell(row, k, i))}
     </tr>
   );
   const person = (row: MatrixRow, indent = false) =>
@@ -328,6 +340,14 @@ export const HeatTable = memo(function HeatTable({
                 t(teams ? 'table.team' : 'table.person'),
                 cn('start-0 z-30', NAME_WIDTH)
               )}
+              {lead.map((k, i) =>
+                header(
+                  k,
+                  t(`table.columns.${k}`),
+                  t(`table.columns.${k}`),
+                  cn(i === 0 && 'border-s', i === lead.length - 1 && 'border-e')
+                )
+              )}
               {view.columns.map((c) => {
                 const [over, label] = f.columnShort(c);
                 return header(
@@ -340,7 +360,7 @@ export const HeatTable = memo(function HeatTable({
                   over
                 );
               })}
-              {totals.map((k, i) =>
+              {tail.map((k, i) =>
                 header(
                   k,
                   t(`table.columns.${k}`),

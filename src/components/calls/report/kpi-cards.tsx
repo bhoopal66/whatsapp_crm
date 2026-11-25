@@ -89,7 +89,7 @@ export function KpiCards({
     >
       <dt className="text-muted-foreground truncate text-xs">{label}</dt>
       <dd className="mt-1 flex flex-wrap items-baseline gap-x-2">
-        <span className="text-2xl font-semibold tracking-tight tabular-nums">
+        <span className="text-xl font-semibold tracking-tight tabular-nums">
           {value}
         </span>
         <span
@@ -112,7 +112,7 @@ export function KpiCards({
 
   return (
     <section className="space-y-2">
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {card(
           'made',
           t('kpi.made'),

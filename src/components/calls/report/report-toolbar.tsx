@@ -129,7 +129,7 @@ export function ReportToolbar({
   const tabs = (
     <nav
       aria-label={t('tabsLabel')}
-      className="border-border flex max-w-full gap-1 overflow-x-auto border-b"
+      className="flex max-w-full gap-1 overflow-x-auto"
     >
       {CALL_REPORT_TABS.map((tab) => (
         <button
@@ -149,25 +149,15 @@ export function ReportToolbar({
       ))}
     </nav>
   );
-  if (p.tab === 'analysis') return tabs;
+  if (p.tab === 'analysis')
+    return <div className="border-border border-b">{tabs}</div>;
 
   const byHour = p.tab === 'day' || (p.tab === 'week' && p.by === 'hour');
   return (
     <div className="space-y-3">
-      {tabs}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {p.tab === 'custom' ? (
-          <CustomDays draft={draft} setDraft={setDraft} onChange={onChange} />
-        ) : (
-          <PeriodNav
-            key={p.tab}
-            tab={p.tab}
-            date={p.date}
-            today={today}
-            onChange={onChange}
-          />
-        )}
-        <div className="ms-auto flex flex-wrap items-center gap-1.5">
+      <div className="border-border flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-b">
+        {tabs}
+        <div className="flex flex-wrap items-center gap-1.5 pb-1.5">
           {time && (
             <span
               className={cn(
@@ -190,47 +180,60 @@ export function ReportToolbar({
           {actions}
         </div>
       </div>
-      {controls.people && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          {controls.rows && (
-            <Segmented
-              label={t('toolbar.rows')}
-              value={p.rows}
-              choices={[
-                { value: 'people', label: t('toolbar.people') },
-                { value: 'teams', label: t('toolbar.teams') },
-              ]}
-              onChange={(rows) => onChange({ rows })}
-            />
-          )}
-          {showsTeams(controls) && (
-            <select
-              aria-label={t('toolbar.team')}
-              value={p.team ?? ''}
-              onChange={(e) => onChange({ team: e.target.value || null })}
-              className={cn(FIELD, 'max-w-56')}
-            >
-              <option value="">{t('toolbar.allTeams')}</option>
-              {controls.teams.map((team) => (
-                <option key={team.id} value={team.id}>
-                  {team.name}
-                </option>
-              ))}
-              {controls.noTeam && (
-                <option value={NO_TEAM}>{t('toolbar.noTeam')}</option>
-              )}
-            </select>
-          )}
-          <SearchField value={p.q} onChange={onSearch} />
-          <label className="text-muted-foreground flex cursor-pointer items-center gap-2 text-xs">
-            <Checkbox
-              checked={hideEmpty}
-              onCheckedChange={(on) => onHideEmpty(on)}
-            />
-            {t('toolbar.hideEmpty')}
-          </label>
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {p.tab === 'custom' ? (
+          <CustomDays draft={draft} setDraft={setDraft} onChange={onChange} />
+        ) : (
+          <PeriodNav
+            key={p.tab}
+            tab={p.tab}
+            date={p.date}
+            today={today}
+            onChange={onChange}
+          />
+        )}
+        {controls.people && (
+          <>
+            {controls.rows && (
+              <Segmented
+                label={t('toolbar.rows')}
+                value={p.rows}
+                choices={[
+                  { value: 'people', label: t('toolbar.people') },
+                  { value: 'teams', label: t('toolbar.teams') },
+                ]}
+                onChange={(rows) => onChange({ rows })}
+              />
+            )}
+            {showsTeams(controls) && (
+              <select
+                aria-label={t('toolbar.team')}
+                value={p.team ?? ''}
+                onChange={(e) => onChange({ team: e.target.value || null })}
+                className={cn(FIELD, 'max-w-56')}
+              >
+                <option value="">{t('toolbar.allTeams')}</option>
+                {controls.teams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
+                  </option>
+                ))}
+                {controls.noTeam && (
+                  <option value={NO_TEAM}>{t('toolbar.noTeam')}</option>
+                )}
+              </select>
+            )}
+            <SearchField value={p.q} onChange={onSearch} />
+            <label className="text-muted-foreground flex cursor-pointer items-center gap-2 text-xs">
+              <Checkbox
+                checked={hideEmpty}
+                onCheckedChange={(on) => onHideEmpty(on)}
+              />
+              {t('toolbar.hideEmpty')}
+            </label>
+          </>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Segmented
           label={t('metric.label')}
