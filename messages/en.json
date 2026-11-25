@@ -9391,6 +9391,94 @@
       "unknown": "Could not complete this. Try again."
     }
   },
+  "CallReportExtras": {
+    "slot": {
+      "calls": "Calls",
+      "byStart": "Listed by when the call started",
+      "loading": "Loading the calls",
+      "empty": "No calls here",
+      "failed": "Couldn’t load the calls",
+      "retry": "Try again",
+      "more": "Load more",
+      "cut": "{count, plural, one {# call found so far; older calls have not been searched yet} other {# calls found so far; older calls have not been searched yet}}",
+      "unknownNumber": "Unknown number",
+      "inbound": "Incoming",
+      "outbound": "Outgoing",
+      "status": {
+        "missed": "Missed",
+        "answered": "Answered",
+        "unanswered": "Not answered"
+      },
+      "people": "{count, plural, one {# person} other {# people}}",
+      "period": "The whole period",
+      "figure": {
+        "made": "Calls made",
+        "connected": "Connected",
+        "inbound": "Incoming",
+        "missed": "Missed",
+        "talk": "Talk time",
+        "average": "Average talk",
+        "longest": "Longest call",
+        "numbers": "Different numbers",
+        "first": "First call",
+        "last": "Last call"
+      },
+      "hours": "Calls by hour",
+      "hourBar": "{hour}: {count, plural, one {# call} other {# calls}}, {talk} talk",
+      "hoursFailed": "Couldn’t load the hours"
+    },
+    "boards": {
+      "made": "Most calls made",
+      "madeHint": "Outgoing calls in this period",
+      "talk": "Most talk time",
+      "talkHint": "Minutes spoken in this period",
+      "attention": "Needs attention",
+      "attentionHint": "No calls, or far fewer than the others",
+      "empty": "Nobody here for this period",
+      "unnamed": "Unnamed person",
+      "reason": {
+        "none": "No calls",
+        "incomingOnly": "{count, plural, one {No outgoing calls, # incoming} other {No outgoing calls, # incoming}}",
+        "low": "{count, plural, one {Only # call made, under a quarter of the usual} other {Only # calls made, under a quarter of the usual}}"
+      },
+      "showAll": "Show all {count}",
+      "showLess": "Show fewer"
+    },
+    "trend": {
+      "titleDay": "Calls per day",
+      "titleHour": "Calls per hour",
+      "day": "Day",
+      "hour": "Hour",
+      "made": "Made",
+      "answered": "Incoming answered",
+      "missed": "Missed",
+      "talkMinutes": "Talk (min)",
+      "empty": "No calls in this period"
+    },
+    "grid": {
+      "title": "Busiest times of the week",
+      "hint": "Darker is busier",
+      "less": "Less",
+      "more": "More",
+      "day": "Day",
+      "cell": "{day} {hour}: {made} made, {inbound} incoming, {missed} missed, {talk} talk"
+    },
+    "teams": {
+      "title": "Team comparison",
+      "hint": "{metric}; pick a team to see only its people",
+      "metric": {
+        "made": "Calls made",
+        "talk": "Talk time",
+        "connected": "Connected calls",
+        "inbound": "Incoming calls",
+        "missed": "Missed calls",
+        "all": "All calls"
+      },
+      "noTeam": "No team",
+      "members": "{members, plural, one {# member} other {# members}} · {active} with calls",
+      "perPerson": "{value} per person"
+    }
+  },
   "CallStatsPage": {
     "title": "Call report",
     "back": "Calls",
