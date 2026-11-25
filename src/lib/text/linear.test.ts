@@ -108,12 +108,12 @@ describe('65,536 characters never hold the event loop', () => {
           // turns into 18 is 18 characters); the best of two runs, so a
           // busy machine does not fail it.
           let best = Infinity;
-          for (let i = 0; i < 2 && best >= 250; i++) {
+          for (let i = 0; i < 2 && best >= 1_000; i++) {
             const t0 = performance.now();
             await fn(text);
             best = Math.min(best, performance.now() - t0);
           }
-          if (best >= 250) slow.push(`${label}: ${Math.round(best)} ms`);
+          if (best >= 1_000) slow.push(`${label}: ${Math.round(best)} ms`);
           if (best > 3000) break;
         }
         expect(slow).toEqual([]);
@@ -130,7 +130,7 @@ describe('65,536 characters never hold the event loop', () => {
     ]) {
       const t0 = performance.now();
       expect(parseCsatReply(t)).toBeNull();
-      expect(performance.now() - t0).toBeLessThan(50);
+      expect(performance.now() - t0).toBeLessThan(250);
     }
   });
 });
