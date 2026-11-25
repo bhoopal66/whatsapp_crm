@@ -25,6 +25,7 @@
  * the actor's active account. Every function takes its I/O as arguments
  * (`admin` for RPCs and reads, `deps` for storage, fetch and the clock).
  */
+import { IsolateError } from '@/lib/isolate/isolate';
 import { recordCustomerDocumentInternal } from '@/lib/customer-docs/record';
 
 import {
@@ -242,7 +243,12 @@ export async function classifyAndCheck(input: {
                 }
               : null,
             { today: input.today, expiresOn }
-          )
+          ).catch((err: unknown) => {
+            // Nobody looked at it: says nothing about the document.
+            if (err instanceof IsolateError)
+              throw new CaseFilesRefusedError('STORAGE_UNAVAILABLE');
+            throw err;
+          })
         : {
             ok: false,
             checks: [

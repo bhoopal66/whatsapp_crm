@@ -435,6 +435,42 @@ describe('attachCustomerDocument', () => {
     });
   });
 
+  it('a file nobody could look at classifies nothing and fails nothing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bytes = (await PDFDocument.create().then((d) => {
+      d.addPage();
+      return d.save();
+    })) as Uint8Array<ArrayBuffer>;
+    // No thread to read it in.
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/nowhere');
+    const fa = fakeAdmin(
+      {
+        case_document_file_register: ok(FILE),
+        case_file_spec_rows: ok([specRow]),
+      },
+      tables()
+    );
+    try {
+      await expect(
+        attachCustomerDocument({
+          admin: fa.admin,
+          actor: ACTOR,
+          caseId: CASE,
+          customerDocumentId: DOC,
+          docKey: 'passport',
+          deps: {
+            storage: fakeStorage({}).storage,
+            fetch: (async () => new Response(bytes)) as typeof fetch,
+            internalBaseUrl: 'http://i',
+            clock,
+          },
+        })
+      ).rejects.toMatchObject({ reason: 'STORAGE_UNAVAILABLE' });
+    } finally {
+      cwd.mockRestore();
+    }
+  });
+
   it('a storage hiccup classifies nothing and fails nothing', async () => {
     const fa = fakeAdmin(
       {

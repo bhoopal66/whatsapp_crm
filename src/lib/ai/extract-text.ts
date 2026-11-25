@@ -1,5 +1,5 @@
-import type { getDocumentProxy } from 'unpdf';
 import { decodeText, TextEncodingError } from '@/lib/csv/decode-text';
+import { IsolateError, runIsolated } from '@/lib/isolate/isolate';
 import { AiError } from './types';
 
 /**
@@ -18,16 +18,15 @@ export const MAX_KNOWLEDGE_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 /**
  * A 10 MB PDF can still hold far more than 10 MB of work: content
- * streams are compressed, and pdf.js parses on the request's own thread.
- * So a PDF is read page by page within these limits:
+ * streams are compressed. So it is read in a thread of its own
+ * (lib/isolate), page by page within these limits:
  *
  * - `maxPages`: a longer document is refused before any page is read.
  * - `maxChars`: text past it is refused rather than cut off, because a
  *   truncated manual would answer from its first half without anyone
  *   knowing the rest was never read. Split the file instead.
- * - `timeoutMs`: wall clock for the whole read. A race cannot stop a
- *   page pdf.js is already parsing, so the deadline is checked between
- *   steps and the document is destroyed, which ends the rest.
+ * - `timeoutMs`: wall clock for the whole read, after which the thread is
+ *   stopped, whatever it is doing.
  */
 export interface PdfLimits {
   maxPages: number;
@@ -59,27 +58,6 @@ export function isSupportedKnowledgeFile(name: string, type: string): boolean {
   );
 }
 
-/** `work`, or a `pdf_timeout` error once `deadline` (epoch ms) passes. */
-export function beforeDeadline<T>(
-  work: Promise<T>,
-  deadline: number
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () =>
-        reject(
-          new AiError(
-            'Reading the PDF took too long. Split it into smaller files, or paste the text instead.',
-            { code: 'pdf_timeout', status: 400 }
-          )
-        ),
-      Math.max(0, deadline - Date.now())
-    );
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
-
 /** Every page's text, as unpdf's `extractText` joins it, within `limits`. */
 async function extractPdfText(
   bytes: Uint8Array,
@@ -104,47 +82,46 @@ export async function extractPdfPages(
   bytes: Uint8Array,
   limits: PdfLimits
 ): Promise<string[]> {
-  const unpdf = await import('unpdf');
-  const deadline = Date.now() + limits.timeoutMs;
-  const loading = unpdf.getDocumentProxy(bytes);
-  let pdf: Awaited<ReturnType<typeof getDocumentProxy>>;
+  let out: { pages?: string[]; tooLong?: string; pageCount?: number };
   try {
-    pdf = await beforeDeadline(loading, deadline);
-  } catch (err) {
-    // A document that finishes loading after the deadline is still freed.
-    void loading.then((late) => late.loadingTask.destroy()).catch(() => {});
-    throw err;
-  }
-  try {
-    if (pdf.numPages > limits.maxPages) {
-      throw new AiError(
-        `The PDF has ${pdf.numPages} pages; the limit is ${limits.maxPages}. Split it into smaller files.`,
-        { code: 'pdf_too_long', status: 413 }
-      );
-    }
-    const pages: string[] = [];
-    let chars = 0;
-    for (let n = 1; n <= pdf.numPages; n++) {
-      const page = await beforeDeadline(pdf.getPage(n), deadline);
-      const content = await beforeDeadline(page.getTextContent(), deadline);
-      const text = content.items
-        .map((item) =>
-          'str' in item ? item.str + (item.hasEOL ? '\n' : '') : ''
-        )
-        .join('');
-      chars += text.length + 1;
-      if (chars > limits.maxChars) {
-        throw new AiError(
-          `The PDF holds more than ${limits.maxChars} characters of text. Split it into smaller files.`,
-          { code: 'pdf_too_long', status: 413 }
-        );
+    out = await runIsolated<typeof out>(
+      'pdf-text',
+      { bytes, maxPages: limits.maxPages, maxChars: limits.maxChars },
+      {
+        timeoutMs: limits.timeoutMs,
+        heapMb: 512,
+        externalMb: 384,
+        maxInputBytes: MAX_KNOWLEDGE_UPLOAD_BYTES,
       }
-      pages.push(text);
-    }
-    return pages;
-  } finally {
-    void pdf.loadingTask.destroy().catch(() => {});
+    );
+  } catch (err) {
+    if (!(err instanceof IsolateError)) throw err;
+    if (err.kind === 'timeout')
+      throw new AiError(
+        'Reading the PDF took too long. Split it into smaller files, or paste the text instead.',
+        { code: 'pdf_timeout', status: 400 }
+      );
+    if (err.ours)
+      throw new AiError('Too many files are being read. Try again shortly.', {
+        code: 'pdf_busy',
+        status: 503,
+      });
+    throw new AiError(
+      'Could not read the PDF. It may be damaged or too complex.',
+      { code: 'pdf_unreadable', status: 400 }
+    );
   }
+  if (out.tooLong === 'pages')
+    throw new AiError(
+      `The PDF has ${out.pageCount} pages; the limit is ${limits.maxPages}. Split it into smaller files.`,
+      { code: 'pdf_too_long', status: 413 }
+    );
+  if (!out.pages)
+    throw new AiError(
+      `The PDF holds more than ${limits.maxChars} characters of text. Split it into smaller files.`,
+      { code: 'pdf_too_long', status: 413 }
+    );
+  return out.pages;
 }
 
 /** `limits` overrides PDF_LIMITS (tests lower them). */
@@ -157,18 +134,10 @@ export async function extractKnowledgeText(
   const isPdf = type === 'application/pdf' || /\.pdf$/i.test(name);
   let text: string;
   if (isPdf) {
-    try {
-      text = await extractPdfText(new Uint8Array(bytes), {
-        ...PDF_LIMITS,
-        ...limits,
-      });
-    } catch (err) {
-      if (err instanceof AiError) throw err;
-      throw new AiError(
-        `Could not read the PDF: ${err instanceof Error ? err.message : 'unknown error'}`,
-        { code: 'pdf_unreadable', status: 400 }
-      );
-    }
+    text = await extractPdfText(new Uint8Array(bytes), {
+      ...PDF_LIMITS,
+      ...limits,
+    });
   } else {
     try {
       text = decodeText(new Uint8Array(bytes));
