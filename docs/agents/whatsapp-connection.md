@@ -122,7 +122,10 @@ confirm its replay claim only when it settled `done`, else release it (a
 confirmed key swallows redeliveries for 24 h). 1:1 events run before group
 messages, which file documents inside their event. What is left is drained
 by the automations cron (`inbound-drain.ts`), one row claimed at a time,
-8 attempts, then a `inbound_message_failed` bell. A STOP on an HR chat or
+8 attempts, then a `inbound_message_failed` bell. The queue is shared, so 326
+gives workspaces turns (`webhook_inbox_turns`; messages before receipts, every
+tenth claim the reverse) and the drain waits 15 s for one event, leaves it
+running and awaits it last. 326 restates 264's `webhook_inbox_claim`. A STOP on an HR chat or
 HR line whose stamp failed (`owed.stop`, `recordHrStop`) is retried here too.
 A new kind of event goes
 through the queue, with its payload built in `inbound-events.ts`. **Not

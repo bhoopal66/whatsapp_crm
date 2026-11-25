@@ -1100,6 +1100,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // so purge by age is the rule. The payload is emptied when
             // the event is done; a dead row goes after 14 days.
             'webhook_inbox',
+            // 326: when each workspace was last served (ids and times).
+            'webhook_inbox_turns',
             'workspace_audit',
             'privacy_requests',
             'privacy_retention_settings',

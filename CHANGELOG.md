@@ -12,6 +12,34 @@ and polish.
 
 ## [Unreleased]
 
+### Security: keys and provider messages
+
+The encrypted AI keys, webhook secrets and API key hashes are read by the
+server only. What the AI provider says about the account (its key,
+organisation, limits) is shown to the admin who sets it up, not to everyone
+who meets the error.
+
+**Migration required: 329** (`329_secret_columns.sql`; deploy the build first).
+
+### Security: every workspace's turn in the inbound retry queue
+
+Messages whose first try failed were retried oldest first over all
+workspaces, one at a time. One workspace's thousands of receipts, or one slow
+automation, kept everybody else's waiting. Workspaces now take turns, messages
+go before receipts, receipts have 30 rows a tick of their own, and an event
+holds the next one back for 15 seconds at most.
+
+**Migration required: 326** (`326_fair_inbox.sql`, after 264; apply it before
+the new build).
+
+### Security: one workspace's automations never hold the others
+
+The jobs of every workspace are scheduled before the waiting automations run;
+those take 25 seconds a tick, at most 10 runs of one workspace while another
+waits, and a slow run no longer keeps the rest. A run stops, with its reason in
+the log, after 100 steps or 10 webhook calls (a new automation over either is
+refused), and a workspace has at most 5,000 runs waiting. No migration.
+
 ### Security: no row a person writes can stop the app
 
 A repeat rule written past the calendar's own checks could freeze the whole
@@ -45,6 +73,15 @@ or the workspace owner (an admin can still remove one).
 
 **Migration required: 322** (`322_whatsapp_config_server_only.sql`, after 314;
 start the new build first).
+
+### Security: the NAS copier reads chat files as their own account
+
+The customer documents worker no longer needs the `chat-media` bucket to be
+public: it reads a customer's file with the service key, and only when the file
+is in the account of the document it files. A gateway's link that leads to a
+private address is refused when the connection is made, not only by its name.
+Restart the `wacrm-customer-docs` service after the update (a running worker
+keeps the old code, which a private bucket would refuse).
 
 ### Security: what a signed-in session may reach in the database
 

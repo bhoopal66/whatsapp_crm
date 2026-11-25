@@ -10,8 +10,10 @@
  *      `Cache-Control: no-store` on every `/api/*` response, so nothing
  *      caches them at the HTTP layer either.
  *
- *   2. OUTBOUND — a public `chat-media` bucket URL (migration 023). Plain
- *      https that the browser fetches and caches like any other image.
+ *   2. Our own object (`chat-media`, `flow-media`), stored under its
+ *      public-style URL and fetched through the signed-in `/api/media`
+ *      route (`browserMediaUrl`), or an external https link. The browser
+ *      caches both like any other image.
  *
  * The thumbnail, the lightbox and a download all want the same bytes. For
  * (1) that would otherwise be three separate multi-MB round trips through
@@ -22,6 +24,8 @@
  * eviction can never yank a URL out from under a mounted `<img>` — an
  * object URL keeps its blob's data alive by itself.
  */
+
+import { browserMediaUrl } from "./own-object";
 
 /** Prefix of the auth-gated proxy — these need a credentialed fetch. */
 const PROXY_PREFIX = "/api/whatsapp/media/";
@@ -78,8 +82,8 @@ function remember(url: string, blob: Blob): void {
 /**
  * Fetch the bytes behind a `media_url`.
  *
- * Proxy URLs are cached (and concurrent callers de-duplicated); public
- * bucket URLs are fetched straight through, since the browser's own HTTP
+ * Proxy URLs are cached (and concurrent callers de-duplicated); everything
+ * else is fetched straight through, since the browser's own HTTP
  * cache already covers them and a 16 MB video has no business sitting in
  * a JS-side cache.
  *
@@ -91,7 +95,7 @@ export async function loadMediaBlob(
   fetchImpl: MediaFetch = defaultFetch,
 ): Promise<Blob> {
   if (!isProxiedMediaUrl(url)) {
-    const res = await fetchImpl(url);
+    const res = await fetchImpl(browserMediaUrl(url));
     if (!res.ok) throw new MediaResponseError(res.status);
     return res.blob();
   }

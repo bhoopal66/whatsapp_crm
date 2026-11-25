@@ -1,6 +1,7 @@
 import type { Message } from "@/types";
 import { loadMediaBlob, MediaResponseError } from "./blob-cache";
 import { mediaFilename } from "./filename";
+import { browserMediaUrl } from "@/lib/media/own-object";
 
 /**
  * Save a chat attachment to the agent's machine.
@@ -76,7 +77,7 @@ export async function downloadUrlAs(
 
 function openInNewTab(url: string): boolean {
   if (typeof document === "undefined") return false;
-  clickAnchor({ href: url, target: "_blank" });
+  clickAnchor({ href: browserMediaUrl(url), target: "_blank" });
   return true;
 }
 

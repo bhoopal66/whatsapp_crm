@@ -1,4 +1,5 @@
 import type { SharedContact } from '@/lib/whatsapp/contact-card';
+import { browserMediaUrl } from '@/lib/media/own-object';
 
 /**
  * What a WhatsApp group message's attachment looks like on screen.
@@ -62,17 +63,16 @@ export function safeMediaUrl(v: unknown): string | null {
 }
 
 /**
- * The link a document's download button opens. A browser ignores the
- * anchor's `download` name on another origin, so for a file in our own
- * storage the name goes into the URL, which makes the storage API answer
- * it as an attachment of that name.
+ * The link a document's download button opens. For a file in our own
+ * storage (its stored name, or the `/api/media` path already made of it)
+ * the file's name goes into the URL, which makes `/api/media` answer it
+ * as an attachment of that name. A gateway's link is opened as it is.
  */
 export function groupDownloadUrl(url: string, filename: string | null): string {
   if (!filename) return url;
-  const u = new URL(url);
-  if (!u.pathname.includes('/storage/v1/object/public/')) return url;
-  u.searchParams.set('download', filename);
-  return u.toString();
+  const own = browserMediaUrl(url);
+  if (!own.startsWith('/api/media/')) return url;
+  return `${own}${own.includes('?') ? '&' : '?'}download=${encodeURIComponent(filename)}`;
 }
 
 export function fileSizeLabel(v: unknown): string | null {

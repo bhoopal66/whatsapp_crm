@@ -7,7 +7,7 @@ import { FILING_COPY_TIMEOUT_MS, type FilingCopyDeps } from './filing-copy';
 import { groupDocumentFiler } from './group-documents';
 
 const doc: GroupCustomerDocument = {
-  accountId: 'acct-1',
+  accountId: '11111111-1111-4111-8111-111111111111',
   contactId: 'contact-1',
   groupId: 'sg-1',
   groupMessageId: 77,
@@ -26,7 +26,7 @@ const doc: GroupCustomerDocument = {
 
 const channel: WhatsAppChannel = {
   id: 'cfg-1',
-  accountId: 'acct-1',
+  accountId: '11111111-1111-4111-8111-111111111111',
   provider: 'whapi',
   label: null,
   phoneNumberId: 'CHANNEL-1',
@@ -41,7 +41,7 @@ const channel: WhatsAppChannel = {
 };
 
 const MIRRORED =
-  'https://db.example.com/storage/v1/object/public/chat-media/account-acct-1/inbound/x.pdf';
+  'https://db.example.com/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/x.pdf';
 
 function setup() {
   const rpc = vi.fn(async () => ({ data: 'TC-000009', error: null }));
@@ -92,7 +92,7 @@ describe('groupDocumentFiler', () => {
     expect(mirror).toHaveBeenCalledTimes(2);
     expect(mirror.mock.calls[0][0]).toMatchObject({
       storage,
-      accountId: 'acct-1',
+      accountId: '11111111-1111-4111-8111-111111111111',
       mediaId: 'media-1',
       downloadUrl: 'https://gate.whapi.cloud/media/media-1',
       accessToken: 'channel-token',
@@ -104,7 +104,7 @@ describe('groupDocumentFiler', () => {
     expect(mirror.mock.calls[1][0]).toMatchObject({ mediaId: 'media-2' });
     expect(rpc.mock.calls.map((c) => (c as unknown[])[1])).toEqual([
       {
-        p_account_id: 'acct-1',
+        p_account_id: '11111111-1111-4111-8111-111111111111',
         p_contact_id: 'contact-1',
         p_source: 'submission_group',
         p_kind: 'document',

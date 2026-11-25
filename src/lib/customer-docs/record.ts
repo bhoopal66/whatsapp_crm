@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { parseOwnObjectUrl } from '@/lib/media/own-object';
 import type { NormalizedMessageType } from '@/lib/whatsapp/inbound';
 
 /** What a customer sent that is filed in their documents folder. */
@@ -84,6 +85,8 @@ function blankToNull(value: string | null): string | null {
  * customer's folder. Returns the folder reference, or null when there is
  * nothing to record or the call failed. Never throws: a document that
  * was not filed is never worth losing or redelivering the message over.
+ * A URL naming another account's object is never recorded: everything that
+ * reads a document does it with the service role.
  * The RPC is idempotent per message row. The one log line names the
  * message row only: no URL, no customer text.
  */
@@ -95,6 +98,13 @@ export async function recordCustomerDocument(
   const mediaUrl = blankToNull(input.mediaUrl);
   if (!mediaUrl) return null;
   const { ids, label } = sourceArgs(input);
+  const own = parseOwnObjectUrl(mediaUrl);
+  if (own && own.accountId !== input.accountId) {
+    console.error(
+      `[customer-docs] refused for ${label}: another account's object`
+    );
+    return null;
+  }
 
   try {
     const { data, error } = await admin.rpc('customer_documents_record', {

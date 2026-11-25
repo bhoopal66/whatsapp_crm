@@ -5,8 +5,10 @@
  *   - a 'case-files' storage object: a signed URL, valid 600 s, built by
  *     the service-role client on the internal origin and re-pointed at the
  *     public one (`toPublicSupabaseUrl`);
- *   - a public chat-media object URL: already public, served re-pointed,
- *     with no expiry.
+ *   - a chat-media object: the signed-in media route (`/api/media/…`),
+ *     which checks the caller again and has no expiry. Never the stored
+ *     public URL: it opens for anyone, or for nobody once the bucket is
+ *     private.
  * Anything else has no URL (null), so the server never hands out an
  * arbitrary link.
  *
@@ -14,9 +16,9 @@
  * then produces the URL here, then marks it issued. A signer failure
  * throws, so the row stays `url_issued = false`.
  */
+import { browserMediaUrl, parseOwnObjectUrl } from '@/lib/media/own-object';
 import { toPublicSupabaseUrl } from '@/lib/supabase/urls';
 
-import { chatMediaObjectPath } from './bytes';
 import { CASE_FILES_BUCKET } from './intake-file';
 import { CaseFilesStoreError, type CustomerDocumentRow } from './store';
 
@@ -34,7 +36,7 @@ export interface CaseFilesSigner {
 
 export interface DownloadUrl {
   url: string;
-  /** ISO time the URL stops working; null for an already-public object. */
+  /** ISO time the URL stops working; null for the app's own media route. */
   expiresAt: string | null;
 }
 
@@ -73,9 +75,15 @@ export async function signCaseFilesObject(
   };
 }
 
+/** A chat-media object through the signed-in media route, else null. */
+export function chatMediaLink(mediaUrl: string | null): DownloadUrl | null {
+  if (parseOwnObjectUrl(mediaUrl)?.bucket !== 'chat-media') return null;
+  return { url: browserMediaUrl(mediaUrl!), expiresAt: null };
+}
+
 /**
  * The URL of one customer document, or null when its location is neither
- * a 'case-files' object nor a public chat-media object.
+ * a 'case-files' object nor a chat-media object.
  */
 export async function documentDownloadUrl(
   doc: Pick<CustomerDocumentRow, 'mediaUrl' | 'storageBucket' | 'storagePath'>,
@@ -87,6 +95,5 @@ export async function documentDownloadUrl(
     return signCaseFilesObject(signer, doc.storagePath, now);
   }
   if (doc.storageBucket) return null;
-  if (!doc.mediaUrl || !chatMediaObjectPath(doc.mediaUrl)) return null;
-  return { url: toPublicSupabaseUrl(doc.mediaUrl), expiresAt: null };
+  return chatMediaLink(doc.mediaUrl);
 }

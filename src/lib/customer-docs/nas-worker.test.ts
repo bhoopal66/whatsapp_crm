@@ -1,3 +1,9 @@
+import dns from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
+import { syncBuiltinESMExports } from 'node:module';
+import net, { type AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 import {
   mkdtemp,
   readFile,
@@ -8,7 +14,10 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BodyTooLargeError } from '@/lib/media/capped-body';
+import { UnsafeUrlError } from '@/lib/webhooks/ssrf';
 
 import {
   BATCH_SIZE,
@@ -16,7 +25,9 @@ import {
   type WorkerConfig,
   fileNameFor,
   type FsOps,
+  isSafeExternalUrl,
   loadConfig,
+  makeAccountOf,
   makeDownload,
   makeStorageDownload,
   nodeFs,
@@ -29,6 +40,9 @@ import {
 
 // A claim token as PostgREST returns it: microseconds a Date would drop.
 const CLAIMED_AT = '2026-11-10T07:53:16.925123+00:00';
+const ACCOUNT = '0a1b2c3d-1111-4222-8333-444455556666';
+const OTHER_ACCOUNT = 'ffffffff-1111-4222-8333-444455556666';
+const DOC = '11111111-2222-3333-4444-555555555555';
 
 describe('makeDownload', () => {
   const base = 'http://127.0.0.1:8000';
@@ -42,18 +56,47 @@ describe('makeDownload', () => {
     };
     return { calls, fetchImpl };
   };
+  const never = async (): Promise<never> => {
+    throw new Error('must not be called');
+  };
+  /** A download of an external link: our own Supabase is not called. */
+  const external = (
+    externalFetch: (url: string, init?: RequestInit) => Promise<Response>,
+    maxBytes?: number
+  ) =>
+    makeDownload({
+      baseUrl: base,
+      serviceKey: 'svc-key',
+      fetchImpl: never,
+      externalFetch,
+      maxBytes,
+    });
+  const own = (name = 'inbound/a.pdf', account = ACCOUNT) =>
+    `https://old-tunnel.trycloudflare.com/supabase/storage/v1/object/public/chat-media/account-${account}/${name}`;
   const redirect = (location: string) =>
     new Response(null, { status: 302, headers: { location } });
 
   it('refuses a private-bucket storage path without fetching it', async () => {
     const { calls, fetchImpl } = fetcher(() => new Response('x'));
-    const download = makeDownload({ baseUrl: base, fetchImpl });
+    const download = makeDownload({
+      baseUrl: base,
+      serviceKey: 'svc-key',
+      accountOf: async () => ACCOUNT,
+      fetchImpl,
+      externalFetch: fetchImpl,
+    });
     for (const path of [
       '/storage/v1/object/authenticated/chat-media/a.pdf',
       '/storage/v1/object/sign/case-files/a.pdf?token=t',
       '/storage/v1/object/public/other-bucket/a.pdf',
+      '/supabase/storage/v1/object/call-recordings/a.mp3',
+      // Ours by name, but not a chat's media or not in an account's folder.
+      `/storage/v1/object/public/flow-media/account-${ACCOUNT}/a.pdf`,
+      `/storage/v1/object/public/chat-media/x.pdf`,
+      `/storage/v1/object/public/chat-media/account-${ACCOUNT}/%2e%2e/a.pdf`,
+      `/storage/v1/object/public/chat-media/account-${ACCOUNT}/a.pdf?x=1`,
     ]) {
-      expect(await download(`https://tunnel.example.com${path}`)).toEqual({
+      expect(await download(`https://tunnel.example.com${path}`, DOC)).toEqual({
         ok: false,
         outcome: 'failed',
         error: 'unsupported media URL',
@@ -62,21 +105,115 @@ describe('makeDownload', () => {
     expect(calls).toEqual([]);
   });
 
-  it('fetches a public chat-media object from the internal base with no credentials', async () => {
-    const { calls, fetchImpl } = fetcher(() => new Response('PDF'));
-    const download = makeDownload({ baseUrl: base, fetchImpl });
-    const got = await download(
-      'https://old-tunnel.trycloudflare.com/storage/v1/object/public/chat-media/account-1/inbound/a.pdf?x=1'
+  it("reads the row's own object from the internal base with the service key", async () => {
+    const { calls, fetchImpl } = fetcher((_url, n) =>
+      n === 1
+        ? new Response(JSON.stringify([{ account_id: ACCOUNT }]))
+        : new Response('PDF')
     );
-    expect(got).toMatchObject({ ok: true });
+    const download = makeDownload({
+      baseUrl: `${base}/`,
+      serviceKey: 'svc-key',
+      fetchImpl,
+      externalFetch: never,
+    });
+    const got = await download(own('inbound/a%20b%23.pdf'), DOC);
+    expect(got.ok && new TextDecoder().decode(got.bytes)).toBe('PDF');
+    expect(calls.map((c) => c.url)).toEqual([
+      `${base}/rest/v1/customer_documents?select=account_id&id=eq.${DOC}`,
+      `${base}/storage/v1/object/authenticated/chat-media/account-${ACCOUNT}/inbound/a%20b%23.pdf`,
+    ]);
+    for (const call of calls) {
+      const headers = new Headers(call.init?.headers);
+      expect(headers.get('apikey')).toBe('svc-key');
+      expect(headers.get('authorization')).toBe('Bearer svc-key');
+      expect(call.init?.redirect).toBe('manual');
+    }
+    expect(new Headers(calls[1].init?.headers).get('accept-encoding')).toBe(
+      'identity'
+    );
+  });
+
+  it.each([
+    ['another account', async () => OTHER_ACCOUNT],
+    ['no such row', async () => null],
+  ])('reads nothing for %s', async (_label, accountOf) => {
+    const { calls, fetchImpl } = fetcher(() => new Response('SECRET'));
+    const download = makeDownload({
+      baseUrl: base,
+      serviceKey: 'svc-key',
+      accountOf,
+      fetchImpl,
+      externalFetch: fetchImpl,
+    });
+    expect(await download(own(), DOC)).toEqual({
+      ok: false,
+      outcome: 'failed',
+      error: 'media of another account',
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it('retries when the account cannot be read, without fetching the file', async () => {
+    const answers: [Response, string][] = [
+      [new Response('nope', { status: 503 }), 'account lookup: HTTP 503'],
+      [
+        new Response(null, {
+          status: 302,
+          headers: { location: 'https://elsewhere.example.com/' },
+        }),
+        'account lookup: HTTP 302',
+      ],
+      [new Response('{}'), 'account lookup: not a row list'],
+    ];
+    for (const [answer, error] of answers) {
+      const { calls, fetchImpl } = fetcher(() => answer);
+      const download = makeDownload({
+        baseUrl: base,
+        serviceKey: 'svc-key',
+        fetchImpl,
+        externalFetch: never,
+      });
+      expect(await download(own(), DOC)).toEqual({
+        ok: false,
+        outcome: 'retry',
+        error,
+      });
+      expect(calls).toHaveLength(1);
+    }
+  });
+
+  it('never asks for a row id that is not one', async () => {
+    const { calls, fetchImpl } = fetcher(() => new Response('[]'));
+    const accountOf = makeAccountOf({
+      baseUrl: base,
+      serviceKey: 'svc-key',
+      fetchImpl,
+    });
+    expect(await accountOf('x&account_id=neq.1')).toBeNull();
+    expect(await accountOf('')).toBeNull();
+    expect(calls).toEqual([]);
+    expect(await accountOf(DOC)).toBeNull();
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe(
-      `${base}/storage/v1/object/public/chat-media/account-1/inbound/a.pdf?x=1`
+  });
+
+  it('refuses a Storage redirect of an own object', async () => {
+    const { calls, fetchImpl } = fetcher(() =>
+      redirect('https://elsewhere.example.com/a.pdf')
     );
-    const headers = new Headers(calls[0].init?.headers);
-    expect(headers.has('apikey')).toBe(false);
-    expect(headers.has('authorization')).toBe(false);
-    expect(calls[0].init?.redirect).toBe('manual');
+    const download = makeDownload({
+      baseUrl: base,
+      serviceKey: 'svc-key',
+      accountOf: async () => ACCOUNT,
+      fetchImpl,
+      externalFetch: never,
+    });
+    expect(await download(own(), DOC)).toEqual({
+      ok: false,
+      outcome: 'failed',
+      error: 'storage redirect refused',
+    });
+    expect(calls).toHaveLength(1);
   });
 
   it('refuses a redirect to http, a private address or a 4th hop', async () => {
@@ -94,8 +231,8 @@ describe('makeDownload', () => {
       const { calls, fetchImpl } = fetcher((_url, n) =>
         n === 1 ? redirect(target) : new Response('SECRET')
       );
-      const download = makeDownload({ baseUrl: base, fetchImpl });
-      expect(await download('https://gate.example.com/media/1')).toEqual({
+      const download = external(fetchImpl);
+      expect(await download('https://gate.example.com/media/1', DOC)).toEqual({
         ok: false,
         outcome: 'failed',
         error: 'unsupported media URL',
@@ -106,8 +243,10 @@ describe('makeDownload', () => {
     const { calls, fetchImpl } = fetcher((_url, n) =>
       redirect(`https://hop${n}.example.com/a.pdf`)
     );
-    const download = makeDownload({ baseUrl: base, fetchImpl });
-    expect(await download('https://gate.example.com/media/1')).toMatchObject({
+    const download = external(fetchImpl);
+    expect(
+      await download('https://gate.example.com/media/1', DOC)
+    ).toMatchObject({
       ok: false,
       error: 'unsupported media URL',
     });
@@ -126,8 +265,8 @@ describe('makeDownload', () => {
         ? redirect('https://cdn.example.net/f/a.pdf')
         : new Response('PDF')
     );
-    const download = makeDownload({ baseUrl: base, fetchImpl });
-    const got = await download('https://gate.example.com/media/1');
+    const download = external(fetchImpl);
+    const got = await download('https://gate.example.com/media/1', DOC);
     expect(got.ok && new TextDecoder().decode(got.bytes)).toBe('PDF');
     expect(calls.map((c) => c.url)).toEqual([
       'https://gate.example.com/media/1',
@@ -140,12 +279,157 @@ describe('makeDownload', () => {
 
   it('refuses an internal-looking first URL', async () => {
     const { calls, fetchImpl } = fetcher(() => new Response('x'));
-    const download = makeDownload({ baseUrl: base, fetchImpl });
-    expect(await download('https://192.168.1.10/a.pdf')).toMatchObject({
+    const download = external(fetchImpl);
+    expect(await download('https://192.168.1.10/a.pdf', DOC)).toMatchObject({
       ok: false,
       error: 'unsupported media URL',
     });
     expect(calls).toEqual([]);
+  });
+
+  it('answers for a refused address, a cut-off body and a failed connection', async () => {
+    const failing = (e: unknown) =>
+      external(async () => {
+        throw e;
+      })('https://gate.example.com/media/1', DOC);
+    expect(await failing(new UnsafeUrlError('Refusing'))).toEqual({
+      ok: false,
+      outcome: 'failed',
+      error: 'unsupported media URL',
+    });
+    expect(await failing(new BodyTooLargeError(11, 10))).toEqual({
+      ok: false,
+      outcome: 'failed',
+      error: 'too large',
+    });
+    // As safeFetch reports a connection error, then as fetch does.
+    for (const e of [
+      Object.assign(new Error('x'), { code: 'ECONNRESET' }),
+      Object.assign(new TypeError('fetch failed'), {
+        cause: { code: 'ECONNRESET' },
+      }),
+    ]) {
+      expect(await failing(e)).toEqual({
+        ok: false,
+        outcome: 'retry',
+        error: 'download failed (ECONNRESET)',
+      });
+    }
+    // While the body is being read.
+    const cut = external(
+      async () =>
+        new Response(
+          new ReadableStream({
+            pull: (c) => c.error(new BodyTooLargeError(11, 10)),
+          })
+        )
+    );
+    expect(await cut('https://gate.example.com/media/1', DOC)).toEqual({
+      ok: false,
+      outcome: 'failed',
+      error: 'too large',
+    });
+  });
+
+  describe('with the default external fetch', () => {
+    let tcp: net.Server;
+    let gateway: http.Server;
+    let port: number;
+    let connections: number;
+    const listen = (server: net.Server) =>
+      new Promise<number>((done) =>
+        server.listen(0, '127.0.0.1', () =>
+          done((server.address() as AddressInfo).port)
+        )
+      );
+    /** The gateway's answer, whatever name the next https request asks. */
+    const stubFirstHop = async (handler: http.RequestListener) => {
+      gateway = http.createServer(handler);
+      const gatewayPort = await listen(gateway);
+      vi.spyOn(https, 'request').mockImplementationOnce(((
+        _options: unknown,
+        onResponse: (res: http.IncomingMessage) => void
+      ) =>
+        http.request(
+          { host: '127.0.0.1', port: gatewayPort, agent: false },
+          onResponse
+        )) as never);
+    };
+    // Nothing stubbed: a plain `fetch` here would reach the TCP server.
+    const download = (maxBytes?: number) =>
+      makeDownload({ baseUrl: base, serviceKey: 'svc-key', maxBytes });
+
+    beforeEach(async () => {
+      connections = 0;
+      tcp = net.createServer((socket) => {
+        connections++;
+        socket.destroy();
+      });
+      port = await listen(tcp);
+      // Every name is the attacker's: it resolves to this machine.
+      vi.spyOn(dns, 'lookup').mockImplementation(((
+        _host: string,
+        options: { all?: boolean },
+        callback: (...args: unknown[]) => void
+      ) =>
+        options.all
+          ? callback(null, [{ address: '127.0.0.1', family: 4 }])
+          : callback(null, '127.0.0.1', 4)) as never);
+      vi.spyOn(dns.promises, 'lookup').mockResolvedValue([
+        { address: '127.0.0.1', family: 4 },
+      ] as never);
+      syncBuiltinESMExports();
+    });
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+      await new Promise((done) => tcp.close(done));
+      if (gateway?.listening) await new Promise((done) => gateway.close(done));
+    });
+
+    it('never connects to a public name that resolves to a private address', async () => {
+      const got = await download()(
+        `https://files.example.com:${port}/a.pdf`,
+        DOC
+      );
+      expect(connections).toBe(0);
+      expect(got).toEqual({
+        ok: false,
+        outcome: 'failed',
+        error: 'unsupported media URL',
+      });
+    });
+
+    it('never connects to one behind a redirect', async () => {
+      await stubFirstHop((_req, res) => {
+        res.writeHead(302, {
+          location: `https://files.example.com:${port}/a.pdf`,
+        });
+        res.end();
+      });
+      const got = await download()(
+        `https://gate.example.com:${port}/media/1`,
+        DOC
+      );
+      expect(connections).toBe(0);
+      expect(got).toEqual({
+        ok: false,
+        outcome: 'failed',
+        error: 'unsupported media URL',
+      });
+      // The stubbed hop was used: this is the second one's refusal.
+      expect(https.request).toHaveBeenCalledTimes(2);
+    });
+
+    it('cuts off a small body that unpacks past the limit', async () => {
+      await stubFirstHop((_req, res) => {
+        res.writeHead(200, { 'content-encoding': 'gzip' });
+        res.end(gzipSync(Buffer.alloc(1024 * 1024)));
+      });
+      expect(
+        await download(1000)('https://gate.example.com/media/1', DOC)
+      ).toEqual({ ok: false, outcome: 'failed', error: 'too large' });
+    });
   });
 });
 
@@ -332,54 +616,59 @@ describe('fileNameFor', () => {
 });
 
 describe('resolveMediaUrl', () => {
-  const base = 'http://127.0.0.1:8000';
-  it('rewrites a storage URL on any origin to the base', () => {
+  it('names our own object on any origin and under a path prefix', () => {
     for (const origin of [
       'https://old-tunnel.trycloudflare.com',
-      'https://crm.example.com',
+      'https://crm.example.com/supabase',
+      'http://127.0.0.1:8000',
     ]) {
       expect(
         resolveMediaUrl(
-          `${origin}/storage/v1/object/public/chat-media/account-1/inbound/a.jpg?x=1`,
-          base
+          `${origin}/storage/v1/object/public/chat-media/account-${ACCOUNT}/inbound/a.jpg`
         )
       ).toEqual({
         ok: true,
-        url: `${base}/storage/v1/object/public/chat-media/account-1/inbound/a.jpg?x=1`,
-        internal: true,
+        own: {
+          bucket: 'chat-media',
+          path: `account-${ACCOUNT}/inbound/a.jpg`,
+          accountId: ACCOUNT,
+        },
       });
     }
   });
 
-  it('rewrites a storage URL served under a path prefix (production: /supabase)', () => {
-    expect(
-      resolveMediaUrl(
-        'https://wacrm.example.com/supabase/storage/v1/object/public/chat-media/account-1/inbound/m1-licence.pdf',
-        base
-      )
-    ).toEqual({
-      ok: true,
-      url: `${base}/storage/v1/object/public/chat-media/account-1/inbound/m1-licence.pdf`,
-      internal: true,
-    });
-    // A private bucket under the same prefix is still refused.
-    expect(
-      resolveMediaUrl(
-        'https://wacrm.example.com/supabase/storage/v1/object/call-recordings/a.mp3',
-        base
-      )
-    ).toEqual({ ok: false });
-  });
-
   it('allows other https URLs and refuses everything else', () => {
-    expect(
-      resolveMediaUrl('https://gate.whapi.cloud/media/1', base)
-    ).toMatchObject({ ok: true, internal: false });
-    expect(resolveMediaUrl('http://gate.whapi.cloud/media/1', base)).toEqual({
-      ok: false,
+    expect(resolveMediaUrl('https://gate.whapi.cloud/media/1')).toEqual({
+      ok: true,
+      own: null,
+      url: 'https://gate.whapi.cloud/media/1',
     });
-    expect(resolveMediaUrl('file:///etc/passwd', base)).toEqual({ ok: false });
-    expect(resolveMediaUrl('not a url', base)).toEqual({ ok: false });
+    for (const url of [
+      'http://gate.whapi.cloud/media/1',
+      'file:///etc/passwd',
+      'not a url',
+      'https://crm.example.com/supabase/storage/v1/object/call-recordings/a.mp3',
+    ]) {
+      expect(resolveMediaUrl(url)).toEqual({ ok: false });
+    }
+  });
+});
+
+describe('isSafeExternalUrl', () => {
+  it('judges an IP literal as the app does, every spelling of it', () => {
+    for (const host of [
+      '10.0.0.5',
+      '[::ffff:127.0.0.1]',
+      '[64:ff9b::7f00:1]',
+      '[2002:7f00:1::]',
+      '198.18.0.1',
+      'LOCALHOST.',
+    ]) {
+      expect(isSafeExternalUrl(new URL(`https://${host}/a.pdf`))).toBe(false);
+    }
+    expect(isSafeExternalUrl(new URL('https://93.184.216.34/a.pdf'))).toBe(
+      true
+    );
   });
 });
 
@@ -413,15 +702,14 @@ describe('processBatch', () => {
   const mountinfo = () =>
     Promise.resolve(`95 22 0:50 / ${mount} rw - cifs //nas/s rw\n`);
   const row = (over: Partial<ClaimedDoc> = {}): ClaimedDoc => ({
-    id: '11111111-2222-3333-4444-555555555555',
+    id: DOC,
     folder_id: 'f1',
     ref: 'TC-000123',
     kind: 'document',
     mime: 'application/pdf',
     original_name: 'Passport.pdf',
     caption: null,
-    media_url:
-      'https://tunnel.example.com/storage/v1/object/public/chat-media/x.pdf',
+    media_url: `https://tunnel.example.com/storage/v1/object/public/chat-media/account-${ACCOUNT}/x.pdf`,
     received_at: '2026-03-04T21:30:00Z',
     attempts: 1,
     claimed_at: CLAIMED_AT,
@@ -551,6 +839,8 @@ describe('processBatch', () => {
     };
     const download = makeDownload({
       baseUrl: config.baseUrl,
+      serviceKey: config.serviceKey,
+      accountOf: async () => ACCOUNT,
       fetchImpl,
       maxBytes: 10,
     });
@@ -749,7 +1039,12 @@ describe('processBatch', () => {
       return new Response('CASE-PDF');
     };
     const wired = () => ({
-      download: makeDownload({ baseUrl: config.baseUrl, fetchImpl }),
+      download: makeDownload({
+        baseUrl: config.baseUrl,
+        serviceKey: 'svc-key',
+        accountOf: async (id) => (id === DOC ? ACCOUNT : OTHER_ACCOUNT),
+        fetchImpl,
+      }),
       storageDownload: makeStorageDownload({
         baseUrl: config.baseUrl,
         serviceKey: 'svc-key',
@@ -832,21 +1127,23 @@ describe('processBatch', () => {
       });
     });
 
-    it('still fetches a media_url row with no key', async () => {
+    it("reads a media_url row's object only in the row's own account", async () => {
+      rows = [row(), row({ id: 'b2' })];
       const r = await processBatch({
         config,
         rpc,
         ...wired(),
         readMountInfo: mountinfo,
       });
-      expect(r).toMatchObject({ stored: 1 });
-      expect(fetched).toHaveLength(1);
-      expect(fetched[0].url).toBe(
-        'http://127.0.0.1:8000/storage/v1/object/public/chat-media/x.pdf'
-      );
-      const headers = new Headers(fetched[0].init?.headers);
-      expect(headers.has('apikey')).toBe(false);
-      expect(headers.has('authorization')).toBe(false);
+      expect(r).toMatchObject({ claimed: 2, stored: 1, failed: 1 });
+      expect(fetched.map((f) => f.url)).toEqual([
+        `http://127.0.0.1:8000/storage/v1/object/authenticated/chat-media/account-${ACCOUNT}/x.pdf`,
+      ]);
+      expect(settled[1]).toMatchObject({
+        p_id: 'b2',
+        p_outcome: 'failed',
+        p_error: 'media of another account',
+      });
     });
   });
 

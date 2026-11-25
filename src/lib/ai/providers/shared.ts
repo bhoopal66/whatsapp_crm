@@ -66,10 +66,13 @@ export function toNetworkError(err: unknown): AiError {
       status: 504,
     });
   }
-  const msg = err instanceof Error ? err.message : String(err);
-  return new AiError(`Could not reach the AI provider: ${msg}`, {
+  // Never the error's own text: for a key with a line break it quotes the
+  // whole Authorization header.
+  const cause = (err as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return new AiError('Could not reach the AI provider.', {
     code: 'network_error',
     status: 502,
+    detail: typeof cause === 'string' ? cause.slice(0, 40) : null,
   });
 }
 
@@ -106,8 +109,9 @@ export async function providerHttpError(
         ? `${provider} rate limit reached`
         : `${provider} API error (${status})`;
 
-  return new AiError(detail ? `${base}: ${detail}` : base, {
+  return new AiError(base, {
     code,
+    detail: typeof detail === 'string' ? detail.slice(0, 500) : null,
     // Surface an auth failure as 401 so the settings "Test key" button
     // can show "invalid key"; everything else is an upstream 502.
     status: code === 'invalid_key' ? 401 : 502,

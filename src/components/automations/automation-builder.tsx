@@ -1,5 +1,6 @@
 "use client"
 
+import { MAX_RUN_STEPS, MAX_RUN_WEBHOOKS } from "@/lib/automations/limits"
 import {
   createContext,
   useContext,
@@ -1148,9 +1149,13 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
         // If the server blocked activation with validation issues,
         // surface the first concrete problem so the user can fix it
         // without opening DevTools for the full array.
-        const firstIssue: { path?: string; message?: string } | undefined =
+        const firstIssue: { path?: string; message?: string; code?: string } | undefined =
           body?.issues?.[0]
-        if (firstIssue?.message) {
+        if (firstIssue?.code === "too_many_steps") {
+          toast.error(t("toasts.tooManySteps", { max: MAX_RUN_STEPS }))
+        } else if (firstIssue?.code === "too_many_webhooks") {
+          toast.error(t("toasts.tooManyWebhooks", { max: MAX_RUN_WEBHOOKS }))
+        } else if (firstIssue?.message) {
           toast.error(firstIssue.message, {
             description: firstIssue.path ? `at ${firstIssue.path}` : undefined,
           })

@@ -145,3 +145,22 @@ describe("loadMediaBlob", () => {
     expect(await blob.text()).toBe("bytes");
   });
 });
+
+describe("one of our own stored objects", () => {
+  const OWN =
+    "https://x.supabase.co/storage/v1/object/public/chat-media/account-0a1b2c3d-0000-4000-8000-000000000001/1-p.png";
+
+  it("is fetched through /api/media, and a refusal is an error", async () => {
+    const fetchImpl = trackingFetch();
+    await loadMediaBlob(OWN, fetchImpl);
+    expect(fetchImpl.calls).toEqual([
+      "/api/media/chat-media/account-0a1b2c3d-0000-4000-8000-000000000001/1-p.png",
+    ]);
+    expect(isProxiedMediaUrl(fetchImpl.calls[0])).toBe(false);
+    for (const status of [404, 503]) {
+      await expect(
+        loadMediaBlob(OWN, async () => new Response("{}", { status }))
+      ).rejects.toMatchObject({ status });
+    }
+  });
+});

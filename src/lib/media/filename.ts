@@ -95,7 +95,9 @@ export function extensionForMime(mimeType?: string | null): string {
 export function sanitizeFilename(raw: string): string {
   const basename = raw.split(/[\\/]/).pop() ?? '';
   const cleaned = basename
-    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+    // Direction and invisible marks: "exe.fdp" shown as "pdf.exe".
+    .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '')
     .replace(/[<>:"|?*]/g, '_')
     .trim()
     // Leading dots would make the file hidden (and "." / ".." are not names).

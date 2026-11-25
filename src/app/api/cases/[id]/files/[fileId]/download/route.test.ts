@@ -43,7 +43,7 @@ const ctx = { params: Promise.resolve({ id: C, fileId: F }) };
 const get = () => GET(new Request('http://x'), ctx);
 
 const CHAT_URL =
-  'http://localhost:8000/storage/v1/object/public/chat-media/account-1/inbound/a.pdf';
+  'http://localhost:8000/storage/v1/object/public/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/a.pdf';
 const doc = (over: Record<string, unknown>) => ({
   id: 'doc-1',
   contactId: 'ct-1',
@@ -85,12 +85,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('GET files/[fileId]/download', () => {
-  it('returns a chat-media document on the public origin and marks issued', async () => {
+  it('returns a chat-media document through the signed-in media route and marks issued', async () => {
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(await res.json()).toEqual({
-      url: 'https://pub.example/supabase/storage/v1/object/public/chat-media/account-1/inbound/a.pdf',
+      url: '/api/media/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/a.pdf',
       expiresAt: null,
     });
     expect(m.recordFileDownload).toHaveBeenCalledWith(

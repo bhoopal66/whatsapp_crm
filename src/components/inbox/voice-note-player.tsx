@@ -23,6 +23,7 @@ import {
   voiceDuration,
   type PlaybackRate,
 } from '@/lib/media/voice-waveform';
+import { browserMediaUrl } from '@/lib/media/own-object';
 
 /**
  * WhatsApp-style voice note: a round play button, the clip's own
@@ -120,7 +121,7 @@ function useVoiceSource(url: string, enabled: boolean) {
   const current = loaded?.url === url ? loaded : null;
   return {
     // Fallback to the plain URL lets the element stream what we couldn't fetch.
-    src: current ? (current.objectUrl ?? url) : null,
+    src: current ? (current.objectUrl ?? browserMediaUrl(url)) : null,
     decoded: current?.decoded ?? null,
   };
 }

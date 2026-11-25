@@ -1657,8 +1657,14 @@ jobs:
 
       - name: Verify what only the server writes (327)
         run: supabase db query --local --file supabase/ci/verify-server-rows.sql
+
+      - name: Verify that secrets are the server's (329)
+        run: supabase db query --local --file supabase/ci/verify-secret-columns.sql
       - name: Verify the numbers are written by the server only (322)
         run: supabase db query --local --file supabase/ci/verify-whatsapp-config-server-only.sql
+      # 326: one workspace's receipts never hold back another's messages.
+      - name: Verify every workspace's turn in the inbound queue (326)
+        run: supabase db query --local --file supabase/ci/verify-fair-inbox.sql
 
       # Migration 316: the rest of the case desk findings.
       - name: Verify the rest of the case desk

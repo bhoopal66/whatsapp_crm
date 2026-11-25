@@ -88,7 +88,12 @@ export async function copyIntoIntake(
   }
 ): Promise<ItemResult> {
   const bytes = await readDocumentBytes(
-    { mediaUrl: input.media.mediaUrl, storageBucket: null, storagePath: null },
+    {
+      accountId: input.accountId,
+      mediaUrl: input.media.mediaUrl,
+      storageBucket: null,
+      storagePath: null,
+    },
     { storage: admin.storage }
   );
   if (!bytes) throw new DeskRefusedError('FILE_INVALID');

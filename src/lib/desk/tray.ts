@@ -48,12 +48,18 @@ export interface TrayItem {
   dutyUserId: string | null;
   contactId: string | null;
   contactName: string | null;
+  /** Null once the item is filed or dismissed. */
   contactPhone: string | null;
   senderCompanies: { company: string; role: string }[];
   documentKind: string | null;
   mime: string | null;
   originalName: string | null;
+  /** Null once the item is filed or dismissed. */
   caption: string | null;
+  /**
+   * What the app opens (`/api/media/…`), never the stored public URL; null
+   * once the item is filed or dismissed.
+   */
   mediaUrl: string | null;
   /** Known once the nightly copy has read it. */
   sizeBytes: number | null;

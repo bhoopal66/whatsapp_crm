@@ -181,6 +181,7 @@ export interface CaseFile {
 /** The `customer_documents` columns `readDocumentBytes` reads. */
 export interface CustomerDocumentRow {
   id: string;
+  accountId: string;
   contactId: string;
   source: string | null;
   kind: string | null;
@@ -211,7 +212,7 @@ export interface BuildDownloadRecord {
 const FILE_COLUMNS =
   'id, case_id, customer_document_id, doc_key, version, status, classify_seq, checks, pages, expires_on, renamed_name, registered_at, customer_documents(original_name, mime, size_bytes, source)';
 const DOCUMENT_COLUMNS =
-  'id, contact_id, source, kind, mime, original_name, media_url, storage_bucket, storage_path, sha256, size_bytes, status';
+  'id, account_id, contact_id, source, kind, mime, original_name, media_url, storage_bucket, storage_path, sha256, size_bytes, status';
 
 function toFile(r: Row): CaseFile {
   const d = (
@@ -568,6 +569,7 @@ export class CaseFilesStore {
     if (!r) return null;
     return {
       id: String(r.id),
+      accountId: String(r.account_id),
       contactId: String(r.contact_id),
       source: str(r.source),
       kind: str(r.kind),
