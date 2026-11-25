@@ -1,19 +1,14 @@
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
-import { contentSecurityPolicy } from './src/lib/csp';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
 /**
- * Baseline security headers applied to every response (X-Frame-Options
- * and the CSP: every response but /f/*, see FRAME_HEADERS below).
+ * Baseline security headers applied to every response (X-Frame-Options:
+ * every response but /f/*, see FRAME_HEADERS below). The page policy
+ * (CSP) is sent by src/middleware.ts, because it carries a nonce made
+ * per request; what the middleware never sees gets NO_PAGE_HEADERS.
  *
- * CSP ships as `Content-Security-Policy-Report-Only` so the browser
- * surfaces violations in the console without blocking anything — once
- * we have confidence nothing legit trips it (two deploys, a pass on
- * every route), flip the key to `Content-Security-Policy` to enforce.
- *
- * The rest of the headers are straight blocks, safe to enforce today:
  *   - HSTS: only meaningful on HTTPS (no-op on http://localhost).
  *   - X-Content-Type-Options / X-Frame-Options / Referrer-Policy:
  *     baseline OWASP hardening, no behavioural cost.
@@ -48,28 +43,27 @@ const SECURITY_HEADERS = [
 ] as const;
 
 /**
- * The two headers that forbid framing, kept apart from the rest so the
- * hosted web form (/f/<token>) can be left out of them: another site may
- * frame that one page, if it is on the form's own allowed-origins list.
- * The middleware sends /f/'s frame headers per request instead
- * (src/lib/web-form/frame-headers.ts): a non-empty list gets an
- * enforced `frame-ancestors <origins>` and no X-Frame-Options (XFO has
- * no allow-list, and a DENY here would block framing whatever the CSP
- * says); anything else gets `frame-ancestors 'none'` + DENY, as here.
- * Every other route gets exactly these two values.
+ * Forbids framing, kept apart from the rest so the hosted web form
+ * (/f/<token>) can be left out of it: another site may frame that one
+ * page, if it is on the form's own allowed-origins list. The middleware
+ * sends /f/'s frame headers per request instead
+ * (src/lib/web-form/frame-headers.ts): a non-empty list gets
+ * `frame-ancestors <origins>` in the page policy and no X-Frame-Options
+ * (XFO has no allow-list, and a DENY here would block framing whatever
+ * the CSP says); anything else gets `frame-ancestors 'none'` + DENY.
  */
-const FRAME_HEADERS = [
-  { key: 'X-Frame-Options', value: 'DENY' },
+const FRAME_HEADERS = [{ key: 'X-Frame-Options', value: 'DENY' }] as const;
+
+/**
+ * The files the middleware's matcher leaves out, whose 404 is a page: no
+ * script runs there. Not the API: a header set here replaces a route's
+ * own, and the routes that hand out bytes send a stricter policy.
+ */
+const NO_PAGE_HEADERS = [
   {
-    // Directives and the env-derived origins (Supabase media, the
-    // Linkus SDK bundle, the PBX for the browser softphone) are built in
-    // src/lib/csp.ts, which csp.test.ts pins.
-    key: 'Content-Security-Policy-Report-Only',
-    value: contentSecurityPolicy({
-      supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
-      linkusSdkUrl: process.env.NEXT_PUBLIC_LINKUS_SDK_URL,
-      pbxOrigin: process.env.NEXT_PUBLIC_PBX_ORIGIN,
-    }),
+    key: 'Content-Security-Policy',
+    value:
+      "default-src 'self'; script-src 'none'; object-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   },
 ] as const;
 
@@ -209,13 +203,18 @@ const nextConfig: NextConfig = {
         headers: [...SECURITY_HEADERS],
       },
       {
-        // X-Frame-Options + the Report-Only CSP on every response except
-        // /f/* (the hosted web form) and the route it posts to, whose
-        // frame headers the middleware sets per request (the post's 303
-        // is shown inside the iframe): two frame-ancestors / XFO headers
-        // on one response would combine to the stricter one.
+        // X-Frame-Options on every response except /f/* (the hosted web
+        // form) and the route it posts to, whose frame headers the
+        // middleware sets per request (the post's 303 is shown inside the
+        // iframe): two frame-ancestors / XFO headers on one response
+        // would combine to the stricter one.
         source: '/:path((?!f/|api/public/web-form/).*)',
         headers: [...FRAME_HEADERS],
+      },
+      {
+        // As the matcher in src/middleware.ts leaves them out.
+        source: '/:path*.(svg|png|jpg|jpeg|gif|webp)',
+        headers: [...NO_PAGE_HEADERS],
       },
       {
         // The push service worker (public/sw.js): browsers re-check it on

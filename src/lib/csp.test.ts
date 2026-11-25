@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { contentSecurityPolicy, originOf } from './csp';
+import { contentSecurityPolicy, cspNonce, originOf } from './csp';
 
 const directive = (csp: string, name: string) =>
   csp.split('; ').find((d) => d.startsWith(`${name} `));
 
 describe('contentSecurityPolicy', () => {
-  it('keeps every existing directive when nothing is configured', () => {
-    expect(contentSecurityPolicy({})).toBe(
+  it('is this when nothing is configured', () => {
+    expect(contentSecurityPolicy({}, { nonce: 'bm9uY2U=' })).toBe(
       [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
+        "script-src 'self' 'nonce-bm9uY2U=' 'strict-dynamic' 'wasm-unsafe-eval'",
+        "script-src-attr 'none'",
+        "object-src 'none'",
         "worker-src 'self' blob:",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob: https:",
@@ -18,11 +20,40 @@ describe('contentSecurityPolicy', () => {
         "frame-src 'self' https://*.supabase.co",
         "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com",
         "frame-ancestors 'none'",
-        "base-uri 'self'",
+        "base-uri 'none'",
+        "manifest-src 'self'",
         "form-action 'self'",
         'report-uri /api/csp-report',
       ].join('; ')
     );
+  });
+
+  it('never allows inline scripts or eval in production', () => {
+    for (const csp of [
+      contentSecurityPolicy({}),
+      contentSecurityPolicy({}, { nonce: 'x' }),
+      contentSecurityPolicy(
+        { supabaseUrl: 'https://db.example.com', pbxOrigin: 'p.example.com' },
+        { nonce: 'x' }
+      ),
+    ]) {
+      const scripts = directive(csp, 'script-src')!;
+      expect(scripts).not.toContain("'unsafe-inline'");
+      expect(scripts).not.toContain("'unsafe-eval'");
+      expect(scripts).not.toMatch(/\shttps?:(\s|$)|\*/);
+    }
+    expect(
+      directive(
+        contentSecurityPolicy({}, { nonce: 'x', dev: true }),
+        'script-src'
+      )
+    ).toContain("'unsafe-eval'");
+  });
+
+  it('makes a new nonce every time, of characters a header may hold', () => {
+    const made = new Set(Array.from({ length: 200 }, () => cspNonce()));
+    expect(made.size).toBe(200);
+    for (const n of made) expect(n).toMatch(/^[A-Za-z0-9+/]{22}==$/);
   });
 
   it('adds the SDK, the PBX (https + wss) and the self-hosted Supabase origin', () => {
@@ -32,7 +63,7 @@ describe('contentSecurityPolicy', () => {
       pbxOrigin: 'pbx.example.com:8088',
     });
     expect(directive(csp, 'script-src')).toBe(
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.example.com"
+      "script-src 'self' 'wasm-unsafe-eval' https://cdn.example.com"
     );
     expect(directive(csp, 'connect-src')).toBe(
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com https://db.example.com wss://db.example.com https://pbx.example.com:8088 wss://pbx.example.com:8088"

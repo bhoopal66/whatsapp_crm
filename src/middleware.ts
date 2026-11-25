@@ -16,7 +16,7 @@ import {
 } from '@/lib/auth/auth-unavailable'
 import { safeNextPath } from '@/lib/auth/login-client'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
-import { contentSecurityPolicy } from '@/lib/csp'
+import { contentSecurityPolicy, cspNonce } from '@/lib/csp'
 import { isCrossSiteApiWrite } from '@/lib/edge/same-origin'
 import { createFrameOriginsLookup } from '@/lib/web-form/frame-lookup'
 import {
@@ -28,29 +28,34 @@ import { isWellFormedToken } from '@/lib/web-form/submission'
 
 // The hosted web form (/f/<token>) is the one page another site may
 // frame, and only a site on that form's own allow-list. next.config.ts
-// leaves /f/* out of the global X-Frame-Options / Report-Only CSP, and
-// the frame headers are set here per request (frame-headers.ts explains
-// the exact headers). Here rather than in the page: a server component
+// leaves /f/* out of the global X-Frame-Options, and the frame headers
+// are set here per request (frame-headers.ts explains the exact headers). Here rather than in the page: a server component
 // cannot set response headers. The lookup is the service-role
 // `web_form_public_config`, cached 30 s per process, and fails closed
 // to frame-ancestors 'none' + X-Frame-Options DENY.
 const webFormFrameOrigins = createFrameOriginsLookup({
   load: (token) => loadPublicForm(supabaseAdmin(), token),
 })
-const REPORT_ONLY_CSP = contentSecurityPolicy({
-  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
-  linkusSdkUrl: process.env.NEXT_PUBLIC_LINKUS_SDK_URL,
-  pbxOrigin: process.env.NEXT_PUBLIC_PBX_ORIGIN,
-})
+/** The policy of one page view, with its own nonce. */
+function pagePolicy(nonce: string) {
+  return contentSecurityPolicy(
+    {
+      supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      linkusSdkUrl: process.env.NEXT_PUBLIC_LINKUS_SDK_URL,
+      pbxOrigin: process.env.NEXT_PUBLIC_PBX_ORIGIN,
+    },
+    { nonce, dev: process.env.NODE_ENV === 'development' }
+  )
+}
 
-async function webFormFrameHeaders(pathname: string) {
+async function webFormFrameHeaders(pathname: string, pageCsp?: string) {
   // Exactly /f/<64 hex> or the route it posts to; anything else under
   // those prefixes is never framable.
   const token = webFormFramePathToken(pathname) ?? ''
   const origins = isWellFormedToken(token)
     ? await webFormFrameOrigins(token)
     : []
-  return frameHeadersFor(origins, { reportOnlyCsp: REPORT_ONLY_CSP })
+  return frameHeadersFor(origins, { pageCsp })
 }
 
 export async function middleware(request: NextRequest) {
@@ -68,6 +73,22 @@ export async function middleware(request: NextRequest) {
       { error: 'Cross-site request refused' },
       { status: 403 }
     )
+  }
+
+  // A page gets the enforced policy with a nonce of its own. On the
+  // request too: Next reads the nonce there and puts it on its scripts
+  // (and src/app/layout.tsx on the theme script). Overwritten always, so
+  // a caller cannot choose it.
+  const isPage = !request.nextUrl.pathname.startsWith('/api/')
+  const nonce = cspNonce()
+  const csp = isPage ? pagePolicy(nonce) : null
+  request.headers.delete('x-nonce')
+  request.headers.delete('content-security-policy-report-only')
+  if (csp) {
+    request.headers.set('x-nonce', nonce)
+    request.headers.set('content-security-policy', csp)
+  } else {
+    request.headers.delete('content-security-policy')
   }
 
   let supabaseResponse = NextResponse.next({ request })
@@ -263,11 +284,15 @@ export async function middleware(request: NextRequest) {
   // The form's post route (/api/public/web-form/<token>) too: its 303
   // back to the page is shown inside the iframe, and Chrome applies the
   // frame headers to it there (next.config.ts leaves it out as well).
+  if (csp) supabaseResponse.headers.set('Content-Security-Policy', csp)
   if (
     request.nextUrl.pathname.startsWith('/f/') ||
     request.nextUrl.pathname.startsWith('/api/public/web-form/')
   ) {
-    const headers = await webFormFrameHeaders(request.nextUrl.pathname)
+    const headers = await webFormFrameHeaders(
+      request.nextUrl.pathname,
+      csp ?? undefined
+    )
     for (const [key, value] of Object.entries(headers)) {
       supabaseResponse.headers.set(key, value)
     }

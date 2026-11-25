@@ -282,3 +282,52 @@ describe('middleware — cross-site writes', () => {
     }
   });
 });
+
+describe('middleware — the page policy', () => {
+  const get = (url: string, headers: Record<string, string> = {}) =>
+    middleware(new NextRequest(`https://app.test${url}`, { headers }));
+  const nonceOf = (csp: string | null) =>
+    csp?.match(/'nonce-([A-Za-z0-9+/=]+)'/)?.[1] ?? null;
+
+  it('is enforced on a page, with a nonce of its own that Next reads', async () => {
+    mockUser = { id: 'u1' };
+    const a = await get('/inbox');
+    const b = await get('/inbox');
+    const csp = a.headers.get('content-security-policy');
+    const nonce = nonceOf(csp);
+    expect(nonce).toBeTruthy();
+    expect(csp).toContain("'strict-dynamic'");
+    expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
+    expect(nonceOf(b.headers.get('content-security-policy'))).not.toBe(nonce);
+    // What the page itself sees (the request Next renders with).
+    expect(a.headers.get('x-middleware-request-x-nonce')).toBe(nonce);
+    expect(a.headers.get('x-middleware-request-content-security-policy')).toBe(
+      csp
+    );
+    expect(a.headers.get('content-security-policy-report-only')).toBeNull();
+  });
+
+  it('a caller cannot choose the nonce', async () => {
+    mockUser = { id: 'u1' };
+    const res = await get('/inbox', {
+      'x-nonce': 'mine',
+      'content-security-policy': "script-src 'nonce-mine'",
+      'content-security-policy-report-only': "script-src 'nonce-mine'",
+    });
+    expect(res.headers.get('x-middleware-request-x-nonce')).not.toBe('mine');
+    expect(res.headers.get('content-security-policy')).not.toContain('mine');
+    const api = await get('/api/account/members', { 'x-nonce': 'mine' });
+    expect(api.headers.get('x-middleware-request-x-nonce')).toBeNull();
+    expect(api.headers.get('content-security-policy')).toBeNull();
+  });
+
+  it('rides with refreshed cookies', async () => {
+    mockUser = { id: 'u1' };
+    refreshedCookies = [ROTATED];
+    const res = await get('/inbox');
+    expect(res.cookies.getAll().length).toBe(1);
+    expect(nonceOf(res.headers.get('content-security-policy'))).toBe(
+      res.headers.get('x-middleware-request-x-nonce')
+    );
+  });
+});

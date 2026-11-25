@@ -3,27 +3,25 @@
  * (docs/web-form.md, "Embedding"). Pure; the middleware and the tests
  * share it.
  *
- * Every other route keeps the global `X-Frame-Options: DENY` and the
- * Report-Only CSP's `frame-ancestors 'none'` from next.config.ts.
- * next.config.ts leaves `/f/*` out of those two headers, and the
- * middleware sends what this builds instead, per request, from the
- * form's own `allowed_origins` (the same list that gates posting).
+ * Every other route keeps the global `X-Frame-Options: DENY` from
+ * next.config.ts and the page policy's `frame-ancestors 'none'`.
+ * next.config.ts leaves `/f/*` out of that header, and the middleware
+ * sends what this builds instead, per request, from the form's own
+ * `allowed_origins` (the same list that gates posting).
  *
  * Why these exact headers:
  *  - `X-Frame-Options` has no allow-list (ALLOW-FROM is dead and named
  *    one origin at most), so a form that may be framed cannot send it:
  *    any XFO DENY on the response blocks framing whatever the CSP says.
  *    It is therefore dropped only when the list is non-empty, and the
- *    allow-list is carried by an ENFORCED
- *    `Content-Security-Policy: frame-ancestors <origins>`. The global
- *    CSP is still Report-Only, which would not stop anyone framing the
- *    page, so the frame rule cannot ride on it.
+ *    allow-list is carried by the enforced CSP's
+ *    `frame-ancestors <origins>`.
  *  - With no usable origin (empty list, unknown or switched-off token,
  *    lookup error) the answer is `frame-ancestors 'none'` plus
  *    `X-Frame-Options: DENY`, as strict as every other page.
- *  - The global Report-Only policy is still sent on /f/, with its
- *    `frame-ancestors` restated to match the enforced one, so an
- *    allowed embed does not log a report for every page view.
+ *  - The rest of the page policy (src/lib/csp.ts, with the request's
+ *    nonce) is sent with it, in the same header: two CSP headers would
+ *    combine to the stricter frame-ancestors.
  *
  * Only what `normalizeAllowedOrigin` accepts (https, host and optional
  * port, nothing else) becomes a source: never `*`, a bare scheme, a
@@ -96,24 +94,20 @@ export function withFrameAncestors(csp: string, directive: string): string {
 }
 
 /**
- * The frame headers for one `/f/<token>` response. `reportOnlyCsp` is
- * the global Report-Only policy (src/lib/csp.ts); when given, it is
- * returned with the same frame-ancestors as the enforced header.
+ * The frame headers for one `/f/<token>` response. `pageCsp` is the page
+ * policy (src/lib/csp.ts); when given, it is returned with this form's
+ * frame-ancestors in place of its own.
  */
 export function frameHeadersFor(
   allowedOrigins: readonly unknown[] | null | undefined,
-  opts: { reportOnlyCsp?: string } = {}
+  opts: { pageCsp?: string } = {}
 ): Record<string, string> {
   const directive = frameAncestorsDirective(allowedOrigins);
   const headers: Record<string, string> = {
-    'Content-Security-Policy': directive,
+    'Content-Security-Policy': opts.pageCsp
+      ? withFrameAncestors(opts.pageCsp, directive)
+      : directive,
   };
   if (directive === FRAME_ANCESTORS_NONE) headers['X-Frame-Options'] = 'DENY';
-  if (opts.reportOnlyCsp) {
-    headers['Content-Security-Policy-Report-Only'] = withFrameAncestors(
-      opts.reportOnlyCsp,
-      directive
-    );
-  }
   return headers;
 }

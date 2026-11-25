@@ -1,8 +1,10 @@
 // ============================================================
 // The Content-Security-Policy value, built from build-time env so a
-// self-hosted install's own origins are allowed (next.config.ts sends
-// it as Content-Security-Policy-Report-Only; see the note there).
-// Pure, so csp.test.ts can pin every directive.
+// self-hosted install's own origins are allowed. ENFORCED on every page
+// (src/middleware.ts), with a nonce made per request: an inline script
+// runs only with that nonce, and a script file only when a script that
+// has it loads it ('strict-dynamic'), so markup that gets into a page
+// cannot run code. Pure, so csp.test.ts can pin every directive.
 //
 // Optional origins, each added only when its env var parses:
 //   - NEXT_PUBLIC_SUPABASE_URL → media-src, frame-src (the desk's PDF
@@ -21,6 +23,19 @@ export interface CspEnv {
   supabaseUrl?: string;
   linkusSdkUrl?: string;
   pbxOrigin?: string;
+}
+
+export interface CspOptions {
+  /** This request's nonce (`cspNonce`). Without one nothing inline runs. */
+  nonce?: string;
+  /** React's development build evaluates strings for its error stacks. */
+  dev?: boolean;
+}
+
+/** A nonce for one response: 128 random bits. */
+export function cspNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes));
 }
 
 /** `scheme://host[:port]` of an absolute URL with an allowed scheme. */
@@ -44,7 +59,10 @@ export function originOf(
 const join = (...parts: (string | null)[]) =>
   [...new Set(parts.filter((p): p is string => Boolean(p)))].join(' ');
 
-export function contentSecurityPolicy(env: CspEnv): string {
+export function contentSecurityPolicy(
+  env: CspEnv,
+  { nonce, dev = false }: CspOptions = {}
+): string {
   const supabase = originOf(env.supabaseUrl, ['https:', 'http:']);
   // https → wss, http → ws: Realtime rides the same host.
   const supabaseWs = supabase && supabase.replace(/^http/, 'ws');
@@ -52,15 +70,21 @@ export function contentSecurityPolicy(env: CspEnv): string {
   const pbx = originOf(env.pbxOrigin);
   return [
     "default-src 'self'",
-    // Next.js needs 'unsafe-inline' for its inline hydration script
-    // and 'unsafe-eval' in dev + some production optimisations.
-    // Nonce-based CSP is a later project.
-    // 'wasm-unsafe-eval': the meeting effects compile WebAssembly, and
-    // must survive a future removal of 'unsafe-eval'.
+    // Next puts the nonce on its own inline scripts and files. A browser
+    // that knows 'strict-dynamic' ignores 'self' and the SDK's origin
+    // (the SDK is added by our own script); an older one uses them.
+    // 'wasm-unsafe-eval': the meeting effects compile WebAssembly.
     join(
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
+      "script-src 'self'",
+      nonce ? `'nonce-${nonce}' 'strict-dynamic'` : null,
+      "'wasm-unsafe-eval'",
+      dev ? "'unsafe-eval'" : null,
       sdk
     ),
+    // No onclick="…" attributes: React does not write any.
+    "script-src-attr 'none'",
+    // No plugin content, and no <base> that would re-aim relative links.
+    "object-src 'none'",
     // The push worker, and the effects' frame clock: a Blob URL worker,
     // because a hidden tab throttles every page timer.
     "worker-src 'self' blob:",
@@ -90,7 +114,8 @@ export function contentSecurityPolicy(env: CspEnv): string {
       pbx && pbx.replace(/^https:/, 'wss:')
     ),
     "frame-ancestors 'none'",
-    "base-uri 'self'",
+    "base-uri 'none'",
+    "manifest-src 'self'",
     "form-action 'self'",
     // What the policy would block, logged by rule and origin, so it can be
     // enforced on evidence (src/app/api/csp-report).

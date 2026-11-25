@@ -104,14 +104,19 @@ describe('frameHeadersFor', () => {
     expect(frameAncestorSources(many)).toHaveLength(MAX_ALLOWED_ORIGINS);
   });
 
-  it('restates frame-ancestors in the Report-Only policy and leaves the rest', () => {
-    const base = contentSecurityPolicy({});
-    const open = frameHeadersFor(['https://a.com'], { reportOnlyCsp: base });
-    expect(open['Content-Security-Policy-Report-Only']).toBe(
-      base.replace("frame-ancestors 'none'", 'frame-ancestors https://a.com')
-    );
-    const closed = frameHeadersFor([], { reportOnlyCsp: base });
-    expect(closed['Content-Security-Policy-Report-Only']).toBe(base);
+  it('sends the page policy with this form’s frame-ancestors, in one header', () => {
+    const base = contentSecurityPolicy({}, { nonce: 'n' });
+    const open = frameHeadersFor(['https://a.com'], { pageCsp: base });
+    expect(open).toEqual({
+      'Content-Security-Policy': base.replace(
+        "frame-ancestors 'none'",
+        'frame-ancestors https://a.com'
+      ),
+    });
+    expect(frameHeadersFor([], { pageCsp: base })).toEqual({
+      'Content-Security-Policy': base,
+      'X-Frame-Options': 'DENY',
+    });
   });
 
   it('appends frame-ancestors to a policy that has none', () => {
