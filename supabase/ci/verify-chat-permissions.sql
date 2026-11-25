@@ -487,7 +487,7 @@ BEGIN
   -- a bank guest with member role 'admin' is no channel admin
   r := pg_temp.tc_try('authenticated', u_own, format(setc, pv, 'admins', NULL, NULL));
   UPDATE chat_channel_members SET role = 'admin' WHERE channel_id = pv AND user_id = u_g;
-  n := n + 1; failed := failed || pg_temp.tc_check('guest with member role admin posts (admins only)', u_g, format(post, pv, 'guest top'), 'ERROR 42501: chat: only channel admins can post here%');
+  n := n + 1; failed := failed || pg_temp.tc_check('guest with member role admin posts (admins only)', u_g, format(post, pv, 'guest top'), 'ERROR 42501: chat: not a member of this channel%');  -- 330
   n := n + 1; failed := failed || pg_temp.tc_check('owner posts in private (admins only)', u_own, format(post, pv, 'owner top'), uuidp);
   -- DMs keep 'everyone'
   BEGIN

@@ -227,7 +227,7 @@ BEGIN
     u_ag || '|1');
   m := pg_temp.tc_try('authenticated', u_ag2, format(post, pv, 'private post'));
   n := n + 1; failed := failed || pg_temp.tc_check('a bank guest with an admin row moderated a private channel', u_g,
-    format(del, m, 'guest moderation'), 'ERROR 42501:%only the author%');
+    format(del, m, 'guest moderation'), 'ERROR P0002: chat_delete_message: message not found%');  -- 330: not even read
   r := pg_temp.tc_try('authenticated', u_ag, format(del, m, 'channel moderation'));
   n := n + 1; failed := failed || pg_temp.tc_ok(r = '{}', 'channel admin moderate delete in a private channel failed (' || r || ')');
   m := pg_temp.tc_try('authenticated', u_ag2, format(post, dm, 'dm post'));

@@ -1660,6 +1660,9 @@ jobs:
 
       - name: Verify that secrets are the server's (329)
         run: supabase db query --local --file supabase/ci/verify-secret-columns.sql
+
+      - name: Verify that access ends with the person (330)
+        run: supabase db query --local --file supabase/ci/verify-leaving-access.sql
       - name: Verify the numbers are written by the server only (322)
         run: supabase db query --local --file supabase/ci/verify-whatsapp-config-server-only.sql
       # 326: one workspace's receipts never hold back another's messages.

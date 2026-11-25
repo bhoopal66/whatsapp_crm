@@ -114,8 +114,20 @@ BEGIN
     'a desk case''s contact was not linked to its company (other, not authorised, automatic)');
 
   -- ---------- 2. the case writer links a PRO; an update reports no new row ----------
-  n := n + 1; failed := failed || pg_temp.dc_ok(desk_customer_contact_set(u_agent, a_acct, cu1, c2, 'pro', true),
+  n := n + 1; failed := failed || pg_temp.dc_ok(desk_customer_contact_set(u_agent, a_acct, cu1, c2, 'pro', false),
     'linking a new contact did not report a new row');
+  -- 330: who receives the reminders is a team leader's decision.
+  n := n + 1; failed := failed || pg_temp.dc_check('the case writer chose who receives reminders', NULL,
+    format('SELECT desk_customer_contact_set(%L, %L, %L, %L, ''pro'', true)::text', u_agent, a_acct, cu1, c2),
+    'ERROR % NOT_ALLOWED:%');
+  n := n + 1; failed := failed || pg_temp.dc_ok(NOT desk_customer_contact_set(u_owner, a_acct, cu1, c2, 'pro', true),
+    'a team leader''s change reported a new row');
+  n := n + 1; failed := failed || pg_temp.dc_check('the case writer took the reminders away', NULL,
+    format('SELECT desk_customer_contact_set(%L, %L, %L, %L, ''pro'', false)::text', u_agent, a_acct, cu1, c2),
+    'ERROR % NOT_ALLOWED:%');
+  n := n + 1; failed := failed || pg_temp.dc_check('the case writer removed who receives reminders', NULL,
+    format('SELECT desk_customer_contact_remove(%L, %L, %L, %L)::text', u_agent, a_acct, cu1, c2),
+    'ERROR % NOT_ALLOWED:%');
   n := n + 1; failed := failed || pg_temp.dc_ok(NOT desk_customer_contact_set(u_agent, a_acct, cu1, c2, 'accountant', true),
     'updating a link reported a new row');
   SELECT * INTO r FROM desk_customer_contacts l WHERE l.customer_id = cu1 AND l.contact_id = c2;
@@ -173,7 +185,7 @@ BEGIN
     format('SELECT count(*)::text FROM desk_customer_find(%L, %L, ''kite'') x', u_bown, a_acct), 'ERROR % NOT_ALLOWED:%');
 
   -- ---------- 6. remove ----------
-  n := n + 1; failed := failed || pg_temp.dc_ok(desk_customer_contact_remove(u_agent, a_acct, cu1, c2),
+  n := n + 1; failed := failed || pg_temp.dc_ok(desk_customer_contact_remove(u_owner, a_acct, cu1, c2),
     'removing a link reported nothing removed');
   n := n + 1; failed := failed || pg_temp.dc_ok(NOT desk_customer_contact_remove(u_agent, a_acct, cu1, c2),
     'removing a missing link reported a removal');

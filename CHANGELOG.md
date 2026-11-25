@@ -12,6 +12,17 @@ and polish.
 
 ## [Unreleased]
 
+### Security: access ends when a person leaves
+
+Removing somebody from a workspace ends their private team-chat channels, HR
+inbox, bank, group and saved-number entries, so adding them again (also as a
+partner bank's guest) starts fresh. A case's built file or a colleague's
+upload is seen by that case's people only. Somebody taken off a submission
+group comes back through an admin, not through the WhatsApp group's link. A
+team leader chooses who receives a company's document reminders.
+
+**Migration required: 330** (`330_leaving_access.sql`, after 312 and 316).
+
 ### Security: files are opened by people who may see them
 
 Attachments, customer documents, pictures and voice notes are loaded through
