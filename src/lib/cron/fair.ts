@@ -3,15 +3,15 @@
  * is never just "the oldest rows", or one account's backlog is all of them.
  */
 
+/** Rows one tick takes (and one page reads). */
 export const FAIR_PAGE = 50;
-/** Rows one account gets per tick while another account waits. */
-export const FAIR_SHARE = 10;
 /** Pages read to find the accounts behind a backlog. */
 const FAIR_MAX_PAGES = 10;
 
 /**
  * Due rows in the order to work them: one row of each account per round,
- * oldest first inside an account. `page` reads the `FAIR_PAGE` oldest due
+ * oldest first inside an account, until `FAIR_PAGE` are taken or nobody has
+ * any left. The first round is always whole. `page` reads the `FAIR_PAGE` oldest due
  * rows of accounts not in `excluded`; it is asked again, without the
  * accounts already seen, while a page comes back full.
  */
@@ -30,9 +30,9 @@ export async function fairDueRows<T extends { account_id: string }>(
     if (rows.length < FAIR_PAGE || byAccount.size === seen) break;
   }
   const lists = [...byAccount.values()];
-  const rounds = lists.length > 1 ? FAIR_SHARE : FAIR_PAGE;
-  const out: T[] = [];
-  for (let round = 0; round < rounds; round++)
-    for (const own of lists) if (own[round]) out.push(own[round]);
+  const out: T[] = lists.map((own) => own[0]);
+  for (let round = 1; round < FAIR_PAGE; round++)
+    for (const own of lists)
+      if (own[round] && out.length < FAIR_PAGE) out.push(own[round]);
   return out;
 }

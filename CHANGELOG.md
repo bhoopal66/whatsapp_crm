@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: a workspace alone gets the whole tick, and later series their reminders
+
+A waiting automation run over five seconds holds up its workspace only until it
+ends, and free places of a tick go to whoever still has work. Reminders of
+recurring events go on where the last pass ran out of time. A recording the
+phone system serves as plain text is stored again, and a WhatsApp group is
+adopted for a submission only when our own number certainly made it.
+
 ### Security: templates, customer ownership and bank checks are the server's
 
 Message templates are written by the app's own routes only, a customer's owner

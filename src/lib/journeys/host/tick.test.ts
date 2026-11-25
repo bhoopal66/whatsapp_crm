@@ -392,9 +392,9 @@ describe('runJourneyTick: no workspace holds back another', () => {
     expect(runners[0].handle.mock.calls.map(([e]) => e.fileId)).toEqual([
       'a-0',
       'b-1',
-      ...Array.from({ length: 9 }, (_, i) => `a-${i + 1}`),
+      ...Array.from({ length: 48 }, (_, i) => `a-${i + 1}`),
     ]);
-    expect(result.timersFired).toBe(11);
+    expect(result.timersFired).toBe(50);
   });
 
   it('works at most `limit` files, still one of each account per round', async () => {

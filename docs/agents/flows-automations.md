@@ -88,8 +88,8 @@ Cron / GitHub Actions / any pinger):
 
 **Bounds (2026-11-25).** The cron calls every `schedule*()` before the drain, because their
 `after()` work starts only once the route answers: keep a new job there. The drain
-(`fairDueRows`, `lib/cron/fair.ts`) works one row per account and round, at most 10 of an account
-while another waits, 5 lanes, 25 s; a run slower than 5 s goes on by itself and its account waits
-for the next tick. `lib/automations/limits.ts`: 100 steps per resume, 10 webhook calls per run
+(`fairDueRows`, `lib/cron/fair.ts`) works one row per account and round, 50 in all (the first round
+always whole), 5 lanes, 25 s; a run slower than 5 s goes on by itself while its lane turns to
+another account, and its own account is free again once it has ended. `lib/automations/limits.ts`: 100 steps per resume, 10 webhook calls per run
 (waits included), shared with the runs its chat-tag steps dispatch (`RunBudget`), and 5,000 parked
 runs per account. `validate.ts` refuses an automation over the first two; an older one stops there.

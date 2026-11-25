@@ -1138,8 +1138,8 @@ export async function GET(request: Request) {
 export const DRAIN_BUDGET_MS = 25_000
 /** Accounts worked at the same time. */
 const DRAIN_LANES = 5
-/** A run that takes longer goes on by itself; its account's other rows
- *  wait for the next tick and the lane turns to the next account. */
+/** A run that takes longer goes on by itself and the lane turns to the next
+ *  account; the run's own account waits until it has ended. */
 const DRAIN_ROW_MS = 5_000
 
 const SLOW = Symbol('slow')
@@ -1199,29 +1199,32 @@ async function drainRows(
     return serverErrorResponse('GET /api/automations/cron', error)
   }
 
-  // One row per account and round; an account whose run is slow is skipped
-  // for the rest of the tick, and never worked by two lanes at once.
+  // One row per account and round. An account is taken while its run goes
+  // on, however slow, and free again once that run has ended: never two runs
+  // of one account at once.
   const queue = [...rows]
-  const busy = new Set<string>()
-  const slowRuns: Promise<void>[] = []
+  const running = new Map<string, Promise<void>>()
   const lane = async () => {
-    for (;;) {
-      if (Date.now() >= deadline) return
-      const at = queue.findIndex((row) => !busy.has(row.account_id))
-      if (at < 0) return
-      const [row] = queue.splice(at, 1)
-      busy.add(row.account_id)
-      const run = runPendingRow(admin, row, progress)
-      if ((await within(run, Math.min(DRAIN_ROW_MS, deadline - Date.now()))) === SLOW) {
-        slowRuns.push(run)
+    while (queue.length > 0) {
+      const left = deadline - Date.now()
+      if (left <= 0) return
+      const at = queue.findIndex((row) => !running.has(row.account_id))
+      if (at < 0) {
+        // Only rows of accounts being worked are left: until one is free.
+        await within(Promise.race(running.values()), left)
         continue
       }
-      busy.delete(row.account_id)
+      const [row] = queue.splice(at, 1)
+      const run = runPendingRow(admin, row, progress).finally(() => {
+        running.delete(row.account_id)
+      })
+      running.set(row.account_id, run)
+      await within(run, Math.min(DRAIN_ROW_MS, left))
     }
   }
-  // A lane that finds only busy accounts ends; the lanes working those
-  // accounts take the rows that are left.
   await Promise.all(Array.from({ length: DRAIN_LANES }, lane))
+  // Keeps the process up for the runs still going.
+  const slowRuns = [...running.values()]
   if (slowRuns.length) after(() => Promise.allSettled(slowRuns).then(() => undefined))
   return NextResponse.json({ processed: progress.processed })
 }

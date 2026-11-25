@@ -254,7 +254,8 @@ describe('GET /api/automations/cron — a workspace never holds the others', () 
     h.due = [...due('acct-a', 60), ...due('acct-b', 1)];
     await GET(req());
     expect(ran('acct-b')).toBe(1);
-    expect(ran('acct-a')).toBe(10);
+    // Nobody else waits for the slots that are left.
+    expect(ran('acct-a')).toBe(49);
   });
 
   it('gives an account alone the whole page', async () => {
@@ -274,10 +275,49 @@ describe('GET /api/automations/cron — a workspace never holds the others', () 
     const answer = GET(req());
     // Scheduled before the drain, so before anything it waits for.
     expect(h.afterCallbacks.length).toBeGreaterThan(5);
+    // B is done while A's run hangs; A's other rows wait for it to end.
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(await (await answer).json()).toEqual({ processed: 2 });
-    expect(ran('acct-a')).toBe(1);
     expect(ran('acct-b')).toBe(2);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await (await answer).json()).toMatchObject({ processed: 2 });
+    expect(ran('acct-a')).toBe(1);
+  });
+
+  it('a run over 5 s holds its account only until it ends', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    h.due = due('acct-a', 3);
+    let now = 0;
+    let most = 0;
+    h.resume.mockImplementation(async () => {
+      most = Math.max(most, ++now);
+      await new Promise((done) => setTimeout(done, 6_000));
+      now--;
+    });
+    const answer = GET(req());
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect((await answer).status).toBe(200);
+    // The last one goes on after the answer.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ran('acct-a')).toBe(3);
+    expect(most).toBe(1);
+  });
+
+  it('lets six accounts go on while one run hangs', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    const others = ['b', 'c', 'd', 'e', 'f', 'g'].map((x) => `acct-${x}`);
+    h.due = [...due('acct-a', 2), ...others.flatMap((a) => due(a, 2))];
+    h.resume.mockImplementation((r: { account_id: string }) =>
+      r.account_id === 'acct-a'
+        ? new Promise(() => {})
+        : new Promise((done) => setTimeout(done, 1_000))
+    );
+    const answer = GET(req());
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect((await answer).status).toBe(200);
+    expect(others.map(ran)).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(ran('acct-a')).toBe(1);
   });
 
   it('claims nothing after its 25 seconds', async () => {
