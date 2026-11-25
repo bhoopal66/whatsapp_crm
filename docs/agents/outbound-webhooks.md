@@ -52,3 +52,11 @@ would hold its lock until commit and stop the claim. The trigger
 (INSERT only) and checks a new or changed url and events; a new event goes into
 `WEBHOOK_EVENTS` and a restated `webhook_endpoints_limits` together
 (`outbox.test.ts` compares). `verify-fair-webhooks.sql`.
+
+**Delivery bounds (2026-11-25).** `deliverSigned` sends through a process-wide
+`FairQueue` (8 at once, 2 per workspace, workspaces in turns, an idle endpoint
+before a busy one; past 2,000 waiting a delivery is dropped, logged and not
+counted as the endpoint's failure). DNS goes through `boundedLookup` (4 at
+once, 1 per workspace, 3 s each, c-ares so that no libuv thread hangs); a
+lookup that times out is a failed delivery. `dispatchWebhookEvent` waits at
+most 8 s, the deliveries go on.

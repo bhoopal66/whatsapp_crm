@@ -15,7 +15,9 @@ vi.mock('@/lib/webhooks/ssrf', () => ({
 
 import {
   deliverSigned,
+  DISPATCH_WAIT_MS,
   dispatchWebhookEvent,
+  MAX_DELIVERIES_PER_ACCOUNT,
   MAX_CONSECUTIVE_FAILURES,
 } from './deliver';
 import { isDeliverableUrl, safeFetch } from './ssrf';
@@ -231,5 +233,72 @@ describe('dispatchWebhookEvent', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(calls.rpcs).toHaveLength(0);
     expect(calls.updates).toHaveLength(0);
+  });
+});
+
+describe('bounds', () => {
+  const rows = (n: number, tag: string) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `${tag}${i}`,
+      url: `https://${tag}${i}.test/`,
+      secret: 's',
+    }));
+
+  it('a hung receiver holds two of its own workspace, and no other', async () => {
+    const open: (() => void)[] = [];
+    let now = 0;
+    let most = 0;
+    vi.mocked(safeFetch).mockImplementation(async (url) => {
+      if (String(url).startsWith('https://slow')) {
+        most = Math.max(most, ++now);
+        await new Promise<void>((r) => open.push(r));
+        now--;
+      }
+      return new Response('ok');
+    });
+    const slow = deliverSigned(
+      makeDb(rows(50, 'slow'), emptyCalls()),
+      'acct-slow',
+      'contact.opted_out',
+      {}
+    );
+    const calls = emptyCalls();
+    await deliverSigned(
+      makeDb(rows(3, 'fast'), calls),
+      'acct-fast',
+      'contact.opted_out',
+      {}
+    );
+    expect(calls.updates).toHaveLength(3);
+    const timer = setInterval(() => open.splice(0).forEach((r) => r()), 1);
+    await slow;
+    clearInterval(timer);
+    expect(most).toBe(MAX_DELIVERIES_PER_ACCOUNT);
+  });
+
+  it('dispatch returns after its wait while the delivery goes on', async () => {
+    vi.useFakeTimers();
+    try {
+      let release = () => {};
+      vi.mocked(safeFetch).mockImplementation(async () => {
+        await new Promise<void>((r) => (release = r));
+        return new Response('ok');
+      });
+      const calls = emptyCalls();
+      const done = dispatchWebhookEvent(
+        makeDb(rows(1, 'late'), calls),
+        'acct-late',
+        'message.received',
+        {}
+      );
+      await vi.advanceTimersByTimeAsync(DISPATCH_WAIT_MS);
+      await done;
+      expect(calls.updates).toHaveLength(0);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(calls.updates).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
