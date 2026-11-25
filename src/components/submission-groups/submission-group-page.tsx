@@ -184,7 +184,7 @@ export function SubmissionGroupPage({
 
   /** Rejects on a failed read; true when the group's chat is live. */
   const refresh = useCallback(async (): Promise<boolean> => {
-    const res = await fetch(`/api/submission-groups/${groupId}`, {
+    const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}`, {
       cache: 'no-store',
     });
     if (!mounted.current) return false;
@@ -308,7 +308,7 @@ export function SubmissionGroupPage({
     setLoadingOlder(true);
     try {
       const res = await fetch(
-        `/api/submission-groups/${groupId}?before=${encodeURIComponent(before)}`,
+        `/api/submission-groups/${encodeURIComponent(groupId)}?before=${encodeURIComponent(before)}`,
         { cache: 'no-store' }
       );
       if (!mounted.current) return;
@@ -342,7 +342,7 @@ export function SubmissionGroupPage({
     // Nobody answered for it: the log says. Null when it cannot be read.
     const stored = async (): Promise<boolean | null> => {
       try {
-        const res = await fetch(`/api/submission-groups/${groupId}`, {
+        const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}`, {
           cache: 'no-store',
         });
         if (!res.ok) return null;
@@ -354,7 +354,7 @@ export function SubmissionGroupPage({
     };
     const offlineBefore = isOffline();
     try {
-      const res = await fetch(`/api/submission-groups/${groupId}/messages`, {
+      const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -422,7 +422,7 @@ export function SubmissionGroupPage({
     setConfirm(null);
     setActing(true);
     try {
-      const res = await fetch(`/api/submission-groups/${groupId}/${path}`, {
+      const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}/${path}`, {
         method: 'POST',
       });
       const json = (await res.json().catch(() => null)) as
@@ -452,7 +452,7 @@ export function SubmissionGroupPage({
   const resendInvite = async () => {
     setActing(true);
     try {
-      const res = await fetch(`/api/submission-groups/${groupId}/invite`, {
+      const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}/invite`, {
         method: 'POST',
       });
       if (res.ok) toast.success(t('inviteResendDone'));
@@ -480,7 +480,7 @@ export function SubmissionGroupPage({
     setConfirm(null);
     setArchiveLoading(true);
     try {
-      const res = await fetch(`/api/submission-groups/${groupId}/archive`, {
+      const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}/archive`, {
         method: 'POST',
       });
       if (!res.ok) {

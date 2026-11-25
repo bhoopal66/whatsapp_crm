@@ -184,7 +184,7 @@ export function ContactJourneySections({
               })}
               busy={busy}
               onDecide={(body) =>
-                post(`/api/journeys/${file.id}/advisor`, body, t('card.saved'))
+                post(`/api/journeys/${encodeURIComponent(file.id)}/advisor`, body, t('card.saved'))
               }
             />
           )}

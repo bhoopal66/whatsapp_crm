@@ -143,7 +143,7 @@ export function BankCasesTab({ bankWsId }: { bankWsId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/banks/${bankWsId}`, { cache: 'no-store' });
+      const res = await fetch(`/api/banks/${encodeURIComponent(bankWsId)}`, { cache: 'no-store' });
       if (!res.ok) throw new Error(String(res.status));
       setCases(parseBankPage(await res.json()).cases);
     } catch {

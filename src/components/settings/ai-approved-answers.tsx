@@ -220,7 +220,7 @@ export function AiApprovedAnswers({
 
   const discardDraft = async (id: string) => {
     try {
-      const res = await fetch(`/api/ai/kb/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/ai/kb/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (res.ok || res.status === 404) {
         setEntries((list) => list.filter((e) => e.id !== id));
         return;
@@ -731,7 +731,7 @@ function EditEntryDialog({
     }
     setBusy(true);
     try {
-      const res = await fetch(`/api/ai/kb/${entry.id}`, {
+      const res = await fetch(`/api/ai/kb/${encodeURIComponent(entry.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
@@ -757,7 +757,7 @@ function EditEntryDialog({
     setConfirmDelete(false);
     setBusy(true);
     try {
-      const res = await fetch(`/api/ai/kb/${entry.id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/ai/kb/${encodeURIComponent(entry.id)}`, { method: 'DELETE' });
       if (res.ok) {
         toast.success(t('edit.deleted'));
         onDeleted(entry.id);

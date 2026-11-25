@@ -110,7 +110,7 @@ export default function HrTasksPage() {
     setBusy((s) => new Set(s).add(id));
     setDoneError(false);
     try {
-      const res = await fetch(`/api/tasks/${id}`, {
+      const res = await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'done' }),

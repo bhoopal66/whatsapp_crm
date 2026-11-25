@@ -116,7 +116,7 @@ export function MoveStageDialog({
     if (!stage) return;
     setBusy(true);
     const r = await send(
-      `/api/cases/${c.id}/stage`,
+      `/api/cases/${encodeURIComponent(c.id)}/stage`,
       'POST',
       stageMoveBody(stage, from)
     );
@@ -147,7 +147,7 @@ export function MoveStageDialog({
   const saveReason = async () => {
     if (!code) return;
     setBusy(true);
-    const r = await send(`/api/cases/${c.id}/outcome-reason`, 'POST', {
+    const r = await send(`/api/cases/${encodeURIComponent(c.id)}/outcome-reason`, 'POST', {
       code,
       ...(text.trim() ? { text: text.trim() } : {}),
     });
@@ -370,7 +370,7 @@ export function EditDetailsDialog({
 
     setBusy(true);
     setError(null);
-    const r = await send(`/api/cases/${c.id}`, 'PATCH', patch);
+    const r = await send(`/api/cases/${encodeURIComponent(c.id)}`, 'PATCH', patch);
     setBusy(false);
     if (!r.ok) {
       // Fields are applied one by one; a refusal may follow a saved change.
@@ -541,7 +541,7 @@ export function ReassignDialog({
   const save = async () => {
     if (!userId) return;
     setBusy(true);
-    const r = await send(`/api/cases/${c.id}/reassign`, 'POST', {
+    const r = await send(`/api/cases/${encodeURIComponent(c.id)}/reassign`, 'POST', {
       field,
       user_id: userId,
     });

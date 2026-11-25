@@ -54,7 +54,7 @@ export function MeetingNotesView({
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/meetings/${meetingId}/notes`)
+    fetch(`/api/meetings/${encodeURIComponent(meetingId)}/notes`)
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
         const parsed = parseNotesRead(await r.json());
@@ -107,7 +107,7 @@ export function MeetingNotesView({
     setEdit({ ...current, version, saving: true, error: null });
     let outcome = notesSaveOutcome(0, null, current.draft);
     try {
-      const res = await fetch(`/api/meetings/${meetingId}/notes`, {
+      const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}/notes`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ body: current.draft, expectedVersion: version }),

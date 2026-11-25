@@ -64,7 +64,7 @@ export function ReplyClassesCard({
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/broadcasts/${broadcastId}/reply-classes`);
+      const res = await fetch(`/api/broadcasts/${encodeURIComponent(broadcastId)}/reply-classes`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = (await res.json()) as ReplyClassesResponse;
       if (!mounted.current) return;
@@ -86,7 +86,7 @@ export function ReplyClassesCard({
       sorted = await sortPastReplies(
         async (after) => {
           const res = await fetch(
-            `/api/broadcasts/${broadcastId}/classify-replies`,
+            `/api/broadcasts/${encodeURIComponent(broadcastId)}/classify-replies`,
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },

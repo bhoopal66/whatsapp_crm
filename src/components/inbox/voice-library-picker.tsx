@@ -414,7 +414,7 @@ function EntryRow({
     }
     setSending(true);
     try {
-      const res = await fetch(`/api/voice-library/entries/${entry.id}/render`, {
+      const res = await fetch(`/api/voice-library/entries/${encodeURIComponent(entry.id)}/render`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ conversation_id: conversationId }),
@@ -439,7 +439,7 @@ function EntryRow({
   const remove = async () => {
     setDeleting(true);
     try {
-      const res = await fetch(`/api/voice-library/entries/${entry.id}`, {
+      const res = await fetch(`/api/voice-library/entries/${encodeURIComponent(entry.id)}`, {
         method: 'DELETE',
       });
       if (!res.ok) {

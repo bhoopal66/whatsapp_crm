@@ -156,7 +156,7 @@ async function patchTask(
   body: Record<string, string>
 ): Promise<boolean> {
   try {
-    const res = await fetch(`/api/tasks/${taskId}`, {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

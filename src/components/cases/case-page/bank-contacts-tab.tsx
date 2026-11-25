@@ -80,7 +80,7 @@ export function BankContactsTab({ caseId, detail, onChanged }: CaseTabProps) {
   const when = useWhen();
   const { nameOf } = useWorkspaceMembers();
   const { data, failed, reload } = useCaseResource(
-    `/api/cases/${caseId}/bank-contacts`,
+    `/api/cases/${encodeURIComponent(caseId)}/bank-contacts`,
     parse
   );
   const [defaultWhen, setDefaultWhen] = useState<string | null>(null);
@@ -96,7 +96,7 @@ export function BankContactsTab({ caseId, detail, onChanged }: CaseTabProps) {
 
   const respond = async () => {
     setResponding(true);
-    const r = await sendCaseRequest(`/api/cases/${caseId}/sla`, 'POST', {
+    const r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/sla`, 'POST', {
       event: 'bank_response',
     });
     setResponding(false);
@@ -239,7 +239,7 @@ function LogContactDialog({
     setBusy(true);
     setError(null);
     const r = await sendCaseRequest(
-      `/api/cases/${caseId}/bank-contacts`,
+      `/api/cases/${encodeURIComponent(caseId)}/bank-contacts`,
       'POST',
       {
         contact_name: cleanName,

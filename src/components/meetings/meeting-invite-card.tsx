@@ -46,7 +46,7 @@ async function readUnreadInvites(userId: string): Promise<Notification[]> {
 
 async function readMeeting(meetingId: string): Promise<MeetingRead> {
   try {
-    const res = await fetch(`/api/meetings/${meetingId}`);
+    const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}`);
     if (res.status === 404) return 'gone';
     if (!res.ok) return null;
     return parseMeetingDetail(await res.json());

@@ -222,7 +222,7 @@ export function TeamsTab() {
 
   async function handleSave(team: Team, patch: TeamPatch): Promise<boolean> {
     try {
-      const res = await fetch(`/api/account/teams/${team.id}`, {
+      const res = await fetch(`/api/account/teams/${encodeURIComponent(team.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
@@ -263,7 +263,7 @@ export function TeamsTab() {
   async function handleDelete(team: Team) {
     setDeletingBusy(true);
     try {
-      const res = await fetch(`/api/account/teams/${team.id}`, {
+      const res = await fetch(`/api/account/teams/${encodeURIComponent(team.id)}`, {
         method: 'DELETE',
       });
       if (!res.ok) {

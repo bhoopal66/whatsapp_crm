@@ -414,7 +414,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       );
       try {
         const res = await fetch(
-          `/api/pbx/calls/${encodeURIComponent(pbxCallId)}/${action}`,
+          `/api/pbx/calls/${encodeURIComponent(pbxCallId)}/${encodeURIComponent(action)}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

@@ -77,7 +77,7 @@ export function ChatTab({ groupId, detail }: GroupTabProps) {
   const load = useCallback(
     async (after?: Msg) => {
       const res = await fetch(
-        `/api/whatsapp/groups/${groupId}/messages?${messagePageQuery(PAGE, after)}`,
+        `/api/whatsapp/groups/${encodeURIComponent(groupId)}/messages?${messagePageQuery(PAGE, after)}`,
         { cache: 'no-store' }
       );
       if (!res.ok) throw new Error(String(res.status));
@@ -315,7 +315,7 @@ export function ChatTab({ groupId, detail }: GroupTabProps) {
     };
     const offlineBefore = isOffline();
     try {
-      const res = await fetch(`/api/whatsapp/groups/${groupId}/messages`, {
+      const res = await fetch(`/api/whatsapp/groups/${encodeURIComponent(groupId)}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

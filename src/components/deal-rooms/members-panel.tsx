@@ -86,7 +86,7 @@ export function DealRoomMembersPanel({ detail, reload }: RoomContext) {
   const [picked, setPicked] = useState<string[]>([]);
   const [inRoom, setInRoom] = useState<readonly ChannelMember[]>([]);
   const { room, canManage } = detail;
-  const base = `/api/deal-rooms/${room.id}`;
+  const base = `/api/deal-rooms/${encodeURIComponent(room.id)}`;
   const workspace =
     workspaces.find((w) => w.accountId === activeWorkspaceId)?.name ??
     account?.name ??
@@ -225,7 +225,7 @@ export function DealRoomMembersPanel({ detail, reload }: RoomContext) {
     if (!confirm) return;
     if (confirm.kind === 'remove') {
       void run(
-        `${base}/participants/${confirm.id}/remove`,
+        `${base}/participants/${encodeURIComponent(confirm.id)}/remove`,
         undefined,
         () => toast.success(t('members.removed', { name: confirm.name })),
         (error) =>
@@ -419,7 +419,7 @@ export function DealRoomMembersPanel({ detail, reload }: RoomContext) {
                     disabled={busy}
                     onClick={() =>
                       void run(
-                        `/api/deal-room-participants/${p.id}/approve`,
+                        `/api/deal-room-participants/${encodeURIComponent(p.id)}/approve`,
                         { approve: d === 'approve' },
                         () => undefined,
                         decideFailed

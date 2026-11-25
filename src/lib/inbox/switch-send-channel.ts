@@ -11,7 +11,7 @@ export async function putConversationSendChannel(
 ): Promise<{ ok: true } | { ok: false; error: string | null }> {
   try {
     const res = await fetch(
-      `/api/whatsapp/conversations/${conversationId}/channel`,
+      `/api/whatsapp/conversations/${encodeURIComponent(conversationId)}/channel`,
       {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },

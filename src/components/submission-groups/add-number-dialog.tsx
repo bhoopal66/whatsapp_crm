@@ -46,7 +46,7 @@ export function AddNumberDialog({
     setError(null);
     try {
       const res = await fetch(
-        `/api/submission-groups/${groupId}/participants`,
+        `/api/submission-groups/${encodeURIComponent(groupId)}/participants`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

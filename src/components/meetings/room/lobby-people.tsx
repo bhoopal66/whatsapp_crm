@@ -30,7 +30,7 @@ function usePresentSeats(meetingId: string): unknown {
       const mine = new AbortController();
       ctrl = mine;
       try {
-        const res = await fetch(`/api/meetings/${meetingId}`, {
+        const res = await fetch(`/api/meetings/${encodeURIComponent(meetingId)}`, {
           cache: 'no-store',
           signal: mine.signal,
         });

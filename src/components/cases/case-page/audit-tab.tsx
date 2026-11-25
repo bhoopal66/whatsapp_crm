@@ -33,7 +33,7 @@ export function AuditTab({ caseId }: CaseTabProps) {
     (async () => {
       setState('loading');
       try {
-        const res = await fetch(`/api/cases/${caseId}/audit?limit=100`, {
+        const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/audit?limit=100`, {
           cache: 'no-store',
         });
         const json: unknown = res.ok

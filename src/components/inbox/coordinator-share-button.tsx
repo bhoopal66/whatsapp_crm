@@ -110,7 +110,7 @@ function ShareDialog({
   const loadShares = useCallback(async () => {
     try {
       const body = await getJson<{ shares: ConversationShareRow[] }>(
-        `/api/conversations/${conversationId}/coordinator-shares`
+        `/api/conversations/${encodeURIComponent(conversationId)}/coordinator-shares`
       );
       setShares(body.shares);
       setFailed((f) => ({ ...f, shares: false }));
@@ -190,7 +190,7 @@ function ShareDialog({
     setBusy(true);
     try {
       const res = await fetch(
-        `/api/conversations/${conversationId}/coordinator-shares`,
+        `/api/conversations/${encodeURIComponent(conversationId)}/coordinator-shares`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -219,7 +219,7 @@ function ShareDialog({
     setBusy(true);
     try {
       const res = await fetch(
-        `/api/conversations/${conversationId}/coordinator-shares/${shareId}`,
+        `/api/conversations/${encodeURIComponent(conversationId)}/coordinator-shares/${encodeURIComponent(shareId)}`,
         { method: 'DELETE' }
       );
       const body = (await res.json().catch(() => ({}))) as { error?: string };

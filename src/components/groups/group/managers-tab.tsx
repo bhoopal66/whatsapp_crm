@@ -36,7 +36,7 @@ export function ManagersTab({ groupId, detail, reload }: GroupTabProps) {
   const toastNumbers = useManagerNumbersToast();
   const { user, accountRole } = useAuth();
   const { members } = useWorkspaceMembers();
-  const url = `/api/whatsapp/groups/${groupId}/managers`;
+  const url = `/api/whatsapp/groups/${encodeURIComponent(groupId)}/managers`;
   const [managers, setManagers] = useState<Manager[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);

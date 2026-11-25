@@ -57,7 +57,7 @@ export function BankDashboardTab({ bankWsId }: { bankWsId: string }) {
     const mine = ++seq.current;
     setRefreshing(true);
     try {
-      const res = await fetch(`/api/banks/${bankWsId}/dashboard`, {
+      const res = await fetch(`/api/banks/${encodeURIComponent(bankWsId)}/dashboard`, {
         cache: 'no-store',
       });
       if (!res.ok) throw new Error(String(res.status));

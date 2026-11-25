@@ -104,7 +104,7 @@ export function WebhooksCard({
     const off = action === 'off';
     try {
       const res = await fetch(
-        `/api/account/webhooks/${webhook.id}`,
+        `/api/account/webhooks/${encodeURIComponent(webhook.id)}`,
         off
           ? {
               method: 'PATCH',

@@ -78,7 +78,7 @@ export function RoomPeoplePanel({
   useEffect(() => {
     if (!meetingId) return;
     let live = true;
-    fetch(`/api/meetings/${meetingId}`)
+    fetch(`/api/meetings/${encodeURIComponent(meetingId)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
         if (!live || !body) return;
@@ -125,7 +125,7 @@ export function RoomPeoplePanel({
   const letBackIn = async (userId: string) => {
     let ok = false;
     try {
-      const res = await fetch(`/api/meetings/${meetingId}/moderate`, {
+      const res = await fetch(`/api/meetings/${encodeURIComponent(String(meetingId))}/moderate`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(readmitRequest(userId)),

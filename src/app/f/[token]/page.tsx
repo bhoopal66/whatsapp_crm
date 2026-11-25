@@ -81,7 +81,7 @@ export default async function WebFormPage({
         ) : (
           <form
             method="post"
-            action={`/api/public/web-form/${token}`}
+            action={`/api/public/web-form/${encodeURIComponent(token)}`}
             className="space-y-4"
           >
             {error ? (

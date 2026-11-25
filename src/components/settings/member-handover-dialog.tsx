@@ -76,7 +76,7 @@ export function RevokableKey({
     }
     setBusy(true);
     try {
-      const res = await fetch(`/api/account/api-keys/${apiKey.id}`, {
+      const res = await fetch(`/api/account/api-keys/${encodeURIComponent(apiKey.id)}`, {
         method: 'DELETE',
       });
       // 404: already revoked elsewhere; the list is right to drop it.
@@ -171,7 +171,7 @@ function HandoverForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const url = `/api/account/members/${from.user_id}/handover`;
+  const url = `/api/account/members/${encodeURIComponent(from.user_id)}/handover`;
   const load = useCallback(async () => {
     try {
       const res = await fetch(url, { cache: 'no-store' });

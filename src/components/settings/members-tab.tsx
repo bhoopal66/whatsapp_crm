@@ -293,7 +293,7 @@ export function MembersTab() {
 
   const workOf = useCallback(async (userId: string): Promise<Held | null> => {
     try {
-      const res = await fetch(`/api/account/members/${userId}/handover`, {
+      const res = await fetch(`/api/account/members/${encodeURIComponent(userId)}/handover`, {
         cache: 'no-store',
       });
       if (!res.ok) return null;
@@ -409,7 +409,7 @@ export function MembersTab() {
       )
     );
     try {
-      const res = await fetch(`/api/account/members/${member.user_id}`, {
+      const res = await fetch(`/api/account/members/${encodeURIComponent(member.user_id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: nextRole }),
@@ -462,7 +462,7 @@ export function MembersTab() {
   async function handleSetDepartment(member: Member, department: Department) {
     setPendingMemberAction(member.user_id);
     try {
-      const res = await fetch(`/api/account/members/${member.user_id}`, {
+      const res = await fetch(`/api/account/members/${encodeURIComponent(member.user_id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ department }),
@@ -492,7 +492,7 @@ export function MembersTab() {
   async function handleSetPersonalWhatsapp(member: Member, allow: boolean) {
     setPendingMemberAction(member.user_id);
     try {
-      const res = await fetch(`/api/account/members/${member.user_id}`, {
+      const res = await fetch(`/api/account/members/${encodeURIComponent(member.user_id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ personalWhatsapp: allow }),
@@ -529,7 +529,7 @@ export function MembersTab() {
   async function handleSetReviewAllCalls(member: Member, allow: boolean) {
     setPendingMemberAction(member.user_id);
     try {
-      const res = await fetch(`/api/account/members/${member.user_id}`, {
+      const res = await fetch(`/api/account/members/${encodeURIComponent(member.user_id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reviewAllCalls: allow }),
@@ -574,7 +574,7 @@ export function MembersTab() {
   async function handleSetActive(member: Member, active: boolean) {
     setPendingMemberAction(member.user_id);
     try {
-      const res = await fetch(`/api/account/members/${member.user_id}`, {
+      const res = await fetch(`/api/account/members/${encodeURIComponent(member.user_id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ active }),
@@ -649,7 +649,7 @@ export function MembersTab() {
     setPendingMemberAction(removingMember.user_id);
     try {
       const res = await fetch(
-        `/api/account/members/${removingMember.user_id}`,
+        `/api/account/members/${encodeURIComponent(removingMember.user_id)}`,
         { method: 'DELETE' }
       );
       if (!res.ok) {
@@ -675,7 +675,7 @@ export function MembersTab() {
 
   async function handleRevoke(invite: Invitation) {
     try {
-      const res = await fetch(`/api/account/invitations/${invite.id}`, {
+      const res = await fetch(`/api/account/invitations/${encodeURIComponent(invite.id)}`, {
         method: 'DELETE',
       });
       if (!res.ok) {

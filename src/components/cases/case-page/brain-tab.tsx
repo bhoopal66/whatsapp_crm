@@ -39,7 +39,7 @@ export function BrainTab({ caseId }: CaseTabProps) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/brain/pages/case/${caseId}`, {
+      const res = await fetch(`/api/brain/pages/case/${encodeURIComponent(caseId)}`, {
         cache: 'no-store',
       });
       const json: unknown = await res.json().catch(() => null);

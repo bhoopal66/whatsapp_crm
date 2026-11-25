@@ -37,7 +37,7 @@ export default function FlowEditorPage() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/flows/${params.id}`);
+        const res = await fetch(`/api/flows/${encodeURIComponent(params.id)}`);
         if (res.status === 404) {
           if (!cancelled) setNotFound(true);
           return;

@@ -33,7 +33,7 @@ export async function sendCallNote(
   body: NoteBody
 ): Promise<NoteAnswer | null> {
   try {
-    const res = await fetch(`/api/pbx/calls/${callId}`, {
+    const res = await fetch(`/api/pbx/calls/${encodeURIComponent(callId)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

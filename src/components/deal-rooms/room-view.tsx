@@ -116,7 +116,7 @@ export function DealRoomView({
   );
   const reload = useCallback(async () => {
     try {
-      const res = await fetch(`/api/deal-rooms/${roomId}`, {
+      const res = await fetch(`/api/deal-rooms/${encodeURIComponent(roomId)}`, {
         cache: 'no-store',
       });
       if (res.status === 404) {
@@ -357,7 +357,7 @@ function GroupTimeline({ roomId }: { roomId: string }) {
     async (before: string | null): Promise<MessagePage> => {
       const q = new URLSearchParams({ limit: String(PAGE) });
       if (before) q.set('before', before);
-      const res = await fetch(`/api/deal-rooms/${roomId}/messages?${q}`, {
+      const res = await fetch(`/api/deal-rooms/${encodeURIComponent(roomId)}/messages?${q}`, {
         cache: 'no-store',
       });
       if (!res.ok) throw new Error(String(res.status));
@@ -630,7 +630,7 @@ function GroupComposer({
     setBusy(true);
     setUnconfirmed(false);
     const answer = await fetch(
-      `/api/deal-rooms/${roomId}/messages`,
+      `/api/deal-rooms/${encodeURIComponent(roomId)}/messages`,
       body instanceof FormData
         ? { method: 'POST', body }
         : {

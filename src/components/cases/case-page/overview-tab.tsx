@@ -48,11 +48,11 @@ export function OverviewTab({ caseId, detail }: CaseTabProps) {
     [...rows].sort((a, b) => b.changedAt.localeCompare(a.changedAt));
 
   const docsRes = useCaseResource(
-    `/api/cases/${caseId}/documents`,
+    `/api/cases/${encodeURIComponent(caseId)}/documents`,
     summariseDocs
   );
   const lastRes = useCaseResource(
-    `/api/cases/${caseId}/last-message`,
+    `/api/cases/${encodeURIComponent(caseId)}/last-message`,
     parseLastMessage
   );
   const docs = docsRes.data;

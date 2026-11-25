@@ -41,7 +41,7 @@ export function CaseRuleRuns({ caseId }: { caseId: string }) {
     (async () => {
       try {
         const runs = parseRuleRuns(
-          await getJson(`/api/cases/${caseId}/rule-runs`)
+          await getJson(`/api/cases/${encodeURIComponent(caseId)}/rule-runs`)
         );
         if (!runs) throw new Error('unreadable');
         const names = new Map<string, string>();

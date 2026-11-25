@@ -10,7 +10,7 @@ const failedAt = new Map<string, number>();
 const keyOf = (groupId: string, version: number) => `${groupId}:${version}`;
 
 export const groupIconUrl = (groupId: string, version: number) =>
-  `/api/whatsapp/groups/${groupId}/icon?v=${version}`;
+  `/api/whatsapp/groups/${encodeURIComponent(groupId)}/icon?v=${version}`;
 
 export function markIconFailed(groupId: string, version: number): void {
   failedAt.set(keyOf(groupId, version), Date.now());

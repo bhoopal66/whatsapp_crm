@@ -155,7 +155,7 @@ export function EventDialog({
     async (merge?: { mine: EventFormValues; initial: EventFormValues }) => {
       if (!item) return null;
       const detail = await calendarFetch<EventDetail>(
-        `/api/calendar/events/${item.id}`
+        `/api/calendar/events/${encodeURIComponent(item.id)}`
       );
       const ev = detail.event;
       const visibility = (EVENT_VISIBILITIES as readonly string[]).includes(
@@ -231,7 +231,7 @@ export function EventDialog({
     setSaving(true);
     try {
       await calendarFetch(
-        item ? `/api/calendar/events/${item.id}` : '/api/calendar/events',
+        item ? `/api/calendar/events/${encodeURIComponent(item.id)}` : '/api/calendar/events',
         item
           ? {
               method: 'PATCH',

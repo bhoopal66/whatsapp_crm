@@ -45,7 +45,7 @@ export function ReviewDraftsSection({
     data: state,
     failed,
     reload,
-  } = useCaseResource(`/api/cases/${caseId}/review-drafts`, parseDrafts);
+  } = useCaseResource(`/api/cases/${encodeURIComponent(caseId)}/review-drafts`, parseDrafts);
   const [busy, setBusy] = useState(false);
 
   if (!state)
@@ -69,7 +69,7 @@ export function ReviewDraftsSection({
     setBusy(true);
     try {
       const res = await fetch(
-        `/api/cases/${caseId}/review-drafts/${current.id}/decide`,
+        `/api/cases/${encodeURIComponent(caseId)}/review-drafts/${encodeURIComponent(current.id)}/decide`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

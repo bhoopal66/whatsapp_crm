@@ -528,7 +528,7 @@ export function HrPanel({
     if (doneBusy.has(task.id)) return;
     setDoneBusy((s) => new Set(s).add(task.id));
     try {
-      const res = await fetch(`/api/tasks/${task.id}`, {
+      const res = await fetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'done' }),

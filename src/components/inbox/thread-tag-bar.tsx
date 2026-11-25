@@ -235,7 +235,7 @@ export function ThreadTagBar({
       // The route writes under this user's RLS and fires the account's
       // chat_tag_set automations; it answers the row the database kept.
       const res = await fetch(
-        `/api/conversations/${conversation.id}/chat-tags`,
+        `/api/conversations/${encodeURIComponent(conversation.id)}/chat-tags`,
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },

@@ -270,7 +270,7 @@ function Panel() {
   // A customer picked on the card is linked once the call row exists.
   useEffect(() => {
     if (!row || row.contact_id || !pickedId) return;
-    void fetch(`/api/pbx/calls/${row.id}/link`, {
+    void fetch(`/api/pbx/calls/${encodeURIComponent(row.id)}/link`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ contactId: pickedId }),

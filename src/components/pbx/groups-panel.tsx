@@ -101,7 +101,7 @@ export function GroupsPanel() {
   const act: Act = async (queueId, action, extension) => {
     setPending(`${queueId}:${extension ?? ''}:${action}`);
     try {
-      const res = await fetch(`/api/pbx/queues/${queueId}/agent`, {
+      const res = await fetch(`/api/pbx/queues/${encodeURIComponent(queueId)}/agent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(extension ? { action, extension } : { action }),

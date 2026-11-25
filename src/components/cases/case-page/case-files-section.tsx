@@ -109,7 +109,7 @@ export function CaseFilesSection({
 }) {
   const t = useTranslations('CaseFiles');
   const { data, failed, reload } = useCaseResource(
-    `/api/cases/${caseId}/files`,
+    `/api/cases/${encodeURIComponent(caseId)}/files`,
     parseCaseFiles
   );
   const view = useMemo(() => (data ? buildCaseFilesView(data) : null), [data]);
@@ -117,7 +117,7 @@ export function CaseFilesSection({
     data: buildData,
     failed: buildFailed,
     reload: reloadBuild,
-  } = useCaseResource(`/api/cases/${caseId}/build`, parseCaseBuild);
+  } = useCaseResource(`/api/cases/${encodeURIComponent(caseId)}/build`, parseCaseBuild);
   const build = buildData?.build ?? null;
   const [dialog, setDialog] = useState<{
     kind: 'attach' | 'upload';
@@ -333,7 +333,7 @@ function DocRow({
           <div className="flex flex-wrap gap-1.5">
             {current && (
               <DownloadButton
-                url={`/api/cases/${caseId}/files/${current.id}/download`}
+                url={`/api/cases/${encodeURIComponent(caseId)}/files/${encodeURIComponent(current.id)}/download`}
               />
             )}
             {canAct && (
@@ -459,7 +459,7 @@ function BuildCard({
 
   const assemble = async () => {
     setBusy(true);
-    const r = await sendCaseRequest(`/api/cases/${caseId}/build`, 'POST');
+    const r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/build`, 'POST');
     setBusy(false);
     if (!r.ok) {
       toast.error(
@@ -484,7 +484,7 @@ function BuildCard({
         {build && state === 'current' && (
           <DownloadButton
             variant="outline"
-            url={`/api/cases/${caseId}/build/download`}
+            url={`/api/cases/${encodeURIComponent(caseId)}/build/download`}
             label={t('buildDownload')}
           />
         )}
@@ -593,7 +593,7 @@ function ReuseDialog({
     if (!body) return;
     setBusy(true);
     const r = await sendCaseRequest(
-      `/api/cases/${caseId}/files/${file.id}/classify`,
+      `/api/cases/${encodeURIComponent(caseId)}/files/${encodeURIComponent(file.id)}/classify`,
       'POST',
       body
     );
@@ -661,7 +661,7 @@ function Unclassified({
     if (!validExpiry(expiresOn)) return toast.error(t('expiryInvalid'));
     setBusy(file.id);
     const r = await sendCaseRequest(
-      `/api/cases/${caseId}/files/${file.id}/classify`,
+      `/api/cases/${encodeURIComponent(caseId)}/files/${encodeURIComponent(file.id)}/classify`,
       'POST',
       { docKey, ...(expiresOn ? { expiresOn } : {}) }
     );
@@ -874,7 +874,7 @@ function AttachDialog({
     if (!picked || !validExpiry(expiresOn)) return;
     setBusy(true);
     const r = await sendCaseRequest(
-      `/api/cases/${caseId}/files/attach`,
+      `/api/cases/${encodeURIComponent(caseId)}/files/attach`,
       'POST',
       {
         customerDocumentId: picked,
@@ -1008,7 +1008,7 @@ function UploadDialog({
     if (expiresOn) form.append('expiresOn', expiresOn);
     if (filedAs) form.append('moveFrom', filedAs);
     setBusy(true);
-    const r = await sendForm(`/api/cases/${caseId}/files`, form);
+    const r = await sendForm(`/api/cases/${encodeURIComponent(caseId)}/files`, form);
     setBusy(false);
     const elsewhere = filedElsewhere(r.status, r.json);
     setFiledAs(elsewhere);

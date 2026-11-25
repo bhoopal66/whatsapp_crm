@@ -172,7 +172,7 @@ export function ReminderDialog({
   };
 
   const cancelTask = async (id: string) => {
-    const res = await fetch(`/api/tasks/${id}`, {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'cancelled' }),
@@ -219,7 +219,7 @@ export function ReminderDialog({
 
   const markDone = async (task: UpcomingReminder) => {
     setTicking(task.id);
-    const res = await fetch(`/api/tasks/${task.id}`, {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'done' }),

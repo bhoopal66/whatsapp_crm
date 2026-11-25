@@ -94,7 +94,7 @@ export function CoordinatorBanksDialog({
       let nextPhone = savedPhone;
       if (banksChanged(saved, selected)) {
         const res = await fetch(
-          `/api/account/members/${member.user_id}/coordinator-banks`,
+          `/api/account/members/${encodeURIComponent(member.user_id)}/coordinator-banks`,
           {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -126,7 +126,7 @@ export function CoordinatorBanksDialog({
       }
       if (phoneChanged(savedPhone, phone)) {
         const res = await fetch(
-          `/api/account/members/${member.user_id}/coordinator-phone`,
+          `/api/account/members/${encodeURIComponent(member.user_id)}/coordinator-phone`,
           {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },

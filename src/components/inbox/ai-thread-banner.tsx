@@ -204,7 +204,7 @@ export function AiThreadBanner({
     async (paused: boolean, replyNow = false) => {
       setBusy({ conv: conversationId, action: 'toggle' });
       try {
-        const res = await fetch(`/api/ai/autoreply/${conversationId}`, {
+        const res = await fetch(`/api/ai/autoreply/${encodeURIComponent(conversationId)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           // "Take over" also assigns the thread to the acting agent.
@@ -253,7 +253,7 @@ export function AiThreadBanner({
           text: action === 'send' ? (text ?? serverDraft ?? '') : '',
         });
       try {
-        const res = await fetch(`/api/ai/pending-draft/${conversationId}`, {
+        const res = await fetch(`/api/ai/pending-draft/${encodeURIComponent(conversationId)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           // Which draft this is: the one on screen, not whichever is

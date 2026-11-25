@@ -91,7 +91,7 @@ export function FollowUpReminder({
   const undo = async () => {
     if (!saved) return;
     setSaving(true);
-    const res = await fetch(`/api/tasks/${saved.id}`, {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(saved.id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'cancelled' }),

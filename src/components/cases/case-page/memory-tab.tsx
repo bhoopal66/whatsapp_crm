@@ -13,7 +13,7 @@ export function MemoryTab({ caseId, detail }: CaseTabProps) {
   const { accountRole } = useAuth();
   return (
     <MemoryPanel
-      apiBase={`/api/cases/${caseId}/memory`}
+      apiBase={`/api/cases/${encodeURIComponent(caseId)}/memory`}
       canWrite={detail.permissions.canWrite}
       canForget={!!accountRole && hasMinRole(accountRole, 'admin')}
     />

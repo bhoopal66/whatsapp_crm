@@ -100,7 +100,7 @@ export function MembersTab({
 
   const changeRole = async (p: Participant, role: 'admin' | 'member') => {
     try {
-      const res = await fetch(`/api/whatsapp/groups/${groupId}/participants`, {
+      const res = await fetch(`/api/whatsapp/groups/${encodeURIComponent(groupId)}/participants`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ waIds: [p.wa_id], role }),
@@ -121,7 +121,7 @@ export function MembersTab({
   const remove = async (p: Participant) => {
     setRemoving(null);
     try {
-      const res = await fetch(`/api/whatsapp/groups/${groupId}/participants`, {
+      const res = await fetch(`/api/whatsapp/groups/${encodeURIComponent(groupId)}/participants`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ waIds: [p.wa_id] }),
@@ -308,7 +308,7 @@ function AddMembersDialog({
     if (!canSubmit) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/whatsapp/groups/${groupId}/participants`, {
+      const res = await fetch(`/api/whatsapp/groups/${encodeURIComponent(groupId)}/participants`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

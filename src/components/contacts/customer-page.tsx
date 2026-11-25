@@ -534,7 +534,7 @@ export function CustomerPage({
   };
   const tickTask = async (task: TimelineTask) => {
     setTicking(task.id);
-    const res = await fetch(`/api/tasks/${task.id}`, {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'done' }),
@@ -812,7 +812,7 @@ export function CustomerPage({
           </Card>
           <Card title={tm('title')}>
             <MemoryPanel
-              apiBase={`/api/contacts/${contactId}/memory`}
+              apiBase={`/api/contacts/${encodeURIComponent(contactId)}/memory`}
               canWrite={access.addNote}
               canForget={!!accountRole && hasMinRole(accountRole, 'admin')}
               compact

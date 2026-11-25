@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils';
 import { useWorkspaceMembers } from '../use-workspace-members';
 import { ConfirmDialog } from './confirm-dialog';
 
-const notesUrl = (meetingId: string) => `/api/meetings/${meetingId}/notes`;
+const notesUrl = (meetingId: string) => `/api/meetings/${encodeURIComponent(meetingId)}/notes`;
 
 /**
  * Whether the tab belongs: false once a first read says the database has

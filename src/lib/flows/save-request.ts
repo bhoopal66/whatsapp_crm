@@ -42,7 +42,7 @@ export async function requestFlowSave(
   body: Record<string, unknown>
 ): Promise<FlowSaveOutcome> {
   try {
-    const res = await fetch(`/api/flows/${id}`, {
+    const res = await fetch(`/api/flows/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

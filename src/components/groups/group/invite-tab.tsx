@@ -45,7 +45,7 @@ interface Invite {
 export function InviteTab({ groupId, detail }: GroupTabProps) {
   const t = useTranslations('Groups.page');
   const v = useTranslations('Groups.page.inviteTab');
-  const url = `/api/whatsapp/groups/${groupId}/invite`;
+  const url = `/api/whatsapp/groups/${encodeURIComponent(groupId)}/invite`;
   const blocked = detail.blocks.invite;
 
   const [invite, setInvite] = useState<Invite | null>(null);

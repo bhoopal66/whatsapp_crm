@@ -191,7 +191,7 @@ export default function FlowsPage() {
     const yes = window.confirm(t("deleteConfirm", { name: flow.name }));
     if (!yes) return;
     try {
-      const res = await fetch(`/api/flows/${flow.id}`, { method: "DELETE" });
+      const res = await fetch(`/api/flows/${encodeURIComponent(flow.id)}`, { method: "DELETE" });
       if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
       setFlows((prev) => prev.filter((f) => f.id !== flow.id));
       toast.success(t("deleteSuccess"));

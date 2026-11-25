@@ -113,7 +113,7 @@ export const deskApi = {
     }
   ) =>
     call(
-      `/api/desk/intake/${itemId}/file`,
+      `/api/desk/intake/${encodeURIComponent(itemId)}/file`,
       json('POST', body),
       (b) => b.item as ItemResult
     ),
@@ -128,13 +128,13 @@ export const deskApi = {
     }
   ) =>
     call(
-      `/api/desk/intake/${itemId}/new-case`,
+      `/api/desk/intake/${encodeURIComponent(itemId)}/new-case`,
       json('POST', body),
       (b) => b.item as ItemResult
     ),
   reject: (itemId: string, reason: string) =>
     call(
-      `/api/desk/intake/${itemId}/reject`,
+      `/api/desk/intake/${encodeURIComponent(itemId)}/reject`,
       json('POST', { reason }),
       (b) => b.item as ItemResult
     ),
@@ -147,7 +147,7 @@ export const deskApi = {
     ),
   companyContacts: (customerId: string) =>
     call(
-      `/api/desk/companies/${customerId}/contacts`,
+      `/api/desk/companies/${encodeURIComponent(customerId)}/contacts`,
       undefined,
       (b) => b.contacts as DeskCompanyContact[]
     ),
@@ -158,13 +158,13 @@ export const deskApi = {
     authorised: boolean
   ) =>
     call(
-      `/api/desk/companies/${customerId}/contacts/${contactId}`,
+      `/api/desk/companies/${encodeURIComponent(customerId)}/contacts/${encodeURIComponent(contactId)}`,
       json('PUT', { role, authorised }),
       (b) => b.created === true
     ),
   removeCompanyContact: (customerId: string, contactId: string) =>
     call(
-      `/api/desk/companies/${customerId}/contacts/${contactId}`,
+      `/api/desk/companies/${encodeURIComponent(customerId)}/contacts/${encodeURIComponent(contactId)}`,
       { method: 'DELETE' },
       (b) => b.removed === true
     ),
@@ -173,7 +173,7 @@ export const deskApi = {
     call('/api/desk/worklist', undefined, (b) => b.desk as DeskWorklist),
   suggest: (trayId: string) =>
     call(
-      `/api/desk/tray/${trayId}/suggest`,
+      `/api/desk/tray/${encodeURIComponent(trayId)}/suggest`,
       { method: 'POST' },
       (b) => b.suggestion as TraySuggestion
     ),
@@ -203,34 +203,34 @@ export const deskApi = {
   addLeave: (body: { userId: string; firstDay: string; lastDay: string }) =>
     call('/api/desk/leave', json('POST', body), () => true),
   removeLeave: (id: string) =>
-    call(`/api/desk/leave/${id}`, { method: 'DELETE' }, () => true),
+    call(`/api/desk/leave/${encodeURIComponent(id)}`, { method: 'DELETE' }, () => true),
   // Shared documents and reuse consent (migration 231)
   companyOverview: (customerId: string) =>
     call(
-      `/api/desk/companies/${customerId}/overview`,
+      `/api/desk/companies/${encodeURIComponent(customerId)}/overview`,
       undefined,
       (b) => b.overview as CompanyOverview
     ),
   checklist: (customerId: string) =>
     call(
-      `/api/desk/companies/${customerId}/checklist`,
+      `/api/desk/companies/${encodeURIComponent(customerId)}/checklist`,
       undefined,
       (b) => b.checklist as ApplicationChecklist
     ),
   grantConsent: (customerId: string, bankCode: string, evidence: string) =>
     call(
-      `/api/desk/companies/${customerId}/consents/${encodeURIComponent(bankCode)}`,
+      `/api/desk/companies/${encodeURIComponent(customerId)}/consents/${encodeURIComponent(bankCode)}`,
       json('PUT', { evidence }),
       () => true
     ),
   revokeConsent: (customerId: string, bankCode: string, reason: string) =>
     call(
-      `/api/desk/companies/${customerId}/consents/${encodeURIComponent(bankCode)}`,
+      `/api/desk/companies/${encodeURIComponent(customerId)}/consents/${encodeURIComponent(bankCode)}`,
       json('DELETE', { reason }),
       () => true
     ),
   linkDocument: (fileId: string, caseId: string) =>
-    call(`/api/desk/files/${fileId}/link`, json('POST', { caseId }), (b) => ({
+    call(`/api/desk/files/${encodeURIComponent(fileId)}/link`, json('POST', { caseId }), (b) => ({
       created: b.created === true,
     })),
   // WhatsApp routing and the tray (migration 230)
@@ -242,7 +242,7 @@ export const deskApi = {
     ),
   trayFile: (trayId: string, caseId: string, confirmCompany: string | null) =>
     call(
-      `/api/desk/tray/${trayId}/file`,
+      `/api/desk/tray/${encodeURIComponent(trayId)}/file`,
       json('POST', { caseId, confirmCompany }),
       (b) => ({
         waiting: b.outcome === 'waiting',
@@ -251,7 +251,7 @@ export const deskApi = {
     ),
   trayDismiss: (trayId: string, reason: string) =>
     call(
-      `/api/desk/tray/${trayId}/dismiss`,
+      `/api/desk/tray/${encodeURIComponent(trayId)}/dismiss`,
       json('POST', { reason }),
       () => true
     ),
@@ -275,7 +275,7 @@ export const deskApi = {
     call('/api/desk/duty', json('PUT', { userId }), () => true),
   retag: (itemId: string, tags: ItemTags) =>
     call(
-      `/api/desk/intake/${itemId}/retag`,
+      `/api/desk/intake/${encodeURIComponent(itemId)}/retag`,
       json('POST', tags),
       (b) => b.item as ItemResult
     ),

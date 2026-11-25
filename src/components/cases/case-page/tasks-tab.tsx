@@ -116,7 +116,7 @@ export function TasksTab({ caseId, detail }: CaseTabProps) {
   const when = useWhen();
   const { members, nameOf } = useWorkspaceMembers();
   const { data, failed, loadedAt, reload } = useCaseResource(
-    `/api/cases/${caseId}/tasks`,
+    `/api/cases/${encodeURIComponent(caseId)}/tasks`,
     parse
   );
   const [adding, setAdding] = useState(false);
@@ -143,7 +143,7 @@ export function TasksTab({ caseId, detail }: CaseTabProps) {
   const setStatus = async (task: Task, status: TaskStatus) => {
     setBusy(`${task.id}:${status}`);
     const r = await sendCaseRequest(
-      `/api/cases/${caseId}/tasks/${task.id}`,
+      `/api/cases/${encodeURIComponent(caseId)}/tasks/${encodeURIComponent(task.id)}`,
       'PATCH',
       { status }
     );
@@ -298,7 +298,7 @@ function AddTaskDialog({
     if (due && dueIso === null) return setError(t('tasks.errors.dueInvalid'));
     setBusy(true);
     setError(null);
-    const r = await sendCaseRequest(`/api/cases/${caseId}/tasks`, 'POST', {
+    const r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/tasks`, 'POST', {
       template_key: key,
       ...(owner ? { owner_id: owner } : {}),
       ...(dueIso ? { due_at: dueIso } : {}),

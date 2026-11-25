@@ -82,7 +82,7 @@ export function AiKnowledgeCard({
 
   const openEdit = async (id: string) => {
     try {
-      const res = await fetch(`/api/ai/knowledge/${id}`);
+      const res = await fetch(`/api/ai/knowledge/${encodeURIComponent(id)}`);
       const data = await res.json();
       if (!res.ok) {
         toast.error(data.error ?? t('openFailed'));
@@ -111,7 +111,7 @@ export function AiKnowledgeCard({
     try {
       const isNew = editing === 'new';
       const res = await fetch(
-        isNew ? '/api/ai/knowledge' : `/api/ai/knowledge/${editing}`,
+        isNew ? '/api/ai/knowledge' : `/api/ai/knowledge/${encodeURIComponent(String(editing))}`,
         {
           method: isNew ? 'POST' : 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -141,7 +141,7 @@ export function AiKnowledgeCard({
 
   const remove = async (id: string) => {
     try {
-      const res = await fetch(`/api/ai/knowledge/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/ai/knowledge/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (res.ok) {
         toast.success(t('removeSuccess'));
         setDocs((d) => d.filter((x) => x.id !== id));

@@ -354,7 +354,7 @@ export function TemplateManager() {
       setSubmitting(true);
       const isEdit = editingId !== null;
       const url = isEdit
-        ? `/api/whatsapp/templates/${editingId}`
+        ? `/api/whatsapp/templates/${encodeURIComponent(editingId)}`
         : '/api/whatsapp/templates/submit';
       const res = await fetch(url, {
         method: isEdit ? 'PATCH' : 'POST',
@@ -447,7 +447,7 @@ export function TemplateManager() {
     try {
       // Removes the row here only. Meta's own delete takes every language
       // and blocks the name for 30 days, so nothing here calls it.
-      const res = await fetch(`/api/whatsapp/templates/${target.id}`, {
+      const res = await fetch(`/api/whatsapp/templates/${encodeURIComponent(target.id)}`, {
         method: 'DELETE',
       });
       const data = await res.json().catch(() => ({}));

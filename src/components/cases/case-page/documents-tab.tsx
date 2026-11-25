@@ -86,7 +86,7 @@ export function DocumentsTab({ caseId, detail, onChanged }: CaseTabProps) {
   const when = useWhen();
   const { nameOf } = useWorkspaceMembers();
   const { data, failed, reload } = useCaseResource(
-    `/api/cases/${caseId}/documents`,
+    `/api/cases/${encodeURIComponent(caseId)}/documents`,
     parse
   );
   const [busy, setBusy] = useState<string | null>(null);
@@ -122,7 +122,7 @@ export function DocumentsTab({ caseId, detail, onChanged }: CaseTabProps) {
     fileRef?: string
   ): Promise<string | null> => {
     setBusy(`${doc.docKey}:${status}`);
-    const r = await sendCaseRequest(`/api/cases/${caseId}/documents`, 'POST', {
+    const r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/documents`, 'POST', {
       doc_key: doc.docKey,
       status,
       ...(fileRef ? { file_ref: fileRef } : {}),

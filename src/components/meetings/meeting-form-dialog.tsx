@@ -116,7 +116,7 @@ export function MeetingFormDialog({
     setSaving(true);
     try {
       const res = await fetch(
-        editing ? `/api/meetings/${meeting.id}` : '/api/meetings',
+        editing ? `/api/meetings/${encodeURIComponent(meeting.id)}` : '/api/meetings',
         {
           method: editing ? 'PATCH' : 'POST',
           headers: { 'Content-Type': 'application/json' },

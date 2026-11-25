@@ -134,7 +134,7 @@ export function GroupPage({ groupId }: { groupId: string }) {
     async (opts?: { refresh?: boolean }) => {
       try {
         const res = await fetch(
-          `/api/whatsapp/groups/${groupId}${opts?.refresh ? '?refresh=1' : ''}`,
+          `/api/whatsapp/groups/${encodeURIComponent(groupId)}${opts?.refresh ? '?refresh=1' : ''}`,
           { cache: 'no-store' }
         );
         if (!mounted.current) return;
@@ -243,7 +243,7 @@ export function GroupPage({ groupId }: { groupId: string }) {
   const leave = async () => {
     setLeaveOpen(false);
     try {
-      const res = await fetch(`/api/whatsapp/groups/${groupId}`, {
+      const res = await fetch(`/api/whatsapp/groups/${encodeURIComponent(groupId)}`, {
         method: 'DELETE',
       });
       if (!res.ok) {

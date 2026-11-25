@@ -94,7 +94,7 @@ export function SnoozeDialog({
     }
     setBusy(true);
     const trimmed = reason.trim();
-    const r = await sendCaseRequest(`/api/cases/${caseId}/snooze`, 'POST', {
+    const r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/snooze`, 'POST', {
       until: until.toISOString(),
       ...(trimmed ? { reason: trimmed } : {}),
     });

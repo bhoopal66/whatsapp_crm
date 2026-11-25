@@ -123,7 +123,7 @@ export function RecordingPlayer({
     setBusy(true);
     try {
       if (needsRecordingLink(linkedAt.current, Date.now())) {
-        const res = await post(`/api/pbx/calls/${call.id}/recording`, {
+        const res = await post(`/api/pbx/calls/${encodeURIComponent(call.id)}/recording`, {
           action: 'play',
         });
         if (res.status === 409) {
@@ -175,7 +175,7 @@ export function RecordingPlayer({
     if (downloading) return;
     setDownloading(true);
     try {
-      const res = await post(`/api/pbx/calls/${call.id}/recording`, {
+      const res = await post(`/api/pbx/calls/${encodeURIComponent(call.id)}/recording`, {
         action: 'download',
       });
       if (res.status === 409) {
@@ -199,7 +199,7 @@ export function RecordingPlayer({
   const attachToDeal = async () => {
     if (!dealId || attach !== 'idle') return;
     setAttach('busy');
-    const res = await post(`/api/pbx/calls/${call.id}/attach`, {
+    const res = await post(`/api/pbx/calls/${encodeURIComponent(call.id)}/attach`, {
       dealId,
     }).catch(() => null);
     if (res?.ok) {
@@ -223,7 +223,7 @@ export function RecordingPlayer({
   const changeHold = async () => {
     if (holdReason === null || !reasonOk(holdReason) || holdBusy) return;
     setHoldBusy(true);
-    const res = await fetch(`/api/pbx/calls/${call.id}/legal-hold`, {
+    const res = await fetch(`/api/pbx/calls/${encodeURIComponent(call.id)}/legal-hold`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

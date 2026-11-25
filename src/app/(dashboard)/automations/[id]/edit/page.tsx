@@ -27,7 +27,7 @@ export default function EditAutomationPage({
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const res = await fetch(`/api/automations/${id}`)
+      const res = await fetch(`/api/automations/${encodeURIComponent(id)}`)
       if (!res.ok) {
         if (!cancelled) setError(t("loadError", { status: res.status }))
         return

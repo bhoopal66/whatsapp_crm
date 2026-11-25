@@ -120,7 +120,7 @@ export function CalendarPage({
     const q = new URLSearchParams({ scope, expectedUpdatedAt });
     if (scope === 'this') q.set('occurrenceStart', item.occurrenceStart);
     try {
-      await calendarFetch(`/api/calendar/events/${item.id}?${q}`, {
+      await calendarFetch(`/api/calendar/events/${encodeURIComponent(item.id)}?${q}`, {
         method: 'DELETE',
       });
       toast.success(t('popover.deleted'));
@@ -135,7 +135,7 @@ export function CalendarPage({
   const deleteFromMenu = async (item: FeedItem) => {
     try {
       const detail = await calendarFetch<EventDetail>(
-        `/api/calendar/events/${item.id}`
+        `/api/calendar/events/${encodeURIComponent(item.id)}`
       );
       const allowed = popoverActions(
         item,
@@ -235,13 +235,13 @@ export function CalendarPage({
     if (item.kind === 'task') return revert();
     try {
       if (item.kind === 'meeting') {
-        await calendarFetch(`/api/meetings/${item.id}`, {
+        await calendarFetch(`/api/meetings/${encodeURIComponent(item.id)}`, {
           method: 'PATCH',
           body: meetingDragBody(item, newStart, newEnd),
         });
       } else {
         const { event } = await calendarFetch<EventDetail>(
-          `/api/calendar/events/${item.id}`
+          `/api/calendar/events/${encodeURIComponent(item.id)}`
         );
         const scope = item.recurring ? await ask('move', true) : 'all';
         if (!scope) return revert();
@@ -255,7 +255,7 @@ export function CalendarPage({
           );
           return;
         }
-        await calendarFetch(`/api/calendar/events/${item.id}`, {
+        await calendarFetch(`/api/calendar/events/${encodeURIComponent(item.id)}`, {
           method: 'PATCH',
           body: { ...body, expectedUpdatedAt: event.updated_at },
         });

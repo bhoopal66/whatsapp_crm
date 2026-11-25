@@ -406,7 +406,7 @@ export function FlowEditorProvider({
         // A refused save stops here: activating would put live what is
         // stored, not what is on the screen.
         if (next === "active" && !(await save())) return;
-        const res = await fetch(`/api/flows/${initialFlow.id}/activate`, {
+        const res = await fetch(`/api/flows/${encodeURIComponent(initialFlow.id)}/activate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: next }),
@@ -440,7 +440,7 @@ export function FlowEditorProvider({
     );
     if (!yes) return;
     try {
-      const res = await fetch(`/api/flows/${initialFlow.id}`, {
+      const res = await fetch(`/api/flows/${encodeURIComponent(initialFlow.id)}`, {
         method: "DELETE",
       });
       if (!res.ok) throw new Error(`Delete failed: ${res.status}`);

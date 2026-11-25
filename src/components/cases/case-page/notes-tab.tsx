@@ -77,7 +77,7 @@ export function NotesTab({
   const when = useWhen();
   const { members, nameOf } = useWorkspaceMembers();
   const { data, failed, reload } = useCaseResource(
-    `/api/cases/${caseId}/notes`,
+    `/api/cases/${encodeURIComponent(caseId)}/notes`,
     parse
   );
   const { body, busy, setBody } = draft;
@@ -128,7 +128,7 @@ export function NotesTab({
     if (!draft.begin()) return;
     let r: Awaited<ReturnType<typeof sendCaseRequest>>;
     try {
-      r = await sendCaseRequest(`/api/cases/${caseId}/notes`, 'POST', {
+      r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/notes`, 'POST', {
         body: text,
       });
     } catch {

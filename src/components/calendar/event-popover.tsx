@@ -170,7 +170,7 @@ function PopoverBody({
   useEffect(() => {
     if (!isEvent) return;
     const ctl = new AbortController();
-    calendarFetch<EventDetail>(`/api/calendar/events/${item.id}`, {
+    calendarFetch<EventDetail>(`/api/calendar/events/${encodeURIComponent(item.id)}`, {
       signal: ctl.signal,
     })
       .then(setDetail)
@@ -217,7 +217,7 @@ function PopoverBody({
   const respond = async (response: 'accepted' | 'tentative' | 'declined') => {
     setBusy(true);
     try {
-      await calendarFetch(`/api/calendar/events/${item.id}/response`, {
+      await calendarFetch(`/api/calendar/events/${encodeURIComponent(item.id)}/response`, {
         method: 'PUT',
         body: { response },
       });
@@ -238,7 +238,7 @@ function PopoverBody({
     const next = toggleReminder(before, minutes);
     setReminders(next);
     try {
-      await calendarFetch(`/api/calendar/events/${item.id}/response`, {
+      await calendarFetch(`/api/calendar/events/${encodeURIComponent(item.id)}/response`, {
         method: 'PUT',
         body: { response, reminders: next },
       });

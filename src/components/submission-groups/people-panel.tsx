@@ -58,7 +58,7 @@ export function PeoplePanel({
   const put = async (userId: string, label: StaffLabel) => {
     setBusy(userId);
     try {
-      const res = await fetch(`/api/submission-groups/${groupId}/access`, {
+      const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}/access`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ user_id: userId, label }),
@@ -84,7 +84,7 @@ export function PeoplePanel({
     try {
       const qs = new URLSearchParams({ user_id: row.user_id });
       const res = await fetch(
-        `/api/submission-groups/${groupId}/access?${qs}`,
+        `/api/submission-groups/${encodeURIComponent(groupId)}/access?${qs}`,
         { method: 'DELETE' }
       );
       if (!res.ok) toast.error(t('removeFailed'));

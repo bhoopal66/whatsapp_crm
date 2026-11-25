@@ -397,7 +397,7 @@ export async function deliverOnServer(
     // Wait out a 429 rather than failing the campaign; nothing else is
     // retried (see batchRetryDelayMs).
     for (let attempt = 1; ; attempt++) {
-      res = await fetch(`/api/whatsapp/broadcast/${broadcastId}/resume`, {
+      res = await fetch(`/api/whatsapp/broadcast/${encodeURIComponent(broadcastId)}/resume`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scope: 'pending' }),
@@ -1202,7 +1202,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             .select('id'),
         // The status is the server's too (migration 331).
         markFailed: () =>
-          fetch(`/api/whatsapp/broadcast/${broadcast.id}/fail`, {
+          fetch(`/api/whatsapp/broadcast/${encodeURIComponent(broadcast.id)}/fail`, {
             method: 'POST',
           }),
         onCampaignCreated: () => payload.onCampaignCreated?.(broadcast.id),

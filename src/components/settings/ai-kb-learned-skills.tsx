@@ -65,7 +65,7 @@ export function AiKbLearnedSkills({ accountId }: { accountId: string | null }) {
     setBusy(skill.id);
     let failedStatus: number | null = null;
     try {
-      const res = await fetch(`/api/ai/kb/learn/skills/${skill.id}`, {
+      const res = await fetch(`/api/ai/kb/learn/skills/${encodeURIComponent(skill.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),

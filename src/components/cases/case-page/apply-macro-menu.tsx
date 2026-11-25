@@ -75,7 +75,7 @@ export function ApplyMacroMenu({
     setApplying(true);
     try {
       const r = await sendCaseRequest(
-        `/api/cases/${caseId}/macros/${m.id}/apply`,
+        `/api/cases/${encodeURIComponent(caseId)}/macros/${encodeURIComponent(m.id)}/apply`,
         'POST'
       );
       const result = r.ok ? parseApplyResult(r.json) : null;

@@ -104,7 +104,7 @@ export function ApiKeysSettings() {
   async function handleRevoke(key: ApiKey) {
     setRevoking(key.id);
     try {
-      const res = await fetch(`/api/account/api-keys/${key.id}`, {
+      const res = await fetch(`/api/account/api-keys/${encodeURIComponent(key.id)}`, {
         method: 'DELETE',
       });
       if (!res.ok) {

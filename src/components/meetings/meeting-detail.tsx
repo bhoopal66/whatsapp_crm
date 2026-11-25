@@ -89,7 +89,7 @@ export function MeetingDetail({ meetingId }: { meetingId: string }) {
 
   const load = useCallback(
     (signal?: { cancelled: boolean }) =>
-      fetch(`/api/meetings/${meetingId}`)
+      fetch(`/api/meetings/${encodeURIComponent(meetingId)}`)
         .then(async (r) => {
           if (signal?.cancelled) return;
           if (r.status === 404) return setState({ kind: 'missing' });
@@ -122,7 +122,7 @@ export function MeetingDetail({ meetingId }: { meetingId: string }) {
   useEffect(() => {
     if (chatCount === null || chatCount === 0) return;
     let cancelled = false;
-    fetch(`/api/meetings/${meetingId}/messages?kind=chat&limit=${CHAT_LIMIT}`)
+    fetch(`/api/meetings/${encodeURIComponent(meetingId)}/messages?kind=chat&limit=${CHAT_LIMIT}`)
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
         const lines = parseChatMessages(await r.json());
@@ -144,7 +144,7 @@ export function MeetingDetail({ meetingId }: { meetingId: string }) {
   useEffect(() => {
     if (!rowStatus || rowStatus === 'scheduled') return;
     let cancelled = false;
-    fetch(`/api/meetings/${meetingId}/attendance`)
+    fetch(`/api/meetings/${encodeURIComponent(meetingId)}/attendance`)
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
         const data = parseAttendance(await r.json());
@@ -165,8 +165,8 @@ export function MeetingDetail({ meetingId }: { meetingId: string }) {
     try {
       const res = await fetch(
         kind === 'cancel'
-          ? `/api/meetings/${meetingId}`
-          : `/api/meetings/${meetingId}/end`,
+          ? `/api/meetings/${encodeURIComponent(meetingId)}`
+          : `/api/meetings/${encodeURIComponent(meetingId)}/end`,
         { method: kind === 'cancel' ? 'DELETE' : 'POST' }
       );
       if (!res.ok) throw new Error(String(res.status));

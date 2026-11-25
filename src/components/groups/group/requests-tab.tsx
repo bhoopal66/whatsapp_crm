@@ -23,7 +23,7 @@ export async function fetchJoinRequests(
   groupId: string
 ): Promise<JoinRequest[] | null> {
   try {
-    const res = await fetch(`/api/whatsapp/groups/${groupId}/requests`, {
+    const res = await fetch(`/api/whatsapp/groups/${encodeURIComponent(groupId)}/requests`, {
       cache: 'no-store',
     });
     if (!res.ok) return null;
@@ -83,7 +83,7 @@ export function RequestsTab({
   const decide = async (row: JoinRequest, action: 'approve' | 'reject') => {
     setBusy(row.jid);
     try {
-      const res = await fetch(`/api/whatsapp/groups/${groupId}/requests`, {
+      const res = await fetch(`/api/whatsapp/groups/${encodeURIComponent(groupId)}/requests`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ applicant: row.jid, action }),

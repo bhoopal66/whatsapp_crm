@@ -65,7 +65,7 @@ export function ConversationTab({ caseId, detail }: CaseTabProps) {
 
   const read = useCallback(async (): Promise<ConversationAnswer> => {
     try {
-      const res = await fetch(`/api/cases/${caseId}/conversation`, {
+      const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/conversation`, {
         cache: 'no-store',
       });
       const json: unknown = await res.json().catch(() => null);
@@ -130,7 +130,7 @@ export function ConversationTab({ caseId, detail }: CaseTabProps) {
         shown: shown.current,
         probe: async (since) => {
           const res = await fetch(
-            `/api/cases/${caseId}/conversation?since=${encodeURIComponent(since)}`,
+            `/api/cases/${encodeURIComponent(caseId)}/conversation?since=${encodeURIComponent(since)}`,
             { cache: 'no-store' }
           );
           const json = (await res.json()) as { changed?: unknown };
@@ -158,7 +158,7 @@ export function ConversationTab({ caseId, detail }: CaseTabProps) {
   ): Promise<boolean> => {
     const before = convo?.messages ?? [];
     const res = await sendCaseRequest(
-      `/api/cases/${caseId}/conversation`,
+      `/api/cases/${encodeURIComponent(caseId)}/conversation`,
       'POST',
       payload
     );

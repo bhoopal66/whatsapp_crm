@@ -57,6 +57,7 @@ import {
   type PinKind,
 } from '@/lib/banks/ui';
 import { caseStatusView } from '@/lib/cases/ui';
+import { isUuid } from '@/lib/assignment/ui';
 import { cn } from '@/lib/utils';
 
 import { BankCasesTab } from './bank-cases-tab';
@@ -158,7 +159,9 @@ export function BankPage({ bankWsId }: { bankWsId: string }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const tab = bankTab(search.get('tab'));
-  const threadId = search.get('thread');
+  // A link anyone can write: only an id, never a piece of a path.
+  const threadParam = search.get('thread');
+  const threadId = isUuid(threadParam) ? threadParam : null;
   const setQuery = (next: Record<string, string | null>) => {
     const qs = new URLSearchParams(search.toString());
     for (const [k, v] of Object.entries(next))
@@ -174,7 +177,7 @@ export function BankPage({ bankWsId }: { bankWsId: string }) {
   >(null);
   const loadPage = useCallback(async () => {
     try {
-      const res = await fetch(`/api/banks/${bankWsId}`, { cache: 'no-store' });
+      const res = await fetch(`/api/banks/${encodeURIComponent(bankWsId)}`, { cache: 'no-store' });
       if (res.status === 404) return setPage('missing');
       if (!res.ok) throw new Error(String(res.status));
       const p = parseBankPage(await res.json());
@@ -190,7 +193,7 @@ export function BankPage({ bankWsId }: { bankWsId: string }) {
   const [summary, setSummary] = useState<BankSummary | null>(null);
   const loadSummary = useCallback(async () => {
     try {
-      const res = await fetch(`/api/banks/${bankWsId}/summary`, {
+      const res = await fetch(`/api/banks/${encodeURIComponent(bankWsId)}/summary`, {
         cache: 'no-store',
       });
       setSummary(res.ok ? parseBankSummary(await res.json()) : null);
@@ -368,7 +371,7 @@ function ThreadsTab({
   const { nameOf } = useWorkspaceMembers();
   const name = (id: string | null) => (id && nameOf(id)) || t('unknownPerson');
   const { rows, reload } = useList(
-    `/api/banks/${bankWsId}/threads`,
+    `/api/banks/${encodeURIComponent(bankWsId)}/threads`,
     parseThreads
   );
   const [open, setOpen] = useState(false);
@@ -472,7 +475,7 @@ function NewThreadDialog({
   const ok = title.trim() !== '' && body.trim() !== '';
   const submit = async () => {
     setBusy(true);
-    const res = await write(t, `/api/banks/${bankWsId}/threads`, 'POST', {
+    const res = await write(t, `/api/banks/${encodeURIComponent(bankWsId)}/threads`, 'POST', {
       title: title.trim(),
       body: body.trim(),
       ...(caseId ? { case_id: caseId } : {}),
@@ -581,8 +584,8 @@ function ThreadView({
   const when = useWhen();
   const { members, nameOf } = useWorkspaceMembers();
   const name = (id: string | null) => (id && nameOf(id)) || t('unknownPerson');
-  const base = `/api/banks/${bankWsId}`;
-  const posts = useList(`${base}/threads/${threadId}/posts`, parsePosts);
+  const base = `/api/banks/${encodeURIComponent(bankWsId)}`;
+  const posts = useList(`${base}/threads/${encodeURIComponent(threadId)}/posts`, parsePosts);
   const threads = useList(`${base}/threads`, parseThreads);
   const thread = Array.isArray(threads.rows)
     ? threads.rows.find((th) => th.threadId === threadId)
@@ -596,7 +599,7 @@ function ThreadView({
   const [marking, setMarking] = useState(false);
 
   const post = async (body: string, parent: string | null) => {
-    const res = await write(t, `${base}/threads/${threadId}/posts`, 'POST', {
+    const res = await write(t, `${base}/threads/${encodeURIComponent(threadId)}/posts`, 'POST', {
       body,
       ...(parent ? { parent_post_id: parent } : {}),
     });
@@ -733,7 +736,7 @@ function ThreadView({
         onConfirm={async () => {
           const id = retracting;
           setRetracting(null);
-          if (id && (await write(t, `${base}/posts/${id}/retract`, 'POST')))
+          if (id && (await write(t, `${base}/posts/${encodeURIComponent(id)}/retract`, 'POST')))
             void posts.reload();
         }}
       />
@@ -746,7 +749,7 @@ function ThreadView({
         onMark={async (ownerId, dueAt) => {
           const res = await write(
             t,
-            `${base}/threads/${threadId}/action`,
+            `${base}/threads/${encodeURIComponent(threadId)}/action`,
             'POST',
             {
               owner_id: ownerId,
@@ -851,7 +854,7 @@ function PinnedTab({
   const when = useWhen();
   const { nameOf } = useWorkspaceMembers();
   const name = (id: string | null) => (id && nameOf(id)) || t('unknownPerson');
-  const url = `/api/banks/${bankWsId}/pins`;
+  const url = `/api/banks/${encodeURIComponent(bankWsId)}/pins`;
   const pins = useList(url, parsePins);
   const history = useList(`${url}?history=1`, parsePins);
   const current = useMemo(
@@ -1050,7 +1053,7 @@ function ActionsTab({
   const when = useWhen();
   const { nameOf } = useWorkspaceMembers();
   const { rows, reload } = useList(
-    `/api/banks/${bankWsId}/actions`,
+    `/api/banks/${encodeURIComponent(bankWsId)}/actions`,
     parseActions
   );
   const now = new Date();

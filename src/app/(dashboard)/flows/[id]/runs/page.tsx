@@ -114,7 +114,7 @@ export default function FlowRunsPage() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/flows/${params.id}/runs`);
+        const res = await fetch(`/api/flows/${encodeURIComponent(params.id)}/runs`);
         if (res.status === 404) {
           if (!cancelled) setNotFound(true);
           return;

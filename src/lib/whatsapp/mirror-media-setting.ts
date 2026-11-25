@@ -10,7 +10,7 @@ export async function saveMirrorInboundMedia(
   configId: string,
   next: boolean
 ): Promise<void> {
-  const res = await fetch(`/api/whatsapp/channels/${configId}`, {
+  const res = await fetch(`/api/whatsapp/channels/${encodeURIComponent(configId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mirror_inbound_media: next }),

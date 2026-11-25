@@ -44,7 +44,7 @@ export function ConsentOverride({
   const run = async () => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/whatsapp/groups/${groupId}/participants`, {
+      const res = await fetch(`/api/whatsapp/groups/${encodeURIComponent(groupId)}/participants`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

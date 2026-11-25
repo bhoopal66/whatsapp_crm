@@ -37,7 +37,7 @@ export function SettingsTab({
   const s = useTranslations('Groups.page.settingsTab');
   const c = useTranslations('Groups.create');
   const { group } = detail;
-  const url = `/api/whatsapp/groups/${groupId}`;
+  const url = `/api/whatsapp/groups/${encodeURIComponent(groupId)}`;
 
   const infoBlock = detail.blocks.edit_info;
   const settingsBlock = detail.blocks.settings;

@@ -154,7 +154,7 @@ export function AiKnowledgeGapsCard({
   ) => {
     setTopicBusy({ id: topic.id, action: 'status' });
     try {
-      const res = await fetch(`/api/ai/knowledge/gaps/topics/${topic.id}`, {
+      const res = await fetch(`/api/ai/knowledge/gaps/topics/${encodeURIComponent(topic.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),

@@ -67,7 +67,7 @@ export async function GET(
     // stored on inbound media alone, while a row a person writes as their
     // own sent message could name any id. The LIKE repeats the partial index's predicate
     // (migration 062) so the lookup is an index probe, not a scan.
-    const proxyPath = `/api/whatsapp/media/${mediaId}`
+    const proxyPath = `/api/whatsapp/media/${encodeURIComponent(mediaId)}`
     const { data: owningMessage } = await supabase
       .from('messages')
       .select('id, channel_id, provider')

@@ -113,7 +113,7 @@ export function TasksPanel({
       ...l,
       tasks: l.tasks.filter((x) => x.id !== task.id),
     }));
-    const res = await fetch(`/api/tasks/${task.id}`, {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'done' }),

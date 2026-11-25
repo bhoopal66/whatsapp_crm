@@ -357,7 +357,7 @@ export function WhatsAppNumbers() {
   ): Promise<boolean> {
     setBusyId(row.id);
     try {
-      const res = await fetch(`/api/whatsapp/channels/${row.id}`, {
+      const res = await fetch(`/api/whatsapp/channels/${encodeURIComponent(row.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),

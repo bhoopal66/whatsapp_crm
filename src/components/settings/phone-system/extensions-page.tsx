@@ -193,7 +193,7 @@ export function PhoneExtensionsPanel() {
     };
     put(applyExtensionPatch(row, p, workspaces));
     const res = await pbxFetch<{ extension: Row }>(
-      `/api/pbx/extensions/${id}`,
+      `/api/pbx/extensions/${encodeURIComponent(id)}`,
       { method: 'PATCH', body: p }
     );
     // The PBX's name and on-PBX flag come only from a sync, which may

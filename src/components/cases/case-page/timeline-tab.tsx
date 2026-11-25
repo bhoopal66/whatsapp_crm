@@ -83,7 +83,7 @@ export function TimelineTab({ caseId }: CaseTabProps) {
       if (!quiet) setState('loading');
       try {
         const res = await fetch(
-          `/api/cases/${caseId}/timeline${withMessages ? '?messages=1' : ''}`,
+          `/api/cases/${encodeURIComponent(caseId)}/timeline${withMessages ? '?messages=1' : ''}`,
           { cache: 'no-store' }
         );
         const json: unknown = res.ok

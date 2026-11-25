@@ -99,7 +99,7 @@ export function QuickRepliesManager() {
     setSaving(true);
     try {
       const res = await fetch(
-        draft.id ? `/api/quick-replies/${draft.id}` : "/api/quick-replies",
+        draft.id ? `/api/quick-replies/${encodeURIComponent(draft.id)}` : "/api/quick-replies",
         {
           method: draft.id ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
@@ -131,7 +131,7 @@ export function QuickRepliesManager() {
   const remove = useCallback(
     async (id: string) => {
       if (!window.confirm(t("deleteConfirm"))) return;
-      const res = await fetch(`/api/quick-replies/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/quick-replies/${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!res.ok) {
         toast.error(t("deleteFailed"));
         return;
