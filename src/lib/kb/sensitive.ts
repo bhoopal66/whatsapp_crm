@@ -177,6 +177,21 @@ export function sensitiveKinds(
 const PASSPORT =
   /(?:(?<![a-z])passport|جواز(?:\s+(?:ال)?سفر)?)(?:\s+(?:no\.?|number|num|id|is|رقم))*[\s.:#=-]{0,3}(?<![a-z])(?!dh|rs)[a-z]{1,2}\d{7}(?![a-z0-9])/i;
 
+// A date beside a time makes 14 to 16 digits once `:` reads as a space, and
+// one in ten of those passes Luhn. Complete ones only, and none that other
+// digits run into: a card in groups of two is not a date.
+const TIME =
+  /(?<!\d|\d:)(?:[01]?\d|2[0-4]):[0-5]\d(?::[0-5]\d)?(?:\s?[ap]\.?m\b)?(?!\d|:\d)/gi;
+const DAY = String.raw`(?:(?:19|20)\d{2}([./-])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\2(?:(?:19|20)\d{2}|\d{2}))`;
+const DATE = new RegExp(`(?<!\\d|\\d[.:/-])${DAY}(?!\\d|[.:/-]\\d)`, 'g');
+/** A camera's file name: 20261201_091530. No card starts with 20. */
+const STAMP =
+  /(?<!\d)20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])_(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?!\d)/g;
+/** A card's expiry beside it, which the run would otherwise swallow. */
+const EXPIRY = /(?<!\d)(?:0[1-9]|1[0-2])\s?[/-]\s?(?:20)?\d{2}(?!\d)/g;
+/** `_` `|` `·` `:` between digits, as a space. */
+const joined = (view: string) => view.replace(/ ?[_|·:] ?/g, ' ');
+
 /**
  * True when a customer message carries an Emirates ID, a card number
  * (Luhn-checked), an IBAN or a labelled passport number: the approved-answers bot then sends the
@@ -195,6 +210,13 @@ export function containsSensitiveData(text: string): boolean {
   // Again as the shared view reads it: typographic dashes, zero-width
   // characters, keycaps, `_` `|` `·` `:` between the digits. Only here:
   // `sensitiveKinds` stays migration 158's copy.
-  const seen = matchView(text).text.replace(/ ?[_|·:] ?/g, ' ');
-  return sensitiveKinds(seen).length > 0 || PASSPORT.test(seen);
+  // Dates and times are blanked for the card alone.
+  const view = matchView(text).text;
+  const seen = joined(view);
+  if (sensitiveKinds(seen).some((k) => k !== 'card') || PASSPORT.test(seen))
+    return true;
+  const cards = joined(
+    view.replace(STAMP, '#').replace(TIME, '#').replace(DATE, '#')
+  );
+  return hasCard(cards) || hasCard(cards.replace(EXPIRY, '#'));
 }

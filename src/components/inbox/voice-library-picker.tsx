@@ -1,6 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import {
   AudioLines,
   Loader2,
@@ -63,6 +70,11 @@ import type {
   VoiceLibraryPayload,
 } from '@/lib/voice-library/types';
 import {
+  afterFailedSend,
+  isRepeatSend,
+  type LastSend,
+} from '@/lib/voice-library/repeat-send';
+import {
   canDeleteEntry,
   entriesFor,
   firstLanguageWithEntries,
@@ -124,7 +136,8 @@ export function VoiceLibraryPicker({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   conversationId: string;
-  onSend: (note: VoiceLibrarySend) => void;
+  /** False when the note was refused, so nothing was sent. */
+  onSend: (note: VoiceLibrarySend) => boolean;
   /** Close this and record one for the open chat instead. */
   onRecord: () => void;
 }) {
@@ -137,6 +150,7 @@ export function VoiceLibraryPicker({
   const [tab, setTab] = useState<'send' | 'add'>('send');
   const [subject, setSubject] = useState<SubjectKey>('builtin:welcome');
   const [language, setLanguage] = useState<VoiceLanguage>('en');
+  const lastSend = useRef<LastSend | null>(null);
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -257,9 +271,11 @@ export function VoiceLibraryPicker({
                         user?.id ?? null,
                         accountRole ?? null
                       )}
+                      lastSend={lastSend}
                       onSend={(note) => {
-                        onSend(note);
+                        const sent = onSend(note);
                         onOpenChange(false);
+                        return sent;
                       }}
                       onDeleted={() =>
                         setLibrary((lib) =>
@@ -387,6 +403,7 @@ function EntryRow({
   conversationId,
   ttsAvailable,
   canDelete,
+  lastSend,
   onSend,
   onDeleted,
 }: {
@@ -394,7 +411,8 @@ function EntryRow({
   conversationId: string;
   ttsAvailable: boolean;
   canDelete: boolean;
-  onSend: (note: VoiceLibrarySend) => void;
+  lastSend: RefObject<LastSend | null>;
+  onSend: (note: VoiceLibrarySend) => boolean;
   onDeleted: () => void;
 }) {
   const t = useTranslations('VoiceLibrary');
@@ -404,32 +422,45 @@ function EntryRow({
 
   // The picker stays on screen for a moment while it closes: a second tap
   // there would send the note again.
-  const sentAt = useRef(0);
   const send = async () => {
-    if (Date.now() - sentAt.current < 1500) return;
-    sentAt.current = Date.now();
+    const key = `${conversationId}:${entry.id}`;
+    const now = Date.now();
+    if (isRepeatSend(lastSend.current, key, now)) return;
+    lastSend.current = { key, at: now };
+    const failed = () => {
+      lastSend.current = afterFailedSend(lastSend.current, key);
+    };
     if (!entry.personalised) {
-      if (entry.media_url) onSend({ mediaUrl: entry.media_url, path: '' });
+      const sent =
+        !!entry.media_url && onSend({ mediaUrl: entry.media_url, path: '' });
+      if (!sent) failed();
       return;
     }
     setSending(true);
     try {
-      const res = await fetch(`/api/voice-library/entries/${encodeURIComponent(entry.id)}/render`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conversation_id: conversationId }),
-      });
+      const res = await fetch(
+        `/api/voice-library/entries/${encodeURIComponent(entry.id)}/render`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ conversation_id: conversationId }),
+        }
+      );
       const body = (await res.json().catch(() => ({}))) as {
         mediaUrl?: string;
         path?: string;
         error?: string;
       };
       if (!res.ok || !body.mediaUrl || !body.path) {
+        failed();
         toast.error(body.error ?? t('renderFailed'));
         return;
       }
-      onSend({ mediaUrl: body.mediaUrl, path: body.path });
+      // The render took its time: the moment that counts is this one.
+      lastSend.current = { key, at: Date.now() };
+      if (!onSend({ mediaUrl: body.mediaUrl, path: body.path })) failed();
     } catch {
+      failed();
       toast.error(t('renderFailed'));
     } finally {
       setSending(false);
@@ -439,9 +470,12 @@ function EntryRow({
   const remove = async () => {
     setDeleting(true);
     try {
-      const res = await fetch(`/api/voice-library/entries/${encodeURIComponent(entry.id)}`, {
-        method: 'DELETE',
-      });
+      const res = await fetch(
+        `/api/voice-library/entries/${encodeURIComponent(entry.id)}`,
+        {
+          method: 'DELETE',
+        }
+      );
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as {
           error?: string;

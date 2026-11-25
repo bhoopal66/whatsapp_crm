@@ -6,7 +6,7 @@
  */
 
 import { bestCardSpan, bestIbanSpan } from '@/lib/memory/redact';
-import { BLANK, JOINER, matchView } from '@/lib/text/disguise';
+import { BLANK, JOINER, matchView, type MatchView } from '@/lib/text/disguise';
 import { emailSpans } from '@/lib/text/linear';
 
 const ND = /\p{Nd}/u;
@@ -105,7 +105,7 @@ const CARD_WIDE = new RegExp(`\\d(?:${J}{0,4}\\d){12,40}`, 'gu');
 const LABEL_SEP = String.raw`(?:[:\-=.,#|]\s*)?`;
 const VALUE = `\\d(?:${J}{0,3}\\d){5,30}`;
 const ACCOUNT = new RegExp(
-  `(\\b(?:account|acct|a\\/c))\\s*(?:(?:no\\.?|number|num|#)\\s*)?(?:is\\s*)?${LABEL_SEP}(${VALUE})`,
+  `(\\b(?:account|acct|acc|a\\/c))\\s*(?:(?:no\\.?|number|num|#)\\s*)?(?:is\\s*)?${LABEL_SEP}(${VALUE})`,
   'giu'
 );
 const ACCOUNT_AR = new RegExp(
@@ -115,9 +115,13 @@ const ACCOUNT_AR = new RegExp(
 // Trade licence numbers; the value must contain a digit.
 const LICENCE =
   /(\btrade\s+licen[cs]e|\blicen[cs]e|\bTL|رخصة تجارية|رخصة)\s*(?:(?:no\.?|number|#|is|رقم)\s*)?(?:[:\-]\s*)?(?=[A-Z0-9-]{0,200}\d)[A-Z0-9-]{5,}/gi;
+// The letters before a split number ("CN 7 8 9 1 2 3") are capitals: with
+// the i flag any short word ("cost 15000", "exp 27/09/2026") was a prefix.
+const anyCase = (s: string) =>
+  s.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
 const LICENCE_SPLIT = new RegExp(
-  `(\\btrade\\s+licen[cs]e|\\blicen[cs]e|\\bTL|رخصة تجارية|رخصة)\\s*(?:(?:no\\.?|number|#|is|رقم)\\s*)?${LABEL_SEP}((?:[A-Z]{1,5}${J}{1,2})?\\d(?:${J}{0,3}\\d){4,20})`,
-  'giu'
+  `(\\b${anyCase('trade')}\\s+${anyCase('licen')}[cCsS][eE]|\\b${anyCase('licen')}[cCsS][eE]|\\b[tT][lL]|رخصة تجارية|رخصة)\\s*(?:(?:${anyCase('no')}\\.?|${anyCase('number')}|#|${anyCase('is')}|رقم)\\s*)?${LABEL_SEP}((?:[A-Z]{1,5}${J}{1,2})?\\d(?:${J}{0,3}\\d){4,20})`,
+  'gu'
 );
 const PASSPORT = new RegExp(
   `(\\bpassport|جواز(?: السفر| سفر)?)\\s*(?:(?:no\\.?|number|num|#|is|رقم)\\s*)?${LABEL_SEP}([A-Z]{1,2}(?:${J}{0,3}\\d){6,9}|\\d(?:${J}{0,3}\\d){6,8})(?!\\d)`,
@@ -164,14 +168,65 @@ const GROUPED = new RegExp(
   `(?<![\\d.,])${COMMAS}${DECIMALS}${NOT_LONGER}`,
   'g'
 );
+// Two amounts with one dash between them and the currency on either side.
+const SIDE = String.raw`([1-9]\d{0,2}(?:\s\d{3})?\s000|[1-9]\d{0,8})`;
+const RANGE = String.raw`${SIDE}${DECIMALS}\s{0,2}-\s{0,2}${SIDE}${DECIMALS}`;
+const RANGE_BEFORE = new RegExp(
+  `(?<![\\p{L}\\p{N}])${CURRENCY}\\s{0,3}${RANGE}(?!${NET_JOIN}\\d)`,
+  'giu'
+);
+const RANGE_AFTER = new RegExp(
+  `(?<!\\d${NET_JOIN})${RANGE}\\s{0,3}${CURRENCY}(?![\\p{L}\\p{N}])`,
+  'giu'
+);
+/** Low to high, and round once it is too long to tell from a number split
+ *  in two ("AED 10331234-56789012" is no range). */
+function isAmountRange(m: RegExpMatchArray): boolean {
+  const [low, high] = [digitsOf(m[1]!), digitsOf(m[2]!)];
+  if (Math.max(low.length, high.length) > 9) return false;
+  if (Number(low) >= Number(high)) return false;
+  return [low, high].every((v) => v.length <= 6 || v.endsWith('000'));
+}
+// 1.500.000,00 — the decimals or a final 000 tell it from a split number.
+const EUROPEAN =
+  /(?<![\d.,])(?:[1-9]\d{0,2}(?:\.\d{3}){1,2},\d{2}|[1-9]\d?(?:\.\d{3}){3},\d{2}|[1-9]\d{0,2}(?:\.\d{3})?\.000)(?!\d|[,.]\d)/g;
+// 100000;200000 — only round amounts: "050;123;4567" is a number.
+const AMOUNT_LIST = new RegExp(
+  `(?<!\\d${NET_JOIN})[1-9]\\d{1,6}00(?:[;,][1-9]\\d{1,6}00){1,40}(?!${NET_JOIN}\\d)`,
+  'gu'
+);
+// "2023: 1500000": the year is a label, not the start of the number. It
+// opens a line or stands clear of other digits, and one amount of at most
+// 9 digits follows it (or the next such line).
+const YEAR_ROW = new RegExp(
+  `(?:(?<!\\d${NET_JOIN})|(?<=\\n))20[0-4]\\d(?=\\s{0,2}[:=]\\s{0,2}[1-9]\\d{0,8}(?:\\.\\d{1,2})?(?:(?!${NET_JOIN}\\d)|\\s{0,2}\\n20[0-4]\\d\\s{0,2}[:=]))`,
+  'gu'
+);
+// 2027 2028, 2026-2027: years, beside a passport or licence label.
+const YEAR_PAIR = new RegExp(
+  `(?<!\\d${J}{0,3})(?:19|20)\\d{2}(?:\\s?[-/]\\s?|\\s{1,2})(?:19|20)\\d{2}(?!${J}{0,3}\\d)`,
+  'gu'
+);
 const TIME = /(?<![\d:.])(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?![\d:])/g;
 
-/** Spans that look like dates, times or amounts — shared by every rule. */
-function benignSpans(t: string): [number, number][] {
+/**
+ * Spans that look like dates, and by `kind`:
+ *  - 'dates': years, for a value that has a letter before it;
+ *  - 'value': times and amounts, for the value of a label;
+ *  - 'value+years': both;
+ *  - 'run': times, amounts, and the ranges and lists of them, for a bare run.
+ */
+function benignSpans(
+  t: string,
+  kind: 'dates' | 'value' | 'value+years' | 'run'
+): [number, number][] {
   const spans: [number, number][] = [];
-  const add = (re: RegExp) => {
+  const add = (
+    re: RegExp,
+    ok: (m: RegExpMatchArray) => boolean = () => true
+  ) => {
     for (const m of t.matchAll(re))
-      spans.push([m.index!, m.index! + m[0].length]);
+      if (ok(m)) spans.push([m.index!, m.index! + m[0].length]);
   };
   add(
     /\b(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01])\b/g
@@ -179,10 +234,19 @@ function benignSpans(t: string): [number, number][] {
   add(
     /\b(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:(?:19|20)\d{2}|\d{2})\b/g
   ); // 27.09.2026, 27/9/26
-  add(TIME);
-  add(GROUPED); // 1,500,000
-  add(CURRENCY_BEFORE); // AED 150 000 000
-  add(CURRENCY_AFTER); // 150000000 AED
+  if (kind !== 'dates') add(TIME);
+  if (kind === 'dates' || kind === 'value+years') add(YEAR_PAIR);
+  if (kind !== 'dates') {
+    add(GROUPED); // 1,500,000
+    add(CURRENCY_BEFORE); // AED 150 000 000
+    add(CURRENCY_AFTER); // 150000000 AED
+  }
+  if (kind === 'run') {
+    add(RANGE_BEFORE, isAmountRange); // AED 10000-20000
+    add(RANGE_AFTER, isAmountRange); // 50000 - 500000 AED
+    add(EUROPEAN);
+    add(AMOUNT_LIST);
+  }
   // Sorted and merged, so digitsOutside can walk them once per match.
   spans.sort((a, b) => a[0] - b[0]);
   const merged: [number, number][] = [];
@@ -219,6 +283,40 @@ function digitsOutside(
 }
 
 const digitsOf = (s: string) => s.replace(/\D/g, '');
+
+/** Runs of 9 digits or more that are no date, time or amount. */
+function longRuns(t: string): Range[] {
+  const benign = benignSpans(t, 'run');
+  const years = t.replace(YEAR_ROW, (y) => BLANK.repeat(y.length));
+  const out: Range[] = [];
+  for (const m of years.matchAll(RUN_9)) {
+    const range = [m.index!, m.index! + m[0].length] as const;
+    if (digitsOutside(years, benign, ...range) >= 9) out.push(range);
+  }
+  return out;
+}
+
+// A keycap list, 1 to 9 (and 10): its digits are list marks. Looked for in
+// the text as typed, as the view drops the keycaps.
+const KEYCAP = '\\uFE0F?\\u20E3';
+const KEYCAP_GAP = '[^\\p{L}\\p{N}]{0,4}';
+const KEYCAP_LIST = new RegExp(
+  `(?<!\\p{N}${KEYCAP_GAP})${[1, 2, 3, 4, 5, 6, 7, 8, 9]
+    .map((d) => `${d}${KEYCAP}`)
+    .join(
+      KEYCAP_GAP
+    )}(?:${KEYCAP_GAP}1${KEYCAP}0${KEYCAP})?(?!${KEYCAP_GAP}\\p{N})`,
+  'gu'
+);
+
+/** The matching view, without the digits of a keycap list. */
+function viewOf(text: string): MatchView {
+  return matchView(
+    text.includes('\u20E3')
+      ? text.replace(KEYCAP_LIST, (m) => m.replace(/[0-9]/g, BLANK))
+      : text
+  );
+}
 
 export interface RedactionResult {
   text: string;
@@ -289,18 +387,34 @@ function findSpans(view: string): Span[] {
     (m) => card(m[0]) || (bestCardSpan(m[0].replace(/[^0-9]/g, ' ')) ?? false)
   );
 
-  let benign = benignSpans(t);
-  /** A labelled value that is not just a date or an amount. */
-  const labelled = (m: RegExpMatchArray) => {
-    // "N1,234,567" is no amount: none starts with a letter.
-    if (/^[A-Z]/i.test(m[2]!)) return true;
+  const benign = benignSpans(t, 'value');
+  const withYears = benignSpans(t, 'value+years');
+  const dates = benignSpans(t, 'dates');
+  /** A labelled value that is not just a date, a year or an amount. */
+  const labelled = (m: RegExpMatchArray, spans: [number, number][]) => {
     const end = m.index! + m[0].length;
-    return digitsOutside(t, benign, end - m[2]!.length, end) >= 5;
+    return digitsOutside(t, spans, end - m[2]!.length, end) >= 5;
   };
+  /** Six plain digits right after the label ("account 500000") are an
+   *  amount; after "no", "number" or ":" they are an account. */
+  const account = (m: RegExpMatchArray) =>
+    labelled(m, benign) &&
+    (!/^[1-9]\d{5}$/.test(m[2]!) ||
+      /[#:=]|no|num/i.test(m[0].slice(m[1]!.length, -m[2]!.length)));
+  // "N1,234,567" is no amount: none starts with a letter. A word before a
+  // date or years ("by 2027-2028") is no part of a number.
+  const passport = (m: RegExpMatchArray) =>
+    /^[A-Z]+\d/i.test(m[2]!) ||
+    labelled(m, /^\d/.test(m[2]!) ? withYears : dates);
   const keepLabel = (m: RegExpMatchArray, kind: string) => `${m[1]} [${kind}]`;
-  take('ACCOUNT', ACCOUNT, labelled, () => 'account [ACCOUNT]');
-  take('ACCOUNT', ACCOUNT_AR, labelled, () => 'رقم الحساب [ACCOUNT]');
-  take('PASSPORT', PASSPORT, labelled, (m) => keepLabel(m, 'DOC'));
+  take('ACCOUNT', ACCOUNT, account, () => 'account [ACCOUNT]');
+  take(
+    'ACCOUNT',
+    ACCOUNT_AR,
+    (m) => labelled(m, benign),
+    () => 'رقم الحساب [ACCOUNT]'
+  );
+  take('PASSPORT', PASSPORT, passport, (m) => keepLabel(m, 'DOC'));
   const notInDate = (m: RegExpMatchArray) => {
     const at = m.index! + m[0].search(/\d/);
     return digitsOutside(t, benign, at, at + 1) === 1;
@@ -311,13 +425,14 @@ function findSpans(view: string): Span[] {
     return n >= 8 && n <= 15;
   });
   take('LICENCE', LICENCE, undefined, (m) => keepLabel(m, 'LICENCE'));
-  take('LICENCE', LICENCE_SPLIT, labelled, (m) => keepLabel(m, 'LICENCE'));
+  take(
+    'LICENCE',
+    LICENCE_SPLIT,
+    (m) => labelled(m, withYears),
+    (m) => keepLabel(m, 'LICENCE')
+  );
   take('DOC', DOC_NO);
-  benign = benignSpans(t);
-  take('NUMBER', RUN_9, (m) => {
-    const at = m.index!;
-    return digitsOutside(t, benign, at, at + m[0].length) >= 9;
-  });
+  claim('NUMBER', longRuns(t));
   return out.sort((a, b) => a.start - b.start);
 }
 
@@ -348,7 +463,7 @@ export function redact(input: string): RedactionResult {
   const counts: Record<string, number> = {};
   let text = input;
   for (let pass = 0; pass < MAX_PASSES; pass++) {
-    const view = matchView(text);
+    const view = viewOf(text);
     const spans = findSpans(view.text);
     if (spans.length === 0) return { text, counts };
     for (const s of spans) {
@@ -357,24 +472,21 @@ export function redact(input: string): RedactionResult {
     }
     text = replaceSpans(text, view, spans);
   }
-  const rest = matchView(text);
-  if (findSpans(rest.text).length > 0)
-    text = rest.text.replace(/[\p{N}@]/gu, '#');
+  if (findSpans(viewOf(text).text).length > 0)
+    text = matchView(text).text.replace(/[\p{N}@]/gu, '#');
   return { text, counts };
 }
 
 /** Runs of 9 digits or more, however they are split, as `token`
  *  (lib/kb/learn.ts); dates, times and amounts stay. */
 export function maskLongRuns(text: string, token: string): string {
-  const view = matchView(text);
-  const benign = benignSpans(view.text);
-  const spans: Span[] = [];
-  for (const m of view.text.matchAll(RUN_9)) {
-    const start = m.index!;
-    const end = start + m[0].length;
-    if (digitsOutside(view.text, benign, start, end) >= 9)
-      spans.push({ start, end, kind: 'NUMBER', token });
-  }
+  const view = viewOf(text);
+  const spans = longRuns(view.text).map(([start, end]): Span => ({
+    start,
+    end,
+    kind: 'NUMBER',
+    token,
+  }));
   return spans.length > 0 ? replaceSpans(text, view, spans) : text;
 }
 
@@ -398,7 +510,7 @@ export function redactDeep<T>(value: T): T {
  * text that skipped it is withheld, and one that passed it never is.
  */
 export function containsRawIdentifier(text: string): boolean {
-  return findSpans(matchView(text).text).length > 0;
+  return findSpans(viewOf(text).text).length > 0;
 }
 
 const LETTER = /\p{L}/u;
