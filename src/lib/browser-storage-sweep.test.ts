@@ -4,6 +4,8 @@ import {
   recentDialsKey,
   SWEPT_KEYS,
   sweepPerUserBrowserStorage,
+  sweepWorkspaceHandoffs,
+  WORKSPACE_HANDOFF_KEYS,
 } from './browser-storage-sweep';
 import { AUDIENCE_HANDOFF_KEY } from './broadcasts/audience-handoff';
 import { draftStorageKey } from './chat/composer';
@@ -67,5 +69,44 @@ describe('browser storage sweep', () => {
     expect(draftStorageKey('A', 'c')).not.toBe(draftStorageKey('B', 'c'));
     expect(recentDialsKey('a', 'u1')).not.toBe(recentDialsKey('a', 'u2'));
     expect(recentDialsKey('a', 'u')).not.toBe(recentDialsKey('b', 'u'));
+  });
+});
+
+describe('workspace switch sweep', () => {
+  it('removes the handed-over audiences and prefill, keeps drafts and dials', () => {
+    const draft = draftStorageKey('U1', 'c1', 't1');
+    const s = fakeStorage({
+      [COMPOSER_PREFILL_PREFIX + 'c1']: 'Hello Ahmed',
+      [AUDIENCE_HANDOFF_KEY]: '[]',
+      [RECYCLE_HANDOFF_KEY]: '[]',
+      [draft]: 'unsent',
+      [recentDialsKey('a1', 'u1')]: '4',
+      'meetings:rejoin': '{}',
+      theme: 'dark',
+    });
+    sweepWorkspaceHandoffs(s);
+    expect([...s.m.keys()].sort()).toEqual(
+      [draft, recentDialsKey('a1', 'u1'), 'meetings:rejoin', 'theme'].sort()
+    );
+  });
+
+  it('names the keys their own modules use', () => {
+    expect([...WORKSPACE_HANDOFF_KEYS]).toEqual([
+      COMPOSER_PREFILL_PREFIX,
+      AUDIENCE_HANDOFF_KEY,
+      RECYCLE_HANDOFF_KEY,
+    ]);
+  });
+
+  it('never throws on blocked storage', () => {
+    expect(() =>
+      sweepWorkspaceHandoffs({
+        get length(): number {
+          throw new Error('blocked');
+        },
+        key: () => null,
+        removeItem: () => {},
+      })
+    ).not.toThrow();
   });
 });

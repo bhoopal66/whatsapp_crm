@@ -32,20 +32,44 @@ export const SWEPT_KEYS = [
 const PREFIXES = [DRAFT_KEY_PREFIX, RECENT_DIALS_KEY_PREFIX, ...SWEPT_KEYS];
 
 /**
- * Remove every per-user key, including the un-keyed ones older builds
- * wrote (prefix match). Never throws: storage can be blocked.
+ * What one workspace handed over to a screen of the same tab: a composer
+ * prefill, the campaign and recycle audiences. They name that workspace's
+ * customers, so a workspace switch removes them (team-chat drafts, keyed
+ * per user, stay).
  */
-export function sweepPerUserBrowserStorage(
-  storage: Pick<Storage, 'length' | 'key' | 'removeItem'>
+export const WORKSPACE_HANDOFF_KEYS = [
+  'wacrm:composer-prefill:',
+  'taamul.broadcast.audienceHandoff',
+  'recycle.audience.v1',
+] as const;
+
+type SweepableStorage = Pick<Storage, 'length' | 'key' | 'removeItem'>;
+
+function removeByPrefix(
+  storage: SweepableStorage,
+  prefixes: readonly string[]
 ): void {
   try {
     const doomed: string[] = [];
     for (let i = 0; i < storage.length; i++) {
       const k = storage.key(i);
-      if (k && PREFIXES.some((p) => k.startsWith(p))) doomed.push(k);
+      if (k && prefixes.some((p) => k.startsWith(p))) doomed.push(k);
     }
     for (const k of doomed) storage.removeItem(k);
   } catch {
     // storage blocked or full: nothing to remove
   }
+}
+
+/**
+ * Remove every per-user key, including the un-keyed ones older builds
+ * wrote (prefix match). Never throws: storage can be blocked.
+ */
+export function sweepPerUserBrowserStorage(storage: SweepableStorage): void {
+  removeByPrefix(storage, PREFIXES);
+}
+
+/** The narrower sweep of a workspace switch. Never throws. */
+export function sweepWorkspaceHandoffs(storage: SweepableStorage): void {
+  removeByPrefix(storage, WORKSPACE_HANDOFF_KEYS);
 }

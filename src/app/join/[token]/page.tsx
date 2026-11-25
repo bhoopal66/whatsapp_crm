@@ -53,6 +53,7 @@ import {
 } from '@/components/ui/dialog';
 import { createClient } from '@/lib/supabase/client';
 import { signOutThisDevice } from '@/lib/auth/sign-out';
+import { sweepPerUserBrowserStorage } from '@/lib/browser-storage-sweep';
 import { cn } from '@/lib/utils';
 
 interface PeekOk {
@@ -217,6 +218,15 @@ export default function JoinPage() {
         toast.error('Could not sign out, try again.');
         setSigningOut(false);
         return;
+      }
+      // No AuthProvider runs on this page, so nothing else removes the
+      // drafts and dialled numbers the previous person left on disk.
+      for (const store of ['localStorage', 'sessionStorage'] as const) {
+        try {
+          sweepPerUserBrowserStorage(window[store]);
+        } catch {
+          // storage blocked: nothing was written either
+        }
       }
       // Hard reload so the new auth state propagates everywhere
       // (middleware, AuthProvider). Preserves the invite token in
