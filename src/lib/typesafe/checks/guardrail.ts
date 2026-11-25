@@ -223,6 +223,12 @@ export function codeLayer(
       echoOnly ? 'CODE_NON_PARTNER_BANK_ECHO' : 'CODE_NON_PARTNER_BANK'
     );
   }
+  // Only the first MAX_MESSAGE_CHARS are screened, here and by the model:
+  // a longer reply goes to a person, never out half-screened.
+  if (botReply.length > MAX_MESSAGE_CHARS) {
+    codeOutcome = worst(codeOutcome, 'hold');
+    codeReasons.push('CODE_REPLY_TOO_LONG');
+  }
   // Clipped like the state is: the code layer must not do unbounded work
   // on text a customer can influence.
   const badFigures = unsupportedFigures(clip(botReply, MAX_MESSAGE_CHARS), [

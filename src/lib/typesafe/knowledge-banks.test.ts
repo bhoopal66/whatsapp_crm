@@ -46,3 +46,16 @@ describe('knowledgeBankMentions', () => {
     );
   });
 });
+
+describe('bounds', () => {
+  it('reads no more than the total, however large the rows', () => {
+    const big = 'x '.repeat(50_000);
+    const chunks = Array.from({ length: 300 }, () => ({
+      document_id: 'd',
+      content: big,
+    }));
+    const tail = { document_id: 'z', content: 'Mashreq' };
+    expect(knowledgeBankMentions([...chunks, tail])).toEqual([]);
+    expect(knowledgeBankMentions([tail, ...chunks])).toHaveLength(1);
+  });
+});

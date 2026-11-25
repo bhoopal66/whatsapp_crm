@@ -86,12 +86,12 @@ function asciiDigit(cp: number): string {
 }
 
 /** The detection view: `from[k]` / `to[k]` are the original UTF-16 range of the code point view unit k came from. */
-interface View {
+export interface View {
   text: string;
   from: number[];
   to: number[];
 }
-function detectionView(input: string): View {
+export function detectionView(input: string): View {
   let text = '';
   const from: number[] = [];
   const to: number[] = [];

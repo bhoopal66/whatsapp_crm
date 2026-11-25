@@ -17,6 +17,7 @@
  */
 import { brainRedact } from '@/lib/brain/redact';
 import { echoesRedaction } from '@/lib/ai/redact-input';
+import { maskLongRuns } from '@/lib/typesafe/redact';
 import { parseCaption } from '@/lib/desk/case-number';
 
 import type { NameMatcher } from './known-names';
@@ -334,7 +335,7 @@ export function maskIdentifiers(text: string): string | null {
   if (typeof text !== 'string') return null;
   const r = brainRedact(text.replace(UUID, '[ID]').replace(URL_LIKE, '[LINK]'));
   if (!r.ok) return null;
-  return r.text
+  const masked = r.text
     .replace(SPELLED_EMAIL, '[EMAIL]')
     .replace(DOMAIN, '[LINK]')
     .replace(PO_BOX, '[ID]')
@@ -344,6 +345,8 @@ export function maskIdentifiers(text: string): string | null {
     .replace(MIXED, (t) => (PLAIN_MIXED.test(t) ? t : '[ID]'))
     .replace(DIGIT_RUN, (t) => (AMOUNT.test(t) ? t : '[ID]'))
     .replace(DIGIT_WORDS, '[ID]');
+  // Last, the numbers split by characters none of the above knows.
+  return maskLongRuns(masked, '[ID]');
 }
 
 /**
