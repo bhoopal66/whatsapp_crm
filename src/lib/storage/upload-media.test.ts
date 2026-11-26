@@ -47,6 +47,13 @@ describe("buildMediaPath", () => {
     expect(path).toBe(`account-${ACCOUNT}/1700000000000-My_Invoice_final_.pdf`);
   });
 
+  it("falls back to bin for an extension that is not [a-z0-9]{1,8}", () => {
+    for (const name of ["a.100%", "x.tar gz", "f.abcdefghi", "g.é"]) {
+      expect(buildMediaPath(ACCOUNT, name, 1)).toMatch(/\.bin$/);
+    }
+    expect(buildMediaPath(ACCOUNT, "a.Mp4", 1)).toMatch(/a\.mp4$/);
+  });
+
   it("caps the basename at 40 chars", () => {
     const long = "a".repeat(100) + ".png";
     const path = buildMediaPath(ACCOUNT, long, 1700000000000);

@@ -117,7 +117,7 @@ function MediaPlaceholder({
   return (
     <div
       ref={ref}
-      className="bg-wa-quote flex h-40 w-60 max-w-full items-center justify-center rounded-lg"
+      className="bg-wa-quote flex h-40 w-60 max-w-full items-center justify-center gap-5 rounded-lg"
     >
       {children}
     </div>
@@ -176,6 +176,19 @@ export function MediaImageBubble({
           <ImageOff className="h-8 w-8" />
           {t('mediaRetry')}
         </button>
+        {/* An image the route refused (over the pixel cap, 413) fails to
+            draw as a plain <img src>; the fetch-based download still works. */}
+        {broken && (
+          <button
+            type="button"
+            onClick={download}
+            disabled={downloading}
+            className="text-wa-meta flex flex-col items-center gap-1 text-xs hover:opacity-80"
+          >
+            <Download className="h-6 w-6" />
+            {t('download')}
+          </button>
+        )}
       </MediaPlaceholder>
     );
   }
