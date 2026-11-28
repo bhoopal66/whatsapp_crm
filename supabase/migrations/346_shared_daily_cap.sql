@@ -19,10 +19,10 @@
 --     (275) and hr_automsg_row_state's sent_today (the engine's guard)
 --     include digests and CSAT requests. Over the cap HR still holds
 --     ('held' / 'daily_cap') against its own daily_cap setting.
---  3. desk_digest_claim (RESTATES 263) counts with it; over the cap it
+--  3. desk_digest_claim (RESTATES 331) counts with it; over the cap it
 --     still cancels ('daily_cap'), and the enqueue may queue again the
 --     next day.
---  4. case_csat_claim (RESTATES 281) counts with it; over the cap the
+--  4. case_csat_claim (RESTATES 331) counts with it; over the cap the
 --     request is held ('held' / 'daily_cap') until the next Dubai day,
 --     then goes out within the send hours like any held request; one not
 --     sent within 3 days expires as before.
@@ -31,11 +31,14 @@
 --     count. They only try it: a row whose lock is held waits for the
 --     next pass, so two claim loops never wait on each other.
 --
--- RESTATES 203's hr_automsg_sent_today, 263's desk_digest_claim and
--- 281's case_csat_claim: apply in order, once. Re-applying 203, 263 or
--- 281 after this file brings back the one-way cap; re-apply this file
--- after them. Apply as a superuser or a BYPASSRLS role (the claims read
--- RLS-forced tables). Asserted by supabase/ci/verify-shared-daily-cap.sql.
+-- RESTATES 203's hr_automsg_sent_today and 331's desk_digest_claim and
+-- case_csat_claim: apply in order, once. The two claims are 331's bodies
+-- (accounts take turns: row_number() per account, the account served
+-- longest ago first, FOR UPDATE OF x) with the cap above added; 331's
+-- grants are restated. Re-applying 203, 263, 281 or 331 after this file
+-- brings back the one-way cap; re-apply this file after any of them.
+-- Apply as a superuser or a BYPASSRLS role (the claims read RLS-forced
+-- tables). Asserted by supabase/ci/verify-shared-daily-cap.sql.
 -- ============================================================
 
 SET lock_timeout = '5s';
@@ -49,6 +52,12 @@ DO $$ BEGIN
   END IF;
   IF to_regprocedure('public.case_csat_handoff(uuid,timestamptz,timestamptz)') IS NULL THEN
     RAISE EXCEPTION '346: apply 281_csat_fixes.sql first';
+  END IF;
+  -- 3 and 4 restate 331's bodies (accounts take turns); without 331 the
+  -- grants and order below would be ahead of the rest of the schema.
+  IF position('PARTITION BY y.account_id' IN
+       pg_get_functiondef('public.desk_digest_claim(timestamptz,integer)'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION '346: apply 331_fair_queues.sql first';
   END IF;
 END $$;
 
@@ -98,7 +107,7 @@ AS $$
            coalesce((hr_automsg_settings_of(p_account)).tz, 'Asia/Dubai'))
 $$;
 
--- ---------- 3. The desk digest counts it (RESTATES 263) ----------
+-- ---------- 3. The desk digest counts it (RESTATES 331) ----------
 
 CREATE OR REPLACE FUNCTION public.desk_digest_claim(p_now timestamp with time zone DEFAULT NULL::timestamp with time zone, p_limit integer DEFAULT 50)
  RETURNS TABLE(id uuid, account_id uuid, contact_id uuid, conversation_id uuid, app_number text, summary text, template_name text, language text)
@@ -127,11 +136,20 @@ BEGIN
     RETURN;  -- quiet hours: nothing leaves, the rows wait
   END IF;
 
-  FOR o IN SELECT * FROM public.desk_digest_outbox x WHERE x.status = 'queued' AND x.local_day <= v_today
+  -- 331: one row of each account per round, the account served longest ago
+  -- first.
+  FOR o IN SELECT x.* FROM public.desk_digest_outbox x
+             JOIN (SELECT y.id, row_number() OVER (PARTITION BY y.account_id ORDER BY y.created_at) AS turn
+                     FROM public.desk_digest_outbox y
+                    WHERE y.status = 'queued' AND y.local_day <= v_today) q ON q.id = x.id
+             LEFT JOIN (SELECT z.account_id, max(z.claimed_at) AS at
+                          FROM public.desk_digest_outbox z GROUP BY z.account_id) served
+                    ON served.account_id = x.account_id
+            WHERE x.status = 'queued' AND x.local_day <= v_today
             -- The limit counts digests claimed, not rows only cancelled
             -- (yesterday's, opted out): those must not use up a pass.
-            ORDER BY x.created_at LIMIT 500
-            FOR UPDATE SKIP LOCKED LOOP
+            ORDER BY q.turn, served.at NULLS FIRST, x.created_at LIMIT 500
+            FOR UPDATE OF x SKIP LOCKED LOOP
     EXIT WHEN v_n >= v_max;
     SELECT * INTO s FROM public.desk_digest_settings x WHERE x.account_id = o.account_id;
     IF NOT coalesce(s.enabled, false) OR s.template_name IS NULL
@@ -169,18 +187,17 @@ BEGIN
   END LOOP;
 END;
 $function$;
+REVOKE ALL ON FUNCTION public.desk_digest_claim(timestamptz, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.desk_digest_claim(timestamptz, integer) TO service_role;
 
+-- ---------- 4. CSAT counts it and is counted (RESTATES 331) ----------
 
--- ---------- 4. CSAT counts it and is counted (RESTATES 281) ----------
-
-CREATE OR REPLACE FUNCTION public.case_csat_claim(p_now timestamptz DEFAULT NULL, p_limit integer DEFAULT 50)
-RETURNS TABLE (id uuid, account_id uuid, case_id uuid, trigger text, contact_id uuid, conversation_id uuid,
-               contact_name text, bank_name text, product text, template_name text, language text)
-LANGUAGE plpgsql
-VOLATILE
-SECURITY DEFINER
-SET search_path = ''
-AS $$
+CREATE OR REPLACE FUNCTION public.case_csat_claim(p_now timestamp with time zone DEFAULT NULL::timestamp with time zone, p_limit integer DEFAULT 50)
+ RETURNS TABLE(id uuid, account_id uuid, case_id uuid, trigger text, contact_id uuid, conversation_id uuid, contact_name text, bank_name text, product text, template_name text, language text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
 #variable_conflict use_column
 DECLARE
   v_now   timestamptz := coalesce(p_now, now());
@@ -208,13 +225,25 @@ BEGIN
     RETURN;  -- quiet hours everywhere: nothing leaves, the rows wait
   END IF;
 
-  FOR o IN SELECT * FROM public.case_csat_requests x
+  -- 331: one row of each account per round, the account served longest ago
+  -- first, so one workspace's rows (those that only wait, too) never hold
+  -- back another's.
+  FOR o IN SELECT x.* FROM public.case_csat_requests x
+             JOIN (SELECT y.id, row_number() OVER (
+                            PARTITION BY y.account_id
+                            -- Fresh requests first: one held for a template retries every hour
+                            -- and, five to a pass, would take every place from the new ones.
+                            ORDER BY (y.status = 'held'), y.created_at) AS turn
+                     FROM public.case_csat_requests y
+                    WHERE y.status = 'queued'
+                       OR (y.status = 'held' AND coalesce(y.next_attempt_at, y.created_at) <= v_now)) q ON q.id = x.id
+             LEFT JOIN (SELECT z.account_id, max(z.claimed_at) AS at
+                          FROM public.case_csat_requests z GROUP BY z.account_id) served
+                    ON served.account_id = x.account_id
             WHERE x.status = 'queued' OR (x.status = 'held' AND coalesce(x.next_attempt_at, x.created_at) <= v_now)
-            -- Fresh requests first: one held for a template retries every hour
-            -- and, five to a pass, would take every place from the new ones.
-            ORDER BY (x.status = 'held'), x.created_at
+            ORDER BY q.turn, served.at NULLS FIRST, (x.status = 'held'), x.created_at
             LIMIT 500
-            FOR UPDATE SKIP LOCKED LOOP
+            FOR UPDATE OF x SKIP LOCKED LOOP
     EXIT WHEN v_n >= v_max;
     SELECT * INTO s FROM public.case_csat_settings x WHERE x.account_id = o.account_id;
     IF NOT coalesce(s.enabled, false)
@@ -280,12 +309,14 @@ BEGIN
                         s.language;
   END LOOP;
 END;
-$$;
+$function$;
+REVOKE ALL ON FUNCTION public.case_csat_claim(timestamptz, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.case_csat_claim(timestamptz, integer) TO service_role;
 
 -- ---------- 5. Privileges ----------
 
--- Only the claims (SECURITY DEFINER) call the count. CREATE OR REPLACE
--- keeps the restated functions' own grants (service_role).
+-- Only the claims (SECURITY DEFINER) call the count. The claims' own
+-- grants are restated with them above (331's).
 REVOKE ALL ON FUNCTION public.automated_sends_today(uuid, uuid, timestamptz, text)
 FROM PUBLIC, anon, authenticated, service_role;
 
