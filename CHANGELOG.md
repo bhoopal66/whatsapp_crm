@@ -15,8 +15,9 @@ and polish.
 ### Health checks: shutdown drain and an SBOM
 
 - **`/api/readyz` answers 503 once the server is shutting down**
-  (`SIGTERM`/`SIGINT`), so a load balancer drains the instance before it
-  exits. Next still owns the exit. `docs/monitoring.md`.
+  (`SIGTERM`/`SIGINT`), without asking the database. Next closes the
+  server at the same moment, so only requests already open see it; it is
+  not a drain window. Next still owns the exit. `docs/monitoring.md`.
 - **CI keeps a CycloneDX SBOM** of the npm dependencies as the
   `sbom-cyclonedx` workflow artifact; it never fails the build.
 

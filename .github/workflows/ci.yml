@@ -61,11 +61,13 @@ jobs:
       # artifact. Informational: neither step can fail the build.
       - name: SBOM (CycloneDX)
         continue-on-error: true
-        run: npm sbom --sbom-format cyclonedx > sbom.json
+        # Written to a temp file first: a failed run must not leave an
+        # empty sbom.json for the upload step to keep.
+        run: npm sbom --sbom-format cyclonedx > sbom.tmp.json && mv sbom.tmp.json sbom.json
 
       - name: Upload SBOM
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sbom-cyclonedx
           path: sbom.json
