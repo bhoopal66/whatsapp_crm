@@ -133,10 +133,15 @@ export async function runJourneyTick({
     }[];
   });
   // Only while it is still due: a commit made meanwhile has set the real time, and the next one will again.
-  const park = async (fileId: string, dueSince: number) => {
-    const wait =
-      Math.min(Math.max(now.getTime() - dueSince, PARK_MIN_MS), PARK_MAX_MS) ||
-      PARK_MAX_MS; // NaN: an unreadable time
+  // `soon`: only another tick's duplicate held it back; that tick is firing
+  // the file's timers, so the shortest wait, not up to an hour of them.
+  const park = async (fileId: string, dueSince: number, soon = false) => {
+    const wait = soon
+      ? PARK_MIN_MS
+      : Math.min(
+          Math.max(now.getTime() - dueSince, PARK_MIN_MS),
+          PARK_MAX_MS
+        ) || PARK_MAX_MS; // NaN: an unreadable time
     const { error: parkErr } = await db
       .from('journey_files')
       .update({ next_timer_at: toIso(now.getTime() + wait) })
@@ -152,6 +157,7 @@ export async function runJourneyTick({
     let dueSince = toMs(f.next_timer_at);
     let fired = false;
     let refused = false;
+    let held = false; // refused other than as a duplicate
     try {
       for (let i = 0; i < MAX_TIMERS_PER_FILE; i++) {
         const file = await store.load(f.id);
@@ -181,13 +187,14 @@ export async function runJourneyTick({
           if (r.drain.error) throw r.drain.error;
         } else {
           refused = true;
+          if (r.status !== 'duplicate') held = true;
           if (r.status === 'rejected')
             console.warn(
               `[journeys] file ${f.id}: timer ${id} rejected: ${r.error.message}`
             );
         }
       }
-      if (refused || !fired) await park(f.id, dueSince);
+      if (refused || !fired) await park(f.id, dueSince, refused && !held);
     } catch (err) {
       result.errors++;
       console.error(

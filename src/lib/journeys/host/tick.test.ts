@@ -465,12 +465,17 @@ describe('runJourneyTick: no workspace holds back another', () => {
   });
 
   it.each([
-    ['duplicate', { status: 'duplicate' }],
-    ['not_found', { status: 'not_found' }],
-    ['rejected', { status: 'rejected', error: { code: 'X', message: 'no' } }],
-  ] as [string, HandleResult][])(
+    // Another tick is firing it: back in a minute, not as long as it is overdue.
+    ['duplicate', { status: 'duplicate' }, 1],
+    ['not_found', { status: 'not_found' }, 4],
+    [
+      'rejected',
+      { status: 'rejected', error: { code: 'X', message: 'no' } },
+      4,
+    ],
+  ] as [string, HandleResult, number][])(
     'parks a file whose timer answers %s, and one that has no due timer',
-    async (_name, answer) => {
+    async (_name, answer, wait) => {
       handleImpl = async () => answer;
       const idle = dueRow('idle', 'a1', -5);
       putFile('idle', timer('LATER', 30));
@@ -479,7 +484,7 @@ describe('runJourneyTick: no workspace holds back another', () => {
         rows(dueRow('f1', 'a1', -4), idle),
       ]);
       expect(parked(queries)).toEqual([
-        ['f1', minutes(4)],
+        ['f1', minutes(wait)],
         ['idle', minutes(5)],
       ]);
     }
