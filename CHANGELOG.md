@@ -12,6 +12,26 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: smoother screens from the UI audit
+
+- **Chat actions** that fold behind the ⋮ button (every phone, and a
+  laptop with the contact panel open) open as a list with each action's
+  name, not a row of bare icons.
+- **Inbox and Contacts:** for owners and admins the first tab is called
+  **Company** (it has always shown the whole workspace for them); team
+  leaders and agents keep **Mine**.
+- **On a phone,** the Contacts filters share one line so the list starts on
+  the first screen, and the Pipelines figures are one row that scrolls
+  sideways.
+- **Dropdowns** that used the browser's own style now look like the other
+  fields, in dark mode too.
+- The sidebar's foot fades out when the menu is longer than the screen;
+  the inbox list's scrollbar shows only while you hover or scroll it.
+- Compass and OpenDesk no longer tell staff to read developer docs when
+  their lists are empty.
+
+No migration.
+
 ### Added: case numbers that show new or submitted, and cases per team member
 
 Every case now has a number. A new case (no submission yet) is
