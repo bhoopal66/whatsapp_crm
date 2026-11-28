@@ -56,6 +56,7 @@ import {
   inviteCodeOf,
   phoneWasRefused,
   prefixMessage,
+  ROLE_LABELS,
   shouldEnd,
   welcomeMessage,
   type GroupRole,
@@ -244,14 +245,12 @@ export interface SubmissionGroupServiceDeps {
   logger?: { warn(msg: string, meta?: Record<string, unknown>): void };
 }
 
-/** The prefix text of each label; 352: an unlisted owner/admin sends as 'Owner' / 'Admin'. */
-export const STAFF_LABEL_TEXT: Record<GroupRole, string> = {
-  agent: 'Agent',
-  coordinator: 'Coordinator',
-  team_lead: 'Team Lead',
-  owner: 'Owner',
-  admin: 'Admin',
-};
+/**
+ * The prefix text of each label: rules.ts's ROLE_LABELS, the one table the
+ * "Sent as" preview reads too. 352: an unlisted owner/admin sends as
+ * 'Manager'.
+ */
+export const STAFF_LABEL_TEXT: Record<GroupRole, string> = ROLE_LABELS;
 
 export type GroupRefusal =
   | 'GROUP_NOT_FOUND'

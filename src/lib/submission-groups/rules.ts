@@ -35,13 +35,20 @@ export const SUPERVISOR_LABELS: readonly StaffLabel[] = [
   'coordinator',
   'team_lead',
 ];
+/**
+ * The prefix label of an owner/admin who is not on the group's list (352).
+ * One label for both (the user's choice, 2026-11-28): the customer reads a
+ * manager, not the CRM's role ladder. A listed owner/admin keeps the list
+ * label.
+ */
+export const MANAGER_LABEL = 'Manager';
 /** The text in the message prefix, "Name (Label): text". */
 export const ROLE_LABELS: Record<GroupRole, string> = {
   agent: 'Agent',
   coordinator: 'Coordinator',
   team_lead: 'Team Lead',
-  owner: 'Owner',
-  admin: 'Admin',
+  owner: MANAGER_LABEL,
+  admin: MANAGER_LABEL,
 };
 
 /** POST messages' code when it broke before its row was stored: nothing went out. */

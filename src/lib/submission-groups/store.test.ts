@@ -354,6 +354,11 @@ describe('openAccessLabel (163 bank, 173 team lead fallback)', () => {
     expect(await store('agent', []).s.sendLabel('g1', 'u1')).toBeNull();
     expect(await store(null, []).s.sendLabel('g1', 'u1')).toBeNull();
   });
+  it('sendLabel: a listed owner/admin keeps the row label (352)', async () => {
+    const { s, calls } = store('admin', [{ ...open, label: 'coordinator' }]);
+    expect(await s.sendLabel('g1', 'u1')).toBe('coordinator');
+    expect(calls).toEqual([]);
+  });
 });
 
 describe('adoptionRivals', () => {

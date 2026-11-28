@@ -9167,7 +9167,8 @@
     "labels": {
       "agent": "موظف",
       "coordinator": "منسق",
-      "team_lead": "قائد الفريق"
+      "team_lead": "قائد الفريق",
+      "manager": "مدير"
     },
     "chat": {
       "someone": "شخص ما",

@@ -109,10 +109,10 @@ BEGIN
     sg_resolve_role(ga, u_owner) IS NOT DISTINCT FROM 'owner'
     AND sg_resolve_role(ga, u_admin) IS NOT DISTINCT FROM 'admin',
     'sg_resolve_role does not label an unlisted owner/admin by account role');
-  n := n + 1; r := pg_temp.sas_try('service_role', NULL, format('SELECT sg_send_begin(%L, %L, ''hi'', ''Owner (Owner): hi'')::text', ga, u_owner));
+  n := n + 1; r := pg_temp.sas_try('service_role', NULL, format('SELECT sg_send_begin(%L, %L, ''hi'', ''Owner (Manager): hi'')::text', ga, u_owner));
   failed := failed || pg_temp.sas_ok(r NOT LIKE 'ERROR%' AND r <> 'NULL', format('sg_send_begin refused an unlisted owner (%s)', r));
   n := n + 1; r := pg_temp.sas_try('service_role', NULL, format(
-    'SELECT sg_send_begin_media(%L, %L, ''image'', '''', ''Admin (Admin)'', %L::jsonb)::text',
+    'SELECT sg_send_begin_media(%L, %L, ''image'', '''', ''Admin (Manager)'', %L::jsonb)::text',
     ga, u_admin, '{"link":"https://example.invalid/a.png"}'));
   failed := failed || pg_temp.sas_ok(r NOT LIKE 'ERROR%' AND r <> 'NULL', format('sg_send_begin_media refused an unlisted admin (%s)', r));
 

@@ -24,8 +24,9 @@ resuming or jumping elsewhere works: the player asks for a new link first.
 
 Owners and admins can send to any active submission group (the WhatsApp
 group page and the case page's conversation tab) without being on its list;
-their messages read "Name (Owner):" / "Name (Admin):". The case page shows a
-message box only to people who can actually send.
+their messages read "Name (Manager): …" (one label for owners and admins; on
+the list, they keep their list label). The case page shows a message box only
+to people who can actually send.
 
 **Migration required: 352** (`352_sg_admin_send.sql`; apply after 173, once).
 

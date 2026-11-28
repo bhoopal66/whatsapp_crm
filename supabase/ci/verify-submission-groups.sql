@@ -344,7 +344,7 @@ BEGIN
   -- 352: an owner/admin of the account may send to any ACTIVE group
   -- without being on its list (verify-sg-admin-send.sql has the rest).
   n := n + 1;
-  IF sg_send_begin(g2, u_admin, 'x', 'A (Admin): x') IS NULL THEN
+  IF sg_send_begin(g2, u_admin, 'x', 'A (Manager): x') IS NULL THEN
     failed := failed || 'an off-list admin could not begin a send (352)'::text;
   END IF;
   n := n + 1;

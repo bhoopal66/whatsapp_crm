@@ -67,9 +67,12 @@ export function ConversationTab({ caseId, detail }: CaseTabProps) {
 
   const read = useCallback(async (): Promise<ConversationAnswer> => {
     try {
-      const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/conversation`, {
-        cache: 'no-store',
-      });
+      const res = await fetch(
+        `/api/cases/${encodeURIComponent(caseId)}/conversation`,
+        {
+          cache: 'no-store',
+        }
+      );
       const json: unknown = await res.json().catch(() => null);
       if (res.ok) return { kind: 'ok', convo: parseConversation(json) };
       if (

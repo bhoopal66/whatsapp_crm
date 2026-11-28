@@ -15,7 +15,8 @@
 --    through 210's sg_send_begin_row, so text and media follow the rule.
 --  * The prefix label: sg_resolve_role (173) already answers 'owner' /
 --    'admin' first for such a caller; the app's send path reads it when
---    there is no open access row (rules.ts canSend, store.ts sendLabel).
+--    there is no open access row (rules.ts canSend, store.ts sendLabel)
+--    and prints both as 'Manager' (rules.ts ROLE_LABELS).
 --  * Apply in order, once: re-running 173 reverts sg_can_send to its
 --    body without the owner/admin branch; re-apply 352 after it.
 --  * Like 115/173/210 it must be applied as a superuser or BYPASSRLS

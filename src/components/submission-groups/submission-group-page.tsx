@@ -74,6 +74,7 @@ import {
   retryToastKey,
   refusedSendOutcome,
   sentAsPreview,
+  youChipLabel,
   settleRead,
   shortRef,
   trackerStatusChip,
@@ -184,9 +185,12 @@ export function SubmissionGroupPage({
 
   /** Rejects on a failed read; true when the group's chat is live. */
   const refresh = useCallback(async (): Promise<boolean> => {
-    const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}`, {
-      cache: 'no-store',
-    });
+    const res = await fetch(
+      `/api/submission-groups/${encodeURIComponent(groupId)}`,
+      {
+        cache: 'no-store',
+      }
+    );
     if (!mounted.current) return false;
     if (res.status === 404 || res.status === 403) {
       setState(res.status === 404 ? 'gone' : 'forbidden');
@@ -342,9 +346,12 @@ export function SubmissionGroupPage({
     // Nobody answered for it: the log says. Null when it cannot be read.
     const stored = async (): Promise<boolean | null> => {
       try {
-        const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}`, {
-          cache: 'no-store',
-        });
+        const res = await fetch(
+          `/api/submission-groups/${encodeURIComponent(groupId)}`,
+          {
+            cache: 'no-store',
+          }
+        );
         if (!res.ok) return null;
         const { messages } = (await res.json()) as SgDetail;
         return ownSendStored(before, messages, user?.id ?? null);
@@ -354,11 +361,14 @@ export function SubmissionGroupPage({
     };
     const offlineBefore = isOffline();
     try {
-      const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const res = await fetch(
+        `/api/submission-groups/${encodeURIComponent(groupId)}/messages`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
       if (!res.ok) {
         const json = (await res.json().catch(() => null)) as Parameters<
           typeof refusedSendOutcome
@@ -422,9 +432,12 @@ export function SubmissionGroupPage({
     setConfirm(null);
     setActing(true);
     try {
-      const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}/${path}`, {
-        method: 'POST',
-      });
+      const res = await fetch(
+        `/api/submission-groups/${encodeURIComponent(groupId)}/${path}`,
+        {
+          method: 'POST',
+        }
+      );
       const json = (await res.json().catch(() => null)) as
         | (Parameters<typeof endToastKey>[0] &
             Parameters<typeof retryToastKey>[1])
@@ -452,9 +465,12 @@ export function SubmissionGroupPage({
   const resendInvite = async () => {
     setActing(true);
     try {
-      const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}/invite`, {
-        method: 'POST',
-      });
+      const res = await fetch(
+        `/api/submission-groups/${encodeURIComponent(groupId)}/invite`,
+        {
+          method: 'POST',
+        }
+      );
       if (res.ok) toast.success(t('inviteResendDone'));
       else {
         const json = (await res.json().catch(() => null)) as {
@@ -480,9 +496,12 @@ export function SubmissionGroupPage({
     setConfirm(null);
     setArchiveLoading(true);
     try {
-      const res = await fetch(`/api/submission-groups/${encodeURIComponent(groupId)}/archive`, {
-        method: 'POST',
-      });
+      const res = await fetch(
+        `/api/submission-groups/${encodeURIComponent(groupId)}/archive`,
+        {
+          method: 'POST',
+        }
+      );
       if (!res.ok) {
         toast.error(
           t(res.status === 403 ? 'archiveForbidden' : 'archiveFailed')
@@ -826,6 +845,7 @@ function DetailHeader({
   const person = groupContactName(group);
   const phone = group.contact?.phone?.trim() || null;
   const chip = trackerStatusChip(group.submission_status);
+  const youLabel = youChipLabel(group.my_label, detail.send_label);
   const canRetry = detail.can_manage && canRetryCreate(group);
   const canEnd = detail.can_manage && !ended;
 
@@ -915,9 +935,9 @@ function DetailHeader({
             >
               {ended ? t('statusEnded') : t('statusActive')}
             </span>
-            {group.my_label && (
+            {youLabel && (
               <span className={cn(chipClass, 'bg-info-soft text-info')}>
-                {t('you', { label: tl(group.my_label) })}
+                {t('you', { label: tl(youLabel) })}
               </span>
             )}
           </div>

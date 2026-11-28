@@ -277,7 +277,10 @@ use Add number's 10-a-day allowance.
 
 Every staff message goes out from the hosting number as
 `Name (Label): text`, for example `Sam Ali (Coordinator): documents
-received`. Staff cannot send as themselves.
+received`. Staff cannot send as themselves. The label is the person's
+label on the group's access list (Agent, Coordinator, Team Lead); an
+owner or admin who is not on the list sends as `Name (Manager): text`
+(migration 352).
 
 ## Attachments and voice notes (migration 210)
 
@@ -312,8 +315,9 @@ filename?, mimeType? } }` to `POST /api/submission-groups/[id]/messages`.
 
 Since migration 352 an owner or admin of the workspace (not deactivated)
 sends to any ACTIVE group without being on its list; their messages are
-prefixed `Name (Owner):` or `Name (Admin):`. Listed, they keep their
-list label. Apply 352 after 173, once: re-running 173 reverts it.
+prefixed `Name (Manager):`, one label for owners and admins alike, and
+the group page shows them "You: Manager". Listed, they keep their list
+label. Apply 352 after 173, once: re-running 173 reverts it.
 
 Agents never read an ENDED group. An ENDED group's **messages** are read
 only through the archive view, and **every archive view is written to an

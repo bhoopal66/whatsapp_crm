@@ -1283,19 +1283,18 @@ describe('SubmissionGroupService.sendFromCrm', () => {
     ]);
   });
 
-  it('352: an unlisted owner/admin sends, prefixed with their name and Owner / Admin', async () => {
+  it('352: an unlisted owner/admin sends as "Name (Manager)"; a listed one keeps the list label', async () => {
     const s = setup();
     const g = await opened(s);
     s.store.sendAdmins.set('eve', 'owner');
     s.store.sendAdmins.set('adam', 'admin');
-    for (const u of ['eve', 'adam'])
+    // Ali is an admin too, but on the list as an agent.
+    s.store.sendAdmins.set('ali', 'admin');
+    for (const u of ['eve', 'adam', 'ali'])
       await s.svc.sendFromCrm({ groupId: g.id, userId: u, text: 'hi' });
     expect(
       s.api.of('sendGroupText').map((c) => (c.args as string[])[2])
-    ).toEqual([
-      expect.stringMatching(/ \(Owner\): hi$/),
-      expect.stringMatching(/ \(Admin\): hi$/),
-    ]);
+    ).toEqual(['Eve (Manager): hi', 'Adam (Manager): hi', 'Ali (Agent): hi']);
   });
 
   it.each(['get', 'sendLabel', 'beginSend'] as const)(

@@ -281,6 +281,19 @@ export function staffSenderLine(
 }
 
 /**
+ * The header's "You: …" chip: the caller's list label, else (352)
+ * 'manager' for an unlisted owner/admin who sends to the group. A key of
+ * SubmissionGroups.labels; null shows no chip.
+ */
+export function youChipLabel(
+  myLabel: StaffLabel | null,
+  sendLabel: GroupRole | null | undefined
+): StaffLabel | 'manager' | null {
+  if (myLabel) return myLabel;
+  return sendLabel && isArchiveRole(sendLabel) ? 'manager' : null;
+}
+
+/**
  * The composer's "Sent as" preview — exactly the prefix the server puts
  * in front of the text (the label stays English: it is what the
  * customer reads in WhatsApp). Null when it cannot be known.

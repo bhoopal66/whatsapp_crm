@@ -24,7 +24,8 @@ submission app. `docs/submission-groups.md` is the contract.
 - **Who sends (352).** ACTIVE only: the open list, the case agent's
   leader, a bank holder, or (352) a live owner/admin of the group's account
   unlisted (`sg_archive_role` inside `sg_can_send`; prefix label
-  'Owner'/'Admin' via `sendLabel`). `canSend` in `rules.ts` mirrors it.
+  'Manager' for both: `sendLabel` answers 'owner'/'admin', `ROLE_LABELS`
+  prints it; a listed owner/admin keeps the row's label). `canSend` in `rules.ts` mirrors it.
   Apply 352 after 173, once. `verify-sg-admin-send.sql`.
 - **Send** writes the `out` row first (`sg_send_begin`, pending), then
   the gateway call, then settles once (`sent` / `blocked` / `failed`);
