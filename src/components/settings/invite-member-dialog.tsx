@@ -148,9 +148,11 @@ export function InviteMemberDialog({
       };
 
       // Answered after the dialog was closed: the invitation exists, so
-      // the list refreshes, but its link is never shown.
+      // the list refreshes, but its link is never shown. Say so: it is a
+      // live invitation nobody holds the link to.
       if (!requests.current.isCurrent(request)) {
         onCreated();
+        toast.info(t('createdAfterClose'));
         return;
       }
       setResult({

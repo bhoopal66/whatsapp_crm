@@ -2638,6 +2638,7 @@
       "labelTooLong": "라벨은 {max}자 이하여야 합니다",
       "copied": "초대 링크가 복사되었습니다",
       "clipboardBlocked": "클립보드 접근이 차단되었습니다 — 링크를 직접 복사하세요",
+      "createdAfterClose": "창을 닫은 뒤에 초대가 만들어져 링크가 표시되지 않았습니다. 목록에서 취소하고 새 초대를 만드세요.",
       "whatsappMessage": "이 링크(유효 기간 {expiresInDays}일)로 Taamul Connect의 {accountName}에 참여하세요: {url}",
       "bankGuestHint": "은행 게스트는 링크가 아니라 “사람 추가”에서 이메일로 추가합니다."
     },

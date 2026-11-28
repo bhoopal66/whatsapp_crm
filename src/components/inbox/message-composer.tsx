@@ -151,6 +151,7 @@ import { createUnsentTakes } from '@/lib/inbox/unsent-takes';
 import type { MicProblem, RecordedTake } from '@/lib/media/take-recorder';
 import { ComposeCheckDialog } from './compose-check-dialog';
 import { browserMediaUrl } from '@/lib/media/own-object';
+import { isRepeatSend, type LastSend } from '@/lib/voice-library/repeat-send';
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = 'image' | 'video' | 'document' | 'audio';
@@ -1022,7 +1023,7 @@ export function MessageComposer({
     return true;
   }, [freeTextBlocked, freeTextBlockedText]);
 
-  const interactiveSentAt = useRef(0);
+  const interactiveSent = useRef<LastSend | null>(null);
   const sendInteractive = useCallback(() => {
     if (refuseBlocked()) return;
     const result = validateInteractivePayload(interactivePayload);
@@ -1031,9 +1032,11 @@ export function MessageComposer({
       return;
     }
     // The dialog stays on screen for a moment while it closes: a second
-    // tap there would send the customer the message again.
-    if (Date.now() - interactiveSentAt.current < 1500) return;
-    interactiveSentAt.current = Date.now();
+    // tap there would send the customer the message again. Only the same
+    // message: a different one right after it is no double tap.
+    const key = JSON.stringify(interactivePayload);
+    if (isRepeatSend(interactiveSent.current, key, Date.now())) return;
+    interactiveSent.current = { key, at: Date.now() };
     onSendInteractive(interactivePayload, replyTo?.id);
     setInteractiveFor(null);
     onClearReply?.();
