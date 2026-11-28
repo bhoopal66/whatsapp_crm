@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Web form: removing an allowed website stops its iframe at once
+
+The list of websites that may show the hosted web form in an iframe is now
+read on every load of the form instead of being kept for 30 seconds, so a
+website removed from Allowed websites can no longer frame the form on its
+next load.
+
 ### Compass marks the contacts it links as Compass leads
 
 A Compass notification that names a synced Compass customer now sets that
