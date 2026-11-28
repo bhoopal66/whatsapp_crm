@@ -1792,3 +1792,11 @@ jobs:
       # included, and re-applying an older file keeps them closed.
       - name: Verify invitations open only by token (353)
         run: supabase db query --local --file supabase/ci/verify-invitation-lockdown.sql
+
+      # Migration 324: WhatsApp groups linked to a bank for desk intake.
+      # Linking refusals (agent, a submission group's mirror, replies
+      # without intake), the one-staff-per-number rule, first write wins,
+      # a reply claimed once, the wall's visibility and queue alerts, and
+      # outcomes that follow a later filing. Rolled back.
+      - name: Verify desk group intake (324)
+        run: supabase db query --local --file supabase/ci/verify-desk-group-intake.sql
