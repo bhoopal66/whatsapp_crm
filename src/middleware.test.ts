@@ -321,6 +321,50 @@ describe('middleware — the page policy', () => {
     expect(api.headers.get('content-security-policy')).toBeNull();
   });
 
+  it('CSP_MODE=report-only sends the same policy as Report-Only', async () => {
+    mockUser = { id: 'u1' };
+    const enforced = await get('/inbox');
+    process.env.CSP_MODE = 'report-only';
+    try {
+      const res = await get('/inbox', {
+        'content-security-policy': "script-src 'nonce-mine'",
+      });
+      const csp = res.headers.get('content-security-policy-report-only');
+      const nonce = nonceOf(csp);
+      expect(nonce).toBeTruthy();
+      expect(res.headers.get('content-security-policy')).toBeNull();
+      // Next still finds the nonce on the request (either header name).
+      expect(res.headers.get('x-middleware-request-x-nonce')).toBe(nonce);
+      expect(
+        res.headers.get(
+          'x-middleware-request-content-security-policy-report-only'
+        )
+      ).toBe(csp);
+      expect(
+        res.headers.get('x-middleware-request-content-security-policy')
+      ).toBeNull();
+      // Only the header name changed: the policy text is the same.
+      const enforcedCsp = enforced.headers.get('content-security-policy')!;
+      expect(csp!.replace(nonce!, 'N')).toBe(
+        enforcedCsp.replace(nonceOf(enforcedCsp)!, 'N')
+      );
+    } finally {
+      delete process.env.CSP_MODE;
+    }
+  });
+
+  it('an unknown CSP_MODE enforces', async () => {
+    mockUser = { id: 'u1' };
+    process.env.CSP_MODE = 'off';
+    try {
+      const res = await get('/inbox');
+      expect(nonceOf(res.headers.get('content-security-policy'))).toBeTruthy();
+      expect(res.headers.get('content-security-policy-report-only')).toBeNull();
+    } finally {
+      delete process.env.CSP_MODE;
+    }
+  });
+
   it('rides with refreshed cookies', async () => {
     mockUser = { id: 'u1' };
     refreshedCookies = [ROTATED];

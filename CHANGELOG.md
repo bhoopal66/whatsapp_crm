@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Content-Security-Policy: a switch back to report-only
+
+The page policy stays enforced. Should a deploy find a page it breaks,
+`CSP_MODE=report-only` in the server's environment sends the same policy
+as `Content-Security-Policy-Report-Only` after a restart, no rebuild; any
+other value enforces, and there is no "off". A malformed nonce is never
+put in the policy. `docs/security.md` › "Content-Security-Policy".
+
 ### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
 
 The recording player (customer page, Calls, team recordings) has a seek bar:

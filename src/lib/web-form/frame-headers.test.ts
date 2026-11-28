@@ -119,6 +119,26 @@ describe('frameHeadersFor', () => {
     });
   });
 
+  it('in report-only mode keeps frame-ancestors enforced on its own', () => {
+    const base = contentSecurityPolicy({}, { nonce: 'n' });
+    const open = frameHeadersFor(['https://a.com'], {
+      pageCsp: base,
+      reportOnly: true,
+    });
+    expect(open).toEqual({
+      'Content-Security-Policy': 'frame-ancestors https://a.com',
+      'Content-Security-Policy-Report-Only': base.replace(
+        "frame-ancestors 'none'",
+        'frame-ancestors https://a.com'
+      ),
+    });
+    expect(frameHeadersFor([], { pageCsp: base, reportOnly: true })).toEqual({
+      'Content-Security-Policy': "frame-ancestors 'none'",
+      'Content-Security-Policy-Report-Only': base,
+      'X-Frame-Options': 'DENY',
+    });
+  });
+
   it('appends frame-ancestors to a policy that has none', () => {
     expect(withFrameAncestors("default-src 'self'", FRAME_ANCESTORS_NONE)).toBe(
       "default-src 'self'; frame-ancestors 'none'"

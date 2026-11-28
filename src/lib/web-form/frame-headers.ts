@@ -96,18 +96,23 @@ export function withFrameAncestors(csp: string, directive: string): string {
 /**
  * The frame headers for one `/f/<token>` response. `pageCsp` is the page
  * policy (src/lib/csp.ts); when given, it is returned with this form's
- * frame-ancestors in place of its own.
+ * frame-ancestors in place of its own. `reportOnly` (CSP_MODE=report-only)
+ * sends that policy as Report-Only, but frame-ancestors stays enforced
+ * in a header of its own: the switch never opens the form to framing.
  */
 export function frameHeadersFor(
   allowedOrigins: readonly unknown[] | null | undefined,
-  opts: { pageCsp?: string } = {}
+  opts: { pageCsp?: string; reportOnly?: boolean } = {}
 ): Record<string, string> {
   const directive = frameAncestorsDirective(allowedOrigins);
-  const headers: Record<string, string> = {
-    'Content-Security-Policy': opts.pageCsp
-      ? withFrameAncestors(opts.pageCsp, directive)
-      : directive,
-  };
+  const page = opts.pageCsp && withFrameAncestors(opts.pageCsp, directive);
+  const headers: Record<string, string> =
+    page && opts.reportOnly
+      ? {
+          'Content-Security-Policy': directive,
+          'Content-Security-Policy-Report-Only': page,
+        }
+      : { 'Content-Security-Policy': page || directive };
   if (directive === FRAME_ANCESTORS_NONE) headers['X-Frame-Options'] = 'DENY';
   return headers;
 }
