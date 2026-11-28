@@ -76,6 +76,16 @@ person must confirm, rate-limited and audited.
 order, once: re-running 154, 202 or 290 afterwards drops the new usage
 mode).
 
+### Security: the RCS and SMS webhooks drop replays
+
+- A delivery the RCS or SMS gateway pushes twice is processed once. A push
+  answered with an error (for example the SMS webhook's 503 when a STOP
+  could not be recorded) is processed again when the gateway retries, so
+  the opt-out is not lost.
+- Both webhooks share the WhatsApp webhooks' flood limit (600 pushes a
+  second per address): over it they answer 200 and process nothing, never
+  429. No migration (uses 084's tables).
+
 ### Security: six small fixes from the 28 Nov security scan
 
 - Only agents and up can upload, change or delete WhatsApp and flow media

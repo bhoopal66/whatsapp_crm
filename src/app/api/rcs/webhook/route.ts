@@ -1,4 +1,16 @@
+import { createHash } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/automations/admin-client';
+import {
+  clientIp,
+  confirmAccepted,
+  RateLimiter,
+  releaseAccepted,
+  ReplayGuard,
+  RpcRateStore,
+  RpcSeenStore,
+  screenWebhook,
+  type ScreenCtx,
+} from '@/lib/edge';
 import { rcsWebhookConfig } from '@/lib/hr/automsg/rcs-config';
 import {
   parseRcsWebhook,
@@ -17,6 +29,13 @@ import {
 // p_channel 'rcs', which matches the provider id among RCS rows only, so
 // a WhatsApp message with the same id is never touched. One receipt's
 // failure never stops the others.
+//
+// Edge screening (module 017a) once the signature passes: the replay key
+// is the sha256 of the raw body under the configured workspace, claimed
+// before anything is recorded and confirmed only once the answer is a 200;
+// any other answer releases it so the gateway's retry is processed. Over
+// the webhook IP limit the answer is screenWebhook's 200 with nothing
+// recorded, never a 429.
 //
 // Never log the payload, the secret or the signature.
 
@@ -52,6 +71,20 @@ async function readCapped(
   return out;
 }
 
+// Claims and counters live in migration 084's tables, so one pair per
+// process serves every request.
+let _edgeCtx: ScreenCtx | null = null;
+function edgeCtx(): ScreenCtx {
+  if (!_edgeCtx) {
+    const admin = supabaseAdmin();
+    _edgeCtx = {
+      replay: new ReplayGuard(new RpcSeenStore(admin)),
+      limiter: new RateLimiter(new RpcRateStore(admin)),
+    };
+  }
+  return _edgeCtx;
+}
+
 const OUTCOMES: ReadonlySet<string> = new Set([
   'recorded',
   'unchanged',
@@ -81,6 +114,33 @@ export async function POST(request: Request) {
     return refuse(401, 'invalid_signature');
   }
 
+  const screen = await screenWebhook(edgeCtx(), {
+    ip: clientIp(request.headers),
+    events: [
+      {
+        key: `rcs:${cfg.accountId}:${createHash('sha256').update(raw).digest('hex')}`,
+        kind: 'status',
+      },
+    ],
+  });
+  // Another delivery of this body holds a live claim: retry later.
+  if (screen.status === 503) return refuse(503, 'retry_later');
+  const outcome = screen.decisions[0]?.outcome;
+  if (outcome !== 'accept')
+    return Response.json({ ok: true, skipped: outcome });
+
+  try {
+    const res = await record(raw, cfg.accountId);
+    if (res.ok) await confirmAccepted(edgeCtx(), screen.decisions);
+    else await releaseAccepted(edgeCtx(), screen.decisions);
+    return res;
+  } catch (err) {
+    await releaseAccepted(edgeCtx(), screen.decisions);
+    throw err;
+  }
+}
+
+async function record(raw: Uint8Array, accountId: string): Promise<Response> {
   const parsed = parseRcsWebhook(raw);
   const counts: Record<string, number> = {};
   const add = (k: string) => {
@@ -90,7 +150,7 @@ export async function POST(request: Request) {
   for (const st of parsed.statuses) {
     try {
       const { data, error } = await db.rpc('hr_automsg_delivery_record', {
-        p_account_id: cfg.accountId,
+        p_account_id: accountId,
         p_provider_message_id: st.providerId,
         p_state: st.state,
         p_at: st.at.toISOString(),

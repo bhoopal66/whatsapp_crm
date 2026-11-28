@@ -1,5 +1,16 @@
+import { createHash } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/automations/admin-client';
 import { markOptedOut } from '@/lib/ai/opt-out';
+import {
+  confirmAccepted,
+  RateLimiter,
+  releaseAccepted,
+  ReplayGuard,
+  RpcRateStore,
+  RpcSeenStore,
+  screenWebhook,
+  type ScreenCtx,
+} from '@/lib/edge';
 import { clientIp } from '@/lib/edge/client-ip';
 import { smsWebhookConfig } from '@/lib/hr/automsg/sms-config';
 import {
@@ -24,6 +35,14 @@ import {
 // contact out of every channel, as an HR chat's STOP does
 // (`lib/hr/agents/inbound.ts`). One item's failure never stops the others;
 // a STOP that could not be recorded makes the answer 503.
+//
+// Edge screening (module 017a) once the token passes: the replay key is
+// the sha256 of the raw body under the configured workspace, claimed
+// before anything is written and confirmed only once the answer is a 200.
+// The 503 for a lost STOP releases the claim, so the gateway's retry is
+// processed rather than dropped as a duplicate (the opt-out would be lost
+// for good). Over the webhook IP limit the answer is screenWebhook's 200
+// with nothing written, never a 429.
 //
 // Never log the payload, a number, the token or the secret.
 
@@ -59,6 +78,20 @@ async function readCapped(
   return out;
 }
 
+// Claims and counters live in migration 084's tables, so one pair per
+// process serves every request.
+let _edgeCtx: ScreenCtx | null = null;
+function edgeCtx(): ScreenCtx {
+  if (!_edgeCtx) {
+    const admin = supabaseAdmin();
+    _edgeCtx = {
+      replay: new ReplayGuard(new RpcSeenStore(admin)),
+      limiter: new RateLimiter(new RpcRateStore(admin)),
+    };
+  }
+  return _edgeCtx;
+}
+
 const STATUS_OUTCOMES: ReadonlySet<string> = new Set([
   'recorded',
   'unchanged',
@@ -81,13 +114,40 @@ export async function POST(request: Request) {
   const raw = await readCapped(request, MAX_BODY_BYTES);
   if (!raw) return refuse(413, 'payload_too_large');
 
+  const screen = await screenWebhook(edgeCtx(), {
+    ip: clientIp(request.headers),
+    events: [
+      {
+        key: `sms:${cfg.accountId}:${createHash('sha256').update(raw).digest('hex')}`,
+        kind: 'status',
+      },
+    ],
+  });
+  // Another delivery of this body holds a live claim: retry later.
+  if (screen.status === 503) return refuse(503, 'retry_later');
+  const outcome = screen.decisions[0]?.outcome;
+  if (outcome !== 'accept')
+    return Response.json({ ok: true, skipped: outcome });
+
+  try {
+    const res = await record(raw, cfg.accountId);
+    if (res.ok) await confirmAccepted(edgeCtx(), screen.decisions);
+    else await releaseAccepted(edgeCtx(), screen.decisions);
+    return res;
+  } catch (err) {
+    await releaseAccepted(edgeCtx(), screen.decisions);
+    throw err;
+  }
+}
+
+async function record(raw: Uint8Array, accountId: string): Promise<Response> {
   const parsed = parseSmsWebhook(raw);
   const counts: Record<string, number> = {};
   const add = (k: string) => {
     counts[k] = (counts[k] ?? 0) + 1;
   };
   const db = supabaseAdmin();
-  const p_account_id = cfg.accountId;
+  const p_account_id = accountId;
 
   for (const rf of parsed.refs) {
     try {
