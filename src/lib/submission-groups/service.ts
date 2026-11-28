@@ -151,6 +151,9 @@ export interface FoundGroup {
   waGroupId: string;
   /** Certainly made by our number, or our number is its superadmin. */
   owned: boolean;
+  /** Not owned, and our number is not recognisable in it at all (unknown,
+   *  or only under hidden ids): it may be ours. */
+  ownerUnknown?: boolean;
   /** null = the gateway did not say. */
   createdAt: Date | null;
   /** Everyone but our number: phone digits, or the raw id of a hidden number (`…@lid`). */
@@ -889,6 +892,16 @@ export class SubmissionGroupService {
     const free = found.filter(
       (f) => f.owned && !rivals.held.includes(f.waGroupId)
     );
+    // One whose maker cannot be told may be our own earlier group: wait,
+    // rather than put the customer in a second one.
+    if (
+      found.some(
+        (f) => !f.owned && f.ownerUnknown && !rivals.held.includes(f.waGroupId)
+      )
+    )
+      throw unsettled(
+        'a WhatsApp group has this name, but whether our number made it cannot be read'
+      );
     if (free.length === 0) return null;
     if (free.length > 1)
       throw unsettled('several WhatsApp groups have this name');

@@ -183,6 +183,7 @@ export function createWhapiGroupsApi(
           );
         found.push({
           owned,
+          ownerUnknown: !owned && ourIds.size === 0,
           waGroupId: g.id,
           createdAt: createdAt === null ? null : new Date(createdAt * 1000),
           others: members.filter((m) => m !== ours),

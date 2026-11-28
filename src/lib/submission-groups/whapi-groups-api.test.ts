@@ -106,6 +106,7 @@ describe('findCreatedGroups', () => {
       {
         waGroupId: WA_GROUP,
         owned: true,
+        ownerUnknown: false,
         createdAt: new Date(1_800_000_010_000),
         others: ['971501234567'],
       },
@@ -141,7 +142,8 @@ describe('findCreatedGroups', () => {
         ],
       })
     );
-    expect(await find()).toMatchObject([{ owned: false }]);
+    // Our number is a plain member: certainly not ours.
+    expect(await find()).toMatchObject([{ owned: false, ownerUnknown: false }]);
   });
 
   it('calls no group ours while our own number is unknown', async () => {
@@ -149,7 +151,9 @@ describe('findCreatedGroups', () => {
     for (const o of [{}, { createdBy: identity('971507777777') }]) {
       h.loadChannels.mockResolvedValue([{ ...whapi, wabaId: null }]);
       h.getGroup.mockResolvedValue(g(o));
-      expect(await find()).toMatchObject([{ owned: false }]);
+      expect(await find()).toMatchObject([
+        { owned: false, ownerUnknown: true },
+      ]);
     }
     // Stored by the health check since the channel was first read.
     h.loadChannels
