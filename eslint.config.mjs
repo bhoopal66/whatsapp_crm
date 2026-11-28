@@ -5,6 +5,22 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    rules: {
+      // `for (const of of xs)` is valid TypeScript, so tsc and the tests
+      // pass, but Turbopack's parser refuses it and the production build
+      // fails (2026-11-28).
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "ForOfStatement > VariableDeclaration > VariableDeclarator > Identifier.id[name='of']",
+          message:
+            "Name the loop variable something other than `of`: the production bundler cannot parse `for (const of of …)`.",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
