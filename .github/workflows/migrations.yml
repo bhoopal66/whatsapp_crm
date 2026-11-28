@@ -1708,3 +1708,8 @@ jobs:
       # back.
       - name: Verify the call matrix
         run: supabase db query --local --file supabase/ci/verify-call-matrix.sql
+
+      # Migration 344: a time-based automation claims each (chat,
+      # occurrence) once; a second claim writes nothing. Rolled back.
+      - name: Verify time-based automation claims (344)
+        run: supabase db query --local --file supabase/ci/verify-time-based-automations.sql
