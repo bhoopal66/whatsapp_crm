@@ -1,5 +1,5 @@
 -- ============================================================
--- 332: A deleted in-chat note disappears for everyone at once
+-- 351: A deleted in-chat note disappears for everyone at once
 --
 -- 241 hard-deleted a note. Supabase Realtime delivers a DELETE with
 -- only the primary key and can neither filter it by conversation_id
@@ -37,19 +37,24 @@
 --     carries no text. Every reader excludes `deleted_at IS NOT NULL`:
 --     the thread's list (use-conversation-notes.ts) and the PDPL export
 --     below. Nothing else reads the table (notes-isolation.test.ts).
+--   * 332's size-and-date trigger (aa_session_row_sane, a BEFORE
+--     trigger that fires first by name) still checks the author's
+--     UPDATE as sent: the old body and a real deleted_at time pass it,
+--     then this file's trigger stamps now() and clears the text, which
+--     only shrinks the row. A date it refuses ('infinity') is refused.
 --   * No purge: no existing daily sweep touches notes or retention, and
 --     a new background job is not added for an empty row.
 --
 -- RESTATES 241's conversation_notes_before_update,
 -- conversation_notes_sync_bells and privacy_conversation_notes_export,
 -- and revokes the DELETE grant 241 makes: apply in order, once.
--- Re-running 241 reverts them; re-run 332 after it.
+-- Re-running 241 reverts them; re-run 351 after it.
 -- ============================================================
 
 DO $$
 BEGIN
   IF to_regclass('public.conversation_notes') IS NULL THEN
-    RAISE EXCEPTION '332: apply 241_conversation_notes.sql first';
+    RAISE EXCEPTION '351: apply 241_conversation_notes.sql first';
   END IF;
 END $$;
 
@@ -69,7 +74,7 @@ ALTER TABLE public.conversation_notes
            END);
 
 COMMENT ON COLUMN public.conversation_notes.deleted_at IS
-  'Set when the author deletes the note; body and mention_ids are cleared in the same UPDATE so Realtime can deliver the delete to open chats. Readers exclude these rows. Migration 332.';
+  'Set when the author deletes the note; body and mention_ids are cleared in the same UPDATE so Realtime can deliver the delete to open chats. Readers exclude these rows. Migration 351.';
 
 -- ---------- 2. The tombstone (RESTATES 241) ----------
 

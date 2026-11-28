@@ -175,7 +175,7 @@ describe('applyNoteChange', () => {
     edited_at: null,
     deleted_at: null,
   });
-  // 332's tombstone: the text and mentions cleared, deleted_at stamped.
+  // 351's tombstone: the text and mentions cleared, deleted_at stamped.
   const tomb = (id: string, conversation_id = 'c1'): ConversationNote => ({
     ...mk(id, conversation_id),
     body: '',

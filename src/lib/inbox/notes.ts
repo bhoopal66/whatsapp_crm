@@ -24,7 +24,7 @@ export interface ConversationNote {
   created_at: string;
   edited_at: string | null;
   /**
-   * Set when the author deleted it (332): a tombstone with no text,
+   * Set when the author deleted it (351): a tombstone with no text,
    * delivered as an UPDATE so every open chat can drop it.
    */
   deleted_at: string | null;
@@ -195,7 +195,7 @@ export interface NoteChangeEvent {
 /**
  * The chat's notes after one realtime change from the chat's filtered
  * subscription. A delete arrives as an UPDATE that sets `deleted_at`
- * (332's tombstone), so the note is dropped by id; one this chat does
+ * (351's tombstone), so the note is dropped by id; one this chat does
  * not hold, or already dropped, returns the same list. A row of another
  * chat changes nothing. A hard DELETE (the PDPL erase) carries only the
  * id and is never delivered through a filter, so it is ignored here and

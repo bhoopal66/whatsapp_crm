@@ -2,7 +2,7 @@
 
 // The chat's team notes (migration 241), loaded once per conversation,
 // read again after a gap in realtime (lib/realtime/catch-up.ts) and
-// kept live in between. A delete is a tombstone (migration 332): an
+// kept live in between. A delete is a tombstone (migration 351): an
 // UPDATE that sets deleted_at and clears the text, so it reaches every
 // open chat through the same filtered subscription. Realtime cannot
 // filter or RLS-check a DELETE, and an unfiltered listener would hear
@@ -33,7 +33,7 @@ async function fetchNotes(conversationId: string): Promise<ConversationNote[]> {
     .from('conversation_notes')
     .select(COLUMNS)
     .eq('conversation_id', conversationId)
-    // Tombstones (332) stay readable so Realtime can deliver them; the
+    // Tombstones (351) stay readable so Realtime can deliver them; the
     // thread never shows one.
     .is('deleted_at', null)
     .order('created_at', { ascending: true });
@@ -152,7 +152,7 @@ export function useConversationNotes(conversationId: string | null) {
       if (!conversationId) return false;
       const { data, error } = await createClient()
         .from('conversation_notes')
-        // A tombstone (332): the trigger stamps the time and clears the
+        // A tombstone (351): the trigger stamps the time and clears the
         // text and mentions; RLS keeps it to the author.
         .update({ deleted_at: new Date().toISOString() })
         .eq('id', id)

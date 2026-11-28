@@ -28,6 +28,10 @@ and polish.
   lead source recorded. **Migration required: 350**
   (`350_contacts_unknown_source.sql`, after 257 and 298; apply in order,
   once).
+- **A deleted in-chat note disappears for everyone at once**, and its
+  text is gone immediately. **Migration required: 351**
+  (`351_note_tombstones.sql`, after 241 and 332; apply in order, once).
+  Reload open tabs after deploying: an old tab cannot delete notes.
 
 ### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
 

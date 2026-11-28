@@ -1,4 +1,4 @@
--- Behavioural regression suite for note tombstones (migration 332).
+-- Behavioural regression suite for note tombstones (migration 351).
 --
 -- Deleting an in-chat note is an UPDATE that sets deleted_at and clears
 -- the text and mentions at once, so Realtime delivers it through the
@@ -13,10 +13,10 @@
 
 DO $verify$
 DECLARE
-  u_owner  UUID := '00000000-0000-4000-8000-000000332001';
-  u_admin  UUID := '00000000-0000-4000-8000-000000332002';
-  u_agent  UUID := '00000000-0000-4000-8000-000000332003';  -- owns c1; the author
-  u_other  UUID := '00000000-0000-4000-8000-000000332004';  -- agent with no tie to c1
+  u_owner  UUID := '00000000-0000-4000-8000-000000351001';
+  u_admin  UUID := '00000000-0000-4000-8000-000000351002';
+  u_agent  UUID := '00000000-0000-4000-8000-000000351003';  -- owns c1; the author
+  u_other  UUID := '00000000-0000-4000-8000-000000351004';  -- agent with no tie to c1
   a_acct   UUID;
   ca       UUID;
   c1       UUID;
@@ -66,10 +66,10 @@ BEGIN
 
   -- ---------- fixture ----------
   INSERT INTO auth.users (id, email) VALUES
-    (u_owner, 'nt332-owner@example.invalid'),
-    (u_admin, 'nt332-admin@example.invalid'),
-    (u_agent, 'nt332-agent@example.invalid'),
-    (u_other, 'nt332-other@example.invalid')
+    (u_owner, 'nt351-owner@example.invalid'),
+    (u_admin, 'nt351-admin@example.invalid'),
+    (u_agent, 'nt351-agent@example.invalid'),
+    (u_other, 'nt351-other@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_owner;
   IF a_acct IS NULL THEN
@@ -79,7 +79,7 @@ BEGIN
   UPDATE profiles SET account_id = a_acct, account_role = 'agent', full_name = 'Tomb Agent' WHERE user_id = u_agent;
   UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id = u_other;
 
-  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_agent, '971500332001', 'Tomb one')
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_agent, '971500351001', 'Tomb one')
     RETURNING id INTO ca;
   INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a_acct, u_agent, ca) RETURNING id INTO c1;
 
@@ -109,6 +109,11 @@ BEGIN
     format('DELETE FROM conversation_notes WHERE id::text = %L', note1), 'ERROR 42501%');
   n := n + 1; failed := failed || pg_temp.nt_check('the author could still hard-delete (no tombstone for Realtime)', 'authenticated', u_agent,
     format('DELETE FROM conversation_notes WHERE id::text = %L', note1), 'ERROR 42501%');
+  -- 332's size-and-date trigger still holds on the author's UPDATE.
+  n := n + 1; failed := failed || pg_temp.nt_check('332''s row check is gone from conversation_notes', NULL, NULL,
+    'SELECT count(*)::text FROM pg_trigger WHERE tgrelid = ''public.conversation_notes''::regclass AND tgname = ''aa_session_row_sane'' AND NOT tgisinternal', '1');
+  n := n + 1; failed := failed || pg_temp.nt_check('a tombstone dated infinity passed 332''s row check', 'authenticated', u_agent,
+    format('UPDATE conversation_notes SET deleted_at = ''infinity'' WHERE id::text = %L', note1), 'ERROR 22008%');
   n := n + 1; failed := failed || pg_temp.nt_check('the author could not delete the note', 'authenticated', u_agent,
     format('WITH x AS (UPDATE conversation_notes SET deleted_at = now() WHERE id::text = %L RETURNING 1) SELECT count(*)::text FROM x', note1),
     '1');
@@ -148,8 +153,8 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.nt_check('the erase left the tombstone', NULL, NULL,
     format('SELECT count(*)::text FROM conversation_notes WHERE id::text = %L', note1), '0');
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT332', MESSAGE = 'verify-note-tombstones rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT332' THEN
+  RAISE EXCEPTION USING ERRCODE = 'ZT351', MESSAGE = 'verify-note-tombstones rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT351' THEN
     NULL;
   END;
 
