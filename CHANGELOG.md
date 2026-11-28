@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Case desk: your own leave, and tray search
+
+- **Agents add, change and cancel their own leave** on the desk (My
+  uploads tab). **Migration required: 347** (`347_desk_own_leave.sql`,
+  after 232).
+- **Desk tray search** by the customer's name or number. **Migration
+  required: 348** (`348_desk_tray_search.sql`, after 303; apply in order,
+  once).
+
 ### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
 
 The recording player (customer page, Calls, team recordings) has a seek bar:
