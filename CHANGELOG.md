@@ -33,6 +33,20 @@ and polish.
   one next step: Fix the details for a queued upload, Upload a new file
   for a rejected one (the Upload tab opens with the same kind and case
   filled in). No migration.
+- **A friendlier sorting queue.** Two panes: the waiting items grouped
+  by day (with the time, Dubai), and the item in focus ("Item 2 of 7")
+  with why it waits in a plain sentence. The sorter chooses what it is
+  from three buttons (none chosen to start), searches by case number or
+  company name and picks the case from results that show its number,
+  company and bank (never chosen for them, even when there is only
+  one), and picks the document type from chips. **A company-name
+  mismatch is now confirmed by typing the case number** (any case, in
+  an amber box) instead of the word "confirm"; File stays disabled
+  until it matches. Reject offers quick reasons (Wrong document, Not
+  readable, Duplicate, Not for this bank, Other) that fill a reason you
+  can still edit, and a reason is still required. After each action a
+  confirmation line stays, the next item comes into focus, and an
+  empty queue reads "All sorted". No migration.
 
 ### Closed: the open items from the 22 Nov release
 

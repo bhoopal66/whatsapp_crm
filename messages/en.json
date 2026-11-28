@@ -13516,21 +13516,18 @@
     "loading": "Loading...",
     "empty": {
       "mine": "No uploads here.",
-      "queue": "Nothing waiting to be sorted.",
+      "queue": "All sorted. Nothing is waiting.",
       "notSorter": "You do not sort any bank's queue. Owners, admins and team leaders sort every queue; a coordinator sorts the banks they hold."
     },
     "queueOf": "in the {bank} queue",
     "rejectedBecause": "Rejected: {reason}",
     "noBankQueue": "No bank (team leaders)",
     "sort": {
-      "file": "File to a case",
-      "new": "Open a new case",
       "reject": "Reject",
       "find": "Find",
       "notFound": "No open case you sort matches that number or code.",
-      "mismatch": "The upload names \"{item}\" but the case is \"{found}\". Type the word below to file anyway.",
-      "confirmWord": "confirm",
-      "confirmLabel": "Type \"{word}\" to confirm",
+      "mismatch": "The upload names \"{item}\" but the case is \"{found}\". Type the case number {number} below to file anyway.",
+      "confirmLabel": "Type the case number {number} to confirm",
       "fileTo": "File to {number}",
       "openCase": "Open the case",
       "reasonPlaceholder": "Why is it rejected? The uploader sees this."
@@ -13802,8 +13799,9 @@
         "fileNeeded": "Choose a file first: a pending document needs one."
       },
       "sort": {
-        "noCase": "Find the case first: type its number above.",
-        "confirm": "The company names differ. Type the word shown above to file anyway."
+        "noKind": "Choose what it is first: a pending document or information.",
+        "noCase": "Find the case, then choose it from the results.",
+        "confirm": "The company names differ. Type the case number shown above to file anyway."
       },
       "newCase": {
         "missing": "Still needed: {fields}.",
@@ -13964,6 +13962,40 @@
       },
       "loading": "Loading your uploads…",
       "loadFailed": "Your uploads"
+    },
+    "queue": {
+      "listLabel": "Waiting to be sorted",
+      "position": "Item {n} of {total}",
+      "noFile": "Message without a file",
+      "kindLabel": "What is it?",
+      "search": {
+        "label": "Find the case",
+        "placeholder": "Case number, code or company name",
+        "button": "Search",
+        "searching": "Searching…",
+        "hint": "Search, then choose the case from the results.",
+        "short": "Type at least 2 letters, or a case number.",
+        "none": "No open case found.",
+        "found": "Cases found: {count}. Choose one.",
+        "error": "The search did not work. Try again.",
+        "resultsLabel": "Choose the case"
+      },
+      "reject": {
+        "open": "Reject it instead",
+        "quick": "Quick reasons",
+        "wrongDocument": "Wrong document",
+        "notReadable": "Not readable",
+        "duplicate": "Duplicate",
+        "notForBank": "Not for this bank",
+        "other": "Other",
+        "reasonLabel": "Reason (the uploader sees this)"
+      },
+      "done": {
+        "filed": "Done: filed to {number}.",
+        "rejected": "Done: rejected. The uploader sees the reason.",
+        "duplicate": "Done: it was already on file.",
+        "other": "Done."
+      }
     }
   },
   "CaseDeskSettings": {
