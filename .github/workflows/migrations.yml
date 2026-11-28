@@ -1708,3 +1708,10 @@ jobs:
       # back.
       - name: Verify the call matrix
         run: supabase db query --local --file supabase/ci/verify-call-matrix.sql
+
+      # Migration 352: an owner or admin of a submission group's account
+      # sends to any ACTIVE group of it unlisted; ENDED groups, unlisted
+      # agents and viewers, deactivated admins and other workspaces'
+      # admins still cannot; a listed agent still can. Rolled back.
+      - name: Verify owner/admin send to submission groups (352)
+        run: supabase db query --local --file supabase/ci/verify-sg-admin-send.sql
