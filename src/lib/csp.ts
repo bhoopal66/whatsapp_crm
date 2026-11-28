@@ -6,6 +6,15 @@
 // has it loads it ('strict-dynamic'), so markup that gets into a page
 // cannot run code. Pure, so csp.test.ts can pin every directive.
 //
+// CSP_MODE (server env) picks the header the policy goes out under:
+// unset or `enforce` = Content-Security-Policy; `report-only` =
+// Content-Security-Policy-Report-Only, the emergency lever should a
+// deploy find a page the policy breaks. Same policy text either way;
+// any other value enforces (fail closed); there is no "off". Read per
+// request by the middleware from the running server's environment (it
+// is not NEXT_PUBLIC_, so never inlined at build): flipping it needs a
+// restart, not a rebuild. docs/security.md, "Content-Security-Policy".
+//
 // Optional origins, each added only when its env var parses:
 //   - NEXT_PUBLIC_SUPABASE_URL → media-src, frame-src (the desk's PDF
 //     preview, 248), and connect-src with its
@@ -31,6 +40,29 @@ export interface CspOptions {
   /** React's development build evaluates strings for its error stacks. */
   dev?: boolean;
 }
+
+export type CspMode = 'enforce' | 'report-only';
+
+/** CSP_MODE: anything but `report-only` enforces. */
+export function cspModeFromEnv(raw: string | undefined): CspMode {
+  if (raw?.trim().toLowerCase() === 'report-only') return 'report-only';
+  // Unset, `enforce`, or anything else (`off`, a typo): enforce.
+  return 'enforce';
+}
+
+export function cspHeaderName(mode: CspMode): string {
+  return mode === 'report-only'
+    ? 'Content-Security-Policy-Report-Only'
+    : 'Content-Security-Policy';
+}
+
+/**
+ * What a nonce may look like: base64 or base64url, padded or not. The
+ * same shape Next.js's nonce parser accepts, so a nonce in the policy is
+ * one Next finds and stamps on its scripts, and nothing that could close
+ * its quotes or start another directive (`'`, `;`, a space).
+ */
+export const NONCE_SHAPE = /^[A-Za-z0-9+/_-]+={0,2}$/;
 
 /** A nonce for one response: 128 random bits. */
 export function cspNonce(): string {
@@ -61,8 +93,13 @@ const join = (...parts: (string | null)[]) =>
 
 export function contentSecurityPolicy(
   env: CspEnv,
-  { nonce, dev = false }: CspOptions = {}
+  opts: CspOptions = {}
 ): string {
+  const { dev = false } = opts;
+  // A malformed nonce is never emitted: the policy falls back to the
+  // nonce-less one, where nothing inline runs (fail closed).
+  const nonce =
+    opts.nonce && NONCE_SHAPE.test(opts.nonce) ? opts.nonce : undefined;
   const supabase = originOf(env.supabaseUrl, ['https:', 'http:']);
   // https → wss, http → ws: Realtime rides the same host.
   const supabaseWs = supabase && supabase.replace(/^http/, 'ws');

@@ -60,7 +60,38 @@ refresh; @supabase/ssr's default is 400 days, and it ignores
 `cookieOptions.maxAge`, so every `setAll` caps it:
 `sessionCookiesToWrite`). It is not HttpOnly: the
 browser's Supabase client reads it, which is why a strict CSP matters
-(the CSP is still Report-Only; see `src/lib/csp.ts`).
+(see "Content-Security-Policy" below).
+
+## Content-Security-Policy
+
+Every page gets a policy built in `src/lib/csp.ts` with a nonce made
+per request by `src/middleware.ts`: a script runs only if it carries
+that nonce or was loaded by one that does. A nonce that is not plain
+base64 (`NONCE_SHAPE`) is never put in the policy; the policy then
+has no nonce at all and nothing inline runs.
+
+The policy is **enforced** by default. `CSP_MODE` (server env) is the
+emergency lever if a deploy finds a page it breaks:
+
+| `CSP_MODE` | Header |
+| --- | --- |
+| unset, `enforce` | `Content-Security-Policy` (enforced) |
+| `report-only` | `Content-Security-Policy-Report-Only` (logged to `/api/csp-report`, nothing blocked) |
+| anything else | enforced, as unset |
+
+The policy text is the same in both modes; only the header name
+changes. There is no "off". On the hosted web form (`/f/<token>`)
+`frame-ancestors` stays enforced in report-only mode, in a header of
+its own, so the switch never lets another site frame the form.
+
+The middleware reads `CSP_MODE` on each request from the running
+server's environment: it runs in Next's edge sandbox, which copies the
+server process's environment, and a name without `NEXT_PUBLIC_` is
+never inlined at build. So flipping it takes a **restart, not a
+rebuild**: set it where the server's environment comes from (the
+systemd unit, `docker compose` env, or the environment `node
+server.js` starts in), restart, then remove it and restart again once
+the page is fixed.
 
 ## Other headers
 

@@ -16,7 +16,12 @@ import {
 } from '@/lib/auth/auth-unavailable'
 import { safeNextPath } from '@/lib/auth/login-client'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
-import { contentSecurityPolicy, cspNonce } from '@/lib/csp'
+import {
+  contentSecurityPolicy,
+  cspHeaderName,
+  cspModeFromEnv,
+  cspNonce,
+} from '@/lib/csp'
 import { isCrossSiteApiWrite } from '@/lib/edge/same-origin'
 import { createFrameOriginsLookup } from '@/lib/web-form/frame-lookup'
 import {
@@ -48,14 +53,18 @@ function pagePolicy(nonce: string) {
   )
 }
 
-async function webFormFrameHeaders(pathname: string, pageCsp?: string) {
+async function webFormFrameHeaders(
+  pathname: string,
+  pageCsp?: string,
+  reportOnly = false
+) {
   // Exactly /f/<64 hex> or the route it posts to; anything else under
   // those prefixes is never framable.
   const token = webFormFramePathToken(pathname) ?? ''
   const origins = isWellFormedToken(token)
     ? await webFormFrameOrigins(token)
     : []
-  return frameHeadersFor(origins, { pageCsp })
+  return frameHeadersFor(origins, { pageCsp, reportOnly })
 }
 
 export async function middleware(request: NextRequest) {
@@ -79,16 +88,23 @@ export async function middleware(request: NextRequest) {
   // request too: Next reads the nonce there and puts it on its scripts
   // (and src/app/layout.tsx on the theme script). Overwritten always, so
   // a caller cannot choose it.
+  // CSP_MODE=report-only sends the same policy as Report-Only (src/lib/
+  // csp.ts). Read here, per request, from the running server's env: the
+  // middleware runs in Next's edge sandbox, which copies the server
+  // process's environment, and a non-NEXT_PUBLIC_ name is not inlined at
+  // build. So flipping it takes a restart, not a rebuild.
   const isPage = !request.nextUrl.pathname.startsWith('/api/')
+  const cspMode = cspModeFromEnv(process.env.CSP_MODE)
+  const cspHeader = cspHeaderName(cspMode)
   const nonce = cspNonce()
   const csp = isPage ? pagePolicy(nonce) : null
   request.headers.delete('x-nonce')
+  request.headers.delete('content-security-policy')
   request.headers.delete('content-security-policy-report-only')
   if (csp) {
+    // Next reads the nonce from either header name.
     request.headers.set('x-nonce', nonce)
-    request.headers.set('content-security-policy', csp)
-  } else {
-    request.headers.delete('content-security-policy')
+    request.headers.set(cspHeader, csp)
   }
 
   let supabaseResponse = NextResponse.next({ request })
@@ -284,14 +300,15 @@ export async function middleware(request: NextRequest) {
   // The form's post route (/api/public/web-form/<token>) too: its 303
   // back to the page is shown inside the iframe, and Chrome applies the
   // frame headers to it there (next.config.ts leaves it out as well).
-  if (csp) supabaseResponse.headers.set('Content-Security-Policy', csp)
+  if (csp) supabaseResponse.headers.set(cspHeader, csp)
   if (
     request.nextUrl.pathname.startsWith('/f/') ||
     request.nextUrl.pathname.startsWith('/api/public/web-form/')
   ) {
     const headers = await webFormFrameHeaders(
       request.nextUrl.pathname,
-      csp ?? undefined
+      csp ?? undefined,
+      cspMode === 'report-only'
     )
     for (const [key, value] of Object.entries(headers)) {
       supabaseResponse.headers.set(key, value)
