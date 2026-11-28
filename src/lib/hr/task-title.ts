@@ -1,5 +1,5 @@
 /**
- * Which title an HR task shows. Migration 335 snapshots a rule's Arabic
+ * Which title an HR task shows. Migration 336 snapshots a rule's Arabic
  * title into the task as `meta.hr_title_ar`; an Arabic viewer reads it
  * when it is set, everyone else (and every older task) reads `title`.
  */

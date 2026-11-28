@@ -1,5 +1,5 @@
 -- ============================================================
--- 337_hr_template_promo.sql — an HR template with promotional wording is
+-- 338_hr_template_promo.sql — an HR template with promotional wording is
 -- refused when it is saved, not only held when it is sent.
 --
 -- The editor refuses promotional wording in a Utility template inline
@@ -117,7 +117,7 @@ BEGIN
   IF replace(replace(p_body, '{name}', ''), '{slot}', '') ~ '[{}]' THEN
     PERFORM hr_refuse('INVALID', 'the only placeholders allowed are {name} and {slot}');
   END IF;
-  -- 337: promotional wording in a Utility template (every kind is one).
+  -- 338: promotional wording in a Utility template (every kind is one).
   v_phrase := hr_automsg_promo_phrase(p_body);
   IF v_phrase IS NOT NULL THEN
     PERFORM hr_refuse('TEMPLATE_PROMOTIONAL',

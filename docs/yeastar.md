@@ -904,7 +904,7 @@ back on their own.
 
 After an agent handles a customer's call, the customer can get one
 approved **utility** WhatsApp template naming the service the call was
-about (migration 336). It is **off by default**. An owner or admin sets
+about (migration 337). It is **off by default**. An owner or admin sets
 it up in Settings → Phone system → *Service details after a call*:
 
 - **The template.** Only approved utility Meta templates are offered,

@@ -409,7 +409,7 @@ conversation and links personal chats apart (`splitConversations`).
 columns with the caller's client (RLS decides the rows), then
 `withChannelSecrets()`; `loadChannels` and `loadOpenWARow` already do.
 
-**Send guard (188, 334).** `meta-health/check-send.ts` (`checkSend`) is the one entry
+**Send guard (188, 335).** `meta-health/check-send.ts` (`checkSend`) is the one entry
 point for guarded sends (broadcasts, automation templates, HR, desk digests,
 CSAT, call service details); rules live in `guard.ts`. Enforce is off by
 default. It must never block an agent's inbox reply, and a log failure never

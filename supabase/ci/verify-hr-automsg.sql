@@ -525,7 +525,7 @@ BEGIN
   VALUES (a_out, c5, c9, 'cv_received', 'cv_ack', 'v:other', now() - interval '25 minutes') RETURNING id INTO o9;
 
   -- The rows above are claimable only while their trigger is on. They use
-  -- cv_received: since 339 an interview_reminder row whose chat has no
+  -- cv_received: since 340 an interview_reminder row whose chat has no
   -- matching interview time is stale and cancelled at claim.
   PERFORM pg_temp.hr_as(u_lead, 'SELECT public.hr_automsg_trigger_set(''cv_received'', true)::text');
   r := pg_temp.hr_as(NULL, format('SELECT string_agg(d.id::text, '','') FROM public.hr_automsg_due(100, %L) d', a_out));

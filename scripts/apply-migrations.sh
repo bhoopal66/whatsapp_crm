@@ -18,12 +18,12 @@
 #   the whole run, so a second run against the same database exits at once.
 #   Use a session connection (direct, or Supabase's "Session pooler"), not a
 #   transaction pooler: those cannot hold a session lock.
-# - Records each applied file in public.migration_ledger (migration 338):
+# - Records each applied file in public.migration_ledger (migration 339):
 #   its name and the sha256 of its bytes. Before applying, a file whose
 #   recorded sha256 differs from the file now (it was edited after it was
 #   applied) stops the run, nothing applied, unless ALLOW_DRIFT=1; an
-#   unchanged file is simply applied again. Until 338 is applied the ledger
-#   is skipped with a note, so this script can apply 338 itself.
+#   unchanged file is simply applied again. Until 339 is applied the ledger
+#   is skipped with a note, so this script can apply 339 itself.
 # - --status FROM TO lists each file as applied / changed / not recorded
 #   and applies nothing (no lock, no backup).
 # - Ends with NOTIFY pgrst so PostgREST reloads its schema cache.
@@ -108,7 +108,7 @@ if (( ledger )); then ledger_load; fi
 # --- --status: report and stop --------------------------------------------
 if (( status_only )); then
   if (( ! ledger )); then
-    echo "No migration ledger yet (338 not applied): nothing is recorded."
+    echo "No migration ledger yet (339 not applied): nothing is recorded."
   fi
   applied=0 changed=0 unrecorded=0
   for f in "${files[@]}"; do
@@ -203,7 +203,7 @@ if (( ledger )); then
     fi
   fi
 else
-  echo "Note: no migration ledger yet (338 not applied); not checking or recording until it exists."
+  echo "Note: no migration ledger yet (339 not applied); not checking or recording until it exists."
 fi
 
 if [[ "${SKIP_BACKUP:-0}" != "1" ]]; then

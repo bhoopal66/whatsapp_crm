@@ -368,7 +368,7 @@ describe('errors', () => {
     expect(await automsgConfig(sb)).toEqual({ error: 'NOT_ALLOWED' });
   });
 
-  it('a template save keeps 337 TEMPLATE_PROMOTIONAL; other calls do not', async () => {
+  it('a template save keeps 338 TEMPLATE_PROMOTIONAL; other calls do not', async () => {
     const refused = {
       data: null,
       error: { message: 'no', hint: 'TEMPLATE_PROMOTIONAL' },

@@ -3,10 +3,10 @@
  * with the service-role client). One call per outgoing message:
  *
  * - Loads state lazily, in the guard's rule order: recipient signals
- *   (334), the number's state (188's meta_number_state, its age from
+ *   (335), the number's state (188's meta_number_state, its age from
  *   whatsapp_config.created_at), paused templates (188's
  *   meta_template_health), today's marketing count (188's
- *   meta_marketing_sent_today), and the marketing spend reservation (334's
+ *   meta_marketing_sent_today), and the marketing spend reservation (335's
  *   cap and ledger, scope `wa.marketing.daily`).
  * - Meta-only signals (number state, template health, today's count and
  *   so the ramp and the owner's count cap) apply only to a Meta Cloud API

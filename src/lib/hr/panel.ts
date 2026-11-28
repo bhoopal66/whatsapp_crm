@@ -159,7 +159,7 @@ export function panelActions(
 }
 
 /**
- * Whether the pane offers the Interview field (339): a recruitment chat
+ * Whether the pane offers the Interview field (340): a recruitment chat
  * the viewer may edit, which also means it is open. A department chat
  * never has one (the RPC answers INVALID), and a viewer who may not
  * write gets no read-only copy of it.

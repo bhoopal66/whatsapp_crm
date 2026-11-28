@@ -1,5 +1,5 @@
 /**
- * The recruiter chat's Interview field (migration 339). A native
+ * The recruiter chat's Interview field (migration 340). A native
  * `datetime-local` input holds a wall-clock time with no zone, and the
  * browser's own zone is not HR's: the field is always Dubai time, the
  * clock the reminder's {slot} is written in (`automsg/slot.ts`). These

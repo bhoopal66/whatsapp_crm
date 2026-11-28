@@ -15,10 +15,10 @@ import {
  * /api/whatsapp/meta/protection  (admin+)
  *
  * Number protection: 188's `enforce` switch and daily marketing count
- * cap, 334's daily marketing and AI spend caps (micros, NULL = no cap),
+ * cap, 335's daily marketing and AI spend caps (micros, NULL = no cap),
  * and the last 50 rows of the send guard's decision log.
  *
- * GET reads on the caller's RLS client (188's and 334's policies:
+ * GET reads on the caller's RLS client (188's and 335's policies:
  * owners and admins of the account). PATCH calls the setters, which are
  * granted to the service role only and check the actor themselves
  * (`p_actor` = auth user id): enforce is owner-only, the caps owner or
@@ -100,7 +100,7 @@ function rpcFailure(where: string, error: RpcError) {
  *   { enforce?: boolean,
  *     limits?: { daily_marketing_cap, marketing_spend_micros,
  *                ai_spend_micros } }   each a whole number ≥ 0 or null
- * The two spend caps are one setter (334), so `limits` carries all three.
+ * The two spend caps are one setter (335), so `limits` carries all three.
  */
 export async function PATCH(request: Request) {
   try {

@@ -1,5 +1,5 @@
 /**
- * {slot}: the interview time a reminder names. Migration 339 queues an
+ * {slot}: the interview time a reminder names. Migration 340 queues an
  * `interview_reminder` row with `params.interview_at` (UTC ISO); the
  * time is written in Dubai time, the workspace clock HR works to, in the
  * template's language. Anything else (another trigger, no time, a time

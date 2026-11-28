@@ -1,5 +1,5 @@
 -- ============================================================
--- 336_call_service_details.sql — after an agent handles a customer's
+-- 337_call_service_details.sql — after an agent handles a customer's
 -- call (Yeastar, src/lib/pbx/process.ts), the customer gets one approved
 -- utility WhatsApp template naming the service. The rules and their
 -- order live in src/lib/pbx/service-details.ts; the database keeps the
@@ -41,13 +41,13 @@ SET lock_timeout = '5s';
 
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
-    RAISE EXCEPTION '336 must be applied by a superuser or BYPASSRLS role (the claim reads RLS-forced tables)';
+    RAISE EXCEPTION '337 must be applied by a superuser or BYPASSRLS role (the claim reads RLS-forced tables)';
   END IF;
   IF to_regprocedure('public.automated_sends_today(uuid,uuid,timestamptz,text)') IS NULL THEN
-    RAISE EXCEPTION '336: apply 327_shared_daily_cap.sql first';
+    RAISE EXCEPTION '337: apply 327_shared_daily_cap.sql first';
   END IF;
   IF to_regclass('public.calls') IS NULL THEN
-    RAISE EXCEPTION '336: apply 089_pbx.sql first';
+    RAISE EXCEPTION '337: apply 089_pbx.sql first';
   END IF;
 END $$;
 
@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS public.pbx_service_details_settings (
 ALTER TABLE public.pbx_service_details_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pbx_service_details_settings FORCE ROW LEVEL SECURITY;
 COMMENT ON TABLE public.pbx_service_details_settings IS
-  'Call service details per workspace: off by default; template, minimum talk seconds, inbound/outbound. Migration 336.';
+  'Call service details per workspace: off by default; template, minimum talk seconds, inbound/outbound. Migration 337.';
 
 -- ---------- 2. Service map ----------
 
@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS public.pbx_service_map (
 ALTER TABLE public.pbx_service_map ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pbx_service_map FORCE ROW LEVEL SECURITY;
 COMMENT ON TABLE public.pbx_service_map IS
-  'Call service details: queue / DID / extension to the service label named in the message. Migration 336.';
+  'Call service details: queue / DID / extension to the service label named in the message. Migration 337.';
 
 -- ---------- 3. Ledger ----------
 
@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS pbx_service_details_log_contact_idx
 ALTER TABLE public.pbx_service_details_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pbx_service_details_log FORCE ROW LEVEL SECURITY;
 COMMENT ON TABLE public.pbx_service_details_log IS
-  'Call service details: one outcome per call; sending/sent/send_failed are final. Migration 336.';
+  'Call service details: one outcome per call; sending/sent/send_failed are final. Migration 337.';
 
 -- Owners and admins read; nobody writes directly.
 REVOKE ALL ON public.pbx_service_details_settings, public.pbx_service_map, public.pbx_service_details_log
@@ -344,7 +344,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.automated_sends_today(uuid, uuid, timestamptz, text) IS
-  'Automated messages (HR, desk digests, CSAT requests, call service details) sent or in flight to a contact on p_now''s day in p_tz: the shared daily cap. Migrations 327, 336.';
+  'Automated messages (HR, desk digests, CSAT requests, call service details) sent or in flight to a contact on p_now''s day in p_tz: the shared daily cap. Migrations 327, 337.';
 
 -- ---------- 7. Privileges ----------
 

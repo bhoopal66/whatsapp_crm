@@ -1,4 +1,4 @@
--- Behavioural regression suite for migration 334: the decision log is
+-- Behavioural regression suite for migration 335: the decision log is
 -- append-only and readable by owners/admins only; a spend add past the
 -- cap is refused and leaves the total unchanged, a refund gives it
 -- back; only owners/admins set caps; recipient signals count opt-out,
@@ -6,7 +6,7 @@
 --
 -- ONE statement on purpose (`supabase db query --file` sends a single
 -- prepared statement). Fixtures roll back via a sentinel exception; the
--- results survive in plpgsql variables. Fails without 334 (its
+-- results survive in plpgsql variables. Fails without 335 (its
 -- functions and tables do not exist).
 
 DO $verify$

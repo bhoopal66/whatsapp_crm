@@ -133,7 +133,7 @@ export function hrReopen(
 }
 
 /**
- * 339: sets a recruitment chat's interview time (ISO); `null` clears it.
+ * 340: sets a recruitment chat's interview time (ISO); `null` clears it.
  * Refused as CLOSED for a closed chat and INVALID for a department chat
  * or a time that is not in the future.
  */
@@ -169,7 +169,7 @@ export interface HrRulePatch {
   afterHours?: number;
   dueHours?: number;
   title?: string;
-  /** An empty string clears the Arabic title (migration 335). */
+  /** An empty string clears the Arabic title (migration 336). */
   titleAr?: string;
 }
 

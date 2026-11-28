@@ -9,7 +9,7 @@ when any of these arrives:
 - a Meta email or notification.
 
 The send guard behind this runbook is described in
-[meta-cloud-api.md](meta-cloud-api.md#number-health-record-and-send-guard-migrations-188-and-334).
+[meta-cloud-api.md](meta-cloud-api.md#number-health-record-and-send-guard-migrations-188-and-335).
 
 Meta's enforcement stages are on
 https://developers.facebook.com/documentation/business-messaging/whatsapp/policy-enforcement.

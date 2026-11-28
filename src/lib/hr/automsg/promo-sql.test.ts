@@ -5,11 +5,11 @@ import { describe, expect, it } from 'vitest';
 
 import { PROMO_PHRASES_AR, PROMO_PHRASES_EN } from './templates';
 
-// 337's hr_automsg_promo_phrase mirrors both lists: the save refuses what
+// 338's hr_automsg_promo_phrase mirrors both lists: the save refuses what
 // the editor refuses. A phrase added, dropped or reworded on one side only
 // fails here.
 const dir = join(process.cwd(), 'supabase', 'migrations');
-const file = readdirSync(dir).find((f) => /^337_.*\.sql$/.test(f));
+const file = readdirSync(dir).find((f) => /^338_.*\.sql$/.test(f));
 const sql = file ? readFileSync(join(dir, file), 'utf8') : '';
 
 type Row = { n: number; lang: string; phrase: string; pattern: string };
@@ -21,7 +21,7 @@ const rows: Row[] = [
 const toAre = (source: string) =>
   source.replaceAll('\\b', '\\y').replaceAll('\\/', '/');
 
-describe('337 promotional phrases mirror templates.ts', () => {
+describe('338 promotional phrases mirror templates.ts', () => {
   it('the migration exists and the save calls the check', () => {
     expect(file).toBeDefined();
     expect(sql).toContain(

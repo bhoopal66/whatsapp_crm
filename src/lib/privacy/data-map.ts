@@ -1100,11 +1100,11 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'meta_template_health',
             'pbx_connection_secrets',
             'pbx_events_raw',
-            // 336: one outcome per call for call service details (ids,
+            // 337: one outcome per call for call service details (ids,
             // outcome and times only); goes with its call (ON DELETE
             // CASCADE), the contact id is nulled when the contact goes.
             'pbx_service_details_log',
-            // 334: the send guard's decisions (ids, template name, kind,
+            // 335: the send guard's decisions (ids, template name, kind,
             // reason; no number or text), append-only as Meta-appeal
             // evidence, and the per-day spend totals per scope.
             'send_protection_decisions',
@@ -1135,7 +1135,7 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // 288: a staff login's new address, good for two minutes and
             // gone within a day. No customer.
             'login_email_permits',
-            // 338: which migration files were applied, their hashes and
+            // 339: which migration files were applied, their hashes and
             // the database role that applied them. No person.
             'migration_ledger',
           ],

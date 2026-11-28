@@ -1,9 +1,9 @@
 // ============================================================
 // /api/pbx/service-details — Settings → Phone system's "Service details
-// after a call" card (migration 336). Owners and admins only, as 336's
+// after a call" card (migration 337). Owners and admins only, as 337's
 // SELECT policies and setter RPCs are.
 //
-// GET answers { settings, map, templates, recent }: the settings (336's
+// GET answers { settings, map, templates, recent }: the settings (337's
 // defaults until the first save), the service map, the workspace's
 // approved utility templates (the only ones the sender will use), and
 // the last 20 outcomes. PUT saves the settings through
@@ -30,7 +30,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 
-/** 336's HINTs: INVALID is the caller's input, NOT_ALLOWED their role. */
+/** 337's HINTs: INVALID is the caller's input, NOT_ALLOWED their role. */
 function rpcFailure(what: string, error: RpcError) {
   if (error.hint === 'INVALID' || error.code === '23514')
     return NextResponse.json(

@@ -1,5 +1,5 @@
 /**
- * Daily AI spend cap (migration 334, scope `ai.daily`), in integer micros.
+ * Daily AI spend cap (migration 335, scope `ai.daily`), in integer micros.
  * Server-only: call with the service-role client.
  *
  * - No AI cap set (send_protection_caps_get → NULL) → allowed, the ledger

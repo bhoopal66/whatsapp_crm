@@ -1,5 +1,5 @@
 -- ============================================================
--- 334_send_protection.sql — the stores the send guard (188's module,
+-- 335_send_protection.sql — the stores the send guard (188's module,
 -- src/lib/whatsapp/meta-health/guard.ts) needs before any send path
 -- consults it. Still WATCH-ONLY: nothing here blocks a send; no
 -- existing object is restated and no trigger is added to an existing
@@ -35,7 +35,7 @@ SET lock_timeout = '5s';
 
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
-    RAISE EXCEPTION '334 must be applied by a superuser or BYPASSRLS role (its functions write RLS-forced tables)';
+    RAISE EXCEPTION '335 must be applied by a superuser or BYPASSRLS role (its functions write RLS-forced tables)';
   END IF;
 END $$;
 

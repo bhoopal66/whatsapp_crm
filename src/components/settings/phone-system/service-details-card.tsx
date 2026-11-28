@@ -1,8 +1,8 @@
 'use client';
 
-// Settings → Phone system: "Service details after a call" (migration 336,
+// Settings → Phone system: "Service details after a call" (migration 337,
 // docs/yeastar.md). Owners and admins only, as /api/pbx/service-details
-// and 336's RPCs are: anyone else gets nothing from this component, even
+// and 337's RPCs are: anyone else gets nothing from this component, even
 // if a parent mounts it. Off by default, and it cannot be switched on
 // without an approved utility template.
 
