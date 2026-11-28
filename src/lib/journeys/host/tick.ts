@@ -35,6 +35,8 @@ const MAX_TIMERS_PER_FILE = 10;
 /** How long a file whose timer did not fire waits: as long as it is overdue, within these. */
 const PARK_MIN_MS = 60_000;
 const PARK_MAX_MS = 60 * 60_000;
+/** A duplicate overdue less than this parks for PARK_MIN_MS only. */
+const SOON_WINDOW_MS = 10 * 60_000;
 
 export interface JourneyTickResult {
   accounts: number;
@@ -135,13 +137,16 @@ export async function runJourneyTick({
   // Only while it is still due: a commit made meanwhile has set the real time, and the next one will again.
   // `soon`: only another tick's duplicate held it back; that tick is firing
   // the file's timers, so the shortest wait, not up to an hour of them.
+  // Only while the timer is newly overdue: one that answers duplicate for
+  // good backs off like any other.
   const park = async (fileId: string, dueSince: number, soon = false) => {
-    const wait = soon
-      ? PARK_MIN_MS
-      : Math.min(
-          Math.max(now.getTime() - dueSince, PARK_MIN_MS),
-          PARK_MAX_MS
-        ) || PARK_MAX_MS; // NaN: an unreadable time
+    const wait =
+      soon && now.getTime() - dueSince < SOON_WINDOW_MS
+        ? PARK_MIN_MS
+        : Math.min(
+            Math.max(now.getTime() - dueSince, PARK_MIN_MS),
+            PARK_MAX_MS
+          ) || PARK_MAX_MS; // NaN: an unreadable time
     const { error: parkErr } = await db
       .from('journey_files')
       .update({ next_timer_at: toIso(now.getTime() + wait) })

@@ -510,6 +510,15 @@ describe('runJourneyTick: no workspace holds back another', () => {
     );
   });
 
+  it('parks a file that answers duplicate for long by its age, like any other', async () => {
+    handleImpl = async () => ({ status: 'duplicate' });
+    const { queries } = await tick([
+      enabled(['a1', KEY]),
+      rows(dueRow('f1', 'a1', -30)),
+    ]);
+    expect(parked(queries)).toEqual([['f1', minutes(30)]]);
+  });
+
   it('does not park a file whose timers all fired', async () => {
     const { queries } = await tick([
       enabled(['a1', KEY]),
