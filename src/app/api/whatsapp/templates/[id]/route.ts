@@ -242,16 +242,28 @@ export async function DELETE(
       );
     }
 
-    const { error: delErr } = await supabaseAdmin()
+    const { data: deleted, error: delErr } = await supabaseAdmin()
       .from('message_templates')
       .delete()
       .eq('id', id)
-      .eq('account_id', accountId);
+      .eq('account_id', accountId)
+      .select('id');
 
     if (delErr) {
+      // The detail goes to the log; raw database text never reaches the
+      // browser.
+      console.error('Error deleting template:', delErr);
       return NextResponse.json(
-        { error: `Failed to delete template: ${delErr.message}` },
+        { error: 'Failed to delete template.' },
         { status: 500 }
+      );
+    }
+    // Removed by someone else between the read and the delete: nothing
+    // was deleted here, so it is not a success.
+    if (!deleted || deleted.length === 0) {
+      return NextResponse.json(
+        { error: 'Template not found.' },
+        { status: 404 }
       );
     }
 

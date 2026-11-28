@@ -5,6 +5,8 @@ const ctx = vi.hoisted(() => ({
   writes: [] as Record<string, unknown>[],
   /** What another request did to the row between our read and write. */
   meanwhile: null as Record<string, unknown> | null,
+  /** What the DELETE … RETURNING answers; null: the row is deleted. */
+  deleteResult: null as { data: unknown; error: unknown } | null,
 }));
 const fake = vi.hoisted(() => ({ query: null as unknown as () => unknown }));
 vi.mock('@/lib/flows/admin-client', () => ({
@@ -31,6 +33,16 @@ vi.mock('@/lib/auth/account', () => {
       update: (values: Record<string, unknown>) => {
         updating = true;
         q.values = values;
+        return q;
+      },
+      // A DELETE … RETURNING is awaited at the end of its chain.
+      then: undefined as unknown,
+      delete: () => {
+        updating = true;
+        q.then = (resolve: (v: unknown) => unknown) =>
+          resolve(
+            ctx.deleteResult ?? { data: [{ id: ctx.row?.id }], error: null }
+          );
         return q;
       },
       // An UPDATE answers the row it wrote, or none when its filters
@@ -71,7 +83,7 @@ vi.mock('@/lib/auth/account', () => {
   };
 });
 
-import { PATCH } from './route';
+import { DELETE, PATCH } from './route';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const edit = (row: Record<string, unknown>) => {
@@ -157,5 +169,40 @@ describe('editing a template', () => {
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe('META_TEMPLATE');
     expect(ctx.writes).toEqual([]);
+  });
+});
+
+describe('deleting a template', () => {
+  const del = (deleteResult: { data: unknown; error: unknown } | null) => {
+    ctx.row = { id: ID };
+    ctx.deleteResult = deleteResult;
+    return DELETE(new Request('http://x', { method: 'DELETE' }), {
+      params: Promise.resolve({ id: ID }),
+    });
+  };
+
+  it('answers success once the row is gone', async () => {
+    const res = await del(null);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+  });
+
+  it('a delete that removed nothing is not a success', async () => {
+    const res = await del({ data: [], error: null });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'Template not found.' });
+  });
+
+  it('never hands the database text to the browser', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await del({
+      data: null,
+      error: { message: 'violates foreign key constraint "broadcasts_fk"' },
+    });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body).toEqual({ error: 'Failed to delete template.' });
+    expect(JSON.stringify(body)).not.toMatch(/constraint/);
+    error.mockRestore();
   });
 });
