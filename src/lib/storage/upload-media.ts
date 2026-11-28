@@ -1,6 +1,6 @@
-import { pickActiveProfile } from "@/lib/auth/active-profile";
-import { createClient } from "@/lib/supabase/client";
-import { chatMediaStoredMime, safeStoredMime } from "./safe-mime";
+import { pickActiveProfile } from '@/lib/auth/active-profile';
+import { createClient } from '@/lib/supabase/client';
+import { chatMediaStoredMime, safeStoredMime } from './safe-mime';
 
 /**
  * Shared media-upload helper for Supabase Storage buckets that use the
@@ -60,7 +60,7 @@ export function buildMediaPath(
   accountId: string,
   fileName: string,
   now: number | null = Date.now(),
-  subfolder?: string,
+  subfolder?: string
 ): string {
   // Only treat the trailing segment as an extension when there's a real
   // one — a bare name like "README" has no extension and falls back to
@@ -68,17 +68,17 @@ export function buildMediaPath(
   const hasExt = /\.[^.]+$/.test(fileName);
   // The extension reaches the object path too: "a.100%" or "x.tar gz" would
   // make a path parseOwnObjectPath refuses.
-  const rawExt = hasExt ? fileName.split(".").pop()!.toLowerCase() : "";
-  const ext = /^[a-z0-9]{1,8}$/.test(rawExt) ? rawExt : "bin";
+  const rawExt = hasExt ? fileName.split('.').pop()!.toLowerCase() : '';
+  const ext = /^[a-z0-9]{1,8}$/.test(rawExt) ? rawExt : 'bin';
   const safeBase =
     fileName
-      .replace(/\.[^.]+$/, "")
-      .replace(/[^a-zA-Z0-9_-]+/g, "_")
-      .slice(0, 40) || "file";
+      .replace(/\.[^.]+$/, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .slice(0, 40) || 'file';
   const dir = subfolder
     ? `account-${accountId}/${subfolder}`
     : `account-${accountId}`;
-  const stamp = now === null ? "" : `${now}-`;
+  const stamp = now === null ? '' : `${now}-`;
   return `${dir}/${stamp}${safeBase}.${ext}`;
 }
 
@@ -100,7 +100,7 @@ export interface UploadAccountMediaResult {
 export async function uploadAccountMedia(
   bucket: string,
   file: File,
-  options?: { subfolder?: string },
+  options?: { subfolder?: string }
 ): Promise<UploadAccountMediaResult> {
   const supabase = createClient();
 
@@ -109,7 +109,7 @@ export async function uploadAccountMedia(
     error: userErr,
   } = await supabase.auth.getUser();
   if (userErr || !user) {
-    throw new Error("Not signed in.");
+    throw new Error('Not signed in.');
   }
 
   // Resolve account_id so the path is account-scoped (matches the
@@ -118,30 +118,32 @@ export async function uploadAccountMedia(
   // `*` and the active row: one profile per workspace since 083, and a
   // database without 083 has no `is_active` to name.
   const { data: profileRows, error: profileErr } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("user_id", user.id);
+    .from('profiles')
+    .select('*')
+    .eq('user_id', user.id);
   const profile = pickActiveProfile(profileRows);
   if (profileErr || !profile?.account_id) {
-    throw new Error("Could not resolve your account.");
+    throw new Error('Could not resolve your account.');
   }
 
   const path = buildMediaPath(
     profile.account_id as string,
     file.name,
     Date.now(),
-    options?.subfolder,
+    options?.subfolder
   );
-  const { error: upErr } = await supabase.storage.from(bucket).upload(path, file, {
-    cacheControl: "3600",
-    upsert: false,
-    // Never the browser's word for it: html/svg/xml would be served as
-    // script from the app's origin.
-    contentType:
-      bucket === "chat-media"
-        ? chatMediaStoredMime(file.type)
-        : safeStoredMime(file.type),
-  });
+  const { error: upErr } = await supabase.storage
+    .from(bucket)
+    .upload(path, file, {
+      cacheControl: '3600',
+      upsert: false,
+      // Never the browser's word for it: html/svg/xml would be served as
+      // script from the app's origin.
+      contentType:
+        bucket === 'chat-media'
+          ? chatMediaStoredMime(file.type)
+          : safeStoredMime(file.type),
+    });
   if (upErr) throw new Error(upErr.message);
 
   const {
@@ -163,7 +165,7 @@ export async function uploadAccountMedia(
  */
 export async function deleteAccountMedia(
   bucket: string,
-  path: string,
+  path: string
 ): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase.storage.from(bucket).remove([path]);
