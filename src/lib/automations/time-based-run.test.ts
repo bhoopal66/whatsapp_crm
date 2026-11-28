@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   run: vi.fn(),
   /** The claim read misses rows (another pass claims after it). */
   hideClaims: false,
+  /** Rows one read returns at most (PostgREST's max-rows). */
+  readCap: Infinity,
 }));
 
 vi.mock('./admin-client', () => {
@@ -19,6 +21,9 @@ vi.mock('./admin-client', () => {
     supabaseAdmin: () => ({
       from: (table: string) => {
         const filters: [string, unknown][] = [];
+        let above: [string, string] | null = null;
+        let sort: [string, boolean] | null = null;
+        let cap = Infinity;
         let rows: Record<string, unknown>[] | null = null;
         const source = () =>
           table === 'automations'
@@ -26,27 +31,42 @@ vi.mock('./admin-client', () => {
             : table === 'conversations'
               ? h.conversations
               : h.claims;
-        const result = () => {
+        // PostgREST answers at most 1,000 rows, whatever is asked.
+        const result = (from = 0, to = Infinity) => {
           if (!rows && table === 'automation_time_runs' && h.hideClaims) {
-            return { data: [], error: null };
+            return { data: [], count: 0, error: null };
           }
-          const data = (rows ?? source()).filter((r) =>
-            filters.every(([c, v]) => (r[c] ?? null) === v)
+          let all = (rows ?? source()).filter(
+            (r) =>
+              filters.every(([c, v]) => (r[c] ?? null) === v) &&
+              (!above || String(r[above[0]]) > above[1])
           );
-          return { data, error: null };
+          if (sort) {
+            const [col, asc] = sort;
+            all = [...all].sort(
+              (x, y) =>
+                (String(x[col]) < String(y[col]) ? -1 : 1) * (asc ? 1 : -1)
+            );
+          }
+          const limit = Math.min(cap, to - from + 1, h.readCap);
+          return {
+            data: all.slice(from, from + limit),
+            count: all.length,
+            error: null,
+          };
         };
         const b: Record<string, unknown> = {
           select: () => b,
           eq: (c: string, v: unknown) => (filters.push([c, v]), b),
           is: (c: string, v: unknown) => (filters.push([c, v]), b),
-          order: () => b,
-          range: (from: number, to: number) => {
-            const r = result();
-            return Promise.resolve({
-              data: r.data.slice(from, to + 1),
-              error: null,
-            });
-          },
+          gt: (c: string, v: string) => ((above = [c, v]), b),
+          order: (c: string, o?: { ascending?: boolean }) => (
+            (sort = [c, o?.ascending !== false]),
+            b
+          ),
+          limit: (n: number) => ((cap = n), b),
+          range: (from: number, to: number) =>
+            Promise.resolve(result(from, to)),
           upsert: (input: Record<string, unknown>[]) => {
             const have = new Set(h.claims.map(key));
             rows = input.filter((r) => !have.has(key(r)));
@@ -70,6 +90,7 @@ const ok = { opted_out_at: null, do_not_contact_at: null };
 beforeEach(() => {
   h.run.mockReset().mockResolvedValue(true);
   h.claims.length = 0;
+  h.readCap = Infinity;
   h.automations = [
     {
       id: 'a1',
@@ -173,5 +194,87 @@ describe('runTimeBasedAutomations', () => {
       await runTimeBasedAutomations(new Date('2026-11-28T05:01:00Z'))
     ).toEqual({ due: 0, started: 0 });
     expect(h.run).not.toHaveBeenCalled();
+  });
+
+  it('walks a tag of 1,500 chats to the end when reads stop at 1,000 rows', async () => {
+    h.readCap = 1000;
+    h.conversations = Array.from({ length: 1500 }, (_, i) => ({
+      id: `c${String(i).padStart(5, '0')}`,
+      contact_id: `p${i}`,
+      account_id: 'acc',
+      chat_tag_id: 'tag-1',
+      personal_owner_id: null,
+      contact: ok,
+    }));
+    const startedPerPass: number[] = [];
+    for (let pass = 0; pass < 15; pass++) {
+      const r = await runTimeBasedAutomations(
+        new Date(`2026-11-28T05:${String(pass + 1).padStart(2, '0')}:00Z`)
+      );
+      startedPerPass.push(r.started);
+    }
+    // Pass 12 is the one that stalled once 1,100 claims passed the cap.
+    expect(startedPerPass[11]).toBeGreaterThan(0);
+    expect(startedPerPass.reduce((a, b) => a + b, 0)).toBe(1500);
+    const ids = h.run.mock.calls.map((c) => c[0].conversationId);
+    expect(new Set(ids).size).toBe(1500);
+    expect(ids).toHaveLength(1500);
+  });
+
+  it('does not start a chat whose claim was lost to a concurrent pass', async () => {
+    h.conversations.splice(2);
+    h.conversations[1].contact = ok;
+    // The rival claims c1 between this pass's read and its upsert.
+    h.hideClaims = true;
+    h.claims.push({
+      automation_id: 'a1',
+      account_id: 'acc',
+      conversation_id: 'c1',
+      occurrence_at: '2026-11-28T05:00:00.000Z',
+    });
+    try {
+      const r = await runTimeBasedAutomations(new Date('2026-11-28T05:01:00Z'));
+      expect(r.started).toBe(1);
+    } finally {
+      h.hideClaims = false;
+    }
+    expect(h.run.mock.calls.map((c) => c[0].conversationId)).toEqual(['c2']);
+  });
+
+  describe('when a pass hits its cap', () => {
+    const many = () => {
+      h.conversations = Array.from({ length: 150 }, (_, i) => ({
+        id: `c${String(i).padStart(3, '0')}`,
+        contact_id: `p${i}`,
+        account_id: 'acc',
+        chat_tag_id: 'tag-1',
+        personal_owner_id: null,
+        contact: ok,
+      }));
+    };
+
+    it('warns once, with the count and no customer data, as the window ends', async () => {
+      many();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      // The window is 60 minutes from 05:00; 05:59:30 is its last pass.
+      await runTimeBasedAutomations(new Date('2026-11-28T05:01:00Z'));
+      expect(warn).not.toHaveBeenCalled();
+      h.claims.length = 0;
+      await runTimeBasedAutomations(new Date('2026-11-28T05:59:30Z'));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        '[automations] time-based: a1 left 50 chats unstarted when its grace window ended'
+      );
+      warn.mockRestore();
+    });
+
+    it('stays quiet when nothing was left', async () => {
+      many();
+      h.conversations.splice(100);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await runTimeBasedAutomations(new Date('2026-11-28T05:59:30Z'));
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
   });
 });

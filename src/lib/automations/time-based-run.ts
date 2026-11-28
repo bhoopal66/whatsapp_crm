@@ -9,6 +9,14 @@
 // repeated cron starts each chat at most once per occurrence. A run that
 // dies after its claim is not retried (at most once, as a step is).
 //
+// The audience is the chats at the tag in id order during the grace
+// window. A pass reads only the highest conversation id already claimed
+// for the occurrence (one row, never the whole claim set, which PostgREST
+// would cut at 1,000 rows), then the chats above it in id order. Chats
+// are only ever offered in that order, so everything at or below the
+// mark was already offered this occurrence; a chat tagged late with an id
+// below the mark is not reached until the next occurrence.
+//
 // Runs inside `after()` from `GET /api/automations/cron`, at most once
 // a minute per process. Never throws.
 // ============================================================
@@ -20,6 +28,7 @@ import { supabaseAdmin } from './admin-client';
 import { runAutomationForSubject } from './engine';
 import {
   dueOccurrence,
+  TIME_BASED_GRACE_MS,
   timeBasedSubjects,
   type TimeBasedCandidate,
   type TimeBasedConfig,
@@ -59,7 +68,7 @@ export async function runTimeBasedAutomations(
       );
       if (!occurrence) continue;
       result.due += 1;
-      result.started += await runOccurrence(automation, occurrence);
+      result.started += await runOccurrence(automation, occurrence, now);
     } catch (err) {
       console.error(
         '[automations] time-based pass failed:',
@@ -71,45 +80,52 @@ export async function runTimeBasedAutomations(
   return result;
 }
 
+/** The chats at the automation's tag, in id order, above `after`. */
+function taggedChats(automation: Automation, after: string | null) {
+  const cfg = automation.trigger_config as TimeBasedConfig;
+  let q = supabaseAdmin()
+    .from('conversations')
+    .select(
+      'id, contact_id, contact:contacts(opted_out_at, do_not_contact_at)',
+      { count: 'exact' }
+    )
+    .eq('account_id', automation.account_id)
+    .eq('chat_tag_id', cfg.chat_tag_id as string)
+    .is('personal_owner_id', null);
+  if (typeof cfg.chat_sub_tag_id === 'string' && cfg.chat_sub_tag_id) {
+    q = q.eq('chat_sub_tag_id', cfg.chat_sub_tag_id);
+  }
+  return after ? q.gt('id', after) : q;
+}
+
 async function runOccurrence(
   automation: Automation,
-  occurrence: string
+  occurrence: string,
+  now: Date
 ): Promise<number> {
   const db = supabaseAdmin();
-  const cfg = automation.trigger_config as TimeBasedConfig;
 
-  const { data: done, error: doneErr } = await db
+  const { data: top, error: topErr } = await db
     .from('automation_time_runs')
     .select('conversation_id')
     .eq('automation_id', automation.id)
-    .eq('occurrence_at', occurrence);
-  if (doneErr) throw new Error(`claims: ${doneErr.message}`);
-  const claimed = new Set(
-    ((done ?? []) as { conversation_id: string }[]).map(
-      (r) => r.conversation_id
-    )
-  );
+    .eq('occurrence_at', occurrence)
+    .order('conversation_id', { ascending: false })
+    .limit(1);
+  if (topErr) throw new Error(`claims: ${topErr.message}`);
+  const mark =
+    ((top ?? []) as { conversation_id: string }[])[0]?.conversation_id ?? null;
 
   const subjects = [];
+  const none: ReadonlySet<string> = new Set();
   for (let page = 0; page < MAX_PAGES; page++) {
-    let q = db
-      .from('conversations')
-      .select(
-        'id, contact_id, contact:contacts(opted_out_at, do_not_contact_at)'
-      )
-      .eq('account_id', automation.account_id)
-      .eq('chat_tag_id', cfg.chat_tag_id as string)
-      .is('personal_owner_id', null);
-    if (typeof cfg.chat_sub_tag_id === 'string' && cfg.chat_sub_tag_id) {
-      q = q.eq('chat_sub_tag_id', cfg.chat_sub_tag_id);
-    }
-    const { data, error } = await q
+    const { data, error } = await taggedChats(automation, mark)
       .order('id', { ascending: true })
       .range(page * PAGE, page * PAGE + PAGE - 1);
     if (error) throw new Error(`chats: ${error.message}`);
-    const rows = (data ?? []) as TimeBasedCandidate[];
+    const rows = (data ?? []) as unknown as TimeBasedCandidate[];
     subjects.push(
-      ...timeBasedSubjects(rows, claimed, TIME_BASED_PER_PASS - subjects.length)
+      ...timeBasedSubjects(rows, none, TIME_BASED_PER_PASS - subjects.length)
     );
     if (subjects.length >= TIME_BASED_PER_PASS || rows.length < PAGE) break;
   }
@@ -150,6 +166,23 @@ async function runOccurrence(
       }),
     });
     started += 1;
+  }
+
+  // The last pass of the grace window: say so when the cap left chats.
+  if (
+    subjects.length >= TIME_BASED_PER_PASS &&
+    new Date(occurrence).getTime() + TIME_BASED_GRACE_MS - now.getTime() <=
+      60_000
+  ) {
+    const last = subjects[subjects.length - 1].conversationId;
+    const { count } = await taggedChats(automation, last)
+      .order('id', { ascending: true })
+      .range(0, 0);
+    if (count) {
+      console.warn(
+        `[automations] time-based: ${automation.id} left ${count} chats unstarted when its grace window ended`
+      );
+    }
   }
   return started;
 }

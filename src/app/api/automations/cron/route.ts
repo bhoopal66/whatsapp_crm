@@ -458,6 +458,57 @@ function scheduleTimeBasedAutomations() {
 }
 
 /**
+ * Old time-based claims (migration 344): a claim only matters for the
+ * hour its occurrence is due, so rows past 7 days are history. Up to
+ * PURGE_LIMIT of the oldest go each hour, by the created_at index; a
+ * failure is only logged.
+ */
+const timeRunsPurgeDue = everyInterval(60 * 60_000);
+const TIME_RUNS_KEEP_MS = 7 * 24 * 60 * 60_000;
+const TIME_RUNS_PURGE_LIMIT = 5_000;
+
+async function purgeTimeBasedRuns() {
+  const db = supabaseAdmin();
+  const cutoff = new Date(Date.now() - TIME_RUNS_KEEP_MS).toISOString();
+  // PostgREST has no bounded delete: find the created_at of the last row
+  // this run may take, then delete up to and including it.
+  const { data, error } = await db
+    .from('automation_time_runs')
+    .select('created_at')
+    .lt('created_at', cutoff)
+    .order('created_at', { ascending: true })
+    .range(TIME_RUNS_PURGE_LIMIT - 1, TIME_RUNS_PURGE_LIMIT - 1);
+  if (error) throw new Error(error.message);
+  const edge = (data as { created_at: string }[] | null)?.[0]?.created_at;
+  const del = db.from('automation_time_runs').delete();
+  const { error: delErr } = edge
+    ? await del.lte('created_at', edge)
+    : await del.lt('created_at', cutoff);
+  if (delErr) throw new Error(delErr.message);
+}
+
+function scheduleTimeRunsPurge() {
+  try {
+    if (!timeRunsPurgeDue()) return;
+    after(async () => {
+      try {
+        await purgeTimeBasedRuns();
+      } catch (err) {
+        console.error(
+          '[automations-cron] time-based claim purge failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule time-based claim purge:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * The deal-room reconcile (module 014c, migration 088): rooms still
  * `creating` after 2 minutes. `GET /api/deal-rooms/cron` is its own
  * endpoint; this runs it at most every 2 minutes per process, inside
@@ -1155,6 +1206,7 @@ export async function GET(request: Request) {
   scheduleCaseReview();
   scheduleJourneyTick();
   scheduleTimeBasedAutomations();
+  scheduleTimeRunsPurge();
   scheduleDealRoomReconcile();
   scheduleSubmissionGroups();
   scheduleCaseSla();

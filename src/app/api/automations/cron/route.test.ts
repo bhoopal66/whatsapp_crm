@@ -40,6 +40,13 @@ const h = vi.hoisted(() => ({
   responseSweep: vi.fn(),
   interrupted: vi.fn(),
   claims: [] as unknown[],
+  /** The claim-purge's calls and the error it should meet. */
+  purge: {
+    calls: [] as string[],
+    selectError: null as { message: string } | null,
+    deleteError: null as { message: string } | null,
+    edge: null as string | null,
+  },
   afterCallbacks: [] as (() => Promise<void>)[],
 }));
 
@@ -56,7 +63,30 @@ vi.mock('next/server', async (importOriginal) => {
 vi.mock('@/lib/automations/admin-client', () => ({
   supabaseAdmin: () => ({
     rpc: h.rpc,
-    from: () => {
+    from: (table: string) => {
+      if (table === 'automation_time_runs') {
+        const done = (name: string, error: unknown) => {
+          h.purge.calls.push(name);
+          return Promise.resolve({ error });
+        };
+        const sel: Record<string, unknown> = {
+          select: () => sel,
+          lt: () => sel,
+          order: () => sel,
+          range: () => {
+            h.purge.calls.push('select');
+            return Promise.resolve({
+              data: h.purge.edge ? [{ created_at: h.purge.edge }] : [],
+              error: h.purge.selectError,
+            });
+          },
+          delete: () => ({
+            lte: () => done('delete-lte', h.purge.deleteError),
+            lt: () => done('delete-lt', h.purge.deleteError),
+          }),
+        };
+        return sel;
+      }
       let excluded = '';
       const builder: Record<string, unknown> = {
         not: (_c: string, _op: string, list: string) => (
@@ -833,6 +863,66 @@ describe('GET /api/automations/cron — time-based automations', () => {
     expect(log).toHaveBeenCalledWith(
       '[automations-cron] time-based automations failed:',
       'boom'
+    );
+    log.mockRestore();
+  });
+});
+
+describe('GET /api/automations/cron — old time-based claims', () => {
+  beforeEach(() => {
+    h.purge.calls = [];
+    h.purge.selectError = null;
+    h.purge.deleteError = null;
+    h.purge.edge = null;
+    h.timeBased.mockReset().mockResolvedValue({ due: 0, started: 0 });
+  });
+
+  it('purges after the response, at most once an hour', async () => {
+    vi.resetModules();
+    vi.setSystemTime(new Date('2026-10-12T09:00:00Z'));
+    const { GET } = await import('./route');
+
+    await GET(req());
+    expect(h.purge.calls).toEqual([]);
+    await runAfter();
+    expect(h.purge.calls).toEqual(['select', 'delete-lt']);
+
+    vi.setSystemTime(new Date('2026-10-12T09:30:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.purge.calls).toHaveLength(2);
+
+    vi.setSystemTime(new Date('2026-10-12T10:00:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.purge.calls).toHaveLength(4);
+  });
+
+  it('bounds the delete by the last row it may take', async () => {
+    vi.resetModules();
+    h.purge.edge = '2026-09-01T00:00:00Z';
+    const { GET } = await import('./route');
+    await GET(req());
+    await runAfter();
+    expect(h.purge.calls).toEqual(['select', 'delete-lte']);
+  });
+
+  it.each([
+    ['read', 'selectError', ['select']],
+    ['delete', 'deleteError', ['select', 'delete-lt']],
+  ] as const)('logs a failed %s and still answers', async (_n, key, calls) => {
+    vi.resetModules();
+    h.purge[key] = { message: 'nope' };
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { GET } = await import('./route');
+
+    const res = await GET(req());
+    expect(res.status).toBe(200);
+    await runAfter();
+    expect(h.purge.calls).toEqual(calls);
+    expect(log).toHaveBeenCalledWith(
+      '[automations-cron] time-based claim purge failed:',
+      'nope'
     );
     log.mockRestore();
   });
