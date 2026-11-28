@@ -76,9 +76,13 @@ export interface CleanSubmission {
   pageUrl: string | null;
 }
 
-/** No `?`, `&`, `,`, `;` or brackets: an address goes into a mailto: link. */
+/**
+ * No `?`, `&`, `,`, `;` or brackets: an address goes into a mailto: link.
+ * An apostrophe is a real address character (o'brien@…) and mailtoHref
+ * encodes it. The domain needs a dot between non-empty labels.
+ */
 const EMAIL =
-  /^[^\s@?&#,;:<>()[\]"'\\]+@[^\s@?&#,;:<>()[\]"'\\.][^\s@?&#,;:<>()[\]"'\\]*$/;
+  /^[^\s@?&#,;:<>()[\]"\\]+@[^\s@?&#,;:<>()[\]"'\\.]+(?:\.[^\s@?&#,;:<>()[\]"'\\.]+)+$/;
 
 function text(value: string | undefined): string | null {
   const cleaned = (value ?? '')

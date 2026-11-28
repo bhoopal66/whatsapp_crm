@@ -186,6 +186,27 @@ describe('validateSubmission', () => {
       validateSubmission({ phone: '971501234567', name: 'x'.repeat(121) })
     ).toMatchObject({ error: 'too_long', field: 'name' });
   });
+  it('takes a real address with an apostrophe, refuses a dotless or mailto-unsafe one', () => {
+    const ok = (email: string) =>
+      validateSubmission({ phone: '971501234567', email });
+    expect(ok("o'brien@bank.ae")).toMatchObject({
+      ok: true,
+      value: { email: "o'brien@bank.ae" },
+    });
+    expect(ok('sara.k@mail.example.co.uk')).toMatchObject({ ok: true });
+    for (const bad of [
+      'sara@gmail',
+      'sara@.com',
+      'sara@gmail.',
+      'sara@gmail..com',
+      "sara@o'brien.com",
+      'a?cc=x@bank.ae',
+      'a&b@bank.ae',
+      'a,b@bank.ae',
+    ]) {
+      expect(ok(bad), bad).toMatchObject({ error: 'bad_email' });
+    }
+  });
   it('drops a page url that is not http(s)', () => {
     const out = validateSubmission({
       phone: '971501234567',
