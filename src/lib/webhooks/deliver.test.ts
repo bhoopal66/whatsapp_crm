@@ -22,6 +22,7 @@ import {
   dispatchWebhookEvent,
   MAX_DELIVERIES_PER_ACCOUNT,
   MAX_CONSECUTIVE_FAILURES,
+  MAX_WAITING_PER_ACCOUNT,
   MAX_WAITING_PER_ENDPOINT,
   RECHECK_AFTER_MS,
 } from './deliver';
@@ -359,6 +360,66 @@ describe('bounds', () => {
     warn.mockRestore();
   });
 
+  it('a workspace with its whole share waiting drops a delivery to any of its endpoints', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const release = heldReceivers();
+    const send = (rs: Row[], acct = 'acct-share') =>
+      deliverSigned(
+        makeDb(rs, emptyCalls(), () => ({ data: { is_active: true } })),
+        acct,
+        'contact.opted_out',
+        {}
+      );
+    // Two endpoints fill the share; the third has nothing waiting.
+    const three = rows(3, 'held');
+    const waiting = Array.from(
+      { length: (MAX_WAITING_PER_ACCOUNT + MAX_DELIVERIES_PER_ACCOUNT) / 2 },
+      () => send(three.slice(0, 2))
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await send(three.slice(2))).toBe(false);
+    expect(await send(rows(1, 'fresh'))).toBe(false);
+    // Another workspace is not refused.
+    expect(await send(rows(1, 'elsewhere'), 'acct-share-other')).toBe(true);
+    release();
+    expect((await Promise.all(waiting)).every((sent) => sent)).toBe(true);
+    expect(posted('fresh0')).toBe(0);
+    expect(posted('held2')).toBe(0);
+    expect(posted('held0') + posted('held1')).toBe(2 * waiting.length);
+    warn.mockRestore();
+  });
+
+  it('a delivery whose endpoint cannot be read again is dropped and logged, and nothing sent is said', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const release = heldReceivers();
+      const acct = 'acct-recheck-throws';
+      const send = (rs: Row[], active?: () => unknown) =>
+        deliverSigned(
+          makeDb(rs, emptyCalls(), active),
+          acct,
+          'contact.opted_out',
+          {}
+        );
+      const ahead = send(rows(MAX_DELIVERIES_PER_ACCOUNT, 'held'));
+      await vi.advanceTimersByTimeAsync(0);
+      const done = send(rows(1, 'waited'), () => {
+        throw new Error('socket hang up');
+      });
+      await vi.advanceTimersByTimeAsync(RECHECK_AFTER_MS + 1);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      await ahead;
+      expect(await done).toBe(false);
+      expect(posted('waited0')).toBe(0);
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/1 deliveries/));
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('an outbox delivery does not wait behind live events', async () => {
     const release = heldReceivers();
     const live = deliverSigned(
@@ -385,7 +446,8 @@ describe('bounds', () => {
     ['switched off', 1, { data: { is_active: false }, error: null }, 0, 1],
     ['deleted', 1, { data: null, error: null }, 0, 1],
     ['still on', 1, { data: { is_active: true }, error: null }, 1, 1],
-    ['not readable', 1, { data: null, error: { message: 'down' } }, 1, 1],
+    // Dropped: the admin may just have switched it off.
+    ['not readable', 1, { data: null, error: { message: 'down' } }, 0, 1],
     // Not asked at all: an immediate send costs no read.
     ['hardly waiting', 0, { data: { is_active: false }, error: null }, 1, 0],
   ])(
