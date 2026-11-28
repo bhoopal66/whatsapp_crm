@@ -1,8 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { __resetMediaBlobCache, loadMediaBlob } from './blob-cache';
-import { loadDrawableBlob, PictureTooLargeError } from './drawable-blob';
+import {
+  __resetMediaBlobCache,
+  loadMediaBlob,
+  MediaResponseError,
+} from './blob-cache';
+import {
+  loadDrawableBlob,
+  mediaFailure,
+  PictureTooLargeError,
+} from './drawable-blob';
 
 const URL_1 = '/api/whatsapp/media/1';
 
@@ -53,10 +61,53 @@ describe('loadDrawableBlob', () => {
     expect(other.size).toBe(1);
   });
 
+  it('refuses a JPEG whose size is past the bytes it reads', async () => {
+    // 300 KB of colour profile, then a frame that claims 65500 x 65500.
+    const head = [0xff, 0xd8];
+    for (let i = 0; i < 5; i++)
+      head.push(0xff, 0xe2, 0xff, 0xff, ...new Array(65533).fill(0x41));
+    const frame = [0xff, 0xc0, 0, 17, 8, 0xff, 0xdc, 0xff, 0xdc, 3];
+    const bomb = Uint8Array.from([...head, ...frame, 0xff, 0xd9]);
+    await expect(
+      loadDrawableBlob(URL_1, answer(bomb, 'image/jpeg'))
+    ).rejects.toBeInstanceOf(PictureTooLargeError);
+    const photo = Uint8Array.from([
+      0xff,
+      0xd8,
+      ...frame.slice(0, 5),
+      0x0b,
+      0xb8,
+      0x0f,
+      0xa0,
+      3,
+      0xff,
+      0xd9,
+    ]);
+    expect(
+      (
+        await loadDrawableBlob(
+          '/api/whatsapp/media/3',
+          answer(photo, 'image/jpeg')
+        )
+      ).size
+    ).toBe(photo.length);
+  });
+
   // The test environment cannot mount the hook.
   it('is what every drawn chat picture is loaded with', () => {
     const hook = readFileSync('src/hooks/use-media-blob-url.ts', 'utf8');
     expect(hook).toMatch(/\bloadDrawableBlob\(url\)/);
     expect(hook).not.toMatch(/\bloadMediaBlob\(/);
+  });
+});
+
+describe('mediaFailure', () => {
+  it('shows a 413 from the route as too large, so it offers a download', () => {
+    expect(mediaFailure(new MediaResponseError(413))).toBe('tooLarge');
+    expect(mediaFailure(new PictureTooLargeError())).toBe('tooLarge');
+  });
+  it('shows any other failure as an error to retry', () => {
+    expect(mediaFailure(new MediaResponseError(502))).toBe('error');
+    expect(mediaFailure(new Error('offline'))).toBe('error');
   });
 });

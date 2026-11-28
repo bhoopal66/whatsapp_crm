@@ -1,9 +1,9 @@
-import { loadMediaBlob, type MediaFetch } from './blob-cache';
 import {
-  IMAGE_HEAD_BYTES,
-  imagePixels,
-  MAX_DRAWN_PIXELS,
-} from './image-pixels';
+  loadMediaBlob,
+  MediaResponseError,
+  type MediaFetch,
+} from './blob-cache';
+import { IMAGE_HEAD_BYTES, tooLargeToDraw } from './image-pixels';
 
 /** The picture claims more pixels than a tab can draw. Download only. */
 export class PictureTooLargeError extends Error {
@@ -26,7 +26,17 @@ export async function loadDrawableBlob(
 ): Promise<Blob> {
   const blob = await loadMediaBlob(url, fetchImpl);
   const head = await blob.slice(0, IMAGE_HEAD_BYTES).arrayBuffer();
-  if ((imagePixels(new Uint8Array(head)) ?? 0) > MAX_DRAWN_PIXELS)
-    throw new PictureTooLargeError();
+  if (tooLargeToDraw(new Uint8Array(head))) throw new PictureTooLargeError();
   return blob;
+}
+
+/**
+ * How a failed load is shown. The routes answer 413 for a picture too large
+ * to draw: that is a download, not a Retry that can never succeed.
+ */
+export function mediaFailure(err: unknown): 'tooLarge' | 'error' {
+  if (err instanceof PictureTooLargeError) return 'tooLarge';
+  if (err instanceof MediaResponseError && err.status === 413)
+    return 'tooLarge';
+  return 'error';
 }

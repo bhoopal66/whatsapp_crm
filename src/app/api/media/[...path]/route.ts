@@ -20,9 +20,8 @@ import { isBankGuest } from '@/lib/auth/roles';
 import { streamDeadline } from '@/lib/media/capped-body';
 import {
   IMAGE_HEAD_BYTES,
-  imagePixels,
-  MAX_DRAWN_PIXELS,
   peekBody,
+  tooLargeToDraw,
 } from '@/lib/media/image-pixels';
 import { mediaViewer } from '@/lib/media/media-viewer';
 import { parseOwnObjectPath } from '@/lib/media/own-object';
@@ -128,7 +127,7 @@ async function serve(
     /^image\//.test(out.get('content-type') ?? '')
   ) {
     const peeked = await peekBody(body, IMAGE_HEAD_BYTES);
-    if ((imagePixels(peeked.head) ?? 0) > MAX_DRAWN_PIXELS) {
+    if (tooLargeToDraw(peeked.head)) {
       await peeked.body.cancel().catch(() => undefined);
       return NextResponse.json(
         { error: 'This picture is too large to show. Download it instead.' },
