@@ -87,7 +87,11 @@ BEGIN
   INSERT INTO public.desk_suggestion_outcomes AS o (account_id, tray_id, suggested_case_id, shown_by, shown_at)
   VALUES (p_account, p_tray, p_case, p_actor, coalesce(p_now, now()))
   ON CONFLICT (tray_id) DO UPDATE
-     SET suggested_case_id = excluded.suggested_case_id, shown_by = excluded.shown_by, shown_at = excluded.shown_at
+     -- The latest suggestion wins, but shown_at keeps the first time it was
+     -- shown: the new-case test compares a case's opening with it, and
+     -- asking again must not turn a case opened in between into 'different'.
+     SET suggested_case_id = excluded.suggested_case_id, shown_by = excluded.shown_by,
+         shown_at = least(o.shown_at, excluded.shown_at)
    WHERE o.outcome IS NULL;
   RETURN FOUND;
 END;

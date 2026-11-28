@@ -7,7 +7,8 @@
  *
  * Sections, top to bottom: desk codes (migration 220), the bank
  * coordinators (232), WhatsApp routing (230) and the customer reminder
- * digest (234), then the suggestion agreement figure (341). Each one is its own card with its own save.
+ * digest (234), then the suggestion agreement figure (341). Each one is
+ * its own card with its own save.
  */
 import { useTranslations } from 'next-intl';
 

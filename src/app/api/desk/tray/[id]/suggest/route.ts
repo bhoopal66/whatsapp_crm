@@ -38,12 +38,7 @@ export async function POST(_request: Request, { params }: Params) {
     const admin = supabaseAdmin();
     let out;
     try {
-      out = await suggestTrayCase(
-        admin,
-        ctx.userId,
-        ctx.accountId,
-        trayId
-      );
+      out = await suggestTrayCase(admin, ctx.userId, ctx.accountId, trayId);
     } catch (err) {
       const e = err as { hint?: unknown; code?: string };
       if (

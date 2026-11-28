@@ -141,6 +141,9 @@ BEGIN
   PERFORM desk_suggestion_shown(u_owner, a_acct, t3, k_r, now() - interval '1 hour');
   SELECT x.case_id INTO k_new
     FROM desk_case_open(a_acct, 'AG-1', NULL, 'ADCB', 'Business account', c_own, u_agent, NULL, now()) x;
+  -- Asked for again after the case was opened: still judged against the
+  -- first time it was shown.
+  PERFORM desk_suggestion_shown(u_owner, a_acct, t3, k_r, now());
   PERFORM desk_tray_file(u_owner, a_acct, t3, k_new, NULL, now());
   PERFORM desk_suggestion_outcome(u_owner, a_acct, t3, now());
   n := n + 1; failed := failed || pg_temp.ag_ok(EXISTS (SELECT 1 FROM desk_suggestion_outcomes o
