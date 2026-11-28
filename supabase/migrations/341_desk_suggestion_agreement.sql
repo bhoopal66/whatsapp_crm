@@ -143,7 +143,8 @@ DECLARE
   v_until timestamptz := coalesce(p_now, now());
   v_since timestamptz := coalesce(p_now, now()) - interval '7 days';
 BEGIN
-  IF coalesce(public.case_account_role(p_account, p_actor), '') NOT IN ('owner', 'admin') THEN
+  -- case_account_role answers super_admin for an owner (122).
+  IF coalesce(public.case_account_role(p_account, p_actor) IN ('admin', 'super_admin'), false) IS NOT TRUE THEN
     PERFORM public.desk_refuse('desk_suggestion_agreement', 'NOT_ALLOWED', 'owners and admins only');
   END IF;
   RETURN (
