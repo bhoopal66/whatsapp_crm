@@ -47,6 +47,14 @@ and polish.
   can still edit, and a reason is still required. After each action a
   confirmation line stays, the next item comes into focus, and an
   empty queue reads "All sorted". No migration.
+- **Sorting queue keyboard shortcuts.** J / K move to the next /
+  previous item, Enter files (only when File is enabled: every
+  misfiling guard still applies), R opens Reject and N chooses New
+  case. They never fire while you type in a field or with Ctrl, Cmd or
+  Alt held; a hint line in the item pane lists them. While an action
+  runs the item list is disabled, and an action that answers late no
+  longer pulls you back if you have moved to another item; only the
+  latest case search's results are shown. No migration.
 
 ### Closed: the open items from the 22 Nov release
 

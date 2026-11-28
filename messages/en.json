@@ -13965,6 +13965,7 @@
     },
     "queue": {
       "listLabel": "Waiting to be sorted",
+      "keysHint": "Shortcuts: J / K next / previous item · Enter file · R reject · N new case",
       "position": "Item {n} of {total}",
       "noFile": "Message without a file",
       "kindLabel": "What is it?",

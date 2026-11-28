@@ -13965,6 +13965,7 @@
     },
     "queue": {
       "listLabel": "분류 대기 중",
+      "keysHint": "단축키: J / K 다음 / 이전 항목 · Enter 등록 · R 거부 · N 새 케이스",
       "position": "{total}개 중 {n}번째",
       "noFile": "파일 없는 메시지",
       "kindLabel": "어떤 항목인가요?",

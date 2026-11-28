@@ -8,7 +8,14 @@
  * needs both; a company mismatch needs the case number typed; reject
  * needs a reason. Every permission is the server's.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { CircleCheck, Search } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -43,6 +50,7 @@ import {
 } from '@/lib/desk/friendly';
 import { sameCompany } from '@/lib/desk/intake-form';
 import { DESK_TIME_ZONE, dayHeading, timeText } from '@/lib/desk/my-uploads';
+import { queueKeyAction, stepFocus } from '@/lib/desk/queue-keys';
 import {
   REJECT_QUICK,
   SORT_KINDS,
@@ -75,6 +83,13 @@ import { useDocTypes } from './use-doc-types';
 
 const FOCUS =
   'outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+
+/** What the focused panel offers the Enter / R / N shortcuts (null: off). */
+type PanelKeys = {
+  file: (() => void) | null;
+  reject: (() => void) | null;
+  newCase: (() => void) | null;
+};
 
 function bankName(banks: readonly DeskBank[], code: string | null) {
   if (!code) return null;
@@ -153,6 +168,40 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
     setFocusId(step.focusId);
     requestAnimationFrame(() => paneRef.current?.focus());
   };
+
+  // Keyboard shortcuts (queue-keys.ts). J/K follow the list's disabled
+  // state; Enter, R and N go to the panel, whose own guards decide.
+  const panelKeys = useRef<PanelKeys | null>(null);
+  const focusedId = focused?.itemId ?? null;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const action = queueKeyAction({
+        key: e.key,
+        code: e.code,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        repeat: e.repeat,
+        defaultPrevented: e.defaultPrevented,
+        target: e.target instanceof HTMLElement ? e.target : null,
+      });
+      if (action === null || busy) return;
+      if (action === 'next' || action === 'prev') {
+        const to = stepFocus(ordered, focusedId, action === 'next' ? 1 : -1);
+        if (to === null) return;
+        e.preventDefault();
+        setFocusId(to);
+        requestAnimationFrame(() => paneRef.current?.focus());
+        return;
+      }
+      const act = panelKeys.current?.[action];
+      if (!act) return;
+      e.preventDefault();
+      act();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [ordered, focusedId, busy]);
 
   if (denied)
     return (
@@ -238,6 +287,9 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
               >
                 {tu('queue.position', pos)}
               </h2>
+              <p className="text-muted-foreground hidden text-xs sm:block">
+                {tu('queue.keysHint')}
+              </p>
               <FocusDetails item={focused} banks={banks} />
               <PreviewBeside
                 preview={
@@ -258,6 +310,7 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
                   banks={banks}
                   onDone={(r) => onDone(focused.itemId, r)}
                   onBusy={setBusy}
+                  keysRef={panelKeys}
                 />
               </PreviewBeside>
             </section>
@@ -330,11 +383,13 @@ function SortPanel({
   banks,
   onDone,
   onBusy,
+  keysRef,
 }: {
   item: QueueItem;
   banks: readonly DeskBank[];
   onDone: (r: ItemResult) => void;
   onBusy: (busy: boolean) => void;
+  keysRef: RefObject<PanelKeys | null>;
 }) {
   const t = useTranslations('Desk');
   const tf = useTranslations('DeskForms');
@@ -453,6 +508,39 @@ function SortPanel({
   };
 
   const id = item.itemId;
+  // One disabled state for the File button and the Enter shortcut.
+  const fileDisabled = busy || fileBlocked !== null;
+  const fileNow = () =>
+    picked &&
+    fileKind &&
+    run(() =>
+      deskApi.file(id, {
+        caseId: picked.caseId,
+        kind: fileKind,
+        docKey: docKey.trim() || null,
+      })
+    );
+  const openReject = () => {
+    setRejecting(true);
+    requestAnimationFrame(() =>
+      document.getElementById(`sort-reason-${id}`)?.focus()
+    );
+  };
+  useEffect(() => {
+    keysRef.current = {
+      // Enter files only where the File button is on screen and enabled.
+      file: sortForm(kind) === 'file' && !fileDisabled ? fileNow : null,
+      reject: busy ? null : openReject,
+      newCase: busy ? null : () => setKind('new_case'),
+    };
+  });
+  useEffect(
+    () => () => {
+      keysRef.current = null;
+    },
+    [keysRef]
+  );
+
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
@@ -634,19 +722,9 @@ function SortPanel({
 
           <div className="flex flex-wrap items-center gap-3">
             <Button
-              disabled={busy || fileBlocked !== null}
+              disabled={fileDisabled}
               aria-describedby={fileBlocked ? `sort-file-why-${id}` : undefined}
-              onClick={() =>
-                picked &&
-                fileKind &&
-                run(() =>
-                  deskApi.file(id, {
-                    caseId: picked.caseId,
-                    kind: fileKind,
-                    docKey: docKey.trim() || null,
-                  })
-                )
-              }
+              onClick={fileNow}
             >
               {t('sort.fileTo', { number: picked ? caseLabel(picked) : '' })}
             </Button>
@@ -739,11 +817,7 @@ function SortPanel({
 
       <div className="space-y-2 border-t pt-3">
         {!rejecting ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setRejecting(true)}
-          >
+          <Button size="sm" variant="outline" onClick={openReject}>
             {tu('queue.reject.open')}
           </Button>
         ) : (
