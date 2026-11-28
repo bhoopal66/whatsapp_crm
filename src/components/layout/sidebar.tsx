@@ -497,9 +497,12 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           {/* Main navigation: headed groups (nav-items.ts), then Settings
             set apart at the foot — below everything while the groups
             fit, after them once the nav scrolls. */}
+          {/* The foot fades out (the bottom padding is what fades, so a
+            fully scrolled list loses nothing): a row cut off by the account
+            footer reads as "more below", not as a clipped item. */}
           <nav
             aria-label={t('navLabel')}
-            className="flex flex-1 flex-col overflow-y-auto px-3 py-4"
+            className="flex flex-1 flex-col overflow-y-auto px-3 pt-4 pb-6 mask-b-from-[calc(100%-1.5rem)]"
           >
             <div className="flex flex-col gap-4">
               {navGroups.map((group) => {
