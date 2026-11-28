@@ -267,8 +267,11 @@ async function readSettings(
           : Number(cap),
     };
   } catch {
-    // Unreadable: enforce counts as on; no owner cap is known.
-    return { enforce: true, dailyMarketingCap: null };
+    // Unreadable: watch mode (enforce off). Enforce is off by default and
+    // most accounts never turn it on, so a blip on this one read must not
+    // hold or fail their sends; the decision is still logged as
+    // watch-only. No owner cap is known.
+    return { enforce: false, dailyMarketingCap: null };
   }
 }
 

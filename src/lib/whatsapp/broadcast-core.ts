@@ -774,7 +774,9 @@ export async function deliverBroadcast(
             status: 'failed',
             error_message: sendProtectionReason(guard.reason),
           })
-          .eq('id', recipient.recipientRowId);
+          .eq('id', recipient.recipientRowId)
+          // Never over a row another pass has sent or is sending.
+          .in('status', ['pending', 'failed']);
         continue;
       }
       reservation = guard.reservation;

@@ -219,6 +219,23 @@ describe('the send guard before each broadcast recipient', () => {
     );
   });
 
+  it('a refusal never overwrites a recipient another pass already sent', async () => {
+    checkSend.mockResolvedValue({
+      allow: false,
+      reason: 'SUPPRESSED_NO_REPLY',
+      enforced: true,
+    });
+    const w = world(1);
+    const plan = planFor(w);
+    // A concurrent pass sent it after this pass was planned.
+    w.broadcast_recipients[0].status = 'sent';
+    await deliverBroadcast(fakeDb(w), plan);
+
+    expect(sendTemplate).not.toHaveBeenCalled();
+    expect(statuses(w)).toEqual(['sent']);
+    expect(w.broadcast_recipients[0].error_message).toBeNull();
+  });
+
   it('the daily ramp stops the pass, the rest pending for Resume', async () => {
     checkSend.mockResolvedValueOnce(allowHeld).mockResolvedValue({
       allow: false,

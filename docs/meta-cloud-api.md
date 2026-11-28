@@ -142,7 +142,8 @@ called through `check-send.ts`). It is **off by default**. The owner
 switches it on with **Enforce** in **Settings → WhatsApp → Number
 protection**. While Enforce is off nothing is held. Every decision is
 still logged, marked as not enforced. If the setting cannot be read, it counts as
-on.
+off for that send (logged as watch-only), so a database blip never holds the
+sends of an account that has not switched Enforce on.
 
 The first rule that matches wins:
 

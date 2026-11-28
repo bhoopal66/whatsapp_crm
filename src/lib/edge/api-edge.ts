@@ -53,10 +53,28 @@ export function isApiLimitExempt(pathname: string): boolean {
   if (pathname === '/api/v1' || pathname.startsWith('/api/v1/')) return true;
   if (pathname === '/api/pbx/gateway/events') return true;
   if (pathname.startsWith('/api/pbx/yeastar/events/')) return true;
-  const segments = pathname.split('/').filter(Boolean);
-  if (segments.includes('webhook')) return true;
-  return segments[segments.length - 1] === 'cron';
+  // Exact paths, not "any segment named webhook / last segment cron": a
+  // dynamic route would match those too (`/api/contacts/cron` is served by
+  // contacts/[id]). The route walk in api-edge.test.ts fails when a new
+  // webhook or cron route is missing here.
+  return INBOUND_PATHS.has(pathname);
 }
+
+const INBOUND_PATHS: ReadonlySet<string> = new Set([
+  '/api/whatsapp/webhook',
+  '/api/whatsapp/meta/webhook',
+  '/api/whatsapp/openwa/webhook',
+  '/api/rcs/webhook',
+  '/api/sms/webhook',
+  '/api/taamul-sales/webhook',
+  '/api/automations/cron',
+  '/api/flows/cron',
+  '/api/journeys/cron',
+  '/api/pbx/cron',
+  '/api/deal-rooms/cron',
+  '/api/whatsapp/broadcast/cron',
+  '/api/whatsapp/health/cron',
+]);
 
 export interface ApiLimits {
   /** Requests per window for one signed-in person; 0 = off. */

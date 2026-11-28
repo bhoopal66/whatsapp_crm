@@ -80,6 +80,9 @@ describe('isApiLimitExempt', () => {
       '/api/v1x/thing',
       '/api/healthz/extra',
       '/api/cron-settings',
+      // Dynamic routes whose id happens to read cron / webhook.
+      '/api/contacts/cron',
+      '/api/conversations/webhook/notes',
     ]) {
       expect(isApiLimitExempt(p), p).toBe(false);
     }

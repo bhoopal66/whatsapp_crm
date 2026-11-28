@@ -239,7 +239,7 @@ describe('checkSend, enforce on', () => {
     }
   });
 
-  it('an unreadable enforce switch counts as on', async () => {
+  it('an unreadable enforce switch counts as off (watch mode): the send goes ahead', async () => {
     const { client } = fake({
       rpc: {
         meta_protection_settings_get: () => ({
@@ -250,9 +250,9 @@ describe('checkSend, enforce on', () => {
       tables: { meta_number_state: [{ account_status: 'BANNED' }] },
     });
     expect(await checkSend(client, session, NOW)).toEqual({
-      allow: false,
+      allow: true,
       reason: 'TOTAL_BLOCK',
-      enforced: true,
+      enforced: false,
     });
   });
 });
