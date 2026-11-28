@@ -352,6 +352,16 @@ describe('openwaSessionUrls', () => {
 
 describe('Scan again (relink)', () => {
   const relink: ConnectEvent = { type: 'relink', configId: 'cfg-9', at: T0 };
+  const started: ConnectEvent = { type: 'startAnswered', ok: true };
+
+  it('create flow never holds polls for a start', () => {
+    const s = run(...created);
+    expect(s.startPending).toBe(false);
+    expect(
+      connectReducer(s, { type: 'polled', status: 'qr_ready', at: T0 + 1 })
+        .phase
+    ).toBe('showingQr');
+  });
 
   it('polls the existing number without creating one', () => {
     const s = run(relink);
@@ -364,8 +374,64 @@ describe('Scan again (relink)', () => {
     expect(isPolling(s)).toBe(true);
   });
 
+  it('holds every poll until the start has answered', () => {
+    const pending = run(relink);
+    expect(pending.startPending).toBe(true);
+    const polled = connectReducer(pending, {
+      type: 'polled',
+      status: 'failed',
+      at: T0,
+    });
+    // A `failed` read before the start took effect must not end the dialog.
+    expect(polled).toBe(pending);
+    const answered = connectReducer(pending, started);
+    expect(answered).toMatchObject({
+      phase: 'waitingForQr',
+      startPending: false,
+    });
+    expect(
+      connectReducer(answered, { type: 'polled', status: 'failed', at: T0 })
+    ).toMatchObject({ phase: 'failed', failure: 'notLinked' });
+  });
+
+  it('a start that failed ends in the failed state with the server text', () => {
+    const s = run(relink, { type: 'startAnswered', ok: false, error: 'busy' });
+    expect(s).toMatchObject({
+      phase: 'failed',
+      failure: 'createFailed',
+      error: 'busy',
+      startPending: false,
+    });
+    expect(isPolling(s)).toBe(false);
+    expect(needsCleanup(s)).toBe(false);
+    const bare = run(relink, { type: 'startAnswered', ok: false });
+    expect(bare).toMatchObject({ failure: 'createFailed', error: null });
+  });
+
+  it('Retry repeats the hold: pending again, then polls after the answer', () => {
+    const failed = run(relink, { type: 'startAnswered', ok: false });
+    const again = connectReducer(failed, { ...relink, at: T0 + 60_000 });
+    expect(again).toMatchObject({ phase: 'waitingForQr', startPending: true });
+    const ok = connectReducer(again, started);
+    expect(ok.startPending).toBe(false);
+    expect(
+      connectReducer(ok, {
+        type: 'polled',
+        status: 'qr_ready',
+        at: T0 + 61_000,
+      }).phase
+    ).toBe('showingQr');
+  });
+
+  it('ignores a start answer outside a pending relink', () => {
+    const create = run(...created);
+    expect(connectReducer(create, started)).toBe(create);
+    const ok = run(relink, started);
+    expect(connectReducer(ok, { type: 'startAnswered', ok: false })).toBe(ok);
+  });
+
   it('shows the QR, then connects', () => {
-    let s = run(relink, {
+    let s = run(relink, started, {
       type: 'polled',
       status: 'qr_ready',
       qrCode: 'data:image/png;base64,QQ',
@@ -385,17 +451,21 @@ describe('Scan again (relink)', () => {
   });
 
   it('never plans to delete the number, mid-poll, failed or timed out', () => {
-    const polling = run(relink, {
+    const polling = run(relink, started, {
       type: 'polled',
       status: 'qr_ready',
       at: T0 + 3_000,
     });
     expect(needsCleanup(polling)).toBe(false);
     expect(cleanupPlan(polling)).toBe('none');
-    const failed = run(relink, { type: 'polled', status: 'failed', at: T0 });
+    const failed = run(relink, started, {
+      type: 'polled',
+      status: 'failed',
+      at: T0,
+    });
     expect(failed).toMatchObject({ phase: 'failed', failure: 'notLinked' });
     expect(cleanupPlan(failed)).toBe('none');
-    const timedOut = run(relink, {
+    const timedOut = run(relink, started, {
       type: 'polled',
       status: 'qr_ready',
       at: T0 + OPENWA_GIVE_UP_MS,
@@ -408,7 +478,7 @@ describe('Scan again (relink)', () => {
   });
 
   it('waits through disconnected while OpenWA restarts the session', () => {
-    const s = run(relink, {
+    const s = run(relink, started, {
       type: 'polled',
       status: 'disconnected',
       at: T0 + 3_000,
@@ -424,7 +494,11 @@ describe('Scan again (relink)', () => {
   });
 
   it('starts again after a failure, and not while polling', () => {
-    const failed = run(relink, { type: 'polled', status: 'failed', at: T0 });
+    const failed = run(relink, started, {
+      type: 'polled',
+      status: 'failed',
+      at: T0,
+    });
     const again = connectReducer(failed, { ...relink, at: T0 + 60_000 });
     expect(again).toMatchObject({
       phase: 'waitingForQr',
@@ -432,14 +506,18 @@ describe('Scan again (relink)', () => {
       failure: null,
       relink: true,
     });
-    const polling = run(relink);
+    const polling = run(relink, started);
     expect(connectReducer(polling, { ...relink, configId: 'other' })).toBe(
       polling
     );
   });
 
   it('only closing (reset) leaves relink mode; then Connect works', () => {
-    const failed = run(relink, { type: 'polled', status: 'failed', at: T0 });
+    const failed = run(relink, started, {
+      type: 'polled',
+      status: 'failed',
+      at: T0,
+    });
     const reset = connectReducer(failed, { type: 'reset' });
     expect(reset.relink).toBe(false);
     expect(connectReducer(reset, { type: 'start' })).toMatchObject({

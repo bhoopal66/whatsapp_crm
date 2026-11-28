@@ -145,6 +145,12 @@ export interface ConnectState {
    * number, whatever happens: closing only stops showing the QR.
    */
   relink: boolean;
+  /**
+   * "Scan again": the start request has not answered yet. No status poll
+   * runs meanwhile, or it would read the still-`failed` session and give
+   * up before the start takes effect.
+   */
+  startPending: boolean;
 }
 
 export type ConnectEvent =
@@ -153,6 +159,8 @@ export type ConnectEvent =
   /** "Scan again" on an existing, logged-out number. */
   | { type: 'relink'; configId: string; at: number }
   | { type: 'createFailed'; notConfigured: boolean; error?: string }
+  /** "Scan again": the start request answered (`ok`) or failed. */
+  | { type: 'startAnswered'; ok: boolean; error?: string }
   | {
       type: 'polled';
       status: string;
@@ -179,6 +187,7 @@ export const initialConnectState: ConnectState = {
   error: null,
   lastStatus: null,
   relink: false,
+  startPending: false,
 };
 
 /** True while a poll answer is still meaningful. */
@@ -229,6 +238,7 @@ export function connectReducer(
         configId: event.configId,
         startedAt: event.at,
         relink: true,
+        startPending: true,
       };
     case 'created':
       if (state.phase !== 'creating') return state;
@@ -246,6 +256,21 @@ export function connectReducer(
         failure: event.notConfigured ? 'notConfigured' : 'createFailed',
         error: event.error ?? null,
       };
+    case 'startAnswered':
+      if (!state.relink || !state.startPending || !isPolling(state)) {
+        return state;
+      }
+      // A failed start leaves the session stopped: waiting five minutes
+      // for a QR that cannot come helps nobody. Retry starts it again.
+      return event.ok
+        ? { ...state, startPending: false }
+        : {
+            ...state,
+            startPending: false,
+            phase: 'failed',
+            failure: 'createFailed',
+            error: event.error ?? null,
+          };
     case 'refused':
       if (!isPolling(state)) return state;
       // The number is gone already: nothing is left for the dialog to
@@ -265,7 +290,7 @@ export function connectReducer(
         : state;
     case 'polled': {
       // A late answer after cancel, failure or success changes nothing.
-      if (!isPolling(state)) return state;
+      if (!isPolling(state) || state.startPending) return state;
       const next = { ...state, lastStatus: event.status };
       const keepPolling = isKeepPollingStatus(event.status);
       if (!keepPolling && isLinkedStatus(event.status)) {

@@ -197,16 +197,20 @@ describe('startOpenWANumber — "Scan again"', () => {
     expect(startSession).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['ready', 'qr_ready', 'initializing'])(
-    'never starts a %s session',
-    async (status) => {
-      getSession.mockResolvedValue({ status });
-      const res = await startOpenWANumber('acct-1', row);
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ started: false, status });
-      expect(startSession).not.toHaveBeenCalled();
-    }
-  );
+  it.each([
+    'ready',
+    'qr_ready',
+    'initializing',
+    'authenticating',
+    'action_required',
+    'some_future_status',
+  ])('never starts a %s session', async (status) => {
+    getSession.mockResolvedValue({ status });
+    const res = await startOpenWANumber('acct-1', row);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ started: false, status });
+    expect(startSession).not.toHaveBeenCalled();
+  });
 
   it("reads OpenWA's 409 (already starting) as fine", async () => {
     getSession.mockResolvedValue({ status: 'disconnected' });
@@ -217,6 +221,26 @@ describe('startOpenWANumber — "Scan again"', () => {
       started: true,
       status: 'disconnected',
     });
+  });
+
+  it('makes the next poll read the gateway again after a non-409 failure', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let t = 8_000_000;
+    const now = () => t;
+    getSession.mockResolvedValueOnce({ status: 'disconnected' });
+    await probeOpenWANumber(db, 'acct-1', row, { now });
+
+    getSession.mockResolvedValueOnce({ status: 'disconnected' });
+    startSession.mockRejectedValue(new OpenWAError('boom', 500));
+    const failed = await startOpenWANumber('acct-1', row);
+    expect(failed.status).not.toBe(200);
+
+    t += 1;
+    getSession.mockResolvedValueOnce({ status: 'initializing' });
+    const poll = await probeOpenWANumber(db, 'acct-1', row, { now });
+    expect(await poll.json()).toEqual({ status: 'initializing' });
+    expect(getSession).toHaveBeenCalledTimes(3);
+    error.mockRestore();
   });
 
   it('answers an unreachable gateway as the probe does', async () => {

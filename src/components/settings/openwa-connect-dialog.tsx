@@ -17,7 +17,7 @@
 // never deletes anything (the reducer's `relink` flag).
 // ============================================================
 
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { CheckCircle2, Loader2, TriangleAlert } from 'lucide-react';
@@ -52,12 +52,26 @@ type SessionUrls = ReturnType<typeof openwaSessionUrls>;
 /**
  * "Scan again" asks the server to start the session, once per begin: a
  * phone WhatsApp logged out leaves it stopped, with no QR, until then.
- * The answer is not read; the poll shows progress and still gives up.
+ * Resolves with the server's error text when the start did not take;
+ * the poll waits for this answer.
  */
-function requestStart(baseUrl: string, configId: string) {
-  fetch(openwaSessionUrls(baseUrl).start(configId), { method: 'POST' }).catch(
-    () => {}
-  );
+async function requestStart(
+  baseUrl: string,
+  configId: string
+): Promise<{ ok: true } | { ok: false; error?: string }> {
+  try {
+    const res = await fetch(openwaSessionUrls(baseUrl).start(configId), {
+      method: 'POST',
+    });
+    if (res.ok) return { ok: true };
+    const body = await res.json().catch(() => ({}));
+    return {
+      ok: false,
+      error: typeof body?.error === 'string' ? body.error : undefined,
+    };
+  } catch {
+    return { ok: false };
+  }
 }
 
 /**
@@ -152,7 +166,7 @@ export function OpenWAConnectDialog({
   // after create runs at once.
   // A hidden tab does not poll: it waits for the tab to be shown again.
   useEffect(() => {
-    if (!polling || !configId) return;
+    if (!polling || !configId || state.startPending) return;
     let alive = true;
     const delay = openwaPollDelayMs(pollSeq, document.hidden);
     if (delay === null) {
@@ -199,26 +213,38 @@ export function OpenWAConnectDialog({
       alive = false;
       clearTimeout(timer);
     };
-  }, [polling, configId, pollSeq, baseUrl]);
+  }, [polling, configId, pollSeq, baseUrl, state.startPending]);
 
   useEffect(() => {
     if (state.phase === 'connected') onConnectedRef.current();
   }, [state.phase]);
+
+  // The answer is read: the poll starts only after it, and a start that
+  // failed ends in the failed state, where Retry is.
+  const beginStart = useCallback(
+    async (id: string) => {
+      const gen = generation.current;
+      const answer = await requestStart(baseUrl, id);
+      if (gen !== generation.current) return;
+      dispatch({ type: 'startAnswered', ...answer });
+    },
+    [baseUrl]
+  );
 
   // "Scan again" starts polling as soon as the dialog opens.
   useEffect(() => {
     if (!open || !relinkConfigId || state.phase !== 'idle') return;
     setPollSeq(0);
     dispatch({ type: 'relink', configId: relinkConfigId, at: Date.now() });
-    requestStart(baseUrl, relinkConfigId);
-  }, [open, relinkConfigId, state.phase, baseUrl]);
+    void beginStart(relinkConfigId);
+  }, [open, relinkConfigId, state.phase, beginStart]);
 
   function rescan() {
     const id = state.relink ? state.configId : relinkConfigId;
     if (!id || polling) return;
     setPollSeq(0);
     dispatch({ type: 'relink', configId: id, at: Date.now() });
-    requestStart(baseUrl, id);
+    void beginStart(id);
   }
 
   async function connect() {
