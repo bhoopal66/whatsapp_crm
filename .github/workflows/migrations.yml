@@ -1709,6 +1709,11 @@ jobs:
       - name: Verify the call matrix
         run: supabase db query --local --file supabase/ci/verify-call-matrix.sql
 
+      # Migration 342: only agents and up of the active workspace write
+      # chat-media and flow-media from a session. Rolled back.
+      - name: Verify media upload role
+        run: supabase db query --local --file supabase/ci/verify-media-upload-role.sql
+
       # Migration 343: the in-chat AI assistant. The switch is off by
       # default; only an admin+ of the active account sets it; members
       # read it, other workspaces do not; the usage log takes

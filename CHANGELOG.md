@@ -12,6 +12,18 @@ and polish.
 
 ## [Unreleased]
 
+### Security: fixes from the 28 Nov security scan
+
+- Only agents and up can upload, change or delete WhatsApp and flow media
+  from the app; a viewer could upload before. The rule also holds if an
+  older migration is re-run.
+- Uploaded media is stored with a safe file type, whatever the browser
+  claims.
+- The phone system webhook answers 200 instead of 429 when flooded (over
+  100 pushes a second); those pushes are dropped, not replayed.
+
+**Migration required: 342** (`342_media_upload_role.sql`, after 083).
+
 ### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
 
 The recording player (customer page, Calls, team recordings) has a seek bar:

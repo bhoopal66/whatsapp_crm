@@ -13,15 +13,15 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
 }));
 vi.mock('@/lib/push/config', () => ({ pushConfig: mocks.pushConfig }));
 vi.mock('@/lib/push/dispatch', () => ({ dispatchPush: mocks.dispatchPush }));
-vi.mock('@/lib/rate-limit', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/rate-limit')>()),
-  checkRateLimit: () => ({ success: true }),
-}));
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({ rpc: mocks.rpc }),
 }));
 
+import { RATE_LIMITS } from '@/lib/rate-limit';
+
 import { POST } from './route';
+
+const BUDGET = RATE_LIMITS.pushTest.limit;
 
 type Row = [user: string, kind: string, outcome: string];
 /** The dispatch pass reports these rows. */
@@ -33,7 +33,12 @@ const pass = (rows: Row[]) =>
   });
 
 describe('POST /api/push/test', () => {
+  // The limiter is module state: a fresh minute for every test.
+  let clock = Date.parse('2026-11-28T00:00:00Z');
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    clock += 120_000;
+    vi.setSystemTime(clock);
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.getCurrentAccount.mockResolvedValue({
@@ -104,5 +109,32 @@ describe('POST /api/push/test', () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'boom' } });
     expect((await POST()).status).toBe(500);
     expect(mocks.dispatchPush).not.toHaveBeenCalled();
+  });
+
+  it('answers 429 with Retry-After once the budget for the minute is spent, no dispatch', async () => {
+    for (let i = 0; i < BUDGET; i++) expect((await POST()).status).toBe(200);
+    mocks.dispatchPush.mockClear();
+    mocks.rpc.mockClear();
+    const res = await POST();
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toBe('Rate limit exceeded');
+    expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(mocks.dispatchPush).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('counts per user and frees the budget after the window', async () => {
+    for (let i = 0; i < BUDGET; i++) await POST();
+    mocks.getCurrentAccount.mockResolvedValue({
+      userId: 'user-9',
+      accountId: 'acct-1',
+    });
+    expect((await POST()).status).toBe(200);
+    mocks.getCurrentAccount.mockResolvedValue({
+      userId: 'user-1',
+      accountId: 'acct-1',
+    });
+    vi.setSystemTime(clock + 61_000);
+    expect((await POST()).status).toBe(200);
   });
 });
