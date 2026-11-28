@@ -1,5 +1,6 @@
 import { pickActiveProfile } from "@/lib/auth/active-profile";
 import { createClient } from "@/lib/supabase/client";
+import { chatMediaStoredMime, safeStoredMime } from "./safe-mime";
 
 /**
  * Shared media-upload helper for Supabase Storage buckets that use the
@@ -134,7 +135,12 @@ export async function uploadAccountMedia(
   const { error: upErr } = await supabase.storage.from(bucket).upload(path, file, {
     cacheControl: "3600",
     upsert: false,
-    contentType: file.type,
+    // Never the browser's word for it: html/svg/xml would be served as
+    // script from the app's origin.
+    contentType:
+      bucket === "chat-media"
+        ? chatMediaStoredMime(file.type)
+        : safeStoredMime(file.type),
   });
   if (upErr) throw new Error(upErr.message);
 
