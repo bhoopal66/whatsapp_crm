@@ -2638,6 +2638,7 @@
       "labelTooLong": "Label must be {max} characters or fewer",
       "copied": "Invite link copied",
       "clipboardBlocked": "Clipboard blocked — copy the link manually",
+      "createdAfterClose": "An invitation was created after you closed the window, so its link was not shown. Revoke it in the list and create a new one.",
       "whatsappMessage": "Join {accountName} on Taamul Connect using this link (valid for {expiresInDays} days): {url}",
       "bankGuestHint": "Bank guests are added by email with “Add person”, not by link."
     },

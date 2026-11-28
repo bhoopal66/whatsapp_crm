@@ -133,7 +133,7 @@ import {
   seatClosedAction,
   SLEPT_AFTER_MS,
   liveSince,
-  PRESENCE_WINDOW_MS,
+  isSeatedElsewhere,
   presentParticipants,
 } from '@/lib/meetings/room/presence';
 import { WORKSPACE_CHANGED_STATUS } from '@/lib/auth/workspace-changed';
@@ -1524,16 +1524,19 @@ export class MeetingCallEngine {
   /** Whether this person is in the meeting on another device or tab. */
   private async seatedElsewhere(seat: string | null): Promise<boolean> {
     if (!this.viewer.userId) return false;
-    const { data } = await this.supabase
+    const { data, error } = await this.supabase
       .from('meeting_participants')
       .select('id, last_seen_at')
       .eq('meeting_id', this.meetingId)
       .eq('user_id', this.viewer.userId)
       .is('left_at', null);
-    const now = Date.now() + this.skew;
-    return ((data ?? []) as { id: string; last_seen_at: string }[]).some(
-      (r) =>
-        r.id !== seat && now - Date.parse(r.last_seen_at) < PRESENCE_WINDOW_MS
+    return isSeatedElsewhere(
+      {
+        data: data as { id: string; last_seen_at: string }[] | null,
+        error,
+      },
+      seat,
+      Date.now() + this.skew
     );
   }
 

@@ -38,6 +38,27 @@ export function seatClosedAction(s: {
 export const PRESENCE_WINDOW_MS = 60_000;
 
 /**
+ * Whether the read of this person's open seats says they are in the meeting
+ * from another seat. A failed read is "yes": we cannot tell, and a rejoin
+ * that guessed wrong would close the seat taken on their phone, where
+ * leaving costs one tap.
+ */
+export function isSeatedElsewhere(
+  read: {
+    data: { id: string; last_seen_at: string }[] | null;
+    error: unknown;
+  },
+  seat: string | null,
+  nowMs: number
+): boolean {
+  if (read.error) return true;
+  return (read.data ?? []).some(
+    (r) =>
+      r.id !== seat && nowMs - Date.parse(r.last_seen_at) < PRESENCE_WINDOW_MS
+  );
+}
+
+/**
  * Present = not left, and heard from within the window. `nowMs` is the
  * server's clock as the browser best knows it (`Date.now() + skew`),
  * because `last_seen_at` is stamped by the database.

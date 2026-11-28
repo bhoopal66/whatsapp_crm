@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MeetingCallEngine } from '@/hooks/use-meeting-call';
 
-import { seatClosedAction, SLEPT_AFTER_MS } from './presence';
+import {
+  isSeatedElsewhere,
+  PRESENCE_WINDOW_MS,
+  seatClosedAction,
+  SLEPT_AFTER_MS,
+} from './presence';
 
 // The silent-seat sweep (lapse.ts) closes the seat of a device that slept.
 // Waking up takes a new seat; a seat another tab took still ends this one.
@@ -120,5 +125,28 @@ describe('a seat closed while the device slept', () => {
     const s = await wake(240_000);
     expect(s.inner.reconnect).not.toHaveBeenCalled();
     expect(s.engine.getSnapshot()).toMatchObject({ error: 'seat_closed' });
+  });
+});
+
+describe('isSeatedElsewhere', () => {
+  const now = 1_000_000;
+  const row = (id: string, ageMs: number) => ({
+    id,
+    last_seen_at: new Date(now - ageMs).toISOString(),
+  });
+
+  it('is true for a fresh row of another seat only', () => {
+    const ok = (data: ReturnType<typeof row>[]) =>
+      isSeatedElsewhere({ data, error: null }, 'mine', now);
+    expect(ok([row('phone', 1_000)])).toBe(true);
+    expect(ok([row('mine', 1_000)])).toBe(false);
+    expect(ok([row('phone', PRESENCE_WINDOW_MS + 1)])).toBe(false);
+    expect(ok([])).toBe(false);
+  });
+
+  it('treats a failed read as seated elsewhere, so the rejoin is not made', () => {
+    expect(
+      isSeatedElsewhere({ data: null, error: { code: '500' } }, 'm', now)
+    ).toBe(true);
   });
 });
