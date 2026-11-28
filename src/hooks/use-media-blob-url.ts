@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { isProxiedMediaUrl } from '@/lib/media/blob-cache';
-import { loadDrawableBlob, mediaFailure } from '@/lib/media/drawable-blob';
+import {
+  loadDrawableBlob,
+  PictureTooLargeError,
+} from '@/lib/media/drawable-blob';
 import { browserMediaUrl } from '@/lib/media/own-object';
 
 /** `tooLarge`: loaded, but not safe to draw; offer it as a download. */
@@ -60,12 +63,9 @@ export function useMediaBlobUrl(
       })
       .catch((err) => {
         if (cancelled) return;
-        setResolved({
-          url,
-          attempt,
-          objectUrl: null,
-          failed: mediaFailure(err),
-        });
+        const failed =
+          err instanceof PictureTooLargeError ? 'tooLarge' : 'error';
+        setResolved({ url, attempt, objectUrl: null, failed });
       });
 
     return () => {
