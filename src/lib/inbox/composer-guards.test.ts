@@ -217,7 +217,7 @@ describe('composer guards', () => {
       /const sendInteractive = useCallback\(\(\) => \{\s*if \(refuseBlocked\(\)\) return;/
     );
     expect(box).toMatch(
-      /onSend=\{\(note\) => \{\s*if \(refuseBlocked\(\)\) return;/
+      /onSend=\{\(note\) => \{\s*if \(refuseBlocked\(\)\) return(?: false)?;/
     );
   });
 

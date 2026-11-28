@@ -81,9 +81,11 @@ describe('groupUploadName', () => {
     }
   });
 
-  it('is needed: buildMediaPath alone keeps an odd extension', () => {
+  // buildMediaPath now keeps an extension to [a-z0-9]{1,8} itself (else
+  // 'bin'), so an odd one no longer makes a path the send route refuses.
+  it('buildMediaPath alone no longer keeps an odd extension', () => {
     const path = buildMediaPath(ACC, 'a.p df', 1, GROUP_MEDIA_FOLDER);
-    expect(isGroupUploadPath(path)).toBe(false);
+    expect(isGroupUploadPath(path)).toBe(true);
   });
 });
 
