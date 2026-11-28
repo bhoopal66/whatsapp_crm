@@ -111,9 +111,13 @@ export function contentSecurityPolicy(
     // Supabase REST + realtime (WSS), hosted or self-hosted. All Meta
     // API calls happen server-side, so graph.facebook.com does not
     // belong here. Cloudflare Realtime for video meetings (106). The
-    // PBX for the browser softphone.
+    // PBX for the browser softphone. blob: = a page reading back what it
+    // made itself (a recorded voice note before it is sent): seen in
+    // report-only on /chat (2026-11-25), and nothing leaves the browser.
+    // No https: here: an external voice note (a gateway's storage link)
+    // plays through media-src and only loses its drawn waveform.
     join(
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com",
+      "connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com",
       supabase,
       supabaseWs,
       pbx,

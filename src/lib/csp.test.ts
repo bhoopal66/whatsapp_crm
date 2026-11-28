@@ -18,7 +18,7 @@ describe('contentSecurityPolicy', () => {
         "media-src 'self' blob: https:",
         "font-src 'self' data:",
         "frame-src 'self' https://*.supabase.co",
-        "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com",
+        "connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com",
         "frame-ancestors 'none'",
         "base-uri 'none'",
         "manifest-src 'self'",
@@ -66,7 +66,7 @@ describe('contentSecurityPolicy', () => {
       "script-src 'self' 'wasm-unsafe-eval' https://cdn.example.com"
     );
     expect(directive(csp, 'connect-src')).toBe(
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com https://db.example.com wss://db.example.com https://pbx.example.com:8088 wss://pbx.example.com:8088"
+      "connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com https://db.example.com wss://db.example.com https://pbx.example.com:8088 wss://pbx.example.com:8088"
     );
     expect(directive(csp, 'media-src')).toBe(
       "media-src 'self' blob: https: https://db.example.com"
@@ -93,7 +93,7 @@ describe('contentSecurityPolicy', () => {
       supabaseUrl: 'http://localhost:54321',
     });
     expect(directive(csp, 'connect-src')).toBe(
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com http://localhost:54321 ws://localhost:54321"
+      "connect-src 'self' blob: https://*.supabase.co wss://*.supabase.co https://rtc.live.cloudflare.com http://localhost:54321 ws://localhost:54321"
     );
   });
 });
