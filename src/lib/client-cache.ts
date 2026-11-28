@@ -49,7 +49,7 @@ export function cachedQuery<T>(
   key: string,
   ttlMs: number,
   loader: () => Promise<T>,
-  now: number = Date.now(),
+  now: number = Date.now()
 ): Promise<T> {
   const hit = store.get(key);
   if (hit && hit.expiresAt > now) return hit.promise as Promise<T>;
@@ -169,4 +169,3 @@ export function chatPermissionsCacheKey(
  * explicitly) shows up without a reload.
  */
 export const REFERENCE_CACHE_TTL_MS = 5 * 60_000;
-

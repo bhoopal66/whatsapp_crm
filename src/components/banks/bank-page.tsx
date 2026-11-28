@@ -178,7 +178,9 @@ export function BankPage({ bankWsId }: { bankWsId: string }) {
   >(null);
   const loadPage = useCallback(async () => {
     try {
-      const res = await fetch(`/api/banks/${encodeURIComponent(bankWsId)}`, { cache: 'no-store' });
+      const res = await fetch(`/api/banks/${encodeURIComponent(bankWsId)}`, {
+        cache: 'no-store',
+      });
       if (res.status === 404) return setPage('missing');
       if (!res.ok) throw new Error(String(res.status));
       const p = parseBankPage(await res.json());
@@ -194,9 +196,12 @@ export function BankPage({ bankWsId }: { bankWsId: string }) {
   const [summary, setSummary] = useState<BankSummary | null>(null);
   const loadSummary = useCallback(async () => {
     try {
-      const res = await fetch(`/api/banks/${encodeURIComponent(bankWsId)}/summary`, {
-        cache: 'no-store',
-      });
+      const res = await fetch(
+        `/api/banks/${encodeURIComponent(bankWsId)}/summary`,
+        {
+          cache: 'no-store',
+        }
+      );
       setSummary(res.ok ? parseBankSummary(await res.json()) : null);
     } catch {
       setSummary(null);
@@ -481,11 +486,16 @@ function NewThreadDialog({
   const ok = title.trim() !== '' && body.trim() !== '';
   const submit = async () => {
     setBusy(true);
-    const res = await write(t, `/api/banks/${encodeURIComponent(bankWsId)}/threads`, 'POST', {
-      title: title.trim(),
-      body: body.trim(),
-      ...(caseId ? { case_id: caseId } : {}),
-    });
+    const res = await write(
+      t,
+      `/api/banks/${encodeURIComponent(bankWsId)}/threads`,
+      'POST',
+      {
+        title: title.trim(),
+        body: body.trim(),
+        ...(caseId ? { case_id: caseId } : {}),
+      }
+    );
     setBusy(false);
     if (res && typeof res.threadId === 'string') {
       setTitle('');
@@ -592,7 +602,10 @@ function ThreadView({
   const { members, nameOf } = useWorkspaceMembers();
   const name = (id: string | null) => (id && nameOf(id)) || t('unknownPerson');
   const base = `/api/banks/${encodeURIComponent(bankWsId)}`;
-  const posts = useList(`${base}/threads/${encodeURIComponent(threadId)}/posts`, parsePosts);
+  const posts = useList(
+    `${base}/threads/${encodeURIComponent(threadId)}/posts`,
+    parsePosts
+  );
   const threads = useList(`${base}/threads`, parseThreads);
   const thread = Array.isArray(threads.rows)
     ? threads.rows.find((th) => th.threadId === threadId)
@@ -606,10 +619,15 @@ function ThreadView({
   const [marking, setMarking] = useState(false);
 
   const post = async (body: string, parent: string | null) => {
-    const res = await write(t, `${base}/threads/${encodeURIComponent(threadId)}/posts`, 'POST', {
-      body,
-      ...(parent ? { parent_post_id: parent } : {}),
-    });
+    const res = await write(
+      t,
+      `${base}/threads/${encodeURIComponent(threadId)}/posts`,
+      'POST',
+      {
+        body,
+        ...(parent ? { parent_post_id: parent } : {}),
+      }
+    );
     if (!res) return false;
     setReplyTo(null);
     void posts.reload();
@@ -743,7 +761,14 @@ function ThreadView({
         onConfirm={async () => {
           const id = retracting;
           setRetracting(null);
-          if (id && (await write(t, `${base}/posts/${encodeURIComponent(id)}/retract`, 'POST')))
+          if (
+            id &&
+            (await write(
+              t,
+              `${base}/posts/${encodeURIComponent(id)}/retract`,
+              'POST'
+            ))
+          )
             void posts.reload();
         }}
       />

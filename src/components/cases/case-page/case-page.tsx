@@ -160,7 +160,9 @@ export function CasePage({ caseId }: { caseId: string }) {
     away.current.stale = false;
     const current = () => mounted.current && mine === seq.current;
     try {
-      const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}`, { cache: 'no-store' });
+      const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}`, {
+        cache: 'no-store',
+      });
       if (!current()) return;
       if (res.status === 404) return setState('gone');
       if (res.status === 403) return setState('forbidden');
@@ -203,11 +205,14 @@ export function CasePage({ caseId }: { caseId: string }) {
     const touch = async () => {
       if (document.visibilityState !== 'visible') return;
       try {
-        const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/presence`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ state: 'viewing' }),
-        });
+        const res = await fetch(
+          `/api/cases/${encodeURIComponent(caseId)}/presence`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state: 'viewing' }),
+          }
+        );
         const json = (await res.json().catch(() => null)) as {
           viewers?: unknown;
         } | null;
@@ -282,7 +287,10 @@ export function CasePage({ caseId }: { caseId: string }) {
   // disabled until TAKEOVER_TEMPLATE_APPROVED is flipped.
   const takeOver = async () => {
     setActing(true);
-    const r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/takeover`, 'POST');
+    const r = await sendCaseRequest(
+      `/api/cases/${encodeURIComponent(caseId)}/takeover`,
+      'POST'
+    );
     setActing(false);
     if (r.ok) {
       toast.success(t('takeover.done'));
@@ -296,7 +304,10 @@ export function CasePage({ caseId }: { caseId: string }) {
 
   const unsnooze = async () => {
     setActing(true);
-    const r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/unsnooze`, 'POST');
+    const r = await sendCaseRequest(
+      `/api/cases/${encodeURIComponent(caseId)}/unsnooze`,
+      'POST'
+    );
     setActing(false);
     if (r.ok) toast.success(ts('unsnoozed'));
     else if (!unsnoozeAlreadyDone(r.status))

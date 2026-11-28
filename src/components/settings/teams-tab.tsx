@@ -228,11 +228,14 @@ export function TeamsTab() {
 
   async function handleSave(team: Team, patch: TeamPatch): Promise<boolean> {
     try {
-      const res = await fetch(`/api/account/teams/${encodeURIComponent(team.id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
-      });
+      const res = await fetch(
+        `/api/account/teams/${encodeURIComponent(team.id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        }
+      );
       if (!res.ok) {
         if (res.status === 409) {
           const body = await res
@@ -269,9 +272,12 @@ export function TeamsTab() {
   async function handleDelete(team: Team) {
     setDeletingBusy(true);
     try {
-      const res = await fetch(`/api/account/teams/${encodeURIComponent(team.id)}`, {
-        method: 'DELETE',
-      });
+      const res = await fetch(
+        `/api/account/teams/${encodeURIComponent(team.id)}`,
+        {
+          method: 'DELETE',
+        }
+      );
       if (!res.ok) {
         toast.error((await readError(res)) || t('deleteFailed'));
         return;
