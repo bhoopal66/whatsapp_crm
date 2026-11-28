@@ -301,9 +301,9 @@ interface ProfileRow {
 // What one workspace handed over to a screen of this tab (campaign and
 // recycle audiences, a composer prefill) is not carried into another.
 function sweepWorkspaceHandoffsFromBrowser(): void {
-  for (const of of ["localStorage", "sessionStorage"] as const) {
+  for (const area of ["localStorage", "sessionStorage"] as const) {
     try {
-      sweepWorkspaceHandoffs(window[of]);
+      sweepWorkspaceHandoffs(window[area]);
     } catch {
       // storage blocked: nothing was written either
     }
@@ -317,9 +317,9 @@ const WORKSPACE_CHANNEL = "taamul-connect:workspace";
 // audiences) is shared by every login on a browser: sign-out and a user
 // change remove it.
 function sweepBrowserStorage(): void {
-  for (const of of ["localStorage", "sessionStorage"] as const) {
+  for (const area of ["localStorage", "sessionStorage"] as const) {
     try {
-      sweepPerUserBrowserStorage(window[of]);
+      sweepPerUserBrowserStorage(window[area]);
     } catch {
       // storage blocked: nothing was written either
     }
