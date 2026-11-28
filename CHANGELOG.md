@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Compass marks the contacts it links as Compass leads
+
+A Compass notification that names a synced Compass customer now sets that
+CRM contact's lead source to Compass when it has none, as it already did
+for contacts it created. A source someone already set is never changed.
+
 ### Security: an invitation link opens only by the link itself, for good
 
 Since migration 321 the old way of opening an invitation by its stored

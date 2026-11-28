@@ -763,6 +763,43 @@ describe('sendCompassNotification', () => {
     expect(found.rpcs).toEqual([]);
   });
 
+  it('marks a contact it linked to a synced Compass customer too (filled only while empty)', async () => {
+    // The CRM contact already existed (contactCreated false), but the
+    // notification named a synced customer (compass_id) and linked it.
+    const linked = makeDb({
+      contacts: [
+        {
+          account_id: 'acct',
+          compass_id: 'CUST-9',
+          name: 'Jane',
+          phone: '971509999999',
+          contact_id: null,
+        },
+      ],
+      rpc: () => true,
+    });
+    await sendCompassNotification(
+      linked.db,
+      'acct',
+      parseNotificationRequest({
+        idempotency_key: 'k-src',
+        compass_id: 'CUST-9',
+        text: APPROVED_TEXT,
+        event: 'case.approved',
+      })
+    );
+    expect(linked.tables.compass_contacts[0].contact_id).toBe('contact-1');
+    expect(linked.rpcs).toEqual([
+      {
+        fn: 'contact_set_lead_source_if_empty',
+        args: expect.objectContaining({
+          p_contact: 'contact-1',
+          p_source: 'compass',
+        }),
+      },
+    ]);
+  });
+
   it.each(['opted_out_at', 'do_not_contact_at'])(
     'refuses 1:1 a customer with %s set, in or out of the window; the key works after an opt-in',
     async (col) => {
