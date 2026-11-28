@@ -1333,6 +1333,8 @@ jobs:
       # reads the token); an unknown and a disabled token answer alike; a
       # submission finds or creates the contact, fills only empty fields,
       # opens one follow_up task per 10 minutes and never writes consent.
+      # Since 354 an allowed website may be http:// as well as https://
+      # (host and optional port only; ftp and paths still refused).
       - name: Verify web lead form
         run: supabase db query --local --file supabase/ci/verify-web-lead-form.sql
 
@@ -1778,3 +1780,9 @@ jobs:
       # admins still cannot; a listed agent still can. Rolled back.
       - name: Verify owner/admin send to submission groups (352)
         run: supabase db query --local --file supabase/ci/verify-sg-admin-send.sql
+
+      # Migration 353: an invitation opens only by its link's token; the
+      # hash-taking calls are closed to every client role, service_role
+      # included, and re-applying an older file keeps them closed.
+      - name: Verify invitations open only by token (353)
+        run: supabase db query --local --file supabase/ci/verify-invitation-lockdown.sql

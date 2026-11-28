@@ -9,7 +9,7 @@
 // "Rotate key" from a stale tab sends only { rotate: true } and cannot write
 // that tab's old switch and origins back. An empty body is a 400.
 // -> 200 { enabled, token, allowed_origins, updated_at }; 400 for a bad
-// body or an origin that is not https://host[:port] (the same rule as
+// body or an origin that is not http(s)://host[:port] (the same rule as
 // the SQL), 403 below admin.
 // ============================================================
 

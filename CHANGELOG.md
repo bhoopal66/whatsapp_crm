@@ -89,6 +89,43 @@ as `Content-Security-Policy-Report-Only` after a restart, no rebuild; any
 other value enforces, and there is no "off". A malformed nonce is never
 put in the policy. `docs/security.md` › "Content-Security-Policy".
 
+### Web form: allowed websites may be http:// as well as https://
+
+Settings → Integrations → Web form → Allowed websites now takes
+`http://host[:port]` too, for a website not yet on https or a local test
+page (`http://localhost:3000`). Such a site can post the form and show it
+in an iframe like an https one. Still refused: paths, credentials, other
+schemes and wildcards.
+
+**Migration required: 354** (`354_web_form_http_origins.sql`, after 249).
+Apply it before this build: until it is applied, saving an http website
+is refused by the database. Apply in order, once (re-running 249 after it
+puts the https-only rule back).
+
+### Web form: removing an allowed website stops its iframe at once
+
+The list of websites that may show the hosted web form in an iframe is now
+read on every load of the form instead of being kept for 30 seconds, so a
+website removed from Allowed websites can no longer frame the form on its
+next load.
+
+### Compass marks the contacts it links as Compass leads
+
+A Compass notification that names a synced Compass customer now sets that
+CRM contact's lead source to Compass when it has none, as it already did
+for contacts it created. A source someone already set is never changed.
+
+### Security: an invitation link opens only by the link itself, for good
+
+Since migration 321 the old way of opening an invitation by its stored
+fingerprint (hash) was closed to signed-in people and visitors. It is now
+closed to the server's own key as well, and re-applying an older
+invitation migration no longer opens it again. Invitation links work
+exactly as before; the app has used the new way since migration 287.
+
+**Migration required: 353** (`353_invitation_hash_calls_closed.sql`, after
+287 and 321). Safe to apply before or after this build.
+
 ### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
 
 The recording player (customer page, Calls, team recordings) has a seek bar:

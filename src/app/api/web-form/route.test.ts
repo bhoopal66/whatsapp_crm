@@ -81,7 +81,22 @@ describe('PUT /api/web-form', () => {
   });
 
   it('refuses a bad origin', async () => {
-    const res = await put({ allowedOrigins: ['http://not-https.example'] });
-    expect(res.status).toBe(400);
+    for (const bad of ['ftp://a.example', 'http://a.example/path']) {
+      expect((await put({ allowedOrigins: [bad] })).status).toBe(400);
+    }
+    expect(m.rpc).not.toHaveBeenCalledWith('web_form_set', expect.anything());
+  });
+
+  it('takes an http origin as well as https (354)', async () => {
+    const res = await put({
+      enabled: true,
+      allowedOrigins: ['HTTP://Localhost:3000/', 'https://b.example'],
+    });
+    expect(res.status).toBe(200);
+    expect(m.rpc).toHaveBeenCalledWith('web_form_set', {
+      p_enabled: true,
+      p_allowed_origins: ['http://localhost:3000', 'https://b.example'],
+      p_rotate: false,
+    });
   });
 });
