@@ -1713,3 +1713,12 @@ jobs:
       # desk leave; an agent never someone else's; viewer and guest none.
       - name: Verify desk own leave
         run: supabase db query --local --file supabase/ci/verify-desk-own-leave.sql
+
+      # Migration 348: the tray searched by the customer's name (Arabic
+      # too) or phone digits, literal text, never wider than the caller's
+      # tray; no search answers what 303 did.
+      - name: Verify desk tray search
+        # Several statements: `supabase db query` takes one.
+        run: psql "$CI_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/ci/verify-desk-tray-search.sql
+        env:
+          CI_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
