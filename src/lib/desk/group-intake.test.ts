@@ -174,6 +174,14 @@ describe('what is looked at', () => {
     expect(desk.whatsappIntake).not.toHaveBeenCalled();
   });
 
+  it("the copy is read as this account's object (the private bucket's own-account rule)", async () => {
+    await processGroupFile(deps(), REF);
+    expect(h.read).toHaveBeenCalledTimes(1);
+    expect(h.read.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ accountId: ACCOUNT, storageBucket: null })
+    );
+  });
+
   it('a mirror answers no link, so it is never filed', async () => {
     groupStore.linkForGroup.mockResolvedValue(null);
     await processGroupFile(deps(), REF);
@@ -375,7 +383,7 @@ describe('through the desk', () => {
     expect(recorded()[0].outcome).toBe('no_copy');
     expect(groupStore.claimReply).not.toHaveBeenCalled();
 
-    // the copy has arrived: 324 lets the item supersede the no_copy row
+    // the copy has arrived: 355 lets the item supersede the no_copy row
     db.row = { data: messageRow(), error: null };
     groupStore.record.mockClear();
     await processGroupFile(deps(), REF);

@@ -517,7 +517,7 @@ function WallColumn({
   const fetchPage = useCallback(
     () =>
       fetchJson<{ messages: Msg[]; hasMore: boolean }>(
-        `/api/whatsapp/groups/${groupId}/messages?${messagePageQuery(WALL_PAGE)}`
+        `/api/whatsapp/groups/${encodeURIComponent(groupId)}/messages?${messagePageQuery(WALL_PAGE)}`
       ),
     [groupId]
   );

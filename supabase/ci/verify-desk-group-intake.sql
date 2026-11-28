@@ -1,4 +1,4 @@
--- Behavioural regression suite for desk group intake (migration 324).
+-- Behavioural regression suite for desk group intake (migration 355).
 --
 -- A WhatsApp group is linked to a bank by an owner, admin or team leader
 -- who can see it, never a submission group's mirror, and replies only
@@ -17,17 +17,17 @@
 
 DO $verify$
 DECLARE
-  u_owner  UUID := '00000000-0000-4000-8000-000000324001';
-  u_lead   UUID := '00000000-0000-4000-8000-000000324002';
-  u_agent  UUID := '00000000-0000-4000-8000-000000324003';  -- creates g1, in the lead's team
-  u_agent2 UUID := '00000000-0000-4000-8000-000000324004';  -- sees none of g1
-  u_r1     UUID := '00000000-0000-4000-8000-000000324005';  -- RAK primary
-  u_r2     UUID := '00000000-0000-4000-8000-000000324006';  -- RAK second
-  u_e      UUID := '00000000-0000-4000-8000-000000324007';  -- holds ENBD, no role
-  u_s1     UUID := '00000000-0000-4000-8000-000000324008';  -- shares a number with s2
-  u_s2     UUID := '00000000-0000-4000-8000-000000324009';
-  u_off    UUID := '00000000-0000-4000-8000-000000324010';  -- deactivated, own number
-  u_view   UUID := '00000000-0000-4000-8000-000000324011';  -- viewer, own number
+  u_owner  UUID := '00000000-0000-4000-8000-000000355001';
+  u_lead   UUID := '00000000-0000-4000-8000-000000355002';
+  u_agent  UUID := '00000000-0000-4000-8000-000000355003';  -- creates g1, in the lead's team
+  u_agent2 UUID := '00000000-0000-4000-8000-000000355004';  -- sees none of g1
+  u_r1     UUID := '00000000-0000-4000-8000-000000355005';  -- RAK primary
+  u_r2     UUID := '00000000-0000-4000-8000-000000355006';  -- RAK second
+  u_e      UUID := '00000000-0000-4000-8000-000000355007';  -- holds ENBD, no role
+  u_s1     UUID := '00000000-0000-4000-8000-000000355008';  -- shares a number with s2
+  u_s2     UUID := '00000000-0000-4000-8000-000000355009';
+  u_off    UUID := '00000000-0000-4000-8000-000000355010';  -- deactivated, own number
+  u_view   UUID := '00000000-0000-4000-8000-000000355011';  -- viewer, own number
   a_acct   UUID;
   v_now    TIMESTAMPTZ := now();
   t1       UUID;
@@ -142,37 +142,37 @@ BEGIN
   PERFORM desk_bank_role_set(u_owner, a_acct, 'RAK', 'primary', u_r1);
   PERFORM desk_bank_role_set(u_owner, a_acct, 'RAK', 'second', u_r2);
   INSERT INTO coordinator_phones (account_id, user_id, phone) VALUES
-    (a_acct, u_s1, '971500324050'), (a_acct, u_s2, '971500324050'),
-    (a_acct, u_agent, '971500324051'), (a_acct, u_off, '971500324052'), (a_acct, u_view, '971500324053');
+    (a_acct, u_s1, '971500355050'), (a_acct, u_s2, '971500355050'),
+    (a_acct, u_agent, '971500355051'), (a_acct, u_off, '971500355052'), (a_acct, u_view, '971500355053');
   UPDATE profiles SET deactivated_at = now() WHERE user_id = u_off AND account_id = a_acct;
 
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary, waba_id)
   VALUES (u_owner, a_acct, 'whapi', 'DGI-1', 'x', 'connected', true, '+971 50 032 4000')
   RETURNING id INTO w1;
   INSERT INTO contacts (account_id, user_id, phone, name)
-    VALUES (a_acct, u_agent, '971500324100', 'DGI customer') RETURNING id INTO c1;
+    VALUES (a_acct, u_agent, '971500355100', 'DGI customer') RETURNING id INTO c1;
   INSERT INTO whatsapp_groups (account_id, channel_id, wa_group_id, name, created_by, our_role) VALUES
-    (a_acct, w1, '120363000000324001@g.us', 'DGI one', u_agent, 'admin') RETURNING id INTO g1;
+    (a_acct, w1, '120363000000355001@g.us', 'DGI one', u_agent, 'admin') RETURNING id INTO g1;
   INSERT INTO whatsapp_groups (account_id, channel_id, wa_group_id, name, created_by, our_role) VALUES
-    (a_acct, w1, '120363000000324002@g.us', 'DGI two', u_owner, 'admin') RETURNING id INTO g2;
+    (a_acct, w1, '120363000000355002@g.us', 'DGI two', u_owner, 'admin') RETURNING id INTO g2;
   INSERT INTO whatsapp_groups (account_id, channel_id, wa_group_id, name, created_by, our_role) VALUES
-    (a_acct, w1, '120363000000324003@g.us', 'DGI three', u_agent, 'admin') RETURNING id INTO g3;
+    (a_acct, w1, '120363000000355003@g.us', 'DGI three', u_agent, 'admin') RETURNING id INTO g3;
   INSERT INTO whatsapp_groups (account_id, channel_id, wa_group_id, name, created_by, our_role) VALUES
-    (a_acct, w1, '120363000000324009@g.us', 'DGI mirror', u_agent, 'admin') RETURNING id INTO g_mir;
+    (a_acct, w1, '120363000000355009@g.us', 'DGI mirror', u_agent, 'admin') RETURNING id INTO g_mir;
   acc := jsonb_build_array(jsonb_build_object('user_id', u_agent, 'label', 'agent'));
   sg := (SELECT o.group_id FROM sg_open(a_acct, 'DGI-SG-1', c1, w1, 'mirror', NULL, acc, NULL, 'group') o);
   tok := sg_claim_create(sg, 60000);
-  IF sg_attach_wa_group(sg, '120363000000324009@g.us', NULL, tok) IS NOT TRUE THEN
+  IF sg_attach_wa_group(sg, '120363000000355009@g.us', NULL, tok) IS NOT TRUE THEN
     RAISE EXCEPTION 'fixture: sg_attach_wa_group refused';
   END IF;
   INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, sender_wa_id, type, created_at)
-  VALUES (a_acct, g1, 'dgi-m1', 'in', '971500324051', 'document', v_now) RETURNING id INTO m1;
+  VALUES (a_acct, g1, 'dgi-m1', 'in', '971500355051', 'document', v_now) RETURNING id INTO m1;
   INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, sender_wa_id, type, body, created_at)
-  VALUES (a_acct, g1, 'dgi-m2', 'in', '971500324051', 'text', 'thanks', v_now) RETURNING id INTO m2;
+  VALUES (a_acct, g1, 'dgi-m2', 'in', '971500355051', 'text', 'thanks', v_now) RETURNING id INTO m2;
   INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, sender_wa_id, type, created_at)
-  VALUES (a_acct, g3, 'dgi-m3', 'in', '971500324051', 'document', v_now) RETURNING id INTO m3;
+  VALUES (a_acct, g3, 'dgi-m3', 'in', '971500355051', 'document', v_now) RETURNING id INTO m3;
   INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, sender_wa_id, type, created_at)
-  VALUES (a_acct, g2, 'dgi-m4', 'in', '971500324051', 'document', v_now) RETURNING id INTO m4;
+  VALUES (a_acct, g2, 'dgi-m4', 'in', '971500355051', 'document', v_now) RETURNING id INTO m4;
 
   -- ---------- 1. who sees a group is 299's rule ----------
   FOREACH u IN ARRAY ARRAY[u_owner, u_lead, u_agent, u_agent2] LOOP
@@ -238,13 +238,13 @@ BEGIN
   DELETE FROM desk_group_links l WHERE l.group_id = g_mir;
 
   -- ---------- 3. who posted ----------
-  n := n + 1; failed := failed || pg_temp.dg_ok(desk_group_staff_for_phone(a_acct, '971500324050') IS NULL,
+  n := n + 1; failed := failed || pg_temp.dg_ok(desk_group_staff_for_phone(a_acct, '971500355050') IS NULL,
     'two staff on one number answered one of them');
   n := n + 1; failed := failed || pg_temp.dg_ok(desk_group_staff_for_phone(a_acct, '+971 50 032 4051') = u_agent,
     'the one staff member with that number was not found (digits only)');
   n := n + 1; failed := failed || pg_temp.dg_ok(
-    desk_group_staff_for_phone(a_acct, '971500324052') IS NULL
-    AND desk_group_staff_for_phone(a_acct, '971500324053') IS NULL
+    desk_group_staff_for_phone(a_acct, '971500355052') IS NULL
+    AND desk_group_staff_for_phone(a_acct, '971500355053') IS NULL
     AND desk_group_staff_for_phone(a_acct, '') IS NULL AND desk_group_staff_for_phone(a_acct, NULL) IS NULL,
     'a deactivated member, a viewer or no digits answered someone');
 
@@ -316,7 +316,7 @@ BEGIN
     AND r.detail = 'NO_CASE_REF' AND r.reply_state = 'sent' AND r.queue_reason IS NOT NULL,
     format('the queued outcome is wrong (%s)', row_to_json(r)));
   v := pg_temp.dg_try(NULL, format(
-    'SELECT state FROM intake_file_new_case(%L, %L, %L, ''CN-324001'', ''DGI Trading'', ''RAK'', ''Account'', %L, %L)',
+    'SELECT state FROM intake_file_new_case(%L, %L, %L, ''CN-355001'', ''DGI Trading'', ''RAK'', ''Account'', %L, %L)',
     u_r1, a_acct, i_q, c1, v_now));
   IF v <> 'filed' THEN RAISE EXCEPTION 'fixture: the RAK primary could not file the queued item (%)', v; END IF;
   SELECT x.* INTO r FROM desk_group_outcomes(u_agent, a_acct, ARRAY[m1, m2]) x WHERE x.group_message_id = m1;
@@ -339,7 +339,7 @@ BEGIN
   VALUES (u_owner, a_acct, 'whapi', 'DGI-2', 'x', 'connected', false, '+971 50 032 4001')
   RETURNING id INTO w2;
   INSERT INTO whatsapp_groups (account_id, channel_id, wa_group_id, name, created_by, our_role) VALUES
-    (a_acct, w2, '120363000000324001@g.us', 'DGI one (second number)', u_agent, 'admin') RETURNING id INTO g1b;
+    (a_acct, w2, '120363000000355001@g.us', 'DGI one (second number)', u_agent, 'admin') RETURNING id INTO g1b;
   n := n + 1; failed := failed || pg_temp.dg_check('a second row of a linked WhatsApp group was linked', NULL,
     format('SELECT desk_group_link_set(%L, %L, %L, ''RAK'', true, false)::text', u_owner, a_acct, g1b),
     'ERROR % GROUP_ALREADY_LINKED:%');
@@ -356,13 +356,13 @@ BEGIN
 
   -- ---------- 7c. replies only for what the group is told of; a no_copy gives way ----------
   INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, sender_wa_id, type, created_at)
-  VALUES (a_acct, g1, 'dgi-m5', 'in', '971500324051', 'document', v_now) RETURNING id INTO m5;
+  VALUES (a_acct, g1, 'dgi-m5', 'in', '971500355051', 'document', v_now) RETURNING id INTO m5;
   INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, sender_wa_id, type, created_at)
-  VALUES (a_acct, g1, 'dgi-m6', 'in', '971500324999', 'document', v_now) RETURNING id INTO m6;
+  VALUES (a_acct, g1, 'dgi-m6', 'in', '971500355999', 'document', v_now) RETURNING id INTO m6;
   INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, sender_wa_id, type, created_at)
-  VALUES (a_acct, g1, 'dgi-m7', 'in', '971500324051', 'video', v_now) RETURNING id INTO m7;
+  VALUES (a_acct, g1, 'dgi-m7', 'in', '971500355051', 'video', v_now) RETURNING id INTO m7;
   INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, sender_wa_id, type, created_at)
-  VALUES (a_acct, g1, 'dgi-m8', 'in', '971500324051', 'document', v_now) RETURNING id INTO m8;
+  VALUES (a_acct, g1, 'dgi-m8', 'in', '971500355051', 'document', v_now) RETURNING id INTO m8;
   PERFORM intake_submit(u_agent, a_acct, i_f, 'dgi-000003', NULL, 'RAK', NULL, NULL, NULL, NULL, NULL, NULL,
                         'after no_copy', NULL, NULL, NULL, NULL, NULL, v_now);
   PERFORM desk_group_intake_record(a_acct, m6, 'unknown_sender', NULL, NULL, v_now);
@@ -397,7 +397,7 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.dg_check('service_role read desk_group_intake directly', 'service_role',
     'SELECT count(*)::text FROM public.desk_group_intake', 'ERROR 42501%');
   n := n + 1; failed := failed || pg_temp.dg_check('authenticated called desk_group_staff_for_phone', 'authenticated',
-    'SELECT desk_group_staff_for_phone(gen_random_uuid(), ''971500324051'')::text', 'ERROR 42501%');
+    'SELECT desk_group_staff_for_phone(gen_random_uuid(), ''971500355051'')::text', 'ERROR 42501%');
   n := n + 1; failed := failed || pg_temp.dg_check('authenticated called desk_group_link_for_group', 'authenticated',
     'SELECT count(*)::text FROM desk_group_link_for_group(gen_random_uuid(), gen_random_uuid())', 'ERROR 42501%');
   n := n + 1; failed := failed || pg_temp.dg_check('service_role could not call desk_group_link_for_group', 'service_role',
@@ -405,8 +405,8 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.dg_check('service_role called the internal desk_group_can_see', 'service_role',
     'SELECT desk_group_can_see(gen_random_uuid(), gen_random_uuid(), gen_random_uuid())::text', 'ERROR 42501%');
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT324', MESSAGE = 'verify-desk-group-intake rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT324' THEN
+  RAISE EXCEPTION USING ERRCODE = 'ZT355', MESSAGE = 'verify-desk-group-intake rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT355' THEN
     NULL;
   END;
 
