@@ -85,10 +85,9 @@ export type PreviewTarget =
 
 /** The route that signs this target's preview URL. */
 export function previewRoute(target: PreviewTarget): string {
-  const id = encodeURIComponent(target.id);
   return target.type === 'intake'
-    ? `/api/desk/intake/${id}/preview`
-    : `/api/desk/tray/${id}/preview`;
+    ? `/api/desk/intake/${encodeURIComponent(target.id)}/preview`
+    : `/api/desk/tray/${encodeURIComponent(target.id)}/preview`;
 }
 
 /** What the preview routes answer. */
