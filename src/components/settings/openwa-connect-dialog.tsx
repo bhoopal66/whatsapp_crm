@@ -50,6 +50,17 @@ import {
 type SessionUrls = ReturnType<typeof openwaSessionUrls>;
 
 /**
+ * "Scan again" asks the server to start the session, once per begin: a
+ * phone WhatsApp logged out leaves it stopped, with no QR, until then.
+ * The answer is not read; the poll shows progress and still gives up.
+ */
+function requestStart(baseUrl: string, configId: string) {
+  fetch(openwaSessionUrls(baseUrl).start(configId), { method: 'POST' }).catch(
+    () => {}
+  );
+}
+
+/**
  * Best-effort removal of a session that never linked. Returns an error
  * text, or null; `onIncomplete` runs when the row went but the gateway
  * could not be reached, so the session may still be running there.
@@ -199,13 +210,15 @@ export function OpenWAConnectDialog({
     if (!open || !relinkConfigId || state.phase !== 'idle') return;
     setPollSeq(0);
     dispatch({ type: 'relink', configId: relinkConfigId, at: Date.now() });
-  }, [open, relinkConfigId, state.phase]);
+    requestStart(baseUrl, relinkConfigId);
+  }, [open, relinkConfigId, state.phase, baseUrl]);
 
   function rescan() {
     const id = state.relink ? state.configId : relinkConfigId;
     if (!id || polling) return;
     setPollSeq(0);
     dispatch({ type: 'relink', configId: id, at: Date.now() });
+    requestStart(baseUrl, id);
   }
 
   async function connect() {
@@ -293,8 +306,9 @@ export function OpenWAConnectDialog({
 
   const busy = state.phase === 'creating' || polling;
   const phone = state.phone?.replace(/^\+/, '');
-  // On "Scan again" a passing `disconnected` is OpenWA restarting the
-  // session, not a failure: label it as starting.
+  // On "Scan again" a passing `disconnected` is the session we just asked
+  // the server to start (requestStart), not a failure: label it as
+  // starting.
   const statusLabel = state.lastStatus
     ? t(
         `openwa.status.${

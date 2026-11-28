@@ -1114,12 +1114,16 @@ export async function createSession(args: {
   return { id: data.id, status: data.status ?? 'created' };
 }
 
+/**
+ * Start (or restart) a session's engine. Needs OPERATOR: the admin key on
+ * create, the session's own scoped key on "Scan again".
+ */
 export async function startSession(args: {
-  adminKey: string;
+  apiKey: string;
   sessionId: string;
 }): Promise<void> {
   await openwaRequest<unknown>({
-    apiKey: args.adminKey,
+    apiKey: args.apiKey,
     sessionId: args.sessionId,
     path: '/start',
     method: 'POST',

@@ -108,7 +108,7 @@ export async function connectOpenWANumber(args: {
       secret,
     });
 
-    await startSession({ adminKey, sessionId });
+    await startSession({ apiKey: adminKey, sessionId });
 
     let isPrimary = false;
     if (!personal) {
@@ -567,6 +567,75 @@ async function probeOnce(
     return answer(
       { error: 'The OpenWA gateway did not answer. Try again shortly.' },
       status
+    );
+  }
+}
+
+/** The session states "Scan again" starts: no engine runs for them. */
+const STARTABLE_STATUSES = new Set(['disconnected', 'failed']);
+
+/**
+ * "Scan again": start a number's stopped gateway session so it shows a
+ * QR. Since OpenWA 0.31 a phone WhatsApp logged out leaves the session
+ * `disconnected` with no engine, and it stays there until someone
+ * starts it; the dialog's poll alone waited forever.
+ *
+ * Starts only a `disconnected` or `failed` session, with the number's
+ * own scoped key (OPERATOR, which start requires). A linked (`ready`)
+ * number is never touched, nor one already on its way (`qr_ready`,
+ * `initializing`, …). OpenWA's 409 (already starting) is fine. Answers
+ * `{ started, status }`, the status as read before starting; gateway
+ * errors answer as the status probe does.
+ */
+export async function startOpenWANumber(
+  accountId: string,
+  row: OpenWARow
+): Promise<NextResponse> {
+  let creds: { apiKey: string; sessionId: string };
+  try {
+    creds = {
+      apiKey: decrypt(row.access_token as string),
+      sessionId: row.phone_number_id as string,
+    };
+  } catch {
+    return NextResponse.json(
+      {
+        error:
+          'The stored OpenWA key cannot be read. Disconnect and reconnect.',
+      },
+      { status: 500 }
+    );
+  }
+
+  try {
+    const session = await getSession(creds);
+    if (!STARTABLE_STATUSES.has(session.status)) {
+      return NextResponse.json({ started: false, status: session.status });
+    }
+    try {
+      await startSession({ apiKey: creds.apiKey, sessionId: creds.sessionId });
+    } catch (err) {
+      if (!(err instanceof OpenWAError && err.status === 409)) throw err;
+    } finally {
+      // The next poll reads the starting session, not the cached stop.
+      probeCache.delete(`${accountId}:${row.id}`);
+    }
+    return NextResponse.json({ started: true, status: session.status });
+  } catch (err) {
+    if (
+      err instanceof OpenWAError &&
+      (err.isPacingLimited || err.status === 429)
+    ) {
+      return NextResponse.json(
+        { error: 'The OpenWA gateway is busy. Try again shortly.' },
+        { status: 429, headers: { 'Retry-After': '5' } }
+      );
+    }
+    console.error('[openwa start] start failed:', err);
+    const status = err instanceof OpenWAError ? 502 : 500;
+    return NextResponse.json(
+      { error: 'The OpenWA gateway did not answer. Try again shortly.' },
+      { status }
     );
   }
 }

@@ -1,19 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-const { getSession, getQr } = vi.hoisted(() => ({
+const { getSession, getQr, startSession, decrypt } = vi.hoisted(() => ({
   getSession: vi.fn(),
   getQr: vi.fn(),
+  startSession: vi.fn(),
+  decrypt: vi.fn(),
 }));
 
 vi.mock('./openwa-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./openwa-api')>()),
   getSession,
   getQr,
+  startSession,
 }));
 vi.mock('./encryption', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./encryption')>()),
-  decrypt: () => 'session-key',
+  decrypt,
 }));
 
 import { OpenWAError } from './openwa-api';
@@ -21,6 +24,7 @@ import {
   OPENWA_PROBE_CACHE_MS,
   probeOpenWANumber,
   loadOpenWARow,
+  startOpenWANumber,
   resetOpenWAProbeCache,
   type OpenWARow,
 } from './openwa-number';
@@ -42,6 +46,9 @@ beforeEach(() => {
   resetOpenWAProbeCache();
   getSession.mockReset();
   getQr.mockReset();
+  startSession.mockReset();
+  decrypt.mockReset();
+  decrypt.mockReturnValue('session-key');
 });
 
 describe('probeOpenWANumber — OpenWA throttling', () => {
@@ -161,5 +168,114 @@ describe('loadOpenWARow — a failed read', () => {
     expect(
       await loadOpenWARow(empty, { accountId: 'acct-1', configId: 'cfg-1' })
     ).toBeNull();
+  });
+});
+
+describe('startOpenWANumber — "Scan again"', () => {
+  it('starts a disconnected session with its own scoped key', async () => {
+    getSession.mockResolvedValue({ status: 'disconnected' });
+    startSession.mockResolvedValue(undefined);
+    const res = await startOpenWANumber('acct-1', row);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      started: true,
+      status: 'disconnected',
+    });
+    expect(decrypt).toHaveBeenCalledWith('enc');
+    expect(startSession).toHaveBeenCalledTimes(1);
+    expect(startSession).toHaveBeenCalledWith({
+      apiKey: 'session-key',
+      sessionId: 'sess-1',
+    });
+  });
+
+  it('starts a failed session', async () => {
+    getSession.mockResolvedValue({ status: 'failed' });
+    startSession.mockResolvedValue(undefined);
+    const res = await startOpenWANumber('acct-1', row);
+    expect(await res.json()).toEqual({ started: true, status: 'failed' });
+    expect(startSession).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['ready', 'qr_ready', 'initializing'])(
+    'never starts a %s session',
+    async (status) => {
+      getSession.mockResolvedValue({ status });
+      const res = await startOpenWANumber('acct-1', row);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ started: false, status });
+      expect(startSession).not.toHaveBeenCalled();
+    }
+  );
+
+  it("reads OpenWA's 409 (already starting) as fine", async () => {
+    getSession.mockResolvedValue({ status: 'disconnected' });
+    startSession.mockRejectedValue(new OpenWAError('already starting', 409));
+    const res = await startOpenWANumber('acct-1', row);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      started: true,
+      status: 'disconnected',
+    });
+  });
+
+  it('answers an unreachable gateway as the probe does', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unreachable = () =>
+      new OpenWAError('OpenWA gateway unreachable', 503);
+    getSession.mockRejectedValue(unreachable());
+    const probe = await probeOpenWANumber(db, 'acct-1', row);
+    const start = await startOpenWANumber('acct-1', row);
+    expect(start.status).toBe(probe.status);
+    expect(start.status).toBe(502);
+    expect(await start.json()).toEqual(await probe.json());
+
+    // A start that fails the same way answers the same.
+    getSession.mockResolvedValue({ status: 'disconnected' });
+    startSession.mockRejectedValue(unreachable());
+    const failed = await startOpenWANumber('acct-1', row);
+    expect(failed.status).toBe(502);
+    error.mockRestore();
+  });
+
+  it('answers a throttled gateway as the probe does', async () => {
+    getSession.mockRejectedValue(throttled());
+    const res = await startOpenWANumber('acct-1', row);
+    expect(res.status).toBe(429);
+    expect(res.headers.get('Retry-After')).toBe('5');
+    expect(await res.json()).toEqual({
+      error: 'The OpenWA gateway is busy. Try again shortly.',
+    });
+  });
+
+  it('answers 500 for a key it cannot decrypt, without a gateway call', async () => {
+    decrypt.mockImplementation(() => {
+      throw new Error('bad ciphertext');
+    });
+    const res = await startOpenWANumber('acct-1', row);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      error: 'The stored OpenWA key cannot be read. Disconnect and reconnect.',
+    });
+    expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it('makes the next poll read the gateway again', async () => {
+    let t = 9_000_000;
+    const now = () => t;
+    getSession.mockResolvedValueOnce({ status: 'disconnected' });
+    await probeOpenWANumber(db, 'acct-1', row, { now });
+
+    getSession.mockResolvedValueOnce({ status: 'disconnected' });
+    startSession.mockResolvedValue(undefined);
+    await startOpenWANumber('acct-1', row);
+
+    // Inside the probe's shared window: without the start it would
+    // answer the cached `disconnected`.
+    t += 1;
+    getSession.mockResolvedValueOnce({ status: 'initializing' });
+    const poll = await probeOpenWANumber(db, 'acct-1', row, { now });
+    expect(await poll.json()).toEqual({ status: 'initializing' });
+    expect(getSession).toHaveBeenCalledTimes(3);
   });
 });

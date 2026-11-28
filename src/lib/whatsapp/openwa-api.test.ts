@@ -647,7 +647,7 @@ describe('provisioning', () => {
       async () => new Response(null, { status: 204 })
     );
     const base = 'http://openwa.test:2785/api';
-    await startSession({ adminKey: 'a', sessionId: 'sess-9' });
+    await startSession({ apiKey: 'a', sessionId: 'sess-9' });
     expect(lastCall().url).toBe(`${base}/sessions/sess-9/start`);
     await logoutSession({ adminKey: 'a', sessionId: 'sess-9' });
     expect(lastCall().url).toBe(`${base}/sessions/sess-9/logout`);

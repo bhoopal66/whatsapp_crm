@@ -434,9 +434,10 @@ export const OPENWA_PERSONAL_BASE = '/api/whatsapp/personal';
 /**
  * The URLs the connect dialog fetches under one base: POST `create`, GET
  * `status(id)` (the poll), GET `freshStatus(id)` (the close-check, which
- * may remove the session, so it never takes the poll's shared read) and
- * DELETE `session(id)`. The admin and the personal routes share this
- * shape.
+ * may remove the session, so it never takes the poll's shared read),
+ * POST `start(id)` ("Scan again": starts a logged-out number's stopped
+ * session) and DELETE `session(id)`. The admin and the personal routes
+ * share this shape.
  */
 export function openwaSessionUrls(base: string) {
   const session = (configId: string) =>
@@ -446,6 +447,7 @@ export function openwaSessionUrls(base: string) {
     session,
     status: (configId: string) => `${session(configId)}/status`,
     freshStatus: (configId: string) => `${session(configId)}/status?fresh=1`,
+    start: (configId: string) => `${session(configId)}/start`,
   };
 }
 

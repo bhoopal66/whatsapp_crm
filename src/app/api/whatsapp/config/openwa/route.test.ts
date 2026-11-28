@@ -181,7 +181,7 @@ describe('POST /api/whatsapp/config/openwa', () => {
     );
     expect(hook.secret).toMatch(/^[0-9a-f]{64}$/);
     expect(h.gw.startSession).toHaveBeenCalledWith({
-      adminKey: 'admin-key',
+      apiKey: 'admin-key',
       sessionId: 'sess-1',
     });
 

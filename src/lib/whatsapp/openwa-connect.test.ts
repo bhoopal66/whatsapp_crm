@@ -341,6 +341,13 @@ describe('openwaSessionUrls', () => {
     const poll = openwaSessionUrls(OPENWA_ADMIN_BASE).status('c1');
     expect(wantsFreshStatus(`https://crm.test${poll}`)).toBe(false);
   });
+
+  it('builds the "Scan again" start route on both bases', () => {
+    for (const base of [OPENWA_ADMIN_BASE, OPENWA_PERSONAL_BASE]) {
+      expect(openwaSessionUrls(base).start('x')).toBe(`${base}/x/start`);
+      expect(openwaSessionUrls(base).start('c 1')).toBe(`${base}/c%201/start`);
+    }
+  });
 });
 
 describe('Scan again (relink)', () => {

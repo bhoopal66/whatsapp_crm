@@ -378,7 +378,11 @@ exact title back to its option whatever the meaning switch
 (`sendsMenusAsText`, `resolveTypedReply`'s `menuSentAsText`);
 automations and the journey bot do not. Team activity counts it as a
 phone number, like Whapi (migration 145); the Safety Meter stays
-Whapi-only.
+Whapi-only. "Scan again" POSTs `.../[configId]/start`
+(`startOpenWANumber`), which starts a `disconnected`/`failed` session
+with its scoped key and never touches a `ready` one: since OpenWA 0.31 a
+phone WhatsApp logged out leaves the session stopped, with no QR, until
+someone starts it.
 
 A personal number records nothing once its owner is deactivated or
 removed: `mayRecordFor` (`personal-owner.ts`) runs before the webhook

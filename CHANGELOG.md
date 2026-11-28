@@ -31,6 +31,11 @@ started, its talk time in the hours it was spoken in.
 
 **Migration required: 340** (`340_call_matrix.sql`).
 
+### Fixed: "Scan again" shows a QR for a logged-out OpenWA number
+
+"Scan again" now restarts a logged-out OpenWA number, so its QR appears (it
+waited forever before).
+
 ### Fixed: a workspace alone gets the whole tick, and later series their reminders
 
 A waiting automation run over five seconds holds up its workspace only until it
