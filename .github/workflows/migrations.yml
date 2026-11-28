@@ -1708,3 +1708,8 @@ jobs:
       # back.
       - name: Verify the call matrix
         run: supabase db query --local --file supabase/ci/verify-call-matrix.sql
+
+      # Migration 347: any live staff reads, changes and cancels their own
+      # desk leave; an agent never someone else's; viewer and guest none.
+      - name: Verify desk own leave
+        run: supabase db query --local --file supabase/ci/verify-desk-own-leave.sql
