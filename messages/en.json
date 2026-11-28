@@ -9400,6 +9400,94 @@
       "unknown": "Could not complete this. Try again."
     }
   },
+  "CallReportExtras": {
+    "slot": {
+      "calls": "Calls",
+      "byStart": "Listed by when the call started",
+      "loading": "Loading the calls",
+      "empty": "No calls here",
+      "failed": "Couldn’t load the calls",
+      "retry": "Try again",
+      "more": "Load more",
+      "cut": "{count, plural, one {# call found so far; older calls have not been searched yet} other {# calls found so far; older calls have not been searched yet}}",
+      "unknownNumber": "Unknown number",
+      "inbound": "Incoming",
+      "outbound": "Outgoing",
+      "status": {
+        "missed": "Missed",
+        "answered": "Answered",
+        "unanswered": "Not answered"
+      },
+      "people": "{count, plural, one {# person} other {# people}}",
+      "period": "The whole period",
+      "figure": {
+        "made": "Calls made",
+        "connected": "Connected",
+        "inbound": "Incoming",
+        "missed": "Missed",
+        "talk": "Talk time",
+        "average": "Average talk",
+        "longest": "Longest call",
+        "numbers": "Different numbers",
+        "first": "First call",
+        "last": "Last call"
+      },
+      "hours": "Calls by hour",
+      "hourBar": "{hour}: {count, plural, one {# call} other {# calls}}, {talk} talk",
+      "hoursFailed": "Couldn’t load the hours"
+    },
+    "boards": {
+      "made": "Most calls made",
+      "madeHint": "Outgoing calls in this period",
+      "talk": "Most talk time",
+      "talkHint": "Minutes spoken in this period",
+      "attention": "Needs attention",
+      "attentionHint": "No calls, or far fewer than the others",
+      "empty": "Nobody here for this period",
+      "unnamed": "Unnamed person",
+      "reason": {
+        "none": "No calls",
+        "incomingOnly": "{count, plural, one {No outgoing calls, # incoming} other {No outgoing calls, # incoming}}",
+        "low": "{count, plural, one {Only # call made, under a quarter of the usual} other {Only # calls made, under a quarter of the usual}}"
+      },
+      "showAll": "Show all {count}",
+      "showLess": "Show fewer"
+    },
+    "trend": {
+      "titleDay": "Calls per day",
+      "titleHour": "Calls per hour",
+      "day": "Day",
+      "hour": "Hour",
+      "made": "Made",
+      "answered": "Incoming answered",
+      "missed": "Missed",
+      "talkMinutes": "Talk (min)",
+      "empty": "No calls in this period"
+    },
+    "grid": {
+      "title": "Busiest times of the week",
+      "hint": "Darker is busier",
+      "less": "Less",
+      "more": "More",
+      "day": "Day",
+      "cell": "{day} {hour}: {made} made, {inbound} incoming, {missed} missed, {talk} talk"
+    },
+    "teams": {
+      "title": "Team comparison",
+      "hint": "{metric}; pick a team to see only its people",
+      "metric": {
+        "made": "Calls made",
+        "talk": "Talk time",
+        "connected": "Connected calls",
+        "inbound": "Incoming calls",
+        "missed": "Missed calls",
+        "all": "All calls"
+      },
+      "noTeam": "No team",
+      "members": "{members, plural, one {# member} other {# members}} · {active} with calls",
+      "perPerson": "{value} per person"
+    }
+  },
   "CallStatsPage": {
     "title": "Call report",
     "back": "Calls",
@@ -9580,6 +9668,139 @@
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
     "updatedAt": "Updated {time}"
+  },
+  "CallReports": {
+    "back": "Calls",
+    "tabsLabel": "Report period",
+    "tabs": {
+      "day": "Daily",
+      "week": "Weekly",
+      "month": "Monthly",
+      "custom": "Custom",
+      "analysis": "Analysis"
+    },
+    "metric": {
+      "label": "Colour by",
+      "made": "Calls made",
+      "talk": "Talk time",
+      "connected": "Connected",
+      "inbound": "Incoming",
+      "missed": "Missed",
+      "all": "All calls"
+    },
+    "toolbar": {
+      "previous": "Previous period",
+      "next": "Next period",
+      "date": "Date",
+      "today": "Today",
+      "thisWeek": "This week",
+      "thisMonth": "This month",
+      "from": "From",
+      "to": "To",
+      "apply": "Apply",
+      "order": "The end date is before the start date",
+      "span": "Pick at most 92 days",
+      "team": "Team",
+      "allTeams": "All teams",
+      "noTeam": "No team",
+      "rows": "Rows",
+      "people": "Employees",
+      "teams": "Teams",
+      "columns": "Columns",
+      "byDay": "By day",
+      "byHour": "By hour",
+      "byWeek": "By week",
+      "hours": "Hours",
+      "work": "8–20",
+      "allHours": "All 24 hours",
+      "search": "Search name or extension",
+      "hideEmpty": "Hide people without calls",
+      "print": "Print",
+      "refresh": "Refresh",
+      "exportCsv": "Export CSV",
+      "updatedAt": "Updated {time}",
+      "refreshFailed": "Couldn’t refresh; showing {time}"
+    },
+    "kpi": {
+      "made": "Calls made",
+      "rate": "Connect rate",
+      "talk": "Talk time",
+      "average": "Average per call",
+      "incoming": "Incoming answered",
+      "missed": "{count} missed",
+      "active": "Active people",
+      "of": "of {count}",
+      "points": "{sign}{n} pts",
+      "new": "new",
+      "before": "Before: {value}",
+      "compared": "Compared with {period}",
+      "comparedUntil": "Compared with {period}, until {time}"
+    },
+    "table": {
+      "caption": "{metric}, {period}",
+      "person": "Employee",
+      "team": "Team",
+      "total": "Total",
+      "unassigned": "Ring groups / unassigned",
+      "unnamed": "Unnamed person",
+      "noTeam": "No team",
+      "extension": "Ext. {n}",
+      "leader": "Leader: {name}",
+      "people": "{count, plural, one {# person} other {# people}}",
+      "left": "left",
+      "leftHint": "No longer active in the workspace",
+      "new": "new",
+      "week": "Week {n}",
+      "slot": "{who}, {when}",
+      "cell": "{who}, {when}: {made} made, {connected} connected, {inbound} incoming, {missed} missed, {talk} talk",
+      "emptyCell": "{who}, {when}: no calls",
+      "sortBy": "Sort by {column}",
+      "expand": "Show the people of {name}",
+      "collapse": "Hide the people of {name}",
+      "openPeriod": "Show all calls of {name} in this period",
+      "columns": {
+        "made": "Calls made",
+        "talk": "Talk time",
+        "connected": "Connected",
+        "inbound": "Incoming",
+        "missed": "Missed",
+        "all": "All calls",
+        "rate": "Connect %",
+        "first": "First",
+        "last": "Last",
+        "average": "Per active day",
+        "delta": "Change",
+        "members": "People",
+        "active": "Active",
+        "perPerson": "Per person"
+      },
+      "startNote": "A call counts in the hour it started; its talk time in the hours it was spoken in.",
+      "startNoteDay": "A call and its talk time count on the day the call started.",
+      "less": "less",
+      "more": "more",
+      "soFar": "so far",
+      "hidden": "{count, plural, one {# person without calls hidden} other {# people without calls hidden}}",
+      "show": "Show"
+    },
+    "csv": {
+      "talkMinutes": "Talk (min)",
+      "extension": "Extension"
+    },
+    "print": {
+      "title": "Call report"
+    },
+    "state": {
+      "loading": "Loading the call report",
+      "empty": "No one to show",
+      "emptyHint": "Nobody matches this team and search.",
+      "clear": "Clear the filters",
+      "nobody": "Nobody here has a phone extension or calls in this period.",
+      "forbidden": "You can’t view this call report",
+      "migration": "The call report needs a database update",
+      "failed": "Couldn’t load the call report",
+      "retry": "Retry",
+      "pickDays": "Pick the first and last day, then Apply"
+    }
   },
   "Cases": {
     "title": "Cases",

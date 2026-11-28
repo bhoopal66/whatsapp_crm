@@ -67,7 +67,7 @@ export function reportTimeZone(
 }
 
 /** The calendar date (y, m 1-12, d) at `instant` in `timeZone`. */
-function localDate(instant: Date, timeZone: string) {
+export function localDate(instant: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
     year: 'numeric',
@@ -93,7 +93,7 @@ export function zonedMidnight(
 
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-function parseDay(value: string | null | undefined) {
+export function parseDay(value: string | null | undefined) {
   const m = DAY_RE.exec(value ?? '');
   if (!m) return null;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];

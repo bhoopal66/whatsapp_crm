@@ -147,3 +147,10 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   followed, one deadline covers the body, and the caller reads with a cap.
   Never a bare `fetch` of a PBX URL. The gateway process does the same with
   `scripts/pbx-gateway-guard.mjs` (mounted beside it in docker-compose).
+- **Call matrix (340).** `pbx_call_matrix()` is the same report per
+  person and per local hour or day, shaped by `lib/pbx/call-matrix.ts`.
+  Its scope and counting restate `pbx_call_stats` (198): change both.
+  Talk time in hour cells is cut at real quarter hours, so the cells of
+  a person always add up to their talk time, on clock changes too. A
+  `team_id` is only ever a team of its `teams` list.
+  `verify-call-matrix.sql`.

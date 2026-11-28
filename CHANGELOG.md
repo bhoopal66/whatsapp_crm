@@ -12,6 +12,25 @@ and polish.
 
 ## [Unreleased]
 
+### Call report by hour, week and month, per person and team
+
+The Call report (Calls → Call report) is new. A table of every employee with a
+heat map: in each hour of a day, the calls they made and the minutes they
+spoke, coloured by calls made, talk time, connected, incoming, missed or all
+calls; totals, connect rate, first and last call beside it. Weekly (by day or
+by hour, and the busiest times of the week), Monthly (by day or by week) and
+Custom days up to 92, each compared with the period before. A view by team
+with per-person averages, a team comparison, the most calls and talk time, who
+needs attention, and a chart of calls and minutes. A click on a cell lists its
+calls. Search, team filter, CSV export and printing. The old page is its
+Analysis tab.
+
+Owners, admins and call reviewers see everyone and every team, a team leader
+their own people, anyone else themselves. A call counts in the hour it
+started, its talk time in the hours it was spoken in.
+
+**Migration required: 340** (`340_call_matrix.sql`).
+
 ### Fixed: a workspace alone gets the whole tick, and later series their reminders
 
 A waiting automation run over five seconds holds up its workspace only until it

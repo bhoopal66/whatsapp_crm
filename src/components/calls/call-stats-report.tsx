@@ -35,6 +35,7 @@ import {
   type CallStats,
   type CallStatsPerson,
 } from '@/lib/pbx/call-stats';
+import { analysisSearch } from '@/lib/pbx/call-matrix-params';
 import {
   CALL_LIST_PAGE,
   DAILY_SERIES,
@@ -146,8 +147,11 @@ const shortDay = (day: string) => {
   return d && m ? `${d}/${m}` : day;
 };
 
-/** /calls/report: the Call report (module 015, migration 119). */
-export function CallStatsReport() {
+/**
+ * The Call report of migration 119: /calls/report's Analysis tab, where
+ * `embedded` leaves out what the page around it has already.
+ */
+export function CallStatsReport({ embedded = false }: { embedded?: boolean }) {
   const t = useTranslations('CallStatsPage');
   const tOutcome = useTranslations('PbxCall.outcomes');
   const locale = useLocale();
@@ -169,7 +173,8 @@ export function CallStatsReport() {
   }, [search, leader]);
   const view = reportView(params, ownId);
   const setParams = (next: Partial<ReportParams>) => {
-    const qs = reportSearch({ ...params, ...next });
+    const own = reportSearch({ ...params, ...next });
+    const qs = embedded ? analysisSearch(search.toString(), own) : own;
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
@@ -479,15 +484,19 @@ export function CallStatsReport() {
   // ---------- Pieces ----------
   const header = (
     <div className="space-y-3">
-      <BackLink fallbackHref="/calls" fallbackLabel={t('back')} />
+      {!embedded && (
+        <BackLink fallbackHref="/calls" fallbackLabel={t('back')} />
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold">{title}</h1>
-          {subtitle && (
-            <p className="text-muted-foreground text-sm">{subtitle}</p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-1">
+        {!embedded && (
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold">{title}</h1>
+            {subtitle && (
+              <p className="text-muted-foreground text-sm">{subtitle}</p>
+            )}
+          </div>
+        )}
+        <div className="ms-auto flex flex-wrap items-center gap-1">
           {current && (
             <span className="text-muted-foreground px-1 text-xs">
               {t('updatedAt', {
@@ -1191,7 +1200,12 @@ export function CallStatsReport() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
+    <div
+      className={cn(
+        'mx-auto w-full max-w-6xl space-y-4',
+        !embedded && 'p-4 md:p-6'
+      )}
+    >
       {header}
       {!query ? (
         params.period === 'custom' ? (

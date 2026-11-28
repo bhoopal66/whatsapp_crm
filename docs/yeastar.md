@@ -628,6 +628,27 @@ section describes the behaviour once it is on.
   no person, and it is counted once, under
   _No person_ and in the total, never once per person it rang. A call
   to an extension with no CRM login is counted the same way.
+- **Call report** (`/calls/report`, the link on the Calls screen). Daily,
+  Weekly, Monthly or Custom days (up to 92), in the workspace's time zone.
+  Each employee is a row; a cell holds the calls they made and the minutes
+  they spoke in that hour (or day), darker where there was more of what is
+  picked (calls made, talk time, connected, incoming, missed, all calls).
+  Beside it the totals, connect rate, first and last call of a day, average
+  per active day, and the change against the period before (while a period
+  is running: against the same point of the one before). _Teams_ shows one
+  row per team with members, active callers and the average per person; it
+  opens into its people. Under the table: most calls and talk time, who
+  needs attention (no calls, or under a quarter of the usual), calls and
+  minutes as a chart, the team comparison and, for a week, the busiest
+  times. A click on a cell or a name lists those calls. CSV and Print give
+  what is on the screen. Owners, admins and call reviewers see everyone, a
+  team leader themselves and the people of the teams they lead, anyone else
+  themselves (decided in the database: `pbx_call_matrix`, migration 340).
+  Only calls with outside numbers; a call counts in the hour it started, its
+  talk time in the hours it was spoken in, so the two can fall in different
+  columns. A team leader who is in no team counts in the one they lead.
+  Calls with no person are a row of their own for those who see everyone. _Analysis_ is the earlier page: outcomes, talk lengths, top
+  customers, longest calls. (`GET /api/pbx/calls/matrix`.)
 - **Team call recordings** (`/calls/recordings`: team leaders, admins
   and owners). Browse and listen only: pick a period (as the Call
   report, in the workspace's time zone), a team, a person, a direction
