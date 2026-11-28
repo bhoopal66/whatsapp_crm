@@ -203,7 +203,11 @@ export const deskApi = {
   addLeave: (body: { userId: string; firstDay: string; lastDay: string }) =>
     call('/api/desk/leave', json('POST', body), () => true),
   removeLeave: (id: string) =>
-    call(`/api/desk/leave/${encodeURIComponent(id)}`, { method: 'DELETE' }, () => true),
+    call(
+      `/api/desk/leave/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      () => true
+    ),
   // One's own leave (migration 347)
   myLeave: () =>
     call('/api/desk/leave', undefined, (b) => b.leave as LeaveRange[]),
@@ -239,9 +243,13 @@ export const deskApi = {
       () => true
     ),
   linkDocument: (fileId: string, caseId: string) =>
-    call(`/api/desk/files/${encodeURIComponent(fileId)}/link`, json('POST', { caseId }), (b) => ({
-      created: b.created === true,
-    })),
+    call(
+      `/api/desk/files/${encodeURIComponent(fileId)}/link`,
+      json('POST', { caseId }),
+      (b) => ({
+        created: b.created === true,
+      })
+    ),
   // WhatsApp routing and the tray (migration 230)
   tray: (
     state: TrayState = 'open',
