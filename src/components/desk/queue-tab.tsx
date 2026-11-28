@@ -48,11 +48,13 @@ import {
   SORT_KINDS,
   caseLabel,
   caseNumberTyped,
-  focusAfter,
+  enterStartsSearch,
+  focusAfterAction,
   pickedCase,
   queuePosition,
   quickRejectText,
   searchOutcome,
+  searchSequence,
   sortForm,
   sortedLine,
 } from '@/lib/desk/sort-queue';
@@ -88,6 +90,11 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
   const [failed, setFailed] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [done, setDone] = useState<FriendlyText | null>(null);
+  // An action is running: the item list is disabled until it answers.
+  const [busy, setBusy] = useState(false);
+  // The item on screen now, read when an action finishes (it may have
+  // moved since the action started).
+  const focusedRef = useRef<string | null>(null);
   const paneRef = useRef<HTMLHeadingElement>(null);
 
   const load = useCallback(
@@ -120,6 +127,14 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
   );
   const ordered = useMemo(() => groups.flatMap((g) => g.items), [groups]);
 
+  // The first item is in focus until the sorter picks another (an item
+  // in focus is not a choice: nothing on it is pre-selected).
+  const focused =
+    ordered.find((i) => i.itemId === focusId) ?? ordered[0] ?? null;
+  useEffect(() => {
+    focusedRef.current = focused?.itemId ?? null;
+  });
+
   useEffect(() => {
     void load();
   }, [load]);
@@ -132,7 +147,10 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
     const next = groupByDay(after, new Date(), DESK_TIME_ZONE).flatMap(
       (g) => g.items
     );
-    setFocusId(focusAfter(before, itemId, next));
+    // A late answer leaves the sorter where they are if they moved on.
+    const step = focusAfterAction(focusedRef.current, before, itemId, next);
+    if (!step.move) return;
+    setFocusId(step.focusId);
     requestAnimationFrame(() => paneRef.current?.focus());
   };
 
@@ -147,10 +165,6 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
       <p className="text-muted-foreground text-sm">{t('loading')}</p>
     );
 
-  // The first item is in focus until the sorter picks another (an item
-  // in focus is not a choice: nothing on it is pre-selected).
-  const focused =
-    ordered.find((i) => i.itemId === focusId) ?? ordered[0] ?? null;
   const pos = queuePosition(ordered, focused?.itemId ?? null);
 
   return (
@@ -185,8 +199,9 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
                           <button
                             type="button"
                             aria-current={on ? 'true' : undefined}
+                            disabled={busy}
                             onClick={() => setFocusId(i.itemId)}
-                            className={`w-full rounded-md border p-2 text-start text-sm ${FOCUS} ${
+                            className={`w-full rounded-md border p-2 text-start text-sm disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS} ${
                               on
                                 ? 'border-primary bg-primary/10'
                                 : 'border-input bg-card hover:bg-muted'
@@ -242,6 +257,7 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
                   item={focused}
                   banks={banks}
                   onDone={(r) => onDone(focused.itemId, r)}
+                  onBusy={setBusy}
                 />
               </PreviewBeside>
             </section>
@@ -313,10 +329,12 @@ function SortPanel({
   item,
   banks,
   onDone,
+  onBusy,
 }: {
   item: QueueItem;
   banks: readonly DeskBank[];
   onDone: (r: ItemResult) => void;
+  onBusy: (busy: boolean) => void;
 }) {
   const t = useTranslations('Desk');
   const tf = useTranslations('DeskForms');
@@ -329,6 +347,8 @@ function SortPanel({
   // Case search: results are listed, none is chosen.
   const [q, setQ] = useState('');
   const [searching, setSearching] = useState(false);
+  // Only the latest search's reply is shown.
+  const [seq] = useState(searchSequence);
   const [searched, setSearched] = useState<SearchState>(null);
   const [results, setResults] = useState<TrayCandidate[]>([]);
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -379,12 +399,14 @@ function SortPanel({
       setSearched('short');
       return;
     }
+    const n = seq.start();
     setSearching(true);
     setSearched(null);
     setConfirm('');
     let found: TrayCandidate[] = [];
     if (k === 'ref') {
       const r = await deskApi.lookup(normaliseCaseRef(q));
+      if (!seq.isLatest(n)) return;
       if (!r.ok) {
         setSearching(false);
         setSearched('error');
@@ -393,6 +415,7 @@ function SortPanel({
       found = r.data ? [lookupToCandidate(r.data)] : [];
     } else {
       const c = await deskApi.companies(q.trim());
+      if (!seq.isLatest(n)) return;
       if (!c.ok) {
         setSearching(false);
         setSearched('error');
@@ -404,6 +427,7 @@ function SortPanel({
           return o.ok ? overviewToCandidates(co, o.data) : [];
         })
       );
+      if (!seq.isLatest(n)) return;
       found = overviews.flat();
     }
     const out = searchOutcome(found);
@@ -417,8 +441,10 @@ function SortPanel({
     op: () => Promise<{ ok: boolean; error?: string; data?: ItemResult }>
   ) => {
     setBusy(true);
+    onBusy(true);
     const r = await op();
     setBusy(false);
+    onBusy(false);
     if (!r.ok) {
       toast.error(r.error ?? '');
       return;
@@ -484,10 +510,9 @@ function SortPanel({
                   setSearched(null);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void search();
-                  }
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();
+                  if (enterStartsSearch(e.key, searching)) void search();
                 }}
               />
               <Button

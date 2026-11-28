@@ -113,3 +113,39 @@ export function sortedLine(
     return { key: 'queue.done.filed', values: { number: r.caseNumber } };
   return { key: 'queue.done.other' };
 }
+
+/**
+ * Where focus goes when an action on `doneId` finishes. An action can
+ * finish late: if the sorter has already moved to another item, focus
+ * stays where they are (moving it would remount the panel they are
+ * typing in). Otherwise the next waiting item, as `focusAfter`.
+ */
+export function focusAfterAction(
+  focusedNow: string | null,
+  before: readonly { itemId: string }[],
+  doneId: string,
+  after: readonly { itemId: string }[]
+): { move: false } | { move: true; focusId: string | null } {
+  if (focusedNow !== doneId) return { move: false };
+  return { move: true, focusId: focusAfter(before, doneId, after) };
+}
+
+/** Enter in the case search starts one, unless one is already running. */
+export function enterStartsSearch(key: string, searching: boolean): boolean {
+  return key === 'Enter' && !searching;
+}
+
+/**
+ * Numbers each case search so only the latest one's reply lands: an
+ * older, slower reply arriving last is dropped, not shown.
+ */
+export function searchSequence(): {
+  start: () => number;
+  isLatest: (n: number) => boolean;
+} {
+  let latest = 0;
+  return {
+    start: () => ++latest,
+    isLatest: (n) => n === latest,
+  };
+}

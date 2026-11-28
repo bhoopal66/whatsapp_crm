@@ -7,11 +7,14 @@ import {
   SORT_KINDS,
   caseLabel,
   caseNumberTyped,
+  enterStartsSearch,
   focusAfter,
+  focusAfterAction,
   pickedCase,
   queuePosition,
   quickRejectText,
   searchOutcome,
+  searchSequence,
   sortForm,
   sortedLine,
 } from './sort-queue';
@@ -141,5 +144,39 @@ describe('after an action', () => {
     expect(sortedLine({ state: 'untagged', caseNumber: null }).key).toBe(
       'queue.done.other'
     );
+  });
+});
+
+describe('focusAfterAction', () => {
+  const before = [{ itemId: 'a' }, { itemId: 'b' }, { itemId: 'c' }];
+  const after = [{ itemId: 'a' }, { itemId: 'c' }];
+
+  it('moves to the next item when the acted-on item is still in focus', () => {
+    expect(focusAfterAction('b', before, 'b', after)).toEqual({
+      move: true,
+      focusId: 'c',
+    });
+  });
+
+  it('leaves focus alone when the sorter has moved to another item', () => {
+    expect(focusAfterAction('a', before, 'b', after)).toEqual({
+      move: false,
+    });
+  });
+});
+
+describe('case search', () => {
+  it('Enter starts a search only while none is running', () => {
+    expect(enterStartsSearch('Enter', false)).toBe(true);
+    expect(enterStartsSearch('Enter', true)).toBe(false);
+    expect(enterStartsSearch('a', false)).toBe(false);
+  });
+
+  it('drops an older reply that lands after a newer search started', () => {
+    const seq = searchSequence();
+    const first = seq.start();
+    const second = seq.start();
+    expect(seq.isLatest(first)).toBe(false);
+    expect(seq.isLatest(second)).toBe(true);
   });
 });
