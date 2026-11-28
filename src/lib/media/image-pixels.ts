@@ -1,25 +1,49 @@
 /**
  * How many pixels a picture claims, from the first bytes of the file. A
  * few kilobytes may claim a billion: the browser that draws it allocates
- * four bytes for each, and every reader of the chat draws it. Null when
- * the format is not one a browser draws, or the header is not in `head`.
+ * four bytes for each, and every reader of the chat draws it.
  */
 export const MAX_DRAWN_PIXELS = 60_000_000;
 /** Enough for a JPEG whose size comes after its colour profile. */
 export const IMAGE_HEAD_BYTES = 256 * 1024;
 
-export function imagePixels(head: Uint8Array): number | null {
+/**
+ * The pixels the picture claims; `'unknown'` for a format a browser draws
+ * whose size is not in `head` (a JPEG whose frame comes after 256 KB of
+ * segments, an ICO, TIFF or JPEG XL, which are not measured); null for
+ * bytes that are none of those (text, SVG, which is drawn at its shown size).
+ */
+export type ClaimedPixels = number | 'unknown' | null;
+
+/**
+ * Whether a picture must not be drawn: it claims too many pixels, or it is
+ * one a browser draws and its size cannot be read, which is as good as a
+ * claim of a billion (fail closed). The one rule every drawn picture is
+ * judged by.
+ */
+export function tooLargeToDraw(head: Uint8Array): boolean {
+  const px = imagePixels(head);
+  return px === 'unknown' || (px !== null && !(px <= MAX_DRAWN_PIXELS));
+}
+
+export function imagePixels(head: Uint8Array): ClaimedPixels {
   const v = new DataView(head.buffer, head.byteOffset, head.byteLength);
   const n = head.byteLength;
   const ascii = (at: number, len: number) =>
     at + len <= n ? String.fromCharCode(...head.subarray(at, at + len)) : '';
-  if (n >= 24 && v.getUint32(0) === 0x89504e47 && ascii(12, 4) === 'IHDR')
-    return v.getUint32(16) * v.getUint32(20);
-  if (n >= 10 && ascii(0, 4) === 'GIF8')
-    return v.getUint16(6, true) * v.getUint16(8, true);
-  if (n >= 26 && ascii(0, 2) === 'BM')
-    return Math.abs(v.getInt32(18, true)) * Math.abs(v.getInt32(22, true));
-  if (n >= 30 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') {
+  const u32 = (at: number) => (at + 4 <= n ? v.getUint32(at) : -1);
+  if (u32(0) === 0x89504e47)
+    return n >= 24 && ascii(12, 4) === 'IHDR'
+      ? v.getUint32(16) * v.getUint32(20)
+      : 'unknown';
+  if (ascii(0, 4) === 'GIF8')
+    return n >= 10 ? v.getUint16(6, true) * v.getUint16(8, true) : 'unknown';
+  if (ascii(0, 2) === 'BM')
+    return n >= 26
+      ? Math.abs(v.getInt32(18, true)) * Math.abs(v.getInt32(22, true))
+      : 'unknown';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') {
+    if (n < 30) return 'unknown';
     switch (ascii(12, 4)) {
       case 'VP8X': {
         const u24 = (at: number) =>
@@ -35,25 +59,38 @@ export function imagePixels(head: Uint8Array): number | null {
           (v.getUint16(26, true) & 0x3fff) * (v.getUint16(28, true) & 0x3fff)
         );
     }
-    return null;
+    return 'unknown';
   }
-  if (n >= 4 && v.getUint16(0) === 0xffd8) return jpegPixels(v, n);
+  if (n >= 2 && v.getUint16(0) === 0xffd8) return jpegPixels(v, n);
   // AVIF / HEIF: the largest `ispe` (image size) property.
-  if (n >= 12 && ascii(4, 4) === 'ftyp') {
+  if (ascii(4, 4) === 'ftyp') {
     let most: number | null = null;
     for (let at = 12; at + 16 <= n; at++) {
       if (v.getUint32(at) !== 0x69737065) continue; // 'ispe'
       const px = v.getUint32(at + 8) * v.getUint32(at + 12);
       if (most === null || px > most) most = px;
     }
-    return most;
+    return most ?? 'unknown';
   }
+  // Drawn by some browser, not measured here: ICO, CUR, TIFF, JPEG XL
+  // (bare and boxed), JPEG 2000 (bare and boxed).
+  const first = u32(0);
+  if (
+    first === 0x00000100 ||
+    first === 0x00000200 ||
+    first === 0x49492a00 ||
+    first === 0x4d4d002a ||
+    first === 0xff4fff51 ||
+    (n >= 2 && v.getUint16(0) === 0xff0a) ||
+    (first === 0x0000000c && (ascii(4, 4) === 'JXL ' || ascii(4, 4) === 'jP  '))
+  )
+    return 'unknown';
   return null;
 }
 
-function jpegPixels(v: DataView, n: number): number | null {
+function jpegPixels(v: DataView, n: number): ClaimedPixels {
   for (let at = 2; at + 9 < n;) {
-    if (v.getUint8(at) !== 0xff) return null;
+    if (v.getUint8(at) !== 0xff) return 'unknown';
     const marker = v.getUint8(at + 1);
     if (marker === 0xff) {
       at += 1; // fill byte
@@ -68,16 +105,16 @@ function jpegPixels(v: DataView, n: number): number | null {
       marker !== 0xcc
     )
       return v.getUint16(at + 5) * v.getUint16(at + 7);
-    if (marker === 0xd9 || marker === 0xda) return null;
+    if (marker === 0xd9 || marker === 0xda) return 'unknown';
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
       at += 2;
       continue;
     }
     const length = v.getUint16(at + 2);
-    if (length < 2) return null;
+    if (length < 2) return 'unknown';
     at += 2 + length;
   }
-  return null;
+  return 'unknown';
 }
 
 /** The first `want` bytes of a body and the whole body again. */

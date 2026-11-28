@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { imagePixels, peekBody } from './image-pixels';
+import {
+  IMAGE_HEAD_BYTES,
+  imagePixels,
+  peekBody,
+  tooLargeToDraw,
+} from './image-pixels';
 
 const bytes = (...parts: (string | number[])[]) =>
   Uint8Array.from(
@@ -18,6 +23,29 @@ const u16 = (n: number) => [n >>> 8, n & 255];
 const le16 = (n: number) => [n & 255, n >>> 8];
 const le32 = (n: number) => [...u32(n)].reverse();
 const u24le = (n: number) => [n & 255, (n >>> 8) & 255, n >>> 16];
+/** An ISO-BMFF box: size, type, content. */
+const box = (type: string, ...content: (string | number[])[]) => {
+  const body = bytes(...content);
+  return [...u32(8 + body.length), ...bytes(type), ...body];
+};
+/** A full box: version and flags before the content. */
+const fullBox = (type: string, ...content: (string | number[])[]) =>
+  box(type, [0, 0, 0, 0], ...content);
+const ispe = (w: number, h: number) => fullBox('ispe', u32(w), u32(h));
+const heif = (...after: number[][]) =>
+  bytes(box('ftyp', 'avif', u32(0), 'mif1', 'miaf'), ...after);
+/** A JPEG: `appBytes` of APP2 segments (a colour profile), then its frame. */
+const jpeg = (appBytes: number, w: number, h: number) => {
+  const parts: number[][] = [[0xff, 0xd8]];
+  for (let left = appBytes; left > 0;) {
+    const take = Math.min(left, 65533);
+    parts.push([0xff, 0xe2, ...u16(take + 2)], new Array(take).fill(0x41));
+    left -= take;
+  }
+  parts.push([0xff, 0xc0], u16(17), [8], u16(h), u16(w), [3]);
+  parts.push(new Array(15).fill(0), [0xff, 0xd9]);
+  return bytes(...parts);
+};
 
 describe('imagePixels', () => {
   it.each([
@@ -75,16 +103,7 @@ describe('imagePixels', () => {
     ],
     [
       'AVIF',
-      bytes(
-        u32(16),
-        'ftypavif',
-        u32(0),
-        u32(20),
-        'ispe',
-        u32(0),
-        u32(40000),
-        u32(30000)
-      ),
+      heif(fullBox('meta', box('iprp', box('ipco', ispe(40000, 30000))))),
       1_200_000_000,
     ],
   ])('%s', (_name, file, pixels) => {
@@ -94,6 +113,12 @@ describe('imagePixels', () => {
   it.each([
     ['nothing', new Uint8Array()],
     ['text', bytes('hello world, this is text')],
+    ['SVG', bytes('<svg xmlns="http://www.w3.org/2000/svg" width="99999"/>')],
+  ])('%s is not a picture a browser draws', (_name, file) => {
+    expect(imagePixels(file)).toBeNull();
+  });
+
+  it.each([
     ['a cut PNG', bytes([0x89], 'PNG\r\n\x1a\n', u32(13), 'IH')],
     [
       'a JPEG without a frame',
@@ -103,8 +128,33 @@ describe('imagePixels', () => {
       'a JPEG with a zero segment',
       bytes([0xff, 0xd8, 0xff, 0xe0, 0, 0], new Array(20).fill(0)),
     ],
-  ])('%s is unknown', (_name, file) => {
-    expect(imagePixels(file)).toBeNull();
+    [
+      'a JPEG whose frame comes after 256 KB of profile',
+      jpeg(300 * 1024, 65500, 65500).subarray(0, IMAGE_HEAD_BYTES),
+    ],
+    ['an AVIF without its properties', heif(box('mdat', 'ispe', u32(0)))],
+    ['an ICO', bytes([0, 0, 1, 0, 1, 0, 0, 0], new Array(16).fill(0))],
+    ['a TIFF', bytes('II*\0', le32(8), new Array(16).fill(0))],
+    ['a JPEG XL', bytes([0xff, 0x0a], new Array(16).fill(0))],
+  ])('%s is a picture of unknown size', (_name, file) => {
+    expect(imagePixels(file)).toBe('unknown');
+  });
+});
+
+describe('tooLargeToDraw', () => {
+  it('refuses a picture that claims too much, or whose size it cannot read', () => {
+    expect(tooLargeToDraw(jpeg(300 * 1024, 65500, 65500))).toBe(true);
+    expect(tooLargeToDraw(jpeg(0, 65500, 65500))).toBe(true);
+    expect(tooLargeToDraw(bytes('II*\0', le32(8), new Array(16).fill(0)))).toBe(
+      true
+    );
+  });
+
+  it('draws an ordinary photo, and bytes that are not a raster picture', () => {
+    expect(tooLargeToDraw(jpeg(60 * 1024, 4000, 3000))).toBe(false);
+    expect(
+      tooLargeToDraw(bytes('<svg xmlns="http://www.w3.org/2000/svg"/>'))
+    ).toBe(false);
   });
 });
 

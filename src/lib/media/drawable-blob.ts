@@ -1,9 +1,5 @@
 import { loadMediaBlob, type MediaFetch } from './blob-cache';
-import {
-  IMAGE_HEAD_BYTES,
-  imagePixels,
-  MAX_DRAWN_PIXELS,
-} from './image-pixels';
+import { IMAGE_HEAD_BYTES, tooLargeToDraw } from './image-pixels';
 
 /** The picture claims more pixels than a tab can draw. Download only. */
 export class PictureTooLargeError extends Error {
@@ -26,7 +22,6 @@ export async function loadDrawableBlob(
 ): Promise<Blob> {
   const blob = await loadMediaBlob(url, fetchImpl);
   const head = await blob.slice(0, IMAGE_HEAD_BYTES).arrayBuffer();
-  if ((imagePixels(new Uint8Array(head)) ?? 0) > MAX_DRAWN_PIXELS)
-    throw new PictureTooLargeError();
+  if (tooLargeToDraw(new Uint8Array(head))) throw new PictureTooLargeError();
   return blob;
 }
