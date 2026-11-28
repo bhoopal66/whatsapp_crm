@@ -24,6 +24,10 @@ and polish.
   from the workspace still ends it. **Migration required: 349**
   (`349_report_access_reactivation.sql`, after 255 and 256; apply in
   order, once).
+- **Contacts: an "Unknown" lead-source filter** finds contacts with no
+  lead source recorded. **Migration required: 350**
+  (`350_contacts_unknown_source.sql`, after 257 and 298; apply in order,
+  once).
 
 ### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
 

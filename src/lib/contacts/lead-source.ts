@@ -27,7 +27,7 @@ export function isLeadSource(value: unknown): value is LeadSource {
 /**
  * The filter's "Unknown": no lead source recorded (`lead_source IS
  * NULL`; 249's CHECK never stores ''). A filter value only, never a
- * stored one; migration 331 teaches the two RPCs that read the filter.
+ * stored one; migration 350 teaches the two RPCs that read the filter.
  */
 export const UNKNOWN_LEAD_SOURCE = 'unknown';
 

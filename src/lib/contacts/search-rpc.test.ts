@@ -38,7 +38,7 @@ describe('contactSearchArgs', () => {
     expect(args.p_chat_tags).toEqual([T1, T2]);
   });
 
-  it('sends Unknown (no source recorded) for migration 331', () => {
+  it('sends Unknown (no source recorded) for migration 350', () => {
     expect(
       contactSearchArgs({ ...none, sources: ['unknown', 'ad'] }).p_sources
     ).toEqual(['ad', 'unknown']);

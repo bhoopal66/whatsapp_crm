@@ -1,4 +1,4 @@
--- Behavioural regression suite for migration 331.
+-- Behavioural regression suite for migration 350.
 --
 -- The Contacts page's lead-source filter value 'unknown' means "no lead
 -- source recorded" (contacts.lead_source IS NULL), in both functions
@@ -7,16 +7,16 @@
 -- only no-source contacts the caller can see; a named source still
 -- works, alone or with unknown; an agent (RLS) and a list narrowed to
 -- one owner see only that person's unknowns; another account's never
--- show. Fails without 331: 'unknown' then matches nobody.
+-- show. Fails without 350: 'unknown' then matches nobody.
 --
 -- ONE statement, rolled back by a sentinel, as verify-contact-search.sql
 -- explains.
 
 DO $verify$
 DECLARE
-  u_owner UUID := '00000000-0000-4000-8000-000000331001';
-  u_ag    UUID := '00000000-0000-4000-8000-000000331002';  -- agent in A
-  u_out   UUID := '00000000-0000-4000-8000-000000331003';  -- owns B
+  u_owner UUID := '00000000-0000-4000-8000-000000350001';
+  u_ag    UUID := '00000000-0000-4000-8000-000000350002';  -- agent in A
+  u_out   UUID := '00000000-0000-4000-8000-000000350003';  -- owns B
   a_acct  UUID;
   a_out   UUID;
   c       RECORD;
@@ -30,7 +30,7 @@ BEGIN
   -- Run a SELECT as a signed-in user: the value, 'ok' for no row, or
   -- 'ERROR <sqlstate>: <message>'.
   EXECUTE $fn$
-    CREATE FUNCTION pg_temp.cus331_try(p_uid uuid, p_sql text)
+    CREATE FUNCTION pg_temp.cus350_try(p_uid uuid, p_sql text)
     RETURNS text LANGUAGE plpgsql AS $body$
     DECLARE v text; st text; m text;
     BEGIN
@@ -55,19 +55,19 @@ BEGIN
   $fn$;
   -- The names a search found (their last word), alphabetically.
   EXECUTE $fn$
-    CREATE FUNCTION pg_temp.cus331_search(p_uid uuid, p_call text)
+    CREATE FUNCTION pg_temp.cus350_search(p_uid uuid, p_call text)
     RETURNS text LANGUAGE sql AS $body$
-      SELECT pg_temp.cus331_try(p_uid, format(
+      SELECT pg_temp.cus350_try(p_uid, format(
         'SELECT coalesce(string_agg(split_part(c.name, '' '', 3), '','' ORDER BY split_part(c.name, '' '', 3)), ''-'') FROM %s s JOIN public.contacts c ON c.id = s.contact_id', p_call))
     $body$
   $fn$;
   -- The names on one sorted page (owner order), alphabetically, then
   -- '/' and the total the page reports.
   EXECUTE $fn$
-    CREATE FUNCTION pg_temp.cus331_sorted(p_uid uuid, p_owner uuid, p_sources text)
+    CREATE FUNCTION pg_temp.cus350_sorted(p_uid uuid, p_owner uuid, p_sources text)
     RETURNS text LANGUAGE sql AS $body$
-      SELECT pg_temp.cus331_try(p_uid, format(
-        'WITH p AS (SELECT public.contacts_sorted_page(''owner'', ''asc'', 200, 0, %L::uuid, ''%%Cus331 Zz%%'', NULL, NULL, %L::text[]) AS j) '
+      SELECT pg_temp.cus350_try(p_uid, format(
+        'WITH p AS (SELECT public.contacts_sorted_page(''owner'', ''asc'', 200, 0, %L::uuid, ''%%Cus350 Zz%%'', NULL, NULL, %L::text[]) AS j) '
         'SELECT coalesce((SELECT string_agg(split_part(c.name, '' '', 3), '','' ORDER BY split_part(c.name, '' '', 3)) '
         'FROM p CROSS JOIN LATERAL jsonb_array_elements_text(p.j->''ids'') AS i(id) '
         'JOIN public.contacts c ON c.id = i.id::uuid), ''-'') '
@@ -77,9 +77,9 @@ BEGIN
   $fn$;
 
   INSERT INTO auth.users (id, email) VALUES
-    (u_owner, 'cus331-owner@example.invalid'),
-    (u_ag,    'cus331-agent@example.invalid'),
-    (u_out,   'cus331-out@example.invalid')
+    (u_owner, 'cus350-owner@example.invalid'),
+    (u_ag,    'cus350-agent@example.invalid'),
+    (u_out,   'cus350-out@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT id INTO a_acct FROM accounts WHERE owner_user_id = u_owner;
   SELECT id INTO a_out FROM accounts WHERE owner_user_id = u_out;
@@ -91,17 +91,17 @@ BEGIN
   -- Own: the owner's, no source. Agent: the agent's, no source.
   -- Web: the owner's, web_form. Ad: the agent's, ad. Out: B's, no source.
   INSERT INTO contacts (account_id, user_id, name, phone, lead_source) VALUES
-    (a_acct, u_owner, 'Cus331 Zz Own',   '+971503310001', NULL),
-    (a_acct, u_ag,    'Cus331 Zz Agent', '+971503310002', NULL),
-    (a_acct, u_owner, 'Cus331 Zz Web',   '+971503310003', 'web_form'),
-    (a_acct, u_ag,    'Cus331 Zz Ad',    '+971503310004', 'ad'),
-    (a_out,  u_out,   'Cus331 Zz Out',   '+971503310005', NULL);
+    (a_acct, u_owner, 'Cus350 Zz Own',   '+971503500001', NULL),
+    (a_acct, u_ag,    'Cus350 Zz Agent', '+971503500002', NULL),
+    (a_acct, u_owner, 'Cus350 Zz Web',   '+971503500003', 'web_form'),
+    (a_acct, u_ag,    'Cus350 Zz Ad',    '+971503500004', 'ad'),
+    (a_out,  u_out,   'Cus350 Zz Out',   '+971503500005', NULL);
 
   -- 'unknown' is a filter value, never a stored one.
   n := n + 1;
   BEGIN
     UPDATE contacts SET lead_source = 'unknown'
-     WHERE account_id = a_acct AND name = 'Cus331 Zz Own';
+     WHERE account_id = a_acct AND name = 'Cus350 Zz Own';
     failed := array_append(failed, 'lead_source accepted ''unknown''');
   EXCEPTION WHEN check_violation THEN
     NULL;
@@ -120,7 +120,7 @@ BEGIN
     ) AS t(label, uid, owner_id, sources, expected)
   LOOP
     n := n + 1;
-    r := pg_temp.cus331_sorted(c.uid, c.owner_id, c.sources);
+    r := pg_temp.cus350_sorted(c.uid, c.owner_id, c.sources);
     IF r IS DISTINCT FROM c.expected THEN
       failed := array_append(failed,
         format('sorted page, %s: %s (want %s)', c.label, r, c.expected));
@@ -129,7 +129,7 @@ BEGIN
 
   -- ---- the search, every query path ----------------------------------
   -- Text (words), a short number and a long number.
-  FOREACH w IN ARRAY ARRAY['cus331 zz', '0331', '5033100'] LOOP
+  FOREACH w IN ARRAY ARRAY['cus350 zz', '0350', '5035000'] LOOP
     FOR c IN SELECT * FROM (VALUES
         ('owner, unknown',          u_owner, NULL::uuid, '{unknown}',    'Agent,Own'),
         ('owner, web_form',         u_owner, NULL::uuid, '{web_form}',   'Web'),
@@ -141,7 +141,7 @@ BEGIN
       ) AS t(label, uid, owner_id, sources, expected)
     LOOP
       n := n + 1;
-      r := pg_temp.cus331_search(c.uid, format(
+      r := pg_temp.cus350_search(c.uid, format(
         'search_contacts(%L, 500, %L::uuid, %L::text[], NULL)', w, c.owner_id, c.sources));
       IF r IS DISTINCT FROM c.expected THEN
         failed := array_append(failed,
@@ -150,7 +150,7 @@ BEGIN
     END LOOP;
     -- The SECURITY DEFINER lookup called directly widens nothing.
     n := n + 1;
-    r := pg_temp.cus331_search(u_ag, format(
+    r := pg_temp.cus350_search(u_ag, format(
       'search_contact_candidates(%L, 500, NULL::uuid, %L::text[], NULL::uuid[])', w, '{unknown}'));
     IF r IS DISTINCT FROM 'Agent' THEN
       failed := array_append(failed,
@@ -158,8 +158,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT331', MESSAGE = 'verify-contacts-unknown-source rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT331' THEN
+  RAISE EXCEPTION USING ERRCODE = 'ZT350', MESSAGE = 'verify-contacts-unknown-source rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT350' THEN
     NULL;
   END;
 

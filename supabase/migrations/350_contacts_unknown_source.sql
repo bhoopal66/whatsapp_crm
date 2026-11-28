@@ -1,5 +1,5 @@
 -- ============================================================
--- 331: the Contacts page's "Unknown" lead-source filter.
+-- 350: the Contacts page's "Unknown" lead-source filter.
 --
 -- contacts.lead_source (249) is NULL when nobody recorded where a
 -- contact came from (its CHECK allows NULL or one of the named
@@ -124,7 +124,7 @@ BEGIN
      WHERE (p_owner_id IS NULL OR c.user_id = p_owner_id)
        AND (v_sources IS NULL
             OR c.lead_source = ANY (v_sources)
-            -- 331: 'unknown' = no lead source recorded.
+            -- 350: 'unknown' = no lead source recorded.
             OR (c.lead_source IS NULL AND 'unknown' = ANY (v_sources)))
        AND (
              (v_like IS NULL AND v_digits IS NULL)
@@ -173,7 +173,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.contacts_sorted_page(text, text, integer, integer, uuid, text, text, uuid[], text[]) IS
-  'One page of the Contacts list ordered by owner name, assigned person''s name or the company chat''s last message (NULLs last; ties created_at desc, id desc), under the screen''s filters. SECURITY INVOKER: contacts RLS decides. Returns {"ids": [...], "total": n}. Migration 257; the source ''unknown'' (no lead source recorded) 331.';
+  'One page of the Contacts list ordered by owner name, assigned person''s name or the company chat''s last message (NULLs last; ties created_at desc, id desc), under the screen''s filters. SECURITY INVOKER: contacts RLS decides. Returns {"ids": [...], "total": n}. Migration 257; the source ''unknown'' (no lead source recorded) 350.';
 
 REVOKE ALL ON FUNCTION public.contacts_sorted_page(text, text, integer, integer, uuid, text, text, uuid[], text[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.contacts_sorted_page(text, text, integer, integer, uuid, text, text, uuid[], text[]) TO authenticated, service_role;
@@ -199,7 +199,7 @@ DECLARE
   -- search runs the query it always ran. @o/@s/@i become parameters.
   v_src   text[] := CASE WHEN cardinality(p_sources) > 0 THEN p_sources END;
   v_flt   text := CASE WHEN p_owner IS NOT NULL THEN ' AND c.user_id = @o' ELSE '' END
-    -- 331: the source 'unknown' means no lead source recorded.
+    -- 350: the source 'unknown' means no lead source recorded.
     || CASE WHEN cardinality(p_sources) > 0 THEN ' AND (c.lead_source = ANY (@s) OR (c.lead_source IS NULL AND ''unknown'' = ANY (@s)))' ELSE '' END
     || CASE WHEN p_contact_ids IS NOT NULL THEN ' AND c.id = ANY (@i)' ELSE '' END;
   t       text := regexp_replace(lower(btrim(coalesce(p_term, ''))), '\s+', ' ', 'g');
@@ -454,7 +454,7 @@ END
 $fn$;
 
 COMMENT ON FUNCTION public.search_contact_candidates(text, int, uuid, text[], uuid[]) IS
-  'Indexed candidate lookup behind search_contacts (193, filters 298): ids, score and exact flag only, for contacts of the caller''s active account that contacts_select / contacts_coordinator_select would show them, narrowed to an owner, lead sources (''unknown'' = none recorded, 331) and contact ids (NULL = no narrowing). SECURITY DEFINER so the GIN indexes can be used; restates the two policies (change one, change both).';
+  'Indexed candidate lookup behind search_contacts (193, filters 298): ids, score and exact flag only, for contacts of the caller''s active account that contacts_select / contacts_coordinator_select would show them, narrowed to an owner, lead sources (''unknown'' = none recorded, 350) and contact ids (NULL = no narrowing). SECURITY DEFINER so the GIN indexes can be used; restates the two policies (change one, change both).';
 
 REVOKE ALL ON FUNCTION public.search_contact_candidates(text, int, uuid, text[], uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.search_contact_candidates(text, int, uuid, text[], uuid[]) TO authenticated, service_role;

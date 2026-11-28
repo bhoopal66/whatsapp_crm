@@ -11,7 +11,7 @@ import {
   UNKNOWN_LEAD_SOURCE,
 } from './lead-source';
 
-describe('the Unknown filter value (migration 331)', () => {
+describe('the Unknown filter value (migration 350)', () => {
   it('parses, after the named sources', () => {
     expect(parseLeadSources('unknown,ad')).toEqual(['ad', UNKNOWN_LEAD_SOURCE]);
     expect(parseLeadSources([' unknown '])).toEqual(['unknown']);
@@ -27,10 +27,10 @@ describe('the Unknown filter value (migration 331)', () => {
       'lead_source.in.(ad,web_form),lead_source.is.null'
     );
   });
-  it('is the literal 331 matches in both RPCs, and 249 never stores it', () => {
+  it('is the literal 350 matches in both RPCs, and 249 never stores it', () => {
     const read = (file: string) =>
       readFileSync(join(process.cwd(), 'supabase/migrations', file), 'utf8');
-    const sql = read('331_contacts_unknown_source.sql');
+    const sql = read('350_contacts_unknown_source.sql');
     expect(sql).toContain(
       `OR (c.lead_source IS NULL AND '${UNKNOWN_LEAD_SOURCE}' = ANY (v_sources))`
     );

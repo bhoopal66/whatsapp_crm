@@ -88,7 +88,7 @@ describe('sortedPageRpcArgs', () => {
     ).toBeNull();
   });
 
-  it('sends Unknown (no source recorded) for migration 331', () => {
+  it('sends Unknown (no source recorded) for migration 350', () => {
     expect(
       sortedPageRpcArgs({ ...base, sources: ['unknown'] }, 25).p_sources
     ).toEqual(['unknown']);
