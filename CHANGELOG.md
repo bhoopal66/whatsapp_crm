@@ -60,6 +60,27 @@ and polish.
   be reached with the Tab key. The home greeting is no longer a second
   page heading.
 
+### Case desk leave and tray search; report access kept on deactivation
+
+- **Agents add, change and cancel their own leave** on the desk (My
+  uploads tab). **Migration required: 347** (`347_desk_own_leave.sql`,
+  after 232).
+- **Desk tray search** by the customer's name or number. **Migration
+  required: 348** (`348_desk_tray_search.sql`, after 303; apply in order,
+  once).
+- **Reactivating someone gives back their report access**; removing them
+  from the workspace still ends it. **Migration required: 349**
+  (`349_report_access_reactivation.sql`, after 255 and 256; apply in
+  order, once).
+- **Contacts: an "Unknown" lead-source filter** finds contacts with no
+  lead source recorded. **Migration required: 350**
+  (`350_contacts_unknown_source.sql`, after 257 and 298; apply in order,
+  once).
+- **A deleted in-chat note disappears for everyone at once**, and its
+  text is gone immediately. **Migration required: 351**
+  (`351_note_tombstones.sql`, after 241 and 332; apply in order, once).
+  Reload open tabs after deploying: an old tab cannot delete notes.
+
 ### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
 
 The recording player (customer page, Calls, team recordings) has a seek bar:

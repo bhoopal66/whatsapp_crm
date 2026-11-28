@@ -1738,6 +1738,40 @@ jobs:
       - name: Verify the shared daily cap (346)
         run: supabase db query --local --file supabase/ci/verify-shared-daily-cap.sql
 
+      # Migration 347: any live staff reads, changes and cancels their own
+      # desk leave; an agent never someone else's; viewer and guest none.
+      - name: Verify desk own leave
+        run: supabase db query --local --file supabase/ci/verify-desk-own-leave.sql
+
+      # Migration 348: the tray searched by the customer's name (Arabic
+      # too) or phone digits, literal text, never wider than the caller's
+      # tray; no search answers what 303 did.
+      - name: Verify desk tray search
+        # Several statements: `supabase db query` takes one.
+        run: psql "$CI_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/ci/verify-desk-tray-search.sql
+        env:
+          CI_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+
+      # Migration 349: deactivating a person keeps their report grants
+      # (they open nothing meanwhile) and reactivating restores them;
+      # someone never granted gets nothing.
+      - name: Verify report access reactivation
+        run: supabase db query --local --file supabase/ci/verify-report-access-reactivation.sql
+
+      # Migration 350: the lead-source filter's 'unknown' (no source
+      # recorded) in the sorted page and the search, under the caller's
+      # RLS; a named source still works; another account's never show.
+      - name: Verify contacts unknown source
+        run: supabase db query --local --file supabase/ci/verify-contacts-unknown-source.sql
+
+      # Migration 351: a deleted note is a tombstone (deleted_at set, text
+      # and mentions cleared) so Realtime delivers the delete to open
+      # chats; members still select it, the list and export leave it out,
+      # only the author makes one, it is final, its bells and pushes go.
+      - name: Verify note tombstones
+        run: supabase db query --local --file supabase/ci/verify-note-tombstones.sql
+
+
       # Migration 352: an owner or admin of a submission group's account
       # sends to any ACTIVE group of it unlisted; ENDED groups, unlisted
       # agents and viewers, deactivated admins and other workspaces'
