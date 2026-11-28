@@ -39,6 +39,9 @@ and polish.
   once). Reload open tabs after deploying: an old tab cannot delete notes.
 - **Owners and admins send to any active submission group** without being
   on its list (see its own entry). **Migration required: 352.**
+- **Arabic and Korean screens show built-in stage names translated**
+  ("New Lead", "Submitted"…); names your team typed or renamed, and
+  exports, stay as stored. The translations still need a native reader.
 - Live view: a team filter.
 - Web-form refusals are counted on the monitoring page.
 - Phones: a "Sort by" control in Contacts; the closed menu can no longer
