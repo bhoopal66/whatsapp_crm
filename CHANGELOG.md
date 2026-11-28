@@ -12,6 +12,19 @@ and polish.
 
 ## [Unreleased]
 
+### Web form: allowed websites may be http:// as well as https://
+
+Settings → Integrations → Web form → Allowed websites now takes
+`http://host[:port]` too, for a website not yet on https or a local test
+page (`http://localhost:3000`). Such a site can post the form and show it
+in an iframe like an https one. Still refused: paths, credentials, other
+schemes and wildcards.
+
+**Migration required: 354** (`354_web_form_http_origins.sql`, after 249).
+Apply it before this build: until it is applied, saving an http website
+is refused by the database. Apply in order, once (re-running 249 after it
+puts the https-only rule back).
+
 ### Web form: removing an allowed website stops its iframe at once
 
 The list of websites that may show the hosted web form in an iframe is now
