@@ -38,10 +38,17 @@ export function imagePixels(head: Uint8Array): ClaimedPixels {
       : 'unknown';
   if (ascii(0, 4) === 'GIF8')
     return n >= 10 ? v.getUint16(6, true) * v.getUint16(8, true) : 'unknown';
-  if (ascii(0, 2) === 'BM')
+  if (ascii(0, 2) === 'BM') {
+    if (n < 18) return 'unknown';
+    // OS/2 BITMAPCOREHEADER: 16-bit width and height; every later one 32-bit.
+    if (v.getUint32(14, true) === 12)
+      return n >= 22
+        ? v.getUint16(18, true) * v.getUint16(20, true)
+        : 'unknown';
     return n >= 26
       ? Math.abs(v.getInt32(18, true)) * Math.abs(v.getInt32(22, true))
       : 'unknown';
+  }
   if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') {
     if (n < 30) return 'unknown';
     switch (ascii(12, 4)) {
@@ -62,16 +69,7 @@ export function imagePixels(head: Uint8Array): ClaimedPixels {
     return 'unknown';
   }
   if (n >= 2 && v.getUint16(0) === 0xffd8) return jpegPixels(v, n);
-  // AVIF / HEIF: the largest `ispe` (image size) property.
-  if (ascii(4, 4) === 'ftyp') {
-    let most: number | null = null;
-    for (let at = 12; at + 16 <= n; at++) {
-      if (v.getUint32(at) !== 0x69737065) continue; // 'ispe'
-      const px = v.getUint32(at + 8) * v.getUint32(at + 12);
-      if (most === null || px > most) most = px;
-    }
-    return most ?? 'unknown';
-  }
+  if (ascii(4, 4) === 'ftyp') return heifPixels(v, n, ascii);
   // Drawn by some browser, not measured here: ICO, CUR, TIFF, JPEG XL
   // (bare and boxed), JPEG 2000 (bare and boxed).
   const first = u32(0);
@@ -115,6 +113,76 @@ function jpegPixels(v: DataView, n: number): ClaimedPixels {
     at += 2 + length;
   }
   return 'unknown';
+}
+
+/** Brands of an `ftyp` box that mark a still picture (AVIF, HEIF/HEIC). */
+const HEIF_BRANDS = new Set([
+  'avif',
+  'avis',
+  'heic',
+  'heix',
+  'heim',
+  'heis',
+  'hevc',
+  'hevx',
+  'mif1',
+  'msf1',
+  'mif2',
+  'miaf',
+]);
+
+/**
+ * AVIF / HEIF: the largest `ispe` (image size) property, read only where it
+ * lives (meta → iprp → ipco), never from a chance match in the picture data.
+ */
+function heifPixels(
+  v: DataView,
+  n: number,
+  ascii: (at: number, len: number) => string
+): ClaimedPixels {
+  // The boxes inside [from, to): their type and where their content runs.
+  const boxes = (from: number, to: number) => {
+    const out: { type: string; start: number; end: number }[] = [];
+    for (let at = from; at + 8 <= to;) {
+      let size = v.getUint32(at);
+      let header = 8;
+      if (size === 1) {
+        if (at + 16 > to) break;
+        const high = v.getUint32(at + 8);
+        size = high ? Infinity : v.getUint32(at + 12);
+        header = 16;
+      } else if (size === 0) size = to - at;
+      if (size < header) break;
+      out.push({
+        type: ascii(at + 4, 4),
+        start: at + header,
+        end: Math.min(at + size, to),
+      });
+      at += size;
+    }
+    return out;
+  };
+  const top = boxes(0, n);
+  const ftyp = top[0];
+  if (ftyp?.type !== 'ftyp') return 'unknown';
+  let still = false;
+  for (let at = ftyp.start; at + 4 <= ftyp.end; at += 4)
+    if (at !== ftyp.start + 4 && HEIF_BRANDS.has(ascii(at, 4))) still = true;
+  const meta = top.find((b) => b.type === 'meta');
+  // meta is a full box: 4 bytes of version and flags before its children.
+  const iprp =
+    meta && boxes(meta.start + 4, meta.end).find((b) => b.type === 'iprp');
+  const ipco =
+    iprp && boxes(iprp.start, iprp.end).find((b) => b.type === 'ipco');
+  let most: number | null = null;
+  for (const b of ipco ? boxes(ipco.start, ipco.end) : []) {
+    // ispe is a full box too: version and flags, then width and height.
+    if (b.type !== 'ispe' || b.start + 12 > b.end) continue;
+    const px = v.getUint32(b.start + 4) * v.getUint32(b.start + 8);
+    if (most === null || px > most) most = px;
+  }
+  if (most !== null) return most;
+  return still ? 'unknown' : null;
 }
 
 /** The first `want` bytes of a body and the whole body again. */

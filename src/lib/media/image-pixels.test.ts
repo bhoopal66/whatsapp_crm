@@ -102,9 +102,33 @@ describe('imagePixels', () => {
       20_000_000,
     ],
     [
+      'BMP with an OS/2 core header',
+      bytes(
+        'BM',
+        new Array(12).fill(0),
+        le32(12),
+        le16(640),
+        le16(480),
+        [1, 0, 24, 0]
+      ),
+      307_200,
+    ],
+    [
       'AVIF',
       heif(fullBox('meta', box('iprp', box('ipco', ispe(40000, 30000))))),
       1_200_000_000,
+    ],
+    [
+      'AVIF: the largest ispe in ipco, not a chance match in its data',
+      heif(
+        fullBox(
+          'meta',
+          fullBox('hdlr', u32(0), 'pict', new Array(13).fill(0)),
+          box('iprp', box('ipco', ispe(512, 512), ispe(1024, 768)))
+        ),
+        box('mdat', [1, 2, 3], 'ispe', u32(0), u32(65535), u32(65535))
+      ),
+      786_432,
     ],
   ])('%s', (_name, file, pixels) => {
     expect(imagePixels(file)).toBe(pixels);
@@ -114,6 +138,10 @@ describe('imagePixels', () => {
     ['nothing', new Uint8Array()],
     ['text', bytes('hello world, this is text')],
     ['SVG', bytes('<svg xmlns="http://www.w3.org/2000/svg" width="99999"/>')],
+    [
+      'a video',
+      bytes(box('ftyp', 'isom', u32(0), 'isom', 'mp41'), box('mdat', 'ispe')),
+    ],
   ])('%s is not a picture a browser draws', (_name, file) => {
     expect(imagePixels(file)).toBeNull();
   });
