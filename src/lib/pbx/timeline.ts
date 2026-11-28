@@ -268,7 +268,118 @@ export function needsRecordingLink(
   return signedAt === null || now - signedAt >= RECORDING_LINK_FRESH_MS;
 }
 
-export type RecordingSpeed = 1 | 2;
+/** The player's speed menu, in order. */
+export const RECORDING_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+
+export type RecordingSpeed = (typeof RECORDING_SPEEDS)[number];
+
+/** A menu value back to a speed; anything else is null. */
+export function recordingSpeed(value: unknown): RecordingSpeed | null {
+  const n = Number(value);
+  return (RECORDING_SPEEDS as readonly number[]).includes(n)
+    ? (n as RecordingSpeed)
+    : null;
+}
+
+/** The back / forward buttons' jump. */
+export const RECORDING_SKIP_SECONDS = 10;
+
+/** An arrow key's step on the seek bar. */
+export const RECORDING_KEY_STEP_SECONDS = 5;
+
+/** A position in seconds held to [0, total]; unusable numbers read 0. */
+export function recordingTime(seconds: number, total: number): number {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+  return Number.isFinite(total) && total > 0 ? Math.min(seconds, total) : 0;
+}
+
+/** Where back / forward `delta` seconds from `current` lands. */
+export function skipTarget(
+  current: number,
+  delta: number,
+  total: number
+): number {
+  return recordingTime(current + delta, total);
+}
+
+/** Where a press at `fraction` (0..1) of the seek bar lands. */
+export function seekTargetFromFraction(
+  fraction: number,
+  total: number
+): number {
+  return recordingTime(fraction * total, total);
+}
+
+/** Where a key on the seek bar lands; null: not a seek key. */
+export function seekKeyTarget(
+  key: string,
+  current: number,
+  total: number
+): number | null {
+  const step = RECORDING_KEY_STEP_SECONDS;
+  switch (key) {
+    case 'ArrowRight':
+    case 'ArrowUp':
+      return skipTarget(current, step, total);
+    case 'ArrowLeft':
+    case 'ArrowDown':
+      return skipTarget(current, -step, total);
+    case 'Home':
+      return 0;
+    case 'End':
+      return recordingTime(total, total);
+    default:
+      return null;
+  }
+}
+
+/**
+ * What a seek (the bar, a key, back / forward) does with the audio:
+ * - `pending`: only remember the position; the next Play (or the new
+ *   source already on its way) starts there. Before the first Play, or
+ *   paused on a stale link: nothing needs bytes now, so nothing is signed.
+ * - `resign`: playing on a stale link, so the bytes at the new position
+ *   would come from an expired link: sign a new one first, then go there.
+ * - `direct`: set the position on the element.
+ */
+export type RecordingSeekStep = 'pending' | 'resign' | 'direct';
+
+export function recordingSeekStep(s: {
+  signedAt: number | null;
+  now: number;
+  playing: boolean;
+  /** A new source is loading and takes the position when it can. */
+  restoring: boolean;
+}): RecordingSeekStep {
+  if (s.restoring) return 'pending';
+  if (!needsRecordingLink(s.signedAt, s.now)) return 'direct';
+  return s.playing ? 'resign' : 'pending';
+}
+
+/**
+ * What an `error` event on the audio does:
+ * - `ignore`: a press is loading the audio; its own failure path reports.
+ * - `drop`: paused; forget the link, the next press signs a new one.
+ * - `resign`: playing: sign a new link and go on from the last position.
+ *   A stale link (a long recording outliving its 300 s link) always gets
+ *   one: the new one is fresh, so this happens at most once per window.
+ *   A fresh link that fails gets one retry per press.
+ * - `fail`: a fresh link failed again after that retry: say so.
+ */
+export type RecordingErrorStep = 'ignore' | 'drop' | 'resign' | 'fail';
+
+export function recordingErrorStep(s: {
+  loading: boolean;
+  playing: boolean;
+  /** The failing link is past the fresh window (or there is none). */
+  stale: boolean;
+  /** A re-sign after an error already happened since the last press. */
+  retried: boolean;
+}): RecordingErrorStep {
+  if (s.loading) return 'ignore';
+  if (!s.playing) return 'drop';
+  return s.stale || !s.retried ? 'resign' : 'fail';
+}
 
 /**
  * Sets both rates: a new `src` reloads the element, which resets

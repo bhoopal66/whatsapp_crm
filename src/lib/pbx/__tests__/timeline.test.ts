@@ -18,6 +18,15 @@ import {
   mergeTimeline,
   applyRecordingSpeed,
   needsRecordingLink,
+  RECORDING_SKIP_SECONDS,
+  RECORDING_SPEEDS,
+  recordingErrorStep,
+  recordingSeekStep,
+  recordingSpeed,
+  recordingTime,
+  seekKeyTarget,
+  seekTargetFromFraction,
+  skipTarget,
   RECORDING_LINK_FRESH_MS,
   recordingView,
   refusalView,
@@ -560,7 +569,142 @@ describe('applyRecordingSpeed', () => {
     const el = { playbackRate: 1, defaultPlaybackRate: 1 };
     applyRecordingSpeed(el, 2);
     expect(el).toEqual({ playbackRate: 2, defaultPlaybackRate: 2 });
+    applyRecordingSpeed(el, 0.75);
+    expect(el).toEqual({ playbackRate: 0.75, defaultPlaybackRate: 0.75 });
     applyRecordingSpeed(el, 1);
     expect(el).toEqual({ playbackRate: 1, defaultPlaybackRate: 1 });
+  });
+});
+
+describe('recording speeds', () => {
+  it('offers 0.75x to 2x in order', () => {
+    expect(RECORDING_SPEEDS).toEqual([0.75, 1, 1.25, 1.5, 1.75, 2]);
+  });
+
+  it('reads a menu value back, refusing anything else', () => {
+    expect(recordingSpeed('1.5')).toBe(1.5);
+    expect(recordingSpeed(0.75)).toBe(0.75);
+    expect(recordingSpeed('3')).toBeNull();
+    expect(recordingSpeed('fast')).toBeNull();
+    expect(recordingSpeed(undefined)).toBeNull();
+  });
+});
+
+describe('recording seek targets', () => {
+  it('skips 10 s back and forward inside the recording', () => {
+    expect(RECORDING_SKIP_SECONDS).toBe(10);
+    expect(skipTarget(30, 10, 120)).toBe(40);
+    expect(skipTarget(30, -10, 120)).toBe(20);
+    expect(skipTarget(4, -10, 120)).toBe(0);
+    expect(skipTarget(115, 10, 120)).toBe(120);
+  });
+
+  it('goes nowhere without a known length or a usable number', () => {
+    expect(skipTarget(30, 10, 0)).toBe(0);
+    expect(skipTarget(NaN, 10, 120)).toBe(0);
+    expect(recordingTime(Infinity, 120)).toBe(0);
+  });
+
+  it('turns a press on the bar into a time', () => {
+    expect(seekTargetFromFraction(0.5, 120)).toBe(60);
+    expect(seekTargetFromFraction(0, 120)).toBe(0);
+    expect(seekTargetFromFraction(1, 120)).toBe(120);
+    expect(seekTargetFromFraction(1.4, 120)).toBe(120);
+  });
+
+  it('moves 5 s per arrow, and Home / End to the ends', () => {
+    expect(seekKeyTarget('ArrowRight', 30, 120)).toBe(35);
+    expect(seekKeyTarget('ArrowUp', 30, 120)).toBe(35);
+    expect(seekKeyTarget('ArrowLeft', 30, 120)).toBe(25);
+    expect(seekKeyTarget('ArrowDown', 3, 120)).toBe(0);
+    expect(seekKeyTarget('Home', 30, 120)).toBe(0);
+    expect(seekKeyTarget('End', 30, 120)).toBe(120);
+    expect(seekKeyTarget('Enter', 30, 120)).toBeNull();
+  });
+});
+
+describe('recordingSeekStep', () => {
+  const t = 1_000_000;
+  const stale = t - RECORDING_LINK_FRESH_MS;
+
+  it('signs a new link first when playing on a stale one', () => {
+    expect(
+      recordingSeekStep({
+        signedAt: stale,
+        now: t,
+        playing: true,
+        restoring: false,
+      })
+    ).toBe('resign');
+  });
+
+  it('seeks the element on a fresh link, playing or paused', () => {
+    for (const playing of [true, false])
+      expect(
+        recordingSeekStep({ signedAt: t, now: t, playing, restoring: false })
+      ).toBe('direct');
+  });
+
+  it('only remembers the position when nothing needs bytes now', () => {
+    // Before the first Play: the bar works, Play signs and starts there.
+    expect(
+      recordingSeekStep({
+        signedAt: null,
+        now: t,
+        playing: false,
+        restoring: false,
+      })
+    ).toBe('pending');
+    // Paused for a long time: the next Play re-signs and starts there.
+    expect(
+      recordingSeekStep({
+        signedAt: stale,
+        now: t,
+        playing: false,
+        restoring: false,
+      })
+    ).toBe('pending');
+    // A new source is loading: it takes the position on its metadata.
+    expect(
+      recordingSeekStep({ signedAt: t, now: t, playing: true, restoring: true })
+    ).toBe('pending');
+  });
+});
+
+describe('recordingErrorStep', () => {
+  const at = { loading: false, playing: true };
+
+  it('re-signs a fresh link that fails once, then reports', () => {
+    expect(recordingErrorStep({ ...at, stale: false, retried: false })).toBe(
+      'resign'
+    );
+    expect(recordingErrorStep({ ...at, stale: false, retried: true })).toBe(
+      'fail'
+    );
+  });
+
+  it('re-signs an expired link mid-listen however long the recording', () => {
+    expect(recordingErrorStep({ ...at, stale: true, retried: true })).toBe(
+      'resign'
+    );
+  });
+
+  it('leaves a loading press to report, and only forgets a paused link', () => {
+    expect(
+      recordingErrorStep({
+        loading: true,
+        playing: true,
+        stale: true,
+        retried: false,
+      })
+    ).toBe('ignore');
+    expect(
+      recordingErrorStep({
+        loading: false,
+        playing: false,
+        stale: true,
+        retried: false,
+      })
+    ).toBe('drop');
   });
 });

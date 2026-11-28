@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
+
+The recording player (customer page, Calls, team recordings) has a seek bar:
+click or drag to any moment, or use the arrow keys (5 seconds), Home and End.
+Back 10 s and forward 10 s buttons sit beside Play, and the speed menu offers
+0.75x, 1x, 1.25x, 1.5x, 1.75x and 2x. Pausing for a long time and then
+resuming or jumping elsewhere works: the player asks for a new link first.
+
 ### Call report by hour, week and month, per person and team
 
 The Call report (Calls → Call report) is new. A table of every employee with a
