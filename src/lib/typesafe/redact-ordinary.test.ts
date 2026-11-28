@@ -92,6 +92,10 @@ describe('licences: costs, dates and years are not the number', () => {
     'license cost 15000 AED',
     'license cost 15000',
     'license fee 10,000',
+    'license amt 15000',
+    'TL amt 25000',
+    'licence rs 15000',
+    'licence val 12000',
     'TL exp 27/09/2026',
     'trade license date 2019-05-01',
     'licence valid 2026-2027',
@@ -116,6 +120,7 @@ describe('licences: costs, dates and years are not the number', () => {
     'trade licence cn 1234567',
     'license no cn 7 8 9 1 2 3',
     'licence Cn-1234567',
+    'trade licence no is cn 1234567',
     'tl: dm 7 8 9 1 2 3',
   ]);
 });
@@ -123,9 +128,7 @@ describe('licences: costs, dates and years are not the number', () => {
 describe('account and passport labels', () => {
   kept([
     'account 500000 AED',
-    'balance account 500000',
-    'AED account 500000',
-    'account 500000, turnover 1,500,000',
+    'account 500000 dhs',
     'passport 2027 2028',
     'passport by 2027-2028',
     'passport is valid 27/09/2026',
@@ -140,6 +143,11 @@ describe('account and passport labels', () => {
     'account 500000',
     'acc 500000',
     'salary account 123456',
+    // Money before the label names the account's currency, not an amount.
+    'AED account 654321',
+    'my AED account 482913',
+    'Dhs account 123456',
+    'balance account 500000',
     'account 5 0 0 0 0 1',
     'account 5000001',
     'acc: 1234567',
@@ -150,6 +158,14 @@ describe('account and passport labels', () => {
   ]);
   // A small grouped amount beside it does not make six digits money.
   redacted(['account 123456, fee 2,000'], 4);
+  // An amount beside it stays (7 digits), the account does not.
+  redacted(
+    [
+      'transfer 1,500,000 to account 123456',
+      'account 500000, turnover 1,500,000',
+    ],
+    7
+  );
 });
 
 describe('65,536 characters never hold the event loop', () => {

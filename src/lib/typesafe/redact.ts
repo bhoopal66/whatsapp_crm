@@ -122,13 +122,13 @@ const LICENCE =
 const anyCase = (s: string) =>
   s.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
 const NOT_PREFIX =
-  'fee exp due aed usd dh dhs vat tax for per and the was of in on at by to is it my'
+  'fee exp due amt rs val ttl aed usd dh dhs vat tax for per and the was of in on at by to is it my'
     .split(' ')
     .map(anyCase)
     .join('|');
 const LICENCE_PREFIX = `(?:[A-Z]{1,5}|(?!(?:${NOT_PREFIX})(?![A-Za-z]))[A-Za-z]{1,3})`;
 const LICENCE_SPLIT = new RegExp(
-  `(\\b${anyCase('trade')}\\s+${anyCase('licen')}[cCsS][eE]|\\b${anyCase('licen')}[cCsS][eE]|\\b[tT][lL]|رخصة تجارية|رخصة)\\s*(?:(?:${anyCase('no')}\\.?|${anyCase('number')}|#|${anyCase('is')}|رقم)\\s*)?${LABEL_SEP}((?:${LICENCE_PREFIX}${J}{1,2})?\\d(?:${J}{0,3}\\d){4,20})`,
+  `(\\b${anyCase('trade')}\\s+${anyCase('licen')}[cCsS][eE]|\\b${anyCase('licen')}[cCsS][eE]|\\b[tT][lL]|رخصة تجارية|رخصة)\\s*(?:(?:${anyCase('no')}\\.?|${anyCase('number')}|#|${anyCase('is')}|رقم)\\s*){0,2}${LABEL_SEP}((?:${LICENCE_PREFIX}${J}{1,2})?\\d(?:${J}{0,3}\\d){4,20})`,
   'gu'
 );
 const PASSPORT = new RegExp(
@@ -176,14 +176,10 @@ const GROUPED = new RegExp(
   `(?<![\\d.,])${COMMAS}${DECIMALS}${NOT_LONGER}`,
   'g'
 );
-// Beside "account 500000": what says the six digits are money. "salary"
-// is left out: a salary account is an account.
-const MONEY_BEFORE = new RegExp(
-  `(?:(?<![\\p{L}\\p{N}])${CURRENCY}|\\b(?:balance|turnover|limit|amount))\\s*$`,
-  'iu'
-);
-const BIG_GROUPED =
-  /(?<![\d.,])(?:[1-9]\d{2}(?:,\d{3})+|[1-9]\d{0,2}(?:,\d{3}){2,})(?!\d|[,.]\d)/;
+// After "account 500000": a currency straight after the six digits says
+// they are money. Nothing before the label does: "AED account 654321" and
+// "transfer 1,500,000 to account 123456" name an account.
+const MONEY_AFTER = new RegExp(`^\\s{0,2}${CURRENCY}(?![\\p{L}\\p{N}])`, 'iu');
 // Two amounts with one dash between them and the currency on either side.
 const SIDE = String.raw`([1-9]\d{0,2}(?:\s\d{3})?\s000|[1-9]\d{0,8})`;
 const RANGE = String.raw`${SIDE}${DECIMALS}\s{0,2}-\s{0,2}${SIDE}${DECIMALS}`;
@@ -412,19 +408,13 @@ function findSpans(view: string): Span[] {
     const end = m.index! + m[0].length;
     return digitsOutside(t, spans, end - m[2]!.length, end) >= 5;
   };
-  /** Six plain digits right after the label are an amount only where the
-   *  text says money: a currency or money word straight before the label
-   *  ("balance account 500000") or a grouped amount of the same size near
-   *  it ("account 500000, 1,500,000"). "account 123456" alone, or after
-   *  "no", "number" or ":", is an account. */
+  /** Six plain digits right after the label are an amount only when a
+   *  currency follows them ("account 500000 AED"). "account 123456" alone,
+   *  after "no", "number" or ":", or after a currency or an amount
+   *  ("AED account 654321"), is an account: fail closed. */
   const moneyBeside = (m: RegExpMatchArray) => {
-    const start = m.index!;
-    const end = start + m[0].length;
-    return (
-      MONEY_BEFORE.test(t.slice(Math.max(0, start - 24), start)) ||
-      BIG_GROUPED.test(t.slice(Math.max(0, start - 30), start)) ||
-      BIG_GROUPED.test(t.slice(end, end + 30))
-    );
+    const end = m.index! + m[0].length;
+    return MONEY_AFTER.test(t.slice(end, end + 16));
   };
   const account = (m: RegExpMatchArray) =>
     labelled(m, benign) &&
