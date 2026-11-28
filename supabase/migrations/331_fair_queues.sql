@@ -19,6 +19,9 @@
 -- case_csat_claim (281), broadcast_stop (301), hr_automsg_due_page (302):
 -- re-run 331 after any of them. 301 also makes broadcast_stop the caller's
 -- own again, which 331's grants then refuse.
+-- 346 RESTATES case_csat_claim and desk_digest_claim again (331's bodies
+-- plus the shared daily cap): apply in order, once. Re-running 331 after
+-- 346 drops that cap; re-run 346 after it.
 -- Needs 302. Safe to run twice. supabase/ci/verify-fair-queues.sql.
 
 SET lock_timeout = '5s';

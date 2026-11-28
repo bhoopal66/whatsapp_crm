@@ -1720,3 +1720,20 @@ jobs:
       # 'chat_assist' and keeps 290's list. Rolled back.
       - name: Verify chat assistant (343)
         run: supabase db query --local --file supabase/ci/verify-chat-assist.sql
+
+      # Migration 344: a time-based automation claims each (chat,
+      # occurrence) once; a second claim writes nothing. Rolled back.
+      - name: Verify time-based automation claims (344)
+        run: supabase db query --local --file supabase/ci/verify-time-based-automations.sql
+
+      # Migration 345: a reply that later fails restarts the customer's
+      # wait from their first unanswered message; a delivery that corrects
+      # the failure ends it again. Rolled back.
+      - name: Verify a failed reply restarts the wait (345)
+        run: supabase db query --local --file supabase/ci/verify-failed-reply-waiting.sql
+
+      # Migration 346: one daily cap of 3 automated messages per person
+      # across HR messages, desk digests and CSAT requests (HR holds, the
+      # desk cancels, CSAT holds to the next day). Rolled back.
+      - name: Verify the shared daily cap (346)
+        run: supabase db query --local --file supabase/ci/verify-shared-daily-cap.sql

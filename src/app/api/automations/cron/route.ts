@@ -1,53 +1,57 @@
-import { FAIR_PAGE, fairDueRows } from '@/lib/cron/fair'
-import { timingSafeEqual } from 'node:crypto'
-import { NextResponse, after } from 'next/server'
-import { supabaseAdmin } from '@/lib/automations/admin-client'
-import { failInterruptedExecutions, resumePendingExecution } from '@/lib/automations/engine'
-import type { AutomationContext } from '@/lib/automations/engine'
+import { FAIR_PAGE, fairDueRows } from '@/lib/cron/fair';
+import { timingSafeEqual } from 'node:crypto';
+import { NextResponse, after } from 'next/server';
+import { supabaseAdmin } from '@/lib/automations/admin-client';
+import {
+  failInterruptedExecutions,
+  resumePendingExecution,
+} from '@/lib/automations/engine';
+import type { AutomationContext } from '@/lib/automations/engine';
 import {
   everyInterval,
   runChannelHealthCheck,
-} from '@/lib/whatsapp/channel-health'
+} from '@/lib/whatsapp/channel-health';
 import {
   runMeetingLapseSweep,
   runSeatAccessSweep,
   runSilentSeatSweep,
-} from '@/lib/meetings/lapse'
-import { runHrSweep } from '@/lib/hr/sweep'
-import { runDeskDigests } from '@/lib/desk/digest'
-import { sendDeskDigest } from '@/lib/desk/digest-send'
-import { runCaseCsat } from '@/lib/cases/csat'
-import { sendCaseCsat } from '@/lib/cases/csat-send'
+} from '@/lib/meetings/lapse';
+import { runHrSweep } from '@/lib/hr/sweep';
+import { runDeskDigests } from '@/lib/desk/digest';
+import { sendDeskDigest } from '@/lib/desk/digest-send';
+import { runCaseCsat } from '@/lib/cases/csat';
+import { sendCaseCsat } from '@/lib/cases/csat-send';
 import {
   runDeskDocTasks,
   runDeskQueueAlerts,
   runDeskTrayEscalation,
-} from '@/lib/desk/escalate'
-import { runHrAutomsgDrain, runHrAutomsgNudges } from '@/lib/hr/automsg/drain'
-import { runTeamActivityAlertSweep } from '@/lib/team-activity/alert-sweep'
-import { runResponseEscalationSweep } from '@/lib/response-times/sweep'
-import { runJourneyTick } from '@/lib/journeys/host/tick'
-import { reconcileCreatingRooms } from '@/lib/deal-rooms/reconcile'
-import { runSubmissionGroupsCron } from '@/lib/submission-groups/cron'
-import { evaluateCaseSla, sweepCaseGroupEnds } from '@/lib/cases/cron'
-import { caseSlaStore, caseStore } from '@/lib/cases/server'
-import { runCaseRulesSweep } from '@/lib/cases/rules'
-import { memoryStore } from '@/lib/memory/server'
-import { runKbGapRecomputePass } from '@/lib/kb/gap-recompute'
-import { runKbLearning } from '@/lib/kb/learn-run'
-import { drainWebhookOutbox, purgeWebhookOutbox } from '@/lib/webhooks/outbox'
-import { purgeMessageKeys } from '@/lib/api/v1/message-keys'
-import { runInboundQueueTick } from '@/lib/whatsapp/inbound-drain'
-import { runPbxCron } from '@/lib/pbx/housekeeping'
-import { runChatFileSweep } from '@/lib/chat/file-cleanup'
-import { runPersonalHistoryImportTick } from '@/lib/whatsapp/personal-history-import'
-import { runStagedMediaSweep } from '@/lib/storage/staged-media-sweep'
-import { retentionRunner } from '@/lib/privacy/retention'
-import { runCaseReviewTick } from '@/lib/case-review/review'
-import { dispatchPush } from '@/lib/push/dispatch'
-import { runRecurringReminders } from '@/lib/calendar/reminders'
-import { ConfirmationGate } from '@/lib/assist/confirm'
-import { RateLimiter } from '@/lib/assist/rate'
+} from '@/lib/desk/escalate';
+import { runHrAutomsgDrain, runHrAutomsgNudges } from '@/lib/hr/automsg/drain';
+import { runTeamActivityAlertSweep } from '@/lib/team-activity/alert-sweep';
+import { runResponseEscalationSweep } from '@/lib/response-times/sweep';
+import { runJourneyTick } from '@/lib/journeys/host/tick';
+import { runTimeBasedAutomations } from '@/lib/automations/time-based-run';
+import { reconcileCreatingRooms } from '@/lib/deal-rooms/reconcile';
+import { runSubmissionGroupsCron } from '@/lib/submission-groups/cron';
+import { evaluateCaseSla, sweepCaseGroupEnds } from '@/lib/cases/cron';
+import { caseSlaStore, caseStore } from '@/lib/cases/server';
+import { runCaseRulesSweep } from '@/lib/cases/rules';
+import { memoryStore } from '@/lib/memory/server';
+import { runKbGapRecomputePass } from '@/lib/kb/gap-recompute';
+import { runKbLearning } from '@/lib/kb/learn-run';
+import { drainWebhookOutbox, purgeWebhookOutbox } from '@/lib/webhooks/outbox';
+import { purgeMessageKeys } from '@/lib/api/v1/message-keys';
+import { runInboundQueueTick } from '@/lib/whatsapp/inbound-drain';
+import { runPbxCron } from '@/lib/pbx/housekeeping';
+import { runChatFileSweep } from '@/lib/chat/file-cleanup';
+import { runPersonalHistoryImportTick } from '@/lib/whatsapp/personal-history-import';
+import { runStagedMediaSweep } from '@/lib/storage/staged-media-sweep';
+import { retentionRunner } from '@/lib/privacy/retention';
+import { runCaseReviewTick } from '@/lib/case-review/review';
+import { dispatchPush } from '@/lib/push/dispatch';
+import { runRecurringReminders } from '@/lib/calendar/reminders';
+import { ConfirmationGate } from '@/lib/assist/confirm';
+import { RateLimiter } from '@/lib/assist/rate';
 import { serverErrorResponse } from '@/lib/api/server-error';
 
 /**
@@ -59,32 +63,32 @@ import { serverErrorResponse } from '@/lib/api/server-error';
  * the dedicated path this is merely redundant: a transition is written
  * conditionally, so two overlapping sweeps do not both alert for it.
  */
-const healthCheckDue = everyInterval(5 * 60_000)
+const healthCheckDue = everyInterval(5 * 60_000);
 
 function scheduleChannelHealthCheck() {
   try {
-    if (!healthCheckDue()) return
+    if (!healthCheckDue()) return;
     // after(): the response (and the automation work before it) never
     // waits on up to a minute of gateway probes, and the sweep is
     // awaited inside the callback so the runtime does not cut it off.
     after(async () => {
       try {
-        const summary = await runChannelHealthCheck(supabaseAdmin())
+        const summary = await runChannelHealthCheck(supabaseAdmin());
         if (summary.changed > 0 || summary.failed > 0) {
-          console.log('[automations-cron] channel health:', summary)
+          console.log('[automations-cron] channel health:', summary);
         }
       } catch (err) {
         console.error(
           '[automations-cron] channel health sweep failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the channel health sweep:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -94,29 +98,29 @@ function scheduleChannelHealthCheck() {
  * per process, inside after(); an overlapping run changes nothing because
  * the update is conditional on the meeting still being scheduled.
  */
-const meetingLapseDue = everyInterval(5 * 60_000)
+const meetingLapseDue = everyInterval(5 * 60_000);
 
 function scheduleMeetingLapseSweep() {
   try {
-    if (!meetingLapseDue()) return
+    if (!meetingLapseDue()) return;
     after(async () => {
       try {
-        const summary = await runMeetingLapseSweep(supabaseAdmin())
+        const summary = await runMeetingLapseSweep(supabaseAdmin());
         if (summary.ended > 0) {
-          console.log('[automations-cron] meeting lapse:', summary)
+          console.log('[automations-cron] meeting lapse:', summary);
         }
       } catch (err) {
         console.error(
           '[automations-cron] meeting lapse sweep failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the meeting lapse sweep:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -125,40 +129,40 @@ function scheduleMeetingLapseSweep() {
  * meeting's workspace is closed and cut. Under a minute, so a tick a
  * little early is not skipped.
  */
-const seatAccessDue = everyInterval(45_000)
+const seatAccessDue = everyInterval(45_000);
 
 function scheduleSeatAccessSweep() {
   try {
-    if (!seatAccessDue()) return
+    if (!seatAccessDue()) return;
     after(async () => {
       try {
-        const summary = await runSeatAccessSweep(supabaseAdmin())
+        const summary = await runSeatAccessSweep(supabaseAdmin());
         if (summary.cut > 0) {
-          console.log('[automations-cron] meeting access:', summary)
+          console.log('[automations-cron] meeting access:', summary);
         }
       } catch (err) {
         console.error(
           '[automations-cron] meeting access sweep failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
       try {
-        const summary = await runSilentSeatSweep(supabaseAdmin())
+        const summary = await runSilentSeatSweep(supabaseAdmin());
         if (summary.cut > 0) {
-          console.log('[automations-cron] meeting silent seats:', summary)
+          console.log('[automations-cron] meeting silent seats:', summary);
         }
       } catch (err) {
         console.error(
           '[automations-cron] meeting silent seat sweep failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the meeting access sweep:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -168,22 +172,22 @@ function scheduleSeatAccessSweep() {
  * alerts once per person or number per day, so an overlapping run
  * changes nothing.
  */
-const teamActivitySweepDue = everyInterval(5 * 60_000)
+const teamActivitySweepDue = everyInterval(5 * 60_000);
 
 function scheduleTeamActivitySweep() {
   try {
-    if (!teamActivitySweepDue()) return
+    if (!teamActivitySweepDue()) return;
     after(async () => {
-      const summary = await runTeamActivityAlertSweep(supabaseAdmin())
+      const summary = await runTeamActivityAlertSweep(supabaseAdmin());
       if (summary && summary.alerts > 0) {
-        console.log('[automations-cron] team activity alerts:', summary)
+        console.log('[automations-cron] team activity alerts:', summary);
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the team activity sweep:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -196,22 +200,22 @@ function scheduleTeamActivitySweep() {
  * once per waiting episode, so an overlapping run changes nothing.
  * runResponseEscalationSweep never throws; a failure is only logged.
  */
-const responseSweepDue = everyInterval(5 * 60_000)
+const responseSweepDue = everyInterval(5 * 60_000);
 
 function scheduleResponseEscalation() {
   try {
-    if (!responseSweepDue()) return
+    if (!responseSweepDue()) return;
     after(async () => {
-      const summary = await runResponseEscalationSweep(supabaseAdmin())
+      const summary = await runResponseEscalationSweep(supabaseAdmin());
       if (summary && (summary.notifications > 0 || summary.failed > 0)) {
-        console.log('[automations-cron] response escalation:', summary)
+        console.log('[automations-cron] response escalation:', summary);
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the response escalation:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -223,34 +227,37 @@ function scheduleResponseEscalation() {
  * process, inside after(), at most 500 per run; failures are only
  * logged: such a file is already unreadable, the next run retries it.
  */
-const chatFileSweepDue = everyInterval(15 * 60_000)
+const chatFileSweepDue = everyInterval(15 * 60_000);
 
 function scheduleChatFileSweep() {
   try {
-    if (!chatFileSweepDue()) return
+    if (!chatFileSweepDue()) return;
     after(async () => {
       try {
-        const summary = await runChatFileSweep(supabaseAdmin())
+        const summary = await runChatFileSweep(supabaseAdmin());
         if (summary.failed.length > 0) {
           console.error(
             `[automations-cron] chat file sweep left ${summary.failed.length} of ${summary.found} file(s):`,
-            summary.failed,
-          )
+            summary.failed
+          );
         } else if (summary.found > 0) {
-          console.log('[automations-cron] chat file sweep removed', summary.deleted)
+          console.log(
+            '[automations-cron] chat file sweep removed',
+            summary.deleted
+          );
         }
       } catch (err) {
         console.error(
           '[automations-cron] chat file sweep failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the chat file sweep:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -264,34 +271,37 @@ function scheduleChatFileSweep() {
  * message's media_url (no index serves that LIKE), and at a 30-day age
  * a daily pass loses nothing.
  */
-const stagedMediaSweepDue = everyInterval(24 * 60 * 60_000)
+const stagedMediaSweepDue = everyInterval(24 * 60 * 60_000);
 
 function scheduleStagedMediaSweep() {
   try {
-    if (!stagedMediaSweepDue()) return
+    if (!stagedMediaSweepDue()) return;
     after(async () => {
       try {
-        const summary = await runStagedMediaSweep(supabaseAdmin())
+        const summary = await runStagedMediaSweep(supabaseAdmin());
         if (summary.failed.length > 0) {
           console.error(
             `[automations-cron] staged media sweep left ${summary.failed.length} of ${summary.found} file(s):`,
-            summary.failed,
-          )
+            summary.failed
+          );
         } else if (summary.found > 0) {
-          console.log('[automations-cron] staged media sweep removed', summary.deleted)
+          console.log(
+            '[automations-cron] staged media sweep removed',
+            summary.deleted
+          );
         }
       } catch (err) {
         console.error(
           '[automations-cron] staged media sweep failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the staged media sweep:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -301,28 +311,31 @@ function scheduleStagedMediaSweep() {
  * queue a case. Once a minute per process, inside after(); a failure is
  * only logged and the queue retries.
  */
-const caseReviewDue = everyInterval(60_000)
+const caseReviewDue = everyInterval(60_000);
 
 function scheduleCaseReview() {
   try {
-    if (!caseReviewDue()) return
+    if (!caseReviewDue()) return;
     after(async () => {
       try {
-        const admin = supabaseAdmin()
-        const out = await runCaseReviewTick({ db: admin, storage: admin.storage })
-        if (out.claimed > 0) console.log('[automations-cron] case review', out)
+        const admin = supabaseAdmin();
+        const out = await runCaseReviewTick({
+          db: admin,
+          storage: admin.storage,
+        });
+        if (out.claimed > 0) console.log('[automations-cron] case review', out);
       } catch (err) {
         console.error(
           '[automations-cron] case review failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the case review:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -332,26 +345,26 @@ function scheduleCaseReview() {
  * in slices within a time budget: what is left goes on at the next tick,
  * and a failure is tried again instead of spending the day (282).
  */
-const retention = retentionRunner()
+const retention = retentionRunner();
 
 function scheduleRetentionSweep() {
   try {
-    if (!retention.due()) return
+    if (!retention.due()) return;
     after(async () => {
       try {
-        await retention.run(supabaseAdmin())
+        await retention.run(supabaseAdmin());
       } catch (err) {
         console.error(
           '[automations-cron] retention sweep failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the retention sweep:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -361,27 +374,27 @@ function scheduleRetentionSweep() {
  * At most once per 15 minutes per process, inside after(), and a failure
  * is only logged: an unpurged row is dead weight, never a wrong answer.
  */
-const edgePurgeDue = everyInterval(15 * 60_000)
+const edgePurgeDue = everyInterval(15 * 60_000);
 
 function scheduleEdgePurge() {
   try {
-    if (!edgePurgeDue()) return
+    if (!edgePurgeDue()) return;
     after(async () => {
       try {
-        const { error } = await supabaseAdmin().rpc('edge_purge')
-        if (error) throw new Error(error.message)
+        const { error } = await supabaseAdmin().rpc('edge_purge');
+        if (error) throw new Error(error.message);
       } catch (err) {
         console.error(
           '[automations-cron] edge purge failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the edge purge:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -391,26 +404,56 @@ function scheduleEdgePurge() {
  * most once a minute per process, inside after(), so an install that
  * pings only this cron is covered. A failure is only logged.
  */
-const journeyTickDue = everyInterval(60_000)
+const journeyTickDue = everyInterval(60_000);
 
 function scheduleJourneyTick() {
   try {
-    if (!journeyTickDue()) return
+    if (!journeyTickDue()) return;
     after(async () => {
       try {
-        await runJourneyTick({ db: supabaseAdmin() })
+        await runJourneyTick({ db: supabaseAdmin() });
       } catch (err) {
         console.error(
           '[automations-cron] journey tick failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the journey tick:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
+ * Time-based automations (migration 344): each due schedule occurrence
+ * runs once per chat at the automation's chat tag. It has no endpoint of
+ * its own; this runs it at most once a minute per process, inside
+ * after(). The claim rows make a repeated or overlapping pass harmless.
+ * A failure is only logged.
+ */
+const timeBasedDue = everyInterval(60_000);
+
+function scheduleTimeBasedAutomations() {
+  try {
+    if (!timeBasedDue()) return;
+    after(async () => {
+      try {
+        await runTimeBasedAutomations();
+      } catch (err) {
+        console.error(
+          '[automations-cron] time-based automations failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule time-based automations:',
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -421,26 +464,26 @@ function scheduleJourneyTick() {
  * after(), so an install that pings only this cron is covered. A
  * failure is only logged.
  */
-const dealRoomReconcileDue = everyInterval(2 * 60_000)
+const dealRoomReconcileDue = everyInterval(2 * 60_000);
 
 function scheduleDealRoomReconcile() {
   try {
-    if (!dealRoomReconcileDue()) return
+    if (!dealRoomReconcileDue()) return;
     after(async () => {
       try {
-        await reconcileCreatingRooms(supabaseAdmin())
+        await reconcileCreatingRooms(supabaseAdmin());
       } catch (err) {
         console.error(
           '[automations-cron] deal room reconcile failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the deal room reconcile:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -450,29 +493,29 @@ function scheduleDealRoomReconcile() {
  * deferred closes retried, at most every 2 minutes per process, inside
  * after(). runSubmissionGroupsCron never throws; a failure is only logged.
  */
-const submissionGroupsDue = everyInterval(2 * 60_000)
+const submissionGroupsDue = everyInterval(2 * 60_000);
 
 function scheduleSubmissionGroups() {
   try {
-    if (!submissionGroupsDue()) return
+    if (!submissionGroupsDue()) return;
     after(async () => {
       try {
-        const r = await runSubmissionGroupsCron(supabaseAdmin())
+        const r = await runSubmissionGroupsCron(supabaseAdmin());
         if (r.errors.length > 0) {
-          console.error('[automations-cron] submission groups:', r.errors)
+          console.error('[automations-cron] submission groups:', r.errors);
         }
       } catch (err) {
         console.error(
           '[automations-cron] submission groups failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule submission groups:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -487,78 +530,78 @@ function scheduleSubmissionGroups() {
  * (migration 187: no_activity and sla_overdue rules) runs in the SLA step,
  * right after the evaluation; its failure is only logged too.
  */
-const caseSlaDue = everyInterval(5 * 60_000)
-const caseGroupEndDue = everyInterval(5 * 60_000)
-const CASE_GROUP_END_DEADLINE_MS = 20_000
-const CASE_SLA_DEADLINE_MS = 20_000
+const caseSlaDue = everyInterval(5 * 60_000);
+const caseGroupEndDue = everyInterval(5 * 60_000);
+const CASE_GROUP_END_DEADLINE_MS = 20_000;
+const CASE_SLA_DEADLINE_MS = 20_000;
 
 function scheduleCaseSla() {
   try {
-    if (!caseSlaDue()) return
+    if (!caseSlaDue()) return;
     after(async () => {
       try {
         const r = await evaluateCaseSla({
           store: caseSlaStore(),
           deadlineMs: CASE_SLA_DEADLINE_MS,
-        })
+        });
         if (r.errors.length > 0) {
-          console.error('[automations-cron] case SLA failed for:', r.errors)
+          console.error('[automations-cron] case SLA failed for:', r.errors);
         }
       } catch (err) {
         console.error(
           '[automations-cron] case SLA failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
       // Case rules (migration 187): after the SLA evaluation, so
       // sla_overdue sees fresh timer states. Runs even when the SLA job
       // failed. runCaseRulesSweep never throws; the catch is a backstop.
       try {
-        await runCaseRulesSweep({ admin: supabaseAdmin() })
+        await runCaseRulesSweep({ admin: supabaseAdmin() });
       } catch (err) {
         console.error(
           '[automations-cron] case rules sweep failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the case SLA job:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
 function scheduleCaseGroupEnds() {
   try {
-    if (!caseGroupEndDue()) return
+    if (!caseGroupEndDue()) return;
     after(async () => {
       try {
         const r = await sweepCaseGroupEnds({
           store: caseStore(),
           storeFor: caseStore,
           deadlineMs: CASE_GROUP_END_DEADLINE_MS,
-        })
-        const errors = r.results.filter((x) => x.reason === 'ERROR')
+        });
+        const errors = r.results.filter((x) => x.reason === 'ERROR');
         if (errors.length > 0) {
           console.error(
             '[automations-cron] case group ends:',
-            errors.map((x) => x.caseId),
-          )
+            errors.map((x) => x.caseId)
+          );
         }
       } catch (err) {
         console.error(
           '[automations-cron] case group ends failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the case group ends:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -567,26 +610,26 @@ function scheduleCaseGroupEnds() {
  * are removed (memory_expire_due, every account) once a day per process,
  * inside after(). A failure is only logged.
  */
-const memoryExpiryDue = everyInterval(24 * 60 * 60_000)
+const memoryExpiryDue = everyInterval(24 * 60 * 60_000);
 
 function scheduleMemoryExpiry() {
   try {
-    if (!memoryExpiryDue()) return
+    if (!memoryExpiryDue()) return;
     after(async () => {
       try {
-        await memoryStore().expireDue(null)
+        await memoryStore().expireDue(null);
       } catch (err) {
         console.error(
           '[automations-cron] memory expiry failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the memory expiry:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -595,26 +638,26 @@ function scheduleMemoryExpiry() {
  * unanswered bot questions has its topics regrouped and re-judged once
  * a day per process, inside after(). A failure is only logged.
  */
-const kbGapRecomputeDue = everyInterval(24 * 60 * 60_000)
+const kbGapRecomputeDue = everyInterval(24 * 60 * 60_000);
 
 function scheduleKbGapRecompute() {
   try {
-    if (!kbGapRecomputeDue()) return
+    if (!kbGapRecomputeDue()) return;
     after(async () => {
       try {
-        await runKbGapRecomputePass()
+        await runKbGapRecomputePass();
       } catch (err) {
         console.error(
           '[automations-cron] knowledge-gap recompute failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the knowledge-gap recompute:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -625,26 +668,26 @@ function scheduleKbGapRecompute() {
  * stamps it first). Checked hourly inside after(); runKbLearning never
  * throws and starts no new work after its own budget.
  */
-const kbLearningDue = everyInterval(60 * 60_000)
+const kbLearningDue = everyInterval(60 * 60_000);
 
 function scheduleKbLearning() {
   try {
-    if (!kbLearningDue()) return
+    if (!kbLearningDue()) return;
     after(async () => {
       try {
-        await runKbLearning()
+        await runKbLearning();
       } catch (err) {
         console.error(
           '[automations-cron] knowledge-base learning failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule knowledge-base learning:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -654,26 +697,26 @@ function scheduleKbLearning() {
  * done rows are purged, at most once a minute per process inside after().
  * A failure is only logged.
  */
-const webhookInboxDue = everyInterval(60_000)
+const webhookInboxDue = everyInterval(60_000);
 
 function scheduleWebhookInbox() {
   try {
-    if (!webhookInboxDue()) return
+    if (!webhookInboxDue()) return;
     after(async () => {
       try {
-        await runInboundQueueTick()
+        await runInboundQueueTick();
       } catch (err) {
         console.error(
           '[automations-cron] inbound queue failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the inbound queue:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -684,49 +727,49 @@ function scheduleWebhookInbox() {
  * are purged once a day, both inside after(). A failure is only logged.
  * The daily purge also forgets the public API's message keys (305).
  */
-const webhookOutboxDue = everyInterval(60_000)
-const webhookOutboxPurgeDue = everyInterval(24 * 60 * 60_000)
+const webhookOutboxDue = everyInterval(60_000);
+const webhookOutboxPurgeDue = everyInterval(24 * 60 * 60_000);
 
 function scheduleWebhookOutbox() {
   try {
-    const drain = webhookOutboxDue()
-    const purge = webhookOutboxPurgeDue()
-    if (!drain && !purge) return
+    const drain = webhookOutboxDue();
+    const purge = webhookOutboxPurgeDue();
+    if (!drain && !purge) return;
     after(async () => {
       if (drain) {
         try {
-          await drainWebhookOutbox(supabaseAdmin())
+          await drainWebhookOutbox(supabaseAdmin());
         } catch (err) {
           console.error(
             '[automations-cron] webhook outbox drain failed:',
-            err instanceof Error ? err.message : err,
-          )
+            err instanceof Error ? err.message : err
+          );
         }
       }
       if (purge) {
         try {
-          await purgeWebhookOutbox(supabaseAdmin())
+          await purgeWebhookOutbox(supabaseAdmin());
         } catch (err) {
           console.error(
             '[automations-cron] webhook outbox purge failed:',
-            err instanceof Error ? err.message : err,
-          )
+            err instanceof Error ? err.message : err
+          );
         }
         try {
-          await purgeMessageKeys(supabaseAdmin())
+          await purgeMessageKeys(supabaseAdmin());
         } catch (err) {
           console.error(
             '[automations-cron] message key purge failed:',
-            err instanceof Error ? err.message : err,
-          )
+            err instanceof Error ? err.message : err
+          );
         }
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the webhook outbox:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -736,29 +779,29 @@ function scheduleWebhookOutbox() {
  * process, inside after(). It stops starting work after 45 s, and a
  * failure is only logged.
  */
-const pbxCronDue = everyInterval(60_000)
+const pbxCronDue = everyInterval(60_000);
 
 function schedulePbxCron() {
   try {
-    if (!pbxCronDue()) return
+    if (!pbxCronDue()) return;
     after(async () => {
       try {
-        const summary = await runPbxCron({ db: supabaseAdmin() })
+        const summary = await runPbxCron({ db: supabaseAdmin() });
         if (Object.keys(summary.errors).length > 0) {
-          console.error('[automations-cron] pbx:', summary.errors)
+          console.error('[automations-cron] pbx:', summary.errors);
         }
       } catch (err) {
         console.error(
           '[automations-cron] pbx run failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the pbx run:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -771,34 +814,34 @@ function schedulePbxCron() {
  * claim is a lease, so a pass overlapping the loop sends nothing twice.
  * dispatchPush never throws and does nothing without VAPID keys.
  */
-const pushDue = everyInterval(60_000)
+const pushDue = everyInterval(60_000);
 
 function schedulePushDispatch() {
   try {
-    if (!pushDue()) return
+    if (!pushDue()) return;
     after(async () => {
       try {
-        const admin = supabaseAdmin()
-        const summary = await dispatchPush(admin)
+        const admin = supabaseAdmin();
+        const summary = await dispatchPush(admin);
         if (summary.failed > 0) {
-          console.error('[automations-cron] push:', summary)
+          console.error('[automations-cron] push:', summary);
         }
-        const { error } = await admin.rpc('push_purge')
+        const { error } = await admin.rpc('push_purge');
         if (error) {
-          console.error('[automations-cron] push purge failed:', error.message)
+          console.error('[automations-cron] push purge failed:', error.message);
         }
       } catch (err) {
         console.error(
           '[automations-cron] push run failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the push run:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -808,30 +851,30 @@ function schedulePushDispatch() {
  * meetings and tasks; recurring series are expanded in TS. A failure is
  * only logged, and one half failing still runs the other.
  */
-const calendarDue = everyInterval(60_000)
+const calendarDue = everyInterval(60_000);
 
 function scheduleCalendarReminders() {
   try {
-    if (!calendarDue()) return
+    if (!calendarDue()) return;
     after(async () => {
       try {
-        const admin = supabaseAdmin()
+        const admin = supabaseAdmin();
         const { error } = await admin.rpc('calendar_reminder_sweep', {
           p_now: new Date().toISOString(),
-        })
+        });
         if (error) {
-          console.error('[calendar] reminder sweep failed', error.message)
+          console.error('[calendar] reminder sweep failed', error.message);
         }
-        await runRecurringReminders(admin)
+        await runRecurringReminders(admin);
       } catch (err) {
-        console.error('[calendar] reminder sweep failed', err)
+        console.error('[calendar] reminder sweep failed', err);
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the calendar reminders:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -843,42 +886,42 @@ function scheduleCalendarReminders() {
  * expiry and the window on every call, so a missed run is never a wrong
  * answer. A failure is only logged.
  */
-const assistSweepDue = everyInterval(60_000)
-const assistPruneDue = everyInterval(60 * 60_000)
+const assistSweepDue = everyInterval(60_000);
+const assistPruneDue = everyInterval(60 * 60_000);
 
 function scheduleAssistHousekeeping() {
   try {
-    const sweep = assistSweepDue()
-    const prune = assistPruneDue()
-    if (!sweep && !prune) return
+    const sweep = assistSweepDue();
+    const prune = assistPruneDue();
+    if (!sweep && !prune) return;
     after(async () => {
-      const admin = supabaseAdmin()
+      const admin = supabaseAdmin();
       if (sweep) {
         try {
-          await new ConfirmationGate(admin).sweep()
+          await new ConfirmationGate(admin).sweep();
         } catch (err) {
           console.error(
             '[automations-cron] assist pending sweep failed:',
-            err instanceof Error ? err.message : err,
-          )
+            err instanceof Error ? err.message : err
+          );
         }
       }
       if (prune) {
         try {
-          await new RateLimiter(admin).prune()
+          await new RateLimiter(admin).prune();
         } catch (err) {
           console.error(
             '[automations-cron] assist rate prune failed:',
-            err instanceof Error ? err.message : err,
-          )
+            err instanceof Error ? err.message : err
+          );
         }
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the assist housekeeping:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -889,28 +932,28 @@ function scheduleAssistHousekeeping() {
  * themselves; this route sets no maxDuration, and its after() callbacks run
  * side by side. The tick never throws; a failure is only logged.
  */
-const personalImportDue = everyInterval(60_000)
+const personalImportDue = everyInterval(60_000);
 
 function schedulePersonalHistoryImport() {
   try {
-    if (!personalImportDue()) return
+    if (!personalImportDue()) return;
     after(async () => {
       try {
         await runPersonalHistoryImportTick(supabaseAdmin(), {
           budgetMs: 40_000,
-        })
+        });
       } catch (err) {
         console.error(
           '[automations-cron] personal history import failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the personal history import:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -921,7 +964,7 @@ function schedulePersonalHistoryImport() {
  * inside after(); the SQL dedupes on the event, so an overlapping run
  * creates nothing. runHrSweep never throws; a failure is only logged.
  */
-const hrSweepDue = everyInterval(5 * 60_000)
+const hrSweepDue = everyInterval(5 * 60_000);
 
 /**
  * Desk tray escalation (migration 230): a WhatsApp document left in the
@@ -929,8 +972,8 @@ const hrSweepDue = everyInterval(5 * 60_000)
  * owner. At most once per 5 minutes per process, inside after();
  * deduped per tray item. runDeskTrayEscalation never throws.
  */
-const deskTrayDue = everyInterval(5 * 60_000)
-const deskDocTasksDue = everyInterval(60 * 60_000)
+const deskTrayDue = everyInterval(5 * 60_000);
+const deskDocTasksDue = everyInterval(60 * 60_000);
 
 /**
  * Desk reminder digests (migration 234): queue today's, claim what may go
@@ -938,22 +981,22 @@ const deskDocTasksDue = everyInterval(60 * 60_000)
  * Off until a workspace switches it on. Every 5 minutes per process,
  * inside after(); runDeskDigests never throws.
  */
-const deskDigestDue = everyInterval(5 * 60_000)
+const deskDigestDue = everyInterval(5 * 60_000);
 
 function scheduleDeskDigests() {
   try {
-    if (!deskDigestDue()) return
+    if (!deskDigestDue()) return;
     after(async () => {
-      const summary = await runDeskDigests(supabaseAdmin(), sendDeskDigest)
+      const summary = await runDeskDigests(supabaseAdmin(), sendDeskDigest);
       if (summary && (summary.sent > 0 || summary.failed > 0)) {
-        console.log('[automations-cron] desk digests:', summary)
+        console.log('[automations-cron] desk digests:', summary);
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule desk digests:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -964,74 +1007,74 @@ function scheduleDeskDigests() {
  * on. Every 5 minutes per process, inside after(); runCaseCsat never
  * throws.
  */
-const caseCsatDue = everyInterval(5 * 60_000)
+const caseCsatDue = everyInterval(5 * 60_000);
 
 function scheduleCaseCsat() {
   try {
-    if (!caseCsatDue()) return
+    if (!caseCsatDue()) return;
     after(async () => {
-      const summary = await runCaseCsat(supabaseAdmin(), sendCaseCsat)
+      const summary = await runCaseCsat(supabaseAdmin(), sendCaseCsat);
       if (summary && summary.claimed > 0) {
-        console.log('[automations-cron] case csat:', summary)
+        console.log('[automations-cron] case csat:', summary);
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule case csat:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
 function scheduleDeskTrayEscalation() {
   try {
-    if (!deskTrayDue()) return
+    if (!deskTrayDue()) return;
     after(async () => {
-      const summary = await runDeskTrayEscalation(supabaseAdmin())
+      const summary = await runDeskTrayEscalation(supabaseAdmin());
       if (summary && (summary.escalated > 0 || summary.failed > 0)) {
-        console.log('[automations-cron] desk tray escalation:', summary)
+        console.log('[automations-cron] desk tray escalation:', summary);
       }
       // Expiring and replaced documents (migration 233), at most hourly.
       if (deskDocTasksDue()) {
-        const docs = await runDeskDocTasks(supabaseAdmin())
+        const docs = await runDeskDocTasks(supabaseAdmin());
         if (docs && (docs.escalated > 0 || docs.failed > 0)) {
-          console.log('[automations-cron] desk document tasks:', docs)
+          console.log('[automations-cron] desk document tasks:', docs);
         }
       }
       // Sorting-queue age alerts (migration 232) ride the same pass.
-      const queue = await runDeskQueueAlerts(supabaseAdmin())
+      const queue = await runDeskQueueAlerts(supabaseAdmin());
       if (queue && (queue.escalated > 0 || queue.failed > 0)) {
-        console.log('[automations-cron] desk queue alerts:', queue)
+        console.log('[automations-cron] desk queue alerts:', queue);
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the desk tray escalation:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
 function scheduleHrSweep() {
   try {
-    if (!hrSweepDue()) return
+    if (!hrSweepDue()) return;
     after(async () => {
-      const summary = await runHrSweep()
+      const summary = await runHrSweep();
       if (summary && (summary.created > 0 || summary.expired > 0)) {
-        console.log('[automations-cron] hr sweep:', summary)
+        console.log('[automations-cron] hr sweep:', summary);
       }
       // The automated-message nudges ride the same 5-minute pass; they
       // run even when the sweep failed, and never throw.
-      const nudges = await runHrAutomsgNudges()
+      const nudges = await runHrAutomsgNudges();
       if (nudges) {
-        console.log('[automations-cron] hr automsg nudges queued:', nudges)
+        console.log('[automations-cron] hr automsg nudges queued:', nudges);
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the hr sweep:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -1041,34 +1084,34 @@ function scheduleHrSweep() {
  * process, inside after(). runHrAutomsgDrain never throws; a failure is
  * only logged and the next pass picks the work up.
  */
-const hrAutomsgDue = everyInterval(60_000)
+const hrAutomsgDue = everyInterval(60_000);
 
 function scheduleHrAutomsgDrain() {
   try {
-    if (!hrAutomsgDue()) return
+    if (!hrAutomsgDue()) return;
     after(async () => {
       try {
-        const summary = await runHrAutomsgDrain()
+        const summary = await runHrAutomsgDrain();
         if (
           summary &&
           (summary.reviewed > 0 ||
             summary.expired > 0 ||
             Object.keys(summary.outcomes).length > 0)
         ) {
-          console.log('[automations-cron] hr automsg drain:', summary)
+          console.log('[automations-cron] hr automsg drain:', summary);
         }
       } catch (err) {
         console.error(
           '[automations-cron] hr automsg drain failed:',
-          err instanceof Error ? err.message : err,
-        )
+          err instanceof Error ? err.message : err
+        );
       }
-    })
+    });
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the hr automsg drain:',
-      err instanceof Error ? err.message : err,
-    )
+      err instanceof Error ? err.message : err
+    );
   }
 }
 
@@ -1084,149 +1127,157 @@ function scheduleHrAutomsgDrain() {
  * two-step UPDATE-by-id.
  */
 export async function GET(request: Request) {
-  const expected = process.env.AUTOMATION_CRON_SECRET
+  const expected = process.env.AUTOMATION_CRON_SECRET;
   if (!expected) {
-    return NextResponse.json({ error: 'cron not configured' }, { status: 503 })
+    return NextResponse.json({ error: 'cron not configured' }, { status: 503 });
   }
-  const supplied = request.headers.get('x-cron-secret') ?? ''
-  const suppliedBuf = Buffer.from(supplied)
-  const expectedBuf = Buffer.from(expected)
+  const supplied = request.headers.get('x-cron-secret') ?? '';
+  const suppliedBuf = Buffer.from(supplied);
+  const expectedBuf = Buffer.from(expected);
   if (
     suppliedBuf.length !== expectedBuf.length ||
     !timingSafeEqual(suppliedBuf, expectedBuf)
   ) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   // Before the drain, which runs what any workspace's automations ask for.
   // Their after() work starts when this answers, so the drain is bounded too.
-  scheduleChannelHealthCheck()
-  scheduleMeetingLapseSweep()
-  scheduleSeatAccessSweep()
-  scheduleTeamActivitySweep()
-  scheduleResponseEscalation()
-  scheduleEdgePurge()
-  scheduleChatFileSweep()
-  scheduleStagedMediaSweep()
-  scheduleRetentionSweep()
-  scheduleCaseReview()
-  scheduleJourneyTick()
-  scheduleDealRoomReconcile()
-  scheduleSubmissionGroups()
-  scheduleCaseSla()
-  scheduleCaseGroupEnds()
-  scheduleMemoryExpiry()
-  scheduleKbGapRecompute()
-  scheduleKbLearning()
-  scheduleWebhookInbox()
-  scheduleWebhookOutbox()
-  schedulePbxCron()
-  schedulePushDispatch()
-  scheduleCalendarReminders()
-  scheduleAssistHousekeeping()
-  schedulePersonalHistoryImport()
-  scheduleHrSweep()
-  scheduleDeskTrayEscalation()
-  scheduleDeskDigests()
-  scheduleCaseCsat()
-  scheduleHrAutomsgDrain()
+  scheduleChannelHealthCheck();
+  scheduleMeetingLapseSweep();
+  scheduleSeatAccessSweep();
+  scheduleTeamActivitySweep();
+  scheduleResponseEscalation();
+  scheduleEdgePurge();
+  scheduleChatFileSweep();
+  scheduleStagedMediaSweep();
+  scheduleRetentionSweep();
+  scheduleCaseReview();
+  scheduleJourneyTick();
+  scheduleTimeBasedAutomations();
+  scheduleDealRoomReconcile();
+  scheduleSubmissionGroups();
+  scheduleCaseSla();
+  scheduleCaseGroupEnds();
+  scheduleMemoryExpiry();
+  scheduleKbGapRecompute();
+  scheduleKbLearning();
+  scheduleWebhookInbox();
+  scheduleWebhookOutbox();
+  schedulePbxCron();
+  schedulePushDispatch();
+  scheduleCalendarReminders();
+  scheduleAssistHousekeeping();
+  schedulePersonalHistoryImport();
+  scheduleHrSweep();
+  scheduleDeskTrayEscalation();
+  scheduleDeskDigests();
+  scheduleCaseCsat();
+  scheduleHrAutomsgDrain();
 
-  return drainDueExecutions()
+  return drainDueExecutions();
 }
 
 /** No new row is claimed after this; the tick answers at the latest then. */
-export const DRAIN_BUDGET_MS = 25_000
+export const DRAIN_BUDGET_MS = 25_000;
 /** Accounts worked at the same time. */
-const DRAIN_LANES = 5
+const DRAIN_LANES = 5;
 /** A run that takes longer goes on by itself and the lane turns to the next
  *  account; the run's own account waits until it has ended. */
-const DRAIN_ROW_MS = 5_000
+const DRAIN_ROW_MS = 5_000;
 
-const SLOW = Symbol('slow')
+const SLOW = Symbol('slow');
 
 /** `work`, or SLOW after `ms`; the work itself goes on. */
-async function within<T>(work: Promise<T>, ms: number): Promise<T | typeof SLOW> {
-  let timer: ReturnType<typeof setTimeout> | undefined
+async function within<T>(
+  work: Promise<T>,
+  ms: number
+): Promise<T | typeof SLOW> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const slow = new Promise<typeof SLOW>((resolve) => {
-    timer = setTimeout(() => resolve(SLOW), Math.max(0, ms))
-  })
+    timer = setTimeout(() => resolve(SLOW), Math.max(0, ms));
+  });
   try {
-    return await Promise.race([work, slow])
+    return await Promise.race([work, slow]);
   } finally {
-    clearTimeout(timer)
+    clearTimeout(timer);
   }
 }
 
-type PendingRow = Record<string, unknown> & { account_id: string }
+type PendingRow = Record<string, unknown> & { account_id: string };
 
 async function drainDueExecutions(): Promise<NextResponse> {
-  const deadline = Date.now() + DRAIN_BUDGET_MS
-  const progress = { processed: 0 }
-  const work = drainRows(deadline, progress)
-  const answer = await within(work, DRAIN_BUDGET_MS)
-  if (answer !== SLOW) return answer
+  const deadline = Date.now() + DRAIN_BUDGET_MS;
+  const progress = { processed: 0 };
+  const work = drainRows(deadline, progress);
+  const answer = await within(work, DRAIN_BUDGET_MS);
+  if (answer !== SLOW) return answer;
   // Keeps the process up for the runs still going (a restart waits).
-  after(() => work.then(() => undefined))
-  return NextResponse.json({ processed: progress.processed, unfinished: true })
+  after(() => work.then(() => undefined));
+  return NextResponse.json({ processed: progress.processed, unfinished: true });
 }
 
 async function drainRows(
   deadline: number,
-  progress: { processed: number },
+  progress: { processed: number }
 ): Promise<NextResponse> {
-  const admin = supabaseAdmin()
+  const admin = supabaseAdmin();
   try {
-    await failInterruptedExecutions()
+    await failInterruptedExecutions();
   } catch (err) {
-    console.error('[automations-cron] interrupted sweep failed:', err)
+    console.error('[automations-cron] interrupted sweep failed:', err);
   }
 
-  let rows: PendingRow[]
+  let rows: PendingRow[];
   try {
-    const now = new Date().toISOString()
+    const now = new Date().toISOString();
     rows = await fairDueRows(async (excluded) => {
       let query = admin
         .from('automation_pending_executions')
         .select('*')
         .eq('status', 'pending')
-        .lte('run_at', now)
-      if (excluded.length) query = query.not('account_id', 'in', `(${excluded.join(',')})`)
-      const { data, error } = await query.order('run_at', { ascending: true }).limit(FAIR_PAGE)
-      if (error) throw error
-      return (data ?? []) as PendingRow[]
-    })
+        .lte('run_at', now);
+      if (excluded.length)
+        query = query.not('account_id', 'in', `(${excluded.join(',')})`);
+      const { data, error } = await query
+        .order('run_at', { ascending: true })
+        .limit(FAIR_PAGE);
+      if (error) throw error;
+      return (data ?? []) as PendingRow[];
+    });
   } catch (error) {
-    return serverErrorResponse('GET /api/automations/cron', error)
+    return serverErrorResponse('GET /api/automations/cron', error);
   }
 
   // One row per account and round. An account is taken while its run goes
   // on, however slow, and free again once that run has ended: never two runs
   // of one account at once.
-  const queue = [...rows]
-  const running = new Map<string, Promise<void>>()
+  const queue = [...rows];
+  const running = new Map<string, Promise<void>>();
   const lane = async () => {
     while (queue.length > 0) {
-      const left = deadline - Date.now()
-      if (left <= 0) return
-      const at = queue.findIndex((row) => !running.has(row.account_id))
+      const left = deadline - Date.now();
+      if (left <= 0) return;
+      const at = queue.findIndex((row) => !running.has(row.account_id));
       if (at < 0) {
         // Only rows of accounts being worked are left: until one is free.
-        await within(Promise.race(running.values()), left)
-        continue
+        await within(Promise.race(running.values()), left);
+        continue;
       }
-      const [row] = queue.splice(at, 1)
+      const [row] = queue.splice(at, 1);
       const run = runPendingRow(admin, row, progress).finally(() => {
-        running.delete(row.account_id)
-      })
-      running.set(row.account_id, run)
-      await within(run, Math.min(DRAIN_ROW_MS, left))
+        running.delete(row.account_id);
+      });
+      running.set(row.account_id, run);
+      await within(run, Math.min(DRAIN_ROW_MS, left));
     }
-  }
-  await Promise.all(Array.from({ length: DRAIN_LANES }, lane))
+  };
+  await Promise.all(Array.from({ length: DRAIN_LANES }, lane));
   // Keeps the process up for the runs still going.
-  const slowRuns = [...running.values()]
-  if (slowRuns.length) after(() => Promise.allSettled(slowRuns).then(() => undefined))
-  return NextResponse.json({ processed: progress.processed })
+  const slowRuns = [...running.values()];
+  if (slowRuns.length)
+    after(() => Promise.allSettled(slowRuns).then(() => undefined));
+  return NextResponse.json({ processed: progress.processed });
 }
 
 /** Claim one row and resume its run. Never throws: a run that throws is
@@ -1234,7 +1285,7 @@ async function drainRows(
 async function runPendingRow(
   admin: ReturnType<typeof supabaseAdmin>,
   row: PendingRow,
-  progress: { processed: number },
+  progress: { processed: number }
 ): Promise<void> {
   try {
     const { data: claim } = await admin
@@ -1243,8 +1294,8 @@ async function runPendingRow(
       .eq('id', row.id as string)
       .eq('status', 'pending')
       .select('id')
-      .maybeSingle()
-    if (!claim) return
+      .maybeSingle();
+    if (!claim) return;
     await resumePendingExecution({
       id: row.id as string,
       automation_id: row.automation_id as string,
@@ -1260,9 +1311,9 @@ async function runPendingRow(
       wait_step_id: (row.wait_step_id as string | null) ?? null,
       attempts: (row.attempts as number | null) ?? 0,
       context: (row.context as AutomationContext) ?? {},
-    })
-    progress.processed++
+    });
+    progress.processed++;
   } catch (err) {
-    console.error('[automations-cron] a waiting run failed:', row.id, err)
+    console.error('[automations-cron] a waiting run failed:', row.id, err);
   }
 }
