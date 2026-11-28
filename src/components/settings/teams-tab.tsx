@@ -59,7 +59,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { TEAM_ROSTER_CACHE_PREFIX, invalidateCached } from '@/lib/client-cache';
+import {
+  LIVE_TEAMS_CACHE_PREFIX,
+  TEAM_ROSTER_CACHE_PREFIX,
+  invalidateCached,
+} from '@/lib/client-cache';
 import {
   TEAM_NAME_MAX,
   displayName,
@@ -89,6 +93,8 @@ import { TeamEditorSheet } from './teams/team-editor-sheet';
 function invalidateTeamCaches() {
   // The inbox caches each leader's roster.
   invalidateCached(TEAM_ROSTER_CACHE_PREFIX);
+  // The Live view's team filter.
+  invalidateCached(LIVE_TEAMS_CACHE_PREFIX);
   // Allocations through a team change who works which number.
   invalidateCached('whatsapp-allocations:');
   invalidateCached('whatsapp-channels:');
@@ -222,11 +228,14 @@ export function TeamsTab() {
 
   async function handleSave(team: Team, patch: TeamPatch): Promise<boolean> {
     try {
-      const res = await fetch(`/api/account/teams/${encodeURIComponent(team.id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
-      });
+      const res = await fetch(
+        `/api/account/teams/${encodeURIComponent(team.id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        }
+      );
       if (!res.ok) {
         if (res.status === 409) {
           const body = await res
@@ -263,9 +272,12 @@ export function TeamsTab() {
   async function handleDelete(team: Team) {
     setDeletingBusy(true);
     try {
-      const res = await fetch(`/api/account/teams/${encodeURIComponent(team.id)}`, {
-        method: 'DELETE',
-      });
+      const res = await fetch(
+        `/api/account/teams/${encodeURIComponent(team.id)}`,
+        {
+          method: 'DELETE',
+        }
+      );
       if (!res.ok) {
         toast.error((await readError(res)) || t('deleteFailed'));
         return;

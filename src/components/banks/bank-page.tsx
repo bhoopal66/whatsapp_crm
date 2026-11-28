@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useStageLabel } from '@/hooks/use-stage-label';
 import { BackLink } from '@/components/layout/back-link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -177,7 +178,9 @@ export function BankPage({ bankWsId }: { bankWsId: string }) {
   >(null);
   const loadPage = useCallback(async () => {
     try {
-      const res = await fetch(`/api/banks/${encodeURIComponent(bankWsId)}`, { cache: 'no-store' });
+      const res = await fetch(`/api/banks/${encodeURIComponent(bankWsId)}`, {
+        cache: 'no-store',
+      });
       if (res.status === 404) return setPage('missing');
       if (!res.ok) throw new Error(String(res.status));
       const p = parseBankPage(await res.json());
@@ -193,9 +196,12 @@ export function BankPage({ bankWsId }: { bankWsId: string }) {
   const [summary, setSummary] = useState<BankSummary | null>(null);
   const loadSummary = useCallback(async () => {
     try {
-      const res = await fetch(`/api/banks/${encodeURIComponent(bankWsId)}/summary`, {
-        cache: 'no-store',
-      });
+      const res = await fetch(
+        `/api/banks/${encodeURIComponent(bankWsId)}/summary`,
+        {
+          cache: 'no-store',
+        }
+      );
       setSummary(res.ok ? parseBankSummary(await res.json()) : null);
     } catch {
       setSummary(null);
@@ -312,10 +318,11 @@ export function BankPage({ bankWsId }: { bankWsId: string }) {
   );
 }
 
-function caseLabel(c: BankCase) {
+function caseLabel(c: BankCase, showStage: (stage: string) => string) {
   return (
-    [caseStatusView(c).text, c.product].filter(Boolean).join(' · ') ||
-    c.caseId.slice(0, 8)
+    [caseStatusView(c, showStage).text, c.product]
+      .filter(Boolean)
+      .join(' · ') || c.caseId.slice(0, 8)
   );
 }
 
@@ -329,6 +336,7 @@ function CaseSelect({
   onChange: (v: string | null) => void;
 }) {
   const t = useTranslations('Banks');
+  const showStage = useStageLabel();
   const shown = cases.find((c) => c.caseId === value);
   return (
     <div className="space-y-1">
@@ -341,14 +349,14 @@ function CaseSelect({
       >
         <SelectTrigger className="w-full">
           <SelectValue>
-            {shown ? caseLabel(shown) : t('threads.noLink')}
+            {shown ? caseLabel(shown, showStage) : t('threads.noLink')}
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={NONE}>{t('threads.noLink')}</SelectItem>
           {cases.map((c) => (
             <SelectItem key={c.caseId} value={c.caseId}>
-              {caseLabel(c)}
+              {caseLabel(c, showStage)}
             </SelectItem>
           ))}
         </SelectContent>
@@ -367,6 +375,7 @@ function ThreadsTab({
   onOpen: (threadId: string) => void;
 }) {
   const t = useTranslations('Banks');
+  const showStage = useStageLabel();
   const when = useWhen();
   const { nameOf } = useWorkspaceMembers();
   const name = (id: string | null) => (id && nameOf(id)) || t('unknownPerson');
@@ -419,7 +428,9 @@ function ThreadsTab({
                     {th.caseId && (
                       <span className={cn(chip, 'bg-muted text-foreground')}>
                         {c
-                          ? t('threads.caseChip', { stage: caseLabel(c) })
+                          ? t('threads.caseChip', {
+                              stage: caseLabel(c, showStage),
+                            })
                           : t('threads.caseHidden')}
                       </span>
                     )}
@@ -475,11 +486,16 @@ function NewThreadDialog({
   const ok = title.trim() !== '' && body.trim() !== '';
   const submit = async () => {
     setBusy(true);
-    const res = await write(t, `/api/banks/${encodeURIComponent(bankWsId)}/threads`, 'POST', {
-      title: title.trim(),
-      body: body.trim(),
-      ...(caseId ? { case_id: caseId } : {}),
-    });
+    const res = await write(
+      t,
+      `/api/banks/${encodeURIComponent(bankWsId)}/threads`,
+      'POST',
+      {
+        title: title.trim(),
+        body: body.trim(),
+        ...(caseId ? { case_id: caseId } : {}),
+      }
+    );
     setBusy(false);
     if (res && typeof res.threadId === 'string') {
       setTitle('');
@@ -581,11 +597,15 @@ function ThreadView({
   onBack: () => void;
 }) {
   const t = useTranslations('Banks');
+  const showStage = useStageLabel();
   const when = useWhen();
   const { members, nameOf } = useWorkspaceMembers();
   const name = (id: string | null) => (id && nameOf(id)) || t('unknownPerson');
   const base = `/api/banks/${encodeURIComponent(bankWsId)}`;
-  const posts = useList(`${base}/threads/${encodeURIComponent(threadId)}/posts`, parsePosts);
+  const posts = useList(
+    `${base}/threads/${encodeURIComponent(threadId)}/posts`,
+    parsePosts
+  );
   const threads = useList(`${base}/threads`, parseThreads);
   const thread = Array.isArray(threads.rows)
     ? threads.rows.find((th) => th.threadId === threadId)
@@ -599,10 +619,15 @@ function ThreadView({
   const [marking, setMarking] = useState(false);
 
   const post = async (body: string, parent: string | null) => {
-    const res = await write(t, `${base}/threads/${encodeURIComponent(threadId)}/posts`, 'POST', {
-      body,
-      ...(parent ? { parent_post_id: parent } : {}),
-    });
+    const res = await write(
+      t,
+      `${base}/threads/${encodeURIComponent(threadId)}/posts`,
+      'POST',
+      {
+        body,
+        ...(parent ? { parent_post_id: parent } : {}),
+      }
+    );
     if (!res) return false;
     setReplyTo(null);
     void posts.reload();
@@ -630,7 +655,7 @@ function ThreadView({
                 })
               : caseById.has(p.caseId)
                 ? t('threads.caseChip', {
-                    stage: caseLabel(caseById.get(p.caseId)!),
+                    stage: caseLabel(caseById.get(p.caseId)!, showStage),
                   })
                 : t('threads.caseHidden')}
           </span>
@@ -736,7 +761,14 @@ function ThreadView({
         onConfirm={async () => {
           const id = retracting;
           setRetracting(null);
-          if (id && (await write(t, `${base}/posts/${encodeURIComponent(id)}/retract`, 'POST')))
+          if (
+            id &&
+            (await write(
+              t,
+              `${base}/posts/${encodeURIComponent(id)}/retract`,
+              'POST'
+            ))
+          )
             void posts.reload();
         }}
       />

@@ -1297,7 +1297,10 @@
       "unknown": "غير معروف",
       "web_form": "نموذج الويب"
     },
-    "sortUnavailable": "يتطلب الفرز حسب هذا العمود تحديثاً لقاعدة البيانات. تُعرض القائمة من الأحدث إلى الأقدم."
+    "sortUnavailable": "يتطلب الفرز حسب هذا العمود تحديثاً لقاعدة البيانات. تُعرض القائمة من الأحدث إلى الأقدم.",
+    "sortBy": "الفرز حسب",
+    "sortAscending": "فرز تصاعدي",
+    "sortDescending": "فرز تنازلي"
   },
   "Pipelines": {
     "page": {
@@ -12622,7 +12625,10 @@
       "team_leader": "قائد الفريق",
       "agent": "موظف",
       "viewer": "مشاهد"
-    }
+    },
+    "teamFilter": "الفريق",
+    "allTeams": "كل الفرق",
+    "allMyTeams": "كل فرقي"
   },
   "TeamRecordings": {
     "title": "تسجيلات مكالمات الفريق",
@@ -14326,5 +14332,26 @@
       "failed": "تعذّر على المساعد الإجابة. حاول مجددًا.",
       "toggle": "تعذّر تغيير الإعداد."
     }
+  },
+  "StageNames": {
+    "newLead": "عميل محتمل جديد",
+    "qualified": "مؤهَّل",
+    "proposalSent": "تم إرسال العرض",
+    "negotiation": "تفاوض",
+    "won": "تم الفوز",
+    "interested": "مهتم",
+    "dataCollection": "جمع البيانات",
+    "review": "مراجعة",
+    "submitted": "تم التقديم",
+    "bankAcknowledged": "أكّد البنك الاستلام",
+    "documentsRequested": "طُلبت المستندات",
+    "documentsReceived": "استُلمت المستندات",
+    "underReview": "قيد المراجعة",
+    "queryRaised": "تم طرح استفسار",
+    "queryAnswered": "تمت الإجابة على الاستفسار",
+    "approved": "تمت الموافقة",
+    "declined": "مرفوض",
+    "withdrawn": "مسحوب",
+    "closed": "مغلق"
   }
 }

@@ -1297,7 +1297,10 @@
       "other": "Other",
       "unknown": "Unknown",
       "web_form": "Web form"
-    }
+    },
+    "sortBy": "Sort by",
+    "sortAscending": "Sort ascending",
+    "sortDescending": "Sort descending"
   },
   "Pipelines": {
     "page": {
@@ -12622,7 +12625,10 @@
       "team_leader": "Team leader",
       "agent": "Agent",
       "viewer": "Viewer"
-    }
+    },
+    "teamFilter": "Team",
+    "allTeams": "All teams",
+    "allMyTeams": "All my teams"
   },
   "TeamRecordings": {
     "title": "Team call recordings",
@@ -14326,5 +14332,26 @@
       "failed": "The assistant couldn't answer. Try again.",
       "toggle": "Couldn't change the setting."
     }
+  },
+  "StageNames": {
+    "newLead": "New Lead",
+    "qualified": "Qualified",
+    "proposalSent": "Proposal Sent",
+    "negotiation": "Negotiation",
+    "won": "Won",
+    "interested": "Interested",
+    "dataCollection": "Data collection",
+    "review": "Review",
+    "submitted": "Submitted",
+    "bankAcknowledged": "Bank acknowledged",
+    "documentsRequested": "Documents requested",
+    "documentsReceived": "Documents received",
+    "underReview": "Under review",
+    "queryRaised": "Query raised",
+    "queryAnswered": "Query answered",
+    "approved": "Approved",
+    "declined": "Declined",
+    "withdrawn": "Withdrawn",
+    "closed": "Closed"
   }
 }

@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { useStageLabel } from '@/hooks/use-stage-label';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -97,6 +98,7 @@ export function MoveStageDialog({
   reasonFor?: string;
 }) {
   const t = useTranslations('CasePage');
+  const showStage = useStageLabel();
   const c = detail.case;
   const [step, setStep] = useState<MoveStep>(reasonFor ? 'reason' : 'pick');
   const [stage, setStage] = useState('');
@@ -147,10 +149,14 @@ export function MoveStageDialog({
   const saveReason = async () => {
     if (!code) return;
     setBusy(true);
-    const r = await send(`/api/cases/${encodeURIComponent(c.id)}/outcome-reason`, 'POST', {
-      code,
-      ...(text.trim() ? { text: text.trim() } : {}),
-    });
+    const r = await send(
+      `/api/cases/${encodeURIComponent(c.id)}/outcome-reason`,
+      'POST',
+      {
+        code,
+        ...(text.trim() ? { text: text.trim() } : {}),
+      }
+    );
     setBusy(false);
     if (!r.ok) {
       toast.error(t(`errors.${reasonErrorKey(r.status, codeOf(r.json))}`));
@@ -202,12 +208,14 @@ export function MoveStageDialog({
               onValueChange={(v) => setStage(String(v ?? ''))}
             >
               <SelectTrigger id="case-move-stage" className="w-full">
-                <SelectValue>{stage || t('move.pick')}</SelectValue>
+                <SelectValue>
+                  {stage ? showStage(stage) : t('move.pick')}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {choices.map((s) => (
                   <SelectItem key={s} value={s}>
-                    {s}
+                    {showStage(s)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -370,7 +378,11 @@ export function EditDetailsDialog({
 
     setBusy(true);
     setError(null);
-    const r = await send(`/api/cases/${encodeURIComponent(c.id)}`, 'PATCH', patch);
+    const r = await send(
+      `/api/cases/${encodeURIComponent(c.id)}`,
+      'PATCH',
+      patch
+    );
     setBusy(false);
     if (!r.ok) {
       // Fields are applied one by one; a refusal may follow a saved change.
@@ -541,10 +553,14 @@ export function ReassignDialog({
   const save = async () => {
     if (!userId) return;
     setBusy(true);
-    const r = await send(`/api/cases/${encodeURIComponent(c.id)}/reassign`, 'POST', {
-      field,
-      user_id: userId,
-    });
+    const r = await send(
+      `/api/cases/${encodeURIComponent(c.id)}/reassign`,
+      'POST',
+      {
+        field,
+        user_id: userId,
+      }
+    );
     setBusy(false);
     if (!r.ok) {
       toast.error(t(`errors.${reassignErrorKey(r.status, codeOf(r.json))}`));

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useStageLabel } from '@/hooks/use-stage-label';
 import { BackLink } from '@/components/layout/back-link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -133,6 +134,7 @@ function CopyableId({ label, value }: { label: string; value: string }) {
 export function CasePage({ caseId }: { caseId: string }) {
   const t = useTranslations('CasePage');
   const ts = useTranslations('CaseSnooze');
+  const showStage = useStageLabel();
   const locale = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -158,7 +160,9 @@ export function CasePage({ caseId }: { caseId: string }) {
     away.current.stale = false;
     const current = () => mounted.current && mine === seq.current;
     try {
-      const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}`, { cache: 'no-store' });
+      const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}`, {
+        cache: 'no-store',
+      });
       if (!current()) return;
       if (res.status === 404) return setState('gone');
       if (res.status === 403) return setState('forbidden');
@@ -201,11 +205,14 @@ export function CasePage({ caseId }: { caseId: string }) {
     const touch = async () => {
       if (document.visibilityState !== 'visible') return;
       try {
-        const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}/presence`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ state: 'viewing' }),
-        });
+        const res = await fetch(
+          `/api/cases/${encodeURIComponent(caseId)}/presence`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state: 'viewing' }),
+          }
+        );
         const json = (await res.json().catch(() => null)) as {
           viewers?: unknown;
         } | null;
@@ -280,7 +287,10 @@ export function CasePage({ caseId }: { caseId: string }) {
   // disabled until TAKEOVER_TEMPLATE_APPROVED is flipped.
   const takeOver = async () => {
     setActing(true);
-    const r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/takeover`, 'POST');
+    const r = await sendCaseRequest(
+      `/api/cases/${encodeURIComponent(caseId)}/takeover`,
+      'POST'
+    );
     setActing(false);
     if (r.ok) {
       toast.success(t('takeover.done'));
@@ -294,7 +304,10 @@ export function CasePage({ caseId }: { caseId: string }) {
 
   const unsnooze = async () => {
     setActing(true);
-    const r = await sendCaseRequest(`/api/cases/${encodeURIComponent(caseId)}/unsnooze`, 'POST');
+    const r = await sendCaseRequest(
+      `/api/cases/${encodeURIComponent(caseId)}/unsnooze`,
+      'POST'
+    );
     setActing(false);
     if (r.ok) toast.success(ts('unsnoozed'));
     else if (!unsnoozeAlreadyDone(r.status))
@@ -439,10 +452,10 @@ export function CasePage({ caseId }: { caseId: string }) {
               <span
                 className={cn(
                   'inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
-                  caseStatusView(c).chipClass
+                  caseStatusView(c, showStage).chipClass
                 )}
               >
-                {caseStatusView(c).text}
+                {caseStatusView(c, showStage).text}
               </span>
               {closed && (
                 <Badge variant="outline">

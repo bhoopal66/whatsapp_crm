@@ -24,6 +24,42 @@ and polish.
 
 **Migration required: 342** (`342_media_upload_role.sql`, after 083).
 
+### Closed: the open items from the 22 Nov release
+
+- **Time-Based automations run.** Each one now names a chat tag and runs
+  once per scheduled time for every chat at that tag (Dubai time unless
+  set; a missed time is not made up; opted-out customers are skipped).
+  Ones saved before this have no tag and keep saying "never runs" until
+  one is picked. **Migration required: 344.**
+- **A reply that fails after it was sent restarts the customer's wait**,
+  from their first unanswered message. **Migration required: 345.**
+- **One daily limit for automated messages**: HR messages, desk
+  reminders and CSAT requests together send at most 3 a day to one
+  customer. A CSAT request over the limit waits for the next day.
+  **Migration required: 346** (apply in order, once).
+- **Agents add, change and cancel their own leave** on the desk (My
+  uploads tab). **Migration required: 347.**
+- **Desk tray search** by the customer's name or number. **Migration
+  required: 348** (apply in order, once).
+- **Reactivating someone gives back their report access**; removing them
+  from the workspace still ends it. **Migration required: 349** (apply in
+  order, once).
+- **Contacts: an "Unknown" lead-source filter.** **Migration required:
+  350** (apply in order, once).
+- **A deleted in-chat note disappears for everyone at once**, and its
+  text is gone immediately. **Migration required: 351** (apply in order,
+  once). Reload open tabs after deploying: an old tab cannot delete notes.
+- **Owners and admins send to any active submission group** without being
+  on its list (see its own entry). **Migration required: 352.**
+- **Arabic and Korean screens show built-in stage names translated**
+  ("New Lead", "Submitted"…); names your team typed or renamed, and
+  exports, stay as stored. The translations still need a native reader.
+- Live view: a team filter.
+- Web-form refusals are counted on the monitoring page.
+- Phones: a "Sort by" control in Contacts; the closed menu can no longer
+  be reached with the Tab key. The home greeting is no longer a second
+  page heading.
+
 ### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
 
 The recording player (customer page, Calls, team recordings) has a seek bar:

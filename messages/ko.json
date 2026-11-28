@@ -1297,7 +1297,10 @@
       "other": "Other",
       "unknown": "Unknown",
       "web_form": "Web form"
-    }
+    },
+    "sortBy": "정렬 기준",
+    "sortAscending": "오름차순 정렬",
+    "sortDescending": "내림차순 정렬"
   },
   "Pipelines": {
     "page": {
@@ -12622,7 +12625,10 @@
       "team_leader": "Team leader",
       "agent": "Agent",
       "viewer": "Viewer"
-    }
+    },
+    "teamFilter": "팀",
+    "allTeams": "모든 팀",
+    "allMyTeams": "내 모든 팀"
   },
   "TeamRecordings": {
     "title": "팀 통화 녹음",
@@ -14326,5 +14332,26 @@
       "failed": "도우미가 답하지 못했습니다. 다시 시도하세요.",
       "toggle": "설정을 바꾸지 못했습니다."
     }
+  },
+  "StageNames": {
+    "newLead": "신규 리드",
+    "qualified": "검증됨",
+    "proposalSent": "제안서 발송",
+    "negotiation": "협상",
+    "won": "성사",
+    "interested": "관심 있음",
+    "dataCollection": "자료 수집",
+    "review": "검토",
+    "submitted": "제출됨",
+    "bankAcknowledged": "은행 접수 확인",
+    "documentsRequested": "서류 요청됨",
+    "documentsReceived": "서류 접수됨",
+    "underReview": "심사 중",
+    "queryRaised": "문의 제기됨",
+    "queryAnswered": "문의 답변됨",
+    "approved": "승인됨",
+    "declined": "거절됨",
+    "withdrawn": "철회됨",
+    "closed": "종료됨"
   }
 }
