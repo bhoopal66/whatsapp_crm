@@ -12,6 +12,17 @@ and polish.
 
 ## [Unreleased]
 
+### Security: an invitation link opens only by the link itself, for good
+
+Since migration 321 the old way of opening an invitation by its stored
+fingerprint (hash) was closed to signed-in people and visitors. It is now
+closed to the server's own key as well, and re-applying an older
+invitation migration no longer opens it again. Invitation links work
+exactly as before; the app has used the new way since migration 287.
+
+**Migration required: 353** (`353_invitation_hash_calls_closed.sql`, after
+287 and 321). Safe to apply before or after this build.
+
 ### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
 
 The recording player (customer page, Calls, team recordings) has a seek bar:

@@ -1708,3 +1708,9 @@ jobs:
       # back.
       - name: Verify the call matrix
         run: supabase db query --local --file supabase/ci/verify-call-matrix.sql
+
+      # Migration 353: an invitation opens only by its link's token; the
+      # hash-taking calls are closed to every client role, service_role
+      # included, and re-applying an older file keeps them closed.
+      - name: Verify invitations open only by token (353)
+        run: supabase db query --local --file supabase/ci/verify-invitation-lockdown.sql
