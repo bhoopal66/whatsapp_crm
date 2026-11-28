@@ -26,6 +26,7 @@ import {
   type TrayState,
 } from '@/lib/desk/tray';
 import type { TraySuggestion } from '@/lib/desk/suggest';
+import type { SuggestionAgreement } from '@/lib/desk/suggestion-agreement';
 import type {
   DeskCompany,
   DeskCompanyContact,
@@ -176,6 +177,13 @@ export const deskApi = {
       `/api/desk/tray/${trayId}/suggest`,
       { method: 'POST' },
       (b) => b.suggestion as TraySuggestion
+    ),
+  // Suggestion agreement, last 7 days; owners and admins (migration 341)
+  suggestionAgreement: () =>
+    call(
+      '/api/desk/suggestion-agreement',
+      undefined,
+      (b) => b.agreement as SuggestionAgreement
     ),
   // Reminder digest (migration 234)
   digest: () =>

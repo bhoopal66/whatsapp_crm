@@ -13830,7 +13830,19 @@
     "codes": "Desk codes",
     "cover": "Coordinators per bank",
     "rolesIntro": "Name each bank's primary and second coordinator from the people who hold that bank. They get the sorting queue first; if both are away, the desk lead covers.",
-    "noHolders": "Nobody holds this bank yet. Give someone the bank in Settings, Cases, then pick them here."
+    "noHolders": "Nobody holds this bank yet. Give someone the bank in Settings, Cases, then pick them here.",
+    "agreement": {
+      "title": "Suggestion agreement",
+      "window": "Last 7 days",
+      "share": "{percent}% of decided suggestions were filed on the suggested case",
+      "none": "No decisions yet",
+      "same": "Same case",
+      "different": "Different case",
+      "new": "New case",
+      "rejected": "Rejected",
+      "advice": "Suggestions are advice only. They never pre-select a case and never file anything.",
+      "failed": "The figure could not be loaded."
+    }
   },
   "DeskTabs": {
     "waiting": "{count, plural, one {# item waiting} other {# items waiting}}"

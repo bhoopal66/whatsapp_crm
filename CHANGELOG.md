@@ -16,7 +16,9 @@ and polish.
   suggestion shown on a tray document is recorded with what the sorter
   finally did (same case, different case, a case opened since, or
   dismissed), read from the tray item itself. Owners and admins read the
-  last 7 days through `GET /api/desk/suggestion-agreement`. The
+  last 7 days through `GET /api/desk/suggestion-agreement`, shown as a
+  card in Settings, Case desk (share filed on the suggested case, and
+  counts for same, different, new case and rejected). The
   suggestion stays advice only; recording is best-effort and never
   blocks filing or dismissing. **Migration required: 341.**
 
