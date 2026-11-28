@@ -29,7 +29,13 @@
 // seek signs first (recordingSeekStep). An error mid-listen signs again
 // and goes on from the last position (recordingErrorStep).
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
@@ -106,6 +112,24 @@ export function RecordingPlayer({
 }) {
   const t = useTranslations('CustomerTimeline');
   const audio = useRef<HTMLAudioElement | null>(null);
+  // The last element mounted, kept past the ref's null so closing the
+  // player can silence it; `mounted` lets a press that is still waiting
+  // on the link see that the player is gone.
+  const lastAudio = useRef<HTMLAudioElement | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      const el = lastAudio.current;
+      if (!el) return;
+      // Removing the element pauses it, but a press finishing later
+      // would play it detached; no link outlives the player.
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    };
+  }, []);
   const autoStarted = useRef(false);
   // What a 409 said the recording is now; null: not refused.
   const [refused, setRefused] = useState<RecordingView | null>(null);
@@ -156,6 +180,14 @@ export function RecordingPlayer({
 
   // Plays from `pos`, signing a new link first when there is none or it
   // is near expiry (`force`: the current one just failed).
+  // Stops what the element is playing and drops its source: removing
+  // the attribute alone keeps the current resource playing.
+  const silence = (el: HTMLAudioElement) => {
+    el.pause();
+    el.removeAttribute('src');
+    el.load();
+  };
+
   const start = async (force = false) => {
     const el = audio.current;
     if (!el || loading.current) return;
@@ -170,12 +202,19 @@ export function RecordingPlayer({
             action: 'play',
           }
         );
+        // Closed while signing: never start a detached element.
+        if (!mounted.current) return;
         if (res.status === 409) {
           restoring.current = false;
+          linkedAt.current = null;
+          // A re-sign mid-play: the old link is still playing.
+          silence(el);
+          setPlaying(false);
           const why = await res.json().catch(() => null);
           return setRefused(refusalView(why?.code));
         }
         const body = res.ok ? await res.json().catch(() => null) : null;
+        if (!mounted.current) return;
         if (typeof body?.url !== 'string') throw new Error('no link');
         // A new source starts at 0, and a position set before its
         // metadata loads is ignored by some browsers (Safari), which
@@ -184,6 +223,10 @@ export function RecordingPlayer({
         el.addEventListener(
           'loadedmetadata',
           () => {
+            // `pos` may come from the call's logged length, which can run
+            // past the real file: clamp it, or playback ends at once.
+            const end = Number.isFinite(el.duration) ? el.duration : null;
+            if (end !== null && pos.current >= end) pos.current = 0;
             if (pos.current > 0) el.currentTime = pos.current;
             restoring.current = false;
           },
@@ -202,7 +245,10 @@ export function RecordingPlayer({
       // a fresh one.
       restoring.current = false;
       linkedAt.current = null;
-      el.removeAttribute('src');
+      if (!mounted.current) return;
+      // A failed re-sign mid-play: stop the old link too, or it plays on
+      // while the button says stopped.
+      silence(el);
       setPlaying(false);
       toast.error(t('playFailed'));
     } finally {
@@ -514,6 +560,7 @@ export function RecordingPlayer({
       <audio
         ref={(el) => {
           audio.current = el;
+          if (el) lastAudio.current = el;
           if (el && autoStart && !autoStarted.current) {
             autoStarted.current = true;
             toggle();
