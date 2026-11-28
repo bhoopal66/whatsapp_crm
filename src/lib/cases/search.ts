@@ -1,10 +1,13 @@
 /**
  * The Cases list's search box (`q`): finds a case by its number
- * (TC-YY-NNNNN-BBB), its caption code (1RAK1) or the customer's name.
+ * (TC-YY-NNNNN-BBB), its caption code (1RAK1), its case number
+ * (NEW-/SUB-YY-NNNNN, 334) or the customer's name.
  * Pure matching; the route pages the inbox and keeps the matches.
  */
 
 import { captionCodeOf, parseCaption } from '@/lib/desk/case-number';
+
+import { refMatchesQuery } from './ref-number';
 
 export const SEARCH_MAX_LENGTH = 100;
 
@@ -16,6 +19,8 @@ export function readSearchQuery(raw: string | null | undefined): string | null {
 
 export interface SearchableCase {
   caseNumber: string | null;
+  /** 334: NEW-YY-NNNNN / SUB-YY-NNNNN. */
+  refNumber?: string | null;
   contactName: string | null;
   contactOwnName: string | null;
   submissionRef: string | null;
@@ -42,8 +47,14 @@ export function caseMatchesQuery(q: string, c: SearchableCase): boolean {
       return true;
   }
   if (c.caseNumber && fold(c.caseNumber) === needle) return true;
+  // NEW-26-00012 still finds the case once it is SUB-26-00012.
+  if (refMatchesQuery(q, c.refNumber)) return true;
 
-  return [c.caseNumber, c.contactName, c.contactOwnName, c.submissionRef].some(
-    (v) => fold(v).includes(needle)
-  );
+  return [
+    c.caseNumber,
+    c.refNumber,
+    c.contactName,
+    c.contactOwnName,
+    c.submissionRef,
+  ].some((v) => fold(v).includes(needle));
 }
