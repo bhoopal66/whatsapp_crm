@@ -212,15 +212,45 @@ describe('startOpenWANumber — "Scan again"', () => {
     expect(startSession).not.toHaveBeenCalled();
   });
 
-  it("reads OpenWA's 409 (already starting) as fine", async () => {
+  it.each(['Session is already starting', 'Session is already started'])(
+    "reads OpenWA's 400 %j as fine: a start is under way",
+    async (message) => {
+      getSession.mockResolvedValue({ status: 'disconnected' });
+      startSession.mockRejectedValue(new OpenWAError(message, 400));
+      const res = await startOpenWANumber('acct-1', row);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        started: true,
+        status: 'disconnected',
+      });
+    }
+  );
+
+  it("answers OpenWA's 409 (logout still tearing down) as retry-later, not started", async () => {
     getSession.mockResolvedValue({ status: 'disconnected' });
-    startSession.mockRejectedValue(new OpenWAError('already starting', 409));
+    startSession.mockRejectedValue(
+      new OpenWAError('credential teardown pending', 409, {
+        code: 'SESSION_NAME_TEARDOWN_PENDING',
+      })
+    );
     const res = await startOpenWANumber('acct-1', row);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      started: true,
-      status: 'disconnected',
-    });
+    expect(res.status).toBe(409);
+    expect(res.headers.get('Retry-After')).toBe('5');
+    const body = await res.json();
+    expect(body.started).toBeUndefined();
+    expect(body.error).toMatch(/still being logged out/);
+  });
+
+  it("answers OpenWA's session-cap 400 as a failure, not as already starting", async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    getSession.mockResolvedValue({ status: 'disconnected' });
+    startSession.mockRejectedValue(
+      new OpenWAError('Maximum concurrent sessions reached (12)', 400)
+    );
+    const res = await startOpenWANumber('acct-1', row);
+    expect(res.status).toBe(502);
+    expect((await res.json()).started).toBeUndefined();
+    error.mockRestore();
   });
 
   it('makes the next poll read the gateway again after a non-409 failure', async () => {

@@ -583,10 +583,23 @@ const STARTABLE_STATUSES = new Set(['disconnected', 'failed']);
  * Starts only a `disconnected` or `failed` session, with the number's
  * own scoped key (OPERATOR, which start requires). A linked (`ready`)
  * number is never touched, nor one already on its way (`qr_ready`,
- * `initializing`, …). OpenWA's 409 (already starting) is fine. Answers
- * `{ started, status }`, the status as read before starting; gateway
- * errors answer as the status probe does.
+ * `initializing`, …). OpenWA's 400 "Session is already starting /
+ * started" is fine: a start is under way. Its 409 launched nothing (a
+ * logout's credential teardown still in flight, or a stop that raced the
+ * start) and answers 409 so the dialog offers Retry; its other 400
+ * ("Maximum concurrent sessions reached") is a failure. Answers
+ * `{ started, status }`, the status as read before starting; other
+ * gateway errors answer as the status probe does.
  */
+/** OpenWA's 400 for a start already under way (not its session-cap 400). */
+function isAlreadyStarting(err: unknown): boolean {
+  return (
+    err instanceof OpenWAError &&
+    err.status === 400 &&
+    /\balready (starting|started)\b/i.test(err.message)
+  );
+}
+
 export async function startOpenWANumber(
   accountId: string,
   row: OpenWARow
@@ -615,7 +628,7 @@ export async function startOpenWANumber(
     try {
       await startSession({ apiKey: creds.apiKey, sessionId: creds.sessionId });
     } catch (err) {
-      if (!(err instanceof OpenWAError && err.status === 409)) throw err;
+      if (!isAlreadyStarting(err)) throw err;
     } finally {
       // The next poll reads the starting session, not the cached stop.
       probeCache.delete(`${accountId}:${row.id}`);
@@ -629,6 +642,15 @@ export async function startOpenWANumber(
       return NextResponse.json(
         { error: 'The OpenWA gateway is busy. Try again shortly.' },
         { status: 429, headers: { 'Retry-After': '5' } }
+      );
+    }
+    if (err instanceof OpenWAError && err.status === 409) {
+      return NextResponse.json(
+        {
+          error:
+            'This number is still being logged out. Try again in a few seconds.',
+        },
+        { status: 409, headers: { 'Retry-After': '5' } }
       );
     }
     console.error('[openwa start] start failed:', err);
