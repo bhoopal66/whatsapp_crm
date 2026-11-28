@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Health checks: shutdown drain and an SBOM
+
+- **`/api/readyz` answers 503 once the server is shutting down**
+  (`SIGTERM`/`SIGINT`), so a load balancer drains the instance before it
+  exits. Next still owns the exit. `docs/monitoring.md`.
+- **CI keeps a CycloneDX SBOM** of the npm dependencies as the
+  `sbom-cyclonedx` workflow artifact; it never fails the build.
+
 ### Closed: the open items from the 22 Nov release
 
 - **Time-Based automations run.** Each one now names a chat tag and runs

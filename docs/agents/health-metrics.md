@@ -5,7 +5,9 @@
 Port of package 033c and 033f-g. `docs/monitoring.md` is the contract.
 
 - `GET /api/healthz` never touches the database (Docker's HEALTHCHECK
-  uses it); `GET /api/readyz` is a 2 s one-row read, 503 with no detail.
+  uses it); `GET /api/readyz` is a 2 s one-row read, 503 with no detail,
+  and 503 without a read once `lib/metrics/shutdown.ts`'s `globalThis`
+  flag is set (SIGTERM/SIGINT, installed by `instrumentation.ts`).
 - `GET /api/metrics`: Prometheus text 0.0.4, `Authorization: Bearer
   METRICS_TOKEN` (>= 32 chars, timing-safe; unset 501). Per process; the
   registry is a `globalThis` singleton because route chunks may each

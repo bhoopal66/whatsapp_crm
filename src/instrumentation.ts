@@ -12,10 +12,14 @@
  *
  * It also starts the web push delivery loop (docs/push.md) in a
  * production server, under the same never-throw rule.
+ *
+ * And it flags the process as shutting down on SIGTERM/SIGINT, so
+ * `/api/readyz` answers 503 while Next drains (Next still owns exit).
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
   await stampLogs();
+  await watchShutdown();
   await reportTypeSafe();
   await reportPosture();
   await startPushDelivery();
@@ -30,6 +34,16 @@ async function stampLogs() {
     installLogTimestamps();
   } catch (err) {
     console.error('[log] timestamps not installed:', err);
+  }
+}
+
+/** Readiness answers 503 from the first SIGTERM/SIGINT; never exits. */
+async function watchShutdown() {
+  try {
+    const { installShutdownSignals } = await import('@/lib/metrics/shutdown');
+    installShutdownSignals();
+  } catch (err) {
+    console.error('[shutdown] signal watch not installed:', err);
   }
 }
 

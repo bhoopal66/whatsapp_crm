@@ -14,6 +14,14 @@ Uptime Kuma, Prometheus. Port of the outside package's 033c (health) and
 Both answer `Cache-Control: no-store` and carry no data about the
 workspace, so they are safe to leave open.
 
+From the first `SIGTERM` or `SIGINT` the server receives, `/api/readyz`
+answers `503 {"ok":false}` without asking the database, so a load
+balancer stops sending that instance new traffic while Next finishes the
+requests in flight and exits. `/api/healthz` is unchanged.
+
+Every CI run also writes a CycloneDX SBOM of the npm dependencies
+(`npm sbom`) and keeps it as the `sbom-cyclonedx` workflow artifact.
+
 ## An alert when the site is down
 
 `.github/workflows/uptime.yml` asks `/api/readyz` from outside every 15
