@@ -25,6 +25,7 @@ export const SEARCH_MAX_PAGES = 15;
 
 export type SearchedRow = CaseInboxRow & {
   caseNumber: string | null;
+  refNumber: string | null;
   contactOwnName: string | null;
 };
 
@@ -33,24 +34,34 @@ export interface SearchedPage {
   nextCursor: string | null;
 }
 
-async function caseNumbers(
+/** The desk number (220) and the case number (334) of each case. */
+export interface CaseNumbers {
+  caseNumber: string | null;
+  refNumber: string | null;
+}
+
+export async function caseNumbers(
   db: SupabaseClient,
   accountId: string,
   ids: string[]
-): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+): Promise<Map<string, CaseNumbers>> {
+  const out = new Map<string, CaseNumbers>();
   for (const chunk of idChunks(ids)) {
     const { data, error } = await db
       .from('cases')
-      .select('id, case_number')
+      .select('id, case_number, ref_number')
       .eq('account_id', accountId)
       .in('id', chunk);
     if (error) throw error;
     for (const r of (data ?? []) as {
       id: string;
       case_number: string | null;
+      ref_number: string | null;
     }[])
-      if (r.case_number) out.set(r.id, r.case_number);
+      out.set(r.id, {
+        caseNumber: r.case_number ?? null,
+        refNumber: r.ref_number ?? null,
+      });
   }
   return out;
 }
@@ -91,7 +102,8 @@ export async function searchInbox(
     for (const r of page.rows) {
       const row: SearchedRow = {
         ...r,
-        caseNumber: numbers.get(r.caseId) ?? null,
+        caseNumber: numbers.get(r.caseId)?.caseNumber ?? null,
+        refNumber: numbers.get(r.caseId)?.refNumber ?? null,
         contactOwnName: r.contactId ? (names.get(r.contactId) ?? null) : null,
       };
       if (caseMatchesQuery(q, row)) matches.push(row);
