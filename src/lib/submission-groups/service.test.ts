@@ -851,8 +851,6 @@ describe('SubmissionGroupService.openForSubmission', () => {
         (s: Awaited<ReturnType<typeof timedOut>>) =>
           void (s.api.found = [s.found({ createdAt: null })]),
         (s: Awaited<ReturnType<typeof timedOut>>) =>
-          void (s.api.found = [s.found({ owned: false })]),
-        (s: Awaited<ReturnType<typeof timedOut>>) =>
           void (s.api.found = [
             s.found({ createdAt: new Date(s.g.createdAt.getTime() - 60_000) }),
           ]),
@@ -868,6 +866,24 @@ describe('SubmissionGroupService.openForSubmission', () => {
         expect(s.creates()).toBe(1);
         expect(unconfirmedCreate(s.g.waCreateError)?.attempts).toBe(2);
       }
+    });
+
+    it('a stranger’s same-named group is never adopted and never blocks', async () => {
+      const stranger = (s: Awaited<ReturnType<typeof timedOut>>) =>
+        s.found({ waGroupId: 'theirs@g.us', owned: false });
+      // Alone: nothing of ours, so a new group is made.
+      const a = await timedOut();
+      a.api.createError = null;
+      a.api.found = [stranger(a)];
+      await a.open();
+      expect(a.creates()).toBe(2);
+      expect(a.store.groups.get(a.g.id)!.waGroupId).not.toBe('theirs@g.us');
+      // Beside ours: ours is adopted.
+      const b = await timedOut();
+      b.api.found = [stranger(b), b.found()];
+      await b.open();
+      expect(b.creates()).toBe(1);
+      expect(b.store.groups.get(b.g.id)!.waGroupId).toBe('wag-lost@g.us');
     });
 
     it("another submission's group of the same name is not a match", async () => {

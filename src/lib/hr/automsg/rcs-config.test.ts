@@ -10,6 +10,18 @@ describe('rcsSendConfig', () => {
     expect(rcsSendConfig({})).toBeNull();
   });
 
+  it('lower-cases the workspace id, which the engine compares strictly', () => {
+    const up = 'ABCDEF12-1111-4111-8111-111111111111';
+    expect(
+      rcsSendConfig({
+        RCS_BASE_URL: 'https://rcs.example.com',
+        RCS_TOKEN: 'tok',
+        RCS_SENDER_ID: 's',
+        RCS_WORKSPACE_ID: up,
+      })?.accountId
+    ).toBe(up.toLowerCase());
+  });
+
   it('reads all three, trimmed', () => {
     expect(
       rcsSendConfig({

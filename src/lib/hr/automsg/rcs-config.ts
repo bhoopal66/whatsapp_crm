@@ -78,11 +78,13 @@ export function rcsSendConfig(env: Env = process.env): RcsSendConfig | null {
     warnOnce('sending off: RCS_BASE_URL must be https');
     return null;
   }
-  const accountId = read(env, 'RCS_WORKSPACE_ID');
-  if (!accountId || !UUID.test(accountId)) {
+  const configuredId = read(env, 'RCS_WORKSPACE_ID');
+  if (!configuredId || !UUID.test(configuredId)) {
     warnOnce('sending off: RCS_WORKSPACE_ID must be the workspace id');
     return null;
   }
+  // The engine compares ids strictly and the database writes them lower-case.
+  const accountId = configuredId.toLowerCase();
   return { accountId, baseUrl, token, senderId };
 }
 

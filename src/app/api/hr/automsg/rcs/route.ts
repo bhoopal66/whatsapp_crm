@@ -14,9 +14,12 @@ import { rcsSendConfig, rcsWebhookConfig } from '@/lib/hr/automsg/rcs-config';
  */
 export async function GET() {
   try {
-    await requireRole('viewer');
+    const ctx = await requireRole('viewer');
+    const cfg = rcsSendConfig();
     return NextResponse.json({
-      connected: rcsSendConfig() !== null,
+      // Sending is one workspace's: another's admin sees it off, as its
+      // rows are held channel_not_connected.
+      connected: cfg !== null && cfg.accountId === ctx.accountId,
       webhook: rcsWebhookConfig() !== null,
     });
   } catch (err) {

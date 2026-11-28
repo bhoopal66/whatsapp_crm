@@ -15,9 +15,12 @@ import { smsSendConfig, smsWebhookConfig } from '@/lib/hr/automsg/sms-config';
  */
 export async function GET() {
   try {
-    await requireRole('viewer');
+    const ctx = await requireRole('viewer');
+    const cfg = smsSendConfig();
     return NextResponse.json({
-      connected: smsSendConfig() !== null,
+      // Sending is one workspace's: another's admin sees it off, as its
+      // rows are held channel_not_connected.
+      connected: cfg !== null && cfg.accountId === ctx.accountId,
       webhook: smsWebhookConfig() !== null,
     });
   } catch (err) {

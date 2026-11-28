@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { assertTemplateOnly, processDue, processRow } from './engine';
+import { smsSendConfig } from './sms-config';
 import { MetaError } from '@/lib/whatsapp/meta-api';
 import { HrSendRefusal } from './failure';
 import { MemoryAutoMsgStore, type MemoryContext } from './memory-store';
@@ -404,7 +405,10 @@ describe('SMS channel (migration 226)', () => {
   };
 
   it('another workspace’s gateway is no gateway', async () => {
-    const { store, sent, smsSent, deps } = smsRig({ ...ok, accountId: 'other' });
+    const { store, sent, smsSent, deps } = smsRig({
+      ...ok,
+      accountId: 'other',
+    });
     store.add(row('r1'));
     expect(await processRow(row('r1'), deps)).toBe(
       'held:channel_not_connected'
@@ -412,14 +416,39 @@ describe('SMS channel (migration 226)', () => {
     expect([...sent, ...smsSent]).toEqual([]);
   });
 
+  it('an upper-case SMS_WORKSPACE_ID still lets the row send for that workspace', async () => {
+    const id = 'abcdef12-1111-4111-8111-111111111111';
+    const cfg = smsSendConfig({
+      DINSTAR_BASE_URL: 'https://192.168.1.50/',
+      DINSTAR_USERNAME: 'admin',
+      DINSTAR_PASSWORD: 'pw',
+      SMS_WORKSPACE_ID: id.toUpperCase(),
+    });
+    const { store, smsSent, deps } = smsRig({
+      ...ok,
+      accountId: cfg!.accountId,
+    });
+    store.add(row('r1', { accountId: id }));
+    expect(await processRow(row('r1', { accountId: id }), deps)).toBe('sent');
+    expect(smsSent).toHaveLength(1);
+  });
+
   it('a setting that cannot be read holds the row', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const r = rig();
     r.store.add(row('r1'));
+    // Whatever the reason (an unknown time zone, a malformed setting), a
+    // read that throws inside the decision must hold the row.
     const read = r.store.state.bind(r.store);
     vi.spyOn(r.store, 'state').mockImplementation(async (id) => {
       const st = await read(id);
-      return st && { ...st, settings: { ...st.settings, tz: 'Factory' } };
+      if (!st) return st;
+      return {
+        ...st,
+        get settings(): typeof st.settings {
+          throw new Error('setting unreadable');
+        },
+      };
     });
     expect(await processRow(row('r1'), r.deps)).toBe('held:quiet_hours');
     expect(r.sent).toEqual([]);

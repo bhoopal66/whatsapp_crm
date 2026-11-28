@@ -26,6 +26,13 @@ describe('smsSendConfig', () => {
     });
   });
 
+  it('lower-cases the workspace id, which the engine compares strictly', () => {
+    expect(
+      smsSendConfig({ ...SEND, SMS_WORKSPACE_ID: ACCOUNT.replace(/1/g, 'A') })
+        ?.accountId
+    ).toBe(ACCOUNT.replace(/1/g, 'a'));
+  });
+
   it('reads ports, the fingerprint (colons and case normalised) and the pace', () => {
     const fp = 'AB:' + 'cd'.repeat(31);
     expect(

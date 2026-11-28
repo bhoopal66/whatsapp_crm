@@ -24,7 +24,7 @@ beforeEach(() => {
   for (const k of RCS_VARS) vi.stubEnv(k, '');
   h.requireRole.mockResolvedValue({
     supabase: {},
-    accountId: 'acc-1',
+    accountId: '11111111-2222-3333-4444-555555555555',
     userId: 'u-1',
     role: 'viewer',
   });
@@ -72,6 +72,23 @@ describe('GET /api/hr/automsg/rcs', () => {
     ]) {
       expect(text).not.toContain(v);
     }
+  });
+
+  it('reports not connected to another workspace than the configured one', async () => {
+    vi.stubEnv('RCS_BASE_URL', 'https://rcs.example.test');
+    vi.stubEnv('RCS_TOKEN', 'tok');
+    vi.stubEnv('RCS_SENDER_ID', 'sender-1');
+    vi.stubEnv('RCS_WORKSPACE_ID', '11111111-2222-3333-4444-555555555555');
+    h.requireRole.mockResolvedValue({
+      supabase: {},
+      accountId: '99999999-2222-3333-4444-555555555555',
+      userId: 'u-2',
+      role: 'admin',
+    });
+    const res = await GET();
+    const text = await res.text();
+    expect(JSON.parse(text).connected).toBe(false);
+    expect(text).not.toContain('11111111');
   });
 
   it('reports only sending when only sending is set', async () => {

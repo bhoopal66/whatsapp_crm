@@ -884,7 +884,11 @@ export class SubmissionGroupService {
       group,
       found.map((f) => f.waGroupId)
     );
-    const free = found.filter((f) => !rivals.held.includes(f.waGroupId));
+    // A group our number did not make is never ours, and no reason to wait:
+    // a stranger's same-named group must not block our own create.
+    const free = found.filter(
+      (f) => f.owned && !rivals.held.includes(f.waGroupId)
+    );
     if (free.length === 0) return null;
     if (free.length > 1)
       throw unsettled('several WhatsApp groups have this name');
@@ -893,10 +897,6 @@ export class SubmissionGroupService {
         'a WhatsApp group has this name, and another submission of the same name is waiting for its own'
       );
     const [it] = free;
-    if (!it.owned)
-      throw unsettled(
-        'a WhatsApp group has this name, but not certainly made by our number'
-      );
     if (it.createdAt === null || it.createdAt.getTime() < first)
       throw unsettled(
         'a WhatsApp group has this name, but not certainly from this submission'

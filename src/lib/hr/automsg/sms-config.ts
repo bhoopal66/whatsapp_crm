@@ -135,11 +135,13 @@ export function smsSendConfig(env: Env = process.env): SmsSendConfig | null {
     return null;
   }
 
-  const accountId = read(env, 'SMS_WORKSPACE_ID');
-  if (!accountId || !UUID.test(accountId)) {
+  const configuredId = read(env, 'SMS_WORKSPACE_ID');
+  if (!configuredId || !UUID.test(configuredId)) {
     warnOnce('sending off: SMS_WORKSPACE_ID must be the workspace id');
     return null;
   }
+  // The engine compares ids strictly and the database writes them lower-case.
+  const accountId = configuredId.toLowerCase();
   return {
     accountId,
     baseUrl,
