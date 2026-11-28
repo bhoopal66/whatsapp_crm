@@ -46,7 +46,11 @@ describe('POST /api/desk/tray/[id]/file', () => {
       outcome: 'filed',
       caseNumber: 'TC-26-00001-RAK',
     });
-    expect(m.rpc).toHaveBeenCalledTimes(1);
+    // The filing, then its suggestion outcome (341).
+    expect(m.rpc.mock.calls.map((c) => c[0])).toEqual([
+      'desk_tray_file',
+      'desk_suggestion_outcome',
+    ]);
     expect(m.rpc.mock.calls[0]![1]).toMatchObject({
       p_actor: 'u-1',
       p_account: 'acc-1',
@@ -86,6 +90,7 @@ describe('POST /api/desk/tray/[id]/file', () => {
       'desk_tray_file',
       'desk_whatsapp_intake',
       'desk_tray_resolve',
+      'desk_suggestion_outcome',
     ]);
     expect(m.rpc.mock.calls[1]![1]).toMatchObject({
       p_actor: 'u-1',
@@ -142,5 +147,25 @@ describe('POST /api/desk/tray/[id]/file', () => {
     expect((await res.json()).code).toBe('CONFIRM_COMPANY');
     res = await POST(post({}), params);
     expect(res.status).toBe(400);
+  });
+});
+
+describe('POST /api/desk/tray/[id]/file — suggestion outcome (341)', () => {
+  it('records the outcome after filing, and a failed record never blocks the filing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    m.rpc
+      .mockResolvedValueOnce({
+        data: [{ outcome: 'filed', case_number: 'TC-26-00001-RAK' }],
+        error: null,
+      })
+      .mockRejectedValueOnce(new Error('record failed'));
+    const res = await POST(post({ caseId: CASE }), params);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      outcome: 'filed',
+      caseNumber: 'TC-26-00001-RAK',
+    });
+    expect(m.rpc.mock.calls[1]![0]).toBe('desk_suggestion_outcome');
+    warn.mockRestore();
   });
 });

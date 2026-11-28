@@ -2,7 +2,8 @@
 // document (migration 235, design 035 D12): `{ suggestion }`, one of
 // suggested (caseId, p) | off | failed | unsure | tie. Advice only:
 // nothing is filed, linked, sent or changed; the Tray tab never
-// pre-selects it. Only someone who may sort the item asks.
+// pre-selects it. Only someone who may sort the item asks. A suggestion
+// shown is recorded best-effort for the agreement figure (341).
 import { NextResponse } from 'next/server';
 
 import { assertSalesAccess, getCurrentAccount } from '@/lib/auth/account';
@@ -19,6 +20,7 @@ import {
   type DeskRefusal,
 } from '@/lib/desk/store';
 import { suggestTrayCase } from '@/lib/desk/suggest';
+import { recordSuggestionShown } from '@/lib/desk/suggestion-agreement';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
 
 type Params = { params: Promise<{ id: string }> };
@@ -33,10 +35,11 @@ export async function POST(_request: Request, { params }: Params) {
       RATE_LIMITS.deskSuggestUser
     );
     if (!limit.success) return rateLimitResponse(limit);
+    const admin = supabaseAdmin();
     let out;
     try {
       out = await suggestTrayCase(
-        supabaseAdmin(),
+        admin,
         ctx.userId,
         ctx.accountId,
         trayId
@@ -50,6 +53,14 @@ export async function POST(_request: Request, { params }: Params) {
         throw new DeskRefusedError(e.hint as DeskRefusal);
       throw new DeskStoreError('desk_tray_suggest_input', e.code ?? null);
     }
+    if (out.suggestion.status === 'suggested')
+      await recordSuggestionShown(
+        admin,
+        ctx.userId,
+        ctx.accountId,
+        trayId,
+        out.suggestion.caseId
+      );
     return NextResponse.json({ suggestion: out.suggestion });
   } catch (err) {
     return deskErrorResponse(err, 'tray suggest');

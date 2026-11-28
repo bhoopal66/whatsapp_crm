@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+- **Case desk: suggestion agreement (migration 341).** Each case
+  suggestion shown on a tray document is recorded with what the sorter
+  finally did (same case, different case, a case opened since, or
+  dismissed), read from the tray item itself. Owners and admins read the
+  last 7 days through `GET /api/desk/suggestion-agreement`. The
+  suggestion stays advice only; recording is best-effort and never
+  blocks filing or dismissing. **Migration required: 341.**
+
 ### Closed: the open items from the 22 Nov release
 
 - **Time-Based automations run.** Each one now names a chat tag and runs

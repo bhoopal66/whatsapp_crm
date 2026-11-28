@@ -635,6 +635,15 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // 341: which case was suggested for a tray item and what the sorter did
+  // (ids, an outcome word and times only)
+  desk_suggestion_outcomes: {
+    link: 'case',
+    class: 'identifier',
+    erase: 'retain',
+    reason: AUDIT,
+    exported: false,
+  },
   intake_items: {
     link: 'contact',
     class: 'special',

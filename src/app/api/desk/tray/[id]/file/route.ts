@@ -5,7 +5,8 @@
 // name and the tray item points at that upload. A case of a company the
 // sender does not act for needs its legal name typed (CONFIRM_COMPANY).
 // -> `{ outcome: 'filed', caseNumber, item? }`, or `{ outcome: 'waiting' }`
-// when the copy is in the sorting queue (303).
+// when the copy is in the sorting queue (303). A filed item's suggestion
+// outcome is recorded best-effort (341): it never blocks the filing.
 import { NextResponse } from 'next/server';
 
 import { assertSalesAccess, getCurrentAccount } from '@/lib/auth/account';
@@ -17,6 +18,7 @@ import {
 } from '@/lib/desk/http';
 import { copyIntoIntake } from '@/lib/desk/route-inbound';
 import { DeskRefusedError, DeskStore } from '@/lib/desk/store';
+import { recordSuggestionOutcome } from '@/lib/desk/suggestion-agreement';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
 
 type Params = { params: Promise<{ id: string }> };
@@ -37,8 +39,10 @@ export async function POST(request: Request, { params }: Params) {
       caseId,
       confirm
     );
-    if (r.outcome === 'filed')
+    if (r.outcome === 'filed') {
+      await recordSuggestionOutcome(admin, ctx.userId, ctx.accountId, trayId);
       return NextResponse.json({ outcome: 'filed', caseNumber: r.caseNumber });
+    }
     if (r.outcome === 'waiting')
       return NextResponse.json({ outcome: 'waiting', caseNumber: null });
     if (!r.mediaUrl || !r.caseNumber)
@@ -75,6 +79,7 @@ export async function POST(request: Request, { params }: Params) {
       caseId,
       item.itemId
     );
+    await recordSuggestionOutcome(admin, ctx.userId, ctx.accountId, trayId);
     return NextResponse.json({
       outcome: 'filed',
       caseNumber: r.caseNumber,
