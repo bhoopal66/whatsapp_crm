@@ -68,6 +68,16 @@ Back 10 s and forward 10 s buttons sit beside Play, and the speed menu offers
 0.75x, 1x, 1.25x, 1.5x, 1.75x and 2x. Pausing for a long time and then
 resuming or jumping elsewhere works: the player asks for a new link first.
 
+### Owners and admins send to any active submission group
+
+Owners and admins can send to any active submission group (the WhatsApp
+group page and the case page's conversation tab) without being on its list;
+their messages read "Name (Manager): …" (one label for owners and admins; on
+the list, they keep their list label). The case page shows a message box only
+to people who can actually send.
+
+**Migration required: 352** (`352_sg_admin_send.sql`; apply after 173, once).
+
 ### Call report by hour, week and month, per person and team
 
 The Call report (Calls → Call report) is new. A table of every employee with a

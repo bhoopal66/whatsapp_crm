@@ -9172,7 +9172,8 @@
     "labels": {
       "agent": "Agent",
       "coordinator": "Coordinator",
-      "team_lead": "Team Lead"
+      "team_lead": "Team Lead",
+      "manager": "Manager"
     },
     "chat": {
       "someone": "Someone",

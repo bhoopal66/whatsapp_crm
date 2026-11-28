@@ -40,6 +40,7 @@ import {
   sendErrorKey,
   sendStatusOf,
   sentAsPreview,
+  youChipLabel,
   settleRead,
   staffSenderLine,
   unreadBadgeText,
@@ -184,6 +185,21 @@ describe('staffSenderLine', () => {
   });
 });
 
+describe('youChipLabel (352)', () => {
+  it('keeps the list label, even for a listed owner/admin', () => {
+    expect(youChipLabel('coordinator', 'coordinator')).toBe('coordinator');
+    expect(youChipLabel('agent', 'admin')).toBe('agent');
+  });
+  it('says manager for an unlisted owner or admin who can send', () => {
+    expect(youChipLabel(null, 'owner')).toBe('manager');
+    expect(youChipLabel(null, 'admin')).toBe('manager');
+  });
+  it('shows nothing without a label to send with', () => {
+    expect(youChipLabel(null, null)).toBeNull();
+    expect(youChipLabel(null, undefined)).toBeNull();
+  });
+});
+
 describe('sentAsPreview', () => {
   it('matches the server prefix, with the English label', () => {
     expect(sentAsPreview('Ali  Hassan', 'coordinator')).toBe(
@@ -192,10 +208,15 @@ describe('sentAsPreview', () => {
     expect(sentAsPreview('Mona', 'team_lead')).toBe('Mona (Team Lead)');
   });
 
+  it('previews an unlisted owner or admin (352)', () => {
+    expect(sentAsPreview('Mona', 'owner')).toBe('Mona (Manager)');
+    expect(sentAsPreview('Mona', 'admin')).toBe('Mona (Manager)');
+  });
+
   it('is null without a name or label', () => {
     expect(sentAsPreview('', 'agent')).toBeNull();
     expect(sentAsPreview('Ali', null)).toBeNull();
-    expect(sentAsPreview('Ali', 'owner' as never)).toBeNull();
+    expect(sentAsPreview('Ali', 'viewer' as never)).toBeNull();
   });
 });
 

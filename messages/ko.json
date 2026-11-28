@@ -9172,7 +9172,8 @@
     "labels": {
       "agent": "상담원",
       "coordinator": "코디네이터",
-      "team_lead": "팀장"
+      "team_lead": "팀장",
+      "manager": "관리자"
     },
     "chat": {
       "someone": "알 수 없음",

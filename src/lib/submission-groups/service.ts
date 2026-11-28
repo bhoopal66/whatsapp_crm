@@ -56,8 +56,10 @@ import {
   inviteCodeOf,
   phoneWasRefused,
   prefixMessage,
+  ROLE_LABELS,
   shouldEnd,
   welcomeMessage,
+  type GroupRole,
   type StaffLabel,
 } from './rules';
 import { CREATE_STOPPED } from './store';
@@ -169,6 +171,7 @@ export type GroupStore = Pick<
   | 'findByRef'
   | 'listPendingCreates'
   | 'openAccessLabel'
+  | 'sendLabel'
   | 'claimCreate'
   | 'releaseCreateClaim'
   | 'attachWaGroup'
@@ -242,11 +245,12 @@ export interface SubmissionGroupServiceDeps {
   logger?: { warn(msg: string, meta?: Record<string, unknown>): void };
 }
 
-export const STAFF_LABEL_TEXT: Record<StaffLabel, string> = {
-  agent: 'Agent',
-  coordinator: 'Coordinator',
-  team_lead: 'Team Lead',
-};
+/**
+ * The prefix text of each label: rules.ts's ROLE_LABELS, the one table the
+ * "Sent as" preview reads too. 352: an unlisted owner/admin sends as
+ * 'Manager'.
+ */
+export const STAFF_LABEL_TEXT: Record<GroupRole, string> = ROLE_LABELS;
 
 export type GroupRefusal =
   | 'GROUP_NOT_FOUND'
@@ -1326,10 +1330,9 @@ export class SubmissionGroupService {
       .displayName(input.userId, group.accountId)
       .catch(unstored);
     if (!name) throw new SubmissionGroupSendRefusedError('UNKNOWN_USER');
-    // The prefix label is the open access row's label; sg_send_begin re-decides under the group lock.
-    const label = await store
-      .openAccessLabel(group.id, input.userId)
-      .catch(unstored);
+    // The prefix label is the open access row's label, else (352) an
+    // unlisted owner/admin's role; sg_send_begin re-decides under the group lock.
+    const label = await store.sendLabel(group.id, input.userId).catch(unstored);
     if (!label) throw new SubmissionGroupSendRefusedError('SEND_NOT_ALLOWED');
     const prefixed = compose(name, STAFF_LABEL_TEXT[label]);
 

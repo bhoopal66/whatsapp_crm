@@ -12,7 +12,9 @@ import {
   ROLE_LABELS,
   SEND_NOT_STORED,
   STAFF_LABELS,
+  isArchiveRole,
   isStaffLabel,
+  type GroupRole,
   type StaffLabel,
 } from './rules';
 
@@ -120,6 +122,8 @@ export interface SgDetail {
   archive_available: boolean;
   can_send: boolean;
   can_manage: boolean;
+  /** 352: the label a send is prefixed with (staff label, or owner/admin); null when it cannot send. */
+  send_label?: GroupRole | null;
   /** The group's case, or null when none was opened yet. */
   caseId: string | null;
 }
@@ -277,15 +281,29 @@ export function staffSenderLine(
 }
 
 /**
+ * The header's "You: …" chip: the caller's list label, else (352)
+ * 'manager' for an unlisted owner/admin who sends to the group. A key of
+ * SubmissionGroups.labels; null shows no chip.
+ */
+export function youChipLabel(
+  myLabel: StaffLabel | null,
+  sendLabel: GroupRole | null | undefined
+): StaffLabel | 'manager' | null {
+  if (myLabel) return myLabel;
+  return sendLabel && isArchiveRole(sendLabel) ? 'manager' : null;
+}
+
+/**
  * The composer's "Sent as" preview — exactly the prefix the server puts
  * in front of the text (the label stays English: it is what the
  * customer reads in WhatsApp). Null when it cannot be known.
  */
 export function sentAsPreview(
   name: string | null | undefined,
-  label: StaffLabel | null | undefined
+  label: GroupRole | null | undefined
 ): string | null {
-  if (!name || !name.trim() || !label || !isStaffLabel(label)) return null;
+  if (!name || !name.trim() || !label) return null;
+  if (!isStaffLabel(label) && !isArchiveRole(label)) return null;
   return prefixMessage(name, ROLE_LABELS[label], '').replace(/: $/, '');
 }
 
