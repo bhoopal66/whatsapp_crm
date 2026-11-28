@@ -122,7 +122,7 @@ describe('the automation builder', () => {
 
   it('reads every status and offers by the automation route', () => {
     expect(src).not.toMatch(/\.eq\("status", "APPROVED"\)/);
-    expect(src).toMatch(/\.eq\("surface", "automation"\)/);
+    expect(src).toMatch(/\.eq\(['"]surface['"], ['"]automation['"]\)/);
     expect(src).toContain('broadcastTemplateSendsFrom(numbers, routedId)');
     expect(src).toContain('templateOptions(templates, templatesSendFrom)');
     expect(src).toContain('disabled={reason !== null}');

@@ -52,16 +52,20 @@ export async function confirmCard(
 ): Promise<CardOutcome> {
   const confirmed = await post(
     fetcher,
-    `/api/assist/pending/${card.pendingId}`,
+    `/api/assist/pending/${encodeURIComponent(card.pendingId)}`,
     { decision: 'confirm', nonce: card.nonce }
   );
   if (!confirmed.ok)
     return { ok: false, step: 'confirm', code: confirmed.code };
-  const ran = await post(fetcher, `/api/assist/chat/${conversationId}/run`, {
-    pendingId: card.pendingId,
-    tool: card.tool,
-    args: card.args,
-  });
+  const ran = await post(
+    fetcher,
+    `/api/assist/chat/${encodeURIComponent(conversationId)}/run`,
+    {
+      pendingId: card.pendingId,
+      tool: card.tool,
+      args: card.args,
+    }
+  );
   return ran.ok ? { ok: true } : { ok: false, step: 'run', code: ran.code };
 }
 
@@ -70,10 +74,14 @@ export async function dismissCard(
   card: PendingCard,
   fetcher: Fetch = fetch
 ): Promise<void> {
-  await post(fetcher, `/api/assist/pending/${card.pendingId}`, {
-    decision: 'deny',
-    nonce: card.nonce,
-  });
+  await post(
+    fetcher,
+    `/api/assist/pending/${encodeURIComponent(card.pendingId)}`,
+    {
+      decision: 'deny',
+      nonce: card.nonce,
+    }
+  );
 }
 
 /** Which catalogue key words a failed card (`ChatAssist.cardErrors`). */

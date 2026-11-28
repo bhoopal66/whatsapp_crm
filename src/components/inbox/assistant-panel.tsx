@@ -151,7 +151,7 @@ export function AssistantPanelButton({
     setBusy(task);
     setError(null);
     try {
-      const res = await fetch(`/api/assist/chat/${chat}`, {
+      const res = await fetch(`/api/assist/chat/${encodeURIComponent(chat)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
