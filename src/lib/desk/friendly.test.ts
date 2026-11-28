@@ -12,6 +12,8 @@ import {
   resultLine,
   uploadButtonState,
   visibleUploadSteps,
+  showEverythingLink,
+  blockFormSubmit,
   type UploadFormState,
 } from './friendly';
 import { DESK_REFUSALS, type ItemResult } from './store';
@@ -198,6 +200,28 @@ describe('visibleUploadSteps', () => {
       visibleUploadSteps({ ...none, step3HasValue: true, showAll: false })
     ).toBe(3);
     expect(visibleUploadSteps({ ...none, showAll: true })).toBe(3);
+  });
+});
+
+describe('showEverythingLink', () => {
+  it('stays until step 3 shows, so a caption-only upload is reachable', () => {
+    expect(showEverythingLink(1)).toBe(true);
+    expect(showEverythingLink(2)).toBe(true);
+    expect(showEverythingLink(3)).toBe(false);
+  });
+});
+
+describe('blockFormSubmit', () => {
+  it('swallows form submit so Enter never uploads', () => {
+    let prevented = false;
+    blockFormSubmit({ preventDefault: () => (prevented = true) });
+    expect(prevented).toBe(true);
+  });
+  it('the upload button is a click-only button, not a submit', async () => {
+    const fs = await import('node:fs');
+    const src = fs.readFileSync('src/components/desk/upload-tab.tsx', 'utf8');
+    expect(src).toContain('onSubmit={blockFormSubmit}');
+    expect(src).not.toMatch(/type="submit"/);
   });
 });
 

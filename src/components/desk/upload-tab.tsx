@@ -35,6 +35,8 @@ import {
   resultLine,
   uploadButtonState,
   visibleUploadSteps,
+  blockFormSubmit,
+  showEverythingLink,
 } from '@/lib/desk/friendly';
 import { newIdemKey } from '@/lib/desk/intake-form';
 import type { UploadPrefill } from '@/lib/desk/my-uploads';
@@ -240,13 +242,7 @@ export function UploadTab({
   return (
     <Card>
       <CardContent>
-        <form
-          className="space-y-6"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!button.disabled) void submit();
-          }}
-        >
+        <form className="space-y-6" onSubmit={blockFormSubmit}>
           <Step n={1} title={tu('steps.kind')}>
             <div
               role="radiogroup"
@@ -278,7 +274,7 @@ export function UploadTab({
                 );
               })}
             </div>
-            {steps === 1 && (
+            {showEverythingLink(steps) && (
               <Button
                 type="button"
                 variant="link"
@@ -467,7 +463,10 @@ export function UploadTab({
           {steps >= 3 && (
             <div className="space-y-2">
               <Button
-                type="submit"
+                type="button"
+                onClick={() => {
+                  if (!button.disabled) void submit();
+                }}
                 size="lg"
                 className={`w-full sm:w-auto ${TAP}`}
                 disabled={button.disabled}
@@ -483,9 +482,11 @@ export function UploadTab({
                   <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
                   <span>
                     {tu(button.waitKey, {
-                      fields: missing
-                        .map((m) => tf(`why.newCase.fields.${m}`))
-                        .join(', '),
+                      fields: new Intl.ListFormat(locale, {
+                        type: 'conjunction',
+                      }).format(
+                        missing.map((m) => tf(`why.newCase.fields.${m}`))
+                      ),
                     })}
                   </span>
                 </p>

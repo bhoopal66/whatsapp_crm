@@ -156,6 +156,16 @@ export function uploadButtonState(f: UploadFormState): UploadButtonState {
 // ---------- Upload steps ----------
 
 /**
+ * The Upload screen is a `<form>` only for layout and label semantics:
+ * Enter in a field must never upload (a half-filled new case or info note
+ * is a valid button state), so submit is swallowed and only the button's
+ * click uploads. Enter-to-pick in the contact picker is its own handler.
+ */
+export function blockFormSubmit(e: { preventDefault: () => void }): void {
+  e.preventDefault();
+}
+
+/**
  * How many of the three upload steps show: 1 (what is it), 2 (which case
  * or company), 3 (file, type, note). A step that already holds a value
  * always shows, and "show everything" opens all three (a caption-only or
@@ -169,6 +179,15 @@ export function visibleUploadSteps(i: {
 }): 1 | 2 | 3 {
   if (i.showAll || i.step3HasValue || i.step2HasValue) return 3;
   return i.kind === '' ? 1 : 2;
+}
+
+/**
+ * The "show everything" link stays until all three steps show: a kind
+ * with an empty step 2 shows two, and the file/caption step must still
+ * be reachable from there.
+ */
+export function showEverythingLink(steps: 1 | 2 | 3): boolean {
+  return steps < 3;
 }
 
 /**
