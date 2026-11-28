@@ -12,7 +12,7 @@ and polish.
 
 ## [Unreleased]
 
-### Case desk: your own leave, and tray search
+### Case desk leave and tray search; report access kept on deactivation
 
 - **Agents add, change and cancel their own leave** on the desk (My
   uploads tab). **Migration required: 347** (`347_desk_own_leave.sql`,
@@ -20,6 +20,10 @@ and polish.
 - **Desk tray search** by the customer's name or number. **Migration
   required: 348** (`348_desk_tray_search.sql`, after 303; apply in order,
   once).
+- **Reactivating someone gives back their report access**; removing them
+  from the workspace still ends it. **Migration required: 349**
+  (`349_report_access_reactivation.sql`, after 255 and 256; apply in
+  order, once).
 
 ### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
 

@@ -1722,3 +1722,9 @@ jobs:
         run: psql "$CI_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/ci/verify-desk-tray-search.sql
         env:
           CI_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+
+      # Migration 349: deactivating a person keeps their report grants
+      # (they open nothing meanwhile) and reactivating restores them;
+      # someone never granted gets nothing.
+      - name: Verify report access reactivation
+        run: supabase db query --local --file supabase/ci/verify-report-access-reactivation.sql
