@@ -103,8 +103,11 @@ BEGIN
     RETURNS boolean LANGUAGE plpgsql AS $body$
     DECLARE v boolean;
     BEGIN
+      -- Both forms: auth.uid() reads request.jwt.claim.sub on older images.
+      PERFORM set_config('request.jwt.claim.sub', p_user::text, true);
       PERFORM set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
       v := EXISTS (SELECT 1 FROM public.whatsapp_group_visible_ids() x WHERE x = p_group);
+      PERFORM set_config('request.jwt.claim.sub', '', true);
       PERFORM set_config('request.jwt.claims', '', true);
       RETURN v;
     END $body$
@@ -147,7 +150,7 @@ BEGIN
   UPDATE profiles SET deactivated_at = now() WHERE user_id = u_off AND account_id = a_acct;
 
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary, waba_id)
-  VALUES (u_owner, a_acct, 'whapi', 'DGI-1', 'x', 'connected', true, '+971 50 032 4000')
+  VALUES (u_owner, a_acct, 'whapi', 'DGI-1', 'x', 'connected', true, '+971 50 035 5000')
   RETURNING id INTO w1;
   INSERT INTO contacts (account_id, user_id, phone, name)
     VALUES (a_acct, u_agent, '971500355100', 'DGI customer') RETURNING id INTO c1;
@@ -240,7 +243,7 @@ BEGIN
   -- ---------- 3. who posted ----------
   n := n + 1; failed := failed || pg_temp.dg_ok(desk_group_staff_for_phone(a_acct, '971500355050') IS NULL,
     'two staff on one number answered one of them');
-  n := n + 1; failed := failed || pg_temp.dg_ok(desk_group_staff_for_phone(a_acct, '+971 50 032 4051') = u_agent,
+  n := n + 1; failed := failed || pg_temp.dg_ok(desk_group_staff_for_phone(a_acct, '+971 50 035 5051') = u_agent,
     'the one staff member with that number was not found (digits only)');
   n := n + 1; failed := failed || pg_temp.dg_ok(
     desk_group_staff_for_phone(a_acct, '971500355052') IS NULL
@@ -336,7 +339,7 @@ BEGIN
   -- ---------- 7b. one linked row per WhatsApp group ----------
   -- A second number of ours holds its own row for the same WhatsApp group.
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary, waba_id)
-  VALUES (u_owner, a_acct, 'whapi', 'DGI-2', 'x', 'connected', false, '+971 50 032 4001')
+  VALUES (u_owner, a_acct, 'whapi', 'DGI-2', 'x', 'connected', false, '+971 50 035 5001')
   RETURNING id INTO w2;
   INSERT INTO whatsapp_groups (account_id, channel_id, wa_group_id, name, created_by, our_role) VALUES
     (a_acct, w2, '120363000000355001@g.us', 'DGI one (second number)', u_agent, 'admin') RETURNING id INTO g1b;
