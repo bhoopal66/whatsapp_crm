@@ -1708,3 +1708,8 @@ jobs:
       # back.
       - name: Verify the call matrix
         run: supabase db query --local --file supabase/ci/verify-call-matrix.sql
+
+      # Migration 341: chat-media (customer attachments) is private, and
+      # re-applying 023 or 039 keeps it private.
+      - name: Verify chat-media is private (341)
+        run: supabase db query --local --file supabase/ci/verify-chat-media-private.sql

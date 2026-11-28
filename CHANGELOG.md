@@ -12,6 +12,25 @@ and polish.
 
 ## [Unreleased]
 
+### Customer attachments are private (chat-media)
+
+Every WhatsApp attachment (customers' IDs, trade licences, bank statements),
+the files staff send, contact pictures and voice notes sit in the `chat-media`
+bucket, which was public: anyone who ever held a file's link could open it
+without signing in, forever. It is private now. Nothing changes for staff:
+the screens, the gateways, the public API, case files and the NAS copier
+already read these files through the signed-in media route, short-lived
+signed links or the service key.
+
+A raw `…/storage/v1/object/public/chat-media/…` link handed out before this
+release (copied from an old build, an old public API answer, a log) stops
+opening. That is the point: it was a permanent key to a customer's file.
+Stored rows are not rewritten; their URLs stay the files' names.
+
+**Migration required: 341** (`341_chat_media_private.sql`). Apply it after
+this build is live, not before an older build that still links the public
+URL.
+
 ### Call recordings: jump anywhere, back and forward 10 seconds, more speeds
 
 The recording player (customer page, Calls, team recordings) has a seek bar:

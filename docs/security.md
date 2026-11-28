@@ -256,12 +256,32 @@ Webhooks, delivery statuses, automations, merges and erasure use the
 service role or definer functions and are not affected. Refusals are
 `42501`.
 
-## WhatsApp media in Storage (migration 283)
+## WhatsApp media in Storage (migrations 283, 341)
 
-`chat-media` and `flow-media` are public buckets, because the WhatsApp
-gateways fetch a file by its link: whoever holds an object's full link can
-open it. Everything else about an object goes through RLS on
-`storage.objects`:
+`chat-media` (customer attachments, staff sends, contact pictures, voice
+notes) is a **private** bucket since 341; `flow-media` (flow and template
+media an admin uploads, no customer files) is still public. A row keeps
+an object's public-style URL as its name (`src/lib/media/own-object.ts`),
+never as something to open:
+
+- A screen loads it through `/api/media/<bucket>/<path>`
+  (`browserMediaUrl`), which checks the object is in the active
+  workspace's folder and reads it with the service key.
+- A gateway is sent a link signed for 6 hours at the moment of sending
+  (`gatewayMediaLink`, in `provider.ts` and `groups.ts`): media, template
+  headers, group sends, forwards, broadcasts, flows.
+- The public API answers with links signed for a day
+  (`src/lib/api/v1/media-links.ts`).
+- Server readers (case files, the desk, the NAS copier, template header
+  samples) read the object with the service key (`fetchOwnObject`).
+
+A public link handed out before 341 stops opening; that is the point. 023
+and 039 keep an existing bucket's flag when re-applied, so re-running
+them cannot open chat-media again (`verify-chat-media-private.sql`).
+A new reader of a stored chat-media URL must use one of the four routes
+above: the public URL itself no longer opens since 341.
+
+Everything else about an object goes through RLS on `storage.objects`:
 
 - A signed-in person lists, reads, replaces, moves and removes only the
   objects they uploaded (`owner_id`, or `owner` on a row an older Storage
