@@ -57,6 +57,9 @@ function db(hosts: string[], failures: string[]) {
     data: hosts.map((h) => ({ id: h, url: `https://${h}/`, secret: 's' })),
     error: null,
   });
+  // A delivery that waited reads its endpoint again; an unreadable one
+  // is dropped.
+  b.maybeSingle = async () => ({ data: { is_active: true }, error: null });
   return {
     from: () => b,
     rpc: async (_fn: string, a: { endpoint_id: string }) => {

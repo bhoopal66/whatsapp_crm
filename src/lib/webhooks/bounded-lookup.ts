@@ -30,6 +30,8 @@ function lookups(): FairQueue {
     total: MAX_LOOKUPS,
     perKey: 1,
     maxWaiting: 100,
+    // Never reached: deliveries, 2 at once a workspace a queue, ask.
+    maxWaitingPerKey: 100,
   }));
 }
 

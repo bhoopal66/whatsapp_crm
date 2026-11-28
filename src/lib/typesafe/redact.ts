@@ -117,10 +117,18 @@ const LICENCE =
   /(\btrade\s+licen[cs]e|\blicen[cs]e|\bTL|رخصة تجارية|رخصة)\s*(?:(?:no\.?|number|#|is|رقم)\s*)?(?:[:\-]\s*)?(?=[A-Z0-9-]{0,200}\d)[A-Z0-9-]{5,}/gi;
 // The letters before a split number ("CN 7 8 9 1 2 3") are capitals: with
 // the i flag any short word ("cost 15000", "exp 27/09/2026") was a prefix.
+// A prefix typed in lower case ("cn 1234567") is at most three letters and
+// no word that names a cost, a date or a currency ("fee 15000").
 const anyCase = (s: string) =>
   s.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
+const NOT_PREFIX =
+  'fee exp due aed usd dh dhs vat tax for per and the was of in on at by to is it my'
+    .split(' ')
+    .map(anyCase)
+    .join('|');
+const LICENCE_PREFIX = `(?:[A-Z]{1,5}|(?!(?:${NOT_PREFIX})(?![A-Za-z]))[A-Za-z]{1,3})`;
 const LICENCE_SPLIT = new RegExp(
-  `(\\b${anyCase('trade')}\\s+${anyCase('licen')}[cCsS][eE]|\\b${anyCase('licen')}[cCsS][eE]|\\b[tT][lL]|رخصة تجارية|رخصة)\\s*(?:(?:${anyCase('no')}\\.?|${anyCase('number')}|#|${anyCase('is')}|رقم)\\s*)?${LABEL_SEP}((?:[A-Z]{1,5}${J}{1,2})?\\d(?:${J}{0,3}\\d){4,20})`,
+  `(\\b${anyCase('trade')}\\s+${anyCase('licen')}[cCsS][eE]|\\b${anyCase('licen')}[cCsS][eE]|\\b[tT][lL]|رخصة تجارية|رخصة)\\s*(?:(?:${anyCase('no')}\\.?|${anyCase('number')}|#|${anyCase('is')}|رقم)\\s*)?${LABEL_SEP}((?:${LICENCE_PREFIX}${J}{1,2})?\\d(?:${J}{0,3}\\d){4,20})`,
   'gu'
 );
 const PASSPORT = new RegExp(
@@ -168,6 +176,14 @@ const GROUPED = new RegExp(
   `(?<![\\d.,])${COMMAS}${DECIMALS}${NOT_LONGER}`,
   'g'
 );
+// Beside "account 500000": what says the six digits are money. "salary"
+// is left out: a salary account is an account.
+const MONEY_BEFORE = new RegExp(
+  `(?:(?<![\\p{L}\\p{N}])${CURRENCY}|\\b(?:balance|turnover|limit|amount))\\s*$`,
+  'iu'
+);
+const BIG_GROUPED =
+  /(?<![\d.,])(?:[1-9]\d{2}(?:,\d{3})+|[1-9]\d{0,2}(?:,\d{3}){2,})(?!\d|[,.]\d)/;
 // Two amounts with one dash between them and the currency on either side.
 const SIDE = String.raw`([1-9]\d{0,2}(?:\s\d{3})?\s000|[1-9]\d{0,8})`;
 const RANGE = String.raw`${SIDE}${DECIMALS}\s{0,2}-\s{0,2}${SIDE}${DECIMALS}`;
@@ -196,10 +212,11 @@ const AMOUNT_LIST = new RegExp(
   'gu'
 );
 // "2023: 1500000": the year is a label, not the start of the number. It
-// opens a line or stands clear of other digits, and one amount of at most
-// 9 digits follows it (or the next such line).
+// opens a line or stands clear of other digits, a space sits beside the ':'
+// or '=' ("2012:12345678" is one reference number), and one amount of at
+// most 9 digits follows it (or the next such line).
 const YEAR_ROW = new RegExp(
-  `(?:(?<!\\d${NET_JOIN})|(?<=\\n))20[0-4]\\d(?=\\s{0,2}[:=]\\s{0,2}[1-9]\\d{0,8}(?:\\.\\d{1,2})?(?:(?!${NET_JOIN}\\d)|\\s{0,2}\\n20[0-4]\\d\\s{0,2}[:=]))`,
+  `(?:(?<!\\d${NET_JOIN})|(?<=\\n))20[0-4]\\d(?=(?:\\s{1,2}[:=]\\s{0,2}|[:=]\\s{1,2})[1-9]\\d{0,8}(?:\\.\\d{1,2})?(?:(?!${NET_JOIN}\\d)|\\s{0,2}\\n20[0-4]\\d\\s{0,2}[:=]))`,
   'gu'
 );
 // 2027 2028, 2026-2027: years, beside a passport or licence label.
@@ -395,12 +412,25 @@ function findSpans(view: string): Span[] {
     const end = m.index! + m[0].length;
     return digitsOutside(t, spans, end - m[2]!.length, end) >= 5;
   };
-  /** Six plain digits right after the label ("account 500000") are an
-   *  amount; after "no", "number" or ":" they are an account. */
+  /** Six plain digits right after the label are an amount only where the
+   *  text says money: a currency or money word straight before the label
+   *  ("balance account 500000") or a grouped amount of the same size near
+   *  it ("account 500000, 1,500,000"). "account 123456" alone, or after
+   *  "no", "number" or ":", is an account. */
+  const moneyBeside = (m: RegExpMatchArray) => {
+    const start = m.index!;
+    const end = start + m[0].length;
+    return (
+      MONEY_BEFORE.test(t.slice(Math.max(0, start - 24), start)) ||
+      BIG_GROUPED.test(t.slice(Math.max(0, start - 30), start)) ||
+      BIG_GROUPED.test(t.slice(end, end + 30))
+    );
+  };
   const account = (m: RegExpMatchArray) =>
     labelled(m, benign) &&
     (!/^[1-9]\d{5}$/.test(m[2]!) ||
-      /[#:=]|no|num/i.test(m[0].slice(m[1]!.length, -m[2]!.length)));
+      /[#:=]|no|num/i.test(m[0].slice(m[1]!.length, -m[2]!.length)) ||
+      !moneyBeside(m));
   // "N1,234,567" is no amount: none starts with a letter. A word before a
   // date or years ("by 2027-2028") is no part of a number.
   const passport = (m: RegExpMatchArray) =>

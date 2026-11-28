@@ -17,10 +17,14 @@
 //     `last_delivery_at`.
 //   - At most MAX_DELIVERIES at once in the process and
 //     MAX_DELIVERIES_PER_ACCOUNT of one workspace, workspaces in turns;
-//     past MAX_WAITING_PER_ENDPOINT waiting ones of an endpoint a
-//     delivery is dropped. Outbox deliveries have a second queue of the
-//     same limits, so they never wait behind live events. A DNS lookup
-//     has a time limit of its own (bounded-lookup.ts).
+//     past MAX_WAITING_PER_ENDPOINT waiting ones of an endpoint, or
+//     MAX_WAITING_PER_ACCOUNT of the workspace, a delivery is dropped.
+//     Outbox deliveries have a second queue of the same limits, so they
+//     never wait behind live events. A DNS lookup has a time limit of
+//     its own (bounded-lookup.ts).
+//   - A delivery that waited reads its endpoint again; one that cannot
+//     be read is dropped, not sent: the admin may just have switched
+//     it off.
 //   - Durable retry-with-backoff would need a queue/worker (a
 //     follow-up); in-process retries inside `after()` would burn the
 //     route's duration budget without a real durability guarantee.
@@ -53,6 +57,14 @@ export const MAX_DELIVERIES = 8;
 export const MAX_DELIVERIES_PER_ACCOUNT = 2;
 /** Deliveries of one endpoint waiting for a slot. */
 export const MAX_WAITING_PER_ENDPOINT = 2000;
+/**
+ * Deliveries of one workspace waiting, all its endpoints together, per
+ * queue. Twice one endpoint's share: one stuck endpoint fills half and
+ * the workspace's others keep 2,000 between them, while a workspace of
+ * 20 stuck endpoints (333's limit) holds 4,000 waiting payloads a queue,
+ * not 40,000.
+ */
+export const MAX_WAITING_PER_ACCOUNT = 2 * MAX_WAITING_PER_ENDPOINT;
 /** After this long in the queue an endpoint is read again before its POST. */
 export const RECHECK_AFTER_MS = 1000;
 /**
@@ -73,12 +85,16 @@ function deliveries(outbox: boolean): FairQueue {
     total: MAX_DELIVERIES,
     perKey: MAX_DELIVERIES_PER_ACCOUNT,
     maxWaiting: MAX_WAITING_PER_ENDPOINT,
+    maxWaitingPerKey: MAX_WAITING_PER_ACCOUNT,
   }));
 }
 
 /** Auto-disable an endpoint after this many consecutive failures, once
  *  they span 30 minutes (record_webhook_failure, 293). */
 export const MAX_CONSECUTIVE_FAILURES = 15;
+
+/** A delivery that waited, whose endpoint could not be read again. */
+class UncheckedError extends Error {}
 
 interface EndpointRow {
   id: string;
@@ -202,8 +218,11 @@ export async function deliverSigned(
         deliveries(outbox)
           .run(accountId, row.id, async () => {
             const waited = Date.now() - queuedAt;
-            if (waited > RECHECK_AFTER_MS && !(await stillActive(db, row)))
-              return;
+            if (waited > RECHECK_AFTER_MS) {
+              const on = await stillActive(db, row);
+              if (on === null) throw new UncheckedError();
+              if (!on) return;
+            }
             await deliverOne(db, accountId, row, event, payload);
           })
           .finally(() => {
@@ -212,11 +231,14 @@ export async function deliverSigned(
       )
     );
     const dropped = settled.filter(
-      (s) => s.status === 'rejected' && s.reason instanceof QueueFullError
+      (s) =>
+        s.status === 'rejected' &&
+        (s.reason instanceof QueueFullError ||
+          s.reason instanceof UncheckedError)
     ).length;
     if (dropped > 0) {
       console.warn(
-        `[webhooks] ${event}: ${dropped} deliveries of account ${accountId} dropped, their queue is full`
+        `[webhooks] ${event}: ${dropped} deliveries of account ${accountId} dropped, their queue is full or their endpoint could not be read again`
       );
       if (dropped === rows.length) return false;
     }
@@ -235,21 +257,22 @@ function keyStillLive(row: EndpointRow): boolean {
   return !key.expires_at || Date.parse(key.expires_at) > Date.now();
 }
 
-/** Whether an endpoint that waited is still switched on. An endpoint that
- *  cannot be read is taken to be. */
+/** Whether an endpoint that waited is still switched on; null when it
+ *  cannot be read. Not taken to be on: during a PostgREST blip that
+ *  would POST to an endpoint an admin has just switched off. */
 async function stillActive(
   db: SupabaseClient,
   row: EndpointRow
-): Promise<boolean> {
+): Promise<boolean | null> {
   try {
     const { data, error } = await db
       .from('webhook_endpoints')
       .select('is_active')
       .eq('id', row.id)
       .maybeSingle();
-    return error ? true : data?.is_active === true;
+    return error ? null : data?.is_active === true;
   } catch {
-    return true;
+    return null;
   }
 }
 

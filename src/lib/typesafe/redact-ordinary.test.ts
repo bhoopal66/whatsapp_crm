@@ -75,6 +75,8 @@ describe('amounts: ranges, years, lists, European grouping', () => {
     '10331234-56789012 AED',
     'AED 100000-200000-300000',
     '2023:1331:2345',
+    '2012:12345678',
+    '2012=12345678',
     '331.234.567.890',
     keycaps(1, 9).join('').replace('1', '2'),
   ]);
@@ -99,6 +101,9 @@ describe('licences: costs, dates and years are not the number', () => {
     'LICENSE FEE 10,000',
     'TL EXP 27/09/2026',
     'LICENCE VALID 2026-2027',
+    'license fee 15000',
+    'Licence Fee 15000',
+    'license exp 15 03 2026',
   ]);
   redacted([
     'trade license 123456',
@@ -108,13 +113,19 @@ describe('licences: costs, dates and years are not the number', () => {
     'trade licence CN 7 8 9 1 2 3',
     'TRADE LICENCE NO: CN 1 2 3 4 5 6',
     'licence tl 7 8 9 1 2 3',
+    'trade licence cn 1234567',
+    'license no cn 7 8 9 1 2 3',
+    'licence Cn-1234567',
+    'tl: dm 7 8 9 1 2 3',
   ]);
 });
 
 describe('account and passport labels', () => {
   kept([
-    'account 500000',
-    'acc 500000',
+    'account 500000 AED',
+    'balance account 500000',
+    'AED account 500000',
+    'account 500000, turnover 1,500,000',
     'passport 2027 2028',
     'passport by 2027-2028',
     'passport is valid 27/09/2026',
@@ -125,6 +136,10 @@ describe('account and passport labels', () => {
     'account number: 500000',
     'account: 500000',
     'account 012345',
+    'account 123456',
+    'account 500000',
+    'acc 500000',
+    'salary account 123456',
     'account 5 0 0 0 0 1',
     'account 5000001',
     'acc: 1234567',
@@ -133,6 +148,8 @@ describe('account and passport labels', () => {
     'passport no N1,234,567',
     'passport 1234 5678',
   ]);
+  // A small grouped amount beside it does not make six digits money.
+  redacted(['account 123456, fee 2,000'], 4);
 });
 
 describe('65,536 characters never hold the event loop', () => {
