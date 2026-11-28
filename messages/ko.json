@@ -12493,13 +12493,16 @@
   },
   "TeamViewSwitch": {
     "mine": "내 것",
+    "company": "회사",
     "team": "팀",
     "unread": "{count, plural, other {읽지 않은 팀 대화 #개}}",
     "inbox": {
-      "label": "받은편지함 보기"
+      "label": "받은편지함 보기",
+      "companyHint": "회사의 모든 채팅과 나의 개인 채팅"
     },
     "contacts": {
-      "label": "연락처 보기"
+      "label": "연락처 보기",
+      "companyHint": "내가 볼 수 있는 워크스페이스의 모든 연락처"
     }
   },
   "CustomerDocuments": {

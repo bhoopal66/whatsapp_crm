@@ -12493,13 +12493,16 @@
   },
   "TeamViewSwitch": {
     "mine": "Mine",
+    "company": "Company",
     "team": "Team",
     "unread": "{count} unread team {count, plural, =1 {conversation} other {conversations}}",
     "inbox": {
-      "label": "Inbox view"
+      "label": "Inbox view",
+      "companyHint": "All company chats, and your own personal ones"
     },
     "contacts": {
-      "label": "Contacts view"
+      "label": "Contacts view",
+      "companyHint": "All the workspace's contacts you can see"
     }
   },
   "CustomerDocuments": {

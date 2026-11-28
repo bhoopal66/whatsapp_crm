@@ -12493,13 +12493,16 @@
   },
   "TeamViewSwitch": {
     "mine": "لي",
+    "company": "الشركة",
     "team": "الفريق",
     "unread": "{count} {count, plural, =1 {محادثة} other {محادثات}} غير مقروءة للفريق",
     "inbox": {
-      "label": "عرض صندوق الوارد"
+      "label": "عرض صندوق الوارد",
+      "companyHint": "كل محادثات الشركة، ومحادثاتك الشخصية"
     },
     "contacts": {
-      "label": "عرض جهات الاتصال"
+      "label": "عرض جهات الاتصال",
+      "companyHint": "كل جهات اتصال مساحة العمل التي يمكنك رؤيتها"
     }
   },
   "CustomerDocuments": {
