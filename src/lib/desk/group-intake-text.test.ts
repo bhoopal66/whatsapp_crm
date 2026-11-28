@@ -64,54 +64,13 @@ describe('refusalText', () => {
 });
 
 describe('groupReplyText', () => {
-  it('filed names the case and the document', () => {
-    expect(
-      groupReplyText({
-        kind: 'filed',
-        caseNumber: 'TC-26-00412-RAK',
-        docKey: 'ejari',
-      })
-    ).toBe('Filed to TC-26-00412-RAK as Ejari.');
-    expect(
-      groupReplyText({
-        kind: 'filed',
-        caseNumber: 'TC-26-00412-RAK',
-        docKey: null,
-      })
-    ).toBe('Filed to TC-26-00412-RAK.');
-  });
-
-  it('a new case gives its caption code', () => {
-    expect(
-      groupReplyText({
-        kind: 'new_case',
-        caseNumber: 'TC-26-00431-RAK',
-        captionCode: '431RAK5',
-      })
-    ).toBe('New case TC-26-00431-RAK opened. Caption code 431RAK5');
-  });
-
-  it('queued names the queue and the plain reason', () => {
-    expect(
-      groupReplyText({
-        kind: 'queued',
-        queueName: 'RAKBANK',
-        reason: 'NO_KIND',
-      })
-    ).toBe(
-      'Sent to the RAKBANK sorting queue: the caption does not say what the file is.'
+  it('says only one of three generic outcomes', () => {
+    expect(groupReplyText({ kind: 'filed' })).toBe('Received - filed.');
+    expect(groupReplyText({ kind: 'queued' })).toBe(
+      'Received - sent for sorting.'
     );
-    expect(
-      groupReplyText({ kind: 'queued', queueName: null, reason: 'X' })
-    ).toBe('Sent to the sorting queue: it could not be filed automatically.');
-  });
-
-  it('duplicate and refused', () => {
-    expect(groupReplyText({ kind: 'duplicate' })).toBe(
-      'Already on this case - nothing more to do.'
-    );
-    expect(groupReplyText({ kind: 'refused', code: 'NOT_ALLOWED' })).toBe(
-      'Could not file: your login cannot upload to the case desk.'
+    expect(groupReplyText({ kind: 'not_filed' })).toBe(
+      'Received - could not be filed; our team will check.'
     );
   });
 });

@@ -707,6 +707,8 @@ function WallColumn({
         return t('desk.tags.noCopy');
       case 'file_type':
         return t('desk.tags.fileType');
+      case 'failed':
+        return t('desk.tags.failed');
       default: {
         const unknown: never = tag;
         throw new Error(`Unknown tag: ${String(unknown)}`);

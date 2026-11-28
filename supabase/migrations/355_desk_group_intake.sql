@@ -16,8 +16,9 @@
 --    digits; none or more than one is NULL (never guessed), as 230's
 --    desk_staff_for_contact.
 --  * desk_group_intake: one row per group message, written only by
---    desk_group_intake_record (first write wins, but a no_copy gives way to
---    a call that brings an intake item). It holds the outcome, a
+--    desk_group_intake_record (first write wins, but a no_copy, refused,
+--    unknown_sender or failed gives way to a call that brings an intake
+--    item; filed and the rest stay). It holds the outcome, a
 --    reason code (never free text) and the intake item (220) the file
 --    became; the item's state is read live, so a queued file a
 --    coordinator later files shows filed (desk_group_outcomes).
@@ -97,7 +98,8 @@ CREATE TABLE IF NOT EXISTS public.desk_group_intake (
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT desk_group_intake_outcome_check CHECK (outcome IN
-    ('filed', 'new_case', 'queued', 'duplicate', 'refused', 'unknown_sender', 'no_copy', 'file_type', 'chat')),
+    ('filed', 'new_case', 'queued', 'duplicate', 'refused', 'unknown_sender', 'no_copy', 'file_type', 'chat',
+     'failed')),
   CONSTRAINT desk_group_intake_detail_check CHECK (detail IS NULL OR detail ~ '^[A-Za-z0-9_]{1,64}$'),
   CONSTRAINT desk_group_intake_reply_state_check CHECK (reply_state IN ('off', 'pending', 'sent', 'failed')),
   CONSTRAINT desk_group_intake_reply_id_check CHECK (
@@ -170,6 +172,8 @@ VOLATILE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  v_wa text;
 BEGIN
   IF coalesce(public.case_account_role(p_account, p_actor) IN ('team_lead', 'admin', 'super_admin'), false) IS NOT TRUE THEN
     PERFORM public.desk_refuse('desk_group_link_set', 'NOT_ALLOWED', 'owners, admins and team leaders only');
@@ -189,7 +193,10 @@ BEGIN
   END IF;
   -- Each of our numbers keeps its own whatsapp_groups row for one WhatsApp
   -- group and message ids differ per gateway: a second linked row would
-  -- file and reply twice.
+  -- file and reply twice. Two numbers' rows linked at once would both pass
+  -- the check, so the check and the insert hold one lock per WhatsApp group.
+  SELECT g.wa_group_id INTO v_wa FROM public.whatsapp_groups g WHERE g.id = p_group AND g.account_id = p_account;
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_account::text || ':' || coalesce(v_wa, p_group::text), 0));
   IF EXISTS (SELECT 1 FROM public.whatsapp_groups g, public.whatsapp_groups o, public.desk_group_links ol WHERE g.id = p_group AND g.account_id = p_account AND o.account_id = g.account_id AND o.wa_group_id = g.wa_group_id AND o.id <> g.id AND ol.account_id = o.account_id AND ol.group_id = o.id) THEN
     PERFORM public.desk_refuse('desk_group_link_set', 'GROUP_ALREADY_LINKED', 'a group not linked through another of our numbers');
   END IF;
@@ -265,8 +272,9 @@ $$;
 -- ---------- 5. Recording a group file ----------
 
 -- The inbound hook: what became of a group message. First write wins;
--- answers the stored outcome (a no_copy gives way to a call that brings an
--- intake item). The group must be linked (not a mirror).
+-- answers the stored outcome (a no_copy, refused, unknown_sender or failed
+-- gives way to a call that brings an intake item). The group must be
+-- linked (not a mirror).
 CREATE OR REPLACE FUNCTION public.desk_group_intake_record(p_account uuid, p_group_message_id uuid, p_outcome text,
   p_intake_item_id uuid, p_detail text, p_now timestamptz DEFAULT NULL)
 RETURNS text
@@ -285,7 +293,7 @@ BEGIN
   IF v_group IS NULL
      OR p_outcome IS NULL
      OR p_outcome NOT IN ('filed', 'new_case', 'queued', 'duplicate', 'refused', 'unknown_sender', 'no_copy',
-                          'file_type', 'chat')
+                          'file_type', 'chat', 'failed')
      OR (p_detail IS NOT NULL AND p_detail !~ '^[A-Za-z0-9_]{1,64}$')
      OR (p_intake_item_id IS NOT NULL AND NOT EXISTS (
            SELECT 1 FROM public.intake_items i WHERE i.id = p_intake_item_id AND i.account_id = p_account)) THEN
@@ -302,13 +310,17 @@ BEGIN
   VALUES (p_account, p_group_message_id, v_group, v_bank, p_outcome, p_intake_item_id, p_detail,
           coalesce(p_now, now()), coalesce(p_now, now()))
   ON CONFLICT (group_message_id) DO NOTHING;
-  -- A no_copy is the one outcome that may be superseded: the copy of the
-  -- file can arrive later, and a retry that files it must not be locked out.
+  -- What a redelivery can still change may be superseded: the copy of the
+  -- file can arrive later (no_copy), a refusal or a failure can be
+  -- transient, a sender's number can be saved meanwhile. A retry that
+  -- brings an item must not be locked out, or the wall shows the old
+  -- outcome and never follows the item. 'filed' and the rest are final.
   IF p_intake_item_id IS NOT NULL THEN
     UPDATE public.desk_group_intake d
        SET outcome = p_outcome, intake_item_id = p_intake_item_id, detail = p_detail,
            updated_at = coalesce(p_now, now())
-     WHERE d.group_message_id = p_group_message_id AND d.account_id = p_account AND d.outcome = 'no_copy';
+     WHERE d.group_message_id = p_group_message_id AND d.account_id = p_account
+       AND d.outcome IN ('no_copy', 'refused', 'unknown_sender', 'failed');
   END IF;
   SELECT d.outcome INTO v_out FROM public.desk_group_intake d
    WHERE d.group_message_id = p_group_message_id AND d.account_id = p_account;
@@ -415,6 +427,8 @@ BEGIN
       FROM public.intake_items i
       JOIN public.cases c ON c.id = i.filed_case_id
      WHERE i.account_id = p_account AND i.state = 'filed' AND i.decided_at IS NOT NULL
+       -- A bound an index can serve; desk_today decides the day exactly.
+       AND i.decided_at >= v_day::timestamp - interval '1 day'
        AND public.desk_today(i.decided_at) = v_day
        AND c.bank_code IN (SELECT banks.bank FROM banks)
      GROUP BY c.bank_code
@@ -467,12 +481,19 @@ BEGIN
     PERFORM public.desk_refuse('desk_group_outcomes', 'INVALID', 'at most 500 messages');
   END IF;
   RETURN QUERY
-  SELECT d.group_message_id, d.outcome, d.detail, d.reply_state, i.state, c.case_number,
-         CASE WHEN a.id IS NOT NULL THEN public.desk_caption_code(a.seq, split_part(c.case_number, '-', 4)) END,
-         coalesce(i.filed_doc_key, i.doc_key), i.queue_reason
+  -- Seeing the group is not seeing the case: the case number, caption
+  -- code and document type only for who may read the case (122's
+  -- case_can_read).
+  SELECT d.group_message_id, d.outcome, d.detail, d.reply_state, i.state,
+         CASE WHEN c.readable THEN c.case_number END,
+         CASE WHEN c.readable AND a.id IS NOT NULL
+              THEN public.desk_caption_code(a.seq, split_part(c.case_number, '-', 4)) END,
+         CASE WHEN c.readable THEN coalesce(i.filed_doc_key, i.doc_key) END, i.queue_reason
     FROM public.desk_group_intake d
     LEFT JOIN public.intake_items i ON i.id = d.intake_item_id AND i.account_id = d.account_id
-    LEFT JOIN public.cases c ON c.id = i.filed_case_id
+    LEFT JOIN LATERAL (SELECT k.case_number, k.desk_application_id,
+                              coalesce(public.case_can_read(k.id, p_actor), false) AS readable
+                         FROM public.cases k WHERE k.id = i.filed_case_id) c ON true
     LEFT JOIN public.desk_applications a ON a.id = c.desk_application_id
    WHERE d.account_id = p_account AND d.group_message_id = ANY (coalesce(p_message_ids, '{}'::uuid[]))
      AND public.desk_group_can_see(p_actor, p_account, d.group_id)

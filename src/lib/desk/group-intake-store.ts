@@ -24,6 +24,7 @@ export const GROUP_INTAKE_OUTCOMES = [
   'no_copy',
   'file_type',
   'chat',
+  'failed',
 ] as const;
 export type GroupIntakeOutcome = (typeof GROUP_INTAKE_OUTCOMES)[number];
 

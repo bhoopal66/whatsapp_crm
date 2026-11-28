@@ -4,7 +4,8 @@
 -- who can see it, never a submission group's mirror, and replies only
 -- with intake. The sender of a group file is the one live staff member
 -- with that saved number (two on one number is nobody). Each group
--- message records one outcome (first write wins); a reply is claimed at
+-- message records one outcome (first write wins, but no_copy, refused,
+-- unknown_sender and failed give way to an intake item); a reply is claimed at
 -- most once, never for chat and never with replies off. The wall shows
 -- only groups the actor sees, with the bank's queue alert (2 h second,
 -- 4 h lead, no coordinator first), and outcomes read the intake item's
@@ -46,6 +47,8 @@ DECLARE
   m6       UUID;
   m7       UUID;
   m8       UUID;
+  m9       UUID;
+  m10      UUID;
   i_f      UUID := gen_random_uuid();
   m1       UUID;
   m2       UUID;
@@ -332,6 +335,19 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.dg_ok(
     (SELECT count(*) FROM desk_group_outcomes(u_agent2, a_acct, ARRAY[m1, m2, m3])) = 0,
     'outcomes of a group the actor cannot see were shown');
+  -- Seeing the group is not seeing the case (case_can_read decides).
+  INSERT INTO whatsapp_group_managers (group_id, account_id, user_id) VALUES (g1, a_acct, u_agent2);
+  n := n + 1; failed := failed || pg_temp.dg_ok(
+    NOT coalesce(case_can_read((SELECT i.filed_case_id FROM intake_items i WHERE i.id = i_q), u_agent2), false),
+    'fixture: the second agent may read the filed case');
+  SELECT x.* INTO r FROM desk_group_outcomes(u_agent2, a_acct, ARRAY[m1]) x;
+  n := n + 1; failed := failed || pg_temp.dg_ok(r.group_message_id = m1 AND r.item_state = 'filed'
+    AND r.case_number IS NULL AND r.caption_code IS NULL AND r.doc_key IS NULL,
+    format('the case fields were shown to someone who may not read the case (%s)', row_to_json(r)));
+  SELECT x.* INTO r FROM desk_group_outcomes(u_owner, a_acct, ARRAY[m1]) x;
+  n := n + 1; failed := failed || pg_temp.dg_ok(r.case_number LIKE 'TC-%-RAK' AND r.caption_code IS NOT NULL,
+    format('the case fields were hidden from the owner (%s)', row_to_json(r)));
+  DELETE FROM whatsapp_group_managers WHERE group_id = g1 AND user_id = u_agent2;
   n := n + 1; failed := failed || pg_temp.dg_check('more than 500 outcome ids were accepted', NULL,
     format('SELECT count(*)::text FROM desk_group_outcomes(%L, %L, array_fill(%L::uuid, ARRAY[501]))', u_agent, a_acct, m1),
     'ERROR % INVALID:%');
@@ -356,6 +372,14 @@ BEGIN
     'ERROR % GROUP_ALREADY_LINKED:%');
   PERFORM desk_group_link_set(u_owner, a_acct, g1b, NULL, NULL, NULL, v_now);
   PERFORM desk_group_link_set(u_lead, a_acct, g1, 'RAK', true, true, v_now);
+  -- The check and the insert hold one transaction lock per WhatsApp group,
+  -- so two numbers' rows linked at once cannot both pass the check.
+  n := n + 1; failed := failed || pg_temp.dg_ok(EXISTS (
+    SELECT 1 FROM pg_locks l
+     WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.objsubid = 1
+       AND ((l.classid::bigint << 32) | l.objid::bigint)
+           = hashtextextended(a_acct::text || ':' || '120363000000355001@g.us', 0)),
+    'linking did not take the WhatsApp group''s advisory lock');
 
   -- ---------- 7c. replies only for what the group is told of; a no_copy gives way ----------
   INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, sender_wa_id, type, created_at)
@@ -385,14 +409,36 @@ BEGIN
            FROM desk_group_intake d WHERE d.group_message_id = m5) = 'queued|' || i_f || '|NO_KIND|true',
     'a no_copy did not give way to a record with an intake item');
   n := n + 1; failed := failed || pg_temp.dg_ok(desk_group_reply_claim(a_acct, m5, v_now), 'the superseding outcome could not claim a reply');
-  -- every other outcome stays first-write-wins, even with an intake item
+  -- refused, unknown_sender and failed give way too (a redelivery that files)
+  INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, sender_wa_id, type, created_at)
+  VALUES (a_acct, g1, 'dgi-m9', 'in', '971500355051', 'document', v_now) RETURNING id INTO m9;
+  INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, sender_wa_id, type, created_at)
+  VALUES (a_acct, g1, 'dgi-m10', 'in', '971500355051', 'document', v_now) RETURNING id INTO m10;
   PERFORM desk_group_intake_record(a_acct, m8, 'refused', NULL, 'BANK_SCOPE', v_now);
-  v := desk_group_intake_record(a_acct, m8, 'filed', i_f, NULL, v_now);
+  v := desk_group_intake_record(a_acct, m8, 'refused', NULL, 'NOT_ALLOWED', v_now);
   n := n + 1; failed := failed || pg_temp.dg_ok(v = 'refused'
-    AND (SELECT d.intake_item_id IS NULL FROM desk_group_intake d WHERE d.group_message_id = m8),
-    'a refused row was overwritten');
+    AND (SELECT d.detail FROM desk_group_intake d WHERE d.group_message_id = m8) = 'BANK_SCOPE',
+    'a refused row was overwritten by a record with no intake item');
+  v := desk_group_intake_record(a_acct, m8, 'filed', i_f, NULL, v_now);
+  n := n + 1; failed := failed || pg_temp.dg_ok(v = 'filed'
+    AND (SELECT d.intake_item_id = i_f AND d.detail IS NULL FROM desk_group_intake d WHERE d.group_message_id = m8),
+    'a refused row did not give way to a record with an intake item');
   v := desk_group_intake_record(a_acct, m6, 'filed', i_f, NULL, v_now);
-  n := n + 1; failed := failed || pg_temp.dg_ok(v = 'unknown_sender', 'an unknown_sender row was overwritten');
+  n := n + 1; failed := failed || pg_temp.dg_ok(v = 'filed', 'an unknown_sender row did not give way to a filing');
+  PERFORM desk_group_intake_record(a_acct, m9, 'failed', NULL, 'STORE_ERROR', v_now);
+  n := n + 1; failed := failed || pg_temp.dg_ok(NOT desk_group_reply_claim(a_acct, m9, v_now), 'a failed outcome claimed a reply');
+  v := desk_group_intake_record(a_acct, m9, 'filed', i_f, NULL, v_now);
+  n := n + 1; failed := failed || pg_temp.dg_ok(v = 'filed', 'a failed row did not give way to a filing');
+  -- filed is final, and so is file_type
+  v := desk_group_intake_record(a_acct, m8, 'queued', i_f, 'NO_KIND', v_now);
+  n := n + 1; failed := failed || pg_temp.dg_ok(v = 'filed'
+    AND (SELECT d.detail IS NULL FROM desk_group_intake d WHERE d.group_message_id = m8),
+    'a filed row was overwritten');
+  v := desk_group_intake_record(a_acct, m7, 'filed', i_f, NULL, v_now);
+  n := n + 1; failed := failed || pg_temp.dg_ok(v = 'file_type', 'a file_type row was overwritten');
+  PERFORM desk_group_intake_record(a_acct, m10, 'filed', i_f, NULL, v_now);
+  v := desk_group_intake_record(a_acct, m10, 'failed', NULL, 'ERROR', v_now);
+  n := n + 1; failed := failed || pg_temp.dg_ok(v = 'filed', 'a failure after a filing replaced it');
 
   -- ---------- 8. closed to the API roles ----------
   n := n + 1; failed := failed || pg_temp.dg_check('authenticated read desk_group_links', 'authenticated',

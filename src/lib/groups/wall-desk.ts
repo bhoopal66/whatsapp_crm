@@ -55,7 +55,8 @@ export type WallFileTag =
   | { kind: 'refused'; tone: 'destructive'; reason: string }
   | { kind: 'unknown_sender'; tone: 'warning' }
   | { kind: 'no_copy'; tone: 'warning' }
-  | { kind: 'file_type'; tone: 'destructive' };
+  | { kind: 'file_type'; tone: 'destructive' }
+  | { kind: 'failed'; tone: 'destructive' };
 
 const known = (code: string | null, list: readonly string[]): string =>
   code !== null && list.includes(code) ? code : 'other';
@@ -98,6 +99,8 @@ export function wallFileTag(o: GroupOutcome | undefined): WallFileTag | null {
       return { kind: 'no_copy', tone: 'warning' };
     case 'file_type':
       return { kind: 'file_type', tone: 'destructive' };
+    case 'failed':
+      return { kind: 'failed', tone: 'destructive' };
     default: {
       const unknown: never = o.outcome;
       throw new Error(`Unknown outcome: ${String(unknown)}`);

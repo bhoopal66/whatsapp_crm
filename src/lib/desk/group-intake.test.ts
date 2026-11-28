@@ -14,7 +14,8 @@ vi.mock('@/lib/case-files/bytes', () => ({ readDocumentBytes: h.read }));
 vi.mock('@/lib/whatsapp/groups', () => ({ sendGroupText: h.send }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: h.limit }));
 
-import { DeskRefusedError } from './store';
+import { QUEUE_REASON_TEXT, REFUSAL_TEXT } from './group-intake-text';
+import { DeskRefusedError, DeskStoreError } from './store';
 import {
   groupItemKeys,
   processGroupFile,
@@ -301,7 +302,7 @@ describe('through the desk', () => {
     expect(h.send).toHaveBeenCalledWith({
       channel: { id: 'cfg-1' },
       groupId: 'x@g.us',
-      text: 'Filed to TC-26-00412-RAK as Ejari.',
+      text: 'Received - filed.',
       quotedMessageId: 'wamid-1',
     });
     expect(db.upserts).toEqual([
@@ -350,23 +351,20 @@ describe('through the desk', () => {
       outcome: 'queued',
       detail: 'NO_KIND',
     });
-    expect(h.send.mock.calls[0][0].text).toBe(
-      'Sent to the RAKBANK sorting queue: the caption does not say what the file is.'
-    );
+    expect(h.send.mock.calls[0][0].text).toBe('Received - sent for sorting.');
   });
 
-  it('a queue with no bank, or another bank, reads "the sorting queue"', async () => {
+  it('a queue with no bank, or another bank, is not answered', async () => {
     for (const queueBankCode of [null, 'ENBD']) {
-      h.send.mockClear();
       db.row = { data: messageRow({ body: 'see attached' }), error: null };
       desk.whatsappIntake.mockResolvedValueOnce(
         result({ state: 'untagged', queueBankCode, queueReason: 'NO_KIND' })
       );
       await processGroupFile(deps(), REF);
-      expect(h.send.mock.calls[0][0].text).toBe(
-        'Sent to the sorting queue: the caption does not say what the file is.'
-      );
     }
+    expect(recorded().map((r) => r.outcome)).toEqual(['queued', 'queued']);
+    expect(groupStore.claimReply).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
   });
 
   it('a retry after no_copy files, and the stored outcome becomes the filed one', async () => {
@@ -395,7 +393,7 @@ describe('through the desk', () => {
     expect(h.send).toHaveBeenCalledTimes(1);
   });
 
-  it("a NEW caption's desk code wins over the link's bank: new_case", async () => {
+  it("a NEW caption's desk code wins over the link's bank: new_case, and another bank's filing is not answered", async () => {
     db.row = {
       data: messageRow({ body: 'NEW ENB Acme Trading 12345' }),
       error: null,
@@ -411,9 +409,8 @@ describe('through the desk', () => {
       bankCode: 'ENBD',
     });
     expect(recorded()[0].outcome).toBe('new_case');
-    expect(h.send.mock.calls[0][0].text).toBe(
-      'New case TC-26-00431-ENB opened. Caption code 431ENB5'
-    );
+    expect(groupStore.claimReply).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
   });
 
   it('duplicate', async () => {
@@ -425,9 +422,7 @@ describe('through the desk', () => {
       outcome: 'duplicate',
       intakeItemId: 'item-1',
     });
-    expect(h.send.mock.calls[0][0].text).toBe(
-      'Already on this case - nothing more to do.'
-    );
+    expect(h.send.mock.calls[0][0].text).toBe('Received - filed.');
   });
 
   it('a desk refusal is refused, with the hint as its detail', async () => {
@@ -444,7 +439,116 @@ describe('through the desk', () => {
       },
     ]);
     expect(h.send.mock.calls[0][0].text).toBe(
-      'Could not file: your login cannot upload to the case desk.'
+      'Received - could not be filed; our team will check.'
+    );
+  });
+
+  it('no case number, bank, company or reason text can appear in a reply', async () => {
+    const generic = [
+      'Received - filed.',
+      'Received - sent for sorting.',
+      'Received - could not be filed; our team will check.',
+    ];
+    const reasons = [
+      ...Object.values(QUEUE_REASON_TEXT),
+      ...Object.values(REFUSAL_TEXT),
+    ];
+    const runs: Array<() => void> = [
+      () => desk.whatsappIntake.mockResolvedValueOnce(result()),
+      () =>
+        desk.whatsappIntake.mockResolvedValueOnce(
+          result({ state: 'duplicate', duplicateOfItem: 'item-0' })
+        ),
+      () =>
+        desk.whatsappIntake.mockResolvedValueOnce(
+          result({ state: 'rejected' })
+        ),
+      ...Object.keys(QUEUE_REASON_TEXT).map(
+        (queueReason) => () =>
+          desk.whatsappIntake.mockResolvedValueOnce(
+            result({ state: 'untagged', queueBankCode: 'RAK', queueReason })
+          )
+      ),
+      ...Object.keys(REFUSAL_TEXT).map(
+        (code) => () =>
+          desk.whatsappIntake.mockRejectedValueOnce(
+            new DeskRefusedError(code as never)
+          )
+      ),
+    ];
+    for (const arm of runs) {
+      db.row = {
+        data: messageRow({ body: 'NEW RAK Acme Trading 12345 ejari' }),
+        error: null,
+      };
+      arm();
+      await processGroupFile(deps(), REF);
+    }
+    db.row = {
+      data: messageRow({ body: 'NEW RAK Acme Trading 12345' }),
+      error: null,
+    };
+    desk.whatsappIntake.mockResolvedValueOnce(
+      result({ caseNumber: 'TC-26-00431-RAK', captionCode: '431RAK5' })
+    );
+    await processGroupFile(deps(), REF);
+    const texts = h.send.mock.calls.map((c) => c[0].text as string);
+    expect(texts).toHaveLength(runs.length + 1);
+    for (const text of texts) {
+      expect(generic).toContain(text);
+      expect(text).not.toMatch(/TC-|RAK|Acme|12345|431|412|Ejari/i);
+      for (const reason of reasons) expect(text).not.toContain(reason);
+    }
+  });
+
+  it('a thrown desk error records failed and sends nothing; a redelivery files', async () => {
+    desk.whatsappIntake.mockRejectedValueOnce(
+      new DeskStoreError('desk_whatsapp_intake', '57014')
+    );
+    await processGroupFile(deps(), REF);
+    expect(recorded()).toEqual([
+      {
+        groupMessageId: 'row-1',
+        outcome: 'failed',
+        intakeItemId: null,
+        detail: 'STORE_ERROR',
+      },
+    ]);
+    expect(groupStore.claimReply).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
+
+    // the redelivery brings the item: 355 lets it replace the failed row
+    groupStore.record.mockClear();
+    await processGroupFile(deps(), REF);
+    expect(recorded()).toEqual([
+      expect.objectContaining({ outcome: 'filed', intakeItemId: 'item-1' }),
+    ]);
+    expect(h.send.mock.calls.map((c) => c[0].text)).toEqual([
+      'Received - filed.',
+    ]);
+  });
+
+  it.each([
+    [
+      'refused',
+      () =>
+        desk.whatsappIntake.mockRejectedValueOnce(
+          new DeskRefusedError('NOT_ALLOWED')
+        ),
+    ],
+    [
+      'unknown_sender',
+      () => groupStore.staffForPhone.mockResolvedValueOnce(null),
+    ],
+  ])('a redelivery after %s records the filed item', async (first, arm) => {
+    arm();
+    await processGroupFile(deps(), REF);
+    expect(recorded()[0].outcome).toBe(first);
+    groupStore.record.mockClear();
+    await processGroupFile(deps(), REF);
+    expect(groupStore.record).toHaveBeenCalledWith(
+      ACCOUNT,
+      expect.objectContaining({ outcome: 'filed', intakeItemId: 'item-1' })
     );
   });
 
@@ -486,7 +590,7 @@ describe('the item id', () => {
 });
 
 describe('replies', () => {
-  it('are sent once even when the message is processed twice', async () => {
+  it('a second run that loses the claim sends nothing (the SQL claim is the guard)', async () => {
     groupStore.claimReply
       .mockResolvedValueOnce(true)
       .mockResolvedValueOnce(false);
@@ -552,10 +656,17 @@ describe('replies', () => {
 });
 
 describe('never throws', () => {
-  it('a thrown storage error stays inside, logging no phone or link', async () => {
+  it('a thrown storage error stays inside, is recorded failed, and logs no phone or link', async () => {
     upload.mockRejectedValueOnce(new Error('socket 971500000001 ' + OURS));
     await expect(processGroupFile(deps(), REF)).resolves.toBeUndefined();
-    expect(groupStore.record).not.toHaveBeenCalled();
+    expect(recorded()).toEqual([
+      {
+        groupMessageId: 'row-1',
+        outcome: 'failed',
+        intakeItemId: null,
+        detail: 'STORE_ERROR',
+      },
+    ]);
     expect(h.send).not.toHaveBeenCalled();
     const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
     expect(logged).toContain('row-1');

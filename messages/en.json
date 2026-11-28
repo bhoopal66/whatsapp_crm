@@ -9213,7 +9213,8 @@
         "refused": "Could not file - {reason}",
         "unknownSender": "Not filed - sender's number is not a staff number",
         "noCopy": "Not filed - file not copied (turn on media copy for this number)",
-        "fileType": "Not filed - file type not accepted"
+        "fileType": "Not filed - file type not accepted",
+        "failed": "Not filed - something went wrong; check and upload it again"
       },
       "queueReasons": {
         "NO_KIND": "The caption does not say what the file is",

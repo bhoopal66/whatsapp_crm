@@ -1,11 +1,11 @@
 /**
  * The words of the desk's reply to a file posted in a linked WhatsApp
- * group (migration 355). Pure, and plain English only: a reply goes into
- * a WhatsApp group whose members read it as a message, not as a screen in
- * their own language. Codes stay in the database (`detail`); the group
- * reads a sentence.
+ * group (migration 355), and the reason words the group wall shows staff.
+ * Pure, and plain English only: a reply goes into a WhatsApp group whose
+ * members read it as a message, not as a screen in their own language.
+ * Codes stay in the database (`detail`); the group reads a generic
+ * sentence (`groupReplyText`), never a reason.
  */
-import { docTypeLabel } from './doc-types';
 import type { KnownQueueReason } from './intake-form';
 
 /** Why a file waits in a sorting queue (220/289's queue_reason). */
@@ -47,39 +47,25 @@ export function refusalText(code: string | null): string {
   return (code !== null && REFUSAL_TEXT[code]) || FALLBACK;
 }
 
+/**
+ * What a group is told of its file: one of three generic outcomes, and
+ * nothing else. A linked group's members include the partner bank's
+ * coordinators, so a reply never carries a case number, a bank, a company
+ * or a reason (BANK_MISMATCH alone would tell one bank about another's
+ * case); staff read the detail on the wall.
+ */
 export type GroupReply =
-  | { kind: 'filed'; caseNumber: string | null; docKey: string | null }
-  | { kind: 'new_case'; caseNumber: string | null; captionCode: string | null }
-  | { kind: 'queued'; queueName: string | null; reason: string | null }
-  | { kind: 'duplicate' }
-  | { kind: 'refused'; code: string | null };
+  { kind: 'filed' } | { kind: 'queued' } | { kind: 'not_filed' };
 
 /** The reply sentence for one outcome. */
 export function groupReplyText(reply: GroupReply): string {
   switch (reply.kind) {
-    case 'filed': {
-      const where = reply.caseNumber ? ` to ${reply.caseNumber}` : '';
-      const as = reply.docKey ? ` as ${docTypeLabel(reply.docKey)}` : '';
-      return `Filed${where}${as}.`;
-    }
-    case 'new_case': {
-      const opened = reply.caseNumber
-        ? `New case ${reply.caseNumber} opened.`
-        : 'New case opened.';
-      return reply.captionCode
-        ? `${opened} Caption code ${reply.captionCode}`
-        : opened;
-    }
-    case 'queued': {
-      const queue = reply.queueName
-        ? `the ${reply.queueName} sorting queue`
-        : 'the sorting queue';
-      return `Sent to ${queue}: ${queueReasonText(reply.reason)}.`;
-    }
-    case 'duplicate':
-      return 'Already on this case - nothing more to do.';
-    case 'refused':
-      return `Could not file: ${refusalText(reply.code)}.`;
+    case 'filed':
+      return 'Received - filed.';
+    case 'queued':
+      return 'Received - sent for sorting.';
+    case 'not_filed':
+      return 'Received - could not be filed; our team will check.';
     default: {
       const unknown: never = reply;
       throw new Error(`Unknown reply: ${String(unknown)}`);

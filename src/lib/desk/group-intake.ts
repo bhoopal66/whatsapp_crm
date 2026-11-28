@@ -19,7 +19,15 @@
  * (off -> pending once, only with replies on), the group's anti-ban budget
  * is checked after the claim, and a failed or skipped send settles
  * 'failed' and is never retried. A replayed item is not answered: the
- * first submission already was (or chose not to be).
+ * first submission already was (or chose not to be). The reply is one of
+ * three generic sentences (`groupReplyText`), and none at all when the file
+ * went to another bank than the group's.
+ *
+ * A thrown failure (storage, the RPC, the network) once the group is
+ * linked is recorded 'failed' with a reason code. The desk tray cannot
+ * hold it (230's desk_tray rows are customer_documents, which a group
+ * file never becomes), so the wall is where staff see it; a redelivery
+ * that files the item replaces the record (355).
  *
  * Never throws: it runs inside `after()` or the cron drain, and a throw
  * there would fail the event. Logs carry codes only, never a phone, a
@@ -183,43 +191,29 @@ function outcomeOf(
   }
 }
 
-function replyFor(
+/**
+ * The generic reply for an outcome, or null. No reply at all when the
+ * file went to another bank than the group's (a caption's desk code, or a
+ * queue of another bank): even "filed" would tell this bank's group that.
+ */
+export function replyFor(
   outcome: GroupIntakeOutcome,
-  detail: string | null,
   result: ItemResult | null,
   tags: ItemTags,
   link: GroupIntakeLink
 ): GroupReply | null {
+  const bank =
+    outcome === 'queued' ? (result?.queueBankCode ?? null) : tags.bankCode;
+  if (bank !== link.bankCode) return null;
   switch (outcome) {
     case 'filed':
-      return {
-        kind: 'filed',
-        caseNumber: result?.caseNumber ?? null,
-        docKey: tags.docKey,
-      };
     case 'new_case':
-      return {
-        kind: 'new_case',
-        caseNumber: result?.caseNumber ?? null,
-        captionCode: result?.captionCode ?? null,
-      };
-    case 'queued': {
-      const bank = result?.queueBankCode ?? null;
-      return {
-        kind: 'queued',
-        // Only the linked bank's name is read; no bank, or another one,
-        // is "the sorting queue".
-        queueName:
-          bank !== null && bank === link.bankCode
-            ? link.bankName || null
-            : null,
-        reason: result?.queueReason ?? null,
-      };
-    }
     case 'duplicate':
-      return { kind: 'duplicate' };
+      return { kind: 'filed' };
+    case 'queued':
+      return { kind: 'queued' };
     case 'refused':
-      return { kind: 'refused', code: detail };
+      return { kind: 'not_filed' };
     default:
       return null;
   }
@@ -230,20 +224,43 @@ export async function processGroupFile(
   deps: GroupFileDeps,
   ref: GroupFileRef
 ): Promise<void> {
-  const seen: { rowId: string | null } = { rowId: null };
+  const seen: Seen = { rowId: null, recordFailed: null };
   try {
     await run(deps, ref, seen);
   } catch (err) {
     console.error(
       `[desk-group] intake failed for ${seen.rowId ?? 'unread'}: ${errorCode(err)}`
     );
+    // A linked group's file is never left unaccounted for: the wall shows
+    // it as not filed, and a redelivery that files it replaces this.
+    if (seen.recordFailed) {
+      try {
+        await seen.recordFailed(failureDetail(err));
+      } catch (again) {
+        console.error(
+          `[desk-group] failure not recorded for ${seen.rowId}: ${errorCode(again)}`
+        );
+      }
+    }
   }
+}
+
+interface Seen {
+  rowId: string | null;
+  /** Set once the group is known to be linked with intake on. */
+  recordFailed: ((detail: string) => Promise<unknown>) | null;
+}
+
+/** A reason code for a thrown failure (355's detail check). */
+function failureDetail(err: unknown): string {
+  if (err instanceof DeskStoreError) return 'STORE_ERROR';
+  return 'ERROR';
 }
 
 async function run(
   deps: GroupFileDeps,
   ref: GroupFileRef,
-  seen: { rowId: string | null }
+  seen: Seen
 ): Promise<void> {
   const { admin, channel } = deps;
   const accountId = channel.accountId;
@@ -294,6 +311,7 @@ async function run(
       intakeItemId,
       detail,
     });
+  seen.recordFailed = (detail) => record('failed', null, detail);
 
   const digits = senderDigits(row.sender_wa_id);
   const staff = digits ? await store.staffForPhone(accountId, digits) : null;
@@ -368,7 +386,7 @@ async function run(
   // Another run's outcome won, or this is a replay: that run answers.
   if (stored !== outcome || result?.replayed) return;
 
-  const reply = replyFor(outcome, detail, result, tags, link);
+  const reply = replyFor(outcome, result, tags, link);
   if (!reply) return;
   if (!(await store.claimReply(accountId, row.id))) return;
   await sendReply(deps, store, g, row.id, ref.id, groupReplyText(reply));

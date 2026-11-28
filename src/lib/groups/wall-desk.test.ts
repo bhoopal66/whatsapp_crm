@@ -123,6 +123,7 @@ describe('wallFileTag', () => {
       'no_copy',
       'file_type',
       null,
+      'failed',
     ]);
     expect(wallFileTag(undefined)).toBeNull();
     expect(
