@@ -38,7 +38,7 @@ export function mentionableMembers(
   const own = new Set(ownNumbers.map((n) => n.replace(/\D/g, '')));
   const seen = new Set<string>();
   return list.filter((m) => {
-    if (!/^\d{6,15}$/.test(m.waId) || own.has(m.waId) || seen.has(m.waId))
+    if (!/^\d{8,15}$/.test(m.waId) || own.has(m.waId) || seen.has(m.waId))
       return false;
     seen.add(m.waId);
     return true;

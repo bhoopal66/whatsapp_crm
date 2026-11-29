@@ -50,6 +50,24 @@ export function matchMentionMembers<
 }
 
 /**
+ * The label a newly picked member is shown with: their own label, unless
+ * another person already picked into this message has it, then with the
+ * number's last four digits ("Ali 4567"), so each `@label` names one
+ * person when it is sent.
+ */
+export function uniqueMentionLabel(
+  label: string,
+  waId: string,
+  picked: readonly PickedGroupMention[]
+): string {
+  const taken = (l: string) =>
+    picked.some((p) => p.label === l && p.waId !== waId);
+  if (!taken(label)) return label;
+  const withTail = `${label} ${waId.slice(-4)}`;
+  return taken(withTail) ? `${label} ${waId}` : withTail;
+}
+
+/**
  * Replaces the `@query` that starts at `start` (and runs to the caret)
  * with `@label ` and returns the new text and the caret after the space.
  */
@@ -82,10 +100,7 @@ export function serializeGroupMentions(
   const found: { waId: string; at: number }[] = [];
   const byLength = [...picked].sort((a, b) => b.label.length - a.label.length);
   for (const p of byLength) {
-    const re = new RegExp(
-      `@${escapeRe(p.label)}(?=$|[\\s.,!?;:)\\]}'"])`,
-      'gu'
-    );
+    const re = new RegExp(`@${escapeRe(p.label)}(?![\\p{L}\\p{N}])`, 'gu');
     out = out.replace(re, (match, offset: number) => {
       found.push({ waId: p.waId, at: offset });
       return `@${p.waId}`;

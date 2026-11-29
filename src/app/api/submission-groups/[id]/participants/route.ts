@@ -104,7 +104,8 @@ export async function GET(_request: Request, { params }: Params) {
     } catch (err) {
       console.error(
         '[submission-groups] members read failed',
-        err instanceof Error ? err.message : 'unknown'
+        // The name only: an upstream message could echo a number.
+        err instanceof Error ? err.name : 'unknown'
       );
       throw new SgHttpError(503, 'Could not load the group members');
     }

@@ -66,6 +66,7 @@ import {
   insertGroupMention,
   matchMentionMembers,
   serializeGroupMentions,
+  uniqueMentionLabel,
   type PickedGroupMention,
 } from '@/lib/groups/mentions';
 import { groupTextDrafts, sendTyped } from '@/lib/groups/text-drafts';
@@ -212,7 +213,11 @@ export function GroupComposer({
 
   const pickMention = (m: MentionMember) => {
     if (!mentionQuery || caret === null) return;
-    const label = mentionLabel(m);
+    const label = uniqueMentionLabel(
+      mentionLabel(m),
+      m.waId,
+      pickedRef.current
+    );
     const next = insertGroupMention(text, mentionQuery.start, caret, label);
     pickedRef.current = [
       ...pickedRef.current.filter((p) => p.label !== label),

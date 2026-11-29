@@ -7,6 +7,7 @@ import {
   MENTIONS_MAX,
   normalizeMentions,
   serializeGroupMentions,
+  uniqueMentionLabel,
 } from './mentions';
 
 describe('normalizeMentions', () => {
@@ -142,5 +143,37 @@ describe('mentionSegments', () => {
     expect(mentionSegments('call @123 now', () => null)).toEqual([
       { type: 'text', text: 'call @123 now' },
     ]);
+  });
+});
+
+describe('two people with the same name', () => {
+  const A = { waId: '971500000001', label: 'Ali' };
+  const B = { waId: '971500004567', label: 'Ali' };
+
+  it('the second gets the last four digits of their number', () => {
+    expect(uniqueMentionLabel('Ali', A.waId, [])).toBe('Ali');
+    expect(uniqueMentionLabel('Ali', B.waId, [A])).toBe('Ali 4567');
+    // Picking the same person again keeps their label.
+    expect(uniqueMentionLabel('Ali', A.waId, [A])).toBe('Ali');
+  });
+
+  it('each is sent as their own number', () => {
+    const picked = [A, { waId: B.waId, label: 'Ali 4567' }];
+    expect(serializeGroupMentions('hi @Ali and @Ali 4567', picked)).toEqual({
+      text: `hi @${A.waId} and @${B.waId}`,
+      mentions: [A.waId, B.waId],
+    });
+  });
+});
+
+describe('label endings', () => {
+  it('ends a label at any punctuation, Arabic too', () => {
+    const picked = [{ waId: '971500000001', label: 'Ali' }];
+    for (const tail of ['، مرحبا', '؟', '-ok', ' hi', '']) {
+      expect(serializeGroupMentions(`@Ali${tail}`, picked).mentions).toEqual([
+        '971500000001',
+      ]);
+    }
+    expect(serializeGroupMentions('@Alia hi', picked).mentions).toEqual([]);
   });
 });

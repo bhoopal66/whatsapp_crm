@@ -126,7 +126,8 @@ export async function submissionMentionMembers(args: {
   ]);
   if (raw === null) return null;
   const own = channels.find((c) => c.id === group.channelId)?.wabaId;
-  const waIds = raw.filter((w) => /^\d{6,15}$/.test(w));
+  // The same number rule as a sent mention (normalizeMentions): 8–15 digits.
+  const waIds = raw.filter((w) => /^\d{8,15}$/.test(w));
   const [staff, contacts] = await Promise.all([
     staffNames(admin, accountId, waIds),
     contactNames(rls, accountId, waIds),
