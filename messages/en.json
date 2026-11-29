@@ -2734,7 +2734,7 @@
       "journey-bot": "The Welcome to Close bot: its templates and messages.",
       "insights": "Jev reads chats to rate leads, suggest tags, sort campaign replies and check messages.",
       "cases": "Banks, stages, task templates, documents and SLA timers.",
-      "case-desk": "Desk codes, bank coordinators, WhatsApp routing and the customer reminder digest.",
+      "case-desk": "Desk codes, bank coordinators, WhatsApp routing, the customer reminder digest and customer satisfaction (CSAT) ratings.",
       "deal-rooms": "The template that invites people to a deal room.",
       "team-chat": "Turn team chat on or off, who may message whom, audited reads and erasure.",
       "vault": "Sensitive customer numbers and who may reveal them.",
@@ -2769,7 +2769,7 @@
       "journey-bot": "journey bot welcome to close workflow automation",
       "insights": "jev typesafe insights signals lead hot urgent upset intent tag suggestions auto tag campaign replies message check meaning triggers",
       "cases": "bank banks stages sla documents tasks submissions applications coordinators",
-      "case-desk": "case desk desk codes bank code tray routing digest reminder coordinators cover upload sorting",
+      "case-desk": "case desk desk codes bank code tray routing whatsapp routing digest reminder coordinators cover upload sorting csat rating ratings customer satisfaction survey score stars feedback",
       "deal-rooms": "deal room group invite whatsapp group bank officers",
       "team-chat": "internal chat channels messages erase audit private direct messages dm who can message rules agents team leader",
       "vault": "sensitive data emirates id card iban encryption reveal secure",
@@ -12138,7 +12138,6 @@
       "actsFor": "Acts for {companies}",
       "received": "{age} ago",
       "escalated": "Escalated",
-      "open": "Open document",
       "candidates": "Choose the case",
       "noCandidates": "No open case to suggest. Find the case number and file from the sorting queue, or dismiss.",
       "confirmCompany": "This sender does not act for {company}. Type its legal name to confirm.",
@@ -12260,29 +12259,6 @@
       "open": "Open the case desk"
     }
   },
-  "DeskPreview": {
-    "title": "File: {name}",
-    "unnamed": "Unnamed file",
-    "show": "Show file",
-    "reload": "Load again",
-    "loading": "Loading the file…",
-    "openNewTab": "Open in new tab",
-    "imageAlt": "The uploaded file {name}",
-    "frameTitle": "Preview of {name}",
-    "expired": "The link to this file has expired. Load it again to keep viewing.",
-    "errorWord": "Not shown.",
-    "errors": {
-      "notFound": "This file is no longer available to you.",
-      "notAllowed": "You can't view this file.",
-      "notConfigured": "File previews aren't set up on this install.",
-      "generic": "The file couldn't be loaded. Try again.",
-      "broken": "The file couldn't be shown here. Open it in a new tab instead."
-    },
-    "other": {
-      "title": "This kind of file can't be shown here",
-      "hint": "Open it in a new tab to see it."
-    }
-  },
   "DeskForms": {
     "file": {
       "choose": "Choose a file",
@@ -12346,6 +12322,29 @@
         "confirm": "Type the company's legal name above to confirm.",
         "dismiss": "To dismiss, write a reason of at least 3 characters."
       }
+    }
+  },
+  "DeskPreview": {
+    "title": "File: {name}",
+    "unnamed": "Unnamed file",
+    "show": "Show file",
+    "reload": "Load again",
+    "loading": "Loading the file…",
+    "openNewTab": "Open in new tab",
+    "imageAlt": "The uploaded file {name}",
+    "frameTitle": "Preview of {name}",
+    "expired": "The link to this file has expired. Load it again to keep viewing.",
+    "errorWord": "Not shown.",
+    "errors": {
+      "notFound": "This file is no longer available to you.",
+      "notAllowed": "You can't view this file.",
+      "notConfigured": "File previews aren't set up on this install.",
+      "generic": "The file couldn't be loaded. Try again.",
+      "broken": "The file couldn't be shown here. Open it in a new tab instead."
+    },
+    "other": {
+      "title": "This kind of file can't be shown here",
+      "hint": "Open it in a new tab to see it."
     }
   },
   "CaseDeskSettings": {

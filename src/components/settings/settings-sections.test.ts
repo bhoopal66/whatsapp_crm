@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { searchSettings } from './settings-search';
 import {
   SECTION_META,
   SETTINGS_CATEGORIES,
@@ -392,6 +393,26 @@ describe('tab labels', () => {
       }
     }
   );
+
+  // The case desk's panel holds several things people search for by their
+  // own names (CSAT, desk codes, routing, the digest).
+  it.each(LOCALES)('%s.json lets search find the Case desk', (locale) => {
+    const c = settingsCatalogue(locale);
+    const items = SETTINGS_SECTIONS.map((section) => ({
+      section,
+      label: c.sections?.[section] ?? '',
+      terms: `${c.hints?.[section] ?? ''} ${c.keywords?.[section] ?? ''}`,
+    }));
+    for (const q of [
+      'csat',
+      'satisfaction',
+      'desk codes',
+      'routing',
+      'digest',
+    ]) {
+      expect(searchSettings(q, items), q).toContain('case-desk');
+    }
+  });
 
   it.each(LOCALES)('%s.json describes every group', (locale) => {
     const hints = settingsCatalogue(locale).categoryHints ?? {};

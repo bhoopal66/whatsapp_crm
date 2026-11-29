@@ -2734,7 +2734,7 @@
       "journey-bot": "Welcome to Close 봇의 템플릿과 메시지.",
       "insights": "Jev가 채팅을 읽고 리드 평가, 태그 제안, 캠페인 답장 분류, 메시지 점검을 합니다.",
       "cases": "은행, 단계, 작업 템플릿, 서류, SLA 타이머.",
-      "case-desk": "Desk codes, bank coordinators, WhatsApp routing and the customer reminder digest.",
+      "case-desk": "Desk codes, bank coordinators, WhatsApp routing, the customer reminder digest and customer satisfaction (CSAT) ratings.",
       "deal-rooms": "딜룸 초대 링크를 보내는 템플릿.",
       "team-chat": "팀 채팅 켜기·끄기, 누가 누구에게 메시지할 수 있는지, 감사 기록이 남는 열람과 삭제.",
       "vault": "민감한 고객 번호와 열람 권한.",
@@ -2769,7 +2769,7 @@
       "journey-bot": "여정 봇 워크플로 자동화 journey bot",
       "insights": "스마트 인사이트 jev typesafe insights 리드 긴급 태그 제안 캠페인 답장 메시지 점검",
       "cases": "은행 단계 SLA 서류 작업 신청 코디네이터 banks stages documents",
-      "case-desk": "case desk desk codes bank code tray routing digest reminder coordinators cover upload sorting",
+      "case-desk": "case desk desk codes bank code tray routing whatsapp routing digest reminder coordinators cover upload sorting csat rating ratings customer satisfaction survey score stars feedback",
       "deal-rooms": "딜룸 그룹 초대 은행 담당자 deal room invite",
       "team-chat": "내부 채팅 채널 메시지 삭제 감사 internal chat 다이렉트 메시지 DM 메시지 규칙 상담원 팀장 direct messages",
       "vault": "민감 정보 에미레이트 ID 카드 IBAN 암호화 열람 sensitive",
@@ -12138,7 +12138,6 @@
       "actsFor": "{companies} 대리",
       "received": "{age} 전",
       "escalated": "에스컬레이션됨",
-      "open": "문서 열기",
       "candidates": "케이스 선택",
       "noCandidates": "제안할 진행 중인 케이스가 없습니다. 케이스 번호를 찾아 분류 대기열에서 등록하거나 닫으세요.",
       "confirmCompany": "이 발신자는 {company}을(를) 대리하지 않습니다. 확인을 위해 법인명을 입력하세요.",
@@ -12260,29 +12259,6 @@
       "open": "케이스 데스크 열기"
     }
   },
-  "DeskPreview": {
-    "title": "파일: {name}",
-    "unnamed": "이름 없는 파일",
-    "show": "파일 보기",
-    "reload": "다시 불러오기",
-    "loading": "파일을 불러오는 중…",
-    "openNewTab": "새 탭에서 열기",
-    "imageAlt": "업로드된 파일 {name}",
-    "frameTitle": "{name} 미리 보기",
-    "expired": "이 파일 링크가 만료되었습니다. 계속 보려면 다시 불러오세요.",
-    "errorWord": "표시되지 않음.",
-    "errors": {
-      "notFound": "이 파일은 더 이상 볼 수 없습니다.",
-      "notAllowed": "이 파일을 볼 권한이 없습니다.",
-      "notConfigured": "이 설치에서는 파일 미리 보기가 설정되지 않았습니다.",
-      "generic": "파일을 불러오지 못했습니다. 다시 시도하세요.",
-      "broken": "여기에 파일을 표시할 수 없습니다. 새 탭에서 여세요."
-    },
-    "other": {
-      "title": "이 형식의 파일은 여기에 표시할 수 없습니다",
-      "hint": "새 탭에서 열어 확인하세요."
-    }
-  },
   "DeskForms": {
     "file": {
       "choose": "Choose a file",
@@ -12346,6 +12322,29 @@
         "confirm": "Type the company's legal name above to confirm.",
         "dismiss": "To dismiss, write a reason of at least 3 characters."
       }
+    }
+  },
+  "DeskPreview": {
+    "title": "파일: {name}",
+    "unnamed": "이름 없는 파일",
+    "show": "파일 보기",
+    "reload": "다시 불러오기",
+    "loading": "파일을 불러오는 중…",
+    "openNewTab": "새 탭에서 열기",
+    "imageAlt": "업로드된 파일 {name}",
+    "frameTitle": "{name} 미리 보기",
+    "expired": "이 파일 링크가 만료되었습니다. 계속 보려면 다시 불러오세요.",
+    "errorWord": "표시되지 않음.",
+    "errors": {
+      "notFound": "이 파일은 더 이상 볼 수 없습니다.",
+      "notAllowed": "이 파일을 볼 권한이 없습니다.",
+      "notConfigured": "이 설치에서는 파일 미리 보기가 설정되지 않았습니다.",
+      "generic": "파일을 불러오지 못했습니다. 다시 시도하세요.",
+      "broken": "여기에 파일을 표시할 수 없습니다. 새 탭에서 여세요."
+    },
+    "other": {
+      "title": "이 형식의 파일은 여기에 표시할 수 없습니다",
+      "hint": "새 탭에서 열어 확인하세요."
     }
   },
   "CaseDeskSettings": {
