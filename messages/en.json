@@ -156,7 +156,8 @@
     "groupHasCurrentPage": "This group holds the page you are on",
     "workspaceSwitching": "Switching…",
     "workspaceCurrent": "Current workspace",
-    "agentActivity": "Agent activity"
+    "agentActivity": "Agent activity",
+    "copilot": "Copilot"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -214,7 +215,8 @@
     "reports": "Reports",
     "chatTagReport": "Chat tag report",
     "funnelReport": "Sales funnel",
-    "agentActivity": "Agent activity"
+    "agentActivity": "Agent activity",
+    "copilot": "Copilot"
   },
   "Notifications": {
     "title": "Notifications",
@@ -14394,5 +14396,27 @@
     "errors": {
       "notFound": "This case isn't available to you."
     }
+  },
+  "Copilot": {
+    "intro": "Ask about your workspace in plain words: who is waiting, which cases are stuck, what changed. The Copilot reads through the public API and changes nothing, and it remembers your own working context between conversations.",
+    "newConversation": "New conversation",
+    "startHint": "Try one of these, or ask your own question:",
+    "starters": {
+      "waiting": "Which customers have been waiting longest for a reply?",
+      "stuck": "Which open cases look stuck, and at which stage?",
+      "today": "What should my team focus on today?",
+      "memory": "What do you remember about how I like reports?"
+    },
+    "placeholder": "Ask the Copilot…",
+    "send": "Send",
+    "thinking": "Thinking…",
+    "lookingUp": "Looking up: {tool}",
+    "sendFailed": "The Copilot did not answer. Try again.",
+    "streamFailed": "Lost the connection to the Copilot. Start a new conversation to continue.",
+    "turnFailed": "The Copilot could not finish that answer ({code}).",
+    "ended": "This conversation has ended. Start a new one to continue.",
+    "footnote": "Read-only: the Copilot never messages customers or changes data. Check figures before acting on them.",
+    "notSetUpTitle": "The Copilot is not set up",
+    "notSetUpHint": "Your administrator runs the Copilot as a separate service and sets COPILOT_URL and COPILOT_JWT_SECRET. See docs/copilot.md."
   }
 }
