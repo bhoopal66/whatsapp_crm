@@ -47,7 +47,6 @@ top bar's `<h1>` only.
   guests and while the profile loads.
 - Fold state key per user id; unheaded home group never folds.
 - Chat actions menu appears below the thread's `@lg` container width.
-- Dashboard greeting still renders a second `<h1>` (not an identical title).
 
 ## Merge needs
 - Track F adds its report screens as items in `NAV_GROUPS` group `reports`
