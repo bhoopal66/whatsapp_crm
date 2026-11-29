@@ -32,7 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -85,6 +85,7 @@ export function AssistantPanelButton({
 }) {
   const t = useTranslations('ChatAssist');
   const locale = useLocale();
+  const switchId = useId();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
@@ -202,6 +203,7 @@ export function AssistantPanelButton({
   };
 
   const toggle = async (enabled: boolean) => {
+    if (busy) return;
     setBusy('toggle');
     try {
       const res = await fetch('/api/assist/chat/settings', {
@@ -285,19 +287,29 @@ export function AssistantPanelButton({
 
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {settings.canToggle && (
-              <label className="bg-card-2 flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm">
+              // Not a <label>: a label forwards its click to the switch, so
+              // one click on the switch itself toggled it twice (on, then
+              // straight back off). The text names it through aria instead.
+              <div className="bg-card-2 flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm">
                 <span>
-                  <span className="font-medium">{t('switch.label')}</span>
-                  <span className="text-muted-foreground block text-xs">
+                  <span id={`${switchId}-label`} className="font-medium">
+                    {t('switch.label')}
+                  </span>
+                  <span
+                    id={`${switchId}-hint`}
+                    className="text-muted-foreground block text-xs"
+                  >
                     {t('switch.hint')}
                   </span>
                 </span>
                 <Switch
+                  aria-labelledby={`${switchId}-label`}
+                  aria-describedby={`${switchId}-hint`}
                   checked={settings.enabled}
                   disabled={busy === 'toggle'}
                   onCheckedChange={(v) => void toggle(v)}
                 />
-              </label>
+              </div>
             )}
 
             {!usable ? (

@@ -23,6 +23,7 @@ import { PipelineCard } from '@/components/dashboard/home/pipeline-card';
 import { ResponseTimeCard } from '@/components/dashboard/home/response-time-card';
 import { TasksPanel } from '@/components/dashboard/home/tasks-panel';
 import { TeamCard } from '@/components/dashboard/home/team-card';
+import { TeamCasesCard } from '@/components/dashboard/home/team-cases-card';
 import { useWidgetData } from '@/components/dashboard/home/use-widget-data';
 import { DownloadCsvButton } from '@/components/reports/download-csv-button';
 import { Button } from '@/components/ui/button';
@@ -152,7 +153,8 @@ export default function DashboardPage() {
   }).format(refreshedAt);
 
   const hasWork = show('cases') || show('calls');
-  const hasTeam = show('team') || show('numbers') || show('campaigns');
+  const hasTeam =
+    show('team') || show('teamCases') || show('numbers') || show('campaigns');
   const adminRow = show('numbers') || show('campaigns');
 
   return (
@@ -247,6 +249,9 @@ export default function DashboardPage() {
 
       {hasTeam && (
         <Zone title={t('sections.team')}>
+          {show('teamCases') && (
+            <TeamCasesCard refreshKey={refreshKey} className="lg:col-span-3" />
+          )}
           {show('team') && (
             <TeamCard
               refreshKey={refreshKey}
