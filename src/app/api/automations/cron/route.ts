@@ -10,6 +10,7 @@ import {
 import { runMeetingLapseSweep, runSeatAccessSweep } from '@/lib/meetings/lapse'
 import { runHrSweep } from '@/lib/hr/sweep'
 import { runDeskDigests } from '@/lib/desk/digest'
+import { runDeskJudgments } from '@/lib/desk/judge-runner'
 import { sendDeskDigest } from '@/lib/desk/digest-send'
 import { runCaseCsat } from '@/lib/cases/csat'
 import { sendCaseCsat } from '@/lib/cases/csat-send'
@@ -955,6 +956,32 @@ const deskDocTasksDue = everyInterval(60 * 60_000)
  */
 const deskDigestDue = everyInterval(5 * 60_000)
 
+/**
+ * Jev on desk uploads (migration 350): the uploads 350 lists as due
+ * (switched-on workspaces only; tried at most 3 times) are judged, the
+ * answers stored; in shadow nobody sees them. At most every 2 minutes per
+ * process, inside after(); runDeskJudgments never throws and does nothing
+ * without a TypeSafe layer.
+ */
+const deskJudgeDue = everyInterval(2 * 60_000)
+
+function scheduleDeskJudgments() {
+  try {
+    if (!deskJudgeDue()) return
+    after(async () => {
+      const summary = await runDeskJudgments(supabaseAdmin())
+      if (summary && (summary.recorded > 0 || summary.failed > 0)) {
+        console.log('[automations-cron] desk judgments:', summary)
+      }
+    })
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule desk judgments:',
+      err instanceof Error ? err.message : err,
+    )
+  }
+}
+
 function scheduleDeskDigests() {
   try {
     if (!deskDigestDue()) return
@@ -1145,6 +1172,7 @@ export async function GET(request: Request) {
     scheduleHrSweep()
     scheduleDeskTrayEscalation()
     scheduleDeskDigests()
+    scheduleDeskJudgments()
     scheduleCaseCsat()
     scheduleHrAutomsgDrain()
   }
