@@ -5,8 +5,8 @@
  * the chosen file's name (with a remove button) shows beside it. The
  * browser's own "Choose file" control never appears.
  */
-import { useRef } from 'react';
-import { Paperclip, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Camera, Paperclip, UploadCloud, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -70,6 +70,100 @@ export function DeskFilePicker({
       ) : (
         <span className="text-muted-foreground text-xs">{t('file.none')}</span>
       )}
+    </div>
+  );
+}
+
+/**
+ * The Upload screen's picker: several files at once, by dropping them on
+ * the zone, choosing them, or taking a photo with the phone's camera.
+ * Same rule as above: the browser's own file control never shows, only
+ * the app's buttons and a drop zone.
+ */
+export function DeskFileDropzone({
+  id,
+  accept,
+  onFiles,
+  disabled,
+}: {
+  id: string;
+  accept: string;
+  onFiles: (files: File[]) => void;
+  disabled?: boolean;
+}) {
+  const t = useTranslations('DeskUpload');
+  const pick = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const take = (list: FileList | null) => {
+    if (list && list.length > 0) onFiles(Array.from(list));
+  };
+  return (
+    <div
+      onDragOver={(e) => {
+        if (disabled) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        if (!disabled) take(e.dataTransfer.files);
+      }}
+      className={`flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-4 text-center ${
+        over ? 'border-primary bg-primary/5' : 'border-input bg-card-2'
+      }`}
+    >
+      <input
+        ref={pick}
+        id={id}
+        type="file"
+        multiple
+        accept={accept}
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(e) => {
+          take(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={camera}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          take(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <UploadCloud aria-hidden className="text-muted-foreground size-6" />
+      <p className="text-sm">{t('drop.title')}</p>
+      <p className="text-muted-foreground text-xs">{t('drop.hint')}</p>
+      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => pick.current?.click()}
+        >
+          <Paperclip aria-hidden className="size-4" />
+          {t('drop.choose')}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => camera.current?.click()}
+        >
+          <Camera aria-hidden className="size-4" />
+          {t('drop.camera')}
+        </Button>
+      </div>
     </div>
   );
 }
