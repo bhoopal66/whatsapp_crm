@@ -492,3 +492,41 @@ covered by `verify-case-files.sql`. Not covered: test 13 (Jev "Strong" for
 the wrong case) beyond `suggest.test.ts`, 15 (desk suggestion through the
 transfer gate) and 16 (masking), which need the judgment layer that is not
 built.
+
+
+## Second pass (2026-11-29/30): everything the gap report listed
+
+Details live in `docs/plans/track-c-gap-report.md` (what was missing and the
+decisions taken), `track-c-leftovers-notes.md` (Ready check, desk strip,
+board columns) and `track-c-jev-notes.md` (Jev layer, route contract,
+UNVERIFIED list, environment). Migrations now used: **246 (CSAT), 247 (Jev
+judgments), 248 (file preview)**. All three must be applied as a superuser or
+BYPASSRLS role; renumber 247 at merge if another track took it (the Jev verify
+file and `questions.test.ts` name the file).
+
+Built in this pass: redesigned Upload (three steps, chips, drag/camera, named
+button, Copy code), My uploads (summary, counts, search, day groups, one action
+per row), Sorting queue (two panes, plain reasons, chips, case search with
+company and bank, quick reject reasons, batch confirm, Ask uploader, All
+sorted), Ready check with coordinator sign-off, desk strip, document-board
+columns, the Jev layer (J1-J10 behind `JudgePort`, masking, transfer gate,
+shadow mode, bands, weekly precision, settings card) and its screens (reads-as
+line, adoptable kind and document type, flags, team-lead precision line).
+
+Gate results on the final tree: lint 0 errors / 31 warnings; typecheck clean;
+`npm test` 1110 files, 15,863 tests pass; `npm run build` passes; migration
+replay 368 of 368 (Postgres 17 image + real GoTrue/storage containers, not the
+Supabase CLI), `verify-desk-launch-blockers.sql` still last.
+
+Still open (cannot or should not be done here):
+- Jev: docs.typesafe.ai was unreachable, so four wire assumptions are
+  UNVERIFIED (listed in the Jev notes); the 2-week shadow evaluation with 200
+  labelled items per bank must run before Jev is switched to live. Counsel
+  sign-off on the cross-border transfer is required before leaving shadow.
+- No browser check (PDF iframe, 375 px, key handling, drag/camera).
+- Live desk-events list and "uploaded by" on the Companies view need new SQL.
+- Reason sentence says "The uploader" (queue returns only an id).
+- Tray documents are not judged (`jev_judgments` needs an intake item).
+- CSAT stays outside the shared daily cap of 3.
+- `scan.pdf` OCR request: file absent and huggingface.co unreachable.
+- Korean strings are English or unreviewed machine text; Arabic needs native review.
