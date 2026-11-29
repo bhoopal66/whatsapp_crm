@@ -43,6 +43,7 @@ import {
 } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { caseAssistErrorKey } from '@/lib/case-assist/client';
 import type { CaseActionCard } from '@/lib/case-assist/router';
 import {
   cardErrorKey,
@@ -165,16 +166,9 @@ export function CaseAssistantButton({
       }
       if (!res.ok) {
         setResult(null);
+        const key = caseAssistErrorKey(res.status, data.code);
         setError(
-          data.code === 'chat_assist_off'
-            ? tc('errors.off')
-            : data.code === 'ai_not_configured'
-              ? tc('errors.noAi')
-              : res.status === 404
-                ? t('errors.notFound')
-                : res.status === 429
-                  ? tc('errors.busy')
-                  : tc('errors.failed')
+          key === 'notFound' ? t('errors.notFound') : tc(`errors.${key}`)
         );
         return;
       }

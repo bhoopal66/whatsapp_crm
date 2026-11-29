@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: Case brief on a case's Overview
+
+- While the workspace's Assistant is on, a case's **Overview** tab has a
+  **Case brief** card. **Write a brief** gives a short summary: where the
+  case stands, what is holding it up, the next step and the risk. It uses
+  the same facts as the Assistant (stage, documents, timers; never the
+  chat, notes or the customer's name) and changes nothing. A brief is
+  written only when you ask, and is not saved.
+
 ### Added: the Copilot (owners and admins)
 
 - **Reports → Copilot**: ask about the workspace in plain words ("who has

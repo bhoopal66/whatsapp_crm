@@ -14395,6 +14395,12 @@
     },
     "errors": {
       "notFound": "This case isn't available to you."
+    },
+    "briefCard": {
+      "hint": "A short summary: where the case stands, what is holding it up, the next step and the risk. Written from the case's stage, documents and timers only.",
+      "write": "Write a brief",
+      "refresh": "Refresh",
+      "writtenAt": "Written at {time}. Check it before acting on it."
     }
   },
   "Copilot": {
