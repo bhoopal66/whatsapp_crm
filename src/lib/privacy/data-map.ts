@@ -250,6 +250,16 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // 264: a raw inbound event until it is processed (a dead one 14 days):
+  // the customer's number and words. 341's privacy_extensions hooks
+  // export the rows naming the contact's number and settle them as done
+  // with the payload emptied.
+  webhook_inbox: {
+    link: 'phone',
+    class: 'content',
+    erase: 'anonymise',
+    exported: true,
+  },
   flow_runs: {
     link: 'contact',
     class: 'content',
@@ -1111,11 +1121,6 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // evidence, and the per-day spend totals per scope.
             'send_protection_decisions',
             'send_protection_spend',
-            // 264: inbound WhatsApp events waiting to be processed. Not
-            // erased by contact: a row exists before any contact does,
-            // so purge by age is the rule. The payload is emptied when
-            // the event is done; a dead row goes after 14 days.
-            'webhook_inbox',
             'workspace_audit',
             'privacy_requests',
             'privacy_retention_settings',

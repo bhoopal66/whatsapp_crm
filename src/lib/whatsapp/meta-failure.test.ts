@@ -60,12 +60,17 @@ describe('describeMetaFailure', () => {
   });
 });
 
-// describe_meta_failure() (migration 292, first 066) fills the same reason in from
+// describe_meta_failure() (migration 341, before it 292 and 066) fills the same reason in from
 // the cost ledger when a receipt was lost to the wamid-stamp race. If
 // the wordings drift, one campaign shows two phrasings of one failure.
-const SQL = readFileSync(
-  join(process.cwd(), 'supabase/migrations/292_message_failure_reason.sql'),
+const FILE = readFileSync(
+  join(process.cwd(), 'supabase/migrations/341_review_fixes_2.sql'),
   'utf8'
+);
+// Only the function's own body: 341 holds other fixes too.
+const SQL = FILE.slice(
+  FILE.indexOf('CREATE OR REPLACE FUNCTION public.describe_meta_failure('),
+  FILE.indexOf('\n$$;', FILE.indexOf('FUNCTION public.describe_meta_failure('))
 );
 
 describe('describeMetaFailure: TypeScript and SQL agree', () => {
@@ -81,7 +86,12 @@ describe('describeMetaFailure: TypeScript and SQL agree', () => {
 
   it('uses the same fallbacks', () => {
     expect(SQL).toContain(`format('Meta %s: %s'`);
-    expect(SQL).toContain(`'Meta ' || btrim(p_code)`);
+    // Trimmed like String.trim(): every kind of white space, not btrim's
+    // spaces only (341).
+    expect(SQL).toContain(
+      `'Meta ' || regexp_replace(p_code, '^[[:space:]]+|[[:space:]]+$', '', 'g')`
+    );
+    expect(SQL).not.toMatch(/btrim\(p_(code|title|details)\)/);
     expect(SQL).toContain(`'Meta: ' || coalesce(`);
     expect(SQL).toContain(`ELSE '${META_FAILURE_NO_REASON}'`);
   });

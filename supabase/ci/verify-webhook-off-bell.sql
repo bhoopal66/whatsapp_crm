@@ -64,10 +64,11 @@ BEGIN
       FROM notifications nn WHERE account_id = a AND type = 'webhook_disabled') IS NOT TRUE THEN
     failed := failed || 'bell text or where it opens'::text; END IF;
 
-  -- An admin's own session switches it on: the streak starts over.
+  -- Switched back on (the v1 API, service role; since 341 a session may
+  -- only switch it off): the streak starts over.
   PERFORM set_config('request.jwt.claim.sub', u_admin::text, true);
-  PERFORM set_config('request.jwt.claims', json_build_object('sub', u_admin, 'role', 'authenticated')::text, true);
-  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', u_admin, 'role', 'service_role')::text, true);
+  SET LOCAL ROLE service_role;
   UPDATE webhook_endpoints SET is_active = true WHERE id = e;
   RESET ROLE;
   PERFORM set_config('request.jwt.claim.sub', '', true);
