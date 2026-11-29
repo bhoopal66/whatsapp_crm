@@ -44,6 +44,7 @@ import {
   relativeActivity,
   type GroupListChip,
   type GroupListItem,
+  workGroupsOnly,
 } from '@/lib/groups/ui';
 import { onSubmissionGroupRead } from '@/lib/submission-groups/mark-read';
 import { clearUnread, unreadBadgeText } from '@/lib/submission-groups/ui';
@@ -319,7 +320,11 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
     if (groupId) router.push(`/groups/${groupId}`);
   };
 
-  const all = loaded?.groups;
+  // Submission groups have their own page; this one is work groups.
+  const all = useMemo(
+    () => (loaded ? workGroupsOnly(loaded.groups) : undefined),
+    [loaded]
+  );
   const numberOptions = useMemo(() => groupNumbers(all ?? []), [all]);
   // A number filter only while there is a choice, and only a number
   // still listed (a refresh may drop the one picked).
@@ -491,7 +496,7 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
             onRetry={retry}
             className="m-3"
           />
-        ) : loaded.groups.length === 0 ? (
+        ) : (all?.length ?? 0) === 0 ? (
           // With the read failed, nobody can say there are none.
           loaded.partial ? null : !hasWhapi ? (
             <EmptyState

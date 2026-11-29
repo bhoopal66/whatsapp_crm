@@ -12,6 +12,17 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: WhatsApp groups in two kinds in the sidebar
+
+- One **WhatsApp groups** heading in the sidebar holds **Work groups** and
+  **Submission groups**.
+- Each row shows how many groups have unread messages, in brackets after
+  its name, e.g. "Work groups (3)"; nothing is shown at 0.
+- The Work groups page lists only work groups.
+- The Submission groups number now counts groups, not messages.
+
+No migration.
+
 ### Added: the Copilot (owners and admins)
 
 - **Reports → Copilot**: ask about the workspace in plain words ("who has
