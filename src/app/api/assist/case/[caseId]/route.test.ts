@@ -23,6 +23,7 @@ vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: m.supabaseAdmin }));
 
 import { POST } from './route';
 import { POST as RUN } from './run/route';
+import { POST as REVISE } from './revise/route';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const ACCOUNT = '22222222-2222-4222-8222-222222222222';
@@ -56,6 +57,20 @@ const run = (args: unknown, tool = 'case_move_stage') =>
     { params: Promise.resolve({ caseId: CASE }) }
   );
 const move = { caseId: CASE, from: 'Interested', to: 'Submitted' };
+const revise = (body: unknown) =>
+  REVISE(
+    new Request(`http://x/api/assist/case/${CASE}/revise`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ caseId: CASE }) }
+  );
+const editedNote = {
+  pendingId: PENDING,
+  nonce: 'abcdef0123456789abcd',
+  tool: 'case_add_note',
+  args: { caseId: CASE, body: 'edited' },
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -102,6 +117,19 @@ describe('the case assistant routes', () => {
     expect((await run({ ...move, to: 'Approved' })).status).toBe(400);
     expect((await run({ ...move, caseId: OTHER })).status).toBe(400);
     expect((await run({ caseId: CASE }, 'case_request_docs')).status).toBe(400);
+    expect(m.supabaseAdmin).not.toHaveBeenCalled();
+  });
+
+  it('revise refuses while off, and bad edits before building anything', async () => {
+    as('agent');
+    const off = await revise(editedNote);
+    expect(off.status).toBe(403);
+    m.enabled = { enabled: true };
+    expect((await revise({ ...editedNote, nonce: 'x' })).status).toBe(400);
+    expect(
+      (await revise({ ...editedNote, args: { caseId: OTHER, body: 'x' } }))
+        .status
+    ).toBe(400);
     expect(m.supabaseAdmin).not.toHaveBeenCalled();
   });
 });
