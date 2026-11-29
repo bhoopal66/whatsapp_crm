@@ -95,6 +95,9 @@ export const SELECTION_CALLERS = [
   'tool_advice',
   // Desk case suggestion for a tray document (lib/desk/suggest.ts, 235).
   'desk_case',
+  // Desk Jev judgments J1-J10 for a sorting-queue upload (src/lib/judge,
+  // migration 247). Reached only through src/lib/judge/jev.ts.
+  'desk_judge',
 ] as const;
 export type SelectionCaller = (typeof SELECTION_CALLERS)[number];
 export type GatewayCheck = CheckName | SelectionCaller;

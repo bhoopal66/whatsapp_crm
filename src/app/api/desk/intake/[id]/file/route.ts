@@ -12,6 +12,7 @@ import {
   requireUuid,
 } from '@/lib/desk/http';
 import { DeskStore } from '@/lib/desk/store';
+import { recordJudgeDecision } from '@/lib/judge/decision';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
 
 type Params = { params: Promise<{ id: string }> };
@@ -27,12 +28,15 @@ export async function POST(request: Request, { params }: Params) {
     const docKey = optionalText(body.docKey, 64, 'docKey');
     if (docKey !== null && !/^[a-z0-9_]{1,64}$/.test(docKey))
       throw new DeskBadRequest('docKey is not valid');
-    const item = await new DeskStore(supabaseAdmin()).file(
+    const admin = supabaseAdmin();
+    const item = await new DeskStore(admin).file(
       ctx.userId,
       ctx.accountId,
       itemId,
       { caseId: requireUuid(body.caseId, 'caseId'), kind, docKey }
     );
+    // Jev's precision learns what the person chose (247); never throws.
+    await recordJudgeDecision(admin, ctx.userId, ctx.accountId, itemId);
     return NextResponse.json({ item });
   } catch (err) {
     return deskErrorResponse(err, 'intake file');

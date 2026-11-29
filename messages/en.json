@@ -12341,6 +12341,26 @@
       }
     }
   },
+  "DeskJev": {
+    "title": "Jev suggestions",
+    "intro": "Jev reads each upload in the sorting queue and suggests its kind, bank, document type and case. Suggestions are advice only: Jev never files, rejects or sends anything.",
+    "notConfigured": "Jev is not set up on this server, so this switch has no effect yet.",
+    "enabled": "Ask Jev about uploads",
+    "enabledHint": "Off by default.",
+    "mode": "Mode",
+    "modeShadow": "Shadow: answers are stored, nothing is shown",
+    "modeLive": "Live: sorters see the suggestions",
+    "bands": "Bands",
+    "bandsValue": "Strong at {strong} or more, leading the next answer by {margin}; Possible at {possible} or more. A Strong band right less than {target} of the time in a week is demoted to Possible.",
+    "demoted": "{count, plural, =0 {No demoted bands} one {# demoted band} other {# demoted bands}}",
+    "resetDemotions": "Reset demoted bands",
+    "save": "Save",
+    "saved": "Saved",
+    "stale": "Someone else changed these settings. They were reloaded.",
+    "saveFailed": "Could not save",
+    "loadFailed": "Could not load the Jev settings",
+    "retry": "Retry"
+  },
   "DeskPreview": {
     "title": "File: {name}",
     "unnamed": "Unnamed file",

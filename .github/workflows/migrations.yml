@@ -1230,6 +1230,16 @@ jobs:
       - name: Verify case review
         run: supabase db query --local --file supabase/ci/verify-case-review.sql
 
+      # Migration 247: Jev judgments on the case desk. Off and shadow by
+      # default; owners/admins write the settings, version-checked; the
+      # judgment input is a sorter-in-scope read with only readable
+      # candidate cases; recorded rows hold option keys, never text; the
+      # person's decision is recorded once from what was filed; the weekly
+      # precision demotes Strong below target per question version and
+      # bank, once; PDPL export/erase; closed to the API roles.
+      - name: Verify desk Jev judgments
+        run: supabase db query --local --file supabase/ci/verify-desk-jev.sql
+
       # Desk launch blockers. LAST on purpose: part B drives concurrent
       # connections over dblink and commits its fixtures (a workspace of its
       # own). Direct writes to the files table are refused to app roles; a

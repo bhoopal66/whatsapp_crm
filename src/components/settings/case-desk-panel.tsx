@@ -16,6 +16,7 @@ import { DeskCodes } from '@/components/desk/desk-codes';
 import { DigestSettings } from '@/components/desk/digest-settings';
 import { RoutingSettings } from '@/components/desk/routing-settings';
 import { CsatSettingsCard } from '@/components/settings/csat-settings-card';
+import { JevSettingsCard } from '@/components/settings/jev-settings-card';
 import { useAuth } from '@/hooks/use-auth';
 
 export function CaseDeskPanel() {
@@ -51,6 +52,7 @@ export function CaseDeskPanel() {
       <DigestSettings key={`digest-${key}`} />
 
       <CsatSettingsCard />
+      <JevSettingsCard key={`jev-${key}`} />
     </div>
   );
 }

@@ -580,6 +580,14 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     reason: AUDIT,
     exported: false,
   },
+  // 247: Jev's answers about a desk upload (option keys, bands, hashes;
+  // never document text) and the person's final decision
+  jev_judgments: {
+    link: 'contact',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
   desk_tray: {
     link: 'contact',
     class: 'content',
@@ -886,6 +894,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'deal_room_settings',
             'desk_bank_codes',
             'desk_digest_settings',
+            'desk_jev_band_state',
+            'desk_jev_settings',
             'desk_number_seq',
             'desk_settings',
             'privacy_extensions',
