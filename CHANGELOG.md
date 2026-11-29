@@ -32,7 +32,9 @@ and polish.
   answers are kept, unseen, beside the person's own choice, to measure
   how often it is right before anything is shown. No document text is
   stored with them; text sent to Jev has passport, Emirates ID and IBAN
-  numbers and dates of birth masked.
+  numbers and dates of birth masked. A daily check switches a question's
+  Strong band off when it falls below the target (at least 20 decided
+  answers in 7 days) and gives the desk lead a task.
 - Self-hosters: apply `349_desk_ready_overview.sql` as a superuser or
   BYPASSRLS role, after 316. `182_case_file_builds.sql` carries the same
   build-gate body (behind a guard); re-applying it is safe and keeps the

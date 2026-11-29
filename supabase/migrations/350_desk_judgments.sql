@@ -41,6 +41,15 @@
 --  * desk_judge_precision: per question and bank, over a window, how
 --    often a Strong (and a Possible) answer matched the person's
 --    decision, shown or not. Team leaders and up.
+--  * desk_judge_demote_due (service role, the cron, daily): per
+--    switched-on workspace and question with a Strong threshold, the last
+--    7 days' Strong answers that have a person's decision; with at least
+--    p_min_decided (20) of them and fewer right than the workspace's
+--    target, Strong is switched off for that question (demoted_at; a
+--    person sets the threshold again to restore it). Returns the questions
+--    demoted in the last day, with the lead to tell (232's desk_lead_for),
+--    so a task the app failed to raise is raised on the next run (the
+--    task itself is deduplicated on its source_ref).
 --
 -- Jev output is a suggestion: nothing here files, links, rejects, marks
 -- a duplicate, changes a stage or sends anything.
@@ -481,6 +490,61 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.desk_judge_demote_due(p_now timestamptz DEFAULT NULL,
+  p_min_decided integer DEFAULT 20)
+RETURNS TABLE (account_id uuid, question_id text, decided integer, correct integer, hit_rate numeric,
+  target numeric, demoted_at timestamptz, lead_id uuid)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_now timestamptz := coalesce(p_now, now());
+  v_min integer := greatest(1, coalesce(p_min_decided, 20));
+BEGIN
+  WITH stats AS (
+    SELECT t.account_id, t.question_id, s.strong_target AS target,
+           count(*)::integer AS decided,
+           count(*) FILTER (WHERE j.answer = j.human_decision)::integer AS correct
+      FROM public.desk_judge_thresholds t
+      JOIN public.desk_judge_settings s ON s.account_id = t.account_id AND s.enabled
+      JOIN public.desk_judgments j
+        ON j.account_id = t.account_id AND j.question_id = t.question_id
+       AND j.band = 'strong' AND j.human_decision IS NOT NULL
+       AND j.created_at >= v_now - interval '7 days' AND j.created_at < v_now
+     WHERE t.strong IS NOT NULL AND t.demoted_at IS NULL
+     GROUP BY t.account_id, t.question_id, s.strong_target
+  )
+  UPDATE public.desk_judge_thresholds t
+     SET demoted_at = v_now,
+         demoted_reason = format('Strong was right %s of %s times in 7 days (%s%%), below the %s%% target',
+           st.correct, st.decided, round(100.0 * st.correct / st.decided, 1), round(100 * st.target, 1)),
+         updated_at = v_now
+    FROM stats st
+   WHERE t.account_id = st.account_id AND t.question_id = st.question_id
+     AND st.decided >= v_min AND st.correct::numeric / st.decided < st.target;
+
+  RETURN QUERY
+  SELECT t.account_id, t.question_id, st.decided, st.correct,
+         CASE WHEN st.decided > 0 THEN round(st.correct::numeric / st.decided, 4) END,
+         s.strong_target, t.demoted_at, public.desk_lead_for(t.account_id)
+    FROM public.desk_judge_thresholds t
+    JOIN public.desk_judge_settings s ON s.account_id = t.account_id
+    LEFT JOIN LATERAL (
+      SELECT count(*)::integer AS decided,
+             count(*) FILTER (WHERE j.answer = j.human_decision)::integer AS correct
+        FROM public.desk_judgments j
+       WHERE j.account_id = t.account_id AND j.question_id = t.question_id AND j.band = 'strong'
+         AND j.human_decision IS NOT NULL
+         AND j.created_at >= t.demoted_at - interval '7 days' AND j.created_at < t.demoted_at
+    ) st ON true
+   WHERE t.demoted_at IS NOT NULL AND t.demoted_at > v_now - interval '1 day' AND t.demoted_at <= v_now
+   ORDER BY t.account_id, t.question_id COLLATE "C";
+END;
+$$;
+
 -- ---------- 7. Privileges ----------
 
 REVOKE ALL ON FUNCTION
@@ -493,6 +557,7 @@ REVOKE ALL ON FUNCTION
   public.desk_judge_items_due(text, integer, timestamptz),
   public.desk_judgment_record(uuid, text, text, integer, jsonb),
   public.desk_judge_attempt(uuid, text, text, boolean, timestamptz),
+  public.desk_judge_demote_due(timestamptz, integer),
   public.desk_judgments_on_decided(),
   public.desk_judge_precision(uuid, uuid, timestamptz, timestamptz)
 FROM PUBLIC, anon, authenticated, service_role;
@@ -504,5 +569,6 @@ GRANT EXECUTE ON FUNCTION
   public.desk_judge_items_due(text, integer, timestamptz),
   public.desk_judgment_record(uuid, text, text, integer, jsonb),
   public.desk_judge_attempt(uuid, text, text, boolean, timestamptz),
+  public.desk_judge_demote_due(timestamptz, integer),
   public.desk_judge_precision(uuid, uuid, timestamptz, timestamptz)
 TO service_role;

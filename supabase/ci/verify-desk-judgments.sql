@@ -9,7 +9,9 @@
 -- shadow, a demoted Strong is not given; a free-text answer cannot be
 -- stored; recording is idempotent and stores nothing once switched off;
 -- filing, rejecting fills the person's decision on J1-J3; precision is
--- for team leaders and up and counts matches; nothing is granted to
+-- for team leaders and up and counts matches; the daily check demotes a
+-- Strong band below target on at least 20 decided answers, names the
+-- lead, and reports it again for a day only; nothing is granted to
 -- anon / authenticated and the tables force RLS.
 --
 -- ONE statement on purpose (`supabase db query --file` rejects several);
@@ -220,6 +222,44 @@ BEGIN
       WHERE p.question_id = 'J1' AND p.band = 'strong' AND p.bank_code = 'RAK'),
     'precision does not count Strong answers against the person''s decisions');
 
+  -- ---------- 7b. the daily precision check ----------
+  -- J1 Strong so far: 2 decided, 1 right. 17 more (16 right): 19 < 20.
+  INSERT INTO desk_judgments (account_id, item_id, bank_code, question_id, question_version, state_sha256,
+    answer, probabilities, p_answer, mode, band, shown, latency_ms, human_decision, decided_at)
+  SELECT a_acct, i_rak, 'RAK', 'J1', 'qs-d' || g, sha, 'new_case', '{}', 0.95, 'shadow', 'strong', false, 1,
+         CASE WHEN g <= 16 THEN 'new_case' ELSE 'info' END, now()
+    FROM generate_series(1, 17) g;
+  -- J2: 20 Strong answers, all right.
+  INSERT INTO desk_judgments (account_id, item_id, bank_code, question_id, question_version, state_sha256,
+    answer, probabilities, p_answer, mode, band, shown, latency_ms, human_decision, decided_at)
+  SELECT a_acct, i_rak, 'RAK', 'J2', 'qs-e' || g, sha, 'RAK', '{}', 0.95, 'shadow', 'strong', false, 1, 'RAK', now()
+    FROM generate_series(1, 20) g;
+  n := n + 1; failed := failed || pg_temp.dj_ok(
+    NOT EXISTS (SELECT 1 FROM desk_judge_demote_due(now() + interval '1 minute') d WHERE d.account_id = a_acct)
+    AND (SELECT demoted_at IS NULL FROM desk_judge_thresholds WHERE account_id = a_acct AND question_id = 'J1'),
+    'Strong was demoted on fewer than 20 decided answers');
+  INSERT INTO desk_judgments (account_id, item_id, bank_code, question_id, question_version, state_sha256,
+    answer, probabilities, p_answer, mode, band, shown, latency_ms, human_decision, decided_at)
+  VALUES (a_acct, i_rak, 'RAK', 'J1', 'qs-d18', sha, 'new_case', '{}', 0.95, 'shadow', 'strong', false, 1,
+          'new_case', now());
+  -- 20 decided, 18 right: 90% < 98%.
+  n := n + 1; failed := failed || pg_temp.dj_ok(
+    (SELECT d.question_id = 'J1' AND d.decided = 20 AND d.correct = 18 AND d.hit_rate = 0.9
+            AND d.target = 0.98 AND d.lead_id = u_owner
+       FROM desk_judge_demote_due(now() + interval '1 minute') d WHERE d.account_id = a_acct),
+    'Strong below its target on 20 answers was not demoted and reported with the lead');
+  n := n + 1; failed := failed || pg_temp.dj_ok(
+    (SELECT demoted_at = now() + interval '1 minute' AND demoted_reason LIKE 'Strong was right 18 of 20 times%'
+       FROM desk_judge_thresholds WHERE account_id = a_acct AND question_id = 'J1')
+    AND (SELECT demoted_at IS NULL FROM desk_judge_thresholds WHERE account_id = a_acct AND question_id = 'J2'),
+    'the demotion was not stored with its reason, or a question above its target was demoted');
+  n := n + 1; failed := failed || pg_temp.dj_ok(
+    (SELECT count(*) FROM desk_judge_demote_due(now() + interval '2 minutes') d WHERE d.account_id = a_acct) = 1
+    AND (SELECT demoted_at = now() + interval '1 minute' FROM desk_judge_thresholds
+          WHERE account_id = a_acct AND question_id = 'J1')
+    AND NOT EXISTS (SELECT 1 FROM desk_judge_demote_due(now() + interval '2 days') d WHERE d.account_id = a_acct),
+    'a demotion is not reported again within the day (for a failed task), re-stamped, or still reported after it');
+
   -- ---------- 8. switched off: nothing stored ----------
   j := desk_judge_set(u_owner, a_acct, false, 0.98);
   n := n + 1; failed := failed || pg_temp.dj_ok(desk_judgment_record(i_none, 'qs-v5', sha, 1, rows3) = 0
@@ -236,6 +276,7 @@ BEGIN
     AND NOT has_table_privilege('service_role', 'public.desk_judgments', 'INSERT')
     AND NOT has_table_privilege('authenticated', 'public.desk_judge_attempts', 'SELECT')
     AND has_function_privilege('service_role', 'public.desk_judge_attempt(uuid, text, text, boolean, timestamptz)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'public.desk_judge_demote_due(timestamptz, integer)', 'EXECUTE')
     AND (SELECT bool_and(relforcerowsecurity) FROM pg_class
           WHERE oid IN ('public.desk_judgments'::regclass, 'public.desk_judge_settings'::regclass,
                         'public.desk_judge_banks'::regclass, 'public.desk_judge_thresholds'::regclass,
@@ -247,7 +288,7 @@ BEGIN
     IF SQLERRM <> 'DJG_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 26 THEN RAISE EXCEPTION 'verify-desk-judgments: only % checks ran', n; END IF;
+  IF n <> 30 THEN RAISE EXCEPTION 'verify-desk-judgments: only % checks ran', n; END IF;
   failed := array_remove(failed, NULL);
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-desk-judgments failed: %', array_to_string(failed, '; ');

@@ -4,7 +4,11 @@ vi.mock('@/lib/typesafe', () => ({ getDecisionLayer: () => null }));
 
 import { DESK_INTAKE_QS_VERSION } from '@/lib/typesafe/questions/desk-intake';
 
-import { judgeInputFor, runDeskJudgments } from './judge-runner';
+import {
+  judgeInputFor,
+  runDeskJudgeDemotions,
+  runDeskJudgments,
+} from './judge-runner';
 
 const ITEM = {
   item_id: 'i1',
@@ -220,5 +224,75 @@ describe('runDeskJudgments', () => {
       readPages,
     });
     expect(readPages).not.toHaveBeenCalled();
+  });
+});
+
+describe('runDeskJudgeDemotions', () => {
+  const demoted = {
+    account_id: 'a1',
+    question_id: 'J1',
+    decided: 20,
+    correct: 18,
+    hit_rate: '0.9000',
+    target: '0.980',
+    demoted_at: '2026-11-29T10:00:00.123+00:00',
+    lead_id: 'u-lead',
+  };
+  const adminAnswering = (answer: { data?: unknown; error?: unknown }) =>
+    ({
+      rpc: vi.fn().mockResolvedValue({ data: null, error: null, ...answer }),
+    }) as never;
+
+  it('raises one task per demotion for the lead, keyed so a retry is a no-op', async () => {
+    const createTask = vi.fn().mockResolvedValue({ id: 't1', created: true });
+    const summary = await runDeskJudgeDemotions(
+      adminAnswering({ data: [demoted] }),
+      createTask,
+      () => new Date('2026-11-29T11:00:00Z')
+    );
+    expect(summary).toEqual({ demoted: 1, told: 1, failed: 0 });
+    const task = createTask.mock.calls[0][1];
+    expect(task).toMatchObject({
+      accountId: 'a1',
+      kind: 'follow_up',
+      source: 'automation',
+      sourceRef: 'desk_judge_demoted:J1:2026-11-29T10:00:00',
+      assignedTo: 'u-lead',
+    });
+    expect(task.note).toContain('right 18 of 20 times (90%)');
+    expect(task.note).toContain('the 98% target');
+  });
+
+  it('counts a task that was already raised as not told again', async () => {
+    const createTask = vi.fn().mockResolvedValue({ id: 't1', created: false });
+    expect(
+      await runDeskJudgeDemotions(
+        adminAnswering({ data: [demoted] }),
+        createTask
+      )
+    ).toEqual({ demoted: 1, told: 0, failed: 0 });
+  });
+
+  it('never throws: a failed task is counted, a failed check is null', async () => {
+    const createTask = vi.fn().mockRejectedValue(new Error('boom'));
+    expect(
+      await runDeskJudgeDemotions(
+        adminAnswering({ data: [demoted] }),
+        createTask
+      )
+    ).toEqual({ demoted: 1, told: 0, failed: 1 });
+    expect(
+      await runDeskJudgeDemotions(
+        adminAnswering({ error: { code: '42883' } }),
+        createTask
+      )
+    ).toBeNull();
+    expect(
+      await runDeskJudgeDemotions(adminAnswering({ data: 1 }), createTask)
+    ).toEqual({ demoted: 0, told: 0, failed: 0 });
+    const throwing = {
+      rpc: vi.fn().mockRejectedValue(new Error('down')),
+    } as never;
+    expect(await runDeskJudgeDemotions(throwing, createTask)).toBeNull();
   });
 });

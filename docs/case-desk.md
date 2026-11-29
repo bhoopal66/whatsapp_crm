@@ -347,6 +347,11 @@ switch, then per bank **Off**, **Shadow** or **On**.
   threshold, no band). The design's default target: a Strong answer is
   right at least 98 times in 100 (an assumption for the owner to
   confirm).
+- **Daily precision check:** over the last 7 days, if a question's
+  Strong answers that a person has since decided number at least 20 and
+  are right less often than the target, Strong is switched off for that
+  question (Possible still shows) and the desk lead gets a follow-up
+  task. Setting the question's threshold again brings Strong back.
 - Stored: the question and its version, a hash of what was sent, the
   answer as an option label, the probabilities, the band, whether it was
   shown, the person's decision and how long Jev took. **No document

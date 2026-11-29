@@ -15,6 +15,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { extractPdfPages } from '@/lib/ai/extract-text';
+import { createSystemTask } from '@/lib/tasks/system';
 import { getDecisionLayer } from '@/lib/typesafe';
 import type {
   DeskIntakeJudgment,
@@ -274,6 +275,74 @@ export async function runDeskJudgments(
       '[desk-judge] pass failed:',
       err instanceof Error ? err.message : err
     );
+  }
+  return summary;
+}
+
+export interface DemotionSummary {
+  demoted: number;
+  told: number;
+  failed: number;
+}
+
+/**
+ * The daily precision check (migration 350, design 7.3 step 5): SQL
+ * switches Strong off for a question below the workspace's target and
+ * returns the demotions of the last day; each becomes one follow-up task
+ * for the desk lead (deduplicated on its source_ref, so a retry never
+ * raises a second). Null when the check could not run. Never throws.
+ */
+export async function runDeskJudgeDemotions(
+  admin: SupabaseClient,
+  createTask: typeof createSystemTask = createSystemTask,
+  now: () => Date = () => new Date()
+): Promise<DemotionSummary | null> {
+  let rows: Record<string, unknown>[];
+  try {
+    const { data, error } = await admin.rpc('desk_judge_demote_due', {
+      p_now: now().toISOString(),
+    });
+    if (error) {
+      console.error('[desk-judge] precision check failed:', error.code);
+      return null;
+    }
+    // A TABLE function answers an array; anything else is no rows.
+    rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+  } catch (err) {
+    console.error(
+      `[desk-judge] precision check failed: ${err instanceof Error ? err.name : typeof err}`
+    );
+    return null;
+  }
+  const summary: DemotionSummary = { demoted: rows.length, told: 0, failed: 0 };
+  for (const r of rows) {
+    const accountId = str(r.account_id);
+    const question = str(r.question_id);
+    const demotedAt = str(r.demoted_at);
+    if (!accountId || !question || !demotedAt) continue;
+    const pct = (v: unknown) => `${Math.round(Number(v) * 1000) / 10}%`;
+    try {
+      const t = await createTask(admin, {
+        accountId,
+        kind: 'follow_up',
+        source: 'automation',
+        sourceRef: `desk_judge_demoted:${question}:${demotedAt.slice(0, 19)}`,
+        title: `Jev's Strong suggestions were switched off for ${question}`,
+        note: `In the last 7 days Strong was right ${String(r.correct)} of ${String(r.decided)} times (${pct(r.hit_rate)}), below the ${pct(r.target)} target. Possible suggestions still show. Set the question's threshold again in Settings > Case desk to bring Strong back.`,
+        assignedTo: str(r.lead_id),
+        meta: {
+          desk_judge_question: question,
+          desk_judge_decided: r.decided,
+          desk_judge_correct: r.correct,
+        },
+      });
+      if (t.created) summary.told += 1;
+    } catch (err) {
+      summary.failed += 1;
+      console.error(
+        `[desk-judge] demotion task failed: ${err instanceof Error ? err.name : typeof err}`
+      );
+    }
   }
   return summary;
 }

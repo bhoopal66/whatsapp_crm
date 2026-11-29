@@ -10,7 +10,7 @@ import {
 import { runMeetingLapseSweep, runSeatAccessSweep } from '@/lib/meetings/lapse'
 import { runHrSweep } from '@/lib/hr/sweep'
 import { runDeskDigests } from '@/lib/desk/digest'
-import { runDeskJudgments } from '@/lib/desk/judge-runner'
+import { runDeskJudgeDemotions, runDeskJudgments } from '@/lib/desk/judge-runner'
 import { sendDeskDigest } from '@/lib/desk/digest-send'
 import { runCaseCsat } from '@/lib/cases/csat'
 import { sendCaseCsat } from '@/lib/cases/csat-send'
@@ -964,6 +964,9 @@ const deskDigestDue = everyInterval(5 * 60_000)
  * without a TypeSafe layer.
  */
 const deskJudgeDue = everyInterval(2 * 60_000)
+// The precision check (Strong below target -> switched off, lead told):
+// daily, over a rolling 7 days.
+const deskJudgeDemoteDue = everyInterval(24 * 60 * 60_000)
 
 function scheduleDeskJudgments() {
   try {
@@ -972,6 +975,12 @@ function scheduleDeskJudgments() {
       const summary = await runDeskJudgments(supabaseAdmin())
       if (summary && (summary.recorded > 0 || summary.failed > 0)) {
         console.log('[automations-cron] desk judgments:', summary)
+      }
+      if (deskJudgeDemoteDue()) {
+        const demoted = await runDeskJudgeDemotions(supabaseAdmin())
+        if (demoted && demoted.demoted > 0) {
+          console.log('[automations-cron] desk judge demotions:', demoted)
+        }
       }
     })
   } catch (err) {

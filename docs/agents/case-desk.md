@@ -202,3 +202,7 @@ package 035a-c. `docs/case-desk.md` is the contract.
   in the check (`redact` plus `maskDateOfBirth`). Not asked yet: J4/J5
   (the tray's own suggestion covers J4), J8 (needs a second request after
   J3), and J9 is built but the runner does not feed it earlier versions.
+  `desk_judge_demote_due` (daily, rolling 7 days, at least 20 decided
+  Strong answers) demotes in SQL and returns the last day's demotions, so
+  `runDeskJudgeDemotions` raises the lead's task idempotently
+  (`source_ref` = question + demotion time) even after a failed run.
