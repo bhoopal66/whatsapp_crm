@@ -9605,7 +9605,7 @@
   "Cases": {
     "title": "케이스",
     "newLead": "새 리드",
-    "subtitle": "담당하는 모든 제출 케이스를 가장 급한 것부터 보여 줍니다.",
+    "subtitle": "담당하는 모든 케이스(신규와 제출)를 가장 급한 것부터 보여 줍니다.",
     "filtersButton": "필터",
     "clearFilters": "필터 지우기",
     "filters": {
@@ -9851,6 +9851,7 @@
     "ref": "참조 {ref}",
     "due": "마감 {when}",
     "people": "상담원: {agent} · 코디네이터: {coordinator}",
+    "peopleAgent": "상담원: {agent}",
     "group": "WhatsApp 그룹",
     "closed": "종료됨",
     "closedWith": "종료됨: {outcome}",
@@ -9988,6 +9989,7 @@
       "loadFailed": "작업을 불러오지 못했습니다.",
       "empty": "아직 작업이 없습니다.",
       "noTemplates": "작업 템플릿을 사용하려면 케이스의 은행을 지정하세요.",
+      "noTemplatesForBank": "이 은행에는 아직 작업 템플릿이 없습니다. 관리자가 설정 → 케이스에서 추가합니다.",
       "overdue": "기한 초과",
       "due": "기한 {when}",
       "noDue": "기한 없음",
@@ -10026,6 +10028,7 @@
       "loading": "서류를 불러오는 중…",
       "loadFailed": "서류를 불러오지 못했습니다.",
       "noChecklist": "서류 체크리스트가 없습니다. 필요한 서류를 보려면 케이스의 은행과 상품을 지정하세요.",
+      "noChecklistForBank": "이 은행과 상품의 서류 체크리스트가 아직 없습니다. 관리자가 설정 → 케이스에서 추가합니다.",
       "missing": "{count, plural, =0 {누락된 서류 없음} other {누락된 서류 #건}}",
       "status": {
         "none": "요청 전",
