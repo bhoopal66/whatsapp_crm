@@ -12,6 +12,7 @@ import { runHrSweep } from '@/lib/hr/sweep'
 import { runDeskDigests } from '@/lib/desk/digest'
 import { sendDeskDigest } from '@/lib/desk/digest-send'
 import { runCaseCsat } from '@/lib/cases/csat'
+import { runJevPrecision } from '@/lib/judge/precision'
 import { sendCaseCsat } from '@/lib/cases/csat-send'
 import {
   runDeskDocTasks,
@@ -834,6 +835,32 @@ function scheduleCaseCsat() {
   }
 }
 
+/**
+ * Jev's weekly precision check on the case desk (migration 247): demotes
+ * a question's STRONG band below the workspace's target and raises one
+ * task for the desk lead. Only workspaces that switched Jev on. At most
+ * daily per process (the SQL looks back 7 days; a repeat changes nothing
+ * and the task dedupes per ISO week), inside after(); never throws.
+ */
+const jevPrecisionDue = everyInterval(24 * 60 * 60_000)
+
+function scheduleJevPrecision() {
+  try {
+    if (!jevPrecisionDue()) return
+    after(async () => {
+      const summary = await runJevPrecision(supabaseAdmin())
+      if (summary && (summary.demoted > 0 || summary.failed > 0)) {
+        console.log('[automations-cron] jev precision:', summary)
+      }
+    })
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the jev precision check:',
+      err instanceof Error ? err.message : err,
+    )
+  }
+}
+
 function scheduleDeskTrayEscalation() {
   try {
     if (!deskTrayDue()) return
@@ -977,6 +1004,7 @@ export async function GET(request: Request) {
     scheduleDeskTrayEscalation()
     scheduleDeskDigests()
     scheduleCaseCsat()
+    scheduleJevPrecision()
     scheduleHrAutomsgDrain()
   }
 }
