@@ -82,6 +82,16 @@ the database owner. If a decision cannot be written, the call is refused
 The app never removes audit rows. Retention (for example archiving old
 rows) is an operator task; nothing is partitioned today.
 
+Owners and admins read it at **Reports → Agent activity**
+(`/reports/agent-activity`): one line per action in the active
+workspace, folding a proposal's rows (proposed, confirmed or declined,
+run) by pending id: who asked, the tool, what the person decided and
+whether it ran, over 7, 30 or 90 days. The route
+(`/api/reports/agent-activity`) calls `requireRole('admin')` and reads on
+the service role (the table has no policy) scoped to the account it
+resolved; at most 2,000 rows per request, and it says when a period holds
+more. The audit holds no arguments, so the screen shows no message text.
+
 ## The cron
 
 The automations cron (`GET /api/automations/cron`) runs, inside `after()`:

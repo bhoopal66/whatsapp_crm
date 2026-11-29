@@ -155,7 +155,8 @@
     "hr": "HR",
     "groupHasCurrentPage": "This group holds the page you are on",
     "workspaceSwitching": "Switching…",
-    "workspaceCurrent": "Current workspace"
+    "workspaceCurrent": "Current workspace",
+    "agentActivity": "Agent activity"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -212,7 +213,8 @@
     "liveView": "Live view",
     "reports": "Reports",
     "chatTagReport": "Chat tag report",
-    "funnelReport": "Sales funnel"
+    "funnelReport": "Sales funnel",
+    "agentActivity": "Agent activity"
   },
   "Notifications": {
     "title": "Notifications",
@@ -7979,6 +7981,10 @@
         "name": "Sales funnel",
         "description": "New chats followed through interest, cases, submission and approval."
       },
+      "agent_activity": {
+        "name": "Agent activity",
+        "description": "Every Assistant proposal and action: who asked, what they decided, and whether it ran."
+      },
       "chat_tags": {
         "name": "Chat tags",
         "description": "How many chats sit on each tag now, and which tags they moved to in a period."
@@ -14302,5 +14308,54 @@
       "failed": "The assistant couldn't answer. Try again.",
       "toggle": "Couldn't change the setting."
     }
+  },
+  "AgentActivity": {
+    "intro": "Every Assistant proposal and action in this workspace, one line each: who asked, what they decided, and whether it ran. No message text is kept here.",
+    "periodLabel": "Period",
+    "periods": {
+      "7d": "7 days",
+      "30d": "30 days",
+      "90d": "90 days"
+    },
+    "summary": {
+      "proposed": "Proposed",
+      "approved": "Approved",
+      "declined": "Declined or expired",
+      "done": "Done",
+      "failed": "Failed",
+      "blocked": "Blocked"
+    },
+    "columns": {
+      "when": "When",
+      "person": "Person",
+      "action": "Action",
+      "outcome": "Outcome"
+    },
+    "tools": {
+      "chat_read": "Read the chat",
+      "chat_set_tag": "Set the chat tag",
+      "chat_create_task": "Create a follow-up task",
+      "chat_assign": "Assign the chat",
+      "chat_add_note": "Add an internal note"
+    },
+    "status": {
+      "proposed": "Waiting for confirm",
+      "declined": "Declined",
+      "expired": "Expired, not confirmed",
+      "confirmed": "Approved, not run yet",
+      "done": "Done",
+      "failed": "Failed",
+      "blocked": "Blocked"
+    },
+    "approvedBy": "Approved by {name}",
+    "readOnly": "Read only, no approval needed",
+    "reason": "Reason: {reason}",
+    "unknownPerson": "Former member",
+    "system": "System",
+    "emptyTitle": "No agent activity in this period",
+    "emptyHint": "The inbox Assistant stays off until an admin switches it on.",
+    "truncated": "Showing the latest {count, number} events of this period.",
+    "loadFailed": "Could not load the agent activity.",
+    "retry": "Try again"
   }
 }
