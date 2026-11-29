@@ -4741,6 +4741,16 @@
         "title": "Extensions",
         "linked": "{count, plural, one {# extension} other {# extensions}} linked to people",
         "manage": "Manage extensions"
+      },
+      "transcripts": {
+        "title": "Call transcripts",
+        "hint": "Turn recorded calls into text, so anyone who may play a recording can also read it. Only recordings that can be played are transcribed, one at a time, by your own speech-to-text service.",
+        "switchedOn": "Call transcripts switched on",
+        "switchedOff": "Call transcripts switched off",
+        "saveFailed": "Couldn't change the setting.",
+        "notConfigured": "The speech-to-text service isn't set up yet (CALL_TRANSCRIBE_URL), so nothing is transcribed. See docs/call-transcripts.md.",
+        "needsMigration": "Apply migration 335 to use call transcripts.",
+        "privacy": "A transcript is erased with its recording, under the retention period and on a customer's erasure, and each read is logged like a playback."
       }
     },
     "consentRetention": {
@@ -7318,6 +7328,17 @@
       "calls": "No calls with this customer yet.",
       "whatsapp": "No WhatsApp messages with this customer yet.",
       "notes": "No notes yet. Add the first one above."
+    },
+    "transcript": {
+      "show": "Transcript",
+      "hide": "Hide transcript",
+      "machine": "Machine transcript: check it against the recording before relying on it.",
+      "machineWithLanguage": "Machine transcript ({language}): check it against the recording before relying on it.",
+      "none": "No transcript for this call.",
+      "working": "This call is being transcribed. Check back in a few minutes.",
+      "failed": "This call could not be transcribed.",
+      "refused": "This recording can't be opened now (held, erased or deleted under the retention period), so neither can its transcript.",
+      "error": "Couldn't load the transcript. Try again."
     }
   },
   "CallsPage": {

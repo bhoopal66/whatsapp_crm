@@ -161,6 +161,8 @@ These features send customer text to providers outside the UAE:
 - HR AI drafts;
 - semantic search of the knowledge base (OpenAI embeddings);
 - the safety checks and insights (Jev / TypeSafe, US);
+- call transcripts, only when `CALL_TRANSCRIBE_URL` points at OpenAI
+  rather than your own service (see [call-transcripts.md](call-transcripts.md));
 - the Copilot (Anthropic; what it reads from the CRM, see
   [copilot.md](copilot.md)), and its memory (Supermemory) only if
   `COPILOT_MEMORY_CAPTURE` is switched on.

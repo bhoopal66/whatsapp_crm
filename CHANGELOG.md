@@ -12,6 +12,19 @@ and polish.
 
 ## [Unreleased]
 
+### Added: call transcripts (**Migration required: 335**)
+
+- Recorded calls can be turned into text: **Transcript** under a call's
+  recording (customer page and Calls list) shows what was said, to
+  anyone who may play that recording. Each read is logged like a play.
+- Off until both: the operator runs a speech-to-text service of their
+  own (any OpenAI-compatible transcription server, e.g. Whisper; see
+  `docs/call-transcripts.md`) and sets `CALL_TRANSCRIBE_URL`, and an
+  owner or admin switches it on in Settings > Phone system.
+- A transcript is erased with its recording (retention period, a
+  customer's erasure) and included in a customer's export.
+- Apply `supabase/migrations/335_call_transcripts.sql`.
+
 ### Changed: "AI colleagues. Natural collaboration."
 
 - The login page shows Taamul Connect's tagline under the logo, and the
