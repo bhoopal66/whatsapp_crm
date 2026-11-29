@@ -155,7 +155,8 @@
     "hr": "HR",
     "groupHasCurrentPage": "현재 보고 있는 페이지가 이 그룹에 있습니다",
     "workspaceSwitching": "전환 중…",
-    "workspaceCurrent": "현재 워크스페이스"
+    "workspaceCurrent": "현재 워크스페이스",
+    "agentActivity": "에이전트 활동"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -212,7 +213,8 @@
     "liveView": "Live view",
     "reports": "보고서",
     "chatTagReport": "채팅 태그 보고서",
-    "funnelReport": "판매 퍼널"
+    "funnelReport": "판매 퍼널",
+    "agentActivity": "에이전트 활동"
   },
   "Notifications": {
     "title": "알림",
@@ -7979,6 +7981,10 @@
         "name": "영업 퍼널",
         "description": "새 채팅이 관심, 케이스, 제출, 승인까지 어떻게 이어지는지 봅니다."
       },
+      "agent_activity": {
+        "name": "에이전트 활동",
+        "description": "어시스턴트의 모든 제안과 작업: 누가 요청했고, 무엇을 결정했으며, 실행되었는지."
+      },
       "chat_tags": {
         "name": "채팅 태그",
         "description": "지금 각 태그에 있는 채팅 수와, 기간 동안 어느 태그로 옮겨졌는지 봅니다."
@@ -13457,7 +13463,9 @@
       "sla_due_soon": "SLA 임박",
       "docs_missing": "서류 누락",
       "draft_waiting": "초안 대기 중",
-      "draft_old": "24시간 넘은 초안"
+      "draft_old": "24시간 넘은 초안",
+      "customer_waiting": "고객이 답장을 기다리는 중",
+      "case_stalled": "7일 동안 활동 없음"
     }
   },
   "WorklistWaiting": {
@@ -14300,5 +14308,54 @@
       "failed": "도우미가 답하지 못했습니다. 다시 시도하세요.",
       "toggle": "설정을 바꾸지 못했습니다."
     }
+  },
+  "AgentActivity": {
+    "intro": "이 워크스페이스에서 어시스턴트가 제안하고 실행한 모든 작업을 한 줄씩 보여 줍니다. 누가 요청했고, 무엇을 결정했으며, 실행되었는지. 메시지 내용은 저장하지 않습니다.",
+    "periodLabel": "기간",
+    "periods": {
+      "7d": "7일",
+      "30d": "30일",
+      "90d": "90일"
+    },
+    "summary": {
+      "proposed": "제안됨",
+      "approved": "승인됨",
+      "declined": "거절 또는 만료",
+      "done": "완료",
+      "failed": "실패",
+      "blocked": "차단됨"
+    },
+    "columns": {
+      "when": "시간",
+      "person": "사람",
+      "action": "작업",
+      "outcome": "결과"
+    },
+    "tools": {
+      "chat_read": "채팅 읽기",
+      "chat_set_tag": "채팅 태그 지정",
+      "chat_create_task": "후속 작업 만들기",
+      "chat_assign": "채팅 배정",
+      "chat_add_note": "내부 메모 추가"
+    },
+    "status": {
+      "proposed": "확인 대기",
+      "declined": "거절됨",
+      "expired": "확인 없이 만료",
+      "confirmed": "승인됨, 아직 실행 안 됨",
+      "done": "완료",
+      "failed": "실패",
+      "blocked": "차단됨"
+    },
+    "approvedBy": "{name} 님이 승인",
+    "readOnly": "읽기 전용, 승인 불필요",
+    "reason": "사유: {reason}",
+    "unknownPerson": "이전 구성원",
+    "system": "시스템",
+    "emptyTitle": "이 기간에 에이전트 활동이 없습니다",
+    "emptyHint": "받은편지함 어시스턴트는 관리자가 켜기 전까지 꺼져 있습니다.",
+    "truncated": "이 기간의 최근 이벤트 {count, number}개를 표시합니다.",
+    "loadFailed": "에이전트 활동을 불러오지 못했습니다.",
+    "retry": "다시 시도"
   }
 }

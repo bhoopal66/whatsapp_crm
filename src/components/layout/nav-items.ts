@@ -34,6 +34,7 @@ import {
   UserSearch,
   Filter,
   Tags,
+  Bot,
 } from 'lucide-react';
 
 import {
@@ -380,6 +381,14 @@ export const NAV_GROUPS: NavGroup[] = [
         href: '/reports/funnel',
         labelKey: 'funnelReport',
         icon: Filter,
+        minRole: 'admin',
+        guarded: true,
+      },
+      // Every Assistant proposal and action (assist_audit, migration 120).
+      {
+        href: '/reports/agent-activity',
+        labelKey: 'agentActivity',
+        icon: Bot,
         minRole: 'admin',
         guarded: true,
       },
