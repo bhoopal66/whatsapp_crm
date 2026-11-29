@@ -21,6 +21,10 @@ and polish.
 - **A case:** the page lines up with the list, the header shows priority
   only when it is high or urgent and the coordinator only when there is
   one, and on a phone the actions are one row that scrolls sideways.
+  **Move stage** is the header's main button, and the Overview's **Next
+  step** card carries its own button (Move stage, or Request missing
+  documents when documents are what is missing). Memory and Audit sit in
+  a card like the other tabs.
 - **Tasks and Documents** no longer ask you to set a bank that is already
   set: they say the bank has no task templates or document checklist yet,
   and that an admin adds them in Settings → Cases.
