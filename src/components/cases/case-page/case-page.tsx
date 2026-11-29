@@ -1,5 +1,6 @@
 'use client';
 
+import { CaseRefTag } from '@/components/cases/case-ref-tag';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useStageLabel } from '@/hooks/use-stage-label';
@@ -438,6 +439,10 @@ export function CasePage({ caseId }: { caseId: string }) {
                   title
                 )}
               </h1>
+              <CaseRefTag
+                refNumber={c.refNumber}
+                className="me-0 px-1.5 py-0.5 text-xs"
+              />
               <span
                 className={cn(
                   'inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium',

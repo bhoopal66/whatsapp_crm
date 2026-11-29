@@ -453,6 +453,30 @@
         "read": "{pct}% 읽음",
         "empty": "발송 중이거나 예약된 캠페인이 없습니다",
         "newBroadcast": "새 브로드캐스트"
+      },
+      "teamCases": {
+        "title": "팀원별 신규 케이스",
+        "subtitle": "NEW = 접수되었으나 아직 제출 전. SUB = 제출됨. 내가 볼 수 있는 케이스만 집계합니다.",
+        "action": "케이스 열기",
+        "periodLabel": "기간",
+        "periods": {
+          "today": "오늘",
+          "7d": "7일",
+          "30d": "30일"
+        },
+        "columns": {
+          "member": "팀원",
+          "opened": "접수",
+          "submitted": "제출",
+          "openNew": "진행 중, 신규",
+          "openSubmitted": "진행 중, 제출됨"
+        },
+        "total": "합계",
+        "formerMember": "이전 팀원",
+        "empty": "이 기간에 케이스가 없습니다",
+        "emptyHint": "팀의 신규 및 제출된 케이스가 여기에 표시됩니다.",
+        "notMigrated": "케이스 번호가 아직 설정되지 않았습니다",
+        "notMigratedHint": "팀원별 케이스를 집계하려면 마이그레이션 334를 적용하세요."
       }
     },
     "conversationsChart": {
@@ -9669,6 +9693,10 @@
     "search": {
       "label": "Search cases",
       "placeholder": "Case number, caption code or customer name"
+    },
+    "refNumber": {
+      "newTitle": "신규 케이스: 아직 제출 전",
+      "submittedTitle": "제출된 케이스"
     }
   },
   "CaseViews": {

@@ -9,6 +9,7 @@ function row(over: Partial<InboxRow> = {}): InboxRow {
   return {
     caseId: `c${seq}`,
     caseNumber: null,
+    refNumber: null,
     bankCode: 'ADCB',
     bankName: 'ADCB',
     stage: 'Submitted',
