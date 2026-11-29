@@ -5,6 +5,7 @@ import {
   confirmCard,
   confirmPendingAction,
   dismissCard,
+  reviseCard,
   type PendingCard,
 } from './client';
 
@@ -25,6 +26,32 @@ const reply = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status });
 
 describe('the card confirmation flow', () => {
+  it('revise sends the old pending id and nonce with the edited args', async () => {
+    const f = vi.fn<Fetcher>(async () =>
+      reply(200, { pendingId: 'p2', nonce: 'n2' })
+    );
+    const edited = { conversationId: CHAT, body: 'y' };
+    expect(await reviseCard('/r', card, edited, f)).toEqual({
+      ok: true,
+      pendingId: 'p2',
+      nonce: 'n2',
+    });
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({
+      pendingId: card.pendingId,
+      nonce: card.nonce,
+      tool: card.tool,
+      args: edited,
+    });
+    const refused = vi.fn<Fetcher>(async () =>
+      reply(400, { code: 'not_editable' })
+    );
+    expect(await reviseCard('/r', card, edited, refused)).toEqual({
+      ok: false,
+      code: 'not_editable',
+    });
+    expect(cardErrorKey('not_editable')).toBe('invalid');
+  });
+
   it('runs through the panel own route, the case page one', async () => {
     const f = vi.fn<Fetcher>(async () => reply(200, { ok: true }));
     const run = '/api/assist/case/55555555-5555-4555-8555-555555555555/run';

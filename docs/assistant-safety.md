@@ -37,6 +37,21 @@ amount, notes, the chat or any id (`facts.ts`). The routes are `POST
 switch and roles are the inbox panel's (323), plus the case routes'
 sales-department check.
 
+**Edit before Confirm** (both panels, `src/lib/chat-assist/revise.ts`).
+A held proposal is never changed in place: its confirmation is bound to
+the hash of its arguments. A person may change only the text of a note
+(`chat_add_note`, `case_add_note`: `body`) or a task's title
+(`chat_create_task`); `EDITABLE_FIELDS` lists them. `POST
+/api/assist/{chat|case}/[id]/revise` reads the old pending action on the
+service role and requires it to be the caller's own, in the active
+workspace, still pending, the same tool, and different only in that
+field; it denies it with the person's nonce (as Dismiss does) and holds
+the edited arguments as a NEW pending action through the same guarded
+router, in a run whose id carries `-edit:`. The person then confirms
+that one as usual; nothing runs in the revise route, and the model sees
+none of it. Agent activity shows such an action as "Edited before
+approval" (`AGENT_EDIT_RUN_MARK`, pinned to `EDIT_RUN_MARK`).
+
 The default registry in `src/lib/assist/registry.ts`
 (`DEFAULT_TOOL_RISKS`) still has no handlers. The agent middleware and
 the tool advisor (below) remain idle.

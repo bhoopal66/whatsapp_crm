@@ -26,9 +26,10 @@ import {
 export function caseAssistContext(args: {
   userId: string;
   accountId: string;
+  runId?: string;
 }): AssistContext {
   return Object.freeze({
-    runId: `case-assist:${randomUUID()}`,
+    runId: args.runId ?? `case-assist:${randomUUID()}`,
     userId: args.userId,
     workspaceId: args.accountId,
     mode: CASE_ASSIST_MODE,
