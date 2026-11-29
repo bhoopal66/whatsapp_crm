@@ -169,7 +169,10 @@ package 035a-c. `docs/case-desk.md` is the contract.
   `case_file_spec_rows`, each judged by `desk_case_doc_cell` (a newer
   failed version wins) against `desk_today + min_valid_days`, plus the
   latest non-superseded `case_review_drafts` row approved at or after the
-  newest passed file's `classified_at`. Blocker codes are pinned to
+  newest passed file's `passed_at` (349 stamps it on the way into
+  `passed`, clears it on the way out; `classified_at` stands in for rows
+  passed before 349). With the reviewer off sign-off is not asked: a gate
+  switched on earlier must not deadlock every build. Blocker codes are pinned to
   `READY_BLOCKER_CODES` (`lib/desk/ready.ts`) by `ready.test.ts`. The gate
   (`desk_gate_settings`, off by default, owners/admins, refuses
   `REVIEWER_OFF` with the reviewer off) lives in `case_file_build_gate`,

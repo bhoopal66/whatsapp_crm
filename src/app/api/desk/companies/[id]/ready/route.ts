@@ -7,7 +7,7 @@ import { NextResponse } from 'next/server';
 
 import { assertSalesAccess, getCurrentAccount } from '@/lib/auth/account';
 import { deskErrorResponse, requireUuid } from '@/lib/desk/http';
-import { DeskStore } from '@/lib/desk/store';
+import { DeskRefusedError, DeskStore } from '@/lib/desk/store';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
 
 type Params = { params: Promise<{ id: string }> };
@@ -21,13 +21,28 @@ export async function GET(_request: Request, { params }: Params) {
       ctx.accountId,
       requireUuid((await params).id, 'id')
     );
-    const cases = await Promise.all(
-      checklist.cases.map(async (c) => ({
-        caseId: c.caseId,
-        bankCode: c.bankCode,
-        check: await store.readyCheck(ctx.userId, ctx.accountId, c.caseId),
-      }))
-    );
+    // One case refused (it closed or changed hands since the checklist
+    // was read) leaves the others' checks standing.
+    const cases = (
+      await Promise.all(
+        checklist.cases.map(async (c) => {
+          try {
+            return {
+              caseId: c.caseId,
+              bankCode: c.bankCode,
+              check: await store.readyCheck(
+                ctx.userId,
+                ctx.accountId,
+                c.caseId
+              ),
+            };
+          } catch (err) {
+            if (err instanceof DeskRefusedError) return null;
+            throw err;
+          }
+        })
+      )
+    ).filter((c) => c !== null);
     return NextResponse.json({ cases });
   } catch (err) {
     return deskErrorResponse(err, 'ready check');

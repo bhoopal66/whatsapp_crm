@@ -441,11 +441,23 @@ function Checklist({
 /** One case's Ready check: Ready, or what still stands in the way. */
 function ReadyCell({ check }: { check: ReadyCheck }) {
   const t = useTranslations('Desk');
+  // The reviewer is off: no sign-off can come, so it is not asked.
+  const unsigned = check.signOff.status === 'reviewer_off' && (
+    <span className="text-muted-foreground block">
+      {t('ready.reviewerOff')}
+    </span>
+  );
   if (check.ready)
-    return <span className="text-success font-medium">{t('ready.yes')}</span>;
+    return (
+      <div className="space-y-1">
+        <span className="text-success font-medium">{t('ready.yes')}</span>
+        {unsigned}
+      </div>
+    );
   return (
     <div className="space-y-1">
       <span className="text-warning font-medium">{t('ready.no')}</span>
+      {unsigned}
       <ul className="text-muted-foreground space-y-0.5">
         {check.blockers.map((b) => (
           <li key={b.raw}>

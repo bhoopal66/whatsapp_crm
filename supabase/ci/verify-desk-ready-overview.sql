@@ -2,8 +2,10 @@
 -- check, its gate on the packet build, and the team-lead overview.
 --
 -- Asserts: a case is ready only with every required document passed and
--- valid for the bank's minimum and a person's sign-off newer than its
--- newest passed file; each missing piece is named; a case with no
+-- valid for the bank's minimum and a person's sign-off at or after its
+-- newest file passed (passed_at, stamped and cleared by 349); each
+-- missing piece is named; with the reviewer off the documents alone
+-- decide; a case with no
 -- checklist is never ready; only readers of the case see its check; the
 -- gate is off by default, only owners/admins set it, and only with the
 -- reviewer on; with it on, the packet build of a desk case that is not
@@ -122,8 +124,8 @@ BEGIN
   -- ---------- 1. what blocks a case ----------
   j := desk_case_ready(u_agent, a_acct, k_r, now());
   n := n + 1; failed := failed || pg_temp.dr_ok(NOT (j->>'ready')::boolean
-    AND pg_temp.dr_blockers(j) = 'EXPIRES_TOO_SOON:trade_licence,MISSING:moa,REVIEWER_OFF',
-    format('a short-dated licence, a missing MOA and the reviewer off were not all named (%s)', j->'blockers'));
+    AND pg_temp.dr_blockers(j) = 'EXPIRES_TOO_SOON:trade_licence,MISSING:moa',
+    format('a short-dated licence and a missing MOA were not both named (%s)', j->'blockers'));
   n := n + 1; failed := failed || pg_temp.dr_ok(jsonb_array_length(j->'documents') = 2
     AND j->'documents'->0->>'doc_key' = 'trade_licence' AND (j->'documents'->0->>'min_valid_days')::int = 30
     AND j->'documents'->1->>'problem' = 'missing' AND j->'sign_off'->>'status' = 'reviewer_off',
@@ -159,12 +161,13 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.dr_ok((j->>'ready')::boolean AND pg_temp.dr_blockers(j) = ''
     AND j->'sign_off'->>'status' = 'approved' AND (j->'sign_off'->>'decided_by')::uuid = u_agent,
     format('a case with every document valid and an approved draft is not ready (%s)', j));
-  -- A file classified after the approval needs a new look.
-  UPDATE case_document_files SET classified_at = now() + interval '1 minute' WHERE id = f_moa;
+  -- A file that passed after the approval needs a new look (it may have
+  -- been classified before: passed_at, not classified_at, decides).
+  UPDATE case_document_files SET passed_at = now() + interval '1 minute' WHERE id = f_moa;
   j := desk_case_ready(u_agent, a_acct, k_r, now());
   n := n + 1; failed := failed || pg_temp.dr_ok(pg_temp.dr_blockers(j) = 'SIGN_OFF_STALE',
     format('an approval older than a passed file still counted (%s)', j->'blockers'));
-  UPDATE case_document_files SET classified_at = now() WHERE id = f_moa;
+  UPDATE case_document_files SET passed_at = now() WHERE id = f_moa;
   -- A newer failed version wins over the passed one.
   f_wait := pg_temp.dr_file(a_acct, c_own, cv_own, k_r);
   PERFORM pg_temp.dr_set(f_wait, 'failed', 'moa', 2, NULL);
@@ -177,6 +180,11 @@ BEGIN
   j := desk_case_ready(u_agent, a_acct, k_r, now());
   n := n + 1; failed := failed || pg_temp.dr_ok((j->>'ready')::boolean,
     format('an unclassified file blocked a ready case (%s)', j->'blockers'));
+  n := n + 1; failed := failed || pg_temp.dr_ok(
+    (SELECT passed_at IS NULL FROM case_document_files WHERE id = f_wait)
+    AND (SELECT passed_at IS NOT NULL FROM case_document_files WHERE id = f_moa)
+    AND (SELECT passed_at IS NULL FROM case_document_files WHERE id = f_tl),
+    'passed_at is not stamped on a pass and cleared when the file leaves passed');
 
   -- ---------- 3. the gate ----------
   n := n + 1; failed := failed || pg_temp.dr_ok((desk_gate_get(a_acct)->>'build_requires_ready')::boolean = false
@@ -207,14 +215,23 @@ BEGIN
     'SELECT case_file_build_gate(%L, %L)::text', u_owner, k_r)) = '1',
     'a ready desk case was refused its packet build');
   -- On, and the sign-off gone stale: refused, naming why.
-  UPDATE case_document_files SET classified_at = now() + interval '1 minute' WHERE id = f_moa;
+  UPDATE case_document_files SET passed_at = now() + interval '1 minute' WHERE id = f_moa;
   r := pg_temp.dr_try(format('SELECT case_file_build_gate(%L, %L)::text', u_owner, k_r));
   n := n + 1; failed := failed || pg_temp.dr_ok(r LIKE 'ERROR 23514 READY_CHECK_FAILED:%SIGN_OFF_STALE%',
     format('a desk case that is not ready was built (%s)', r));
   r := pg_temp.dr_try(format('SELECT case_file_build_reserve(%L, %L, now())::text', u_owner, k_r));
   n := n + 1; failed := failed || pg_temp.dr_ok(r LIKE 'ERROR % READY_CHECK_FAILED:%',
     format('the reservation went around the gate (%s)', r));
-  UPDATE case_document_files SET classified_at = now() WHERE id = f_moa;
+  -- The reviewer switched off after the gate went on: no sign-off can
+  -- come, so the documents alone decide (never every build blocked).
+  PERFORM case_settings_set_review(u_owner, a_acct, false, false);
+  j := desk_case_ready(u_agent, a_acct, k_r, now());
+  r := pg_temp.dr_try(format('SELECT case_file_build_gate(%L, %L)::text', u_owner, k_r));
+  n := n + 1; failed := failed || pg_temp.dr_ok((j->>'ready')::boolean
+    AND j->'sign_off'->>'status' = 'reviewer_off' AND r = '1',
+    format('with the reviewer off a case with good documents was held (%s, %s)', j->'blockers', r));
+  PERFORM case_settings_set_review(u_owner, a_acct, true, false);
+  UPDATE case_document_files SET passed_at = now() WHERE id = f_moa;
   -- A case that is not a desk case is never held by it.
   INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_agent, '971500349002', 'DRO plain')
     RETURNING id INTO c_plain;
@@ -252,11 +269,11 @@ BEGIN
     (SELECT x.second_name = 'Dro Second' FROM desk_overview_extra(u_owner, a_acct, now()) x WHERE x.bank_code = 'RAK'),
     'the second coordinator is not shown');
   -- A case past pre-submission is not "ready"; a closed one counts nothing.
-  UPDATE case_document_files SET classified_at = now() + interval '1 minute' WHERE id = f_moa;
+  UPDATE case_document_files SET passed_at = now() + interval '1 minute' WHERE id = f_moa;
   n := n + 1; failed := failed || pg_temp.dr_ok(
     (SELECT x.ready = 0 FROM desk_overview_extra(u_owner, a_acct, now()) x WHERE x.bank_code = 'RAK'),
     'a case whose sign-off went stale still counted as ready');
-  UPDATE case_document_files SET classified_at = now() WHERE id = f_moa;
+  UPDATE case_document_files SET passed_at = now() WHERE id = f_moa;
   UPDATE cases SET stage = 'Withdrawn', closed_at = now() WHERE id = k_r;
   n := n + 1; failed := failed || pg_temp.dr_ok(
     (SELECT x.ready = 0 AND x.to_verify = 0 FROM desk_overview_extra(u_owner, a_acct, now()) x WHERE x.bank_code = 'RAK'),
@@ -280,7 +297,7 @@ BEGIN
     IF SQLERRM <> 'DRO_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 29 THEN RAISE EXCEPTION 'verify-desk-ready-overview: only % checks ran', n; END IF;
+  IF n <> 31 THEN RAISE EXCEPTION 'verify-desk-ready-overview: only % checks ran', n; END IF;
   failed := array_remove(failed, NULL);
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-desk-ready-overview failed: %', array_to_string(failed, '; ');

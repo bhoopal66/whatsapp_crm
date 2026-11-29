@@ -230,8 +230,10 @@ Then the existing packet build.").
   bank's minimum on today's Dubai date (a file with no expiry date is
   valid), and a person approved the case review (Cases → the case file
   reviewer) **after** the newest accepted file. A case with no required
-  documents is never ready. With the reviewer off nobody can sign off,
-  and the check says so.
+  documents is never ready. The sign-off counts only if it came after
+  the newest file **passed** its checks. With the reviewer off no
+  sign-off can come, so the documents alone decide and the check says
+  the sign-off was not asked.
 - **The gate** (Settings → Case desk → *Build the case file only when
   ready*), owners and admins, **off by default**: when on, the case file
   (packet) of a desk case is built only once its Ready check passes; the
@@ -304,7 +306,8 @@ and up):
   age, files waiting for their checks on its open desk cases (*To
   verify*), its cases not yet submitted that pass the Ready check
   (*Ready*), and the status: OK, *No second coordinator*, over 2 hours,
-  over 4 hours, or *No coordinator*.
+  over 4 hours, or *No coordinator*. *To verify* counts submitted cases
+  too: a document the bank asks for later still needs its checks.
 
 ## Follow-ups and suggestions
 

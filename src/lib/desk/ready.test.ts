@@ -73,9 +73,9 @@ describe('parseReadyCheck', () => {
 
   it('unwraps an answer keyed by the function name', () => {
     const c = parseReadyCheck({
-      desk_case_ready: { ready: false, blockers: ['REVIEWER_OFF'] },
+      desk_case_ready: { ready: false, blockers: ['NO_SIGN_OFF'] },
     });
-    expect(c.blockers[0].code).toBe('REVIEWER_OFF');
+    expect(c.blockers[0].code).toBe('NO_SIGN_OFF');
   });
 
   it('fails closed: unreadable, or ready with a blocker, is not ready', () => {
@@ -163,6 +163,14 @@ describe('mergeOverview', () => {
       ['ADCB', 'no_coordinator'],
       [null, 'none'],
     ]);
+  });
+
+  it('reads an added bank from its roles when one lingers', () => {
+    const m = mergeOverview(
+      [],
+      [extra('ADCB', { secondId: null, secondName: null, toVerify: 2 })]
+    );
+    expect(m.map((r) => r.status)).toEqual(['no_second']);
   });
 
   it('shows 220 alone before 349 is applied', () => {

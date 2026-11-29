@@ -12,15 +12,19 @@
 --    newer failed version wins) still valid for the bank's minimum
 --    (expires_on >= Dubai today + min_valid_days; no expiry date = valid),
 --    and a person signed it off: the case's latest review draft (225) is
---    APPROVED, after the newest passed file was classified. With the
---    workspace's reviewer (225) off there is nothing to sign: REVIEWER_OFF.
+--    APPROVED at or after the moment the newest file PASSED its checks
+--    (case_document_files.passed_at, stamped here; before 349, or never
+--    re-passed, classified_at stands in). With the workspace's reviewer
+--    (225) off no draft can come, so sign-off is not asked: the check is
+--    the documents alone and says `reviewer_off` (a gate switched on
+--    earlier never deadlocks every build).
 --    Answers {ready, blockers[], documents[], sign_off}. A blocker is a
 --    code, or CODE:doc_key for a document. Read: anyone case_can_read
 --    allows.
 --  * desk_gate_settings / desk_gate_get / desk_gate_set: per workspace,
 --    OFF by default (no row = off): "build a desk case's packet only when
 --    it is ready". Owners and admins set it; turning it on needs the
---    reviewer on (REVIEWER_OFF).
+--    reviewer on (REVIEWER_OFF); switched off later, see above.
 --  * desk_case_build_check(case[, now]) (internal): NULL when the packet
 --    may be built (not a desk case, the switch off, or ready), else the
 --    evaluation. 182's case_file_build_gate (every build path: gate,
@@ -52,6 +56,36 @@ DO $$ BEGIN
     RAISE EXCEPTION '349: apply 225, 232 and 233 first';
   END IF;
 END $$;
+
+-- ---------- 0. When a file passed ----------
+
+-- A file is classified first and passes its checks later (181); the
+-- sign-off must postdate the pass. Stamped on the way into 'passed',
+-- cleared on the way out.
+ALTER TABLE public.case_document_files ADD COLUMN IF NOT EXISTS passed_at timestamptz NULL;
+
+CREATE OR REPLACE FUNCTION public.case_document_files_passed_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.status = 'passed' THEN
+    IF TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'passed' THEN
+      NEW.passed_at := now();
+    END IF;
+  ELSE
+    NEW.passed_at := NULL;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.case_document_files_passed_at() FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS case_document_files_passed_at ON public.case_document_files;
+CREATE TRIGGER case_document_files_passed_at
+  BEFORE INSERT OR UPDATE OF status ON public.case_document_files
+  FOR EACH ROW EXECUTE FUNCTION public.case_document_files_passed_at();
 
 -- ---------- 1. The Ready check ----------
 
@@ -106,26 +140,26 @@ BEGIN
     v_block := ARRAY['NO_CHECKLIST'] || v_block;
   END IF;
 
-  -- The sign-off: the latest review draft, approved after the newest
-  -- passed file was classified (a later file needs a new look).
+  -- The sign-off: the latest review draft, approved at or after the
+  -- newest file passed (a later file needs a new look).
   SELECT coalesce((SELECT st.review_enabled FROM public.case_account_settings st
                     WHERE st.account_id = v_account), false)
     INTO v_reviewer;
-  SELECT max(f.classified_at) INTO v_newest
+  SELECT max(coalesce(f.passed_at, f.classified_at)) INTO v_newest
     FROM public.case_document_files f WHERE f.case_id = p_case AND f.status = 'passed';
   SELECT d.status, d.decided_at, d.decided_by INTO v_status, v_decided, v_by
     FROM public.case_review_drafts d
    WHERE d.case_id = p_case AND d.status <> 'superseded'
    ORDER BY d.created_at DESC, d.id DESC
    LIMIT 1;
-  IF v_status = 'approved' AND (v_newest IS NULL OR v_decided >= v_newest) THEN
+  IF NOT v_reviewer THEN
+    -- No draft can come: not asked (see the header).
+    v_sign := jsonb_build_object('status', 'reviewer_off');
+  ELSIF v_status = 'approved' AND (v_newest IS NULL OR v_decided >= v_newest) THEN
     v_sign := jsonb_build_object('status', 'approved', 'decided_at', v_decided, 'decided_by', v_by);
   ELSIF v_status = 'approved' THEN
     v_block := v_block || 'SIGN_OFF_STALE'::text;
     v_sign := jsonb_build_object('status', 'stale', 'decided_at', v_decided, 'decided_by', v_by);
-  ELSIF NOT v_reviewer THEN
-    v_block := v_block || 'REVIEWER_OFF'::text;
-    v_sign := jsonb_build_object('status', 'reviewer_off');
   ELSE
     v_block := v_block || 'NO_SIGN_OFF'::text;
     v_sign := jsonb_build_object('status', coalesce(v_status, 'none'));
@@ -281,9 +315,10 @@ $$;
 
 -- The columns 220's intake_desk_overview lacks (8.7): per bank of the
 -- workspace, its primary and second coordinator (232's desk_bank_roles),
--- the files waiting for checks on its open desk cases, and its open desk
--- cases not yet submitted that pass the Ready check. The app shows them
--- beside 220's queue counts and alert. Team leaders and up.
+-- the files waiting for checks on its open desk cases (submitted ones
+-- too: a file the bank asks for later still needs checking), and its
+-- open desk cases not yet submitted that pass the Ready check. The app
+-- shows them beside 220's queue counts and alert. Team leaders and up.
 CREATE OR REPLACE FUNCTION public.desk_overview_extra(p_actor uuid, p_account uuid, p_now timestamptz DEFAULT NULL)
 RETURNS TABLE (bank_code text, primary_id uuid, primary_name text, second_id uuid, second_name text,
   to_verify integer, ready integer)
@@ -338,6 +373,7 @@ $$;
 -- ---------- 4. Privileges ----------
 
 REVOKE ALL ON FUNCTION
+  public.case_document_files_passed_at(),
   public.desk_case_ready_eval(uuid, timestamptz),
   public.desk_case_ready(uuid, uuid, uuid, timestamptz),
   public.desk_gate_get(uuid),

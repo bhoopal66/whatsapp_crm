@@ -18,7 +18,8 @@ and polish.
   **Ready** row: per bank case, Ready, or what is missing (a document,
   one expiring before the bank's minimum, or the case review sign-off).
   Ready means every required document is accepted and valid long enough,
-  and a person approved the case review after the newest file.
+  and a person approved the case review after the newest file passed its
+  checks (with the reviewer off, the documents alone decide).
 - **Settings → Case desk → Build the case file only when ready** (owners
   and admins, **off by default**, needs the case file reviewer on): the
   case file of a desk case is then built only once it is ready.

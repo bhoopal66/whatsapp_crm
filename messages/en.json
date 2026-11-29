@@ -13826,13 +13826,13 @@
       "intro": "Ready means every required document is accepted and valid for the bank's minimum, and a person signed off the case review after its newest file. Owners and admins can require it before the case file is built (Settings → Case desk).",
       "yes": "Ready",
       "no": "Not ready",
+      "reviewerOff": "Sign-off not asked: the case file reviewer is off",
       "blockers": {
         "NO_CHECKLIST": "No required documents set for this bank and product",
         "MISSING": "{doc}: missing",
         "NOT_PASSED": "{doc}: not accepted yet",
         "EXPIRES_TOO_SOON": "{doc}: expires before the bank's minimum",
         "SIGN_OFF_STALE": "Sign-off is older than a newer file: review again",
-        "REVIEWER_OFF": "The case file reviewer is off, so nobody can sign off",
         "NO_SIGN_OFF": "Waiting for a person to approve the case review"
       },
       "gateTitle": "Build the case file only when ready",

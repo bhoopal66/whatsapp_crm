@@ -18,7 +18,6 @@ export const READY_BLOCKER_CODES = [
   'NOT_PASSED',
   'EXPIRES_TOO_SOON',
   'SIGN_OFF_STALE',
-  'REVIEWER_OFF',
   'NO_SIGN_OFF',
 ] as const;
 export type ReadyBlockerCode = (typeof READY_BLOCKER_CODES)[number];
@@ -135,17 +134,24 @@ export function mergeOverview(
   const shown = new Set(rows.map((r) => r.bankCode));
   const added = (extra ?? [])
     .filter((e) => !shown.has(e.bankCode) && (e.toVerify > 0 || e.ready > 0))
-    .map((e): LeadOverviewRow => ({
-      bankCode: e.bankCode,
-      bankName: null,
-      shortCode: null,
-      holders: 0,
-      toSort: 0,
-      oldestAgeSeconds: null,
-      alert: 'no_coordinator',
-      extra: e,
-      status: 'no_coordinator',
-    }));
+    .map((e): LeadOverviewRow => {
+      // By 220's rule nobody holds this bank; should a role linger,
+      // the row still reads what its roles say.
+      const alert: OverviewRow['alert'] = e.primaryId
+        ? 'none'
+        : 'no_coordinator';
+      return {
+        bankCode: e.bankCode,
+        bankName: null,
+        shortCode: null,
+        holders: 0,
+        toSort: 0,
+        oldestAgeSeconds: null,
+        alert,
+        extra: e,
+        status: status(alert, e),
+      };
+    });
   // 220 lists the no-bank queue last; keep it last.
   const noBank = merged.filter((r) => r.bankCode === null);
   return [...merged.filter((r) => r.bankCode !== null), ...added, ...noBank];
