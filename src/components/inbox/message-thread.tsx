@@ -2743,8 +2743,11 @@ export function MessageThread({
           )}
 
         <TemplatePicker
-          // Its picked template and values are this chat's.
-          key={conversation.id}
+          // Its picked template and values are this chat's. Prefixed:
+          // ForwardDialog, a sibling, falls back to the bare chat id
+          // (`forwardDialogKey`), and two siblings sharing a key let
+          // React drop or mix one of them.
+          key={`templates:${conversation.id}`}
           open={templatesFor === conversation.id}
           onOpenChange={(open) =>
             setTemplatesFor(open ? conversation.id : null)
