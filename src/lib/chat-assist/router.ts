@@ -21,6 +21,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { ConfirmationGate } from '@/lib/assist/confirm';
 import { AssistGuard, type AssistContext } from '@/lib/assist/guard';
 import { LoopGuard } from '@/lib/assist/loop';
+import type { ToolRegistry } from '@/lib/assist/registry';
 import { RateLimiter } from '@/lib/assist/rate';
 import {
   createModelToolRouter,
@@ -59,14 +60,16 @@ export interface ChatAssistRouter {
 
 /**
  * The guarded router with the panel's registry. `deps` overrides the
- * guard's parts (tests pass a fake database and rate limiter).
+ * guard's parts (tests pass a fake database and rate limiter). The case
+ * page's Assistant (`lib/case-assist`) passes its own registry: the same
+ * guard, gate and supervised mode, other tools.
  */
 export function createChatAssistRouter(
   admin: SupabaseClient,
   handlers: Readonly<Record<string, ToolHandler>>,
-  deps: { rate?: RateLimiter; loop?: LoopGuard; gate?: ConfirmationGate } = {}
+  deps: { rate?: RateLimiter; loop?: LoopGuard; gate?: ConfirmationGate } = {},
+  registry: ToolRegistry = chatAssistRegistry()
 ): ChatAssistRouter {
-  const registry = chatAssistRegistry();
   const guard = new AssistGuard({
     db: admin,
     registry,

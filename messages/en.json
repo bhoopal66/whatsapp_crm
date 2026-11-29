@@ -14264,10 +14264,10 @@
     "title": "Assistant",
     "neverSends": "Reads this chat as you see it. It never sends anything to the customer, and a suggested action changes nothing until you confirm it.",
     "switch": {
-      "label": "Chat assistant for this workspace",
-      "hint": "Off by default. Uses the workspace's own AI key (AI Agents → Assistant)."
+      "label": "Assistant for this workspace",
+      "hint": "For chats and cases. Off by default. Uses the workspace's own AI key (AI Agents → Assistant)."
     },
-    "offNotice": "The chat assistant is off for this workspace. An owner or admin can switch it on.",
+    "offNotice": "The assistant is off for this workspace. An owner or admin can switch it on.",
     "summarise": "Summarise",
     "draft": "Draft a reply",
     "suggest": "Suggest actions",
@@ -14301,7 +14301,7 @@
       "failed": "That didn't work. Try again."
     },
     "errors": {
-      "off": "The chat assistant is off for this workspace.",
+      "off": "The assistant is off for this workspace.",
       "noAi": "AI isn't set up yet. An admin can add a key in AI Agents → Assistant.",
       "noMessages": "There are no messages to work from yet.",
       "busy": "Too many requests. Wait a moment and try again.",
@@ -14336,7 +14336,10 @@
       "chat_set_tag": "Set the chat tag",
       "chat_create_task": "Create a follow-up task",
       "chat_assign": "Assign the chat",
-      "chat_add_note": "Add an internal note"
+      "chat_add_note": "Add an internal note",
+      "case_read": "Read the case",
+      "case_move_stage": "Move the case to another stage",
+      "case_add_note": "Add an internal case note"
     },
     "status": {
       "proposed": "Waiting for confirm",
@@ -14357,5 +14360,34 @@
     "truncated": "Showing the latest {count, number} events of this period.",
     "loadFailed": "Could not load the agent activity.",
     "retry": "Try again"
+  },
+  "CaseAssist": {
+    "open": "Assistant",
+    "title": "Case assistant",
+    "description": "Reads this case's facts: its stage, documents and timers. Never the chat, the notes or the customer's name. A suggested change does nothing until you confirm it.",
+    "brief": "Brief me",
+    "suggest": "Suggest next steps",
+    "askPlaceholder": "Ask about this case, e.g. what is holding it up?",
+    "askLabel": "Question about this case",
+    "askSend": "Ask",
+    "briefTitle": "Case brief",
+    "answerTitle": "Answer",
+    "cardsTitle": "Suggested next steps",
+    "noCards": "Nothing to suggest for this case right now.",
+    "noSend": "The assistant never messages the customer. To ask for documents, use Request missing documents.",
+    "cards": {
+      "stage": "Move to {to}",
+      "stageFrom": "Now in {from}",
+      "note": "Add an internal note"
+    },
+    "cardErrors": {
+      "notFound": "This case is no longer available to you.",
+      "refused": "You can't make this change on this case.",
+      "changed": "The case changed since this was suggested. Ask again.",
+      "invalid": "This suggestion no longer fits the case."
+    },
+    "errors": {
+      "notFound": "This case isn't available to you."
+    }
   }
 }

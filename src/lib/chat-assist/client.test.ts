@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   cardErrorKey,
   confirmCard,
+  confirmPendingAction,
   dismissCard,
   type PendingCard,
 } from './client';
@@ -24,6 +25,16 @@ const reply = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status });
 
 describe('the card confirmation flow', () => {
+  it('runs through the panel own route, the case page one', async () => {
+    const f = vi.fn<Fetcher>(async () => reply(200, { ok: true }));
+    const run = '/api/assist/case/55555555-5555-4555-8555-555555555555/run';
+    expect(await confirmPendingAction(run, card, f)).toEqual({ ok: true });
+    expect(f.mock.calls.map((c) => c[0])).toEqual([
+      `/api/assist/pending/${card.pendingId}`,
+      run,
+    ]);
+  });
+
   it('confirms, then runs exactly what the card carried', async () => {
     const f = vi.fn<Fetcher>(async () => reply(200, { ok: true }));
     expect(await confirmCard(CHAT, card, f)).toEqual({ ok: true });

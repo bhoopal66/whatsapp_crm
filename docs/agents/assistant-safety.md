@@ -5,7 +5,7 @@
 The gate for a future AI assistant's tool calls. `docs/assistant-safety.md`
 is the contract.
 
-- **One caller: the inbox Assistant panel (323, `lib/chat-assist/*`).**
+- **Two callers: the inbox Assistant panel (323, `lib/chat-assist/*`) and the case page's (`lib/case-assist/*`: `case_read`, `case_move_stage` never to a final stage and only from the stage seen, `case_add_note`; facts only, no names, amounts, notes or chat).** Below, the inbox panel's details.
   Its own registry (`CHAT_ASSIST_TOOL_SPECS`: `chat_read` READ; tag,
   task, assign, note WRITE; nothing DANGEROUS, nothing that sends), a
   guard and router per request, every call `supervised` (so every WRITE

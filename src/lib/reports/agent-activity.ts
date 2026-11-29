@@ -222,6 +222,9 @@ export const KNOWN_AGENT_TOOLS = [
   'chat_create_task',
   'chat_assign',
   'chat_add_note',
+  'case_read',
+  'case_move_stage',
+  'case_add_note',
 ] as const;
 export type KnownAgentTool = (typeof KNOWN_AGENT_TOOLS)[number];
 

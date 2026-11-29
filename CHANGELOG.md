@@ -12,6 +12,18 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the Assistant on the case page
+
+- A case's header has an **Assistant** button (while the workspace's
+  assistant is on): **Brief me** (where the case stands, what blocks it,
+  the next step, the risk), a question about the case, and **Suggest
+  next steps**: a stage move or an internal note, each a card that
+  changes nothing until you confirm it. It reads only the case's facts
+  (stage, documents, timers), never the chat, notes or the customer's
+  name, and never messages the customer or closes a case.
+- The assistant switch now reads "Assistant for this workspace": it
+  covers chats and cases. Reports → Agent activity names the case actions.
+
 ### Added: agent activity and two new worklist signals
 
 - **Reports → Agent activity** (owners and admins): every Assistant

@@ -6,7 +6,8 @@ guard and an audit. This is the operator contract for module 019a
 (migration 120, `lib/assist/*`).
 
 **Who calls it.** The inbox's Assistant panel (migration 323,
-`src/lib/chat-assist/*`, `docs/ai-agent.md`) is the one caller. It builds
+`src/lib/chat-assist/*`, `docs/ai-agent.md`) and the case page's
+Assistant (below). It builds
 a guard and a router per request with its own registry
 (`CHAT_ASSIST_TOOL_SPECS`): `chat_read` (READ) and `chat_set_tag`,
 `chat_create_task`, `chat_assign`, `chat_add_note` (WRITE), each with a
@@ -15,7 +16,28 @@ No tool is DANGEROUS and none sends to a customer. Every call runs in the
 `supervised` mode, so every WRITE waits for the person: the panel shows
 it as a card, Confirm goes to `POST /api/assist/pending/[id]` and then
 `POST /api/assist/chat/[id]/run` re-issues the same call with its pending
-id. The default registry in `src/lib/assist/registry.ts`
+id.
+
+**The second caller: the case page's Assistant** (`src/lib/case-assist/*`,
+no migration). The same guard, gate, rate limits and supervised mode,
+built through `createChatAssistRouter` with its own registry
+(`CASE_ASSIST_TOOL_SPECS`): `case_read` (READ) and `case_move_stage`,
+`case_add_note` (WRITE). Each handler loads the case as the case routes do
+(`loadCaseForCaller`: the active account, the caller's case role) and
+writes through the case route's own store call, as the person.
+`case_move_stage` carries the stage the person saw and refuses if the case
+moved meanwhile; it never names a final stage (Approved, Declined,
+Withdrawn, Closed: they close the case and its WhatsApp group). "Request
+missing documents" messages the customer, so it is not a tool: it stays
+the person's own button. Only the case's facts reach the model (stage,
+days in it, bank, product, priority, dates, stage history, running
+timers, the document checklist): never the customer's name or number, the
+amount, notes, the chat or any id (`facts.ts`). The routes are `POST
+/api/assist/case/[id]` (brief, ask, suggest) and `…/run`; the workspace
+switch and roles are the inbox panel's (323), plus the case routes'
+sales-department check.
+
+The default registry in `src/lib/assist/registry.ts`
 (`DEFAULT_TOOL_RISKS`) still has no handlers. The agent middleware and
 the tool advisor (below) remain idle.
 
