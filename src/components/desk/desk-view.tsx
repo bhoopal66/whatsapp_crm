@@ -75,6 +75,7 @@ import { CoverCard } from './cover-card';
 import { FilePreview, PreviewBeside } from './file-preview';
 import { TrayTab } from './tray-tab';
 import { deskApi } from './desk-api';
+import { DeskStrip } from './desk-strip';
 import { DeskFilePicker } from './desk-file-picker';
 import { DeskSelect } from './desk-select';
 import { DisabledHint } from './disabled-hint';
@@ -136,14 +137,20 @@ export function DeskView() {
   // Counts for the Sorting queue and Tray badges: the desk worklist is one
   // cheap call, re-read when the tab changes (a sort or filing just moved
   // them). A person with no queue simply has a count of 0.
-  const [counts, setCounts] = useState<{ queue: number; tray: number } | null>(
-    null
-  );
+  const [counts, setCounts] = useState<{
+    queue: number;
+    tray: number;
+    queueOldest: number | null;
+  } | null>(null);
   useEffect(() => {
     let live = true;
     void deskApi.worklist().then((r) => {
       if (live && r.ok)
-        setCounts({ queue: r.data.queue.count, tray: r.data.tray.count });
+        setCounts({
+          queue: r.data.queue.count,
+          tray: r.data.tray.count,
+          queueOldest: r.data.queue.oldestSeconds,
+        });
     });
     return () => {
       live = false;
@@ -153,6 +160,10 @@ export function DeskView() {
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-6">
       <p className="text-muted-foreground text-sm">{t('subtitle')}</p>
+      <DeskStrip
+        waiting={counts?.queue ?? 0}
+        oldestSeconds={counts?.queueOldest ?? null}
+      />
       <Tabs value={tab} onValueChange={changeTab}>
         <div className="-mx-1 overflow-x-auto px-1 pb-1">
           <TabsList aria-label={t('title')}>

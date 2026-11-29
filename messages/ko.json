@@ -12354,6 +12354,10 @@
     "rolesIntro": "Name each bank's primary and second coordinator from the people who hold that bank. They get the sorting queue first; if both are away, the desk lead covers.",
     "noHolders": "Nobody holds this bank yet. Give someone the bank in Settings, Cases, then pick them here."
   },
+  "DeskStrip": {
+    "oldest": "Oldest unsorted: {unit, select, now {under 1 min} min {{n} min} hour {{n} h} other {{n, plural, one {# day} other {# days}}}}",
+    "waiting": "{count, plural, one {# upload waits} other {# uploads wait}} in your sorting queues"
+  },
   "DeskTabs": {
     "waiting": "{count, plural, one {# item waiting} other {# items waiting}}"
   },
