@@ -12,6 +12,16 @@ and polish.
 
 ## [Unreleased]
 
+### Added: agent activity and two new worklist signals
+
+- **Reports → Agent activity** (owners and admins): every Assistant
+  proposal and action in the workspace, one line each, showing who asked,
+  what they decided (approved, declined, expired) and whether it ran, with
+  totals for 7, 30 or 90 days. No message text is shown or kept.
+- **My worklist** now lists a case when a **customer is waiting for a
+  reply** or when **nothing has happened on it for 7 days**, so a missed
+  follow-up or a stalled case is caught in time.
+
 ### Changed: cleaner Cases screens
 
 - **Cases list:** rows no longer repeat "No coordinator" and "No due
