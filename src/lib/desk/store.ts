@@ -38,6 +38,11 @@ import {
   type TrayState,
 } from './tray';
 import { parseReadyCheck, type OverviewExtra, type ReadyCheck } from './ready';
+import {
+  parseJudgeSettings,
+  type JudgeMode,
+  type JudgeSettings,
+} from './judge';
 
 export const DESK_REFUSALS = [
   'INVALID',
@@ -1160,6 +1165,73 @@ export class DeskStore {
           ]
         : []
     );
+  }
+
+  /** Jev on uploads (350): the switch, each bank's mode, thresholds. Staff. */
+  async judgeSettings(actor: string, account: string): Promise<JudgeSettings> {
+    const r = (
+      await this.rpc('desk_judge_settings_get', {
+        p_actor: actor,
+        p_account: account,
+      })
+    )[0];
+    return parseJudgeSettings(r);
+  }
+
+  /** Owners and admins. */
+  async setJudge(
+    actor: string,
+    account: string,
+    enabled: boolean,
+    strongTarget: number
+  ): Promise<JudgeSettings> {
+    const r = (
+      await this.rpc('desk_judge_set', {
+        p_actor: actor,
+        p_account: account,
+        p_enabled: enabled,
+        p_strong_target: strongTarget,
+      })
+    )[0];
+    return parseJudgeSettings(r);
+  }
+
+  /** Owners and admins; BANK_UNKNOWN for a bank not in the workspace. */
+  async setJudgeBank(
+    actor: string,
+    account: string,
+    bankCode: string,
+    mode: JudgeMode
+  ): Promise<JudgeSettings> {
+    const r = (
+      await this.rpc('desk_judge_bank_set', {
+        p_actor: actor,
+        p_account: account,
+        p_bank: bankCode,
+        p_mode: mode,
+      })
+    )[0];
+    return parseJudgeSettings(r);
+  }
+
+  /** Owners and admins; setting a threshold clears its demotion. */
+  async setJudgeThreshold(
+    actor: string,
+    account: string,
+    questionId: string,
+    strong: number | null,
+    possible: number | null
+  ): Promise<JudgeSettings> {
+    const r = (
+      await this.rpc('desk_judge_threshold_set', {
+        p_actor: actor,
+        p_account: account,
+        p_question: questionId,
+        p_strong: strong,
+        p_possible: possible,
+      })
+    )[0];
+    return parseJudgeSettings(r);
   }
 
   /** Service-role sweep: expiring, expired or replaced documents. */

@@ -13839,6 +13839,18 @@
       "gateHint": "When on, a desk case's case file is built only once its Ready check passes: every required document accepted and valid for the bank's minimum, and the case review approved after the newest file. Needs the case file reviewer on. Off by default.",
       "gateOn": "The case file is now built only when the case is ready",
       "gateOff": "The case file can be built without the Ready check"
+    },
+    "judge": {
+      "title": "Jev suggestions on uploads",
+      "hint": "Off by default. Start each bank in Shadow: Jev answers every upload (what it is, which bank, which document, whether it is legible) and the answers are kept to measure how often it is right, but nobody sees them. On shows a Strong or Possible band only where a threshold has been set from that measurement. Jev never files, rejects or sends anything.",
+      "saved": "Saved",
+      "modeFor": "Jev for {bank}",
+      "noBankShadow": "An upload with no bank is answered in Shadow only.",
+      "modes": {
+        "off": "Off",
+        "shadow": "Shadow (hidden)",
+        "on": "On"
+      }
     }
   },
   "DeskPreview": {

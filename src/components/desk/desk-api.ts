@@ -26,6 +26,7 @@ import {
 } from '@/lib/desk/tray';
 import type { TraySuggestion } from '@/lib/desk/suggest';
 import type { LeadOverviewRow, ReadyCheck } from '@/lib/desk/ready';
+import type { JudgeMode, JudgeSettings } from '@/lib/desk/judge';
 
 /** One case's Ready check, as /api/desk/companies/[id]/ready answers. */
 export interface CaseReadiness {
@@ -199,6 +200,21 @@ export const deskApi = {
   gate: () => call('/api/desk/gate', undefined, (b) => b.gate as DeskGate),
   setGate: (on: boolean) =>
     call('/api/desk/gate', json('PUT', { on }), (b) => b.gate as DeskGate),
+  // Jev on uploads (migration 350)
+  judge: () =>
+    call('/api/desk/judge', undefined, (b) => b.settings as JudgeSettings),
+  setJudge: (enabled: boolean, strongTarget: number) =>
+    call(
+      '/api/desk/judge',
+      json('PUT', { enabled, strongTarget }),
+      (b) => b.settings as JudgeSettings
+    ),
+  setJudgeBank: (bankCode: string, mode: JudgeMode) =>
+    call(
+      `/api/desk/judge/banks/${encodeURIComponent(bankCode)}`,
+      json('PUT', { mode }),
+      (b) => b.settings as JudgeSettings
+    ),
   // Reminder digest (migration 234)
   digest: () =>
     call('/api/desk/digest', undefined, (b) => b.settings as DigestSettings),
