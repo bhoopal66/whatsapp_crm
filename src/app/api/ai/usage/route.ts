@@ -92,6 +92,7 @@ export async function GET(request: Request) {
       hr_agent: { calls: 0, tokens: 0 },
       kb_learn: { calls: 0, tokens: 0 },
       chat_assist: { calls: 0, tokens: 0 },
+      meeting_notes: { calls: 0, tokens: 0 },
     }
     const modelMap = new Map<
       string,

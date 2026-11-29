@@ -1736,3 +1736,10 @@ jobs:
       # per-agent counts follow what the caller may read. Rolled back.
       - name: Verify case numbers (334)
         run: supabase db query --local --file supabase/ci/verify-case-ref-numbers.sql
+
+      # Migration 342: the meeting note taker. No client role reads or
+      # writes the settings (the Vexa key); a session is read by its
+      # sender and owners/admins only; one live bot per meeting code; the
+      # usage log takes 'meeting_notes' and keeps 323's list. Rolled back.
+      - name: Verify meeting note taker (342)
+        run: supabase db query --local --file supabase/ci/verify-meeting-notetaker.sql

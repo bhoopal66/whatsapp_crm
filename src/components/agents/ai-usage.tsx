@@ -11,6 +11,7 @@ import {
   Languages,
   MessagesSquare,
   PencilLine,
+  NotebookPen,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
@@ -55,6 +56,8 @@ interface UsageResponse {
     kb_learn?: { calls: number; tokens: number };
     // The in-chat assistant panel (migration 323); absent from older servers.
     chat_assist?: { calls: number; tokens: number };
+    // Meeting notes from the note taker (migration 342); absent from older servers.
+    meeting_notes?: { calls: number; tokens: number };
   };
   by_model: {
     model: string;
@@ -201,6 +204,13 @@ export function AiUsageCard() {
                   data.by_mode.chat_assist?.tokens ?? 0
                 )}
                 icon={MessagesSquare}
+              />
+              <Stat
+                label={t('meetingNotes')}
+                value={formatCompactNumber(
+                  data.by_mode.meeting_notes?.tokens ?? 0
+                )}
+                icon={NotebookPen}
               />
             </div>
 
