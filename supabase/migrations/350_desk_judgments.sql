@@ -31,8 +31,13 @@
 --    filed_doc_key; 'rejected' when rejected). A trigger, wrapped so a
 --    bug only warns and never fails the sort.
 --  * desk_judge_items_due (service role): untagged uploads of switched-on
---    workspaces whose bank is in shadow or on (or that have no bank) and
---    that have no judgment for the given questions version yet.
+--    workspaces whose bank is in shadow or on (or that have no bank),
+--    received in the last 7 days, with no judgment for the given
+--    questions version yet and not given up on: desk_judge_attempt
+--    (service role) records a failed or empty try; an upload is tried at
+--    most 3 times, 10 minutes apart, and never again once final (nothing
+--    to ask). So one workspace's unanswerable uploads never hold the
+--    queue for another's.
 --  * desk_judge_precision: per question and bank, over a window, how
 --    often a Strong (and a Possible) answer matched the person's
 --    decision, shown or not. Team leaders and up.
@@ -132,6 +137,17 @@ CREATE TABLE IF NOT EXISTS public.desk_judgments (
   CONSTRAINT desk_judgments_shown_check CHECK (NOT shown OR (mode = 'on' AND band <> 'none')),
   CONSTRAINT desk_judgments_latency_check CHECK (latency_ms >= 0 AND latency_ms <= 600000)
 );
+CREATE TABLE IF NOT EXISTS public.desk_judge_attempts (
+  item_id          uuid NOT NULL REFERENCES public.intake_items(id) ON DELETE CASCADE,
+  question_version text NOT NULL,
+  attempts         integer NOT NULL DEFAULT 0,
+  final            boolean NOT NULL DEFAULT false,
+  last_error       text NULL,
+  last_at          timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT desk_judge_attempts_pkey PRIMARY KEY (item_id, question_version),
+  CONSTRAINT desk_judge_attempts_error_check CHECK (last_error IS NULL OR last_error ~ '^[A-Za-z0-9_]{1,64}$')
+);
+
 CREATE INDEX IF NOT EXISTS desk_judgments_account_idx
   ON public.desk_judgments (account_id, question_id, created_at);
 CREATE INDEX IF NOT EXISTS desk_judgments_item_idx ON public.desk_judgments (item_id);
@@ -144,8 +160,12 @@ ALTER TABLE public.desk_judge_thresholds ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.desk_judge_thresholds FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.desk_judgments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.desk_judgments FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.desk_judge_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.desk_judge_attempts FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON public.desk_judge_settings, public.desk_judge_banks, public.desk_judge_thresholds,
-  public.desk_judgments FROM PUBLIC, anon, authenticated, service_role;
+  public.desk_judgments, public.desk_judge_attempts FROM PUBLIC, anon, authenticated, service_role;
+COMMENT ON TABLE public.desk_judge_attempts IS
+  'Jev on desk uploads: tries that stored nothing (an error code, or final: nothing to ask), so an upload is retried at most 3 times. Migration 350.';
 
 COMMENT ON TABLE public.desk_judge_settings IS
   'Jev on desk uploads: the workspace kill switch (off by default, no row = off) and the Strong precision target. Migration 350.';
@@ -307,6 +327,10 @@ AS $$
      AND public.desk_judge_mode_for(i.account_id, coalesce(i.bank_code, i.queue_bank_code)) IN ('shadow', 'on')
      AND NOT EXISTS (SELECT 1 FROM public.desk_judgments j
                       WHERE j.item_id = i.id AND j.question_version = p_version)
+     AND NOT EXISTS (SELECT 1 FROM public.desk_judge_attempts a
+                      WHERE a.item_id = i.id AND a.question_version = p_version
+                        AND (a.final OR a.attempts >= 3
+                             OR a.last_at > coalesce(p_now, now()) - interval '10 minutes'))
    ORDER BY i.received_at
    LIMIT greatest(1, least(coalesce(p_limit, 20), 100))
 $$;
@@ -361,6 +385,35 @@ BEGIN
     n := n + c;
   END LOOP;
   RETURN n;
+END;
+$$;
+
+-- A try that stored nothing: p_error an error code; p_final = never again
+-- for this version (nothing to ask).
+CREATE OR REPLACE FUNCTION public.desk_judge_attempt(p_item uuid, p_version text, p_error text,
+  p_final boolean, p_now timestamptz DEFAULT NULL)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_n integer;
+BEGIN
+  IF p_version IS NULL OR p_version !~ '^[a-z0-9-]{1,40}$'
+     OR (p_error IS NOT NULL AND p_error !~ '^[A-Za-z0-9_]{1,64}$') THEN
+    PERFORM public.desk_refuse('desk_judge_attempt', 'INVALID', 'a version and an error code');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.intake_items x WHERE x.id = p_item) THEN
+    PERFORM public.desk_refuse('desk_judge_attempt', 'ITEM_NOT_FOUND', 'no such upload');
+  END IF;
+  INSERT INTO public.desk_judge_attempts AS a (item_id, question_version, attempts, final, last_error, last_at)
+  VALUES (p_item, p_version, 1, coalesce(p_final, false), p_error, coalesce(p_now, now()))
+  ON CONFLICT (item_id, question_version) DO UPDATE
+    SET attempts = a.attempts + 1, final = a.final OR EXCLUDED.final,
+        last_error = EXCLUDED.last_error, last_at = EXCLUDED.last_at
+  RETURNING attempts INTO v_n;
+  RETURN v_n;
 END;
 $$;
 
@@ -439,6 +492,7 @@ REVOKE ALL ON FUNCTION
   public.desk_judge_mode_for(uuid, text),
   public.desk_judge_items_due(text, integer, timestamptz),
   public.desk_judgment_record(uuid, text, text, integer, jsonb),
+  public.desk_judge_attempt(uuid, text, text, boolean, timestamptz),
   public.desk_judgments_on_decided(),
   public.desk_judge_precision(uuid, uuid, timestamptz, timestamptz)
 FROM PUBLIC, anon, authenticated, service_role;
@@ -449,5 +503,6 @@ GRANT EXECUTE ON FUNCTION
   public.desk_judge_threshold_set(uuid, uuid, text, numeric, numeric),
   public.desk_judge_items_due(text, integer, timestamptz),
   public.desk_judgment_record(uuid, text, text, integer, jsonb),
+  public.desk_judge_attempt(uuid, text, text, boolean, timestamptz),
   public.desk_judge_precision(uuid, uuid, timestamptz, timestamptz)
 TO service_role;

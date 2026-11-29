@@ -26,11 +26,18 @@ and polish.
 - **Desk → Overview** (team leaders and up) adds each bank's primary /
   second coordinator, files waiting for checks (*To verify*), cases
   ready to build (*Ready*), and a *No second coordinator* status.
+- **Jev suggestions on uploads, shadow first** (**Migration required:
+  350**): Settings → Case desk, off by default; per bank Off / Shadow /
+  On. In Shadow, Jev answers each upload waiting to be sorted and the
+  answers are kept, unseen, beside the person's own choice, to measure
+  how often it is right before anything is shown. No document text is
+  stored with them; text sent to Jev has passport, Emirates ID and IBAN
+  numbers and dates of birth masked.
 - Self-hosters: apply `349_desk_ready_overview.sql` as a superuser or
   BYPASSRLS role, after 316. `182_case_file_builds.sql` carries the same
   build-gate body (behind a guard); re-applying it is safe and keeps the
   gate. Without 349 the Overview shows its old columns and nothing is
-  gated.
+  gated. Then apply `350_desk_judgments.sql` the same way.
 
 ### Added: call summary and suggested follow-ups
 

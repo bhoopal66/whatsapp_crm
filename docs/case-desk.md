@@ -328,6 +328,34 @@ Migration 235 (design 035 D8 and D12).
   60% sure, or two cases are within 10 points of each other. Each person
   may ask 20 times a minute.
 
+## Jev on uploads (shadow first)
+
+Migration 350 (design v2 section 7). **Off by default.** Settings → Case
+desk → *Jev suggestions on uploads* (owners and admins): the workspace
+switch, then per bank **Off**, **Shadow** or **On**.
+
+- **Shadow:** Jev answers each upload waiting to be sorted (what it is,
+  which bank, which document, whether every page is legible and the
+  document complete, whether an *information* upload needs action) and
+  the answers are stored, but **nobody sees them**. An upload with no
+  bank is only ever judged in shadow.
+- When a person files or rejects the upload, their choice is stored
+  beside Jev's (kind, bank, document), so its precision can be measured
+  per question and bank.
+- **On** shows a *Strong* or *Possible* band only for a question whose
+  thresholds an owner or admin has set from that measurement (no
+  threshold, no band). The design's default target: a Strong answer is
+  right at least 98 times in 100 (an assumption for the owner to
+  confirm).
+- Stored: the question and its version, a hash of what was sent, the
+  answer as an option label, the probabilities, the band, whether it was
+  shown, the person's decision and how long Jev took. **No document
+  text, file name, caption or note** is stored with it. What is sent is
+  text only (never the file), with passport, Emirates ID and IBAN
+  numbers and dates of birth masked, through the AI transfer register.
+- Jev never files, links, rejects, marks a duplicate, changes a stage or
+  sends anything.
+
 ## Rules held in the database
 
 - Tables (`desk_bank_codes`, `desk_customers`, `desk_number_seq`,
@@ -407,6 +435,9 @@ Refusals answer `{ error, code }`.
 | `POST /tray/[id]/dismiss` | the same | `{ reason }` |
 | `GET /settings`, `PUT /settings` | staff / owners and admins | routing switch, desk numbers, escalation delay |
 | `PUT /duty` | team leaders and up | `{ userId }` or `null` |
+| `GET /judge`, `PUT /judge` | staff / owners and admins | Jev on uploads: `{ enabled, strongTarget }` (350) |
+| `PUT /judge/banks/[code]` | owners and admins | `{ mode }`: off, shadow or on |
+| `PUT /judge/thresholds/[question]` | owners and admins | `{ strong, possible }`, each null or (0, 1] |
 
 ## Not built (known gaps)
 

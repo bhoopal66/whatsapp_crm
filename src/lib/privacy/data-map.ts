@@ -659,6 +659,15 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     reason: AUDIT,
     exported: false,
   },
+  // 350: Jev's tries on an upload that stored nothing (an error code, or
+  // nothing to ask), so it is retried at most 3 times. No text.
+  desk_judge_attempts: {
+    link: 'case',
+    class: 'identifier',
+    erase: 'retain',
+    reason: AUDIT,
+    exported: false,
+  },
   intake_item_events: {
     link: 'case',
     class: 'identifier',

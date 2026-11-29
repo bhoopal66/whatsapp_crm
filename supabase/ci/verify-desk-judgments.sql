@@ -126,6 +126,24 @@ BEGIN
     AND desk_judge_mode_for(a_acct, NULL) = 'shadow',
     'an upload of a shadow bank, or with no bank, is not due; or one of an off bank is');
 
+  -- ---------- 3b. a try that stored nothing is bounded ----------
+  x := desk_judge_attempt(i_none, 'qs-v1', 'TIMEOUT', false, now() - interval '20 minutes');
+  n := n + 1; failed := failed || pg_temp.dj_ok(x = 1 AND pg_temp.dj_due('qs-v1') @> ARRAY[i_none],
+    'one failed try older than 10 minutes took the upload off the list');
+  x := desk_judge_attempt(i_none, 'qs-v1', 'TIMEOUT', false, now());
+  n := n + 1; failed := failed || pg_temp.dj_ok(x = 2 AND NOT (pg_temp.dj_due('qs-v1') && ARRAY[i_none]),
+    'an upload tried within 10 minutes is due again');
+  UPDATE desk_judge_attempts SET last_at = now() - interval '1 hour' WHERE item_id = i_none;
+  x := desk_judge_attempt(i_none, 'qs-v1', 'TIMEOUT', false, now() - interval '1 hour');
+  n := n + 1; failed := failed || pg_temp.dj_ok(x = 3 AND NOT (pg_temp.dj_due('qs-v1') && ARRAY[i_none])
+    AND pg_temp.dj_due('qs-v2') @> ARRAY[i_none],
+    'an upload tried 3 times is still due, or the limit spilled into another version');
+  x := desk_judge_attempt(i_rak2, 'qs-v7', NULL, true, now() - interval '1 day');
+  n := n + 1; failed := failed || pg_temp.dj_ok(NOT (pg_temp.dj_due('qs-v7') && ARRAY[i_rak2])
+    AND pg_temp.dj_try(format('SELECT desk_judge_attempt(%L, ''qs-v1'', ''not a code!'', false)::text', i_rak2))
+        LIKE 'ERROR % INVALID:%',
+    'a final try left the upload due, or free text was stored as an error');
+
   -- ---------- 4. recording: shadow shows nothing ----------
   x := desk_judgment_record(i_rak, 'qs-v1', sha, 120, rows3);
   n := n + 1; failed := failed || pg_temp.dj_ok(x = 3
@@ -216,9 +234,12 @@ BEGIN
     AND has_function_privilege('service_role', 'public.desk_judgment_record(uuid, text, text, integer, jsonb)', 'EXECUTE')
     AND NOT has_table_privilege('authenticated', 'public.desk_judgments', 'SELECT')
     AND NOT has_table_privilege('service_role', 'public.desk_judgments', 'INSERT')
+    AND NOT has_table_privilege('authenticated', 'public.desk_judge_attempts', 'SELECT')
+    AND has_function_privilege('service_role', 'public.desk_judge_attempt(uuid, text, text, boolean, timestamptz)', 'EXECUTE')
     AND (SELECT bool_and(relforcerowsecurity) FROM pg_class
           WHERE oid IN ('public.desk_judgments'::regclass, 'public.desk_judge_settings'::regclass,
-                        'public.desk_judge_banks'::regclass, 'public.desk_judge_thresholds'::regclass)),
+                        'public.desk_judge_banks'::regclass, 'public.desk_judge_thresholds'::regclass,
+                        'public.desk_judge_attempts'::regclass)),
     'grants');
 
   RAISE EXCEPTION 'DJG_ROLLBACK';
@@ -226,7 +247,7 @@ BEGIN
     IF SQLERRM <> 'DJG_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 22 THEN RAISE EXCEPTION 'verify-desk-judgments: only % checks ran', n; END IF;
+  IF n <> 26 THEN RAISE EXCEPTION 'verify-desk-judgments: only % checks ran', n; END IF;
   failed := array_remove(failed, NULL);
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-desk-judgments failed: %', array_to_string(failed, '; ');

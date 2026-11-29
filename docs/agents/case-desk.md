@@ -184,3 +184,13 @@ package 035a-c. `docs/case-desk.md` is the contract.
   the packet is the only step the app owns. `desk_overview_extra` adds
   220's missing 8.7 columns; `mergeOverview` puts them beside
   `intake_desk_overview` and degrades to 220's alone when 349 is missing.
+- **350 (Jev on uploads, shadow first).** `desk_judgments` is the design's
+  `jev_judgments`; its CHECKs keep `answer` / `human_decision` to option
+  labels (`^[A-Za-z0-9_]{1,64}$`), so no document text can land there.
+  `desk_judgment_record` alone writes it and decides `band` and `shown`
+  from the stored thresholds and the bank's mode (`desk_judge_mode_for`:
+  workspace switch off → off; no bank → shadow; else the bank's row, no
+  row = off), never from the caller. The decision trigger on
+  `intake_items` fills J1-J3 only and swallows its own errors (a sort
+  must never fail on it). `JUDGE_MODES` / `JUDGE_QUESTION_ID`
+  (`lib/desk/judge.ts`) are pinned to 350's CHECKs by `judge.test.ts`.
