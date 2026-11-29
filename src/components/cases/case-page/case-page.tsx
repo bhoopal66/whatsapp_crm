@@ -324,7 +324,7 @@ export function CasePage({ caseId }: { caseId: string }) {
 
   if (state === 'loading') {
     return (
-      <div className="space-y-4 p-4" aria-busy="true">
+      <div className="space-y-4" aria-busy="true">
         <div className="bg-muted h-12 w-64 animate-pulse rounded" />
         <div className="bg-muted h-[40vh] animate-pulse rounded-lg" />
       </div>
@@ -333,7 +333,7 @@ export function CasePage({ caseId }: { caseId: string }) {
 
   if (state !== 'ok' || !detail) {
     return (
-      <div className="flex flex-col items-start gap-3 p-4">
+      <div className="flex flex-col items-start gap-3">
         <BackLink
           fallbackHref="/cases"
           fallbackLabel={t('back')}
@@ -392,7 +392,9 @@ export function CasePage({ caseId }: { caseId: string }) {
   const contactPerson = contactPersonLine(c.contactName, c.contactOwnName);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-3 sm:p-4">
+    // No padding of its own: the dashboard shell pads every page, and a
+    // second layer set the case in from the list it was opened from.
+    <div className="flex h-full min-h-0 flex-col gap-3">
       {detail.locked && (
         <div
           role="note"
@@ -458,15 +460,12 @@ export function CasePage({ caseId }: { caseId: string }) {
                     : t('closed')}
                 </Badge>
               )}
-              <Badge
-                variant={
-                  c.priority === 'urgent' || c.priority === 'high'
-                    ? 'destructive'
-                    : 'outline'
-                }
-              >
-                {t(`priority.${c.priority}`)}
-              </Badge>
+              {/* As in the list: low and normal stay quiet. */}
+              {(c.priority === 'urgent' || c.priority === 'high') && (
+                <Badge variant="destructive">
+                  {t(`priority.${c.priority}`)}
+                </Badge>
+              )}
             </div>
             {contactPerson && (
               <p className="mt-0.5 text-sm">
@@ -499,10 +498,12 @@ export function CasePage({ caseId }: { caseId: string }) {
               </div>
             )}
             <p className="text-muted-foreground mt-0.5 text-xs">
-              {t('people', {
-                agent: person(c.agentId),
-                coordinator: person(c.coordinatorId),
-              })}
+              {c.coordinatorId
+                ? t('people', {
+                    agent: person(c.agentId),
+                    coordinator: person(c.coordinatorId),
+                  })
+                : t('peopleAgent', { agent: person(c.agentId) })}
             </p>
             {(timers.length > 0 || c.groupId) && (
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -570,7 +571,9 @@ export function CasePage({ caseId }: { caseId: string }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        {/* One row that scrolls sideways on a phone (as the tabs below),
+            not three rows of buttons above the case's content. */}
+        <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>*]:shrink-0">
           <GatedButton
             size="sm"
             variant="outline"
