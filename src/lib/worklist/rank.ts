@@ -37,6 +37,12 @@ export const WORKLIST_WEIGHTS = {
   draftWaiting: 60,
   draftOld: 10,
   draftOldHours: 24,
+  // A customer waiting on a case is a promised reply going cold; a case
+  // nobody has touched for a week is a stall found in time (the "missed
+  // follow-up" and "stalled deal" cases of the agent plan).
+  customerWaiting: 50,
+  caseStalled: 20,
+  caseStalledDays: 7,
 } as const;
 
 export type WorklistKind = 'hr_conversation' | 'case' | 'agent_draft';
@@ -46,6 +52,8 @@ export const WORKLIST_OWN_REASONS = [
   'docs_missing',
   'draft_waiting',
   'draft_old',
+  'customer_waiting',
+  'case_stalled',
 ] as const;
 export type WorklistOwnReason = (typeof WORKLIST_OWN_REASONS)[number];
 export type WorklistReason = HireFastReason | WorklistOwnReason;
@@ -85,6 +93,8 @@ export type WorklistCase = Pick<
   | 'agentId'
   | 'coordinatorId'
   | 'dueAt'
+  | 'customerWaiting'
+  | 'lastActivityAt'
 >;
 
 export type WorklistRule = Pick<HrRule, 'key' | 'enabled' | 'after_hours'>;
@@ -234,7 +244,7 @@ function scoreConversation(
 }
 
 /** A case is listed only when something on it needs action. */
-function scoreCase(r: WorklistCase): WorklistItem | null {
+function scoreCase(r: WorklistCase, now: number): WorklistItem | null {
   const W = WORKLIST_WEIGHTS;
   const reasons: WorklistReason[] = [];
   let score = 0;
@@ -252,6 +262,16 @@ function scoreCase(r: WorklistCase): WorklistItem | null {
   if (r.openTaskOverdueCount > 0) {
     score += W.taskOverdue;
     reasons.push('task_overdue');
+  }
+  if (r.customerWaiting) {
+    score += W.customerWaiting;
+    reasons.push('customer_waiting');
+  }
+  // No activity known is not a stall: the inbox could not say.
+  const last = ms(r.lastActivityAt);
+  if (last !== null && now - last >= W.caseStalledDays * 24 * HOUR) {
+    score += W.caseStalled;
+    reasons.push('case_stalled');
   }
   if (reasons.length === 0) return null;
   const assignees = [r.agentId, r.coordinatorId].filter(
@@ -328,7 +348,9 @@ export function rankWorklist(
     ...inputs.hrConversations
       .filter((c) => c.closed_at === null)
       .map((c) => scoreConversation(c, now, overdue, overdueSince, stalled)),
-    ...inputs.cases.map(scoreCase).filter((x): x is WorklistItem => x !== null),
+    ...inputs.cases
+      .map((r) => scoreCase(r, now))
+      .filter((x): x is WorklistItem => x !== null),
     ...inputs.drafts
       .filter((d) => d.status === 'pending')
       .map((d) => scoreDraft(d, now, convs.get(d.conversation_id))),

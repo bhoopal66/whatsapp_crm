@@ -396,7 +396,9 @@ exist; there is no worklist API, table or migration (package release
   waited (at most 72), later Recruitment stages 0/5/10/15, an overdue HR
   task +20, stalled past the No activity rule +20 (Recruitment only).
 - **Cases** appear only when something needs doing: SLA overdue +80 or
-  due soon +40, documents missing +25, an overdue task +20.
+  due soon +40, documents missing +25, an overdue task +20, a customer
+  waiting for a reply +50, no activity for 7 days +20 (an unknown last
+  activity is not a stall).
 - **AI reply drafts** waiting for approval: +60, +10 more after 24 hours.
 - Agents and viewers see items assigned to them (an HR chat's assignee,
   a case's agent or coordinator); team leaders, admins and owners see

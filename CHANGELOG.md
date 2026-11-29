@@ -12,6 +12,37 @@ and polish.
 
 ## [Unreleased]
 
+### Added: edit a suggestion before you confirm it
+
+- On an Assistant suggestion card (inbox and case page), **Edit** lets
+  you change the wording of a suggested note, or a suggested task's
+  title, then **Save and confirm**. The edited version is what runs; the
+  original is set aside, and Reports → Agent activity marks the action
+  "Edited before approval". Other suggestions (a tag, an assignment, a
+  stage move) are confirmed or dismissed as they are.
+
+### Added: the Assistant on the case page
+
+- A case's header has an **Assistant** button (while the workspace's
+  assistant is on): **Brief me** (where the case stands, what blocks it,
+  the next step, the risk), a question about the case, and **Suggest
+  next steps**: a stage move or an internal note, each a card that
+  changes nothing until you confirm it. It reads only the case's facts
+  (stage, documents, timers), never the chat, notes or the customer's
+  name, and never messages the customer or closes a case.
+- The assistant switch now reads "Assistant for this workspace": it
+  covers chats and cases. Reports → Agent activity names the case actions.
+
+### Added: agent activity and two new worklist signals
+
+- **Reports → Agent activity** (owners and admins): every Assistant
+  proposal and action in the workspace, one line each, showing who asked,
+  what they decided (approved, declined, expired) and whether it ran, with
+  totals for 7, 30 or 90 days. No message text is shown or kept.
+- **My worklist** now lists a case when a **customer is waiting for a
+  reply** or when **nothing has happened on it for 7 days**, so a missed
+  follow-up or a stalled case is caught in time.
+
 ### Changed: cleaner Cases screens
 
 - **Cases list:** rows no longer repeat "No coordinator" and "No due

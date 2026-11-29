@@ -61,6 +61,7 @@ import { captionCodeOf } from '@/lib/desk/case-number';
 import { cn } from '@/lib/utils';
 
 import { ApplyMacroMenu } from './apply-macro-menu';
+import { CaseAssistantButton } from './case-assistant';
 import { AuditTab } from './audit-tab';
 import { BrainTab } from './brain-tab';
 import { BankContactsTab } from './bank-contacts-tab';
@@ -733,6 +734,12 @@ export function CasePage({ caseId }: { caseId: string }) {
               onApplied={() => void reload()}
             />
           )}
+          {/* Shown only while the workspace has the assistant on (or to
+              those who switch it). */}
+          <CaseAssistantButton
+            caseId={caseId}
+            onChanged={() => void reload()}
+          />
         </div>
         {c.isLead && (
           <p className="text-muted-foreground -mt-1 text-xs">{noGroup}</p>
