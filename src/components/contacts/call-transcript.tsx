@@ -10,6 +10,7 @@ import { ChevronUp, FileText, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+import { CallAssistPanel } from '@/components/contacts/call-assist-panel';
 import { Button } from '@/components/ui/button';
 
 type State =
@@ -91,6 +92,7 @@ export function CallTranscript({ callId }: { callId: string }) {
                 })
               : t('machine')}
           </p>
+          <CallAssistPanel callId={callId} />
         </div>
       )}
       {state.kind === 'note' && (

@@ -30,6 +30,7 @@ export const EDITABLE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   chat_add_note: ['body'],
   chat_create_task: ['title'],
   case_add_note: ['body'],
+  call_create_task: ['title'],
 };
 
 export function isEditableTool(tool: unknown): tool is string {
@@ -39,7 +40,9 @@ export function isEditableTool(tool: unknown): tool is string {
 /** Marks a run whose proposal a person edited (`runId` prefix part). */
 export const EDIT_RUN_MARK = '-edit:';
 
-export function editRunId(base: 'chat-assist' | 'case-assist'): string {
+export function editRunId(
+  base: 'chat-assist' | 'case-assist' | 'call-assist'
+): string {
   return `${base}${EDIT_RUN_MARK}${randomUUID()}`;
 }
 

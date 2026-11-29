@@ -82,8 +82,23 @@ API.
 - A transcript is machine-made: the screen says so, and it can be wrong,
   especially on names, numbers and dialect.
 
-## Coming next
+## Summary and suggested tasks
 
-A summary of each call and suggested follow-up tasks (each waiting for a
-person's confirmation, like every Assistant suggestion) are built on
-these transcripts in a later release.
+Under an open transcript, **Summarise and suggest tasks** asks the
+workspace's Assistant (the same switch and AI key as the inbox and case
+Assistants, agents and up) for:
+
+- a short **summary**: why they talked, what was agreed, what is open;
+- at most **two follow-up tasks** our side promised ("confirm with ADCB",
+  "call back by 4"), each a card. **Create task** files it as the
+  person's own follow-up on the call's customer; **Edit** changes its
+  title first; **Dismiss** drops it. Nothing is created until the person
+  confirms, and nothing is ever sent to the customer.
+
+What the model sees: the transcript with identifiers masked (Emirates
+ID, card, IBAN, account and passport numbers, OTPs, phone numbers,
+e-mails), and only the call's direction, day and length: never the
+customer's name, number or any id. Asking is a logged transcript read
+(refused the same way when the recording is not playable), the call goes
+through the workspace's AI transfer rule, and every proposal and
+confirmation is in Reports → Agent activity.

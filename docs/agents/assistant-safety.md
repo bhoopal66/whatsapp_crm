@@ -5,7 +5,7 @@
 The gate for a future AI assistant's tool calls. `docs/assistant-safety.md`
 is the contract.
 
-- **Two callers: the inbox Assistant panel (323, `lib/chat-assist/*`) and the case page's (`lib/case-assist/*`: `case_read`, `case_move_stage` never to a final stage and only from the stage seen, `case_add_note`; facts only, no names, amounts, notes or chat).** Edit before Confirm (`revise.ts`): only a note's body or a task's title, never in place; the old pending action is denied and the edited one held anew under an `-edit:` run, then confirmed as usual. Below, the inbox panel's details.
+- **Three callers: the inbox Assistant panel (323, `lib/chat-assist/*`), the case page's (`lib/case-assist/*`: `case_read`, `case_move_stage` never to a final stage and only from the stage seen, `case_add_note`; facts only, no names, amounts, notes or chat), and a call transcript's (`lib/call-assist/*`: `call_read` logs a `transcript` access first; `call_create_task` the person's own follow_up; transcript masked, no identity).** Edit before Confirm (`revise.ts`): only a note's body or a task's title, never in place; the old pending action is denied and the edited one held anew under an `-edit:` run, then confirmed as usual. Below, the inbox panel's details.
   Its own registry (`CHAT_ASSIST_TOOL_SPECS`: `chat_read` and
   `brain_search` READ; tag, task, assign, note and `brain_remember`
   WRITE; nothing DANGEROUS, nothing that sends), a

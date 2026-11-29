@@ -12,6 +12,16 @@ and polish.
 
 ## [Unreleased]
 
+### Added: call summary and suggested follow-ups
+
+- Under a call's transcript, **Summarise and suggest tasks** gives a
+  short summary of the call and up to two follow-up tasks our side
+  promised, each a card: **Create task** (on the customer's page and
+  your worklist), **Edit** its title first, or **Dismiss**. Nothing is
+  created until you confirm. Uses the workspace's Assistant (same switch
+  and AI key); the transcript is masked before the AI sees it. No
+  migration beyond 335.
+
 ### Added: call transcripts (**Migration required: 335**)
 
 - Recorded calls can be turned into text: **Transcript** under a call's
