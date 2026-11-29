@@ -5,14 +5,6 @@
  * reason (the button already says it is working).
  */
 
-/** Upload: a pending document needs its file (the server's NO_FILE). */
-export function uploadBlock(i: {
-  kind: string;
-  hasFile: boolean;
-}): 'fileNeeded' | null {
-  return i.kind === 'pending_doc' && !i.hasFile ? 'fileNeeded' : null;
-}
-
 /** Filing a sorting-queue item to a case. */
 export function sortFileBlock(i: {
   found: boolean;

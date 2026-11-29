@@ -2,15 +2,19 @@
 
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { useContext } from 'react';
 import {
   ArrowRight,
+  ArrowRightLeft,
   CheckCircle2,
   CircleAlert,
+  FileQuestion,
   FileText,
   MessageSquare,
 } from 'lucide-react';
 
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
+import { Button } from '@/components/ui/button';
 import { caseLocks, type CaseTabProps } from '@/lib/cases/case-page';
 import {
   nextStep,
@@ -21,7 +25,7 @@ import { formatAed } from '@/lib/cases/ui';
 
 import { CsatScore } from './csat-score';
 import { SlaChip } from './sla-chip';
-import { useCaseResource } from './tab-kit';
+import { CaseActionsContext, useCaseResource } from './tab-kit';
 
 const DETAIL_FIELDS = ['bank_code', 'product', 'amount', 'priority', 'due_at'];
 
@@ -68,6 +72,8 @@ export function OverviewTab({ caseId, detail }: CaseTabProps) {
     }
   );
   const last = lastRes.data;
+  // The next step's own button, so nobody hunts for it in the header.
+  const actions = useContext(CaseActionsContext);
 
   const sections: React.ReactNode[] = [];
   if (detail.timers.length > 0)
@@ -250,10 +256,26 @@ export function OverviewTab({ caseId, detail }: CaseTabProps) {
               {t('overview.nextRejected', { count: step.rejected })}
             </p>
           )}
+          {step.kind === 'documents' && actions.requestDocs && (
+            <StepButton
+              icon={FileQuestion}
+              label={t('actions.docs')}
+              onClick={actions.requestDocs}
+            />
+          )}
           {step.kind === 'move' && (
-            <p className="text-muted-foreground text-sm">
-              {t('overview.nextMoveHint')}
-            </p>
+            <>
+              <p className="text-muted-foreground text-sm">
+                {t('overview.nextMoveWhen')}
+              </p>
+              {actions.moveStage && (
+                <StepButton
+                  icon={ArrowRightLeft}
+                  label={t('actions.move')}
+                  onClick={actions.moveStage}
+                />
+              )}
+            </>
           )}
         </Card>
 
@@ -292,6 +314,28 @@ export function OverviewTab({ caseId, detail }: CaseTabProps) {
         <div className="grid gap-4 lg:grid-cols-2">{sections}</div>
       )}
     </div>
+  );
+}
+
+function StepButton({
+  icon: Icon,
+  label,
+  onClick,
+}: {
+  icon: typeof FileText;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      className="mt-1 self-start"
+      onClick={onClick}
+    >
+      <Icon className="size-4" aria-hidden />
+      {label}
+    </Button>
   );
 }
 
