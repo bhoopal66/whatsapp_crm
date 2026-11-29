@@ -400,7 +400,7 @@ export type SaveRefusalMessage =
   | { key: `error.${AutomsgErrorKey}`; values?: undefined };
 
 /**
- * 338's TEMPLATE_PROMOTIONAL shows the editor's own promotional message,
+ * 346's TEMPLATE_PROMOTIONAL shows the editor's own promotional message,
  * with the phrase the inline check finds in the body that was sent; any
  * other code its `error.*` key.
  */

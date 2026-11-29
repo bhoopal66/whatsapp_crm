@@ -1,4 +1,4 @@
--- Behavioural regression suite for migration 340.
+-- Behavioural regression suite for migration 348.
 --
 -- A recruitment chat's interview time is set and cleared only through
 -- hr_set_interview (HR members of the inbox, open recruitment chats, never

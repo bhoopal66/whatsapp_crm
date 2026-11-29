@@ -1,5 +1,5 @@
 -- ============================================================
--- 339_migration_ledger.sql — a record of which supabase/migrations files
+-- 347_migration_ledger.sql — a record of which supabase/migrations files
 -- scripts/apply-migrations.sh applied to this database, with the sha256
 -- of each file's bytes, so a later run can tell an unchanged file (fine:
 -- the files are re-runnable) from one edited since it was applied (the
@@ -32,4 +32,4 @@ ALTER TABLE public.migration_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.migration_ledger FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON public.migration_ledger FROM PUBLIC, anon, authenticated, service_role;
 COMMENT ON TABLE public.migration_ledger IS
-  'supabase/migrations files applied by scripts/apply-migrations.sh: name, sha256 of the file, last applied at / by. Superuser or BYPASSRLS only. Migration 339.';
+  'supabase/migrations files applied by scripts/apply-migrations.sh: name, sha256 of the file, last applied at / by. Superuser or BYPASSRLS only. Migration 347.';

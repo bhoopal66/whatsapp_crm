@@ -86,7 +86,7 @@ describe('hrSetStage', () => {
   });
 });
 
-describe('hrSetInterview (340)', () => {
+describe('hrSetInterview (348)', () => {
   it('calls hr_set_interview with the contract parameter names', async () => {
     const row = { conversation_id: 'c1', interview_at: '2026-12-01T07:00:00Z' };
     const { sb, rpc } = fakeClient({ data: row });
@@ -137,7 +137,7 @@ describe('void and list results', () => {
   });
 });
 
-describe('hrRuleSet (336)', () => {
+describe('hrRuleSet (344)', () => {
   it('sends the Arabic title, and null for every field not in the patch', async () => {
     const { sb, rpc } = fakeClient({ data: { key: 'stage_cv_review' } });
     await hrRuleSet(sb, 'stage_cv_review', {

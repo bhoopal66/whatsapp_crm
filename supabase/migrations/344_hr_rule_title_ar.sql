@@ -1,5 +1,5 @@
 -- ============================================================
--- 336_hr_rule_title_ar.sql — Arabic task titles for HR workflow rules
+-- 344_hr_rule_title_ar.sql — Arabic task titles for HR workflow rules
 -- (package 023b `title_ar`).
 --
 -- HR rules (200) create tasks with an English-only title, so an Arabic
@@ -43,7 +43,7 @@ END;
 $$;
 
 COMMENT ON COLUMN public.hr_workflow_rules.title_ar IS
-  'Arabic title of the task the rule creates (NULL: English only). Snapshotted into tasks.meta.hr_title_ar. Migration 336.';
+  'Arabic title of the task the rule creates (NULL: English only). Snapshotted into tasks.meta.hr_title_ar. Migration 344.';
 
 -- The seeded rules' Arabic titles. Only a rule still carrying its
 -- seeded English title gets one: a renamed rule's Arabic would not match.

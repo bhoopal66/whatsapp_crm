@@ -1742,44 +1742,44 @@ jobs:
       - name: Verify case numbers (334)
         run: supabase db query --local --file supabase/ci/verify-case-ref-numbers.sql
 
-      # 335: the send-protection decision log is append-only and read by
+      # 343: the send-protection decision log is append-only and read by
       # owners/admins only; a spend add past the cap is refused and leaves
       # the total unchanged; only owners/admins set caps; recipient
       # signals count on a fixture. Rolled back.
-      - name: Verify send protection stores (335)
+      - name: Verify send protection stores (343)
         run: supabase db query --local --file supabase/ci/verify-send-protection.sql
 
-      # Migration 336: an HR rule's Arabic title is seeded, set, cleared
+      # Migration 344: an HR rule's Arabic title is seeded, set, cleared
       # and bounded by hr_rule_set (one overload), and snapshotted into
       # the task it creates as meta.hr_title_ar. Rolled back.
-      - name: Verify HR rule Arabic titles (336)
+      - name: Verify HR rule Arabic titles (344)
         run: supabase db query --local --file supabase/ci/verify-hr-rule-title-ar.sql
 
-      # Migration 337: one call service details outcome per call (a later
+      # Migration 345: one call service details outcome per call (a later
       # leg overwrites a non-send outcome; sending/sent are final), the
       # daily cap of 3 shared with HR / desk / CSAT, an opted-out person
       # never claimed, owner/admin-only settings. Rolled back.
-      - name: Verify call service details (337)
+      - name: Verify call service details (345)
         run: supabase db query --local --file supabase/ci/verify-call-service-details.sql
 
-      # Migration 338: an HR template with promotional wording is refused
+      # Migration 346: an HR template with promotional wording is refused
       # at save (TEMPLATE_PROMOTIONAL) through both overloads, English and
       # Arabic; recruitment wording still saves. Rolled back.
-      - name: Verify HR template promotional refusal (338)
+      - name: Verify HR template promotional refusal (346)
         run: supabase db query --local --file supabase/ci/verify-hr-template-promo.sql
 
-      # Migration 339: the migration ledger is RLS-forced with no policies
+      # Migration 347: the migration ledger is RLS-forced with no policies
       # and no privilege for PUBLIC / anon / authenticated / service_role,
       # which are refused a read and a write; the migration role inserts,
       # reads back and upserts a row; malformed rows are refused. Rolled
       # back.
-      - name: Verify the migration ledger (339)
+      - name: Verify the migration ledger (347)
         run: supabase db query --local --file supabase/ci/verify-migration-ledger.sql
 
-      # Migration 340: a recruitment chat's interview time is set and
+      # Migration 348: a recruitment chat's interview time is set and
       # cleared only by HR members through hr_set_interview (never a past
       # time, logged in the history); the enqueue queues one reminder per
       # (chat, time) within 24 hours, never for a past time, once; a new
       # time cancels the old row; a passed time is stale. Rolled back.
-      - name: Verify the interview reminder (340)
+      - name: Verify the interview reminder (348)
         run: supabase db query --local --file supabase/ci/verify-hr-interview-reminder.sql

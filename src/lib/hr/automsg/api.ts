@@ -354,7 +354,7 @@ export function automsgSetTrigger(
 }
 
 /**
- * 338: hr_automsg_template_set refuses promotional wording in a Utility
+ * 346: hr_automsg_template_set refuses promotional wording in a Utility
  * template with this HINT, the rule the editor applies inline
  * (validateTemplateBody). It is not one of 200's codes.
  */

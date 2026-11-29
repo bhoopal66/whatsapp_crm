@@ -1,7 +1,7 @@
 /**
  * Pure logic behind `/hr-inbox/setup`: the rule sentence, the rule
  * editor's validation and patch, and the HR team lists. The bounds
- * mirror `hr_rule_set` in migration 336 (after 1–720, due 0–720,
+ * mirror `hr_rule_set` in migration 344 (after 1–720, due 0–720,
  * title 1–300 non-blank, Arabic title 0–300 where blank clears it); the
  * RPC re-checks and stays the authority.
  */

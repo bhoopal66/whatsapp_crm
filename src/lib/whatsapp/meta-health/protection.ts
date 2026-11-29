@@ -1,6 +1,6 @@
 /**
  * Number protection settings and the decision log, as the settings card
- * and its route need them (188's meta_protection_settings, 335's caps
+ * and its route need them (188's meta_protection_settings, 343's caps
  * and send_protection_decisions). Pure: no I/O.
  */
 import { GUARD_REASONS, type GuardReason } from './guard';

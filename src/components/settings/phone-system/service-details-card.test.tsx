@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 // The card is owners' and admins' only, whoever mounts it: the route and
-// 337's RPCs refuse everyone else, so no one else may even see it.
+// 345's RPCs refuse everyone else, so no one else may even see it.
 const auth = vi.hoisted(() => ({ role: 'admin' as string | null }));
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({ accountRole: auth.role }),

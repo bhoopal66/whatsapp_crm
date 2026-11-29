@@ -1483,7 +1483,7 @@ async function trySpokenClose(ctx: Ctx, call: CallEndWrite): Promise<void> {
 }
 
 /**
- * The customer's service details message (migration 337), once the calls
+ * The customer's service details message (migration 345), once the calls
  * row is written. Nothing escapes: the route runs this inside after().
  */
 async function tryServiceDetails(ctx: Ctx, call: CallEndWrite): Promise<void> {

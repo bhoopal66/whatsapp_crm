@@ -1,5 +1,5 @@
 -- ============================================================
--- 340_hr_interview_reminder.sql — the interview reminder gets its event.
+-- 348_hr_interview_reminder.sql — the interview reminder gets its event.
 --
 -- 203 shipped an 'interview_reminder' trigger and template kind, but
 -- nothing stored an interview time and nothing queued the reminder, so
@@ -89,7 +89,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.hr_set_interview(uuid, timestamptz) IS
-  'Sets (or, with NULL, clears) a recruitment chat''s interview time; HR members of the inbox. Migration 340.';
+  'Sets (or, with NULL, clears) a recruitment chat''s interview time; HR members of the inbox. Migration 348.';
 REVOKE ALL ON FUNCTION public.hr_set_interview(uuid, timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.hr_set_interview(uuid, timestamptz) TO authenticated;
 
@@ -133,7 +133,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.hr_automsg_enqueue_interview_reminders(timestamptz) IS
-  'Queues one interview reminder per (chat, interview_at) within the next 24 hours. Service role only. Migration 340.';
+  'Queues one interview reminder per (chat, interview_at) within the next 24 hours. Service role only. Migration 348.';
 REVOKE ALL ON FUNCTION public.hr_automsg_enqueue_interview_reminders(timestamptz)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.hr_automsg_enqueue_interview_reminders(timestamptz) TO service_role;
@@ -179,7 +179,7 @@ BEGIN
      AND c.personal_owner_id IS NULL AND c.contact_id IS NOT NULL
   ON CONFLICT ON CONSTRAINT hr_automsg_outbox_dedupe DO NOTHING;
   GET DIAGNOSTICS n = ROW_COUNT;
-  -- 340: and the interview reminders now due.
+  -- 348: and the interview reminders now due.
   RETURN n + hr_automsg_enqueue_interview_reminders(p_now);
 END;
 $function$;
@@ -216,7 +216,7 @@ AS $function$
                                = 'nudge:' || h.conversation_id || ':'
                                  || floor(extract(epoch FROM h.last_outbound_at))::bigint)
            THEN NULL ELSE 'no_longer_waiting' END
-    -- 340: the chat still has this interview time, and it is ahead.
+    -- 348: the chat still has this interview time, and it is ahead.
     WHEN p_trigger = 'interview_reminder' THEN
       CASE WHEN EXISTS (SELECT 1 FROM hr_conversations h
                          WHERE h.conversation_id = p_conversation_id

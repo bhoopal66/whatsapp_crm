@@ -153,9 +153,9 @@ mode. No migration.
 
 ### Added: the gaps from the package releases 030-034
 
-**Migration required:** apply `335` to `340` in order, as a superuser
-or BYPASSRLS role (`scripts/apply-migrations.sh 335 340`). 336, 337, 338
-and 340 restate earlier functions: apply in order, once. Apply them
+**Migration required:** apply `343` to `348` in order, as a superuser
+or BYPASSRLS role (`scripts/apply-migrations.sh 343 348`). 344, 345, 346
+and 348 restate earlier functions: apply in order, once. Apply them
 before deploying this build.
 
 - **Number protection can hold sends** (package 017b). Settings →
@@ -171,7 +171,7 @@ before deploying this build.
   Replies typed by staff in the inbox are never held. Whapi and OpenWA
   numbers get the opt-out, no-reply, failure and spend checks only. The
   card shows the last 50 decisions. What to do if Meta restricts the
-  number: `docs/runbook-meta-restriction.md`. **Migration required: 335.**
+  number: `docs/runbook-meta-restriction.md`. **Migration required: 343.**
 - **A daily AI spend cap** (in USD, on the same card). When it is set,
   an AI call that would go over it does not run and the feature reports
   AI as unavailable. Claude model prices are built in; any other model
@@ -182,20 +182,20 @@ before deploying this build.
   the minimum talk time, inbound and outbound, and the service names by
   queue, dialled number or extension. It counts in the daily limit of 3
   automated messages, and opted-out customers never get it.
-  **Migration required: 337** (apply in order, once).
+  **Migration required: 345** (apply in order, once).
 - **The inbox Assistant can use the second brain**: it searches it to
   answer a question and can offer to save a note, which is saved only
   after you confirm. Only while the second brain is switched on. CRM
   memory still never goes to the AI.
 - **HR**
   - Rules can have an Arabic task title, shown to Arabic users.
-    **Migration required: 336** (apply in order, once).
+    **Migration required: 344** (apply in order, once).
   - A promotional HR template body is refused when it is saved, not
-    only when it is sent. **Migration required: 338** (apply in order,
+    only when it is sent. **Migration required: 346** (apply in order,
     once).
   - Recruitment chats take an interview time, and the interview reminder
     goes out within the 24 hours before it (template slot = the time in
-    Dubai). **Migration required: 340** (apply in order, once).
+    Dubai). **Migration required: 348** (apply in order, once).
   - An opt-out as a candidate's first message no longer opens a
     recruitment chat or sends "CV received".
   - AI drafts retry once after a short provider error (rate limit or a
@@ -207,7 +207,7 @@ before deploying this build.
   their hash, refuses a file that changed after it was applied (unless
   `ALLOW_DRIFT=1`), allows one run at a time, and `--status FROM TO`
   lists what is applied. The Apply migrations workflow's check shows the
-  same. **Migration required: 339** (apply it through the script so the
+  same. **Migration required: 347** (apply it through the script so the
   runs after it are recorded).
 - **Case files are checked when read** (033b): a stored document whose
   fingerprint no longer matches is refused, and a bundle with one fails

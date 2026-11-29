@@ -157,7 +157,7 @@ export async function processRow(
 
   const params = {
     name: sanitizeParam(st.contactName, NAME_FALLBACK),
-    // An interview reminder names its time (340's params.interview_at),
+    // An interview reminder names its time (348's params.interview_at),
     // in the template's language; every other row keeps the fallback.
     slot: slotFor(cur, tpl.language),
   };

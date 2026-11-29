@@ -141,7 +141,7 @@ export interface HrConversation {
   outcome: HrOutcome | null;
   /** HR closure; separate from `conversations.status`. */
   closed_at: string | null;
-  /** 340: the recruitment chat's next interview (ISO); NULL = none set. */
+  /** 348: the recruitment chat's next interview (ISO); NULL = none set. */
   interview_at: string | null;
   created_at: string;
   created_by: string | null;
@@ -160,7 +160,7 @@ export interface HrRule {
   after_hours: number | null;
   due_hours: number | null;
   title: string | null;
-  /** Arabic task title (migration 336); null means English only. */
+  /** Arabic task title (migration 344); null means English only. */
   title_ar: string | null;
   enabled: boolean;
   updated_at: string;

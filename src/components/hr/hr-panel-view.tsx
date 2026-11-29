@@ -100,7 +100,7 @@ export interface HrPanelViewProps {
   /** Whether the Owner select offers "Unassigned". */
   ownerUnassign: boolean;
   onOwner: (userId: string | null) => void;
-  /** 340: save (ISO) or clear (null) the recruitment chat's interview time. */
+  /** 348: save (ISO) or clear (null) the recruitment chat's interview time. */
   onInterview: (at: string | null) => void;
   /** Rendered after the tasks (the recruiter-only mounts, the dialog). */
   children?: ReactNode;
@@ -125,7 +125,7 @@ function Field({
 }
 
 /**
- * The Interview field (340): a Dubai-time draft, saved only when it is a
+ * The Interview field (348): a Dubai-time draft, saved only when it is a
  * whole future time (the RPC refuses a past one again), or cleared. Keyed
  * by the saved time, so a save, a clear or a live change resets it.
  */

@@ -412,7 +412,7 @@ describe('labels', () => {
 });
 
 describe('saveRefusalMessage', () => {
-  it("338's TEMPLATE_PROMOTIONAL shows the editor's promotional message", () => {
+  it("346's TEMPLATE_PROMOTIONAL shows the editor's promotional message", () => {
     expect(
       saveRefusalMessage('TEMPLATE_PROMOTIONAL', 'Hi {name}, apply now!')
     ).toEqual({

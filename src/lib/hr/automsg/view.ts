@@ -70,7 +70,7 @@ export function bannerView(
 
 /**
  * A trigger that cannot be switched on yet, and why (label key). None
- * today: the interview reminder became usable once 340 stored interview
+ * today: the interview reminder became usable once 348 stored interview
  * times (set in the recruiter chat's HR panel).
  */
 export const UNAVAILABLE_TRIGGERS: Readonly<Partial<Record<Trigger, string>>> =

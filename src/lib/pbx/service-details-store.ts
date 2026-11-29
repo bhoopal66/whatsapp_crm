@@ -1,4 +1,4 @@
-// Call service details (migration 337): the database and gateway side of
+// Call service details (migration 345): the database and gateway side of
 // runServiceDetails. Every port reads or writes with the client it is
 // given, which is the service-role client process.ts runs with (claim and
 // settle are granted to service_role only). The send follows the case

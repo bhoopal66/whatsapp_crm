@@ -1,4 +1,4 @@
--- Regression suite for migration 339 (the migration ledger that
+-- Regression suite for migration 347 (the migration ledger that
 -- scripts/apply-migrations.sh writes).
 --
 -- public.migration_ledger exists with RLS on and forced and no policies;
@@ -6,7 +6,7 @@
 -- and a SELECT or INSERT as anon, authenticated or service_role is
 -- refused; the migration role inserts a row, reads it back (applied_by
 -- is the role, applied_at set), upserts it the way the script does, and
--- a malformed sha256 or file name is refused. Without 339 the first
+-- a malformed sha256 or file name is refused. Without 347 the first
 -- check raises (no table). ONE statement on purpose, rolled back on
 -- success (see verify-hr-automsg-rcs.sql).
 
@@ -21,7 +21,7 @@ DECLARE
   n       int := 0;
 BEGIN
   IF to_regclass('public.migration_ledger') IS NULL THEN
-    RAISE EXCEPTION 'verify-migration-ledger: public.migration_ledger is missing (apply 339)';
+    RAISE EXCEPTION 'verify-migration-ledger: public.migration_ledger is missing (apply 347)';
   END IF;
 
   BEGIN

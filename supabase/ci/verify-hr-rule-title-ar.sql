@@ -1,11 +1,11 @@
--- Behavioural regression suite for migration 336 (Arabic task titles
+-- Behavioural regression suite for migration 344 (Arabic task titles
 -- for HR workflow rules).
 --
 -- A seeded task rule carries its Arabic title, a flag rule none; the task
 -- a rule creates snapshots it as meta.hr_title_ar (one row, English
 -- title kept); hr_rule_set sets, clears and bounds it; one hr_rule_set
 -- overload, so a named call that leaves p_title_ar out is not ambiguous.
--- Without 336 every check below fails (no title_ar column, no
+-- Without 344 every check below fails (no title_ar column, no
 -- p_title_ar parameter). ONE statement on purpose, rolled back on
 -- success (see verify-hr-automsg-rcs.sql).
 

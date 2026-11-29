@@ -126,7 +126,7 @@ and rejections to appear in the CRM automatically, and
 **`message_template_components_update`** for quality ratings and
 Meta's own edits to a template.
 
-#### Number health record and send guard (migrations 188 and 335)
+#### Number health record and send guard (migrations 188 and 343)
 
 Subscribe **`account_update`** and **`phone_number_quality_update`**
 (plus the template fields above) to feed the number health record:
@@ -169,7 +169,7 @@ them.
 The card also holds the daily marketing count cap, daily marketing
 spend cap and daily AI spend cap (USD; empty means none), set by an
 owner or admin, and lists the last 50 decisions
-(`send_protection_decisions`, migration 335).
+(`send_protection_decisions`, migration 343).
 
 Guarded today: broadcasts, automation template sends, HR automated
 messages (WhatsApp), desk digests, CSAT requests and call service

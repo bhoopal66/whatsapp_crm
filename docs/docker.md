@@ -98,13 +98,13 @@ docker run -d --env-file .env.local -e PORT=3000 -p 3000:3000 taamul-connect
   "Apply migrations" GitHub Action): a superuser or BYPASSRLS role over
   a session connection (not a transaction pooler), a `pg_dump` backup
   first unless `SKIP_BACKUP=1`, each file in its own `psql` call, one
-  run at a time per database (advisory lock). From migration 339 each
+  run at a time per database (advisory lock). From migration 347 each
   applied file is recorded in `public.migration_ledger` with its
   sha256; a file edited after it was applied stops the run before
   anything is applied unless `ALLOW_DRIFT=1`, and
   `scripts/apply-migrations.sh --status FROM TO` lists each file as
   applied / changed / not recorded without applying anything. Files
-  applied before 339 show as "not recorded" until they are next applied
+  applied before 347 show as "not recorded" until they are next applied
   by the script.
 - Received attachments are copied into the `chat-media` Supabase
   Storage bucket, because Whapi deletes media roughly 30 days after it

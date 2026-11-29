@@ -64,7 +64,7 @@ export async function callProvider(
     promptSize(providerArgs.systemPrompt, providerArgs.messages)
   );
 
-  // The owner's daily AI spend cap (335). A config without an account
+  // The owner's daily AI spend cap (343). A config without an account
   // (tests, a key check) is not checked, as with the transfer register.
   const accountId = config.accountId;
   if (!accountId) return dispatch(config.provider, providerArgs);

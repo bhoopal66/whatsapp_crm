@@ -33,7 +33,7 @@ import {
 } from '@/lib/whatsapp/meta-health/protection';
 
 /**
- * Number protection (188's enforce switch and count cap, 335's spend
+ * Number protection (188's enforce switch and count cap, 343's spend
  * caps and decision log), under the Meta number health card. Owners and
  * admins see it, like the tables' RLS; only the owner flips enforce
  * (the route and 188's setter refuse anyone else).

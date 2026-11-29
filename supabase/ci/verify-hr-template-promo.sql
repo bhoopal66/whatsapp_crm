@@ -1,4 +1,4 @@
--- Migration 338: hr_automsg_template_set refuses promotional wording in a
+-- Migration 346: hr_automsg_template_set refuses promotional wording in a
 -- Utility template (HINT TEMPLATE_PROMOTIONAL) through both overloads,
 -- English case-insensitively and word-bounded, Arabic as a substring; a
 -- refusal writes nothing; recruitment wording the editor allows still

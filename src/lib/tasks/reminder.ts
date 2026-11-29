@@ -110,7 +110,7 @@ export type UpcomingReminder = Pick<
   Task,
   'id' | 'title' | 'due_at' | 'assigned_to' | 'status' | 'created_by'
 > &
-  // An HR task's Arabic title rides in meta (migration 336).
+  // An HR task's Arabic title rides in meta (migration 344).
   Partial<Pick<Task, 'meta'>>;
 
 /**
