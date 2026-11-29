@@ -463,11 +463,10 @@ export function CasesInbox() {
 
   return (
     <div className="w-full space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-muted-foreground text-sm">{t('subtitle')}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
+      {/* On a phone the three buttons take the width: the line goes above. */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <p className="text-muted-foreground min-w-0 text-sm">{t('subtitle')}</p>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <CaseViewsMenu filters={filters} setFilters={setFilters} />
           <Button
             variant="outline"
@@ -984,9 +983,10 @@ function useRowView(row: InboxRow, now: Date, nameOf: NameOf) {
     agent: row.agentId
       ? (nameOf(row.agentId) ?? t('unknownPerson'))
       : t('unassigned'),
+    // Most cases have none: "No coordinator" on every row is noise.
     coordinator: row.coordinatorId
       ? (nameOf(row.coordinatorId) ?? t('unknownPerson'))
-      : t('noCoordinator'),
+      : null,
     lastActivity: when && who ? t('byWhom', { when, name: who }) : when,
     due:
       due && Number.isFinite(due.getTime())
@@ -1055,7 +1055,8 @@ function Chips({ row, now }: { row: InboxRow; now: Date }) {
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       <span className={cn(chip, status.chipClass)}>{status.text}</span>
-      {row.isLead && (
+      {/* A NEW- number already says "no submission yet" (334). */}
+      {row.isLead && !row.refNumber && (
         <span className={cn(chip, LEAD_CHIP)}>{t('leadChip')}</span>
       )}
       {row.slaState && (
@@ -1214,14 +1215,23 @@ function TableRowView({
       </TableCell>
       <TableCell className="text-xs whitespace-normal">
         <span className="block">{t('agentLabel', { name: v.agent })}</span>
-        <span className="text-muted-foreground block">
-          {t('coordinatorLabel', { name: v.coordinator })}
-        </span>
+        {v.coordinator && (
+          <span className="text-muted-foreground block">
+            {t('coordinatorLabel', { name: v.coordinator })}
+          </span>
+        )}
       </TableCell>
       <TableCell className="text-muted-foreground text-xs whitespace-normal">
         {v.lastActivity ?? '—'}
       </TableCell>
-      <TableCell className="text-xs">{v.due ?? t('noDue')}</TableCell>
+      <TableCell className="text-xs">
+        {v.due ?? (
+          <span className="text-muted-foreground" title={t('noDue')}>
+            <span aria-hidden>—</span>
+            <span className="sr-only">{t('noDue')}</span>
+          </span>
+        )}
+      </TableCell>
     </TableRow>
   );
 }
@@ -1262,9 +1272,11 @@ function CaseCard({
               </span>
             )}
           </span>
-          <span className="text-muted-foreground shrink-0 text-xs">
-            {v.due ? t('dueOn', { date: v.due }) : t('noDue')}
-          </span>
+          {v.due && (
+            <span className="text-muted-foreground shrink-0 text-xs">
+              {t('dueOn', { date: v.due })}
+            </span>
+          )}
         </span>
         <span className="text-muted-foreground block truncate text-sm">
           {[v.bank, v.product].filter(Boolean).join(' · ')}
@@ -1272,8 +1284,9 @@ function CaseCard({
         <Chips row={row} now={now} />
         <Flags row={row} />
         <span className="text-muted-foreground block text-xs">
-          {t('agentLabel', { name: v.agent })} ·{' '}
-          {t('coordinatorLabel', { name: v.coordinator })}
+          {t('agentLabel', { name: v.agent })}
+          {v.coordinator &&
+            ` · ${t('coordinatorLabel', { name: v.coordinator })}`}
         </span>
         {v.lastActivity && (
           <span className="text-muted-foreground block text-xs">

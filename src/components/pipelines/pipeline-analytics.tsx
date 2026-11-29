@@ -103,7 +103,9 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
 
   return (
     <TooltipProvider>
-      <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-card/60 p-4 sm:grid-cols-3 xl:grid-cols-6">
+      {/* On a phone the six figures are one row that scrolls sideways,
+          so the board starts on the first screen; a grid from sm up. */}
+      <div className="flex snap-x gap-3 overflow-x-auto rounded-xl border border-border bg-card/60 p-3 [scrollbar-width:none] sm:grid sm:grid-cols-3 sm:overflow-visible sm:p-4 xl:grid-cols-6 [&::-webkit-scrollbar]:hidden [&>*]:min-w-36 [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:min-w-0">
         <Metric
           icon={<BarChart3 className="h-4 w-4 text-muted-foreground" />}
           label={t("totalDeals")}

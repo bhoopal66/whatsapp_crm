@@ -1126,8 +1126,11 @@ export function ContactsPageInner({
 
       {/* Search + chat-tag filter */}
       <div className="space-y-2">
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <div className="relative w-full max-w-sm">
+        {/* On a phone the search takes its own line and the filter
+            buttons share the next one (they used to stack, a full-width
+            row each, and push the list below the first screen). */}
+        <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+          <div className="relative w-full basis-full sm:max-w-sm sm:basis-auto">
             <Search className="text-muted-foreground absolute start-2.5 top-1/2 size-4 -translate-y-1/2" />
             <Input
               value={search}
