@@ -12,6 +12,22 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the Copilot (owners and admins)
+
+- **Reports → Copilot**: ask about the workspace in plain words ("who has
+  waited longest for a reply?", "which cases look stuck?") and get an
+  answer from the CRM, with starter questions to begin. It is read-only:
+  it never messages a customer or changes anything. It remembers each
+  person's own working preferences and lessons between conversations,
+  never customers' details.
+- It runs as a separate service (`copilot/`, Node 24; eve + Anthropic +
+  Supermemory) reading through the public API with a read-only key.
+  Self-hosters: see `docs/copilot.md`; set `COPILOT_URL` and
+  `COPILOT_JWT_SECRET` on the app. Without them the screen says the
+  Copilot is not set up. No migration.
+- Every Copilot message passes the workspace's AI transfer rule
+  (Settings → Privacy) as purpose `copilot`.
+
 ### Added: edit a suggestion before you confirm it
 
 - On an Assistant suggestion card (inbox and case page), **Edit** lets

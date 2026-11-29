@@ -50,6 +50,8 @@ project. Keep those three in sync between `vitest.config.ts` and
 The MCP server in `mcp-server/` is a separate npm package (`taamul-connect-mcp`)
 with its own `package.json`/`tsconfig.json` — the root scripts never
 build or typecheck it. Use `npm --prefix mcp-server run typecheck`.
+The same holds for the Copilot agent in `copilot/` (Node 24):
+`npm --prefix copilot test` and `npm --prefix copilot run typecheck`.
 
 ## Architecture
 
@@ -170,6 +172,7 @@ module gets its own file and one line here; don't grow this file.
 - **Coordinators** (`lib/coordinators/*`, 133) → `coordinators.md`. Not a role; `can_view_conversation`/`can_view_contact` deliberately unchanged.
 - **CRM memory and vault** (`lib/memory/*`, `lib/vault/*`, 121, 129) → `memory-vault.md`. Redact (and tokenise) before storing; the app encrypts, never the DB.
 - **Assistant safety** (`lib/assist/*`, `lib/chat-assist/*`, `lib/case-assist/*`, 120, 132, 323) → `assistant-safety.md`. Called only by the inbox and case Assistant panels, always supervised (every WRITE waits for the person); no tool sends to a customer; fail closed; the model never sees the nonce.
+- **Copilot** (`copilot/`, `lib/copilot/*`, `/api/copilot/*`) → `copilot.md`. A separate eve service on a read-only v1 key; owners/admins only; the app mints every token and seals each session to its person; every message passes `assertAiTransfer`.
 - **Video meetings** (`lib/meetings/*`, 106, 111–112, 176) → `meetings.md`. The session owns the call; background effects fail closed; keep the pre-176 fallback.
 - **Calendar and web push** (`lib/calendar/*`, `lib/push/*`, 108–110, 117, 197) → `calendar-push.md`. Only the organiser edits; push routes 503 without VAPID keys.
 - **Smart insights** (`lib/insights/*`, 147–153, 197) → `smart-insights.md`. Off until switched on; ordinal keys and redacted text only; a person always wins.
@@ -326,6 +329,6 @@ after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
   `customer-documents.md`, `departments.md`, `second-brain.md`,
   `hr-workflows.md`, `case-desk.md`, `privacy.md`, `monitoring.md`,
   `case-csat.md`, `chat-notes.md`, `voice-library.md`, `web-form.md`,
-  `recycle.md`, `funnel-report.md`, `chat-tag-report.md`.
+  `recycle.md`, `funnel-report.md`, `chat-tag-report.md`, `copilot.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.
