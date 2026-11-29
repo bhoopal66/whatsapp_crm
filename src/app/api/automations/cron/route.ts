@@ -44,6 +44,7 @@ import { dispatchPush } from '@/lib/push/dispatch'
 import { runRecurringReminders } from '@/lib/calendar/reminders'
 import { ConfirmationGate } from '@/lib/assist/confirm'
 import { RateLimiter } from '@/lib/assist/rate'
+import { refreshLiveSessions } from '@/lib/notetaker/sessions'
 import { serverErrorResponse } from '@/lib/api/server-error';
 
 /**
@@ -234,6 +235,38 @@ function scheduleChatFileSweep() {
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the chat file sweep:',
+      err instanceof Error ? err.message : err,
+    )
+  }
+}
+
+/**
+ * The meeting note taker (migration 342): every live bot's transcript and
+ * status from the workspace's Vexa server, and the notes once a meeting
+ * is over. At most once per 2 minutes per process, inside after(), ten
+ * sessions per run; a failure is only logged and lands on the session.
+ */
+const notetakerDue = everyInterval(2 * 60_000)
+
+function scheduleNotetakerRefresh() {
+  try {
+    if (!notetakerDue()) return
+    after(async () => {
+      try {
+        const summary = await refreshLiveSessions({ admin: supabaseAdmin() })
+        if (summary.checked > 0) {
+          console.log('[automations-cron] note taker', summary)
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] note taker refresh failed:',
+          err instanceof Error ? err.message : err,
+        )
+      }
+    })
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the note taker refresh:',
       err instanceof Error ? err.message : err,
     )
   }
@@ -1147,6 +1180,7 @@ export async function GET(request: Request) {
     scheduleDeskDigests()
     scheduleCaseCsat()
     scheduleHrAutomsgDrain()
+    scheduleNotetakerRefresh()
   }
 }
 

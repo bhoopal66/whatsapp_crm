@@ -303,7 +303,7 @@ export async function writeNotesFor(
 export const LIVE_GIVE_UP_MS = 6 * 3_600_000;
 /** A notes claim this old was left by a run that died. */
 export const STALE_PENDING_MS = 15 * 60_000;
-export const REFRESH_BATCH = 25;
+export const REFRESH_BATCH = 10;
 
 /**
  * The background job: every live session (and stale notes claims),
