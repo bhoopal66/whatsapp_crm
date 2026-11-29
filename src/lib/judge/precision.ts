@@ -103,7 +103,7 @@ export async function runJevPrecision(
       p_days: 7,
     });
     if (error) throw error;
-    rows = (data ?? []) as typeof rows;
+    rows = (Array.isArray(data) ? data : []) as typeof rows;
   } catch (err) {
     const code = (err as { code?: string })?.code ?? '-';
     console.error(`[judge] weekly precision failed (${code})`);
@@ -116,6 +116,8 @@ export async function runJevPrecision(
     failed: 0,
   };
   for (const r of rows) {
+    if (!r || typeof r !== 'object' || typeof r.account_id !== 'string')
+      continue;
     const res = r.result ?? {};
     const demoted = Array.isArray(res.demoted)
       ? (res.demoted as Demotion[])
