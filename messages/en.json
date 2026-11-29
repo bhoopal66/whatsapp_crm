@@ -7344,6 +7344,21 @@
       "failed": "This call could not be transcribed.",
       "refused": "This recording can't be opened now (held, erased or deleted under the retention period), so neither can its transcript.",
       "error": "Couldn't load the transcript. Try again."
+    },
+    "callAssist": {
+      "summarise": "Summarise and suggest tasks",
+      "again": "Summarise again",
+      "summaryTitle": "Summary",
+      "tasksTitle": "Suggested follow-ups",
+      "noTasks": "No follow-up was promised on this call.",
+      "due": "Due {when}",
+      "noDue": "No due date",
+      "createTask": "Create task",
+      "cancel": "Cancel",
+      "created": "Task created. It is on the customer's page and your worklist.",
+      "unavailable": "This suggestion can't be used now.",
+      "notForRole": "The Assistant is for agents and up.",
+      "footnote": "From the machine transcript, with numbers and IDs masked. Nothing is created until you confirm, and nothing is sent to the customer."
     }
   },
   "CallsPage": {
@@ -14374,7 +14389,9 @@
       "chat_add_note": "Add an internal note",
       "case_read": "Read the case",
       "case_move_stage": "Move the case to another stage",
-      "case_add_note": "Add an internal case note"
+      "case_add_note": "Add an internal case note",
+      "call_read": "Read a call's transcript",
+      "call_create_task": "Create a follow-up task from a call"
     },
     "status": {
       "proposed": "Waiting for confirm",

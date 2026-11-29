@@ -40,6 +40,16 @@ sales-department check. The Overview tab's **Case brief** card
 person clicks Write a brief, and keeps the text in the page's memory: no
 new route, no stored brief, nothing written.
 
+**The third caller: a call's transcript** (`src/lib/call-assist/*`,
+docs/call-transcripts.md). The same guard, gate, rate limits and
+supervised mode, with its own registry: `call_read` (READ: the call as
+the caller's RLS shows it, then a `transcript` row in call_access_log,
+whose guard is the playable rule, then the transcript) and
+`call_create_task` (WRITE: a follow_up task, the person's own, on the
+call's customer, inserted on their client). The transcript is masked
+(`redactForProvider`) and capped before the model sees it, with no name,
+number or id. Routes: `POST /api/assist/call/[id]`, `…/run`, `…/revise`.
+
 **Edit before Confirm** (both panels, `src/lib/chat-assist/revise.ts`).
 A held proposal is never changed in place: its confirmation is bound to
 the hash of its arguments. A person may change only the text of a note

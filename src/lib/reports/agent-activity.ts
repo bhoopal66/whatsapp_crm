@@ -237,6 +237,8 @@ export const KNOWN_AGENT_TOOLS = [
   'case_read',
   'case_move_stage',
   'case_add_note',
+  'call_read',
+  'call_create_task',
 ] as const;
 export type KnownAgentTool = (typeof KNOWN_AGENT_TOOLS)[number];
 
