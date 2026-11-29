@@ -12355,6 +12355,135 @@
     "rolesIntro": "Name each bank's primary and second coordinator from the people who hold that bank. They get the sorting queue first; if both are away, the desk lead covers.",
     "noHolders": "Nobody holds this bank yet. Give someone the bank in Settings, Cases, then pick them here."
   },
+  "DeskSorting": {
+    "why": {
+      "label": "Why it is here:",
+      "uploader": "The uploader",
+      "noKind": "{name} did not say what this is.",
+      "noCase": "{name} did not say which case it is for.",
+      "noCompany": "No company was given for the new case.",
+      "noContact": "No customer contact was chosen for the new case.",
+      "noFile": "A pending document came without a file.",
+      "caseNotFound": "No open case matches the case number that was given.",
+      "bankMismatch": "The case is at a different bank from the one that was chosen.",
+      "nameMismatch": "The company name differs from the one on file for this licence.",
+      "generic": "It could not be filed automatically, so it needs a person."
+    },
+    "kind": {
+      "legend": "What is it?",
+      "none": "Choose one. Nothing is chosen for you.",
+      "hint": {
+        "new_case": "A new customer case. Fill in the details below.",
+        "pending_doc": "A document that a case is waiting for.",
+        "info": "Information for a case, such as a note or a message."
+      }
+    },
+    "docType": {
+      "legend": "Which document is it?",
+      "hint": "Optional. Tap again to clear."
+    },
+    "case": {
+      "legend": "Which case?",
+      "noneSelected": "No case is selected. Pick one below.",
+      "findLabel": "Find a case",
+      "findPlaceholder": "Case number, code or customer name",
+      "searching": "Searching…",
+      "short": "Type a case number, or at least 2 letters of the customer name.",
+      "error": "The search failed. Try again in a moment.",
+      "none": "No open case matched. A name search covers companies you can read.",
+      "hint": "Results show the company and the bank of each case.",
+      "fromUploader": "Named by the uploader",
+      "company": "Company",
+      "bank": "Bank",
+      "notShown": "Not shown"
+    },
+    "suggested": {
+      "title": "Suggested (none selected)",
+      "strong": "STRONG",
+      "possible": "POSSIBLE"
+    },
+    "mismatch": {
+      "word": "Different company.",
+      "text": "The upload names \"{item}\" but the case is \"{found}\".",
+      "label": "Type the case number {number} to file anyway"
+    },
+    "file": {
+      "to": "File to {number}",
+      "plain": "File",
+      "why": {
+        "noCase": "Pick a case first: search for it above.",
+        "noKind": "Choose what it is first: a pending document or information.",
+        "noFile": "A pending document needs a file, and this one has none. Reject it or ask the uploader.",
+        "confirm": "The company names differ. Type the case number shown above to file anyway."
+      }
+    },
+    "batch": {
+      "offer": "{count} items from the same uploader name this case within 5 minutes. You can file them together; each is filed and recorded on its own.",
+      "button": "File all {count} to {number}"
+    },
+    "newCase": {
+      "missing": "Still needed: {fields}.",
+      "fields": {
+        "company": "company name",
+        "licence": "trade licence",
+        "bank": "bank",
+        "product": "product",
+        "contact": "customer contact"
+      }
+    },
+    "reject": {
+      "open": "Reject",
+      "legend": "Why is it rejected? The uploader sees this.",
+      "chips": {
+        "wrongDocument": "Wrong document",
+        "notReadable": "Not readable",
+        "duplicate": "Duplicate",
+        "notForBank": "Not for this bank"
+      },
+      "otherLabel": "Other (add your own words)",
+      "otherPlaceholder": "For example: page 2 is missing",
+      "why": "Choose a reason above or write one. A reject always needs a reason.",
+      "button": "Reject this upload"
+    },
+    "ask": {
+      "open": "Ask uploader",
+      "titlePrefix": "Question about your upload",
+      "label": "Your question for the uploader",
+      "placeholder": "For example: which case is this for?",
+      "hint": "This creates a task for the uploader and rings their bell. Nothing is sent to the customer.",
+      "send": "Send to uploader",
+      "sending": "Sending…",
+      "sent": "Sent to the uploader.",
+      "failed": "The note could not be sent. Try again."
+    },
+    "result": {
+      "title": "{count, plural, one {# item handled} other {# items handled}}",
+      "ok": "Done.",
+      "failed": "Not filed.",
+      "dismiss": "Hide this list"
+    },
+    "empty": {
+      "title": "All sorted",
+      "hint": "Nothing is waiting in your queue. New uploads that need a person will appear here."
+    },
+    "list": {
+      "label": "Items waiting",
+      "all": "All ({count})",
+      "none": "No items in this bank queue."
+    },
+    "detail": {
+      "label": "Item in focus",
+      "position": "Item {n} of {total}",
+      "prev": "Previous item",
+      "next": "Next item"
+    },
+    "keys": "Keys: J or the down arrow for the next item, K or the up arrow for the previous, Enter to file, R to reject.",
+    "unnamed": "Unnamed file",
+    "failed": "That did not work. Try again.",
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "loadFailed": "The queue could not be loaded."
+  },
   "DeskTabs": {
     "waiting": "{count, plural, one {# item waiting} other {# items waiting}}"
   },
