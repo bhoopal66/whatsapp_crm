@@ -98,6 +98,28 @@ export function daysUntil(expiresOn: string, today: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
+export type ExpiryFlag =
+  | { kind: 'expired'; days: number }
+  | { kind: 'short'; days: number; min: number };
+
+/**
+ * The flag a document's expiry date earns: expired, or fewer days left
+ * than the spec asks for (`minValidDays`). Null when fine or unknown.
+ */
+export function expiryFlag(
+  expiresOn: string | null,
+  minValidDays: number | null,
+  today: string
+): ExpiryFlag | null {
+  if (!expiresOn) return null;
+  const left = daysUntil(expiresOn, today);
+  if (!Number.isFinite(left)) return null;
+  if (left < 0) return { kind: 'expired', days: -left };
+  if (minValidDays !== null && left < minValidDays)
+    return { kind: 'short', days: left, min: minValidDays };
+  return null;
+}
+
 export type ReadyIssueKind =
   'missing' | 'checking' | 'failed' | 'expired' | 'short_validity';
 

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -37,6 +38,7 @@ import {
   buildState,
   caseFileErrorKey,
   checkFailureKey,
+  fileSourceKey,
   formatFileSize,
   isAttachableDocument,
   parseCaseBuild,
@@ -55,9 +57,11 @@ import {
   parseDocumentsResponse,
   type CustomerDocumentView,
 } from '@/lib/customer-docs/view';
+import { expiryFlag, localToday } from '@/lib/cases/ready-check';
 import { cn } from '@/lib/utils';
 
 import { sendCaseRequest } from './case-dialogs';
+import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { TabStatus, useCaseResource, useWhen } from './tab-kit';
 
 const CHIP_TONE: Record<CaseFileChip, string> = {
@@ -247,9 +251,23 @@ function DocRow({
   onUpload: () => void;
 }) {
   const t = useTranslations('CaseFiles');
+  const { nameOf } = useWorkspaceMembers();
   const [open, setOpen] = useState(false);
   const { current, history } = row;
   const versions = history.length + (current ? 1 : 0);
+  const flag = current
+    ? expiryFlag(current.expiresOn, row.spec.minValidDays, localToday())
+    : null;
+  const uploaderName = current?.registeredBy
+    ? nameOf(current.registeredBy)
+    : null;
+  const uploadedBy = !current
+    ? null
+    : current.registeredBy === null
+      ? t('uploadedBySystem')
+      : (uploaderName ?? '') !== ''
+        ? t('uploadedBy', { name: uploaderName ?? '' })
+        : t('uploadedByUnknown');
 
   return (
     <li className="space-y-1.5 py-2">
@@ -280,6 +298,27 @@ function DocRow({
               ]
                 .filter(Boolean)
                 .join(' · ')}
+            </p>
+          )}
+          {current && (
+            <p className="text-muted-foreground text-xs break-words">
+              {[
+                `${t('source.label')}: ${t(fileSourceKey(current.source))}`,
+                uploadedBy,
+                current.expiresOn
+                  ? t('expiry', { date: current.expiresOn })
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+          {flag && (
+            <p className="text-warning flex items-center gap-1 text-xs font-medium">
+              <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+              {flag.kind === 'expired'
+                ? t('flag.expired', { days: flag.days })
+                : t('flag.short', { days: flag.days, min: flag.min })}
             </p>
           )}
           {row.failures.length > 0 && (

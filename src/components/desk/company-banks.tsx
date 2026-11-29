@@ -9,8 +9,10 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { expiryFlag, localToday } from '@/lib/cases/ready-check';
 import { docTypeLabel } from '@/lib/desk/doc-types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -212,7 +214,9 @@ function FileRow({
   onLinked: () => Promise<unknown>;
 }) {
   const t = useTranslations('Desk');
+  const tf = useTranslations('CaseFiles');
   const targets = linkTargets(overview, file);
+  const flag = expiryFlag(file.expiresOn, null, localToday());
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
   const link = async () => {
@@ -246,7 +250,20 @@ function FileRow({
         </span>
       )}
       <Badge variant="outline">{file.status}</Badge>
-      {file.shared && <Badge variant="secondary">{t('banks.shared')}</Badge>}
+      <Badge variant={file.shared ? 'secondary' : 'outline'}>
+        {file.shared ? t('banks.shared') : tf('caseOnly')}
+      </Badge>
+      {file.expiresOn && (
+        <span className="text-muted-foreground text-xs">
+          {tf('expiry', { date: file.expiresOn })}
+        </span>
+      )}
+      {flag?.kind === 'expired' && (
+        <span className="text-warning inline-flex items-center gap-1 text-xs font-medium">
+          <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+          {tf('flag.expired', { days: flag.days })}
+        </span>
+      )}
       {targets.length > 0 && (
         <span className="ml-auto flex flex-wrap items-center gap-2">
           <DeskSelect
@@ -345,6 +362,20 @@ function Checklist({ list }: { list: ApplicationChecklist }) {
                         >
                           {status(cell.status)}
                           {cell.expiresOn ? ` · ${cell.expiresOn}` : ''}
+                          {cell.status === 'passed' &&
+                            expiryFlag(
+                              cell.expiresOn,
+                              i.minValidDays,
+                              localToday()
+                            ) && (
+                              <span className="text-warning ml-1 inline-flex items-center gap-1 font-medium">
+                                <AlertTriangle
+                                  className="size-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                {t('banks.checkDates')}
+                              </span>
+                            )}
                         </span>
                       ) : (
                         <span className="text-muted-foreground">

@@ -11159,6 +11159,22 @@
       "failed": "실패",
       "superseded": "교체됨"
     },
+    "source": {
+      "label": "출처",
+      "chat": "고객이 WhatsApp으로 보냄",
+      "group": "케이스 그룹에서 받음",
+      "staff": "직원이 업로드함",
+      "other": "기타 출처"
+    },
+    "uploadedBy": "{name} 님이 업로드",
+    "caseOnly": "이 케이스 전용",
+    "uploadedBySystem": "자동으로 등록됨",
+    "uploadedByUnknown": "워크스페이스를 떠난 사람이 업로드",
+    "expiry": "만료일 {date}",
+    "flag": {
+      "expired": "{days, plural, other {#일}} 전에 만료됨",
+      "short": "{days, plural, other {#일}}만 남음, 은행 요구 기준 {min}일"
+    },
     "pages": "{count, plural, other {#쪽}}",
     "versions": "{count, plural, other {버전 #개}}",
     "version": "v{n}",
@@ -12206,6 +12222,7 @@
       "checklistIntro": "필요한 모든 은행에 대해 각 문서를 한 번, 가장 엄격한 유효 기간 기준으로 요청합니다. 열 수 있는 케이스만 열로 표시됩니다.",
       "document": "문서",
       "validDays": "{days}일 이상 유효",
+      "checkDates": "날짜 확인",
       "notNeeded": "불필요",
       "statuses": {
         "missing": "없음",
@@ -12355,8 +12372,8 @@
     "noHolders": "Nobody holds this bank yet. Give someone the bank in Settings, Cases, then pick them here."
   },
   "DeskStrip": {
-    "oldest": "Oldest unsorted: {unit, select, now {under 1 min} min {{n} min} hour {{n} h} other {{n, plural, one {# day} other {# days}}}}",
-    "waiting": "{count, plural, one {# upload waits} other {# uploads wait}} in your sorting queues"
+    "oldest": "가장 오래된 미분류: {unit, select, now {1분 미만} min {{n}분} hour {{n}시간} other {{n}일}}",
+    "waiting": "분류 대기열에 업로드 {count, plural, other {#건}}이 대기 중"
   },
   "DeskTabs": {
     "waiting": "{count, plural, one {# item waiting} other {# items waiting}}"
@@ -12429,48 +12446,48 @@
     }
   },
   "CaseReady": {
-    "title": "Ready check",
-    "hint": "Is this case ready to go to the bank? Nothing is sent and the case does not move.",
-    "button": "Ready check",
-    "hide": "Hide ready check",
-    "loading": "Checking the case files…",
-    "loadFailed": "The ready check could not be loaded.",
+    "title": "제출 준비 확인",
+    "hint": "이 케이스를 은행에 제출할 준비가 되었나요? 아무것도 발송되지 않고 케이스도 이동하지 않습니다.",
+    "button": "제출 준비 확인",
+    "hide": "제출 준비 확인 닫기",
+    "loading": "케이스 파일을 확인하는 중…",
+    "loadFailed": "제출 준비 확인을 불러오지 못했습니다.",
     "verdict": {
-      "ready": "Ready for submission",
-      "attention": "Ready, but check the dates below",
-      "not_ready": "Not ready for submission yet",
-      "no_spec": "No required documents are listed for this case"
+      "ready": "제출 준비 완료",
+      "attention": "준비되었지만 아래 날짜를 확인하세요",
+      "not_ready": "아직 제출할 준비가 되지 않았습니다",
+      "no_spec": "이 케이스에는 필수 서류가 등록되어 있지 않습니다"
     },
-    "progress": "{passed} of {required} required documents have a passed file.",
-    "needsWork": "What needs work",
+    "progress": "필수 서류 {required}개 중 {passed}개가 검사를 통과했습니다.",
+    "needsWork": "보완이 필요한 항목",
     "issue": {
-      "missing": "No file yet.",
-      "checking": "A file is still being checked.",
-      "failed": "The latest file did not pass its checks.",
-      "expired": "Expired on {date}, {days, plural, one {# day} other {# days}} ago.",
-      "short": "Expires on {date}, {days, plural, one {# day} other {# days}} left. The bank needs at least {min, plural, one {# day} other {# days}}."
+      "missing": "아직 파일이 없습니다.",
+      "checking": "파일을 아직 검사하는 중입니다.",
+      "failed": "최신 파일이 검사를 통과하지 못했습니다.",
+      "expired": "{date}에 만료되었습니다. {days, plural, other {#일}} 지났습니다.",
+      "short": "{date}에 만료됩니다. {days, plural, other {#일}} 남았고, 은행은 최소 {min, plural, other {#일}}이 필요합니다."
     },
-    "signOffTitle": "Coordinator sign-off",
-    "noSignOff": "Nobody has signed this case off yet.",
-    "signedBy": "Signed off by {name} on {when}.",
+    "signOffTitle": "코디네이터 승인",
+    "noSignOff": "아직 아무도 이 케이스를 승인하지 않았습니다.",
+    "signedBy": "{name} 님이 {when}에 승인했습니다.",
     "changed": {
-      "none": "No files have changed since the sign-off.",
-      "files": "{count, plural, one {# file was} other {# files were}} added since the sign-off. Check it again.",
-      "notReady": "The case is no longer file ready since the sign-off."
+      "none": "승인 이후 변경된 파일이 없습니다.",
+      "files": "승인 이후 파일 {count, plural, other {#개}}가 추가되었습니다. 다시 확인하세요.",
+      "notReady": "승인 이후 이 케이스는 더 이상 파일 준비 상태가 아닙니다."
     },
-    "signOff": "Sign off as ready",
-    "signAgain": "Sign off again",
-    "refresh": "Refresh",
+    "signOff": "제출 준비 완료로 승인",
+    "signAgain": "다시 승인",
+    "refresh": "새로고침",
     "gate": {
-      "role": "Only an owner, admin, team lead or the case's coordinator can sign off an open case.",
-      "notReady": "Every required document needs a passed file first."
+      "role": "진행 중인 케이스는 소유자, 관리자, 팀 리더 또는 담당 코디네이터만 승인할 수 있습니다.",
+      "notReady": "먼저 모든 필수 서류에 검사를 통과한 파일이 있어야 합니다."
     },
-    "note": "Signing off adds a note to the case. It does not send anything or change the stage.",
-    "signedToast": "Sign-off recorded in the case notes.",
+    "note": "승인하면 케이스에 메모가 추가됩니다. 아무것도 발송되지 않고 단계도 바뀌지 않습니다.",
+    "signedToast": "승인이 케이스 메모에 기록되었습니다.",
     "errors": {
-      "notReady": "The case is not file ready, so it cannot be signed off.",
-      "closed": "The case is closed.",
-      "generic": "The sign-off could not be saved. Try again."
+      "notReady": "케이스가 파일 준비 상태가 아니어서 승인할 수 없습니다.",
+      "closed": "케이스가 종료되었습니다.",
+      "generic": "승인을 저장하지 못했습니다. 다시 시도하세요."
     }
   },
   "CaseReview": {

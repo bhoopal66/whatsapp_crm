@@ -6,6 +6,7 @@ import {
   buildReadyCheck,
   canSignOffCase,
   daysUntil,
+  expiryFlag,
   filesSince,
   latestSignOff,
   localToday,
@@ -28,6 +29,8 @@ const file = (over: Partial<CaseFileView>): CaseFileView => ({
   expiresOn: null,
   renamedName: null,
   registeredAt: '2026-11-01T10:00:00.000Z',
+  registeredBy: null,
+  source: null,
   originalName: null,
   mime: null,
   sizeBytes: null,
@@ -268,5 +271,28 @@ describe('parseReady', () => {
     ).toBeNull();
     expect(parseReady(null)).toBeNull();
     expect(parseReady({ nope: 1 })).toBeNull();
+  });
+});
+
+describe('expiryFlag', () => {
+  const today = '2026-11-29';
+  it('flags an expired date', () => {
+    expect(expiryFlag('2026-11-20', null, today)).toEqual({
+      kind: 'expired',
+      days: 9,
+    });
+  });
+  it('flags fewer days left than the spec asks for', () => {
+    expect(expiryFlag('2026-12-10', 30, today)).toEqual({
+      kind: 'short',
+      days: 11,
+      min: 30,
+    });
+  });
+  it('is quiet when fine, unknown or the day itself with no minimum', () => {
+    expect(expiryFlag('2027-06-01', 30, today)).toBeNull();
+    expect(expiryFlag('2026-11-29', null, today)).toBeNull();
+    expect(expiryFlag(null, 30, today)).toBeNull();
+    expect(expiryFlag('garbage', 30, today)).toBeNull();
   });
 });

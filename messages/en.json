@@ -11159,6 +11159,22 @@
       "failed": "Failed",
       "superseded": "Replaced"
     },
+    "source": {
+      "label": "Source",
+      "chat": "Sent by the customer on WhatsApp",
+      "group": "Sent in the case group",
+      "staff": "Uploaded by staff",
+      "other": "Other source"
+    },
+    "uploadedBy": "Uploaded by {name}",
+    "caseOnly": "This case only",
+    "uploadedBySystem": "Filed automatically",
+    "uploadedByUnknown": "Uploaded by someone no longer in the workspace",
+    "expiry": "Expires {date}",
+    "flag": {
+      "expired": "Expired {days, plural, one {# day} other {# days}} ago",
+      "short": "Only {days, plural, one {# day} other {# days}} left, the bank needs {min}"
+    },
     "pages": "{count, plural, one {# page} other {# pages}}",
     "versions": "{count, plural, one {# version} other {# versions}}",
     "version": "v{n}",
@@ -12206,6 +12222,7 @@
       "checklistIntro": "Each document once, for every bank that needs it, against the strictest validity. Only the cases you can open are columns.",
       "document": "Document",
       "validDays": "valid {days}+ days",
+      "checkDates": "check dates",
       "notNeeded": "not needed",
       "statuses": {
         "missing": "missing",

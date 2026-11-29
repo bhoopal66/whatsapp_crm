@@ -157,6 +157,8 @@ export interface CaseFile {
   expiresOn: string | null;
   renamedName: string | null;
   registeredAt: Date;
+  /** Auth user id of the person who attached it; null for the system intake. */
+  registeredBy: string | null;
   document: CaseFileDocument | null;
 }
 
@@ -191,7 +193,7 @@ export interface BuildDownloadRecord {
 }
 
 const FILE_COLUMNS =
-  'id, case_id, customer_document_id, doc_key, version, status, classify_seq, checks, pages, expires_on, renamed_name, registered_at, customer_documents(original_name, mime, size_bytes, source)';
+  'id, case_id, customer_document_id, doc_key, version, status, classify_seq, checks, pages, expires_on, renamed_name, registered_at, registered_by, customer_documents(original_name, mime, size_bytes, source)';
 const DOCUMENT_COLUMNS =
   'id, contact_id, source, kind, mime, original_name, media_url, storage_bucket, storage_path, sha256, size_bytes, status';
 
@@ -214,6 +216,7 @@ function toFile(r: Row): CaseFile {
     expiresOn: str(r.expires_on),
     renamedName: str(r.renamed_name),
     registeredAt: new Date(String(r.registered_at)),
+    registeredBy: str(r.registered_by),
     document: d
       ? {
           originalName: str(d.original_name),
