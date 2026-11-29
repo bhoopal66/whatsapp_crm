@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertCircle, Ban, Check, Clock } from 'lucide-react';
 
+import { MentionText } from '@/components/groups/mention-text';
 import { groupMessagesByDay } from '@/lib/groups/group-page';
 import { GroupMessageMedia } from '@/components/groups/group-message-media';
 import { ContactCardMessage } from '@/components/inbox/contact-card-message';
@@ -23,7 +24,14 @@ import { cn } from '@/lib/utils';
  * A submission group's messages by day: staff right, customer and
  * coordinator left, every sender in a colour of their own.
  */
-export function MessageList({ messages }: { messages: readonly SgMessage[] }) {
+export function MessageList({
+  messages,
+  nameOf,
+}: {
+  messages: readonly SgMessage[];
+  /** A mentioned member's name by number, for `@<digits>` in a body. */
+  nameOf?: (waId: string) => string | null | undefined;
+}) {
   const t = useTranslations('SubmissionGroups.chat');
   const locale = useLocale();
   const colorOf = useMemo(() => senderColors(messages), [messages]);
@@ -102,7 +110,9 @@ export function MessageList({ messages }: { messages: readonly SgMessage[] }) {
                     />
                   ) : (
                     <p className="break-words whitespace-pre-wrap">
-                      {m.body || (
+                      {(m.body && (
+                        <MentionText body={m.body} nameOf={nameOf} />
+                      )) || (
                         <span className="text-muted-foreground italic">
                           {t('attachment')}
                         </span>

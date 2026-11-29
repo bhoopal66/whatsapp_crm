@@ -230,6 +230,36 @@ describe('ourRoleIn / sendGroupText', () => {
     await sendGroupText({ channel: whapiChannel, groupId: GID, text: 'hi' });
     expect(bodyOf(0)).toEqual({ to: GID, body: 'hi' });
   });
+
+  it('sends @mentions to Whapi beside the text', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ sent: true, message: { id: 'm1' } })
+    );
+    await sendGroupText({
+      channel: whapiChannel,
+      groupId: GID,
+      text: '@971501234567 please check',
+      mentions: ['971501234567'],
+    });
+    expect(bodyOf(0)).toEqual({
+      to: GID,
+      body: '@971501234567 please check',
+      mentions: ['971501234567'],
+    });
+  });
+
+  it('leaves mentions out when there are none', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ sent: true, message: { id: 'm1' } })
+    );
+    await sendGroupText({
+      channel: whapiChannel,
+      groupId: GID,
+      text: 'hi',
+      mentions: [],
+    });
+    expect(bodyOf(0)).toEqual({ to: GID, body: 'hi' });
+  });
 });
 
 describe('time budget', () => {

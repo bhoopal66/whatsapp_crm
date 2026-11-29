@@ -8955,7 +8955,11 @@
         "uploadFailed": "업로드하지 못했습니다.",
         "fileTooLarge": "이 파일은 {size}MB입니다. 이 종류의 한도는 {limit}MB입니다.",
         "fileTypeNotAllowed": "이 종류의 파일은 보낼 수 없습니다.",
-        "notSentIn": "{group}에 전송되지 않았습니다. 그곳에 보관되어 있으니 열어서 다시 보내세요."
+        "notSentIn": "{group}에 전송되지 않았습니다. 그곳에 보관되어 있으니 열어서 다시 보내세요.",
+        "mentionList": "그룹 멤버",
+        "mentionLoading": "멤버를 불러오는 중…",
+        "mentionFailed": "멤버를 불러오지 못했습니다",
+        "mentionNone": "일치하는 사람이 없습니다"
       },
       "reasons": {
         "not_allowed": "이 작업을 할 권한이 없습니다.",

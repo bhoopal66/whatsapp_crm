@@ -117,7 +117,9 @@ export interface GroupsApi {
   sendGroupText(
     channelId: string,
     waGroupId: string,
-    text: string
+    text: string,
+    /** @mentioned numbers (digits), each written in `text` as `@<digits>`. */
+    mentions?: readonly string[]
   ): Promise<{ waMessageId: string }>;
   /** 210: an attachment by public link; `caption` is already prefixed. */
   sendGroupMedia(
@@ -1194,6 +1196,8 @@ export class SubmissionGroupService {
     groupId: string;
     userId: string;
     text: string;
+    /** Already checked against `text` (normalizeMentions); the prefix holds none. */
+    mentions?: readonly string[];
   }): Promise<{
     messageId: string;
     prefixedBody: string;
@@ -1207,7 +1211,9 @@ export class SubmissionGroupService {
       (groupId, prefixed) =>
         store.beginSend(groupId, input.userId, input.text, prefixed),
       (channelId, waGroupId, prefixed) =>
-        api.sendGroupText(channelId, waGroupId, prefixed)
+        input.mentions && input.mentions.length > 0
+          ? api.sendGroupText(channelId, waGroupId, prefixed, input.mentions)
+          : api.sendGroupText(channelId, waGroupId, prefixed)
     );
   }
 

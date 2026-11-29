@@ -27,6 +27,7 @@ import {
   supabaseAdmin,
 } from '@/lib/groups/server';
 import { parsePatch } from '@/lib/groups/requests';
+import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import {
   parseGroupSettings,
   type GroupSettings,
@@ -135,12 +136,17 @@ export async function GET(request: Request, { params }: Params) {
         (await persistGroupSnapshot(supabaseAdmin(), channel, fresh)) ?? group;
     }
 
-    const [participants, mgrs] = await Promise.all([
+    const [participants, mgrs, ownWaId] = await Promise.all([
       loadParticipants(ctx.supabase, id),
       ctx.supabase
         .from('whatsapp_group_managers')
         .select('user_id')
         .eq('group_id', id),
+      // Our own number, so the "@" picker never offers it. Best effort:
+      // a number that can't be loaded just leaves it in the list.
+      channelForGroup(group)
+        .then((c) => normalizePhone(c.wabaId ?? '') || null)
+        .catch(() => null),
     ]);
     if (mgrs.error) throw unavailable();
     const managerIds = (mgrs.data ?? []).map((m) => m.user_id as string);
@@ -209,6 +215,7 @@ export async function GET(request: Request, { params }: Params) {
       blocks,
       // `loadGroupForCaller` answers 404 for one.
       is_submission_group: false,
+      own_wa_id: ownWaId,
     });
   } catch (err) {
     return groupErrorResponse(err);

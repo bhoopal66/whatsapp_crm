@@ -21,6 +21,7 @@ import {
   getCurrentAccount,
   toErrorResponse,
 } from '@/lib/auth/account';
+import { normalizeMentions } from '@/lib/groups/mentions';
 import {
   ownGroupMediaLink,
   parseOwnGroupMedia,
@@ -64,6 +65,13 @@ export async function POST(request: Request, { params }: Params) {
     if (media && !objectPath)
       throw new SgHttpError(400, 'media must be an upload to this group');
     const text = media ? '' : parseSendText(body).text;
+    // @mentions: only numbers the text names as `@<digits>`; junk is dropped.
+    const mentions = media
+      ? []
+      : normalizeMentions(
+          text,
+          (body as { mentions?: unknown } | null)?.mentions
+        );
 
     const { count, error } = await supabaseAdmin()
       .from('submission_group_messages')
@@ -104,6 +112,7 @@ export async function POST(request: Request, { params }: Params) {
               groupId: group.id,
               userId: ctx.userId,
               text,
+              ...(mentions.length > 0 ? { mentions } : {}),
             });
     } catch (err) {
       const mapped = sendErrorFor(err);

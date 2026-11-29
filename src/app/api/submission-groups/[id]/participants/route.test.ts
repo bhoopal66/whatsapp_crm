@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   openAccessLabel: vi.fn(),
   addNumber: vi.fn(),
   service: vi.fn(),
+  members: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => ({
@@ -18,9 +19,13 @@ vi.mock('@/lib/submission-groups/server', () => ({
     openAccessLabel: mocks.openAccessLabel,
   }),
   submissionGroupService: mocks.service,
+  supabaseAdmin: () => ({ admin: true }),
+}));
+vi.mock('@/lib/submission-groups/mention-members', () => ({
+  submissionMentionMembers: mocks.members,
 }));
 
-import { POST } from './route';
+import { GET, POST } from './route';
 
 const G = '22222222-2222-4222-8222-222222222222';
 const post = (body: unknown, id = G) =>
@@ -33,6 +38,7 @@ const as = (role: string) =>
     userId: 'user-1',
     accountId: 'acct-1',
     role,
+    supabase: { rls: true },
   });
 
 beforeEach(() => {
@@ -123,6 +129,62 @@ describe('POST /api/submission-groups/[id]/participants', () => {
     expect(await res.json()).toEqual({
       error: 'The number may have been added; check the group',
       code: 'send_unconfirmed',
+    });
+  });
+});
+
+describe('GET /api/submission-groups/[id]/participants', () => {
+  const get = (id = G) =>
+    GET(new Request('http://x'), { params: Promise.resolve({ id }) });
+  const ALI = { waId: '971500000001', name: 'Ali', kind: 'staff' };
+
+  beforeEach(() => {
+    mocks.members.mockResolvedValue([ALI]);
+  });
+
+  it('lists the members for someone on the group', async () => {
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ members: [ALI] });
+    expect(mocks.members).toHaveBeenCalledWith({
+      admin: { admin: true },
+      rls: { rls: true },
+      accountId: 'acct-1',
+      group: expect.objectContaining({ id: G, accountId: 'acct-1' }),
+    });
+  });
+
+  it('answers 404 to someone not on the group, before WhatsApp is asked', async () => {
+    mocks.openAccessLabel.mockResolvedValue(null);
+    const res = await get();
+    expect(res.status).toBe(404);
+    expect(mocks.members).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for another account's group", async () => {
+    mocks.get.mockResolvedValue({ id: G, accountId: 'acct-2' });
+    expect((await get()).status).toBe(404);
+    expect(mocks.members).not.toHaveBeenCalled();
+  });
+
+  it('lets an admin list without a label', async () => {
+    as('admin');
+    mocks.openAccessLabel.mockResolvedValue(null);
+    expect((await get()).status).toBe(200);
+  });
+
+  it('answers an empty list when WhatsApp no longer has the group', async () => {
+    mocks.members.mockResolvedValue(null);
+    expect(await (await get()).json()).toEqual({ members: [] });
+  });
+
+  it('answers 503 when WhatsApp could not be asked', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.members.mockRejectedValue(new Error('boom'));
+    const res = await get();
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      error: 'Could not load the group members',
     });
   });
 });
