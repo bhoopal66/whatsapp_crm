@@ -47,9 +47,6 @@ export const EMPTY_DRAFT: TagDraft = {
   note: '',
 };
 
-export const NATIVE_FIELD =
-  'border-input bg-card dark:bg-input/30 h-9 w-full rounded-md border px-3 text-sm';
-
 const KINDS: ItemKind[] = ['pending_doc', 'new_case', 'info'];
 
 export function TagFields({

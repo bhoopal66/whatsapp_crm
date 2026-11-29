@@ -2734,7 +2734,7 @@
       "journey-bot": "The Welcome to Close bot: its templates and messages.",
       "insights": "Jev reads chats to rate leads, suggest tags, sort campaign replies and check messages.",
       "cases": "Banks, stages, task templates, documents and SLA timers.",
-      "case-desk": "Desk codes, bank coordinators, WhatsApp routing and the customer reminder digest.",
+      "case-desk": "Desk codes, bank coordinators, WhatsApp routing, the customer reminder digest and customer satisfaction (CSAT) ratings.",
       "deal-rooms": "The template that invites people to a deal room.",
       "team-chat": "Turn team chat on or off, who may message whom, audited reads and erasure.",
       "vault": "Sensitive customer numbers and who may reveal them.",
@@ -2769,7 +2769,7 @@
       "journey-bot": "journey bot welcome to close workflow automation",
       "insights": "jev typesafe insights signals lead hot urgent upset intent tag suggestions auto tag campaign replies message check meaning triggers",
       "cases": "bank banks stages sla documents tasks submissions applications coordinators",
-      "case-desk": "case desk desk codes bank code tray routing digest reminder coordinators cover upload sorting",
+      "case-desk": "case desk desk codes bank code tray routing whatsapp routing digest reminder coordinators cover upload sorting csat rating ratings customer satisfaction survey score stars feedback",
       "deal-rooms": "deal room group invite whatsapp group bank officers",
       "team-chat": "internal chat channels messages erase audit private direct messages dm who can message rules agents team leader",
       "vault": "sensitive data emirates id card iban encryption reveal secure",
@@ -11159,6 +11159,22 @@
       "failed": "Failed",
       "superseded": "Replaced"
     },
+    "source": {
+      "label": "Source",
+      "chat": "Sent by the customer on WhatsApp",
+      "group": "Sent in the case group",
+      "staff": "Uploaded by staff",
+      "other": "Other source"
+    },
+    "uploadedBy": "Uploaded by {name}",
+    "caseOnly": "This case only",
+    "uploadedBySystem": "Filed automatically",
+    "uploadedByUnknown": "Uploaded by someone no longer in the workspace",
+    "expiry": "Expires {date}",
+    "flag": {
+      "expired": "Expired {days, plural, one {# day} other {# days}} ago",
+      "short": "Only {days, plural, one {# day} other {# days}} left, the bank needs {min}"
+    },
     "pages": "{count, plural, one {# page} other {# pages}}",
     "versions": "{count, plural, one {# version} other {# versions}}",
     "version": "v{n}",
@@ -12138,7 +12154,6 @@
       "actsFor": "Acts for {companies}",
       "received": "{age} ago",
       "escalated": "Escalated",
-      "open": "Open document",
       "candidates": "Choose the case",
       "noCandidates": "No open case to suggest. Find the case number and file from the sorting queue, or dismiss.",
       "confirmCompany": "This sender does not act for {company}. Type its legal name to confirm.",
@@ -12207,6 +12222,7 @@
       "checklistIntro": "Each document once, for every bank that needs it, against the strictest validity. Only the cases you can open are columns.",
       "document": "Document",
       "validDays": "valid {days}+ days",
+      "checkDates": "check dates",
       "notNeeded": "not needed",
       "statuses": {
         "missing": "missing",
@@ -12258,29 +12274,6 @@
       "tasks": "{count, plural, one {# desk follow-up} other {# desk follow-ups}} for you",
       "oldest": "oldest {age}",
       "open": "Open the case desk"
-    }
-  },
-  "DeskPreview": {
-    "title": "File: {name}",
-    "unnamed": "Unnamed file",
-    "show": "Show file",
-    "reload": "Load again",
-    "loading": "Loading the file…",
-    "openNewTab": "Open in new tab",
-    "imageAlt": "The uploaded file {name}",
-    "frameTitle": "Preview of {name}",
-    "expired": "The link to this file has expired. Load it again to keep viewing.",
-    "errorWord": "Not shown.",
-    "errors": {
-      "notFound": "This file is no longer available to you.",
-      "notAllowed": "You can't view this file.",
-      "notConfigured": "File previews aren't set up on this install.",
-      "generic": "The file couldn't be loaded. Try again.",
-      "broken": "The file couldn't be shown here. Open it in a new tab instead."
-    },
-    "other": {
-      "title": "This kind of file can't be shown here",
-      "hint": "Open it in a new tab to see it."
     }
   },
   "DeskForms": {
@@ -12348,6 +12341,29 @@
       }
     }
   },
+  "DeskPreview": {
+    "title": "File: {name}",
+    "unnamed": "Unnamed file",
+    "show": "Show file",
+    "reload": "Load again",
+    "loading": "Loading the file…",
+    "openNewTab": "Open in new tab",
+    "imageAlt": "The uploaded file {name}",
+    "frameTitle": "Preview of {name}",
+    "expired": "The link to this file has expired. Load it again to keep viewing.",
+    "errorWord": "Not shown.",
+    "errors": {
+      "notFound": "This file is no longer available to you.",
+      "notAllowed": "You can't view this file.",
+      "notConfigured": "File previews aren't set up on this install.",
+      "generic": "The file couldn't be loaded. Try again.",
+      "broken": "The file couldn't be shown here. Open it in a new tab instead."
+    },
+    "other": {
+      "title": "This kind of file can't be shown here",
+      "hint": "Open it in a new tab to see it."
+    }
+  },
   "DeskMine": {
     "loading": "Loading your uploads...",
     "error": "Your uploads could not be loaded: {message}",
@@ -12404,6 +12420,10 @@
     "cover": "Coordinators per bank",
     "rolesIntro": "Name each bank's primary and second coordinator from the people who hold that bank. They get the sorting queue first; if both are away, the desk lead covers.",
     "noHolders": "Nobody holds this bank yet. Give someone the bank in Settings, Cases, then pick them here."
+  },
+  "DeskStrip": {
+    "oldest": "Oldest unsorted: {unit, select, now {under 1 min} min {{n} min} hour {{n} h} other {{n, plural, one {# day} other {# days}}}}",
+    "waiting": "{count, plural, one {# upload waits} other {# uploads wait}} in your sorting queues"
   },
   "DeskSorting": {
     "why": {
@@ -12739,6 +12759,51 @@
       "requireIncomplete": "While this is on and the basis is incomplete, every AI feature of this workspace stops.",
       "stats": "Last 30 days: {calls} AI calls logged, {refused} refused.",
       "saved": "Saved"
+    }
+  },
+  "CaseReady": {
+    "title": "Ready check",
+    "hint": "Is this case ready to go to the bank? Nothing is sent and the case does not move.",
+    "button": "Ready check",
+    "hide": "Hide ready check",
+    "loading": "Checking the case files…",
+    "loadFailed": "The ready check could not be loaded.",
+    "verdict": {
+      "ready": "Ready for submission",
+      "attention": "Ready, but check the dates below",
+      "not_ready": "Not ready for submission yet",
+      "no_spec": "No required documents are listed for this case"
+    },
+    "progress": "{passed} of {required} required documents have a passed file.",
+    "needsWork": "What needs work",
+    "issue": {
+      "missing": "No file yet.",
+      "checking": "A file is still being checked.",
+      "failed": "The latest file did not pass its checks.",
+      "expired": "Expired on {date}, {days, plural, one {# day} other {# days}} ago.",
+      "short": "Expires on {date}, {days, plural, one {# day} other {# days}} left. The bank needs at least {min, plural, one {# day} other {# days}}."
+    },
+    "signOffTitle": "Coordinator sign-off",
+    "noSignOff": "Nobody has signed this case off yet.",
+    "signedBy": "Signed off by {name} on {when}.",
+    "changed": {
+      "none": "No files have changed since the sign-off.",
+      "files": "{count, plural, one {# file was} other {# files were}} added since the sign-off. Check it again.",
+      "notReady": "The case is no longer file ready since the sign-off."
+    },
+    "signOff": "Sign off as ready",
+    "signAgain": "Sign off again",
+    "refresh": "Refresh",
+    "gate": {
+      "role": "Only an owner, admin, team lead or the case's coordinator can sign off an open case.",
+      "notReady": "Every required document needs a passed file first."
+    },
+    "note": "Signing off adds a note to the case. It does not send anything or change the stage.",
+    "signedToast": "Sign-off recorded in the case notes.",
+    "errors": {
+      "notReady": "The case is not file ready, so it cannot be signed off.",
+      "closed": "The case is closed.",
+      "generic": "The sign-off could not be saved. Try again."
     }
   },
   "CaseReview": {

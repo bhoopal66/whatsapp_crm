@@ -10,6 +10,7 @@ import {
   buildState,
   caseFileErrorKey,
   checkFailureKey,
+  fileSourceKey,
   checkFailures,
   formatFileSize,
   isAttachableDocument,
@@ -34,6 +35,7 @@ const file = (over: Record<string, unknown> = {}) => ({
   expiresOn: null,
   renamedName: 'PASSPORT_v1.pdf',
   registeredAt: '2026-11-01T10:00:00.000Z',
+  registeredBy: 'u-7',
   document: {
     originalName: 'scan.pdf',
     mime: 'application/pdf',
@@ -103,6 +105,36 @@ describe('parseCaseFiles', () => {
   it('reads ready and a missing spec list', () => {
     const data = parseCaseFiles({ files: [], ready: true });
     expect(data).toEqual({ files: [], ready: true, spec: [] });
+  });
+});
+
+describe('source and uploader', () => {
+  it('reads the source and who attached the file', () => {
+    const data = parseCaseFiles({ files: [file({})], ready: false, spec: [] });
+    expect(data?.files[0]).toMatchObject({
+      source: 'chat',
+      registeredBy: 'u-7',
+    });
+  });
+
+  it('has no uploader for the system intake and no source for a bare row', () => {
+    const data = parseCaseFiles({
+      files: [file({ registeredBy: null, document: null })],
+      ready: false,
+      spec: [],
+    });
+    expect(data?.files[0]).toMatchObject({
+      source: null,
+      registeredBy: null,
+    });
+  });
+
+  it('names each source and falls back', () => {
+    expect(fileSourceKey('chat')).toBe('source.chat');
+    expect(fileSourceKey('submission_group')).toBe('source.group');
+    expect(fileSourceKey('staff_upload')).toBe('source.staff');
+    expect(fileSourceKey('case_build')).toBe('source.other');
+    expect(fileSourceKey(null)).toBe('source.other');
   });
 });
 

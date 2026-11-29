@@ -51,6 +51,10 @@ export interface CaseFileView {
   expiresOn: string | null;
   renamedName: string | null;
   registeredAt: string;
+  /** Auth user id of the uploader; null for the system intake. */
+  registeredBy: string | null;
+  /** `customer_documents.source` ('chat', 'submission_group', ...). */
+  source: string | null;
   originalName: string | null;
   mime: string | null;
   sizeBytes: number | null;
@@ -111,6 +115,8 @@ function parseFile(v: unknown): CaseFileView | null {
     expiresOn: str(r.expiresOn),
     renamedName: str(r.renamedName),
     registeredAt: str(r.registeredAt) ?? '',
+    registeredBy: str(r.registeredBy),
+    source: str(doc?.source),
     originalName: str(doc?.originalName),
     mime: str(doc?.mime),
     sizeBytes: num(doc?.sizeBytes),
@@ -250,6 +256,20 @@ export function checkFailureKey(c: CaseFileCheck): string {
     return `checks.detail.${c.detail}`;
   if (KNOWN_CHECKS.has(c.name)) return `checks.name.${c.name}`;
   return 'checks.other';
+}
+
+/** The `CaseFiles` key for where a file came from. */
+export function fileSourceKey(source: string | null): string {
+  switch (source) {
+    case 'chat':
+      return 'source.chat';
+    case 'submission_group':
+      return 'source.group';
+    case 'staff_upload':
+      return 'source.staff';
+    default:
+      return 'source.other';
+  }
 }
 
 /** A human-readable size, or null when unknown. */

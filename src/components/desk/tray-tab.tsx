@@ -227,17 +227,6 @@ function TrayCard({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          {item.mediaUrl && (
-            <a
-              href={item.mediaUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-primary text-sm underline underline-offset-2"
-            >
-              {t('tray.open')}
-              {item.originalName ? ` · ${item.originalName}` : ''}
-            </a>
-          )}
           {item.caption && (
             <span className="text-muted-foreground min-w-0 text-xs break-words">
               “{item.caption}”
