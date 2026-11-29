@@ -32,6 +32,32 @@ Every change of bank, product, amount, priority or due date is kept in an
 append-only log. Changing the bank is refused when the case's current stage
 is not in the new bank's stage list.
 
+## Case numbers (migration 334)
+
+Every case carries a number that says where it is:
+
+- **`NEW-YY-NNNNN`**: a case with no submission yet (a lead).
+- **`SUB-YY-NNNNN`**: the same case once the submission app attached its
+  group. The running number `NNNNN` does not change, so a case is followed
+  from new to submitted; only the prefix moves. A case that arrives
+  already submitted is `SUB-` from the start.
+
+One counter per workspace that never restarts by year; `YY` is the opening
+year in Dubai, for display only. The number is built by the database (the
+`cases_ref_number` trigger) and nobody can write one; a case stays `SUB-`
+even if its group is later removed. Cases opened before 334 were numbered
+once, in opening order. Search finds a case by its number with either
+prefix (`NEW-26-00012` still finds `SUB-26-00012`), or by `26-12`.
+
+The desk number (`TC-YY-NNNNN-BBB`) and its caption codes are a different
+thing and are unchanged: staff keep filing documents with them.
+
+**Dashboard.** Team leaders and up get **New cases by team member** on the
+home screen: per person, cases opened and cases submitted today, in 7 days
+or in 30 days, and the open cases they hold now, new and submitted.
+`cases_team_counts` reads cases as the viewer, so a team leader sees the
+people they lead and an admin the whole workspace.
+
 ## Who sees and does what
 
 Roles are worked out live from the person's profile and teams, never stored

@@ -930,6 +930,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'bank_guest_policies',
             'case_account_settings',
             'case_bank_stages',
+            // 334: the running case number per workspace (a counter).
+            'case_ref_counters',
             'case_banks',
             'case_csat_settings',
             'case_doc_requirements',

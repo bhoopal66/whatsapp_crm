@@ -46,6 +46,8 @@ export interface CaseRecord {
   externalChangedAt: string | null;
   /** 220: 'TC-YY-NNNNN-BBB' for a desk case, else null. */
   caseNumber: string | null;
+  /** 334: NEW-YY-NNNNN before submission, SUB-YY-NNNNN after. */
+  refNumber: string | null;
 }
 
 export interface CaseStageChange {
@@ -186,6 +188,7 @@ export function parseCaseDetail(json: unknown): CaseDetail | null {
       externalUrl: str(c.externalUrl),
       externalChangedAt: str(c.externalChangedAt),
       caseNumber: str(c.caseNumber),
+      refNumber: str(c.refNumber),
     },
     role: role as CaseRole,
     permissions: {
