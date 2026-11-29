@@ -29,7 +29,10 @@ function layout(groups: NavGroup[]): Record<string, string[]> {
 /** Every staff role's groups: the rows no role gates. */
 const VIEWER = {
   main: ['/dashboard', '/worklist'],
-  conversations: ['/inbox', '/groups'],
+  conversations: ['/inbox'],
+  // A viewer keeps the heading with Work groups only (Submission groups
+  // is agent and up).
+  groups: ['/groups'],
   customers: ['/contacts', '/pipelines'],
   collaboration: ['/chat', '/meetings', '/calendar'],
 };
@@ -39,14 +42,15 @@ const AGENT = {
   ...VIEWER,
   // My activity sits right after My worklist.
   main: ['/dashboard', '/worklist', '/my-activity'],
+  groups: ['/groups', '/submission-groups'],
   customers: [...VIEWER.customers, '/journeys'],
-  submissions: ['/cases', '/desk', '/submission-groups', '/banks'],
+  submissions: ['/cases', '/desk', '/banks'],
 };
 
 /** Team leader and up: Declined recycling (migration 251). */
 const LEADER = {
   ...AGENT,
-  submissions: ['/cases', '/desk', '/recycle', '/submission-groups', '/banks'],
+  submissions: ['/cases', '/desk', '/recycle', '/banks'],
 };
 
 /** Team leader and up: the team group (the Mine / Team views are no rows). */
@@ -149,6 +153,7 @@ describe('visibleNavGroups', () => {
       'main',
       'collaboration',
       'conversations',
+      'groups',
       'customers',
       'submissions',
       'reports',
@@ -156,6 +161,20 @@ describe('visibleNavGroups', () => {
       'automation',
       'integrations',
     ]);
+  });
+
+  it('puts both kinds of WhatsApp group under one heading, and nowhere else', () => {
+    const groups = NAV_GROUPS.find((g) => g.id === 'groups');
+    expect(groups?.labelKey).toBe('groups.whatsappGroups');
+    expect(groups?.items.map((i) => i.href)).toEqual([
+      '/groups',
+      '/submission-groups',
+    ]);
+    const elsewhere = NAV_GROUPS.filter((g) => g.id !== 'groups').flatMap((g) =>
+      g.items.map((i) => i.href)
+    );
+    expect(elsewhere).not.toContain('/groups');
+    expect(elsewhere).not.toContain('/submission-groups');
   });
 
   it('shows a bank guest team chat and nothing else', () => {
@@ -176,7 +195,7 @@ describe('visibleNavGroups', () => {
       expect(
         layout(visibleNavGroups(role, { pbx: true })).conversations,
         role
-      ).toEqual(['/inbox', '/calls', '/groups']);
+      ).toEqual(['/inbox', '/calls']);
   });
 
   it('hides Calls with no phone system, from a bank guest, and while the role loads', () => {
@@ -207,7 +226,6 @@ describe('visibleNavGroups', () => {
         '/cases',
         '/desk',
         ...(role === 'agent' ? [] : ['/recycle']),
-        '/submission-groups',
         '/banks',
         '/brain',
         '/digest',

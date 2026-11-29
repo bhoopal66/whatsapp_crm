@@ -116,7 +116,8 @@
       "automation": "الحملات والأتمتة",
       "integrations": "التكاملات",
       "hr": "الموارد البشرية",
-      "reports": "التقارير"
+      "reports": "التقارير",
+      "whatsappGroups": "مجموعات واتساب"
     },
     "funnelReport": "مسار المبيعات",
     "chatTagReport": "تقرير أوسمة المحادثات",
@@ -134,7 +135,7 @@
     "unreadSubmissionGroups": "{count} {count, plural, =1 {رسالة غير مقروءة} other {رسائل غير مقروءة}} في مجموعات الطلبات",
     "meetings": "الاجتماعات",
     "calendar": "التقويم",
-    "whatsappGroups": "مجموعات WhatsApp",
+    "whatsappGroups": "مجموعات العمل",
     "submissionGroups": "مجموعات الطلبات",
     "cases": "الملفات",
     "banks": "البنوك",
@@ -190,7 +191,7 @@
     "flows": "مسارات المحادثة",
     "compass": "Compass",
     "customer": "العميل",
-    "whatsappGroups": "مجموعات WhatsApp",
+    "whatsappGroups": "مجموعات العمل",
     "whatsappGroup": "مجموعة WhatsApp",
     "submissionGroups": "مجموعات الطلبات",
     "submissionGroup": "مجموعة الطلب",

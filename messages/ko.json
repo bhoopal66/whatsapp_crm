@@ -116,7 +116,8 @@
       "automation": "캠페인 및 자동화",
       "integrations": "연동",
       "hr": "HR",
-      "reports": "보고서"
+      "reports": "보고서",
+      "whatsappGroups": "WhatsApp 그룹"
     },
     "funnelReport": "Sales funnel",
     "chatTagReport": "Chat tag report",
@@ -134,7 +135,7 @@
     "unreadSubmissionGroups": "제출 그룹의 읽지 않은 메시지 {count}개",
     "meetings": "회의",
     "calendar": "캘린더",
-    "whatsappGroups": "WhatsApp 그룹",
+    "whatsappGroups": "업무 그룹",
     "submissionGroups": "제출 그룹",
     "cases": "케이스",
     "banks": "은행",
@@ -190,7 +191,7 @@
     "flows": "플로우",
     "compass": "Compass",
     "customer": "고객",
-    "whatsappGroups": "WhatsApp 그룹",
+    "whatsappGroups": "업무 그룹",
     "whatsappGroup": "WhatsApp 그룹 상세",
     "submissionGroups": "제출 그룹",
     "submissionGroup": "제출 그룹 상세",

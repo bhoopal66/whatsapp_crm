@@ -116,7 +116,8 @@
       "automation": "Campaigns & automation",
       "integrations": "Integrations",
       "hr": "HR",
-      "reports": "Reports"
+      "reports": "Reports",
+      "whatsappGroups": "WhatsApp groups"
     },
     "funnelReport": "Sales funnel",
     "chatTagReport": "Chat tag report",
@@ -134,7 +135,7 @@
     "unreadSubmissionGroups": "{count} unread {count, plural, =1 {message} other {messages}} in submission groups",
     "meetings": "Meetings",
     "calendar": "Calendar",
-    "whatsappGroups": "WhatsApp groups",
+    "whatsappGroups": "Work groups",
     "submissionGroups": "Submission groups",
     "cases": "Cases",
     "banks": "Banks",
@@ -190,7 +191,7 @@
     "flows": "Flows",
     "compass": "Compass",
     "customer": "Customer",
-    "whatsappGroups": "WhatsApp groups",
+    "whatsappGroups": "Work groups",
     "whatsappGroup": "WhatsApp group",
     "submissionGroups": "Submission groups",
     "submissionGroup": "Submission group",
