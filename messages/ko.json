@@ -13457,7 +13457,9 @@
       "sla_due_soon": "SLA 임박",
       "docs_missing": "서류 누락",
       "draft_waiting": "초안 대기 중",
-      "draft_old": "24시간 넘은 초안"
+      "draft_old": "24시간 넘은 초안",
+      "customer_waiting": "고객이 답장을 기다리는 중",
+      "case_stalled": "7일 동안 활동 없음"
     }
   },
   "WorklistWaiting": {

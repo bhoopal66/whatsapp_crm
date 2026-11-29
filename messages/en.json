@@ -13457,7 +13457,9 @@
       "sla_due_soon": "SLA due soon",
       "docs_missing": "Documents missing",
       "draft_waiting": "Draft waiting",
-      "draft_old": "Draft over 24 h old"
+      "draft_old": "Draft over 24 h old",
+      "customer_waiting": "Customer waiting for a reply",
+      "case_stalled": "No activity for 7 days"
     }
   },
   "WorklistWaiting": {

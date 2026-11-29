@@ -13457,7 +13457,9 @@
       "sla_due_soon": "SLA يستحق قريبًا",
       "docs_missing": "مستندات ناقصة",
       "draft_waiting": "مسودة منتظرة",
-      "draft_old": "مسودة عمرها أكثر من 24 ساعة"
+      "draft_old": "مسودة عمرها أكثر من 24 ساعة",
+      "customer_waiting": "العميل بانتظار الرد",
+      "case_stalled": "لا نشاط منذ 7 أيام"
     }
   },
   "WorklistWaiting": {
