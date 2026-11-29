@@ -9971,7 +9971,7 @@
       "nextDocuments": "Chase {count, plural, one {# missing document} other {# missing documents}}",
       "nextRejected": "{count, plural, one {# document was} other {# documents were}} rejected and needs replacing.",
       "nextMove": "Move the case to {stage} when it is ready",
-      "nextMoveHint": "Use Move stage above once the bank has what it needs.",
+      "nextMoveWhen": "은행에 필요한 서류가 갖춰지면 진행하세요.",
       "nextDocsFailed": "서류 목록을 불러오지 못해 다음 단계를 제안하지 않습니다.",
       "nextLocked": "이 케이스의 단계는 Compass에서 관리합니다. 여기서 이동할 것이 없습니다.",
       "nextReadOnly": "이 케이스를 볼 수는 있지만 이동할 수는 없습니다.",

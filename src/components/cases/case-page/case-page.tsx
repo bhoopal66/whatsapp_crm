@@ -77,7 +77,7 @@ import { NotesTab } from './notes-tab';
 import { OverviewTab } from './overview-tab';
 import { SlaChip } from './sla-chip';
 import { SnoozeDialog } from './snooze-dialog';
-import { CaseRefreshContext } from './tab-kit';
+import { CaseActionsContext, CaseRefreshContext } from './tab-kit';
 import { TasksTab } from './tasks-tab';
 import { TimelineTab } from './timeline-tab';
 import { useNoteDrafts } from './use-note-drafts';
@@ -324,9 +324,36 @@ export function CasePage({ caseId }: { caseId: string }) {
 
   if (state === 'loading') {
     return (
-      <div className="space-y-4" aria-busy="true">
-        <div className="bg-muted h-12 w-64 animate-pulse rounded" />
-        <div className="bg-muted h-[40vh] animate-pulse rounded-lg" />
+      // The page's own shape (header, tabs, three cards), so nothing jumps
+      // when the case arrives.
+      <div className="flex flex-col gap-3" aria-busy="true">
+        <div className="bg-card space-y-3 rounded-lg border p-3 sm:p-4">
+          <div className="flex items-start gap-3">
+            <span className="bg-muted size-8 shrink-0 animate-pulse rounded-md" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <span className="bg-muted block h-5 w-56 max-w-full animate-pulse rounded" />
+              <span className="bg-muted block h-3 w-80 max-w-full animate-pulse rounded" />
+              <span className="bg-muted block h-3 w-40 animate-pulse rounded" />
+            </div>
+          </div>
+          <div className="flex gap-1.5">
+            {[0, 1, 2, 3].map((i) => (
+              <span
+                key={i}
+                className="bg-muted h-7 w-24 animate-pulse rounded-md"
+              />
+            ))}
+          </div>
+        </div>
+        <span className="bg-muted block h-9 w-full max-w-xl animate-pulse rounded-lg" />
+        <div className="grid gap-4 lg:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="bg-card block h-32 animate-pulse rounded-lg border"
+            />
+          ))}
+        </div>
       </div>
     );
   }
@@ -387,6 +414,14 @@ export function CasePage({ caseId }: { caseId: string }) {
     caseId,
     detail,
     onChanged: () => void reload(),
+  };
+  // The same gates as the header's buttons: a tab offers an action in
+  // place only when the button above would take it.
+  const moveBlocked = !canWrite || closed || acting || locks.stage;
+  const docsBlocked = !canWrite || closed || acting || c.isLead;
+  const actions = {
+    moveStage: moveBlocked ? undefined : () => setOpen('move'),
+    requestDocs: docsBlocked ? undefined : () => setOpen('docs'),
   };
   const title = c.contactName || c.submissionRef || t('untitled');
   const contactPerson = contactPersonLine(c.contactName, c.contactOwnName);
@@ -574,10 +609,10 @@ export function CasePage({ caseId }: { caseId: string }) {
         {/* One row that scrolls sideways on a phone (as the tabs below),
             not three rows of buttons above the case's content. */}
         <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>*]:shrink-0">
+          {/* The page's main action: what moves a case along. */}
           <GatedButton
             size="sm"
-            variant="outline"
-            disabled={!canWrite || closed || acting || locks.stage}
+            disabled={moveBlocked}
             title={
               !canWrite
                 ? noWrite
@@ -621,7 +656,7 @@ export function CasePage({ caseId }: { caseId: string }) {
           <GatedButton
             size="sm"
             variant="outline"
-            disabled={!canWrite || closed || acting || c.isLead}
+            disabled={docsBlocked}
             title={
               c.isLead
                 ? noGroup
@@ -710,38 +745,40 @@ export function CasePage({ caseId }: { caseId: string }) {
       </header>
 
       <CaseRefreshContext.Provider value={detail}>
-        <Tabs
-          value={activeTab}
-          onValueChange={changeTab}
-          className="min-h-0 flex-1"
-        >
-          <TabsList className="max-w-full justify-start overflow-x-auto">
-            {visibleCaseTabs(canSeeAudit, brainOn).map((name) => (
-              <TabsTrigger
-                key={name}
-                value={name}
-                className="flex-none"
-                disabled={caseTabDisabled(name, c.isLead)}
-                title={caseTabDisabled(name, c.isLead) ? noGroup : undefined}
-              >
-                {t(`tabs.${name}`)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {visibleCaseTabs(canSeeAudit, brainOn).map((name) => {
-            const Body = name === 'notes' ? null : TAB_BODY[name];
-            return (
-              <TabsContent key={name} value={name} className="min-h-0 flex-1">
-                {activeTab === name &&
-                  (Body ? (
-                    <Body {...tabProps} />
-                  ) : (
-                    <NotesTab key={caseId} {...tabProps} draft={noteDraft} />
-                  ))}
-              </TabsContent>
-            );
-          })}
-        </Tabs>
+        <CaseActionsContext.Provider value={actions}>
+          <Tabs
+            value={activeTab}
+            onValueChange={changeTab}
+            className="min-h-0 flex-1"
+          >
+            <TabsList className="max-w-full justify-start overflow-x-auto">
+              {visibleCaseTabs(canSeeAudit, brainOn).map((name) => (
+                <TabsTrigger
+                  key={name}
+                  value={name}
+                  className="flex-none"
+                  disabled={caseTabDisabled(name, c.isLead)}
+                  title={caseTabDisabled(name, c.isLead) ? noGroup : undefined}
+                >
+                  {t(`tabs.${name}`)}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            {visibleCaseTabs(canSeeAudit, brainOn).map((name) => {
+              const Body = name === 'notes' ? null : TAB_BODY[name];
+              return (
+                <TabsContent key={name} value={name} className="min-h-0 flex-1">
+                  {activeTab === name &&
+                    (Body ? (
+                      <Body {...tabProps} />
+                    ) : (
+                      <NotesTab key={caseId} {...tabProps} draft={noteDraft} />
+                    ))}
+                </TabsContent>
+              );
+            })}
+          </Tabs>
+        </CaseActionsContext.Provider>
       </CaseRefreshContext.Provider>
 
       {open === 'move' && (

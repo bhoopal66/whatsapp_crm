@@ -9971,7 +9971,7 @@
       "nextDocuments": "Chase {count, plural, one {# missing document} other {# missing documents}}",
       "nextRejected": "{count, plural, one {# document was} other {# documents were}} rejected and needs replacing.",
       "nextMove": "Move the case to {stage} when it is ready",
-      "nextMoveHint": "Use Move stage above once the bank has what it needs.",
+      "nextMoveWhen": "Do this once the bank has what it needs.",
       "nextDocsFailed": "The document checklist could not be loaded, so no next step is suggested.",
       "nextLocked": "Compass manages this case's stage. Nothing to move here.",
       "nextReadOnly": "You can view this case but not move it.",

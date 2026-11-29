@@ -20,6 +20,18 @@ import { AnswerOrder } from '@/lib/cases/answer-order';
  */
 export const CaseRefreshContext = createContext<unknown>(null);
 
+/**
+ * The header's actions, for a tab that offers one in place (the Overview's
+ * next step). Absent outside the case page, so a tab must cope without.
+ */
+export interface CaseActions {
+  /** Opens Move stage; undefined when the button above is disabled. */
+  moveStage?: () => void;
+  /** Opens the request for missing documents; undefined when disabled. */
+  requestDocs?: () => void;
+}
+export const CaseActionsContext = createContext<CaseActions>({});
+
 /** Changes whenever the case was read again. */
 export const useCaseRefreshKey = (): unknown => useContext(CaseRefreshContext);
 
