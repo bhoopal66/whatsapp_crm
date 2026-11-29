@@ -3172,7 +3172,9 @@ export const ConversationItem = memo(function ConversationItem({
             )}
 
             {/* Holds the Assign button's width (the button itself sits
-                outside the row button, below). */}
+                outside the row button, below). Same content as the
+                button, icon included: without the icon the spacer was
+                16px short and the button covered the end of "Unassigned". */}
             {offersAssign && (
               <span
                 aria-hidden
@@ -3182,6 +3184,7 @@ export const ConversationItem = memo(function ConversationItem({
                   !(chips.length > 0 && hasMeta) && 'ms-auto'
                 )}
               >
+                <UserPlus className="h-3 w-3 shrink-0" />
                 {tRows('assign')}
               </span>
             )}

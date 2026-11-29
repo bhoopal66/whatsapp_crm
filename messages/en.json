@@ -453,6 +453,30 @@
         "read": "{pct}% read",
         "empty": "Nothing sending or scheduled",
         "newBroadcast": "New broadcast"
+      },
+      "teamCases": {
+        "title": "New cases by team member",
+        "subtitle": "NEW = opened, no submission yet. SUB = submitted. Counts cover the cases you can see.",
+        "action": "Open cases",
+        "periodLabel": "Period",
+        "periods": {
+          "today": "Today",
+          "7d": "7 days",
+          "30d": "30 days"
+        },
+        "columns": {
+          "member": "Team member",
+          "opened": "opened",
+          "submitted": "submitted",
+          "openNew": "Open, new",
+          "openSubmitted": "Open, submitted"
+        },
+        "total": "Total",
+        "formerMember": "Former member",
+        "empty": "No cases in this period",
+        "emptyHint": "New and submitted cases of your team show up here.",
+        "notMigrated": "Case numbers are not set up yet",
+        "notMigratedHint": "Apply migration 334 to count cases per team member."
       }
     },
     "conversationsChart": {
@@ -9769,6 +9793,10 @@
     "search": {
       "label": "Search cases",
       "placeholder": "Case number, caption code or customer name"
+    },
+    "refNumber": {
+      "newTitle": "New case: no submission yet",
+      "submittedTitle": "Submitted case"
     }
   },
   "CaseViews": {
