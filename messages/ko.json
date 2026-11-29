@@ -12348,6 +12348,56 @@
       }
     }
   },
+  "DeskMine": {
+    "loading": "Loading your uploads...",
+    "error": "Your uploads could not be loaded: {message}",
+    "retry": "Try again",
+    "empty": {
+      "title": "No uploads yet",
+      "hint": "When you upload a document it appears here, with what happened to it.",
+      "action": "Upload a document"
+    },
+    "summary": "{today, plural, =0 {No uploads today} one {# upload today} other {# uploads today}} - {attention, plural, =0 {nothing needs your attention} one {# needs your attention} other {# need your attention}}",
+    "search": {
+      "placeholder": "Search case number, file or company",
+      "label": "Search your uploads"
+    },
+    "filters": {
+      "label": "Filter by status",
+      "all": "All",
+      "untagged": "In queue",
+      "rejected": "Rejected",
+      "filed": "Filed",
+      "duplicate": "Duplicate"
+    },
+    "noMatch": {
+      "title": "Nothing matches",
+      "hint": "Try another word, or choose All."
+    },
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "status": {
+      "filed": "Filed",
+      "untagged": "In the sorting queue",
+      "rejected": "Rejected",
+      "duplicate": "Duplicate"
+    },
+    "row": {
+      "untitled": "Note without a file",
+      "queueOf": "(in the {bank} queue)",
+      "rejected": "This upload was not accepted.",
+      "rejectedBecause": "Rejected: {reason}",
+      "duplicate": "Already on file, nothing more to do."
+    },
+    "actions": {
+      "addTag": "Add tag",
+      "uploadNew": "Upload a new file",
+      "save": "Save and file again",
+      "cancel": "Cancel"
+    }
+  },
   "CaseDeskSettings": {
     "intro": "Set up the case desk here. Uploading, sorting and the tray stay on the Case desk page.",
     "codes": "Desk codes",
@@ -12486,6 +12536,143 @@
   },
   "DeskTabs": {
     "waiting": "{count, plural, one {# item waiting} other {# items waiting}}"
+  },
+  "DeskUpload": {
+    "step": "Step {step} of {total}",
+    "back": "Back",
+    "next": "Continue",
+    "change": "Change",
+    "sending": "Uploading...",
+    "stepTitle": {
+      "1": "What is it?",
+      "2": "Which case?",
+      "3": "Files and document types"
+    },
+    "kind": {
+      "new_case": {
+        "title": "New case",
+        "hint": "A customer with no case yet. This opens a case and files the documents to it."
+      },
+      "pending_doc": {
+        "title": "Pending document",
+        "hint": "A document for a case that is already open, such as an Ejari or a passport copy."
+      },
+      "info": {
+        "title": "Information",
+        "hint": "A note or a file about an open case, for example that the customer is travelling."
+      }
+    },
+    "fields": {
+      "company": "Company legal name",
+      "licence": "Trade licence number",
+      "bank": "Bank",
+      "bankOptional": "Bank (optional)",
+      "bankNone": "No bank",
+      "bankPlaceholder": "Choose a bank",
+      "product": "Product",
+      "contact": "Customer contact",
+      "contactPlaceholder": "Search a contact by name or phone",
+      "caseRef": "Case number or caption code",
+      "note": "Note (optional)",
+      "noteInfo": "Note"
+    },
+    "lookup": {
+      "found": "Found: {number} - {company} - {bank}",
+      "typing": {
+        "incomplete": "Keep typing the case number or code, for example TC-26-00412-RAK or 4302RAK5.",
+        "bad_check": "That code does not match a case. Check each character.",
+        "invalid": "That is not a case number or code."
+      },
+      "looking": "Looking for the case...",
+      "notFound": "No open case matches that number. It may be wrong, or the case may not be open to you.",
+      "unavailable": "This case cannot be previewed for you. It is checked when you upload.",
+      "error": "The case could not be looked up just now. Try again in a moment."
+    },
+    "why": {
+      "kind": "Choose what you are uploading first.",
+      "refTyping": "Type the case number or code to find the case.",
+      "refLooking": "Wait a moment while the case is found.",
+      "refNotFound": "No open case matches. Check the number first.",
+      "refError": "The case could not be looked up. Try again in a moment.",
+      "bankMismatch": "The bank you chose is not this case's bank. Clear it, or choose the case's bank.",
+      "newCaseMissing": "Still needed: {fields}.",
+      "fields": {
+        "company": "company name",
+        "licence": "trade licence",
+        "bank": "bank",
+        "product": "product",
+        "contact": "customer contact"
+      },
+      "fileNeeded": "Add at least one file: a pending document needs one.",
+      "infoEmpty": "Add a file or write a note.",
+      "tooMany": "Remove some files: up to 10 can be sent at once."
+    },
+    "summary": {
+      "newCase": "New case for {company} at {bank}.",
+      "existing": "Uploading to {target} - {company}"
+    },
+    "drop": {
+      "title": "Drop files here",
+      "hint": "PDF, JPEG or PNG, up to 10 MB each, up to 10 files.",
+      "choose": "Choose files",
+      "camera": "Take a photo"
+    },
+    "refused": {
+      "tooBig": "{name} is over 10 MB and was not added.",
+      "badType": "{name} is not a PDF, JPEG or PNG and was not added.",
+      "empty": "{name} is empty and was not added.",
+      "tooMany": "{name} was not added: up to 10 files can be sent at once."
+    },
+    "remove": "Remove {name}",
+    "docTypeFor": "Document type for {name}",
+    "rowDone": "Sent",
+    "rowError": "Not sent: {message}",
+    "submit": {
+      "files": "Upload {count} files to {target}",
+      "file": "Upload 1 file to {target}",
+      "newCase": "Create new case for {company}",
+      "newCaseFile": "Create new case for {company} with 1 file",
+      "newCaseFiles": "Create new case for {company} with {count} files",
+      "info": "Send information to {target}",
+      "infoFile": "Send information and 1 file to {target}",
+      "infoFiles": "Send information and {count} files to {target}",
+      "choose": "Upload"
+    },
+    "results": {
+      "title": "{count, plural, one {Your upload is done} other {# files were processed}}",
+      "noName": "Your note",
+      "filed": {
+        "title": "Filed",
+        "body": "{name} is filed to case {number}.",
+        "next": "Nothing more to do."
+      },
+      "duplicate": {
+        "title": "Already on file",
+        "body": "{name} matches a file that was uploaded before, so nothing new was added.",
+        "next": "Nothing more to do."
+      },
+      "queued": {
+        "title": "Waiting in the sorting queue",
+        "bodyBank": "{name} could not be filed by itself. It is waiting in the {bank} queue. {reason}",
+        "bodyNoBank": "{name} could not be filed by itself. It is waiting in the queue for team leaders, because no bank is set. {reason}",
+        "next": "A coordinator will sort it. You can add what is missing in My uploads."
+      },
+      "newCase": {
+        "title": "New case created",
+        "body": "Case {number} is open and {name} is filed to it.",
+        "next": "Use the code {code} in a WhatsApp caption to send more documents to this case."
+      },
+      "rejected": {
+        "title": "Not accepted",
+        "body": "{name} was not accepted.",
+        "next": "Check the details, then upload it again from My uploads."
+      }
+    },
+    "copyCode": "Copy code",
+    "copied": "Copied {code}",
+    "copyFailed": "The code could not be copied. Select it and copy it by hand.",
+    "openCase": "Open the case",
+    "again": "Upload another"
   },
   "Privacy": {
     "loading": "불러오는 중...",

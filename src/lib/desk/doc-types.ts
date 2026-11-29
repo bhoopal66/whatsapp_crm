@@ -20,10 +20,12 @@ export const BUILTIN_DOC_LABELS: Readonly<Record<string, string>> = {
   vat_certificate: 'VAT certificate',
   bank_statement: 'Bank statement',
   noc: 'No objection certificate',
+  kyc_form: 'KYC form',
+  other: 'Other',
 };
 
 /** Words that stay upper-case when a key is made readable. */
-const ACRONYMS = new Set(['id', 'moa', 'poa', 'vat', 'noc', 'tin', 'iban']);
+const ACRONYMS = new Set(['id', 'kyc', 'moa', 'poa', 'vat', 'noc', 'tin', 'iban']);
 
 /** 'trade_licence' -> 'Trade licence', 'owner_id_copy' -> 'Owner ID copy'. */
 export function humaniseDocKey(key: string): string {
