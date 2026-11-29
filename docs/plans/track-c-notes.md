@@ -478,3 +478,17 @@ when it exists; nothing imports it today.
 
 ---
 
+
+
+## Desk launch-blocker tests (added 2026-11-29)
+
+`supabase/ci/verify-desk-launch-blockers.sql` (last step of `migrations.yml`)
+adds spec-v2 section 9 tests 2, 3, 6, 7, 8, 9, 10, 11 and 18's RLS half.
+Part A is rolled back; part B uses dblink (separate connections, password
+`postgres` over the session's own address) and COMMITS a workspace of its
+own (users `lb-...`). If dblink cannot connect, part B is SKIPPED with a
+NOTICE (never silently passed). Test 10's versions-per-doc_key rule is also
+covered by `verify-case-files.sql`. Not covered: test 13 (Jev "Strong" for
+the wrong case) beyond `suggest.test.ts`, 15 (desk suggestion through the
+transfer gate) and 16 (masking), which need the judgment layer that is not
+built.

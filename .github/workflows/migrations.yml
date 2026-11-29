@@ -1229,3 +1229,14 @@ jobs:
       # one supersedes the pending one, writers decide once.
       - name: Verify case review
         run: supabase db query --local --file supabase/ci/verify-case-review.sql
+
+      # Desk launch blockers. LAST on purpose: part B drives concurrent
+      # connections over dblink and commits its fixtures (a workspace of its
+      # own). Direct writes to the files table are refused to app roles; a
+      # bank holder reads only their bank's case, files and notes; a
+      # rejection at one bank leaves the same company's other case alone;
+      # 50 concurrent new cases get 50 numbers; 20 concurrent uploads to 5
+      # cases lose none; the same bytes at once are one file and one
+      # duplicate; two new-case items for one company are one case.
+      - name: Verify desk launch blockers
+        run: supabase db query --local --file supabase/ci/verify-desk-launch-blockers.sql
