@@ -339,6 +339,9 @@ export function AssistantPanelButton({
               <Sparkles className="text-primary h-4 w-4" />
               {t('title')}
             </SheetTitle>
+            <p className="text-foreground text-sm font-medium">
+              {t('colleague')}
+            </p>
             <SheetDescription>{t('neverSends')}</SheetDescription>
           </SheetHeader>
 

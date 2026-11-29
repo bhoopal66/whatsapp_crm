@@ -174,7 +174,10 @@ export function CopilotChat() {
   return (
     <div className="flex min-h-[60vh] min-w-0 flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <p className="text-muted-foreground max-w-2xl text-sm">{t('intro')}</p>
+        <div className="max-w-2xl space-y-1">
+          <p className="text-sm font-medium">{t('colleague')}</p>
+          <p className="text-muted-foreground text-sm">{t('intro')}</p>
+        </div>
         {handle && (
           <Button variant="outline" size="sm" onClick={reset}>
             <RotateCcw className="size-4" aria-hidden />

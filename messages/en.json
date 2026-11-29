@@ -20,7 +20,8 @@
     "tooManyAttempts": "Too many attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
     "rateLimited": "Too many sign-in requests. Wait a moment and try again.",
     "unavailable": "Sign-in is temporarily unavailable. Try again shortly.",
-    "genericError": "Sign-in failed. Try again."
+    "genericError": "Sign-in failed. Try again.",
+    "tagline": "AI colleagues. Natural collaboration."
   },
   "ForgotPasswordPage": {
     "title": "Forgot your password?",
@@ -14313,7 +14314,8 @@
     "edit": "Edit",
     "saveAndConfirm": "Save and confirm",
     "cancelEdit": "Cancel",
-    "editLabel": "Edit the suggestion"
+    "editLabel": "Edit the suggestion",
+    "colleague": "Your AI colleague. Nothing happens until you confirm."
   },
   "AgentActivity": {
     "intro": "Every Assistant proposal and action in this workspace, one line each: who asked, what they decided, and whether it ran. No message text is kept here.",
@@ -14395,6 +14397,12 @@
     },
     "errors": {
       "notFound": "This case isn't available to you."
+    },
+    "briefCard": {
+      "hint": "A short summary: where the case stands, what is holding it up, the next step and the risk. Written from the case's stage, documents and timers only.",
+      "write": "Write a brief",
+      "refresh": "Refresh",
+      "writtenAt": "Written at {time}. Check it before acting on it."
     }
   },
   "Copilot": {
@@ -14417,6 +14425,7 @@
     "ended": "This conversation has ended. Start a new one to continue.",
     "footnote": "Read-only: the Copilot never messages customers or changes data. Check figures before acting on them.",
     "notSetUpTitle": "The Copilot is not set up",
-    "notSetUpHint": "Your administrator runs the Copilot as a separate service and sets COPILOT_URL and COPILOT_JWT_SECRET. See docs/copilot.md."
+    "notSetUpHint": "Your administrator runs the Copilot as a separate service and sets COPILOT_URL and COPILOT_JWT_SECRET. See docs/copilot.md.",
+    "colleague": "Your AI colleague. It reads and drafts; it never changes anything."
   }
 }
