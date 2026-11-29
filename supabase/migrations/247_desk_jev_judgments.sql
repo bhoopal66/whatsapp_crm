@@ -318,7 +318,7 @@ BEGIN
                              FROM public.case_file_spec_rows(k.id) s
                             WHERE s.required
                               AND public.desk_case_doc_cell(k.id, s.doc_key)->>'status' IN ('missing', 'failed')))
-             ORDER BY (k.id = v_ref) DESC, k.created_at DESC), '[]'::jsonb)
+             ORDER BY (k.id = v_ref) DESC, k.opened_at DESC), '[]'::jsonb)
         FROM (SELECT c.* FROM public.cases c
                WHERE c.account_id = p_account AND c.closed_at IS NULL
                  AND (c.id = v_ref
@@ -333,7 +333,7 @@ BEGIN
                                            = public.desk_normalise_name(i.company_name)))))
                  AND public.intake_scope_ok(p_actor, p_account, c.bank_code)
                  AND public.case_can_read(c.id, p_actor)
-               ORDER BY (c.id = v_ref) DESC, c.created_at DESC
+               ORDER BY (c.id = v_ref) DESC, c.opened_at DESC
                LIMIT 6) k
         LEFT JOIN public.desk_customers cu ON cu.id = k.desk_customer_id)
   );
