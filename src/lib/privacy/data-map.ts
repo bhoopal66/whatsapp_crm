@@ -375,6 +375,13 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // The text of a recording (335): erased and exported with it.
+  call_transcripts: {
+    link: 'call',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
   call_access_log: {
     link: 'call',
     class: 'identifier',

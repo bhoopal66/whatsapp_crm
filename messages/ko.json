@@ -20,7 +20,8 @@
     "tooManyAttempts": "시도 횟수가 너무 많습니다. {minutes}분 후에 다시 시도하세요.",
     "rateLimited": "로그인 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
     "unavailable": "일시적으로 로그인할 수 없습니다. 잠시 후 다시 시도하세요.",
-    "genericError": "로그인에 실패했습니다. 다시 시도하세요."
+    "genericError": "로그인에 실패했습니다. 다시 시도하세요.",
+    "tagline": "AI 동료. 자연스러운 협업."
   },
   "ForgotPasswordPage": {
     "title": "비밀번호를 잊으셨나요?",
@@ -4745,6 +4746,16 @@
         "title": "내선",
         "linked": "사람과 연결된 내선 {count, plural, other {#개}}",
         "manage": "내선 관리"
+      },
+      "transcripts": {
+        "title": "통화 녹취록",
+        "hint": "녹음된 통화를 텍스트로 변환해, 녹음을 재생할 수 있는 사람은 누구나 읽을 수도 있게 합니다. 재생 가능한 녹음만, 한 번에 하나씩, 자체 음성 인식 서비스로 변환합니다.",
+        "switchedOn": "통화 녹취록을 켰습니다",
+        "switchedOff": "통화 녹취록을 껐습니다",
+        "saveFailed": "설정을 변경하지 못했습니다.",
+        "notConfigured": "음성 인식 서비스가 아직 설정되지 않아(CALL_TRANSCRIBE_URL) 아무것도 변환되지 않습니다. docs/call-transcripts.md를 참고하세요.",
+        "needsMigration": "통화 녹취록을 사용하려면 마이그레이션 335를 적용하세요.",
+        "privacy": "녹취록은 보존 기간에 따라, 그리고 고객 정보 삭제 시 녹음과 함께 삭제되며, 읽을 때마다 재생처럼 기록됩니다."
       }
     },
     "consentRetention": {
@@ -7322,6 +7333,17 @@
       "calls": "이 고객과의 통화가 아직 없습니다.",
       "whatsapp": "이 고객과의 WhatsApp 메시지가 아직 없습니다.",
       "notes": "메모가 아직 없습니다. 위에서 첫 메모를 추가하세요."
+    },
+    "transcript": {
+      "show": "녹취록",
+      "hide": "녹취록 숨기기",
+      "machine": "자동 생성 녹취록: 신뢰하기 전에 녹음과 대조해 확인하세요.",
+      "machineWithLanguage": "자동 생성 녹취록({language}): 신뢰하기 전에 녹음과 대조해 확인하세요.",
+      "none": "이 통화의 녹취록이 없습니다.",
+      "working": "이 통화를 텍스트로 변환하는 중입니다. 몇 분 후에 다시 확인하세요.",
+      "failed": "이 통화를 텍스트로 변환할 수 없었습니다.",
+      "refused": "이 녹음은 지금 열 수 없으므로(보류, 삭제 또는 보존 기간에 따라 삭제됨) 녹취록도 열 수 없습니다.",
+      "error": "녹취록을 불러오지 못했습니다. 다시 시도하세요."
     }
   },
   "CallsPage": {
@@ -14319,7 +14341,8 @@
     "edit": "수정",
     "saveAndConfirm": "저장하고 확인",
     "cancelEdit": "취소",
-    "editLabel": "제안 수정"
+    "editLabel": "제안 수정",
+    "colleague": "당신의 AI 동료. 확인하기 전에는 아무 일도 일어나지 않습니다."
   },
   "AgentActivity": {
     "intro": "이 워크스페이스에서 어시스턴트가 제안하고 실행한 모든 작업을 한 줄씩 보여 줍니다. 누가 요청했고, 무엇을 결정했으며, 실행되었는지. 메시지 내용은 저장하지 않습니다.",
@@ -14401,6 +14424,12 @@
     },
     "errors": {
       "notFound": "이 케이스를 사용할 수 없습니다."
+    },
+    "briefCard": {
+      "hint": "짧은 요약: 케이스의 현재 상태, 지연 원인, 다음 단계와 위험. 케이스의 단계, 서류, 타이머만으로 작성합니다.",
+      "write": "요약 작성",
+      "refresh": "새로 고침",
+      "writtenAt": "{time}에 작성됨. 행동하기 전에 확인하세요."
     }
   },
   "Copilot": {
@@ -14423,7 +14452,8 @@
     "ended": "이 대화는 끝났습니다. 계속하려면 새 대화를 시작하세요.",
     "footnote": "읽기 전용: 코파일럿은 고객에게 메시지를 보내거나 데이터를 바꾸지 않습니다. 행동하기 전에 수치를 확인하세요.",
     "notSetUpTitle": "코파일럿이 설정되지 않았습니다",
-    "notSetUpHint": "관리자가 코파일럿을 별도 서비스로 실행하고 COPILOT_URL과 COPILOT_JWT_SECRET을 설정합니다. docs/copilot.md를 참고하세요."
+    "notSetUpHint": "관리자가 코파일럿을 별도 서비스로 실행하고 COPILOT_URL과 COPILOT_JWT_SECRET을 설정합니다. docs/copilot.md를 참고하세요.",
+    "colleague": "당신의 AI 동료. 읽고 초안을 작성할 뿐, 아무것도 바꾸지 않습니다."
   },
   "Notetaker": {
     "title": "회의록",
