@@ -48,7 +48,10 @@ timers, the document checklist): never the customer's name or number, the
 amount, notes, the chat or any id (`facts.ts`). The routes are `POST
 /api/assist/case/[id]` (brief, ask, suggest) and `…/run`; the workspace
 switch and roles are the inbox panel's (323), plus the case routes'
-sales-department check.
+sales-department check. The Overview tab's **Case brief** card
+(`case-brief-card.tsx`) calls the same route's `brief` task, only when the
+person clicks Write a brief, and keeps the text in the page's memory: no
+new route, no stored brief, nothing written.
 
 **Edit before Confirm** (both panels, `src/lib/chat-assist/revise.ts`).
 A held proposal is never changed in place: its confirmation is bound to

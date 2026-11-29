@@ -116,6 +116,11 @@ function LoginPageInner() {
               />
             </div>
           )}
+          {!inviteToken && (
+            <p className="text-muted-foreground mb-1 text-xs font-medium tracking-wide">
+              {t('tagline')}
+            </p>
+          )}
           <CardTitle className="text-foreground text-xl">
             {inviteToken ? t('titleAccept') : t('titleWelcome')}
           </CardTitle>

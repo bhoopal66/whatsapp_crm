@@ -20,7 +20,8 @@
     "tooManyAttempts": "시도 횟수가 너무 많습니다. {minutes}분 후에 다시 시도하세요.",
     "rateLimited": "로그인 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
     "unavailable": "일시적으로 로그인할 수 없습니다. 잠시 후 다시 시도하세요.",
-    "genericError": "로그인에 실패했습니다. 다시 시도하세요."
+    "genericError": "로그인에 실패했습니다. 다시 시도하세요.",
+    "tagline": "AI 동료. 자연스러운 협업."
   },
   "ForgotPasswordPage": {
     "title": "비밀번호를 잊으셨나요?",
@@ -156,7 +157,8 @@
     "groupHasCurrentPage": "현재 보고 있는 페이지가 이 그룹에 있습니다",
     "workspaceSwitching": "전환 중…",
     "workspaceCurrent": "현재 워크스페이스",
-    "agentActivity": "에이전트 활동"
+    "agentActivity": "에이전트 활동",
+    "copilot": "코파일럿"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -214,7 +216,8 @@
     "reports": "보고서",
     "chatTagReport": "채팅 태그 보고서",
     "funnelReport": "판매 퍼널",
-    "agentActivity": "에이전트 활동"
+    "agentActivity": "에이전트 활동",
+    "copilot": "코파일럿"
   },
   "Notifications": {
     "title": "알림",
@@ -2995,69 +2998,6 @@
         "message_template_status_update": "템플릿 상태 업데이트"
       }
     },
-    "sendProtection": {
-      "title": "번호 보호",
-      "description": "가드가 모든 WhatsApp 발신 메시지를 검사하고 결정을 기록합니다.",
-      "loading": "번호 보호를 불러오는 중…",
-      "loadFailed": "번호 보호를 불러오지 못했습니다.",
-      "enforceLabel": "적용",
-      "enforceOn": "켜짐: 가드가 거부할 발송을 보류합니다.",
-      "enforceOff": "꺼짐(모니터링 전용): 모든 발송이 진행되며 결정만 기록됩니다.",
-      "ownerOnly": "계정 소유자만 변경할 수 있습니다.",
-      "warning": "켜면 가드가 마케팅 발송과, 차단되거나 일시 중지된 번호의 모든 템플릿을 보류할 수 있습니다. 최근 24시간 안에 메시지를 보낸 고객에 대한 답장은 고객이 수신 거부했거나 번호가 차단된 경우에만 보류됩니다. 검사 항목:",
-      "checks": {
-        "optOut": "고객이 수신을 거부함",
-        "block": "Meta가 번호를 차단하거나 연결을 해제함",
-        "paused": "번호의 마케팅 또는 모든 발송이 일시 중지됨",
-        "template": "템플릿이 일시 중지됨",
-        "suppression": "30일 동안 전송 실패 2회, 또는 답장 없는 마케팅 메시지 3회",
-        "ramp": "오늘 마케팅 발송량이 번호의 등급·사용 기간·품질에 따른 단계 한도에 도달함 (UTC 자정까지 보류)",
-        "spend": "오늘 마케팅 비용이 비용 한도를 넘게 됨"
-      },
-      "otherProviders": "Whapi와 OpenWA 번호에는 수신 거부, 발송 억제, 비용 한도 검사만 적용됩니다.",
-      "limits": "일일 한도",
-      "marketingCap": "일일 마케팅 템플릿 수",
-      "marketingCapHint": "적용을 켜면 마케팅 발송은 이 수치와 Meta 등급에 따른 단계 한도 중 낮은 쪽에서 그날 중단됩니다.",
-      "marketingSpend": "일일 마케팅 비용 한도 ({currency})",
-      "aiSpend": "일일 AI 비용 한도 ({currency})",
-      "noCapHint": "한도를 두지 않으려면 비워 두세요.",
-      "invalid": "수량은 정수로, 각 비용 한도는 소수점 여섯 자리 이내의 금액으로 입력하세요.",
-      "save": "한도 저장",
-      "saving": "저장 중…",
-      "saved": "저장되었습니다.",
-      "saveFailed": "저장하지 못했습니다.",
-      "decisions": "최근 결정",
-      "noDecisions": "가드가 아직 결정을 기록하지 않았습니다.",
-      "colTime": "시간",
-      "colDecision": "결정",
-      "colReason": "사유",
-      "colTemplate": "템플릿",
-      "colMode": "모드",
-      "decision": {
-        "ALLOW": "허용",
-        "DENY": "거부",
-        "DEFER": "연기"
-      },
-      "enforced": "적용됨",
-      "watched": "모니터링 전용",
-      "unknownReason": "기타 ({code})",
-      "reasons": {
-        "ALLOWED": "모든 검사 통과",
-        "SESSION_ALLOWED": "24시간 창 안의 답장",
-        "SESSION_ALLOWED_DEGRADED": "일부 검사를 읽지 못했지만 답장 허용",
-        "OPTED_OUT": "고객이 수신을 거부함",
-        "TOTAL_BLOCK": "번호가 차단되었거나 연결이 해제됨",
-        "NUMBER_ALL_PAUSED": "이 번호의 모든 발송이 일시 중지됨",
-        "NUMBER_MARKETING_PAUSED": "이 번호의 마케팅이 일시 중지됨",
-        "TEMPLATE_PAUSED": "템플릿이 일시 중지됨",
-        "SUPPRESSED_DELIVERY_FAILURES": "이 고객에게 전송 실패가 반복됨",
-        "SUPPRESSED_NO_REPLY": "답장 없는 마케팅 메시지가 여러 번",
-        "RAMP_CAP_REACHED": "오늘의 마케팅 단계 한도를 모두 사용함",
-        "SPEND_CAP": "오늘의 마케팅 비용 한도에 도달함",
-        "LOG_UNAVAILABLE": "결정을 기록하지 못함",
-        "STATE_UNAVAILABLE": "번호 상태를 읽지 못함"
-      }
-    },
     "whatsappMeta": {
       "title": "Meta Cloud API 번호",
       "description": "마케팅과 자동화를 위해 Meta 공식 비즈니스 플랫폼에 두 번째 WhatsApp 번호를 연결합니다.",
@@ -4802,6 +4742,16 @@
         "linked": "사람과 연결된 내선 {count, plural, other {#개}}",
         "manage": "내선 관리"
       },
+      "transcripts": {
+        "title": "통화 녹취록",
+        "hint": "녹음된 통화를 텍스트로 변환해, 녹음을 재생할 수 있는 사람은 누구나 읽을 수도 있게 합니다. 재생 가능한 녹음만, 한 번에 하나씩, 자체 음성 인식 서비스로 변환합니다.",
+        "switchedOn": "통화 녹취록을 켰습니다",
+        "switchedOff": "통화 녹취록을 껐습니다",
+        "saveFailed": "설정을 변경하지 못했습니다.",
+        "notConfigured": "음성 인식 서비스가 아직 설정되지 않아(CALL_TRANSCRIBE_URL) 아무것도 변환되지 않습니다. docs/call-transcripts.md를 참고하세요.",
+        "needsMigration": "통화 녹취록을 사용하려면 마이그레이션 335를 적용하세요.",
+        "privacy": "녹취록은 보존 기간에 따라, 그리고 고객 정보 삭제 시 녹음과 함께 삭제되며, 읽을 때마다 재생처럼 기록됩니다."
+      },
       "serviceDetails": {
         "title": "통화 후 서비스 안내",
         "hint": "상담원이 고객의 통화를 처리하면 고객에게 승인된 유틸리티 WhatsApp 템플릿 하나가 발송됩니다. {one}은(는) 고객 이름, {two}은(는) 서비스 이름입니다. 수신 거부한 고객에게는 발송되지 않으며, 고객당 하루 3건의 공용 자동 메시지 한도에 포함됩니다.",
@@ -5074,6 +5024,69 @@
       "rotateConfirm": "Issue new link",
       "rotated": "New link issued",
       "cancel": "Cancel"
+    },
+    "sendProtection": {
+      "title": "번호 보호",
+      "description": "가드가 모든 WhatsApp 발신 메시지를 검사하고 결정을 기록합니다.",
+      "loading": "번호 보호를 불러오는 중…",
+      "loadFailed": "번호 보호를 불러오지 못했습니다.",
+      "enforceLabel": "적용",
+      "enforceOn": "켜짐: 가드가 거부할 발송을 보류합니다.",
+      "enforceOff": "꺼짐(모니터링 전용): 모든 발송이 진행되며 결정만 기록됩니다.",
+      "ownerOnly": "계정 소유자만 변경할 수 있습니다.",
+      "warning": "켜면 가드가 마케팅 발송과, 차단되거나 일시 중지된 번호의 모든 템플릿을 보류할 수 있습니다. 최근 24시간 안에 메시지를 보낸 고객에 대한 답장은 고객이 수신 거부했거나 번호가 차단된 경우에만 보류됩니다. 검사 항목:",
+      "checks": {
+        "optOut": "고객이 수신을 거부함",
+        "block": "Meta가 번호를 차단하거나 연결을 해제함",
+        "paused": "번호의 마케팅 또는 모든 발송이 일시 중지됨",
+        "template": "템플릿이 일시 중지됨",
+        "suppression": "30일 동안 전송 실패 2회, 또는 답장 없는 마케팅 메시지 3회",
+        "ramp": "오늘 마케팅 발송량이 번호의 등급·사용 기간·품질에 따른 단계 한도에 도달함 (UTC 자정까지 보류)",
+        "spend": "오늘 마케팅 비용이 비용 한도를 넘게 됨"
+      },
+      "otherProviders": "Whapi와 OpenWA 번호에는 수신 거부, 발송 억제, 비용 한도 검사만 적용됩니다.",
+      "limits": "일일 한도",
+      "marketingCap": "일일 마케팅 템플릿 수",
+      "marketingCapHint": "적용을 켜면 마케팅 발송은 이 수치와 Meta 등급에 따른 단계 한도 중 낮은 쪽에서 그날 중단됩니다.",
+      "marketingSpend": "일일 마케팅 비용 한도 ({currency})",
+      "aiSpend": "일일 AI 비용 한도 ({currency})",
+      "noCapHint": "한도를 두지 않으려면 비워 두세요.",
+      "invalid": "수량은 정수로, 각 비용 한도는 소수점 여섯 자리 이내의 금액으로 입력하세요.",
+      "save": "한도 저장",
+      "saving": "저장 중…",
+      "saved": "저장되었습니다.",
+      "saveFailed": "저장하지 못했습니다.",
+      "decisions": "최근 결정",
+      "noDecisions": "가드가 아직 결정을 기록하지 않았습니다.",
+      "colTime": "시간",
+      "colDecision": "결정",
+      "colReason": "사유",
+      "colTemplate": "템플릿",
+      "colMode": "모드",
+      "decision": {
+        "ALLOW": "허용",
+        "DENY": "거부",
+        "DEFER": "연기"
+      },
+      "enforced": "적용됨",
+      "watched": "모니터링 전용",
+      "unknownReason": "기타 ({code})",
+      "reasons": {
+        "ALLOWED": "모든 검사 통과",
+        "SESSION_ALLOWED": "24시간 창 안의 답장",
+        "SESSION_ALLOWED_DEGRADED": "일부 검사를 읽지 못했지만 답장 허용",
+        "OPTED_OUT": "고객이 수신을 거부함",
+        "TOTAL_BLOCK": "번호가 차단되었거나 연결이 해제됨",
+        "NUMBER_ALL_PAUSED": "이 번호의 모든 발송이 일시 중지됨",
+        "NUMBER_MARKETING_PAUSED": "이 번호의 마케팅이 일시 중지됨",
+        "TEMPLATE_PAUSED": "템플릿이 일시 중지됨",
+        "SUPPRESSED_DELIVERY_FAILURES": "이 고객에게 전송 실패가 반복됨",
+        "SUPPRESSED_NO_REPLY": "답장 없는 마케팅 메시지가 여러 번",
+        "RAMP_CAP_REACHED": "오늘의 마케팅 단계 한도를 모두 사용함",
+        "SPEND_CAP": "오늘의 마케팅 비용 한도에 도달함",
+        "LOG_UNAVAILABLE": "결정을 기록하지 못함",
+        "STATE_UNAVAILABLE": "번호 상태를 읽지 못함"
+      }
     }
   },
   "Compass": {
@@ -7415,6 +7428,17 @@
       "calls": "이 고객과의 통화가 아직 없습니다.",
       "whatsapp": "이 고객과의 WhatsApp 메시지가 아직 없습니다.",
       "notes": "메모가 아직 없습니다. 위에서 첫 메모를 추가하세요."
+    },
+    "transcript": {
+      "show": "녹취록",
+      "hide": "녹취록 숨기기",
+      "machine": "자동 생성 녹취록: 신뢰하기 전에 녹음과 대조해 확인하세요.",
+      "machineWithLanguage": "자동 생성 녹취록({language}): 신뢰하기 전에 녹음과 대조해 확인하세요.",
+      "none": "이 통화의 녹취록이 없습니다.",
+      "working": "이 통화를 텍스트로 변환하는 중입니다. 몇 분 후에 다시 확인하세요.",
+      "failed": "이 통화를 텍스트로 변환할 수 없었습니다.",
+      "refused": "이 녹음은 지금 열 수 없으므로(보류, 삭제 또는 보존 기간에 따라 삭제됨) 녹취록도 열 수 없습니다.",
+      "error": "녹취록을 불러오지 못했습니다. 다시 시도하세요."
     }
   },
   "CallsPage": {
@@ -13033,12 +13057,12 @@
         "afterHours": "경과 시간(시간)",
         "dueHours": "마감까지(시간)",
         "taskTitle": "작업 제목",
-        "taskTitleAr": "아랍어 작업 제목 (선택)",
         "save": "저장",
         "saved": "저장됨",
         "invalid": "표시된 항목을 확인하세요: 경과 1–720시간, 마감 0–720시간, 제목 1–300자.",
         "empty": "규칙이 없습니다.",
-        "loadFailed": "워크플로 규칙을 불러오지 못했습니다."
+        "loadFailed": "워크플로 규칙을 불러오지 못했습니다.",
+        "taskTitleAr": "아랍어 작업 제목 (선택)"
       },
       "trigger": {
         "stage": "지원자가 {label} 단계에 들어갈 때",
@@ -13105,7 +13129,6 @@
       "titleAll": "HR 받은편지함",
       "titleRecruiter": "채용 HR",
       "titleDept": "HR 부서",
-      "deptEmpty": "직원 대화가 없습니다",
       "deptSubtitle": "입사한 직원",
       "titleUnsorted": "미분류",
       "quickAria": "빠른 필터",
@@ -13116,7 +13139,8 @@
       "any": "전체",
       "replyStateLabel": "답장 상태",
       "activeAria": "적용된 필터",
-      "removeChip": "필터 제거: {label}"
+      "removeChip": "필터 제거: {label}",
+      "deptEmpty": "직원 대화가 없습니다"
     },
     "agents": {
       "title": "에이전트 초안",
@@ -13265,6 +13289,7 @@
           "arMissing": "아랍어: 승인된 템플릿 없음",
           "draftOnly": "초안 템플릿 - 24시간 창 밖에서는 보낼 수 없음"
         },
+        "needsInterviewTimes": "면접 시간이 필요합니다 (아직 지원되지 않음)",
         "saved": "트리거를 바꿨습니다.",
         "channel": "채널",
         "channelFor": "{trigger} 채널"
@@ -14399,8 +14424,8 @@
       "task": "후속 작업 만들기: {title}",
       "assign": "{name}에게 채팅 배정",
       "note": "내부 메모 추가",
-      "remember": "세컨드 브레인에 기억하기",
-      "due": "마감 {when}"
+      "due": "마감 {when}",
+      "remember": "세컨드 브레인에 기억하기"
     },
     "cardErrors": {
       "expired": "이 제안은 만료되었습니다. 다시 요청하세요.",
@@ -14422,7 +14447,8 @@
     "edit": "수정",
     "saveAndConfirm": "저장하고 확인",
     "cancelEdit": "취소",
-    "editLabel": "제안 수정"
+    "editLabel": "제안 수정",
+    "colleague": "당신의 AI 동료. 확인하기 전에는 아무 일도 일어나지 않습니다."
   },
   "AgentActivity": {
     "intro": "이 워크스페이스에서 어시스턴트가 제안하고 실행한 모든 작업을 한 줄씩 보여 줍니다. 누가 요청했고, 무엇을 결정했으며, 실행되었는지. 메시지 내용은 저장하지 않습니다.",
@@ -14504,6 +14530,35 @@
     },
     "errors": {
       "notFound": "이 케이스를 사용할 수 없습니다."
+    },
+    "briefCard": {
+      "hint": "짧은 요약: 케이스의 현재 상태, 지연 원인, 다음 단계와 위험. 케이스의 단계, 서류, 타이머만으로 작성합니다.",
+      "write": "요약 작성",
+      "refresh": "새로 고침",
+      "writtenAt": "{time}에 작성됨. 행동하기 전에 확인하세요."
     }
+  },
+  "Copilot": {
+    "intro": "워크스페이스에 대해 평소 말로 물어보세요. 누가 기다리고 있는지, 어떤 케이스가 멈춰 있는지, 무엇이 바뀌었는지. 코파일럿은 공개 API로 읽기만 하고 아무것도 바꾸지 않으며, 대화 사이에 회원님의 작업 맥락을 기억합니다.",
+    "newConversation": "새 대화",
+    "startHint": "아래 질문을 눌러 보거나 직접 물어보세요:",
+    "starters": {
+      "waiting": "답장을 가장 오래 기다린 고객은 누구인가요?",
+      "stuck": "멈춰 있는 것 같은 진행 중 케이스는 어떤 것이고, 어느 단계인가요?",
+      "today": "오늘 우리 팀은 무엇에 집중해야 하나요?",
+      "memory": "제가 보고서를 어떻게 받기를 좋아하는지 기억하나요?"
+    },
+    "placeholder": "코파일럿에게 물어보기…",
+    "send": "보내기",
+    "thinking": "생각 중…",
+    "lookingUp": "조회 중: {tool}",
+    "sendFailed": "코파일럿이 응답하지 않았습니다. 다시 시도하세요.",
+    "streamFailed": "코파일럿과의 연결이 끊어졌습니다. 계속하려면 새 대화를 시작하세요.",
+    "turnFailed": "코파일럿이 답변을 마치지 못했습니다({code}).",
+    "ended": "이 대화는 끝났습니다. 계속하려면 새 대화를 시작하세요.",
+    "footnote": "읽기 전용: 코파일럿은 고객에게 메시지를 보내거나 데이터를 바꾸지 않습니다. 행동하기 전에 수치를 확인하세요.",
+    "notSetUpTitle": "코파일럿이 설정되지 않았습니다",
+    "notSetUpHint": "관리자가 코파일럿을 별도 서비스로 실행하고 COPILOT_URL과 COPILOT_JWT_SECRET을 설정합니다. docs/copilot.md를 참고하세요.",
+    "colleague": "당신의 AI 동료. 읽고 초안을 작성할 뿐, 아무것도 바꾸지 않습니다."
   }
 }

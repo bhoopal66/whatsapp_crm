@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
     "public/opus/**",
     // MediaPipe runtime, copied at prebuild (never committed).
     "public/meeting-effects/wasm/**",
+    // The Copilot agent's build output (copilot/, never committed).
+    "copilot/.output/**",
+    "copilot/.eve/**",
   ]),
 ]);
 
