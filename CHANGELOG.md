@@ -75,6 +75,28 @@ covers "Unassigned". In the contact panel, a deal's value reads like the
 pipeline board ("$0", not "USD0") and its stage chip is readable in dark
 mode. No migration.
 
+### Case desk: a friendlier upload
+
+- **Upload in three plain steps** (what is it, which case, the file),
+  with a one-line explanation under each kind, document-type chips for
+  the common types, and a button that says what it will do ("Upload 1
+  file to TC-26-04271-RAK", "Open a new case"). When an upload will
+  wait in the sorting queue, the form says so beforehand; nothing new
+  is required and filing is still the server's decision.
+- **Results in plain words**, one card per upload, with a Copy code
+  button for a new case and a link to fix a queued upload in My
+  uploads. "Upload more" keeps the kind and bank. No migration.
+- **My uploads, easier to scan.** A line at the top says how many
+  files went up today and how many need your attention (waiting to be
+  sorted or rejected); filter chips show their counts; a search box
+  finds an upload by case number, company, file name or document type.
+  Uploads are grouped under Today, Yesterday or the date, with the time
+  (Dubai), and each card shows the case (or "No case yet"), the
+  document type, the status as a word, why it waits in plain words, and
+  one next step: Fix the details for a queued upload, Upload a new file
+  for a rejected one (the Upload tab opens with the same kind and case
+  filled in). No migration.
+
 ### Closed: the open items from the 22 Nov release
 
 - **Time-Based automations run.** Each one now names a chat tag and runs
