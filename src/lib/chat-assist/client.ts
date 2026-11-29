@@ -45,9 +45,31 @@ async function post(fetcher: Fetch, url: string, body: unknown) {
   }
 }
 
-export async function confirmCard(
+/** What confirming needs from a card, whichever panel made it. */
+export type ConfirmableCard = Pick<
+  PendingCard,
+  'pendingId' | 'nonce' | 'args'
+> & { tool: string };
+
+export function confirmCard(
   conversationId: string,
   card: PendingCard,
+  fetcher: Fetch = fetch
+): Promise<CardOutcome> {
+  return confirmPendingAction(
+    `/api/assist/chat/${conversationId}/run`,
+    card,
+    fetcher
+  );
+}
+
+/**
+ * Confirm, then run through `runUrl` (the panel's own run route: the
+ * chat's, or the case page's `/api/assist/case/[id]/run`).
+ */
+export async function confirmPendingAction(
+  runUrl: string,
+  card: ConfirmableCard,
   fetcher: Fetch = fetch
 ): Promise<CardOutcome> {
   const confirmed = await post(
@@ -57,7 +79,7 @@ export async function confirmCard(
   );
   if (!confirmed.ok)
     return { ok: false, step: 'confirm', code: confirmed.code };
-  const ran = await post(fetcher, `/api/assist/chat/${conversationId}/run`, {
+  const ran = await post(fetcher, runUrl, {
     pendingId: card.pendingId,
     tool: card.tool,
     args: card.args,
@@ -67,7 +89,7 @@ export async function confirmCard(
 
 /** Best effort: a dismissed card that cannot be denied simply expires. */
 export async function dismissCard(
-  card: PendingCard,
+  card: Pick<PendingCard, 'pendingId' | 'nonce'>,
   fetcher: Fetch = fetch
 ): Promise<void> {
   await post(fetcher, `/api/assist/pending/${card.pendingId}`, {
