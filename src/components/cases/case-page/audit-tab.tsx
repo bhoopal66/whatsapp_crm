@@ -65,7 +65,8 @@ export function AuditTab({ caseId }: CaseTabProps) {
     t.has(`audit.roles.${r}`) ? t(`audit.roles.${r}`) : r;
 
   return (
-    <div className="space-y-3">
+    // A card like the other tabs, not text loose on the page.
+    <section className="bg-card space-y-3 rounded-lg border p-3">
       <p className="text-muted-foreground text-sm">{t('audit.explain')}</p>
       {state === 'loading' ? (
         <p className="text-muted-foreground flex items-center justify-center gap-2 py-8 text-sm">
@@ -84,7 +85,7 @@ export function AuditTab({ caseId }: CaseTabProps) {
           {t('audit.empty')}
         </p>
       ) : (
-        <div className="bg-card relative overflow-x-auto rounded-lg border">
+        <div className="relative -mx-3 overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -109,6 +110,6 @@ export function AuditTab({ caseId }: CaseTabProps) {
           </Table>
         </div>
       )}
-    </div>
+    </section>
   );
 }

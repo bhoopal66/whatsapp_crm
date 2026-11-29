@@ -5011,7 +5011,7 @@
     },
     "searchPlaceholder": "이름, 전화번호 또는 Compass ID로 검색",
     "totalCustomers": "{count, plural, other {고객 #명}}",
-    "noCustomers": "아직 동기화된 고객이 없습니다. Compass가 API로 전송합니다 — docs/compass.md 참고.",
+    "noCustomers": "아직 동기화된 고객이 없습니다. Compass가 이 워크스페이스로 보내면 여기에 표시됩니다.",
     "noMatches": "검색 조건에 맞는 고객이 없습니다.",
     "noNotifications": "Compass가 아직 알림을 보내지 않았습니다.",
     "latest100": "최근 알림 100건을 표시합니다.",
@@ -5066,7 +5066,7 @@
     "subtitle": "Taamul 영업 앱(OpenDesk)에서 관심 있음으로 표시된 연락처와 담당자, 통화, 리드 정보입니다. 읽기 전용입니다. OpenDesk가 원본 시스템이며 새로 표시될 때마다 행이 업데이트됩니다. CRM 연락처와는 별도로 보관됩니다.",
     "searchPlaceholder": "이름, 회사, 전화번호, 사업자 등록증 또는 담당자로 검색",
     "totalContacts": "{count, plural, other {연락처 #개}}",
-    "noContacts": "아직 연락처가 없습니다. 담당자가 OpenDesk에서 연락처를 관심 있음으로 표시하면 도착합니다 — docs/taamul-sales.md를 참고하세요.",
+    "noContacts": "아직 연락처가 없습니다. 담당자가 OpenDesk에서 연락처를 관심 있음으로 표시하면 여기에 표시됩니다.",
     "noMatches": "검색과 일치하는 연락처가 없습니다.",
     "loadFailed": "OpenDesk 연락처를 불러오지 못했습니다. 페이지를 새로고침하세요.",
     "loadMore": "더 보기",
@@ -9605,7 +9605,7 @@
   "Cases": {
     "title": "케이스",
     "newLead": "새 리드",
-    "subtitle": "담당하는 모든 제출 케이스를 가장 급한 것부터 보여 줍니다.",
+    "subtitle": "담당하는 모든 케이스(신규와 제출)를 가장 급한 것부터 보여 줍니다.",
     "filtersButton": "필터",
     "clearFilters": "필터 지우기",
     "filters": {
@@ -9851,6 +9851,7 @@
     "ref": "참조 {ref}",
     "due": "마감 {when}",
     "people": "상담원: {agent} · 코디네이터: {coordinator}",
+    "peopleAgent": "상담원: {agent}",
     "group": "WhatsApp 그룹",
     "closed": "종료됨",
     "closedWith": "종료됨: {outcome}",
@@ -9970,7 +9971,7 @@
       "nextDocuments": "Chase {count, plural, one {# missing document} other {# missing documents}}",
       "nextRejected": "{count, plural, one {# document was} other {# documents were}} rejected and needs replacing.",
       "nextMove": "Move the case to {stage} when it is ready",
-      "nextMoveHint": "Use Move stage above once the bank has what it needs.",
+      "nextMoveWhen": "은행에 필요한 서류가 갖춰지면 진행하세요.",
       "nextDocsFailed": "서류 목록을 불러오지 못해 다음 단계를 제안하지 않습니다.",
       "nextLocked": "이 케이스의 단계는 Compass에서 관리합니다. 여기서 이동할 것이 없습니다.",
       "nextReadOnly": "이 케이스를 볼 수는 있지만 이동할 수는 없습니다.",
@@ -9988,6 +9989,7 @@
       "loadFailed": "작업을 불러오지 못했습니다.",
       "empty": "아직 작업이 없습니다.",
       "noTemplates": "작업 템플릿을 사용하려면 케이스의 은행을 지정하세요.",
+      "noTemplatesForBank": "이 은행에는 아직 작업 템플릿이 없습니다. 관리자가 설정 → 케이스에서 추가합니다.",
       "overdue": "기한 초과",
       "due": "기한 {when}",
       "noDue": "기한 없음",
@@ -10026,6 +10028,7 @@
       "loading": "서류를 불러오는 중…",
       "loadFailed": "서류를 불러오지 못했습니다.",
       "noChecklist": "서류 체크리스트가 없습니다. 필요한 서류를 보려면 케이스의 은행과 상품을 지정하세요.",
+      "noChecklistForBank": "이 은행과 상품의 서류 체크리스트가 아직 없습니다. 관리자가 설정 → 케이스에서 추가합니다.",
       "missing": "{count, plural, =0 {누락된 서류 없음} other {누락된 서류 #건}}",
       "status": {
         "none": "요청 전",
@@ -12493,13 +12496,16 @@
   },
   "TeamViewSwitch": {
     "mine": "내 것",
+    "company": "회사",
     "team": "팀",
     "unread": "{count, plural, other {읽지 않은 팀 대화 #개}}",
     "inbox": {
-      "label": "받은편지함 보기"
+      "label": "받은편지함 보기",
+      "companyHint": "회사의 모든 채팅과 나의 개인 채팅"
     },
     "contacts": {
-      "label": "연락처 보기"
+      "label": "연락처 보기",
+      "companyHint": "내가 볼 수 있는 워크스페이스의 모든 연락처"
     }
   },
   "CustomerDocuments": {

@@ -5011,7 +5011,7 @@
     },
     "searchPlaceholder": "Search by name, phone or Compass ID",
     "totalCustomers": "{count, plural, one {# customer} other {# customers}}",
-    "noCustomers": "No customers synced yet. Compass pushes them through the API — see docs/compass.md.",
+    "noCustomers": "No customers synced yet. They appear here once Compass sends them to this workspace.",
     "noMatches": "No customers match this search.",
     "noNotifications": "Compass hasn't sent any notifications yet.",
     "latest100": "Showing the latest 100 notifications.",
@@ -5066,7 +5066,7 @@
     "subtitle": "Contacts the Taamul sales app (OpenDesk) marked as Interested, with the agent, the call and the lead. Read-only — OpenDesk is the system of record, and each new mark updates the row. Kept apart from your CRM contacts.",
     "searchPlaceholder": "Search by name, company, phone, licence or agent",
     "totalContacts": "{count, plural, one {# contact} other {# contacts}}",
-    "noContacts": "No contacts yet. They arrive when an agent marks a contact Interested in OpenDesk — see docs/taamul-sales.md.",
+    "noContacts": "No contacts yet. They appear here when an agent marks a contact Interested in OpenDesk.",
     "noMatches": "No contacts match this search.",
     "loadFailed": "Could not load OpenDesk contacts. Reload the page to try again.",
     "loadMore": "Load more",
@@ -9605,7 +9605,7 @@
   "Cases": {
     "title": "Cases",
     "newLead": "New lead",
-    "subtitle": "Every submitted case you work on, the most urgent first.",
+    "subtitle": "Every case you work on, new and submitted, the most urgent first.",
     "filtersButton": "Filters",
     "clearFilters": "Clear filters",
     "filters": {
@@ -9851,6 +9851,7 @@
     "ref": "Ref {ref}",
     "due": "Due {when}",
     "people": "Agent: {agent} · Coordinator: {coordinator}",
+    "peopleAgent": "Agent: {agent}",
     "group": "WhatsApp group",
     "closed": "Closed",
     "closedWith": "Closed: {outcome}",
@@ -9970,7 +9971,7 @@
       "nextDocuments": "Chase {count, plural, one {# missing document} other {# missing documents}}",
       "nextRejected": "{count, plural, one {# document was} other {# documents were}} rejected and needs replacing.",
       "nextMove": "Move the case to {stage} when it is ready",
-      "nextMoveHint": "Use Move stage above once the bank has what it needs.",
+      "nextMoveWhen": "Do this once the bank has what it needs.",
       "nextDocsFailed": "The document checklist could not be loaded, so no next step is suggested.",
       "nextLocked": "Compass manages this case's stage. Nothing to move here.",
       "nextReadOnly": "You can view this case but not move it.",
@@ -9988,6 +9989,7 @@
       "loadFailed": "Could not load the tasks.",
       "empty": "No tasks yet.",
       "noTemplates": "Set the case's bank to use its task templates.",
+      "noTemplatesForBank": "This bank has no task templates yet. An admin adds them in Settings → Cases.",
       "overdue": "Overdue",
       "due": "Due {when}",
       "noDue": "No due date",
@@ -10026,6 +10028,7 @@
       "loading": "Loading documents…",
       "loadFailed": "Could not load the documents.",
       "noChecklist": "No document checklist yet: set the case's bank and product to see which documents it needs.",
+      "noChecklistForBank": "No document checklist is set up for this bank and product yet. An admin adds one in Settings → Cases.",
       "missing": "{count, plural, =0 {Nothing missing} one {# document missing} other {# documents missing}}",
       "status": {
         "none": "Not requested",
@@ -12493,13 +12496,16 @@
   },
   "TeamViewSwitch": {
     "mine": "Mine",
+    "company": "Company",
     "team": "Team",
     "unread": "{count} unread team {count, plural, =1 {conversation} other {conversations}}",
     "inbox": {
-      "label": "Inbox view"
+      "label": "Inbox view",
+      "companyHint": "All company chats, and your own personal ones"
     },
     "contacts": {
-      "label": "Contacts view"
+      "label": "Contacts view",
+      "companyHint": "All the workspace's contacts you can see"
     }
   },
   "CustomerDocuments": {
