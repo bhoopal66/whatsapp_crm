@@ -1748,3 +1748,11 @@ jobs:
       # overview. Rolled back.
       - name: Verify desk Ready check and overview (349)
         run: supabase db query --local --file supabase/ci/verify-desk-ready-overview.sql
+
+      # Migration 350: Jev on desk uploads, shadow first. Off by default;
+      # owners/admins switch it per workspace and bank; the band and
+      # whether it is shown are decided from stored thresholds and mode;
+      # nothing shown in shadow; no free text stored; the person's
+      # decision fills J1-J3. Rolled back.
+      - name: Verify desk Jev judgments (350)
+        run: supabase db query --local --file supabase/ci/verify-desk-judgments.sql
