@@ -120,7 +120,7 @@ const CLAIM_STATES = new Set<string>([
 ]);
 
 const CASE_COLUMNS =
-  'id, account_id, group_id, contact_id, lead_source, bank_code, product, amount::text, agent_id, coordinator_id, stage, priority, due_at, sla_state, opened_at, closed_at, outcome, group_ended_at, external_url, external_changed_at, case_number';
+  'id, account_id, group_id, contact_id, lead_source, bank_code, product, amount::text, agent_id, coordinator_id, stage, priority, due_at, sla_state, opened_at, closed_at, outcome, group_ended_at, external_url, external_changed_at, case_number, ref_number, submitted_at';
 
 type Row = Record<string, unknown>;
 type DbError = {
@@ -276,6 +276,8 @@ export class CaseStore {
       externalUrl: str(c.external_url),
       externalChangedAt: date(c.external_changed_at),
       caseNumber: str(c.case_number),
+      refNumber: str(c.ref_number),
+      submittedAt: date(c.submitted_at),
     };
   }
 
