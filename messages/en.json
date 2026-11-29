@@ -14307,7 +14307,11 @@
       "busy": "Too many requests. Wait a moment and try again.",
       "failed": "The assistant couldn't answer. Try again.",
       "toggle": "Couldn't change the setting."
-    }
+    },
+    "edit": "Edit",
+    "saveAndConfirm": "Save and confirm",
+    "cancelEdit": "Cancel",
+    "editLabel": "Edit the suggestion"
   },
   "AgentActivity": {
     "intro": "Every Assistant proposal and action in this workspace, one line each: who asked, what they decided, and whether it ran. No message text is kept here.",
@@ -14359,7 +14363,8 @@
     "emptyHint": "The inbox Assistant stays off until an admin switches it on.",
     "truncated": "Showing the latest {count, number} events of this period.",
     "loadFailed": "Could not load the agent activity.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "edited": "Edited before approval"
   },
   "CaseAssist": {
     "open": "Assistant",

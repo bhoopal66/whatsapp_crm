@@ -194,7 +194,12 @@ export function AgentActivity() {
                           {a.status === 'blocked' && a.reason
                             ? t('reason', { reason: a.reason })
                             : a.approved
-                              ? t('approvedBy', { name: person(a.userId) })
+                              ? [
+                                  t('approvedBy', { name: person(a.userId) }),
+                                  a.edited ? t('edited') : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')
                               : !a.needsApproval
                                 ? t('readOnly')
                                 : null}

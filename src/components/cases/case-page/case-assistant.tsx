@@ -23,6 +23,7 @@ import {
   FileText,
   ListChecks,
   Loader2,
+  PencilLine,
   NotebookPen,
   Send,
   Sparkles,
@@ -47,7 +48,9 @@ import {
   cardErrorKey,
   confirmPendingAction,
   dismissCard,
+  reviseCard,
 } from '@/lib/chat-assist/client';
+import { CASE_ASSIST_NOTE_MAX } from '@/lib/case-assist/tools';
 import { CHAT_ASSIST_QUESTION_MAX } from '@/lib/chat-assist/prompt';
 import { cn } from '@/lib/utils';
 
@@ -260,6 +263,50 @@ export function CaseAssistantButton({
     void dismissCard(card);
   };
 
+  // Edit before Confirm (a note's text): the held proposal is replaced by
+  // the edited one, which is then confirmed as usual.
+  const onEditConfirm = async (card: PendingCaseCard, text: string) => {
+    if (cardBusy || card.view.kind !== 'note') return;
+    setCardBusy(card.pendingId);
+    let next: PendingCaseCard | null = null;
+    try {
+      const args = { ...(card.args as object), body: text };
+      const out = await reviseCard(
+        `/api/assist/case/${caseId}/revise`,
+        card,
+        args
+      );
+      if (!out.ok) {
+        markCard(card.pendingId, 'dismissed');
+        toast.error(errorText(out.code));
+        return;
+      }
+      next = {
+        ...card,
+        pendingId: out.pendingId,
+        nonce: out.nonce,
+        args,
+        view: { kind: 'note', body: text },
+      };
+      const replaced = next;
+      setResult((r) =>
+        r?.kind === 'cards'
+          ? {
+              ...r,
+              cards: r.cards.map((c) =>
+                c.status === 'pending' && c.pendingId === card.pendingId
+                  ? replaced
+                  : c
+              ),
+            }
+          : r
+      );
+    } finally {
+      setCardBusy(null);
+    }
+    if (next) await onConfirm(next);
+  };
+
   return (
     <>
       <Button size="sm" variant="outline" onClick={() => onOpenChange(true)}>
@@ -410,6 +457,7 @@ export function CaseAssistantButton({
                           errorText={errorText}
                           onConfirm={onConfirm}
                           onDismiss={onDismiss}
+                          onEditConfirm={onEditConfirm}
                         />
                       ))
                     )}
@@ -464,16 +512,20 @@ function CaseSuggestionCard({
   errorText,
   onConfirm,
   onDismiss,
+  onEditConfirm,
 }: {
   card: Card;
   busy: boolean;
   errorText: (code: string) => string;
   onConfirm: (c: PendingCaseCard) => void;
   onDismiss: (c: PendingCaseCard) => void;
+  onEditConfirm: (c: PendingCaseCard, text: string) => void;
 }) {
   const t = useTranslations('CaseAssist');
   const tc = useTranslations('ChatAssist');
   const v = card.view;
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft?.trim() ?? '';
   const Icon = v.kind === 'stage' ? ArrowRightLeft : NotebookPen;
   const done = card.status === 'pending' ? card.done : undefined;
   return (
@@ -511,6 +563,22 @@ function CaseSuggestionCard({
           )}
         </div>
       </div>
+      {draft !== null &&
+        v.kind === 'note' &&
+        card.status === 'pending' &&
+        !card.done && (
+          <Textarea
+            value={draft}
+            onChange={(e) =>
+              setDraft(e.target.value.slice(0, CASE_ASSIST_NOTE_MAX))
+            }
+            aria-label={tc('editLabel')}
+            rows={3}
+            dir="auto"
+            className="mt-2"
+            autoFocus
+          />
+        )}
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
         {card.status === 'unavailable' ? (
           <span className="text-muted-foreground text-xs">
@@ -530,6 +598,29 @@ function CaseSuggestionCard({
             )}
             {tc(done === 'confirmed' ? 'cardDone' : 'cardDismissed')}
           </span>
+        ) : draft !== null && v.kind === 'note' ? (
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => setDraft(null)}
+            >
+              {tc('cancelEdit')}
+            </Button>
+            <Button
+              size="sm"
+              disabled={busy || !text || text === v.body}
+              onClick={() => onEditConfirm(card, text)}
+            >
+              {busy ? (
+                <Loader2 className="me-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="me-1.5 h-4 w-4" />
+              )}
+              {tc('saveAndConfirm')}
+            </Button>
+          </>
         ) : (
           <>
             <Button
@@ -540,6 +631,17 @@ function CaseSuggestionCard({
             >
               {tc('dismiss')}
             </Button>
+            {v.kind === 'note' && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setDraft(v.body)}
+              >
+                <PencilLine className="me-1.5 h-4 w-4" />
+                {tc('edit')}
+              </Button>
+            )}
             <Button size="sm" disabled={busy} onClick={() => onConfirm(card)}>
               {busy ? (
                 <Loader2 className="me-1.5 h-4 w-4 animate-spin" />

@@ -97,6 +97,8 @@ export interface AgentAction {
   userId: string | null;
   tool: string | null;
   status: AgentActionStatus;
+  /** A person edited the proposal before approving it (Edit before Confirm). */
+  edited: boolean;
   /** Went through Confirm (a WRITE); a READ runs without one. */
   needsApproval: boolean;
   /** Approved by the person before it ran. */
@@ -114,6 +116,15 @@ const RANK: Record<AgentActionStatus, number> = {
   failed: 4,
   done: 4,
 };
+
+/**
+ * The run of a proposal a person edited (`editRunId` in
+ * lib/chat-assist/revise.ts, `EDIT_RUN_MARK`; revise.test.ts pins both).
+ */
+export const AGENT_EDIT_RUN_MARK = '-edit:';
+export function isEditRun(runId: string | null): boolean {
+  return runId !== null && runId.includes(AGENT_EDIT_RUN_MARK);
+}
 
 /** One audit row's say on the action's status, or null for none. */
 function statusOf(
@@ -163,6 +174,7 @@ export function groupAgentActivity(rows: readonly AuditRow[]): AgentAction[] {
         tool: r.tool,
         status: say.status,
         needsApproval: r.pendingId !== null,
+        edited: isEditRun(r.runId),
         approved: say.status === 'confirmed',
         reason: say.reason ?? null,
       });
