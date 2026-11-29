@@ -91,6 +91,19 @@ describe('POST messages', () => {
     });
   });
 
+  it('passes @mentions named in the text to the service', async () => {
+    await post({
+      text: '@971501234567 please check',
+      mentions: ['+971501234567', '971509999999'],
+    });
+    expect(mocks.sendFromCrm).toHaveBeenCalledWith({
+      groupId: G,
+      userId: 'agent-1',
+      text: '@971501234567 please check',
+      mentions: ['971501234567'],
+    });
+  });
+
   it("answers 404 for another account's group and sends nothing", async () => {
     mocks.get.mockResolvedValue({ id: G, accountId: 'acct-2' });
     const res = await post({ text: 'hi' });

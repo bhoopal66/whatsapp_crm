@@ -192,7 +192,7 @@ export function createWhapiGroupsApi(
       }
     },
 
-    async sendGroupText(channelId, waGroupId, text) {
+    async sendGroupText(channelId, waGroupId, text, mentions) {
       let channel: WhatsAppChannel;
       try {
         channel = await channelFor(channelId);
@@ -204,6 +204,7 @@ export function createWhapiGroupsApi(
         channel,
         groupId: waGroupId,
         text,
+        mentions,
       });
       return { waMessageId: sent.messageId };
     },
