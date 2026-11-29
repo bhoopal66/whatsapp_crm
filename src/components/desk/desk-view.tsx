@@ -89,9 +89,9 @@ import type {
   ItemResult,
   ItemState,
   MyItem,
-  OverviewRow,
   QueueItem,
 } from '@/lib/desk/store';
+import type { LeadOverviewRow, LeadStatus } from '@/lib/desk/ready';
 
 import { CaseRefStatus } from './case-ref-status';
 import { CompaniesTab } from './companies-tab';
@@ -1043,7 +1043,7 @@ function SortPanel({
 function OverviewTab() {
   const locale = useLocale();
   const t = useTranslations('Desk');
-  const [rows, setRows] = useState<OverviewRow[] | null>(null);
+  const [rows, setRows] = useState<LeadOverviewRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(
     () =>
@@ -1067,12 +1067,19 @@ function OverviewTab() {
     ) : (
       <p className="text-muted-foreground text-sm">{t('loading')}</p>
     );
-  const alertClass: Record<OverviewRow['alert'], string> = {
+  const statusClass: Record<LeadStatus, string> = {
     none: 'text-muted-foreground',
+    no_second: 'text-warning',
     second: 'text-warning',
     lead: 'text-destructive',
     no_coordinator: 'text-destructive',
   };
+  // 349's columns; before 349 is applied the tab shows 220's alone.
+  const extra = rows.some((r) => r.extra !== null);
+  const names = (r: LeadOverviewRow) =>
+    r.extra
+      ? `${r.extra.primaryName ?? '—'} / ${r.extra.secondName ?? '—'}`
+      : String(r.holders);
   return (
     <Card>
       <CardContent className="relative overflow-x-auto">
@@ -1084,6 +1091,8 @@ function OverviewTab() {
               <TableHead>{t('overview.holders')}</TableHead>
               <TableHead>{t('overview.toSort')}</TableHead>
               <TableHead>{t('overview.oldest')}</TableHead>
+              {extra && <TableHead>{t('overview.toVerify')}</TableHead>}
+              {extra && <TableHead>{t('overview.ready')}</TableHead>}
               <TableHead>{t('overview.alert')}</TableHead>
             </TableRow>
           </TableHeader>
@@ -1091,14 +1100,24 @@ function OverviewTab() {
             {rows.map((r) => (
               <TableRow key={r.bankCode ?? '-'}>
                 <TableCell>
-                  {r.bankName ?? t('noBankQueue')}
+                  {r.bankName ?? r.bankCode ?? t('noBankQueue')}
                   {r.shortCode ? ` (${r.shortCode})` : ''}
                 </TableCell>
-                <TableCell>{r.bankCode === null ? '—' : r.holders}</TableCell>
+                <TableCell>{r.bankCode === null ? '—' : names(r)}</TableCell>
                 <TableCell>{r.toSort}</TableCell>
                 <TableCell>{formatAge(r.oldestAgeSeconds, locale)}</TableCell>
-                <TableCell className={alertClass[r.alert]}>
-                  {t(`overview.alerts.${r.alert}`)}
+                {extra && (
+                  <TableCell>
+                    {r.bankCode === null ? '—' : (r.extra?.toVerify ?? 0)}
+                  </TableCell>
+                )}
+                {extra && (
+                  <TableCell>
+                    {r.bankCode === null ? '—' : (r.extra?.ready ?? 0)}
+                  </TableCell>
+                )}
+                <TableCell className={statusClass[r.status]}>
+                  {t(`overview.alerts.${r.status}`)}
                 </TableCell>
               </TableRow>
             ))}

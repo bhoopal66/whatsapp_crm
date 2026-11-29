@@ -11,7 +11,6 @@ import type {
   ItemResult,
   ItemTags,
   MyItem,
-  OverviewRow,
   QueueItem,
 } from '@/lib/desk/store';
 import type { BankCover, LeaveRange } from '@/lib/desk/cover';
@@ -26,6 +25,19 @@ import {
   type TrayState,
 } from '@/lib/desk/tray';
 import type { TraySuggestion } from '@/lib/desk/suggest';
+import type { LeadOverviewRow, ReadyCheck } from '@/lib/desk/ready';
+
+/** One case's Ready check, as /api/desk/companies/[id]/ready answers. */
+export interface CaseReadiness {
+  caseId: string;
+  bankCode: string;
+  check: ReadyCheck;
+}
+
+export interface DeskGate {
+  buildRequiresReady: boolean;
+  updatedAt: string | null;
+}
 import type {
   DeskCompany,
   DeskCompanyContact,
@@ -95,7 +107,7 @@ export const deskApi = {
   queue: () =>
     call('/api/desk/queue', undefined, (b) => b.items as QueueItem[]),
   overview: () =>
-    call('/api/desk/overview', undefined, (b) => b.banks as OverviewRow[]),
+    call('/api/desk/overview', undefined, (b) => b.banks as LeadOverviewRow[]),
   lookup: (ref: string) =>
     call(
       `/api/desk/lookup?ref=${encodeURIComponent(ref)}`,
@@ -177,6 +189,16 @@ export const deskApi = {
       { method: 'POST' },
       (b) => b.suggestion as TraySuggestion
     ),
+  // The Ready check and its gate (migration 349)
+  readiness: (customerId: string) =>
+    call(
+      `/api/desk/companies/${customerId}/ready`,
+      undefined,
+      (b) => b.cases as CaseReadiness[]
+    ),
+  gate: () => call('/api/desk/gate', undefined, (b) => b.gate as DeskGate),
+  setGate: (on: boolean) =>
+    call('/api/desk/gate', json('PUT', { on }), (b) => b.gate as DeskGate),
   // Reminder digest (migration 234)
   digest: () =>
     call('/api/desk/digest', undefined, (b) => b.settings as DigestSettings),

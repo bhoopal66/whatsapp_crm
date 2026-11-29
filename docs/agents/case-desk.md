@@ -164,3 +164,20 @@ package 035a-c. `docs/case-desk.md` is the contract.
   (`FORM_NOT_FLATTENED`, with the document's name) rather than send a blank.
   Never flatten: pdf-lib's flatten loses ticks and misplaces appearances.
   Hidden fields stay undrawn. `exif.ts` gives the rotation pdf-lib ignores.
+- **349 (Ready check, its gate, the overview's columns).**
+  `desk_case_ready_eval` is the one Ready rule: required rows of
+  `case_file_spec_rows`, each judged by `desk_case_doc_cell` (a newer
+  failed version wins) against `desk_today + min_valid_days`, plus the
+  latest non-superseded `case_review_drafts` row approved at or after the
+  newest passed file's `classified_at`. Blocker codes are pinned to
+  `READY_BLOCKER_CODES` (`lib/desk/ready.ts`) by `ready.test.ts`. The gate
+  (`desk_gate_settings`, off by default, owners/admins, refuses
+  `REVIEWER_OFF` with the reviewer off) lives in `case_file_build_gate`,
+  which 182 and 349 carry with the same body: change both, and keep 182's
+  call behind its `to_regprocedure` guard so 182 applies before 349 and a
+  re-run of 182 keeps the gate. It refuses `READY_CHECK_FAILED` (a
+  case-files refusal, not a desk one). It is not at `case_set_stage`: a
+  desk lead is submitted by the tracker (`case_open` takes the lead), so
+  the packet is the only step the app owns. `desk_overview_extra` adds
+  220's missing 8.7 columns; `mergeOverview` puts them beside
+  `intake_desk_overview` and degrades to 220's alone when 349 is missing.

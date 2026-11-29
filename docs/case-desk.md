@@ -217,6 +217,30 @@ Migration 233 (design 035 section 5).
   follow-up task for the case's coordinator (else its agent). Nothing on
   the case changes, and a submitted case is never touched.
 
+## Ready for submission
+
+Migration 349 (design v2: "all required documents passed, validity above
+the bank minimum, pre-submission checks passed, coordinator sign-off.
+Then the existing packet build.").
+
+- **The Ready check** is the last row of the merged checklist: for each
+  bank case, **Ready**, or what still stands in the way. A case is ready
+  when every document its checklist requires has an accepted file
+  (a newer rejected version counts against it), each still valid for the
+  bank's minimum on today's Dubai date (a file with no expiry date is
+  valid), and a person approved the case review (Cases → the case file
+  reviewer) **after** the newest accepted file. A case with no required
+  documents is never ready. With the reviewer off nobody can sign off,
+  and the check says so.
+- **The gate** (Settings → Case desk → *Build the case file only when
+  ready*), owners and admins, **off by default**: when on, the case file
+  (packet) of a desk case is built only once its Ready check passes; the
+  build is refused and the case page says why. Turning it on needs the
+  case file reviewer on. It holds every build path (the build, its
+  reservation and its record), and only desk cases.
+- The submission itself still comes from the submission tracker: the
+  gate holds the packet, not the tracker.
+
 ## Daily reminder to customers
 
 Migration 234 (design 035 D9). **Off by default.** An owner or admin
@@ -275,6 +299,12 @@ and up):
   whoever covers) gets a follow-up task; over 4 hours, the lead does. The
   no-bank queue goes to the lead at 2 hours. One task per bank, level
   and Dubai day, from the automations cron.
+- **The Overview tab** (team leaders and up, 349, design 8.7) shows per
+  bank its primary / second coordinator, uploads waiting and the oldest's
+  age, files waiting for their checks on its open desk cases (*To
+  verify*), its cases not yet submitted that pass the Ready check
+  (*Ready*), and the status: OK, *No second coordinator*, over 2 hours,
+  over 4 hours, or *No coordinator*.
 
 ## Follow-ups and suggestions
 
@@ -351,7 +381,7 @@ Refusals answer `{ error, code }`.
 | `POST /intake/[id]/file` | sorters | file to a case |
 | `POST /intake/[id]/new-case` | sorters | open the company's case |
 | `POST /intake/[id]/reject` | sorters | reject with a reason |
-| `GET /overview` | team leaders and up | queue overview |
+| `GET /overview` | team leaders and up | queue overview, with 349's coordinators, to verify and ready |
 | `GET /banks`, `PUT /banks/[code]` | staff / owners and admins | desk codes |
 | `GET /companies?q=` | staff | find a company you can see (licence or name) |
 | `GET /companies/[id]/contacts` | readers of a company's case, team leaders and up | its people |
@@ -360,6 +390,8 @@ Refusals answer `{ error, code }`.
 | `PUT`, `DELETE /companies/[id]/consents/[bank]` | writers of a company's case, team leaders and up | record (`{ evidence }`) or revoke (`{ reason }`) |
 | `POST /files/[fileId]/link` | readers of the file's case who can write the target | `{ caseId }` |
 | `GET /companies/[id]/checklist` | readers of a company's case, team leaders and up | the merged checklist |
+| `GET /companies/[id]/ready` | the same | each readable case's Ready check (349) |
+| `GET /gate`, `PUT /gate` | staff / owners and admins | `{ on }`: build the packet only when ready (349) |
 | `GET /digest`, `PUT /digest` | staff / owners and admins | `{ enabled, templateName, language, sendHour, gapDays }` |
 | `GET /worklist` | staff | what waits for you at the desk |
 | `POST /tray/[id]/suggest` | who may sort the item | a suggested case, advice only |

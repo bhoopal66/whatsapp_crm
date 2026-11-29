@@ -47,6 +47,24 @@ describe('desk refusals', () => {
     expect(DESK_REFUSAL_HTTP.SETTINGS_CHANGED.status).toBe(409);
   });
 
+  it('knows every hint 349 raises (the Ready check and its gate)', () => {
+    const sql = readFileSync(
+      join(process.cwd(), 'supabase/migrations/349_desk_ready_overview.sql'),
+      'utf8'
+    );
+    const hints = new Set(
+      [...sql.matchAll(/desk_refuse\('[a-z_]+', '([A-Z_]+)'/g)].map((m) => m[1])
+    );
+    expect([...hints].sort()).toEqual([
+      'CASE_NOT_FOUND',
+      'INVALID',
+      'NOT_ALLOWED',
+      'REVIEWER_OFF',
+    ]);
+    for (const h of hints) expect(DESK_REFUSALS).toContain(h);
+    expect(DESK_REFUSAL_HTTP.REVIEWER_OFF.status).toBe(409);
+  });
+
   it('answers every refusal with a status and wording', () => {
     for (const r of DESK_REFUSALS) {
       expect(DESK_REFUSAL_HTTP[r].status).toBeGreaterThanOrEqual(400);

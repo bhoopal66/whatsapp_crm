@@ -12655,6 +12655,7 @@
     "buildErrors": {
       "NOT_ALLOWED": "Only the coordinator, team leader or an admin can assemble the case file.",
       "FILE_NOT_READY": "The case is not file ready yet: every required document needs a file that passed its checks.",
+      "READY_CHECK_FAILED": "The case is not ready: open it on the case desk to see what is missing or waiting for sign-off.",
       "CASE_CLOSED": "The case is closed.",
       "BUILD_INVALID": "The case file could not be assembled from these files.",
       "BUILD_STALE": "The case file is out of date. Assemble it again.",
@@ -13621,12 +13622,15 @@
       "holders": "Coordinators",
       "toSort": "Waiting",
       "oldest": "Oldest",
+      "toVerify": "To verify",
+      "ready": "Ready",
       "alert": "Alert",
       "alerts": {
         "none": "OK",
         "second": "Over 2 hours",
         "lead": "Over 4 hours",
-        "no_coordinator": "No coordinator"
+        "no_coordinator": "No coordinator",
+        "no_second": "No second coordinator"
       }
     },
     "codes": {
@@ -13816,7 +13820,26 @@
       "oldest": "oldest {age}",
       "open": "Open the case desk"
     },
-    "settingsChanged": "Someone else changed these settings since you opened them. Yours were not saved."
+    "settingsChanged": "Someone else changed these settings since you opened them. Yours were not saved.",
+    "ready": {
+      "title": "Ready",
+      "intro": "Ready means every required document is accepted and valid for the bank's minimum, and a person signed off the case review after its newest file. Owners and admins can require it before the case file is built (Settings → Case desk).",
+      "yes": "Ready",
+      "no": "Not ready",
+      "blockers": {
+        "NO_CHECKLIST": "No required documents set for this bank and product",
+        "MISSING": "{doc}: missing",
+        "NOT_PASSED": "{doc}: not accepted yet",
+        "EXPIRES_TOO_SOON": "{doc}: expires before the bank's minimum",
+        "SIGN_OFF_STALE": "Sign-off is older than a newer file: review again",
+        "REVIEWER_OFF": "The case file reviewer is off, so nobody can sign off",
+        "NO_SIGN_OFF": "Waiting for a person to approve the case review"
+      },
+      "gateTitle": "Build the case file only when ready",
+      "gateHint": "When on, a desk case's case file is built only once its Ready check passes: every required document accepted and valid for the bank's minimum, and the case review approved after the newest file. Needs the case file reviewer on. Off by default.",
+      "gateOn": "The case file is now built only when the case is ready",
+      "gateOff": "The case file can be built without the Ready check"
+    }
   },
   "DeskPreview": {
     "title": "File: {name}",

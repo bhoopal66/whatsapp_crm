@@ -54,6 +54,10 @@ export const CASE_FILES_REFUSAL_HTTP: Readonly<
     status: 409,
     text: 'Every required document needs a passed file first',
   },
+  READY_CHECK_FAILED: {
+    status: 409,
+    text: 'The case is not ready: see its Ready check on the case desk',
+  },
   BUILD_INVALID: {
     status: 409,
     text: 'The case files changed while building; try again',

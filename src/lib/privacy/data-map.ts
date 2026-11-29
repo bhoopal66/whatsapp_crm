@@ -949,6 +949,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'deal_room_settings',
             'desk_bank_codes',
             'desk_digest_settings',
+            // 349: the Ready check's gate on the packet build (a switch).
+            'desk_gate_settings',
             'desk_number_seq',
             'desk_settings',
             'contact_suppression_keys',

@@ -12,6 +12,25 @@ and polish.
 
 ## [Unreleased]
 
+### Added: case desk Ready check and team-lead overview (**Migration required: 349**)
+
+- Companies → Banks and documents now ends its merged checklist with a
+  **Ready** row: per bank case, Ready, or what is missing (a document,
+  one expiring before the bank's minimum, or the case review sign-off).
+  Ready means every required document is accepted and valid long enough,
+  and a person approved the case review after the newest file.
+- **Settings → Case desk → Build the case file only when ready** (owners
+  and admins, **off by default**, needs the case file reviewer on): the
+  case file of a desk case is then built only once it is ready.
+- **Desk → Overview** (team leaders and up) adds each bank's primary /
+  second coordinator, files waiting for checks (*To verify*), cases
+  ready to build (*Ready*), and a *No second coordinator* status.
+- Self-hosters: apply `349_desk_ready_overview.sql` as a superuser or
+  BYPASSRLS role, after 316. `182_case_file_builds.sql` carries the same
+  build-gate body (behind a guard); re-applying it is safe and keeps the
+  gate. Without 349 the Overview shows its old columns and nothing is
+  gated.
+
 ### Added: call summary and suggested follow-ups
 
 - Under a call's transcript, **Summarise and suggest tasks** gives a

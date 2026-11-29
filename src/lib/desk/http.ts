@@ -91,6 +91,10 @@ export const DESK_REFUSAL_HTTP: Readonly<
     status: 409,
     text: 'Someone else changed these settings meanwhile. Reload to see them',
   },
+  REVIEWER_OFF: {
+    status: 409,
+    text: 'Turn the case file reviewer on first: the Ready check needs its sign-off',
+  },
   CONFIRM_COMPANY: {
     status: 422,
     text: "Type the company's legal name to confirm this case",

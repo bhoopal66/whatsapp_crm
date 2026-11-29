@@ -187,9 +187,35 @@ describe('a failed read offers Retry', () => {
       ok({ cases: [], consents: [], files: [] })
     );
     api.checklist.mockResolvedValue(no());
+    // 349's Ready check is extra: its failed read shows no Retry of its own.
+    api.readiness.mockResolvedValue(no());
     const banks = () => CompanyBanks({ company });
     await load(banks);
     expect(of(banks, LoadFailed)).toHaveLength(1);
+  });
+
+  it('hands each case’s Ready check to the merged checklist', async () => {
+    const list = {
+      cases: [{ caseId: 'k1', caseNumber: 'TC-1', bankCode: 'RAK' }],
+      items: [{ docKey: 'moa', label: null, minValidDays: null, cells: {} }],
+    };
+    const ready = [
+      {
+        caseId: 'k1',
+        bankCode: 'RAK',
+        check: { ready: false, blockers: [], signOff: { status: 'none' } },
+      },
+    ];
+    api.companyOverview.mockResolvedValue(
+      ok({ cases: [], consents: [], files: [] })
+    );
+    api.checklist.mockResolvedValue(ok(list));
+    api.readiness.mockResolvedValue(ok(ready));
+    const banks = () => CompanyBanks({ company });
+    await load(banks);
+    const shown = findElements(render(banks), (el) => el.props.list === list);
+    expect(shown).toHaveLength(1);
+    expect(shown[0].props.ready).toBe(ready);
   });
 });
 

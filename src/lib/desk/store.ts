@@ -37,6 +37,7 @@ import {
   type TrayReason,
   type TrayState,
 } from './tray';
+import { parseReadyCheck, type OverviewExtra, type ReadyCheck } from './ready';
 
 export const DESK_REFUSALS = [
   'INVALID',
@@ -78,6 +79,8 @@ export const DESK_REFUSALS = [
   'COMPANY_RESTRICTED',
   // 316: a settings card opened before another admin's save
   'SETTINGS_CHANGED',
+  // 349: the Ready check's gate needs the case file reviewer on
+  'REVIEWER_OFF',
 ] as const;
 export type DeskRefusal = (typeof DESK_REFUSALS)[number];
 const REFUSALS: ReadonlySet<string> = new Set(DESK_REFUSALS);
@@ -1071,6 +1074,92 @@ export class DeskStore {
       })
     )[0];
     return parseChecklist(r);
+  }
+
+  /** A desk case's Ready check (349); CASE_NOT_FOUND unless readable. */
+  async readyCheck(
+    actor: string,
+    account: string,
+    caseId: string
+  ): Promise<ReadyCheck> {
+    const r = (
+      await this.rpc('desk_case_ready', {
+        p_actor: actor,
+        p_account: account,
+        p_case: caseId,
+        p_now: this.now(),
+      })
+    )[0];
+    return parseReadyCheck(r);
+  }
+
+  /** Whether a desk case's packet is built only when ready (349). */
+  async gate(
+    account: string
+  ): Promise<{ buildRequiresReady: boolean; updatedAt: string | null }> {
+    const r = (await this.rpc('desk_gate_get', { p_account: account }))[0];
+    const o = (
+      r && 'build_requires_ready' in r ? r : Object.values(r ?? {})[0]
+    ) as Row | undefined;
+    return {
+      buildRequiresReady: o?.build_requires_ready === true,
+      updatedAt: str(o?.updated_at),
+    };
+  }
+
+  /** Owners and admins; REVIEWER_OFF turning it on with the reviewer off. */
+  async setGate(
+    actor: string,
+    account: string,
+    on: boolean
+  ): Promise<{ buildRequiresReady: boolean; updatedAt: string | null }> {
+    await this.rpc('desk_gate_set', {
+      p_actor: actor,
+      p_account: account,
+      p_on: on,
+    });
+    return this.gate(account);
+  }
+
+  /**
+   * The team-lead overview's extra columns (349). Null when 349 is not
+   * applied (the function is missing): the overview then shows 220's
+   * columns alone rather than failing.
+   */
+  async overviewExtra(
+    actor: string,
+    account: string
+  ): Promise<OverviewExtra[] | null> {
+    let rows: Row[];
+    try {
+      rows = await this.rpc('desk_overview_extra', {
+        p_actor: actor,
+        p_account: account,
+        p_now: this.now(),
+      });
+    } catch (err) {
+      if (
+        err instanceof DeskStoreError &&
+        (err.code === 'PGRST202' || err.code === '42883')
+      )
+        return null;
+      throw err;
+    }
+    return rows.flatMap((r) =>
+      typeof r.bank_code === 'string'
+        ? [
+            {
+              bankCode: r.bank_code,
+              primaryId: str(r.primary_id),
+              primaryName: str(r.primary_name),
+              secondId: str(r.second_id),
+              secondName: str(r.second_name),
+              toVerify: num(r.to_verify) ?? 0,
+              ready: num(r.ready) ?? 0,
+            },
+          ]
+        : []
+    );
   }
 
   /** Service-role sweep: expiring, expired or replaced documents. */
