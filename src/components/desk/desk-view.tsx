@@ -44,6 +44,7 @@ import { CompaniesTab } from './companies-tab';
 import { CoverCard } from './cover-card';
 import { MyUploads } from './my-uploads';
 import { TrayTab } from './tray-tab';
+import { parsePrecision, precisionSummary } from '@/lib/desk/judge-ui';
 import { DeskStrip } from './desk-strip';
 import { SortingQueue } from './sorting-queue';
 import { UploadFlow } from './upload-flow';
@@ -184,6 +185,43 @@ export function DeskView() {
 function OverviewTab() {
   const t = useTranslations('Desk');
   const [rows, setRows] = useState<OverviewRow[] | null>(null);
+  const tj = useTranslations('DeskSuggest');
+  const [jev, setJev] = useState<{
+    mode: 'off' | 'shadow' | 'live';
+    percent: number | null;
+    demoted: number;
+  } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const [sr, pr] = await Promise.all([
+          fetch('/api/desk/judge/settings', { cache: 'no-store' }),
+          fetch('/api/desk/judge/precision?days=7', { cache: 'no-store' }),
+        ]);
+        if (!sr.ok) return;
+        const st = (await sr.json()) as {
+          settings?: { enabled?: boolean; mode?: string };
+          configured?: boolean;
+        };
+        const mode =
+          !st.configured || !st.settings?.enabled
+            ? 'off'
+            : st.settings.mode === 'live'
+              ? 'live'
+              : 'shadow';
+        const sum = pr.ok
+          ? precisionSummary(parsePrecision(await pr.json()))
+          : { percent: null, demoted: 0 };
+        if (live) setJev({ mode, percent: sum.percent, demoted: sum.demoted });
+      } catch {
+        /* the line is optional */
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     void deskApi.overview().then((r) => {
       if (r.ok) setRows(r.data);
@@ -228,6 +266,17 @@ function OverviewTab() {
             ))}
           </TableBody>
         </Table>
+        {jev && (
+          <p className="text-muted-foreground mt-3 text-sm">
+            {tj(`overview.${jev.mode}`)}
+            {jev.percent !== null
+              ? ` · ${tj('overview.precision', { percent: jev.percent })}`
+              : ''}
+            {jev.demoted > 0
+              ? ` · ${tj('overview.demoted', { count: jev.demoted })}`
+              : ''}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

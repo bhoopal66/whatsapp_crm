@@ -29,11 +29,13 @@ import {
   type CaseSuggestion,
 } from '@/lib/desk/sorting';
 import { formatAge } from '@/lib/desk/intake-form';
+import { toCaseSuggestions } from '@/lib/desk/judge-ui';
 import type { DeskBank, QueueItem } from '@/lib/desk/store';
 
 import { deskApi } from './desk-api';
 import { FilePreview, PreviewBeside } from './file-preview';
 import { SortPanel, bankLabel, type FiledResult } from './sort-panel';
+import { useJudgeSuggestions } from './use-judge-suggestions';
 
 export function SortingQueue({
   banks,
@@ -92,6 +94,9 @@ export function SortingQueue({
     visible.findIndex((i) => i.itemId === focusId)
   );
   const focused = visible[index] ?? null;
+  const judge = useJudgeSuggestions(focused?.itemId ?? null);
+  const judged =
+    judge.status === 'live' ? toCaseSuggestions(judge.suggestions) : [];
 
   const go = useCallback(
     (delta: 1 | -1) => {
@@ -287,7 +292,8 @@ export function SortingQueue({
                   item={focused}
                   items={items}
                   banks={banks}
-                  suggestions={suggestions}
+                  suggestions={[...suggestions, ...judged]}
+                  judge={judge.status === 'live' ? judge.suggestions : null}
                   onDone={(r) => {
                     setResults(r);
                     void load();

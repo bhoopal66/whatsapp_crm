@@ -12445,6 +12445,38 @@
     "oldest": "Oldest unsorted: {unit, select, now {under 1 min} min {{n} min} hour {{n} h} other {{n, plural, one {# day} other {# days}}}}",
     "waiting": "{count, plural, one {# upload waits} other {# uploads wait}} in your sorting queues"
   },
+  "DeskSuggest": {
+    "title": "Suggested by Jev",
+    "readsAs": "Reads as:",
+    "companyInFile": "Company in the file: {name}",
+    "useKind": "Use: {kind}",
+    "useDocType": "Use: {label}",
+    "note": "These are suggestions only. You choose the case, and nothing is filed until you do.",
+    "band": {
+      "strong": "Strong",
+      "possible": "Possible"
+    },
+    "kind": {
+      "new_case": "New case",
+      "pending_doc": "Pending document",
+      "info": "Information"
+    },
+    "flag": {
+      "company_differs": "The company in the file may not be this case's customer.",
+      "not_requested_doc": "This may not be the document that was asked for.",
+      "illegible": "Some pages may not be readable.",
+      "incomplete": "The document may be incomplete.",
+      "possible_rescan": "This may be a re-scan of a file already on the case.",
+      "info_needs_action": "This note may need a coordinator to act."
+    },
+    "overview": {
+      "off": "Jev suggestions: off",
+      "shadow": "Jev suggestions: learning quietly (nothing is shown to staff yet)",
+      "live": "Jev suggestions: on",
+      "precision": "Strong suggestions were right {percent}% of the time in the last 7 days",
+      "demoted": "{count, plural, one {# band is paused} other {# bands are paused}} until accuracy recovers"
+    }
+  },
   "DeskSorting": {
     "why": {
       "label": "Why it is here:",

@@ -82,3 +82,62 @@ describe('SortPanel first render', () => {
     expect(out).not.toContain('checked');
   });
 });
+
+describe('SortPanel with Jev hints', () => {
+  const judge = {
+    readsAs: {
+      line: 'Trade licence - STRONG',
+      text: 'Trade licence',
+      band: 'strong' as const,
+    },
+    kind: { value: 'pending_doc', band: 'strong' as const },
+    bank: null,
+    docType: {
+      docKey: 'trade_licence',
+      label: 'Trade licence',
+      band: 'strong' as const,
+    },
+    companyInFile: {
+      value: 'KITE GENERAL TRADING LLC',
+      band: 'possible' as const,
+    },
+    cases: { close: false, candidates: [] },
+    flags: [
+      {
+        code: 'company_differs' as const,
+        band: 'possible' as const,
+        level: null,
+      },
+    ],
+  };
+  const render = () =>
+    renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <SortPanel
+          item={ITEM}
+          items={[ITEM]}
+          banks={[]}
+          suggestions={[
+            {
+              caseId: 'c1',
+              label: 'TC-26-00001-RAK',
+              band: 'strong',
+              reason: 'by reference',
+            },
+          ]}
+          judge={judge}
+          onDone={() => undefined}
+        />
+      </NextIntlClientProvider>
+    );
+
+  it('shows what Jev read as words, and still selects no case', () => {
+    const out = render();
+    expect(out).toContain('Trade licence');
+    expect(out).toContain('KITE GENERAL TRADING LLC');
+    expect(out).toContain('may not be this case');
+    expect(out).toContain('suggestions only');
+    expect(out).toContain('No case is selected');
+    expect(out).not.toContain('checked');
+  });
+});

@@ -48,6 +48,7 @@ import {
   type CaseSuggestion,
   type RejectChip,
 } from '@/lib/desk/sorting';
+import type { JudgeSuggestions } from '@/lib/desk/judge-ui';
 import type { DeskBank, ItemKind, QueueItem } from '@/lib/desk/store';
 import type { TrayCandidate } from '@/lib/desk/tray';
 
@@ -55,6 +56,7 @@ import { AskUploader } from './ask-uploader';
 import { deskApi } from './desk-api';
 import { DisabledHint } from './disabled-hint';
 import { useCaseLookup } from './use-case-lookup';
+import { JudgeHints } from './judge-hints';
 import { useDocTypes } from './use-doc-types';
 import { useSortingCaseSearch } from './use-sorting-case-search';
 
@@ -104,6 +106,7 @@ export function SortPanel({
   items,
   banks,
   suggestions,
+  judge = null,
   onDone,
 }: {
   item: QueueItem;
@@ -111,6 +114,8 @@ export function SortPanel({
   items: readonly QueueItem[];
   banks: readonly DeskBank[];
   suggestions: readonly CaseSuggestion[];
+  /** What Jev read in the file (suggestions only), or null. */
+  judge?: JudgeSuggestions | null;
   onDone: (results: FiledResult[]) => void;
 }) {
   const t = useTranslations('DeskSorting');
@@ -321,6 +326,17 @@ export function SortPanel({
           {t(`why.${reasonKey}`, { name: t('why.uploader') })}
         </p>
       </div>
+
+      {judge && (
+        <JudgeHints
+          s={judge}
+          onUseKind={(k) => setKind(k)}
+          onUseDocType={(key) => {
+            setKind('pending_doc');
+            setDocKey(key);
+          }}
+        />
+      )}
 
       <p className="text-muted-foreground text-xs">
         {[
