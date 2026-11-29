@@ -26,6 +26,7 @@ import { toolErrorKey, validFileRef } from '@/lib/cases/case-tools-ui';
 import { cn } from '@/lib/utils';
 
 import { CaseFilesSection } from './case-files-section';
+import { ReadyCheckSection } from './ready-check-section';
 import { sendCaseRequest } from './case-dialogs';
 import {
   asList,
@@ -269,6 +270,10 @@ export function DocumentsTab({ caseId, detail, onChanged }: CaseTabProps) {
           />
         )}
       </section>
+      <ReadyCheckSection
+        caseId={caseId}
+        labelOf={(key) => labels.get(key) ?? key}
+      />
       <CaseFilesSection
         caseId={caseId}
         contactId={detail.case.contactId}

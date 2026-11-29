@@ -12424,6 +12424,51 @@
       "saved": "Saved"
     }
   },
+  "CaseReady": {
+    "title": "Ready check",
+    "hint": "Is this case ready to go to the bank? Nothing is sent and the case does not move.",
+    "button": "Ready check",
+    "hide": "Hide ready check",
+    "loading": "Checking the case files…",
+    "loadFailed": "The ready check could not be loaded.",
+    "verdict": {
+      "ready": "Ready for submission",
+      "attention": "Ready, but check the dates below",
+      "not_ready": "Not ready for submission yet",
+      "no_spec": "No required documents are listed for this case"
+    },
+    "progress": "{passed} of {required} required documents have a passed file.",
+    "needsWork": "What needs work",
+    "issue": {
+      "missing": "No file yet.",
+      "checking": "A file is still being checked.",
+      "failed": "The latest file did not pass its checks.",
+      "expired": "Expired on {date}, {days, plural, one {# day} other {# days}} ago.",
+      "short": "Expires on {date}, {days, plural, one {# day} other {# days}} left. The bank needs at least {min, plural, one {# day} other {# days}}."
+    },
+    "signOffTitle": "Coordinator sign-off",
+    "noSignOff": "Nobody has signed this case off yet.",
+    "signedBy": "Signed off by {name} on {when}.",
+    "changed": {
+      "none": "No files have changed since the sign-off.",
+      "files": "{count, plural, one {# file was} other {# files were}} added since the sign-off. Check it again.",
+      "notReady": "The case is no longer file ready since the sign-off."
+    },
+    "signOff": "Sign off as ready",
+    "signAgain": "Sign off again",
+    "refresh": "Refresh",
+    "gate": {
+      "role": "Only an owner, admin, team lead or the case's coordinator can sign off an open case.",
+      "notReady": "Every required document needs a passed file first."
+    },
+    "note": "Signing off adds a note to the case. It does not send anything or change the stage.",
+    "signedToast": "Sign-off recorded in the case notes.",
+    "errors": {
+      "notReady": "The case is not file ready, so it cannot be signed off.",
+      "closed": "The case is closed.",
+      "generic": "The sign-off could not be saved. Try again."
+    }
+  },
   "CaseReview": {
     "title": "Reviewer's note",
     "none": "No note yet.",
