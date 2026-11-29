@@ -157,7 +157,8 @@
     "workspaceSwitching": "전환 중…",
     "workspaceCurrent": "현재 워크스페이스",
     "agentActivity": "에이전트 활동",
-    "copilot": "코파일럿"
+    "copilot": "코파일럿",
+    "meetingNotes": "회의록"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -216,7 +217,8 @@
     "chatTagReport": "채팅 태그 보고서",
     "funnelReport": "판매 퍼널",
     "agentActivity": "에이전트 활동",
-    "copilot": "코파일럿"
+    "copilot": "코파일럿",
+    "meetingNotes": "회의록"
   },
   "Notifications": {
     "title": "알림",
@@ -3272,7 +3274,8 @@
       "case-desk": "Case desk",
       "vault": "보관소",
       "privacy": "개인정보 (PDPL)",
-      "web-form": "Web form"
+      "web-form": "Web form",
+      "note-taker": "회의록 봇"
     },
     "categories": {
       "overview": "개요",
@@ -3332,7 +3335,8 @@
       "phone-extensions": "각 전화 내선을 응답하는 사람과 연결합니다.",
       "api": "공개 REST API와 자체 연동을 위한 키.",
       "privacy": "고객 데이터 내보내기·삭제·법적 보존, 보관 기간, AI 전송 근거.",
-      "web-form": "A public form on your website that creates leads."
+      "web-form": "A public form on your website that creates leads.",
+      "note-taker": "Vexa 서버: Google Meet에 참여해 회의록을 작성하는 봇."
     },
     "keywords": {
       "overview": "홈 현황 요약 home status",
@@ -3370,7 +3374,8 @@
       "phone-extensions": "PBX yeastar 내선 사람 연결 소프트폰 상태 extensions",
       "api": "API 키 개발자 REST 연동 토큰 developer integration",
       "privacy": "privacy pdpl 개인정보 내보내기 삭제 법적 보존 보관 ai",
-      "web-form": "web form website lead capture contact form embed snippet link landing page"
+      "web-form": "web form website lead capture contact form embed snippet link landing page",
+      "note-taker": "vexa 회의록 봇 대화록 google meet 녹취 회의"
     },
     "nav": {
       "label": "설정 메뉴",
@@ -14419,5 +14424,97 @@
     "footnote": "읽기 전용: 코파일럿은 고객에게 메시지를 보내거나 데이터를 바꾸지 않습니다. 행동하기 전에 수치를 확인하세요.",
     "notSetUpTitle": "코파일럿이 설정되지 않았습니다",
     "notSetUpHint": "관리자가 코파일럿을 별도 서비스로 실행하고 COPILOT_URL과 COPILOT_JWT_SECRET을 설정합니다. docs/copilot.md를 참고하세요."
+  },
+  "Notetaker": {
+    "title": "회의록",
+    "subtitle": "Google Meet 회의에 회의록 봇을 보내세요. 회의가 끝나면 회의록이 작성됩니다.",
+    "linkLabel": "Google Meet 링크",
+    "titleLabel": "제목 (선택)",
+    "titlePlaceholder": "예: Pooja와의 영업 회의",
+    "send": "회의록 봇 보내기",
+    "sending": "보내는 중…",
+    "sent": "회의록 봇이 가는 중입니다. 회의 대기실에서 입장을 허용하세요.",
+    "sendFailed": "회의록 봇을 보내지 못했습니다",
+    "admitHint": "회의록 봇은 게스트로 참여합니다. 참여를 요청하면 허용하세요. 참석자에게 회의가 기록된다고 알려 주세요.",
+    "notSetUp": "회의록 봇이 아직 설정되지 않았습니다. 관리자가 설정 → 회의록 봇에서 연결합니다.",
+    "loading": "불러오는 중…",
+    "loadFailed": "회의록을 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "empty": "아직 회의가 없습니다. 위에 Google Meet 링크를 붙여 넣어 시작하세요.",
+    "pickOne": "회의를 선택하면 회의록을 볼 수 있습니다.",
+    "minutes": "{count, plural, =1 {#분} other {#분}}",
+    "stop": "회의록 봇 중지",
+    "stopping": "중지하는 중…",
+    "refresh": "새로 고침",
+    "refreshing": "새로 고치는 중…",
+    "writeAgain": "회의록 다시 작성",
+    "actionFailed": "실행하지 못했습니다. 다시 시도하세요.",
+    "detail": "({code})",
+    "summary": "요약",
+    "keyPoints": "주요 내용",
+    "decisions": "결정 사항",
+    "actionItems": "할 일",
+    "showTranscript": "대화록 보기 ({count, plural, =1 {#줄} other {#줄}})",
+    "hideTranscript": "대화록 숨기기",
+    "status": {
+      "requested": "요청됨",
+      "joining": "참여 중",
+      "awaiting_admission": "입장 대기",
+      "needs_help": "도움 필요",
+      "active": "회의 중",
+      "stopping": "나가는 중",
+      "completed": "완료",
+      "failed": "실패"
+    },
+    "statusLine": {
+      "requested": "회의록 봇에 참여를 요청했습니다.",
+      "joining": "회의록 봇이 회의에 참여하고 있습니다.",
+      "awaiting_admission": "회의록 봇이 대기실에 있습니다. Google Meet에서 입장을 허용하세요.",
+      "needs_help": "회의록 봇이 참여하는 데 도움이 필요합니다. 회의를 확인하세요.",
+      "active": "회의록 봇이 회의에서 기록하고 있습니다.",
+      "stopping": "회의록 봇이 회의에서 나가고 있습니다.",
+      "completed": "회의가 끝났습니다.",
+      "failed": "회의록 봇이 이 회의를 기록하지 못했습니다."
+    },
+    "notesStatus": {
+      "pending": "회의록 작성 중…",
+      "ready": "회의록 준비됨",
+      "empty": "발언 없음",
+      "failed": "회의록 실패"
+    },
+    "notesLine": {
+      "pending": "회의록을 작성하고 있습니다…",
+      "ready": "회의록이 준비되었습니다.",
+      "empty": "이 회의에서는 발언이 없어 회의록이 없습니다.",
+      "failed": "회의록을 작성하지 못했습니다."
+    },
+    "settings": {
+      "title": "회의록 봇",
+      "subtitle": "직접 운영하는 Vexa 서버(오픈 소스)가 Google Meet 회의에 회의록 봇을 보내고, CRM의 AI가 회의록을 작성합니다.",
+      "loading": "불러오는 중…",
+      "loadFailed": "회의록 봇 설정을 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "enabled": "회의록 봇 켜기",
+      "enabledHint": "켜면 직원이 회의록 화면에서 회의록 봇을 보낼 수 있습니다.",
+      "serverUrl": "Vexa 서버 주소",
+      "serverUrlHint": "Vexa 서버 API 주소, 예: https://vexa.example.com:18056.",
+      "apiKey": "API 키",
+      "keyHint": "Vexa 서버의 사용자 키(vxa_로 시작).",
+      "keySaved": "저장된 키가 있습니다. 바꾸려면 새 키를 입력하세요.",
+      "keySavedPlaceholder": "저장됨 — 바꾸려면 입력",
+      "removeKey": "키 삭제",
+      "keyRemoved": "키를 삭제했습니다",
+      "botName": "봇 이름",
+      "botNameHint": "회의록 봇이 참여를 요청할 때 보이는 이름입니다.",
+      "save": "저장",
+      "saving": "저장하는 중…",
+      "saved": "저장됨",
+      "saveFailed": "저장하지 못했습니다",
+      "test": "연결 테스트",
+      "testing": "테스트하는 중…",
+      "testOk": "연결됨: Vexa 서버가 응답했습니다.",
+      "testFailed": "Vexa 서버가 응답하지 않았습니다",
+      "consentHint": "회의가 기록됩니다. 회의록 봇이 참여하기 전에 참석자에게 알려 주세요."
+    }
   }
 }

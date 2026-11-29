@@ -31,7 +31,7 @@ const VIEWER = {
   main: ['/dashboard', '/worklist'],
   conversations: ['/inbox', '/groups'],
   customers: ['/contacts', '/pipelines'],
-  collaboration: ['/chat', '/meetings', '/calendar'],
+  collaboration: ['/chat', '/meetings', '/meeting-notes', '/calendar'],
 };
 
 /** An agent and up: Journeys (module 016) and Bank submissions are agent+. */

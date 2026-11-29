@@ -36,6 +36,7 @@ import {
   Tags,
   Bot,
   Sparkles,
+  NotebookPen,
 } from 'lucide-react';
 
 import {
@@ -229,6 +230,15 @@ export const NAV_GROUPS: NavGroup[] = [
       // guest; the route's layout turns a guest away on the server, and
       // which meetings come back is RLS's call (`meeting_can_view`).
       { href: '/meetings', labelKey: 'meetings', icon: Video, guarded: true },
+      // The meeting note taker (migration 342): every staff role, never a
+      // bank guest (the route's StaffOnlyLayout); which sessions come back
+      // is RLS's call (the sender's own; owners/admins every one).
+      {
+        href: '/meeting-notes',
+        labelKey: 'meetingNotes',
+        icon: NotebookPen,
+        guarded: true,
+      },
       {
         href: '/calendar',
         labelKey: 'calendar',

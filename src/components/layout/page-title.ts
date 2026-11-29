@@ -42,6 +42,7 @@ const ROUTE_TITLES: ReadonlyArray<readonly [string, string]> = [
   ['/banks/*', 'bank'],
   ['/chat', 'chat'],
   ['/meetings', 'meetings'],
+  ['/meeting-notes', 'meetingNotes'],
   ['/calendar', 'calendar'],
   ['/contacts', 'contacts'],
   // /contacts/<id>: one customer's page.
