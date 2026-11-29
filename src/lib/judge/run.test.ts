@@ -263,6 +263,27 @@ describe('judgeItem', () => {
     ]);
   });
 
+  it('"close" compares cases only, not the no-match option', async () => {
+    const h = harness(
+      (call) =>
+        'j1_kind' in call.questions
+          ? { j2_bank: { choice: 'none_stated', p: 0.9 } }
+          : {
+              j4_case: {
+                choice: 'c1',
+                p: 0.62,
+                runnerUp: { key: 'none', p: 0.36 },
+              },
+            },
+      { settings: LIVE }
+    );
+    const out = await judgeItem(h.deps, ACTOR, ACCOUNT, ITEM);
+    if (out.status !== 'live') throw new Error(out.status);
+    expect(out.suggestions.cases.close).toBe(false);
+    expect(out.suggestions.cases.suggestedCaseId).toBe(CASE_RAK);
+    expect(out.suggestions.cases.candidates[0]?.band).toBe('possible');
+  });
+
   it('Strong for the wrong case is still not filed', async () => {
     const h = harness(
       (call) =>

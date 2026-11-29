@@ -495,11 +495,15 @@ function buildSuggestions(
   const j4 = get('j4_case');
   const t4 = thresholdsFor(settings, 'j4_case');
   const probs = j4?.probabilities ?? {};
-  const close =
-    !!j4 &&
-    j4.answer !== NONE &&
-    j4.runnerUp !== undefined &&
-    j4.p - j4.runnerUp < t4.margin;
+  // "Close" compares the top two CASES (the no-match option is not one).
+  const pickedKey = `c${candidates.findIndex((c) => c.caseId === j4?.answer) + 1}`;
+  const caseRunnerUp = Math.max(
+    0,
+    ...Object.entries(probs)
+      .filter(([k]) => /^c\d+$/.test(k) && k !== pickedKey)
+      .map(([, v]) => Number(v) || 0)
+  );
+  const close = !!j4 && j4.answer !== NONE && j4.p - caseRunnerUp < t4.margin;
   const suggestedCaseId =
     j4 && !close && j4.shown !== 'none' && j4.answer !== NONE
       ? j4.answer
