@@ -36,10 +36,15 @@ import {
   Scale,
 } from 'lucide-react';
 
+import { CallTranscript } from '@/components/contacts/call-transcript';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/use-auth';
-import { canDownloadRecording, canPlaceLegalHold } from '@/lib/auth/roles';
+import {
+  canDownloadRecording,
+  canPlaceLegalHold,
+  hasMinRole,
+} from '@/lib/auth/roles';
 import { reasonOk } from '@/lib/chat/admin-tools';
 import {
   applyRecordingSpeed,
@@ -373,6 +378,12 @@ export function RecordingPlayer({
           </Button>
         )}
       </div>
+      {/* Its text (335): an agent and up, or a call reviewer; the route decides. */}
+      {!held &&
+        !!accountRole &&
+        (hasMinRole(accountRole, 'agent') || reviewsAllCalls) && (
+          <CallTranscript callId={call.id} />
+        )}
       {canHold && holdReason !== null && liftDeletes !== null && (
         <p className="text-destructive mt-2 text-xs">
           {t('liftDeletes', { days: liftDeletes })}
