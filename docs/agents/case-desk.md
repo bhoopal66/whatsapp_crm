@@ -194,3 +194,11 @@ package 035a-c. `docs/case-desk.md` is the contract.
   `intake_items` fills J1-J3 only and swallows its own errors (a sort
   must never fail on it). `JUDGE_MODES` / `JUDGE_QUESTION_ID`
   (`lib/desk/judge.ts`) are pinned to 350's CHECKs by `judge.test.ts`.
+  The runner (`lib/desk/judge-runner.ts`) rides the automations cron
+  every 2 minutes, 10 uploads a pass, one Jev request per upload
+  (`checks/desk-intake.ts`, caller `desk_intake`, questions versioned in
+  `questions/desk-intake.ts`: a wording change is a new version and
+  restarts the evaluation). Text only (a PDF's text layer; no OCR), masked
+  in the check (`redact` plus `maskDateOfBirth`). Not asked yet: J4/J5
+  (the tray's own suggestion covers J4), J8 (needs a second request after
+  J3), and J9 is built but the runner does not feed it earlier versions.

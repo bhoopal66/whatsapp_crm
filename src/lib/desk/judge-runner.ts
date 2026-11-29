@@ -18,7 +18,7 @@ import { extractPdfPages } from '@/lib/ai/extract-text';
 import { getDecisionLayer } from '@/lib/typesafe';
 import type {
   DeskIntakeJudgment,
-  DeskIntakeJudgmentInput,
+  DeskIntakeInput,
 } from '@/lib/typesafe/checks/desk-intake';
 import { DESK_INTAKE_QS_VERSION } from '@/lib/typesafe/questions/desk-intake';
 
@@ -45,7 +45,7 @@ interface DueItem {
 }
 
 export interface JudgeRunnerDeps {
-  judge?: (input: DeskIntakeJudgmentInput) => Promise<DeskIntakeJudgment>;
+  judge?: (input: DeskIntakeInput) => Promise<DeskIntakeJudgment>;
   /** A PDF upload's text per page; [] when it has none or cannot be read. */
   readPages?: (storagePath: string) => Promise<string[]>;
   clock?: () => Date;
@@ -144,7 +144,7 @@ export function judgeInputFor(
     docTypes: { key: string; definition: string }[];
     pages: string[];
   }
-): DeskIntakeJudgmentInput {
+): DeskIntakeInput {
   const hasText = facts.pages.some((p) => p.trim() !== '');
   const slotType =
     item.kind === 'pending_doc' && item.docKey
@@ -182,7 +182,7 @@ export async function runDeskJudgments(
 ): Promise<JudgeRunSummary | null> {
   const layer = deps.judge ? null : getDecisionLayer();
   const judge =
-    deps.judge ?? (layer ? (x: DeskIntakeJudgmentInput) => layer.deskIntake(x) : null);
+    deps.judge ?? (layer ? (x: DeskIntakeInput) => layer.deskIntake(x) : null);
   if (!judge) return null;
   const now = (deps.clock ?? (() => new Date()))();
   const readPages =
@@ -242,7 +242,9 @@ export async function runDeskJudgments(
         await admin.rpc('desk_judge_attempt', {
           p_item: item.itemId,
           p_version: DESK_INTAKE_QS_VERSION,
-          p_error: String(res.errorCode).replace(/[^A-Za-z0-9_]/g, '_').slice(0, 64),
+          p_error: String(res.errorCode)
+            .replace(/[^A-Za-z0-9_]/g, '_')
+            .slice(0, 64),
           p_final: final,
           p_now: now.toISOString(),
         });

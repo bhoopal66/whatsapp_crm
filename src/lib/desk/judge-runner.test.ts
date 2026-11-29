@@ -152,16 +152,20 @@ describe('runDeskJudgments', () => {
       p_state_sha256: 'a'.repeat(64),
       p_latency_ms: 812,
     });
-    expect(rpcs.find((r) => r.fn === 'desk_judge_items_due')?.args).toMatchObject(
-      { p_version: DESK_INTAKE_QS_VERSION }
-    );
+    expect(
+      rpcs.find((r) => r.fn === 'desk_judge_items_due')?.args
+    ).toMatchObject({ p_version: DESK_INTAKE_QS_VERSION });
   });
 
   it('records a failed or empty try as an attempt, final only when nothing to ask', async () => {
     const { admin, rpcs } = fakeAdmin([ITEM, { ...ITEM, item_id: 'i2' }]);
     const judge = vi
       .fn()
-      .mockResolvedValueOnce({ ok: false, errorCode: 'TIMEOUT', latencyMs: 2000 })
+      .mockResolvedValueOnce({
+        ok: false,
+        errorCode: 'TIMEOUT',
+        latencyMs: 2000,
+      })
       .mockResolvedValueOnce({
         ok: false,
         errorCode: 'NOTHING_TO_ASK',
@@ -173,7 +177,9 @@ describe('runDeskJudgments', () => {
     });
     expect(summary).toMatchObject({ failed: 1, nothingToAsk: 1, recorded: 0 });
     const attempts = rpcs.filter((r) => r.fn === 'desk_judge_attempt');
-    expect(attempts.map((a) => [a.args.p_item, a.args.p_error, a.args.p_final])).toEqual([
+    expect(
+      attempts.map((a) => [a.args.p_item, a.args.p_error, a.args.p_final])
+    ).toEqual([
       ['i1', 'TIMEOUT', false],
       ['i2', 'NOTHING_TO_ASK', true],
     ]);
@@ -196,7 +202,9 @@ describe('runDeskJudgments', () => {
     });
     expect(summary).toMatchObject({ due: 2, recorded: 0, failed: 2 });
     expect(
-      rpcs.filter((r) => r.fn === 'desk_judge_attempt').map((r) => r.args.p_error)
+      rpcs
+        .filter((r) => r.fn === 'desk_judge_attempt')
+        .map((r) => r.args.p_error)
     ).toEqual(['RUNNER_ERROR', 'RUNNER_ERROR']);
   });
 
