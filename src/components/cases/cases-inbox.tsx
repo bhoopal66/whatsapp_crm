@@ -106,6 +106,7 @@ import {
 import { SEARCH_MAX_LENGTH } from '@/lib/cases/search';
 import type { CasePriority } from '@/lib/cases/types';
 import { relativeActivity } from '@/lib/groups/ui';
+import { CaseRefTag } from '@/components/cases/case-ref-tag';
 import { startCatchUp } from '@/lib/realtime/catch-up';
 import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
@@ -1190,8 +1191,9 @@ function TableRowView({
             {t('contactPerson', { name: v.person })}
           </span>
         )}
-        {(row.caseNumber || row.submissionRef) && (
+        {(row.refNumber || row.caseNumber || row.submissionRef) && (
           <span className="text-muted-foreground block text-xs">
+            <CaseRefTag refNumber={row.refNumber} />
             {[row.caseNumber, row.submissionRef].filter(Boolean).join(' · ')}
           </span>
         )}
@@ -1251,8 +1253,9 @@ function CaseCard({
                 {t('contactPerson', { name: v.person })}
               </span>
             )}
-            {(row.caseNumber || row.submissionRef) && (
+            {(row.refNumber || row.caseNumber || row.submissionRef) && (
               <span className="text-muted-foreground block truncate text-xs">
+                <CaseRefTag refNumber={row.refNumber} />
                 {[row.caseNumber, row.submissionRef]
                   .filter(Boolean)
                   .join(' · ')}

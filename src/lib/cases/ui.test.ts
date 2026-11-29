@@ -190,6 +190,7 @@ describe('parseInboxPage', () => {
       {
         caseId: 'c1',
         caseNumber: null,
+        refNumber: null,
         bankCode: 'ADCB',
         bankName: 'ADCB',
         stage: 'Submitted',

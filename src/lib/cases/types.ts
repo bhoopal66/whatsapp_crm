@@ -81,6 +81,10 @@ export interface Case {
   externalChangedAt: Date | null;
   /** 220: 'TC-YY-NNNNN-BBB' for a desk case, else NULL. */
   caseNumber: string | null;
+  /** 334: NEW-YY-NNNNN before submission, SUB-YY-NNNNN after. */
+  refNumber: string | null;
+  /** 334: when the submission first attached; NULL for a new case. */
+  submittedAt: Date | null;
 }
 
 export interface StageChange {

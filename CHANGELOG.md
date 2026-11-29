@@ -12,6 +12,32 @@ and polish.
 
 ## [Unreleased]
 
+### Added: case numbers that show new or submitted, and cases per team member
+
+Every case now has a number. A new case (no submission yet) is
+`NEW-26-00012`; when the submission arrives the same case becomes
+`SUB-26-00012`, so the prefix tells you at a glance where it is and the
+running number stays the same. The number shows on the Cases list and the
+case page, and the search box finds it with either prefix. Existing cases
+are numbered once, in the order they were opened. The desk number
+(`TC-…`) and its caption codes are unchanged.
+
+Team leaders and up get a **New cases by team member** card on the home
+dashboard: for each person, cases opened and cases submitted today, in 7
+days or in 30 days, and the open cases they hold now. A team leader sees
+their own team; an admin sees everyone.
+
+**Migration required: 334** (`334_case_ref_numbers.sql`, as a superuser or
+BYPASSRLS role; it numbers the existing cases).
+
+### Fixed: three inbox screen bugs
+
+The Assistant panel's workspace switch turns on with one click (it used to
+switch straight back off). In the chat list, the Assign button no longer
+covers "Unassigned". In the contact panel, a deal's value reads like the
+pipeline board ("$0", not "USD0") and its stage chip is readable in dark
+mode. No migration.
+
 ### Health checks: shutdown drain and an SBOM
 
 - **`/api/readyz` answers 503 once the server is shutting down**
