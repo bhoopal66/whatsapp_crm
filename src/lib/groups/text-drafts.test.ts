@@ -74,7 +74,7 @@ describe('createTextDrafts', () => {
       'utf8'
     );
     expect(box).toContain(
-      'sendTyped(groupTextDrafts, userId, chatKey, onSendText)'
+      'sendTyped(groupTextDrafts, userId, chatKey, sendWithMentions)'
     );
   });
 });

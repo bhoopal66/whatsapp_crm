@@ -59,6 +59,15 @@ import {
   type GroupPickerKind,
 } from '@/lib/groups/composer';
 import { shouldSendOnKey } from '@/lib/groups/group-page';
+import { composerKeyAction, wrapIndex } from '@/lib/chat/composer-input';
+import { mentionQueryAt } from '@/lib/chat/mentions';
+import { mentionLabel, type MentionMember } from '@/lib/groups/mention-members';
+import {
+  insertGroupMention,
+  matchMentionMembers,
+  serializeGroupMentions,
+  type PickedGroupMention,
+} from '@/lib/groups/mentions';
 import { groupTextDrafts, sendTyped } from '@/lib/groups/text-drafts';
 import { createUnsentQueue, sendOrKeep } from '@/lib/groups/unsent-media';
 import { createUnsentTakes } from '@/lib/inbox/unsent-takes';
@@ -79,6 +88,8 @@ export type { GroupMediaSendPayload } from '@/lib/groups/composer';
 
 const BUCKET = 'chat-media';
 const TEXT_MAX = 4096;
+const MENTION_LIST_ID = 'group-composer-mentions';
+const mentionOptionId = (i: number) => `${MENTION_LIST_ID}-${i}`;
 
 export interface GroupComposerProps {
   /** The chat, for a voice note kept until it can be uploaded. */
@@ -87,8 +98,21 @@ export interface GroupComposerProps {
   chatName: string;
   /** Who is signed in: the only one it is kept for. */
   userId: string | null;
-  /** Sends text; false when it was not sent (the text comes back). */
-  onSendText: (text: string) => Promise<boolean>;
+  /**
+   * Sends text; false when it was not sent (the text comes back).
+   * `mentions`: the numbers @mentioned in it, each written as `@<digits>`.
+   */
+  onSendText: (text: string, mentions?: string[]) => Promise<boolean>;
+  /**
+   * The group's members for the "@" picker (useGroupMentionMembers);
+   * without it, "@" is just a character.
+   */
+  mention?: {
+    members: MentionMember[];
+    load: () => void;
+    loading: boolean;
+    failed: boolean;
+  };
   /**
    * Sends an uploaded attachment; false puts it back in the composer.
    * Return true whenever a stored message may point at the file.
@@ -140,6 +164,7 @@ export function GroupComposer({
   disabledReason,
   notice,
   placeholder,
+  mention,
 }: GroupComposerProps) {
   const t = useTranslations('Inbox.composer');
   const tv = useTranslations('Inbox.voice');
@@ -162,6 +187,47 @@ export function GroupComposer({
   chatRef.current = { userId, chatKey };
   const [quickReplyOpen, setQuickReplyOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // The "@" picker: where the caret is, the highlighted row, whether Esc
+  // closed it for this "@", and the people picked into the text.
+  const [caret, setCaret] = useState<number | null>(null);
+  const [activeRow, setActiveRow] = useState(0);
+  const [mentionClosedAt, setMentionClosedAt] = useState<number | null>(null);
+  const pickedRef = useRef<PickedGroupMention[]>([]);
+  const mentionQuery =
+    mention && caret !== null ? mentionQueryAt(text, caret) : null;
+  const mentionOpen =
+    !!mentionQuery && !disabled && mentionClosedAt !== mentionQuery.start;
+  const candidates =
+    mentionOpen && mention
+      ? matchMentionMembers(mention.members, mentionQuery.query)
+      : [];
+  const active = wrapIndex(activeRow, candidates.length);
+
+  /** Track the caret; the first "@" loads the members. */
+  const noteCaret = (el: HTMLTextAreaElement) => {
+    const at = el.selectionStart ?? el.value.length;
+    setCaret(at);
+    if (mention && mentionQueryAt(el.value, at)) mention.load();
+  };
+
+  const pickMention = (m: MentionMember) => {
+    if (!mentionQuery || caret === null) return;
+    const label = mentionLabel(m);
+    const next = insertGroupMention(text, mentionQuery.start, caret, label);
+    pickedRef.current = [
+      ...pickedRef.current.filter((p) => p.label !== label),
+      { label, waId: m.waId },
+    ];
+    setText(next.text);
+    setCaret(next.caret);
+    setActiveRow(0);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(next.caret, next.caret);
+    });
+  };
   const captionRef = useRef<HTMLInputElement>(null);
   const inputs = {
     image: useRef<HTMLInputElement>(null),
@@ -427,12 +493,24 @@ export function GroupComposer({
     });
   };
 
+  /** The picked `@Name`s go out as `@<digits>` with their numbers. */
+  const sendWithMentions = async (body: string): Promise<boolean> => {
+    const out = serializeGroupMentions(body, pickedRef.current);
+    const sent =
+      out.mentions.length > 0
+        ? await onSendText(out.text, out.mentions)
+        : await onSendText(body);
+    // Kept on a failed send: the text comes back with its labels.
+    if (sent) pickedRef.current = [];
+    return sent;
+  };
+
   const sendText = async () => {
     if (!text.trim() || sending || disabled) return;
     setSending(true);
     lastSentAtRef.current = Date.now();
     try {
-      await sendTyped(groupTextDrafts, userId, chatKey, onSendText);
+      await sendTyped(groupTextDrafts, userId, chatKey, sendWithMentions);
     } finally {
       if (mountedRef.current) setSending(false);
     }
@@ -595,27 +673,78 @@ export function GroupComposer({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <textarea
-            ref={textareaRef}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (shouldSendOnKey(e.nativeEvent)) {
-                e.preventDefault();
-                void sendText();
-              }
-            }}
-            placeholder={placeholder ?? t('typeMessagePlaceholder')}
-            aria-label={placeholder ?? t('typeMessagePlaceholder')}
-            disabled={disabled}
-            rows={1}
-            maxLength={TEXT_MAX}
-            dir="auto"
-            className={cn(
-              'bg-wa-input text-wa-text placeholder:text-wa-text-secondary min-h-10 flex-1 resize-none rounded-lg border-0 px-3 py-2.5 text-base leading-5 outline-none sm:text-[15px]',
-              disabled && 'cursor-not-allowed opacity-50'
+          <div className="relative flex min-w-0 flex-1">
+            {mentionOpen && (
+              <MentionList
+                candidates={candidates}
+                active={active}
+                loading={!!mention?.loading}
+                failed={!!mention?.failed}
+                onPick={pickMention}
+                onHover={setActiveRow}
+              />
             )}
-          />
+            <textarea
+              ref={textareaRef}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                noteCaret(e.target);
+              }}
+              onSelect={(e) => noteCaret(e.currentTarget)}
+              onBlur={() => setCaret(null)}
+              role={mention ? 'combobox' : undefined}
+              aria-expanded={mention ? mentionOpen : undefined}
+              aria-controls={mentionOpen ? MENTION_LIST_ID : undefined}
+              aria-autocomplete={mention ? 'list' : undefined}
+              onKeyDown={(e) => {
+                if (mentionOpen && candidates.length > 0) {
+                  const action = composerKeyAction(
+                    {
+                      key: e.key,
+                      shiftKey: e.shiftKey,
+                      composing: e.nativeEvent.isComposing,
+                    },
+                    true
+                  );
+                  if (action === 'next' || action === 'prev') {
+                    e.preventDefault();
+                    setActiveRow(active + (action === 'next' ? 1 : -1));
+                    return;
+                  }
+                  if (action === 'pick') {
+                    e.preventDefault();
+                    pickMention(candidates[active]);
+                    return;
+                  }
+                  if (action === 'close' && mentionQuery) {
+                    e.preventDefault();
+                    setMentionClosedAt(mentionQuery.start);
+                    return;
+                  }
+                }
+                if (shouldSendOnKey(e.nativeEvent)) {
+                  e.preventDefault();
+                  void sendText();
+                }
+              }}
+              placeholder={placeholder ?? t('typeMessagePlaceholder')}
+              aria-label={placeholder ?? t('typeMessagePlaceholder')}
+              disabled={disabled}
+              rows={1}
+              maxLength={TEXT_MAX}
+              dir="auto"
+              className={cn(
+                'bg-wa-input text-wa-text placeholder:text-wa-text-secondary min-h-10 flex-1 resize-none rounded-lg border-0 px-3 py-2.5 text-base leading-5 outline-none sm:text-[15px]',
+                disabled && 'cursor-not-allowed opacity-50'
+              )}
+              aria-activedescendant={
+                mentionOpen && candidates.length > 0
+                  ? mentionOptionId(active)
+                  : undefined
+              }
+            />
+          </div>
 
           {/* Mic with an empty box, Send once there is text, keyed apart,
               as in the inbox. */}
@@ -775,5 +904,73 @@ function GroupDraftPreview({
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The "@" picker above the text box: the group's members matching what
+ * is typed after "@", picked by click, Enter or Tab (Esc closes it).
+ */
+function MentionList({
+  candidates,
+  active,
+  loading,
+  failed,
+  onPick,
+  onHover,
+}: {
+  candidates: MentionMember[];
+  active: number;
+  loading: boolean;
+  failed: boolean;
+  onPick: (m: MentionMember) => void;
+  onHover: (i: number) => void;
+}) {
+  const t = useTranslations('Groups.page.chat');
+  const empty = loading
+    ? t('mentionLoading')
+    : failed
+      ? t('mentionFailed')
+      : t('mentionNone');
+  return (
+    <ul
+      id={MENTION_LIST_ID}
+      role="listbox"
+      aria-label={t('mentionList')}
+      className="border-border bg-popover text-popover-foreground absolute start-0 bottom-full z-20 mb-2 max-h-60 w-full max-w-sm overflow-y-auto rounded-lg border p-1 shadow-md"
+    >
+      {candidates.length === 0 ? (
+        <li className="text-muted-foreground px-3 py-2 text-sm">{empty}</li>
+      ) : (
+        candidates.map((m, i) => (
+          <li
+            key={m.waId}
+            id={mentionOptionId(i)}
+            role="option"
+            aria-selected={i === active}
+            // Keep the text box focused: the pick happens on mouse down.
+            onMouseDown={(e) => {
+              e.preventDefault();
+              onPick(m);
+            }}
+            onMouseEnter={() => onHover(i)}
+            className={cn(
+              'flex cursor-pointer items-baseline gap-2 rounded-md px-3 py-2 text-sm',
+              i === active && 'bg-accent text-accent-foreground'
+            )}
+          >
+            <span className="truncate font-medium">{mentionLabel(m)}</span>
+            {m.name && (
+              <span
+                className="text-muted-foreground shrink-0 text-xs tabular-nums"
+                dir="ltr"
+              >
+                +{m.waId}
+              </span>
+            )}
+          </li>
+        ))
+      )}
+    </ul>
   );
 }

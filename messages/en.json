@@ -8954,7 +8954,11 @@
         "uploadFailed": "Upload failed.",
         "fileTooLarge": "This file is {size} MB; the limit for this kind is {limit} MB.",
         "fileTypeNotAllowed": "This kind of file cannot be sent.",
-        "notSentIn": "Not sent in {group}. It is kept there: open it to send it again."
+        "notSentIn": "Not sent in {group}. It is kept there: open it to send it again.",
+        "mentionList": "Group members",
+        "mentionLoading": "Loading members…",
+        "mentionFailed": "Couldn't load the members",
+        "mentionNone": "No one matches"
       },
       "reasons": {
         "not_allowed": "You don't have permission to do that.",

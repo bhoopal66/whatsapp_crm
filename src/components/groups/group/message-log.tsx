@@ -9,6 +9,7 @@ import {
   groupMessagesByDay,
   statusTick,
 } from '@/lib/groups/group-page';
+import { MentionText } from '@/components/groups/mention-text';
 import { GroupMessageMedia } from '@/components/groups/group-message-media';
 import { ContactCardMessage } from '@/components/inbox/contact-card-message';
 import { groupContactCards, groupMediaView } from '@/lib/groups/group-media';
@@ -37,11 +38,14 @@ export function GroupMessageLog({
   messages,
   currentUserId,
   footer,
+  nameOf,
 }: {
   messages: readonly GroupChatMessage[];
   currentUserId: string | null;
   /** What stands under a bubble (a send whose outcome is unknown). */
   footer?: (message: GroupChatMessage) => React.ReactNode;
+  /** A mentioned member's name by number, for `@<digits>` in a body. */
+  nameOf?: (waId: string) => string | null | undefined;
 }) {
   const t = useTranslations('Groups.page');
   const locale = useLocale();
@@ -113,7 +117,9 @@ export function GroupMessageLog({
                     />
                   ) : (
                     <p className="break-words whitespace-pre-wrap">
-                      {m.body || (
+                      {(m.body && (
+                        <MentionText body={m.body} nameOf={nameOf} />
+                      )) || (
                         <span className="text-muted-foreground italic">
                           {t('chat.attachment')}
                         </span>
