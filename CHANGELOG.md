@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: "AI colleagues. Natural collaboration."
+
+- The login page shows Taamul Connect's tagline under the logo, and the
+  inbox and case Assistants and the Copilot introduce themselves as your
+  AI colleague ("Nothing happens until you confirm"; the Copilot only
+  reads and drafts).
+
 ### Added: Case brief on a case's Overview
 
 - While the workspace's Assistant is on, a case's **Overview** tab has a

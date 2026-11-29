@@ -317,6 +317,9 @@ export function CaseAssistantButton({
               <Sparkles className="text-primary h-4 w-4" />
               {t('title')}
             </SheetTitle>
+            <p className="text-foreground text-sm font-medium">
+              {tc('colleague')}
+            </p>
             <SheetDescription>{t('description')}</SheetDescription>
           </SheetHeader>
 

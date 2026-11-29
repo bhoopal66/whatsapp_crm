@@ -20,7 +20,8 @@
     "tooManyAttempts": "시도 횟수가 너무 많습니다. {minutes}분 후에 다시 시도하세요.",
     "rateLimited": "로그인 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
     "unavailable": "일시적으로 로그인할 수 없습니다. 잠시 후 다시 시도하세요.",
-    "genericError": "로그인에 실패했습니다. 다시 시도하세요."
+    "genericError": "로그인에 실패했습니다. 다시 시도하세요.",
+    "tagline": "AI 동료. 자연스러운 협업."
   },
   "ForgotPasswordPage": {
     "title": "비밀번호를 잊으셨나요?",
@@ -14313,7 +14314,8 @@
     "edit": "수정",
     "saveAndConfirm": "저장하고 확인",
     "cancelEdit": "취소",
-    "editLabel": "제안 수정"
+    "editLabel": "제안 수정",
+    "colleague": "당신의 AI 동료. 확인하기 전에는 아무 일도 일어나지 않습니다."
   },
   "AgentActivity": {
     "intro": "이 워크스페이스에서 어시스턴트가 제안하고 실행한 모든 작업을 한 줄씩 보여 줍니다. 누가 요청했고, 무엇을 결정했으며, 실행되었는지. 메시지 내용은 저장하지 않습니다.",
@@ -14423,6 +14425,7 @@
     "ended": "이 대화는 끝났습니다. 계속하려면 새 대화를 시작하세요.",
     "footnote": "읽기 전용: 코파일럿은 고객에게 메시지를 보내거나 데이터를 바꾸지 않습니다. 행동하기 전에 수치를 확인하세요.",
     "notSetUpTitle": "코파일럿이 설정되지 않았습니다",
-    "notSetUpHint": "관리자가 코파일럿을 별도 서비스로 실행하고 COPILOT_URL과 COPILOT_JWT_SECRET을 설정합니다. docs/copilot.md를 참고하세요."
+    "notSetUpHint": "관리자가 코파일럿을 별도 서비스로 실행하고 COPILOT_URL과 COPILOT_JWT_SECRET을 설정합니다. docs/copilot.md를 참고하세요.",
+    "colleague": "당신의 AI 동료. 읽고 초안을 작성할 뿐, 아무것도 바꾸지 않습니다."
   }
 }
