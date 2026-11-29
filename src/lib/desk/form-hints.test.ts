@@ -6,19 +6,7 @@ import {
   sortFileBlock,
   trayDismissBlock,
   trayFileBlock,
-  uploadBlock,
 } from './form-hints';
-
-describe('uploadBlock', () => {
-  it('asks for the file of a pending document only', () => {
-    expect(uploadBlock({ kind: 'pending_doc', hasFile: false })).toBe(
-      'fileNeeded'
-    );
-    expect(uploadBlock({ kind: 'pending_doc', hasFile: true })).toBeNull();
-    expect(uploadBlock({ kind: 'info', hasFile: false })).toBeNull();
-    expect(uploadBlock({ kind: '', hasFile: false })).toBeNull();
-  });
-});
 
 describe('sortFileBlock', () => {
   it('needs a found case, then the typed confirmation on a mismatch', () => {

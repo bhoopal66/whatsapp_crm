@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 
 import { useAuth } from '@/hooks/use-auth';
 import { useSharedUnreadChats } from '@/components/layout/unread-chats-provider';
+import { viewsOthersConversations } from '@/lib/auth/conversation-visibility';
 import { cn } from '@/lib/utils';
 import { NAV_PREFETCH, TEAM_VIEW_ITEMS, canUseTeamView } from './nav-items';
 
@@ -41,6 +42,10 @@ export function TeamViewSwitch({
     return null;
 
   const teamUnread = screen === 'inbox' ? unread.team : 0;
+  // An owner's or admin's own view is the workspace-wide triage view by
+  // design (inbox/page.tsx), not "their" chats: it is labelled for what
+  // it holds, the company's chats (plus their own personal ones).
+  const wide = viewsOthersConversations(accountRole, false);
   const segment =
     'flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
   const on = 'bg-card text-primary font-semibold shadow-xs';
@@ -57,8 +62,9 @@ export function TeamViewSwitch({
         prefetch={NAV_PREFETCH}
         aria-current={teamView ? undefined : 'page'}
         className={cn(segment, teamView ? off : on)}
+        title={wide ? t(`${screen}.companyHint`) : undefined}
       >
-        {t('mine')}
+        {wide ? t('company') : t('mine')}
       </Link>
       <Link
         href={TEAM_VIEW_ITEMS[screen].href}

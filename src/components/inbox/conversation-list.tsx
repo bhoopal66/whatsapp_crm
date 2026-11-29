@@ -2443,7 +2443,9 @@ export function ConversationList({
           every conversation instead of shrinking to the remaining
           space — the list then overflows and gets clipped by the
           parent's overflow-hidden with no scrollbar (issue #229). */}
-      <ScrollArea className="min-h-0 flex-1">
+      {/* The overlay scrollbar shows while the list is hovered or
+          scrolled, else it sat on top of the rows' times and badges. */}
+      <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-scrollbar]]:opacity-0 [&>[data-slot=scroll-area-scrollbar]]:transition-opacity [&:hover>[data-slot=scroll-area-scrollbar]]:opacity-100 [&>[data-slot=scroll-area-scrollbar][data-scrolling]]:opacity-100">
         {liveHits && contactsFailed === liveHits.term && (
           <div
             role="alert"
