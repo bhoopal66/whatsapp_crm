@@ -12,6 +12,19 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: cleaner Cases screens
+
+- **Cases list:** rows no longer repeat "No coordinator" and "No due
+  date" on every case, and the Lead chip is dropped where the NEW- number
+  already says the case has no submission. On a phone the line under the
+  title no longer squeezes into a narrow column.
+- **A case:** the page lines up with the list, the header shows priority
+  only when it is high or urgent and the coordinator only when there is
+  one, and on a phone the actions are one row that scrolls sideways.
+- **Tasks and Documents** no longer ask you to set a bank that is already
+  set: they say the bank has no task templates or document checklist yet,
+  and that an admin adds them in Settings → Cases.
+
 ### Changed: smoother screens from the UI audit
 
 - **Chat actions** that fold behind the ⋮ button (every phone, and a
