@@ -867,7 +867,8 @@ All under scope `webhooks:manage`.
 
 **An endpoint belongs to an API key.** When that key is revoked or deleted, its
 endpoints are switched off (`is_active: false`) and the workspace's owners and
-admins are told. To use one again, switch it on with a live key. Endpoints made
+admins are told. To use one again, switch it on with a live key (only
+the API can: the dashboard switches endpoints off, never on). Endpoints made
 before keys were recorded belong to none until a key changes them.
 
 Owners and admins see every endpoint under Settings → API keys, and can switch
