@@ -132,7 +132,7 @@
     "missedCalls": "{count} {count, plural, =1 {مهمة مكالمة فائتة مفتوحة} other {مهام مكالمات فائتة مفتوحة}}",
     "overdueCases": "{count} {count, plural, =1 {ملف تجاوز} other {ملفات تجاوزت}} SLA",
     "unreadGroups": "{count} {count, plural, =1 {مجموعة} other {مجموعات}} بها رسائل غير مقروءة",
-    "unreadSubmissionGroups": "{count} {count, plural, =1 {رسالة غير مقروءة} other {رسائل غير مقروءة}} في مجموعات الطلبات",
+    "unreadSubmissionGroups": "{count} {count, plural, =1 {مجموعة طلبات} other {مجموعات طلبات}} بها رسائل غير مقروءة",
     "meetings": "الاجتماعات",
     "calendar": "التقويم",
     "whatsappGroups": "مجموعات العمل",
