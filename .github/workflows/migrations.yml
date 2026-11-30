@@ -1889,3 +1889,10 @@ jobs:
       # escalation, mention and PDPL fixes; and the smaller ones.
       - name: Verify review fixes 2 (368)
         run: supabase db query --local --file supabase/ci/verify-review-fixes-2.sql
+
+      # Migration 372: a failed group file is retried after 5, 15 and 40
+      # minutes and then never again; the claim takes a row only when due
+      # and once per due time; a later filing clears the retry; the claim
+      # is service role only. Rolled back.
+      - name: Verify group intake retries (372)
+        run: supabase db query --local --file supabase/ci/verify-group-intake-retry.sql
