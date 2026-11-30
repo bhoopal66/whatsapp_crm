@@ -148,7 +148,7 @@ export function CaseAssistantButton({
     setBusy(task);
     setError(null);
     try {
-      const res = await fetch(`/api/assist/case/${kase}`, {
+      const res = await fetch(`/api/assist/case/${encodeURIComponent(kase)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -236,7 +236,7 @@ export function CaseAssistantButton({
     setCardBusy(card.pendingId);
     try {
       const out = await confirmPendingAction(
-        `/api/assist/case/${caseId}/run`,
+        `/api/assist/case/${encodeURIComponent(caseId)}/run`,
         card
       );
       if (out.ok) {
@@ -266,7 +266,7 @@ export function CaseAssistantButton({
     try {
       const args = { ...(card.args as object), body: text };
       const out = await reviseCard(
-        `/api/assist/case/${caseId}/revise`,
+        `/api/assist/case/${encodeURIComponent(caseId)}/revise`,
         card,
         args
       );

@@ -68,11 +68,14 @@ export function CallAssistPanel({ callId }: { callId: string }) {
     for (const c of cards)
       if (c.status === 'pending' && c.state === 'open') void dismissCard(c);
     try {
-      const res = await fetch(`/api/assist/call/${callId}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ locale }),
-      });
+      const res = await fetch(
+        `/api/assist/call/${encodeURIComponent(callId)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ locale }),
+        }
+      );
       const data = (await res.json().catch(() => ({}))) as {
         summary?: string;
         cards?: CallTaskCard[];
@@ -105,7 +108,7 @@ export function CallAssistPanel({ callId }: { callId: string }) {
     if (card.status !== 'pending') return;
     update(i, { state: 'busy', error: undefined });
     const out = await confirmPendingAction(
-      `/api/assist/call/${callId}/run`,
+      `/api/assist/call/${encodeURIComponent(callId)}/run`,
       card
     );
     update(
@@ -121,7 +124,7 @@ export function CallAssistPanel({ callId }: { callId: string }) {
     update(i, { state: 'busy', error: undefined });
     const args = { ...card.args, title: card.editing.trim() };
     const revised = await reviseCard(
-      `/api/assist/call/${callId}/revise`,
+      `/api/assist/call/${encodeURIComponent(callId)}/revise`,
       card,
       args
     );
@@ -139,7 +142,7 @@ export function CallAssistPanel({ callId }: { callId: string }) {
       nonce: revised.nonce,
     };
     const out = await confirmPendingAction(
-      `/api/assist/call/${callId}/run`,
+      `/api/assist/call/${encodeURIComponent(callId)}/run`,
       next
     );
     update(

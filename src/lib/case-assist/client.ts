@@ -29,11 +29,14 @@ export async function requestCaseText(
   fetcher: typeof fetch = fetch
 ): Promise<CaseTextResult> {
   try {
-    const res = await fetcher(`/api/assist/case/${caseId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, locale }),
-    });
+    const res = await fetcher(
+      `/api/assist/case/${encodeURIComponent(caseId)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, locale }),
+      }
+    );
     const data = (await res.json().catch(() => ({}))) as {
       text?: unknown;
       code?: unknown;

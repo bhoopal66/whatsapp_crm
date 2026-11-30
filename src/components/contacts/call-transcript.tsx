@@ -31,9 +31,12 @@ export function CallTranscript({ callId }: { callId: string }) {
     }
     setState({ kind: 'loading' });
     try {
-      const res = await fetch(`/api/pbx/calls/${callId}/transcript`, {
-        method: 'POST',
-      });
+      const res = await fetch(
+        `/api/pbx/calls/${encodeURIComponent(callId)}/transcript`,
+        {
+          method: 'POST',
+        }
+      );
       if (res.status === 409)
         return setState({ kind: 'note', note: 'refused' });
       if (!res.ok) return setState({ kind: 'note', note: 'error' });

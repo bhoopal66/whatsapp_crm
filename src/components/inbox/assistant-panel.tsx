@@ -279,7 +279,7 @@ export function AssistantPanelButton({
     try {
       const args = { ...(card.args as object), [edit.field]: text };
       const out = await reviseCard(
-        `/api/assist/chat/${conversationId}/revise`,
+        `/api/assist/chat/${encodeURIComponent(conversationId)}/revise`,
         card,
         args
       );
