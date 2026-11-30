@@ -16,9 +16,10 @@
  *   recipient suppression and the marketing spend cap still apply. A
  *   config that cannot be found counts as Meta (its signals then fail
  *   closed).
- * - Reads 188's settings: the `enforce` switch (unreadable → treated as
- *   ON, fail closed, as the AI spend cap does when it cannot read its
- *   cap) and the owner's `daily_marketing_cap`, a ceiling on the ramp.
+ * - Reads 188's settings: the `enforce` switch (unreadable → watch mode,
+ *   i.e. OFF: enforce is off by default, so a read failure must not start
+ *   refusing sends) and the owner's `daily_marketing_cap`, a ceiling on
+ *   the ramp.
  * - Records every decision (send_protection_decision_record) with the
  *   `enforced` flag.
  * - While enforce is OFF (watch mode) the send always goes ahead: the log
