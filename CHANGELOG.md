@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the call Assistant no longer logs a transcript read when there is none
+
+- Asking the call Assistant about a call whose transcript was still working, had failed or did not exist wrote a "transcript" entry in the call access log although nothing was read. It now logs a read only when there is text, as opening the transcript does.
+
 ### Fixed: call transcription no longer stalls after 50 recordings
 
 - With call transcripts switched on, the worker looked only at the 50 oldest recordings of the last 14 days, including ones already transcribed or given up on, so a workspace with more than about 50 recordings in two weeks stopped transcribing new calls. Finished and given-up recordings are now left out, and a run pages past recordings playback refuses (held, no announcement, a bank number), checking at most 500 a run. Still one transcription per run, oldest first.
