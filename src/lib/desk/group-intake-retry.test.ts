@@ -90,7 +90,7 @@ describe('groupRetryDelayMs (372 desk_group_retry_delay)', () => {
 /** A claim fake answering each call with the next batch, then nothing. */
 function queue(...batches: GroupRetryClaim[][]) {
   const left = [...batches];
-  return vi.fn(async (_limit: number) => left.shift() ?? []);
+  return vi.fn(async () => left.shift() ?? []);
 }
 
 describe('runGroupIntakeRetry', () => {
