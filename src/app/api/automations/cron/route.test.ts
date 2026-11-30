@@ -935,6 +935,105 @@ describe('GET /api/automations/cron — old time-based claims', () => {
   });
 });
 
+describe('GET /api/automations/cron — send protection decision purge', () => {
+  const PURGE = 'send_protection_decisions_purge';
+
+  /** Answers PURGE with `batch()` and every other RPC as the default. */
+  function purgeAnswers(batch: () => unknown) {
+    h.rpc.mockImplementation((name: string) =>
+      name === PURGE
+        ? Promise.resolve(batch())
+        : Promise.resolve({ data: 3, error: null })
+    );
+  }
+
+  it('purges rows past 90 days after the response, at most once a day', async () => {
+    vi.resetModules();
+    vi.setSystemTime(new Date('2026-10-12T09:00:00Z'));
+    const { GET } = await import('./route');
+
+    await GET(req());
+    expect(rpcCalls(PURGE)).toHaveLength(0);
+    await runAfter();
+    expect(rpcCalls(PURGE)).toEqual([
+      [PURGE, { p_before: '2026-07-14T09:00:00.000Z', p_limit: 5_000 }],
+    ]);
+
+    vi.setSystemTime(new Date('2026-10-13T08:00:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(rpcCalls(PURGE)).toHaveLength(1);
+
+    vi.setSystemTime(new Date('2026-10-13T09:00:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(rpcCalls(PURGE)).toHaveLength(2);
+  });
+
+  it('takes batches until one comes back short, with one cut-off', async () => {
+    vi.resetModules();
+    const counts = [5_000, 5_000, 12, 5_000];
+    purgeAnswers(() => ({ data: counts.shift(), error: null }));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { GET } = await import('./route');
+
+    await GET(req());
+    await runAfter();
+    const calls = rpcCalls(PURGE);
+    expect(calls).toHaveLength(3);
+    expect(new Set(calls.map((c) => c[1].p_before)).size).toBe(1);
+    expect(log).toHaveBeenCalledWith(
+      '[automations-cron] send protection purge removed',
+      10_012
+    );
+    log.mockRestore();
+  });
+
+  it('stops once the time budget is spent, even with full batches', async () => {
+    vi.resetModules();
+    purgeAnswers(() => {
+      vi.setSystemTime(Date.now() + 8_000);
+      return { data: 5_000, error: null };
+    });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { GET } = await import('./route');
+
+    await GET(req());
+    await runAfter();
+    expect(rpcCalls(PURGE)).toHaveLength(3);
+    expect(log).toHaveBeenCalledWith(
+      '[automations-cron] send protection purge removed',
+      15_000
+    );
+    log.mockRestore();
+  });
+
+  it.each([
+    ['an error answer', () => ({ data: null, error: { message: 'nope' } })],
+    [
+      'a thrown error',
+      () => {
+        throw new Error('nope');
+      },
+    ],
+  ] as const)('logs %s, stops and still answers', async (_n, batch) => {
+    vi.resetModules();
+    purgeAnswers(batch);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { GET } = await import('./route');
+
+    const res = await GET(req());
+    expect(res.status).toBe(200);
+    await runAfter();
+    expect(rpcCalls(PURGE)).toHaveLength(1);
+    expect(log).toHaveBeenCalledWith(
+      '[automations-cron] send protection purge failed:',
+      'nope'
+    );
+    log.mockRestore();
+  });
+});
+
 describe('GET /api/automations/cron — deal-room reconcile', () => {
   it('runs the reconcile after the response, at most every 2 minutes', async () => {
     vi.resetModules();

@@ -1171,7 +1171,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'pbx_service_details_log',
             // 360: the send guard's decisions (ids, template name, kind,
             // reason; no number or text), append-only as Meta-appeal
-            // evidence, and the per-day spend totals per scope.
+            // evidence and kept 90 days (370's daily purge), and the
+            // per-day spend totals per scope.
             'send_protection_decisions',
             'send_protection_spend',
             // 326: when each workspace was last served (ids and times).

@@ -1889,3 +1889,10 @@ jobs:
       # escalation, mention and PDPL fixes; and the smaller ones.
       - name: Verify review fixes 2 (368)
         run: supabase db query --local --file supabase/ci/verify-review-fixes-2.sql
+
+      # Migration 370: the send guard's decision log stays append-only
+      # (UPDATE, plain DELETE and TRUNCATE refused, also with the purge
+      # setting on); the purge takes only rows before its cut-off,
+      # oldest first, at most p_limit; service role only. Rolled back.
+      - name: Verify send protection retention (370)
+        run: supabase db query --local --file supabase/ci/verify-send-protection-retention.sql
