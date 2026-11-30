@@ -52,8 +52,8 @@ Cron / GitHub Actions / any pinger):
   inside `after()`, a failure only logged: channel health, Team
   activity alerts, case SLA, case rules sweep (187) and case group-end
   retries (5 min), edge
-  purge and chat file sweep (15 min), deal-room reconcile and
-  submission groups (2 min), journey tick, PBX housekeeping, push
+  purge and chat file sweep (15 min), deal-room reconcile,
+  submission groups and the meeting note taker (2 min), journey tick, PBX housekeeping, push
   delivery, calendar reminders, the assist pending sweep and the
   personal-number history import, the HR automated-message drain and
   time-based automations (1 min),

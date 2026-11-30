@@ -160,7 +160,8 @@
     "workspaceCurrent": "Current workspace",
     "groupWall": "Group wall",
     "agentActivity": "Agent activity",
-    "copilot": "Copilot"
+    "copilot": "Copilot",
+    "meetingNotes": "Meeting notes"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -220,7 +221,8 @@
     "funnelReport": "Sales funnel",
     "groupWall": "Group wall",
     "agentActivity": "Agent activity",
-    "copilot": "Copilot"
+    "copilot": "Copilot",
+    "meetingNotes": "Meeting notes"
   },
   "Notifications": {
     "title": "Notifications",
@@ -3281,7 +3283,8 @@
       "case-desk": "Case desk",
       "vault": "Vault",
       "privacy": "Privacy (PDPL)",
-      "web-form": "Web form"
+      "web-form": "Web form",
+      "note-taker": "Note taker"
     },
     "categories": {
       "overview": "Overview",
@@ -3341,7 +3344,8 @@
       "phone-extensions": "Link each phone extension to the person who answers it.",
       "api": "Keys for the public REST API and your own integrations.",
       "privacy": "A customer's export, erase and legal hold; retention; the AI transfer basis.",
-      "web-form": "A public form on your website that creates leads."
+      "web-form": "A public form on your website that creates leads.",
+      "note-taker": "Your Vexa server: a bot that joins Google Meet and writes the notes."
     },
     "keywords": {
       "overview": "home dashboard status summary start",
@@ -3379,7 +3383,8 @@
       "phone-extensions": "pbx yeastar extensions people link map softphone presence",
       "api": "api keys developer rest integration token bearer automation webhooks",
       "privacy": "privacy pdpl gdpr export erase delete legal hold retention ai transfer basis consent",
-      "web-form": "web form website lead capture contact form embed snippet link landing page"
+      "web-form": "web form website lead capture contact form embed snippet link landing page",
+      "note-taker": "vexa note taker meeting notes transcript google meet recording minutes bot"
     },
     "nav": {
       "label": "Settings menu",
@@ -14504,7 +14509,8 @@
     "byModel": "By model",
     "modelRow": "{tokens} tok · {calls, plural, one {# call} other {# calls}}",
     "truncated": "Showing a partial window — usage is high enough that only the most recent records are summarized here.",
-    "loadFailed": "Failed to load usage"
+    "loadFailed": "Failed to load usage",
+    "meetingNotes": "Meeting notes"
   },
   "ChatAssist": {
     "open": "Assistant",
@@ -14870,5 +14876,97 @@
     "notSetUpTitle": "The Copilot is not set up",
     "notSetUpHint": "Your administrator runs the Copilot as a separate service and sets COPILOT_URL and COPILOT_JWT_SECRET. See docs/copilot.md.",
     "colleague": "Your AI colleague. It reads and drafts; it never changes anything."
+  },
+  "Notetaker": {
+    "title": "Meeting notes",
+    "subtitle": "Send the note taker to a Google Meet meeting. When the meeting ends, the notes are written for you.",
+    "linkLabel": "Google Meet link",
+    "titleLabel": "Title (optional)",
+    "titlePlaceholder": "e.g. Sales meeting with Pooja",
+    "send": "Send note taker",
+    "sending": "Sending…",
+    "sent": "The note taker is on its way. Admit it from the meeting's lobby.",
+    "sendFailed": "Could not send the note taker",
+    "admitHint": "The note taker joins as a guest: admit it when it asks to join. Tell the people in the meeting that it is being transcribed.",
+    "notSetUp": "The note taker is not set up yet. An admin connects it in Settings → Note taker.",
+    "loading": "Loading…",
+    "loadFailed": "Could not load the meeting notes.",
+    "retry": "Try again",
+    "empty": "No meetings yet. Paste a Google Meet link above to start.",
+    "pickOne": "Pick a meeting to see its notes.",
+    "minutes": "{count, plural, =1 {# minute} other {# minutes}}",
+    "stop": "Stop note taker",
+    "stopping": "Stopping…",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "writeAgain": "Write notes again",
+    "actionFailed": "Could not do that. Try again.",
+    "detail": "({code})",
+    "summary": "Summary",
+    "keyPoints": "Key points",
+    "decisions": "Decisions",
+    "actionItems": "Action items",
+    "showTranscript": "Show transcript ({count, plural, =1 {# line} other {# lines}})",
+    "hideTranscript": "Hide transcript",
+    "status": {
+      "requested": "Requested",
+      "joining": "Joining",
+      "awaiting_admission": "Waiting to be admitted",
+      "needs_help": "Needs help",
+      "active": "In the meeting",
+      "stopping": "Leaving",
+      "completed": "Done",
+      "failed": "Failed"
+    },
+    "statusLine": {
+      "requested": "The note taker has been asked to join.",
+      "joining": "The note taker is joining the meeting.",
+      "awaiting_admission": "The note taker is waiting in the lobby: admit it in Google Meet.",
+      "needs_help": "The note taker needs help joining. Check the meeting.",
+      "active": "The note taker is in the meeting and transcribing.",
+      "stopping": "The note taker is leaving the meeting.",
+      "completed": "The meeting has ended.",
+      "failed": "The note taker could not take notes for this meeting."
+    },
+    "notesStatus": {
+      "pending": "Writing notes…",
+      "ready": "Notes ready",
+      "empty": "Nothing was said",
+      "failed": "Notes failed"
+    },
+    "notesLine": {
+      "pending": "The notes are being written…",
+      "ready": "The notes are ready.",
+      "empty": "Nothing was said in this meeting, so there are no notes.",
+      "failed": "The notes could not be written."
+    },
+    "settings": {
+      "title": "Note taker",
+      "subtitle": "Your own Vexa server (open source) sends a note-taker bot into Google Meet meetings. The CRM's AI writes the notes.",
+      "loading": "Loading…",
+      "loadFailed": "Could not load the note taker settings.",
+      "retry": "Try again",
+      "enabled": "Note taker on",
+      "enabledHint": "When on, staff can send the note taker from Meeting notes.",
+      "serverUrl": "Vexa server address",
+      "serverUrlHint": "Where your Vexa server's API answers, e.g. https://vexa.example.com:18056.",
+      "apiKey": "API key",
+      "keyHint": "A user key from your Vexa server (it starts with vxa_).",
+      "keySaved": "A key is saved. Type a new one to replace it.",
+      "keySavedPlaceholder": "Saved — type to replace",
+      "removeKey": "Remove key",
+      "keyRemoved": "Key removed",
+      "botName": "Bot name",
+      "botNameHint": "The name people see when the note taker asks to join.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved",
+      "saveFailed": "Could not save",
+      "test": "Test connection",
+      "testing": "Testing…",
+      "testOk": "Connected: the Vexa server answered.",
+      "testFailed": "The Vexa server did not answer",
+      "consentHint": "Meetings are transcribed: tell the people in a meeting before the note taker joins."
+    }
   }
 }

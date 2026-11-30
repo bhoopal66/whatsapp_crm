@@ -1818,3 +1818,10 @@ jobs:
       # weekly figure is owners and admins only. Rolled back.
       - name: Verify the desk suggestion agreement (358)
         run: supabase db query --local --file supabase/ci/verify-desk-suggestion-agreement.sql
+
+      # Migration 359: the meeting note taker. No client role reads or
+      # writes the settings (the Vexa key); a session is read by its
+      # sender and owners/admins only; one live bot per meeting code; the
+      # usage log takes 'meeting_notes' and keeps 343's list. Rolled back.
+      - name: Verify meeting note taker (359)
+        run: supabase db query --local --file supabase/ci/verify-meeting-notetaker.sql

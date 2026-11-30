@@ -36,6 +36,7 @@ const h = vi.hoisted(() => ({
   recurring: vi.fn(),
   hrSweep: vi.fn(),
   automsgDrain: vi.fn(),
+  notetaker: vi.fn(),
   automsgNudges: vi.fn(),
   responseSweep: vi.fn(),
   interrupted: vi.fn(),
@@ -191,6 +192,9 @@ vi.mock('@/lib/hr/automsg/drain', () => ({
   runHrAutomsgDrain: h.automsgDrain,
   runHrAutomsgNudges: h.automsgNudges,
 }));
+vi.mock('@/lib/notetaker/sessions', () => ({
+  refreshLiveSessions: h.notetaker,
+}));
 
 /** Calls of one RPC: the edge purge, push purge and calendar sweep share `rpc`. */
 const rpcCalls = (name: string) =>
@@ -237,6 +241,9 @@ beforeEach(() => {
   h.recurring.mockReset().mockResolvedValue(0);
   h.hrSweep.mockReset().mockResolvedValue({ created: 0, skipped: 0 });
   h.automsgDrain.mockReset().mockResolvedValue(null);
+  h.notetaker
+    .mockReset()
+    .mockResolvedValue({ checked: 0, finished: 0, failed: 0 });
   h.automsgNudges.mockReset().mockResolvedValue(0);
   h.submissionGroups.mockReset().mockResolvedValue({ errors: [] });
   h.caseSla.mockReset().mockResolvedValue({
@@ -1489,5 +1496,26 @@ describe('GET /api/automations/cron — assistant safety housekeeping', () => {
     );
     expect(rpcCalls('assist_rate_prune')).toHaveLength(1);
     log.mockRestore();
+  });
+});
+
+describe('GET /api/automations/cron — meeting note taker', () => {
+  it('refreshes live bots after the response, at most once per 2 minutes', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    await GET(req());
+    expect(h.notetaker).not.toHaveBeenCalled();
+    await runAfter();
+    expect(h.notetaker).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:01:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.notetaker).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:02:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.notetaker).toHaveBeenCalledTimes(2);
   });
 });

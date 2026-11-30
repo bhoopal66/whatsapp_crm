@@ -251,6 +251,7 @@ export async function middleware(request: NextRequest) {
     '/journeys',
     '/calls',
     '/meetings',
+    '/meeting-notes',
     '/calendar',
     '/groups',
     '/group-wall',
