@@ -624,31 +624,35 @@ function WallColumn({
       }
     );
   }, []);
-  // One effect for both: a new set (or a new tick) is asked about after a
-  // short pause; only a new set is asked about once more, later.
-  const askedKeyRef = useRef('');
+  // Two effects, because they end differently: a tick (a minute, a tab shown
+  // again, "Refresh all", a link saved) re-asks after a short pause and its
+  // cleanup cancels only that ask; the later follow-up for a new set is
+  // booked by its own effect, keyed on the set alone, so a tick in the
+  // meantime cannot cancel it and leave the new file's tag stale.
   useEffect(() => {
     if (!linked || fileKey === '') return;
-    const fresh = askedKeyRef.current !== fileKey;
-    askedKeyRef.current = fileKey;
     let cancelled = false;
-    const isCancelled = () => cancelled;
     const first = setTimeout(
-      () => askOutcomes(fileKey, isCancelled),
+      () => askOutcomes(fileKey, () => cancelled),
       WALL_OUTCOME_DEBOUNCE_MS
     );
-    const again = fresh
-      ? setTimeout(
-          () => askOutcomes(fileKey, isCancelled),
-          WALL_OUTCOME_FOLLOW_UP_MS
-        )
-      : undefined;
     return () => {
       cancelled = true;
       clearTimeout(first);
-      if (again !== undefined) clearTimeout(again);
     };
   }, [linked, fileKey, outcomeTick, askOutcomes]);
+  useEffect(() => {
+    if (!linked || fileKey === '') return;
+    let cancelled = false;
+    const again = setTimeout(
+      () => askOutcomes(fileKey, () => cancelled),
+      WALL_OUTCOME_FOLLOW_UP_MS
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(again);
+    };
+  }, [linked, fileKey, askOutcomes]);
 
   const shown = useMemo(
     () => filterWallMessages(messages, filter),
