@@ -53,6 +53,7 @@ import {
 } from '@/lib/chat-assist/client';
 import { CASE_ASSIST_NOTE_MAX } from '@/lib/case-assist/tools';
 import { CHAT_ASSIST_QUESTION_MAX } from '@/lib/chat-assist/prompt';
+import { cardsToRelease } from '@/lib/chat-assist/release';
 import { cn } from '@/lib/utils';
 
 interface Settings {
@@ -97,6 +98,11 @@ export function CaseAssistantButton({
   useEffect(() => {
     resultRef.current = result;
   }, [result]);
+  // Read by releaseCards: a card being confirmed must not be denied.
+  const cardBusyRef = useRef<string | null>(null);
+  useEffect(() => {
+    cardBusyRef.current = cardBusy;
+  }, [cardBusy]);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,8 +120,8 @@ export function CaseAssistantButton({
   const releaseCards = useCallback(() => {
     const r = resultRef.current;
     if (r?.kind !== 'cards') return;
-    for (const c of r.cards)
-      if (c.status === 'pending' && !c.done) void dismissCard(c);
+    for (const c of cardsToRelease(r.cards, cardBusyRef.current))
+      if (c.status === 'pending') void dismissCard(c);
   }, []);
 
   useEffect(() => {

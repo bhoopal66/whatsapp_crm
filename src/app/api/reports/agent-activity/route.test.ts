@@ -106,6 +106,33 @@ describe('GET /api/reports/agent-activity', () => {
     expect(body.summary).toMatchObject({ proposed: 1, approved: 1, done: 1 });
   });
 
+  it('drops the oldest action when the row cap cuts it', async () => {
+    const row = (id: number, pending: string | null, outcome: string) => ({
+      id,
+      at: new Date(Date.UTC(2026, 10, 29, 0, 0, id)).toISOString(),
+      kind: 'execution',
+      user_id: 'u1',
+      run_id: 'r',
+      tool: 'chat_assign',
+      pending_id: pending,
+      outcome,
+    });
+    // Newest first, one row over the cap; ids 3..2001 are whole actions and
+    // id 2 is the tail of p-split whose first row (id 1) fell off the cap.
+    const data = [];
+    for (let id = 2001; id >= 3; id--) data.push(row(id, null, 'executed_ok'));
+    data.push(row(2, 'p-split', 'executed_ok'));
+    data.push(row(1, 'p-split', 'executed_ok'));
+    mocks.result = { data, error: null };
+    const res = await GET(url());
+    const body = await res.json();
+    expect(body.truncated).toBe(true);
+    expect(body.actions).toHaveLength(1999);
+    expect(body.actions.some((a: { key: string }) => a.key === 'p-split')).toBe(
+      false
+    );
+  });
+
   it('answers 500 without detail when the read fails', async () => {
     mocks.result = { data: null, error: { message: 'boom' } };
     const res = await GET(url());

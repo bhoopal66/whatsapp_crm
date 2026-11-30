@@ -42,9 +42,13 @@ export async function GET(request: Request) {
       );
     const rows = parseAuditRows(data);
     const truncated = rows.length > AGENT_ACTIVITY_ROW_CAP;
-    const actions = groupAgentActivity(
+    const grouped = groupAgentActivity(
       truncated ? rows.slice(0, AGENT_ACTIVITY_ROW_CAP) : rows
     );
+    // The cap cuts audit rows, not actions: the oldest listed action may be
+    // missing its first rows (a proposal shown with no outcome, or the
+    // reverse). Drop it rather than show half of it.
+    const actions = truncated ? grouped.slice(0, -1) : grouped;
     return NextResponse.json(
       { actions, summary: summariseAgentActivity(actions), truncated },
       { headers: { 'Cache-Control': 'no-store' } }
