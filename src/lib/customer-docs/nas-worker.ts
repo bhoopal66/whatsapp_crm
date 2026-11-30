@@ -1183,8 +1183,10 @@ export const OCR_FALLBACK = { ocrLangs: 'eng', psm: 1 } as const;
  * then doc-detect's rules. No AI, nothing leaves the machine. A PDF whose
  * text layer says nothing recognisable (garbled fonts, a stamp over a
  * scan) gets one OCR pass of its first page. A PDF or image still without
- * a type gets one more OCR pass with OCR_FALLBACK (at most 3 tesseract
- * runs per file, each with settings the others did not use).
+ * a type gets one more OCR pass with OCR_FALLBACK. At most 2 tesseract
+ * runs per file: a PDF gets either extractDocText's own page-1 OCR or the
+ * text-layer retry, then the English fallback; pdftoppm can render page 1
+ * twice. Each run uses settings the other did not.
  */
 export async function detectDocument(
   bytes: Uint8Array,
@@ -1249,7 +1251,17 @@ export type BatchDeps = {
   log?: (line: string) => void;
   /** Checked between rows: an abort finishes the current file only. */
   signal?: AbortSignal;
+  /** Clock for the detection budget. Default: the system clock. */
+  now?: () => Date;
 };
+
+/**
+ * One bad PDF can take ~200 s to read (pdftotext 20 s plus two
+ * pdftoppm/tesseract rounds), and a claim expires after 15 minutes. Once a
+ * batch has run this long, its remaining rows are saved without reading
+ * them: the old, untyped name.
+ */
+export const DETECT_BATCH_BUDGET_MS = 10 * 60_000;
 
 export type BatchResult =
   | { ready: false; reason: string }
@@ -1381,6 +1393,7 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
   const detect =
     deps.detect ??
     ((bytes: Uint8Array) => detectDocument(bytes, deps.config.ocrLangs));
+  const now = deps.now ?? (() => new Date());
   const state = await checkNas(deps.config, fs, readMountInfo);
   if (!state.ready) return state;
 
@@ -1390,6 +1403,9 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
   if (!Array.isArray(claimed))
     throw new Error('customer_documents_claim: not an array');
   const rows = claimed as ClaimedDoc[];
+
+  const startedAt = now().getTime();
+  const noDetect: Detect = async () => null;
 
   const result = {
     ready: true as const,
@@ -1427,7 +1443,10 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
         download: deps.download,
         storageDownload,
         fs,
-        detect,
+        detect:
+          now().getTime() - startedAt < DETECT_BATCH_BUDGET_MS
+            ? detect
+            : noDetect,
       });
     } catch (e) {
       row = { outcome: 'retry', error: describeError(e) };

@@ -142,7 +142,9 @@ Detection never blocks, fails or delays a save beyond the tools'
 timeouts (`pdftotext` 20 s, `pdftoppm` 30 s, `tesseract` 60 s). A tool
 that is missing, fails or times out means no type, so the old name. On
 this install's 613 existing files the median was 1.3 s per file and 90%
-took under 7.3 s.
+took under 7.3 s. One bad PDF can take about 200 s, so a batch reads
+files for at most 10 minutes (`DETECT_BATCH_BUDGET_MS`); the rest of that
+batch are saved under their old names, so no claim runs out.
 
 Only files saved from now on are named this way. Files already on the NAS
 are not renamed.
@@ -157,7 +159,12 @@ sudo systemctl restart wacrm-customer-docs
 
 Without the tools nothing breaks: names stay as before. The unit caps
 the service's memory (`MemoryMax=2G`) because OCR of a large photo or
-PDF page runs in child processes of the service.
+PDF page runs in child processes of the service. With `OOMPolicy=continue`
+(also in the unit) an out-of-memory kill takes only the largest process,
+the OCR child; the worker keeps running and that file is saved under its
+old name, without a type. Without it systemd stops and restarts the whole
+service mid-batch. After re-copying the unit, run
+`sudo systemctl daemon-reload`.
 
 ## Document status
 

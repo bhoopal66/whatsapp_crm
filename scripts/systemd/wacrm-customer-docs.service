@@ -24,10 +24,15 @@ Restart=always
 RestartSec=15
 Nice=10
 # OCR of a large photo or PDF page runs in child processes of this
-# service; the cap keeps one bad file from starving the server (the
-# kernel kills the biggest process in the service, the OCR child, and
-# that file is then saved without a type).
+# service; the cap keeps one bad file from starving the server. When it
+# is hit the kernel kills the largest process in the service, the OCR
+# child. systemd's default OOMPolicy=stop would then stop the whole
+# service, restart it mid-batch and charge every unsettled row of the
+# batch an attempt; OOMPolicy=continue keeps the worker running. The
+# killed tool counts as a failed run, so that file is saved under its
+# old name, without a type.
 MemoryMax=2G
+OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target

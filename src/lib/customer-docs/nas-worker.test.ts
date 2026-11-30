@@ -24,6 +24,7 @@ import {
   BATCH_SIZE,
   type ClaimedDoc,
   type WorkerConfig,
+  DETECT_BATCH_BUDGET_MS,
   detectDocument,
   fileNameFor,
   type FsOps,
@@ -1327,6 +1328,60 @@ describe('processBatch', () => {
       expect(r).toMatchObject({ stored: 1, typed: 0 });
       expect(detected).toEqual([]);
       expect(settled[0]).toMatchObject({ p_nas_name: untypedName });
+    });
+
+    describe('the per-batch detection budget', () => {
+      const ID2 = '11111111-2222-3333-4444-666666666666';
+      const ID3 = '11111111-2222-3333-4444-777777777777';
+      const threeRows = () => [
+        row({ original_name: 'a.pdf' }),
+        row({ id: ID2, ref: 'TC-000124', original_name: 'b.pdf' }),
+        row({ id: ID3, ref: 'TC-000125', original_name: 'c.pdf' }),
+      ];
+      const byDoc = async (url: string, id: string) => ({
+        ok: true as const,
+        bytes: bytesOf(`PDF-${id}`),
+      });
+
+      it('stops detecting once the batch has outrun the budget', async () => {
+        rows = threeRows();
+        let t = Date.parse('2026-03-05T10:00:00Z');
+        const slow = async (bytes: Uint8Array) => {
+          detected.push(bytes);
+          t += DETECT_BATCH_BUDGET_MS + 1; // the first file is the slow one
+          return { label: 'Passport' };
+        };
+        const r = await processBatch({
+          config,
+          rpc,
+          download: byDoc,
+          readMountInfo: mountinfo,
+          detect: slow,
+          now: () => new Date(t),
+        });
+        expect(r).toMatchObject({ stored: 3, typed: 1 });
+        expect(detected).toHaveLength(1);
+        expect(settled.map((s) => s.p_nas_name)).toEqual([
+          '2026-03-05 0130 Passport - a.pdf',
+          '2026-03-05 0130 b.pdf',
+          '2026-03-05 0130 c.pdf',
+        ]);
+      });
+
+      it('detects every row while the batch is within the budget', async () => {
+        rows = threeRows();
+        const t = Date.parse('2026-03-05T10:00:00Z');
+        const r = await processBatch({
+          config,
+          rpc,
+          download: byDoc,
+          readMountInfo: mountinfo,
+          detect: detectAs('Passport'),
+          now: () => new Date(t + DETECT_BATCH_BUDGET_MS - 1),
+        });
+        expect(r).toMatchObject({ stored: 3 });
+        expect(detected).toHaveLength(3);
+      });
     });
 
     it('never detects a duplicate', async () => {
