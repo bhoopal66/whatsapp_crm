@@ -218,6 +218,15 @@ covers "Unassigned". In the contact panel, a deal's value reads like the
 pipeline board ("$0", not "USD0") and its stage chip is readable in dark
 mode. No migration.
 
+### Health checks: shutdown drain and an SBOM
+
+- **`/api/readyz` answers 503 once the server is shutting down**
+  (`SIGTERM`/`SIGINT`), without asking the database. Next closes the
+  server at the same moment, so only requests already open see it; it is
+  not a drain window. Next still owns the exit. `docs/monitoring.md`.
+- **CI keeps a CycloneDX SBOM** of the npm dependencies as the
+  `sbom-cyclonedx` workflow artifact; it never fails the build.
+
 ### Case desk: a friendlier upload
 
 - **Upload in three plain steps** (what is it, which case, the file),

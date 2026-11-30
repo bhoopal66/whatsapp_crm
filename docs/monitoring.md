@@ -14,6 +14,18 @@ Uptime Kuma, Prometheus. Port of the outside package's 033c (health) and
 Both answer `Cache-Control: no-store` and carry no data about the
 workspace, so they are safe to leave open.
 
+From the first `SIGTERM` or `SIGINT` the server receives, `/api/readyz`
+answers `503 {"ok":false}` without asking the database. Next's own signal
+handler closes the listening socket in the same moment, so a probe that
+arrives after the signal is refused rather than answered: only a request
+already open (or on a kept-alive connection) sees the 503. It is not a
+drain window. A real one would need `NEXT_MANUAL_SIG_HANDLE` and a delay
+before the server closes, which this app does not do. `/api/healthz` is
+unchanged.
+
+Every CI run also writes a CycloneDX SBOM of the npm dependencies
+(`npm sbom`) and keeps it as the `sbom-cyclonedx` workflow artifact.
+
 ## An alert when the site is down
 
 `.github/workflows/uptime.yml` asks `/api/readyz` from outside every 15

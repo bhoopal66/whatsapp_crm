@@ -56,6 +56,23 @@ jobs:
       - name: Known vulnerabilities in production packages
         run: npm audit --omit=dev --audit-level=high
 
+      # CycloneDX SBOM of the installed npm tree (npm's built-in `npm
+      # sbom`, npm >= 10.1, which Node 22 ships), kept as a workflow
+      # artifact. Informational: neither step can fail the build.
+      - name: SBOM (CycloneDX)
+        continue-on-error: true
+        # Written to a temp file first: a failed run must not leave an
+        # empty sbom.json for the upload step to keep.
+        run: npm sbom --sbom-format cyclonedx > sbom.tmp.json && mv sbom.tmp.json sbom.json
+
+      - name: Upload SBOM
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom-cyclonedx
+          path: sbom.json
+          if-no-files-found: warn
+
       - name: Lint
         run: npm run lint
 
