@@ -14737,7 +14737,8 @@
         "rejected": "Done: rejected. The uploader sees the reason.",
         "duplicate": "Done: it was already on file.",
         "other": "Done."
-      }
+      },
+      "keysHint": "Shortcuts: J / K next / previous item · Enter file · R reject · N new case"
     }
   },
   "AgentActivity": {
