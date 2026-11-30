@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: setting an interview time no longer counts as moving the chat (**Migration required: 371**)
+
+- HR: changing a recruitment chat's interview time was recorded like a stage move, so after many changes a real move could be refused with "This chat was moved many times in the last hour". Interview times no longer count toward that limit. Apply `supabase/migrations/371_hr_interview_rate.sql` (restates 336's limit: apply in order, once).
+
 ### Added: the group wall
 
 **Group wall** (under Conversations) shows up to 8 WhatsApp groups side

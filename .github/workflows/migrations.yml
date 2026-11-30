@@ -1889,3 +1889,8 @@ jobs:
       # escalation, mention and PDPL fixes; and the smaller ones.
       - name: Verify review fixes 2 (368)
         run: supabase db query --local --file supabase/ci/verify-review-fixes-2.sql
+
+      # Migration 371: an interview time (365) neither counts toward nor is
+      # refused by 336's 20-moves-an-hour cap; moves still are. Rolled back.
+      - name: Verify interview times are not moves (371)
+        run: supabase db query --local --file supabase/ci/verify-hr-interview-rate.sql
