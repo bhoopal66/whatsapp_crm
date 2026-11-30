@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemorySeenStore, type SeenStore } from '@/lib/edge/replay';
 
 const h = vi.hoisted(() => ({
   config: vi.fn(),
   rpc: vi.fn(),
   markOptedOut: vi.fn(),
   contact: vi.fn(),
+  hit: vi.fn(),
+  seen: null as unknown as SeenStore,
 }));
 
 vi.mock('@/lib/hr/automsg/sms-config', () => ({ smsWebhookConfig: h.config }));
@@ -22,6 +25,25 @@ vi.mock('@/lib/automations/admin-client', () => ({
   }),
 }));
 vi.mock('@/lib/ai/opt-out', () => ({ markOptedOut: h.markOptedOut }));
+vi.mock('@/lib/edge', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/edge')>();
+  // The real screening over in-memory stores: a fresh seen-store per test.
+  class RpcSeenStore {
+    claim(key: string, token: string, lease: number) {
+      return h.seen.claim(key, token, lease);
+    }
+    confirm(key: string, token: string, ttl: number) {
+      return h.seen.confirm(key, token, ttl);
+    }
+    release(key: string, token: string) {
+      return h.seen.release(key, token);
+    }
+  }
+  class RpcRateStore {
+    hit = h.hit;
+  }
+  return { ...actual, RpcSeenStore, RpcRateStore };
+});
 
 import { POST } from './route';
 
@@ -61,6 +83,8 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   h.config.mockReturnValue(CFG);
+  h.seen = new MemorySeenStore();
+  h.hit.mockResolvedValue({ allowed: true, remaining: 1, retryAfterMs: 0 });
   h.markOptedOut.mockResolvedValue(true);
   h.rpc.mockImplementation(async (fn: string) => {
     if (fn === 'hr_automsg_sms_ref_record')
@@ -232,5 +256,56 @@ describe('POST /api/sms/webhook', () => {
     );
     expect(logged).not.toContain('971501234567');
     expect(logged).not.toContain(SECRET);
+  });
+
+  it('processes an identical second delivery once', async () => {
+    const first = await POST(post(BODY, { 'x-sms-token': SECRET }));
+    expect(first.status).toBe(200);
+    const calls = h.rpc.mock.calls.length;
+    expect(calls).toBeGreaterThan(0);
+    const again = await POST(post(BODY, { 'x-sms-token': SECRET }));
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({ ok: true, skipped: 'duplicate' });
+    expect(h.rpc).toHaveBeenCalledTimes(calls);
+    expect(h.markOptedOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('processes a 503 delivery again on the gateway retry', async () => {
+    h.rpc.mockImplementation(async (fn: string) =>
+      fn === 'hr_automsg_sms_contact'
+        ? { data: null, error: { code: '57014' } }
+        : { data: 'recorded', error: null }
+    );
+    const first = await POST(post(BODY, { 'x-sms-token': SECRET }));
+    expect(first.status).toBe(503);
+    h.rpc.mockImplementation(async (fn: string) =>
+      fn === 'hr_automsg_sms_contact'
+        ? { data: CONTACT, error: null }
+        : { data: 'recorded', error: null }
+    );
+    const retry = await POST(post(BODY, { 'x-sms-token': SECRET }));
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({
+      ok: true,
+      counts: { optout_recorded: 1 },
+    });
+    expect(h.markOptedOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('over the webhook rate limit answers 200, never 429, and writes nothing', async () => {
+    h.hit.mockResolvedValue({ allowed: false, remaining: 0, retryAfterMs: 1 });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const res = await POST(post(BODY, { 'x-sms-token': SECRET }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, skipped: 'ip_limited' });
+    expect(h.hit).toHaveBeenCalledWith(
+      'webhook.ip',
+      expect.any(String),
+      expect.any(Number),
+      expect.any(Number),
+      undefined
+    );
+    expect(h.rpc).not.toHaveBeenCalled();
+    expect(h.markOptedOut).not.toHaveBeenCalled();
   });
 });

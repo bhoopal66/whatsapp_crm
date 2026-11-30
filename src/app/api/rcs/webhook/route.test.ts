@@ -1,15 +1,38 @@
 import { createHmac } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemorySeenStore, type SeenStore } from '@/lib/edge/replay';
 
 const h = vi.hoisted(() => ({
   config: vi.fn(),
   rpc: vi.fn(),
+  admin: vi.fn(),
+  hit: vi.fn(),
+  seen: null as unknown as SeenStore,
 }));
 
 vi.mock('@/lib/hr/automsg/rcs-config', () => ({ rcsWebhookConfig: h.config }));
 vi.mock('@/lib/automations/admin-client', () => ({
-  supabaseAdmin: () => ({ rpc: h.rpc }),
+  supabaseAdmin: h.admin,
 }));
+vi.mock('@/lib/edge', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/edge')>();
+  // The real screening over in-memory stores: a fresh seen-store per test.
+  class RpcSeenStore {
+    claim(key: string, token: string, lease: number) {
+      return h.seen.claim(key, token, lease);
+    }
+    confirm(key: string, token: string, ttl: number) {
+      return h.seen.confirm(key, token, ttl);
+    }
+    release(key: string, token: string) {
+      return h.seen.release(key, token);
+    }
+  }
+  class RpcRateStore {
+    hit = h.hit;
+  }
+  return { ...actual, RpcSeenStore, RpcRateStore };
+});
 
 import { POST } from './route';
 
@@ -43,6 +66,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.config.mockReturnValue({ secret: SECRET, accountId: ACCOUNT });
   h.rpc.mockResolvedValue({ data: 'recorded', error: null });
+  h.admin.mockImplementation(() => ({ rpc: h.rpc }));
+  h.seen = new MemorySeenStore();
+  h.hit.mockResolvedValue({ allowed: true, remaining: 1, retryAfterMs: 0 });
 });
 
 describe('POST /api/rcs/webhook', () => {
@@ -136,5 +162,47 @@ describe('POST /api/rcs/webhook', () => {
       counts: { error: 2, unchanged: 1, ignored: 1 },
     });
     expect(h.rpc).toHaveBeenCalledTimes(3);
+  });
+
+  it('processes an identical second delivery once', async () => {
+    const headers = { 'x-rcs-signature': sign(BODY) };
+    expect((await POST(post(BODY, headers))).status).toBe(200);
+    expect(h.rpc).toHaveBeenCalledTimes(3);
+    const again = await POST(post(BODY, headers));
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({ ok: true, skipped: 'duplicate' });
+    expect(h.rpc).toHaveBeenCalledTimes(3);
+  });
+
+  it('processes a delivery that failed with an error again on retry', async () => {
+    // Build the route's edge pair first, so the failure below lands in
+    // the recording step.
+    const warm = JSON.stringify({ events: [] });
+    await POST(post(warm, { 'x-rcs-signature': sign(warm) }));
+    h.admin.mockImplementationOnce(() => {
+      throw new Error('admin client unavailable');
+    });
+    const headers = { 'x-rcs-signature': sign(BODY) };
+    await expect(POST(post(BODY, headers))).rejects.toThrow();
+    expect(h.rpc).not.toHaveBeenCalled();
+    const retry = await POST(post(BODY, headers));
+    expect(retry.status).toBe(200);
+    expect(h.rpc).toHaveBeenCalledTimes(3);
+  });
+
+  it('over the webhook rate limit answers 200, never 429, and records nothing', async () => {
+    h.hit.mockResolvedValue({ allowed: false, remaining: 0, retryAfterMs: 1 });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const res = await POST(post(BODY, { 'x-rcs-signature': sign(BODY) }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, skipped: 'ip_limited' });
+    expect(h.hit).toHaveBeenCalledWith(
+      'webhook.ip',
+      expect.any(String),
+      expect.any(Number),
+      expect.any(Number),
+      undefined
+    );
+    expect(h.rpc).not.toHaveBeenCalled();
   });
 });
