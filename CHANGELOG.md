@@ -23,6 +23,7 @@ and polish.
 ### Fixed: call transcription no longer stalls after 50 recordings
 
 - With call transcripts switched on, the worker looked only at the 50 oldest recordings of the last 14 days, including ones already transcribed or given up on, so a workspace with more than about 50 recordings in two weeks stopped transcribing new calls. Finished and given-up recordings are now left out, and a run pages past recordings playback refuses (held, no announcement, a bank number), checking at most 500 a run. Still one transcription per run, oldest first.
+- Failed transcripts waiting for a retry could also stall the worker: 50 whose recording had been erased, had aged past the 14 days, or could not be played kept the front of the retry list for good. Those whose recording is erased or too old are now given up on; one that cannot be played is checked again an hour later, behind newer failures, and a new recording that cannot be played is no longer re-checked by every run. A held recording is still transcribed once it can be played.
 
 ### Fixed: time-based automations message a customer at most once a day
 

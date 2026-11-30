@@ -332,7 +332,7 @@ describe('transcribePendingRecordings', () => {
     });
   });
 
-  it('skips a recording playback would refuse, and leaves no row', async () => {
+  it('skips a recording playback would refuse, leaving a row that rotates', async () => {
     const { db, writes } = fakeDb({
       recordings: RECS.slice(0, 1),
       playable: false,
@@ -343,7 +343,18 @@ describe('transcribePendingRecordings', () => {
       failed: 0,
       skipped: 1,
     });
-    expect(writes).toEqual([]);
+    // Not settled: no try used, so it is checked again later.
+    expect(writes).toEqual([
+      {
+        op: 'upsert',
+        row: expect.objectContaining({
+          call_id: CALL_A,
+          status: 'failed',
+          attempts: 0,
+          error: 'unplayable',
+        }),
+      },
+    ]);
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -416,7 +427,10 @@ function tableDb(opts: {
   recordings: Record<string, unknown>[];
   transcripts: Record<string, unknown>[];
   playable: (callId: string) => boolean;
+  /** The database's now(): stamps updated_at as 357's trigger does. */
+  clock?: () => number;
 }) {
+  const stamp = () => new Date((opts.clock ?? (() => NOW))()).toISOString();
   const tables: Record<string, Record<string, unknown>[]> = {
     pbx_settings: [{ account_id: ACC, transcripts_enabled: true }],
     call_recordings: opts.recordings,
@@ -432,6 +446,8 @@ function tableDb(opts: {
     const tests: Array<(r: Record<string, unknown>) => boolean> = [];
     const orders: Array<[string, boolean]> = [];
     let window: [number, number] = [0, Infinity];
+    // Set by update(): the filters then pick the rows it writes.
+    let pending: Record<string, unknown> | null = null;
     const q: Record<string, unknown> = {};
     const chain =
       (f: (...a: never[]) => (r: Record<string, unknown>) => boolean) =>
@@ -467,6 +483,11 @@ function tableDb(opts: {
     };
     q.then = (res: (v: unknown) => unknown) => {
       const rows = tables[table].filter((r) => tests.every((t) => t(r)));
+      if (pending) {
+        for (const r of rows)
+          Object.assign(r, pending, { updated_at: stamp() });
+        return Promise.resolve({ error: null }).then(res);
+      }
       rows.sort((x, y) => {
         for (const [c, asc] of orders) {
           const d = String(x[c]).localeCompare(String(y[c]));
@@ -479,26 +500,22 @@ function tableDb(opts: {
         error: null,
       }).then(res);
     };
-    q.upsert = async (row: Record<string, unknown>) => {
+    q.upsert = async (
+      row: Record<string, unknown>,
+      o?: { ignoreDuplicates?: boolean }
+    ) => {
       const t = tables.call_transcripts;
       const i = t.findIndex((r) => r.call_id === row.call_id);
-      if (i >= 0) t[i] = { ...t[i], ...row };
-      else t.push({ ...row });
+      if (i >= 0) {
+        if (!o?.ignoreDuplicates)
+          t[i] = { ...t[i], ...row, updated_at: stamp() };
+      } else t.push({ ...row, updated_at: stamp() });
       return { error: null };
     };
+    // An update takes the same filters, then writes the rows they keep.
     q.update = (row: Record<string, unknown>) => {
-      const u = {
-        eq: (c: string, v: unknown) => {
-          tests.push((r) => r[c] === v);
-          return u;
-        },
-        then: (res: (v: unknown) => unknown) => {
-          for (const r of tables.call_transcripts)
-            if (tests.every((t) => t(r))) Object.assign(r, row);
-          return Promise.resolve({ error: null }).then(res);
-        },
-      };
-      return u;
+      pending = row;
+      return q;
     };
     return q;
   };
@@ -584,6 +601,130 @@ describe('transcribePendingRecordings over a full window', () => {
     expect(transcripts.find((t) => t.call_id === callId(60))).toMatchObject({
       status: 'done',
       attempts: 2,
+    });
+  });
+
+  it('settles failures whose recording is erased or past the window, and retries the next', async () => {
+    // 1-25 erased and 26-50 fetched before the window, each with an
+    // older failure than 51's, so they fill the 50-row retry read.
+    const recs = recordings(51).map((r, i) =>
+      i < 25
+        ? { ...r, erased_at: ago(700) }
+        : i < 50
+          ? { ...r, fetched_at: ago(15 * 1440) }
+          : r
+    );
+    const old = settled(1, 50, 'failed', 1).map((t, i) => ({
+      ...t,
+      updated_at: ago(900 - i),
+    }));
+    const { db, rpc, transcripts } = tableDb({
+      recordings: recs,
+      transcripts: [...old, ...settled(51, 51, 'failed', 1)],
+      playable: () => true,
+    });
+    expect(await run(db)).toEqual({ done: 1, failed: 50, skipped: 0 });
+    expect(doneIds(transcripts)).toEqual([callId(51)]);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    const byId = (i: number) =>
+      transcripts.find((t) => t.call_id === callId(i));
+    expect(byId(1)).toMatchObject({
+      status: 'failed',
+      error: 'gone',
+      attempts: TRANSCRIBE_MAX_ATTEMPTS,
+    });
+    expect(byId(50)).toMatchObject({
+      status: 'failed',
+      error: 'expired',
+      attempts: TRANSCRIBE_MAX_ATTEMPTS,
+    });
+    // Settled for good: the next run reads none of them.
+    expect(await run(db)).toEqual({
+      done: 0,
+      failed: 0,
+      skipped: 0,
+      idle: 'none_due',
+    });
+  });
+
+  it('rotates failures playback refuses to the back, and retries a newer one', async () => {
+    // 1-50 failed long ago and refused by playback now; 51 failed later.
+    const old = settled(1, 50, 'failed', 1).map((t, i) => ({
+      ...t,
+      updated_at: ago(900 - i),
+    }));
+    let clock = NOW;
+    const { db, transcripts } = tableDb({
+      recordings: recordings(51),
+      transcripts: [...old, ...settled(51, 51, 'failed', 1)],
+      playable: (id) => id === callId(51),
+      clock: () => clock,
+    });
+    const runAt = (t: number) =>
+      transcribePendingRecordings({
+        db,
+        now: () => t,
+        deadline: t + 45_000,
+        env: ENV,
+        fetcher: vi.fn(async () =>
+          Response.json({ text: 'Marhaba', language: 'ar' })
+        ) as unknown as typeof fetch,
+      });
+    const first = await runAt(clock);
+    clock += 5 * 60_000;
+    const second = await runAt(clock);
+    expect(first.done + second.done).toBe(1);
+    expect(doneIds(transcripts)).toEqual([callId(51)]);
+    // Rotated, not settled: no try used, the reason recorded.
+    expect(transcripts.find((t) => t.call_id === callId(1))).toMatchObject({
+      status: 'failed',
+      attempts: 1,
+      error: 'unplayable',
+      updated_at: new Date(NOW).toISOString(),
+    });
+  });
+
+  it('gives a new unplayable recording a rotating row, and transcribes it once it plays', async () => {
+    let clock = NOW;
+    let held = true;
+    const { db, rpc, transcripts } = tableDb({
+      recordings: recordings(1),
+      transcripts: [],
+      playable: () => !held,
+      clock: () => clock,
+    });
+    const runAt = (t: number) =>
+      transcribePendingRecordings({
+        db,
+        now: () => t,
+        deadline: t + 45_000,
+        env: ENV,
+        fetcher: vi.fn(async () =>
+          Response.json({ text: 'Marhaba', language: 'ar' })
+        ) as unknown as typeof fetch,
+      });
+    expect(await runAt(clock)).toMatchObject({ done: 0, skipped: 1 });
+    expect(transcripts).toEqual([
+      expect.objectContaining({
+        call_id: callId(1),
+        status: 'failed',
+        attempts: 0,
+        error: 'unplayable',
+      }),
+    ]);
+    // Not checked again by every run: the next one within the hour
+    // leaves it alone.
+    clock += 5 * 60_000;
+    expect(await runAt(clock)).toMatchObject({ idle: 'none_due' });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    // The hold is lifted: after the hour it is transcribed.
+    held = false;
+    clock += 61 * 60_000;
+    expect(await runAt(clock)).toMatchObject({ done: 1 });
+    expect(transcripts[0]).toMatchObject({
+      status: 'done',
+      body: 'Marhaba',
+      attempts: 1,
     });
   });
 
