@@ -3,6 +3,9 @@
   "owner": {
     "name": "Taamul Connect"
   },
+  "metadata": {
+    "description": "Claude plugins for Taamul Connect, the self-hosted WhatsApp CRM."
+  },
   "plugins": [
     {
       "name": "taamul-sales",
