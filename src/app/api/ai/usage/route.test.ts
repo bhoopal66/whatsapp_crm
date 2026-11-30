@@ -59,8 +59,28 @@ describe('GET /api/ai/usage', () => {
       kb_learn: { calls: 1, tokens: 6 },
       chat_assist: { calls: 1, tokens: 2 },
       meeting_notes: { calls: 1, tokens: 9 },
-      call_transcribe: { calls: 1, tokens: 1 },
+      call_transcribe: { calls: 1, tokens: 1, cost_usd: 0 },
     });
     expect(body.totals.total_tokens).toBe(37);
+  });
+
+  it('adds up the cost of transcription calls, given as a number or a string', async () => {
+    mocks.requireRole.mockResolvedValue({
+      supabase: fakeClient([
+        { ...row('call_transcribe', 0), cost_usd: 0.006 },
+        { ...row('call_transcribe', 0), cost_usd: '0.003' },
+        { ...row('draft', 5), cost_usd: null },
+      ]),
+      accountId: 'account-1',
+    });
+    const res = await GET(new Request('http://localhost/api/ai/usage'));
+    const body = await res.json();
+    expect(body.by_mode.call_transcribe).toEqual({
+      calls: 2,
+      tokens: 0,
+      cost_usd: 0.009,
+    });
+    expect(body.totals.cost_usd).toBe(0.009);
+    expect(body.totals.calls).toBe(3);
   });
 });

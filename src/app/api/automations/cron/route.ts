@@ -280,7 +280,9 @@ function scheduleChatFileSweep() {
 const notetakerDue = everyInterval(2 * 60_000);
 const refreshNotetakerOnce = singleFlight(
   () => refreshLiveSessions({ admin: supabaseAdmin() }),
-  null
+  null,
+  // Far longer than ten 15 s Vexa calls plus the notes: only a hung run.
+  { staleAfterMs: 10 * 60_000 }
 );
 
 function scheduleNotetakerRefresh() {

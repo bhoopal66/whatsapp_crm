@@ -9,12 +9,14 @@ import {
   bandBadge,
   judgeQuestionKey,
   judgmentWording,
+  jevMayShow,
   parseJudgeSettings,
   parseThresholdInput,
   thresholdPairError,
   thresholdRows,
   thresholdValue,
   visibleJudgments,
+  type JudgeSettings,
 } from './judge';
 
 const SQL = readFileSync(
@@ -234,5 +236,30 @@ describe('thresholdRows', () => {
     expect(rows[2]).toMatchObject({ strong: 0.95, possible: 0.7 });
     expect(judgeQuestionKey('J7b')).toBe('complete');
     expect(judgeQuestionKey('J11')).toBe('other');
+  });
+});
+
+describe('jevMayShow', () => {
+  const base: JudgeSettings = {
+    enabled: true,
+    strongTarget: 0.98,
+    banks: [],
+    thresholds: [],
+  };
+  it('asks only while the switch is on and some bank is in mode On', () => {
+    expect(
+      jevMayShow({ ...base, banks: [{ bankCode: 'ENBD', mode: 'on' }] })
+    ).toBe(true);
+    expect(
+      jevMayShow({ ...base, banks: [{ bankCode: 'ENBD', mode: 'shadow' }] })
+    ).toBe(false);
+    expect(jevMayShow({ ...base, banks: [] })).toBe(false);
+    expect(
+      jevMayShow({
+        ...base,
+        enabled: false,
+        banks: [{ bankCode: 'ENBD', mode: 'on' }],
+      })
+    ).toBe(false);
   });
 });

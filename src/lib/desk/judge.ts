@@ -25,6 +25,16 @@ export interface JudgeSettings {
   thresholds: JudgeThreshold[];
 }
 
+/**
+ * Whether the Sorting queue should ask for Jev's shown answers at all: not
+ * while the workspace switch is off or no bank is in mode "On" (the read
+ * would always come back empty). Settings that could not be read are not
+ * passed here: the caller then keeps asking, and the database decides.
+ */
+export function jevMayShow(s: JudgeSettings): boolean {
+  return s.enabled && s.banks.some((b) => b.mode === 'on');
+}
+
 const MODES: ReadonlySet<string> = new Set(JUDGE_MODES);
 
 function obj(v: unknown): Record<string, unknown> {

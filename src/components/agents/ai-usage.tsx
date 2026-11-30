@@ -12,6 +12,7 @@ import {
   MessagesSquare,
   PencilLine,
   NotebookPen,
+  AudioLines,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
@@ -43,6 +44,8 @@ interface UsageResponse {
     prompt_tokens: number;
     completion_tokens: number;
     total_tokens: number;
+    /** 369: USD where known; absent from older servers. */
+    cost_usd?: number;
   };
   by_mode: {
     auto_reply: { calls: number; tokens: number };
@@ -58,6 +61,9 @@ interface UsageResponse {
     chat_assist?: { calls: number; tokens: number };
     // Meeting notes from the note taker (migration 359); absent from older servers.
     meeting_notes?: { calls: number; tokens: number };
+    // Call transcription through OpenAI (migration 369): no tokens, a
+    // cost from the audio length; absent from older servers.
+    call_transcribe?: { calls: number; tokens: number; cost_usd?: number };
   };
   by_model: {
     model: string;
@@ -127,7 +133,9 @@ export function AiUsageCard() {
       day: format(parseISO(d.date), 'MMM d', { locale: dateFnsLocale() }),
       [tokensSeries]: d.tokens,
     })) ?? [];
-  const hasSpend = (data?.totals.total_tokens ?? 0) > 0;
+  // A transcription has calls and a cost but no tokens.
+  const hasSpend =
+    (data?.totals.total_tokens ?? 0) > 0 || (data?.totals.calls ?? 0) > 0;
 
   return (
     <Card>
@@ -212,6 +220,14 @@ export function AiUsageCard() {
                 )}
                 icon={NotebookPen}
               />
+              <Stat
+                label={t('callTranscription')}
+                value={t('callsAndCost', {
+                  calls: data.by_mode.call_transcribe?.calls ?? 0,
+                  cost: formatUsd(data.by_mode.call_transcribe?.cost_usd ?? 0),
+                })}
+                icon={AudioLines}
+              />
             </div>
 
             <div>
@@ -267,6 +283,12 @@ export function AiUsageCard() {
       </CardContent>
     </Card>
   );
+}
+
+/** Dollars with cents; a fraction of a cent still reads as more than 0. */
+function formatUsd(usd: number): string {
+  const digits = usd > 0 && usd < 0.01 ? 4 : 2;
+  return `$${usd.toFixed(digits)}`;
 }
 
 function Stat({

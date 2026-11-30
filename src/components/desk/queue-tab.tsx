@@ -79,6 +79,7 @@ import { DeskSelect } from './desk-select';
 import { DisabledHint } from './disabled-hint';
 import { FilePreview, PreviewBeside } from './file-preview';
 import { JevReads } from './jev-reads';
+import { jevMayShow } from '@/lib/desk/judge';
 import { LoadFailed } from './load-failed';
 import { useDocTypes } from './use-doc-types';
 
@@ -102,6 +103,18 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
   const tu = useTranslations('DeskFriendly');
   const locale = useLocale();
   const [items, setItems] = useState<QueueItem[] | null>(null);
+  // Jev's answers are asked for per upload only while Jev can show any:
+  // null = settings not read (yet, or refused), so keep asking.
+  const [jevOn, setJevOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    void deskApi.judge().then((r) => {
+      if (live && r.ok) setJevOn(jevMayShow(r.data));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   const [denied, setDenied] = useState(false);
   const [failed, setFailed] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -292,11 +305,13 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
                 {tu('queue.keysHint')}
               </p>
               <FocusDetails item={focused} banks={banks} />
-              <JevReads
-                key={`jev-${focused.itemId}`}
-                itemId={focused.itemId}
-                banks={banks}
-              />
+              {jevOn !== false && (
+                <JevReads
+                  key={`jev-${focused.itemId}`}
+                  itemId={focused.itemId}
+                  banks={banks}
+                />
+              )}
               <PreviewBeside
                 preview={
                   focused.hasFile && (

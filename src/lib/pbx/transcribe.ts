@@ -110,10 +110,10 @@ export interface TranscribeUsage {
  * 2026-11-30). A model not here (a dated snapshot, a new release) logs
  * cost 0: the call is still counted, just not priced.
  */
+// Per-minute models only: the gpt-4o transcribe models report tokens, not
+// seconds, so a per-minute price could never apply to them (they count $0).
 export const TRANSCRIBE_PRICES: Readonly<Record<string, number>> = {
   'whisper-1': 0.006,
-  'gpt-4o-transcribe': 0.006,
-  'gpt-4o-mini-transcribe': 0.003,
 };
 
 /** USD for `seconds` of audio on `model`, to the micro-dollar. 0 for an

@@ -25,6 +25,8 @@ interface UsageRow {
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;
+  /** 369: USD, set only where the cost is known (call transcription). */
+  cost_usd: number | string | null;
 }
 
 /**
@@ -61,7 +63,7 @@ export async function GET(request: Request) {
     const { data, error } = await supabase
       .from('ai_usage_log')
       .select(
-        'created_at, mode, provider, model, prompt_tokens, completion_tokens, total_tokens'
+        'created_at, mode, provider, model, prompt_tokens, completion_tokens, total_tokens, cost_usd'
       )
       .eq('account_id', accountId)
       .gte('created_at', since.toISOString())
@@ -84,6 +86,8 @@ export async function GET(request: Request) {
     let promptTokens = 0;
     let completionTokens = 0;
     let totalTokens = 0;
+    let costUsd = 0;
+    let transcribeCostUsd = 0;
 
     // Per-mode + per-model tallies.
     const byMode: Record<
@@ -119,6 +123,12 @@ export async function GET(request: Request) {
       promptTokens += r.prompt_tokens;
       completionTokens += r.completion_tokens;
       totalTokens += r.total_tokens;
+      // numeric comes back as a number or a string; NULL = not known.
+      const cost = Number(r.cost_usd ?? 0);
+      if (Number.isFinite(cost)) {
+        costUsd += cost;
+        if (r.mode === 'call_transcribe') transcribeCostUsd += cost;
+      }
 
       // `mode` is DB-CHECK-constrained to the values above (369).
       byMode[r.mode].calls += 1;
@@ -152,8 +162,15 @@ export async function GET(request: Request) {
         prompt_tokens: promptTokens,
         completion_tokens: completionTokens,
         total_tokens: totalTokens,
+        cost_usd: Math.round(costUsd * 1e6) / 1e6,
       },
-      by_mode: byMode,
+      by_mode: {
+        ...byMode,
+        call_transcribe: {
+          ...byMode.call_transcribe,
+          cost_usd: Math.round(transcribeCostUsd * 1e6) / 1e6,
+        },
+      },
       by_model: byModel,
       daily: [...daily.values()],
     });

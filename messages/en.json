@@ -14706,7 +14706,9 @@
     "modelRow": "{tokens} tok · {calls, plural, one {# call} other {# calls}}",
     "truncated": "Showing a partial window — usage is high enough that only the most recent records are summarized here.",
     "loadFailed": "Failed to load usage",
-    "meetingNotes": "Meeting notes"
+    "meetingNotes": "Meeting notes",
+    "callTranscription": "Call transcription",
+    "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
     "open": "Assistant",

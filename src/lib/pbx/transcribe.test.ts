@@ -415,8 +415,9 @@ describe('transcription usage', () => {
 
   it('prices audio by the minute, and an unknown model or length at 0', () => {
     expect(transcribeCostUsd('whisper-1', 90)).toBe(0.009);
-    expect(transcribeCostUsd('gpt-4o-transcribe', 60)).toBe(0.006);
-    expect(transcribeCostUsd('gpt-4o-mini-transcribe', 120)).toBe(0.006);
+    // Token-priced models are not priced per minute here.
+    expect(transcribeCostUsd('gpt-4o-transcribe', 60)).toBe(0);
+    expect(transcribeCostUsd('gpt-4o-mini-transcribe', 120)).toBe(0);
     expect(transcribeCostUsd('some-new-model', 600)).toBe(0);
     expect(transcribeCostUsd('whisper-1', null)).toBe(0);
   });

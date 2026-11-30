@@ -14706,7 +14706,9 @@
     "modelRow": "{tokens} رمز · {calls, plural, one {# استدعاء} other {# استدعاءات}}",
     "truncated": "يُعرض جزء من الفترة فقط: الاستخدام مرتفع بحيث تُلخَّص هنا أحدث السجلات فقط.",
     "loadFailed": "تعذّر تحميل الاستخدام",
-    "meetingNotes": "ملاحظات الاجتماعات"
+    "meetingNotes": "ملاحظات الاجتماعات",
+    "callTranscription": "نسخ المكالمات",
+    "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
     "open": "المساعد",

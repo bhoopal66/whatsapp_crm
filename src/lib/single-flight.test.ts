@@ -45,4 +45,34 @@ describe('singleFlight', () => {
     await expect(a).rejects.toThrow('vexa down');
     await expect(once()).resolves.toBe('again');
   });
+
+  it('stops waiting on a run that is stuck past staleAfterMs', async () => {
+    let t = 0;
+    const stuck = pending<string>();
+    const run = vi
+      .fn<() => Promise<string>>()
+      .mockReturnValueOnce(stuck.promise)
+      .mockResolvedValue('fresh');
+    const once = singleFlight(run, 'busy', {
+      staleAfterMs: 1000,
+      now: () => t,
+    });
+
+    void once();
+    t = 999;
+    await expect(once()).resolves.toBe('busy');
+    t = 1000;
+    const second = pending<string>();
+    run.mockReturnValueOnce(second.promise);
+    const b = once();
+    expect(run).toHaveBeenCalledTimes(2);
+
+    // The stuck run settling late does not free the newer run's slot.
+    stuck.finish('late');
+    await Promise.resolve();
+    t = 1500;
+    await expect(once()).resolves.toBe('busy');
+    second.finish('second');
+    await expect(b).resolves.toBe('second');
+  });
 });
