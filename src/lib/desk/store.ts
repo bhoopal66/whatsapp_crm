@@ -1125,6 +1125,30 @@ export class DeskStore {
     return parseReadyCheck(r);
   }
 
+  /**
+   * Ask the case file reviewer for a fresh draft of a desk case (376):
+   * true when one was queued, false when one is already on its way (a
+   * pending draft, or the case queued). Writers of the case only.
+   */
+  async requestReview(
+    actor: string,
+    account: string,
+    caseId: string
+  ): Promise<boolean> {
+    const r = (
+      await this.rpc('desk_case_request_review', {
+        p_actor: actor,
+        p_account: account,
+        p_case: caseId,
+      })
+    )[0] as unknown;
+    // A scalar boolean RPC arrives as itself (deskRpc wraps it) or,
+    // from some clients, under its function's name.
+    if (typeof r === 'boolean') return r;
+    const v = r && typeof r === 'object' ? Object.values(r)[0] : r;
+    return v === true;
+  }
+
   /** Whether a desk case's packet is built only when ready (366). */
   async gate(
     account: string

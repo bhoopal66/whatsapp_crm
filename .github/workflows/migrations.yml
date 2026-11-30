@@ -1927,3 +1927,11 @@ jobs:
       # second failure does not re-arm the retries. Rolled back.
       - name: Verify a failed group file gives way (375)
         run: supabase db query --local --file supabase/ci/verify-group-intake-failed-gives-way.sql
+
+      # Migration 376: the Ready check's sign-off counts only a draft
+      # created after the newest passed file; staff can ask for a review
+      # when none is on its way (one queued, none twice); another
+      # workspace's case, the reviewer off and a closed case are refused.
+      # Rolled back.
+      - name: Verify Ready check sign-off and review request (376)
+        run: supabase db query --local --file supabase/ci/verify-ready-gate-signoff.sql

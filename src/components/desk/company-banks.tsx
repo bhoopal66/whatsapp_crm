@@ -24,7 +24,7 @@ import {
   type CompanyOverview,
   type OverviewFile,
 } from '@/lib/desk/shared-docs';
-import type { ReadyCheck } from '@/lib/desk/ready';
+import { canRequestReview, type ReadyCheck } from '@/lib/desk/ready';
 
 import { deskApi, type CaseReadiness } from './desk-api';
 import { DeskSelect } from './desk-select';
@@ -127,7 +127,7 @@ export function CompanyBanks({ company }: { company: DeskCompany }) {
           <LoadFailed title={t('banks.checklist')} onRetry={load} />
         )}
         {list && list.items.length > 0 && (
-          <Checklist list={list} ready={ready} />
+          <Checklist list={list} ready={ready} onChanged={load} />
         )}
 
         {o.files.length === 0 ? (
@@ -336,9 +336,11 @@ const CELL_CLASS: Record<string, string> = {
 function Checklist({
   list,
   ready,
+  onChanged,
 }: {
   list: ApplicationChecklist;
   ready: CaseReadiness[] | null;
+  onChanged: () => Promise<unknown>;
 }) {
   const t = useTranslations('Desk');
   const checkOf = (caseId: string) =>
@@ -422,7 +424,13 @@ function Checklist({
                   const check = checkOf(c.caseId);
                   return (
                     <td key={c.caseId} className="px-3 py-2 align-top">
-                      {check && <ReadyCell check={check} />}
+                      {check && (
+                        <ReadyCell
+                          caseId={c.caseId}
+                          check={check}
+                          onChanged={onChanged}
+                        />
+                      )}
                     </td>
                   );
                 })}
@@ -439,7 +447,15 @@ function Checklist({
 }
 
 /** One case's Ready check: Ready, or what still stands in the way. */
-function ReadyCell({ check }: { check: ReadyCheck }) {
+function ReadyCell({
+  caseId,
+  check,
+  onChanged,
+}: {
+  caseId: string;
+  check: ReadyCheck;
+  onChanged: () => Promise<unknown>;
+}) {
   const t = useTranslations('Desk');
   // The reviewer is off: no sign-off can come, so it is not asked.
   const unsigned = check.signOff.status === 'reviewer_off' && (
@@ -469,6 +485,43 @@ function ReadyCell({ check }: { check: ReadyCheck }) {
           </li>
         ))}
       </ul>
+      {canRequestReview(check) && (
+        <RequestReview caseId={caseId} onChanged={onChanged} />
+      )}
     </div>
+  );
+}
+
+/**
+ * 376: ask the case file reviewer for a fresh draft. A review is queued
+ * only when a file passes, so a case whose files passed before the
+ * reviewer was switched on, or whose draft was rejected, needs this.
+ */
+function RequestReview({
+  caseId,
+  onChanged,
+}: {
+  caseId: string;
+  onChanged: () => Promise<unknown>;
+}) {
+  const t = useTranslations('Desk');
+  const [busy, setBusy] = useState(false);
+  const ask = async () => {
+    setBusy(true);
+    const r = await deskApi.requestReview(caseId);
+    setBusy(false);
+    if (!r.ok) {
+      toast.error(r.error);
+      return;
+    }
+    toast.success(
+      r.data ? t('ready.reviewRequested') : t('ready.reviewWaiting')
+    );
+    await onChanged();
+  };
+  return (
+    <Button size="sm" variant="outline" disabled={busy} onClick={ask}>
+      {t('ready.requestReview')}
+    </Button>
   );
 }

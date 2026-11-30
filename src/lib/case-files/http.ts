@@ -56,7 +56,7 @@ export const CASE_FILES_REFUSAL_HTTP: Readonly<
   },
   READY_CHECK_FAILED: {
     status: 409,
-    text: 'The case is not ready: see its Ready check on the case desk',
+    text: 'The case is not ready: see its Ready check on the case desk, and request a review there if it waits for sign-off',
   },
   BUILD_INVALID: {
     status: 409,

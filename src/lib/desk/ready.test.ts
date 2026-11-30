@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  canRequestReview,
   mergeOverview,
   parseBlocker,
   parseReadyCheck,
@@ -18,11 +19,28 @@ const SQL = readFileSync(
 );
 
 describe('READY_BLOCKER_CODES', () => {
-  it('is every blocker 366 can name, and nothing else', () => {
-    const evalFn = SQL.slice(
-      SQL.indexOf('FUNCTION public.desk_case_ready_eval'),
-      SQL.indexOf('FUNCTION public.desk_case_ready(')
-    );
+  // 376 restates the evaluation (the sign-off rule): the live body.
+  const SQL376 = readFileSync(
+    join(process.cwd(), 'supabase/migrations/376_ready_gate_signoff.sql'),
+    'utf8'
+  );
+  it.each([
+    [
+      '366',
+      SQL.slice(
+        SQL.indexOf('FUNCTION public.desk_case_ready_eval'),
+        SQL.indexOf('FUNCTION public.desk_case_ready(')
+      ),
+    ],
+    [
+      '376',
+      SQL376.slice(
+        SQL376.indexOf('FUNCTION public.desk_case_ready_eval'),
+        SQL376.indexOf('FUNCTION public.desk_case_request_review(')
+      ),
+    ],
+  ])('is every blocker %s can name, and nothing else', (_m, evalFn) => {
+    expect(evalFn.length).toBeGreaterThan(100);
     // Document problems are written lower-case and upper()-ed.
     const docs = [...evalFn.matchAll(/THEN '([a-z_]+)'/g)].map((m) =>
       m[1].toUpperCase()
@@ -178,5 +196,30 @@ describe('mergeOverview', () => {
     expect(m).toEqual([
       { ...row('RAK', 'second'), extra: null, status: 'second' },
     ]);
+  });
+});
+
+describe('canRequestReview (376)', () => {
+  const check = (blockers: string[], status: string, ready = false) =>
+    parseReadyCheck({ ready, blockers, sign_off: { status } });
+
+  it('offers a review where the sign-off blocks and none waits', () => {
+    expect(canRequestReview(check(['NO_SIGN_OFF'], 'none'))).toBe(true);
+    expect(canRequestReview(check(['NO_SIGN_OFF'], 'rejected'))).toBe(true);
+    expect(
+      canRequestReview(check(['MISSING:moa', 'SIGN_OFF_STALE'], 'stale'))
+    ).toBe(true);
+  });
+
+  it('does not offer one while a draft waits for a decision', () => {
+    expect(canRequestReview(check(['NO_SIGN_OFF'], 'pending'))).toBe(false);
+  });
+
+  it('does not offer one when the sign-off is not what blocks', () => {
+    expect(canRequestReview(check([], 'approved', true))).toBe(false);
+    expect(canRequestReview(check(['MISSING:moa'], 'approved'))).toBe(false);
+    expect(canRequestReview(check(['NOT_PASSED:moa'], 'reviewer_off'))).toBe(
+      false
+    );
   });
 });

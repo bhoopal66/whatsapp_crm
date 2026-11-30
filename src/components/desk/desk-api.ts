@@ -205,6 +205,13 @@ export const deskApi = {
       undefined,
       (b) => b.cases as CaseReadiness[]
     ),
+  // 376: ask the case file reviewer for a fresh draft
+  requestReview: (caseId: string) =>
+    call(
+      `/api/desk/cases/${encodeURIComponent(caseId)}/review`,
+      { method: 'POST' },
+      (b) => b.queued === true
+    ),
   gate: () => call('/api/desk/gate', undefined, (b) => b.gate as DeskGate),
   setGate: (on: boolean) =>
     call('/api/desk/gate', json('PUT', { on }), (b) => b.gate as DeskGate),

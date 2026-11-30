@@ -65,6 +65,23 @@ describe('desk refusals', () => {
     expect(DESK_REFUSAL_HTTP.REVIEWER_OFF.status).toBe(409);
   });
 
+  it('knows every hint 376 raises (asking for a review)', () => {
+    const sql = readFileSync(
+      join(process.cwd(), 'supabase/migrations/376_ready_gate_signoff.sql'),
+      'utf8'
+    );
+    const hints = new Set(
+      [...sql.matchAll(/desk_refuse\('[a-z_]+', '([A-Z_]+)'/g)].map((m) => m[1])
+    );
+    expect([...hints].sort()).toEqual([
+      'CASE_CLOSED',
+      'CASE_NOT_FOUND',
+      'NOT_ALLOWED',
+      'REVIEWER_OFF',
+    ]);
+    for (const h of hints) expect(DESK_REFUSALS).toContain(h);
+  });
+
   it('knows every hint 367 raises (Jev on uploads)', () => {
     const sql = readFileSync(
       join(process.cwd(), 'supabase/migrations/367_desk_judgments.sql'),
