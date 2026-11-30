@@ -434,4 +434,7 @@ point for guarded sends (broadcasts, automation templates, HR, desk digests,
 CSAT, call service details); rules live in `guard.ts`. Enforce is off by
 default. It must never block an agent's inbox reply, and a log failure never
 stops a session reply or a utility template. Runbook:
-`docs/runbook-meta-restriction.md`.
+`docs/runbook-meta-restriction.md`. Retention (370): the automations cron
+deletes `send_protection_decisions` older than 90 days daily through
+`send_protection_decisions_purge`, the one DELETE the append-only trigger
+lets through (a transaction-local setting only the purge sets).

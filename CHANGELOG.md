@@ -46,6 +46,20 @@ editable by owners and admins.
 
 **Migration required:** apply `373_desk_judgments_read.sql` (after 367).
 
+### Fixed: number-protection decisions older than 90 days are deleted daily (**Migration required: 370**)
+
+Apply `370_send_protection_retention.sql` as a superuser or BYPASSRLS
+role, before the build. It restates 360's
+`send_protection_decisions_append_only()`: apply in order, once.
+
+- The send guard records one decision for every guarded send (each
+  broadcast recipient, automation template, CSAT request, desk digest,
+  HR automated message and call service details), in watch mode too,
+  and nothing removed them. The automations cron now deletes decisions
+  older than 90 days once a day, in batches, through
+  `send_protection_decisions_purge`. The log stays append-only for
+  everything else: no update, and no other delete.
+
 ### Added: the group wall
 
 **Group wall** (under Conversations) shows up to 8 WhatsApp groups side

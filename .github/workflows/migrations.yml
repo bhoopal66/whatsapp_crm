@@ -1906,3 +1906,10 @@ jobs:
       # nothing for another workspace or a sorted upload. Rolled back.
       - name: Verify desk Jev shown judgments read (373)
         run: supabase db query --local --file supabase/ci/verify-desk-judgments-read.sql
+
+      # Migration 370: the send guard's decision log stays append-only
+      # (UPDATE, plain DELETE and TRUNCATE refused, also with the purge
+      # setting on); the purge takes only rows before its cut-off,
+      # oldest first, at most p_limit; service role only. Rolled back.
+      - name: Verify send protection retention (370)
+        run: supabase db query --local --file supabase/ci/verify-send-protection-retention.sql

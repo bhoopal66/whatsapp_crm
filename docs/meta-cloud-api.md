@@ -169,7 +169,9 @@ them.
 The card also holds the daily marketing count cap, daily marketing
 spend cap and daily AI spend cap (USD; empty means none), set by an
 owner or admin, and lists the last 50 decisions
-(`send_protection_decisions`, migration 360).
+(`send_protection_decisions`, migration 360). Decisions are kept 90
+days: the automations cron deletes older ones once a day (migration
+370).
 
 Guarded today: broadcasts, automation template sends, HR automated
 messages (WhatsApp), desk digests, CSAT requests and call service

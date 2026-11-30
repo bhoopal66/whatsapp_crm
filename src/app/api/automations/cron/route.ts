@@ -554,6 +554,67 @@ function scheduleTimeRunsPurge() {
 }
 
 /**
+ * The send guard's decision log (migration 360) gets one row per guarded
+ * send, watch mode included; rows past 90 days go (migration 370's
+ * send_protection_decisions_purge, the only DELETE the append-only
+ * trigger lets through). Once a day per process, inside after(), in
+ * batches of the oldest SEND_PROTECTION_PURGE_LIMIT until a batch comes
+ * back short or the time budget is spent; whatever is left goes in the
+ * next run. A failure is only logged.
+ */
+const sendProtectionPurgeDue = everyInterval(24 * 60 * 60_000);
+const SEND_PROTECTION_KEEP_DAYS = 90;
+const SEND_PROTECTION_PURGE_LIMIT = 5_000;
+const SEND_PROTECTION_PURGE_BUDGET_MS = 20_000;
+
+async function purgeSendProtectionDecisions(): Promise<number> {
+  const db = supabaseAdmin();
+  const started = Date.now();
+  const before = new Date(
+    started - SEND_PROTECTION_KEEP_DAYS * 24 * 60 * 60_000
+  ).toISOString();
+  let total = 0;
+  for (;;) {
+    const { data, error } = await db.rpc('send_protection_decisions_purge', {
+      p_before: before,
+      p_limit: SEND_PROTECTION_PURGE_LIMIT,
+    });
+    if (error) throw new Error(error.message);
+    const deleted = typeof data === 'number' ? data : 0;
+    total += deleted;
+    if (deleted < SEND_PROTECTION_PURGE_LIMIT) return total;
+    if (Date.now() - started >= SEND_PROTECTION_PURGE_BUDGET_MS) return total;
+  }
+}
+
+function scheduleSendProtectionPurge() {
+  try {
+    if (!sendProtectionPurgeDue()) return;
+    after(async () => {
+      try {
+        const deleted = await purgeSendProtectionDecisions();
+        if (deleted > 0) {
+          console.log(
+            '[automations-cron] send protection purge removed',
+            deleted
+          );
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] send protection purge failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the send protection purge:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * The deal-room reconcile (module 014c, migration 088): rooms still
  * `creating` after 2 minutes. `GET /api/deal-rooms/cron` is its own
  * endpoint; this runs it at most every 2 minutes per process, inside
@@ -1287,6 +1348,7 @@ export async function GET(request: Request) {
   scheduleJourneyTick();
   scheduleTimeBasedAutomations();
   scheduleTimeRunsPurge();
+  scheduleSendProtectionPurge();
   scheduleDealRoomReconcile();
   scheduleSubmissionGroups();
   scheduleCaseSla();
