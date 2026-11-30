@@ -26,7 +26,7 @@ import {
 } from '@/lib/cases/server';
 import { CaseRefusedError } from '@/lib/cases/store';
 
-import { buildCaseFacts, type CaseFacts } from './facts';
+import { buildCaseFacts, factText, type CaseFacts } from './facts';
 import { parseCaseToolArgs, type CaseAssistTool } from './tools';
 
 export type CaseAssistErrorCode =
@@ -115,7 +115,10 @@ export function caseAssistHandlers(
           write: true,
         });
         // The stage the person saw when they confirmed: moved since, nothing moves.
-        if (c.stage !== args.from) throw new CaseAssistActionError('changed');
+        // `from` was built from the facts, whose stage went through factText
+        // (clipped, no < >), so the raw stage is compared the same way.
+        if (factText(c.stage) !== args.from)
+          throw new CaseAssistActionError('changed');
         const result = await store.setStage(c.id, scope.userId, args.to, null);
         const moved = stageChangedEvent(
           {

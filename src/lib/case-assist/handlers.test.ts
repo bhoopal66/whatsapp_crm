@@ -117,6 +117,23 @@ describe('case assist handlers', () => {
     expect(deferred).toHaveLength(1);
   });
 
+  it.each([
+    ['an 85-character stage', 'S'.repeat(85), 'S'.repeat(80)],
+    ['a stage with < and >', 'Docs <hold> ok', 'Docs hold ok'],
+  ])(
+    'moves a case whose stage is %s, seen as its facts text',
+    async (_n, raw, seen) => {
+      m.load.mockResolvedValue({
+        case: { ...kase, stage: raw },
+        role: 'agent',
+      });
+      const { h } = handlers();
+      await expect(
+        h.case_move_stage({ caseId: CASE, from: seen, to: 'Submitted' }, CTX)
+      ).resolves.toEqual({ moved: true, stage: 'Submitted' });
+    }
+  );
+
   it('refuses a stale stage, a final stage and a role without write', async () => {
     const { h } = handlers();
     await expect(
