@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: time-based automations message a customer at most once a day
+
+- A time-based automation could be set to run every hour (or every minute), and its messages are not covered by the daily sending limit or quiet hours, so it could message every customer at its chat tag again and again, day and night, putting a WhatsApp number at risk of a ban. A schedule now runs at most once a day: the minute and the hour must each be one number, the "Every hour" choice is gone from the builder, and such a schedule is refused when you save. One saved earlier is skipped (and noted in the server log) until it is changed.
+- Closed chats are no longer included; only open and pending chats at the tag get the automation.
+- A chat that this automation already ran for in the last 20 hours is skipped, so moving the time later on a day that already ran no longer messages the same customers twice.
+- An unknown time zone is refused when you save, instead of quietly being read as Dubai time.
+
 ### Fixed: note-taker refreshes no longer overlap
 
 - The meeting note taker's background refresh (every 2 minutes) could start again while a slow run was still waiting on the Vexa server, repeating the same requests. A tick now skips while the previous run is still going.

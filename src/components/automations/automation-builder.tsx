@@ -1242,6 +1242,8 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
           toast.error(t('toasts.tooManySteps', { max: MAX_RUN_STEPS }));
         } else if (firstIssue?.code === 'too_many_webhooks') {
           toast.error(t('toasts.tooManyWebhooks', { max: MAX_RUN_WEBHOOKS }));
+        } else if (firstIssue?.code === 'schedule_more_than_daily') {
+          toast.error(t('toasts.scheduleOncePerDay'));
         } else if (firstIssue?.message) {
           toast.error(firstIssue.message, {
             description: firstIssue.path ? `at ${firstIssue.path}` : undefined,
@@ -1501,7 +1503,7 @@ function TriggerCard({
 
 /**
  * A time-based trigger's schedule as presets (every day / weekdays at a
- * time, every hour) over the same cron string the trigger has always
+ * time; no hourly one, since a schedule runs at most once a day) over the same cron string the trigger has always
  * stored; anything else stays editable as raw cron under "Custom".
  * The mode is local state so choosing Custom over a preset-shaped
  * value does not snap back to the preset.

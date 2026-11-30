@@ -21,6 +21,7 @@ vi.mock('./admin-client', () => {
     supabaseAdmin: () => ({
       from: (table: string) => {
         const filters: [string, unknown][] = [];
+        const preds: ((r: Record<string, unknown>) => boolean)[] = [];
         let above: [string, string] | null = null;
         let sort: [string, boolean] | null = null;
         let cap = Infinity;
@@ -39,6 +40,7 @@ vi.mock('./admin-client', () => {
           let all = (rows ?? source()).filter(
             (r) =>
               filters.every(([c, v]) => (r[c] ?? null) === v) &&
+              preds.every((p) => p(r)) &&
               (!above || String(r[above[0]]) > above[1])
           );
           if (sort) {
@@ -59,6 +61,18 @@ vi.mock('./admin-client', () => {
           select: () => b,
           eq: (c: string, v: unknown) => (filters.push([c, v]), b),
           is: (c: string, v: unknown) => (filters.push([c, v]), b),
+          neq: (c: string, v: unknown) => (
+            preds.push((r) => r[c] !== undefined && r[c] !== v),
+            b
+          ),
+          in: (c: string, vs: unknown[]) => (
+            preds.push((r) => vs.includes(r[c])),
+            b
+          ),
+          gte: (c: string, v: string) => (
+            preds.push((r) => String(r[c]) >= v),
+            b
+          ),
           gt: (c: string, v: string) => ((above = [c, v]), b),
           order: (c: string, o?: { ascending?: boolean }) => (
             (sort = [c, o?.ascending !== false]),
@@ -108,6 +122,7 @@ beforeEach(() => {
       account_id: 'acc',
       chat_tag_id: 'tag-1',
       personal_owner_id: null,
+      status: 'open',
       contact: ok,
     },
     {
@@ -116,6 +131,7 @@ beforeEach(() => {
       account_id: 'acc',
       chat_tag_id: 'tag-1',
       personal_owner_id: null,
+      status: 'open',
       contact: { ...ok, opted_out_at: '2026-01-01' },
     },
     {
@@ -124,6 +140,7 @@ beforeEach(() => {
       account_id: 'acc',
       chat_tag_id: 'tag-2',
       personal_owner_id: null,
+      status: 'open',
       contact: ok,
     },
     {
@@ -132,6 +149,7 @@ beforeEach(() => {
       account_id: 'other',
       chat_tag_id: 'tag-1',
       personal_owner_id: null,
+      status: 'open',
       contact: ok,
     },
   ];
@@ -204,6 +222,7 @@ describe('runTimeBasedAutomations', () => {
       account_id: 'acc',
       chat_tag_id: 'tag-1',
       personal_owner_id: null,
+      status: 'open',
       contact: ok,
     }));
     const startedPerPass: number[] = [];
@@ -241,6 +260,110 @@ describe('runTimeBasedAutomations', () => {
     expect(h.run.mock.calls.map((c) => c[0].conversationId)).toEqual(['c2']);
   });
 
+  it('leaves closed chats out and keeps pending ones', async () => {
+    h.conversations[0].status = 'closed';
+    h.conversations[1] = {
+      ...h.conversations[1],
+      status: 'pending',
+      contact: ok,
+    };
+    const r = await runTimeBasedAutomations(new Date('2026-11-28T05:01:00Z'));
+    expect(r).toEqual({ due: 1, started: 1 });
+    expect(h.run.mock.calls.map((c) => c[0].conversationId)).toEqual(['c2']);
+  });
+
+  it.each([
+    ['hourly', '0 * * * *'],
+    ['every minute', '* * * * *'],
+    ['two hours listed', '0 9,15 * * *'],
+  ])(
+    'skips a saved %s schedule and logs its id once a pass',
+    async (_, schedule) => {
+      h.automations.push({
+        ...h.automations[0],
+        id: 'a2',
+        trigger_config: { schedule, chat_tag_id: 'tag-1' },
+      });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const r = await runTimeBasedAutomations(
+          new Date('2026-11-28T05:01:00Z')
+        );
+        // a1 (daily at 09:00 Dubai) still runs; a2 never does.
+        expect(r).toEqual({ due: 1, started: 1 });
+        expect(h.run.mock.calls.every((c) => c[0].automation.id === 'a1')).toBe(
+          true
+        );
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith(
+          '[automations] time-based: skipped, schedule runs more than once a day: a2'
+        );
+      } finally {
+        warn.mockRestore();
+      }
+    }
+  );
+
+  describe('a chat this automation ran for lately', () => {
+    const claimAt = (occurrence: string) =>
+      h.claims.push({
+        automation_id: 'a1',
+        account_id: 'acc',
+        conversation_id: 'c1',
+        occurrence_at: occurrence,
+      });
+
+    it('is skipped when claimed 3 hours ago', async () => {
+      claimAt('2026-11-28T02:01:00.000Z');
+      const r = await runTimeBasedAutomations(new Date('2026-11-28T05:01:00Z'));
+      expect(r).toEqual({ due: 1, started: 0 });
+      expect(h.run).not.toHaveBeenCalled();
+    });
+
+    it('is started when claimed 21 hours ago', async () => {
+      claimAt('2026-11-27T08:01:00.000Z');
+      const r = await runTimeBasedAutomations(new Date('2026-11-28T05:01:00Z'));
+      expect(r).toEqual({ due: 1, started: 1 });
+      expect(h.run.mock.calls[0][0].conversationId).toBe('c1');
+    });
+
+    it('is not run twice in a day when the schedule is moved later', async () => {
+      await runTimeBasedAutomations(new Date('2026-11-28T05:01:00Z'));
+      expect(h.run).toHaveBeenCalledTimes(1);
+      // 09:00 ran; at 09:10 the schedule becomes 09:05, still in grace.
+      h.automations[0].trigger_config = {
+        schedule: '5 9 * * *',
+        chat_tag_id: 'tag-1',
+      };
+      const r = await runTimeBasedAutomations(new Date('2026-11-28T05:10:00Z'));
+      expect(r).toEqual({ due: 1, started: 0 });
+      expect(h.run).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not let skipped chats crowd out the rest of the tag', async () => {
+      h.conversations = Array.from({ length: 150 }, (_, i) => ({
+        id: `c${String(i).padStart(3, '0')}`,
+        contact_id: `p${i}`,
+        account_id: 'acc',
+        chat_tag_id: 'tag-1',
+        personal_owner_id: null,
+        status: 'open',
+        contact: ok,
+      }));
+      for (let i = 0; i < 120; i++) {
+        h.claims.push({
+          automation_id: 'a1',
+          account_id: 'acc',
+          conversation_id: `c${String(i).padStart(3, '0')}`,
+          occurrence_at: '2026-11-28T04:00:00.000Z',
+        });
+      }
+      const r = await runTimeBasedAutomations(new Date('2026-11-28T05:01:00Z'));
+      expect(r.started).toBe(30);
+      expect(h.run.mock.calls[0][0].conversationId).toBe('c120');
+    });
+  });
+
   describe('when a pass hits its cap', () => {
     const many = () => {
       h.conversations = Array.from({ length: 150 }, (_, i) => ({
@@ -249,6 +372,7 @@ describe('runTimeBasedAutomations', () => {
         account_id: 'acc',
         chat_tag_id: 'tag-1',
         personal_owner_id: null,
+        status: 'open',
         contact: ok,
       }));
     };

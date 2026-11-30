@@ -24,7 +24,6 @@ describe('parseSchedule', () => {
       mode: 'weekdays',
       time: '17:30',
     });
-    expect(parseSchedule('0 * * * *')).toEqual({ mode: 'hourly', time: null });
   });
 
   it('tolerates extra whitespace and leading zeros', () => {
@@ -42,6 +41,7 @@ describe('parseSchedule', () => {
   it('keeps anything else as custom', () => {
     for (const v of [
       '',
+      '0 * * * *',
       '*/15 * * * *',
       '0 9 * * 1',
       '0 9 1 * *',
@@ -62,7 +62,6 @@ describe('buildSchedule', () => {
   it('writes standard cron', () => {
     expect(buildSchedule('daily', '09:00')).toBe('0 9 * * *');
     expect(buildSchedule('weekdays', '17:30')).toBe('30 17 * * 1-5');
-    expect(buildSchedule('hourly')).toBe('0 * * * *');
   });
 
   it('falls back to 09:00 for a missing or broken time', () => {
@@ -75,7 +74,6 @@ describe('buildSchedule', () => {
       ['daily', '00:00'],
       ['daily', '23:59'],
       ['weekdays', '07:45'],
-      ['hourly', null],
     ];
     for (const [preset, time] of cases) {
       expect(parseSchedule(buildSchedule(preset, time))).toEqual({

@@ -1926,17 +1926,16 @@
       "replyIdsHint": "yes, no, more_info",
       "replyIdsHelp": "Comma-separated button/list-row ids to match, exact. Use the same ids you set on a Send Buttons / Send List step.",
       "schedule": "Schedule",
-      "scheduleHint": "Five fields: minute, hour, day of month, month, weekday. For example 0 9 * * 1-5 runs at 09:00 on weekdays.",
+      "scheduleHint": "Five fields: minute, hour, day of month, month, weekday. For example 0 9 * * 1-5 runs at 09:00 on weekdays. It runs at most once a day, so the minute and the hour are one number each.",
       "scheduleModes": {
         "daily": "Every day at…",
         "weekdays": "Weekdays (Monday to Friday) at…",
-        "hourly": "Every hour, on the hour",
         "custom": "Custom (cron expression)"
       },
       "scheduleAt": "At",
       "scheduleCustomLabel": "Cron expression",
       "scheduleAudience": "For the chats at",
-      "scheduleRunsHint": "At each time on the schedule (Dubai time), the automation runs once for every chat at this tag. The automations cron checks once a minute, so a run starts within a minute or two of the time; a time missed by more than an hour is skipped, not caught up. Customers who opted out or are marked do not contact are left out.",
+      "scheduleRunsHint": "At each time on the schedule (Dubai time), the automation runs once for every chat at this tag. The automations cron checks once a minute, so a run starts within a minute or two of the time; a time missed by more than an hour is skipped, not caught up. Closed chats, and customers who opted out or are marked do not contact, are left out, and a chat gets at most one run from this automation in 20 hours.",
       "timeHour": "Hour",
       "timeMinute": "Minute",
       "active": "Active",
@@ -1951,6 +1950,7 @@
         "saveFailed": "Save failed",
         "tooManySteps": "An automation can take at most {max} steps in one run. Remove some steps.",
         "tooManyWebhooks": "An automation can call at most {max} webhooks in one run. Remove some webhook steps.",
+        "scheduleOncePerDay": "A time-based automation can run at most once a day. Pick one time: one number for the minute and one for the hour.",
         "changedElsewhere": "Someone else changed this automation since you opened it. Your changes are not saved. Reload the page to see the latest version."
       },
       "chatTags": {
