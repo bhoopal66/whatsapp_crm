@@ -15,6 +15,7 @@ and polish.
 ### Added: "Reply or restart" in the inbox Assistant
 
 - The inbox Assistant panel has a new **Reply or restart** button. It reads the chat and tells you where it stands: when the customer is waiting, it drafts the answer; when the chat has gone quiet (we wrote last and the customer has not replied for two days or more), it drafts a short, friendly message that picks up what was last discussed and asks one easy question. When we wrote recently it suggests waiting, with **Suggest one anyway**. If the customer said no or asked not to be contacted, it suggests nothing. On Meta, once the 24-hour window is closed, it points you to the templates instead of the reply box. Nothing is sent: the text goes to the reply box for you to edit and send.
+
 ### Added: invite a whole team when scheduling
 
 - Meetings (schedule or edit a meeting) and Calendar (new or edited event) have an "Add a whole team" option next to the people search. It lists your workspace's teams; choosing one invites the team's leader and members in one step. People already invited, deactivated members and the host or organiser are skipped, and a meeting or event never goes past 100 invitees (the option says how many were left out).
