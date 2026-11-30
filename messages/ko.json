@@ -117,7 +117,8 @@
       "automation": "캠페인 및 자동화",
       "integrations": "연동",
       "hr": "HR",
-      "reports": "보고서"
+      "reports": "보고서",
+      "whatsappGroups": "WhatsApp 그룹"
     },
     "funnelReport": "Sales funnel",
     "chatTagReport": "Chat tag report",
@@ -132,10 +133,10 @@
     "missedCalls": "열린 부재중 전화 할 일 {count}건",
     "overdueCases": "SLA가 지난 케이스 {count}건",
     "unreadGroups": "읽지 않은 메시지가 있는 그룹 {count}개",
-    "unreadSubmissionGroups": "제출 그룹의 읽지 않은 메시지 {count}개",
+    "unreadSubmissionGroups": "읽지 않은 메시지가 있는 제출 그룹 {count}개",
     "meetings": "회의",
     "calendar": "캘린더",
-    "whatsappGroups": "WhatsApp 그룹",
+    "whatsappGroups": "업무 그룹",
     "submissionGroups": "제출 그룹",
     "cases": "케이스",
     "banks": "은행",
@@ -192,7 +193,7 @@
     "flows": "플로우",
     "compass": "Compass",
     "customer": "고객",
-    "whatsappGroups": "WhatsApp 그룹",
+    "whatsappGroups": "업무 그룹",
     "whatsappGroup": "WhatsApp 그룹 상세",
     "submissionGroups": "제출 그룹",
     "submissionGroup": "제출 그룹 상세",
@@ -9007,7 +9008,11 @@
         "uploadFailed": "업로드하지 못했습니다.",
         "fileTooLarge": "이 파일은 {size}MB입니다. 이 종류의 한도는 {limit}MB입니다.",
         "fileTypeNotAllowed": "이 종류의 파일은 보낼 수 없습니다.",
-        "notSentIn": "{group}에 전송되지 않았습니다. 그곳에 보관되어 있으니 열어서 다시 보내세요."
+        "notSentIn": "{group}에 전송되지 않았습니다. 그곳에 보관되어 있으니 열어서 다시 보내세요.",
+        "mentionList": "그룹 멤버",
+        "mentionLoading": "멤버를 불러오는 중…",
+        "mentionFailed": "멤버를 불러오지 못했습니다",
+        "mentionNone": "일치하는 사람이 없습니다"
       },
       "reasons": {
         "not_allowed": "이 작업을 할 권한이 없습니다.",

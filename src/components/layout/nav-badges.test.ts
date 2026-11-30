@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { sumGroupBadge, teamInboxBadgeCount } from './nav-badges';
+import {
+  badgeStyleFor,
+  bracketText,
+  sumGroupBadge,
+  teamInboxBadgeCount,
+} from './nav-badges';
 
 describe('sumGroupBadge', () => {
   const counts: Record<string, number> = { '/inbox': 3, '/groups': 4 };
@@ -30,5 +35,32 @@ describe('teamInboxBadgeCount', () => {
   it('does not repeat the personal figure', () => {
     expect(teamInboxBadgeCount(true, 4, 4)).toBe(0);
     expect(teamInboxBadgeCount(true, 5, 0)).toBe(5);
+  });
+});
+
+describe('badgeStyleFor', () => {
+  it('writes the two WhatsApp group rows in brackets', () => {
+    expect(badgeStyleFor('/groups')).toBe('brackets');
+    expect(badgeStyleFor('/submission-groups')).toBe('brackets');
+  });
+  it('keeps the pill everywhere else', () => {
+    for (const href of ['/inbox', '/chat', '/calls', '/cases', '/hr', '']) {
+      expect(badgeStyleFor(href)).toBe('pill');
+    }
+  });
+});
+
+describe('bracketText', () => {
+  it('puts the count in brackets', () => {
+    expect(bracketText(3)).toBe('(3)');
+    expect(bracketText(99)).toBe('(99)');
+  });
+  it('caps at 99+', () => {
+    expect(bracketText(100)).toBe('(99+)');
+  });
+  it('is hidden at 0 and for nonsense', () => {
+    expect(bracketText(0)).toBeNull();
+    expect(bracketText(-1)).toBeNull();
+    expect(bracketText(NaN)).toBeNull();
   });
 });

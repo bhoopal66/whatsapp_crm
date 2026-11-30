@@ -13,6 +13,8 @@ import { isInCall } from '@/lib/meetings/session/session';
 import { useAuth } from '@/hooks/use-auth';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import {
+  badgeStyleFor,
+  bracketText,
   sumGroupBadge,
   teamInboxBadgeCount,
 } from '@/components/layout/nav-badges';
@@ -364,6 +366,11 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
     // What waits behind the row, as a number: a dot said only
     // "something", not how much.
     const badge = navBadgeFor(item.href);
+    // The WhatsApp group rows write it in brackets after the label.
+    const brackets =
+      badge && badgeStyleFor(item.href) === 'brackets'
+        ? bracketText(badge.count)
+        : null;
     return (
       <li key={item.href}>
         <Link
@@ -380,7 +387,17 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           )}
         >
           <item.icon className="h-4 w-4" />
-          <span className="flex-1">{t(item.labelKey)}</span>
+          <span className="flex-1">
+            {t(item.labelKey)}
+            {brackets && badge && (
+              <span
+                aria-label={badge.label}
+                className="ms-1 font-semibold tabular-nums"
+              >
+                {brackets}
+              </span>
+            )}
+          </span>
           {item.href === '/meetings' && inMeeting && (
             <span role="img" aria-label={tMeetings('inAMeeting')}>
               <LiveDot />
@@ -394,7 +411,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               {t('beta')}
             </span>
           )}
-          {badge && badge.count > 0 && (
+          {badge && badge.count > 0 && badgeStyleFor(item.href) === 'pill' && (
             <span
               aria-label={badge.label}
               className={cn(
@@ -502,7 +519,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             footer reads as "more below", not as a clipped item. */}
           <nav
             aria-label={t('navLabel')}
-            className="flex flex-1 flex-col overflow-y-auto px-3 pt-4 pb-6 mask-b-from-[calc(100%-1.5rem)]"
+            className="flex flex-1 flex-col overflow-y-auto mask-b-from-[calc(100%-1.5rem)] px-3 pt-4 pb-6"
           >
             <div className="flex flex-col gap-4">
               {navGroups.map((group) => {

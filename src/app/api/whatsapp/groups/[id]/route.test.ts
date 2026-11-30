@@ -146,6 +146,18 @@ describe('GET /api/whatsapp/groups/[id]', () => {
     expect(res.status).toBe(404);
   });
 
+  it('names our own number, for the @ picker to leave out', async () => {
+    const res = await GET(new Request('http://x'), params);
+    expect((await res.json()).own_wa_id).toBe('971500000000');
+  });
+
+  it('answers null for our number when the channel cannot be loaded', async () => {
+    mocks.loadChannels.mockRejectedValue(new Error('down'));
+    const res = await GET(new Request('http://x'), params);
+    expect(res.status).toBe(200);
+    expect((await res.json()).own_wa_id).toBeNull();
+  });
+
   it('answers 503 when the check fails', async () => {
     mocks.submissionRead = { data: null, error: new Error('down') };
     const res = await GET(new Request('http://x'), params);

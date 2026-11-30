@@ -1069,11 +1069,18 @@ function groupRecipient(gw: GroupGateway, groupId: string): string {
 
 /** Text into a group (`to` = the `…@g.us` id, passed through untouched). */
 export function sendGroupText(
-  args: GroupRef & { text: string; quotedMessageId?: string | null }
+  args: GroupRef & {
+    text: string;
+    quotedMessageId?: string | null;
+    /** @mentioned numbers (digits), each written in `text` as `@<digits>`. */
+    mentions?: readonly string[];
+  }
 ): Promise<{ messageId: string }> {
   const gw = gatewayFor(args.channel);
   const to = groupRecipient(gw, args.groupId);
   if (gw.kind === 'openwa') {
+    // OpenWA documents no mentions field for send-text: the `@<digits>`
+    // stays readable in the text, but nobody is notified as mentioned.
     return openwaApi.sendTextMessage({
       ...gw.creds,
       to,
@@ -1086,6 +1093,7 @@ export function sendGroupText(
     to,
     text: args.text,
     quotedMessageId: args.quotedMessageId,
+    mentions: args.mentions,
   });
 }
 

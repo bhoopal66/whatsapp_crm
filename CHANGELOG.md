@@ -118,6 +118,30 @@ in linked WhatsApp groups" in `docs/case-desk.md`).
   chat, notes or the customer's name) and changes nothing. A brief is
   written only when you ask, and is not saved.
 
+### Added: @mentions in group chats
+
+- In a work group or a submission group, type **@** in the message box to
+  pick a member from the group's list; the name goes into the message.
+- The message goes out as a real WhatsApp mention, so that person is
+  notified on their phone (Whapi numbers; on an OpenWA number the
+  `@number` is sent as plain text).
+- A mention in the chat shows as **@Name**, or the number when the person
+  is not known.
+- Submission groups keep no member list, so it is read live from WhatsApp
+  the first time you type @. Your own number and members whose number
+  WhatsApp hides are not offered. No migration.
+
+### Changed: WhatsApp groups in two kinds in the sidebar
+
+- One **WhatsApp groups** heading in the sidebar holds **Work groups** and
+  **Submission groups**.
+- Each row shows how many groups have unread messages, in brackets after
+  its name, e.g. "Work groups (3)"; nothing is shown at 0.
+- The Work groups page lists only work groups.
+- The Submission groups number now counts groups, not messages.
+
+No migration.
+
 ### Added: the Copilot (owners and admins)
 
 - **Reports → Copilot**: ask about the workspace in plain words ("who has

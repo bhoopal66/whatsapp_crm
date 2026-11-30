@@ -33,6 +33,10 @@ import {
 } from '@/lib/groups/live-chat';
 import { markGroupRead } from '@/lib/groups/mark-read';
 import {
+  membersByWaId,
+  workGroupMentionMembers,
+} from '@/lib/groups/mention-members';
+import {
   arrivedUnconfirmed,
   groupSendAnswerKind,
   unconfirmedSends,
@@ -242,6 +246,25 @@ export function ChatTab({ groupId, detail }: GroupTabProps) {
       arrivedUnconfirmed(unconfirmed, groupId, messages, userId)
     );
   }, [unconfirmed, groupId, messages, userId]);
+  // The members for the "@" picker and for naming mentions: the group
+  // page's own answer already holds them (no second read).
+  const mentionMembers = useMemo(
+    () => workGroupMentionMembers(detail),
+    [detail]
+  );
+  const mention = useMemo(
+    () => ({
+      members: mentionMembers,
+      load: () => {},
+      loading: false,
+      failed: false,
+    }),
+    [mentionMembers]
+  );
+  const mentionNameOf = useMemo(() => {
+    const byWaId = membersByWaId(mentionMembers);
+    return (waId: string) => byWaId.get(waId)?.name ?? null;
+  }, [mentionMembers]);
   const shown = useMemo(
     () =>
       mergeMessages(
@@ -284,7 +307,8 @@ export function ChatTab({ groupId, detail }: GroupTabProps) {
    * a resend could then put it in the group twice.
    */
   const post = async (
-    payload: { text: string } | { media: GroupMediaSendPayload },
+    payload:
+      { text: string; mentions?: string[] } | { media: GroupMediaSendPayload },
     shown: Pick<Msg, 'type' | 'body' | 'media'>
   ): Promise<boolean> => {
     if (sendBlock) return false;
@@ -365,8 +389,12 @@ export function ChatTab({ groupId, detail }: GroupTabProps) {
     }
   };
 
-  const sendText = (text: string) =>
-    post({ text }, { type: 'text', body: text, media: null });
+  const sendText = (text: string, mentions?: string[]) =>
+    post(mentions?.length ? { text, mentions } : { text }, {
+      type: 'text',
+      body: text,
+      media: null,
+    });
 
   const sendMedia = (p: GroupMediaSendPayload) =>
     post(
@@ -427,6 +455,7 @@ export function ChatTab({ groupId, detail }: GroupTabProps) {
           messages={shown}
           currentUserId={userId}
           footer={unconfirmedFooter}
+          nameOf={mentionNameOf}
         />
       </div>
 
@@ -436,6 +465,7 @@ export function ChatTab({ groupId, detail }: GroupTabProps) {
         userId={userId}
         onSendText={sendText}
         onSendMedia={sendMedia}
+        mention={mention}
         disabled={!!sendBlock}
         disabledReason={sendBlock ? t(`reasons.${sendBlock}`) : null}
         placeholder={t('chat.placeholder')}

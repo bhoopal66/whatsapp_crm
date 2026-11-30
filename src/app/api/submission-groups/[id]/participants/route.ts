@@ -18,9 +18,11 @@ import {
 import { validateContactPhone } from '@/lib/contacts/phone-validation';
 import { SEND_UNCONFIRMED } from '@/lib/groups/unconfirmed-sends';
 import { isUuid, ownGroup, SgHttpError } from '@/lib/submission-groups/http';
+import { submissionMentionMembers } from '@/lib/submission-groups/mention-members';
 import {
   submissionGroupService,
   submissionGroupStore,
+  supabaseAdmin,
 } from '@/lib/submission-groups/server';
 import type { AddNumberRefusal } from '@/lib/submission-groups/store';
 import { canManageSubmissionGroups } from '@/lib/submission-groups/views';
@@ -69,6 +71,51 @@ const REFUSALS: Record<AddNumberRefusal, { status: number; message: string }> =
     },
     unknown: { status: 503, message: 'Could not add the number; try again' },
   };
+
+/**
+ * GET: the group's members for the composer's "@" picker, read live from
+ * WhatsApp (no member list is stored), named from saved staff numbers and
+ * the caller's contacts. The same people as can open the group: an
+ * owner/admin or anyone with an open label; anyone else gets 404.
+ */
+export async function GET(_request: Request, { params }: Params) {
+  try {
+    const ctx = assertSalesAccess(await getCurrentAccount());
+    const { id } = await params;
+    const store = submissionGroupStore();
+    const group = ownGroup(
+      isUuid(id) ? await store.get(id) : null,
+      ctx.accountId
+    );
+    if (
+      !canManageSubmissionGroups(ctx.role) &&
+      !(await store.openAccessLabel(group.id, ctx.userId))
+    )
+      throw new SgHttpError(404, 'Group not found');
+
+    let members;
+    try {
+      members = await submissionMentionMembers({
+        admin: supabaseAdmin(),
+        rls: ctx.supabase,
+        accountId: ctx.accountId,
+        group,
+      });
+    } catch (err) {
+      console.error(
+        '[submission-groups] members read failed',
+        // The name only: an upstream message could echo a number.
+        err instanceof Error ? err.name : 'unknown'
+      );
+      throw new SgHttpError(503, 'Could not load the group members');
+    }
+    return NextResponse.json({ members: members ?? [] });
+  } catch (err) {
+    if (err instanceof SgHttpError)
+      return NextResponse.json(err.body, { status: err.status });
+    return toErrorResponse(err);
+  }
+}
 
 export async function POST(request: Request, { params }: Params) {
   try {

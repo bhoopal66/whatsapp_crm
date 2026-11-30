@@ -445,8 +445,16 @@ class FakeApi implements GroupsApi {
     if (this.fetchLinkError) throw this.fetchLinkError;
     return this.fetchedLink;
   }
-  async sendGroupText(ch: string, wa: string, text: string) {
-    this.calls.push({ method: 'sendGroupText', args: [ch, wa, text] });
+  async sendGroupText(
+    ch: string,
+    wa: string,
+    text: string,
+    mentions?: readonly string[]
+  ) {
+    this.calls.push({
+      method: 'sendGroupText',
+      args: mentions ? [ch, wa, text, mentions] : [ch, wa, text],
+    });
     if (this.hook) {
       const h = this.hook;
       this.hook = null;
@@ -1233,6 +1241,25 @@ describe('SubmissionGroupService.sendMediaFromCrm', () => {
 });
 
 describe('SubmissionGroupService.sendFromCrm', () => {
+  it('passes @mentions to WhatsApp beside the prefixed text', async () => {
+    const s = setup();
+    const g = await opened(s);
+    await s.svc.sendFromCrm({
+      groupId: g.id,
+      userId: 'ali',
+      text: '@971501234567 please check',
+      mentions: ['971501234567'],
+    });
+    expect(s.api.of('sendGroupText').map((c) => c.args)).toEqual([
+      [
+        CH,
+        g.waGroupId,
+        'Ali (Agent): @971501234567 please check',
+        ['971501234567'],
+      ],
+    ]);
+  });
+
   it('each listed person sends from the hosting number, prefixed with their name and access label', async () => {
     const s = setup();
     const g = await opened(s);

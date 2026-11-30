@@ -46,12 +46,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// Each hook's RPC answers in its own shape; `reply(n)` is an answer that
+// means n unread groups.
+const groupRows = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ group_id: `g${i}`, unread: i + 1 }));
+
 describe.each([
-  ['useGroupsUnread', useGroupsUnread],
-  ['useSubmissionGroupsUnread', useSubmissionGroupsUnread],
-])('%s', (_name, useCount) => {
+  ['useGroupsUnread', useGroupsUnread, (n: number): unknown => n],
+  ['useSubmissionGroupsUnread', useSubmissionGroupsUnread, groupRows],
+])('%s', (_name, useCount, reply) => {
   it('keeps the last good count when a poll fails', async () => {
-    rpc.mockResolvedValueOnce({ data: 7, error: null });
+    rpc.mockResolvedValueOnce({ data: reply(7), error: null });
     useCount();
     await vi.advanceTimersByTimeAsync(0);
     expect(setCount.mock.calls).toEqual([[7]]);
@@ -64,7 +69,7 @@ describe.each([
   });
 
   it('asks nothing while hidden', async () => {
-    rpc.mockResolvedValue({ data: 1, error: null });
+    rpc.mockResolvedValue({ data: reply(1), error: null });
     useCount();
     await vi.advanceTimersByTimeAsync(0);
     visibilityState = 'hidden';

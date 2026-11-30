@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -47,8 +48,10 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { useAuth } from '@/hooks/use-auth';
+import { useGroupMentionMembers } from '@/hooks/use-group-mention-members';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { startChatCatchUp } from '@/lib/groups/live-chat';
+import { membersByWaId } from '@/lib/groups/mention-members';
 import {
   EMPTY_CHAT_LOG,
   keptScrollTop,
@@ -160,6 +163,13 @@ export function SubmissionGroupPage({
   const [addingNumber, setAddingNumber] = useState(false);
   const router = useRouter();
   const docked = useMediaQuery(DOCK_QUERY);
+  // The "@" picker's members (read from WhatsApp on the first "@"), also
+  // used to show a mention in the chat as the person's name.
+  const mention = useGroupMentionMembers({ kind: 'submission', groupId });
+  const mentionNameOf = useMemo(() => {
+    const byWaId = membersByWaId(mention.members);
+    return (waId: string) => byWaId.get(waId)?.name ?? null;
+  }, [mention.members]);
   const { refreshList } = useSubmissionGroupsList();
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
@@ -338,7 +348,8 @@ export function SubmissionGroupPage({
    * the composer should give the text back or delete the upload.
    */
   const postMessage = async (
-    payload: { text: string } | { media: GroupMediaSendPayload }
+    payload:
+      { text: string; mentions?: string[] } | { media: GroupMediaSendPayload }
   ): Promise<boolean> => {
     if (!detail?.can_send) return false;
     stickRef.current = true;
@@ -732,7 +743,7 @@ export function SubmissionGroupPage({
                       </Button>
                     </div>
                   )}
-                  <MessageList messages={shown} />
+                  <MessageList messages={shown} nameOf={mentionNameOf} />
                 </>
               )}
             </div>
@@ -742,7 +753,10 @@ export function SubmissionGroupPage({
                 chatKey={`submission:${groupId}`}
                 chatName={groupTitle(detail.group) ?? t('untitled')}
                 userId={user?.id ?? null}
-                onSendText={(text) => postMessage({ text })}
+                onSendText={(text, mentions) =>
+                  postMessage(mentions?.length ? { text, mentions } : { text })
+                }
+                mention={mention}
                 onSendMedia={(media) => postMessage({ media })}
                 disabled={!detail.can_send}
                 disabledReason={t('cannotSend')}

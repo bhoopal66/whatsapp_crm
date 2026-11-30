@@ -32,3 +32,24 @@ export function teamInboxBadgeCount(
 ): number {
   return hasTeamView && teamUnread > personalUnread ? teamUnread : 0;
 }
+
+/**
+ * How a row shows its number. The two WhatsApp group rows write it as
+ * text in brackets after the label ("Work groups (3)", the product
+ * owner's call); every other row, and a folded heading's sum, keeps the
+ * round pill.
+ */
+const BRACKET_BADGE_HREFS: ReadonlySet<string> = new Set([
+  '/groups',
+  '/submission-groups',
+]);
+
+export function badgeStyleFor(href: string): 'pill' | 'brackets' {
+  return BRACKET_BADGE_HREFS.has(href) ? 'brackets' : 'pill';
+}
+
+/** "(3)" for a bracket badge, capped at "(99+)"; null (hidden) at 0. */
+export function bracketText(count: number): string | null {
+  if (!Number.isFinite(count) || count <= 0) return null;
+  return `(${count > 99 ? '99+' : count})`;
+}

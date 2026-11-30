@@ -179,6 +179,7 @@ export interface NavGroup {
   id:
     | 'main'
     | 'conversations'
+    | 'groups'
     | 'customers'
     | 'submissions'
     | 'collaboration'
@@ -260,6 +261,14 @@ export const NAV_GROUPS: NavGroup[] = [
         needsPbx: true,
         guarded: true,
       },
+    ],
+  },
+  // The two kinds of WhatsApp group side by side: work groups on the
+  // Whapi / OpenWA numbers, and the submission groups (one per case).
+  {
+    id: 'groups',
+    labelKey: 'groups.whatsappGroups',
+    items: [
       // WhatsApp groups on the Whapi numbers (migration 114): every staff
       // role, never a bank guest; the route's layout turns a guest away,
       // and which groups come back is RLS's call
@@ -276,6 +285,16 @@ export const NAV_GROUPS: NavGroup[] = [
         href: '/group-wall',
         labelKey: 'groupWall',
         icon: Columns3,
+        guarded: true,
+      },
+      // Submission groups (module 018a): one WhatsApp group per submitted
+      // case. Agent and up (the route's AgentOnlyLayout); which groups
+      // come back is the access list's call, server-side.
+      {
+        href: '/submission-groups',
+        labelKey: 'submissionGroups',
+        icon: FolderKanban,
+        minRole: 'agent',
         guarded: true,
       },
     ],
@@ -336,16 +355,6 @@ export const NAV_GROUPS: NavGroup[] = [
         labelKey: 'recycle',
         icon: Recycle,
         minRole: 'team_leader',
-        guarded: true,
-      },
-      // Submission groups (module 018a): one WhatsApp group per submitted
-      // case. Agent and up (the route's AgentOnlyLayout); which groups
-      // come back is the access list's call, server-side.
-      {
-        href: '/submission-groups',
-        labelKey: 'submissionGroups',
-        icon: FolderKanban,
-        minRole: 'agent',
         guarded: true,
       },
       // Partner banks (module 019): agent and up, like Cases.

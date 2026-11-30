@@ -48,6 +48,17 @@ export interface GroupListItem {
   unread: number;
 }
 
+/**
+ * The Work groups page lists work groups only: the list answer also
+ * carries submission groups (`kind: 'submission'`), which have their
+ * own page and sidebar row.
+ */
+export function workGroupsOnly(
+  groups: readonly GroupListItem[]
+): GroupListItem[] {
+  return groups.filter((g) => g.kind === 'group');
+}
+
 const str = (v: unknown): string | null =>
   typeof v === 'string' && v !== '' ? v : null;
 

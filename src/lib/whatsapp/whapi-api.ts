@@ -536,6 +536,11 @@ export interface SendTextMessageArgs {
   typingTime?: number
   /** Suppress WhatsApp's link preview card for URLs in the body. */
   noLinkPreview?: boolean
+  /**
+   * @mentioned numbers (digits), each also written in `text` as
+   * `@<digits>`: WhatsApp then shows the person's name and notifies them.
+   */
+  mentions?: readonly string[]
 }
 
 /**
@@ -549,7 +554,8 @@ export interface SendTextMessageArgs {
 export async function sendTextMessage(
   args: SendTextMessageArgs,
 ): Promise<WhapiSendResult> {
-  const { token, to, text, quotedMessageId, typingTime, noLinkPreview } = args
+  const { token, to, text, quotedMessageId, typingTime, noLinkPreview, mentions } =
+    args
 
   const body: Record<string, unknown> = {
     to: toWhapiRecipient(to),
@@ -558,6 +564,7 @@ export async function sendTextMessage(
   applyQuote(body, quotedMessageId)
   if (typingTime) body.typing_time = Math.min(60, Math.max(0, typingTime))
   if (noLinkPreview) body.no_link_preview = true
+  if (mentions && mentions.length > 0) body.mentions = [...mentions]
 
   const data = await whapiRequest<WhapiSentEnvelope>({
     token,

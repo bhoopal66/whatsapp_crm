@@ -15,6 +15,7 @@
 import { NextResponse } from 'next/server';
 
 import { assertSalesAccess, getCurrentAccount } from '@/lib/auth/account';
+import { normalizeMentions } from '@/lib/groups/mentions';
 import {
   GROUP_SEND_LIMIT,
   parseGroupText,
@@ -118,6 +119,7 @@ export async function POST(request: Request, { params }: Params) {
     const { id } = await params;
     const raw = (await request.json().catch(() => null)) as {
       media?: unknown;
+      mentions?: unknown;
     } | null;
     let text: string | null = null;
     let media: GroupOutboundMedia | null = null;
@@ -133,6 +135,8 @@ export async function POST(request: Request, { params }: Params) {
     } else {
       text = parseGroupText(raw).text;
     }
+    // @mentions: only numbers the text names as `@<digits>`; junk is dropped.
+    const mentions = text ? normalizeMentions(text, raw?.mentions) : [];
     const group = await loadGroupForCaller(ctx, id, { manage: true });
     if (group.settings.send_messages === 'admins') requireGroupAdmin(group);
     else requireActive(group);
@@ -182,6 +186,7 @@ export async function POST(request: Request, { params }: Params) {
             channel,
             groupId: group.wa_group_id,
             text: text ?? '',
+            ...(mentions.length > 0 ? { mentions } : {}),
           });
     } catch (err) {
       throw sendFailure(err);

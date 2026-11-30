@@ -162,6 +162,25 @@ describe('GET', () => {
 });
 
 describe('POST', () => {
+  it('passes @mentions named in the text to WhatsApp', async () => {
+    const res = await post({
+      text: '@971501234567 please check',
+      mentions: ['971501234567', '971509999999', 'junk'],
+    });
+    expect(res.status).toBe(200);
+    expect(mocks.sendGroupText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: '@971501234567 please check',
+        mentions: ['971501234567'],
+      })
+    );
+  });
+
+  it('sends no mentions field without any', async () => {
+    await post({ text: 'hello', mentions: 'not a list' });
+    expect(mocks.sendGroupText.mock.calls[0][0]).not.toHaveProperty('mentions');
+  });
+
   it('sends, records the row with the sender and returns it', async () => {
     const res = await post({ text: ' hello ' });
     expect(res.status).toBe(200);
