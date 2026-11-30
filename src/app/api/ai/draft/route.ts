@@ -12,6 +12,11 @@ import {
 import { loadCampaignContext } from '@/lib/ai/auto-reply'
 import { retrieveKnowledgeScored } from '@/lib/ai/knowledge'
 import { knowledgeSources } from '@/lib/ai/knowledge-sources'
+import {
+  ARABIZI_PROMPT_NOTE,
+  expandArabiziQuery,
+  looksArabizi,
+} from '@/lib/translate/arabizi'
 import { generateReply } from '@/lib/ai/generate'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { logAiUsage, logFailedAiUsage } from '@/lib/ai/usage'
@@ -134,8 +139,15 @@ export async function POST(request: Request) {
     const query = [unansweredCustomerText(rows), typed]
       .filter(Boolean)
       .join('\n')
+    // Arabizi ("abi afta7 7sab") gets the English and Arabic words for
+    // its banking terms, so the knowledge base can match it.
     const retrieval = query
-      ? await retrieveKnowledgeScored(supabase, accountId, config, query)
+      ? await retrieveKnowledgeScored(
+          supabase,
+          accountId,
+          config,
+          expandArabiziQuery(query),
+        )
       : null
     const knowledge = retrieval?.excerpts ?? []
 
@@ -153,6 +165,9 @@ export async function POST(request: Request) {
       mode: 'draft',
       knowledge,
       campaign,
+      notes: looksArabizi(unansweredCustomerText(rows))
+        ? [ARABIZI_PROMPT_NOTE]
+        : [],
     })
 
     const { text, usage } = await generateReply({

@@ -2883,6 +2883,30 @@ describe('dispatchInboundToAiReply — the open question drives retrieval and ro
     });
   });
 
+  it('an Arabizi question is searched with its English and Arabic banking words, and the model is told', async () => {
+    const ARABIZI = 'abi afta7 7sab tejari, kam el rusoom?';
+    h.state.customerMessages = [
+      { message_id: 'wamid.az', created_at: NOW, content_text: ARABIZI },
+    ];
+    h.buildConversationContext.mockResolvedValue([
+      { role: 'user', content: ARABIZI, at: NOW },
+    ]);
+    expect(
+      await dispatchInboundToAiReply({
+        ...ARGS,
+        inboundMessageId: 'wamid.az',
+        inboundText: ARABIZI,
+      })
+    ).toBe('replied');
+    expect(queries()[0]).toContain(ARABIZI);
+    expect(queries()[0]).toContain('account حساب');
+    expect(queries()[0]).toContain('fees رسوم');
+    expect(
+      (h.generateReply.mock.calls[0][0] as { systemPrompt: string })
+        .systemPrompt
+    ).toContain('Arabizi');
+  });
+
   it('a plain "Hi" opening stays on the small tier without retrieval', async () => {
     h.buildConversationContext.mockResolvedValue([
       { role: 'user', content: 'Hi', at: NOW },

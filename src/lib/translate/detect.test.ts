@@ -78,6 +78,18 @@ describe('canTranslateMessage', () => {
     }
   });
 
+  it('offers Arabic written in Latin letters (Arabizi), not English', () => {
+    const text = (content_text: string) =>
+      canTranslateMessage({
+        sender_type: 'customer',
+        content_type: 'text',
+        content_text,
+      });
+    expect(text('abi afta7 7sab tejari')).toBe(true);
+    expect(text('shlonak, wayed zain')).toBe(true);
+    expect(text('Please call me at 7pm on the 2nd')).toBe(false);
+  });
+
   it('never offers our own messages', () => {
     for (const sender_type of ['agent', 'bot'] as const) {
       expect(

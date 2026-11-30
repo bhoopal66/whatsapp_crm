@@ -1,4 +1,5 @@
 import type { ContentType, SenderType } from '@/types';
+import { looksArabizi } from './arabizi';
 import { TRANSLATE_MAX_CHARS } from './limits';
 
 // Letters only: digits (including Arabic-Indic ١٢٣), punctuation such as
@@ -75,7 +76,8 @@ export function isTranslatableKind(message: {
 }
 
 /**
- * Whether a thread message offers Translate: the right kind, in Arabic,
+ * Whether a thread message offers Translate: the right kind, in Arabic
+ * (its script, or Arabizi),
  * and short enough for the route to accept (a longer one would only ever
  * fail).
  */
@@ -87,6 +89,7 @@ export function canTranslateMessage(message: {
   return (
     isTranslatableKind(message) &&
     (message.content_text?.length ?? 0) <= TRANSLATE_MAX_CHARS &&
-    hasArabicText(message.content_text)
+    // Arabic script, or Arabic in Latin letters (Arabizi, arabizi.ts).
+    (hasArabicText(message.content_text) || looksArabizi(message.content_text))
   );
 }

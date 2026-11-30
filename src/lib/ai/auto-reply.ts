@@ -10,6 +10,11 @@ import { supabaseAdmin } from './admin-client';
 import { loadAiConfig } from './config';
 import { buildConversationContext } from './context';
 import { retrieveKnowledgeScored, type KnowledgeRetrieval } from './knowledge';
+import {
+  ARABIZI_PROMPT_NOTE,
+  expandArabiziQuery,
+  looksArabizi,
+} from '@/lib/translate/arabizi';
 import { generateReply } from './generate';
 import {
   aiBurstWaitMs,
@@ -1351,7 +1356,8 @@ export async function dispatchInboundToAiReply(
           dbc,
           accountId,
           config,
-          openQuestion
+          // Arabizi gets the search words for its banking terms.
+          expandArabiziQuery(openQuestion)
         ),
       });
     // Gate 2 — retrieval threshold. When the knowledge base has nothing
@@ -1398,9 +1404,11 @@ export async function dispatchInboundToAiReply(
     // list up front rather than finding out through a blocked draft.
     // Only where the guardrail acts — elsewhere nothing enforces it.
     const partners = await enforcedPartnerBanks(accountId);
-    const promptNotes = partners
-      ? [partnerBanksPromptLine(partners), ...triage.promptNotes]
-      : triage.promptNotes;
+    const promptNotes = [
+      ...(partners ? [partnerBanksPromptLine(partners)] : []),
+      ...triage.promptNotes,
+      ...(looksArabizi(openQuestion) ? [ARABIZI_PROMPT_NOTE] : []),
+    ];
 
     const promptFor = (p: PassageGateResult) =>
       buildSystemPrompt({

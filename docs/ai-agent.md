@@ -76,6 +76,25 @@ three, best match first), so the agent knows what to check before
 sending. Only documents the agent can open are named; the customer never
 sees the line.
 
+## Arabizi (Arabic in Latin letters)
+
+Gulf customers often type Arabic in Latin letters and digits:
+"abi afta7 7sab tejari" (I want to open a business account), "shlonak",
+"wayed zain". `lib/translate/arabizi.ts` recognises it (a digit used as a
+letter, such as 7 for ح or 3 for ع, or common Gulf words; "7pm on the
+2nd" is still English) and:
+
+- **Translate** is offered on an Arabizi message as on one in Arabic
+  script, and translates it to English;
+- the **knowledge-base search** for a draft or an automatic reply adds
+  the English and Arabic words for the banking terms it uses ("7sab" →
+  account / حساب, "gar6" → loan / قرض, "rusoom" → fees / رسوم), so a
+  document written in English or Arabic is found;
+- the **reply prompt** is told the customer writes Arabizi and to read it
+  as Arabic. Replies are in clear English unless your AI instructions
+  (AI Agents → Assistant) say to answer in Arabic; the AI never imitates
+  Arabizi spelling.
+
 ## Held drafts
 
 When the TypeSafe guardrail holds a draft it really judged, the Large

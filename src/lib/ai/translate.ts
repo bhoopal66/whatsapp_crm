@@ -23,6 +23,7 @@ const PROMPTS: Record<TranslateTarget, string> = {
     'You translate WhatsApp messages that customers send to a customer-service team in the UAE. ' +
     "Translate the message into clear, natural English that keeps the customer's meaning and tone. " +
     'Gulf and other Arabic dialects are common: translate the meaning, not word by word. ' +
+    'Some customers write Arabic in Latin letters and digits (Arabizi: 2=ء, 3=ع, 5=خ, 6=ط, 7=ح, 8=ق, 9=ص, as in "abi afta7 7sab"): read it as Arabic and translate it the same way. ' +
     'Output only the translation: no quotes, labels, notes or explanations. ' +
     'Write Arabic personal names in Latin letters. ' +
     'Keep numbers, amounts, dates, phone numbers, email addresses and URLs exactly as written, converting Arabic-Indic digits to 0-9. ' +
