@@ -30,7 +30,15 @@ table the map says they cover.
 Unsent broadcast drafts (`broadcast_drafts`, migration 256) may hold an
 uploaded CSV audience: the export lists the CSV rows with the customer's
 number, and the erase deletes those drafts' saved state (the draft
-itself stays, and can no longer be reopened).
+itself stays, and can no longer be reopened). Since 368 a match on the
+last nine digits counts only when no other contact of the workspace has
+that number, as for calls.
+
+Inbound webhook payloads waiting in `webhook_inbox` (migration 264, kept
+up to 14 days) hold the customer's number and words: the export lists the
+rows that name the customer's number, and the erase empties their payload
+(the row stays, marked done, so a redelivery is still recognised and
+never processed).
 
 ## A customer's request
 

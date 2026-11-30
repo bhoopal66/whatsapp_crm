@@ -189,6 +189,35 @@ No migration.
   reply** or when **nothing has happened on it for 7 days**, so a missed
   follow-up or a stalled case is caught in time.
 
+### Fixed: review fixes for migrations 256-299 (**Migration required: 368**)
+
+Apply `368_review_fixes_2.sql` as a superuser or BYPASSRLS role, before
+the build. It restates `member_handover` (266),
+`response_escalation_sweep` (263), `chat_edit_message` (307), the
+broadcast-draft privacy hooks (263), `describe_meta_failure` (292),
+`kb_learn_record_draft` (318) and `privacy_retention_failed` (282):
+apply in order, once.
+
+- **Webhook endpoints are switched on only through the API.** A
+  dashboard session can switch an endpoint off and nothing else; turning
+  it on, or changing its URL or events, needs `/api/v1/webhooks` and a
+  live key, as documented. `docs/security.md`, `docs/public-api.md`.
+- **Handing over a leaver's contacts** now also moves their unassigned
+  chats, so the new holder sees the conversations, not only the
+  customers. Work is no longer handed to someone in a department with its
+  own inbox (HR) from another department, unless they are an owner or
+  admin.
+- **Response-time bells:** a wait that had escalated rings "nobody is
+  assigned" again if its assignee leaves.
+- **Team chat:** editing a mention out of a message removes that
+  person's bell. `docs/internal-chat.md`.
+- **Privacy:** queued inbound webhooks are in a customer's export and
+  erase, and a draft's CSV row is matched to a customer only when no
+  other contact shares the number. `docs/privacy.md`.
+- Meta failure reasons ignore stray tabs and newlines the same way in the
+  app and the database; learned answers made only of white space are
+  refused; deactivated owners no longer get the retention-failure bell.
+
 ### Changed: cleaner Cases screens
 
 - **Cases list:** rows no longer repeat "No coordinator" and "No due

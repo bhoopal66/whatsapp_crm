@@ -383,7 +383,9 @@ audited as `update_sensitive_guard` (old and new).
 - **Threads** have one level. A reply goes in its root's channel, and a
   reply to a reply is refused.
 - **Mentions.** `@name` is stored as the person's id. Someone who
-  cannot read the channel's messages is dropped silently. `@channel`
+  cannot read the channel's messages is dropped silently. An edit that
+  takes a mention out also removes that person's mention bell and any
+  push not yet sent (368). `@channel`
   and `@here` notify every member of the channel; `@here` does not
   check who is online. The composer offers them in team and private
   channels, and only to someone allowed to: the _mention everyone_

@@ -168,7 +168,8 @@ jobs:
               ('362', to_regclass('public.pbx_service_details_settings') is not null),
               ('363', exists (select 1 from fn where name = 'hr_automsg_promo_phrase')),
               ('364', to_regclass('public.migration_ledger') is not null),
-              ('365', exists (select 1 from fn where name = 'hr_set_interview'))
+              ('365', exists (select 1 from fn where name = 'hr_set_interview')),
+              ('368', exists (select 1 from fn where name = 'privacy_webhook_inbox_export'))
             ) t(m, present) order by m"
 
       # 364 on: which files in FROM..TO the ledger records, and whether a

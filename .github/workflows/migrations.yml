@@ -1860,3 +1860,10 @@ jobs:
       # time cancels the old row; a passed time is stale. Rolled back.
       - name: Verify the interview reminder (365)
         run: supabase db query --local --file supabase/ci/verify-hr-interview-reminder.sql
+
+      # Migration 368: review fixes for 256-299. A session cannot
+      # re-enable or rewrite a webhook endpoint; a contacts handover
+      # moves their chats; an own-inbox department is refused; the
+      # escalation, mention and PDPL fixes; and the smaller ones.
+      - name: Verify review fixes 2 (368)
+        run: supabase db query --local --file supabase/ci/verify-review-fixes-2.sql

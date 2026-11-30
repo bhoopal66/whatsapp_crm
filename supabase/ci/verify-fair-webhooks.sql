@@ -61,17 +61,31 @@ BEGIN
     ASSERT false, 'a session made a 21st endpoint';
   EXCEPTION WHEN program_limit_exceeded THEN NULL; END;
   SELECT id INTO e FROM webhook_endpoints WHERE account_id = a ORDER BY url LIMIT 1;
+  -- 368: a session may only switch an endpoint off; its url and events
+  -- are the v1 API's (service role).
+  FOREACH x IN ARRAY ARRAY['url = ''https://fw333.example.invalid/session''', 'events = ARRAY[''case.file_ready'']'] LOOP
+    BEGIN
+      EXECUTE format('UPDATE webhook_endpoints SET %s WHERE id = %L', x, e);
+      ASSERT false, 'a session set ' || left(x, 60);
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  END LOOP;
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  SET LOCAL ROLE service_role;
   FOREACH x IN ARRAY ARRAY[
     'url = ''http://fw333.example.invalid/''', 'url = ''https://''', 'url = ''https://a b/''',
     format('url = %L', 'https://fw333.example.invalid/' || repeat('x', 2048)),
     'events = ARRAY[''nope'']', 'events = ARRAY[NULL::text]'] LOOP
     BEGIN
       EXECUTE format('UPDATE webhook_endpoints SET %s WHERE id = %L', x, e);
-      ASSERT false, 'a session set ' || left(x, 60);
+      ASSERT false, 'the API set ' || left(x, 60);
     EXCEPTION WHEN check_violation THEN NULL; END;
   END LOOP;
   UPDATE webhook_endpoints SET is_active = true, url = 'https://fw333.example.invalid/ok', events = ARRAY['contact.opted_out', 'case.file_ready'] WHERE id = e;
   RESET ROLE;
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+  PERFORM set_config('request.jwt.claim.sub', u::text, true);
   FOREACH x IN ARRAY ARRAY['http://fw333.example.invalid/', 'ftp://x/', repeat('h', 3000)] LOOP
     BEGIN
       INSERT INTO webhook_endpoints (account_id, url, secret) VALUES (b, x, 's');

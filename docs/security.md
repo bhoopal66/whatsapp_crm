@@ -413,7 +413,13 @@ hashes; the stored hash is not a link. The older calls that take the hash
 (`redeem_invitation`, `peek_invitation`) stay callable only until the build
 that uses the token is out; then revoke them from `anon` and
 `authenticated`. An API key can be revoked but not otherwise changed by a
-session, and it keeps working after its maker leaves until someone revokes it
+session, and a revoke is final: since migration 321 a trigger refuses any
+session change to a `revoked_at` already set, and anyone clearing it, so
+no admin can bring a revoked key back. Since 368 a session may likewise
+only switch a webhook endpoint off (`UPDATE (is_active)`, off only);
+switching one on, or changing its URL or events, goes through
+`/api/v1/webhooks` with a live key. A key
+keeps working after its maker leaves until someone revokes it
 in Settings → API keys.
 ## A row belongs to its parent's account (migration 286)
 
