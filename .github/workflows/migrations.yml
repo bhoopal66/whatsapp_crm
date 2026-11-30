@@ -1889,3 +1889,9 @@ jobs:
       # escalation, mention and PDPL fixes; and the smaller ones.
       - name: Verify review fixes 2 (368)
         run: supabase db query --local --file supabase/ci/verify-review-fixes-2.sql
+
+      # Migration 369: the usage log takes 'call_transcribe' (with its
+      # cost in cost_usd), keeps 359's list and refuses an unknown mode.
+      # Rolled back.
+      - name: Verify transcription usage (369)
+        run: supabase db query --local --file supabase/ci/verify-transcribe-usage.sql
