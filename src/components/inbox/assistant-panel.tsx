@@ -55,6 +55,7 @@ import {
 } from '@/lib/chat-assist/client';
 import type { ActionCard } from '@/lib/chat-assist/router';
 import { CHAT_ASSIST_QUESTION_MAX } from '@/lib/chat-assist/prompt';
+import { cardsToRelease } from '@/lib/chat-assist/release';
 import {
   CHAT_ASSIST_NOTE_MAX,
   CHAT_ASSIST_TASK_TITLE_MAX,
@@ -106,6 +107,11 @@ export function AssistantPanelButton({
   useEffect(() => {
     resultRef.current = result;
   }, [result]);
+  // Read by releaseCards: a card being confirmed must not be denied.
+  const cardBusyRef = useRef<string | null>(null);
+  useEffect(() => {
+    cardBusyRef.current = cardBusy;
+  }, [cardBusy]);
 
   useEffect(() => {
     let cancelled = false;
@@ -124,8 +130,8 @@ export function AssistantPanelButton({
   const releaseCards = useCallback(() => {
     const r = resultRef.current;
     if (r?.kind !== 'cards') return;
-    for (const c of r.cards)
-      if (c.status === 'pending' && !c.done) void dismissCard(c);
+    for (const c of cardsToRelease(r.cards, cardBusyRef.current))
+      if (c.status === 'pending') void dismissCard(c);
   }, []);
 
   // A new chat starts clean; cards of the last one are released.
