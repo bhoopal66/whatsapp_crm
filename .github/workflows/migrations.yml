@@ -1920,3 +1920,11 @@ jobs:
       # nothing for another workspace or a sorted upload. Rolled back.
       - name: Verify desk Jev shown judgments read (373)
         run: supabase db query --local --file supabase/ci/verify-desk-judgments-read.sql
+
+      # Migration 377: an interview moved away and back to its time gets
+      # its reminder again (the unsent row the move cancelled is queued
+      # afresh; sent, claimed or otherwise-cancelled rows stay), and a desk
+      # digest marked 'unconfirmed' counts toward the shared daily cap and
+      # is never claimed again. Rolled back.
+      - name: Verify reminder and digest fixes (377)
+        run: supabase db query --local --file supabase/ci/verify-reminder-digest-fixes.sql
