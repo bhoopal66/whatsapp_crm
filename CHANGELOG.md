@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a WhatsApp-first sales plugin for Claude (`plugins/taamul-sales`)
+
+- A Claude Code / Cowork plugin with 36 sales skills: call prep and follow-up, WhatsApp inbox sweep, outreach, deal and pipeline reviews, forecast, renewals and more. It is adapted from Anthropic's sales plugin (Apache-2.0) so that every customer email is a WhatsApp message through Taamul Connect's MCP server.
+- The skills respect the 24-hour window (an approved template outside it), never message an opted-out or do-not-contact customer, keep messages short and in the customer's language (including Arabizi), and send only when you ask.
+- Install with `claude plugin marketplace add bhoopal66/whatsapp_crm` and `claude plugin install taamul-sales@taamul`, then set `TAAMUL_BASE_URL` and `TAAMUL_API_KEY` (and `TAAMUL_ENABLE_WRITES=true` to send). See `plugins/taamul-sales/README.md`. No migration.
+
 ### Added: "Gone quiet" on My worklist (**Migration required: 378**)
 
 - My worklist has a new **Gone quiet** section under the waiting customers. It lists the chats where we wrote last and the customer has not replied for two days to a month, most recent first, with who holds each one and whether the customer ever replied. Customers who opted out or are marked do not contact are never listed, nor closed or personal chats. Agents see their own chats and unassigned ones; team leaders and up can filter by person or team, as for the waiting customers.
