@@ -15192,5 +15192,19 @@
       "testFailed": "Vexa 서버가 응답하지 않았습니다",
       "consentHint": "회의가 기록됩니다. 회의록 봇이 참여하기 전에 참석자에게 알려 주세요."
     }
+  },
+  "WorklistQuiet": {
+    "title": "대화 중단",
+    "help": "마지막 메시지를 우리가 보냈고 고객이 2일에서 한 달 동안 답장하지 않은 대화입니다. 대화를 열면 어시스턴트가 대화를 재개할 짧은 메시지를 작성합니다. 직접 읽고 수정해 보내세요.",
+    "count": "{count, plural, other {#개 대화}}",
+    "list": "중단된 대화",
+    "empty": "중단된 대화가 없습니다.",
+    "quiet": "{unit, select, minutes {{n}분} hours {{n}시간} other {{n}일}} 동안 응답 없음",
+    "neverReplied": "답장한 적 없음 · {unit, select, minutes {{n}분} hours {{n}시간} other {{n}일}}",
+    "restart": "어시스턴트로 재개",
+    "capped": "최근 {count}개를 표시합니다.",
+    "unknownCustomer": "고객",
+    "unknownPerson": "알 수 없는 사용자",
+    "unassigned": "미배정"
   }
 }

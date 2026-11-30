@@ -15192,5 +15192,19 @@
       "testFailed": "The Vexa server did not answer",
       "consentHint": "Meetings are transcribed: tell the people in a meeting before the note taker joins."
     }
+  },
+  "WorklistQuiet": {
+    "title": "Gone quiet",
+    "help": "Chats where we wrote last and the customer has not replied for two days to a month. Open one and the Assistant drafts a short message to restart it; you read, edit and send.",
+    "count": "{count, plural, one {# chat} other {# chats}}",
+    "list": "Chats that have gone quiet",
+    "empty": "No chats have gone quiet.",
+    "quiet": "Quiet {unit, select, minutes {{n} min} hours {{n} h} other {{n} d}}",
+    "neverReplied": "Never replied · {unit, select, minutes {{n} min} hours {{n} h} other {{n} d}}",
+    "restart": "Restart with the Assistant",
+    "capped": "Showing the {count} most recent.",
+    "unknownCustomer": "Customer",
+    "unknownPerson": "Unknown person",
+    "unassigned": "Unassigned"
   }
 }

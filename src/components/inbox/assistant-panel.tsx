@@ -37,6 +37,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -167,10 +168,6 @@ export function AssistantPanelButton({
     setOpen(next);
   };
 
-  if (!settings) return null;
-  const usable = settings.enabled && settings.canUse;
-  if (!usable && !settings.canToggle) return null;
-
   const ask = async (task: Exclude<Busy, null | 'toggle'>, force = false) => {
     if (busy) return;
     const chat = conversationId;
@@ -237,6 +234,36 @@ export function AssistantPanelButton({
       if (chatRef.current === chat) setBusy(null);
     }
   };
+
+  // "Gone quiet" on My worklist opens a chat with ?assist=restart: open
+  // the panel and ask for the restart once, then drop the flag so a
+  // reload or another chat does not ask again. Only while the Assistant
+  // is on for this person; otherwise the chat simply opens.
+  const askRef = useRef(ask);
+  useEffect(() => {
+    askRef.current = ask;
+  });
+  const searchParams = useSearchParams();
+  const wantRestart =
+    searchParams.get('assist') === 'restart' &&
+    searchParams.get('c') === conversationId;
+  const autoRanRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wantRestart || !settings?.enabled || !settings.canUse) return;
+    if (autoRanRef.current === conversationId) return;
+    autoRanRef.current = conversationId;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('assist');
+    window.history.replaceState(window.history.state, '', url);
+    queueMicrotask(() => {
+      setOpen(true);
+      void askRef.current('restart');
+    });
+  }, [wantRestart, settings, conversationId]);
+
+  if (!settings) return null;
+  const usable = settings.enabled && settings.canUse;
+  if (!usable && !settings.canToggle) return null;
 
   const toggle = async (enabled: boolean) => {
     if (busy) return;
