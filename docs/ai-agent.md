@@ -448,6 +448,12 @@ up**. It does five things:
     and the button opens the templates instead of the reply box.
 
   A failed send does not count as our last message. Nothing is sent.
+
+  **Gone quiet** on My worklist (migration 378, `lib/worklist/quiet.ts`)
+  lists the chats in the quiet state (48 hours to 30 days; older ones
+  are Recycle's) that the person can see. A row opens the chat with
+  `?assist=restart`, which opens this panel and asks for the restart
+  once; the flag is then dropped from the URL.
 - **Ask**: a free question about the chat ("which documents are
   missing?", "did we promise a call back?"), answered from the chat only.
 - **Suggest actions**: up to four cards, at most one of each kind: set a

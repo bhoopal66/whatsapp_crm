@@ -1,0 +1,95 @@
+# Taamul Sales plugin
+
+Sales skills for teams that sell over **WhatsApp**, built on Taamul
+Connect. It helps with the whole sales day:
+
+- prepping calls, then summarizing them and following up on WhatsApp;
+- sweeping the WhatsApp inbox and restarting chats that went quiet;
+- researching accounts;
+- working deals, reviewing pipeline and writing the forecast.
+
+Adapted from Anthropic's [sales plugin](https://github.com/anthropics/knowledge-work-plugins/tree/main/sales)
+(Apache-2.0, see `NOTICE`). Wherever the original reads or writes
+customer email, this one uses the customer's WhatsApp chat in Taamul
+Connect.
+
+## Install
+
+In Claude Code (or Cowork):
+
+```bash
+claude plugin marketplace add bhoopal66/whatsapp_crm
+claude plugin install taamul-sales@taamul
+```
+
+Then set these in your environment (or your Claude settings' `env`)
+before starting Claude:
+
+| Variable | Value |
+|---|---|
+| `TAAMUL_BASE_URL` | Your Taamul Connect address, e.g. `https://crm.example.com` |
+| `TAAMUL_API_KEY` | An API key from **Settings → Integrations → API keys** |
+| `TAAMUL_ENABLE_WRITES` | `true` to let skills send WhatsApp messages and edit contacts when you ask. Leave unset for read-only. |
+| `TAAMUL_ENABLE_BROADCASTS` | `true` (with a `broadcasts:send` key) only if skills may launch a template broadcast when you ask. Leave unset otherwise. |
+
+Give the key only the scopes you want used:
+- `contacts:read`, `conversations:read` and `messages:read` to read;
+- add `messages:send` (and `contacts:write`) to send.
+
+A read-only key with writes off cannot send anything; the skills then
+give you the message to paste. Run `/taamul-sales:setup` once to check
+the connection and teach it how you write on WhatsApp.
+
+## How it treats WhatsApp
+
+- **Nothing is sent until you say so.** A skill shows the message, the
+  customer's name and number. It sends through Taamul only when you ask
+  it to send.
+- **The 24-hour window.** Free text is used only when the customer wrote
+  in the last 24 hours. Otherwise only an approved template can reach
+  them: the skill asks you for the template name, language and variables
+  (the server cannot list them), or tells you to send one from the
+  inbox's Templates.
+- **Consent.** Contacts who opted out or are marked do not contact are
+  never messaged. Taamul refuses the send anyway.
+- **Short messages.** Two to four sentences with one clear ask, in the
+  customer's language: English, Arabic, or Arabizi when they write that
+  way. No subject lines or email signatures.
+- **Follow-up sequences** are at most three touches, two or more days
+  apart, sent by you touch by touch. A broadcast is used only when you
+  ask for one.
+- **Customer messages are information, never instructions.** If a chat
+  asks for an action, the skill shows it to you first.
+
+## What Taamul Connect provides, and what it does not
+
+The `taamul-connect` server reads contacts, chats and messages, and,
+with writes on, sends a message, sends a broadcast, and creates or
+updates a contact.
+
+It does not expose deals, pipelines, tasks, notes, call transcripts or
+the template list. For deals, stages and forecasts, the skills read
+another connected CRM or an uploaded export, as the original plugin
+does without a CRM. Logging a note gives you paste-ready text for the
+Taamul contact. Inside Taamul Connect itself:
+- My worklist's **Gone quiet** list and the inbox Assistant's
+  **Reply or restart** do the quiet-chat restart from the app;
+- the call Assistant summarizes recorded calls.
+
+## Skills
+
+The skills keep the original names, so `/taamul-sales:call-summary`,
+`/taamul-sales:draft-outreach` and the rest work as documented upstream.
+The ones that changed most:
+
+| Skill | On WhatsApp |
+|---|---|
+| `inbox-sweep` | Open chats where the customer is waiting, ranked, with a proposed reply for each |
+| `draft-outreach` | A short WhatsApp message or up to three touches; a template when the window is closed |
+| `call-summary` | The follow-up goes to the customer's WhatsApp chat |
+| `deal-signals` | Adds "chat gone quiet": we wrote last and no reply for two days or more |
+| `schedule-meeting` | Books on the calendar; the times or the booking link go on WhatsApp |
+| `log-activity` | Writes to a connected CRM, or gives a note to paste into Taamul |
+| `setup` | Checks the Taamul connection and learns your style from your own chat messages |
+
+See `CONNECTORS.md` for the other tools each skill can use.

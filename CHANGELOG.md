@@ -12,6 +12,18 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a WhatsApp-first sales plugin for Claude (`plugins/taamul-sales`)
+
+- A Claude Code / Cowork plugin with 36 sales skills: call prep and follow-up, WhatsApp inbox sweep, outreach, deal and pipeline reviews, forecast, renewals and more. It is adapted from Anthropic's sales plugin (Apache-2.0) so that every customer email is a WhatsApp message through Taamul Connect's MCP server.
+- The skills respect the 24-hour window (an approved template outside it), never message an opted-out or do-not-contact customer, keep messages short and in the customer's language (including Arabizi), and send only when you ask.
+- Install with `claude plugin marketplace add bhoopal66/whatsapp_crm` and `claude plugin install taamul-sales@taamul`, then set `TAAMUL_BASE_URL` and `TAAMUL_API_KEY` (and `TAAMUL_ENABLE_WRITES=true` to send). See `plugins/taamul-sales/README.md`. No migration.
+
+### Added: "Gone quiet" on My worklist (**Migration required: 378**)
+
+- My worklist has a new **Gone quiet** section under the waiting customers. It lists the chats where we wrote last and the customer has not replied for two days to a month, most recent first, with who holds each one and whether the customer ever replied. Customers who opted out or are marked do not contact are never listed, nor closed or personal chats. Agents see their own chats and unassigned ones; team leaders and up can filter by person or team, as for the waiting customers.
+- Clicking a row opens the chat with the Assistant already drafting a message that restarts it (**Reply or restart**). You read, edit and send it; nothing is sent for you. If the Assistant is off, the chat simply opens.
+- Apply `supabase/migrations/378_worklist_quiet_chats.sql` (one new function, re-runnable). Without it the section stays hidden.
+
 ### Added: "Reply or restart" in the inbox Assistant
 
 - The inbox Assistant panel has a new **Reply or restart** button. It reads the chat and tells you where it stands: when the customer is waiting, it drafts the answer; when the chat has gone quiet (we wrote last and the customer has not replied for two days or more), it drafts a short, friendly message that picks up what was last discussed and asks one easy question. When we wrote recently it suggests waiting, with **Suggest one anyway**. If the customer said no or asked not to be contacted, it suggests nothing. On Meta, once the 24-hour window is closed, it points you to the templates instead of the reply box. Nothing is sent: the text goes to the reply box for you to edit and send.

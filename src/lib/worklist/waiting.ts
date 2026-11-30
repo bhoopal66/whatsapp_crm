@@ -102,12 +102,11 @@ export interface WaitingScope {
  * viewers): the chats assigned to them, plus unassigned ones RLS shows
  * them. All mode (team leader and up): everything, or the chats
  * assigned to the chosen person or to someone in "My team". A bank
- * guest gets nothing.
+ * guest gets nothing. "Gone quiet" (`quiet.ts`) is filtered the same way.
  */
-export function filterWaitingChats(
-  rows: readonly WaitingChat[],
-  scope: WaitingScope
-): WaitingChat[] {
+export function filterWaitingChats<
+  T extends Pick<WaitingChat, 'unassigned' | 'assignedAgentId'>,
+>(rows: readonly T[], scope: WaitingScope): T[] {
   if (scope.mode === 'none') return [];
   if (scope.mode === 'own') {
     return rows.filter(

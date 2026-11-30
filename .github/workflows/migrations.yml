@@ -1943,3 +1943,11 @@ jobs:
       # is never claimed again. Rolled back.
       - name: Verify reminder and digest fixes (377)
         run: supabase db query --local --file supabase/ci/verify-reminder-digest-fixes.sql
+
+      # Migration 378: "Gone quiet" lists chats where we wrote last and
+      # the customer has been quiet 48 hours to 30 days, most recent
+      # first, as RLS shows them; never a waiting customer, a closed or
+      # personal chat, or an opted-out or do-not-contact customer.
+      # Rolled back.
+      - name: Verify gone-quiet worklist (378)
+        run: supabase db query --local --file supabase/ci/verify-worklist-quiet.sql
