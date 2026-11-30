@@ -90,6 +90,7 @@ COMMENT ON TABLE public.notetaker_settings IS
   'Meeting note taker (359): the workspace''s self-hosted Vexa server. Off by default (no row = off). api_key_encrypted is encrypted by the app. No client grant: the app''s admin routes only, on the service role.';
 
 ALTER TABLE public.notetaker_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notetaker_settings FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON public.notetaker_settings FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.notetaker_settings TO service_role;
 
@@ -135,6 +136,7 @@ CREATE INDEX IF NOT EXISTS notetaker_sessions_live
      OR notes_status = 'pending';
 
 ALTER TABLE public.notetaker_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notetaker_sessions FORCE ROW LEVEL SECURITY;
 
 -- The sender and the owners/admins of the workspace; a bank guest is no
 -- member of an account and reads nothing.
