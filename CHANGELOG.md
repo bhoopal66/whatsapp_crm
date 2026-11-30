@@ -16,6 +16,14 @@ and polish.
 
 - Case desk: when an automatic retry of a group file that had failed found a real reason it cannot be filed (the sender's number is not saved, there is no copy of the file, the file type is not accepted, or the desk refused it), the Group wall kept showing a generic failure and the file was retried for nothing. The wall now shows that reason and the retries stop; a refusal gets the same group reply a first-time refusal gets. Apply `supabase/migrations/375_group_intake_failed_gives_way.sql` after 372 (restates 355's `desk_group_intake_record`: apply in order, once).
 
+### Fixed: the call Assistant no longer logs a transcript read when there is none
+
+- Asking the call Assistant about a call whose transcript was still working, had failed or did not exist wrote a "transcript" entry in the call access log although nothing was read. It now logs a read only when there is text, as opening the transcript does.
+
+### Fixed: call transcription no longer stalls after 50 recordings
+
+- With call transcripts switched on, the worker looked only at the 50 oldest recordings of the last 14 days, including ones already transcribed or given up on, so a workspace with more than about 50 recordings in two weeks stopped transcribing new calls. Finished and given-up recordings are now left out, and a run pages past recordings playback refuses (held, no announcement, a bank number), checking at most 500 a run. Still one transcription per run, oldest first.
+
 ### Fixed: note-taker refreshes no longer overlap
 
 - The meeting note taker's background refresh (every 2 minutes) could start again while a slow run was still waiting on the Vexa server, repeating the same requests. A tick now skips while the previous run is still going.

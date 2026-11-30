@@ -93,6 +93,34 @@ describe('call_read', () => {
       'no_transcript'
     );
   });
+
+  it('logs no transcript read when there is no text to show', async () => {
+    for (const rows of [
+      [],
+      [{ call_id: CALL, account_id: A, status: 'working', body: null }],
+      [{ call_id: CALL, account_id: A, status: 'failed', body: null }],
+    ]) {
+      beforeEachAgain();
+      service.tables.call_transcripts = rows;
+      expect(await code(handlers().call_read({ callId: CALL }, CTX))).toBe(
+        'no_transcript'
+      );
+      expect(service.tables.call_access_log).toEqual([]);
+    }
+  });
+
+  it('logs exactly one read, before the text it answers with is read', async () => {
+    await handlers().call_read({ callId: CALL }, CTX);
+    expect(service.tables.call_access_log).toHaveLength(1);
+    const steps = service.log
+      .filter((l) => /^call_(transcripts|access_log)$/.test(l.table))
+      .map((l) => `${l.table}:${l.op}`);
+    expect(steps).toEqual([
+      'call_transcripts:select',
+      'call_access_log:insert',
+      'call_transcripts:select',
+    ]);
+  });
 });
 
 function beforeEachAgain() {

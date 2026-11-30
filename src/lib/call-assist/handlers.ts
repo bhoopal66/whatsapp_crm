@@ -6,10 +6,11 @@
  * router audits it).
  *
  *   call_read         the call as the caller's RLS shows it (else
- *                     not_found); then, like opening the transcript, a
+ *                     not_found); then, as the transcript route does,
+ *                     only when there is text (else no_transcript) a
  *                     'transcript' row in call_access_log on the service
  *                     role, whose guard is the playable rule (else
- *                     refused); then the transcript (else no_transcript)
+ *                     refused); then the text, read again after the log
  *   call_create_task  a follow_up task, the caller's own, on the call's
  *                     customer, inserted on the caller's client as
  *                     POST /api/tasks does (RLS decides)
@@ -69,6 +70,18 @@ export function callAssistHandlers(deps: {
       const call = await visibleCall(rls, callId);
       if (!call || call.account_id !== accountId)
         throw new CallAssistActionError('not_found');
+      const readText = async () => {
+        const { data } = await service
+          .from('call_transcripts')
+          .select('status, body')
+          .eq('call_id', callId)
+          .eq('account_id', accountId)
+          .maybeSingle();
+        const row = data as { status: string; body: string | null } | null;
+        return row?.status === 'done' && row.body ? row.body : null;
+      };
+      // Nothing to read (working, failed or none) logs no read.
+      if (!(await readText())) throw new CallAssistActionError('no_transcript');
       const refused = await logRecordingAccess(
         service,
         call,
@@ -76,22 +89,16 @@ export function callAssistHandlers(deps: {
         'transcript'
       );
       if (refused) throw new CallAssistActionError('refused');
-      const [{ data: t }, { data: c }] = await Promise.all([
-        service
-          .from('call_transcripts')
-          .select('status, body')
-          .eq('call_id', callId)
-          .eq('account_id', accountId)
-          .maybeSingle(),
+      // Read again after the log: an erasure since takes the text.
+      const [transcript, { data: c }] = await Promise.all([
+        readText(),
         rls
           .from('calls')
           .select('direction, started_at, talk_seconds')
           .eq('id', callId)
           .maybeSingle(),
       ]);
-      const row = t as { status: string; body: string | null } | null;
-      if (!row || row.status !== 'done' || !row.body)
-        throw new CallAssistActionError('no_transcript');
+      if (!transcript) throw new CallAssistActionError('no_transcript');
       const meta = c as {
         direction: string;
         started_at: string | null;
@@ -103,7 +110,7 @@ export function callAssistHandlers(deps: {
           day: dubaiDay(meta?.started_at ?? call.started_at),
           talkSeconds: meta?.talk_seconds ?? null,
         },
-        transcript: row.body,
+        transcript,
       };
       return result;
     },
