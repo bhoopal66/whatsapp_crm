@@ -459,11 +459,111 @@ describe('detectDocType: field labels that are not titles', () => {
   });
 });
 
+// A page of contract prose, long enough to push what follows off the top.
+const CLAUSES = Array.from(
+  { length: 12 },
+  (_, i) =>
+    `Article ${i + 1}: the parties agree that this clause binds them and their successors.`
+).join('\n');
+
+describe('detectDocType: titles count only at the top of a page', () => {
+  it('a VAT certificate whose licence label wraps: VAT, not trade licence', () => {
+    // The FTA layout: no "Registration Certificate" run, no TRN word, and
+    // "Trade License" on a line of its own in the table.
+    const text = lines(
+      'Federal Tax Authority',
+      'الهيئة الاتحادية للضرائب',
+      'Certificate',
+      'This is to certify that the person below is registered for Value Added Tax (VAT)',
+      'Tax Registration',
+      'Number 100123456700003',
+      'Legal Name of Entity',
+      'SAMPLE TRADING LLC',
+      'Trade License',
+      'License No. 123456',
+      'Effective Date 01/01/2018'
+    );
+    expect(typeOf(text)).toBe('vat_certificate');
+  });
+
+  it('a corporate tax certificate from the FTA without its heading run', () => {
+    const text = lines(
+      'Federal Tax Authority',
+      'Certificate',
+      'This is to certify that the person below is registered for Corporate Tax',
+      'Tax Registration',
+      'Number 100123456700003',
+      'Legal Name of Entity SAMPLE TRADING LLC',
+      'License No. 123456'
+    );
+    expect(typeOf(text)).toBe('corporate_tax_certificate');
+  });
+
+  it('an MOA quoting its trade licence in the body: MOA', () => {
+    const text = lines(
+      'عقد تأسيس',
+      'MEMORANDUM OF ASSOCIATION',
+      'of SAMPLE TRADING L.L.C',
+      CLAUSES,
+      'The company holds a Trade License',
+      'and a رخصة تجارية issued by the Department of Economy and Tourism,',
+      'License No. 123456, legal form limited liability company,',
+      'business activities general trading.'
+    );
+    expect(typeOf(text)).toBe('moa');
+  });
+
+  it('a POA quoting the trade licence in the body: POA', () => {
+    const text = lines(
+      'POWER OF ATTORNEY',
+      'I, JOHN SAMPLE, manager of SAMPLE TRADING L.L.C, hereby appoint',
+      'MARY SAMPLE as my attorney-in-fact to act on my behalf.',
+      CLAUSES,
+      'The company is registered under Commercial License',
+      'رخصة تجارية, License No. 123456, issued by the Department of',
+      'Economy and Tourism, legal form LLC, activities general trading.',
+      'Notary Public'
+    );
+    expect(typeOf(text)).toBe('poa');
+  });
+
+  it('a DEWA bill naming the Ejari and the tenant: not Ejari', () => {
+    const text = lines(
+      'Dubai Electricity & Water Authority',
+      'Ejari',
+      'Tenant SAMPLE TRADING LLC',
+      'Premises No 123456789',
+      'Meter reading 012345',
+      'Electricity consumption 1,234 kWh',
+      'Amount due AED 650.00'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a licence heading with fewer than three licence details: null', () => {
+    const text = lines('رخصة تجارية', 'الاسم التجاري: شركة تجريبية', CLAUSES);
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it("a bundle's second document starts a page, so its title still competes", () => {
+    const text = [
+      lines('MEMORANDUM OF ASSOCIATION', CLAUSES),
+      TRADE_LICENCE,
+    ].join('\f');
+    expect(detectDocType(text)).toBeNull();
+    expect(typeOf(lines('MEMORANDUM OF ASSOCIATION', CLAUSES))).toBe('moa');
+  });
+});
+
 describe('detectDocType: OCR noise in titles', () => {
   it.each(['TRADE L1CENSE', 'COMMERCIAL LlCENSE', 'TRADE LI CENSE'])(
     '%s',
     (heading) => {
-      expect(typeOf(lines(heading, 'Legal Type: LLC'))).toBe('trade_licence');
+      expect(
+        typeOf(
+          lines(heading, 'Legal Type: LLC', 'Trade Name: SAMPLE', 'Activities')
+        )
+      ).toBe('trade_licence');
     }
   );
 
