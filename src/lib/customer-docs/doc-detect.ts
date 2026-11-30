@@ -58,6 +58,11 @@ const COMBO = 10;
 const FIELD = 2;
 /** The leader's strong points must be this many times the runner-up's. */
 const DOMINANCE = 3;
+/**
+ * For a `topOnly` rule, a title counts only this near the top of a page
+ * (pdftotext separates pages with a form feed; OCR text is one page).
+ */
+const HEAD_CHARS = 400;
 
 // ---------------------------------------------------------------- normalise
 
@@ -226,6 +231,8 @@ interface Combo {
   titles: readonly RegExp[];
   with: readonly RegExp[];
   need: number;
+  /** And one of each of these groups, anywhere in the text. */
+  every?: readonly (readonly RegExp[])[];
 }
 
 interface Rule {
@@ -235,6 +242,15 @@ interface Rule {
   fields: readonly RegExp[];
   /** Any of these rules the type out (an entry permit is not a residence visa). */
   vetoes: readonly RegExp[];
+  /**
+   * Titles (strong and combo) count only at the top of a page; further down
+   * they are a quote and only support. For a document others quote in their
+   * body: the bilingual MOAs and POAs on file put their own heading anywhere
+   * on the page, so a head limit for every type cost more than it fixed.
+   */
+  topOnly?: boolean;
+  /** Fewer `fields` than this and the titles are a quote, not the document. */
+  minFields?: number;
 }
 
 const UAE = [
@@ -302,9 +318,18 @@ const FTA_TITLES = [
   title('TAX REGISTRATION CERTIFICATE'),
   arabic(['شهادة التسجيل الضريبي', 'شهادة تسجيل ضريبي'], true),
 ];
-const FTA_FIELDS = [
+const FTA_ISSUER = [
   word('FEDERAL TAX AUTHORITY'),
   arabic(['الهيئة الاتحادية للضرائب']),
+];
+// The real certificates seldom print TAX REGISTRATION CERTIFICATE as one
+// run or TRN as a word: the issuer and the registration identify them.
+const FTA_REGISTRATION = [
+  word('TAX REGISTRATION'),
+  arabic(['التسجيل الضريبي', 'تسجيل ضريبي']),
+];
+const FTA_FIELDS = [
+  ...FTA_ISSUER,
   word('(?:TRN|TAX REGISTRATION NUMBER)'),
   word('EFFECTIVE (?:REGISTRATION )?DATE'),
   arabic(['رقم التسجيل الضريبي']),
@@ -360,7 +385,13 @@ const RULES: readonly Rule[] = [
       word('TRADE NAME'),
       arabic(['الاسم التجاري']),
     ],
-    vetoes: [],
+    // MOAs, POAs, tenancy contracts and tax certificates name the licence,
+    // and a wrapped "Licence No." label reads as a heading. A real licence
+    // prints its details (every one on file showed five or more).
+    topOnly: true,
+    minFields: 3,
+    // A tax certificate quotes the licence; the FTA never issues one.
+    vetoes: FTA_ISSUER,
   },
   {
     type: 'emirates_id',
@@ -457,6 +488,15 @@ const RULES: readonly Rule[] = [
         ],
         need: 1,
       },
+      {
+        titles: [],
+        with: [
+          word('(?:VALUE ADDED TAX|VAT)'),
+          arabic(['ضريبة القيمة المضافة']),
+        ],
+        need: 1,
+        every: [FTA_ISSUER, FTA_REGISTRATION],
+      },
     ],
     fields: FTA_FIELDS,
     vetoes: [],
@@ -472,6 +512,12 @@ const RULES: readonly Rule[] = [
         titles: FTA_TITLES,
         with: [word('CORPORATE TAX'), arabic(['ضريبة الشركات'])],
         need: 1,
+      },
+      {
+        titles: [],
+        with: [word('CORPORATE TAX'), arabic(['ضريبة الشركات'])],
+        need: 1,
+        every: [FTA_ISSUER, FTA_REGISTRATION],
       },
     ],
     fields: FTA_FIELDS,
@@ -528,7 +574,9 @@ const RULES: readonly Rule[] = [
     ],
     combos: [{ titles: [title('EJARI')], with: EJARI_FIELDS, need: 2 }],
     fields: [word('EJARI'), ...EJARI_FIELDS],
-    vetoes: [],
+    // A utility bill names the tenant and the Ejari it was opened against;
+    // only a bill reads a meter.
+    vetoes: [word('(?:KWH|METER READINGS?)')],
   },
   {
     type: 'noc',
@@ -564,24 +612,54 @@ interface Scored {
   score: number;
 }
 
+/**
+ * The top of every page, joined: where a `topOnly` document's own title
+ * sits. A bundle's second document starts a page, so its title competes.
+ */
+function pageHeads(raw: string): string {
+  return raw
+    .slice(0, MAX_CHARS)
+    .split('\f')
+    .map((page) => {
+      const norm = normalise(page);
+      // To the end of a line, so a cut never turns "TRADE LICENCE NO."
+      // into a heading.
+      const end = norm.indexOf('\n', HEAD_CHARS);
+      return end < 0 ? norm : norm.slice(0, end);
+    })
+    .join('\n');
+}
+
 function scoreRule(
   rule: Rule,
   text: string,
+  heads: string,
   mrz: Set<DetectedDocType>
 ): Scored | null {
   if (rule.vetoes.some((re) => re.test(text))) return null;
-  let strength = STRONG * countHits(rule.strong, text);
+  const titles = rule.topOnly ? heads : text;
+  const headed = countHits(rule.strong, titles);
+  let strength = STRONG * headed;
   if (mrz.has(rule.type)) strength += MRZ;
   for (const combo of rule.combos) {
     const titled =
-      combo.titles.length === 0 || combo.titles.some((re) => re.test(text));
-    if (titled && countHits(combo.with, text) >= combo.need) strength += COMBO;
+      combo.titles.length === 0 || combo.titles.some((re) => re.test(titles));
+    const every = (combo.every ?? []).every((group) =>
+      group.some((re) => re.test(text))
+    );
+    if (titled && every && countHits(combo.with, text) >= combo.need) {
+      strength += COMBO;
+    }
   }
   if (strength === 0) return null;
+  const fields = countHits(rule.fields, text);
+  if (fields < (rule.minFields ?? 0)) return null;
+  // A title quoted further down supports, like a field.
+  const quoted = Math.max(0, countHits(rule.strong, text) - headed);
   return {
     type: rule.type,
     strength,
-    score: strength + FIELD * countHits(rule.fields, text),
+    score: strength + FIELD * (fields + quoted),
   };
 }
 
@@ -593,10 +671,11 @@ function scoreRule(
 export function detectDocType(text: string): DocTypeGuess | null {
   if (typeof text !== 'string' || text.trim() === '') return null;
   const norm = normalise(text);
+  const heads = pageHeads(text);
   const mrz = mrzTypes(norm);
   const ranked: Scored[] = [];
   for (const rule of RULES) {
-    const s = scoreRule(rule, norm, mrz);
+    const s = scoreRule(rule, norm, heads, mrz);
     if (s) ranked.push(s);
   }
   if (ranked.length === 0) return null;
