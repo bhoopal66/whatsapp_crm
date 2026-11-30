@@ -92,7 +92,7 @@ const deps = (db: unknown, over: Partial<ReviewDeps> = {}): ReviewDeps => ({
   db: db as never,
   storage: {} as never,
   now: () => new Date('2026-11-21T08:00:00Z'),
-  readBytes: async () => new Uint8Array([1]),
+  read: async () => ({ kind: 'bytes', bytes: new Uint8Array([1]) }),
   ...over,
 });
 
@@ -102,7 +102,7 @@ const draftArgs = (
   calls.find((c) => c.fn === 'case_review_draft_create')!.args as {
     p_body: {
       narrative: string;
-      flags: Array<{ code: string }>;
+      flags: Array<{ code: string; detail: string }>;
       checklist: Array<{ docKey: string; state: string }>;
     };
     p_source: string;
@@ -188,6 +188,35 @@ describe('reviewCase', () => {
   });
 
   it.each([
+    ['mismatch', 'FILE_INTEGRITY'],
+    ['unreadable', 'NEEDS_MANUAL_REVIEW'],
+  ] as const)('flags a %s read as %s', async (kind, code) => {
+    const { db, calls } = fakeDb({ model: true });
+    const extract = vi.fn(async () => ({ ok: true as const, text: 't' }));
+    await reviewCase(
+      deps(db, {
+        read: async () => ({ kind }),
+        loadConfig: async () =>
+          ({ provider: 'openai', model: 'm', accountId: ACC }) as never,
+        extract: extract as never,
+        generate: (async () => {
+          throw new Error('off');
+        }) as never,
+      }),
+      CASE,
+      ACC
+    );
+    expect(extract).not.toHaveBeenCalled();
+    const flags = draftArgs(calls).p_body.flags;
+    expect(flags.map((f) => f.code)).toContain(code);
+    const flag = flags.find((f) => f.code === code)!;
+    if (kind === 'mismatch') {
+      expect(flag.detail).toMatch(/differs from what was recorded/);
+      expect(flag.detail).not.toMatch(/unreadable/);
+    } else expect(flag.detail).toMatch(/not readable \(unreadable\)/);
+  });
+
+  it.each([
     ['its own account, from a private bucket', ACC, 1],
     ['another account', OTHER_ACC, 0],
   ])('reads an object of %s: %s, %i read(s)', async (_label, owner, reads) => {
@@ -207,7 +236,7 @@ describe('reviewCase', () => {
       const extract = vi.fn(async () => ({ ok: true as const, text: 't' }));
       await reviewCase(
         deps(db, {
-          readBytes: undefined,
+          read: undefined,
           loadConfig: async () =>
             ({ provider: 'openai', model: 'm', accountId: ACC }) as never,
           extract: extract as never,

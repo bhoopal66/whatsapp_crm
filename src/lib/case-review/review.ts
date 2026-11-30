@@ -17,8 +17,9 @@ import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
 import type { AiConfig } from '@/lib/ai/types';
 import {
-  readDocumentBytes,
+  readDocument,
   type CaseFilesStorage,
+  type DocumentRead,
 } from '@/lib/case-files/bytes';
 import { redact } from '@/lib/memory/redact';
 
@@ -72,7 +73,7 @@ export interface ReviewDeps {
   ) => Promise<AiConfig | null>;
   generate?: typeof generateReply;
   extract?: (bytes: Uint8Array, mime: string | null) => Promise<Extracted>;
-  readBytes?: (doc: DocRow) => Promise<Uint8Array | null>;
+  read?: (doc: DocRow) => Promise<DocumentRead>;
 }
 
 export type ReviewResult =
@@ -180,9 +181,9 @@ export async function reviewCase(
     if (useModel) {
       const extract = deps.extract ?? extractReviewText;
       const read =
-        deps.readBytes ??
+        deps.read ??
         ((d: DocRow) =>
-          readDocumentBytes(
+          readDocument(
             {
               accountId,
               id: d.id,
@@ -199,10 +200,24 @@ export async function reviewCase(
         const doc = byDoc.get(
           files.find((x) => x.id === f.fileId)!.customer_document_id
         );
-        const bytes = doc ? await read(doc) : null;
-        const out: Extracted = bytes
-          ? await extract(bytes, doc?.mime ?? null)
-          : { ok: false, reason: 'unreadable' };
+        const got: DocumentRead = doc
+          ? await read(doc)
+          : { kind: 'unreadable' };
+        // The stored file no longer hashes to what was recorded: that is
+        // an integrity failure, not a file we could not read (033b).
+        if (got.kind === 'mismatch') {
+          flags.push({
+            code: 'FILE_INTEGRITY',
+            docKey: f.docKey!,
+            detail:
+              'needs manual review: the stored file differs from what was recorded (integrity check failed)',
+          });
+          continue;
+        }
+        const out: Extracted =
+          got.kind === 'bytes'
+            ? await extract(got.bytes, doc?.mime ?? null)
+            : { ok: false, reason: 'unreadable' };
         if (out.ok) extracted.push({ docKey: f.docKey!, text: out.text });
         else
           flags.push({
