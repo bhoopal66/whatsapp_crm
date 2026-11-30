@@ -87,6 +87,11 @@ export async function GET(_request: Request, { params }: Params) {
       isUuid(id) ? await store.get(id) : null,
       ctx.accountId
     );
+    // An ended group has no live member list to hand out, whatever access
+    // row was left on it: the same refusal as no access (sending does the
+    // same through can_send).
+    if (group.status !== 'ACTIVE')
+      throw new SgHttpError(404, 'Group not found');
     if (
       !canManageSubmissionGroups(ctx.role) &&
       !(await store.openAccessLabel(group.id, ctx.userId))
