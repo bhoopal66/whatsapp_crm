@@ -113,8 +113,8 @@ export function parseMentionMembers(raw: unknown): MentionMember[] {
 export function mentionMembersUrl(t: MentionTarget): string {
   const id = encodeURIComponent(t.groupId);
   return t.kind === 'group'
-    ? `/api/whatsapp/groups/${id}`
-    : `/api/submission-groups/${id}/participants`;
+    ? `/api/whatsapp/groups/${encodeURIComponent(id)}`
+    : `/api/submission-groups/${encodeURIComponent(id)}/participants`;
 }
 
 /**

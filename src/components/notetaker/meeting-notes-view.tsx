@@ -249,9 +249,12 @@ function SessionDetail({
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/notetaker/sessions/${id}`, {
-        cache: 'no-store',
-      });
+      const res = await fetch(
+        `/api/notetaker/sessions/${encodeURIComponent(id)}`,
+        {
+          cache: 'no-store',
+        }
+      );
       if (!res.ok) throw new Error(String(res.status));
       setRow(((await res.json()) as { session: SessionRow }).session);
       setFailed(false);
@@ -276,9 +279,12 @@ function SessionDetail({
   const act = async (what: 'stop' | 'refresh') => {
     setBusy(what);
     try {
-      const res = await fetch(`/api/notetaker/sessions/${id}/${what}`, {
-        method: 'POST',
-      });
+      const res = await fetch(
+        `/api/notetaker/sessions/${encodeURIComponent(id)}/${encodeURIComponent(what)}`,
+        {
+          method: 'POST',
+        }
+      );
       const body = (await res.json().catch(() => null)) as {
         session?: SessionRow;
         error?: string;

@@ -201,7 +201,7 @@ export const deskApi = {
   // The Ready check and its gate (migration 366)
   readiness: (customerId: string) =>
     call(
-      `/api/desk/companies/${customerId}/ready`,
+      `/api/desk/companies/${encodeURIComponent(customerId)}/ready`,
       undefined,
       (b) => b.cases as CaseReadiness[]
     ),
