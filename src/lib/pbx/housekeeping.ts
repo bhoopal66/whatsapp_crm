@@ -26,6 +26,10 @@ import {
   STALE_SWEEP_INTERVAL_MS,
   type StaleCallsSummary,
 } from './stale-calls';
+import {
+  transcribePendingRecordings,
+  type TranscriptsSummary,
+} from './transcribe';
 import { parseYeastarEvent } from './yeastar/events';
 
 /**
@@ -317,6 +321,8 @@ export interface PbxCronSummary {
   staleCalls?: StaleCallsSummary;
   /** Calls whose events were lost, found in the CDR (reconcile-calls.ts). */
   reconcile?: ReconcileSummary;
+  /** Recordings turned into text (migration 357). */
+  transcripts?: TranscriptsSummary;
   /** Steps not started because the budget ran out. */
   outOfTime: string[];
   errors: Record<string, string>;
@@ -461,6 +467,18 @@ export async function runPbxCron(input: {
             `${swept.failed} orphaned recording(s) not removed: ${swept.error}`
           );
         }
+      },
+    ],
+    // Last: one transcription can take most of a minute, so it only
+    // uses what the steps above left (migration 357, transcribe.ts).
+    [
+      'transcripts',
+      async () => {
+        summary.transcripts = await transcribePendingRecordings({
+          db,
+          now,
+          deadline,
+        });
       },
     ],
   ];

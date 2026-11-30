@@ -119,6 +119,8 @@ export function aCase(over: Partial<Case> = {}): Case {
     externalUrl: null,
     externalChangedAt: null,
     caseNumber: null,
+    refNumber: null,
+    submittedAt: null,
     ...over,
   };
 }

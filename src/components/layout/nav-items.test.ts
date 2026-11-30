@@ -108,8 +108,19 @@ describe('visibleNavGroups', () => {
   });
 
   it.each([
-    ['admin', ['/reports/funnel']],
-    ['owner', ['/reports/funnel', '/reports/tags']],
+    [
+      'admin',
+      ['/reports/funnel', '/reports/agent-activity', '/reports/copilot'],
+    ],
+    [
+      'owner',
+      [
+        '/reports/funnel',
+        '/reports/agent-activity',
+        '/reports/copilot',
+        '/reports/tags',
+      ],
+    ],
   ] as const)('shows %s every group', (role, reports) => {
     expect(layout(visibleNavGroups(role))).toEqual({
       ...LEADER,
@@ -389,6 +400,8 @@ describe('visibleNavGroups', () => {
       expect(slot!.labelKey).toBe('groups.reports');
       expect(slot!.items.map((i) => i.href)).toEqual([
         '/reports/funnel',
+        '/reports/agent-activity',
+        '/reports/copilot',
         '/reports/tags',
       ]);
       for (const role of [

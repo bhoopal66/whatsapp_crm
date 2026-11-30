@@ -18,6 +18,7 @@ export const HOME_WIDGETS = [
   'outreach',
   'pipeline',
   'team',
+  'teamCases',
   'numbers',
   'campaigns',
   'trends',
@@ -44,6 +45,9 @@ const MIN_ROLE: Record<HomeWidget, AccountRole> = {
   pipeline: 'viewer',
   // Team activity is team leader and up (migration 074).
   team: 'team_leader',
+  // New and submitted cases per team member (356): a leader sees their
+  // team, an admin everyone (cases_team_counts reads as the viewer).
+  teamCases: 'team_leader',
   // Number health and campaigns live on admin screens.
   numbers: 'admin',
   campaigns: 'admin',
@@ -51,7 +55,11 @@ const MIN_ROLE: Record<HomeWidget, AccountRole> = {
 };
 
 /** Panels that link into restricted areas (/cases, /broadcasts). */
-const SALES_WIDGETS: ReadonlySet<HomeWidget> = new Set(['cases', 'campaigns']);
+const SALES_WIDGETS: ReadonlySet<HomeWidget> = new Set([
+  'cases',
+  'teamCases',
+  'campaigns',
+]);
 
 /** What the dashboard knows beyond the role. */
 export interface HomeContext {

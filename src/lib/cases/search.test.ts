@@ -44,3 +44,19 @@ describe('caseMatchesQuery', () => {
     ).toBe(false);
   });
 });
+
+describe('case numbers in the search box (356)', () => {
+  const c = {
+    caseNumber: null,
+    refNumber: 'SUB-26-00012',
+    contactName: 'Aisha',
+    contactOwnName: null,
+    submissionRef: null,
+  };
+  it('finds a case by its number, the old NEW- form included', () => {
+    expect(caseMatchesQuery('SUB-26-00012', c)).toBe(true);
+    expect(caseMatchesQuery('NEW-26-00012', c)).toBe(true);
+    expect(caseMatchesQuery('26-12', c)).toBe(true);
+    expect(caseMatchesQuery('26-13', c)).toBe(false);
+  });
+});

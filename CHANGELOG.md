@@ -62,6 +62,184 @@ in linked WhatsApp groups" in `docs/case-desk.md`).
 
 **Migration required: 342** (`342_media_upload_role.sql`, after 083).
 
+### Added: sources under an AI draft
+
+- An AI draft in the inbox now says which knowledge-base documents it
+  was based on ("Based on: Pricing FAQ · ADCB checklist"), so you can
+  check them before sending. Only documents you can open are named; the
+  customer never sees it. No migration.
+
+### Added: call summary and suggested follow-ups
+
+- Under a call's transcript, **Summarise and suggest tasks** gives a
+  short summary of the call and up to two follow-up tasks our side
+  promised, each a card: **Create task** (on the customer's page and
+  your worklist), **Edit** its title first, or **Dismiss**. Nothing is
+  created until you confirm. Uses the workspace's Assistant (same switch
+  and AI key); the transcript is masked before the AI sees it. No
+  migration beyond 335.
+
+### Added: call transcripts (**Migration required: 357**)
+
+- Recorded calls can be turned into text: **Transcript** under a call's
+  recording (customer page and Calls list) shows what was said, to
+  anyone who may play that recording. Each read is logged like a play.
+- Off until both: the operator runs a speech-to-text service of their
+  own (any OpenAI-compatible transcription server, e.g. Whisper; see
+  `docs/call-transcripts.md`) and sets `CALL_TRANSCRIBE_URL`, and an
+  owner or admin switches it on in Settings > Phone system.
+- A transcript is erased with its recording (retention period, a
+  customer's erasure) and included in a customer's export.
+- Apply `supabase/migrations/357_call_transcripts.sql`.
+
+### Changed: "AI colleagues. Natural collaboration."
+
+- The login page shows Taamul Connect's tagline under the logo, and the
+  inbox and case Assistants and the Copilot introduce themselves as your
+  AI colleague ("Nothing happens until you confirm"; the Copilot only
+  reads and drafts).
+
+### Added: Case brief on a case's Overview
+
+- While the workspace's Assistant is on, a case's **Overview** tab has a
+  **Case brief** card. **Write a brief** gives a short summary: where the
+  case stands, what is holding it up, the next step and the risk. It uses
+  the same facts as the Assistant (stage, documents, timers; never the
+  chat, notes or the customer's name) and changes nothing. A brief is
+  written only when you ask, and is not saved.
+
+### Added: the Copilot (owners and admins)
+
+- **Reports → Copilot**: ask about the workspace in plain words ("who has
+  waited longest for a reply?", "which cases look stuck?") and get an
+  answer from the CRM, with starter questions to begin. It is read-only:
+  it never messages a customer or changes anything. It remembers each
+  person's own working preferences and lessons between conversations,
+  never customers' details.
+- It runs as a separate service (`copilot/`, Node 24; eve + Anthropic +
+  Supermemory) reading through the public API with a read-only key.
+  Self-hosters: see `docs/copilot.md`; set `COPILOT_URL` and
+  `COPILOT_JWT_SECRET` on the app. Without them the screen says the
+  Copilot is not set up. No migration.
+- Every Copilot message passes the workspace's AI transfer rule
+  (Settings → Privacy) as purpose `copilot`.
+
+### Added: edit a suggestion before you confirm it
+
+- On an Assistant suggestion card (inbox and case page), **Edit** lets
+  you change the wording of a suggested note, or a suggested task's
+  title, then **Save and confirm**. The edited version is what runs; the
+  original is set aside, and Reports → Agent activity marks the action
+  "Edited before approval". Other suggestions (a tag, an assignment, a
+  stage move) are confirmed or dismissed as they are.
+
+### Added: the Assistant on the case page
+
+- A case's header has an **Assistant** button (while the workspace's
+  assistant is on): **Brief me** (where the case stands, what blocks it,
+  the next step, the risk), a question about the case, and **Suggest
+  next steps**: a stage move or an internal note, each a card that
+  changes nothing until you confirm it. It reads only the case's facts
+  (stage, documents, timers), never the chat, notes or the customer's
+  name, and never messages the customer or closes a case.
+- The assistant switch now reads "Assistant for this workspace": it
+  covers chats and cases. Reports → Agent activity names the case actions.
+
+### Added: agent activity and two new worklist signals
+
+- **Reports → Agent activity** (owners and admins): every Assistant
+  proposal and action in the workspace, one line each, showing who asked,
+  what they decided (approved, declined, expired) and whether it ran, with
+  totals for 7, 30 or 90 days. No message text is shown or kept.
+- **My worklist** now lists a case when a **customer is waiting for a
+  reply** or when **nothing has happened on it for 7 days**, so a missed
+  follow-up or a stalled case is caught in time.
+
+### Changed: cleaner Cases screens
+
+- **Cases list:** rows no longer repeat "No coordinator" and "No due
+  date" on every case, and the Lead chip is dropped where the NEW- number
+  already says the case has no submission. On a phone the line under the
+  title no longer squeezes into a narrow column.
+- **A case:** the page lines up with the list, the header shows priority
+  only when it is high or urgent and the coordinator only when there is
+  one, and on a phone the actions are one row that scrolls sideways.
+  **Move stage** is the header's main button, and the Overview's **Next
+  step** card carries its own button (Move stage, or Request missing
+  documents when documents are what is missing). Memory and Audit sit in
+  a card like the other tabs.
+- **Tasks and Documents** no longer ask you to set a bank that is already
+  set: they say the bank has no task templates or document checklist yet,
+  and that an admin adds them in Settings → Cases.
+
+### Changed: smoother screens from the UI audit
+
+- **Chat actions** that fold behind the ⋮ button (every phone, and a
+  laptop with the contact panel open) open as a list with each action's
+  name, not a row of bare icons.
+- **Inbox and Contacts:** for owners and admins the first tab is called
+  **Company** (it has always shown the whole workspace for them); team
+  leaders and agents keep **Mine**.
+- **On a phone,** the Contacts filters share one line so the list starts on
+  the first screen, and the Pipelines figures are one row that scrolls
+  sideways.
+- **Dropdowns** that used the browser's own style now look like the other
+  fields, in dark mode too.
+- The sidebar's foot fades out when the menu is longer than the screen;
+  the inbox list's scrollbar shows only while you hover or scroll it.
+- Compass and OpenDesk no longer tell staff to read developer docs when
+  their lists are empty.
+
+No migration.
+
+### Added: case numbers that show new or submitted, and cases per team member
+
+Every case now has a number. A new case (no submission yet) is
+`NEW-26-00012`; when the submission arrives the same case becomes
+`SUB-26-00012`, so the prefix tells you at a glance where it is and the
+running number stays the same. The number shows on the Cases list and the
+case page, and the search box finds it with either prefix. Existing cases
+are numbered once, in the order they were opened. The desk number
+(`TC-…`) and its caption codes are unchanged.
+
+Team leaders and up get a **New cases by team member** card on the home
+dashboard: for each person, cases opened and cases submitted today, in 7
+days or in 30 days, and the open cases they hold now. A team leader sees
+their own team; an admin sees everyone.
+
+**Migration required: 356** (`356_case_ref_numbers.sql`, as a superuser or
+BYPASSRLS role; it numbers the existing cases).
+
+### Fixed: three inbox screen bugs
+
+The Assistant panel's workspace switch turns on with one click (it used to
+switch straight back off). In the chat list, the Assign button no longer
+covers "Unassigned". In the contact panel, a deal's value reads like the
+pipeline board ("$0", not "USD0") and its stage chip is readable in dark
+mode. No migration.
+
+### Case desk: a friendlier upload
+
+- **Upload in three plain steps** (what is it, which case, the file),
+  with a one-line explanation under each kind, document-type chips for
+  the common types, and a button that says what it will do ("Upload 1
+  file to TC-26-04271-RAK", "Open a new case"). When an upload will
+  wait in the sorting queue, the form says so beforehand; nothing new
+  is required and filing is still the server's decision.
+- **Results in plain words**, one card per upload, with a Copy code
+  button for a new case and a link to fix a queued upload in My
+  uploads. "Upload more" keeps the kind and bank. No migration.
+- **My uploads, easier to scan.** A line at the top says how many
+  files went up today and how many need your attention (waiting to be
+  sorted or rejected); filter chips show their counts; a search box
+  finds an upload by case number, company, file name or document type.
+  Uploads are grouped under Today, Yesterday or the date, with the time
+  (Dubai), and each card shows the case (or "No case yet"), the
+  document type, the status as a word, why it waits in plain words, and
+  one next step: Fix the details for a queued upload, Upload a new file
+  for a rejected one (the Upload tab opens with the same kind and case
+  filled in). No migration.
+
 ### Closed: the open items from the 22 Nov release
 
 - **Time-Based automations run.** Each one now names a chat tag and runs

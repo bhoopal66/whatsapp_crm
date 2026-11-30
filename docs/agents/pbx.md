@@ -60,6 +60,15 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   (`process.ts`) and the function's candidate set change together. A play is
   logged first in `call_access_log` (guarded: playable, agent and up, leader
   and up to download), then a 300 s URL is signed.
+- **Transcripts (357, `transcribe.ts`).** `call_transcripts` has no client
+  access: read on the service role only after `call_access_log` takes a
+  `transcript` row (its guard is the playable rule). It cascades from
+  `call_recordings` and a trigger drops it when the recording is marked
+  erased, so every erasure and the retention period take it; export and
+  erase are registered in `privacy_extensions`. The cron step is last,
+  one recording a run, only `pbx_recording_playable` ones; a failure is
+  a code, never the service's text. Audio to OpenAI passes
+  `assertAiTransfer`. `verify-call-transcripts.sql`.
 - **Erasure.** `pbx_erase_contact_calls` (owner-only, with a reason, refused
   under a legal hold) matches the contact, its phone candidates and
   `pbx_phone_variants` (↔ `phoneVariants` / `contactPhoneCandidates`), but a

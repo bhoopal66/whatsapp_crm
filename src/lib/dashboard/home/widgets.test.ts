@@ -41,13 +41,21 @@ describe('homeWidgets', () => {
   it('adds team activity for a team leader', () => {
     const widgets = homeWidgets('team_leader', ALL);
     expect(widgets.has('team')).toBe(true);
+    // 356: new and submitted cases of the people they lead.
+    expect(widgets.has('teamCases')).toBe(true);
+    expect(homeWidgets('agent', ALL).has('teamCases')).toBe(false);
+    expect(
+      homeWidgets('team_leader', { ...ALL, salesRestricted: true }).has(
+        'teamCases'
+      )
+    ).toBe(false);
     expect(widgets.has('numbers')).toBe(false);
     expect(widgets.has('campaigns')).toBe(false);
   });
 
   it('gives admins and owners everything', () => {
     for (const role of ['admin', 'owner'] as const) {
-      expect(homeWidgets(role, ALL).size).toBe(11);
+      expect(homeWidgets(role, ALL).size).toBe(12);
     }
   });
 

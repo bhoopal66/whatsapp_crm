@@ -190,7 +190,7 @@ export function dncDecision(input: {
 export const RECORDINGS_BUCKET = 'call-recordings';
 /** How long a signed play / download link lives. */
 export const RECORDING_LINK_SECONDS = 300;
-export type RecordingAccess = 'play' | 'download' | 'attach';
+export type RecordingAccess = 'play' | 'download' | 'attach' | 'transcript';
 
 /**
  * A deal file's name for an attached recording, "Call recording

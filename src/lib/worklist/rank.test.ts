@@ -45,6 +45,8 @@ const kase = (over: Partial<WorklistCase> = {}): WorklistCase => ({
   agentId: 'u-agent',
   coordinatorId: 'u-coord',
   dueAt: null,
+  customerWaiting: false,
+  lastActivityAt: ago(1),
   ...over,
 });
 const draft = (over: Partial<WorklistDraft> = {}): WorklistDraft => ({
@@ -91,6 +93,9 @@ describe('worklist weights', () => {
       draftWaiting: 60,
       draftOld: 10,
       draftOldHours: 24,
+      customerWaiting: 50,
+      caseStalled: 20,
+      caseStalledDays: 7,
     });
   });
 
@@ -188,6 +193,45 @@ describe('worklist weights', () => {
       reasons: ['sla_due_soon'],
     });
     expect(rankWorklist(inputs({ cases: [kase()] }), NOW, ADMIN)).toEqual([]);
+  });
+
+  it('case: a customer waiting +50, no activity for 7 days +20; unknown activity is no stall', () => {
+    expect(
+      one(inputs({ cases: [kase({ customerWaiting: true })] }))
+    ).toMatchObject({ score: 50, reasons: ['customer_waiting'] });
+    expect(
+      one(inputs({ cases: [kase({ lastActivityAt: ago(7 * 24) })] }))
+    ).toMatchObject({ score: 20, reasons: ['case_stalled'] });
+    expect(
+      rankWorklist(
+        inputs({ cases: [kase({ lastActivityAt: ago(7 * 24 - 1) })] }),
+        NOW,
+        ADMIN
+      )
+    ).toEqual([]);
+    expect(
+      rankWorklist(
+        inputs({ cases: [kase({ lastActivityAt: null })] }),
+        NOW,
+        ADMIN
+      )
+    ).toEqual([]);
+    expect(
+      one(
+        inputs({
+          cases: [
+            kase({
+              slaState: 'overdue',
+              customerWaiting: true,
+              lastActivityAt: ago(10 * 24),
+            }),
+          ],
+        })
+      )
+    ).toMatchObject({
+      score: 150,
+      reasons: ['sla_overdue', 'customer_waiting', 'case_stalled'],
+    });
   });
 
   it('agent draft pending +60, +10 when older than 24 h; decided drafts are not listed', () => {

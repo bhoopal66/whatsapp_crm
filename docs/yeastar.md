@@ -456,7 +456,9 @@ hour old only records its call, with no task or bell), purges old rows, deletes
 recordings past the workspace's retention period (section 3; up to
 1,000 a run, oldest calls first), and deletes recording audio that no
 live recording points to any more (left by an erasure or a retention
-run, at most 500 files a run). Each run
+run, at most 500 files a run), and last, while time is left,
+transcribes one recording where call transcripts are switched on
+([call-transcripts.md](call-transcripts.md)). Each run
 stops starting work after 45 seconds. The automations cron also runs it,
 at most once a minute, so an install that already pings
 `/api/automations/cron` needs nothing more. A PBX connection that is

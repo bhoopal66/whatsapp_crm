@@ -10,7 +10,8 @@ import {
   type DraftMessageRow,
 } from '@/lib/ai/draft-prompt'
 import { loadCampaignContext } from '@/lib/ai/auto-reply'
-import { retrieveKnowledge } from '@/lib/ai/knowledge'
+import { retrieveKnowledgeScored } from '@/lib/ai/knowledge'
+import { knowledgeSources } from '@/lib/ai/knowledge-sources'
 import { generateReply } from '@/lib/ai/generate'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { logAiUsage, logFailedAiUsage } from '@/lib/ai/usage'
@@ -133,9 +134,10 @@ export async function POST(request: Request) {
     const query = [unansweredCustomerText(rows), typed]
       .filter(Boolean)
       .join('\n')
-    const knowledge = query
-      ? await retrieveKnowledge(supabase, accountId, config, query)
-      : []
+    const retrieval = query
+      ? await retrieveKnowledgeScored(supabase, accountId, config, query)
+      : null
+    const knowledge = retrieval?.excerpts ?? []
 
     // The campaign template never lands in the thread (migration 048),
     // so without it a reply to a campaign has nothing to answer.
@@ -190,7 +192,12 @@ export async function POST(request: Request) {
       console.error('[ai/draft] usage log skipped:', logErr)
     }
 
-    return NextResponse.json({ draft: text })
+    // The documents the draft was grounded in, for the "Based on" line
+    // (read on the caller's client: nothing they could not open is named).
+    const sources = retrieval
+      ? await knowledgeSources(supabase, accountId, retrieval.passages)
+      : []
+    return NextResponse.json({ draft: text, sources })
   } catch (err) {
     if (err instanceof AiError) {
       return NextResponse.json(

@@ -57,6 +57,8 @@ const ROUTE_TITLES: ReadonlyArray<readonly [string, string]> = [
   ['/reports', 'reports'],
   ['/reports/tags', 'chatTagReport'],
   ['/reports/funnel', 'funnelReport'],
+  ['/reports/agent-activity', 'agentActivity'],
+  ['/reports/copilot', 'copilot'],
   ['/broadcasts', 'broadcasts'],
   ['/automations', 'automations'],
   ['/flows', 'flows'],

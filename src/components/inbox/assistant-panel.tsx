@@ -32,7 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -49,10 +49,16 @@ import {
   cardErrorKey,
   confirmCard,
   dismissCard,
+  reviseCard,
   type PendingCard,
 } from '@/lib/chat-assist/client';
 import type { ActionCard } from '@/lib/chat-assist/router';
 import { CHAT_ASSIST_QUESTION_MAX } from '@/lib/chat-assist/prompt';
+import {
+  CHAT_ASSIST_NOTE_MAX,
+  CHAT_ASSIST_TASK_TITLE_MAX,
+} from '@/lib/chat-assist/tools';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 /** Round icon button in the thread header (as `thread-header.tsx`). */
@@ -85,6 +91,7 @@ export function AssistantPanelButton({
 }) {
   const t = useTranslations('ChatAssist');
   const locale = useLocale();
+  const switchId = useId();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
@@ -202,6 +209,7 @@ export function AssistantPanelButton({
   };
 
   const toggle = async (enabled: boolean) => {
+    if (busy) return;
     setBusy('toggle');
     try {
       const res = await fetch('/api/assist/chat/settings', {
@@ -259,6 +267,57 @@ export function AssistantPanelButton({
     void dismissCard(card);
   };
 
+  // Edit before Confirm: the held proposal is replaced by the edited one
+  // (a new pending action), which is then confirmed as usual.
+  const onEditConfirm = async (card: PendingCard, text: string) => {
+    if (cardBusy) return;
+    const edit = editOf(card);
+    if (!edit) return;
+    setCardBusy(card.pendingId);
+    let next: PendingCard | null = null;
+    try {
+      const args = { ...(card.args as object), [edit.field]: text };
+      const out = await reviseCard(
+        `/api/assist/chat/${conversationId}/revise`,
+        card,
+        args
+      );
+      if (!out.ok) {
+        markCard(card.pendingId, 'dismissed');
+        toast.error(t(`cardErrors.${cardErrorKey(out.code)}`));
+        return;
+      }
+      next = {
+        ...card,
+        pendingId: out.pendingId,
+        nonce: out.nonce,
+        args,
+        view:
+          card.view.kind === 'note'
+            ? { ...card.view, body: text }
+            : card.view.kind === 'task'
+              ? { ...card.view, title: text }
+              : card.view,
+      };
+      const replaced = next;
+      setResult((r) =>
+        r?.kind === 'cards'
+          ? {
+              ...r,
+              cards: r.cards.map((c) =>
+                c.status === 'pending' && c.pendingId === card.pendingId
+                  ? replaced
+                  : c
+              ),
+            }
+          : r
+      );
+    } finally {
+      setCardBusy(null);
+    }
+    if (next) await onConfirm(next);
+  };
+
   return (
     <>
       <button
@@ -280,24 +339,37 @@ export function AssistantPanelButton({
               <Sparkles className="text-primary h-4 w-4" />
               {t('title')}
             </SheetTitle>
+            <p className="text-foreground text-sm font-medium">
+              {t('colleague')}
+            </p>
             <SheetDescription>{t('neverSends')}</SheetDescription>
           </SheetHeader>
 
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
             {settings.canToggle && (
-              <label className="bg-card-2 flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm">
+              // Not a <label>: a label forwards its click to the switch, so
+              // one click on the switch itself toggled it twice (on, then
+              // straight back off). The text names it through aria instead.
+              <div className="bg-card-2 flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm">
                 <span>
-                  <span className="font-medium">{t('switch.label')}</span>
-                  <span className="text-muted-foreground block text-xs">
+                  <span id={`${switchId}-label`} className="font-medium">
+                    {t('switch.label')}
+                  </span>
+                  <span
+                    id={`${switchId}-hint`}
+                    className="text-muted-foreground block text-xs"
+                  >
                     {t('switch.hint')}
                   </span>
                 </span>
                 <Switch
+                  aria-labelledby={`${switchId}-label`}
+                  aria-describedby={`${switchId}-hint`}
                   checked={settings.enabled}
                   disabled={busy === 'toggle'}
                   onCheckedChange={(v) => void toggle(v)}
                 />
-              </label>
+              </div>
             )}
 
             {!usable ? (
@@ -441,6 +513,7 @@ export function AssistantPanelButton({
                           }
                           onConfirm={onConfirm}
                           onDismiss={onDismiss}
+                          onEditConfirm={onEditConfirm}
                         />
                       ))
                     )}
@@ -495,19 +568,36 @@ const CARD_ICON = {
   note: NotebookPen,
 } as const;
 
+/** The one text a person may change on a card, if any. */
+function editOf(
+  card: ActionCard
+): { field: 'body' | 'title'; value: string; max: number } | null {
+  const v = card.view;
+  if (v.kind === 'note')
+    return { field: 'body', value: v.body, max: CHAT_ASSIST_NOTE_MAX };
+  if (v.kind === 'task')
+    return { field: 'title', value: v.title, max: CHAT_ASSIST_TASK_TITLE_MAX };
+  return null;
+}
+
 function SuggestionCard({
   card,
   busy,
   onConfirm,
   onDismiss,
+  onEditConfirm,
 }: {
   card: ActionCard & { done?: 'confirmed' | 'dismissed' };
   busy: boolean;
   onConfirm: (c: PendingCard) => void;
   onDismiss: (c: PendingCard) => void;
+  onEditConfirm: (c: PendingCard, text: string) => void;
 }) {
   const t = useTranslations('ChatAssist');
   const format = useFormatter();
+  const edit = editOf(card);
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft?.trim() ?? '';
   const v = card.view;
   const Icon = CARD_ICON[v.kind];
   const title =
@@ -559,6 +649,30 @@ function SuggestionCard({
           )}
         </div>
       </div>
+      {draft !== null &&
+        edit &&
+        card.status === 'pending' &&
+        !card.done &&
+        (edit.field === 'body' ? (
+          <Textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value.slice(0, edit.max))}
+            aria-label={t('editLabel')}
+            rows={3}
+            dir="auto"
+            className="mt-2"
+            autoFocus
+          />
+        ) : (
+          <Input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value.slice(0, edit.max))}
+            aria-label={t('editLabel')}
+            dir="auto"
+            className="mt-2"
+            autoFocus
+          />
+        ))}
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
         {card.status === 'unavailable' ? (
           <span className="text-muted-foreground text-xs">
@@ -578,6 +692,29 @@ function SuggestionCard({
             )}
             {t(done === 'confirmed' ? 'cardDone' : 'cardDismissed')}
           </span>
+        ) : draft !== null && edit ? (
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => setDraft(null)}
+            >
+              {t('cancelEdit')}
+            </Button>
+            <Button
+              size="sm"
+              disabled={busy || !text || text === edit.value}
+              onClick={() => onEditConfirm(card, text)}
+            >
+              {busy ? (
+                <Loader2 className="me-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="me-1.5 h-4 w-4" />
+              )}
+              {t('saveAndConfirm')}
+            </Button>
+          </>
         ) : (
           <>
             <Button
@@ -588,6 +725,17 @@ function SuggestionCard({
             >
               {t('dismiss')}
             </Button>
+            {edit && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setDraft(edit.value)}
+              >
+                <PencilLine className="me-1.5 h-4 w-4" />
+                {t('edit')}
+              </Button>
+            )}
             <Button size="sm" disabled={busy} onClick={() => onConfirm(card)}>
               {busy ? (
                 <Loader2 className="me-1.5 h-4 w-4 animate-spin" />

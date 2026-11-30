@@ -39,6 +39,7 @@ import { CustomerInsightsCard } from '@/components/insights/customer-insights-ca
 import { showsSalesInsights } from '@/lib/hr/sales-only';
 import type { CustomerInsightFigures } from '@/lib/insights/customer-view';
 import { HrPanel } from '@/components/hr/hr-panel';
+import { formatCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 
 interface ContactSidebarProps {
@@ -278,19 +279,24 @@ export function ContactSidebar({
                       {deal.title}
                     </p>
                     <div className="text-wa-text-secondary mt-1 flex items-center justify-between text-xs">
-                      <span>
-                        {deal.currency ?? '$'}
-                        {deal.value.toLocaleString()}
+                      <span className="tabular-nums">
+                        {formatCurrency(deal.value, deal.currency ?? undefined)}
                       </span>
                       {deal.stage && (
                         <span
-                          className="rounded-full px-1.5 py-0.5 text-xs"
-                          style={{
-                            backgroundColor: `${deal.stage.color}20`,
-                            color: deal.stage.color,
-                          }}
+                          // The stage colour is a dot, not the text: an
+                          // admin-picked colour as text failed contrast
+                          // (2.8:1 for blue on the dark panel).
+                          className="bg-card text-wa-text inline-flex min-w-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-xs"
                         >
-                          {showStage(deal.stage.name)}
+                          <span
+                            aria-hidden
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: deal.stage.color }}
+                          />
+                          <span className="truncate">
+                            {showStage(deal.stage.name)}
+                          </span>
                         </span>
                       )}
                     </div>

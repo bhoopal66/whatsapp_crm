@@ -1,0 +1,440 @@
+// ============================================================
+// Call transcripts (migration 357, docs/call-transcripts.md): the
+// speech-to-text service and the cron step that feeds it.
+//
+// The service is one the operator runs: any OpenAI-compatible
+// `POST <base>/v1/audio/transcriptions` (a Whisper server such as
+// faster-whisper behind speaches, or another open model served the same
+// way). It is configured by environment, not per workspace:
+//   CALL_TRANSCRIBE_URL      its base, https (http only on loopback or a
+//                            private network address)
+//   CALL_TRANSCRIBE_MODEL    the model name it serves (default whisper-1)
+//   CALL_TRANSCRIBE_API_KEY  optional bearer key
+// Each workspace then switches transcripts on (pbx_settings, 357).
+//
+// Pointed at OpenAI itself, audio leaves the operator's own servers, so
+// that destination passes the workspace's AI transfer rule
+// (assertAiTransfer) like every other AI call.
+//
+// Never logged: the audio, the text, the service's error body (it may
+// echo the words), or a recording's storage path with its call.
+// ============================================================
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+import { AiError } from '@/lib/ai/types';
+import { assertAiTransfer } from '@/lib/privacy/ai-transfer';
+
+import { RECORDING_BUCKET } from './recordings';
+
+export interface TranscribeConfig {
+  /** The service's origin and base path, no trailing slash. */
+  baseUrl: string;
+  model: string;
+  apiKey: string | null;
+  /** Where the audio goes: the operator's own service, or OpenAI. */
+  destination: 'own' | 'openai';
+}
+
+export const TRANSCRIPT_PURPOSE = 'call_transcript';
+/** Audio over this is not sent (most servers cap an upload at 25 MB). */
+export const TRANSCRIBE_MAX_BYTES = 25 * 1024 * 1024;
+/** Tries per recording before it is left as failed. */
+export const TRANSCRIBE_MAX_ATTEMPTS = 3;
+/** Only recordings fetched this recently are transcribed. */
+export const TRANSCRIBE_WINDOW_DAYS = 14;
+export const TRANSCRIPT_MAX_CHARS = 200_000;
+
+const PRIVATE_HOST =
+  /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[a-z0-9-]+)$/i;
+
+/** The service as configured, or null while transcripts cannot run. */
+export function readTranscribeConfig(
+  env: Record<string, string | undefined>
+): TranscribeConfig | null {
+  const raw = env.CALL_TRANSCRIBE_URL?.trim();
+  if (!raw) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.username || url.password || url.search || url.hash) return null;
+  // Plain http only inside the operator's own network: a bare host name
+  // (a container), loopback or a private address.
+  const ok =
+    url.protocol === 'https:' ||
+    (url.protocol === 'http:' && PRIVATE_HOST.test(url.hostname));
+  if (!ok) return null;
+  const model = env.CALL_TRANSCRIBE_MODEL?.trim() || 'whisper-1';
+  if (model.length > 100) return null;
+  return {
+    baseUrl: `${url.origin}${url.pathname.replace(/\/+$/, '')}`,
+    model,
+    apiKey: env.CALL_TRANSCRIBE_API_KEY?.trim() || null,
+    destination: url.hostname === 'api.openai.com' ? 'openai' : 'own',
+  };
+}
+
+export type TranscribeResult =
+  | { ok: true; text: string; language: string | null }
+  | { ok: false; code: TranscribeFailure; retry: boolean };
+
+export type TranscribeFailure =
+  | 'unreachable'
+  | 'refused'
+  | 'rejected'
+  | 'timeout'
+  | 'empty'
+  | 'bad_answer'
+  | 'too_large'
+  | 'transfer_refused';
+
+/** ISO 639 names some servers answer with, for the two we expect. */
+const LANGUAGE_NAMES: Record<string, string> = {
+  arabic: 'ar',
+  english: 'en',
+};
+
+export function normaliseLanguage(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const s = v.trim().toLowerCase();
+  if (LANGUAGE_NAMES[s]) return LANGUAGE_NAMES[s];
+  return /^[a-z]{2,3}$/.test(s) ? s : null;
+}
+
+/** The text a call reads as: whitespace tidied, capped. */
+export function tidyTranscript(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, TRANSCRIPT_MAX_CHARS);
+}
+
+/** Sends one recording's audio to the service. Never throws. */
+export async function transcribeAudio(
+  cfg: TranscribeConfig,
+  audio: Uint8Array,
+  fileName: string,
+  opts: { timeoutMs: number; fetcher?: typeof fetch }
+): Promise<TranscribeResult> {
+  if (audio.byteLength > TRANSCRIBE_MAX_BYTES)
+    return { ok: false, code: 'too_large', retry: false };
+  const form = new FormData();
+  form.set(
+    'file',
+    new Blob([audio as BlobPart], { type: mimeOf(fileName) }),
+    fileName
+  );
+  form.set('model', cfg.model);
+  form.set('response_format', 'verbose_json');
+  const headers = new Headers();
+  if (cfg.apiKey) headers.set('authorization', `Bearer ${cfg.apiKey}`);
+  let res: Response;
+  try {
+    res = await (opts.fetcher ?? fetch)(
+      `${cfg.baseUrl}/v1/audio/transcriptions`,
+      {
+        method: 'POST',
+        body: form,
+        headers,
+        redirect: 'error',
+        signal: AbortSignal.timeout(opts.timeoutMs),
+      }
+    );
+  } catch (err) {
+    const timeout =
+      err instanceof Error &&
+      (err.name === 'TimeoutError' || err.name === 'AbortError');
+    return {
+      ok: false,
+      code: timeout ? 'timeout' : 'unreachable',
+      retry: true,
+    };
+  }
+  if (res.status === 401 || res.status === 403)
+    return { ok: false, code: 'refused', retry: false };
+  if (res.status === 413) return { ok: false, code: 'too_large', retry: false };
+  if (!res.ok)
+    return {
+      ok: false,
+      code: 'rejected',
+      retry: res.status >= 500 || res.status === 429,
+    };
+  const body = (await res.json().catch(() => null)) as {
+    text?: unknown;
+    language?: unknown;
+  } | null;
+  if (!body || typeof body.text !== 'string')
+    return { ok: false, code: 'bad_answer', retry: true };
+  const text = tidyTranscript(body.text);
+  if (!text) return { ok: false, code: 'empty', retry: false };
+  return { ok: true, text, language: normaliseLanguage(body.language) };
+}
+
+function mimeOf(name: string): string {
+  const ext = name.toLowerCase().split('.').pop();
+  return ext === 'mp3'
+    ? 'audio/mpeg'
+    : ext === 'wav'
+      ? 'audio/wav'
+      : ext === 'ogg'
+        ? 'audio/ogg'
+        : 'application/octet-stream';
+}
+
+// ---------- The cron step ----------
+
+export interface Candidate {
+  callId: string;
+  accountId: string;
+  storagePath: string;
+  bytes: number | null;
+  attempts: number;
+}
+
+export interface TranscriptsSummary {
+  done: number;
+  failed: number;
+  skipped: number;
+  /** Why the step did nothing at all, if it did nothing. */
+  idle?: 'not_configured' | 'none_due';
+}
+
+interface RecordingRow {
+  call_id: string;
+  account_id: string;
+  storage_path: string;
+  bytes: number | null;
+  fetched_at: string;
+}
+
+interface TranscriptRow {
+  call_id: string;
+  status: string;
+  attempts: number;
+  updated_at: string;
+}
+
+/**
+ * Which recordings are due, oldest first: no transcript yet, or a failed
+ * one with tries left whose last try is over an hour old. A 'working'
+ * row over 30 minutes old was interrupted and counts as failed.
+ */
+export function dueCandidates(
+  recordings: readonly RecordingRow[],
+  transcripts: readonly TranscriptRow[],
+  nowMs: number
+): Candidate[] {
+  const byCall = new Map(transcripts.map((t) => [t.call_id, t]));
+  const out: Candidate[] = [];
+  for (const r of [...recordings].sort((a, b) =>
+    a.fetched_at.localeCompare(b.fetched_at)
+  )) {
+    const t = byCall.get(r.call_id);
+    if (t) {
+      if (t.status === 'done') continue;
+      if (t.attempts >= TRANSCRIBE_MAX_ATTEMPTS) continue;
+      const age = nowMs - new Date(t.updated_at).getTime();
+      const stuck = t.status === 'working' && age > 30 * 60_000;
+      const retry = t.status === 'failed' && age > 60 * 60_000;
+      if (!stuck && !retry) continue;
+    }
+    out.push({
+      callId: r.call_id,
+      accountId: r.account_id,
+      storagePath: r.storage_path,
+      bytes: r.bytes,
+      attempts: t?.attempts ?? 0,
+    });
+  }
+  return out;
+}
+
+/**
+ * The phone system cron's `transcripts` step: at most one recording per
+ * run (a transcription takes tens of seconds), and none once the run's
+ * budget is nearly spent. A failure is a short code on the row, never
+ * the service's text; nothing here throws for one recording.
+ */
+export async function transcribePendingRecordings(input: {
+  db: SupabaseClient;
+  now?: () => number;
+  deadline: number;
+  env?: Record<string, string | undefined>;
+  fetcher?: typeof fetch;
+  transferCheck?: Parameters<typeof assertAiTransfer>[4];
+}): Promise<TranscriptsSummary> {
+  const { db, now = Date.now, deadline } = input;
+  const summary: TranscriptsSummary = { done: 0, failed: 0, skipped: 0 };
+  const cfg = readTranscribeConfig(input.env ?? process.env);
+  if (!cfg) return { ...summary, idle: 'not_configured' };
+
+  const { data: on, error: onError } = await db
+    .from('pbx_settings')
+    .select('account_id')
+    .eq('transcripts_enabled', true);
+  // Before 357 the column is missing: nothing is switched on.
+  if (onError) return { ...summary, idle: 'none_due' };
+  const accounts = (on ?? []).map(
+    (r) => (r as { account_id: string }).account_id
+  );
+  if (accounts.length === 0) return { ...summary, idle: 'none_due' };
+
+  const since = new Date(
+    now() - TRANSCRIBE_WINDOW_DAYS * 86_400_000
+  ).toISOString();
+  const { data: recs, error: recError } = await db
+    .from('call_recordings')
+    .select('call_id, account_id, storage_path, bytes, fetched_at')
+    .in('account_id', accounts)
+    .is('erased_at', null)
+    .gte('fetched_at', since)
+    .order('fetched_at', { ascending: true })
+    .limit(50);
+  if (recError)
+    throw new Error(`call_recordings read failed: ${recError.message}`);
+  const recordings = (recs ?? []) as RecordingRow[];
+  if (recordings.length === 0) return { ...summary, idle: 'none_due' };
+
+  const { data: ts, error: tError } = await db
+    .from('call_transcripts')
+    .select('call_id, status, attempts, updated_at')
+    .in(
+      'call_id',
+      recordings.map((r) => r.call_id)
+    );
+  if (tError)
+    throw new Error(`call_transcripts read failed: ${tError.message}`);
+  const due = dueCandidates(recordings, (ts ?? []) as TranscriptRow[], now());
+
+  for (const c of due) {
+    // Leave room: one transcription can take most of a minute.
+    const left = deadline - now();
+    if (left < 20_000) break;
+    // The same rule as playback: held, erased or a bank number is skipped.
+    const { data: playable, error: pError } = await db.rpc(
+      'pbx_recording_playable',
+      { p_call_id: c.callId }
+    );
+    if (pError)
+      throw new Error(`pbx_recording_playable failed: ${pError.message}`);
+    if (playable !== true) {
+      summary.skipped += 1;
+      continue;
+    }
+    if (c.bytes !== null && c.bytes > TRANSCRIBE_MAX_BYTES) {
+      await settle(db, c, {
+        status: 'failed',
+        error: 'too_large',
+        final: true,
+      });
+      summary.failed += 1;
+      continue;
+    }
+    // Claim it: the attempt counts before anything is sent.
+    const { error: claimError } = await db.from('call_transcripts').upsert(
+      {
+        call_id: c.callId,
+        account_id: c.accountId,
+        status: 'working',
+        body: null,
+        attempts: c.attempts + 1,
+        error: null,
+        model: cfg.model,
+      },
+      { onConflict: 'call_id' }
+    );
+    // A recording erased this moment takes its row's parent: skip it.
+    if (claimError) {
+      summary.skipped += 1;
+      continue;
+    }
+
+    if (cfg.destination === 'openai') {
+      try {
+        await assertAiTransfer(
+          { accountId: c.accountId, provider: 'openai' },
+          TRANSCRIPT_PURPOSE,
+          cfg.model,
+          c.bytes ?? 0,
+          input.transferCheck
+        );
+      } catch (err) {
+        if (!(err instanceof AiError)) throw err;
+        await settle(db, c, {
+          status: 'failed',
+          error: 'transfer_refused',
+          final: true,
+        });
+        summary.failed += 1;
+        continue;
+      }
+    }
+
+    const { data: blob, error: dlError } = await db.storage
+      .from(RECORDING_BUCKET)
+      .download(c.storagePath);
+    if (dlError || !blob) {
+      await settle(db, c, { status: 'failed', error: 'no_audio' });
+      summary.failed += 1;
+      continue;
+    }
+    const audio = new Uint8Array(await blob.arrayBuffer());
+    const name = c.storagePath.split('/').pop() || 'recording.mp3';
+    const result = await transcribeAudio(cfg, audio, name, {
+      timeoutMs: Math.max(10_000, Math.min(deadline - now() - 5_000, 120_000)),
+      fetcher: input.fetcher,
+    });
+    if (result.ok) {
+      const { error: saveError } = await db
+        .from('call_transcripts')
+        .update({
+          status: 'done',
+          body: result.text,
+          language: result.language,
+          error: null,
+        })
+        .eq('call_id', c.callId)
+        .eq('account_id', c.accountId);
+      if (saveError)
+        throw new Error(`call_transcripts save failed: ${saveError.message}`);
+      summary.done += 1;
+    } else {
+      await settle(db, c, {
+        status: 'failed',
+        error: result.code,
+        final: !result.retry,
+      });
+      summary.failed += 1;
+    }
+    // One per run.
+    break;
+  }
+  if (summary.done + summary.failed + summary.skipped === 0)
+    summary.idle = 'none_due';
+  return summary;
+}
+
+async function settle(
+  db: SupabaseClient,
+  c: Candidate,
+  s: { status: 'failed'; error: string; final?: boolean }
+): Promise<void> {
+  const row: Record<string, unknown> = {
+    call_id: c.callId,
+    account_id: c.accountId,
+    status: s.status,
+    body: null,
+    error: s.error,
+    attempts: s.final ? TRANSCRIBE_MAX_ATTEMPTS : Math.max(1, c.attempts + 1),
+  };
+  const { error } = await db
+    .from('call_transcripts')
+    .upsert(row, { onConflict: 'call_id' });
+  if (error && error.code !== '23503')
+    throw new Error(`call_transcripts update failed: ${error.message}`);
+}

@@ -45,9 +45,31 @@ async function post(fetcher: Fetch, url: string, body: unknown) {
   }
 }
 
-export async function confirmCard(
+/** What confirming needs from a card, whichever panel made it. */
+export type ConfirmableCard = Pick<
+  PendingCard,
+  'pendingId' | 'nonce' | 'args'
+> & { tool: string };
+
+export function confirmCard(
   conversationId: string,
   card: PendingCard,
+  fetcher: Fetch = fetch
+): Promise<CardOutcome> {
+  return confirmPendingAction(
+    `/api/assist/chat/${encodeURIComponent(conversationId)}/run`,
+    card,
+    fetcher
+  );
+}
+
+/**
+ * Confirm, then run through `runUrl` (the panel's own run route: the
+ * chat's, or the case page's `/api/assist/case/[id]/run`).
+ */
+export async function confirmPendingAction(
+  runUrl: string,
+  card: ConfirmableCard,
   fetcher: Fetch = fetch
 ): Promise<CardOutcome> {
   const confirmed = await post(
@@ -57,21 +79,62 @@ export async function confirmCard(
   );
   if (!confirmed.ok)
     return { ok: false, step: 'confirm', code: confirmed.code };
-  const ran = await post(
-    fetcher,
-    `/api/assist/chat/${encodeURIComponent(conversationId)}/run`,
-    {
-      pendingId: card.pendingId,
-      tool: card.tool,
-      args: card.args,
-    }
-  );
+  const ran = await post(fetcher, runUrl, {
+    pendingId: card.pendingId,
+    tool: card.tool,
+    args: card.args,
+  });
   return ran.ok ? { ok: true } : { ok: false, step: 'run', code: ran.code };
+}
+
+export type ReviseResult =
+  { ok: true; pendingId: string; nonce: string } | { ok: false; code: string };
+
+/**
+ * Edit before Confirm: ask the panel's revise route to replace the held
+ * proposal with `args` (only an editable field changed). On success the
+ * card must be confirmed again under the new pending id and nonce.
+ */
+export async function reviseCard(
+  reviseUrl: string,
+  card: Pick<PendingCard, 'pendingId' | 'nonce'> & { tool: string },
+  args: unknown,
+  fetcher: Fetch = fetch
+): Promise<ReviseResult> {
+  try {
+    const res = await fetcher(reviseUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pendingId: card.pendingId,
+        nonce: card.nonce,
+        tool: card.tool,
+        args,
+      }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      pendingId?: unknown;
+      nonce?: unknown;
+      code?: unknown;
+    };
+    if (
+      res.ok &&
+      typeof data.pendingId === 'string' &&
+      typeof data.nonce === 'string'
+    )
+      return { ok: true, pendingId: data.pendingId, nonce: data.nonce };
+    return {
+      ok: false,
+      code: typeof data.code === 'string' ? data.code : `http_${res.status}`,
+    };
+  } catch {
+    return { ok: false, code: 'network' };
+  }
 }
 
 /** Best effort: a dismissed card that cannot be denied simply expires. */
 export async function dismissCard(
-  card: PendingCard,
+  card: Pick<PendingCard, 'pendingId' | 'nonce'>,
   fetcher: Fetch = fetch
 ): Promise<void> {
   await post(
@@ -110,6 +173,7 @@ export function cardErrorKey(
       return 'changed';
     case 'invalid':
     case 'bad_args':
+    case 'not_editable':
       return 'invalid';
     case 'RATE_LIMITED':
     case 'PENDING_CAP':

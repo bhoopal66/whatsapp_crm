@@ -600,6 +600,21 @@ html[data-mode='light'] [data-nav='primary'][data-mode='dark'] {
   html {
     @apply font-sans;
   }
+  /*
+   * Native <select>s (37 files use them, the convention allows it): the
+   * field look of Input/SelectTrigger by default, so one that sets no
+   * fill no longer shows the browser's own grey or white box in dark
+   * mode. A select's own classes still win (utilities beat the base
+   * layer), e.g. an in-call card's bg-transparent. The open list follows
+   * the theme too (color-scheme on :root, and the options here).
+   */
+  select {
+    @apply border-input bg-card text-foreground dark:bg-input/30;
+  }
+  option,
+  optgroup {
+    @apply bg-popover text-popover-foreground;
+  }
 }
 
 /*

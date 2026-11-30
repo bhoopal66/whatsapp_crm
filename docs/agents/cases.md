@@ -130,3 +130,10 @@ documents, notes, bank contact log, SLA timers, the coordinator inbox at
   (any status), else it takes the highest + 1. Its name carries the Dubai day
   (`day.ts`). `filedToastKey` tells a failed or replaced answer from a filed
   one; attach and upload answer 201 for all three.
+- **Case numbers (356).** `cases.ref_number` is `NEW-YY-NNNNN` until
+  `submitted_at` is set (first time `group_id` is set; never cleared), then
+  `SUB-YY-NNNNN`, same running number. Only the `cases_ref_number` trigger
+  writes `ref_seq`/`ref_year`/`ref_number`/`submitted_at`; the format CHECK
+  ↔ `lib/cases/ref-number.ts` (`ref-number.test.ts` reads the migration).
+  Separate from the desk's `case_number` (220). `cases_team_counts` is
+  SECURITY INVOKER: RLS (`case_role`) decides what the dashboard counts.

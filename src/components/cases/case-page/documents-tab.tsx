@@ -160,7 +160,12 @@ export function DocumentsTab({ caseId, detail, onChanged }: CaseTabProps) {
 
         {data.items.length === 0 ? (
           <p className="text-muted-foreground text-sm">
-            {t('documents.noChecklist')}
+            {/* Bank and product both set: the checklist is what is missing. */}
+            {t(
+              detail.case.bankCode && detail.case.product
+                ? 'documents.noChecklistForBank'
+                : 'documents.noChecklist'
+            )}
           </p>
         ) : (
           <ul className="divide-y">

@@ -50,6 +50,8 @@ project. Keep those three in sync between `vitest.config.ts` and
 The MCP server in `mcp-server/` is a separate npm package (`taamul-connect-mcp`)
 with its own `package.json`/`tsconfig.json` — the root scripts never
 build or typecheck it. Use `npm --prefix mcp-server run typecheck`.
+The same holds for the Copilot agent in `copilot/` (Node 24):
+`npm --prefix copilot test` and `npm --prefix copilot run typecheck`.
 
 ## Architecture
 
@@ -154,7 +156,7 @@ module gets its own file and one line here; don't grow this file.
 - **Journey bot** (`lib/journeys/*`, 086) → `journey-bot.md`. `journey_commit` is the only writer; only SEND is at-most-once.
 - **Team chat** (`lib/chat/*`, 087, 143, 156–160, 172) → `team-chat.md`. Writes are `chat_*` RPCs with their own GRANT; apply 156–160 in order, once.
 - **Deal rooms** (`lib/deal-rooms/*`, 088) → `deal-rooms.md`. Guests never read `deal_rooms`; `deal_room_admit_block` is the one admit rule.
-- **Phone system** (`lib/pbx/*`, 089, 103–104, 113, 119, 340) → `pbx.md`. Never log or store recording/socket URLs; `pbx_can_view_call` decides who sees a call.
+- **Phone system** (`lib/pbx/*`, 089, 103–104, 113, 119, 340, 357) → `pbx.md`. Never log or store recording/socket URLs; `pbx_can_view_call` decides who sees a call; a transcript is read only after a `transcript` access-log row.
 - **WhatsApp groups** (`lib/groups/*`, 114, 173, 208, 219) → `whatsapp-groups.md`. Group traffic never enters `messages`; access lives in SQL and `access.ts`.
 - **Submission groups** (`lib/submission-groups/*`, 115, 136, 141, 173–174) → `submission-groups.md`. Writes are `sg_*` RPCs only; `sg_rule_can_read` ↔ `rules.ts`.
 - **Customer documents** (`lib/customer-docs/*`, 178) → `customer-documents.md`. Recording never throws; the NAS copier never runs in the app.
@@ -162,14 +164,15 @@ module gets its own file and one line here; don't grow this file.
 - **HR workflows** (`lib/hr/*`, 200–203, 212–213, 215, 226) → `hr-workflows.md`. No new visibility (`hr_can_see`); AI drafts never send; restating migrations: apply in order, once.
 - **Contact search** (`lib/contacts/fuzzy-search.ts`, 193) → `contact-search.md`. `search_contact_candidates` repeats the contacts SELECT policies: change both.
 - **Second brain** (`lib/brain/*`, 194–196) → `second-brain.md`. Off by default; TS redaction must cover what the SQL guard refuses.
-- **Cases** (`lib/cases/*`, 122–130, 134, 179–187, 214, 225) → `cases.md`. Check the case's account against the ACTIVE account before any service-role call.
+- **Cases** (`lib/cases/*`, 122–130, 134, 179–187, 214, 225, 356) → `cases.md`. Check the case's account against the ACTIVE account before any service-role call.
 - **Case desk** (`lib/desk/*`, 220, 229–235, 248) → `case-desk.md`. Check character lives in SQL and TS; `DESK_REFUSALS` read from the migration.
 - **Health and metrics** (`lib/metrics/*`, 228) → `health-metrics.md`. `/api/healthz` never touches the database; edge-refusal counting never changes the answer.
 - **Privacy, PDPL** (`lib/privacy/*`, 221–224, 229) → `privacy.md`. Every table is in `data-map.ts`; a new AI call path calls `assertAiTransfer`.
 - **OpenDesk / Taamul sales** (`lib/taamul-sales/*`, 139) → `opendesk.md`. HMAC before parsing; synchronous on purpose; never log a payload.
 - **Coordinators** (`lib/coordinators/*`, 133) → `coordinators.md`. Not a role; `can_view_conversation`/`can_view_contact` deliberately unchanged.
 - **CRM memory and vault** (`lib/memory/*`, `lib/vault/*`, 121, 129) → `memory-vault.md`. Redact (and tokenise) before storing; the app encrypts, never the DB.
-- **Assistant safety** (`lib/assist/*`, `lib/chat-assist/*`, 120, 132, 343) → `assistant-safety.md`. Called only by the inbox Assistant panel, always supervised (every WRITE waits for the person); fail closed; the model never sees the nonce.
+- **Assistant safety** (`lib/assist/*`, `lib/chat-assist/*`, `lib/case-assist/*`, `lib/call-assist/*`, 120, 132, 343) → `assistant-safety.md`. Called only by the inbox, case and call-transcript Assistant panels, always supervised (every WRITE waits for the person); no tool sends to a customer; fail closed; the model never sees the nonce.
+- **Copilot** (`copilot/`, `lib/copilot/*`, `/api/copilot/*`) → `copilot.md`. A separate eve service on a read-only v1 key; owners/admins only; the app mints every token and seals each session to its person; every message passes `assertAiTransfer`.
 - **Video meetings** (`lib/meetings/*`, 106, 111–112, 176) → `meetings.md`. The session owns the call; background effects fail closed; keep the pre-176 fallback.
 - **Calendar and web push** (`lib/calendar/*`, `lib/push/*`, 108–110, 117, 197) → `calendar-push.md`. Only the organiser edits; push routes 503 without VAPID keys.
 - **Smart insights** (`lib/insights/*`, 147–153, 197) → `smart-insights.md`. Off until switched on; ordinal keys and redacted text only; a person always wins.
@@ -326,6 +329,7 @@ after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
   `customer-documents.md`, `departments.md`, `second-brain.md`,
   `hr-workflows.md`, `case-desk.md`, `privacy.md`, `monitoring.md`,
   `case-csat.md`, `chat-notes.md`, `voice-library.md`, `web-form.md`,
-  `recycle.md`, `funnel-report.md`, `chat-tag-report.md`.
+  `recycle.md`, `funnel-report.md`, `chat-tag-report.md`, `copilot.md`,
+  `call-transcripts.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.

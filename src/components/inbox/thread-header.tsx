@@ -531,7 +531,11 @@ export function ThreadHeader({
               'items-center gap-1 @3xl/thread:static @3xl/thread:flex @3xl/thread:gap-1.5 @3xl/thread:border-0 @3xl/thread:bg-transparent @3xl/thread:p-0 @3xl/thread:shadow-none',
               actionsOpen
                 ? 'bg-wa-panel-header border-wa-divider absolute end-2 top-full z-20 flex rounded-lg border p-1.5 shadow-md'
-                : 'hidden'
+                : 'hidden',
+              // Folded (a phone, or a laptop with the contact panel open):
+              // a labelled list, not a row of bare icons. Each icon button
+              // shows its own aria-label as text beside the icon.
+              '@max-3xl/thread:[&_button[aria-label]:hover]:bg-wa-row-hover @max-3xl/thread:min-w-52 @max-3xl/thread:flex-col @max-3xl/thread:items-stretch @max-3xl/thread:[&_button[aria-label]]:h-9 @max-3xl/thread:[&_button[aria-label]]:w-full @max-3xl/thread:[&_button[aria-label]]:justify-start @max-3xl/thread:[&_button[aria-label]]:gap-2.5 @max-3xl/thread:[&_button[aria-label]]:rounded-md @max-3xl/thread:[&_button[aria-label]]:border-transparent @max-3xl/thread:[&_button[aria-label]]:bg-transparent @max-3xl/thread:[&_button[aria-label]]:px-2.5 @max-3xl/thread:[&_button[aria-label]]:text-sm @max-3xl/thread:[&_button[aria-label]]:after:content-[attr(aria-label)] @max-3xl/thread:[&_button[aria-label]_span]:hidden'
             )}
           >
             {fullContact && (

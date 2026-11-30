@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   loadAiConfig: vi.fn(),
   generateReply: vi.fn(),
   retrieveKnowledge: vi.fn(),
+  knowledgeSources: vi.fn(),
   loadCampaignContext: vi.fn(),
   logAiUsage: vi.fn(),
   logFailedAiUsage: vi.fn(),
@@ -30,7 +31,22 @@ vi.mock('@/lib/ai/config', () => ({ loadAiConfig: mocks.loadAiConfig }));
 vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: () => ({}) }));
 vi.mock('@/lib/ai/generate', () => ({ generateReply: mocks.generateReply }));
 vi.mock('@/lib/ai/knowledge', () => ({
-  retrieveKnowledge: mocks.retrieveKnowledge,
+  retrieveKnowledgeScored: async (...args: unknown[]) => {
+    const excerpts = (await mocks.retrieveKnowledge(...args)) ?? [];
+    return {
+      excerpts,
+      passages: (excerpts as string[]).map((content, i) => ({
+        id: `chunk-${i}`,
+        content,
+        similarity: null,
+      })),
+      bestSimilarity: null,
+      hasKnowledgeBase: excerpts.length > 0,
+    };
+  },
+}));
+vi.mock('@/lib/ai/knowledge-sources', () => ({
+  knowledgeSources: mocks.knowledgeSources,
 }));
 vi.mock('@/lib/ai/auto-reply', () => ({
   loadCampaignContext: mocks.loadCampaignContext,
@@ -130,6 +146,7 @@ describe('POST /api/ai/draft', () => {
       systemPrompt: null,
     });
     mocks.retrieveKnowledge.mockResolvedValue([]);
+    mocks.knowledgeSources.mockResolvedValue([]);
     mocks.loadCampaignContext.mockResolvedValue({
       name: 'Loans Nov',
       body: 'Personal loans from 4.99%',
@@ -146,6 +163,7 @@ describe('POST /api/ai/draft', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       draft: 'Hi Sara, we need your salary certificate.',
+      sources: [],
     });
     const text = sentContent();
     expect(text).toContain('Customer: What documents do you need?');
@@ -190,6 +208,21 @@ describe('POST /api/ai/draft', () => {
       model: 'm',
     });
     expect(mocks.logAiUsage).not.toHaveBeenCalled();
+  });
+
+  it('names the documents the draft was grounded in', async () => {
+    mocks.retrieveKnowledge.mockResolvedValue(['Salary certificate needed']);
+    mocks.knowledgeSources.mockResolvedValue([
+      { documentId: 'd1', title: 'Personal loan checklist' },
+    ]);
+    const body = await (await post({ conversation_id: CONV })).json();
+    expect(body.sources).toEqual([
+      { documentId: 'd1', title: 'Personal loan checklist' },
+    ]);
+    // Looked up on the caller's client, for the passages retrieved.
+    expect(mocks.knowledgeSources.mock.calls[0][2]).toEqual([
+      { id: 'chunk-0', content: 'Salary certificate needed', similarity: null },
+    ]);
   });
 
   it('writes the reply from what the agent typed', async () => {

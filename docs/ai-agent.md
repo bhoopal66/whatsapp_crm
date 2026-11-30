@@ -69,6 +69,13 @@ hand-off farewell, once a person presses **Resume & reply**) still
 retrieves for that question instead of answering it blind. A true first
 "hi" still skips retrieval.
 
+**Sources under a draft.** When an agent asks for an AI draft in the
+inbox, the line under it names the knowledge-base documents the draft
+was grounded in ("Based on: Pricing FAQ · ADCB checklist", at most
+three, best match first), so the agent knows what to check before
+sending. Only documents the agent can open are named; the customer never
+sees the line.
+
 ## Held drafts
 
 When the TypeSafe guardrail holds a draft it really judged, the Large

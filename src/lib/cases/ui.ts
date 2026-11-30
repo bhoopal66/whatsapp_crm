@@ -363,8 +363,10 @@ export function inboxUrl(
 /** One row of GET /api/cases, as the screen uses it. */
 export interface InboxRow {
   caseId: string;
-  /** 220: 'TC-YY-NNNNN-BBB' of a desk case; sent only while searching. */
+  /** 220: 'TC-YY-NNNNN-BBB' of a desk case, else null. */
   caseNumber: string | null;
+  /** 356: NEW-YY-NNNNN before submission, SUB-YY-NNNNN after. */
+  refNumber: string | null;
   bankCode: string | null;
   bankName: string | null;
   stage: string;
@@ -427,6 +429,7 @@ function parseRow(r: unknown): InboxRow | null {
   return {
     caseId: r.caseId,
     caseNumber: optStr(r.caseNumber),
+    refNumber: optStr(r.refNumber),
     bankCode: optStr(r.bankCode),
     bankName: optStr(r.bankName),
     stage: optStr(r.stage) ?? '',

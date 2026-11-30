@@ -35,6 +35,8 @@ import {
   UserSearch,
   Filter,
   Tags,
+  Bot,
+  Sparkles,
 } from 'lucide-react';
 
 import {
@@ -389,6 +391,23 @@ export const NAV_GROUPS: NavGroup[] = [
         href: '/reports/funnel',
         labelKey: 'funnelReport',
         icon: Filter,
+        minRole: 'admin',
+        guarded: true,
+      },
+      // Every Assistant proposal and action (assist_audit, migration 120).
+      {
+        href: '/reports/agent-activity',
+        labelKey: 'agentActivity',
+        icon: Bot,
+        minRole: 'admin',
+        guarded: true,
+      },
+      // Ask the workspace Copilot (copilot/, docs/copilot.md): reads the
+      // public API with an account-wide key, so owners and admins only.
+      {
+        href: '/reports/copilot',
+        labelKey: 'copilot',
+        icon: Sparkles,
         minRole: 'admin',
         guarded: true,
       },

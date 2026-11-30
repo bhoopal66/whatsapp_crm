@@ -26,6 +26,7 @@ import {
   Trash2,
   Loader2,
   Sparkles,
+  BookOpen,
   Languages,
   MessageSquareDashed,
   Zap,
@@ -438,6 +439,12 @@ export function MessageComposer({
   const translating = translatingFor === conversationId;
   const showTranslate = translating || canTranslateDraft(text);
   const [translation, setTranslation] = useState<DraftTranslation | null>(null);
+  // The knowledge-base documents the last AI draft was grounded in, for
+  // the "Based on" line; for the chat that asked, while the box has text.
+  const [draftSources, setDraftSources] = useState<{
+    chat: string;
+    titles: string[];
+  } | null>(null);
   const [translationFor, setTranslationFor] = useState(conversationId);
   if (translationFor !== conversationId) {
     setTranslationFor(conversationId);
@@ -946,6 +953,14 @@ export function MessageComposer({
         return;
       }
       setBox((b) => aiDraftBox(b, requested, draftText));
+      setDraftSources({
+        chat: requestedChat,
+        titles: Array.isArray(data.sources)
+          ? (data.sources as { title?: unknown }[])
+              .map((x) => (typeof x?.title === 'string' ? x.title : ''))
+              .filter(Boolean)
+          : [],
+      });
       setTranslation(
         typed
           ? { original: requested, translated: draftText, kind: 'ai' }
@@ -1766,6 +1781,20 @@ export function MessageComposer({
           </button>
         </div>
       )}
+
+      {/* The documents the AI draft was grounded in (knowledge-sources.ts). */}
+      {!draft &&
+        !recording &&
+        draftSources?.chat === conversationId &&
+        draftSources.titles.length > 0 &&
+        text.trim() !== '' && (
+          <div className="text-wa-text-secondary mb-1.5 flex min-w-0 items-center gap-1.5 px-1 text-xs">
+            <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="truncate" title={draftSources.titles.join(' · ')}>
+              {t('draftSources', { titles: draftSources.titles.join(' · ') })}
+            </span>
+          </div>
+        )}
 
       {unsentHere && (
         <VoiceFailedStrip

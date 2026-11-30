@@ -33,7 +33,7 @@ import {
 import { contactNames } from '@/lib/cases/contact-names';
 import { CaseInbox } from '@/lib/cases/inbox';
 import { readSearchQuery } from '@/lib/cases/search';
-import { searchInbox } from '@/lib/cases/search-inbox';
+import { caseNumbers, searchInbox } from '@/lib/cases/search-inbox';
 import { caseStore } from '@/lib/cases/server';
 import { submissionStatuses } from '@/lib/cases/submission-status';
 import {
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
     const page = q
       ? await searchInbox(db, inbox, ctx, q, filters, { limit, after })
       : await inbox.list(ctx.userId, ctx.accountId, filters, { limit, after });
-    const [statuses, names] = await Promise.all([
+    const [statuses, names, numbers] = await Promise.all([
       submissionStatuses(
         db,
         ctx.accountId,
@@ -64,11 +64,19 @@ export async function GET(request: Request) {
         ctx.accountId,
         page.rows.map((r) => r.contactId)
       ),
+      // Every row carries its numbers (356), not only a searched one.
+      caseNumbers(
+        db,
+        ctx.accountId,
+        page.rows.map((r) => r.caseId)
+      ),
     ]);
     return NextResponse.json({
       ...page,
       rows: page.rows.map((r) => ({
         ...r,
+        caseNumber: numbers.get(r.caseId)?.caseNumber ?? null,
+        refNumber: numbers.get(r.caseId)?.refNumber ?? null,
         submissionStatus: statuses.get(r.caseId) ?? null,
         contactOwnName: r.contactId ? (names.get(r.contactId) ?? null) : null,
       })),

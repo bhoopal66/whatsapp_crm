@@ -2443,7 +2443,9 @@ export function ConversationList({
           every conversation instead of shrinking to the remaining
           space — the list then overflows and gets clipped by the
           parent's overflow-hidden with no scrollbar (issue #229). */}
-      <ScrollArea className="min-h-0 flex-1">
+      {/* The overlay scrollbar shows while the list is hovered or
+          scrolled, else it sat on top of the rows' times and badges. */}
+      <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-scrollbar]]:opacity-0 [&>[data-slot=scroll-area-scrollbar]]:transition-opacity [&:hover>[data-slot=scroll-area-scrollbar]]:opacity-100 [&>[data-slot=scroll-area-scrollbar][data-scrolling]]:opacity-100">
         {liveHits && contactsFailed === liveHits.term && (
           <div
             role="alert"
@@ -3166,7 +3168,9 @@ export const ConversationItem = memo(function ConversationItem({
             )}
 
             {/* Holds the Assign button's width (the button itself sits
-                outside the row button, below). */}
+                outside the row button, below). Same content as the
+                button, icon included: without the icon the spacer was
+                16px short and the button covered the end of "Unassigned". */}
             {offersAssign && (
               <span
                 aria-hidden
@@ -3176,6 +3180,7 @@ export const ConversationItem = memo(function ConversationItem({
                   !(chips.length > 0 && hasMeta) && 'ms-auto'
                 )}
               >
+                <UserPlus className="h-3 w-3 shrink-0" />
                 {tRows('assign')}
               </span>
             )}

@@ -20,7 +20,8 @@
     "tooManyAttempts": "Too many attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
     "rateLimited": "Too many sign-in requests. Wait a moment and try again.",
     "unavailable": "Sign-in is temporarily unavailable. Try again shortly.",
-    "genericError": "Sign-in failed. Try again."
+    "genericError": "Sign-in failed. Try again.",
+    "tagline": "AI colleagues. Natural collaboration."
   },
   "ForgotPasswordPage": {
     "title": "Forgot your password?",
@@ -156,7 +157,9 @@
     "groupHasCurrentPage": "This group holds the page you are on",
     "workspaceSwitching": "Switching…",
     "workspaceCurrent": "Current workspace",
-    "groupWall": "Group wall"
+    "groupWall": "Group wall",
+    "agentActivity": "Agent activity",
+    "copilot": "Copilot"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -214,7 +217,9 @@
     "reports": "Reports",
     "chatTagReport": "Chat tag report",
     "funnelReport": "Sales funnel",
-    "groupWall": "Group wall"
+    "groupWall": "Group wall",
+    "agentActivity": "Agent activity",
+    "copilot": "Copilot"
   },
   "Notifications": {
     "title": "Notifications",
@@ -455,6 +460,30 @@
         "read": "{pct}% read",
         "empty": "Nothing sending or scheduled",
         "newBroadcast": "New broadcast"
+      },
+      "teamCases": {
+        "title": "New cases by team member",
+        "subtitle": "NEW = opened, no submission yet. SUB = submitted. Counts cover the cases you can see.",
+        "action": "Open cases",
+        "periodLabel": "Period",
+        "periods": {
+          "today": "Today",
+          "7d": "7 days",
+          "30d": "30 days"
+        },
+        "columns": {
+          "member": "Team member",
+          "opened": "opened",
+          "submitted": "submitted",
+          "openNew": "Open, new",
+          "openSubmitted": "Open, submitted"
+        },
+        "total": "Total",
+        "formerMember": "Former member",
+        "empty": "No cases in this period",
+        "emptyHint": "New and submitted cases of your team show up here.",
+        "notMigrated": "Case numbers are not set up yet",
+        "notMigratedHint": "Apply migration 334 to count cases per team member."
       }
     },
     "conversationsChart": {
@@ -689,7 +718,8 @@
       "quickReplySaveError": "Couldn't save the quick reply.",
       "draftDroppedDoNotContact": "Missed-call draft removed: this customer is now marked do-not-contact.",
       "draftDroppedOptedOut": "Missed-call draft removed: this customer has opted out of messages.",
-      "attachmentExpired": "This attachment was added too long ago to send and has been removed. Attach the file again."
+      "attachmentExpired": "This attachment was added too long ago to send and has been removed. Attach the file again.",
+      "draftSources": "Based on: {titles}"
     },
     "bubble": {
       "notDelivered": "Not delivered.",
@@ -4723,6 +4753,16 @@
         "title": "Extensions",
         "linked": "{count, plural, one {# extension} other {# extensions}} linked to people",
         "manage": "Manage extensions"
+      },
+      "transcripts": {
+        "title": "Call transcripts",
+        "hint": "Turn recorded calls into text, so anyone who may play a recording can also read it. Only recordings that can be played are transcribed, one at a time, by your own speech-to-text service.",
+        "switchedOn": "Call transcripts switched on",
+        "switchedOff": "Call transcripts switched off",
+        "saveFailed": "Couldn't change the setting.",
+        "notConfigured": "The speech-to-text service isn't set up yet (CALL_TRANSCRIBE_URL), so nothing is transcribed. See docs/call-transcripts.md.",
+        "needsMigration": "Apply migration 335 to use call transcripts.",
+        "privacy": "A transcript is erased with its recording, under the retention period and on a customer's erasure, and each read is logged like a playback."
       }
     },
     "consentRetention": {
@@ -4998,7 +5038,7 @@
     },
     "searchPlaceholder": "Search by name, phone or Compass ID",
     "totalCustomers": "{count, plural, one {# customer} other {# customers}}",
-    "noCustomers": "No customers synced yet. Compass pushes them through the API — see docs/compass.md.",
+    "noCustomers": "No customers synced yet. They appear here once Compass sends them to this workspace.",
     "noMatches": "No customers match this search.",
     "noNotifications": "Compass hasn't sent any notifications yet.",
     "latest100": "Showing the latest 100 notifications.",
@@ -5053,7 +5093,7 @@
     "subtitle": "Contacts the Taamul sales app (OpenDesk) marked as Interested, with the agent, the call and the lead. Read-only — OpenDesk is the system of record, and each new mark updates the row. Kept apart from your CRM contacts.",
     "searchPlaceholder": "Search by name, company, phone, licence or agent",
     "totalContacts": "{count, plural, one {# contact} other {# contacts}}",
-    "noContacts": "No contacts yet. They arrive when an agent marks a contact Interested in OpenDesk — see docs/taamul-sales.md.",
+    "noContacts": "No contacts yet. They appear here when an agent marks a contact Interested in OpenDesk.",
     "noMatches": "No contacts match this search.",
     "loadFailed": "Could not load OpenDesk contacts. Reload the page to try again.",
     "loadMore": "Load more",
@@ -7304,6 +7344,32 @@
       "calls": "No calls with this customer yet.",
       "whatsapp": "No WhatsApp messages with this customer yet.",
       "notes": "No notes yet. Add the first one above."
+    },
+    "transcript": {
+      "show": "Transcript",
+      "hide": "Hide transcript",
+      "machine": "Machine transcript: check it against the recording before relying on it.",
+      "machineWithLanguage": "Machine transcript ({language}): check it against the recording before relying on it.",
+      "none": "No transcript for this call.",
+      "working": "This call is being transcribed. Check back in a few minutes.",
+      "failed": "This call could not be transcribed.",
+      "refused": "This recording can't be opened now (held, erased or deleted under the retention period), so neither can its transcript.",
+      "error": "Couldn't load the transcript. Try again."
+    },
+    "callAssist": {
+      "summarise": "Summarise and suggest tasks",
+      "again": "Summarise again",
+      "summaryTitle": "Summary",
+      "tasksTitle": "Suggested follow-ups",
+      "noTasks": "No follow-up was promised on this call.",
+      "due": "Due {when}",
+      "noDue": "No due date",
+      "createTask": "Create task",
+      "cancel": "Cancel",
+      "created": "Task created. It is on the customer's page and your worklist.",
+      "unavailable": "This suggestion can't be used now.",
+      "notForRole": "The Assistant is for agents and up.",
+      "footnote": "From the machine transcript, with numbers and IDs masked. Nothing is created until you confirm, and nothing is sent to the customer."
     }
   },
   "CallsPage": {
@@ -7973,6 +8039,10 @@
       "chat_tags": {
         "name": "Chat tags",
         "description": "How many chats sit on each tag now, and which tags they moved to in a period."
+      },
+      "agent_activity": {
+        "name": "Agent activity",
+        "description": "Every Assistant proposal and action: who asked, what they decided, and whether it ran."
       }
     }
   },
@@ -9934,7 +10004,7 @@
   "Cases": {
     "title": "Cases",
     "newLead": "New lead",
-    "subtitle": "Every submitted case you work on, the most urgent first.",
+    "subtitle": "Every case you work on, new and submitted, the most urgent first.",
     "filtersButton": "Filters",
     "clearFilters": "Clear filters",
     "filters": {
@@ -10022,6 +10092,10 @@
     "search": {
       "label": "Search cases",
       "placeholder": "Case number, caption code or customer name"
+    },
+    "refNumber": {
+      "newTitle": "New case: no submission yet",
+      "submittedTitle": "Submitted case"
     }
   },
   "CaseViews": {
@@ -10295,7 +10369,6 @@
       "nextDocuments": "Chase {count, plural, one {# missing document} other {# missing documents}}",
       "nextRejected": "{count, plural, one {# document was} other {# documents were}} rejected and needs replacing.",
       "nextMove": "Move the case to {stage} when it is ready",
-      "nextMoveHint": "Use Move stage above once the bank has what it needs.",
       "nextDocsFailed": "The document checklist could not be loaded, so no next step is suggested.",
       "nextLocked": "Compass manages this case's stage. Nothing to move here.",
       "nextReadOnly": "You can view this case but not move it.",
@@ -10304,7 +10377,8 @@
       "lastFailed": "The last message could not be loaded.",
       "lastNone": "No message from this customer yet, or you cannot see their chat.",
       "lastMedia": "Sent a file or media.",
-      "openChat": "Open chat"
+      "openChat": "Open chat",
+      "nextMoveWhen": "Do this once the bank has what it needs."
     },
     "tasks": {
       "title": "Tasks",
@@ -10344,7 +10418,8 @@
         "dueInvalid": "That due date is not valid.",
         "templateNotFound": "That template is no longer set up for this case's bank.",
         "taskNotFound": "That task no longer exists."
-      }
+      },
+      "noTemplatesForBank": "This bank has no task templates yet. An admin adds them in Settings → Cases."
     },
     "documents": {
       "title": "Documents",
@@ -10373,7 +10448,8 @@
         "fileRefRequired": "A received document needs a file reference.",
         "fileRefInvalid": "That file reference is not valid. Use letters, digits and . _ : - (up to 128), not starting with a dot.",
         "docNotRequired": "This case's bank and product don't require that document."
-      }
+      },
+      "noChecklistForBank": "No document checklist is set up for this bank and product yet. An admin adds one in Settings → Cases."
     },
     "notes": {
       "title": "Internal notes",
@@ -10619,7 +10695,8 @@
       "copyLabel": "Copy {what}",
       "copied": "{what} copied",
       "copyFailed": "Could not copy. Select the text and copy it by hand."
-    }
+    },
+    "peopleAgent": "Agent: {agent}"
   },
   "Brain": {
     "digest": {
@@ -12822,11 +12899,14 @@
     "team": "Team",
     "unread": "{count} unread team {count, plural, =1 {conversation} other {conversations}}",
     "inbox": {
-      "label": "Inbox view"
+      "label": "Inbox view",
+      "companyHint": "All company chats, and your own personal ones"
     },
     "contacts": {
-      "label": "Contacts view"
-    }
+      "label": "Contacts view",
+      "companyHint": "All the workspace's contacts you can see"
+    },
+    "company": "Company"
   },
   "CustomerDocuments": {
     "title": "Documents",
@@ -13777,7 +13857,9 @@
       "sla_due_soon": "SLA due soon",
       "docs_missing": "Documents missing",
       "draft_waiting": "Draft waiting",
-      "draft_old": "Draft over 24 h old"
+      "draft_old": "Draft over 24 h old",
+      "customer_waiting": "Customer waiting for a reply",
+      "case_stalled": "No activity for 7 days"
     }
   },
   "WorklistWaiting": {
@@ -14414,10 +14496,10 @@
     "title": "Assistant",
     "neverSends": "Reads this chat as you see it. It never sends anything to the customer, and a suggested action changes nothing until you confirm it.",
     "switch": {
-      "label": "Chat assistant for this workspace",
-      "hint": "Off by default. Uses the workspace's own AI key (AI Agents → Assistant)."
+      "label": "Assistant for this workspace",
+      "hint": "For chats and cases. Off by default. Uses the workspace's own AI key (AI Agents → Assistant)."
     },
-    "offNotice": "The chat assistant is off for this workspace. An owner or admin can switch it on.",
+    "offNotice": "The assistant is off for this workspace. An owner or admin can switch it on.",
     "summarise": "Summarise",
     "draft": "Draft a reply",
     "suggest": "Suggest actions",
@@ -14451,13 +14533,18 @@
       "failed": "That didn't work. Try again."
     },
     "errors": {
-      "off": "The chat assistant is off for this workspace.",
+      "off": "The assistant is off for this workspace.",
       "noAi": "AI isn't set up yet. An admin can add a key in AI Agents → Assistant.",
       "noMessages": "There are no messages to work from yet.",
       "busy": "Too many requests. Wait a moment and try again.",
       "failed": "The assistant couldn't answer. Try again.",
       "toggle": "Couldn't change the setting."
-    }
+    },
+    "edit": "Edit",
+    "saveAndConfirm": "Save and confirm",
+    "cancelEdit": "Cancel",
+    "editLabel": "Edit the suggestion",
+    "colleague": "Your AI colleague. Nothing happens until you confirm."
   },
   "StageNames": {
     "newLead": "New Lead",
@@ -14479,5 +14566,259 @@
     "declined": "Declined",
     "withdrawn": "Withdrawn",
     "closed": "Closed"
+  },
+  "DeskFriendly": {
+    "steps": {
+      "progress": "Step {step} of 3",
+      "kind": "What are you sending?",
+      "case": "Which case is it for?",
+      "newCase": "About the new case",
+      "file": "The file and a few details",
+      "showAll": "Not sure what it is? Show all the fields"
+    },
+    "kindHelp": {
+      "pending_doc": "A missing document for a case that is already open.",
+      "new_case": "Start a new bank case for a company.",
+      "info": "A note or update about an open case. A file is optional."
+    },
+    "case": {
+      "notFoundHint": "No case matches. Check the last character of the code, or pick the bank below and it will go to that bank's sorting queue.",
+      "bankFromCase": "Bank (from the case)",
+      "bankMismatch": "This case is with {caseBank}, not {chosen}. The upload will wait in the sorting queue unless you change the bank."
+    },
+    "doc": {
+      "label": "Document type",
+      "other": "Other…",
+      "otherLabel": "Other document type",
+      "none": "Not sure yet"
+    },
+    "file": {
+      "size": "Size: {size}"
+    },
+    "button": {
+      "upload": "Upload{count, plural, =0 {} one { # file} other { # files}}",
+      "uploadTo": "Upload {count, plural, one {# file} other {# files}} to {caseNumber}",
+      "newCase": "Open a new case{count, plural, =0 {} one { and upload # file} other { and upload # files}}",
+      "info": "Send information{count, plural, =0 {} one { with # file} other { with # files}}",
+      "infoTo": "Send information to {caseNumber}{count, plural, =0 {} one { with # file} other { with # files}}",
+      "uploading": "Uploading…"
+    },
+    "missing": {
+      "file": "Add a file first: a pending document needs one."
+    },
+    "wait": {
+      "noKind": "No type is chosen, so the upload will wait in the sorting queue until someone sorts it.",
+      "noCase": "No case is given, so the upload will wait in the sorting queue until someone sorts it.",
+      "newCaseIncomplete": "Still missing: {fields}. The upload will wait in the sorting queue until someone adds them."
+    },
+    "reason": {
+      "NO_KIND": "Nobody said whether this is a new case, a pending document or information.",
+      "NO_CASE": "Nobody said which case it is for, or the new case details are incomplete.",
+      "NO_CONTACT": "No customer contact was chosen for the new case.",
+      "NO_FILE": "A pending document was sent without its file.",
+      "CASE_NOT_FOUND": "The case code typed does not match any open case.",
+      "BANK_MISMATCH": "The case is with a different bank from the one chosen.",
+      "CASE_EXISTS_NAME_MISMATCH": "This licence is already on file under a different company name.",
+      "COMPANY_RESTRICTED": "This company or customer is handled by a colleague. A sorter will file it.",
+      "CASE_OPEN_FAILED": "The new case could not be opened automatically.",
+      "FILE_FAILED": "The file could not be added to the case automatically.",
+      "CASE_CONFLICT": "This customer already has an open case at this bank.",
+      "CASE_CLOSED": "That case is closed.",
+      "BANK_UNKNOWN": "That bank is not set up in this workspace.",
+      "BANK_CODE_MISSING": "This bank has no desk code yet. An admin sets it in Settings.",
+      "FILE_INVALID": "The file could not be read. Send a PDF, JPEG or PNG of up to 10 MB.",
+      "CROSS_CUSTOMER": "The document belongs to a different customer from the case.",
+      "NOT_ALLOWED": "That case cannot be added to from this login. A sorter will file it.",
+      "OTHER": "It could not be filed automatically. A sorter will look at it."
+    },
+    "reasonBy": {
+      "NO_KIND": "{name} did not say whether this is a new case, a pending document or information.",
+      "NO_CASE": "{name} did not say which case it is for, or left out new case details.",
+      "NO_CONTACT": "{name} did not choose the customer contact for the new case.",
+      "NO_FILE": "{name} sent a pending document without its file."
+    },
+    "result": {
+      "heading": "Uploaded",
+      "filed": "Filed to {caseNumber}.",
+      "filedAs": "Filed to {caseNumber} as {docType}.",
+      "newCase": "New case {caseNumber} opened. Caption code {code}.",
+      "queued": "Sent to the {bank} sorting queue.",
+      "queuedNoBank": "Sent to the no-bank sorting queue.",
+      "duplicate": "Already on this case. Nothing more to do.",
+      "rejected": "Rejected.",
+      "replayed": "It was uploaded before; this is the first result."
+    },
+    "actions": {
+      "copyCode": "Copy code",
+      "copied": "Code copied",
+      "copyFailed": "Could not copy. The code is selected: copy it yourself.",
+      "openCase": "Open the case",
+      "fixInMine": "Fix it in My uploads",
+      "uploadMore": "Upload more",
+      "seeMine": "See my uploads"
+    },
+    "mine": {
+      "summary": "{count, plural, =0 {No uploads today} one {# upload today} other {# uploads today}} · {attention, plural, one {# needs your attention} other {# need your attention}}",
+      "summaryClear": "{count, plural, =0 {No uploads today} one {# upload today} other {# uploads today}} · nothing needs your attention",
+      "filtersLabel": "Show uploads",
+      "filter": {
+        "all": "All",
+        "attention": "Needs attention",
+        "untagged": "In the sorting queue",
+        "rejected": "Rejected",
+        "filed": "Filed",
+        "duplicate": "Already sent"
+      },
+      "searchLabel": "Search your uploads",
+      "searchPlaceholder": "Case number, company, file name or document type",
+      "day": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "earlier": "{date}",
+        "unknown": "Date not known"
+      },
+      "status": {
+        "untagged": "In the sorting queue",
+        "rejected": "Rejected",
+        "duplicate": "Already sent",
+        "filed": "Filed"
+      },
+      "noCase": "No case yet",
+      "inQueue": "Waiting in the {bank} sorting queue.",
+      "duplicate": {
+        "plain": "This file was already sent.",
+        "you": "You already sent this file.",
+        "colleague": "A colleague already sent this file."
+      },
+      "actions": {
+        "uploadAgain": "Upload a new file",
+        "uploadFirst": "Upload your first file",
+        "clear": "Clear the search",
+        "showAll": "Show all uploads"
+      },
+      "empty": {
+        "none": "Nothing uploaded yet",
+        "noneHelp": "Files you upload show here, with what happened to each one.",
+        "noMatch": "Nothing matches",
+        "noMatchHelp": "Try another word, or clear the search to see all your uploads.",
+        "allFiled": "All your uploads are filed",
+        "allFiledHelp": "Nothing needs your attention right now."
+      },
+      "loading": "Loading your uploads…",
+      "loadFailed": "Your uploads"
+    }
+  },
+  "AgentActivity": {
+    "intro": "Every Assistant proposal and action in this workspace, one line each: who asked, what they decided, and whether it ran. No message text is kept here.",
+    "periodLabel": "Period",
+    "periods": {
+      "7d": "7 days",
+      "30d": "30 days",
+      "90d": "90 days"
+    },
+    "summary": {
+      "proposed": "Proposed",
+      "approved": "Approved",
+      "declined": "Declined or expired",
+      "done": "Done",
+      "failed": "Failed",
+      "blocked": "Blocked"
+    },
+    "columns": {
+      "when": "When",
+      "person": "Person",
+      "action": "Action",
+      "outcome": "Outcome"
+    },
+    "tools": {
+      "chat_read": "Read the chat",
+      "chat_set_tag": "Set the chat tag",
+      "chat_create_task": "Create a follow-up task",
+      "chat_assign": "Assign the chat",
+      "chat_add_note": "Add an internal note",
+      "case_read": "Read the case",
+      "case_move_stage": "Move the case to another stage",
+      "case_add_note": "Add an internal case note",
+      "call_read": "Read a call's transcript",
+      "call_create_task": "Create a follow-up task from a call"
+    },
+    "status": {
+      "proposed": "Waiting for confirm",
+      "declined": "Declined",
+      "expired": "Expired, not confirmed",
+      "confirmed": "Approved, not run yet",
+      "done": "Done",
+      "failed": "Failed",
+      "blocked": "Blocked"
+    },
+    "approvedBy": "Approved by {name}",
+    "readOnly": "Read only, no approval needed",
+    "reason": "Reason: {reason}",
+    "unknownPerson": "Former member",
+    "system": "System",
+    "emptyTitle": "No agent activity in this period",
+    "emptyHint": "The inbox Assistant stays off until an admin switches it on.",
+    "truncated": "Showing the latest {count, number} events of this period.",
+    "loadFailed": "Could not load the agent activity.",
+    "retry": "Try again",
+    "edited": "Edited before approval"
+  },
+  "CaseAssist": {
+    "open": "Assistant",
+    "title": "Case assistant",
+    "description": "Reads this case's facts: its stage, documents and timers. Never the chat, the notes or the customer's name. A suggested change does nothing until you confirm it.",
+    "brief": "Brief me",
+    "suggest": "Suggest next steps",
+    "askPlaceholder": "Ask about this case, e.g. what is holding it up?",
+    "askLabel": "Question about this case",
+    "askSend": "Ask",
+    "briefTitle": "Case brief",
+    "answerTitle": "Answer",
+    "cardsTitle": "Suggested next steps",
+    "noCards": "Nothing to suggest for this case right now.",
+    "noSend": "The assistant never messages the customer. To ask for documents, use Request missing documents.",
+    "cards": {
+      "stage": "Move to {to}",
+      "stageFrom": "Now in {from}",
+      "note": "Add an internal note"
+    },
+    "cardErrors": {
+      "notFound": "This case is no longer available to you.",
+      "refused": "You can't make this change on this case.",
+      "changed": "The case changed since this was suggested. Ask again.",
+      "invalid": "This suggestion no longer fits the case."
+    },
+    "errors": {
+      "notFound": "This case isn't available to you."
+    },
+    "briefCard": {
+      "hint": "A short summary: where the case stands, what is holding it up, the next step and the risk. Written from the case's stage, documents and timers only.",
+      "write": "Write a brief",
+      "refresh": "Refresh",
+      "writtenAt": "Written at {time}. Check it before acting on it."
+    }
+  },
+  "Copilot": {
+    "intro": "Ask about your workspace in plain words: who is waiting, which cases are stuck, what changed. The Copilot reads through the public API and changes nothing, and it remembers your own working context between conversations.",
+    "newConversation": "New conversation",
+    "startHint": "Try one of these, or ask your own question:",
+    "starters": {
+      "waiting": "Which customers have been waiting longest for a reply?",
+      "stuck": "Which open cases look stuck, and at which stage?",
+      "today": "What should my team focus on today?",
+      "memory": "What do you remember about how I like reports?"
+    },
+    "placeholder": "Ask the Copilot…",
+    "send": "Send",
+    "thinking": "Thinking…",
+    "lookingUp": "Looking up: {tool}",
+    "sendFailed": "The Copilot did not answer. Try again.",
+    "streamFailed": "Lost the connection to the Copilot. Start a new conversation to continue.",
+    "turnFailed": "The Copilot could not finish that answer ({code}).",
+    "ended": "This conversation has ended. Start a new one to continue.",
+    "footnote": "Read-only: the Copilot never messages customers or changes data. Check figures before acting on them.",
+    "notSetUpTitle": "The Copilot is not set up",
+    "notSetUpHint": "Your administrator runs the Copilot as a separate service and sets COPILOT_URL and COPILOT_JWT_SECRET. See docs/copilot.md.",
+    "colleague": "Your AI colleague. It reads and drafts; it never changes anything."
   }
 }

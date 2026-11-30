@@ -367,6 +367,13 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // The text of a recording (357): erased and exported with it.
+  call_transcripts: {
+    link: 'call',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
   call_access_log: {
     link: 'call',
     class: 'identifier',
@@ -921,6 +928,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'bank_guest_policies',
             'case_account_settings',
             'case_bank_stages',
+            // 356: the running case number per workspace (a counter).
+            'case_ref_counters',
             'case_banks',
             'case_csat_settings',
             'case_doc_requirements',

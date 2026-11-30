@@ -161,6 +161,11 @@ export function TasksTab({ caseId, detail }: CaseTabProps) {
 
   const tasks = sortTasks(data.tasks);
   const noTemplates = data.templates.length === 0;
+  // With a bank set, "set the bank" would send people looking for a
+  // field that is already filled: the bank just has no templates.
+  const noTemplatesText = t(
+    detail.case.bankCode ? 'tasks.noTemplatesForBank' : 'tasks.noTemplates'
+  );
 
   return (
     <section className="bg-card space-y-3 rounded-lg border p-3">
@@ -170,7 +175,7 @@ export function TasksTab({ caseId, detail }: CaseTabProps) {
           size="sm"
           variant="outline"
           disabled={!canAct || noTemplates}
-          title={gate ?? (noTemplates ? t('tasks.noTemplates') : undefined)}
+          title={gate ?? (noTemplates ? noTemplatesText : undefined)}
           onClick={() => setAdding(true)}
         >
           <Plus className="size-4" aria-hidden />
@@ -178,9 +183,7 @@ export function TasksTab({ caseId, detail }: CaseTabProps) {
         </GatedButton>
       </div>
       {noTemplates && (
-        <p className="text-muted-foreground text-xs">
-          {t('tasks.noTemplates')}
-        </p>
+        <p className="text-muted-foreground text-xs">{noTemplatesText}</p>
       )}
 
       {tasks.length === 0 ? (

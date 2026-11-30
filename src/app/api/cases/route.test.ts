@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   rpcCalls: [] as { fn: string; args: Record<string, unknown> }[],
   statuses: vi.fn(),
   names: vi.fn(),
+  numbers: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => ({
@@ -35,6 +36,10 @@ vi.mock('@/lib/cases/submission-status', () => ({
 }));
 vi.mock('@/lib/cases/contact-names', () => ({
   contactNames: m.names,
+}));
+vi.mock('@/lib/cases/search-inbox', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/cases/search-inbox')>()),
+  caseNumbers: m.numbers,
 }));
 // The real inbox (its filter check is the one validator) over a fake rpc.
 vi.mock('@/lib/cases/inbox', async (importOriginal) => {
@@ -65,6 +70,7 @@ beforeEach(() => {
   m.rpcResult = { data: [], error: null };
   m.statuses.mockResolvedValue(new Map());
   m.names.mockResolvedValue(new Map());
+  m.numbers.mockResolvedValue(new Map());
 });
 
 const get = (qs: string) => GET(new Request(`http://x/api/cases?${qs}`));
@@ -80,6 +86,9 @@ describe('GET /api/cases', () => {
   it('lists for the caller and the active account with parsed filters', async () => {
     m.statuses.mockResolvedValue(new Map([['c1', 'UNDER_REVIEW']]));
     m.names.mockResolvedValue(new Map([['k1', 'Omar']]));
+    m.numbers.mockResolvedValue(
+      new Map([['c1', { caseNumber: null, refNumber: 'NEW-26-00012' }]])
+    );
     m.rpcResult = {
       data: [
         {
@@ -115,6 +124,9 @@ describe('GET /api/cases', () => {
       submissionStatus: 'UNDER_REVIEW',
       contactName: 'GREEN COMB GENTS SALON L.L.C',
       contactOwnName: 'Omar',
+      // 356: every row carries its case number, not only a searched one.
+      refNumber: 'NEW-26-00012',
+      caseNumber: null,
     });
     expect(m.statuses).toHaveBeenCalledWith(expect.anything(), 'acct-1', [
       'c1',

@@ -28,6 +28,8 @@ import {
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
+import { TranscriptsCard } from './transcripts-card';
+
 import { SettingsPanelHead } from '../settings-panel-head';
 import { ConnectionDialog } from './connection-dialog';
 import { DOT, pbxFetch, type PbxResult } from './fetch';
@@ -312,6 +314,7 @@ function AdminPanel() {
       <RoutesCard connected={!!conn} onRoutes={setRoutes} />
       <ExtensionsLinkCard mapped={conn?.mappedExtensions ?? 0} />
       <RecordingRulesCard />
+      <TranscriptsCard />
 
       <ConnectionDialog
         key={formKey}

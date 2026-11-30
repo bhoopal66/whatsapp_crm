@@ -1,0 +1,104 @@
+# Call transcripts
+
+Turns recorded calls into text, so anyone who may play a call's recording
+can also read it: under the recording on the customer page and on the
+Calls list, **Transcript** shows what was said. Migration **357**.
+
+It is off until two things are true:
+
+1. **The operator runs a speech-to-text service** and points the app at
+   it (below). Taamul Connect sends it audio and never needs a cloud
+   provider: the recommended set-up keeps call audio on your own servers.
+2. **An owner or admin switches it on** for the workspace: Settings →
+   Phone system → **Call transcripts**.
+
+## The speech-to-text service
+
+Any server that answers the OpenAI-compatible
+`POST /v1/audio/transcriptions` (multipart `file` and `model`, JSON
+`{ text, language }` back) works. Open models we suggest, by accuracy on
+Gulf Arabic and English calls:
+
+- **Cohere Transcribe Arabic** (2B, open weights, July 2026): the most
+  accurate open model on the Open Universal Arabic ASR leaderboard by
+  Cohere's own figures. Check its licence allows commercial use before
+  relying on it.
+- **Whisper large-v3 / large-v3-turbo** (MIT licence): Arabic, English
+  and the two mixed; served by faster-whisper, for example through
+  [speaches](https://github.com/speaches-ai/speaches), which speaks this
+  API.
+
+Try both on 20–30 of your own calls before choosing: dialect mix decides
+it. Expect to need a GPU for anything beyond a handful of calls an hour.
+
+| Variable | |
+| --- | --- |
+| `CALL_TRANSCRIBE_URL` | The service's base URL, e.g. `http://whisper:8000`. https, or plain http only to a host on your own network (a container name, loopback or a private address). |
+| `CALL_TRANSCRIBE_MODEL` | The model name the service serves, e.g. `Systran/faster-whisper-large-v3`. Default `whisper-1`. |
+| `CALL_TRANSCRIBE_API_KEY` | Optional bearer key, if the service asks for one. |
+
+These are read at run time: set them and restart the app. Setting
+`CALL_TRANSCRIBE_URL` to `https://api.openai.com` also works, but then
+call audio leaves your servers: each recording passes the workspace's
+**AI transfer rule** (Settings → Privacy, purpose `call_transcript`) and
+is refused while the workspace requires a legal basis it has not
+recorded.
+
+## What is transcribed, and when
+
+The phone-system cron (`/api/pbx/cron`, also run by the automations
+cron) transcribes **one recording per run**, after every other step, and
+only with at least 20 seconds of the run's budget left. Only recordings:
+
+- of a workspace with transcripts switched on;
+- fetched in the last 14 days;
+- that can be played right now (`pbx_recording_playable`: fetched, not
+  erased, the call notice confirmed when required, not a bank number
+  while those are excluded). A held recording is transcribed once it
+  becomes playable;
+- up to 25 MB.
+
+A failure is retried after an hour, three tries in all; one the service
+refused outright (a bad key, a file it rejects) is not retried. A failed
+transcript stores a short code only (`unreachable`, `rejected`,
+`timeout`, …), never the service's message, which may repeat the words.
+
+## Who can read a transcript
+
+Exactly who can play the recording: an agent and up, or a call reviewer,
+for a call they can see. Each opening is written to the call access log
+as `transcript` before any text is sent, and refused the same way a play
+is when the recording is held, erased or past the retention period. No
+one can read the table directly, not even an owner through the database
+API.
+
+## Privacy
+
+- A transcript is deleted with its recording: under the retention period,
+  by a customer's erasure (Settings → Privacy) or the phone system's own
+  erasure, and when its call is deleted.
+- A customer's data export includes the transcripts of their calls.
+- With your own service, call audio never leaves your infrastructure.
+- A transcript is machine-made: the screen says so, and it can be wrong,
+  especially on names, numbers and dialect.
+
+## Summary and suggested tasks
+
+Under an open transcript, **Summarise and suggest tasks** asks the
+workspace's Assistant (the same switch and AI key as the inbox and case
+Assistants, agents and up) for:
+
+- a short **summary**: why they talked, what was agreed, what is open;
+- at most **two follow-up tasks** our side promised ("confirm with ADCB",
+  "call back by 4"), each a card. **Create task** files it as the
+  person's own follow-up on the call's customer; **Edit** changes its
+  title first; **Dismiss** drops it. Nothing is created until the person
+  confirms, and nothing is ever sent to the customer.
+
+What the model sees: the transcript with identifiers masked (Emirates
+ID, card, IBAN, account and passport numbers, OTPs, phone numbers,
+e-mails), and only the call's direction, day and length: never the
+customer's name, number or any id. Asking is a logged transcript read
+(refused the same way when the recording is not playable), the call goes
+through the workspace's AI transfer rule, and every proposal and
+confirmation is in Reports → Agent activity.

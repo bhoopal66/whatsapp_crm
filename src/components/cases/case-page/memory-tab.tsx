@@ -11,11 +11,14 @@ import type { CaseTabProps } from '@/lib/cases/case-page';
  */
 export function MemoryTab({ caseId, detail }: CaseTabProps) {
   const { accountRole } = useAuth();
+  // In a card, as the case's other tabs are.
   return (
-    <MemoryPanel
-      apiBase={`/api/cases/${encodeURIComponent(caseId)}/memory`}
-      canWrite={detail.permissions.canWrite}
-      canForget={!!accountRole && hasMinRole(accountRole, 'admin')}
-    />
+    <section className="bg-card rounded-lg border p-3">
+      <MemoryPanel
+        apiBase={`/api/cases/${encodeURIComponent(caseId)}/memory`}
+        canWrite={detail.permissions.canWrite}
+        canForget={!!accountRole && hasMinRole(accountRole, 'admin')}
+      />
+    </section>
   );
 }

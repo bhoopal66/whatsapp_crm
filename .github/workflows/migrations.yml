@@ -1546,6 +1546,11 @@ jobs:
       - name: Verify call notes
         run: supabase db query --local --file supabase/ci/verify-call-notes.sql
 
+      # Migration 357: call transcripts follow their recording: no client
+      # access, reads logged and refused when not playable, erased with it.
+      - name: Verify call transcripts
+        run: supabase db query --local --file supabase/ci/verify-call-transcripts.sql
+
       # Migration 295: pushes open the screen their bell opens.
       - name: Verify push link inbound
         run: supabase db query --local --file supabase/ci/verify-push-link-inbound.sql
@@ -1800,3 +1805,9 @@ jobs:
       # outcomes that follow a later filing. Rolled back.
       - name: Verify desk group intake (355)
         run: supabase db query --local --file supabase/ci/verify-desk-group-intake.sql
+
+      # Migration 356: case numbers. A new case is NEW-YY-NNNNN, the same
+      # number becomes SUB-YY-NNNNN once submitted; nobody writes one; the
+      # per-agent counts follow what the caller may read. Rolled back.
+      - name: Verify case numbers (356)
+        run: supabase db query --local --file supabase/ci/verify-case-ref-numbers.sql
