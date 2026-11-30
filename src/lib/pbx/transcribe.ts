@@ -333,6 +333,8 @@ export interface Candidate {
   storagePath: string;
   bytes: number | null;
   attempts: number;
+  /** It already has a call_transcripts row (a retry, not a new one). */
+  hasRow: boolean;
 }
 
 export interface TranscriptsSummary {
@@ -388,6 +390,7 @@ export function dueCandidates(
       storagePath: r.storage_path,
       bytes: r.bytes,
       attempts: t?.attempts ?? 0,
+      hasRow: t !== undefined,
     });
   }
   return out;
@@ -435,32 +438,67 @@ export async function transcribePendingRecordings(input: {
   // So the worker reads (1) unfinished transcripts with tries left, a
   // short list, and (2) recordings with no transcript yet, a page at a
   // time.
-  const { data: open, error: openError } = await db
-    .from('call_transcripts')
-    .select('call_id, status, attempts, updated_at')
-    .in('account_id', accounts)
-    .neq('status', 'done')
-    .lt('attempts', TRANSCRIBE_MAX_ATTEMPTS)
-    .order('updated_at', { ascending: true })
-    .limit(TRANSCRIBE_PAGE_SIZE);
-  if (openError)
-    throw new Error(`call_transcripts read failed: ${openError.message}`);
-  const retryRows = (open ?? []) as TranscriptRow[];
-  let retryRecordings: RecordingRow[] = [];
-  if (retryRows.length > 0) {
+  //
+  // The short list is oldest updated_at first, so a row that is never
+  // written again sits at its front for good, and 50 of them once
+  // stopped every newer failure from being retried. So every row read
+  // is either worked on, or settled here: its recording erased or past
+  // the window can never be transcribed (out of tries, 'gone' /
+  // 'expired'), and one playback refuses now is rotated to the back
+  // (rotate below). A round that settled rows reads again, at most
+  // TRANSCRIBE_MAX_PAGES rounds a run.
+  const sinceMs = Date.parse(since);
+  const retryRows: TranscriptRow[] = [];
+  const retryRecordings: RecordingRow[] = [];
+  for (let round = 0; round < TRANSCRIBE_MAX_PAGES; round++) {
+    const { data: open, error: openError } = await db
+      .from('call_transcripts')
+      .select('call_id, status, attempts, updated_at')
+      .in('account_id', accounts)
+      .neq('status', 'done')
+      .lt('attempts', TRANSCRIBE_MAX_ATTEMPTS)
+      .order('updated_at', { ascending: true })
+      .limit(TRANSCRIBE_PAGE_SIZE);
+    if (openError)
+      throw new Error(`call_transcripts read failed: ${openError.message}`);
+    const rows = (open ?? []) as TranscriptRow[];
+    if (rows.length === 0) break;
     const { data: recs, error: recError } = await db
       .from('call_recordings')
-      .select(RECORDING_COLUMNS)
+      .select(`${RECORDING_COLUMNS}, erased_at`)
       .in(
         'call_id',
-        retryRows.map((t) => t.call_id)
-      )
-      .is('erased_at', null)
-      .gte('fetched_at', since);
+        rows.map((t) => t.call_id)
+      );
     if (recError)
       throw new Error(`call_recordings read failed: ${recError.message}`);
-    retryRecordings = (recs ?? []) as RecordingRow[];
+    const byCall = new Map(
+      ((recs ?? []) as Array<RecordingRow & { erased_at: string | null }>).map(
+        (r) => [r.call_id, r]
+      )
+    );
+    const gone: string[] = [];
+    const expired: string[] = [];
+    for (const t of rows) {
+      const r = byCall.get(t.call_id);
+      if (!r || r.erased_at !== null) gone.push(t.call_id);
+      else if (Date.parse(r.fetched_at) < sinceMs) expired.push(t.call_id);
+      // A later round reads the live rows at the front again.
+      else if (!retryRows.some((x) => x.call_id === t.call_id)) {
+        retryRows.push(t);
+        retryRecordings.push(r);
+      }
+    }
+    await finishForGood(db, gone, 'gone');
+    await finishForGood(db, expired, 'expired');
+    summary.failed += gone.length + expired.length;
+    if (gone.length + expired.length === 0) break;
+    if (rows.length < TRANSCRIBE_PAGE_SIZE) break;
   }
+
+  // Fresh recordings given a row this run: they leave the no-transcript
+  // read, so its next page starts that many rows earlier.
+  let leftFresh = 0;
 
   /**
    * Works down one page of due recordings: 'stop' once one has been
@@ -480,6 +518,11 @@ export async function transcribePendingRecordings(input: {
       if (pError)
         throw new Error(`pbx_recording_playable failed: ${pError.message}`);
       if (playable !== true) {
+        // It may play later (a hold lifted): not settled, but sent to
+        // the back of the retry list, so it neither blocks the list's
+        // front nor is checked again by every run's no-transcript read.
+        await rotate(db, c);
+        if (!c.hasRow) leftFresh += 1;
         summary.skipped += 1;
         continue;
       }
@@ -489,6 +532,7 @@ export async function transcribePendingRecordings(input: {
           error: 'too_large',
           final: true,
         });
+        if (!c.hasRow) leftFresh += 1;
         summary.failed += 1;
         continue;
       }
@@ -581,10 +625,9 @@ export async function transcribePendingRecordings(input: {
 
   const seen = new Set<string>();
   let finished = false;
+  let from = 0;
   for (let page = 0; page < TRANSCRIBE_MAX_PAGES && !finished; page++) {
-    // No transcript row at all (an anti-join on the 1:1 embed). A row
-    // written during this run shifts the offset; the next run sees it.
-    const from = page * TRANSCRIBE_PAGE_SIZE;
+    // No transcript row at all (an anti-join on the 1:1 embed).
     const { data: recs, error: recError } = await db
       .from('call_recordings')
       .select(`${RECORDING_COLUMNS}, call_transcripts(call_id)`)
@@ -604,7 +647,10 @@ export async function transcribePendingRecordings(input: {
       page === 0 ? retryRows : [],
       now()
     ).filter((c) => !seen.has(c.callId) && seen.add(c.callId));
+    leftFresh = 0;
     if ((await tryCandidates(due)) === 'stop') finished = true;
+    // A recording given a row on this page has left the read.
+    from += fresh.length - leftFresh;
   }
   if (summary.done + summary.failed + summary.skipped === 0)
     summary.idle = 'none_due';
@@ -627,6 +673,60 @@ async function settle(
   const { error } = await db
     .from('call_transcripts')
     .upsert(row, { onConflict: 'call_id' });
+  if (error && error.code !== '23503')
+    throw new Error(`call_transcripts update failed: ${error.message}`);
+}
+
+/**
+ * Transcripts whose recording can never be transcribed (erased, or
+ * fetched before the window): failed and out of tries, so no read
+ * brings them back.
+ */
+async function finishForGood(
+  db: SupabaseClient,
+  callIds: readonly string[],
+  error: 'gone' | 'expired'
+): Promise<void> {
+  if (callIds.length === 0) return;
+  const { error: upError } = await db
+    .from('call_transcripts')
+    .update({ status: 'failed', error, attempts: TRANSCRIBE_MAX_ATTEMPTS })
+    .in('call_id', callIds)
+    .neq('status', 'done');
+  if (upError)
+    throw new Error(`call_transcripts update failed: ${upError.message}`);
+}
+
+/**
+ * A recording playback refuses now: its row (made for a new one) is a
+ * failure with its tries untouched, and the update's updated_at stamp
+ * (call_transcripts_stamp, 357) puts it at the back of the retry list,
+ * to be checked again after an hour like any failure.
+ */
+async function rotate(db: SupabaseClient, c: Candidate): Promise<void> {
+  if (c.hasRow) {
+    const { error } = await db
+      .from('call_transcripts')
+      .update({ status: 'failed', error: 'unplayable' })
+      .eq('call_id', c.callId)
+      .eq('account_id', c.accountId)
+      .neq('status', 'done');
+    if (error)
+      throw new Error(`call_transcripts update failed: ${error.message}`);
+    return;
+  }
+  const { error } = await db.from('call_transcripts').upsert(
+    {
+      call_id: c.callId,
+      account_id: c.accountId,
+      status: 'failed',
+      body: null,
+      attempts: 0,
+      error: 'unplayable',
+    },
+    { onConflict: 'call_id', ignoreDuplicates: true }
+  );
+  // A recording erased this moment takes its row's parent.
   if (error && error.code !== '23503')
     throw new Error(`call_transcripts update failed: ${error.message}`);
 }

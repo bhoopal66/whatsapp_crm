@@ -55,13 +55,17 @@ only with at least 20 seconds of the run's budget left. Only recordings:
 - that can be played right now (`pbx_recording_playable`: fetched, not
   erased, the call notice confirmed when required, not a bank number
   while those are excluded). A held recording is transcribed once it
-  becomes playable;
+  becomes playable: one playback refuses is checked again an hour later
+  (its transcript shows as failed meanwhile, error `unplayable`, no try
+  used), behind every other failure waiting for a retry;
 - up to 25 MB.
 
 A failure is retried after an hour, three tries in all; one the service
 refused outright (a bad key, a file it rejects) is not retried. A failed
 transcript stores a short code only (`unreachable`, `rejected`,
 `timeout`, …), never the service's message, which may repeat the words.
+A failed transcript whose recording was erased or has aged past the
+14 days is given up on (`gone`, `expired`).
 
 ## Who can read a transcript
 
