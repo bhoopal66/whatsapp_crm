@@ -244,6 +244,11 @@ export function imageDimensions(
 export interface DocTextOptions {
   run?: Run;
   ocrLangs?: string;
+  /**
+   * Tesseract page segmentation mode, an integer 0-13 (1 = automatic with
+   * orientation detection). Anything else is ignored: no `--psm`.
+   */
+  psm?: number;
 }
 
 const DEFAULT_LANGS = 'eng+ara';
@@ -274,6 +279,16 @@ function langsOf(opts: DocTextOptions | undefined): string {
   return typeof langs === 'string' && LANGS_RE.test(langs)
     ? langs
     : DEFAULT_LANGS;
+}
+
+function psmArgs(opts: DocTextOptions | undefined): string[] {
+  const psm = opts?.psm;
+  return typeof psm === 'number' &&
+    Number.isInteger(psm) &&
+    psm >= 0 &&
+    psm <= 13
+    ? ['--psm', String(psm)]
+    : [];
 }
 
 // Non-fatal: a stray invalid byte becomes U+FFFD instead of losing the
@@ -319,7 +334,7 @@ async function tesseract(
   return textOf(
     await runOf(opts)(
       'tesseract',
-      ['stdin', 'stdout', '-l', langsOf(opts)],
+      ['stdin', 'stdout', '-l', langsOf(opts), ...psmArgs(opts)],
       image,
       TESSERACT
     )
