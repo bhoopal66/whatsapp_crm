@@ -1951,3 +1951,9 @@ jobs:
       # Rolled back.
       - name: Verify gone-quiet worklist (378)
         run: supabase db query --local --file supabase/ci/verify-worklist-quiet.sql
+
+      # Migration 379: the public API's tasks. The service role writes
+      # source 'api', a member cannot, one idempotency key holds one task,
+      # and an unknown source is still refused. Rolled back.
+      - name: Verify API task source (379)
+        run: supabase db query --local --file supabase/ci/verify-task-source-api.sql

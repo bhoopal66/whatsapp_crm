@@ -124,4 +124,69 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     },
     handle(async ({ id }) => jsonResult(await client.getBroadcast(id))),
   );
+
+  server.registerTool(
+    'list_pipelines',
+    {
+      title: 'List pipelines',
+      description:
+        "List the workspace's sales pipelines, each with its stages in board order (id, name, position). Needs the deals:read scope.",
+      inputSchema: {},
+      annotations: { ...READ_ONLY, title: 'List pipelines' },
+    },
+    handle(async () => jsonResult(await client.listPipelines())),
+  );
+
+  server.registerTool(
+    'list_deals',
+    {
+      title: 'List deals',
+      description:
+        "List deals, newest first. Each deal has its title, value and currency, status (open/won/lost), expected close date, notes, pipeline, stage (id and name), contact, conversation and owner (the assignee, else the creator: user id and name). Filter by status, pipeline_id, stage_id, contact_id, or owner (a user id, e.g. a conversation's assigned_agent_id). Paginated. Needs the deals:read scope.",
+      inputSchema: {
+        status: z.enum(['open', 'won', 'lost']).optional().describe('Deal status filter.'),
+        pipeline_id: z.string().optional().describe('Only deals in this pipeline.'),
+        stage_id: z.string().optional().describe('Only deals in this stage.'),
+        contact_id: z.string().optional().describe("Only this contact's deals."),
+        owner: z.string().optional().describe("Only this person's deals (auth user id)."),
+        limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
+        cursor: z.string().optional().describe('Opaque pagination cursor.'),
+      },
+      annotations: { ...READ_ONLY, title: 'List deals' },
+    },
+    handle(async (args) => jsonResult(await client.listDeals(args))),
+  );
+
+  server.registerTool(
+    'get_deal',
+    {
+      title: 'Get deal',
+      description: 'Read one deal by id, with its stage and owner named. Needs the deals:read scope.',
+      inputSchema: {
+        id: z.string().describe('Deal id.'),
+      },
+      annotations: { ...READ_ONLY, title: 'Get deal' },
+    },
+    handle(async ({ id }) => jsonResult(await client.getDeal(id))),
+  );
+
+  server.registerTool(
+    'list_tasks',
+    {
+      title: 'List tasks',
+      description:
+        "List follow-up tasks, newest first: title, note, kind, status (open/done/cancelled), due time, the contact / conversation / deal it is about, and its assignee (user id and name). Filter by status, contact_id, conversation_id, deal_id or assigned_to. Paginated. Needs the tasks:read scope.",
+      inputSchema: {
+        status: z.enum(['open', 'done', 'cancelled']).optional().describe('Task status filter.'),
+        contact_id: z.string().optional(),
+        conversation_id: z.string().optional(),
+        deal_id: z.string().optional(),
+        assigned_to: z.string().optional().describe('Only tasks assigned to this user id.'),
+        limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
+        cursor: z.string().optional().describe('Opaque pagination cursor.'),
+      },
+      annotations: { ...READ_ONLY, title: 'List tasks' },
+    },
+    handle(async (args) => jsonResult(await client.listTasks(args))),
+  );
 }
