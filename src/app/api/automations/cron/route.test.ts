@@ -1518,4 +1518,30 @@ describe('GET /api/automations/cron — meeting note taker', () => {
     await runAfter();
     expect(h.notetaker).toHaveBeenCalledTimes(2);
   });
+
+  it('skips a tick while the previous refresh is still running', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    let finish!: () => void;
+    h.notetaker.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ checked: 1, finished: 0, failed: 0 });
+      })
+    );
+    await GET(req());
+    const slow = runAfter();
+    await vi.waitFor(() => expect(h.notetaker).toHaveBeenCalledTimes(1));
+
+    vi.setSystemTime(new Date('2026-09-29T13:02:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.notetaker).toHaveBeenCalledTimes(1);
+
+    finish();
+    await slow;
+    vi.setSystemTime(new Date('2026-09-29T13:04:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.notetaker).toHaveBeenCalledTimes(2);
+  });
 });

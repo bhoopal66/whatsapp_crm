@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: note-taker refreshes no longer overlap
+
+- The meeting note taker's background refresh (every 2 minutes) could start again while a slow run was still waiting on the Vexa server, repeating the same requests. A tick now skips while the previous run is still going.
+
 ### Fixed: setting an interview time no longer counts as moving the chat (**Migration required: 371**)
 
 - HR: changing a recruitment chat's interview time was recorded like a stage move, so after many changes a real move could be refused with "This chat was moved many times in the last hour". Interview times no longer count toward that limit. Apply `supabase/migrations/371_hr_interview_rate.sql` (restates 336's limit: apply in order, once).

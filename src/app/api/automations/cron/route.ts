@@ -57,6 +57,7 @@ import { runRecurringReminders } from '@/lib/calendar/reminders';
 import { ConfirmationGate } from '@/lib/assist/confirm';
 import { RateLimiter } from '@/lib/assist/rate';
 import { refreshLiveSessions } from '@/lib/notetaker/sessions';
+import { singleFlight } from '@/lib/single-flight';
 import { serverErrorResponse } from '@/lib/api/server-error';
 
 /**
@@ -270,17 +271,24 @@ function scheduleChatFileSweep() {
  * The meeting note taker (migration 359): every live bot's transcript and
  * status from the workspace's Vexa server, and the notes once a meeting
  * is over. At most once per 2 minutes per process, inside after(), ten
- * sessions per run; a failure is only logged and lands on the session.
+ * sessions per run; a failure is only logged and lands on the session. A
+ * run can outlast the 2 minutes (each Vexa call may take 15 s, plus the
+ * AI notes), so a tick that finds the previous run still going skips
+ * instead of repeating its Vexa requests.
  */
 const notetakerDue = everyInterval(2 * 60_000);
+const refreshNotetakerOnce = singleFlight(
+  () => refreshLiveSessions({ admin: supabaseAdmin() }),
+  null
+);
 
 function scheduleNotetakerRefresh() {
   try {
     if (!notetakerDue()) return;
     after(async () => {
       try {
-        const summary = await refreshLiveSessions({ admin: supabaseAdmin() });
-        if (summary.checked > 0) {
+        const summary = await refreshNotetakerOnce();
+        if (summary && summary.checked > 0) {
           console.log('[automations-cron] note taker', summary);
         }
       } catch (err) {
