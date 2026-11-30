@@ -267,3 +267,9 @@ package 035a-c. `docs/case-desk.md` is the contract.
   Thresholds are edited in Settings -> Case desk (`ThresholdRow`), checked
   client-side with `thresholdPairError`, the route's and 367's rule.
   `verify-desk-judgments-read.sql`.
+- **380.** `desk_judgments_shown` (restated, apply in order, once after
+  373) recomputes each row's band from `p_answer` and the CURRENT
+  `desk_judge_thresholds` (Strong only while set, not demoted and met;
+  else Possible while set and met; else hidden). The stored `band` stays
+  the record of what was earned then; a row not stored as shown never
+  shows. `verify-desk-judgments-band-now.sql`.

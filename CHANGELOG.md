@@ -12,6 +12,20 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: Jev's bands in the sorting queue follow the current thresholds (**Migration required: 380**)
+
+- When the daily precision check switched a question's Strong band off,
+  uploads already waiting in the sorting queue kept showing "Strong"
+  until someone sorted them, and a threshold changed in Settings → Case
+  desk left older answers at their old band. The band shown is now the
+  one the answer earns under the thresholds as they are now: a demoted
+  Strong answer reads Possible, or is not shown. An answer that earned no
+  band when Jev gave it is still never shown.
+- Self-hosters: apply `380_desk_judgments_band_now.sql` after 373, as a
+  superuser or BYPASSRLS role. It restates 373's read: apply in order,
+  once (re-running 373 afterwards brings the stored band back; re-run
+  380 after it).
+
 ### Added: a WhatsApp-first sales plugin for Claude (`plugins/taamul-sales`)
 
 - A Claude Code / Cowork plugin with 36 sales skills: call prep and follow-up, WhatsApp inbox sweep, outreach, deal and pipeline reviews, forecast, renewals and more. It is adapted from Anthropic's sales plugin (Apache-2.0) so that every customer email is a WhatsApp message through Taamul Connect's MCP server.

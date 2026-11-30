@@ -449,6 +449,11 @@ switch, then per bank **Off**, **Shadow** or **On**.
   are right less often than the target, Strong is switched off for that
   question (Possible still shows) and the desk lead gets a follow-up
   task. Setting the question's threshold again brings Strong back.
+  Uploads already waiting follow at once (380): the band in the sorting
+  queue is always the one the answer earns under the thresholds as they
+  are now, so a demoted Strong answer reads Possible (or disappears) and
+  a threshold changed since applies too. An answer that earned no band
+  when Jev gave it is never shown.
 - Stored: the question and its version, a hash of what was sent, the
   answer as an option label, the probabilities, the band, whether it was
   shown, the person's decision and how long Jev took. **No document
