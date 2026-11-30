@@ -1819,6 +1819,13 @@ jobs:
       - name: Verify the desk suggestion agreement (358)
         run: supabase db query --local --file supabase/ci/verify-desk-suggestion-agreement.sql
 
+      # Migration 359: the meeting note taker. No client role reads or
+      # writes the settings (the Vexa key); a session is read by its
+      # sender and owners/admins only; one live bot per meeting code; the
+      # usage log takes 'meeting_notes' and keeps 343's list. Rolled back.
+      - name: Verify meeting note taker (359)
+        run: supabase db query --local --file supabase/ci/verify-meeting-notetaker.sql
+
       # 360: the send-protection decision log is append-only and read by
       # owners/admins only; a spend add past the cap is refused and leaves
       # the total unchanged; only owners/admins set caps; recipient
@@ -1861,9 +1868,3 @@ jobs:
       - name: Verify the interview reminder (365)
         run: supabase db query --local --file supabase/ci/verify-hr-interview-reminder.sql
 
-      # Migration 359: the meeting note taker. No client role reads or
-      # writes the settings (the Vexa key); a session is read by its
-      # sender and owners/admins only; one live bot per meeting code; the
-      # usage log takes 'meeting_notes' and keeps 343's list. Rolled back.
-      - name: Verify meeting note taker (359)
-        run: supabase db query --local --file supabase/ci/verify-meeting-notetaker.sql
