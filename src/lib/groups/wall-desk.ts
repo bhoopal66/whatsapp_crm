@@ -4,7 +4,11 @@
  * screen translates the keys; the reason words are the ones the desk's
  * group reply uses (`group-intake-text.ts`), pinned by the tests.
  */
-import { canLeadTeam, type AccountRole } from '@/lib/auth/roles';
+import {
+  canLeadTeam,
+  canSendMessages,
+  type AccountRole,
+} from '@/lib/auth/roles';
 import type { GroupOutcome, GroupWallRow } from '@/lib/desk/group-intake-store';
 import { QUEUE_REASON_TEXT, REFUSAL_TEXT } from '@/lib/desk/group-intake-text';
 import { deskTabHref } from '@/lib/desk/tabs';
@@ -183,4 +187,29 @@ export function wallOutcomeIds(
     .map((m) => m.id)
     .sort();
   return { ids, key: ids.join(',') };
+}
+
+/**
+ * What a column's footer says about the bank link. A failed or refused
+ * links read (a viewer is below the desk's agent floor) is "unavailable",
+ * never "not linked": we could not tell.
+ */
+export type WallFooterKind = 'linked' | 'not-linked' | 'unavailable';
+
+export function wallFooterKind(
+  link: object | undefined,
+  linksFailed: boolean
+): WallFooterKind {
+  if (link) return 'linked';
+  return linksFailed ? 'unavailable' : 'not-linked';
+}
+
+/**
+ * Whether the wall may use the case desk at all: the desk's endpoints
+ * (group links, document types) refuse roles below agent, so a viewer or a
+ * bank guest makes no desk call and the footer says the link status is not
+ * available. Null (role not loaded yet) asks nothing.
+ */
+export function wallDeskEnabled(role: AccountRole | null): boolean {
+  return role !== null && canSendMessages(role);
 }

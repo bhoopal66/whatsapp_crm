@@ -56,6 +56,8 @@ import {
   WALL_TONE_CLASS,
   canLinkWallGroup,
   wallFileTag,
+  wallDeskEnabled,
+  wallFooterKind,
   wallNoCoordinator,
   wallOutcomeIds,
   wallQueueChip,
@@ -143,7 +145,8 @@ export function GroupWall({ idsParam }: { idsParam: string | null }) {
   const t = useTranslations('GroupWall');
   const { user, accountId, accountRole } = useAuth();
   // Registers the workspace's document labels for the file tags.
-  useDocTypes();
+  const deskOn = wallDeskEnabled(accountRole);
+  useDocTypes(deskOn);
   const userId = user?.id ?? null;
   const storageKey =
     accountId && userId ? wallStorageKey(accountId, userId) : null;
@@ -157,6 +160,7 @@ export function GroupWall({ idsParam }: { idsParam: string | null }) {
   const [now, setNow] = useState(() => new Date());
   const [links, setLinks] = useState<Map<string, GroupLink>>(() => new Map());
   const [linksTick, setLinksTick] = useState(0);
+  const [linksFailed, setLinksFailed] = useState(false);
   const [banks, setBanks] = useState<BankState>(() => ({
     rows: new Map(),
     failed: false,
@@ -209,19 +213,27 @@ export function GroupWall({ idsParam }: { idsParam: string | null }) {
   }, []);
 
   useEffect(() => {
+    // The desk refuses roles below agent: do not ask.
+    if (!deskOn) return;
     let cancelled = false;
     fetchLinks().then(
       (map) => {
-        if (!cancelled) setLinks(map);
+        if (!cancelled) {
+          setLinks(map);
+          setLinksFailed(false);
+        }
       },
       () => {
         // No links read is no tags and no bank header: the wall still reads.
+        // A role below agent is refused here, so the footer must not call
+        // the group "not linked" when we simply could not tell.
+        if (!cancelled) setLinksFailed(true);
       }
     );
     return () => {
       cancelled = true;
     };
-  }, [linksTick]);
+  }, [linksTick, deskOn]);
 
   const pickable = useMemo(
     () => pickableGroups(list?.groups ?? [], ''),
@@ -447,6 +459,7 @@ export function GroupWall({ idsParam }: { idsParam: string | null }) {
               userId={userId}
               now={now}
               link={links.get(g.id)}
+              linksFailed={linksFailed || !deskOn}
               bank={banks.rows.get(g.id)}
               bankFailed={banks.failed}
               onLink={canLink ? () => setLinkTarget(g) : null}
@@ -479,6 +492,7 @@ function WallColumn({
   userId,
   now,
   link,
+  linksFailed,
   bank,
   bankFailed,
   onLink,
@@ -490,6 +504,7 @@ function WallColumn({
   userId: string | null;
   now: Date;
   link: GroupLink | undefined;
+  linksFailed: boolean;
   bank: GroupWallRow | undefined;
   bankFailed: boolean;
   /** Set only for team leaders and up. */
@@ -513,6 +528,7 @@ function WallColumn({
   const groupId = group.id;
   const href = `/groups/${groupId}`;
   const linked = !!link;
+  const footerKind = wallFooterKind(link, linksFailed);
 
   const fetchPage = useCallback(
     () =>
@@ -624,31 +640,35 @@ function WallColumn({
       }
     );
   }, []);
-  // One effect for both: a new set (or a new tick) is asked about after a
-  // short pause; only a new set is asked about once more, later.
-  const askedKeyRef = useRef('');
+  // Two effects, because they end differently: a tick (a minute, a tab shown
+  // again, "Refresh all", a link saved) re-asks after a short pause and its
+  // cleanup cancels only that ask; the later follow-up for a new set is
+  // booked by its own effect, keyed on the set alone, so a tick in the
+  // meantime cannot cancel it and leave the new file's tag stale.
   useEffect(() => {
     if (!linked || fileKey === '') return;
-    const fresh = askedKeyRef.current !== fileKey;
-    askedKeyRef.current = fileKey;
     let cancelled = false;
-    const isCancelled = () => cancelled;
     const first = setTimeout(
-      () => askOutcomes(fileKey, isCancelled),
+      () => askOutcomes(fileKey, () => cancelled),
       WALL_OUTCOME_DEBOUNCE_MS
     );
-    const again = fresh
-      ? setTimeout(
-          () => askOutcomes(fileKey, isCancelled),
-          WALL_OUTCOME_FOLLOW_UP_MS
-        )
-      : undefined;
     return () => {
       cancelled = true;
       clearTimeout(first);
-      if (again !== undefined) clearTimeout(again);
     };
   }, [linked, fileKey, outcomeTick, askOutcomes]);
+  useEffect(() => {
+    if (!linked || fileKey === '') return;
+    let cancelled = false;
+    const again = setTimeout(
+      () => askOutcomes(fileKey, () => cancelled),
+      WALL_OUTCOME_FOLLOW_UP_MS
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(again);
+    };
+  }, [linked, fileKey, askOutcomes]);
 
   const shown = useMemo(
     () => filterWallMessages(messages, filter),
@@ -857,7 +877,7 @@ function WallColumn({
           })
         )}
       </div>
-      {link ? (
+      {footerKind === 'linked' && link ? (
         <footer className="flex items-center justify-between gap-2 border-t px-3 py-1.5">
           {bank && bank.toSort > 0 ? (
             <Link
@@ -885,9 +905,11 @@ function WallColumn({
       ) : (
         <footer className="flex items-center justify-between gap-2 border-t px-3 py-1.5">
           <span className="text-muted-foreground text-xs">
-            {t('desk.notLinked')}
+            {footerKind === 'unavailable'
+              ? t('desk.linkUnavailable')
+              : t('desk.notLinked')}
           </span>
-          {onLink ? (
+          {footerKind === 'unavailable' ? null : onLink ? (
             <Button
               variant="outline"
               size="sm"

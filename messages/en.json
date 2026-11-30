@@ -9379,6 +9379,7 @@
       "openQueue": "Open {bank} sorting queue ({count})",
       "allSorted": "All sorted",
       "notLinked": "Not linked to a bank",
+      "linkUnavailable": "Link status is not available",
       "linkButton": "Link to a bank",
       "linkSettings": "Link settings",
       "intakeOff": "Filing is off for this group",

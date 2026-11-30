@@ -161,6 +161,17 @@ describe('GET /api/submission-groups/[id]/participants', () => {
     expect(mocks.members).not.toHaveBeenCalled();
   });
 
+  it('answers 404 for an ended group, even to someone with an access row', async () => {
+    mocks.get.mockResolvedValue({
+      id: G,
+      accountId: 'acct-1',
+      status: 'ENDED',
+    });
+    const res = await get();
+    expect(res.status).toBe(404);
+    expect(mocks.members).not.toHaveBeenCalled();
+  });
+
   it("answers 404 for another account's group", async () => {
     mocks.get.mockResolvedValue({ id: G, accountId: 'acct-2' });
     expect((await get()).status).toBe(404);

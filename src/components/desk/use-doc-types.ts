@@ -15,13 +15,14 @@ import { deskApi } from './desk-api';
  * everywhere on the desk. Until then (or if the call fails) the built-in
  * names and a readable form of the key are used.
  */
-export function useDocTypes(): DocType[] {
+export function useDocTypes(enabled = true): DocType[] {
   const { accountId } = useAuth();
   const [loaded, setLoaded] = useState<{
     account: string | null;
     types: DocType[];
   } | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     void cachedQuery(`desk-doc-types:${accountId ?? ''}`, 5 * 60_000, () =>
       deskApi.docTypes().then((r) => {
@@ -38,6 +39,6 @@ export function useDocTypes(): DocType[] {
     return () => {
       live = false;
     };
-  }, [accountId]);
+  }, [accountId, enabled]);
   return loaded && loaded.account === accountId ? loaded.types : [];
 }
