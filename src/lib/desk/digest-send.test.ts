@@ -171,12 +171,32 @@ describe('sendDeskDigest', () => {
     });
     h.sendText.mockRejectedValue(new Error('boom'));
     h.definite.mockReturnValue(false);
-    await expect(sendDeskDigest(db(), CLAIM)).rejects.toThrow('boom');
+    await expect(sendDeskDigest(db(), CLAIM)).rejects.toMatchObject({
+      name: 'DigestUnconfirmed',
+      code: 'Error',
+    });
     expect(h.refund).not.toHaveBeenCalled();
     h.definite.mockReturnValue(true);
     const d = db();
     await expect(sendDeskDigest(d, CLAIM)).rejects.toThrow('boom');
     expect(h.refund).toHaveBeenCalledWith(d, reservation);
+  });
+
+  it('a timeout or 5xx is unconfirmed, a definite refusal is the error itself', async () => {
+    class GatewayError extends Error {
+      override name = 'MetaError';
+    }
+    h.sendText.mockRejectedValue(new GatewayError('+971501234567 timed out'));
+    h.definite.mockReturnValue(false);
+    const err = await sendDeskDigest(db(), CLAIM).catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: 'DigestUnconfirmed', code: 'MetaError' });
+    expect(String((err as Error).message)).not.toContain('971');
+    // No other phone variant is tried: it may already have been sent.
+    expect(h.sendText).toHaveBeenCalledTimes(1);
+    h.definite.mockReturnValue(true);
+    await expect(sendDeskDigest(db(), CLAIM)).rejects.toMatchObject({
+      name: 'MetaError',
+    });
   });
 
   it('sends nothing on a number at its daily limit', async () => {

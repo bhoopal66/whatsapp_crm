@@ -37,6 +37,12 @@ and polish.
 - A review approved after a newer file passed no longer counts as the sign-off: only a review made after the newest file covers it (the Ready check shows "Sign-off is older than a newer file" and offers Request review).
 - Apply `supabase/migrations/376_ready_gate_signoff.sql` after 366, as a superuser or BYPASSRLS role; it restates 366's Ready rule, so apply in order, once.
 
+### Fixed: interview reminders after a time moves back, and unconfirmed digests count toward the daily cap (**Migration required: 377**)
+
+- HR: moving a candidate's interview to a new time and then back to the original one left the candidate with no reminder, because the original time's reminder had been cancelled by the first move and was never queued again. It is now queued again (once). A reminder already sent, or cancelled for another reason such as an opt-out, is left as it is.
+- Case desk: a reminder digest whose send timed out or hit a server error at the WhatsApp gateway was marked failed, so it did not count toward the shared limit of 3 automated messages a day to that customer even though it may have arrived. It is now marked unconfirmed: it counts toward the limit and is never sent again. A definite refusal is still marked failed.
+- Apply `supabase/migrations/377_reminder_digest_fixes.sql` (restates 365's `hr_automsg_enqueue_interview_reminders` and 234's `desk_digest_mark`: apply in order, once). Until it is applied, an unconfirmed digest stays "sending" and the desk marks it unconfirmed after 10 minutes, as before.
+
 ### Fixed: note-taker refreshes no longer overlap
 
 - The meeting note taker's background refresh (every 2 minutes) could start again while a slow run was still waiting on the Vexa server, repeating the same requests. A tick now skips while the previous run is still going.

@@ -44,7 +44,7 @@ import {
   resolveTemplateRow,
 } from '@/lib/whatsapp/template-body';
 
-import { DigestRefusal, type DigestClaim } from './digest';
+import { DigestRefusal, DigestUnconfirmed, type DigestClaim } from './digest';
 
 async function chatChannel(
   db: SupabaseClient,
@@ -194,9 +194,11 @@ export async function sendDeskDigest(
     }
   } catch (err) {
     // Any held spend goes back only when the gateway certainly did not
-    // send it; a timeout or a 5xx may have reached the customer.
-    if (isDefiniteSendRefusal(err))
-      await refundSendReservation(db, verdict.reservation);
+    // send it; a timeout or a 5xx may have reached the customer, so it is
+    // 'unconfirmed' (counts toward the daily cap, never resent).
+    if (!isDefiniteSendRefusal(err))
+      throw new DigestUnconfirmed(err instanceof Error ? err.name : 'error');
+    await refundSendReservation(db, verdict.reservation);
     throw err;
   }
   if (lastError) {

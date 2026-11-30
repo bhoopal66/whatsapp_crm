@@ -1183,7 +1183,10 @@ function scheduleDeskDigests() {
     if (!deskDigestDue()) return;
     after(async () => {
       const summary = await runDeskDigests(supabaseAdmin(), sendDeskDigest);
-      if (summary && (summary.sent > 0 || summary.failed > 0)) {
+      if (
+        summary &&
+        (summary.sent > 0 || summary.failed > 0 || summary.unconfirmed > 0)
+      ) {
         console.log('[automations-cron] desk digests:', summary);
       }
     });

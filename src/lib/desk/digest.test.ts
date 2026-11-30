@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DIGEST_CLAIM_LIMIT,
   DigestRefusal,
+  DigestUnconfirmed,
   isStopWord,
   noteDigestStop,
   runDeskDigests,
@@ -56,7 +57,7 @@ describe('runDeskDigests', () => {
       .fn()
       .mockResolvedValue({ providerMessageId: 'w1', messageId: 'm1' });
     const s = await runDeskDigests(db as never, send);
-    expect(s).toEqual({ queued: 2, sent: 1, failed: 0 });
+    expect(s).toEqual({ queued: 2, sent: 1, failed: 0, unconfirmed: 0 });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]![1]).toMatchObject({
       appNumber: 'TC-26-00001',
@@ -80,11 +81,28 @@ describe('runDeskDigests', () => {
       .mockRejectedValueOnce(new DigestRefusal('template_rejected'))
       .mockRejectedValueOnce(new Error('+971500000001 is not on WhatsApp'));
     const s = await runDeskDigests(db as never, send);
-    expect(s).toEqual({ queued: 2, sent: 0, failed: 2 });
+    expect(s).toEqual({ queued: 2, sent: 0, failed: 2, unconfirmed: 0 });
     const marks = db.calls
       .filter(([fn]) => fn === 'desk_digest_mark')
       .map(([, a]) => a.p_reason);
     expect(marks).toEqual(['template_rejected', 'Error']);
+  });
+
+  it('marks a send the gateway may have delivered unconfirmed, a refusal failed', async () => {
+    const db = fakeDb([CLAIM, { ...CLAIM, id: 'o2' }]);
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(new DigestUnconfirmed('MetaError'))
+      .mockRejectedValueOnce(new DigestRefusal('invalid_number'));
+    const s = await runDeskDigests(db as never, send);
+    expect(s).toEqual({ queued: 2, sent: 0, failed: 1, unconfirmed: 1 });
+    const marks = db.calls
+      .filter(([fn]) => fn === 'desk_digest_mark')
+      .map(([, a]) => [a.p_id, a.p_outcome, a.p_reason]);
+    expect(marks).toEqual([
+      ['o1', 'unconfirmed', 'MetaError'],
+      ['o2', 'failed', 'invalid_number'],
+    ]);
   });
 
   it('claims at most 5 per pass', async () => {
