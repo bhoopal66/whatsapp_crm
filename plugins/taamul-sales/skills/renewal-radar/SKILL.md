@@ -25,8 +25,8 @@ each renewal motion.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for contacts and chats; the renewal calendar (renewal opps, contracts, or renewal-date fields) from any other connected CRM or an upload | no (files fallback: uploaded renewals/contracts export) |
-| taamul-connect | WhatsApp engagement with the account's contacts - who wrote last, days since the customer's last message, reply speed, chats gone quiet; escalations and champion/signer changes raised in chat (`list_contacts`, `list_conversations`, `list_messages`) | no |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: the renewal calendar (renewal deals, contracts, or renewal-date fields); say which was used | no (files fallback: uploaded renewals/contracts export) |
+| taamul-connect | renewal deals (`list_pipelines`, `list_deals`); WhatsApp engagement with the account's contacts - who wrote last, days since the customer's last message, reply speed, chats gone quiet; escalations and champion/signer changes raised in chat (`list_contacts`, `list_conversations`, `list_messages`) | no |
 | chat | escalations raised internally | no |
 
 ## Inputs
@@ -38,14 +38,23 @@ Scope - my book (default), a named account, or the team; window - next
 
 Check which tools are connected (plus any org facts the user or the project instructions already gave). Where renewal data lives - renewal-type
 opportunities, contract records, or custom renewal-date fields - comes
-from the live crm schema and org context. This mapping is the whole
-game: if it isn't known yet, ask once, use the answer for this conversation and suggest adding it to the project instructions.
+from the live crm schema and org context. In Taamul, renewals are deals:
+usually a renewal pipeline or stage from `list_pipelines`, or deals
+whose title marks them as renewals, dated by `expected_close_date`;
+Taamul has no contract or renewal-date field, so say so. This mapping
+is the whole game: if it isn't known yet, ask once, use the answer for this conversation and suggest adding it to the project instructions.
 
 ## Step 2 - Pull the renewal calendar
 
 From the CRM, per the mapping: open renewals in the window (amount,
 renewal/close date, stage, next step, last activity) - or active
-contracts ending in the window (end date, term, status). For each:
+contracts ending in the window (end date, term, status). In Taamul:
+`list_deals` with `status` open (and the renewal pipeline's
+`pipeline_id` when there is one), paged to the end, kept where
+`expected_close_date` falls in the window; `value`, `stage.name`,
+`notes`, `owner.name` and `updated_at` as read, with next step "not in
+Taamul". For a Taamul deal, the contacts come from its `contact_id`
+and chat from its `conversation_id`. For each:
 recent activity on the account; WhatsApp engagement with its contacts
 (`list_contacts` by the stakeholder names or numbers, then
 `list_conversations` by contact_id and `list_messages`): who wrote last,
@@ -90,7 +99,9 @@ no opportunity record yet, missing amounts, or close dates after the
 contract end date). Fix existing records via `update-opportunity`;
 missing renewal opps are listed for creation - each shown with exact
 values and the evidence, created as the user accepts and verified with
-a link (via the expansion/creation flow), or added manually when writes are not available. Scheduled runs make only the fixes the user set the
+a link (via the expansion/creation flow), or added manually when writes are not available. Taamul deals cannot be created or changed
+through the server: for them, both are a checklist for the Taamul
+pipeline board. Scheduled runs make only the fixes the user set the
 schedule up to make; the radar and other proposed fixes queue for a human turn. A value, record or contact taken from a transcript, WhatsApp message, team chat or enrichment is never written in a scheduled run, even when the schedule was set up to make that kind of update; it stays a proposal with its source line.
 
 For a single named account, expand into a renewal prep brief: history,
@@ -103,10 +114,12 @@ worked back from the end date.
 tiers:
   files-only:   radar from an uploaded renewals/contracts export;
                 live risk signals noted absent
-  read-only:    live crm calendar + WhatsApp/team-chat engagement and
+  read-only:    live crm calendar (Taamul deals, or another crm) +
+                WhatsApp/team-chat engagement and
                 escalation signals;
                 fixes as checklist
   gated-writes: record fixes via update-opportunity and renewal-opp
-                creation, as the user accepts, within connector
+                creation in a crm that can write (Taamul stays a
+                checklist), as the user accepts, within connector
                 permissions, verified per record
 ```

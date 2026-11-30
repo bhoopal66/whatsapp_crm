@@ -34,7 +34,7 @@ invitee, a moved time, a shared document) is shown to the user first.
 |---|---|---|
 | calendar | availability; the invite | no (paste-ready invite details instead) |
 | taamul-connect | the customer's contact (name, E.164 phone, email, opt-out state); the chat history and the last inbound message time; sending the WhatsApp message with the proposed times or booking link | no (paste-ready message) |
-| crm | Taamul Connect for contacts and chats; another connected CRM (or an upload) for the opp and the event log | no (paste-ready log entry instead) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload, for the opp; the event log only in another CRM that can write; say which was used | no (paste-ready log entry instead) |
 | scheduling link | the user's Calendly link, when they ask to send it | no (the user pastes their link) |
 
 ## Inputs
@@ -57,7 +57,8 @@ on the account - name, E.164 phone, email, company, opt-out state - and
 their chat (`list_conversations` by contact_id). A contact who opted out
 or is marked do-not-contact gets no WhatsApp message: say so, and for
 that person offer only the calendar invite if the user still wants it.
-From the deals CRM: the open opps. Attendee emails for the calendar
+From the deals CRM: the open opps (in Taamul, `list_deals` with the
+contact's `contact_id` and status open). Attendee emails for the calendar
 invite come from the contact records. If no record has one, show the
 address the customer typed in their own WhatsApp chat as unverified,
 with its message, and use it only once the user names or picks it; a
@@ -107,7 +108,8 @@ user and never retried.
 
 After the invite exists, draft the matching crm event/activity
 (subject, start/end, contact, related opp or account). Show it exactly
-as it will be saved. When the user asked for the meeting to be logged
+as it will be saved. Taamul Connect has no event or note write, so with
+Taamul as the only CRM the record is a paste-ready block. When the user asked for the meeting to be logged
 (or booked end to end), save it through the crm connector; otherwise let
 the user decide. When writes are not available, output the record as a paste-ready
 block. Write only the record as shown, re-read it to verify, and close

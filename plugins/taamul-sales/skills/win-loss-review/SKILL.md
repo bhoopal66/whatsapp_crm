@@ -24,9 +24,9 @@ patterns a leader can act on.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | the closed-opp set + stage history from a connected deals CRM (Taamul Connect holds contacts and chats, not deals) | no (files fallback: uploaded closed-opps export) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: the closed-opp set + stage history where kept; say which was used | no (files fallback: uploaded closed-opps export) |
 | transcripts | stated loss reasons, objections in the biggest deals | no (quantitative pass still complete; noted) |
-| taamul-connect | late-stage WhatsApp chats on the biggest wins/losses (`list_conversations` by contact, `list_messages`); chats that went quiet before a loss | no |
+| taamul-connect | won and lost deals (`list_deals` by status, `list_pipelines`); late-stage WhatsApp chats on the biggest wins/losses (`list_conversations` by contact, `list_messages`); chats that went quiet before a loss | no |
 
 ## Inputs
 
@@ -45,7 +45,16 @@ schema and org context (inferred from what is connected or uploaded; if the answ
 From the CRM: closed opps in scope and period - account (industry,
 size), stage, amount, close and created dates, lead source, type,
 owner, won/lost, loss reason where recorded. Plus opportunity history
-where the CRM exposes it, to find the stage each loss died at.
+where the CRM exposes it, to find the stage each loss died at. In
+Taamul: `list_deals` with `status` won, then lost (and `owner` for one
+rep), paged to the end, kept where `updated_at` falls in the period
+(Taamul records no close date: `updated_at` stands in, and say so).
+Each deal gives title, `value`, `currency`, `stage.name` (for a lost
+deal, the stage it was in when lost), `created_at`, `notes` and
+`owner.name`. Industry, lead source, type and loss reason are not deal
+fields in Taamul: take lead source from the contact (`get_contact`),
+and a loss reason only where the deal's `notes` or the chat state one;
+never invent them.
 
 ## Step 3 - Quantitative patterns
 
@@ -58,8 +67,9 @@ amount for wins vs losses.
 
 For the 5 largest losses and 5 largest wins, pull transcripts (native
 or meeting notes docs, source named) and the late-stage WhatsApp chats
-with the deal's contacts (matched in Taamul Connect by phone, then
-company). Extract: stated loss reasons (competitor, budget, timing, no
+with the deal's contacts (a Taamul deal's `conversation_id` and
+`contact_id` link them; another CRM's deals are matched in Taamul
+Connect by phone, then company). Extract: stated loss reasons (competitor, budget, timing, no
 decision); objections that appeared in losses but not wins; what wins
 had in common (multi-threading, exec involvement, specific use case,
 how fast the rep answered the customer's messages); chats that went
@@ -92,7 +102,7 @@ tiers:
   files-only:   quantitative pass from an uploaded closed-opps export
                 + pasted transcripts/WhatsApp chats for the qualitative
                 sample
-  read-only:    live crm set with history + transcript/WhatsApp
-                evidence
+  read-only:    live crm set (Taamul deals or another crm) with history
+                where kept + transcript/WhatsApp evidence
   gated-writes: none - field backfills hand off to update-opportunity
 ```

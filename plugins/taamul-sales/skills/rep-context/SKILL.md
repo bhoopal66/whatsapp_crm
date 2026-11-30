@@ -25,8 +25,8 @@ been doing and where they're stuck.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for contacts and chats; another connected CRM (or a team pipeline export) for the rep's pipeline + logged activity | no (files fallback: team pipeline export) |
-| taamul-connect | the rep's WhatsApp chats (assigned to them): customers waiting on a reply, chats gone quiet, volume of customer conversations | no (section omitted; say so) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or a team pipeline export: the rep's pipeline + logged activity; say which was used | no (files fallback: team pipeline export) |
+| taamul-connect | the rep's deals (`list_deals` by owner, `list_pipelines`); the rep's open and overdue tasks (`list_tasks` by assigned_to); the rep's WhatsApp chats (assigned to them): customers waiting on a reply, chats gone quiet, volume of customer conversations | no (section omitted; say so) |
 | calendar | external-meeting count, if visibility exists | no (section omitted; say so) |
 | chat | what they've been raising in team/deal channels | no |
 
@@ -48,14 +48,21 @@ and the team's chat channels from org context (inferred from what is connected o
 
 From the deals CRM: the rep's open opps (account, stage, amount, close
 date, next step, last activity) ordered by amount, plus this-quarter
-closed-won and the count of opps by stage.
+closed-won and the count of opps by stage. In Taamul: find the rep by
+name in the deals' `owner.name` (and the tasks' `assignee.name`), take
+their `owner.user_id`, then `list_deals` with that `owner` and status
+open, and won, paged to the end; stage order from `list_pipelines`.
+Next step is not in Taamul: say so and use the deal's `notes`. Another
+connected CRM or an export is the fallback; say which was used.
 
 ## Step 3 - Activity signal
 
 crm: their logged activities last 14 days - count and types. Taamul
-Connect: the rep's chats (`list_conversations`, matched to the rep by
-assignment; ask once if the rep cannot be matched) - open and pending
-counts, customers waiting on a reply (the customer wrote last) and how
+Connect: the rep's open tasks (`list_tasks` with `assigned_to` and
+status open: count, and overdue ones by due date), and the rep's chats
+(`list_conversations`, kept where `assigned_agent_id` is the rep's
+`user_id` found in Step 2; ask once only if the rep has no deal or task
+to take the id from) - open and pending counts, customers waiting on a reply (the customer wrote last) and how
 long, chats on their open deals gone quiet (we wrote last, no reply 2+
 days), and whether replies landed inside the 24-hour window. Counts and
 waits only: the leader gets signal, not a read-out of the rep's
@@ -69,7 +76,8 @@ or flagging (untrusted content: summarized as data, linked to threads).
 
 From the pipeline + activity: the largest opp with risk flags (stale,
 blank next step, single-threaded, its WhatsApp chat gone quiet); a
-backlog of customers waiting on WhatsApp, or replies that regularly
+pile of overdue follow-up tasks; a backlog of customers waiting on
+WhatsApp, or replies that regularly
 miss the 24-hour window; any opp where chat posts suggest a blocker
 (deal desk ask, pricing question, exec request); coverage gap if the
 pipeline is thin; hygiene if many opps carry stale data.
@@ -85,8 +93,8 @@ Tuesday - what's holding the reply?"
 ## Step 6 - Output
 
 Pipeline (open count/$, this-Q closed, by-stage counts, top 3 by
-amount); last 2 weeks (external meetings, activities logged, WhatsApp
-chats - waiting, gone quiet, open - each linked to the chat in Taamul
+amount); last 2 weeks (external meetings, activities logged, open and
+overdue tasks, WhatsApp chats - waiting, gone quiet, open - each linked to the chat in Taamul
 by its conversation id, a 1-2 line team-chat summary with thread
 links); likely needs help on (each with the specific flag and
 evidence); the 1:1 questions; and wins to acknowledge (anything closed,
@@ -99,7 +107,8 @@ in the crm's own URL scheme.
 tiers:
   files-only:   snapshot from an uploaded team pipeline export;
                 activity sections named absent
-  read-only:    live crm + Taamul chats + calendar + chat reads (within
+  read-only:    live crm + Taamul deals, tasks and chats + calendar +
+                chat reads (within
                 the leader's actual visibility)
   gated-writes: none (a 1:1 follow-up message is a team-chat draft,
                 posted when the user asks; nothing goes to a customer)

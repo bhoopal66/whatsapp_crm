@@ -1,6 +1,6 @@
 ---
 name: setup
-description: First-run setup - checks Taamul Connect and every other connected tool, shows what's connected and what each one unlocks, learns how you write on WhatsApp from your own recent messages in Taamul chats, and renders a starter dashboard right away with no upfront interview. When tools are missing it walks through connecting Taamul Connect, then your deals (a CRM or an upload), then calendar, showing something useful after each. Use on first open, or when the user says "set me up", "get started", "what's connected", "learn my voice", "match my WhatsApp style", "can you send WhatsApp messages", or "onboard me".
+description: First-run setup - checks Taamul Connect and every other connected tool, shows what's connected and what each one unlocks, learns how you write on WhatsApp from your own recent messages in Taamul chats, and renders a starter dashboard right away with no upfront interview. When tools are missing it walks through connecting Taamul Connect (contacts, chats, pipelines, deals and follow-up tasks), then calendar, with another deals CRM or an upload only where deals live outside Taamul, showing something useful after each. Use on first open, or when the user says "set me up", "get started", "what's connected", "learn my voice", "match my WhatsApp style", "can you send WhatsApp messages", or "onboard me".
 ---
 
 # Setup
@@ -27,8 +27,8 @@ gets a zero-touch first open.
 | Tool type | Used for | Required? |
 |---|---|---|
 | every connected tool | one cheap read to see what answers | no |
-| taamul-connect | `whoami` (workspace and scopes); contacts and WhatsApp chats; learning the user's writing voice from their own recent messages; waiting-chats row; sending, when writes are on | no (dashboard renders without it; 5-10 pasted WhatsApp messages teach the voice instead) |
-| crm | Taamul Connect is the CRM for contacts and chats; deals, stages, amounts and the book come from another connected CRM or an uploaded export | no (dashboard renders without it) |
+| taamul-connect | `whoami` (workspace and scopes); contacts and WhatsApp chats; learning the user's writing voice from their own recent messages; waiting-chats row; `list_pipelines` and `list_deals` for the book; `list_tasks` for open follow-ups; sending and creating tasks, when writes are on | no (dashboard renders without it; 5-10 pasted WhatsApp messages teach the voice instead) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another connected CRM, or an uploaded export, when the user keeps deals there; say which was used | no (dashboard renders without it) |
 | calendar | dashboard meetings row | no |
 | transcripts | recent-call context tiles | no |
 
@@ -36,8 +36,8 @@ gets a zero-touch first open.
 
 1. **Check what is connected, quietly** - one cheap read per connected
    tool (who-am-I, or a one-record list; never a write), with no
-   questions: Taamul Connect, a deals CRM, calendar, chat, docs, call
-   recorder and enrichment tools. For Taamul Connect the read is
+   questions: Taamul Connect, any other deals CRM, calendar, chat, docs,
+   call recorder and enrichment tools. For Taamul Connect the read is
    `whoami`: note the workspace and the scopes the API key carries.
    Take the internal email domain from the signed-in calendar or CRM
    user; if colleagues show up on a second domain, ask once.
@@ -54,10 +54,16 @@ gets a zero-touch first open.
    - **Taamul Connect** (`taamul-connect`): your contacts and WhatsApp
      chats, customers waiting on a reply, chat history for every call
      prep and follow-up, opt-out state, and messages in your voice. With
-     writes on: sending WhatsApp messages and saving contact changes.
-   - **A deals CRM** (Salesforce, HubSpot or another; or an uploaded
-     pipeline export): your open deals, stages, amounts, close dates,
-     stale flags and CRM updates. Taamul Connect does not hold deals.
+     `deals:read`: your pipelines and their stages, open deals, amounts,
+     close dates, owners and stale flags. With `tasks:read`: open
+     follow-up tasks and callbacks. With writes on: sending WhatsApp
+     messages, saving contact changes and, with `tasks:write`, creating
+     follow-up tasks. Deals are read only: a deal change is a checklist
+     for the Taamul pipeline board.
+   - **Another deals CRM** (Salesforce, HubSpot or another; or an
+     uploaded pipeline export): only when the user keeps deals outside
+     Taamul, or as the fallback when the key lacks `deals:read`; the
+     deals there, and CRM updates where that CRM allows writes.
    - **Calendar**: today's and this week's meetings, availability, and
      booking invites.
    - **Call recorder or meeting notes docs**: call summaries,
@@ -79,26 +85,38 @@ gets a zero-touch first open.
      Settings, API keys). Carry that into every messaging skill for the
      rest of the conversation. Even with writes on, nothing is sent
      until the user asks.
+   - **Deals and tasks.** From the same `whoami` scopes, say in one line
+     each what is on and what a missing scope would add: `deals:read`
+     unlocks pipelines, stages and deals (`list_pipelines`,
+     `list_deals`, `get_deal`); `tasks:read` unlocks open follow-up
+     tasks (`list_tasks`); `tasks:write`, with writes on, unlocks
+     creating a follow-up task (`create_task`), which notifies its
+     assignee, and only when the user asks or agrees to a task shown to
+     them. Without `deals:read`, deals come from another connected CRM
+     or an upload; without `tasks:write`, a follow-up stays a line in the
+     output.
    - On Microsoft 365, a Teams meeting carries a transcript link only when
      it was transcribed; in-room and dial-in meetings have none, so say
      "no transcripts for non-Teams meetings", not "no transcripts".
    - At a Google org, meeting notes docs kept in a shared drive may not be
      visible to the Google Drive connector; when no notes docs turn up,
      say that may be why and offer paste or upload.
-4. **Infer the person** - from the deals CRM where readable: role (AE,
-   BDR/SDR, leader, CS), book (owned accounts, open opps, pipeline
-   value, renewals), territory; from Taamul Connect, the size of the
-   chat book (open and pending chats). Nothing readable: skip it, do not
+4. **Infer the person** - from Taamul Connect's deals (or another
+   deals CRM) where readable: role (AE, BDR/SDR, leader, CS), book (open
+   deals they own, pipeline value, renewals), territory; from Taamul
+   Connect, the size of the chat book (open and pending chats) and their
+   open tasks. Nothing readable: skip it, do not
    ask - the dashboard's starter tiles handle it.
 5. **Render the dashboard immediately** - with whatever is connected:
    - Tools connected: a role-aware dashboard - meetings row, closing-soon
-     opps with stale flags, customers waiting on WhatsApp (open chats
-     where the customer wrote last), top 3 actions, every tile linked to
+     deals with stale flags, customers waiting on WhatsApp (open chats
+     where the customer wrote last), open follow-up tasks due, top 3
+     actions, every tile linked to
      the skill that acts on it.
    - Nothing connected: the starter dashboard - the same layout with live
      tiles for whatever was uploaded plus action tiles for the rest
-     ("upload your book and this row fills", "connect Taamul Connect and
-     customers waiting on WhatsApp appear", "connect your calendar and
+     ("connect Taamul Connect and your deals and customers waiting on
+     WhatsApp appear", "or upload your book and this row fills", "connect your calendar and
      today's meetings appear"). Never an apology, never a form.
    If the user volunteers facts ("I'm an AE", "here's my book"), fold
    them in and re-render - volunteered is not asked.
@@ -169,16 +187,24 @@ conversations, book, schedule:
    waiting row fills in place. Second, the user's own recent messages:
    learn the writing voice (above) and show "this is how you write on
    WhatsApp". Render the first dashboard. If writes are off, say the
-   sending note from step 3 of the flow once. THEN point at the deals
-   CRM - the user reads the summary while they go connect it.
-2. **Deals CRM (or the uploaded book when none connects)**. The moment
-   it is readable, say plainly what is running ("reading your open opps
-   and accounts, read-only") and run a first read: book shape, where the
-   pipeline value sits, what is closing, what is stale. Match deals to
-   the Taamul contacts and chats step 1 already found (by phone, then
-   company), so the waiting row shows which deal each customer belongs
-   to. Update the dashboard and give a short summary ("this is what you
-   are focused on"). Then point at calendar.
+   sending note from step 3 of the flow once. Then go straight to the
+   book.
+2. **The book**. With `deals:read`, say plainly what is running
+   ("reading your pipelines and deals in Taamul, read-only"), read
+   `list_pipelines` once for stage order, page `list_deals` to the end
+   (open deals; the user's own book is the deals whose `owner.name` is
+   theirs, asking once for their name if it cannot be matched) and run
+   a first read: book shape, where the pipeline value sits, what is
+   closing, what is stale (by `updated_at`). Each deal's `contact_id`
+   and `conversation_id` tie it to the Taamul contacts and chats step 1
+   already found, so the waiting row shows which deal each customer
+   belongs to. With `tasks:read`, add the user's open tasks
+   (`list_tasks`, status open). Without `deals:read`, or when the user
+   keeps deals in another CRM, read that CRM (or an uploaded export)
+   instead, matching deals to chats by phone, then
+   company, and say which source was used. Update the dashboard and
+   give a short summary ("this is what you are focused on"). Then point
+   at calendar.
 3. **Calendar**. This week's meetings, each already carrying its account
    context and the latest from its WhatsApp chat. The meetings row fills
    in place. If every calendar call is refused with a permission error,
@@ -223,7 +249,8 @@ and their variables) are asked by the FIRST skill that needs them, at
 the moment of need, ONE question; the answer is used for the rest of
 the conversation, with the suggestion to add it to the project
 instructions so no skill asks again. Schema facts (stages, fields,
-picklists) are never asked - they come from the live CRM schema.
+picklists) are never asked - they come from the live CRM schema
+(in Taamul, `list_pipelines`).
 
 ## How it adapts (guidance for Claude; never show these labels to the user)
 
@@ -233,11 +260,13 @@ tiers:
                 name what to connect; voice from 5-10 pasted WhatsApp
                 messages, or "not learned yet" below 5; zero questions
   read-only:    role/book inferred, dashboard live from taamul-connect
-                + deals crm + calendar + transcripts; voice from 30-60
+                (chats, deals, tasks) or another deals crm + calendar
+                + transcripts; voice from 30-60
                 of the user's own WhatsApp messages; messages as
                 paste-ready text
   gated-writes: adds write actions to dashboard tiles (each runs when the
                 user clicks it, within connector permissions); sending
                 needs TAAMUL_ENABLE_WRITES=true and the messages:send
-                scope, and a message is sent only when the user asks
+                scope, and a message is sent only when the user asks;
+                creating a task needs tasks:write and the user's yes
 ```

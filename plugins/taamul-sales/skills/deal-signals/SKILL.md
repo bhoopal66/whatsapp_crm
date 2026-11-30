@@ -25,8 +25,8 @@ enough to read every time.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for contacts and chats; the open-pipeline sweep from another connected CRM | no (files fallback: uploaded book vs its prior export) |
-| taamul-connect | chats gone quiet, customers waiting, champion silence, opt-outs, competitor mentions in chats (`list_conversations`, `list_messages`, `get_contact`) | no (those signals skipped, noted) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks) for the open-pipeline sweep; another connected CRM as the fallback, or when the user keeps deals there | no (files fallback: uploaded book vs its prior export) |
+| taamul-connect | open deals (`list_deals`, `get_deal`, `list_pipelines`) and their open tasks (`list_tasks`); chats gone quiet, customers waiting, champion silence, opt-outs, competitor mentions in chats (`list_conversations`, `list_messages`, `get_contact`) | no (those signals skipped, noted) |
 | transcripts | competitor mentions in recent calls | no |
 
 ## Inputs
@@ -43,9 +43,20 @@ context (inferred from what is connected or uploaded; if the answer depends on a
 
 ## Step 2 - Sweep for signals
 
-From the CRM: open opps in scope (stage, amount, close date, next
-step, last activity, last modified, forecast category). From Taamul:
-the contacts on those opps (matched by phone number or company through
+Open opps in scope come first from Taamul Connect: `list_deals` with
+`status` open (and `owner` for "my" scope), paged to the end - the list
+is ordered by creation, not by last update, so never stop paging early
+and filter on `updated_at` for "changed since" - reading `stage.name`,
+`value` and `currency`, `expected_close_date`, `owner.name`, `notes`,
+`contact_id`, `conversation_id` and `updated_at`, with `list_pipelines`
+once for stage order, and the open tasks on those deals (`list_tasks`
+with `status` open). Next step, last activity and forecast category are
+not in Taamul: say so and read them from the tasks, the deal's `notes`
+and the chat. Another connected CRM is the fallback (open opps with
+stage, amount, close date, next step, last activity, last modified,
+forecast category), or an addition when the user keeps deals there; say
+which was used. From Taamul: the contacts on those opps (the deal's
+`contact_id`, or matched by phone number or company through
 `list_contacts` / `get_contact`) and their chats (`list_conversations`
 by contact_id, then `list_messages`). Check each against the signal
 set:
@@ -55,12 +66,12 @@ set:
 | Gone quiet | no activity in 14+ days on a deal closing this quarter |
 | Chat gone quiet | we wrote last in the customer's WhatsApp chat and no reply in 2+ days, on an open deal |
 | Close date in the danger zone | closing within 21 days, stage still early |
-| Slipped | close date moved out since the last sweep |
+| Slipped | close date moved out since the last sweep (a Taamul deal keeps no close-date history: compare with the previous run's output when it is in this conversation or uploaded, otherwise skip and say so) |
 | Champion risk | primary contact changed, left, or went silent (no inbound WhatsApp message across the last two touches) |
 | Contact opted out | a deal contact's Taamul record shows opted out or do-not-contact - no WhatsApp touch is possible |
 | Renewal window opening | renewal entering the lead-time window (`renewal-radar` mapping) |
 | Competitor mention | competitor named in recent WhatsApp chats or transcripts |
-| Stale commitment | next step unchanged for 21+ days |
+| Stale commitment | next step unchanged for 21+ days (on a Taamul deal: no open task, or an open task past its `due_at`) |
 | Inbound waiting | the customer wrote last in an open chat and has had no reply from us for 1+ business day (a bot or auto-reply is not a reply) |
 
 For "Chat gone quiet" and "Inbound waiting", note the window: a
@@ -83,7 +94,9 @@ then one line for everything else ("nothing else crossed a threshold,
 [N] opps swept"). Each item links its record; a chat signal links the
 chat as `<base>/inbox?c=<conversation id>` ("Open in Taamul") only with
 an id the server returned and a known base URL. Where the action is a
-crm fix (date, next step), offer it through `update-opportunity`; where
+crm fix (date, next step), offer it through `update-opportunity` (on a
+Taamul deal, which the server cannot change, as a checklist for the
+Taamul pipeline board); where
 it's a touch, offer `draft-outreach` (a restart message, or the template
 call when the window has closed) or `schedule-meeting`; inbound waiting
 goes to `inbox-sweep`. A quiet chat can also be restarted from Taamul's
@@ -105,7 +118,8 @@ tiers:
   files-only:   sweep of the uploaded book, diffed against the prior
                 export when one exists; chat signals only from pasted
                 chats, otherwise noted absent; an opp missing from the newer export is "closed or removed - outcome not in the upload" unless a closed-opps export says won or lost - never assume won
-  read-only:    live crm sweep + targeted Taamul chat/transcript checks
+  read-only:    live crm sweep (Taamul deals and tasks first) + targeted
+                Taamul chat/transcript checks
   gated-writes: none - fixes hand off to update-opportunity /
                 draft-outreach / schedule-meeting / inbox-sweep
 ```

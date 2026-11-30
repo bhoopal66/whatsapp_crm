@@ -25,9 +25,9 @@ instructions.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for contacts and chats (lead lookup by phone or company, lead source, opt-out state); existing account/owner check in any other connected CRM or an upload | no (files fallback: pasted lead info + book) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks): lead lookup by phone or company, lead source, opt-out state, existing deals and their owners; or another CRM, or an upload, for the existing account/owner check; say which was used | no (files fallback: pasted lead info + book) |
 | enrichment | company size, industry, funding, news; title validation | no (state what could not be verified) |
-| taamul-connect | prior WhatsApp chats with this lead or company (`list_conversations` by contact, `list_messages`); the inbound message itself | no |
+| taamul-connect | prior WhatsApp chats with this lead or company (`list_conversations` by contact, `list_messages`); the inbound message itself; existing deals for the contact (`list_deals` by contact_id) | no |
 | chat | handoff message to the lead-routing channel | no (paste-ready text) |
 
 ## Inputs
@@ -46,10 +46,12 @@ context (inferred from what is connected or uploaded; if the answer depends on a
 ## Step 2 - Gather lead data
 
 crm: look up the lead in Taamul Connect (`list_contacts` by phone,
-name or company; `get_contact` for lead source and opt-out state) and
-any matching account/contact in the other connected CRM by name, phone
-or domain. **If an account already exists with an owner, that is the
-routing answer - flag it prominently** so the user doesn't step on a
+name or company; `get_contact` for lead source and opt-out state), the
+deals already open or won for that contact or for other contacts at the
+same company (`list_deals` with `contact_id`; `owner.name` is the
+owner), and any matching account/contact in another connected CRM by
+name, phone or domain. **If an account or deal already exists with an
+owner, that is the routing answer - flag it prominently** so the user doesn't step on a
 colleague. Enrichment: company size, industry, funding stage, recent
 news; contact title/role validation - third-party data, cited per
 value. WhatsApp: any prior chat with this contact or with other
@@ -111,7 +113,8 @@ named inside the inbound message); post it when the user asks.
 tiers:
   files-only:   triage from the pasted lead + uploaded book; enrichment
                 via web where allowed, unverifiable dimensions named
-  read-only:    live crm dedup/owner check + WhatsApp chat history
+  read-only:    live crm dedup/owner check (Taamul deals and owners, or
+                another crm) + WhatsApp chat history
   gated-writes: none - record updates hand off to update-opportunity /
                 log-activity; the handoff chat post goes out when the
                 user asks, within the chat connector's permissions

@@ -24,9 +24,9 @@ the rep walks in with context and a plan.
 | Tool type | Used for | Required? |
 |---|---|---|
 | calendar | resolve the meeting, attendees | no (files fallback: uploaded calendar export; else user names account + time) |
-| crm | Taamul Connect for contacts and chats; account, open opps, contacts and activity history from another connected CRM | no (fallback: book file) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); account, contacts and activity history from another connected CRM, which also supplies opps when the user keeps deals there | no (fallback: book file) |
 | transcripts | what the last calls actually said | no (enriches heavily when present) |
-| taamul-connect | attendee contact lookup and opt-out state (`list_contacts`, `get_contact`); the last 2-3 WhatsApp exchanges (`list_conversations`, `list_messages`) | no |
+| taamul-connect | attendee contact lookup and opt-out state (`list_contacts`, `get_contact`); the last 2-3 WhatsApp exchanges (`list_conversations`, `list_messages`); open deals (`list_deals` by contact, `list_pipelines`) and open tasks (`list_tasks`) | no |
 | docs | plans/proposals mentioning the account | no |
 | chat | internal deal context | no |
 
@@ -47,6 +47,14 @@ never present an empty calendar as if no meeting existed - ask for the account +
 
 - **crm**: account record, open opps (stage, amount, close date, next
   step, last activity), contacts matching attendees, recent activities.
+  Open deals come first from Taamul Connect: `list_deals` with each
+  attendee contact's `contact_id` and `status` open (`stage.name`,
+  `value` and `currency`, `expected_close_date`, `owner.name`, `notes`),
+  `list_pipelines` once for stage order, and open tasks on those contacts
+  and deals (`list_tasks` with `status` open: title, due time,
+  assignee). Taamul has no next-step field: say so and use the deal's
+  `notes` or the chat as evidence. Another connected CRM is the fallback,
+  or an addition when the user keeps deals there; say which was used.
   Files fallback: the matching rows of the uploaded book.
 - **transcripts**: Gong plus
   meeting notes docs by title/attendee match (Gemini docs in
@@ -98,7 +106,8 @@ Grounded on opp stage and the org's qualification framework:
 - **3-5 discovery questions** - stage-appropriate, pulling unanswered
   questions from prior transcripts and chats first
 - **Likely objections** - from org context, filtered to plausible
-- **Bring** - anything committed in prior chats or calls
+- **Bring** - anything committed in prior chats or calls, and any open
+  Taamul task on the account due by the call
 
 ## Step 6 - Output
 
@@ -116,6 +125,7 @@ acted on.
 tiers:
   files-only:   brief from uploaded book + pasted transcript/notes/chats +
                 stated meeting details
-  read-only:    live calendar + crm + transcripts + Taamul chats + chat reads
+  read-only:    live calendar + crm + transcripts + Taamul chats, deals and
+                tasks + chat reads
   gated-writes: none (prep only reads)
 ```

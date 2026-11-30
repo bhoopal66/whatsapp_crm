@@ -25,8 +25,8 @@ leave the number, and what has to backfill it.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | the quarter's open + closed-won pipeline, from a connected deals CRM (Taamul Connect holds contacts and chats, not deals) | no (files fallback: uploaded pipeline export) |
-| taamul-connect | recent customer activity on candidate substitute deals: the last WhatsApp message each way in the deal contacts' chats | no (activity from the CRM only; say so) |
+| crm | the quarter's open + closed-won pipeline: Taamul Connect (contacts, chats, pipelines, deals, tasks) first, another connected CRM as the fallback or when the user keeps deals there | no (files fallback: uploaded pipeline export) |
+| taamul-connect | the pipeline (`list_deals` by `status`, `get_deal`, `list_pipelines`); recent customer activity on candidate substitute deals: the last WhatsApp message each way in the deal contacts' chats | no (activity from the CRM only; say so) |
 
 Read-only throughout - scenario math never touches records and never
 messages a customer.
@@ -49,7 +49,18 @@ figure in the output ties to a record actually read.
 
 From the CRM: open opps in scope closing this quarter (stage,
 forecast category, amount, close date, probability, next step, last
-activity, owner) plus closed-won this quarter. Compute:
+activity, owner) plus closed-won this quarter. Taamul Connect first:
+`list_deals` with `status` open and with `status` won (with `owner` for
+the user's or a named rep's scope), each paged to the end since the list
+is ordered by creation, reading `stage.name`, `value` and `currency`,
+`expected_close_date`, `owner.name`, `notes` and `updated_at`, with
+`list_pipelines` once for stage order. Forecast category, probability
+and next step are not in Taamul: say so, put each deal in a bucket by
+the stage-to-bucket mapping from Step 1, and never invent a category.
+Taamul records no won date: count a won deal in the quarter by its
+`expected_close_date`, and say so. Another connected CRM or the
+uploaded export is the fallback, or an addition when the user keeps
+deals there; say which was used. Compute:
 
 - **Booked** (closed won)
 - **Commit total** (booked + commit-bucket open deals)
@@ -110,5 +121,6 @@ tiers:
   read-only:    live crm baseline and closed-won pull, plus WhatsApp
                 chat activity for substitute plausibility
   gated-writes: none - this skill only models; any resulting date or
-                category change hands off to update-opportunity
+                category change hands off to update-opportunity, or a
+                pipeline-board checklist for Taamul deals
 ```

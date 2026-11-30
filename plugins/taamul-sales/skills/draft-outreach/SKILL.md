@@ -25,7 +25,7 @@ review; send it through Taamul Connect only when the user asks.
 | Tool type | Used for | Required? |
 |---|---|---|
 | taamul-connect | contact lookup (`list_contacts` / `get_contact`: name, E.164 phone, company, lead source, opt-out state); chat history (`list_conversations` by contact, `list_messages`) for the prior-contact and 24-hour-window checks; sending (`send_message`) when the user asks and writes are enabled | no (paste-ready text from stated context) |
-| crm | Taamul Connect for contacts and chats; open opps and activity history from any other connected CRM or an uploaded export | no (files fallback: book row / stated context) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); activity history from any other connected CRM or an uploaded export, which also supplies open opps when the user keeps deals there | no (files fallback: book row / stated context) |
 | enrichment | hook research when no history exists | no (state what could not be verified) |
 | calendar | a booking link or proposed times when the ask is a meeting | no (times as plain text) |
 
@@ -64,8 +64,13 @@ otherwise use a clearly labeled default and continue).
   WhatsApp business messaging needs the customer's opt-in, and prefer
   customers who have messaged us before.
 - **crm:** the account - title, industry, open opps, last activity,
-  prior logged touches - from the connected CRM or an uploaded export
-  (Taamul Connect holds no deals).
+  prior logged touches. Open opps come first from Taamul Connect
+  (`list_deals` with the contact's `contact_id` and `status` open:
+  title, `stage.name`, `value`, `expected_close_date`, `owner.name`,
+  `notes`), with open tasks on the contact (`list_tasks` with `status`
+  open) as follow-ups already promised; the rest from the connected CRM
+  or an uploaded export, which is also the fallback, or an addition when
+  the user keeps deals there. Say which was used.
 - **Chat history (taamul-connect):** `list_conversations` filtered by
   the contact (newest first, with chat tag and sub-tag), then
   `list_messages` on the most recent one. If found, note the last
