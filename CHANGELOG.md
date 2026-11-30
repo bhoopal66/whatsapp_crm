@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: sources under an AI draft
+
+- An AI draft in the inbox now says which knowledge-base documents it
+  was based on ("Based on: Pricing FAQ · ADCB checklist"), so you can
+  check them before sending. Only documents you can open are named; the
+  customer never sees it. No migration.
+
 ### Added: call summary and suggested follow-ups
 
 - Under a call's transcript, **Summarise and suggest tasks** gives a
