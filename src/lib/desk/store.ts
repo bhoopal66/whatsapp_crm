@@ -39,6 +39,12 @@ import {
   type TrayReason,
   type TrayState,
 } from './tray';
+import { parseReadyCheck, type OverviewExtra, type ReadyCheck } from './ready';
+import {
+  parseJudgeSettings,
+  type JudgeMode,
+  type JudgeSettings,
+} from './judge';
 
 export const DESK_REFUSALS = [
   'INVALID',
@@ -85,6 +91,8 @@ export const DESK_REFUSALS = [
   'BANK_NOT_FOUND',
   'NOT_LINKED',
   'GROUP_ALREADY_LINKED',
+  // 366: the Ready check's gate needs the case file reviewer on
+  'REVIEWER_OFF',
 ] as const;
 export type DeskRefusal = (typeof DESK_REFUSALS)[number];
 const REFUSALS: ReadonlySet<string> = new Set(DESK_REFUSALS);
@@ -1096,6 +1104,159 @@ export class DeskStore {
       })
     )[0];
     return parseChecklist(r);
+  }
+
+  /** A desk case's Ready check (366); CASE_NOT_FOUND unless readable. */
+  async readyCheck(
+    actor: string,
+    account: string,
+    caseId: string
+  ): Promise<ReadyCheck> {
+    const r = (
+      await this.rpc('desk_case_ready', {
+        p_actor: actor,
+        p_account: account,
+        p_case: caseId,
+        p_now: this.now(),
+      })
+    )[0];
+    return parseReadyCheck(r);
+  }
+
+  /** Whether a desk case's packet is built only when ready (366). */
+  async gate(
+    account: string
+  ): Promise<{ buildRequiresReady: boolean; updatedAt: string | null }> {
+    const r = (await this.rpc('desk_gate_get', { p_account: account }))[0];
+    const o = (
+      r && 'build_requires_ready' in r ? r : Object.values(r ?? {})[0]
+    ) as Row | undefined;
+    return {
+      buildRequiresReady: o?.build_requires_ready === true,
+      updatedAt: str(o?.updated_at),
+    };
+  }
+
+  /** Owners and admins; REVIEWER_OFF turning it on with the reviewer off. */
+  async setGate(
+    actor: string,
+    account: string,
+    on: boolean
+  ): Promise<{ buildRequiresReady: boolean; updatedAt: string | null }> {
+    await this.rpc('desk_gate_set', {
+      p_actor: actor,
+      p_account: account,
+      p_on: on,
+    });
+    return this.gate(account);
+  }
+
+  /**
+   * The team-lead overview's extra columns (366). Null when 366 is not
+   * applied (the function is missing): the overview then shows 220's
+   * columns alone rather than failing.
+   */
+  async overviewExtra(
+    actor: string,
+    account: string
+  ): Promise<OverviewExtra[] | null> {
+    let rows: Row[];
+    try {
+      rows = await this.rpc('desk_overview_extra', {
+        p_actor: actor,
+        p_account: account,
+        p_now: this.now(),
+      });
+    } catch (err) {
+      if (
+        err instanceof DeskStoreError &&
+        (err.code === 'PGRST202' || err.code === '42883')
+      )
+        return null;
+      throw err;
+    }
+    return rows.flatMap((r) =>
+      typeof r.bank_code === 'string'
+        ? [
+            {
+              bankCode: r.bank_code,
+              primaryId: str(r.primary_id),
+              primaryName: str(r.primary_name),
+              secondId: str(r.second_id),
+              secondName: str(r.second_name),
+              toVerify: num(r.to_verify) ?? 0,
+              ready: num(r.ready) ?? 0,
+            },
+          ]
+        : []
+    );
+  }
+
+  /** Jev on uploads (367): the switch, each bank's mode, thresholds. Staff. */
+  async judgeSettings(actor: string, account: string): Promise<JudgeSettings> {
+    const r = (
+      await this.rpc('desk_judge_settings_get', {
+        p_actor: actor,
+        p_account: account,
+      })
+    )[0];
+    return parseJudgeSettings(r);
+  }
+
+  /** Owners and admins. */
+  async setJudge(
+    actor: string,
+    account: string,
+    enabled: boolean,
+    strongTarget: number
+  ): Promise<JudgeSettings> {
+    const r = (
+      await this.rpc('desk_judge_set', {
+        p_actor: actor,
+        p_account: account,
+        p_enabled: enabled,
+        p_strong_target: strongTarget,
+      })
+    )[0];
+    return parseJudgeSettings(r);
+  }
+
+  /** Owners and admins; BANK_UNKNOWN for a bank not in the workspace. */
+  async setJudgeBank(
+    actor: string,
+    account: string,
+    bankCode: string,
+    mode: JudgeMode
+  ): Promise<JudgeSettings> {
+    const r = (
+      await this.rpc('desk_judge_bank_set', {
+        p_actor: actor,
+        p_account: account,
+        p_bank: bankCode,
+        p_mode: mode,
+      })
+    )[0];
+    return parseJudgeSettings(r);
+  }
+
+  /** Owners and admins; setting a threshold clears its demotion. */
+  async setJudgeThreshold(
+    actor: string,
+    account: string,
+    questionId: string,
+    strong: number | null,
+    possible: number | null
+  ): Promise<JudgeSettings> {
+    const r = (
+      await this.rpc('desk_judge_threshold_set', {
+        p_actor: actor,
+        p_account: account,
+        p_question: questionId,
+        p_strong: strong,
+        p_possible: possible,
+      })
+    )[0];
+    return parseJudgeSettings(r);
   }
 
   /** Service-role sweep: expiring, expired or replaced documents. */

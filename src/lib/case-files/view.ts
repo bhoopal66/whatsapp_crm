@@ -466,6 +466,7 @@ export function shortHash(sha256: string): string {
 const BUILD_ERROR_CODES = new Set([
   'NOT_ALLOWED',
   'FILE_NOT_READY',
+  'READY_CHECK_FAILED',
   'CASE_CLOSED',
   'BUILD_INVALID',
   'BUILD_STALE',

@@ -202,3 +202,45 @@ package 035a-c. `docs/case-desk.md` is the contract.
   (`FORM_NOT_FLATTENED`, with the document's name) rather than send a blank.
   Never flatten: pdf-lib's flatten loses ticks and misplaces appearances.
   Hidden fields stay undrawn. `exif.ts` gives the rotation pdf-lib ignores.
+- **366 (Ready check, its gate, the overview's columns).**
+  `desk_case_ready_eval` is the one Ready rule: required rows of
+  `case_file_spec_rows`, each judged by `desk_case_doc_cell` (a newer
+  failed version wins) against `desk_today + min_valid_days`, plus the
+  latest non-superseded `case_review_drafts` row approved at or after the
+  newest passed file's `passed_at` (366 stamps it on the way into
+  `passed`, clears it on the way out; `classified_at` stands in for rows
+  passed before 366). With the reviewer off sign-off is not asked: a gate
+  switched on earlier must not deadlock every build. Blocker codes are pinned to
+  `READY_BLOCKER_CODES` (`lib/desk/ready.ts`) by `ready.test.ts`. The gate
+  (`desk_gate_settings`, off by default, owners/admins, refuses
+  `REVIEWER_OFF` with the reviewer off) lives in `case_file_build_gate`,
+  which 182 and 366 carry with the same body: change both, and keep 182's
+  call behind its `to_regprocedure` guard so 182 applies before 366 and a
+  re-run of 182 keeps the gate. It refuses `READY_CHECK_FAILED` (a
+  case-files refusal, not a desk one). It is not at `case_set_stage`: a
+  desk lead is submitted by the tracker (`case_open` takes the lead), so
+  the packet is the only step the app owns. `desk_overview_extra` adds
+  220's missing 8.7 columns; `mergeOverview` puts them beside
+  `intake_desk_overview` and degrades to 220's alone when 366 is missing.
+- **367 (Jev on uploads, shadow first).** `desk_judgments` is the design's
+  `jev_judgments`; its CHECKs keep `answer` / `human_decision` to option
+  labels (`^[A-Za-z0-9_]{1,64}$`), so no document text can land there.
+  `desk_judgment_record` alone writes it and decides `band` and `shown`
+  from the stored thresholds and the bank's mode (`desk_judge_mode_for`:
+  workspace switch off → off; no bank → shadow; else the bank's row, no
+  row = off), never from the caller. The decision trigger on
+  `intake_items` fills J1-J3 only and swallows its own errors (a sort
+  must never fail on it). `JUDGE_MODES` / `JUDGE_QUESTION_ID`
+  (`lib/desk/judge.ts`) are pinned to 367's CHECKs by `judge.test.ts`.
+  The runner (`lib/desk/judge-runner.ts`) rides the automations cron
+  every 2 minutes, 10 uploads a pass, one Jev request per upload
+  (`checks/desk-intake.ts`, caller `desk_intake`, questions versioned in
+  `questions/desk-intake.ts`: a wording change is a new version and
+  restarts the evaluation). Text only (a PDF's text layer; no OCR), masked
+  in the check (`redact` plus `maskDateOfBirth`). Not asked yet: J4/J5
+  (the tray's own suggestion covers J4), J8 (needs a second request after
+  J3), and J9 is built but the runner does not feed it earlier versions.
+  `desk_judge_demote_due` (daily, rolling 7 days, at least 20 decided
+  Strong answers) demotes in SQL and returns the last day's demotions, so
+  `runDeskJudgeDemotions` raises the lead's task idempotently
+  (`source_ref` = question + demotion time) even after a failed run.

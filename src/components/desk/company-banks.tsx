@@ -24,8 +24,9 @@ import {
   type CompanyOverview,
   type OverviewFile,
 } from '@/lib/desk/shared-docs';
+import type { ReadyCheck } from '@/lib/desk/ready';
 
-import { deskApi } from './desk-api';
+import { deskApi, type CaseReadiness } from './desk-api';
 import { DeskSelect } from './desk-select';
 import { LoadFailed } from './load-failed';
 
@@ -33,16 +34,21 @@ export function CompanyBanks({ company }: { company: DeskCompany }) {
   const t = useTranslations('Desk');
   const [o, setO] = useState<CompanyOverview | null>(null);
   const [list, setList] = useState<ApplicationChecklist | null>(null);
+  const [ready, setReady] = useState<CaseReadiness[] | null>(null);
   const [failed, setFailed] = useState({ overview: false, list: false });
   const load = useCallback(
     () =>
       Promise.all([
         deskApi.companyOverview(company.customerId),
         deskApi.checklist(company.customerId),
-      ]).then(([r, c]) => {
+        deskApi.readiness(company.customerId),
+      ]).then(([r, c, rd]) => {
         if (r.ok) setO(r.data);
         else toast.error(r.error);
         if (c.ok) setList(c.data);
+        // The Ready row is extra: without it (366 not applied, or a
+        // failed read) the checklist shows as before.
+        setReady(rd.ok ? rd.data : null);
         setFailed({ overview: !r.ok, list: !c.ok });
       }),
     [company.customerId]
@@ -120,7 +126,9 @@ export function CompanyBanks({ company }: { company: DeskCompany }) {
         {failed.list && (
           <LoadFailed title={t('banks.checklist')} onRetry={load} />
         )}
-        {list && list.items.length > 0 && <Checklist list={list} />}
+        {list && list.items.length > 0 && (
+          <Checklist list={list} ready={ready} />
+        )}
 
         {o.files.length === 0 ? (
           <p className="text-muted-foreground">{t('banks.noFiles')}</p>
@@ -325,8 +333,16 @@ const CELL_CLASS: Record<string, string> = {
   missing: 'text-warning',
 };
 
-function Checklist({ list }: { list: ApplicationChecklist }) {
+function Checklist({
+  list,
+  ready,
+}: {
+  list: ApplicationChecklist;
+  ready: CaseReadiness[] | null;
+}) {
   const t = useTranslations('Desk');
+  const checkOf = (caseId: string) =>
+    ready?.find((r) => r.caseId === caseId)?.check ?? null;
   const status = (s: string) =>
     [
       'missing',
@@ -396,8 +412,63 @@ function Checklist({ list }: { list: ApplicationChecklist }) {
               </tr>
             ))}
           </tbody>
+          {ready && (
+            <tfoot className="border-border border-t">
+              <tr>
+                <th className="px-3 py-2 text-start align-top font-medium">
+                  {t('ready.title')}
+                </th>
+                {list.cases.map((c) => {
+                  const check = checkOf(c.caseId);
+                  return (
+                    <td key={c.caseId} className="px-3 py-2 align-top">
+                      {check && <ReadyCell check={check} />}
+                    </td>
+                  );
+                })}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
+      {ready && (
+        <p className="text-muted-foreground text-xs">{t('ready.intro')}</p>
+      )}
+    </div>
+  );
+}
+
+/** One case's Ready check: Ready, or what still stands in the way. */
+function ReadyCell({ check }: { check: ReadyCheck }) {
+  const t = useTranslations('Desk');
+  // The reviewer is off: no sign-off can come, so it is not asked.
+  const unsigned = check.signOff.status === 'reviewer_off' && (
+    <span className="text-muted-foreground block">
+      {t('ready.reviewerOff')}
+    </span>
+  );
+  if (check.ready)
+    return (
+      <div className="space-y-1">
+        <span className="text-success font-medium">{t('ready.yes')}</span>
+        {unsigned}
+      </div>
+    );
+  return (
+    <div className="space-y-1">
+      <span className="text-warning font-medium">{t('ready.no')}</span>
+      {unsigned}
+      <ul className="text-muted-foreground space-y-0.5">
+        {check.blockers.map((b) => (
+          <li key={b.raw}>
+            {b.code === 'UNKNOWN'
+              ? b.raw
+              : t(`ready.blockers.${b.code}`, {
+                  doc: b.docKey ? docTypeLabel(b.docKey) : '',
+                })}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

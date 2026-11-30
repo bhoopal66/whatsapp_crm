@@ -98,6 +98,35 @@ apply in order, once: re-running 154, 202, 290 or 343 afterwards drops
   see all. Notes written count under AI usage → Meeting notes.
 - Set-up guide: `docs/notetaker.md`.
 
+### Added: case desk Ready check and team-lead overview (**Migration required: 366**)
+
+- Companies → Banks and documents now ends its merged checklist with a
+  **Ready** row: per bank case, Ready, or what is missing (a document,
+  one expiring before the bank's minimum, or the case review sign-off).
+  Ready means every required document is accepted and valid long enough,
+  and a person approved the case review after the newest file passed its
+  checks (with the reviewer off, the documents alone decide).
+- **Settings → Case desk → Build the case file only when ready** (owners
+  and admins, **off by default**, needs the case file reviewer on): the
+  case file of a desk case is then built only once it is ready.
+- **Desk → Overview** (team leaders and up) adds each bank's primary /
+  second coordinator, files waiting for checks (*To verify*), cases
+  ready to build (*Ready*), and a *No second coordinator* status.
+- **Jev suggestions on uploads, shadow first** (**Migration required:
+  367**): Settings → Case desk, off by default; per bank Off / Shadow /
+  On. In Shadow, Jev answers each upload waiting to be sorted and the
+  answers are kept, unseen, beside the person's own choice, to measure
+  how often it is right before anything is shown. No document text is
+  stored with them; text sent to Jev has passport, Emirates ID and IBAN
+  numbers and dates of birth masked. A daily check switches a question's
+  Strong band off when it falls below the target (at least 20 decided
+  answers in 7 days) and gives the desk lead a task.
+- Self-hosters: apply `366_desk_ready_overview.sql` as a superuser or
+  BYPASSRLS role, after 316. `182_case_file_builds.sql` carries the same
+  build-gate body (behind a guard); re-applying it is safe and keeps the
+  gate. Without 366 the Overview shows its old columns and nothing is
+  gated. Then apply `367_desk_judgments.sql` the same way.
+
 ### Added: call summary and suggested follow-ups
 
 - Under a call's transcript, **Summarise and suggest tasks** gives a

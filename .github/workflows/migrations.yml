@@ -1868,3 +1868,17 @@ jobs:
       - name: Verify the interview reminder (365)
         run: supabase db query --local --file supabase/ci/verify-hr-interview-reminder.sql
 
+      # Migration 366: the case desk's Ready check (documents passed and
+      # valid for the bank's minimum, a sign-off newer than the newest
+      # file), its switchable gate on the packet build, and the team-lead
+      # overview. Rolled back.
+      - name: Verify desk Ready check and overview (366)
+        run: supabase db query --local --file supabase/ci/verify-desk-ready-overview.sql
+
+      # Migration 367: Jev on desk uploads, shadow first. Off by default;
+      # owners/admins switch it per workspace and bank; the band and
+      # whether it is shown are decided from stored thresholds and mode;
+      # nothing shown in shadow; no free text stored; the person's
+      # decision fills J1-J3. Rolled back.
+      - name: Verify desk Jev judgments (367)
+        run: supabase db query --local --file supabase/ci/verify-desk-judgments.sql
