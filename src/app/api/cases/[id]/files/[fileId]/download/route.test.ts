@@ -103,7 +103,7 @@ describe('GET files/[fileId]/download', () => {
     expect(m.markDownloadIssued).toHaveBeenCalledWith('d-1');
   });
 
-  it('signs a case-files document for 600 s', async () => {
+  it('signs a case-files document for 300 s', async () => {
     m.getDocument.mockResolvedValue(
       doc({ storageBucket: 'case-files', storagePath: 'cases/x/a.pdf' })
     );
@@ -115,10 +115,10 @@ describe('GET files/[fileId]/download', () => {
     );
     const now: Date = m.recordFileDownload.mock.calls[0][2];
     expect(body.expiresAt).toBe(
-      new Date(now.getTime() + 600_000).toISOString()
+      new Date(now.getTime() + 300_000).toISOString()
     );
     expect(m.from).toHaveBeenCalledWith('case-files');
-    expect(m.createSignedUrl).toHaveBeenCalledWith('cases/x/a.pdf', 600);
+    expect(m.createSignedUrl).toHaveBeenCalledWith('cases/x/a.pdf', 300);
     expect(m.markDownloadIssued).toHaveBeenCalledWith('d-1');
   });
 

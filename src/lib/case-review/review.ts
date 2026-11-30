@@ -185,9 +185,11 @@ export async function reviewCase(
           readDocumentBytes(
             {
               accountId,
+              id: d.id,
               storageBucket: d.storage_bucket,
               storagePath: d.storage_path,
               mediaUrl: d.media_url,
+              sha256: d.sha256,
             },
             { storage: deps.storage }
           ));

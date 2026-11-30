@@ -2,7 +2,7 @@
  * Download URLs for case files and case builds (migration 182).
  *
  * Two sources only, the same two `bytes.ts` reads:
- *   - a 'case-files' storage object: a signed URL, valid 600 s, built by
+ *   - a 'case-files' storage object: a signed URL, valid 300 s, built by
  *     the service-role client on the internal origin and re-pointed at the
  *     public one (`toPublicSupabaseUrl`);
  *   - a chat-media object: the signed-in media route (`/api/media/…`),
@@ -22,7 +22,7 @@ import { toPublicSupabaseUrl } from '@/lib/supabase/urls';
 import { CASE_FILES_BUCKET } from './intake-file';
 import { CaseFilesStoreError, type CustomerDocumentRow } from './store';
 
-export const DOWNLOAD_URL_TTL_SECONDS = 600;
+export const DOWNLOAD_URL_TTL_SECONDS = 300;
 
 /** The storage surface signing needs: supabase-js `admin.storage` fits it. */
 export interface CaseFilesSigner {
