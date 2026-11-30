@@ -1251,8 +1251,11 @@ export type BatchDeps = {
   log?: (line: string) => void;
   /** Checked between rows: an abort finishes the current file only. */
   signal?: AbortSignal;
-  /** Clock for the detection budget. Default: the system clock. */
-  now?: () => Date;
+  /**
+   * Monotonic clock (ms) for the detection budget: a wall-clock step (NTP)
+   * must not change how long the batch has run. Default: `performance.now`.
+   */
+  monoNow?: () => number;
 };
 
 /**
@@ -1276,6 +1279,8 @@ export type BatchResult =
       failed: number;
       /** Claimed but left for the claim expiry (stopping). */
       skipped: number;
+      /** Stored untyped because the batch had outrun the detection budget. */
+      budgetUntyped: number;
       settleErrors: number;
     };
 
@@ -1393,7 +1398,7 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
   const detect =
     deps.detect ??
     ((bytes: Uint8Array) => detectDocument(bytes, deps.config.ocrLangs));
-  const now = deps.now ?? (() => new Date());
+  const monoNow = deps.monoNow ?? (() => performance.now());
   const state = await checkNas(deps.config, fs, readMountInfo);
   if (!state.ready) return state;
 
@@ -1404,7 +1409,7 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
     throw new Error('customer_documents_claim: not an array');
   const rows = claimed as ClaimedDoc[];
 
-  const startedAt = now().getTime();
+  const startedAt = monoNow();
   const noDetect: Detect = async () => null;
 
   const result = {
@@ -1416,6 +1421,7 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
     retry: 0,
     failed: 0,
     skipped: 0,
+    budgetUntyped: 0,
     settleErrors: 0,
   };
 
@@ -1435,6 +1441,7 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
     }
     const still = await checkNas(deps.config, fs, readMountInfo, false);
     if (!still.ready) return stop(i, still.reason);
+    const overBudget = monoNow() - startedAt >= DETECT_BATCH_BUDGET_MS;
     let row: RowResult;
     try {
       row = await processRow(doc, {
@@ -1443,10 +1450,7 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
         download: deps.download,
         storageDownload,
         fs,
-        detect:
-          now().getTime() - startedAt < DETECT_BATCH_BUDGET_MS
-            ? detect
-            : noDetect,
+        detect: overBudget ? noDetect : detect,
       });
     } catch (e) {
       row = { outcome: 'retry', error: describeError(e) };
@@ -1454,6 +1458,8 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
     if (row.outcome === 'not_ready') return stop(i, row.error);
     result[row.outcome]++;
     if (row.outcome === 'stored' && row.typed) result.typed++;
+    if (row.outcome === 'stored' && overBudget && deps.config.detect)
+      result.budgetUntyped++;
     if (row.outcome !== 'stored') {
       const why = 'error' in row ? `: ${row.error}` : '';
       log(`row ${doc.id} (${doc.ref}) ${row.outcome}${why}`);
@@ -1564,6 +1570,9 @@ export async function runWorker(
             `batch: claimed ${r.claimed}, stored ${r.stored}, typed ${r.typed}, ` +
               `duplicate ${r.duplicate}, ` +
               `retry ${r.retry}, failed ${r.failed}` +
+              (r.budgetUntyped
+                ? `, untyped (time budget) ${r.budgetUntyped}`
+                : '') +
               (r.skipped ? `, left for later ${r.skipped}` : '')
           );
         }

@@ -1345,7 +1345,7 @@ describe('processBatch', () => {
 
       it('stops detecting once the batch has outrun the budget', async () => {
         rows = threeRows();
-        let t = Date.parse('2026-03-05T10:00:00Z');
+        let t = 0;
         const slow = async (bytes: Uint8Array) => {
           detected.push(bytes);
           t += DETECT_BATCH_BUDGET_MS + 1; // the first file is the slow one
@@ -1357,9 +1357,9 @@ describe('processBatch', () => {
           download: byDoc,
           readMountInfo: mountinfo,
           detect: slow,
-          now: () => new Date(t),
+          monoNow: () => t,
         });
-        expect(r).toMatchObject({ stored: 3, typed: 1 });
+        expect(r).toMatchObject({ stored: 3, typed: 1, budgetUntyped: 2 });
         expect(detected).toHaveLength(1);
         expect(settled.map((s) => s.p_nas_name)).toEqual([
           '2026-03-05 0130 Passport - a.pdf',
@@ -1368,19 +1368,56 @@ describe('processBatch', () => {
         ]);
       });
 
-      it('detects every row while the batch is within the budget', async () => {
+      // The first row's detection moves the clock to `elapsed` ms.
+      const runWithElapsed = (elapsed: number) => {
         rows = threeRows();
-        const t = Date.parse('2026-03-05T10:00:00Z');
-        const r = await processBatch({
+        let t = 0;
+        return processBatch({
           config,
           rpc,
           download: byDoc,
           readMountInfo: mountinfo,
-          detect: detectAs('Passport'),
-          now: () => new Date(t + DETECT_BATCH_BUDGET_MS - 1),
+          detect: async (bytes) => {
+            detected.push(bytes);
+            t = elapsed;
+            return { label: 'Passport' };
+          },
+          monoNow: () => t,
         });
-        expect(r).toMatchObject({ stored: 3 });
+      };
+
+      it('detects every row one millisecond inside the budget', async () => {
+        const r = await runWithElapsed(DETECT_BATCH_BUDGET_MS - 1);
+        expect(r).toMatchObject({ stored: 3, typed: 3, budgetUntyped: 0 });
         expect(detected).toHaveLength(3);
+      });
+
+      it('stops detecting at exactly the budget', async () => {
+        const r = await runWithElapsed(DETECT_BATCH_BUDGET_MS);
+        expect(r).toMatchObject({ stored: 3, typed: 1, budgetUntyped: 2 });
+        expect(detected).toHaveLength(1);
+      });
+
+      it('names the skipped rows in the batch summary', async () => {
+        rows = threeRows();
+        let t = 0;
+        const lines: string[] = [];
+        await runWorker(config, {
+          once: true,
+          rpc,
+          download: byDoc,
+          readMountInfo: mountinfo,
+          detect: async () => {
+            t = DETECT_BATCH_BUDGET_MS;
+            return { label: 'Passport' };
+          },
+          missingTools: async () => [],
+          monoNow: () => t,
+          log: (line) => lines.push(line),
+        });
+        expect(lines).toContain(
+          'batch: claimed 3, stored 3, typed 1, duplicate 0, retry 0, failed 0, untyped (time budget) 2'
+        );
       });
     });
 
