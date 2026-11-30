@@ -6347,6 +6347,7 @@
       "jump": "الانتقال إلى الرسالة",
       "inThread": "في سلسلة",
       "download": "تنزيل",
+      "downloadFailed": "تعذّر تنزيل الملف. حاول مرة أخرى.",
       "downloadName": "تنزيل {name}",
       "open": "فتح في علامة تبويب جديدة",
       "openImage": "فتح {name}",

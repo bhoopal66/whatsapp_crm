@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import {
+  Download,
   File,
   FileArchive,
   FileSpreadsheet,
   FileText,
   FileType,
+  Loader2,
   Presentation,
   type LucideIcon,
 } from 'lucide-react';
@@ -149,26 +152,55 @@ export function openOrDownload(
   );
 }
 
-/** A file chip: its type's icon, name and size. */
+/**
+ * A file chip: its type's icon, name and size (a click opens a PDF or text
+ * file in a new tab and downloads anything else), with a Download button
+ * beside it that always saves the file, as the inbox's document card does.
+ */
 export function ChatFileChip({ a }: { a: ChatAttachment }) {
   const t = useTranslations('Chat.files');
   const { sb } = useChatWorkspaceContext();
   const kind = fileKind(a.mime, a.name);
   const { icon: Icon, tint } = ICONS[kind];
+  const [downloading, setDownloading] = useState(false);
+  const download = () => {
+    if (downloading) return;
+    setDownloading(true);
+    signedFileUrl(sb, a.storagePath)
+      .then((url) => downloadUrlAs(url, a.name))
+      .catch(() => toast.error(t('downloadFailed')))
+      .finally(() => setDownloading(false));
+  };
   return (
-    <button
-      type="button"
-      onClick={() => void openOrDownload(sb, a).catch(() => {})}
-      title={opensInTab(kind) ? t('open') : t('download')}
-      className="hover:bg-muted flex max-w-64 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-start text-sm"
-    >
-      <Icon className={cn('size-5 shrink-0', tint)} aria-hidden />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{a.name}</span>
-        <span className="text-muted-foreground block text-xs">
-          {t(`kind.${kind}`)} · {formatBytes(a.bytes)}
+    <div className="flex max-w-72 items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => void openOrDownload(sb, a).catch(() => {})}
+        title={opensInTab(kind) ? t('open') : t('download')}
+        className="hover:bg-muted flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-start text-sm"
+      >
+        <Icon className={cn('size-5 shrink-0', tint)} aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{a.name}</span>
+          <span className="text-muted-foreground block text-xs">
+            {t(`kind.${kind}`)} · {formatBytes(a.bytes)}
+          </span>
         </span>
-      </span>
-    </button>
+      </button>
+      <button
+        type="button"
+        onClick={download}
+        disabled={downloading}
+        aria-label={t('download')}
+        title={t('download')}
+        className="hover:bg-muted text-muted-foreground hover:text-foreground flex size-8 shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-60"
+      >
+        {downloading ? (
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+        ) : (
+          <Download className="size-4" aria-hidden />
+        )}
+      </button>
+    </div>
   );
 }

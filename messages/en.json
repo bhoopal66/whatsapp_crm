@@ -6347,6 +6347,7 @@
       "jump": "Jump to message",
       "inThread": "In a thread",
       "download": "Download",
+      "downloadFailed": "Could not download the file. Try again.",
       "downloadName": "Download {name}",
       "open": "Open in a new tab",
       "openImage": "Open {name}",
