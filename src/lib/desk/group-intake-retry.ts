@@ -35,10 +35,14 @@ import {
 /** 372's `desk_group_retry_delay`: the wait before retry 1, 2 and 3. */
 export const GROUP_RETRY_DELAYS_MIN = [5, 15, 40] as const;
 
-/** Retries claimed per run. */
+/** At most this many retries per run. */
 export const GROUP_RETRY_BATCH = 10;
 
-/** No retry is started after this; the claimed rest waits for its next time. */
+/**
+ * No row is claimed after this. Rows are claimed one at a time, just
+ * before their re-run, because a claim spends one of the three retries:
+ * a row the budget does not reach keeps its retry for the next run.
+ */
 export const GROUP_RETRY_BUDGET_MS = 30_000;
 
 /** The wait before retry `attempt` (1-based); null once there is none. */
@@ -89,17 +93,17 @@ export async function runGroupIntakeRetry(
     new DeskGroupIntakeStore(deps.admin as unknown as SupabaseClient);
   const run = deps.process ?? processGroupFile;
 
-  let claims: GroupRetryClaim[];
-  try {
-    claims = await store.claimRetries(GROUP_RETRY_BATCH);
-  } catch (err) {
-    console.error(`[desk-group] retry claim failed: ${code(err)}`);
-    return summary;
-  }
-  summary.claimed = claims.length;
-
-  for (const claim of claims) {
-    if (now() >= deadline || !claim.channelId) {
+  for (let i = 0; i < GROUP_RETRY_BATCH && now() < deadline; i += 1) {
+    let claim: GroupRetryClaim | undefined;
+    try {
+      [claim] = await store.claimRetries(1);
+    } catch (err) {
+      console.error(`[desk-group] retry claim failed: ${code(err)}`);
+      break;
+    }
+    if (!claim) break;
+    summary.claimed += 1;
+    if (!claim.channelId) {
       summary.skipped += 1;
       continue;
     }

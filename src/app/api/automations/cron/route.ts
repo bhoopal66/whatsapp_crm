@@ -1232,9 +1232,16 @@ function scheduleGroupIntakeRetry() {
   try {
     if (!groupIntakeRetryDue()) return;
     after(async () => {
-      const summary = await runGroupIntakeRetry({ admin: supabaseAdmin() });
-      if (summary.claimed > 0) {
-        console.log('[automations-cron] desk group retries:', summary);
+      try {
+        const summary = await runGroupIntakeRetry({ admin: supabaseAdmin() });
+        if (summary.claimed > 0) {
+          console.log('[automations-cron] desk group retries:', summary);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] desk group retries failed:',
+          err instanceof Error ? err.message : err
+        );
       }
     });
   } catch (err) {

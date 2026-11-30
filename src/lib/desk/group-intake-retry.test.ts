@@ -87,17 +87,24 @@ describe('groupRetryDelayMs (372 desk_group_retry_delay)', () => {
   });
 });
 
+/** A claim fake answering each call with the next batch, then nothing. */
+function queue(...batches: GroupRetryClaim[][]) {
+  const left = [...batches];
+  return vi.fn(async (_limit: number) => left.shift() ?? []);
+}
+
 describe('runGroupIntakeRetry', () => {
   it('claims a batch and re-runs each through the inbound path', async () => {
     const { admin, eqs } = fakeAdmin();
-    const claimRetries = vi.fn(async () => [claim()]);
+    const claimRetries = queue([claim()]);
     const process = vi.fn(async () => undefined);
     const summary = await runGroupIntakeRetry({
       admin,
       store: { claimRetries },
       process,
     });
-    expect(claimRetries).toHaveBeenCalledWith(GROUP_RETRY_BATCH);
+    // One row at a time, claimed just before its re-run.
+    expect(claimRetries).toHaveBeenCalledWith(1);
     expect(summary).toEqual({ claimed: 1, rerun: 1, skipped: 0, failed: 0 });
     expect(eqs).toEqual([
       ['id', CHANNEL],
@@ -124,7 +131,7 @@ describe('runGroupIntakeRetry', () => {
     const summary = await runGroupIntakeRetry({
       admin,
       store: {
-        claimRetries: async () => [claim({ channelId: null }), claim()],
+        claimRetries: queue([claim({ channelId: null })], [claim()]),
       },
       process,
     });
@@ -156,7 +163,7 @@ describe('runGroupIntakeRetry', () => {
     });
     const summary = await runGroupIntakeRetry({
       admin: bad.admin,
-      store: { claimRetries: async () => [claim()] },
+      store: { claimRetries: queue([claim()]) },
       process,
     });
     expect(summary.failed).toBe(1);
@@ -164,7 +171,7 @@ describe('runGroupIntakeRetry', () => {
     const s2 = await runGroupIntakeRetry({
       admin: good.admin,
       store: {
-        claimRetries: async () => [claim(), claim({ waMessageId: 'wamid-2' })],
+        claimRetries: queue([claim()], [claim({ waMessageId: 'wamid-2' })]),
       },
       process,
     });
@@ -176,27 +183,40 @@ describe('runGroupIntakeRetry', () => {
     }
   });
 
-  it('starts no re-run once the time budget is spent', async () => {
+  it('claims nothing more once the time budget is spent, so no retry is lost', async () => {
     const { admin } = fakeAdmin();
     let t = 0;
     const process = vi.fn(async () => {
       t += 20_000;
     });
+    const claimRetries = queue(
+      [claim()],
+      [claim({ waMessageId: 'wamid-2' })],
+      [claim({ waMessageId: 'wamid-3' })]
+    );
     const summary = await runGroupIntakeRetry({
       admin,
-      store: {
-        claimRetries: async () => [
-          claim(),
-          claim({ waMessageId: 'wamid-2' }),
-          claim({ waMessageId: 'wamid-3' }),
-        ],
-      },
+      store: { claimRetries },
       process,
       now: () => t,
       budgetMs: 30_000,
     });
     expect(process).toHaveBeenCalledTimes(2);
-    expect(summary).toEqual({ claimed: 3, rerun: 2, skipped: 1, failed: 0 });
+    // The third row was never claimed: it keeps its retry for the next run.
+    expect(claimRetries).toHaveBeenCalledTimes(2);
+    expect(summary).toEqual({ claimed: 2, rerun: 2, skipped: 0, failed: 0 });
+  });
+
+  it('stops at the batch size', async () => {
+    const { admin } = fakeAdmin();
+    const claimRetries = vi.fn(async () => [claim()]);
+    const summary = await runGroupIntakeRetry({
+      admin,
+      store: { claimRetries },
+      process: vi.fn(async () => undefined),
+    });
+    expect(claimRetries).toHaveBeenCalledTimes(GROUP_RETRY_BATCH);
+    expect(summary.rerun).toBe(GROUP_RETRY_BATCH);
   });
 });
 
