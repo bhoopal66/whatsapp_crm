@@ -12,6 +12,16 @@ and polish.
 
 ## [Unreleased]
 
+### Added: Arabizi (Arabic typed in Latin letters)
+
+- Messages like "abi afta7 7sab tejari" or "shlonak, wayed zain" are now
+  recognised as Arabic: **Translate** is offered on them, AI drafts and
+  automatic replies read them as Gulf Arabic, and the knowledge-base
+  search finds the right documents for the banking words in them
+  (account, loan, salary, card, fees, statement, trade licence and
+  more). Replies stay in clear English unless your AI instructions ask
+  for Arabic. No migration.
+
 ### Added: sources under an AI draft
 
 - An AI draft in the inbox now says which knowledge-base documents it

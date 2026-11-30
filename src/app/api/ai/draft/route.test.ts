@@ -225,6 +225,33 @@ describe('POST /api/ai/draft', () => {
     ]);
   });
 
+  it('reads Arabizi as Arabic: a note for the model and search words for the KB', async () => {
+    setup(undefined, [
+      {
+        sender_type: 'customer',
+        content_type: 'text',
+        content_text: 'abi afta7 7sab tejari, kam el rusoom?',
+        created_at: '2026-11-03T08:05:00Z',
+      },
+    ]);
+    await post({ conversation_id: CONV });
+    const query = mocks.retrieveKnowledge.mock.calls[0][3] as string;
+    expect(query).toContain('abi afta7 7sab');
+    expect(query).toContain('account حساب');
+    expect(query).toContain('fees رسوم');
+    const { systemPrompt } = mocks.generateReply.mock.calls[0][0];
+    expect(systemPrompt).toContain('Arabizi');
+  });
+
+  it('adds no Arabizi note to an English thread', async () => {
+    await post({ conversation_id: CONV });
+    const { systemPrompt } = mocks.generateReply.mock.calls[0][0];
+    expect(systemPrompt).not.toContain('Arabizi');
+    expect(mocks.retrieveKnowledge.mock.calls[0][3]).toBe(
+      'What documents do you need?'
+    );
+  });
+
   it('writes the reply from what the agent typed', async () => {
     const res = await post({
       conversation_id: CONV,
