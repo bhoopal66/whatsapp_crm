@@ -51,7 +51,9 @@ export function TeamInvitePicker({
     notes: TeamInviteNote[];
   } | null>(null);
 
-  if (teams.length === 0) return null;
+  // The teams and the people load separately: until the people are in,
+  // every team would read "(0 people)" and a pick would add nobody.
+  if (teams.length === 0 || members.length === 0) return null;
 
   const pick = (team: TeamWithPeople) => {
     const result = addTeamInvitees({

@@ -8,12 +8,22 @@ import type { TeamWithPeople } from '@/lib/teams/team-invitees';
 
 import { TeamInvitePicker } from './team-invite-picker';
 
-function render(teams: TeamWithPeople[]) {
+const SALES: TeamWithPeople = {
+  id: 't1',
+  name: 'Sales',
+  leader_user_id: 'a',
+  team_members: [{ user_id: 'b' }],
+};
+
+function render(
+  teams: TeamWithPeople[],
+  members: { user_id: string }[] = [{ user_id: 'a' }, { user_id: 'b' }]
+) {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={en}>
       <TeamInvitePicker
         teams={teams}
-        members={[{ user_id: 'a' }, { user_id: 'b' }]}
+        members={members}
         selected={[]}
         exclude={['a']}
         max={100}
@@ -26,6 +36,11 @@ function render(teams: TeamWithPeople[]) {
 describe('TeamInvitePicker', () => {
   it('renders nothing when the workspace has no teams', () => {
     expect(render([])).toBe('');
+  });
+
+  it('waits for the people list: teams alone would all read "(0 people)"', () => {
+    expect(render([SALES], [])).toBe('');
+    expect(render([SALES])).toContain('Add a whole team');
   });
 
   it('offers "Add a whole team" when there are teams', () => {
