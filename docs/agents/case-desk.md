@@ -162,9 +162,9 @@ package 035a-c. `docs/case-desk.md` is the contract.
   before the re-run, so a crash costs a retry, never a loop.
   `desk_group_retry_delay` ↔ `GROUP_RETRY_DELAYS_MIN`. Automations cron,
   10 per run, 30 s budget. `verify-group-intake-retry.sql`.
-  A retry whose outcome brings no intake item (refused, unknown_sender,
-  no_copy) leaves the row 'failed' (355's writer lets only a filing replace
-  it), sends no reply, and spends its remaining retries. Rows are claimed
+  Since 375 (restates 355's writer: apply in order, once) a 'failed' row
+  gives way to any later outcome but 'failed', item or not, so the trigger
+  clears `retry_at`; `verify-group-intake-failed-gives-way.sql`. Rows are claimed
   one at a time, so the 30 s budget never spends a retry it did not try.
 - **Suggestion agreement (358).** `desk_suggestion_outcomes`, one row per
   tray item a suggestion was shown for (latest shown before the decision).

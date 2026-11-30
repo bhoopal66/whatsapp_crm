@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: a retried group file shows why it was not filed (**Migration required: 375**)
+
+- Case desk: when an automatic retry of a group file that had failed found a real reason it cannot be filed (the sender's number is not saved, there is no copy of the file, the file type is not accepted, or the desk refused it), the Group wall kept showing a generic failure and the file was retried for nothing. The wall now shows that reason and the retries stop; a refusal gets the same group reply a first-time refusal gets. Apply `supabase/migrations/375_group_intake_failed_gives_way.sql` after 372 (restates 355's `desk_group_intake_record`: apply in order, once).
+
 ### Fixed: note-taker refreshes no longer overlap
 
 - The meeting note taker's background refresh (every 2 minutes) could start again while a slow run was still waiting on the Vexa server, repeating the same requests. A tick now skips while the previous run is still going.

@@ -1920,3 +1920,10 @@ jobs:
       # nothing for another workspace or a sorted upload. Rolled back.
       - name: Verify desk Jev shown judgments read (373)
         run: supabase db query --local --file supabase/ci/verify-desk-judgments-read.sql
+
+      # Migration 375: a failed group file gives way to any later outcome
+      # (with or without an intake item) and its retries stop; a filing
+      # still replaces it, filed stays final, no_copy is unchanged, and a
+      # second failure does not re-arm the retries. Rolled back.
+      - name: Verify a failed group file gives way (375)
+        run: supabase db query --local --file supabase/ci/verify-group-intake-failed-gives-way.sql
