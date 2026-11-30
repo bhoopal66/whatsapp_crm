@@ -28,6 +28,10 @@ Two independent engines, deliberately kept apart:
   "once": a repeated or overlapping pass starts nobody twice, and a run
   that dies after its claim is not retried. At most 100 chats per
   automation per pass; the rest go in the next minute's pass.
+  At most once a day (its sends have no daily cap and no quiet hours):
+  minute and hour one number each (`firesAtMostOnceADay`, refused on
+  save, skipped by the cron), closed chats left out, a chat claimed in
+  the last 20 hours skipped, an invalid `timezone` refused on save.
   A wait suspends the whole run and parks it by the wait's step id
   (`wait_step_id`, 269), so saving must keep step ids: only
   `automation_save` writes the steps of an existing automation. Every read

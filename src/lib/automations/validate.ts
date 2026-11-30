@@ -4,7 +4,7 @@ import { MAX_RUN_STEPS, MAX_RUN_WEBHOOKS } from './limits';
 import { isConditionContactField } from './contact-fields';
 import { TRIGGER_META, triggerRuns } from './trigger-meta';
 import { TEAM_CHAT_BODY_MAX } from './team-chat-post';
-import { parseCron } from './time-based';
+import { firesAtMostOnceADay, isValidTimeZone, parseCron } from './time-based';
 import { validateIntentTriggerConfig } from '@/lib/insights/meaning-config';
 
 // ------------------------------------------------------------
@@ -26,7 +26,7 @@ export interface ValidationIssue {
   path: string;
   message: string;
   /** Names the message in the builder's own language (`limits.*`). */
-  code?: 'too_many_steps' | 'too_many_webhooks';
+  code?: 'too_many_steps' | 'too_many_webhooks' | 'schedule_more_than_daily';
 }
 
 /** Every trigger the engine dispatches. TRIGGER_META is a
@@ -381,10 +381,34 @@ export function validateTriggerForActivation(
   } else if (triggerType === 'time_based') {
     // Read the way the cron reads it (`time-based.ts`): a schedule it
     // cannot read never comes round.
-    if (!parseCron(typeof cfg.schedule === 'string' ? cfg.schedule : null)) {
+    const schedule = typeof cfg.schedule === 'string' ? cfg.schedule : null;
+    if (!parseCron(schedule)) {
       issues.push({
         path: 'trigger.schedule',
         message: 'the schedule is not a valid 5-field cron expression',
+      });
+    } else if (!firesAtMostOnceADay(schedule)) {
+      // The cron skips such a schedule too: its sends have no daily cap
+      // and no quiet hours, so hourly would message every customer at
+      // the tag every hour.
+      issues.push({
+        path: 'trigger.schedule',
+        message:
+          'the schedule can run at most once a day: give the minute and the hour one number each',
+        code: 'schedule_more_than_daily',
+      });
+    }
+    // An unreadable zone used to fall back to Dubai without a word.
+    const tz = cfg.timezone;
+    if (
+      tz !== undefined &&
+      tz !== null &&
+      tz !== '' &&
+      (typeof tz !== 'string' || !isValidTimeZone(tz))
+    ) {
+      issues.push({
+        path: 'trigger.timezone',
+        message: 'timezone is not a valid IANA time zone, e.g. Asia/Dubai',
       });
     }
     if (!nonEmpty(cfg.chat_tag_id)) {

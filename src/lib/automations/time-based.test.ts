@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   dueOccurrence,
+  firesAtMostOnceADay,
+  isValidTimeZone,
   latestOccurrence,
   parseCron,
   timeBasedSubjects,
@@ -120,5 +122,38 @@ describe('timeBasedSubjects', () => {
   });
   it('takes at most the limit', () => {
     expect(timeBasedSubjects(rows, new Set(), 1)).toHaveLength(1);
+  });
+});
+
+describe('firesAtMostOnceADay', () => {
+  it('takes one minute and one hour, whatever the day fields say', () => {
+    for (const v of ['0 9 * * *', '30 17 * * 1-5', '0 9 1,15 */2 *', '08:15']) {
+      expect(firesAtMostOnceADay(v)).toBe(true);
+    }
+  });
+  it('refuses a list, range, step or * in the minute or the hour', () => {
+    for (const v of [
+      '0 * * * *',
+      '* * * * *',
+      '0 9,15 * * *',
+      '0 9-17 * * *',
+      '0 */2 * * *',
+      '0,30 9 * * *',
+      '*/15 9 * * *',
+    ]) {
+      expect(firesAtMostOnceADay(v)).toBe(false);
+    }
+  });
+  it('is false for what cannot be read', () => {
+    expect(firesAtMostOnceADay('every morning')).toBe(false);
+    expect(firesAtMostOnceADay(null)).toBe(false);
+  });
+});
+
+describe('isValidTimeZone', () => {
+  it('knows IANA zones and nothing else', () => {
+    expect(isValidTimeZone('Asia/Dubai')).toBe(true);
+    expect(isValidTimeZone('Europe/London')).toBe(true);
+    expect(isValidTimeZone('Mars/Olympus')).toBe(false);
   });
 });

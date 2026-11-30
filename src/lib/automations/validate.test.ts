@@ -410,6 +410,66 @@ describe('validateTriggerForActivation', () => {
     ]);
   });
 
+  it.each([
+    ['hourly', '0 * * * *'],
+    ['every minute', '* * * * *'],
+    ['two hours listed', '0 9,15 * * *'],
+    ['an hour range', '0 9-17 * * *'],
+    ['a minute step', '*/30 9 * * *'],
+  ])(
+    'refuses a time_based schedule that runs more than once a day (%s)',
+    (_, schedule) => {
+      expect(
+        validateTriggerForActivation('time_based', {
+          schedule,
+          chat_tag_id: 'tag-uuid',
+        })
+      ).toEqual([
+        {
+          path: 'trigger.schedule',
+          message:
+            'the schedule can run at most once a day: give the minute and the hour one number each',
+          code: 'schedule_more_than_daily',
+        },
+      ]);
+    }
+  );
+
+  it('allows a once-a-day schedule whose days vary', () => {
+    for (const schedule of [
+      '30 8 * * *',
+      '0 9 1,15 * *',
+      '0 9 * 1-6 1-5',
+      '08:15',
+    ]) {
+      expect(
+        validateTriggerForActivation('time_based', {
+          schedule,
+          chat_tag_id: 'tag-uuid',
+        })
+      ).toEqual([]);
+    }
+  });
+
+  it('refuses an invalid timezone instead of reading it as Dubai', () => {
+    const base = { schedule: '0 9 * * *', chat_tag_id: 'tag-uuid' };
+    for (const timezone of ['Mars/Olympus', 'GMT+99', 42]) {
+      expect(
+        validateTriggerForActivation('time_based', { ...base, timezone })
+      ).toEqual([
+        {
+          path: 'trigger.timezone',
+          message: 'timezone is not a valid IANA time zone, e.g. Asia/Dubai',
+        },
+      ]);
+    }
+    for (const timezone of ['Europe/London', 'Asia/Dubai', null, '']) {
+      expect(
+        validateTriggerForActivation('time_based', { ...base, timezone })
+      ).toEqual([]);
+    }
+  });
+
   it('requires a main tag on chat_tag_set triggers; the sub-tag is optional', () => {
     expect(validateTriggerForActivation('chat_tag_set', {})).toEqual([
       { path: 'trigger.chat_tag_id', message: 'chat tag is required' },

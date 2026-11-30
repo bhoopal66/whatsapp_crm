@@ -13,13 +13,14 @@
 import { localMinutes } from '@/lib/broadcasts/quiet-hours';
 import { formatClock, parseClock } from '@/lib/time-of-day';
 
-export type ScheduleMode = 'daily' | 'weekdays' | 'hourly' | 'custom';
+// No hourly preset: a schedule runs at most once a day
+// (`firesAtMostOnceADay`), and a stored "0 * * * *" reads as custom.
+export type ScheduleMode = 'daily' | 'weekdays' | 'custom';
 export type SchedulePreset = Exclude<ScheduleMode, 'custom'>;
 
 export const SCHEDULE_MODES: readonly ScheduleMode[] = [
   'daily',
   'weekdays',
-  'hourly',
   'custom',
 ];
 
@@ -34,14 +35,12 @@ export interface ParsedSchedule {
 }
 
 const CRON_AT = /^(\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+(\*|1-5)$/;
-const CRON_HOURLY = /^0\s+\*\s+\*\s+\*\s+\*$/;
 
 /** Reads a stored schedule back into the preset it was made from. */
 export function parseSchedule(
   value: string | null | undefined
 ): ParsedSchedule {
   const v = (value ?? '').trim();
-  if (CRON_HOURLY.test(v)) return { mode: 'hourly', time: null };
   const at = CRON_AT.exec(v);
   if (at) {
     const minute = Number(at[1]);
@@ -68,7 +67,6 @@ export function buildSchedule(
   preset: SchedulePreset,
   time?: string | null
 ): string {
-  if (preset === 'hourly') return '0 * * * *';
   const clock = parseClock(time) ?? parseClock(DEFAULT_SCHEDULE_TIME)!;
   const dow = preset === 'weekdays' ? '1-5' : '*';
   return `${clock.minute} ${clock.hour} * * ${dow}`;

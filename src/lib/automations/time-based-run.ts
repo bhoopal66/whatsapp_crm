@@ -9,13 +9,22 @@
 // repeated cron starts each chat at most once per occurrence. A run that
 // dies after its claim is not retried (at most once, as a step is).
 //
-// The audience is the chats at the tag in id order during the grace
-// window. A pass reads only the highest conversation id already claimed
+// The audience is the open and pending chats at the tag (a closed chat
+// is left alone) in id order during the grace window. A pass reads only the highest conversation id already claimed
 // for the occurrence (one row, never the whole claim set, which PostgREST
 // would cut at 1,000 rows), then the chats above it in id order. Chats
 // are only ever offered in that order, so everything at or below the
 // mark was already offered this occurrence; a chat tagged late with an id
 // below the mark is not reached until the next occurrence.
+//
+// At most once a day, twice over: an automation whose schedule could
+// come round more than once a day (`firesAtMostOnceADay`, refused on
+// save since; one saved before is skipped here, logged by id once a
+// pass), and a chat this automation already claimed for an occurrence
+// in the last TIME_BASED_REPEAT_GAP_MS (a schedule edited to a later
+// minute of a day that already ran) is left out. Automation sends have
+// no daily cap and no quiet hours, so this is what keeps a company
+// number from messaging the same customers hour after hour.
 //
 // Runs inside `after()` from `GET /api/automations/cron`, at most once
 // a minute per process. Never throws.
@@ -28,10 +37,14 @@ import { supabaseAdmin } from './admin-client';
 import { runAutomationForSubject } from './engine';
 import {
   dueOccurrence,
+  firesAtMostOnceADay,
+  parseCron,
   TIME_BASED_GRACE_MS,
+  TIME_BASED_REPEAT_GAP_MS,
   timeBasedSubjects,
   type TimeBasedCandidate,
   type TimeBasedConfig,
+  type TimeBasedSubject,
 } from './time-based';
 
 /** Chats one automation starts in one pass; the rest go next minute. */
@@ -39,6 +52,8 @@ export const TIME_BASED_PER_PASS = 100;
 const PAGE = 500;
 /** Pages of tagged chats read for one automation in one pass. */
 const MAX_PAGES = 20;
+/** Chat ids in one read of earlier claims (kept short for the URL). */
+const RECENT_CHUNK = 100;
 
 export interface TimeBasedPassResult {
   due: number;
@@ -59,13 +74,16 @@ export async function runTimeBasedAutomations(
     console.error('[automations] time-based read failed:', error.message);
     return result;
   }
+  const tooOften: string[] = [];
   for (const automation of (automations ?? []) as Automation[]) {
     try {
-      const occurrence = dueOccurrence(
-        automation.trigger_config as TimeBasedConfig,
-        automation.created_at,
-        now
-      );
+      const cfg = automation.trigger_config as TimeBasedConfig;
+      const schedule = typeof cfg?.schedule === 'string' ? cfg.schedule : null;
+      if (parseCron(schedule) && !firesAtMostOnceADay(schedule)) {
+        tooOften.push(automation.id);
+        continue;
+      }
+      const occurrence = dueOccurrence(cfg, automation.created_at, now);
       if (!occurrence) continue;
       result.due += 1;
       result.started += await runOccurrence(automation, occurrence, now);
@@ -76,6 +94,11 @@ export async function runTimeBasedAutomations(
         err instanceof Error ? err.message : err
       );
     }
+  }
+  if (tooOften.length > 0) {
+    console.warn(
+      `[automations] time-based: skipped, schedule runs more than once a day: ${tooOften.join(',')}`
+    );
   }
   return result;
 }
@@ -91,11 +114,36 @@ function taggedChats(automation: Automation, after: string | null) {
     )
     .eq('account_id', automation.account_id)
     .eq('chat_tag_id', cfg.chat_tag_id as string)
-    .is('personal_owner_id', null);
+    .is('personal_owner_id', null)
+    .neq('status', 'closed');
   if (typeof cfg.chat_sub_tag_id === 'string' && cfg.chat_sub_tag_id) {
     q = q.eq('chat_sub_tag_id', cfg.chat_sub_tag_id);
   }
   return after ? q.gt('id', after) : q;
+}
+
+/**
+ * Of `ids`, the chats this automation holds a claim for at an
+ * occurrence since `since`, the current one included. One read of the
+ * claim table's primary key; at most a few rows per chat.
+ */
+async function recentlyClaimed(
+  automationId: string,
+  ids: string[],
+  since: Date
+): Promise<Set<string>> {
+  const { data, error } = await supabaseAdmin()
+    .from('automation_time_runs')
+    .select('conversation_id')
+    .eq('automation_id', automationId)
+    .in('conversation_id', ids)
+    .gte('occurrence_at', since.toISOString());
+  if (error) throw new Error(`recent claims: ${error.message}`);
+  return new Set(
+    ((data ?? []) as { conversation_id: string }[]).map(
+      (r) => r.conversation_id
+    )
+  );
 }
 
 async function runOccurrence(
@@ -116,17 +164,34 @@ async function runOccurrence(
   const mark =
     ((top ?? []) as { conversation_id: string }[])[0]?.conversation_id ?? null;
 
-  const subjects = [];
+  const subjects: TimeBasedSubject[] = [];
   const none: ReadonlySet<string> = new Set();
+  const since = new Date(now.getTime() - TIME_BASED_REPEAT_GAP_MS);
   for (let page = 0; page < MAX_PAGES; page++) {
     const { data, error } = await taggedChats(automation, mark)
       .order('id', { ascending: true })
       .range(page * PAGE, page * PAGE + PAGE - 1);
     if (error) throw new Error(`chats: ${error.message}`);
     const rows = (data ?? []) as unknown as TimeBasedCandidate[];
-    subjects.push(
-      ...timeBasedSubjects(rows, none, TIME_BASED_PER_PASS - subjects.length)
-    );
+    const eligible = timeBasedSubjects(rows, none, rows.length);
+    // A chat this automation ran for lately is left out, read a chunk
+    // at a time and only as far as this pass still has room.
+    for (
+      let i = 0;
+      i < eligible.length && subjects.length < TIME_BASED_PER_PASS;
+      i += RECENT_CHUNK
+    ) {
+      const chunk = eligible.slice(i, i + RECENT_CHUNK);
+      const recent = await recentlyClaimed(
+        automation.id,
+        chunk.map((s) => s.conversationId),
+        since
+      );
+      for (const s of chunk) {
+        if (subjects.length >= TIME_BASED_PER_PASS) break;
+        if (!recent.has(s.conversationId)) subjects.push(s);
+      }
+    }
     if (subjects.length >= TIME_BASED_PER_PASS || rows.length < PAGE) break;
   }
   if (subjects.length === 0) return 0;

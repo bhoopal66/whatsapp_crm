@@ -156,14 +156,46 @@ function matches(spec: CronSpec, at: Date, tz: string): boolean {
   return dom && dow;
 }
 
-function validZone(tz: string | null | undefined): string {
-  if (!tz) return AUTOMATION_TIME_ZONE;
+/**
+ * Whether a schedule comes round at most once a day: it reads, and its
+ * minute and hour are each one plain number (a list, range, step or `*`
+ * there would repeat within the day; the day fields may vary). A legacy
+ * "HH:mm" is one time a day. Automation sends sit outside the daily cap
+ * and quiet hours, so this is what keeps a schedule from messaging every
+ * customer at the tag hourly; `validate.ts` refuses the rest on save and
+ * the cron skips one saved before the rule.
+ */
+export function firesAtMostOnceADay(
+  schedule: string | null | undefined
+): boolean {
+  if (!parseCron(schedule)) return false;
+  const parts = (schedule ?? '').trim().split(/\s+/);
+  if (parts.length === 1) return true; // legacy "HH:mm"
+  return /^\d+$/.test(parts[0]) && /^\d+$/.test(parts[1]);
+}
+
+/**
+ * How recently the same automation may have run for a chat before the
+ * chat is left out of an occurrence. Under a day, so a daily schedule's
+ * next day is never caught (daylight saving makes a day 23 hours), but
+ * it covers a schedule edited to a later minute of a day that already
+ * ran and a repeated wall-clock hour.
+ */
+export const TIME_BASED_REPEAT_GAP_MS = 20 * 60 * 60_000;
+
+/** Whether `tz` is an IANA zone this runtime can read. */
+export function isValidTimeZone(tz: string): boolean {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return tz;
+    return true;
   } catch {
-    return AUTOMATION_TIME_ZONE;
+    return false;
   }
+}
+
+function validZone(tz: string | null | undefined): string {
+  if (!tz) return AUTOMATION_TIME_ZONE;
+  return isValidTimeZone(tz) ? tz : AUTOMATION_TIME_ZONE;
 }
 
 /**
