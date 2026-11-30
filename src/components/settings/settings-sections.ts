@@ -14,6 +14,7 @@ import {
   Handshake,
   Inbox,
   KeyRound,
+  NotebookPen,
   LayoutGrid,
   MessageCircle,
   MessagesSquare,
@@ -105,6 +106,7 @@ export const SETTINGS_SECTIONS = [
   // Integrations: outside systems wired in.
   'phone-system',
   'phone-extensions',
+  'note-taker',
   'api',
   'web-form',
 ] as const;
@@ -389,6 +391,14 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   'phone-extensions': {
     id: 'phone-extensions',
     icon: PhoneForwarded,
+    category: 'integrations',
+    minRole: 'admin',
+  },
+  // The meeting note taker's Vexa server (migration 359): an outside
+  // system wired in; admin+, like its routes (the key lives there).
+  'note-taker': {
+    id: 'note-taker',
+    icon: NotebookPen,
     category: 'integrations',
     minRole: 'admin',
   },

@@ -79,6 +79,25 @@ in linked WhatsApp groups" in `docs/case-desk.md`).
   check them before sending. Only documents you can open are named; the
   customer never sees it. No migration.
 
+### Added: meeting note taker (open source, self-hosted)
+
+**Migration required:** apply `359_meeting_notetaker.sql` (after 343;
+apply in order, once: re-running 154, 202, 290 or 343 afterwards drops
+'meeting_notes' from the AI usage log list again).
+
+- **Meeting notes** in the sidebar: paste a Google Meet link and press
+  **Send note taker**. A bot from your own [Vexa](https://github.com/Vexa-ai/vexa)
+  server joins the meeting (admit it from the lobby) and transcribes it.
+- When the meeting ends, the CRM's AI writes the notes: a summary, key
+  points, decisions and action items with owners, with the transcript
+  under them. **Stop note taker** ends it early; **Refresh** checks now.
+- Settings → **Note taker** (owners and admins): the Vexa server address,
+  its key (saved encrypted, never shown again), the bot's name and a
+  connection test. Off until switched on.
+- The person who sent the note taker sees their meetings; owners and admins
+  see all. Notes written count under AI usage → Meeting notes.
+- Set-up guide: `docs/notetaker.md`.
+
 ### Added: call summary and suggested follow-ups
 
 - Under a call's transcript, **Summarise and suggest tasks** gives a

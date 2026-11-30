@@ -12,7 +12,8 @@ export interface LogAiUsageArgs {
     | 'translate'
     | 'hr_agent'
     | 'kb_learn'
-    | 'chat_assist';
+    | 'chat_assist'
+    | 'meeting_notes';
   provider: AiProvider;
   model: string;
   /** Provider usage; a no-op when null (nothing worth recording). */

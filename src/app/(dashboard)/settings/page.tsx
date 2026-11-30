@@ -228,6 +228,13 @@ const PhoneExtensionsPanel = dynamic(
     ),
   { loading: PanelLoading }
 );
+const NotetakerSettingsPanel = dynamic(
+  () =>
+    import('@/components/notetaker/notetaker-settings-panel').then(
+      (m) => m.NotetakerSettingsPanel
+    ),
+  { loading: PanelLoading }
+);
 const PhoneSystemPanel = dynamic(
   () =>
     import('@/components/settings/phone-system/phone-system-panel').then(
@@ -347,6 +354,9 @@ const PRELOADERS: Record<
   ],
   'phone-extensions': [
     () => import('@/components/settings/phone-system/extensions-page'),
+  ],
+  'note-taker': [
+    () => import('@/components/notetaker/notetaker-settings-panel'),
   ],
   ai: [() => import('@/components/agents/ai-agents-area')],
 };
@@ -569,6 +579,7 @@ function SettingsPageInner() {
     'web-form': <WebFormPanel />,
     'phone-system': <PhoneSystemPanel />,
     'phone-extensions': <PhoneExtensionsPanel />,
+    'note-taker': <NotetakerSettingsPanel />,
     ai: (
       <SettingsAiAgents
         agentTab={agentTab}

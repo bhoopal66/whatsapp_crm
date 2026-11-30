@@ -1860,3 +1860,10 @@ jobs:
       # time cancels the old row; a passed time is stale. Rolled back.
       - name: Verify the interview reminder (365)
         run: supabase db query --local --file supabase/ci/verify-hr-interview-reminder.sql
+
+      # Migration 359: the meeting note taker. No client role reads or
+      # writes the settings (the Vexa key); a session is read by its
+      # sender and owners/admins only; one live bot per meeting code; the
+      # usage log takes 'meeting_notes' and keeps 343's list. Rolled back.
+      - name: Verify meeting note taker (359)
+        run: supabase db query --local --file supabase/ci/verify-meeting-notetaker.sql

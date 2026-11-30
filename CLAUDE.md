@@ -173,6 +173,7 @@ module gets its own file and one line here; don't grow this file.
 - **CRM memory and vault** (`lib/memory/*`, `lib/vault/*`, 121, 129) → `memory-vault.md`. Redact (and tokenise) before storing; the app encrypts, never the DB.
 - **Assistant safety** (`lib/assist/*`, `lib/chat-assist/*`, `lib/case-assist/*`, `lib/call-assist/*`, 120, 132, 343) → `assistant-safety.md`. Called only by the inbox, case and call-transcript Assistant panels, always supervised (every WRITE waits for the person); no tool sends to a customer; fail closed; the model never sees the nonce.
 - **Copilot** (`copilot/`, `lib/copilot/*`, `/api/copilot/*`) → `copilot.md`. A separate eve service on a read-only v1 key; owners/admins only; the app mints every token and seals each session to its person; every message passes `assertAiTransfer`.
+- **Meeting note taker** (`lib/notetaker/*`, 359) → `notetaker.md`. A self-hosted Vexa bot for Google Meet; settings have no client grant (the key never leaves the server); read the session through RLS before any service-role step; notes claimed once.
 - **Video meetings** (`lib/meetings/*`, 106, 111–112, 176) → `meetings.md`. The session owns the call; background effects fail closed; keep the pre-176 fallback.
 - **Calendar and web push** (`lib/calendar/*`, `lib/push/*`, 108–110, 117, 197) → `calendar-push.md`. Only the organiser edits; push routes 503 without VAPID keys.
 - **Smart insights** (`lib/insights/*`, 147–153, 197) → `smart-insights.md`. Off until switched on; ordinal keys and redacted text only; a person always wins.
@@ -330,6 +331,6 @@ after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
   `hr-workflows.md`, `case-desk.md`, `privacy.md`, `monitoring.md`,
   `case-csat.md`, `chat-notes.md`, `voice-library.md`, `web-form.md`,
   `recycle.md`, `funnel-report.md`, `chat-tag-report.md`, `copilot.md`,
-  `call-transcripts.md`.
+  `call-transcripts.md`, `notetaker.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.

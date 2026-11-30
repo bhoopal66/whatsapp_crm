@@ -144,6 +144,14 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // 359: a meeting note taker session linked to a customer (contact_id):
+  // its transcript and AI notes. Unlinked sessions name no customer.
+  notetaker_sessions: {
+    link: 'contact',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
   conversation_insight_events: {
     link: 'conversation',
     class: 'content',
@@ -931,6 +939,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'kb_learn_settings',
             // 343: the in-chat AI assistant's per-workspace switch.
             'inbox_assistant_settings',
+            // 359: the workspace's Vexa server (URL, encrypted key, bot name).
+            'notetaker_settings',
             'assignment_settings',
             'automations',
             'automation_steps',

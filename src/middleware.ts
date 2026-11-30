@@ -332,6 +332,7 @@ async function handle(request: NextRequest, seen: Seen) {
     '/journeys',
     '/calls',
     '/meetings',
+    '/meeting-notes',
     '/calendar',
     '/groups',
     '/group-wall',

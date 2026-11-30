@@ -34,7 +34,7 @@ const VIEWER = {
   // is agent and up); the group wall has /groups' guards and visibility.
   groups: ['/groups', '/group-wall'],
   customers: ['/contacts', '/pipelines'],
-  collaboration: ['/chat', '/meetings', '/calendar'],
+  collaboration: ['/chat', '/meetings', '/meeting-notes', '/calendar'],
 };
 
 /** An agent and up: Journeys (module 016) and Bank submissions are agent+. */
