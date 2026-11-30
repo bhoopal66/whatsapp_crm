@@ -14324,6 +14324,54 @@
         "off": "Off",
         "shadow": "Shadow (hidden)",
         "on": "On"
+      },
+      "thresholds": {
+        "title": "Thresholds per question",
+        "hint": "The probability an answer needs for each band, from 0 to 1 (for example 0.95). Leave a field blank and that band is never given. Possible must be at or below Strong. Set them after the shadow measurement; saving one again restores a Strong band switched off by the daily check.",
+        "demoted": "Strong was switched off by the daily check (too often wrong). Save again to restore it.",
+        "never": "Never",
+        "fieldFor": "{band} threshold for {question}",
+        "save": "Save",
+        "errors": {
+          "range": "Each threshold is blank or a number above 0 and up to 1.",
+          "order": "Possible must be at or below Strong."
+        }
+      }
+    },
+    "jevRead": {
+      "title": "Jev reads this as",
+      "adviceOnly": "A suggestion only. You decide how this upload is sorted.",
+      "bands": {
+        "strong": "Strong",
+        "possible": "Possible"
+      },
+      "questions": {
+        "kind": "What it is:",
+        "bank": "Bank:",
+        "doc": "Document:",
+        "slot": "The document asked for:",
+        "legible": "Legible:",
+        "complete": "Complete:",
+        "sameAs": "A re-scan of an earlier file:",
+        "needsAction": "Needs someone to act:",
+        "urgency": "Urgency:",
+        "other": "Other:"
+      },
+      "answers": {
+        "kind_new_case": "A new application",
+        "kind_pending_doc": "A document a case is waiting for",
+        "kind_info": "An update about a case",
+        "kind_not_case_related": "Not about a bank application",
+        "noBank": "No bank named",
+        "doc_other": "Another document",
+        "doc_unreadable": "Unreadable",
+        "urgency_low": "Low",
+        "urgency_medium": "Medium",
+        "urgency_high": "High",
+        "urgency_urgent": "Urgent",
+        "yes": "Yes",
+        "no": "No",
+        "unknown": "Not clear"
       }
     }
   },

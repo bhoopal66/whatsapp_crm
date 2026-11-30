@@ -6,8 +6,15 @@ import { describe, expect, it } from 'vitest';
 import {
   JUDGE_MODES,
   JUDGE_QUESTION_ID,
+  bandBadge,
+  judgeQuestionKey,
+  judgmentWording,
   parseJudgeSettings,
+  parseThresholdInput,
+  thresholdPairError,
+  thresholdRows,
   thresholdValue,
+  visibleJudgments,
 } from './judge';
 
 const SQL = readFileSync(
@@ -78,5 +85,154 @@ describe('thresholdValue', () => {
     expect(thresholdValue(1)).toBe(1);
     for (const bad of [0, -0.1, 1.1, '0.9', Number.NaN, undefined])
       expect(thresholdValue(bad)).toBeUndefined();
+  });
+});
+
+describe('visibleJudgments (what a sorter is shown, 373)', () => {
+  const row = (o: Record<string, unknown> = {}) => ({
+    question_id: 'J1',
+    answer: 'pending_doc',
+    band: 'strong',
+    mode: 'on',
+    shown: true,
+    ...o,
+  });
+
+  it('keeps a shown Strong or Possible answer of a bank in mode on', () => {
+    expect(
+      visibleJudgments([
+        row({ question_id: 'J2', answer: 'RAK', band: 'possible' }),
+        row(),
+      ])
+    ).toEqual([
+      { questionId: 'J1', answer: 'pending_doc', band: 'strong' },
+      { questionId: 'J2', answer: 'RAK', band: 'possible' },
+    ]);
+  });
+
+  it('shows nothing stored in shadow, not shown, or without a band', () => {
+    expect(
+      visibleJudgments([
+        row({ mode: 'shadow', shown: false }),
+        row({ question_id: 'J2', mode: 'shadow' }),
+        row({ question_id: 'J3', shown: false }),
+        row({ question_id: 'J6', band: 'none' }),
+        row({ question_id: 'J7a', shown: 'true' }),
+      ])
+    ).toEqual([]);
+  });
+
+  it('fails closed on anything malformed, one row per question, in order', () => {
+    expect(visibleJudgments(null)).toEqual([]);
+    expect(visibleJudgments({ question_id: 'J1' })).toEqual([]);
+    expect(
+      visibleJudgments([
+        row({ question_id: 'J10b', answer: 'high' }),
+        row({ question_id: 'J7b', answer: 'yes' }),
+        row({ question_id: 'J7a', answer: 'free text here' }),
+        row({ question_id: 'hello' }),
+        row(),
+        row({ answer: 'info' }),
+      ]).map((j) => `${j.questionId}:${j.answer}`)
+    ).toEqual(['J1:pending_doc', 'J7b:yes', 'J10b:high']);
+  });
+});
+
+describe('bandBadge and judgmentWording', () => {
+  it('words a band with a status tone', () => {
+    expect(bandBadge('strong')).toEqual({
+      labelKey: 'bands.strong',
+      className: 'bg-success-soft text-success',
+    });
+    expect(bandBadge('possible').labelKey).toBe('bands.possible');
+  });
+
+  it('words each question, never the raw label for an unknown answer', () => {
+    const w = (questionId: string, answer: string) =>
+      judgmentWording({ questionId, answer, band: 'strong' });
+    expect(w('J1', 'pending_doc')).toEqual({
+      question: 'kind',
+      kind: 'key',
+      key: 'kind_pending_doc',
+    });
+    expect(w('J1', 'nonsense')).toEqual({
+      question: 'kind',
+      kind: 'key',
+      key: 'unknown',
+    });
+    expect(w('J2', 'RAK')).toEqual({
+      question: 'bank',
+      kind: 'bank',
+      code: 'RAK',
+    });
+    expect(w('J2', 'none_stated')).toMatchObject({ key: 'noBank' });
+    expect(w('J3', 'moa')).toEqual({
+      question: 'doc',
+      kind: 'doc',
+      key: 'moa',
+    });
+    expect(w('J3', 'unreadable')).toMatchObject({ key: 'doc_unreadable' });
+    expect(w('J7a', 'no')).toEqual({
+      question: 'legible',
+      kind: 'key',
+      key: 'no',
+    });
+    expect(w('J9b', 'yes')).toMatchObject({ question: 'sameAs', key: 'yes' });
+    expect(w('J10b', 'urgent')).toMatchObject({ key: 'urgency_urgent' });
+    expect(w('J5', 'yes')).toEqual({
+      question: 'other',
+      kind: 'key',
+      key: 'unknown',
+    });
+  });
+});
+
+describe('threshold inputs (the route and 367 rule)', () => {
+  it('reads blank as null and refuses out of (0, 1]', () => {
+    expect(parseThresholdInput('  ')).toBeNull();
+    expect(parseThresholdInput('0.9')).toBe(0.9);
+    expect(parseThresholdInput('1')).toBe(1);
+    for (const bad of ['0', '1.01', '-0.2', 'abc'])
+      expect(parseThresholdInput(bad)).toBeUndefined();
+  });
+
+  it('wants Possible at or below Strong', () => {
+    expect(thresholdPairError(0.9, 0.6)).toBeNull();
+    expect(thresholdPairError(null, 0.6)).toBeNull();
+    expect(thresholdPairError(0.9, 0.9)).toBeNull();
+    expect(thresholdPairError(0.6, 0.9)).toBe('order');
+    expect(thresholdPairError(undefined, 0.5)).toBe('range');
+  });
+});
+
+describe('thresholdRows', () => {
+  it('lists every question, stored values over the defaults, in order', () => {
+    const rows = thresholdRows([
+      { questionId: 'J3', strong: 0.95, possible: 0.7, demotedAt: null },
+      { questionId: 'J11', strong: 0.9, possible: null, demotedAt: null },
+    ]);
+    expect(rows.map((r) => r.questionId)).toEqual([
+      'J1',
+      'J2',
+      'J3',
+      'J6',
+      'J7a',
+      'J7b',
+      'J9a',
+      'J9b',
+      'J9c',
+      'J10a',
+      'J10b',
+      'J11',
+    ]);
+    expect(rows[0]).toEqual({
+      questionId: 'J1',
+      strong: null,
+      possible: null,
+      demotedAt: null,
+    });
+    expect(rows[2]).toMatchObject({ strong: 0.95, possible: 0.7 });
+    expect(judgeQuestionKey('J7b')).toBe('complete');
+    expect(judgeQuestionKey('J11')).toBe('other');
   });
 });

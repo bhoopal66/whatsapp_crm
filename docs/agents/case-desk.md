@@ -244,3 +244,11 @@ package 035a-c. `docs/case-desk.md` is the contract.
   Strong answers) demotes in SQL and returns the last day's demotions, so
   `runDeskJudgeDemotions` raises the lead's task idempotently
   (`source_ref` = question + demotion time) even after a failed run.
+- **373 (Jev on uploads, mode On).** The sorting queue's "Jev reads this
+  as" lines read only `desk_judgments_shown` (sorters, `intake_scope_ok`,
+  an untagged upload whose bank is STILL in mode on, rows stored shown;
+  anything else answers no rows), then `visibleJudgments` filters again
+  (mode on, shown, Strong/Possible). Never prefills the sort form.
+  Thresholds are edited in Settings -> Case desk (`ThresholdRow`), checked
+  client-side with `thresholdPairError`, the route's and 367's rule.
+  `verify-desk-judgments-read.sql`.

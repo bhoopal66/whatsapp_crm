@@ -85,3 +85,180 @@ export function thresholdValue(v: unknown): number | null | undefined {
     ? v
     : undefined;
 }
+
+/** A threshold typed in the settings: '' is null (that band never given). */
+export function parseThresholdInput(s: string): number | null | undefined {
+  const t = s.trim();
+  return t === '' ? null : thresholdValue(Number(t));
+}
+
+/** The route's and 367's rule: each null or in (0, 1], Possible <= Strong. */
+export function thresholdPairError(
+  strong: number | null | undefined,
+  possible: number | null | undefined
+): 'range' | 'order' | null {
+  if (strong === undefined || possible === undefined) return 'range';
+  if (strong !== null && possible !== null && possible > strong) return 'order';
+  return null;
+}
+
+// ---------- what a sorter is shown (migration 373) ----------
+
+/** The bands a sorter may see; 'none' is never shown. */
+export const JUDGE_SHOWN_BANDS = ['strong', 'possible'] as const;
+export type JudgeBand = (typeof JUDGE_SHOWN_BANDS)[number];
+
+/** One shown judgment: an option label and its band. Advice only. */
+export interface ShownJudgment {
+  questionId: string;
+  answer: string;
+  band: JudgeBand;
+}
+
+const ANSWER_LABEL = /^[A-Za-z0-9_]{1,64}$/;
+const BANDS: ReadonlySet<string> = new Set(JUDGE_SHOWN_BANDS);
+
+/** Screen order J1 … J10b: by number, then part. */
+function questionOrder(id: string): number {
+  const m = /^J([0-9]{1,2})([a-z]?)$/.exec(id);
+  return m ? Number(m[1]) * 100 + (m[2] ? m[2].charCodeAt(0) - 96 : 0) : 1e6;
+}
+
+/**
+ * 373's desk_judgments_shown rows as the sorting queue shows them. Fails
+ * closed a second time after the database: only a row stored in mode
+ * 'on', marked shown, with a Strong or Possible band and an option-shaped
+ * answer is kept; one per question (the first), in question order.
+ */
+export function visibleJudgments(rows: unknown): ShownJudgment[] {
+  if (!Array.isArray(rows)) return [];
+  const seen = new Set<string>();
+  const out: ShownJudgment[] = [];
+  for (const row of rows) {
+    const r = obj(row);
+    if (r.mode !== 'on' || r.shown !== true) continue;
+    if (typeof r.band !== 'string' || !BANDS.has(r.band)) continue;
+    const q = r.question_id;
+    const a = r.answer;
+    if (typeof q !== 'string' || !JUDGE_QUESTION_ID.test(q) || seen.has(q))
+      continue;
+    if (typeof a !== 'string' || !ANSWER_LABEL.test(a)) continue;
+    seen.add(q);
+    out.push({ questionId: q, answer: a, band: r.band as JudgeBand });
+  }
+  return out.sort(
+    (x, y) => questionOrder(x.questionId) - questionOrder(y.questionId)
+  );
+}
+
+/** A band's badge: its key under Desk.jevRead.bands and its tone. */
+export function bandBadge(band: JudgeBand): {
+  labelKey: `bands.${JudgeBand}`;
+  className: string;
+} {
+  return band === 'strong'
+    ? { labelKey: 'bands.strong', className: 'bg-success-soft text-success' }
+    : { labelKey: 'bands.possible', className: 'bg-info-soft text-info' };
+}
+
+/**
+ * How a shown answer is worded: the question's key under
+ * Desk.jevRead.questions, and the answer as a key under Desk.jevRead.answers
+ * or a bank code / document key the screen names itself. An answer this
+ * screen does not know reads `unknown`, never the raw label.
+ */
+export type JudgmentWording =
+  | { question: string; kind: 'key'; key: string }
+  | { question: string; kind: 'bank'; code: string }
+  | { question: string; kind: 'doc'; key: string };
+
+const YES_NO_QUESTIONS: Record<string, string> = {
+  J6: 'slot',
+  J7a: 'legible',
+  J7b: 'complete',
+  J9a: 'sameAs',
+  J9b: 'sameAs',
+  J9c: 'sameAs',
+  J10a: 'needsAction',
+};
+const KINDS = new Set(['new_case', 'pending_doc', 'info', 'not_case_related']);
+const URGENCY = new Set(['low', 'medium', 'high', 'urgent']);
+
+/** The questions a threshold is set for, in screen order (J9a-c: re-scans). */
+export const JUDGE_THRESHOLD_QUESTIONS = [
+  'J1',
+  'J2',
+  'J3',
+  'J6',
+  'J7a',
+  'J7b',
+  'J9a',
+  'J9b',
+  'J9c',
+  'J10a',
+  'J10b',
+] as const;
+
+/** A question's key under Desk.jevRead.questions. */
+export function judgeQuestionKey(questionId: string): string {
+  if (questionId === 'J1') return 'kind';
+  if (questionId === 'J2') return 'bank';
+  if (questionId === 'J3') return 'doc';
+  if (questionId === 'J10b') return 'urgency';
+  return YES_NO_QUESTIONS[questionId] ?? 'other';
+}
+
+/**
+ * Every threshold question with its stored values (none stored: both
+ * null, the band is never given), plus any other stored question.
+ */
+export function thresholdRows(
+  stored: readonly JudgeThreshold[]
+): JudgeThreshold[] {
+  const byId = new Map(stored.map((t) => [t.questionId, t]));
+  const ids: string[] = [...JUDGE_THRESHOLD_QUESTIONS];
+  for (const t of stored)
+    if (!ids.includes(t.questionId)) ids.push(t.questionId);
+  return ids
+    .sort((a, b) => questionOrder(a) - questionOrder(b))
+    .map(
+      (id) =>
+        byId.get(id) ?? {
+          questionId: id,
+          strong: null,
+          possible: null,
+          demotedAt: null,
+        }
+    );
+}
+
+export function judgmentWording(j: ShownJudgment): JudgmentWording {
+  const a = j.answer;
+  const q = j.questionId;
+  if (q === 'J1')
+    return KINDS.has(a)
+      ? { question: 'kind', kind: 'key', key: `kind_${a}` }
+      : { question: 'kind', kind: 'key', key: 'unknown' };
+  if (q === 'J2')
+    return a === 'none_stated'
+      ? { question: 'bank', kind: 'key', key: 'noBank' }
+      : { question: 'bank', kind: 'bank', code: a };
+  if (q === 'J3')
+    return a === 'other' || a === 'unreadable'
+      ? { question: 'doc', kind: 'key', key: `doc_${a}` }
+      : { question: 'doc', kind: 'doc', key: a };
+  if (q === 'J10b')
+    return {
+      question: 'urgency',
+      kind: 'key',
+      key: URGENCY.has(a) ? `urgency_${a}` : 'unknown',
+    };
+  const yn = YES_NO_QUESTIONS[q];
+  if (yn)
+    return {
+      question: yn,
+      kind: 'key',
+      key: a === 'yes' || a === 'no' ? a : 'unknown',
+    };
+  return { question: 'other', kind: 'key', key: 'unknown' };
+}
