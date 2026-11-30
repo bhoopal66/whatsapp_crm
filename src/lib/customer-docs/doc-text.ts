@@ -352,8 +352,10 @@ export function ocrImage(
     if (bytes.length > MAX_IMAGE_BYTES) return null;
     // A decompression bomb (a tiny file declaring a huge canvas) must
     // never reach tesseract's decoder.
+    // Only PNG and JPEG headers are read, so any other kind has no known
+    // size and is not OCR'd at all.
     const size = imageDimensions(bytes);
-    if (size && size.width * size.height > MAX_IMAGE_PIXELS) return null;
+    if (!size || size.width * size.height > MAX_IMAGE_PIXELS) return null;
     return tesseract(bytes, opts);
   });
 }
@@ -367,6 +369,11 @@ function countLetters(text: string, enough: number): number {
   return count;
 }
 
+/** True when a PDF's text layer is real text, not a stamp on a scan. */
+export function hasTextLayer(text: string): boolean {
+  return countLetters(text, MIN_PDF_TEXT_LETTERS) >= MIN_PDF_TEXT_LETTERS;
+}
+
 export function extractDocText(
   bytes: Uint8Array,
   opts?: DocTextOptions
@@ -376,10 +383,7 @@ export function extractDocText(
     if (kind === null) return null;
     if (kind === 'pdf') {
       const text = await pdfText(bytes, opts);
-      if (
-        text !== null &&
-        countLetters(text, MIN_PDF_TEXT_LETTERS) >= MIN_PDF_TEXT_LETTERS
-      ) {
+      if (text !== null && hasTextLayer(text)) {
         return { text, source: 'pdf-text' };
       }
       const ocr = await ocrPdfFirstPage(bytes, opts);

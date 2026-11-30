@@ -36,7 +36,12 @@ import {
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
 import { detectDocType } from '@/lib/customer-docs/doc-detect';
-import { extractDocText, ocrPdfFirstPage } from '@/lib/customer-docs/doc-text';
+import {
+  extractDocText,
+  hasTextLayer,
+  ocrPdfFirstPage,
+  type DocTextOptions,
+} from '@/lib/customer-docs/doc-text';
 import { BodyTooLargeError } from '@/lib/media/capped-body';
 import {
   encodedObjectPath,
@@ -1172,13 +1177,17 @@ export type Detect = (bytes: Uint8Array) => Promise<{ label: string } | null>;
  */
 export async function detectDocument(
   bytes: Uint8Array,
-  ocrLangs: string
+  ocrLangs: string,
+  opts?: Omit<DocTextOptions, 'ocrLangs'>
 ): Promise<{ label: string } | null> {
-  const got = await extractDocText(bytes, { ocrLangs });
+  const textOpts = { ...opts, ocrLangs };
+  const got = await extractDocText(bytes, textOpts);
   if (got === null) return null;
   const guess = detectDocType(got.text);
   if (guess !== null || got.source !== 'pdf-text') return guess;
-  const ocr = await ocrPdfFirstPage(bytes, { ocrLangs });
+  // A short text layer already had its OCR pass inside extractDocText.
+  if (!hasTextLayer(got.text)) return null;
+  const ocr = await ocrPdfFirstPage(bytes, textOpts);
   return ocr === null ? null : detectDocType(ocr);
 }
 
