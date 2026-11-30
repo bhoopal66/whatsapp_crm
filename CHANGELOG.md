@@ -12,6 +12,19 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: call transcription through OpenAI shows in AI usage (**Migration required: 369**)
+
+When call transcripts are sent to OpenAI (`CALL_TRANSCRIBE_URL` set to
+`https://api.openai.com`), each call is now recorded in AI usage as
+*call_transcribe*, with its model and its cost from the audio length
+(whisper-1 and gpt-4o-transcribe $0.006 a minute, gpt-4o-mini-transcribe
+$0.003; another model is counted at $0). A transcription OpenAI refused
+is not billed and is not recorded. Your own speech-to-text service is
+not an AI provider and is still not recorded.
+**Migration required: 369** (`369_transcribe_usage.sql`, after 359;
+apply in order, once): it adds the mode and an `ai_usage_log.cost_usd`
+column.
+
 ### Added: the group wall
 
 **Group wall** (under Conversations) shows up to 8 WhatsApp groups side

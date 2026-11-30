@@ -11,6 +11,7 @@ import {
   TRANSCRIBE_MAX_ATTEMPTS,
   TRANSCRIBE_MAX_BYTES,
   dueCandidates,
+  transcribeCostUsd,
   normaliseLanguage,
   readTranscribeConfig,
   tidyTranscript,
@@ -190,8 +191,10 @@ function fakeDb(opts: {
   playable?: boolean;
   audio?: Uint8Array | null;
   settingsError?: boolean;
+  usageInsert?: 'throws';
 }) {
   const writes: Array<{ op: string; row: Record<string, unknown> }> = [];
+  const usageRows: Record<string, unknown>[] = [];
   const rpc = vi.fn(async () => ({ data: opts.playable ?? true, error: null }));
   const download = vi.fn(async () =>
     opts.audio === null
@@ -220,6 +223,12 @@ function fakeDb(opts: {
     q.limit = async () => result();
     q.then = (res: (v: unknown) => unknown) =>
       Promise.resolve(result()).then(res);
+    q.insert = async (row: Record<string, unknown>) => {
+      if (table !== 'ai_usage_log') throw new Error(`insert into ${table}`);
+      if (opts.usageInsert === 'throws') throw new Error('db down');
+      usageRows.push(row);
+      return { error: null };
+    };
     q.upsert = async (row: Record<string, unknown>) => {
       writes.push({ op: 'upsert', row });
       return { error: null };
@@ -240,7 +249,7 @@ function fakeDb(opts: {
     rpc,
     storage: { from: () => ({ download }) },
   } as unknown as SupabaseClient;
-  return { db, writes, rpc, download };
+  return { db, writes, rpc, download, usageRows };
 }
 
 const RECS = [
@@ -383,5 +392,129 @@ describe('transcribePendingRecordings', () => {
     expect(
       new AiError('x', { code: 'transfer_basis_required' })
     ).toBeInstanceOf(Error);
+  });
+});
+
+// Migration 369: a call sent to OpenAI records one ai_usage_log outcome
+// with its cost; the operator's own service records none.
+describe('transcription usage', () => {
+  const OPENAI = { CALL_TRANSCRIBE_URL: 'https://api.openai.com' };
+  const run = (
+    db: SupabaseClient,
+    env: Record<string, string>,
+    answer: () => Response
+  ) =>
+    transcribePendingRecordings({
+      db,
+      now: () => NOW,
+      deadline: NOW + 45_000,
+      env,
+      fetcher: vi.fn(async () => answer()) as unknown as typeof fetch,
+      transferCheck: vi.fn(async () => true),
+    });
+
+  it('prices audio by the minute, and an unknown model or length at 0', () => {
+    expect(transcribeCostUsd('whisper-1', 90)).toBe(0.009);
+    expect(transcribeCostUsd('gpt-4o-transcribe', 60)).toBe(0.006);
+    expect(transcribeCostUsd('gpt-4o-mini-transcribe', 120)).toBe(0.006);
+    expect(transcribeCostUsd('some-new-model', 600)).toBe(0);
+    expect(transcribeCostUsd('whisper-1', null)).toBe(0);
+  });
+
+  it('logs one call_transcribe row with its cost for an OpenAI transcript', async () => {
+    const { db, usageRows } = fakeDb({ recordings: RECS });
+    const out = await run(db, OPENAI, () =>
+      Response.json({ text: 'Marhaba', language: 'ar', duration: 90 })
+    );
+    expect(out).toEqual({ done: 1, failed: 0, skipped: 0 });
+    expect(usageRows).toEqual([
+      {
+        account_id: ACC,
+        conversation_id: null,
+        mode: 'call_transcribe',
+        provider: 'openai',
+        model: 'whisper-1',
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        total_tokens: 0,
+        cost_usd: 0.009,
+      },
+    ]);
+  });
+
+  it('keeps the tokens a gpt-4o transcribe model reports', async () => {
+    const { db, usageRows } = fakeDb({ recordings: RECS });
+    await run(
+      db,
+      { ...OPENAI, CALL_TRANSCRIBE_MODEL: 'gpt-4o-mini-transcribe' },
+      () =>
+        Response.json({
+          text: 'Hello',
+          usage: {
+            type: 'tokens',
+            input_tokens: 40,
+            output_tokens: 10,
+            total_tokens: 50,
+          },
+        })
+    );
+    expect(usageRows).toHaveLength(1);
+    expect(usageRows[0]).toMatchObject({
+      model: 'gpt-4o-mini-transcribe',
+      prompt_tokens: 40,
+      completion_tokens: 10,
+      total_tokens: 50,
+      // No audio length given: counted, not priced.
+      cost_usd: 0,
+    });
+  });
+
+  it('logs one row for a billed failure, none for a provider error', async () => {
+    const billed = fakeDb({ recordings: RECS });
+    expect(
+      await run(billed.db, OPENAI, () =>
+        Response.json({ text: '   ', duration: 30 })
+      )
+    ).toEqual({ done: 0, failed: 1, skipped: 0 });
+    expect(billed.usageRows).toHaveLength(1);
+    expect(billed.usageRows[0]).toMatchObject({
+      mode: 'call_transcribe',
+      cost_usd: 0.003,
+    });
+
+    const refused = fakeDb({ recordings: RECS });
+    expect(
+      await run(
+        refused.db,
+        OPENAI,
+        () => new Response('server error', { status: 500 })
+      )
+    ).toEqual({ done: 0, failed: 1, skipped: 0 });
+    expect(refused.usageRows).toEqual([]);
+    expect(refused.writes.at(-1)?.row).toMatchObject({ error: 'rejected' });
+  });
+
+  it("logs nothing for the operator's own service", async () => {
+    const { db, usageRows } = fakeDb({ recordings: RECS });
+    const out = await run(db, ENV, () =>
+      Response.json({ text: 'Marhaba', duration: 90 })
+    );
+    expect(out.done).toBe(1);
+    expect(usageRows).toEqual([]);
+  });
+
+  it('still saves the transcript when the usage log fails', async () => {
+    const { db, writes } = fakeDb({
+      recordings: RECS,
+      usageInsert: 'throws',
+    });
+    const out = await run(db, OPENAI, () =>
+      Response.json({ text: 'Marhaba', duration: 90 })
+    );
+    expect(out).toEqual({ done: 1, failed: 0, skipped: 0 });
+    expect(writes.at(-1)).toMatchObject({
+      op: 'update',
+      row: { status: 'done', body: 'Marhaba' },
+    });
   });
 });

@@ -97,6 +97,7 @@ export async function GET(request: Request) {
       kb_learn: { calls: 0, tokens: 0 },
       chat_assist: { calls: 0, tokens: 0 },
       meeting_notes: { calls: 0, tokens: 0 },
+      call_transcribe: { calls: 0, tokens: 0 },
     };
     const modelMap = new Map<
       string,
@@ -119,7 +120,7 @@ export async function GET(request: Request) {
       completionTokens += r.completion_tokens;
       totalTokens += r.total_tokens;
 
-      // `mode` is DB-CHECK-constrained to these six values (343).
+      // `mode` is DB-CHECK-constrained to the values above (369).
       byMode[r.mode].calls += 1;
       byMode[r.mode].tokens += r.total_tokens;
 

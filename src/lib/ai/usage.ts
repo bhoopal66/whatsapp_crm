@@ -13,11 +13,16 @@ export interface LogAiUsageArgs {
     | 'hr_agent'
     | 'kb_learn'
     | 'chat_assist'
-    | 'meeting_notes';
+    | 'meeting_notes'
+    | 'call_transcribe';
   provider: AiProvider;
   model: string;
   /** Provider usage; a no-op when null (nothing worth recording). */
   usage: AiUsage | null;
+  /** USD, for a call billed by the audio minute rather than by tokens
+   *  (`call_transcribe`, migration 369). Left out of the row when
+   *  undefined, so a token-priced call writes no cost. */
+  costUsd?: number;
 }
 
 /**
@@ -48,6 +53,7 @@ export async function logAiUsage(
       prompt_tokens: args.usage.promptTokens,
       completion_tokens: args.usage.completionTokens,
       total_tokens: args.usage.totalTokens,
+      ...(args.costUsd !== undefined ? { cost_usd: args.costUsd } : {}),
     });
     if (error) {
       console.error('[ai usage] log insert failed:', error);
