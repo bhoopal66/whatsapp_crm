@@ -55,6 +55,7 @@ export interface DigestSummary {
   queued: number;
   sent: number;
   failed: number;
+  unconfirmed: number;
 }
 
 /**
@@ -66,15 +67,22 @@ export const DIGEST_CLAIM_LIMIT = 5;
 /**
  * Queue today's digests, claim what may go now and send each once. A
  * send that throws is marked failed with the error's name only (never
- * its text, which can carry a number or URL); a claim the process never
- * marks becomes 'unconfirmed' in SQL and is never resent.
+ * its text, which can carry a number or URL). One the gateway may have
+ * sent (DigestUnconfirmed: a timeout, a 5xx) is marked 'unconfirmed' and,
+ * like a claim the process never marks, counts toward the shared daily
+ * cap and is never resent (migration 377).
  */
 export async function runDeskDigests(
   db: SupabaseClient,
   send: DigestSender,
   now: () => Date = () => new Date()
 ): Promise<DigestSummary | null> {
-  const summary: DigestSummary = { queued: 0, sent: 0, failed: 0 };
+  const summary: DigestSummary = {
+    queued: 0,
+    sent: 0,
+    failed: 0,
+    unconfirmed: 0,
+  };
   try {
     const q = await db.rpc('desk_digest_enqueue', {
       p_now: now().toISOString(),
@@ -101,7 +109,7 @@ export async function runDeskDigests(
         templateName: String(r.template_name),
         language: String(r.language ?? 'en'),
       };
-      let outcome: 'sent' | 'failed' = 'sent';
+      let outcome: 'sent' | 'failed' | 'unconfirmed' = 'sent';
       let provider: string | null = null;
       let message: string | null = null;
       let reason: string | null = null;
@@ -110,9 +118,9 @@ export async function runDeskDigests(
         provider = res.providerMessageId;
         message = res.messageId;
       } catch (err) {
-        outcome = 'failed';
+        outcome = err instanceof DigestUnconfirmed ? 'unconfirmed' : 'failed';
         reason =
-          err instanceof DigestRefusal
+          err instanceof DigestRefusal || err instanceof DigestUnconfirmed
             ? err.code
             : err instanceof Error
               ? err.name
@@ -129,6 +137,7 @@ export async function runDeskDigests(
       if (m.error)
         console.error('[desk] digest mark failed', m.error.code ?? '');
       if (outcome === 'sent') summary.sent += 1;
+      else if (outcome === 'unconfirmed') summary.unconfirmed += 1;
       else summary.failed += 1;
     }
     return summary;
@@ -145,6 +154,18 @@ export class DigestRefusal extends Error {
   override readonly name = 'DigestRefusal';
   constructor(readonly code: string) {
     super(`desk digest refused: ${code}`);
+  }
+}
+
+/**
+ * A send the gateway may have delivered (a timeout, a 5xx, a lost
+ * connection): marked 'unconfirmed', never resent. `code` is the error's
+ * name only.
+ */
+export class DigestUnconfirmed extends Error {
+  override readonly name = 'DigestUnconfirmed';
+  constructor(readonly code: string) {
+    super(`desk digest may have been sent: ${code}`);
   }
 }
 
