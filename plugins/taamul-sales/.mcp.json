@@ -7,7 +7,8 @@
       "env": {
         "TAAMUL_BASE_URL": "${TAAMUL_BASE_URL}",
         "TAAMUL_API_KEY": "${TAAMUL_API_KEY}",
-        "TAAMUL_ENABLE_WRITES": "${TAAMUL_ENABLE_WRITES:-false}"
+        "TAAMUL_ENABLE_WRITES": "${TAAMUL_ENABLE_WRITES:-false}",
+        "TAAMUL_ENABLE_BROADCASTS": "${TAAMUL_ENABLE_BROADCASTS:-false}"
       }
     },
     "google calendar": { "type": "http", "url": "" },

@@ -30,6 +30,7 @@ before starting Claude:
 | `TAAMUL_BASE_URL` | Your Taamul Connect address, e.g. `https://crm.example.com` |
 | `TAAMUL_API_KEY` | An API key from **Settings → Integrations → API keys** |
 | `TAAMUL_ENABLE_WRITES` | `true` to let skills send WhatsApp messages and edit contacts when you ask. Leave unset for read-only. |
+| `TAAMUL_ENABLE_BROADCASTS` | `true` (with a `broadcasts:send` key) only if skills may launch a template broadcast when you ask. Leave unset otherwise. |
 
 Give the key only the scopes you want used:
 - `contacts:read`, `conversations:read` and `messages:read` to read;
