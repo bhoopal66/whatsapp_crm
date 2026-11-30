@@ -164,7 +164,8 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  c public.cases%ROWTYPE;
+  c       public.cases%ROWTYPE;
+  v_ready jsonb;
 BEGIN
   SELECT * INTO c FROM public.cases x WHERE x.id = p_case;
   IF NOT FOUND THEN
@@ -180,6 +181,18 @@ BEGIN
   END IF;
   IF NOT public.case_file_ready(p_case) THEN
     RAISE EXCEPTION 'case % is not File ready', p_case USING ERRCODE = 'check_violation', HINT = 'FILE_NOT_READY';
+  END IF;
+  -- 366: a desk case of a workspace that switched the gate on is built
+  -- only when its Ready check passes (sign-off included). 366 restates
+  -- this function with the same body; the guard keeps a re-run of this
+  -- file from dropping the gate, and lets it apply before 366 exists.
+  IF to_regprocedure('public.desk_case_build_check(uuid, timestamp with time zone)') IS NOT NULL THEN
+    v_ready := public.desk_case_build_check(p_case, NULL);
+    IF v_ready IS NOT NULL THEN
+      RAISE EXCEPTION 'case % is not ready: %', p_case,
+        (SELECT string_agg(b, ', ') FROM jsonb_array_elements_text(v_ready -> 'blockers') b)
+        USING ERRCODE = 'check_violation', HINT = 'READY_CHECK_FAILED';
+    END IF;
   END IF;
   RETURN (SELECT coalesce(max(b.version), 0) + 1 FROM public.case_file_builds b WHERE b.case_id = p_case);
 END;

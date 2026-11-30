@@ -658,6 +658,25 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     reason: KYC,
     exported: true,
   },
+  // 367: Jev's answers on an upload (option labels, probabilities and a
+  // state hash; no document text), with the person's final decision.
+  // Goes with its upload (ON DELETE CASCADE).
+  desk_judgments: {
+    link: 'case',
+    class: 'identifier',
+    erase: 'retain',
+    reason: AUDIT,
+    exported: false,
+  },
+  // 367: Jev's tries on an upload that stored nothing (an error code, or
+  // nothing to ask), so it is retried at most 3 times. No text.
+  desk_judge_attempts: {
+    link: 'case',
+    class: 'identifier',
+    erase: 'retain',
+    reason: AUDIT,
+    exported: false,
+  },
   intake_item_events: {
     link: 'case',
     class: 'identifier',
@@ -960,6 +979,12 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'desk_digest_settings',
             // 355: which WhatsApp group feeds which bank's desk intake.
             'desk_group_links',
+            // 366: the Ready check's gate on the packet build (a switch).
+            'desk_gate_settings',
+            // 367: Jev on desk uploads: switch, per-bank mode, thresholds.
+            'desk_judge_banks',
+            'desk_judge_settings',
+            'desk_judge_thresholds',
             'desk_number_seq',
             'desk_settings',
             'contact_suppression_keys',

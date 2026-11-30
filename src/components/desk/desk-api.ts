@@ -11,7 +11,6 @@ import type {
   ItemResult,
   ItemTags,
   MyItem,
-  OverviewRow,
   QueueItem,
 } from '@/lib/desk/store';
 import type { BankCover, LeaveRange } from '@/lib/desk/cover';
@@ -27,6 +26,20 @@ import {
 } from '@/lib/desk/tray';
 import type { TraySuggestion } from '@/lib/desk/suggest';
 import type { SuggestionAgreement } from '@/lib/desk/suggestion-agreement';
+import type { LeadOverviewRow, ReadyCheck } from '@/lib/desk/ready';
+import type { JudgeMode, JudgeSettings } from '@/lib/desk/judge';
+
+/** One case's Ready check, as /api/desk/companies/[id]/ready answers. */
+export interface CaseReadiness {
+  caseId: string;
+  bankCode: string;
+  check: ReadyCheck;
+}
+
+export interface DeskGate {
+  buildRequiresReady: boolean;
+  updatedAt: string | null;
+}
 import type {
   DeskCompany,
   DeskCompanyContact,
@@ -96,7 +109,7 @@ export const deskApi = {
   queue: () =>
     call('/api/desk/queue', undefined, (b) => b.items as QueueItem[]),
   overview: () =>
-    call('/api/desk/overview', undefined, (b) => b.banks as OverviewRow[]),
+    call('/api/desk/overview', undefined, (b) => b.banks as LeadOverviewRow[]),
   lookup: (ref: string) =>
     call(
       `/api/desk/lookup?ref=${encodeURIComponent(ref)}`,
@@ -184,6 +197,31 @@ export const deskApi = {
       '/api/desk/suggestion-agreement',
       undefined,
       (b) => b.agreement as SuggestionAgreement
+    ),
+  // The Ready check and its gate (migration 366)
+  readiness: (customerId: string) =>
+    call(
+      `/api/desk/companies/${customerId}/ready`,
+      undefined,
+      (b) => b.cases as CaseReadiness[]
+    ),
+  gate: () => call('/api/desk/gate', undefined, (b) => b.gate as DeskGate),
+  setGate: (on: boolean) =>
+    call('/api/desk/gate', json('PUT', { on }), (b) => b.gate as DeskGate),
+  // Jev on uploads (migration 367)
+  judge: () =>
+    call('/api/desk/judge', undefined, (b) => b.settings as JudgeSettings),
+  setJudge: (enabled: boolean, strongTarget: number) =>
+    call(
+      '/api/desk/judge',
+      json('PUT', { enabled, strongTarget }),
+      (b) => b.settings as JudgeSettings
+    ),
+  setJudgeBank: (bankCode: string, mode: JudgeMode) =>
+    call(
+      `/api/desk/judge/banks/${encodeURIComponent(bankCode)}`,
+      json('PUT', { mode }),
+      (b) => b.settings as JudgeSettings
     ),
   // Reminder digest (migration 234)
   digest: () =>

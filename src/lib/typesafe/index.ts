@@ -41,6 +41,10 @@ import {
   runDeskCaseJudgment,
   type DeskCaseJudgmentInput,
 } from './checks/desk-case';
+import {
+  runDeskIntakeJudgment,
+  type DeskIntakeInput,
+} from './checks/desk-intake';
 import { runIntentMatch, type IntentMatchInput } from './checks/intent-match';
 import { runReplyOption, type ReplyOptionInput } from './checks/reply-option';
 import {
@@ -237,6 +241,14 @@ export function createDecisionLayer(opts: DecisionLayerOptions = {}) {
      */
     deskCase: (input: DeskCaseJudgmentInput) =>
       runDeskCaseJudgment({ config, gateway }, input),
+    /**
+     * Desk intake judgment for one case-desk upload (lib/desk judge
+     * runner, migration 367): the J-question rows for
+     * desk_judgment_record. Advice only; `{ ok: false }` on any failure,
+     * never throws.
+     */
+    deskIntake: (input: DeskIntakeInput) =>
+      runDeskIntakeJudgment({ config, gateway }, input),
     /**
      * Compass status -> case stage suggestion (lib/cases/status-map.ts).
      * Not a safety check: no account switch, policy or log row. Never

@@ -40,6 +40,8 @@ export const CASE_FILES_REFUSALS = [
   'BUILD_STALE',
   // Migration 309 (the spec is not the one the screen had loaded).
   'SPEC_CHANGED',
+  // Migration 366 (the case desk's Ready check holds the packet build).
+  'READY_CHECK_FAILED',
 ] as const;
 
 /** Refused in TypeScript before anything is written (intake-file.ts). */

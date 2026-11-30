@@ -6,15 +6,18 @@
  * (upload, sorting, tray, companies, overview) stay on /desk.
  *
  * Sections, top to bottom: desk codes (migration 220), the bank
- * coordinators (232), WhatsApp routing (230) and the customer reminder
- * digest (234), then the suggestion agreement figure (358). Each one is
- * its own card with its own save.
+ * coordinators (232), WhatsApp routing (230), the customer reminder
+ * digest (234), the suggestion agreement figure (358), the Ready
+ * check's gate on the packet build (366) and Jev on uploads, shadow
+ * first (367). Each one is its own card with its own save.
  */
 import { useTranslations } from 'next-intl';
 
 import { CoverRolesEditor } from '@/components/desk/cover-card';
 import { DeskCodes } from '@/components/desk/desk-codes';
 import { DigestSettings } from '@/components/desk/digest-settings';
+import { GateSettings } from '@/components/desk/gate-settings';
+import { JudgeSettingsCard } from '@/components/desk/judge-settings';
 import { RoutingSettings } from '@/components/desk/routing-settings';
 import { CsatSettingsCard } from '@/components/settings/csat-settings-card';
 import { SuggestionAgreementCard } from '@/components/settings/suggestion-agreement-card';
@@ -52,6 +55,8 @@ export function CaseDeskPanel() {
 
       <RoutingSettings key={`routing-${key}`} />
       <DigestSettings key={`digest-${key}`} />
+      <GateSettings key={`gate-${key}`} />
+      <JudgeSettingsCard key={`judge-${key}`} />
 
       <CsatSettingsCard />
 

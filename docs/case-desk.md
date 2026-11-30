@@ -217,6 +217,32 @@ Migration 233 (design 035 section 5).
   follow-up task for the case's coordinator (else its agent). Nothing on
   the case changes, and a submitted case is never touched.
 
+## Ready for submission
+
+Migration 366 (design v2: "all required documents passed, validity above
+the bank minimum, pre-submission checks passed, coordinator sign-off.
+Then the existing packet build.").
+
+- **The Ready check** is the last row of the merged checklist: for each
+  bank case, **Ready**, or what still stands in the way. A case is ready
+  when every document its checklist requires has an accepted file
+  (a newer rejected version counts against it), each still valid for the
+  bank's minimum on today's Dubai date (a file with no expiry date is
+  valid), and a person approved the case review (Cases → the case file
+  reviewer) **after** the newest accepted file. A case with no required
+  documents is never ready. The sign-off counts only if it came after
+  the newest file **passed** its checks. With the reviewer off no
+  sign-off can come, so the documents alone decide and the check says
+  the sign-off was not asked.
+- **The gate** (Settings → Case desk → *Build the case file only when
+  ready*), owners and admins, **off by default**: when on, the case file
+  (packet) of a desk case is built only once its Ready check passes; the
+  build is refused and the case page says why. Turning it on needs the
+  case file reviewer on. It holds every build path (the build, its
+  reservation and its record), and only desk cases.
+- The submission itself still comes from the submission tracker: the
+  gate holds the packet, not the tracker.
+
 ## Daily reminder to customers
 
 Migration 234 (design 035 D9). **Off by default.** An owner or admin
@@ -275,6 +301,13 @@ and up):
   whoever covers) gets a follow-up task; over 4 hours, the lead does. The
   no-bank queue goes to the lead at 2 hours. One task per bank, level
   and Dubai day, from the automations cron.
+- **The Overview tab** (team leaders and up, 366, design 8.7) shows per
+  bank its primary / second coordinator, uploads waiting and the oldest's
+  age, files waiting for their checks on its open desk cases (*To
+  verify*), its cases not yet submitted that pass the Ready check
+  (*Ready*), and the status: OK, *No second coordinator*, over 2 hours,
+  over 4 hours, or *No coordinator*. *To verify* counts submitted cases
+  too: a document the bank asks for later still needs its checks.
 
 ## WhatsApp groups linked to a bank
 
@@ -392,6 +425,39 @@ Migration 235 (design 035 D8 and D12).
   60% sure, or two cases are within 10 points of each other. Each person
   may ask 20 times a minute.
 
+## Jev on uploads (shadow first)
+
+Migration 367 (design v2 section 7). **Off by default.** Settings → Case
+desk → *Jev suggestions on uploads* (owners and admins): the workspace
+switch, then per bank **Off**, **Shadow** or **On**.
+
+- **Shadow:** Jev answers each upload waiting to be sorted (what it is,
+  which bank, which document, whether every page is legible and the
+  document complete, whether an *information* upload needs action) and
+  the answers are stored, but **nobody sees them**. An upload with no
+  bank is only ever judged in shadow.
+- When a person files or rejects the upload, their choice is stored
+  beside Jev's (kind, bank, document), so its precision can be measured
+  per question and bank.
+- **On** shows a *Strong* or *Possible* band only for a question whose
+  thresholds an owner or admin has set from that measurement (no
+  threshold, no band). The design's default target: a Strong answer is
+  right at least 98 times in 100 (an assumption for the owner to
+  confirm).
+- **Daily precision check:** over the last 7 days, if a question's
+  Strong answers that a person has since decided number at least 20 and
+  are right less often than the target, Strong is switched off for that
+  question (Possible still shows) and the desk lead gets a follow-up
+  task. Setting the question's threshold again brings Strong back.
+- Stored: the question and its version, a hash of what was sent, the
+  answer as an option label, the probabilities, the band, whether it was
+  shown, the person's decision and how long Jev took. **No document
+  text, file name, caption or note** is stored with it. What is sent is
+  text only (never the file), with passport, Emirates ID and IBAN
+  numbers and dates of birth masked, through the AI transfer register.
+- Jev never files, links, rejects, marks a duplicate, changes a stage or
+  sends anything.
+
 ## Rules held in the database
 
 - Tables (`desk_bank_codes`, `desk_customers`, `desk_number_seq`,
@@ -448,7 +514,7 @@ Refusals answer `{ error, code }`.
 | `POST /intake/[id]/file` | sorters | file to a case |
 | `POST /intake/[id]/new-case` | sorters | open the company's case |
 | `POST /intake/[id]/reject` | sorters | reject with a reason |
-| `GET /overview` | team leaders and up | queue overview |
+| `GET /overview` | team leaders and up | queue overview, with 366's coordinators, to verify and ready |
 | `GET /banks`, `PUT /banks/[code]` | staff / owners and admins | desk codes |
 | `GET /companies?q=` | staff | find a company you can see (licence or name) |
 | `GET /companies/[id]/contacts` | readers of a company's case, team leaders and up | its people |
@@ -457,6 +523,8 @@ Refusals answer `{ error, code }`.
 | `PUT`, `DELETE /companies/[id]/consents/[bank]` | writers of a company's case, team leaders and up | record (`{ evidence }`) or revoke (`{ reason }`) |
 | `POST /files/[fileId]/link` | readers of the file's case who can write the target | `{ caseId }` |
 | `GET /companies/[id]/checklist` | readers of a company's case, team leaders and up | the merged checklist |
+| `GET /companies/[id]/ready` | the same | each readable case's Ready check (366) |
+| `GET /gate`, `PUT /gate` | staff / owners and admins | `{ on }`: build the packet only when ready (366) |
 | `GET /digest`, `PUT /digest` | staff / owners and admins | `{ enabled, templateName, language, sendHour, gapDays }` |
 | `GET /worklist` | staff | what waits for you at the desk |
 | `POST /tray/[id]/suggest` | who may sort the item | a suggested case, advice only |
@@ -469,6 +537,9 @@ Refusals answer `{ error, code }`.
 | `POST /tray/[id]/dismiss` | the same | `{ reason }` |
 | `GET /settings`, `PUT /settings` | staff / owners and admins | routing switch, desk numbers, escalation delay |
 | `PUT /duty` | team leaders and up | `{ userId }` or `null` |
+| `GET /judge`, `PUT /judge` | staff / owners and admins | Jev on uploads: `{ enabled, strongTarget }` (367) |
+| `PUT /judge/banks/[code]` | owners and admins | `{ mode }`: off, shadow or on |
+| `PUT /judge/thresholds/[question]` | owners and admins | `{ strong, possible }`, each null or (0, 1] |
 
 ## Not built (known gaps)
 
