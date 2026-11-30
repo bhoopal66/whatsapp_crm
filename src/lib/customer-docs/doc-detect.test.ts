@@ -177,11 +177,16 @@ describe('detectDocType: English positives', () => {
     expect(typeOf(text)).toBe('ejari');
   });
 
-  it('bank statement without a title: three statement fields together', () => {
+  it('bank statement without a title: statement fields beside a transaction table', () => {
     const text = lines(
       'SAMPLE BANK PJSC',
       'IBAN AE070331234567890123456',
       'Opening Balance 10,000.00',
+      'Date Description Debit Credit Balance',
+      '02/01/2024 SALARY 5,000.00 15,000.00',
+      '05/01/2024 RENT 3,000.00 12,000.00',
+      '09/01/2024 TRANSFER 1,000.00 11,000.00',
+      '15/01/2024 REFUND 1,000.00 12,000.00',
       'Closing Balance 12,000.00'
     );
     expect(typeOf(text)).toBe('bank_statement');
@@ -454,6 +459,143 @@ describe('detectDocType: field labels that are not titles', () => {
       'a copy of the trade license',
       '6 months bank statement',
       'a valid residence visa'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+});
+
+describe('detectDocType: look-alike forms, returns and letters', () => {
+  it('an FTA VAT return (TRN, tax period) is not a VAT certificate', () => {
+    const text = lines(
+      'Federal Tax Authority',
+      'VAT Return',
+      'VAT201',
+      'Tax Registration Number (TRN) 100123456700003',
+      'Legal Name of Entity SAMPLE TRADING LLC',
+      'Tax Period 01/01/2024 - 31/03/2024',
+      'Standard rated supplies AED 100,000.00   VAT amount AED 5,000.00'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('an FTA corporate tax return is not a corporate tax certificate', () => {
+    const text = lines(
+      'Federal Tax Authority',
+      'Corporate Tax Return',
+      'Tax Registration Number (TRN) 100123456700003',
+      'Legal Name of Entity SAMPLE TRADING LLC',
+      'Tax Period 01/01/2024 - 31/12/2024',
+      'Taxable income AED 500,000.00   Corporate Tax payable AED 18,000.00'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a customer information sheet with a Passport section lower down: null', () => {
+    const text = lines(
+      'SAMPLE BANK PJSC',
+      'CUSTOMER INFORMATION',
+      'Full Name JOHN SAMPLE',
+      'Nationality UTOPIAN',
+      'Date of Birth 01/01/1990   Place of Birth ZENITH',
+      'Residential Address Villa 12, Street 34, Sample Community, Dubai',
+      'Mobile +971 50 123 4567   Email john.sample@example.com',
+      'Employer SAMPLE TRADING LLC   Designation Manager',
+      'Monthly income AED 30,000   Source of funds Salary',
+      'Purpose of account Personal savings and salary credits',
+      'Account type Current   Currency AED   Branch Sample Branch',
+      'Passport',
+      'Number Z1234567',
+      'Date of Issue 01/01/2020',
+      'Date of Expiry 31/12/2029'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a shareholder table header (Name Nationality Passport ...): null', () => {
+    const text = lines(
+      'Shareholders',
+      'Name Nationality Passport Date of Birth Date of Expiry',
+      'JOHN SAMPLE UTOPIAN Z1234567 01/01/1990 31/12/2029',
+      'MARY SAMPLE UTOPIAN Z7654321 02/02/1991 30/11/2030'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a passport renewal application form: null', () => {
+    const text = lines(
+      'EMBASSY OF UTOPIA',
+      'PASSPORT SERVICES',
+      'Application for renewal',
+      'Surname SAMPLE   Given Names JOHN',
+      'Nationality UTOPIAN',
+      'Date of Birth 01/01/1990   Place of Birth ZENITH',
+      'Current passport: Date of Issue 01/01/2015   Date of Expiry 31/12/2024',
+      'Signature of applicant'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a balance confirmation letter (IBAN, available balance): null', () => {
+    const text = lines(
+      'SAMPLE BANK PJSC',
+      'BALANCE CONFIRMATION',
+      'To whom it may concern',
+      'We confirm that SAMPLE TRADING LLC maintains a current account with us.',
+      'Account Number 1234567890',
+      'IBAN AE070331234567890123456',
+      'Available Balance AED 250,000.00',
+      'Value Date 15/03/2024',
+      'This letter is issued at the request of the customer.'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it.each([
+    ['a VAT201 code', 'VAT201 - VAT Return Form'],
+    ['a RETURN heading line', 'Corporate Tax Return'],
+  ])('an FTA return naming a certificate, by %s: null', (_name, heading) => {
+    const text = lines(
+      'Federal Tax Authority',
+      heading,
+      'Tax Registration Number (TRN) 100123456700003',
+      'Tax Registration Certificate attached',
+      'Tax Period 01/01/2024 - 31/03/2024'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('an FTA payment receipt (TRN, VAT, no certificate): null', () => {
+    const text = lines(
+      'Federal Tax Authority',
+      'Payment Receipt',
+      'Tax Registration Number 100123456700003',
+      'Tax type Value Added Tax',
+      'Amount paid AED 5,000.00'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a RESIDENCE heading below the top of the page: null', () => {
+    const text = lines(
+      'SAMPLE TRADING LLC',
+      'Employee file',
+      CLAUSES,
+      'Residence',
+      'U.I.D No 123456789',
+      'Sponsor SAMPLE TRADING LLC',
+      'Profession MANAGER'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('an APPLICATION FOR RESIDENCE with visa fields: null', () => {
+    const text = lines(
+      'APPLICATION FOR RESIDENCE',
+      'Applicant JOHN SAMPLE',
+      'U.I.D No 123456789',
+      'Sponsor SAMPLE TRADING LLC',
+      'Profession MANAGER',
+      'Place of Issue DUBAI'
     );
     expect(detectDocType(text)).toBeNull();
   });

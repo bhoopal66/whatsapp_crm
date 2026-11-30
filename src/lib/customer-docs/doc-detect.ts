@@ -104,9 +104,10 @@ const LIC = 'L ?[I1L!|] ?C ?E ?N ?[CS] ?E';
 const PASSPORT = 'P ?A ?S ?S ?(?:E ?)?P ?[O0] ?R ?T';
 
 // A word before a title that makes it a mention ("a copy of the trade
-// licence", "6 months bank statement"), not the document's own heading.
+// licence", "6 months bank statement", "application for residence"), not
+// the document's own heading.
 const MENTION_BEFORE =
-  "(?<!\\b(?:A|AN|THE|ANY|SUCH|THIS|THAT|ITS|HIS|HER|THEIR|YOUR|OUR|PER|OF|BY|COPY|COPIES|VALID|ATTESTED|SUBMIT|ATTACHED|LAST|LATEST|RECENT|MONTHS?|MONTH'S)[ \\n])";
+  "(?<!\\b(?:A|AN|THE|ANY|SUCH|THIS|THAT|ITS|HIS|HER|THEIR|YOUR|OUR|PER|OF|BY|FOR|COPY|COPIES|VALID|ATTESTED|SUBMIT|ATTACHED|LAST|LATEST|RECENT|MONTHS?|MONTH'S)[ \\n])";
 
 // Words after a title, on the same line, that make it a field label
 // ("Trade License No.", "Passport No:", "Residence visa expiry").
@@ -233,6 +234,8 @@ interface Combo {
   need: number;
   /** And one of each of these groups, anywhere in the text. */
   every?: readonly (readonly RegExp[])[];
+  /** Any of these and the combo does not count (the rest of the rule does). */
+  unless?: readonly RegExp[];
 }
 
 interface Rule {
@@ -286,6 +289,20 @@ const PASSPORT_FIELDS = [
   arabic(['مكان الميلاد', 'تاريخ الانتهاء', 'الجنسية']),
 ];
 
+// PASSPORT as a column of a table header ("Name Nationality Passport Date
+// of Birth") sits between other field labels on its line.
+const PASSPORT_TITLE = new RegExp(
+  `(?<!\\b(?:NAME|NATIONALITY|SURNAME|GENDER|SEX) )${title(PASSPORT).source}(?! (?:NATIONALITY|DATE|DOB|NAME|SURNAME|BIRTH|PLACE|EXPIRY|ISSUE)\\b)`
+);
+// A form asks for passport details; a passport's data page never names
+// itself an application or form. Not SIGNATURE: data pages print one.
+const FORM_WORDS = [
+  word('APPLICATION'),
+  word('FORM'),
+  word('KYC'),
+  word('KNOW YOUR CUSTOMER'),
+];
+
 const VISA_FIELDS = [
   phrase('\\bU ?\\.? ?I ?\\.? ?D\\b'),
   word('FILE (?:N[O0°]|NUMBER)'),
@@ -299,7 +316,18 @@ const VISA_FIELDS = [
 ];
 
 // Opening/closing/available balances, value date, IBAN: three together
-// make a statement even without its title. IBAN alone is an invoice.
+// make a statement without its title only beside a transaction table
+// (debit and credit columns, dated rows). IBAN alone is an invoice; IBAN,
+// available balance and value date alone are a balance letter.
+const STATEMENT_TABLE = [
+  [word('(?:DEBITS?|WITHDRAWALS?)'), arabic(['مدين'])],
+  [word('(?:CREDITS?|DEPOSITS?)'), arabic(['دائن'])],
+  // Four dates (01/02/2024, 01-FEB-24, 2024-02-01); anchored so a text
+  // with fewer is rejected in one pass.
+  [
+    /^(?:[\s\S]*?\b(?:\d{1,2}[-/. ](?:\d{1,2}|[A-Z]{3,9})[-/. ]\d{2,4}|\d{4}-\d{2}-\d{2})\b){4}/,
+  ],
+];
 const STATEMENT_FIELDS = [
   word('OPENING BALANCE'),
   word('CLOSING BALANCE'),
@@ -327,6 +355,13 @@ const FTA_ISSUER = [
 const FTA_REGISTRATION = [
   word('TAX REGISTRATION'),
   arabic(['التسجيل الضريبي', 'تسجيل ضريبي']),
+];
+// Returns carry the TRN too; the certificates on file all say certificate
+// (and print "first VAT return period", so RETURN alone is no veto).
+const FTA_CERTIFICATE = [word('CERTIFICATE'), arabic(['شهادة'])];
+const FTA_RETURN = [
+  phrase('\\b(?:VAT|CT) ?201\\b'),
+  /(?:^|\n)(?:VAT|(?:CORPORATE )?TAX) ?RETURN(?:\n|$)/,
 ];
 const FTA_FIELDS = [
   ...FTA_ISSUER,
@@ -426,13 +461,16 @@ const RULES: readonly Rule[] = [
     strong: [],
     combos: [
       {
-        titles: [title(PASSPORT), arabic(['جواز سفر'], true)],
+        titles: [PASSPORT_TITLE, arabic(['جواز سفر'], true)],
         with: PASSPORT_FIELDS,
         need: 3,
+        unless: FORM_WORDS,
       },
     ],
     fields: PASSPORT_FIELDS,
     vetoes: [],
+    // A form's Passport section sits further down; the MRZ counts anywhere.
+    topOnly: true,
   },
   {
     type: 'visa',
@@ -455,6 +493,8 @@ const RULES: readonly Rule[] = [
       title('(?:VISIT|TOURIST) VISA'),
       arabic(['إذن دخول'], true),
     ],
+    // Forms quote RESIDENCE in their body; the MRZ counts anywhere.
+    topOnly: true,
   },
   {
     type: 'bank_statement',
@@ -463,7 +503,9 @@ const RULES: readonly Rule[] = [
       title('(?:ACCOUNT|BANK) STATEMENT'),
       arabic(['كشف حساب'], true),
     ],
-    combos: [{ titles: [], with: STATEMENT_FIELDS, need: 3 }],
+    combos: [
+      { titles: [], with: STATEMENT_FIELDS, need: 3, every: STATEMENT_TABLE },
+    ],
     fields: [
       ...STATEMENT_FIELDS,
       word('ACCOUNT (?:NUMBER|N[O0])'),
@@ -495,11 +537,11 @@ const RULES: readonly Rule[] = [
           arabic(['ضريبة القيمة المضافة']),
         ],
         need: 1,
-        every: [FTA_ISSUER, FTA_REGISTRATION],
+        every: [FTA_ISSUER, FTA_REGISTRATION, FTA_CERTIFICATE],
       },
     ],
     fields: FTA_FIELDS,
-    vetoes: [],
+    vetoes: FTA_RETURN,
   },
   {
     type: 'corporate_tax_certificate',
@@ -517,11 +559,11 @@ const RULES: readonly Rule[] = [
         titles: [],
         with: [word('CORPORATE TAX'), arabic(['ضريبة الشركات'])],
         need: 1,
-        every: [FTA_ISSUER, FTA_REGISTRATION],
+        every: [FTA_ISSUER, FTA_REGISTRATION, FTA_CERTIFICATE],
       },
     ],
     fields: FTA_FIELDS,
-    vetoes: [],
+    vetoes: FTA_RETURN,
   },
   {
     type: 'moa',
@@ -647,7 +689,13 @@ function scoreRule(
     const every = (combo.every ?? []).every((group) =>
       group.some((re) => re.test(text))
     );
-    if (titled && every && countHits(combo.with, text) >= combo.need) {
+    const vetoed = (combo.unless ?? []).some((re) => re.test(text));
+    if (
+      titled &&
+      every &&
+      !vetoed &&
+      countHits(combo.with, text) >= combo.need
+    ) {
       strength += COMBO;
     }
   }
