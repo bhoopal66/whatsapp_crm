@@ -30,6 +30,8 @@ describe('scripts/customer-docs-worker.mjs', () => {
     const allowed = [
       'package.json',
       'scripts/customer-docs-worker.mjs',
+      'src/lib/customer-docs/doc-detect.ts',
+      'src/lib/customer-docs/doc-text.ts',
       'src/lib/customer-docs/nas-worker.ts',
       'src/lib/media/capped-body.ts',
       'src/lib/media/own-object.ts',
