@@ -1,0 +1,534 @@
+import { describe, expect, it } from 'vitest';
+
+import { BUILTIN_DOC_LABELS } from '@/lib/desk/doc-types';
+
+import { DETECTED_DOC_LABELS, detectDocType } from './doc-detect';
+
+// Every text here is synthetic: invented names, numbers and companies.
+
+const typeOf = (text: string) => detectDocType(text)?.type ?? null;
+const lines = (...l: string[]) => l.join('\n');
+/** pdftotext's visual order: each line's characters reversed. */
+const visual = (text: string) =>
+  text
+    .split('\n')
+    .map((l) => Array.from(l).reverse().join(''))
+    .join('\n');
+
+const ICAO_TD3 = lines(
+  'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<',
+  'L898902C36UTO7408122F1204159ZE184226B<<<<<10'
+);
+
+const UAE_TD1 = lines(
+  'ILARE1234567890784199012345678',
+  '9001011M3001019ARE<<<<<<<<<<<6',
+  'SAMPLE<<PERSON<<<<<<<<<<<<<<<<'
+);
+
+const TRADE_LICENCE = lines(
+  'GOVERNMENT OF DUBAI',
+  'Department of Economy and Tourism',
+  'COMMERCIAL LICENSE',
+  'License No. 123456',
+  'Trade Name: SAMPLE GENERAL TRADING L.L.C',
+  'Legal Type: Limited Liability Company (LLC)',
+  'Issue Date 01/02/2024   Expiry Date 31/01/2025',
+  'Activities: General Trading',
+  'License Members',
+  'No.  Name           Nationality  Role     Passport No.',
+  '1    JOHN SAMPLE    Utopia       Manager  Z1234567'
+);
+
+const EMIRATES_ID = lines(
+  'UNITED ARAB EMIRATES',
+  'FEDERAL AUTHORITY FOR IDENTITY, CITIZENSHIP, CUSTOMS & PORT SECURITY',
+  'Resident Identity Card',
+  'ID Number 784-1990-1234567-1',
+  'Name: John Sample',
+  'Date of Birth 01/01/1990   Nationality Utopia'
+);
+
+const VISA = lines(
+  'UNITED ARAB EMIRATES',
+  'RESIDENCE VISA',
+  'ID No 784-1990-1234567-1',
+  'U.I.D No 123456789',
+  'File No 201/2023/1234567',
+  'Passport No Z1234567',
+  'Full Name JOHN SAMPLE',
+  'Profession MANAGER',
+  'Sponsor SAMPLE TRADING LLC',
+  'Place of Issue DUBAI',
+  'Issue Date 01/01/2024   Expiry Date 31/12/2025'
+);
+
+const BANK_STATEMENT = lines(
+  'SAMPLE BANK PJSC',
+  'STATEMENT OF ACCOUNT',
+  'Account Number 1234567890',
+  'IBAN AE070331234567890123456',
+  'Statement Period 01/01/2024 to 31/01/2024',
+  'Opening Balance 10,000.00',
+  'Date  Value Date  Description  Debit  Credit  Balance',
+  '02/01 02/01 EJARI REGISTRATION FEE 220.00 9,780.00',
+  'Closing Balance 12,000.00'
+);
+
+const TENANCY = lines(
+  'Government of Dubai - Land Department',
+  'TENANCY CONTRACT',
+  'Owner / Lessor Name: SAMPLE PROPERTIES LLC',
+  'Tenant Name: SAMPLE TRADING LLC   Trade License No. 123456',
+  "Tenant's Emirates ID No. 784-1990-1234567-1   Passport No. Z1234567",
+  'Annual Rent AED 60,000   Security Deposit AED 5,000',
+  'Contract Period From 01/01/2024 To 31/12/2024',
+  'The landlord has no objection to the tenant registering with Ejari.'
+);
+
+const VAT_CERTIFICATE = lines(
+  'Federal Tax Authority',
+  'Tax Registration Certificate',
+  'This is to certify that the person below is registered for Value Added Tax',
+  'Legal Name: SAMPLE TRADING LLC',
+  'Trade License No. 123456',
+  'TRN 100123456700003',
+  'Effective Registration Date 01/01/2018'
+);
+
+const MOA = lines(
+  'MEMORANDUM OF ASSOCIATION',
+  'of SAMPLE TRADING L.L.C',
+  'registered under Trade License No. 123456 issued by the Department of',
+  'Economy and Tourism, a limited liability company with share capital',
+  'of AED 300,000 held by the partners below.',
+  'The manager may grant a power of attorney to any person.'
+);
+
+const POA = lines(
+  'POWER OF ATTORNEY',
+  'I, JOHN SAMPLE, holder of Passport No. Z1234567 and Emirates ID No.',
+  '784-1990-1234567-1, hereby appoint MARY SAMPLE as my attorney-in-fact',
+  'to act on my behalf before all government departments.',
+  'Notary Public'
+);
+
+const NOC = lines(
+  'NO OBJECTION CERTIFICATE',
+  'To whom it may concern',
+  'SAMPLE TRADING LLC has no objection to Mr JOHN SAMPLE opening a bank',
+  'account in his own name.'
+);
+
+describe('detectDocType: English positives', () => {
+  it.each([
+    ['trade_licence', TRADE_LICENCE],
+    ['emirates_id', EMIRATES_ID],
+    ['visa', VISA],
+    ['bank_statement', BANK_STATEMENT],
+    ['ejari', TENANCY],
+    ['vat_certificate', VAT_CERTIFICATE],
+    ['moa', MOA],
+    ['poa', POA],
+    ['noc', NOC],
+  ])('%s', (type, text) => {
+    expect(typeOf(text)).toBe(type);
+  });
+
+  it('passport: the PASSPORT heading beside passport fields', () => {
+    const text = lines(
+      'REPUBLIC OF UTOPIA',
+      'PASSPORT',
+      'Type P   Country Code UTO   Passport No. L898902C3',
+      'Surname ERIKSSON',
+      'Given Names ANNA MARIA',
+      'Nationality UTOPIAN',
+      'Date of Birth 12 AUG 1974   Place of Birth ZENITH',
+      'Date of Expiry 15 APR 2012'
+    );
+    expect(typeOf(text)).toBe('passport');
+  });
+
+  it('VAT certificate by its own heading', () => {
+    expect(
+      typeOf(lines('VAT Registration Certificate', 'TRN 100123456700003'))
+    ).toBe('vat_certificate');
+  });
+
+  it('corporate tax: a Tax Registration Certificate for Corporate Tax', () => {
+    const text = lines(
+      'Federal Tax Authority',
+      'Tax Registration Certificate',
+      'This is to certify that the person below is registered for Corporate Tax',
+      'Legal Name: SAMPLE TRADING LLC',
+      'Trade License No. 123456',
+      'TRN 100123456700003'
+    );
+    expect(typeOf(text)).toBe('corporate_tax_certificate');
+  });
+
+  it('Ejari certificate: EJARI beside tenancy fields', () => {
+    const text = lines(
+      'EJARI',
+      'Lessor: SAMPLE PROPERTIES LLC',
+      'Lessee: JOHN SAMPLE',
+      'Annual Rent AED 45,000'
+    );
+    expect(typeOf(text)).toBe('ejari');
+  });
+
+  it('bank statement without a title: three statement fields together', () => {
+    const text = lines(
+      'SAMPLE BANK PJSC',
+      'IBAN AE070331234567890123456',
+      'Opening Balance 10,000.00',
+      'Closing Balance 12,000.00'
+    );
+    expect(typeOf(text)).toBe('bank_statement');
+  });
+
+  it('a free-zone licence headed just LICENCE, with licence fields', () => {
+    const text = lines(
+      'IFZA',
+      'LICENCE',
+      'Licence No. 12345',
+      'Legal Form: FZCO',
+      'Activities: Management consultancy'
+    );
+    expect(typeOf(text)).toBe('trade_licence');
+  });
+
+  it('returns the label and a positive score', () => {
+    expect(detectDocType(EMIRATES_ID)).toEqual({
+      type: 'emirates_id',
+      label: 'Emirates ID',
+      score: expect.any(Number),
+    });
+    expect(detectDocType(EMIRATES_ID)!.score).toBeGreaterThan(0);
+  });
+});
+
+describe('detectDocType: Arabic', () => {
+  it('trade licence, with tatweel, harakat and Arabic-Indic digits', () => {
+    const text = lines(
+      'حكومة دبي',
+      'دائرة الاقتصاد والسياحة',
+      'رُخْصَة تـجـارية',
+      'رقم الرخصة ١٢٣٤٥٦',
+      'الشكل القانوني: شركة ذات مسؤولية محدودة',
+      'الأنشطة: تجارة عامة'
+    );
+    expect(typeOf(text)).toBe('trade_licence');
+  });
+
+  it('bank statement', () => {
+    const text = lines(
+      'بنك تجريبي',
+      'كشف حساب',
+      'رقم الحساب ۱۲۳۴۵۶۷۸۹۰',
+      'الرصيد الافتتاحي ١٠٠٠٠',
+      'الرصيد الختامي ١٢٠٠٠'
+    );
+    expect(typeOf(text)).toBe('bank_statement');
+  });
+
+  it('bank statement title in Arabic presentation forms (NFKC)', () => {
+    const presentation = 'ﻙﺵﻑ ﺡﺱﺍﺏ';
+    expect(typeOf(lines('SAMPLE BANK', presentation, 'IBAN AE07'))).toBe(
+      'bank_statement'
+    );
+  });
+
+  it('Ejari', () => {
+    const text = lines(
+      'عقد إيجار',
+      'المؤجر: شركة العقارات التجريبية',
+      'المستأجر: جون سامبل',
+      'قيمة الإيجار السنوية ٦٠٠٠٠ درهم'
+    );
+    expect(typeOf(text)).toBe('ejari');
+  });
+
+  it('Emirates ID', () => {
+    const text = lines(
+      'دولة الإمارات العربية المتحدة',
+      'بطاقة هوية مقيم',
+      'رقم الهوية ٧٨٤-١٩٩٠-١٢٣٤٥٦٧-١',
+      'الاسم: جون سامبل'
+    );
+    expect(typeOf(text)).toBe('emirates_id');
+  });
+
+  it('power of attorney (وكالة عامة)', () => {
+    expect(typeOf(lines('وكالة عامة', 'الموكل: جون سامبل'))).toBe('poa');
+  });
+
+  it('a trade licence in visual order (pdftotext reversed the lines)', () => {
+    const text = visual(
+      lines(
+        'رخصة تجارية',
+        'دائرة الاقتصاد والسياحة',
+        'رقم الرخصة 123456',
+        'الشكل القانوني ذات مسؤولية محدودة'
+      )
+    );
+    expect(text).not.toContain('رخصة');
+    expect(typeOf(text)).toBe('trade_licence');
+  });
+
+  it('an Ejari contract with letters reversed inside each word', () => {
+    const flipWords = (l: string) =>
+      l
+        .split(' ')
+        .map((w) => Array.from(w).reverse().join(''))
+        .join(' ');
+    const text = ['عقد إيجار', 'المؤجر: شركة', 'المستأجر: جون']
+      .map(flipWords)
+      .join('\n');
+    expect(typeOf(text)).toBe('ejari');
+  });
+
+  it('a field label on the line after an Arabic title leaves it a title', () => {
+    expect(typeOf(lines('كشف حساب', 'رقم الحساب 123'))).toBe('bank_statement');
+  });
+
+  it('an Arabic title followed by رقم on the same line is a field label', () => {
+    expect(typeOf('يحمل رخصة تجارية رقم 123456')).toBeNull();
+  });
+});
+
+describe('detectDocType: machine-readable zones', () => {
+  it('the ICAO 9303 specimen passport MRZ alone is a passport', () => {
+    expect(typeOf(ICAO_TD3)).toBe('passport');
+  });
+
+  it('a UAE ID card MRZ (ILARE...) is an Emirates ID', () => {
+    expect(typeOf(UAE_TD1)).toBe('emirates_id');
+  });
+
+  it('a UAE visa MRZ (V<ARE...) is a residence visa', () => {
+    const text = lines(
+      'V<ARESAMPLE<<JOHN<<<<<<<<<<<<<<<<<<<<<<<<<<<',
+      'Z1234567<8UTO9001011M2512315<<<<<<<<<<<<<<<<'
+    );
+    expect(typeOf(text)).toBe('visa');
+  });
+
+  it('OCR noise: spaces, « and ‹ inside the passport MRZ', () => {
+    const text = lines(
+      'P<UTO ERIKSSON«ANNA‹MARIA «««««««« <<<',
+      'L898902C3 6UTO7408122F1204159ZE184226B««<10'
+    );
+    expect(typeOf(text)).toBe('passport');
+  });
+
+  it('OCR noise: K read for < in an ID card MRZ', () => {
+    // No run of five < exists until the K next to a < is read as one.
+    const text = lines(
+      'ILARE 123456789 0784199012345678',
+      '9001011M3001019ARE<<K<<K<<<K<6',
+      'SAMPLE<<PERSONK<<K<<<K<<K<<<K<'
+    );
+    expect(typeOf(text)).toBe('emirates_id');
+  });
+
+  it("an ID card's name row starting with P is not a passport", () => {
+    const text = lines(
+      'ILARE1234567890784199012345678',
+      '9001011M3001019ARE<<<<<<<<<<<6',
+      'PATEL<<RAJ<<<<<<<<<<<<<<<<<<<<'
+    );
+    expect(typeOf(text)).toBe('emirates_id');
+  });
+
+  it('a passport MRZ of another state (P<KOR) keeps its K', () => {
+    expect(
+      typeOf(
+        lines(
+          'P<KORSAMPLE<<JOHN<<<<<<<<<<<<<<<<<<<<<<<<<<<',
+          'M12345678<0KOR9001011M3001019<<<<<<<<<<<<<<0'
+        )
+      )
+    ).toBe('passport');
+  });
+});
+
+describe('detectDocType: field labels that are not titles', () => {
+  it('"Trade License No." in a tenancy contract: Ejari', () => {
+    expect(typeOf(TENANCY)).toBe('ejari');
+  });
+
+  it('"Trade License No." on a VAT certificate: VAT certificate', () => {
+    expect(typeOf(VAT_CERTIFICATE)).toBe('vat_certificate');
+  });
+
+  it('"Trade License No." in an MOA: MOA', () => {
+    expect(typeOf(MOA)).toBe('moa');
+  });
+
+  it('"Trade License No." in a bank letter: null', () => {
+    const text = lines(
+      'To whom it may concern',
+      'We confirm that SAMPLE TRADING LLC, Trade License No. 123456,',
+      'maintains a current account with us.',
+      'Account No 1234567890   IBAN AE070331234567890123456'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('"Passport No." on a residence visa: visa, not passport', () => {
+    expect(typeOf(VISA)).toBe('visa');
+  });
+
+  it('"Passport No." in a licence partner list: trade licence', () => {
+    expect(TRADE_LICENCE).toContain('Passport No.');
+    expect(typeOf(TRADE_LICENCE)).toBe('trade_licence');
+  });
+
+  it('a PASSPORT heading without passport fields: null', () => {
+    expect(detectDocType(lines('PASSPORT', 'Name: John Sample'))).toBeNull();
+  });
+
+  it('an Emirates ID number on a form: null', () => {
+    const text = lines(
+      'Customer onboarding form',
+      'Name: John Sample',
+      'Emirates ID No: 784-1990-1234567-1',
+      'Country: United Arab Emirates'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('an invoice with an IBAN: null', () => {
+    const text = lines(
+      'TAX INVOICE',
+      'SAMPLE TRADING LLC   TRN 100123456700003',
+      'Invoice No INV-001',
+      'Consulting services    1    1,000.00',
+      'VAT 5%    50.00',
+      'Total AED 1,050.00',
+      'Account Name SAMPLE TRADING LLC',
+      'IBAN AE070331234567890123456'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a VAT certificate mentioning only VAT is not corporate tax', () => {
+    expect(typeOf(VAT_CERTIFICATE)).not.toBe('corporate_tax_certificate');
+  });
+
+  it('وكالة alone (a travel agency) is not a power of attorney', () => {
+    const text = lines(
+      'وكالة النجوم للسفر والسياحة',
+      'فاتورة تذكرة طيران دبي - القاهرة',
+      'المبلغ ١٢٠٠ درهم'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('"no objection" in passing is not a NOC', () => {
+    const text = lines(
+      'Dear Sir,',
+      'The landlord has no objection to the renovation works.',
+      'Regards'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('an entry permit is not a residence visa', () => {
+    const text = lines(
+      'UNITED ARAB EMIRATES',
+      'ENTRY PERMIT',
+      'Purpose: work and residence',
+      'UID No 123456789',
+      'Full Name JOHN SAMPLE   Passport No Z1234567',
+      'Profession MANAGER   Sponsor SAMPLE TRADING LLC',
+      'Place of Issue DUBAI'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a checklist naming documents ("copy of the trade licence"): null', () => {
+    const text = lines(
+      'Please submit:',
+      'a copy of the trade license',
+      '6 months bank statement',
+      'a valid residence visa'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+});
+
+describe('detectDocType: OCR noise in titles', () => {
+  it.each(['TRADE L1CENSE', 'COMMERCIAL LlCENSE', 'TRADE LI CENSE'])(
+    '%s',
+    (heading) => {
+      expect(typeOf(lines(heading, 'Legal Type: LLC'))).toBe('trade_licence');
+    }
+  );
+
+  it('PASSP0RT with a zero', () => {
+    const text = lines(
+      'PASSP0RT',
+      'Surname SAMPLE',
+      'Nationality UTOPIAN',
+      'Date of Birth 01 JAN 1990'
+    );
+    expect(typeOf(text)).toBe('passport');
+  });
+});
+
+describe('detectDocType: no guess', () => {
+  it('a bundle (passport MRZ, Emirates ID and licence): null', () => {
+    const text = lines(
+      'KYC docs',
+      'PASSPORT',
+      'Surname ERIKSSON   Given Names ANNA MARIA',
+      'Nationality UTOPIAN   Date of Birth 12 AUG 1974',
+      'Place of Birth ZENITH   Date of Expiry 15 APR 2012',
+      ICAO_TD3,
+      EMIRATES_ID,
+      'COMMERCIAL LICENSE',
+      'License No. 123456'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it.each([
+    ['empty', ''],
+    ['whitespace', '   \n\t  '],
+    ['short', 'Passport'],
+    [
+      'random',
+      'Lorem ipsum dolor sit amet, consectetur adipiscing elit. 12345 qwerty',
+    ],
+  ])('%s text', (_name, text) => {
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('reads only the first 30,000 characters', () => {
+    const filler = 'x '.repeat(15_000);
+    expect(typeOf(filler + VISA)).toBeNull();
+    expect(typeOf(VISA + filler)).toBe('visa');
+  });
+});
+
+describe('DETECTED_DOC_LABELS', () => {
+  it("matches the desk's built-in label for every shared key", () => {
+    const shared = Object.keys(DETECTED_DOC_LABELS).filter(
+      (k) => k in BUILTIN_DOC_LABELS
+    );
+    expect(shared.length).toBeGreaterThan(0);
+    for (const key of shared) {
+      expect(DETECTED_DOC_LABELS[key as keyof typeof DETECTED_DOC_LABELS]).toBe(
+        BUILTIN_DOC_LABELS[key]
+      );
+    }
+  });
+
+  it('covers every desk built-in type', () => {
+    for (const key of Object.keys(BUILTIN_DOC_LABELS)) {
+      expect(DETECTED_DOC_LABELS).toHaveProperty(key);
+    }
+  });
+});
