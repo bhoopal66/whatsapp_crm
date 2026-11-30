@@ -84,7 +84,9 @@ const SAMPLES: Record<FileKind, Uint8Array> = {
   bmp: bytes('BM', [0x36, 0, 0, 0, 0, 0, 0, 0, 0x36, 0, 0, 0], [40, 0, 0, 0]),
   gif: bytes('GIF89a', [1, 0, 1, 0]),
 };
-const IMAGE_KINDS = ['jpeg', 'png', 'webp', 'tiff', 'bmp', 'gif'] as const;
+// Only these two have a header imageDimensions reads, so only they are OCR'd.
+const IMAGE_KINDS = ['jpeg', 'png'] as const;
+const UNSIZED_KINDS = ['webp', 'tiff', 'bmp', 'gif'] as const;
 
 type Call = {
   cmd: string;
@@ -247,6 +249,16 @@ describe('extractDocText', () => {
       input: SAMPLES[kind],
     });
   });
+
+  it.each(UNSIZED_KINDS)(
+    'never sends a %s image to tesseract: its size is unknown',
+    async (kind) => {
+      const { run, calls } = fakeRun({ tesseract: ok('x') });
+      expect(await extractDocText(SAMPLES[kind], { run })).toBeNull();
+      expect(await ocrImage(SAMPLES[kind], { run })).toBeNull();
+      expect(calls).toHaveLength(0);
+    }
+  );
 
   it.each([
     ['tesseract fails', failed],

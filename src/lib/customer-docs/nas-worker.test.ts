@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Run } from '@/lib/customer-docs/doc-text';
 import { BodyTooLargeError } from '@/lib/media/capped-body';
 import { UnsafeUrlError } from '@/lib/webhooks/ssrf';
 
@@ -23,6 +24,7 @@ import {
   BATCH_SIZE,
   type ClaimedDoc,
   type WorkerConfig,
+  detectDocument,
   fileNameFor,
   type FsOps,
   isSafeExternalUrl,
@@ -44,6 +46,22 @@ const CLAIMED_AT = '2026-11-10T07:53:16.925123+00:00';
 const ACCOUNT = '0a1b2c3d-1111-4222-8333-444455556666';
 const OTHER_ACCOUNT = 'ffffffff-1111-4222-8333-444455556666';
 const DOC = '11111111-2222-3333-4444-555555555555';
+
+describe('detectDocument', () => {
+  it('OCRs a scanned PDF once when its short text layer finds no type', async () => {
+    const calls: string[] = [];
+    const run: Run = async (cmd) => {
+      calls.push(cmd);
+      if (cmd === 'pdftotext')
+        return { ok: true, stdout: new TextEncoder().encode('Page 1 of') };
+      if (cmd === 'pdftoppm') return { ok: true, stdout: new Uint8Array(8) };
+      return { ok: true, stdout: new TextEncoder().encode(' \n') };
+    };
+    const pdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n');
+    expect(await detectDocument(pdf, 'eng', { run })).toBeNull();
+    expect(calls.filter((c) => c === 'tesseract')).toHaveLength(1);
+  });
+});
 
 describe('makeDownload', () => {
   const base = 'http://127.0.0.1:8000';
