@@ -348,6 +348,51 @@ describe('ocrLangs', () => {
   });
 });
 
+describe('psm', () => {
+  it('adds --psm after -l for an image', async () => {
+    const { run, calls } = fakeRun({ tesseract: ok('x') });
+    await ocrImage(SAMPLES.png, { run, ocrLangs: 'eng', psm: 1 });
+    expect(calls[0].args).toEqual([
+      'stdin',
+      'stdout',
+      '-l',
+      'eng',
+      '--psm',
+      '1',
+    ]);
+  });
+
+  it('adds --psm for a PDF page and through extractDocText', async () => {
+    const { run, calls } = fakeRun({
+      pdftotext: ok(' '),
+      pdftoppm: ok(PAGE_PNG),
+      tesseract: ok('x'),
+    });
+    await ocrPdfFirstPage(SAMPLES.pdf, { run, psm: 0 });
+    await extractDocText(SAMPLES.pdf, { run, psm: 13 });
+    const tess = calls.filter((c) => c.cmd === 'tesseract');
+    expect(tess.map((c) => c.args)).toEqual([
+      ['stdin', 'stdout', '-l', 'eng+ara', '--psm', '0'],
+      ['stdin', 'stdout', '-l', 'eng+ara', '--psm', '13'],
+    ]);
+  });
+
+  it('adds nothing without a psm', async () => {
+    const { run, calls } = fakeRun({ tesseract: ok('x') });
+    await ocrImage(SAMPLES.png, { run });
+    expect(calls[0].args).toEqual(TESSERACT_ARGS);
+  });
+
+  it.each([14, -1, 2.5, Number.NaN, '3', null])(
+    'ignores the invalid psm %j',
+    async (psm) => {
+      const { run, calls } = fakeRun({ tesseract: ok('x') });
+      await ocrImage(SAMPLES.png, { run, psm: psm as unknown as number });
+      expect(calls[0].args).toEqual(TESSERACT_ARGS);
+    }
+  );
+});
+
 describe('pdfText', () => {
   it('decodes UTF-8 without failing on a stray byte', async () => {
     const { run } = fakeRun({

@@ -33,6 +33,7 @@ import {
   makeDownload,
   makeStorageDownload,
   nodeFs,
+  OCR_FALLBACK,
   parseMountPoints,
   processBatch,
   resolveMediaUrl,
@@ -59,7 +60,82 @@ describe('detectDocument', () => {
     };
     const pdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n');
     expect(await detectDocument(pdf, 'eng', { run })).toBeNull();
-    expect(calls.filter((c) => c === 'tesseract')).toHaveLength(1);
+    // The scan's own OCR (blank), then the one fallback pass; never the
+    // same settings twice.
+    expect(calls.filter((c) => c === 'tesseract')).toHaveLength(2);
+  });
+
+  const MRZ = [
+    'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<',
+    'L898902C36UTO7408122F1204159ZE184226B<<<<<10',
+  ].join('\n');
+  const png = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48,
+    0x44, 0x52, 0, 0, 3, 0x20, 0, 0, 2, 0x58, 8, 0, 0, 0, 0, 0, 0, 0, 0,
+  ]);
+  const enc = new TextEncoder();
+
+  /** A fake Run whose tesseract answer depends on the language list. */
+  const tessRun = (answer: (args: readonly string[]) => string) => {
+    const tess: (readonly string[])[] = [];
+    const run: Run = async (cmd, args) => {
+      if (cmd === 'tesseract') {
+        tess.push(args);
+        return { ok: true, stdout: enc.encode(answer(args)) };
+      }
+      return { ok: true, stdout: new Uint8Array(8) };
+    };
+    return { run, tess };
+  };
+
+  it('reads an ICAO passport by the English fallback when eng+ara gave nothing', async () => {
+    const { run, tess } = tessRun((args) =>
+      args.includes('--psm') ? MRZ : ' \n'
+    );
+    expect(await detectDocument(png, 'eng+ara', { run })).toMatchObject({
+      type: 'passport',
+    });
+    expect(tess).toEqual([
+      ['stdin', 'stdout', '-l', 'eng+ara'],
+      ['stdin', 'stdout', '-l', 'eng', '--psm', '1'],
+    ]);
+    expect(OCR_FALLBACK).toEqual({ ocrLangs: 'eng', psm: 1 });
+  });
+
+  it('never runs the fallback when the first pass found a type', async () => {
+    const { run, tess } = tessRun(() => MRZ);
+    expect(await detectDocument(png, 'eng+ara', { run })).not.toBeNull();
+    expect(tess).toHaveLength(1);
+  });
+
+  it('runs at most 3 tesseract passes on a PDF with an unreadable text layer', async () => {
+    const layer = 'lorem ipsum dolor sit amet '.repeat(5);
+    const tess: (readonly string[])[] = [];
+    const run: Run = async (cmd, args) => {
+      if (cmd === 'tesseract') {
+        tess.push(args);
+        return { ok: true, stdout: enc.encode('nothing useful here') };
+      }
+      return {
+        ok: true,
+        stdout: cmd === 'pdftotext' ? enc.encode(layer) : new Uint8Array(8),
+      };
+    };
+    const pdf = enc.encode('%PDF-1.7\n1 0 obj\n');
+    expect(await detectDocument(pdf, 'eng+ara', { run })).toBeNull();
+    expect(tess).toHaveLength(2);
+    expect(tess[1]).toEqual(['stdin', 'stdout', '-l', 'eng', '--psm', '1']);
+  });
+
+  it('never runs tesseract on a zip', async () => {
+    const calls: string[] = [];
+    const run: Run = async (cmd) => {
+      calls.push(cmd);
+      return { ok: true, stdout: new Uint8Array(8) };
+    };
+    const zip = new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, 0, 0]);
+    expect(await detectDocument(zip, 'eng+ara', { run })).toBeNull();
+    expect(calls).toEqual([]);
   });
 });
 
