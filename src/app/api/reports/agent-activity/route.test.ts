@@ -133,6 +133,39 @@ describe('GET /api/reports/agent-activity', () => {
     );
   });
 
+  it('drops the cut action even when a late outcome sorts it first', async () => {
+    const row = (
+      id: number,
+      pending: string | null,
+      kind: string,
+      outcome: string
+    ) => ({
+      id,
+      at: new Date(Date.UTC(2026, 10, 29, 0, 0, id)).toISOString(),
+      kind,
+      user_id: 'u1',
+      run_id: 'r',
+      tool: 'chat_assign',
+      pending_id: pending,
+      outcome,
+    });
+    // p-late was proposed long ago (id 1, past the cap) and ran just now
+    // (id 2001, the newest row): it lists FIRST, so dropping the last
+    // action would keep it half-shown and drop a whole one instead.
+    const data = [row(2001, 'p-late', 'execution', 'executed_ok')];
+    for (let id = 2000; id >= 2; id--)
+      data.push(row(id, null, 'execution', 'executed_ok'));
+    data.push(row(1, 'p-late', 'pending', 'pending'));
+    mocks.result = { data, error: null };
+    const res = await GET(url());
+    const body = await res.json();
+    expect(body.truncated).toBe(true);
+    expect(body.actions.some((a: { key: string }) => a.key === 'p-late')).toBe(
+      false
+    );
+    expect(body.actions).toHaveLength(1999);
+  });
+
   it('answers 500 without detail when the read fails', async () => {
     mocks.result = { data: null, error: { message: 'boom' } };
     const res = await GET(url());

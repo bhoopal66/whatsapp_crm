@@ -90,6 +90,12 @@ export type AgentActionStatus =
 export interface AgentAction {
   /** The pending id, else the audit row's id. */
   key: string;
+  /**
+   * Whether the action's first row is among the rows read: true for a
+   * one-row action, or one whose proposal was read. A read cut at the row
+   * cap (newest first) can only lose an action's start, never its end.
+   */
+  startSeen: boolean;
   /** When the action was first seen (proposed, or run). */
   at: string;
   /** When it was confirmed, declined or ran last. */
@@ -168,6 +174,7 @@ export function groupAgentActivity(rows: readonly AuditRow[]): AgentAction[] {
     if (!cur) {
       byKey.set(key, {
         key,
+        startSeen: r.pendingId === null || say.status === 'proposed',
         at: r.at,
         settledAt: say.status === 'proposed' ? null : r.at,
         userId: r.userId,

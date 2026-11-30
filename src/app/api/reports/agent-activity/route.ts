@@ -45,10 +45,11 @@ export async function GET(request: Request) {
     const grouped = groupAgentActivity(
       truncated ? rows.slice(0, AGENT_ACTIVITY_ROW_CAP) : rows
     );
-    // The cap cuts audit rows, not actions: the oldest listed action may be
-    // missing its first rows (a proposal shown with no outcome, or the
-    // reverse). Drop it rather than show half of it.
-    const actions = truncated ? grouped.slice(0, -1) : grouped;
+    // The cap cuts audit rows (newest first), not actions: an action whose
+    // proposal fell past the cap would show its outcome without its start,
+    // and it need not be the last one listed (a late outcome sorts it up).
+    // Drop every such action rather than show half of it.
+    const actions = truncated ? grouped.filter((a) => a.startSeen) : grouped;
     return NextResponse.json(
       { actions, summary: summariseAgentActivity(actions), truncated },
       { headers: { 'Cache-Control': 'no-store' } }
