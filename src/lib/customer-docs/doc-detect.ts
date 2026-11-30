@@ -112,7 +112,7 @@ const MENTION_BEFORE =
 // Words after a title, on the same line, that make it a field label
 // ("Trade License No.", "Passport No:", "Residence visa expiry").
 const FIELD_AFTER =
-  '(?! ?[-/]? ?(?:N ?[O0°](?![A-Z])|NUMBER|NUM\\b|NBR|#|:|EXP|ISSU|VALID|COPY|COPIES|RENEW|FEES?\\b|DETAILS|HOLDER|SIZE|PHOTO|ATTEST|APPLICATION|FORM\\b|ADDRESS|REQUIRED|TYPE))';
+  '(?! ?[-/]? ?(?:N ?[O0°](?![A-Z])|NUMBER|NUM\\b|NBR|#|:|EXP|ISSU|VALID|COPY|COPIES|RENEW|CANCEL|FEES?\\b|DETAILS|HOLDER|SIZE|PHOTO|ATTEST|APPLICATION|FORM\\b|ADDRESS|REQUIRED|TYPE))';
 
 /** A heading: strong only where it is not a field label or a mention. */
 function title(src: string): RegExp {
@@ -140,6 +140,10 @@ const AR_MENTION_BEFORE = [
   'وفق',
   'وفقا',
   'مرفق',
+  // An application, a form or a template for the document.
+  'طلب',
+  'استمارة',
+  'نموذج',
 ];
 const AR_FIELD_AFTER = ['رقم'];
 
@@ -149,7 +153,10 @@ const AR_FIELD_AFTER = ['رقم'];
  * (visual order), letters reversed inside words, or words swapped. A whole
  * word only: a clitic (و, ب, ل) glued on marks running prose, not a heading.
  * With `heading`, the phrase also refuses a mention word before it and a
- * field label (رقم) after it on the same line, in each order.
+ * field label (رقم) after it on the same line, in each order. A one-word
+ * phrase reads the same with its words swapped, so the swapped order's
+ * alternative would accept what the logical order refused ("طلب إقامة"):
+ * it refuses both on either side instead.
  */
 function arabic(phrases: readonly string[], heading = false): RegExp {
   const alts = new Set<string>();
@@ -176,6 +183,12 @@ function arabic(phrases: readonly string[], heading = false): RegExp {
           `(?!${sep}(?:${t})(?![${AR}]))`;
         const behind = (t: string, sep: string): string =>
           `(?<!(?<![${AR}])(?:${t})${sep})`;
+        if (words.length === 1) {
+          alts.add(
+            `${behind(mention, '[ \\n]')}${behind(field, ' ')}${core}${ahead(field, ' ')}${ahead(mention, ' ')}`
+          );
+          continue;
+        }
         alts.add(
           swapWords
             ? `${behind(field, ' ')}${core}${ahead(mention, '[ \\n]')}`
@@ -254,6 +267,11 @@ interface Rule {
   topOnly?: boolean;
   /** Fewer `fields` than this and the titles are a quote, not the document. */
   minFields?: number;
+  /**
+   * Any of these and, without the type's own MRZ, no title counts (strong
+   * or combo): a form asking for the document quotes its title and fields.
+   */
+  forms?: readonly RegExp[];
 }
 
 const UAE = [
@@ -276,17 +294,32 @@ const TL_LEGAL = word('LEGAL (?:TYPE|FORM|STATUS)');
 const TL_ACTIVITIES = word('(?:BUSINESS )?ACTIVIT(?:Y|IES)');
 const TL_TYPE = phrase(`\\b${LIC} TYPE\\b`);
 
+const PASSPORT_SURNAME = word('SURNAME');
+const PASSPORT_GIVEN = word('GIVEN NAMES?');
+const PASSPORT_CODE = word('(?:COUNTRY CODE|CODE OF ISSUING STATE)');
 const PASSPORT_FIELDS = [
   word('NATIONALITY'),
   word('(?:DATE OF EXPIRY|EXPIRY DATE|DATE OF EXP)'),
   word('PLACE OF BIRTH'),
   word('DATE OF BIRTH'),
   word('DATE OF ISSUE'),
-  word('SURNAME'),
-  word('GIVEN NAMES?'),
+  PASSPORT_SURNAME,
+  PASSPORT_GIVEN,
   word('AUTHORITY'),
-  word('(?:COUNTRY CODE|CODE OF ISSUING STATE)'),
+  PASSPORT_CODE,
   arabic(['مكان الميلاد', 'تاريخ الانتهاء', 'الجنسية']),
+];
+// Without the MRZ, labels only a data page prints: forms, KYC sheets and
+// shareholder tables ask for "Name" beside nationality and dates, never
+// surname and given names with the issuing state's code or the type.
+const PASSPORT_DATA_PAGE = [
+  [PASSPORT_SURNAME],
+  [PASSPORT_GIVEN],
+  [
+    PASSPORT_CODE,
+    phrase('\\bTYPE(?: ?/ ?TYPE)?[\\s:]{0,3}P\\b'),
+    phrase(`\\b${PASSPORT} ?(?:N ?[O0°](?![A-Z])|NUMBER)`),
+  ],
 ];
 
 // PASSPORT as a column of a table header ("Name Nationality Passport Date
@@ -301,6 +334,15 @@ const FORM_WORDS = [
   word('FORM'),
   word('KYC'),
   word('KNOW YOUR CUSTOMER'),
+];
+
+// An application for, or the cancellation of, a visa quotes its title and
+// its fields; a visa page never prints these.
+const VISA_FORM_WORDS = [
+  word('APPLICATION'),
+  word('FORM'),
+  word('CANCELL?ATION'),
+  arabic(['طلب', 'استمارة', 'نموذج', 'إلغاء']),
 ];
 
 const VISA_FIELDS = [
@@ -319,9 +361,21 @@ const VISA_FIELDS = [
 // make a statement without its title only beside a transaction table
 // (debit and credit columns, dated rows). IBAN alone is an invoice; IBAN,
 // available balance and value date alone are a balance letter.
+// The debit and credit columns head one line (or, extracted one cell per
+// line, two bare lines): a letter names a debit card, a direct debit or a
+// fixed deposit on lines of their own.
+const DEBIT = '(?:DEBITS?|WITHDRAWALS?)(?! ?CARDS?\\b)';
+const CREDIT = '(?:CREDITS?|DEPOSITS?)(?! ?CARDS?\\b)';
+const AR_DEBIT = arabic(['مدين']).source;
+const AR_CREDIT = arabic(['دائن']).source;
 const STATEMENT_TABLE = [
-  [word('(?:DEBITS?|WITHDRAWALS?)'), arabic(['مدين'])],
-  [word('(?:CREDITS?|DEPOSITS?)'), arabic(['دائن'])],
+  [
+    new RegExp(`\\b${DEBIT}\\b[^\\n]*\\b${CREDIT}\\b`),
+    new RegExp(`\\b${CREDIT}\\b[^\\n]*\\b${DEBIT}\\b`),
+    new RegExp(`(?:^|\\n)${DEBIT}\\n${CREDIT}(?:\\n|$)`),
+    new RegExp(`(?:^|\\n)${CREDIT}\\n${DEBIT}(?:\\n|$)`),
+    new RegExp(`${AR_DEBIT}[^\\n]*${AR_CREDIT}|${AR_CREDIT}[^\\n]*${AR_DEBIT}`),
+  ],
   // Four dates (01/02/2024, 01-FEB-24, 2024-02-01); anchored so a text
   // with fewer is rejected in one pass.
   [
@@ -357,11 +411,13 @@ const FTA_REGISTRATION = [
   arabic(['التسجيل الضريبي', 'تسجيل ضريبي']),
 ];
 // Returns carry the TRN too; the certificates on file all say certificate
-// (and print "first VAT return period", so RETURN alone is no veto).
+// (and print "first VAT return period", so RETURN alone is no veto). That
+// label wraps to "First" / "VAT Return" / "Period": a RETURN line after
+// FIRST or before PERIOD or DUE is the label, not a return's heading.
 const FTA_CERTIFICATE = [word('CERTIFICATE'), arabic(['شهادة'])];
 const FTA_RETURN = [
   phrase('\\b(?:VAT|CT) ?201\\b'),
-  /(?:^|\n)(?:VAT|(?:CORPORATE )?TAX) ?RETURN(?:\n|$)/,
+  /(?:^|\n)(?<!\bFIRST\n)(?:VAT|(?:CORPORATE )?TAX) ?RETURN(?!\n(?:PERIOD|DUE)\b)(?:\n|$)/,
 ];
 const FTA_FIELDS = [
   ...FTA_ISSUER,
@@ -464,6 +520,7 @@ const RULES: readonly Rule[] = [
         titles: [PASSPORT_TITLE, arabic(['جواز سفر'], true)],
         with: PASSPORT_FIELDS,
         need: 3,
+        every: PASSPORT_DATA_PAGE,
         unless: FORM_WORDS,
       },
     ],
@@ -479,15 +536,22 @@ const RULES: readonly Rule[] = [
       title('RESIDENCE PERMIT'),
       arabic(['تأشيرة إقامة', 'إذن إقامة', 'تصريح إقامة'], true),
     ],
-    // A bare RESIDENCE / إقامة heading is also "place of residence".
+    // A bare RESIDENCE / إقامة heading is also "place of residence". Not
+    // the RESIDENCE of a RESIDENCE VISA the field check refused.
     combos: [
       {
-        titles: [title('RESIDENCE'), arabic(['إقامة'], true)],
+        titles: [
+          new RegExp(
+            `${title('RESIDENCE').source}(?![ \\n]?(?:VISA|PERMIT)\\b)`
+          ),
+          arabic(['إقامة'], true),
+        ],
         with: VISA_FIELDS,
         need: 2,
       },
     ],
     fields: VISA_FIELDS,
+    forms: VISA_FORM_WORDS,
     vetoes: [
       title('ENTRY PERMIT'),
       title('(?:VISIT|TOURIST) VISA'),
@@ -680,10 +744,12 @@ function scoreRule(
 ): Scored | null {
   if (rule.vetoes.some((re) => re.test(text))) return null;
   const titles = rule.topOnly ? heads : text;
-  const headed = countHits(rule.strong, titles);
+  const formed =
+    !mrz.has(rule.type) && (rule.forms ?? []).some((re) => re.test(text));
+  const headed = formed ? 0 : countHits(rule.strong, titles);
   let strength = STRONG * headed;
   if (mrz.has(rule.type)) strength += MRZ;
-  for (const combo of rule.combos) {
+  for (const combo of formed ? [] : rule.combos) {
     const titled =
       combo.titles.length === 0 || combo.titles.some((re) => re.test(titles));
     const every = (combo.every ?? []).every((group) =>

@@ -601,6 +601,244 @@ describe('detectDocType: look-alike forms, returns and letters', () => {
   });
 });
 
+describe('detectDocType: visa applications and cancellations', () => {
+  const FIELDS = lines(
+    'Sponsor SAMPLE TRADING LLC',
+    'Profession MANAGER',
+    'Place of Issue DUBAI'
+  );
+  const AR_FIELDS = lines(
+    'الكفيل: شركة تجريبية',
+    'المهنة: مدير',
+    'رقم الملف: ٢٠١/٢٠٢٣/١٢٣٤٥٦٧'
+  );
+
+  it.each([
+    ['RESIDENCE VISA APPLICATION', lines('RESIDENCE VISA APPLICATION', FIELDS)],
+    [
+      'Residence Permit Application',
+      lines('Residence Permit Application', FIELDS),
+    ],
+    [
+      'طلب إقامة above APPLICATION FOR RESIDENCE',
+      lines(
+        'طلب إقامة',
+        'APPLICATION FOR RESIDENCE',
+        'Sponsor / الكفيل SAMPLE TRADING LLC',
+        'Profession / المهنة MANAGER',
+        'File No / رقم الملف 201/2023/1234567'
+      ),
+    ],
+    ['طلب إقامة, Arabic only', lines('طلب إقامة', AR_FIELDS)],
+    ['استمارة طلب تأشيرة إقامة', lines('استمارة طلب تأشيرة إقامة', AR_FIELDS)],
+    [
+      'APPLICATION FORM above RESIDENCE',
+      lines('APPLICATION FORM', 'RESIDENCE', FIELDS),
+    ],
+    [
+      'APPLICATION FORM above RESIDENCE VISA',
+      lines('APPLICATION FORM', 'RESIDENCE VISA', FIELDS),
+    ],
+    [
+      'RESIDENCE VISA above APPLICATION',
+      lines('RESIDENCE VISA', 'APPLICATION', FIELDS),
+    ],
+    [
+      'RESIDENCE VISA CANCELLATION',
+      lines('RESIDENCE VISA CANCELLATION', 'U.I.D No 123456789', FIELDS),
+    ],
+  ])('%s: null', (_name, text) => {
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('the RESIDENCE of a refused "Residence Visa No." is no heading', () => {
+    const text = lines(
+      'SALARY CERTIFICATE',
+      'Residence Visa No. 201/2023/1234567',
+      'Sponsor SAMPLE TRADING LLC',
+      'Profession MANAGER'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a one-word Arabic heading refuses a mention word before it', () => {
+    expect(detectDocType(lines('صورة إقامة', AR_FIELDS))).toBeNull();
+    expect(typeOf(lines('إقامة', AR_FIELDS))).toBe('visa');
+  });
+
+  it('a visa MRZ still makes a visa beside a form word', () => {
+    const text = lines(
+      'RESIDENCE VISA',
+      'Application No 123456',
+      FIELDS,
+      'V<ARESAMPLE<<JOHN<<<<<<<<<<<<<<<<<<<<<<<<<<<',
+      'Z1234567<8UTO9001011M2512315<<<<<<<<<<<<<<<<'
+    );
+    expect(typeOf(text)).toBe('visa');
+  });
+
+  it('a licence CANCELLATION heading is not a licence', () => {
+    const text = lines(
+      'Department of Economy and Tourism',
+      'TRADE LICENSE CANCELLATION',
+      'License No. 123456',
+      'Trade Name: SAMPLE GENERAL TRADING L.L.C',
+      'Legal Type: Limited Liability Company (LLC)',
+      'Activities: General Trading'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+});
+
+describe('detectDocType: passport details on forms and tables', () => {
+  const DETAILS = lines(
+    'Full Name JOHN SAMPLE',
+    'Passport',
+    'Nationality UTOPIAN',
+    'Date of Birth 01/01/1990',
+    'Date of Issue 01/01/2020',
+    'Date of Expiry 31/12/2029'
+  );
+
+  it.each([
+    'CUSTOMER DUE DILIGENCE',
+    'CUSTOMER INFORMATION SHEET',
+    'EMPLOYEE DETAILS',
+    'نموذج اعرف عميلك',
+  ])('a %s page with a Passport line: null', (heading) => {
+    expect(detectDocType(lines(heading, DETAILS))).toBeNull();
+  });
+
+  it('a PASSPORT / DECLARATION OF LOSS: null', () => {
+    const text = lines(
+      'PASSPORT',
+      'DECLARATION OF LOSS',
+      'Full Name JOHN SAMPLE',
+      'Nationality UTOPIAN',
+      'Date of Birth 01/01/1990   Place of Birth ZENITH',
+      'Date of Issue 01/01/2020   Date of Expiry 31/12/2029'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a shareholder table extracted one cell per line: null', () => {
+    const text =
+      'LIST OF SHAREHOLDERS\nName\nJOHN SMITH\nNationality\nUTOPIAN\nPassport\nZ1234567\nDate of Birth\n01/01/1980\nDate of Expiry\n01/01/2030';
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('AUTHORISED SIGNATORIES above a Passport line: null', () => {
+    const text = lines(
+      'AUTHORISED SIGNATORIES',
+      'Passport',
+      'Nationality UTOPIAN',
+      'Date of Birth 01/01/1990',
+      'Date of Expiry 31/12/2029'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a data page without its MRZ still reads by its own labels', () => {
+    const text = lines(
+      'PASSPORT',
+      'Type',
+      'P',
+      'Surname',
+      'SAMPLE',
+      'Given Names',
+      'JOHN',
+      'Nationality UTOPIAN',
+      'Date of Birth 01 JAN 1990',
+      'Date of Expiry 01 JAN 2030',
+      'Signature'
+    );
+    expect(typeOf(text)).toBe('passport');
+  });
+});
+
+describe('detectDocType: letters naming debits and credits', () => {
+  it('a balance certificate (fixed deposit, direct debit, four dates): null', () => {
+    const text = lines(
+      'SAMPLE BANK PJSC',
+      'BALANCE CERTIFICATE',
+      'To whom it may concern',
+      'We certify that SAMPLE TRADING LLC holds the accounts below.',
+      'Account Number 1234567890   IBAN AE070331234567890123456',
+      'Available Balance AED 250,000.00   Value Date 15/03/2024',
+      'Fixed Deposit AED 100,000.00 opened 01/01/2024 maturing 01/01/2025',
+      'Direct debit mandate registered on 10/02/2024',
+      'Issued on 16/03/2024'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it.each([
+    [
+      'on their own lines',
+      lines(
+        'Debit card ending 1234 issued 01/01/2023',
+        'Credit card limit AED 20,000 issued 05/05/2023'
+      ),
+    ],
+    [
+      'on one line',
+      'Debit card: nil   Credit card: AED 20,000 limit since 05/05/2023',
+    ],
+  ])('a liability letter naming cards %s: null', (_name, cards) => {
+    const text = lines(
+      'SAMPLE BANK PJSC',
+      'LIABILITY LETTER',
+      'To whom it may concern',
+      'Account Number 1234567890',
+      'IBAN AE070331234567890123456',
+      'Available Balance AED 12,000.00',
+      'Value Date 01/03/2024',
+      cards,
+      'Personal loan nil as of 01/03/2024, account opened 02/02/2020'
+    );
+    expect(detectDocType(text)).toBeNull();
+  });
+
+  it('a statement table extracted one cell per line keeps its columns', () => {
+    const text = lines(
+      'SAMPLE BANK PJSC',
+      'IBAN AE070331234567890123456',
+      'Opening Balance 10,000.00',
+      'Date',
+      'Description',
+      'Debit',
+      'Credit',
+      'Balance',
+      '02/01/2024 SALARY 5,000.00 15,000.00',
+      '05/01/2024 RENT 3,000.00 12,000.00',
+      '09/01/2024 TRANSFER 1,000.00 11,000.00',
+      '15/01/2024 REFUND 1,000.00 12,000.00',
+      'Closing Balance 12,000.00'
+    );
+    expect(typeOf(text)).toBe('bank_statement');
+  });
+});
+
+describe('detectDocType: a certificate whose return-period label wraps', () => {
+  it.each([
+    ['after FIRST', lines('First', 'VAT Return', '01/01/2018 - 31/03/2018')],
+    ['before PERIOD', lines('VAT Return', 'Period 01/01/2018 - 31/03/2018')],
+  ])('VAT Return on a line of its own %s: VAT certificate', (_name, label) => {
+    const text = lines(
+      'Federal Tax Authority',
+      'Certificate',
+      'This is to certify that the person below is registered for Value Added Tax (VAT)',
+      'Tax Registration',
+      'Number 100123456700003',
+      'Legal Name of Entity SAMPLE TRADING LLC',
+      'Effective Date 01/01/2018',
+      label,
+      'Tax Period 01/01/2018 - 31/03/2018'
+    );
+    expect(typeOf(text)).toBe('vat_certificate');
+  });
+});
+
 // A page of contract prose, long enough to push what follows off the top.
 const CLAUSES = Array.from(
   { length: 12 },
@@ -712,7 +950,8 @@ describe('detectDocType: OCR noise in titles', () => {
   it('PASSP0RT with a zero', () => {
     const text = lines(
       'PASSP0RT',
-      'Surname SAMPLE',
+      'Type P   Country Code UTO',
+      'Surname SAMPLE   Given Names JOHN',
       'Nationality UTOPIAN',
       'Date of Birth 01 JAN 1990'
     );
