@@ -132,8 +132,17 @@ describe('POST /api/pbx/calls/[id]/transcript', () => {
     expect(await (await post()).json()).toEqual({ status: 'none' });
     setup({ status: 'working', body: null, language: null });
     expect(await (await post()).json()).toEqual({ status: 'working' });
-    setup({ status: 'failed', body: null, language: null });
+    setup({ status: 'failed', body: null, language: null, error: 'model' });
     expect(await (await post()).json()).toEqual({ status: 'failed' });
+    // A recording playback refuses rotates as 'failed'/'unplayable' in the
+    // worker's queue; to the person it is a call with no transcript.
+    setup({
+      status: 'failed',
+      body: null,
+      language: null,
+      error: 'unplayable',
+    });
+    expect(await (await post()).json()).toEqual({ status: 'none' });
     expect(service.tables.call_access_log).toEqual([]);
   });
 });

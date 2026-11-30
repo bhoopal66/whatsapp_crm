@@ -46,7 +46,7 @@ export async function POST(
     const read = async () => {
       const { data, error } = await service
         .from('call_transcripts')
-        .select('status, body, language')
+        .select('status, body, language, error')
         .eq('call_id', call.id)
         .eq('account_id', call.account_id)
         .maybeSingle();
@@ -56,11 +56,15 @@ export async function POST(
         status: 'working' | 'done' | 'failed';
         body: string | null;
         language: string | null;
+        error: string | null;
       } | null;
     };
 
     const row = await read();
-    if (!row)
+    // A recording playback refuses (held, a bank's number) gets a rotating
+    // 'unplayable' row so the worker's queue moves on (transcribe.ts); to
+    // the person it is still a call with no transcript, not a failure.
+    if (!row || (row.status === 'failed' && row.error === 'unplayable'))
       return NextResponse.json({ status: 'none' }, { headers: NO_STORE });
     if (row.status !== 'done' || !row.body)
       return NextResponse.json({ status: row.status }, { headers: NO_STORE });
