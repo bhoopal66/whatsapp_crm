@@ -1,0 +1,55 @@
+# Connectors
+
+The skills name tool **categories** ("the CRM", "the calendar", "call
+transcripts"), not specific products, so any connector in a category
+works. Every skill also works with nothing connected: upload an export
+or paste notes, and it works from that.
+
+## Taamul Connect: WhatsApp and the CRM of record
+
+`taamul-connect` runs the `taamul-connect-mcp` server (this repo's
+`mcp-server/`, published on npm) against your Taamul Connect instance.
+It is the channel to customers and the record for contacts and chats.
+
+| Tool | Used for |
+|---|---|
+| `whoami` | Checking the connection and the key's scopes |
+| `list_contacts`, `get_contact` | Finding the customer: name, number, company, lead source, opt-out |
+| `list_conversations`, `get_conversation` | The customer's chats, with chat tag and status |
+| `list_messages` | Chat history: who wrote last, the 24-hour window, the customer's language and words |
+| `send_message` | Sending a WhatsApp text inside the window, or an approved template outside it (writes on, when you ask) |
+| `create_contact`, `update_contact` | Adding or correcting a contact (writes on, when you ask) |
+| `send_broadcast`, `get_broadcast` | A template to many customers, only when you ask and confirm |
+
+It needs `TAAMUL_BASE_URL` and `TAAMUL_API_KEY` in the environment;
+`TAAMUL_ENABLE_WRITES=true` turns on the sending and contact tools. See
+`README.md`.
+
+## Other categories
+
+| Category | Included servers | Other options |
+|---|---|---|
+| Deals and pipeline (another CRM, if you keep deals there) | none by default | HubSpot, Salesforce, Pipedrive, Zoho CRM, or an uploaded export |
+| Calendar | Google Calendar, Calendly, Microsoft 365 (Outlook calendar) | |
+| Team chat (colleagues, not customers) | Slack, Microsoft 365 (Teams) | |
+| Docs and knowledge base | Google Drive, Notion, Microsoft 365 (SharePoint) | Confluence, Box, Dropbox |
+| Conversation intelligence | Fireflies, Gong | Zoom, Otter.ai, Fathom |
+| Data enrichment | Apollo, ZoomInfo, Lusha | Clay, Crunchbase |
+
+Email connectors are left out on purpose: this plugin does not read or
+send customer email. Google Calendar and Google Drive are listed without
+a URL; connect them in Claude's connector settings. Microsoft 365 needs
+an admin to enable it first.
+
+## Permissions
+
+What a connector may do is set on the connector itself: allow, ask or
+block for each tool. The skills never go beyond those settings.
+
+For Taamul there are three locks:
+- the API key's scopes;
+- `TAAMUL_ENABLE_WRITES`;
+- the per-tool setting.
+
+Leave `send_message` on **ask** if you want to approve every message in
+Claude as well as in the skill.

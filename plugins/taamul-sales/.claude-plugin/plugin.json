@@ -1,0 +1,9 @@
+{
+  "name": "taamul-sales",
+  "version": "1.0.0",
+  "description": "Sales skills for teams that sell over WhatsApp, working through Taamul Connect as the CRM and the channel: prep calls, summarize and follow up on WhatsApp, research accounts, sweep the WhatsApp inbox, restart quiet chats, review deals and pipeline, and write the forecast. Messages are shown first and sent only when you ask; outside the 24-hour window it uses an approved template. Adapted from Anthropic's sales plugin (Apache-2.0).",
+  "author": {
+    "name": "Taamul Connect"
+  },
+  "license": "Apache-2.0"
+}

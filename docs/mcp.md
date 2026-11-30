@@ -61,3 +61,24 @@ scopes. Give an assistant a read-only key and read-only config and it
 physically cannot send anything. See the
 [server README](../mcp-server/README.md) for the full tool list and
 safety model.
+
+## Sales plugin for Claude
+
+`plugins/taamul-sales/` is a Claude Code / Cowork plugin built on this
+server: Anthropic's sales plugin, adapted so every customer email is a
+WhatsApp message through Taamul Connect. It covers:
+- the 24-hour window and templates;
+- opt-out;
+- short messages, sent only when you ask.
+
+Install it with:
+
+```bash
+claude plugin marketplace add bhoopal66/whatsapp_crm
+claude plugin install taamul-sales@taamul
+```
+
+and set `TAAMUL_BASE_URL`, `TAAMUL_API_KEY` (and
+`TAAMUL_ENABLE_WRITES=true` to send). See
+[its README](../plugins/taamul-sales/README.md).
+
