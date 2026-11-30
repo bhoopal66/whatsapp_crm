@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Added: invite a whole team when scheduling
+
+- Meetings (schedule or edit a meeting) and Calendar (new or edited event) have an "Add a whole team" option next to the people search. It lists your workspace's teams; choosing one invites the team's leader and members in one step. People already invited, deactivated members and the host or organiser are skipped, and a meeting or event never goes past 100 invitees (the option says how many were left out).
+- No migration.
+
 ### Added: customer documents on the NAS are named by their type
 
 - The NAS copier now reads each new file on the server (no AI, nothing leaves it) and puts the document's type in the file name: Trade licence, Emirates ID, Passport, Residence visa, Bank statement, VAT certificate, Corporate tax certificate, Memorandum of association, Power of attorney, Ejari or No objection certificate. For example `2026-11-30 1432 Trade licence.pdf`, `2026-11-30 1433 Passport - Ahmed passport.pdf`, `2026-11-30 1433 Emirates ID - front.jpg`, `2026-11-30 1436 Bank statement - Oct 2026.pdf`. A generic camera or scanner name (IMG_..., "WhatsApp Image ...") is left out after the type.
