@@ -152,6 +152,14 @@ package 035a-c. `docs/case-desk.md` is the contract.
   (same `group-send:` key as the send route); a replayed item or a lost
   record race is not answered. Reply words: `group-intake-text.ts`.
   `verify-desk-group-intake.sql`.
+- **Suggestion agreement (358).** `desk_suggestion_outcomes`, one row per
+  tray item a suggestion was shown for (latest shown before the decision).
+  `desk_suggestion_shown` only for an open item the actor may sort and one
+  of its candidates; `desk_suggestion_outcome` reads the outcome from
+  `desk_tray` (same/different/new case, rejected), only for its sorter;
+  both best-effort from the routes (`lib/desk/suggestion-agreement.ts`),
+  never blocking filing. `desk_suggestion_agreement`: owners/admins, last
+  7 days. `verify-desk-suggestion-agreement.sql`.
 - **`privacy_extensions` (229).** 221's export and 222's erase call
   every registered `export_fn(account, contact) -> jsonb` /
   `erase_fn(account, contact) -> {counts, objects}` (the erase ones run

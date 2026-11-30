@@ -7,7 +7,8 @@
  *
  * Sections, top to bottom: desk codes (migration 220), the bank
  * coordinators (232), WhatsApp routing (230) and the customer reminder
- * digest (234). Each one is its own card with its own save.
+ * digest (234), then the suggestion agreement figure (358). Each one is
+ * its own card with its own save.
  */
 import { useTranslations } from 'next-intl';
 
@@ -16,11 +17,13 @@ import { DeskCodes } from '@/components/desk/desk-codes';
 import { DigestSettings } from '@/components/desk/digest-settings';
 import { RoutingSettings } from '@/components/desk/routing-settings';
 import { CsatSettingsCard } from '@/components/settings/csat-settings-card';
+import { SuggestionAgreementCard } from '@/components/settings/suggestion-agreement-card';
 import { useAuth } from '@/hooks/use-auth';
+import { canEditSettings } from '@/lib/auth/roles';
 
 export function CaseDeskPanel() {
   const t = useTranslations('CaseDeskSettings');
-  const { accountId } = useAuth();
+  const { accountId, accountRole } = useAuth();
   // Keyed by workspace: a switch never shows the last one's settings.
   const key = accountId ?? '';
   return (
@@ -51,6 +54,10 @@ export function CaseDeskPanel() {
       <DigestSettings key={`digest-${key}`} />
 
       <CsatSettingsCard />
+
+      {accountRole && canEditSettings(accountRole) ? (
+        <SuggestionAgreementCard key={`agreement-${key}`} />
+      ) : null}
     </div>
   );
 }

@@ -14269,7 +14269,19 @@
     "codes": "Desk codes",
     "cover": "Coordinators per bank",
     "rolesIntro": "Name each bank's primary and second coordinator from the people who hold that bank. They get the sorting queue first; if both are away, the desk lead covers.",
-    "noHolders": "Nobody holds this bank yet. Give someone the bank in Settings, Cases, then pick them here."
+    "noHolders": "Nobody holds this bank yet. Give someone the bank in Settings, Cases, then pick them here.",
+    "agreement": {
+      "title": "추천 일치율",
+      "window": "최근 7일",
+      "share": "결정된 추천의 {percent}%가 추천된 케이스에 등록되었습니다",
+      "none": "아직 결정이 없습니다",
+      "same": "같은 케이스",
+      "different": "다른 케이스",
+      "new": "새 케이스",
+      "rejected": "거부됨",
+      "advice": "추천은 참고용일 뿐입니다. 케이스를 미리 선택하거나 아무것도 등록하지 않습니다.",
+      "failed": "수치를 불러오지 못했습니다."
+    }
   },
   "DeskTabs": {
     "waiting": "{count, plural, one {# item waiting} other {# items waiting}}"
