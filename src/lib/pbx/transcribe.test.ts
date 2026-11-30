@@ -10,6 +10,8 @@ import { AiError } from '@/lib/ai/types';
 import {
   TRANSCRIBE_MAX_ATTEMPTS,
   TRANSCRIBE_MAX_BYTES,
+  TRANSCRIBE_MAX_PAGES,
+  TRANSCRIBE_PAGE_SIZE,
   dueCandidates,
   transcribeCostUsd,
   normaliseLanguage,
@@ -218,7 +220,17 @@ function fakeDb(opts: {
       return { data: opts.transcripts ?? [], error: null };
     };
     const q: Record<string, unknown> = {};
-    for (const m of ['select', 'eq', 'in', 'is', 'gte', 'order'])
+    for (const m of [
+      'select',
+      'eq',
+      'neq',
+      'in',
+      'is',
+      'gte',
+      'lt',
+      'order',
+      'range',
+    ])
       q[m] = () => q;
     q.limit = async () => result();
     q.then = (res: (v: unknown) => unknown) =>
@@ -392,6 +404,198 @@ describe('transcribePendingRecordings', () => {
     expect(
       new AiError('x', { code: 'transfer_basis_required' })
     ).toBeInstanceOf(Error);
+  });
+});
+
+/**
+ * A fake that applies the filters the step sends, over in-memory
+ * call_recordings and call_transcripts tables, so a test can see which
+ * rows a read leaves out (the stub above answers every read the same).
+ */
+function tableDb(opts: {
+  recordings: Record<string, unknown>[];
+  transcripts: Record<string, unknown>[];
+  playable: (callId: string) => boolean;
+}) {
+  const tables: Record<string, Record<string, unknown>[]> = {
+    pbx_settings: [{ account_id: ACC, transcripts_enabled: true }],
+    call_recordings: opts.recordings,
+    call_transcripts: opts.transcripts,
+  };
+  const rpc = vi.fn(async (_fn: string, args: { p_call_id: string }) => ({
+    data: opts.playable(args.p_call_id),
+    error: null,
+  }));
+  const hasTranscript = (id: unknown) =>
+    tables.call_transcripts.some((t) => t.call_id === id);
+  const from = (table: string) => {
+    const tests: Array<(r: Record<string, unknown>) => boolean> = [];
+    const orders: Array<[string, boolean]> = [];
+    let window: [number, number] = [0, Infinity];
+    const q: Record<string, unknown> = {};
+    const chain =
+      (f: (...a: never[]) => (r: Record<string, unknown>) => boolean) =>
+      (...a: never[]) => {
+        tests.push(f(...a));
+        return q;
+      };
+    q.select = () => q;
+    q.eq = chain((c: string, v: unknown) => (r) => r[c] === v);
+    q.neq = chain((c: string, v: unknown) => (r) => r[c] !== v);
+    q.lt = chain((c: string, v: number) => (r) => (r[c] as number) < v);
+    q.gte = chain((c: string, v: string) => (r) => String(r[c]) >= v);
+    q.in = chain(
+      (c: string, v: unknown[]) => (r) => v.includes(r[c] as unknown)
+    );
+    // An embedded table compared with null is PostgREST's anti-join.
+    q.is = chain((c: string) =>
+      c === 'call_transcripts'
+        ? (r) => !hasTranscript(r.call_id)
+        : (r) => r[c] == null
+    );
+    q.order = (c: string, o: { ascending: boolean }) => {
+      orders.push([c, o.ascending]);
+      return q;
+    };
+    q.limit = (n: number) => {
+      window = [0, n];
+      return q;
+    };
+    q.range = (a: number, b: number) => {
+      window = [a, b + 1];
+      return q;
+    };
+    q.then = (res: (v: unknown) => unknown) => {
+      const rows = tables[table].filter((r) => tests.every((t) => t(r)));
+      rows.sort((x, y) => {
+        for (const [c, asc] of orders) {
+          const d = String(x[c]).localeCompare(String(y[c]));
+          if (d) return asc ? d : -d;
+        }
+        return 0;
+      });
+      return Promise.resolve({
+        data: rows.slice(window[0], window[1]),
+        error: null,
+      }).then(res);
+    };
+    q.upsert = async (row: Record<string, unknown>) => {
+      const t = tables.call_transcripts;
+      const i = t.findIndex((r) => r.call_id === row.call_id);
+      if (i >= 0) t[i] = { ...t[i], ...row };
+      else t.push({ ...row });
+      return { error: null };
+    };
+    q.update = (row: Record<string, unknown>) => {
+      const u = {
+        eq: (c: string, v: unknown) => {
+          tests.push((r) => r[c] === v);
+          return u;
+        },
+        then: (res: (v: unknown) => unknown) => {
+          for (const r of tables.call_transcripts)
+            if (tests.every((t) => t(r))) Object.assign(r, row);
+          return Promise.resolve({ error: null }).then(res);
+        },
+      };
+      return u;
+    };
+    return q;
+  };
+  const download = vi.fn(async () => ({
+    data: new Blob([new Uint8Array([9]) as BlobPart]),
+    error: null,
+  }));
+  const db = {
+    from,
+    rpc,
+    storage: { from: () => ({ download }) },
+  } as unknown as SupabaseClient;
+  return { db, rpc, transcripts: tables.call_transcripts };
+}
+
+describe('transcribePendingRecordings over a full window', () => {
+  // Recording i was fetched i minutes after the first, all in the window.
+  const callId = (i: number) =>
+    `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+  const recordings = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      call_id: callId(i + 1),
+      account_id: ACC,
+      storage_path: `account-${ACC}/2026/${i + 1}.mp3`,
+      bytes: 1000,
+      erased_at: null,
+      fetched_at: ago(5000 - i),
+    }));
+  const settled = (from: number, to: number, status: string, attempts = 1) =>
+    Array.from({ length: to - from + 1 }, (_, i) => ({
+      call_id: callId(from + i),
+      account_id: ACC,
+      status,
+      attempts,
+      updated_at: ago(600),
+    }));
+  const run = (db: SupabaseClient) =>
+    transcribePendingRecordings({
+      db,
+      now: () => NOW,
+      deadline: NOW + 45_000,
+      env: ENV,
+      fetcher: vi.fn(async () =>
+        Response.json({ text: 'Marhaba', language: 'ar' })
+      ) as unknown as typeof fetch,
+    });
+  const doneIds = (rows: Record<string, unknown>[]) =>
+    rows.filter((t) => t.body === 'Marhaba').map((t) => t.call_id);
+
+  it('transcribes the next new call once the 50 oldest are done', async () => {
+    const { db, transcripts } = tableDb({
+      recordings: recordings(60),
+      transcripts: settled(1, 50, 'done'),
+      playable: () => true,
+    });
+    expect(await run(db)).toEqual({ done: 1, failed: 0, skipped: 0 });
+    expect(doneIds(transcripts)).toEqual([callId(51)]);
+  });
+
+  it('pages past failed-for-good and unplayable recordings at the front', async () => {
+    // 1-30 out of tries, 31-90 refused by playback, 91 the first due.
+    const { db, rpc, transcripts } = tableDb({
+      recordings: recordings(120),
+      transcripts: settled(1, 30, 'failed', TRANSCRIBE_MAX_ATTEMPTS),
+      playable: (id) => id >= callId(91),
+    });
+    expect(await run(db)).toEqual({ done: 1, failed: 0, skipped: 60 });
+    expect(doneIds(transcripts)).toEqual([callId(91)]);
+    // Neither a settled recording nor one past the one sent is checked.
+    expect(rpc).toHaveBeenCalledTimes(61);
+    expect(rpc).not.toHaveBeenCalledWith('pbx_recording_playable', {
+      p_call_id: callId(1),
+    });
+  });
+
+  it('retries a failure with tries left among finished ones', async () => {
+    const { db, transcripts } = tableDb({
+      recordings: recordings(60),
+      transcripts: [...settled(1, 59, 'done'), ...settled(60, 60, 'failed', 1)],
+      playable: () => true,
+    });
+    expect(await run(db)).toEqual({ done: 1, failed: 0, skipped: 0 });
+    expect(transcripts.find((t) => t.call_id === callId(60))).toMatchObject({
+      status: 'done',
+      attempts: 2,
+    });
+  });
+
+  it('checks at most a bounded number of refused recordings a run', async () => {
+    const cap = TRANSCRIBE_PAGE_SIZE * TRANSCRIBE_MAX_PAGES;
+    const { db, rpc } = tableDb({
+      recordings: recordings(cap + 5),
+      transcripts: [],
+      playable: () => false,
+    });
+    expect(await run(db)).toEqual({ done: 0, failed: 0, skipped: cap });
+    expect(rpc).toHaveBeenCalledTimes(cap);
   });
 });
 

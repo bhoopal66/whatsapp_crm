@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: call transcription no longer stalls after 50 recordings
+
+- With call transcripts switched on, the worker looked only at the 50 oldest recordings of the last 14 days, including ones already transcribed or given up on, so a workspace with more than about 50 recordings in two weeks stopped transcribing new calls. Finished and given-up recordings are now left out, and a run pages past recordings playback refuses (held, no announcement, a bank number), checking at most 500 a run. Still one transcription per run, oldest first.
+
 ### Fixed: note-taker refreshes no longer overlap
 
 - The meeting note taker's background refresh (every 2 minutes) could start again while a slow run was still waiting on the Vexa server, repeating the same requests. A tick now skips while the previous run is still going.

@@ -49,6 +49,14 @@ export const TRANSCRIBE_MAX_BYTES = 25 * 1024 * 1024;
 export const TRANSCRIBE_MAX_ATTEMPTS = 3;
 /** Only recordings fetched this recently are transcribed. */
 export const TRANSCRIBE_WINDOW_DAYS = 14;
+/**
+ * Untranscribed recordings are read this many at a time, oldest first,
+ * and at most this many pages a run: a long run of recordings playback
+ * refuses (held, no announcement, a bank number) is paged past, but one
+ * run never checks more than PAGE_SIZE x MAX_PAGES of them.
+ */
+export const TRANSCRIBE_PAGE_SIZE = 50;
+export const TRANSCRIBE_MAX_PAGES = 10;
 export const TRANSCRIPT_MAX_CHARS = 200_000;
 
 const PRIVATE_HOST =
@@ -418,134 +426,185 @@ export async function transcribePendingRecordings(input: {
   const since = new Date(
     now() - TRANSCRIBE_WINDOW_DAYS * 86_400_000
   ).toISOString();
-  const { data: recs, error: recError } = await db
-    .from('call_recordings')
-    .select('call_id, account_id, storage_path, bytes, fetched_at')
-    .in('account_id', accounts)
-    .is('erased_at', null)
-    .gte('fetched_at', since)
-    .order('fetched_at', { ascending: true })
-    .limit(50);
-  if (recError)
-    throw new Error(`call_recordings read failed: ${recError.message}`);
-  const recordings = (recs ?? []) as RecordingRow[];
-  if (recordings.length === 0) return { ...summary, idle: 'none_due' };
+  const RECORDING_COLUMNS =
+    'call_id, account_id, storage_path, bytes, fetched_at';
 
-  const { data: ts, error: tError } = await db
+  // A settled transcript (done, or out of tries) never comes back into a
+  // read: a 50-row read that kept them once filled up with finished
+  // recordings and stopped every newer call from being transcribed.
+  // So the worker reads (1) unfinished transcripts with tries left, a
+  // short list, and (2) recordings with no transcript yet, a page at a
+  // time.
+  const { data: open, error: openError } = await db
     .from('call_transcripts')
     .select('call_id, status, attempts, updated_at')
-    .in(
-      'call_id',
-      recordings.map((r) => r.call_id)
-    );
-  if (tError)
-    throw new Error(`call_transcripts read failed: ${tError.message}`);
-  const due = dueCandidates(recordings, (ts ?? []) as TranscriptRow[], now());
+    .in('account_id', accounts)
+    .neq('status', 'done')
+    .lt('attempts', TRANSCRIBE_MAX_ATTEMPTS)
+    .order('updated_at', { ascending: true })
+    .limit(TRANSCRIBE_PAGE_SIZE);
+  if (openError)
+    throw new Error(`call_transcripts read failed: ${openError.message}`);
+  const retryRows = (open ?? []) as TranscriptRow[];
+  let retryRecordings: RecordingRow[] = [];
+  if (retryRows.length > 0) {
+    const { data: recs, error: recError } = await db
+      .from('call_recordings')
+      .select(RECORDING_COLUMNS)
+      .in(
+        'call_id',
+        retryRows.map((t) => t.call_id)
+      )
+      .is('erased_at', null)
+      .gte('fetched_at', since);
+    if (recError)
+      throw new Error(`call_recordings read failed: ${recError.message}`);
+    retryRecordings = (recs ?? []) as RecordingRow[];
+  }
 
-  for (const c of due) {
-    // Leave room: one transcription can take most of a minute.
-    const left = deadline - now();
-    if (left < 20_000) break;
-    // The same rule as playback: held, erased or a bank number is skipped.
-    const { data: playable, error: pError } = await db.rpc(
-      'pbx_recording_playable',
-      { p_call_id: c.callId }
-    );
-    if (pError)
-      throw new Error(`pbx_recording_playable failed: ${pError.message}`);
-    if (playable !== true) {
-      summary.skipped += 1;
-      continue;
-    }
-    if (c.bytes !== null && c.bytes > TRANSCRIBE_MAX_BYTES) {
-      await settle(db, c, {
-        status: 'failed',
-        error: 'too_large',
-        final: true,
-      });
-      summary.failed += 1;
-      continue;
-    }
-    // Claim it: the attempt counts before anything is sent.
-    const { error: claimError } = await db.from('call_transcripts').upsert(
-      {
-        call_id: c.callId,
-        account_id: c.accountId,
-        status: 'working',
-        body: null,
-        attempts: c.attempts + 1,
-        error: null,
-        model: cfg.model,
-      },
-      { onConflict: 'call_id' }
-    );
-    // A recording erased this moment takes its row's parent: skip it.
-    if (claimError) {
-      summary.skipped += 1;
-      continue;
-    }
-
-    if (cfg.destination === 'openai') {
-      try {
-        await assertAiTransfer(
-          { accountId: c.accountId, provider: 'openai' },
-          TRANSCRIPT_PURPOSE,
-          cfg.model,
-          c.bytes ?? 0,
-          input.transferCheck
-        );
-      } catch (err) {
-        if (!(err instanceof AiError)) throw err;
+  /**
+   * Works down one page of due recordings: 'stop' once one has been
+   * sent for transcription (one per run) or the run is nearly out of
+   * time, 'next' when the page ran out without either.
+   */
+  const tryCandidates = async (due: Candidate[]): Promise<'stop' | 'next'> => {
+    for (const c of due) {
+      // Leave room: one transcription can take most of a minute.
+      const left = deadline - now();
+      if (left < 20_000) return 'stop';
+      // The same rule as playback: held, erased or a bank number is skipped.
+      const { data: playable, error: pError } = await db.rpc(
+        'pbx_recording_playable',
+        { p_call_id: c.callId }
+      );
+      if (pError)
+        throw new Error(`pbx_recording_playable failed: ${pError.message}`);
+      if (playable !== true) {
+        summary.skipped += 1;
+        continue;
+      }
+      if (c.bytes !== null && c.bytes > TRANSCRIBE_MAX_BYTES) {
         await settle(db, c, {
           status: 'failed',
-          error: 'transfer_refused',
+          error: 'too_large',
           final: true,
         });
         summary.failed += 1;
         continue;
       }
-    }
-
-    const { data: blob, error: dlError } = await db.storage
-      .from(RECORDING_BUCKET)
-      .download(c.storagePath);
-    if (dlError || !blob) {
-      await settle(db, c, { status: 'failed', error: 'no_audio' });
-      summary.failed += 1;
-      continue;
-    }
-    const audio = new Uint8Array(await blob.arrayBuffer());
-    const name = c.storagePath.split('/').pop() || 'recording.mp3';
-    const result = await transcribeAudio(cfg, audio, name, {
-      timeoutMs: Math.max(10_000, Math.min(deadline - now() - 5_000, 120_000)),
-      fetcher: input.fetcher,
-    });
-    if (cfg.destination === 'openai')
-      await logTranscribeUsage(db, cfg, c.accountId, result);
-    if (result.ok) {
-      const { error: saveError } = await db
-        .from('call_transcripts')
-        .update({
-          status: 'done',
-          body: result.text,
-          language: result.language,
+      // Claim it: the attempt counts before anything is sent.
+      const { error: claimError } = await db.from('call_transcripts').upsert(
+        {
+          call_id: c.callId,
+          account_id: c.accountId,
+          status: 'working',
+          body: null,
+          attempts: c.attempts + 1,
           error: null,
-        })
-        .eq('call_id', c.callId)
-        .eq('account_id', c.accountId);
-      if (saveError)
-        throw new Error(`call_transcripts save failed: ${saveError.message}`);
-      summary.done += 1;
-    } else {
-      await settle(db, c, {
-        status: 'failed',
-        error: result.code,
-        final: !result.retry,
+          model: cfg.model,
+        },
+        { onConflict: 'call_id' }
+      );
+      // A recording erased this moment takes its row's parent: skip it.
+      if (claimError) {
+        summary.skipped += 1;
+        continue;
+      }
+
+      if (cfg.destination === 'openai') {
+        try {
+          await assertAiTransfer(
+            { accountId: c.accountId, provider: 'openai' },
+            TRANSCRIPT_PURPOSE,
+            cfg.model,
+            c.bytes ?? 0,
+            input.transferCheck
+          );
+        } catch (err) {
+          if (!(err instanceof AiError)) throw err;
+          await settle(db, c, {
+            status: 'failed',
+            error: 'transfer_refused',
+            final: true,
+          });
+          summary.failed += 1;
+          continue;
+        }
+      }
+
+      const { data: blob, error: dlError } = await db.storage
+        .from(RECORDING_BUCKET)
+        .download(c.storagePath);
+      if (dlError || !blob) {
+        await settle(db, c, { status: 'failed', error: 'no_audio' });
+        summary.failed += 1;
+        continue;
+      }
+      const audio = new Uint8Array(await blob.arrayBuffer());
+      const name = c.storagePath.split('/').pop() || 'recording.mp3';
+      const result = await transcribeAudio(cfg, audio, name, {
+        timeoutMs: Math.max(
+          10_000,
+          Math.min(deadline - now() - 5_000, 120_000)
+        ),
+        fetcher: input.fetcher,
       });
-      summary.failed += 1;
+      if (cfg.destination === 'openai')
+        await logTranscribeUsage(db, cfg, c.accountId, result);
+      if (result.ok) {
+        const { error: saveError } = await db
+          .from('call_transcripts')
+          .update({
+            status: 'done',
+            body: result.text,
+            language: result.language,
+            error: null,
+          })
+          .eq('call_id', c.callId)
+          .eq('account_id', c.accountId);
+        if (saveError)
+          throw new Error(`call_transcripts save failed: ${saveError.message}`);
+        summary.done += 1;
+      } else {
+        await settle(db, c, {
+          status: 'failed',
+          error: result.code,
+          final: !result.retry,
+        });
+        summary.failed += 1;
+      }
+      // One per run.
+      return 'stop';
     }
-    // One per run.
-    break;
+    return 'next';
+  };
+
+  const seen = new Set<string>();
+  let finished = false;
+  for (let page = 0; page < TRANSCRIBE_MAX_PAGES && !finished; page++) {
+    // No transcript row at all (an anti-join on the 1:1 embed). A row
+    // written during this run shifts the offset; the next run sees it.
+    const from = page * TRANSCRIBE_PAGE_SIZE;
+    const { data: recs, error: recError } = await db
+      .from('call_recordings')
+      .select(`${RECORDING_COLUMNS}, call_transcripts(call_id)`)
+      .in('account_id', accounts)
+      .is('erased_at', null)
+      .gte('fetched_at', since)
+      .is('call_transcripts', null)
+      .order('fetched_at', { ascending: true })
+      .order('call_id', { ascending: true })
+      .range(from, from + TRANSCRIBE_PAGE_SIZE - 1);
+    if (recError)
+      throw new Error(`call_recordings read failed: ${recError.message}`);
+    const fresh = (recs ?? []) as RecordingRow[];
+    if (fresh.length < TRANSCRIBE_PAGE_SIZE) finished = true;
+    const due = dueCandidates(
+      page === 0 ? [...retryRecordings, ...fresh] : fresh,
+      page === 0 ? retryRows : [],
+      now()
+    ).filter((c) => !seen.has(c.callId) && seen.add(c.callId));
+    if ((await tryCandidates(due)) === 'stop') finished = true;
   }
   if (summary.done + summary.failed + summary.skipped === 0)
     summary.idle = 'none_due';
