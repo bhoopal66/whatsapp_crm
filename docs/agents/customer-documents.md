@@ -33,3 +33,4 @@ copied to the NAS by a worker. Archive only: nothing is sent or changed.
   (service role) and `_retry` (owner/admin). RLS on both tables reuses the
   contacts policy; a deleted contact's rows are admin-only.
   `verify-customer-documents.sql`.
+- **Document type in the NAS name** (`doc-text.ts`, `doc-detect.ts`): no AI, rules only. Detection never blocks or fails a save (no type = the old name). The tool children get the fixed three-variable env (`PATH`, `LANG`, `OMP_THREAD_LIMIT`), never the worker's, which holds the service key. The text is never logged or stored. Labels equal `BUILTIN_DOC_LABELS` in `src/lib/desk/doc-types.ts` for shared keys (a test asserts it). Both files are in `worker-start.test.ts`'s allowed list.

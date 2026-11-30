@@ -23,6 +23,11 @@ ExecStart=/usr/bin/node /home/ubuntu/wacrm/scripts/customer-docs-worker.mjs
 Restart=always
 RestartSec=15
 Nice=10
+# OCR of a large photo or PDF page runs in child processes of this
+# service; the cap keeps one bad file from starving the server (the
+# kernel kills the biggest process in the service, the OCR child, and
+# that file is then saved without a type).
+MemoryMax=2G
 
 [Install]
 WantedBy=multi-user.target
