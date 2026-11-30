@@ -21,6 +21,7 @@ import { useTranslations } from 'next-intl';
 
 import { EmptyState } from '@/components/dashboard/empty-state';
 import { Skeleton, SkeletonCard } from '@/components/dashboard/skeleton';
+import { ScrollFadeRow } from '@/components/ui-ext/scroll-fade-row';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -556,7 +557,7 @@ function BreakdownTable({
           {t('breakdown.empty')}
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollFadeRow>
           <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="border-border text-muted-foreground border-b text-start text-xs">
@@ -598,7 +599,7 @@ function BreakdownTable({
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollFadeRow>
       )}
     </Card>
   );
@@ -613,7 +614,7 @@ function BankTable({ rows }: { rows: FunnelBankRow[] }) {
           {t('breakdown.empty')}
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <ScrollFadeRow>
           <table className="w-full min-w-[520px] text-sm">
             <thead>
               <tr className="border-border text-muted-foreground border-b text-start text-xs">
@@ -655,7 +656,7 @@ function BankTable({ rows }: { rows: FunnelBankRow[] }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollFadeRow>
       )}
     </Card>
   );

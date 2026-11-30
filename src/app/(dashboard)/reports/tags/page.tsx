@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/dashboard/empty-state';
 import { SkeletonCard } from '@/components/dashboard/skeleton';
 import { ReportAccessCard } from '@/components/reports/report-access-card';
 import { BarChart } from '@/components/tremor/bar-chart';
+import { ScrollFadeRow } from '@/components/ui-ext/scroll-fade-row';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -130,7 +131,8 @@ export default function ChatTagReportPage() {
     [report]
   );
   const daily = useMemo(
-    () => (report ? dailySeries(report) : { data: [], categories: [] }),
+    () =>
+      report ? dailySeries(report) : { data: [], categories: [], colors: [] },
     [report]
   );
 
@@ -191,27 +193,28 @@ export default function ChatTagReportPage() {
   return (
     <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div
-          role="group"
-          aria-label={t('period')}
-          className="border-border bg-card-2 flex max-w-full overflow-x-auto rounded-lg border p-0.5"
-        >
-          {RANGE_PRESETS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={preset === p}
-              onClick={() => choosePreset(p)}
-              className={cn(
-                'shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
-                preset === p
-                  ? 'bg-card text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              {t(`periods.${p}`)}
-            </button>
-          ))}
+        <div className="border-border bg-card-2 max-w-full min-w-0 overflow-hidden rounded-lg border">
+          <ScrollFadeRow activeKey={preset} className="flex p-0.5">
+            <div role="group" aria-label={t('period')} className="flex">
+              {RANGE_PRESETS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={preset === p}
+                  data-active={preset === p ? '' : undefined}
+                  onClick={() => choosePreset(p)}
+                  className={cn(
+                    'shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
+                    preset === p
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {t(`periods.${p}`)}
+                </button>
+              ))}
+            </div>
+          </ScrollFadeRow>
         </div>
         <div className="ms-auto flex items-center gap-2">
           <Button
@@ -340,34 +343,36 @@ export default function ChatTagReportPage() {
                           <TagDot tag={g.tag} />
                           <span className="truncate">{tagName(g)}</span>
                         </p>
-                        <div className="border-border overflow-x-auto rounded-lg border">
-                          <table className="w-full min-w-64 text-sm">
-                            <thead>
-                              <tr className="border-border bg-card-2 text-muted-foreground border-b text-xs">
-                                <th className="px-3 py-1.5 text-start font-medium">
-                                  {splitItems[split]}
-                                </th>
-                                <th className="px-3 py-1.5 text-end font-medium">
-                                  {t('chats')}
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {rows.map((r) => (
-                                <tr
-                                  key={r.key ?? 'none'}
-                                  className="border-border border-b last:border-0"
-                                >
-                                  <td className="text-foreground px-3 py-1.5">
-                                    {splitName(split, r, splitLabels)}
-                                  </td>
-                                  <td className="px-3 py-1.5 text-end tabular-nums">
-                                    {r.chats}
-                                  </td>
+                        <div className="border-border overflow-hidden rounded-lg border">
+                          <ScrollFadeRow>
+                            <table className="w-full min-w-64 text-sm">
+                              <thead>
+                                <tr className="border-border bg-card-2 text-muted-foreground border-b text-xs">
+                                  <th className="px-3 py-1.5 text-start font-medium">
+                                    {splitItems[split]}
+                                  </th>
+                                  <th className="px-3 py-1.5 text-end font-medium">
+                                    {t('chats')}
+                                  </th>
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                              </thead>
+                              <tbody>
+                                {rows.map((r) => (
+                                  <tr
+                                    key={r.key ?? 'none'}
+                                    className="border-border border-b last:border-0"
+                                  >
+                                    <td className="text-foreground px-3 py-1.5">
+                                      {splitName(split, r, splitLabels)}
+                                    </td>
+                                    <td className="px-3 py-1.5 text-end tabular-nums">
+                                      {r.chats}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </ScrollFadeRow>
                         </div>
                       </div>
                     );
@@ -399,6 +404,7 @@ export default function ChatTagReportPage() {
                       data={chartData}
                       index="day"
                       categories={daily.categories}
+                      colors={daily.colors}
                       type="stacked"
                       valueFormatter={(v) => String(v)}
                       allowDecimals={false}
@@ -440,42 +446,47 @@ function TagCountList({
 }) {
   const t = useTranslations('TagReport');
   return (
-    <div className="border-border overflow-x-auto rounded-lg border">
-      <table className="w-full min-w-64 text-sm">
-        <thead>
-          <tr className="border-border bg-card-2 text-muted-foreground border-b text-xs">
-            <th className="px-3 py-1.5 text-start font-medium">{t('tag')}</th>
-            <th className="px-3 py-1.5 text-end font-medium">{t('chats')}</th>
-          </tr>
-        </thead>
-        {groups.map((g) => (
-          <tbody key={g.tagId} className="border-border border-b last:border-0">
-            <tr>
-              <td className="text-foreground px-3 py-1.5 font-medium">
-                <span className="flex items-center gap-2">
-                  <TagDot tag={g.tag} />
-                  <span className="truncate">{tagName(g)}</span>
-                </span>
-              </td>
-              <td className="px-3 py-1.5 text-end font-medium tabular-nums">
-                {g.total}
-              </td>
+    <div className="border-border overflow-hidden rounded-lg border">
+      <ScrollFadeRow>
+        <table className="w-full min-w-64 text-sm">
+          <thead>
+            <tr className="border-border bg-card-2 text-muted-foreground border-b text-xs">
+              <th className="px-3 py-1.5 text-start font-medium">{t('tag')}</th>
+              <th className="px-3 py-1.5 text-end font-medium">{t('chats')}</th>
             </tr>
-            {(g.rows.length > 1 || g.rows[0]?.subTagId) &&
-              g.rows.map((r) => (
-                <tr
-                  key={r.subTagId ?? 'none'}
-                  className="text-muted-foreground"
-                >
-                  <td className="py-1 ps-8 pe-3 text-xs">{subName(g, r)}</td>
-                  <td className="px-3 py-1 text-end text-xs tabular-nums">
-                    {r.chats}
-                  </td>
-                </tr>
-              ))}
-          </tbody>
-        ))}
-      </table>
+          </thead>
+          {groups.map((g) => (
+            <tbody
+              key={g.tagId}
+              className="border-border border-b last:border-0"
+            >
+              <tr>
+                <td className="text-foreground px-3 py-1.5 font-medium">
+                  <span className="flex items-center gap-2">
+                    <TagDot tag={g.tag} />
+                    <span className="truncate">{tagName(g)}</span>
+                  </span>
+                </td>
+                <td className="px-3 py-1.5 text-end font-medium tabular-nums">
+                  {g.total}
+                </td>
+              </tr>
+              {(g.rows.length > 1 || g.rows[0]?.subTagId) &&
+                g.rows.map((r) => (
+                  <tr
+                    key={r.subTagId ?? 'none'}
+                    className="text-muted-foreground"
+                  >
+                    <td className="py-1 ps-8 pe-3 text-xs">{subName(g, r)}</td>
+                    <td className="px-3 py-1 text-end text-xs tabular-nums">
+                      {r.chats}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          ))}
+        </table>
+      </ScrollFadeRow>
     </div>
   );
 }

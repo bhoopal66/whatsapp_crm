@@ -10,18 +10,18 @@ import {
 import { cn } from '@/lib/utils';
 
 /**
- * A sideways-scrolling tab row that fades the edge where more tabs are
- * hidden and keeps the active tab (`[data-active]`) in view, centred so
- * it clears the fade. A row that fits gets no mask, so desktop is
- * unchanged.
+ * A sideways-scrolling row (tabs, or a wide table on a phone) that fades
+ * the edge where more is hidden and, given an `activeKey`, keeps the
+ * active item (`[data-active]`) in view, centred so it clears the fade.
+ * A row that fits gets no mask, so desktop is unchanged.
  */
 export function ScrollFadeRow({
   activeKey,
   className,
   children,
 }: {
-  /** Changes when the active tab does (deep links, phones). */
-  activeKey: string;
+  /** Changes when the active tab does (deep links, phones). Omit for a table. */
+  activeKey?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -53,6 +53,7 @@ export function ScrollFadeRow({
   }, []);
 
   useEffect(() => {
+    if (activeKey === undefined) return;
     ref.current
       ?.querySelector<HTMLElement>('[data-active]')
       ?.scrollIntoView({ inline: 'center', block: 'nearest' });
