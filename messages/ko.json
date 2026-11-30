@@ -13952,21 +13952,18 @@
     "loading": "불러오는 중...",
     "empty": {
       "mine": "업로드가 없습니다.",
-      "queue": "분류할 항목이 없습니다.",
+      "queue": "모두 분류했습니다. 기다리는 항목이 없습니다.",
       "notSorter": "분류하는 은행 대기열이 없습니다. 소유자, 관리자, 팀 리더는 모든 대기열을, 코디네이터는 담당 은행만 분류합니다."
     },
     "queueOf": "{bank} 대기열",
     "rejectedBecause": "거부됨: {reason}",
     "noBankQueue": "은행 없음 (팀 리더)",
     "sort": {
-      "file": "케이스에 등록",
-      "new": "새 케이스 열기",
       "reject": "거부",
       "find": "찾기",
       "notFound": "분류할 수 있는 진행 중 케이스 중 일치하는 것이 없습니다.",
-      "mismatch": "업로드에는 \"{item}\", 케이스에는 \"{found}\"로 되어 있습니다. 그래도 등록하려면 아래 단어를 입력하세요.",
-      "confirmWord": "confirm",
-      "confirmLabel": "확인하려면 \"{word}\" 입력",
+      "mismatch": "업로드에는 \"{item}\", 케이스에는 \"{found}\"로 되어 있습니다. 그래도 등록하려면 아래에 케이스 번호 {number}를 입력하세요.",
+      "confirmLabel": "확인하려면 케이스 번호 {number} 입력",
       "fileTo": "{number}에 등록",
       "openCase": "케이스 열기",
       "reasonPlaceholder": "거부 사유 (업로드한 사람에게 보입니다)"
@@ -14238,8 +14235,9 @@
         "fileNeeded": "Choose a file first: a pending document needs one."
       },
       "sort": {
-        "noCase": "Find the case first: type its number above.",
-        "confirm": "The company names differ. Type the word shown above to file anyway."
+        "noCase": "케이스를 검색한 뒤 결과에서 고르세요.",
+        "confirm": "회사 이름이 다릅니다. 그래도 등록하려면 위에 보이는 케이스 번호를 입력하세요.",
+        "noKind": "먼저 종류를 고르세요: 누락 서류 또는 정보."
       },
       "newCase": {
         "missing": "Still needed: {fields}.",
@@ -14706,6 +14704,40 @@
       },
       "loading": "업로드를 불러오는 중…",
       "loadFailed": "내 업로드"
+    },
+    "queue": {
+      "listLabel": "분류 대기 중",
+      "position": "{total}개 중 {n}번째",
+      "noFile": "파일 없는 메시지",
+      "kindLabel": "어떤 항목인가요?",
+      "search": {
+        "label": "케이스 찾기",
+        "placeholder": "케이스 번호, 코드 또는 회사 이름",
+        "button": "검색",
+        "searching": "검색 중…",
+        "hint": "검색한 뒤 결과에서 케이스를 고르세요.",
+        "short": "두 글자 이상 또는 케이스 번호를 입력하세요.",
+        "none": "진행 중인 케이스를 찾지 못했습니다.",
+        "found": "찾은 케이스: {count}건. 하나를 고르세요.",
+        "error": "검색하지 못했습니다. 다시 시도하세요.",
+        "resultsLabel": "케이스 고르기"
+      },
+      "reject": {
+        "open": "대신 거부하기",
+        "quick": "빠른 사유",
+        "wrongDocument": "잘못된 서류",
+        "notReadable": "읽을 수 없음",
+        "duplicate": "중복",
+        "notForBank": "이 은행 건이 아님",
+        "other": "기타",
+        "reasonLabel": "사유 (업로드한 사람에게 보입니다)"
+      },
+      "done": {
+        "filed": "완료: {number}에 등록했습니다.",
+        "rejected": "완료: 거부했습니다. 업로드한 사람에게 사유가 보입니다.",
+        "duplicate": "완료: 이미 등록된 항목이었습니다.",
+        "other": "완료."
+      }
     }
   },
   "AgentActivity": {

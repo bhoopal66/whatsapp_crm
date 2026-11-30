@@ -7,10 +7,12 @@
 
 /** Filing a sorting-queue item to a case. */
 export function sortFileBlock(i: {
+  kindChosen: boolean;
   found: boolean;
   mismatch: boolean;
   confirmed: boolean;
-}): 'noCase' | 'confirm' | null {
+}): 'noKind' | 'noCase' | 'confirm' | null {
+  if (!i.kindChosen) return 'noKind';
   if (!i.found) return 'noCase';
   if (i.mismatch && !i.confirmed) return 'confirm';
   return null;

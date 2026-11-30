@@ -88,7 +88,7 @@ stopped it.
   a team leader works only their team's cases, so filing into another
   team's case, or looking it up, answers as not found). No case is
   pre-selected: the screen shows the case's number, bank and company
-  first, and a company-name mismatch needs a typed confirmation.
+  first, and a company-name mismatch needs the case number typed.
   Sorting can also open the company's case (in the uploader's name; a
   sorter holding the bank is named its coordinator), or reject the
   upload with a reason the uploader sees.

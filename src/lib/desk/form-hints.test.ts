@@ -9,18 +9,27 @@ import {
 } from './form-hints';
 
 describe('sortFileBlock', () => {
-  it('needs a found case, then the typed confirmation on a mismatch', () => {
+  it('needs a kind, a found case, then the typed confirmation on a mismatch', () => {
+    const k = { kindChosen: true };
     expect(
-      sortFileBlock({ found: false, mismatch: false, confirmed: false })
+      sortFileBlock({
+        kindChosen: false,
+        found: true,
+        mismatch: false,
+        confirmed: false,
+      })
+    ).toBe('noKind');
+    expect(
+      sortFileBlock({ ...k, found: false, mismatch: false, confirmed: false })
     ).toBe('noCase');
     expect(
-      sortFileBlock({ found: true, mismatch: true, confirmed: false })
+      sortFileBlock({ ...k, found: true, mismatch: true, confirmed: false })
     ).toBe('confirm');
     expect(
-      sortFileBlock({ found: true, mismatch: true, confirmed: true })
+      sortFileBlock({ ...k, found: true, mismatch: true, confirmed: true })
     ).toBeNull();
     expect(
-      sortFileBlock({ found: true, mismatch: false, confirmed: false })
+      sortFileBlock({ ...k, found: true, mismatch: false, confirmed: false })
     ).toBeNull();
   });
 });
