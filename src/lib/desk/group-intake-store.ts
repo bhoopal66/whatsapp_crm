@@ -91,6 +91,19 @@ export interface GroupOutcome {
   queueReason: string | null;
 }
 
+/** One due retry of a 'failed' group file (372's `desk_group_retry_claim`). */
+export interface GroupRetryClaim {
+  accountId: string;
+  groupMessageId: string;
+  /** The WhatsApp ids the inbound hook passes to `processGroupFile`. */
+  waMessageId: string;
+  waGroupId: string;
+  /** The number the group lives on; null when the group has none. */
+  channelId: string | null;
+  /** Retries claimed so far, this one included. */
+  retryCount: number;
+}
+
 export interface GroupIntakeRecord {
   groupMessageId: string;
   outcome: GroupIntakeOutcome;
@@ -246,6 +259,25 @@ export class DeskGroupIntakeStore {
       p_now: this.now(),
     });
     return scalar(rows[0]) === true;
+  }
+
+  /**
+   * Up to `limit` failed files due for a retry, each counted and moved on
+   * to its next time before it is answered (a crashed run cannot loop).
+   */
+  async claimRetries(limit: number): Promise<GroupRetryClaim[]> {
+    const rows = await deskRpc(this.db, 'desk_group_retry_claim', {
+      p_now: this.now(),
+      p_limit: limit,
+    });
+    return rows.map((r) => ({
+      accountId: String(r.account_id),
+      groupMessageId: String(r.group_message_id),
+      waMessageId: String(r.wa_message_id),
+      waGroupId: String(r.wa_group_id),
+      channelId: str(r.channel_id),
+      retryCount: Number(r.retry_count),
+    }));
   }
 
   async settleReply(

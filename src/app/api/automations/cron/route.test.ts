@@ -37,6 +37,7 @@ const h = vi.hoisted(() => ({
   hrSweep: vi.fn(),
   automsgDrain: vi.fn(),
   notetaker: vi.fn(),
+  groupRetry: vi.fn(),
   automsgNudges: vi.fn(),
   responseSweep: vi.fn(),
   interrupted: vi.fn(),
@@ -195,6 +196,9 @@ vi.mock('@/lib/hr/automsg/drain', () => ({
 vi.mock('@/lib/notetaker/sessions', () => ({
   refreshLiveSessions: h.notetaker,
 }));
+vi.mock('@/lib/desk/group-intake-retry', () => ({
+  runGroupIntakeRetry: h.groupRetry,
+}));
 
 /** Calls of one RPC: the edge purge, push purge and calendar sweep share `rpc`. */
 const rpcCalls = (name: string) =>
@@ -245,6 +249,9 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ checked: 0, finished: 0, failed: 0 });
   h.automsgNudges.mockReset().mockResolvedValue(0);
+  h.groupRetry
+    .mockReset()
+    .mockResolvedValue({ claimed: 0, rerun: 0, skipped: 0, failed: 0 });
   h.submissionGroups.mockReset().mockResolvedValue({ errors: [] });
   h.caseSla.mockReset().mockResolvedValue({
     evaluated: 0,
@@ -1517,5 +1524,27 @@ describe('GET /api/automations/cron — meeting note taker', () => {
     await GET(req());
     await runAfter();
     expect(h.notetaker).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('GET /api/automations/cron — desk group retries', () => {
+  it('runs the retries after the response, at most once per tick', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    await GET(req());
+    expect(h.groupRetry).not.toHaveBeenCalled();
+    await runAfter();
+    expect(h.groupRetry).toHaveBeenCalledTimes(1);
+    expect(h.groupRetry.mock.calls[0][0]).toHaveProperty('admin');
+
+    vi.setSystemTime(new Date('2026-09-29T13:00:30Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.groupRetry).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:01:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.groupRetry).toHaveBeenCalledTimes(2);
   });
 });

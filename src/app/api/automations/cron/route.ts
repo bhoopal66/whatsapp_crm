@@ -20,6 +20,7 @@ import { runHrSweep } from '@/lib/hr/sweep';
 import { runDeskDigests } from '@/lib/desk/digest';
 import { sendDeskDigest } from '@/lib/desk/digest-send';
 import { runCaseCsat } from '@/lib/cases/csat';
+import { runGroupIntakeRetry } from '@/lib/desk/group-intake-retry';
 import { sendCaseCsat } from '@/lib/cases/csat-send';
 import {
   runDeskJudgeDemotions,
@@ -1149,6 +1150,32 @@ function scheduleCaseCsat() {
   }
 }
 
+/**
+ * Group files whose processing threw (migration 372): up to ten due
+ * retries per run, each through the inbound hook's own path, 5, 15 and
+ * 40 minutes after the failure. Every minute per process (under a minute,
+ * so a tick a little early is not skipped), inside after();
+ * runGroupIntakeRetry never throws and stops starting re-runs after 30 s.
+ */
+const groupIntakeRetryDue = everyInterval(45_000);
+
+function scheduleGroupIntakeRetry() {
+  try {
+    if (!groupIntakeRetryDue()) return;
+    after(async () => {
+      const summary = await runGroupIntakeRetry({ admin: supabaseAdmin() });
+      if (summary.claimed > 0) {
+        console.log('[automations-cron] desk group retries:', summary);
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule desk group retries:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
 function scheduleDeskTrayEscalation() {
   try {
     if (!deskTrayDue()) return;
@@ -1295,6 +1322,7 @@ export async function GET(request: Request) {
   schedulePersonalHistoryImport();
   scheduleHrSweep();
   scheduleDeskTrayEscalation();
+  scheduleGroupIntakeRetry();
   scheduleDeskDigests();
   scheduleDeskJudgments();
   scheduleCaseCsat();

@@ -152,6 +152,16 @@ package 035a-c. `docs/case-desk.md` is the contract.
   (same `group-send:` key as the send route); a replayed item or a lost
   record race is not answered. Reply words: `group-intake-text.ts`.
   `verify-desk-group-intake.sql`.
+- **Group file retries (372, `lib/desk/group-intake-retry.ts`).** A
+  'failed' row is retried through `processGroupFile` itself after 5, 15
+  and 40 min, then never again (stays 'failed'). The schedule is SQL's: a
+  BEFORE trigger on `desk_group_intake` sets `retry_at` when a row becomes
+  'failed' and clears it on any other outcome (355's
+  `desk_group_intake_record` is not restated); `desk_group_retry_claim`
+  (service role, SKIP LOCKED) counts the retry and moves `retry_at` on
+  before the re-run, so a crash costs a retry, never a loop.
+  `desk_group_retry_delay` ↔ `GROUP_RETRY_DELAYS_MIN`. Automations cron,
+  10 per run, 30 s budget. `verify-group-intake-retry.sql`.
 - **Suggestion agreement (358).** `desk_suggestion_outcomes`, one row per
   tray item a suggestion was shown for (latest shown before the decision).
   `desk_suggestion_shown` only for an open item the actor may sort and one

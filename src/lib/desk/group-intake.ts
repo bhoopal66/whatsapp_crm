@@ -24,10 +24,13 @@
  * went to another bank than the group's.
  *
  * A thrown failure (storage, the RPC, the network) once the group is
- * linked is recorded 'failed' with a reason code. The desk tray cannot
- * hold it (230's desk_tray rows are customer_documents, which a group
- * file never becomes), so the wall is where staff see it; a redelivery
- * that files the item replaces the record (355).
+ * linked is recorded 'failed' with a reason code, and retried
+ * automatically through this same function 5, 15 and 40 minutes later
+ * (372, `group-intake-retry.ts` on the automations cron). A retry or a
+ * redelivery that files the item replaces the record (355); one that
+ * still fails after the third retry stays 'failed' on the wall. Retries
+ * keep the reply rule: a replayed item is not answered, and a first
+ * filing still needs the won `claimReply`.
  *
  * Never throws: it runs inside `after()` or the cron drain, and a throw
  * there would fail the event. Logs carry codes only, never a phone, a
@@ -232,7 +235,8 @@ export async function processGroupFile(
       `[desk-group] intake failed for ${seen.rowId ?? 'unread'}: ${errorCode(err)}`
     );
     // A linked group's file is never left unaccounted for: the wall shows
-    // it as not filed, and a redelivery that files it replaces this.
+    // it as not filed, and a retry (372) or a redelivery that files it
+    // replaces this.
     if (seen.recordFailed) {
       try {
         await seen.recordFailed(failureDetail(err));

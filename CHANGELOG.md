@@ -12,6 +12,17 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: a group file that could not be filed is retried automatically (**Migration required: 372**)
+
+A file posted in a WhatsApp group linked to the Case desk whose
+processing failed (storage, the database, the network) used to stay *not
+filed* until WhatsApp happened to deliver it again. It is now retried
+automatically up to three times within the hour (after 5, 15 and 40
+minutes) through the normal path; one that still fails stays *not filed*
+on the Group wall. A retry never sends the group a second reply. Apply
+`supabase/migrations/372_group_intake_retry.sql`; files that failed
+before it is applied are not retried.
+
 ### Added: the group wall
 
 **Group wall** (under Conversations) shows up to 8 WhatsApp groups side
