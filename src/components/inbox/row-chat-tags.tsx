@@ -60,7 +60,9 @@ export function RowChatTags({
           <span
             aria-label={label}
             className={cn(
-              'inline-flex max-w-full min-w-0 shrink items-center gap-1',
+              // Never shrinks: the row wraps the holder instead, so a
+              // tag is cut only past 9rem, never to "Int…" or a dot.
+              'inline-flex max-w-full shrink-0 items-center gap-1',
               className
             )}
           />

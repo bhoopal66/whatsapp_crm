@@ -2449,7 +2449,7 @@ export function ConversationList({
           parent's overflow-hidden with no scrollbar (issue #229). */}
       {/* The overlay scrollbar shows while the list is hovered or
           scrolled, else it sat on top of the rows' times and badges. */}
-      <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-scrollbar]]:opacity-0 [&>[data-slot=scroll-area-scrollbar]]:transition-opacity [&:hover>[data-slot=scroll-area-scrollbar]]:opacity-100 [&>[data-slot=scroll-area-scrollbar][data-scrolling]]:opacity-100">
+      <ScrollArea className="min-h-0 flex-1 [&:hover>[data-slot=scroll-area-scrollbar]]:opacity-100 [&>[data-slot=scroll-area-scrollbar]]:opacity-0 [&>[data-slot=scroll-area-scrollbar]]:transition-opacity [&>[data-slot=scroll-area-scrollbar][data-scrolling]]:opacity-100">
         {liveHits && contactsFailed === liveHits.term && (
           <div
             role="alert"
@@ -3089,7 +3089,11 @@ export const ConversationItem = memo(function ConversationItem({
         </div>
 
         {hasDetail && (
-          <div className="text-wa-text-secondary mt-1 flex min-h-5 min-w-0 items-center gap-x-2 text-xs leading-4">
+          // Wraps rather than squeezes: the tags keep their width, and
+          // the holder group drops to its own line when under 6rem is
+          // left (in the narrow desktop column the tags were cut to
+          // "Int…" and "Unassigned" to "U…").
+          <div className="text-wa-text-secondary mt-1 flex min-h-5 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-4">
             {personalLabel && (
               <span className="text-info inline-flex shrink-0 items-center gap-1 font-medium">
                 <Smartphone className="h-3 w-3 shrink-0" />
@@ -3114,52 +3118,79 @@ export const ConversationItem = memo(function ConversationItem({
               />
             )}
 
-            {/* Who answers for this thread. Only rendered for a viewer
+            {/* Holder, number and campaign travel together; the basis
+                decides when they wrap (see the line above). */}
+            <span
+              className={cn(
+                'inline-flex min-w-0 grow items-center gap-x-2',
+                // With Assign, its width too, or "Unassigned" is cut to
+                // "U…" before the group wraps.
+                offersAssign ? 'basis-44' : 'basis-24'
+              )}
+            >
+              {/* Who answers for this thread. Only rendered for a viewer
                 whose list mixes owners — see `showAssignee`.
                 An assigned chat names its assignee. Anything else reads
                 "Unassigned" in the muted text: the word is the signal
                 (it used to be the owner's name in amber, which read as
                 a warning about that person). The owner, when there is
                 one, stays in the tooltip. */}
-            {assignee && (
-              <span
-                className={cn(
-                  'inline-flex min-w-0 shrink items-center gap-1',
-                  assignee.kind === 'assigned' && 'text-wa-text'
-                )}
-                title={
-                  assignee.kind === 'assigned'
-                    ? t('assignedTo', { name: assignee.name })
-                    : assignee.ownerName
-                      ? t('ownedBy', { name: assignee.ownerName })
-                      : t('unassigned')
-                }
-              >
-                <UserRound className="h-3 w-3 shrink-0" />
-                <span className="truncate">
-                  {assignee.kind === 'assigned'
-                    ? assignee.name
-                    : t('unassigned')}
+              {assignee && (
+                <span
+                  className={cn(
+                    'inline-flex min-w-0 shrink items-center gap-1',
+                    assignee.kind === 'assigned' && 'text-wa-text'
+                  )}
+                  title={
+                    assignee.kind === 'assigned'
+                      ? t('assignedTo', { name: assignee.name })
+                      : assignee.ownerName
+                        ? t('ownedBy', { name: assignee.ownerName })
+                        : t('unassigned')
+                  }
+                >
+                  <UserRound className="h-3 w-3 shrink-0" />
+                  <span className="truncate">
+                    {assignee.kind === 'assigned'
+                      ? assignee.name
+                      : t('unassigned')}
+                  </span>
                 </span>
-              </span>
-            )}
+              )}
 
-            {numberName && (
-              <span className="inline-flex min-w-0 shrink items-center gap-1">
-                <Phone className="h-3 w-3 shrink-0" />
-                <span className="truncate">{numberName}</span>
-              </span>
-            )}
+              {numberName && (
+                <span className="inline-flex min-w-0 shrink items-center gap-1">
+                  <Phone className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{numberName}</span>
+                </span>
+              )}
 
-            {/* Campaign inbox: which campaign the chat came from. No
+              {/* Campaign inbox: which campaign the chat came from. No
                 bot state: every chat listed there is one the bot is
                 answering, and a hand-off moves it to the Inbox. */}
-            {campaignName && (
-              <span className="inline-flex min-w-0 shrink items-center gap-1">
-                <Radio className="h-3 w-3 shrink-0" />
-                <span className="truncate">{campaignName}</span>
-              </span>
-            )}
+              {campaignName && (
+                <span className="inline-flex min-w-0 shrink items-center gap-1">
+                  <Radio className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{campaignName}</span>
+                </span>
+              )}
+
+              {/* Holds the Assign button's width (the button itself sits
+                outside the row button, below). Same content as the
+                button, icon included: without the icon the spacer was
+                16px short and the button covered the end of "Unassigned".
+                Inside the holder group, so it wraps with it and the
+                button (bottom-anchored) still lands on the spacer. */}
+              {offersAssign && !(chips.length > 0 && hasMeta) && (
+                <span
+                  aria-hidden
+                  className={cn(ROW_ASSIGN_CLASS, 'invisible ms-auto')}
+                >
+                  <UserPlus className="h-3 w-3 shrink-0" />
+                  {tRows('assign')}
+                </span>
+              )}
+            </span>
 
             {/* Insight chips close the line, right-aligned: named chips
                 on a wide row, coloured dots on a narrow one (a container
@@ -3177,15 +3208,8 @@ export const ConversationItem = memo(function ConversationItem({
                 outside the row button, below). Same content as the
                 button, icon included: without the icon the spacer was
                 16px short and the button covered the end of "Unassigned". */}
-            {offersAssign && (
-              <span
-                aria-hidden
-                className={cn(
-                  ROW_ASSIGN_CLASS,
-                  'invisible',
-                  !(chips.length > 0 && hasMeta) && 'ms-auto'
-                )}
-              >
+            {offersAssign && chips.length > 0 && hasMeta && (
+              <span aria-hidden className={cn(ROW_ASSIGN_CLASS, 'invisible')}>
                 <UserPlus className="h-3 w-3 shrink-0" />
                 {tRows('assign')}
               </span>
