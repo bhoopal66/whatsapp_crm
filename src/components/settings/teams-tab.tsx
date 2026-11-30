@@ -62,6 +62,7 @@ import {
 import {
   LIVE_TEAMS_CACHE_PREFIX,
   TEAM_ROSTER_CACHE_PREFIX,
+  WORKSPACE_TEAMS_CACHE_PREFIX,
   invalidateCached,
 } from '@/lib/client-cache';
 import {
@@ -95,6 +96,8 @@ function invalidateTeamCaches() {
   invalidateCached(TEAM_ROSTER_CACHE_PREFIX);
   // The Live view's team filter.
   invalidateCached(LIVE_TEAMS_CACHE_PREFIX);
+  // The meeting and calendar "add a whole team" pickers.
+  invalidateCached(WORKSPACE_TEAMS_CACHE_PREFIX);
   // Allocations through a team change who works which number.
   invalidateCached('whatsapp-allocations:');
   invalidateCached('whatsapp-channels:');

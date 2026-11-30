@@ -33,8 +33,12 @@ import {
   type MeetingSummary,
 } from '@/lib/meetings/schedule';
 
+import { INVITEES_MAX } from '@/lib/meetings/requests';
+
 import { PersonAvatar } from './person-avatars';
+import { TeamInvitePicker } from './team-invite-picker';
 import { useWorkspaceMembers } from './use-workspace-members';
+import { useWorkspaceTeams } from './use-workspace-teams';
 
 /**
  * New meeting (POST /api/meetings) and Edit (PATCH /api/meetings/[id]).
@@ -64,6 +68,7 @@ export function MeetingFormDialog({
   const router = useRouter();
   const { user } = useAuth();
   const { members, nameOf, avatarOf } = useWorkspaceMembers();
+  const teams = useWorkspaceTeams();
   const editing = !!meeting;
 
   // Read once: the parent remounts this (a fresh `key`) per opening.
@@ -116,7 +121,9 @@ export function MeetingFormDialog({
     setSaving(true);
     try {
       const res = await fetch(
-        editing ? `/api/meetings/${encodeURIComponent(meeting.id)}` : '/api/meetings',
+        editing
+          ? `/api/meetings/${encodeURIComponent(meeting.id)}`
+          : '/api/meetings',
         {
           method: editing ? 'PATCH' : 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -341,6 +348,16 @@ export function MeetingFormDialog({
                 })}
               </ul>
             )}
+            <TeamInvitePicker
+              teams={teams}
+              members={members}
+              selected={values.inviteeUserIds}
+              exclude={[meeting?.hostUserId ?? user?.id]}
+              max={INVITEES_MAX}
+              onAdd={(ids) =>
+                set('inviteeUserIds', [...values.inviteeUserIds, ...ids])
+              }
+            />
             <Input
               id="meeting-invitee-search"
               value={search}

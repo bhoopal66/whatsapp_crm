@@ -7900,6 +7900,14 @@
       "inviteesSearch": "ابحث عن أشخاص",
       "inviteesEmpty": "لا أحد مطابق.",
       "invitedCount": "تمت دعوة {count}",
+      "teamPick": {
+        "label": "إضافة فريق كامل",
+        "option": "{name} ({count, plural, zero {لا أحد} one {شخص واحد} two {شخصان} few {# أشخاص} many {# شخصاً} other {# شخص}})",
+        "added": "تمت إضافة {count, plural, one {شخص واحد} two {شخصين} few {# أشخاص} many {# شخصاً} other {# شخص}} من {team}",
+        "allAlready": "كل أعضاء {team} مدعوون بالفعل",
+        "nobody": "لا يمكن دعوة أي أحد من {team}",
+        "overCap": "لم تتم إضافة {count}: الحد الأقصى {max}"
+      },
       "openToWorkspace": "يمكن لأي شخص في مساحة العمل الانضمام",
       "openToWorkspaceHint": "وإلا فالأشخاص الذين تدعوهم فقط، إضافة إلى المالكين والمسؤولين.",
       "cancel": "إلغاء",
