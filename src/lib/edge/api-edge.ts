@@ -233,20 +233,29 @@ const TOKEN_PATH_PREFIXES = [
 ];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_LOGGED_PATH = 200;
+/** Everything after this is a storage path, i.e. a customer's file name. */
+const MEDIA_PATH_PREFIX = '/api/media/';
 
 /**
  * The path as the access log shows it: the token segment of a
  * token-bearing route, and any other segment longer than 32 characters
- * that is not a UUID, become `:redacted`; capped at 200 characters.
+ * that is not a UUID, become `:redacted`; so does every segment after
+ * `/api/media/` (a storage path carries customer file names, however
+ * short); capped at 200 characters.
  * (The query string never reaches here: callers pass the pathname.)
  */
 export function redactApiPath(pathname: string): string {
   const prefix = TOKEN_PATH_PREFIXES.find((p) => pathname.startsWith(p));
   const tokenIndex = prefix ? prefix.split('/').length - 1 : -1;
+  const mediaIndex = pathname.startsWith(MEDIA_PATH_PREFIX)
+    ? MEDIA_PATH_PREFIX.split('/').length - 1
+    : Infinity;
   const redacted = pathname
     .split('/')
     .map((segment, i) =>
-      i === tokenIndex || (segment.length > 32 && !UUID.test(segment))
+      i === tokenIndex ||
+      (i >= mediaIndex && segment !== '') ||
+      (segment.length > 32 && !UUID.test(segment))
         ? ':redacted'
         : segment
     )
