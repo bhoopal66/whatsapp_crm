@@ -32,6 +32,7 @@ describe('hrErrorCode', () => {
     'OPTED_OUT',
     'ALREADY_DECIDED',
     'STALE',
+    'RATE_LIMITED',
   ])('maps the hint %s', (hint) => {
     expect(hrErrorCode({ message: 'refused', code: 'P0001', hint })).toBe(hint);
   });

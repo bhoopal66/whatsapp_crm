@@ -18,7 +18,7 @@ and polish.
 
 ### Fixed: setting an interview time no longer counts as moving the chat (**Migration required: 371**)
 
-- HR: changing a recruitment chat's interview time was recorded like a stage move, so after many changes a real move could be refused with "This chat was moved many times in the last hour". Interview times no longer count toward that limit. Apply `supabase/migrations/371_hr_interview_rate.sql` (restates 336's limit: apply in order, once).
+- HR: changing a recruitment chat's interview time was recorded like a stage move, so after many changes a real move could be refused with "This chat was moved many times in the last hour". Interview times now have their own limit (10 changes per chat and hour, since each new time can queue a reminder to the candidate) and no longer count toward the 20 moves. Both limits now show a plain message in the HR panel instead of "Something went wrong". Apply `supabase/migrations/371_hr_interview_rate.sql` (restates 336's limit: apply in order, once).
 
 ### Fixed: call transcription through OpenAI shows in AI usage (**Migration required: 369**)
 

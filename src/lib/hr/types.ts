@@ -117,6 +117,8 @@ export const HR_ERROR_CODES = [
   'STALE',
   /** 302: a new HR line's number is connected by somebody outside HR. */
   'LINE_OWNER_NOT_HR',
+  /** 336/371: too many moves, or interview-time changes, in the last hour. */
+  'RATE_LIMITED',
   'UNKNOWN',
 ] as const;
 export type HrErrorCode = (typeof HR_ERROR_CODES)[number];

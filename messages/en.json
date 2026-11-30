@@ -13283,6 +13283,7 @@
       "STAGE_UNKNOWN": "That stage doesn't exist.",
       "NEEDS_REASON": "Give a reason for this change.",
       "INVALID": "That value isn't allowed here.",
+      "RATE_LIMITED": "You changed this chat many times in the last hour. Try again later.",
       "UNKNOWN": "Something went wrong. Try again."
     },
     "panel": {

@@ -1,5 +1,5 @@
--- Migration 371: interview times (365) neither count toward nor are refused
--- by 336's 20-moves-an-hour cap; moves still are. One statement; rolled back
+-- Migration 371: interview times (365) have their own cap (10 an hour per
+-- person and chat) and never count toward 336's 20 moves an hour. One statement; rolled back
 -- by the sentinel at its end.
 DO $$
 DECLARE
@@ -15,12 +15,20 @@ BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
   PERFORM set_config('request.jwt.claim.sub', ua::text, true);
 
-  -- 25 interview times in the hour: none refused.
-  FOR i IN 1..25 LOOP
-    INSERT INTO hr_stage_history (conversation_id, account_id, event, to_inbox, actor) VALUES (cv, a, 'interview', 'dept', ua);
-  END LOOP;
+  -- 10 interview times in the hour go in; the 11th is refused on its own cap.
+  n := 0;
+  BEGIN
+    FOR i IN 1..11 LOOP
+      INSERT INTO hr_stage_history (conversation_id, account_id, event, to_inbox, actor) VALUES (cv, a, 'interview', 'dept', ua);
+      n := i;
+    END LOOP;
+    ASSERT false, 'the 11th interview time';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT SQLERRM LIKE 'The interview time of this chat was changed many times%', SQLERRM;
+  END;
+  ASSERT n = 10, 'interview times: ' || n;
 
-  -- They did not use up the cap: 20 moves still go through, the 21st not.
+  -- They did not use up the moves' cap: 20 moves still go through, the 21st not.
   n := 0;
   BEGIN
     FOR i IN 1..21 LOOP
@@ -31,10 +39,7 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     ASSERT SQLERRM LIKE 'This chat was moved many times%', SQLERRM;
   END;
-  ASSERT n = 20, 'moves after 25 interview times: ' || n;
-
-  -- And an interview time still goes in once the moves are capped.
-  INSERT INTO hr_stage_history (conversation_id, account_id, event, to_inbox, actor) VALUES (cv, a, 'interview', 'dept', ua);
+  ASSERT n = 20, 'moves after 10 interview times: ' || n;
 
   ASSERT NOT has_function_privilege('authenticated', 'public.hr_stage_history_rate()', 'EXECUTE'), 'grant';
   RAISE EXCEPTION 'hir371 rollback';

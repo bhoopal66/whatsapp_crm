@@ -3,9 +3,11 @@
 -- 336 caps one person at 20 hr_stage_history rows per chat per hour, because
 -- every move queues a message and a task. 365 records each change of a
 -- chat's interview time in the same table (event 'interview'), which queues
--- nothing, so setting or correcting an interview time counted toward that cap
--- and could refuse a real move with "moved many times". The cap now counts
--- and limits moves only: an 'interview' row is neither counted nor refused.
+-- no move, so setting or correcting an interview time counted toward that cap
+-- and could refuse a real move with "moved many times". The two are now
+-- counted apart: 20 moves an hour as before, and an interview time its own
+-- 10 changes per person, chat and hour (each new time within a day can queue
+-- a reminder to the candidate, so it still needs a ceiling).
 --
 -- RESTATES 336's hr_stage_history_rate(): apply in order, once (re-running
 -- 336 afterwards puts interview rows back under the cap). Safe to run twice.
@@ -32,8 +34,19 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  -- 371: an interview time (365) queues nothing: never limited, never counted.
+  -- 371: an interview time (365) is not a move: it has its own ceiling and
+  -- never counts toward the moves'.
   IF NEW.event = 'interview' THEN
+    IF auth.uid() IS NOT NULL AND (
+         SELECT count(*) FROM (
+           SELECT 1 FROM public.hr_stage_history s
+            WHERE s.conversation_id = NEW.conversation_id AND s.actor = auth.uid()
+              AND s.at > now() - interval '1 hour'
+              AND s.event = 'interview'
+            LIMIT 10) x) >= 10 THEN
+      RAISE EXCEPTION 'The interview time of this chat was changed many times in the last hour. Try again later.'
+        USING ERRCODE = 'P0001', HINT = 'RATE_LIMITED';
+    END IF;
     RETURN NEW;
   END IF;
   IF auth.uid() IS NOT NULL AND (
