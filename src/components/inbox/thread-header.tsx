@@ -127,6 +127,10 @@ export interface ThreadHeaderProps {
    * only when this is provided.
    */
   onUseAssistantDraft?: (conversationId: string, text: string) => void;
+  /** Meta's 24-hour window is closed (the Assistant's restart then
+   *  points to the templates instead of the reply box). */
+  freeTextBlocked?: boolean;
+  onOpenTemplates?: () => void;
 }
 
 export function ThreadHeader({
@@ -152,6 +156,8 @@ export function ThreadHeader({
   sharedBank = null,
   serviceWindowCountdown = null,
   onUseAssistantDraft,
+  freeTextBlocked = false,
+  onOpenTemplates,
 }: ThreadHeaderProps) {
   const t = useTranslations('Inbox.messageThread');
   const tShare = useTranslations('Coordinators.share');
@@ -571,6 +577,8 @@ export function ThreadHeader({
                   key={`assist-${conversation.id}`}
                   conversationId={conversation.id}
                   onUseDraft={onUseAssistantDraft}
+                  freeTextBlocked={freeTextBlocked}
+                  onOpenTemplates={onOpenTemplates}
                 />
               )}
               {!shareOnly && !personalOwnerId && (

@@ -423,7 +423,7 @@ A side panel on an open inbox chat, for the person working it. It is
 **off** until an owner or admin switches it on for the workspace (the
 switch is at the top of the panel; owners and admins always see the
 button, everyone else only while it is on), and it is for **agents and
-up**. It does four things:
+up**. It does five things:
 
 - **Summarise**: who the customer is, what they want, what is pending and
   the last thing we promised, in the person's own app language.
@@ -431,6 +431,23 @@ up**. It does four things:
   language, the knowledge base, the campaign the customer answers).
   *Put in reply box* adds it to what is typed there; the person edits and
   sends it. The panel never sends.
+- **Reply or restart**: reads where the chat stands and suggests the
+  message that moves it on (`lib/chat-assist/restart.ts`).
+  - The customer wrote last and nobody answered: the same draft as
+    **Draft a reply**.
+  - We wrote last and the customer has not replied for 48 hours or more
+    (or never replied): one short message that picks up what was last
+    discussed or is pending and ends with one easy question or next step.
+    No pressure, no invented offers, prices or deadlines, in the
+    customer's language. If the chat shows the customer said no or asked
+    not to be contacted, the model declines and the panel says so.
+  - We wrote less than 48 hours ago: no model call; the panel says a
+    follow-up now could feel pushy, with **Suggest one anyway**.
+  - On Meta, once the 24-hour window is closed, only an approved
+    template can reach the customer: the message is shown as a guide
+    and the button opens the templates instead of the reply box.
+
+  A failed send does not count as our last message. Nothing is sent.
 - **Ask**: a free question about the chat ("which documents are
   missing?", "did we promise a call back?"), answered from the chat only.
 - **Suggest actions**: up to four cards, at most one of each kind: set a
