@@ -133,7 +133,7 @@ BEGIN
     format('ask <@%s> <@%s> <@%s> <@%s> <@%s>', upper(u_three::text), u_three, u_one, u_gone, u_away)));
   n := n + 1; failed := failed || pg_temp.pm_eq('the edit', r, '');
   n := n + 1; failed := failed || pg_temp.pm_eq('the mentions of the edited text', pg_temp.pm_mentions(m), '2,b');
-  n := n + 1; failed := failed || pg_temp.pm_eq('an added mention rings, the author does not', pg_temp.pm_bells(m), 'a:chat_mention,b:chat_mention');
+  n := n + 1; failed := failed || pg_temp.pm_eq('an added mention rings, the author does not, a removed one loses its bell (368)', pg_temp.pm_bells(m), 'b:chat_mention');
   n := n + 1; failed := failed || pg_temp.pm_eq('a mention taken out keeps no badge', pg_temp.pm_try(u_two, format(badge_sql, a_acct, ch)), '0');
   n := n + 1; failed := failed || pg_temp.pm_eq('an added mention badges', pg_temp.pm_try(u_three, format(badge_sql, a_acct, ch)), '1');
   -- the same text again, then out and back in: nobody rings twice

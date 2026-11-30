@@ -1882,3 +1882,10 @@ jobs:
       # decision fills J1-J3. Rolled back.
       - name: Verify desk Jev judgments (367)
         run: supabase db query --local --file supabase/ci/verify-desk-judgments.sql
+
+      # Migration 368: review fixes for 256-299. A session cannot
+      # re-enable or rewrite a webhook endpoint; a contacts handover
+      # moves their chats; an own-inbox department is refused; the
+      # escalation, mention and PDPL fixes; and the smaller ones.
+      - name: Verify review fixes 2 (368)
+        run: supabase db query --local --file supabase/ci/verify-review-fixes-2.sql

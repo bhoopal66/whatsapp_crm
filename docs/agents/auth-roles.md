@@ -93,9 +93,13 @@
   workspace, as the caller). `member_work` is the one definition of the
   counts and `member_handover` moves the same rows: company chats of any
   status (the contact follows, 169), open tasks, open deals (`assigned_to`;
-  the creator stays), and owned contacts with no assigned company chat.
-  Personal chats never move. The receiver is live agent and up, and outside
-  a restricted department unless only tasks move. The per-row bells are
+  the creator stays), and owned contacts with no assigned company chat,
+  together with their unassigned company chats the leaver still owns (368,
+  `contact_chats`), so the new holder sees those chats too. Personal chats
+  never move. The receiver is live agent and up; unless only tasks move
+  or the receiver is an owner or admin, a receiver in another department
+  is refused when that department is restricted or when either
+  department has its own inbox (368 added the receiver's own inbox). The per-row bells are
   silent under `app.member_handover`: a new bell on an assignment checks it
   too. One `work_handed_over` bell (not to oneself) and one audit row, only
   when something moved. `verify-member-handover.sql`.
