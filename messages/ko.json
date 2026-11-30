@@ -14324,6 +14324,54 @@
         "off": "꺼짐",
         "shadow": "섀도 (숨김)",
         "on": "켜짐"
+      },
+      "thresholds": {
+        "title": "질문별 임계값",
+        "hint": "각 등급에 필요한 답변 확률(0~1, 예: 0.95). 비워 두면 그 등급은 주어지지 않습니다. 가능은 강함 이하여야 합니다. 섀도 측정 후에 설정하세요. 다시 저장하면 일일 점검으로 꺼진 강함 등급이 복원됩니다.",
+        "demoted": "일일 점검이 강함 등급을 껐습니다(오답이 많음). 다시 저장하면 복원됩니다.",
+        "never": "없음",
+        "fieldFor": "{question}의 {band} 임계값",
+        "save": "저장",
+        "errors": {
+          "range": "각 임계값은 비워 두거나 0보다 크고 1 이하인 숫자여야 합니다.",
+          "order": "가능은 강함 이하여야 합니다."
+        }
+      }
+    },
+    "jevRead": {
+      "title": "Jev의 판단",
+      "adviceOnly": "제안일 뿐입니다. 이 업로드의 분류는 직접 결정하세요.",
+      "bands": {
+        "strong": "강함",
+        "possible": "가능"
+      },
+      "questions": {
+        "kind": "종류:",
+        "bank": "은행:",
+        "doc": "문서:",
+        "slot": "요청된 문서:",
+        "legible": "판독 가능:",
+        "complete": "완전함:",
+        "sameAs": "이전 파일의 재스캔:",
+        "needsAction": "조치 필요:",
+        "urgency": "긴급도:",
+        "other": "기타:"
+      },
+      "answers": {
+        "kind_new_case": "새 신청",
+        "kind_pending_doc": "케이스가 기다리는 문서",
+        "kind_info": "케이스에 대한 업데이트",
+        "kind_not_case_related": "은행 신청과 무관",
+        "noBank": "은행 언급 없음",
+        "doc_other": "다른 문서",
+        "doc_unreadable": "판독 불가",
+        "urgency_low": "낮음",
+        "urgency_medium": "보통",
+        "urgency_high": "높음",
+        "urgency_urgent": "긴급",
+        "yes": "예",
+        "no": "아니요",
+        "unknown": "불분명"
       }
     }
   },

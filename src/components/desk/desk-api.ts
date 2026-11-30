@@ -27,7 +27,7 @@ import {
 import type { TraySuggestion } from '@/lib/desk/suggest';
 import type { SuggestionAgreement } from '@/lib/desk/suggestion-agreement';
 import type { LeadOverviewRow, ReadyCheck } from '@/lib/desk/ready';
-import type { JudgeMode, JudgeSettings } from '@/lib/desk/judge';
+import type { JudgeMode, JudgeSettings, ShownJudgment } from '@/lib/desk/judge';
 
 /** One case's Ready check, as /api/desk/companies/[id]/ready answers. */
 export interface CaseReadiness {
@@ -222,6 +222,23 @@ export const deskApi = {
       `/api/desk/judge/banks/${encodeURIComponent(bankCode)}`,
       json('PUT', { mode }),
       (b) => b.settings as JudgeSettings
+    ),
+  setJudgeThreshold: (
+    questionId: string,
+    strong: number | null,
+    possible: number | null
+  ) =>
+    call(
+      `/api/desk/judge/thresholds/${encodeURIComponent(questionId)}`,
+      json('PUT', { strong, possible }),
+      (b) => b.settings as JudgeSettings
+    ),
+  // Jev's shown answers on one waiting upload (migration 373)
+  shownJudgments: (itemId: string) =>
+    call(
+      `/api/desk/intake/${encodeURIComponent(itemId)}/judgments`,
+      undefined,
+      (b) => b.judgments as ShownJudgment[]
     ),
   // Reminder digest (migration 234)
   digest: () =>

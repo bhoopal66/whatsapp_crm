@@ -78,6 +78,7 @@ import { deskApi } from './desk-api';
 import { DeskSelect } from './desk-select';
 import { DisabledHint } from './disabled-hint';
 import { FilePreview, PreviewBeside } from './file-preview';
+import { JevReads } from './jev-reads';
 import { LoadFailed } from './load-failed';
 import { useDocTypes } from './use-doc-types';
 
@@ -291,6 +292,11 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
                 {tu('queue.keysHint')}
               </p>
               <FocusDetails item={focused} banks={banks} />
+              <JevReads
+                key={`jev-${focused.itemId}`}
+                itemId={focused.itemId}
+                banks={banks}
+              />
               <PreviewBeside
                 preview={
                   focused.hasFile && (

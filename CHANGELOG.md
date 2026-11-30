@@ -12,6 +12,19 @@ and polish.
 
 ## [Unreleased]
 
+### Added: Jev suggestions shown while sorting uploads
+
+When a bank's Jev mode is **On** (Settings -> Case desk -> Jev
+suggestions on uploads), the Sorting queue now shows, for the upload in
+focus, how Jev reads it (what it is, which bank, which document, whether
+it is legible ...) with a Strong or Possible badge. Only answers that
+reached a threshold are shown; nothing appears in Shadow or Off. It is
+advice only: nothing is filled in, filed or rejected for you. The same
+settings card now lists each question's Strong / Possible thresholds,
+editable by owners and admins.
+
+**Migration required:** apply `373_desk_judgments_read.sql` (after 367).
+
 ### Added: the group wall
 
 **Group wall** (under Conversations) shows up to 8 WhatsApp groups side

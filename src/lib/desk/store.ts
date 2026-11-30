@@ -42,8 +42,10 @@ import {
 import { parseReadyCheck, type OverviewExtra, type ReadyCheck } from './ready';
 import {
   parseJudgeSettings,
+  visibleJudgments,
   type JudgeMode,
   type JudgeSettings,
+  type ShownJudgment,
 } from './judge';
 
 export const DESK_REFUSALS = [
@@ -1189,6 +1191,24 @@ export class DeskStore {
             },
           ]
         : []
+    );
+  }
+
+  /**
+   * Jev's shown answers on one waiting upload (373): sorters who may sort
+   * it, while its bank is in mode on; [] otherwise. Advice only.
+   */
+  async shownJudgments(
+    actor: string,
+    account: string,
+    itemId: string
+  ): Promise<ShownJudgment[]> {
+    return visibleJudgments(
+      await this.rpc('desk_judgments_shown', {
+        p_actor: actor,
+        p_account: account,
+        p_item: itemId,
+      })
     );
   }
 

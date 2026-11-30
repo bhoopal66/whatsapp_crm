@@ -1889,3 +1889,9 @@ jobs:
       # escalation, mention and PDPL fixes; and the smaller ones.
       - name: Verify review fixes 2 (368)
         run: supabase db query --local --file supabase/ci/verify-review-fixes-2.sql
+
+      # Migration 373: the sorter's read of Jev's shown answers on one
+      # waiting upload: sorters only, mode on only, shown bands only,
+      # nothing for another workspace or a sorted upload. Rolled back.
+      - name: Verify desk Jev shown judgments read (373)
+        run: supabase db query --local --file supabase/ci/verify-desk-judgments-read.sql
