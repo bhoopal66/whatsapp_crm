@@ -117,6 +117,18 @@ export function teamRosterCacheKey(userId: string): string {
   return `${TEAM_ROSTER_CACHE_PREFIX}${userId}`;
 }
 
+/** Prefix covering every account's team list, for blanket invalidation. */
+export const WORKSPACE_TEAMS_CACHE_PREFIX = 'teams:workspace:';
+
+/**
+ * Every team of a given account with its people, for the "add a whole
+ * team" invite pickers. Account-scoped: a person in two workspaces
+ * reads a different list in each.
+ */
+export function teamsCacheKey(accountId: string): string {
+  return `${WORKSPACE_TEAMS_CACHE_PREFIX}${accountId}`;
+}
+
 /** Prefix covering every Live view team list, for blanket invalidation. */
 export const LIVE_TEAMS_CACHE_PREFIX = 'teams:live:';
 
