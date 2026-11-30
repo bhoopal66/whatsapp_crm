@@ -77,8 +77,22 @@ File names are `YYYY-MM-DD HHmm <name>.<ext>`:
   `CUSTOMER_DOCS_TIME_ZONE` (default UTC);
 - for a document `<name>` is the original file name; for a photo it is
   the first line of the caption, or `photo`;
+- when the worker recognises the document's type (see
+  [Document type in the file name](#document-type-in-the-file-name)),
+  the name is `YYYY-MM-DD HHmm <Type>[ - <rest>].<ext>`, where `<rest>`
+  is the name above (a photo's caption first line). It is dropped when
+  it is a generic camera, scanner or app name (`IMG_...`, `WhatsApp
+Image ...`, CamScanner, `scan0001`, `document`, `Doc1`, a long hex
+  string or UUID), a leading repeat of the type is removed, and it is
+  dropped when nothing meaningful is left (only digits or dates, or
+  words such as copy, scan, final). Examples:
+  `2026-11-30 1432 Trade licence.pdf`,
+  `2026-11-30 1433 Passport - Ahmed passport.pdf`,
+  `2026-11-30 1433 Emirates ID - front.jpg`,
+  `2026-11-30 1436 Bank statement - Oct 2026.pdf`. Without a type the
+  name is exactly as described above;
 - names are cleaned for Windows/SMB (reserved characters and names) and
-  cut to at most 200 bytes;
+  cut to at most 200 bytes (the type is never cut);
 - an existing file is never overwritten: a clash becomes `name (2).ext`,
   `name (3).ext`, and so on;
 - bytes are written into `<root>/.incoming/` and then hard-linked into
@@ -91,6 +105,59 @@ File names are `YYYY-MM-DD HHmm <name>.<ext>`:
   a second copy.
 
 Files over 100 MB are failed ("too large").
+
+## Document type in the file name
+
+After the copier has downloaded a file and its duplicate check has
+passed, it reads the file's text on the server and puts the document's
+type in the NAS file name. Duplicates are not read.
+
+How the text is read (no AI, nothing leaves the server):
+
+- a PDF's text layer, pages 1 to 3, with `pdftotext`;
+- a scanned PDF (a text layer of under 40 letters): page 1 is rendered
+  with `pdftoppm` and read with `tesseract`. A PDF whose text layer is
+  real but not recognised is also read this way, on page 1, once;
+- JPEG and PNG photos are read with `tesseract` (English and Arabic).
+  Images over 25 MB or 40 megapixels are not read;
+- other kinds (zip, Word, Excel, WebP, TIFF and so on) get no type.
+
+Rules recognise 11 types, with these labels: Trade licence, Emirates ID,
+Passport, Residence visa, Bank statement, VAT certificate, Corporate tax
+certificate, Memorandum of association, Power of attorney, Ejari
+(tenancy contracts), No objection certificate. Passports, Emirates IDs
+and UAE visas are also recognised by their machine-readable zone (the
+`<<<` lines). When the rules are not sure (no clear title, or a bundle of
+several documents) the file gets no type and keeps the name it would
+have had before.
+
+Privacy: the text is never stored or logged, and nothing is sent to an
+AI model or any other service. The tools run as child processes with a
+fixed environment of three variables (`PATH=/usr/local/bin:/usr/bin:/bin`,
+`LANG=C.UTF-8`, `OMP_THREAD_LIMIT=1`), never the worker's own, which
+holds the service key. The file's bytes go in through stdin and the text
+comes out through stdout; no temporary files are written.
+
+Detection never blocks, fails or delays a save beyond the tools'
+timeouts (`pdftotext` 20 s, `pdftoppm` 30 s, `tesseract` 60 s). A tool
+that is missing, fails or times out means no type, so the old name. On
+this install's 613 existing files the median was 1.3 s per file and 90%
+took under 7.3 s.
+
+Only files saved from now on are named this way. Files already on the NAS
+are not renamed.
+
+Install (Ubuntu 24.04), on the host that runs the worker, then restart
+it:
+
+```bash
+sudo apt install poppler-utils tesseract-ocr tesseract-ocr-ara
+sudo systemctl restart wacrm-customer-docs
+```
+
+Without the tools nothing breaks: names stay as before. The unit caps
+the service's memory (`MemoryMax=2G`) because OCR of a large photo or
+PDF page runs in child processes of the service.
 
 ## Document status
 
@@ -135,7 +202,8 @@ configuration).
 For running it as its own user in a read-only sandbox:
 
 - **Code**: `scripts/customer-docs-worker.mjs`, and from `src/lib` only
-  `customer-docs/nas-worker.ts`, `media/own-object.ts`,
+  `customer-docs/nas-worker.ts`, `customer-docs/doc-text.ts`,
+  `customer-docs/doc-detect.ts`, `media/own-object.ts`,
   `media/capped-body.ts`, `webhooks/ssrf.ts` and
   `webhooks/safe-fetch.ts`, plus the root `package.json` (Node looks up
   the module type). No `node_modules`, and no env file: systemd reads
@@ -144,7 +212,12 @@ For running it as its own user in a read-only sandbox:
   `scripts`, `src/lib` and `package.json`, so that a new import does not
   stop the service.
 - **System**: `/proc/self/mountinfo` (the readiness check), and what the
-  C library reads to resolve names.
+  C library reads to resolve names. For document types it also runs
+  `pdftotext`, `pdftoppm` and `tesseract` (from `/usr/local/bin`,
+  `/usr/bin` or `/bin`) as child processes. A `node --permission`
+  sandbox would need `--allow-child-process` and read access to
+  `/usr/bin` and `/usr/share/tesseract-ocr`; without them nothing
+  breaks, files simply get no type.
 - **Network**: the configured Supabase URL, DNS, and public https hosts.
 - **Writes**: the NAS root only (creating it needs write access to the
   mount). Nothing else, no temporary or cache files: a file is written to
@@ -155,12 +228,14 @@ For running it as its own user in a read-only sandbox:
 The worker reads its environment, not the app's. The unit loads the
 Supabase URL and service key from `.env.local` and sets the rest.
 
-| variable                     | meaning                                                       |
-| ---------------------------- | ------------------------------------------------------------- |
-| `CUSTOMER_DOCS_NAS_MOUNT`    | the share's mount point (it must be a live mount)             |
-| `CUSTOMER_DOCS_NAS_ROOT`     | a folder inside the mount, e.g. `<mount>/Customer Documents`  |
-| `CUSTOMER_DOCS_TIME_ZONE`    | time zone for the date and time in file names (default `UTC`) |
-| `CUSTOMER_DOCS_POLL_SECONDS` | seconds between batches, 1 to 3600 (default 20)               |
+| variable                     | meaning                                                                                                                            |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `CUSTOMER_DOCS_NAS_MOUNT`    | the share's mount point (it must be a live mount)                                                                                  |
+| `CUSTOMER_DOCS_NAS_ROOT`     | a folder inside the mount, e.g. `<mount>/Customer Documents`                                                                       |
+| `CUSTOMER_DOCS_TIME_ZONE`    | time zone for the date and time in file names (default `UTC`)                                                                      |
+| `CUSTOMER_DOCS_POLL_SECONDS` | seconds between batches, 1 to 3600 (default 20)                                                                                    |
+| `CUSTOMER_DOCS_DETECT`       | document types in file names: on by default; `off`, `0` or `false` turns it off; any other value is a configuration error (exit 2) |
+| `CUSTOMER_DOCS_OCR_LANGS`    | `tesseract` languages (default `eng+ara`): letters and underscore joined by `+`, else a configuration error                        |
 
 ### Readiness marker
 
@@ -213,6 +288,11 @@ start of the next batch and is written into, so check the mount source
 ```bash
 journalctl -u wacrm-customer-docs -f
 ```
+
+At start the worker logs one line about document types: `document types:
+on`, `document types: on; missing pdftoppm, tesseract` (whichever tools
+are absent from `/usr/local/bin`, `/usr/bin` and `/bin`) or `document
+types: off`. The batch summary line has `typed N` after `stored N`.
 
 Logs never contain media URLs, file names or keys.
 
