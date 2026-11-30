@@ -164,3 +164,9 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   a person always add up to their talk time, on clock changes too. A
   `team_id` is only ever a team of its `teams` list.
   `verify-call-matrix.sql`.
+- **Service details after a call (362).** Settings → Phone system's card
+  (`service-details-card.tsx`, `/api/pbx/service-details`) is owner/admin
+  only, as 362's policies and setter RPCs are; it offers only approved
+  utility templates and cannot switch on without one. The send itself is
+  `lib/pbx/service-details.ts` (pure order of checks) and
+  `service-details-store.ts`; claim/settle are service-role only.

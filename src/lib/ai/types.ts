@@ -166,6 +166,8 @@ export class AiError extends Error {
    * never part of `message`, which any staff member may be shown.
    */
   readonly detail: string | null;
+  /** The provider's own HTTP status, when it answered with an error. */
+  readonly upstreamStatus: number | null;
   constructor(
     message: string,
     opts: {
@@ -173,6 +175,7 @@ export class AiError extends Error {
       status?: number;
       usage?: AiUsage | null;
       detail?: string | null;
+      upstreamStatus?: number | null;
     } = {}
   ) {
     super(message);
@@ -181,6 +184,7 @@ export class AiError extends Error {
     this.status = opts.status ?? 502;
     this.usage = opts.usage ?? null;
     this.detail = opts.detail || null;
+    this.upstreamStatus = opts.upstreamStatus ?? null;
   }
 
   /** For an admin's own settings screen. */

@@ -32,6 +32,7 @@ import { TranscriptsCard } from './transcripts-card';
 
 import { SettingsPanelHead } from '../settings-panel-head';
 import { ConnectionDialog } from './connection-dialog';
+import { ServiceDetailsCard } from './service-details-card';
 import { DOT, pbxFetch, type PbxResult } from './fetch';
 import {
   OutcomeRuleCard,
@@ -315,6 +316,7 @@ function AdminPanel() {
       <ExtensionsLinkCard mapped={conn?.mappedExtensions ?? 0} />
       <RecordingRulesCard />
       <TranscriptsCard />
+      <ServiceDetailsCard />
 
       <ConnectionDialog
         key={formKey}

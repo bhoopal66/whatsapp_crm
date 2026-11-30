@@ -6,7 +6,9 @@ import {
   hrLinesGet,
   hrLinesSet,
   hrMemberSet,
+  hrRuleSet,
   hrRulesList,
+  hrSetInterview,
   hrSetStage,
 } from './api';
 
@@ -84,6 +86,38 @@ describe('hrSetStage', () => {
   });
 });
 
+describe('hrSetInterview (365)', () => {
+  it('calls hr_set_interview with the contract parameter names', async () => {
+    const row = { conversation_id: 'c1', interview_at: '2026-12-01T07:00:00Z' };
+    const { sb, rpc } = fakeClient({ data: row });
+    await expect(
+      hrSetInterview(sb, 'c1', '2026-12-01T07:00:00.000Z')
+    ).resolves.toEqual({ data: row });
+    expect(rpc).toHaveBeenCalledWith('hr_set_interview', {
+      p_conversation_id: 'c1',
+      p_at: '2026-12-01T07:00:00.000Z',
+    });
+  });
+
+  it('sends a cleared time as null', async () => {
+    const { sb, rpc } = fakeClient({ data: {} });
+    await hrSetInterview(sb, 'c1', null);
+    expect(rpc.mock.calls[0][1]).toEqual({
+      p_conversation_id: 'c1',
+      p_at: null,
+    });
+  });
+
+  it('returns the refusal code instead of throwing', async () => {
+    for (const hint of ['CLOSED', 'INVALID', 'NOT_ALLOWED'] as const) {
+      const { sb } = fakeClient({ error: { message: 'no', hint } });
+      await expect(hrSetInterview(sb, 'c1', null)).resolves.toEqual({
+        error: hint,
+      });
+    }
+  });
+});
+
 describe('void and list results', () => {
   it('hrMemberSet answers data null', async () => {
     const { sb, rpc } = fakeClient({ data: '' });
@@ -100,6 +134,29 @@ describe('void and list results', () => {
   it('hrRulesList reads a null body as no rules', async () => {
     const { sb } = fakeClient({ data: null });
     await expect(hrRulesList(sb)).resolves.toEqual({ data: [] });
+  });
+});
+
+describe('hrRuleSet (361)', () => {
+  it('sends the Arabic title, and null for every field not in the patch', async () => {
+    const { sb, rpc } = fakeClient({ data: { key: 'stage_cv_review' } });
+    await hrRuleSet(sb, 'stage_cv_review', {
+      titleAr: 'مراجعة السيرة الذاتية',
+    });
+    expect(rpc).toHaveBeenCalledWith('hr_rule_set', {
+      p_key: 'stage_cv_review',
+      p_enabled: null,
+      p_after_hours: null,
+      p_due_hours: null,
+      p_title: null,
+      p_title_ar: 'مراجعة السيرة الذاتية',
+    });
+  });
+
+  it('sends an empty Arabic title as is: it clears it', async () => {
+    const { sb, rpc } = fakeClient({ data: { key: 'stage_cv_review' } });
+    await hrRuleSet(sb, 'stage_cv_review', { titleAr: '' });
+    expect(rpc.mock.calls[0][1]).toMatchObject({ p_title_ar: '' });
   });
 });
 

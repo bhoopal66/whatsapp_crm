@@ -976,6 +976,9 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'journey_settings',
             'message_templates',
             'meta_protection_settings',
+            'pbx_service_details_settings',
+            'pbx_service_map',
+            'send_protection_caps',
             'recycle_settings',
             'pbx_bank_numbers',
             'pbx_connections',
@@ -1117,6 +1120,15 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'meta_template_health',
             'pbx_connection_secrets',
             'pbx_events_raw',
+            // 362: one outcome per call for call service details (ids,
+            // outcome and times only); goes with its call (ON DELETE
+            // CASCADE), the contact id is nulled when the contact goes.
+            'pbx_service_details_log',
+            // 360: the send guard's decisions (ids, template name, kind,
+            // reason; no number or text), append-only as Meta-appeal
+            // evidence, and the per-day spend totals per scope.
+            'send_protection_decisions',
+            'send_protection_spend',
             // 264: inbound WhatsApp events waiting to be processed. Not
             // erased by contact: a row exists before any contact does,
             // so purge by age is the rule. The payload is emptied when
@@ -1152,6 +1164,9 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // the reply state: ids, codes and times, no text, no number,
             // no contact. Goes with its group message (ON DELETE CASCADE).
             'desk_group_intake',
+            // 364: which migration files were applied, their hashes and
+            // the database role that applied them. No person.
+            'migration_ledger',
           ],
         ],
       ] as const

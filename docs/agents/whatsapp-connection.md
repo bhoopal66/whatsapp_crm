@@ -428,3 +428,10 @@ need it). `set_channel_members`, `set_channel_teams`, `set_channel_access`
 322: a file that restates one puts it back, so re-run 322 after it. Another
 workspace's row refuses a scan only while it is `connected` with a
 `connected_at`.
+
+**Send guard (188, 360).** `meta-health/check-send.ts` (`checkSend`) is the one entry
+point for guarded sends (broadcasts, automation templates, HR, desk digests,
+CSAT, call service details); rules live in `guard.ts`. Enforce is off by
+default. It must never block an agent's inbox reply, and a log failure never
+stops a session reply or a utility template. Runbook:
+`docs/runbook-meta-restriction.md`.

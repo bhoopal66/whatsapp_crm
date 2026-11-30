@@ -2965,7 +2965,7 @@
     "metaHealth": {
       "title": "Meta number health",
       "description": "What Meta reports about your Cloud API number and templates.",
-      "watchOnly": "Watch-only: nothing is blocked. These figures do not stop or change any send.",
+      "watchOnly": "These figures are Meta's report. Whether sends are held is set under Number protection below.",
       "loading": "Loading number health…",
       "loadFailed": "Could not load number health.",
       "none": "—",
@@ -2986,7 +2986,7 @@
       "marketingToday": "Marketing templates sent today (UTC)",
       "sentNoCap": "{sent} (no cap set)",
       "sentOfCap": "{sent} of {cap}",
-      "atCap": "The daily cap is reached. Advisory only: sends are not stopped.",
+      "atCap": "The daily cap is reached. With number protection enforced, further marketing sends wait until tomorrow.",
       "spendPerWon": "Meta spend per won case (last {days} days)",
       "spendDetail": "{cases, plural, one {# won case} other {# won cases}} · {won} on won customers · {other} other",
       "unknownCost": "{count, plural, one {# billed message has} other {# billed messages have}} no rate on file",
@@ -4764,6 +4764,43 @@
         "notConfigured": "The speech-to-text service isn't set up yet (CALL_TRANSCRIBE_URL), so nothing is transcribed. See docs/call-transcripts.md.",
         "needsMigration": "Apply migration 335 to use call transcripts.",
         "privacy": "A transcript is erased with its recording, under the retention period and on a customer's erasure, and each read is logged like a playback."
+      },
+      "serviceDetails": {
+        "title": "Service details after a call",
+        "hint": "After an agent handles a customer's call, the customer gets one approved utility WhatsApp template: {one} is the customer's name, {two} the service label. Opted-out customers get nothing, and it shares the daily cap of 3 automated messages per customer.",
+        "loadFailed": "Could not load the service details settings.",
+        "retry": "Retry",
+        "enabled": "Send service details",
+        "on": "On",
+        "off": "Off",
+        "needTemplate": "Choose an approved utility template first.",
+        "template": "Template",
+        "chooseTemplate": "Choose a template",
+        "noTemplates": "No approved utility templates yet.",
+        "language": "Template language",
+        "minSeconds": "Minimum talk time (seconds)",
+        "inbound": "After inbound calls",
+        "outbound": "After outbound calls",
+        "save": "Save",
+        "saved": "Service details settings saved.",
+        "saveFailed": "Could not save the service details settings.",
+        "map": {
+          "title": "Service map",
+          "hint": "Which service a call was about, by queue, number dialled (DID) or extension. A call with no match says \"your enquiry\".",
+          "type": "Match type",
+          "value": "Value",
+          "label": "Service label (up to 60 characters)",
+          "save": "Save",
+          "saved": "Service map saved.",
+          "saveFailed": "Could not save the service map.",
+          "delete": "Delete",
+          "add": "Add",
+          "types": {
+            "queue": "Queue",
+            "did": "Number (DID)",
+            "extension": "Extension"
+          }
+        }
       }
     },
     "consentRetention": {
@@ -5000,6 +5037,69 @@
       "rotateConfirm": "Issue new link",
       "rotated": "New link issued",
       "cancel": "Cancel"
+    },
+    "sendProtection": {
+      "title": "Number protection",
+      "description": "A guard checks every outgoing WhatsApp message and records what it decided.",
+      "loading": "Loading number protection…",
+      "loadFailed": "Could not load number protection.",
+      "enforceLabel": "Enforce",
+      "enforceOn": "On: the guard holds sends it would refuse.",
+      "enforceOff": "Off (watch-only): every send goes ahead; decisions are only recorded.",
+      "ownerOnly": "Only the account owner can change this.",
+      "warning": "Turning this on lets the guard hold marketing sends, and any template on a blocked or paused number. Replies to a customer who wrote in the last 24 hours are held only if the customer opted out or the number is blocked. It checks:",
+      "checks": {
+        "optOut": "the customer opted out",
+        "block": "Meta banned or disconnected the number",
+        "paused": "the number is paused for marketing or for all sending",
+        "template": "the template is paused",
+        "suppression": "the customer had 2 failed deliveries in 30 days, or 3 marketing messages with no reply",
+        "ramp": "today's marketing volume reached the ramp for the number's tier, age and quality (held until midnight UTC)",
+        "spend": "today's marketing spend would pass the spend cap"
+      },
+      "otherProviders": "Whapi and OpenWA numbers get only the opt-out, suppression and spend-cap checks.",
+      "limits": "Daily limits",
+      "marketingCap": "Daily marketing template count",
+      "marketingCapHint": "With Enforce on, marketing sends stop for the day at this count or at the ramp from Meta's tier, whichever is lower.",
+      "marketingSpend": "Daily marketing spend cap ({currency})",
+      "aiSpend": "Daily AI spend cap ({currency})",
+      "noCapHint": "Leave empty for no cap.",
+      "invalid": "Enter a whole number for the count, and an amount with up to six decimals for each spend cap.",
+      "save": "Save limits",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "saveFailed": "Could not save.",
+      "decisions": "Recent decisions",
+      "noDecisions": "The guard has not recorded a decision yet.",
+      "colTime": "Time",
+      "colDecision": "Decision",
+      "colReason": "Reason",
+      "colTemplate": "Template",
+      "colMode": "Mode",
+      "decision": {
+        "ALLOW": "Allowed",
+        "DENY": "Refused",
+        "DEFER": "Deferred"
+      },
+      "enforced": "Enforced",
+      "watched": "Watch-only",
+      "unknownReason": "Other ({code})",
+      "reasons": {
+        "ALLOWED": "All checks passed",
+        "SESSION_ALLOWED": "Reply inside the 24-hour window",
+        "SESSION_ALLOWED_DEGRADED": "Reply allowed although some checks could not be read",
+        "OPTED_OUT": "The customer opted out",
+        "TOTAL_BLOCK": "The number is banned or disconnected",
+        "NUMBER_ALL_PAUSED": "All sending is paused on this number",
+        "NUMBER_MARKETING_PAUSED": "Marketing is paused on this number",
+        "TEMPLATE_PAUSED": "The template is paused",
+        "SUPPRESSED_DELIVERY_FAILURES": "Repeated failed deliveries to this customer",
+        "SUPPRESSED_NO_REPLY": "Several marketing messages with no reply",
+        "RAMP_CAP_REACHED": "Today's marketing ramp is used up",
+        "SPEND_CAP": "Today's marketing spend cap is reached",
+        "LOG_UNAVAILABLE": "The decision could not be recorded",
+        "STATE_UNAVAILABLE": "The number's state could not be read"
+      }
     }
   },
   "Compass": {
@@ -13022,7 +13122,8 @@
       "FILE_NOT_FOUND": "This file could not be found.",
       "NOT_CONFIGURED": "Downloads are not set up on this server.",
       "generic": "Something went wrong. Try again.",
-      "FORM_NOT_FLATTENED": "The form in “{document}” could not be read in full, so the case file was not assembled. Print that form to a new PDF, upload it, and try again."
+      "FORM_NOT_FLATTENED": "The form in “{document}” could not be read in full, so the case file was not assembled. Print that form to a new PDF, upload it, and try again.",
+      "FILE_INTEGRITY": "“{document}” no longer matches the file that passed its checks, so the case file was not assembled. Upload that document again, and tell an admin."
     },
     "checks": {
       "detail": {
@@ -13217,7 +13318,15 @@
       "staffConversation": "Staff conversation",
       "loadFailed": "Couldn't load this chat's HR details.",
       "tasksLoadFailed": "Couldn't load the HR tasks.",
-      "retry": "Retry"
+      "retry": "Retry",
+      "interview": "Interview",
+      "interviewTime": "Interview time (Dubai time)",
+      "interviewHint": "Dubai time. The interview reminder goes out within the 24 hours before it.",
+      "interviewSet": "Set for {when} (Dubai time)",
+      "interviewNone": "No interview time set",
+      "interviewSave": "Save",
+      "interviewClear": "Clear",
+      "interviewPast": "Pick a time in the future."
     },
     "pane": {
       "conversation": "Conversation",
@@ -13327,7 +13436,8 @@
         "saved": "Saved",
         "invalid": "Check the highlighted fields: after 1–720 hours, due 0–720 hours, title 1–300 characters.",
         "empty": "No rules.",
-        "loadFailed": "Couldn't load the workflow rules."
+        "loadFailed": "Couldn't load the workflow rules.",
+        "taskTitleAr": "Arabic task title (optional)"
       },
       "trigger": {
         "stage": "A candidate enters {label}",
@@ -13404,7 +13514,8 @@
       "any": "Any",
       "replyStateLabel": "Reply state",
       "activeAria": "Active filters",
-      "removeChip": "Remove filter: {label}"
+      "removeChip": "Remove filter: {label}",
+      "deptEmpty": "No staff conversations"
     },
     "agents": {
       "title": "Agent drafts",
@@ -14536,7 +14647,8 @@
       "task": "Create a follow-up task: {title}",
       "assign": "Assign the chat to {name}",
       "note": "Add an internal note",
-      "due": "Due {when}"
+      "due": "Due {when}",
+      "remember": "Remember in the second brain"
     },
     "cardErrors": {
       "expired": "This suggestion expired. Ask again.",

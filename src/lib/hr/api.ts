@@ -132,6 +132,22 @@ export function hrReopen(
   });
 }
 
+/**
+ * 365: sets a recruitment chat's interview time (ISO); `null` clears it.
+ * Refused as CLOSED for a closed chat and INVALID for a department chat
+ * or a time that is not in the future.
+ */
+export function hrSetInterview(
+  sb: SupabaseClient,
+  conversationId: string,
+  at: string | null
+): Promise<HrResult<HrConversation>> {
+  return call(sb, 'hr_set_interview', {
+    p_conversation_id: conversationId,
+    p_at: at,
+  });
+}
+
 /** Admin only. A `null` role takes the person off that inbox. */
 export async function hrMemberSet(
   sb: SupabaseClient,
@@ -153,6 +169,8 @@ export interface HrRulePatch {
   afterHours?: number;
   dueHours?: number;
   title?: string;
+  /** An empty string clears the Arabic title (migration 361). */
+  titleAr?: string;
 }
 
 export function hrRuleSet(
@@ -166,6 +184,7 @@ export function hrRuleSet(
     p_after_hours: patch.afterHours ?? null,
     p_due_hours: patch.dueHours ?? null,
     p_title: patch.title ?? null,
+    p_title_ar: patch.titleAr ?? null,
   });
 }
 

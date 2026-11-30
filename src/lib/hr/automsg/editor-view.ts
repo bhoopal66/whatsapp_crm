@@ -5,7 +5,7 @@
  * this only decides what the editor shows and offers. Client components
  * import this file: it imports only this folder's client-safe modules.
  */
-import type { AutoMsgTemplateView } from './api';
+import { TEMPLATE_PROMOTIONAL, type AutoMsgTemplateView } from './api';
 import {
   RCS_TEMPLATE_ID,
   SMS_TEMPLATE_LABEL,
@@ -30,7 +30,11 @@ import {
   type TemplateCategory,
   type TemplateKind,
 } from './types';
-import type { AutomsgRole } from './view';
+import {
+  automsgErrorKey,
+  type AutomsgErrorKey,
+  type AutomsgRole,
+} from './view';
 
 export interface EditorForm {
   body: string;
@@ -260,9 +264,12 @@ export const SMS_NAME_ALLOWANCE = 20;
 
 /**
  * The SMS counter: the body as the engine would send it, with {slot} as
- * the engine fills it today (SLOT_FALLBACK) and {name} as a name of
- * SMS_NAME_ALLOWANCE plain letters. Measuring the raw body would count
- * every template as Unicode, because '{' is outside the GSM alphabet.
+ * SLOT_FALLBACK and {name} as a name of SMS_NAME_ALLOWANCE plain letters.
+ * The engine fills {slot} with the interview time for an interview
+ * reminder (`slot.ts`), so the count is an estimate there: the written
+ * time can be longer than the fallback. Measuring the raw body would
+ * count every template as Unicode, because '{' is outside the GSM
+ * alphabet.
  */
 export function smsBodyMeasure(body: string): SmsMeasure {
   return measureSms(
@@ -385,4 +392,26 @@ export function editorPayload(
     category: form.category,
     ...(channel !== 'whatsapp' ? { channel } : {}),
   };
+}
+
+/** The toast of a refused save: a key under `Hr.automsg` plus values. */
+export type SaveRefusalMessage =
+  | { key: 'templates.check.promotional'; values: { phrase: string } }
+  | { key: `error.${AutomsgErrorKey}`; values?: undefined };
+
+/**
+ * 363's TEMPLATE_PROMOTIONAL shows the editor's own promotional message,
+ * with the phrase the inline check finds in the body that was sent; any
+ * other code its `error.*` key.
+ */
+export function saveRefusalMessage(
+  code: string,
+  body: string
+): SaveRefusalMessage {
+  if (code === TEMPLATE_PROMOTIONAL)
+    return {
+      key: 'templates.check.promotional',
+      values: { phrase: promotionalPhrase(body) ?? '' },
+    };
+  return { key: `error.${automsgErrorKey(code)}` };
 }
