@@ -91,6 +91,20 @@ export function parseReadyCheck(v: unknown): ReadyCheck {
   };
 }
 
+/**
+ * Whether the Ready check should offer "Request review" (376): the
+ * sign-off is what blocks (none, rejected, or older than a newer file)
+ * and no draft is already waiting for a decision. 225 queues a review
+ * only when a file passes, so without this a case whose files passed
+ * before the reviewer was switched on never gets a draft.
+ */
+export function canRequestReview(check: ReadyCheck): boolean {
+  if (check.ready || check.signOff.status === 'pending') return false;
+  return check.blockers.some(
+    (b) => b.code === 'NO_SIGN_OFF' || b.code === 'SIGN_OFF_STALE'
+  );
+}
+
 /** One bank's extra overview columns (366's desk_overview_extra). */
 export interface OverviewExtra {
   bankCode: string;

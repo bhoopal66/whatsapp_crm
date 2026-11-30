@@ -236,6 +236,7 @@ package 035a-c. `docs/case-desk.md` is the contract.
   the packet is the only step the app owns. `desk_overview_extra` adds
   220's missing 8.7 columns; `mergeOverview` puts them beside
   `intake_desk_overview` and degrades to 220's alone when 366 is missing.
+- **376 (sign-off fix, Request review).** Restates 366's `desk_case_ready_eval` (apply in order, once): the approved draft must be *created* at or after the newest pass, not decided; `desk_case_request_review` (writers, desk refusals) queues `case_review_enqueue` when no draft is pending and the case is not queued, since 225 queues only on a status change to `passed`.
 - **367 (Jev on uploads, shadow first).** `desk_judgments` is the design's
   `jev_judgments`; its CHECKs keep `answer` / `human_decision` to option
   labels (`^[A-Za-z0-9_]{1,64}$`), so no document text can land there.

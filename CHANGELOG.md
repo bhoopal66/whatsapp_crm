@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the case desk's Ready check no longer locks a case's build for good (**Migration required: 376**)
+
+- With "Build the case file only when ready" on, a case whose files passed before the case file reviewer was switched on, or whose review was rejected, never got a new review, so every case file build was refused. Under Ready on the company's case desk page, **Request review** now asks the reviewer for a fresh draft, and the refusal message points there.
+- A review approved after a newer file passed no longer counts as the sign-off: only a review made after the newest file covers it (the Ready check shows "Sign-off is older than a newer file" and offers Request review).
+- Apply `supabase/migrations/376_ready_gate_signoff.sql` after 366, as a superuser or BYPASSRLS role; it restates 366's Ready rule, so apply in order, once.
+
 ### Fixed: note-taker refreshes no longer overlap
 
 - The meeting note taker's background refresh (every 2 minutes) could start again while a slow run was still waiting on the Vexa server, repeating the same requests. A tick now skips while the previous run is still going.

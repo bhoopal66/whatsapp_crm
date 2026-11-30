@@ -13121,7 +13121,7 @@
     "buildErrors": {
       "NOT_ALLOWED": "Only the coordinator, team leader or an admin can assemble the case file.",
       "FILE_NOT_READY": "The case is not file ready yet: every required document needs a file that passed its checks.",
-      "READY_CHECK_FAILED": "The case is not ready: open it on the case desk to see what is missing or waiting for sign-off.",
+      "READY_CHECK_FAILED": "The case is not ready: open its company on the case desk and, under Ready, use \"Request review\" if it is waiting for sign-off.",
       "CASE_CLOSED": "The case is closed.",
       "BUILD_INVALID": "The case file could not be assembled from these files.",
       "BUILD_STALE": "The case file is out of date. Assemble it again.",
@@ -14302,6 +14302,9 @@
       "yes": "Ready",
       "no": "Not ready",
       "reviewerOff": "Sign-off not asked: the case file reviewer is off",
+      "requestReview": "Request review",
+      "reviewRequested": "Review requested: a draft will appear in the case review shortly.",
+      "reviewWaiting": "A review is already on its way or waiting for a decision.",
       "blockers": {
         "NO_CHECKLIST": "No required documents set for this bank and product",
         "MISSING": "{doc}: missing",
