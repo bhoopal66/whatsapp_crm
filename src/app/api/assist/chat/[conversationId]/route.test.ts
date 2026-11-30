@@ -48,11 +48,11 @@ function rls() {
   return { from: q, rpc: vi.fn() };
 }
 
-const ask = () =>
+const ask = (task = 'summary') =>
   POST(
     new Request(`http://x/api/assist/chat/${CHAT}`, {
       method: 'POST',
-      body: JSON.stringify({ task: 'summary' }),
+      body: JSON.stringify({ task }),
     }),
     { params: Promise.resolve({ conversationId: CHAT }) }
   );
@@ -124,6 +124,15 @@ describe('the chat assistant switch', () => {
     // The fake chat is not found: past the gate, before any model call.
     expect(res.status).toBe(404);
     expect(m.convReads).toBe(1);
+    expect(m.generateReply).not.toHaveBeenCalled();
+  });
+
+  it('takes the restart task through the same gate', async () => {
+    as('agent');
+    expect((await ask('restart')).status).toBe(403);
+    m.enabled = { enabled: true };
+    expect((await ask('restart')).status).toBe(404);
+    expect((await ask('nudge')).status).toBe(400);
     expect(m.generateReply).not.toHaveBeenCalled();
   });
 });

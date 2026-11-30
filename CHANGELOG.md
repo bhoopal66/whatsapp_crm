@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Added: "Reply or restart" in the inbox Assistant
+
+- The inbox Assistant panel has a new **Reply or restart** button. It reads the chat and tells you where it stands: when the customer is waiting, it drafts the answer; when the chat has gone quiet (we wrote last and the customer has not replied for two days or more), it drafts a short, friendly message that picks up what was last discussed and asks one easy question. When we wrote recently it suggests waiting, with **Suggest one anyway**. If the customer said no or asked not to be contacted, it suggests nothing. On Meta, once the 24-hour window is closed, it points you to the templates instead of the reply box. Nothing is sent: the text goes to the reply box for you to edit and send.
+
 ### Fixed: a retried group file shows why it was not filed (**Migration required: 375**)
 
 - Case desk: when an automatic retry of a group file that had failed found a real reason it cannot be filed (the sender's number is not saved, there is no copy of the file, the file type is not accepted, or the desk refused it), the Group wall kept showing a generic failure and the file was retried for nothing. The wall now shows that reason and the retries stop; a refusal gets the same group reply a first-time refusal gets. Apply `supabase/migrations/375_group_intake_failed_gives_way.sql` after 372 (restates 355's `desk_group_intake_record`: apply in order, once).

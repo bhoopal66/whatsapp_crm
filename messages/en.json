@@ -14768,7 +14768,20 @@
     "saveAndConfirm": "Save and confirm",
     "cancelEdit": "Cancel",
     "editLabel": "Edit the suggestion",
-    "colleague": "Your AI colleague. Nothing happens until you confirm."
+    "colleague": "Your AI colleague. Nothing happens until you confirm.",
+    "restart": {
+      "button": "Reply or restart",
+      "title": "Reply or restart",
+      "waiting": "The customer is waiting for your answer.",
+      "quiet": "Quiet for {days, plural, one {# day} other {# days}}: the customer has not replied.",
+      "neverReplied": "The customer has never replied ({days, plural, one {# day} other {# days}} since our last message).",
+      "active": "We wrote recently. A follow-up now could feel pushy.",
+      "anyway": "Suggest one anyway",
+      "empty": "No messages in this chat yet.",
+      "declined": "No message suggested: the chat suggests the customer does not want to continue.",
+      "windowClosed": "The 24-hour window is closed: only an approved template can restart this chat. Use the text as a guide when you choose one.",
+      "openTemplates": "Open templates"
+    }
   },
   "StageNames": {
     "newLead": "New Lead",
