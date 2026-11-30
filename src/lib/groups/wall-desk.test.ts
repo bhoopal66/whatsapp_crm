@@ -17,6 +17,8 @@ import {
   canLinkWallGroup,
   wallAge,
   wallFileTag,
+  wallDeskEnabled,
+  wallFooterKind,
   wallNoCoordinator,
   wallOutcomeIds,
   wallQueueChip,
@@ -230,5 +232,24 @@ describe('wallOutcomeIds', () => {
       ids: ['a', 'b'],
       key: 'a,b',
     });
+  });
+});
+
+describe('wallFooterKind', () => {
+  it('a link wins, a failed read is unavailable, else not linked', () => {
+    expect(wallFooterKind({ groupId: 'g' }, false)).toBe('linked');
+    expect(wallFooterKind({ groupId: 'g' }, true)).toBe('linked');
+    expect(wallFooterKind(undefined, false)).toBe('not-linked');
+    expect(wallFooterKind(undefined, true)).toBe('unavailable');
+  });
+});
+
+describe('wallDeskEnabled', () => {
+  it('agents and up only: below agent makes no desk call', () => {
+    const on = ACCOUNT_ROLES.filter((r) => wallDeskEnabled(r));
+    expect([...on].sort()).toEqual(['admin', 'agent', 'owner', 'team_leader']);
+    expect(wallDeskEnabled('viewer')).toBe(false);
+    expect(wallDeskEnabled('bank_guest')).toBe(false);
+    expect(wallDeskEnabled(null)).toBe(false);
   });
 });

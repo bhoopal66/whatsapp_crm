@@ -9379,6 +9379,7 @@
       "openQueue": "فتح قائمة فرز {bank} ({count})",
       "allSorted": "تم فرز الكل",
       "notLinked": "غير مرتبطة ببنك",
+      "linkUnavailable": "حالة الربط غير متاحة",
       "linkButton": "ربط ببنك",
       "linkSettings": "إعدادات الربط",
       "intakeOff": "الحفظ متوقف لهذه المجموعة",
