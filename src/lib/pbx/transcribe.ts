@@ -18,11 +18,17 @@
 //
 // Never logged: the audio, the text, the service's error body (it may
 // echo the words), or a recording's storage path with its call.
+//
+// A call sent to OpenAI is billed to the operator's key, so it records
+// one ai_usage_log row (mode 'call_transcribe', migration 369) with its
+// cost from TRANSCRIBE_PRICES. The operator's own service is not an AI
+// provider and records nothing.
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { AiError } from '@/lib/ai/types';
+import { AiError, type AiUsage } from '@/lib/ai/types';
+import { logAiUsage, logFailedAiUsage } from '@/lib/ai/usage';
 import { assertAiTransfer } from '@/lib/privacy/ai-transfer';
 
 import { RECORDING_BUCKET } from './recordings';
@@ -78,8 +84,74 @@ export function readTranscribeConfig(
 }
 
 export type TranscribeResult =
-  | { ok: true; text: string; language: string | null }
-  | { ok: false; code: TranscribeFailure; retry: boolean };
+  | {
+      ok: true;
+      text: string;
+      language: string | null;
+      usage?: TranscribeUsage;
+    }
+  | {
+      ok: false;
+      code: TranscribeFailure;
+      retry: boolean;
+      usage?: TranscribeUsage;
+    };
+
+/** What the service said the call used, when it said anything: the
+ *  audio's length (whisper-1's `duration`, or `usage.seconds`) and the
+ *  tokens (the gpt-4o transcribe models' `usage`). */
+export interface TranscribeUsage {
+  seconds: number | null;
+  tokens: AiUsage | null;
+}
+
+/**
+ * OpenAI's list price per audio minute, in USD (as published
+ * 2026-11-30). A model not here (a dated snapshot, a new release) logs
+ * cost 0: the call is still counted, just not priced.
+ */
+export const TRANSCRIBE_PRICES: Readonly<Record<string, number>> = {
+  'whisper-1': 0.006,
+  'gpt-4o-transcribe': 0.006,
+  'gpt-4o-mini-transcribe': 0.003,
+};
+
+/** USD for `seconds` of audio on `model`, to the micro-dollar. 0 for an
+ *  unknown model or when the service did not say how long the audio was. */
+export function transcribeCostUsd(
+  model: string,
+  seconds: number | null
+): number {
+  const perMinute = TRANSCRIBE_PRICES[model];
+  if (perMinute === undefined || seconds === null) return 0;
+  return Math.round((seconds / 60) * perMinute * 1e6) / 1e6;
+}
+
+function readUsage(body: unknown): TranscribeUsage | undefined {
+  if (!body || typeof body !== 'object') return undefined;
+  const b = body as { duration?: unknown; usage?: unknown };
+  const u = (b.usage && typeof b.usage === 'object' ? b.usage : {}) as {
+    type?: unknown;
+    seconds?: unknown;
+    input_tokens?: unknown;
+    output_tokens?: unknown;
+    total_tokens?: unknown;
+  };
+  const num = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+  const seconds =
+    num(b.duration) ?? (u.type === 'duration' ? num(u.seconds) : null);
+  const total = u.type === 'tokens' ? num(u.total_tokens) : null;
+  const tokens =
+    total === null
+      ? null
+      : {
+          promptTokens: num(u.input_tokens) ?? 0,
+          completionTokens: num(u.output_tokens) ?? 0,
+          totalTokens: total,
+        };
+  return seconds === null && tokens === null ? undefined : { seconds, tokens };
+}
 
 export type TranscribeFailure =
   | 'unreachable'
@@ -168,11 +240,70 @@ export async function transcribeAudio(
     text?: unknown;
     language?: unknown;
   } | null;
+  const usage = readUsage(body);
   if (!body || typeof body.text !== 'string')
-    return { ok: false, code: 'bad_answer', retry: true };
+    return {
+      ok: false,
+      code: 'bad_answer',
+      retry: true,
+      ...(usage && { usage }),
+    };
   const text = tidyTranscript(body.text);
-  if (!text) return { ok: false, code: 'empty', retry: false };
-  return { ok: true, text, language: normaliseLanguage(body.language) };
+  if (!text)
+    return { ok: false, code: 'empty', retry: false, ...(usage && { usage }) };
+  return {
+    ok: true,
+    text,
+    language: normaliseLanguage(body.language),
+    ...(usage && { usage }),
+  };
+}
+
+/** The failures the service answered 200 for: billed all the same. */
+const BILLED_FAILURES: ReadonlySet<TranscribeFailure> = new Set([
+  'bad_answer',
+  'empty',
+]);
+
+/**
+ * The one ai_usage_log outcome of a call sent to OpenAI: a success is a
+ * row with its cost; a failure goes through logFailedAiUsage, which
+ * writes a row only when OpenAI billed it (it answered 200 with nothing
+ * usable), as for every other AI caller. Never throws.
+ */
+async function logTranscribeUsage(
+  db: SupabaseClient,
+  cfg: TranscribeConfig,
+  accountId: string,
+  result: TranscribeResult
+): Promise<void> {
+  const args = {
+    accountId,
+    conversationId: null,
+    mode: 'call_transcribe' as const,
+    provider: 'openai' as const,
+    model: cfg.model,
+    costUsd: transcribeCostUsd(cfg.model, result.usage?.seconds ?? null),
+  };
+  // Billed by the minute: a call with no token count is still a row.
+  const usage = result.usage?.tokens ?? {
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+  };
+  if (result.ok) {
+    await logAiUsage(db, { ...args, usage });
+    return;
+  }
+  const billed = BILLED_FAILURES.has(result.code);
+  await logFailedAiUsage(
+    () => db,
+    new AiError(`transcription failed: ${result.code}`, {
+      code: result.code,
+      usage: billed ? usage : null,
+    }),
+    args
+  );
 }
 
 function mimeOf(name: string): string {
@@ -389,6 +520,8 @@ export async function transcribePendingRecordings(input: {
       timeoutMs: Math.max(10_000, Math.min(deadline - now() - 5_000, 120_000)),
       fetcher: input.fetcher,
     });
+    if (cfg.destination === 'openai')
+      await logTranscribeUsage(db, cfg, c.accountId, result);
     if (result.ok) {
       const { error: saveError } = await db
         .from('call_transcripts')
