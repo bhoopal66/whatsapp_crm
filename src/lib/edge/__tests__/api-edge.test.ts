@@ -230,6 +230,10 @@ describe('the access log', () => {
     expect(redactApiPath(`/api/contacts/${uuid}`)).toBe(
       `/api/contacts/${uuid}`
     );
+    expect(redactApiPath('/api/media/acct/Ahmed_Passport.pdf')).toBe(
+      '/api/media/:redacted/:redacted'
+    );
+    expect(redactApiPath('/api/media/')).toBe('/api/media/');
     expect(redactApiPath('/api/' + 'a/'.repeat(200)).length).toBeLessThan(205);
   });
 
