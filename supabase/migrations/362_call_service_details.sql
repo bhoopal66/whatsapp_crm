@@ -15,18 +15,18 @@
 --     account) with its outcome, recorded even while switched off.
 --  4. pbx_service_details_claim: records an outcome. A later leg of the
 --     call may overwrite a non-send outcome; a 'sending', 'sent' or
---     'send_failed' row is final ('duplicate'). 'sending' takes 327's
+--     'send_failed' row is final ('duplicate'). 'sending' takes 346's
 --     per-person advisory lock, refuses an opted-out or do-not-contact
 --     person ('opted_out', recorded), and takes the shared daily cap
 --     slot in the same statement, or records and answers 'daily_cap'.
 --     pbx_service_details_settle turns 'sending' into 'sent' or
 --     'send_failed'.
---  5. automated_sends_today (RESTATES 327) also counts this ledger's
+--  5. automated_sends_today (RESTATES 346) also counts this ledger's
 --     'sending' / 'sent' rows, so HR, desk digests, CSAT and these
 --     messages share one cap of 3 a person a day.
 --
--- RESTATES 327's automated_sends_today: apply in order, once. Re-applying
--- 327 after this file drops these messages from the shared cap; re-apply
+-- RESTATES 346's automated_sends_today: apply in order, once. Re-applying
+-- 346 after this file drops these messages from the shared cap; re-apply
 -- this file after it. Apply as a superuser or a BYPASSRLS role (the
 -- claim reads RLS-forced tables). Re-runnable otherwise. Asserted by
 -- supabase/ci/verify-call-service-details.sql.
@@ -44,7 +44,7 @@ DO $$ BEGIN
     RAISE EXCEPTION '362 must be applied by a superuser or BYPASSRLS role (the claim reads RLS-forced tables)';
   END IF;
   IF to_regprocedure('public.automated_sends_today(uuid,uuid,timestamptz,text)') IS NULL THEN
-    RAISE EXCEPTION '362: apply 327_shared_daily_cap.sql first';
+    RAISE EXCEPTION '362: apply 346_shared_daily_cap.sql first';
   END IF;
   IF to_regclass('public.calls') IS NULL THEN
     RAISE EXCEPTION '362: apply 089_pbx.sql first';
@@ -254,7 +254,7 @@ BEGIN
   END IF;
 
   IF p_outcome = 'sending' THEN
-    -- 327's per-person lock: an HR, desk or CSAT claim cannot pass the
+    -- 346's per-person lock: an HR, desk or CSAT claim cannot pass the
     -- same count meanwhile, nor can another leg of this call.
     PERFORM pg_advisory_xact_lock(hashtextextended(p_account::text || ':' || p_contact::text, 0));
     SELECT * INTO ct FROM public.contacts x WHERE x.id = p_contact AND x.account_id = p_account;
@@ -311,9 +311,9 @@ BEGIN
 END;
 $$;
 
--- ---------- 6. The one count (RESTATES 327) ----------
+-- ---------- 6. The one count (RESTATES 346) ----------
 
--- 327's body unchanged, plus this ledger's 'sending' / 'sent' rows.
+-- 346's body unchanged, plus this ledger's 'sending' / 'sent' rows.
 CREATE OR REPLACE FUNCTION public.automated_sends_today(
   p_account uuid, p_contact uuid, p_now timestamptz, p_tz text)
 RETURNS integer
@@ -344,7 +344,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.automated_sends_today(uuid, uuid, timestamptz, text) IS
-  'Automated messages (HR, desk digests, CSAT requests, call service details) sent or in flight to a contact on p_now''s day in p_tz: the shared daily cap. Migrations 327, 362.';
+  'Automated messages (HR, desk digests, CSAT requests, call service details) sent or in flight to a contact on p_now''s day in p_tz: the shared daily cap. Migrations 346, 362.';
 
 -- ---------- 7. Privileges ----------
 

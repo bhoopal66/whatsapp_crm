@@ -134,7 +134,7 @@ export interface ServiceDetailsPorts {
   /**
    * pbx_service_details_claim: records the outcome once per call; true
    * 'claimed' only for the first claim of a call. 'sending' also takes
-   * the shared daily cap slot (327) in the same statement, or records
+   * the shared daily cap slot (346) in the same statement, or records
    * 'daily_cap' and answers it.
    */
   claim(
