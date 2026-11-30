@@ -35,6 +35,15 @@ import {
 } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
+import { detectDocType } from '@/lib/customer-docs/doc-detect';
+import {
+  extractDocText,
+  hasTextLayer,
+  ocrImage,
+  ocrPdfFirstPage,
+  sniffKind,
+  type DocTextOptions,
+} from '@/lib/customer-docs/doc-text';
 import { BodyTooLargeError } from '@/lib/media/capped-body';
 import {
   encodedObjectPath,
@@ -103,6 +112,10 @@ export type WorkerConfig = {
   timeZone: string;
   pollSeconds: number;
   batchSize: number;
+  /** Name each copy by its detected document type (CUSTOMER_DOCS_DETECT). */
+  detect: boolean;
+  /** tesseract's `-l` list, e.g. 'eng+ara' (CUSTOMER_DOCS_OCR_LANGS). */
+  ocrLangs: string;
 };
 
 export type Outcome = 'stored' | 'duplicate' | 'retry' | 'failed';
@@ -223,6 +236,25 @@ export function loadConfig(
     };
   }
 
+  const detectRaw = (env.CUSTOMER_DOCS_DETECT || '').trim().toLowerCase();
+  let detect: boolean;
+  if (['', 'on', '1', 'true'].includes(detectRaw)) detect = true;
+  else if (['off', '0', 'false'].includes(detectRaw)) detect = false;
+  else {
+    return {
+      error: 'invalid configuration: CUSTOMER_DOCS_DETECT must be on or off',
+    };
+  }
+
+  // It goes on tesseract's command line: refuse rather than pass through.
+  const ocrLangs = (env.CUSTOMER_DOCS_OCR_LANGS || '').trim() || 'eng+ara';
+  if (!/^[a-z_]+(\+[a-z_]+)*$/.test(ocrLangs)) {
+    return {
+      error:
+        'invalid configuration: CUSTOMER_DOCS_OCR_LANGS must look like eng+ara',
+    };
+  }
+
   return {
     config: {
       baseUrl: base,
@@ -232,6 +264,8 @@ export function loadConfig(
       timeZone,
       pollSeconds,
       batchSize: BATCH_SIZE,
+      detect,
+      ocrLangs,
     },
   };
 }
@@ -414,14 +448,114 @@ export function stampFor(receivedAt: string, timeZone: string): string {
   return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}${get('minute')}`;
 }
 
+// Names a phone, scanner or app makes up: they say nothing a type label
+// does not say better. Tested after a trailing " (n)" is cut.
+const GENERIC_NAMES: RegExp[] = [
+  /^img[-_ ]?\d[\w-]*$/i,
+  /^img[-_]\w[\w-]*$/i,
+  /^whatsapp[ _](image|document|video|audio)\b/i,
+  /^pxl_/i,
+  /^dsc[_fn]?\d/i,
+  /^screenshot/i,
+  /^screen[ _]shot\b/i,
+  /^camscanner\b/i,
+  /^scan(ned)?[ _-]*\d*$/i,
+  /^(document|doc|file|untitled|new[ _-]document)[ _-]*(\d+|\(\d+\))?$/i,
+  /^(photo|image|picture)[ _-]*(\d+|\(\d+\))?$/i,
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  /^(?=(?:[^0-9a-f]*[0-9a-f]){16})[0-9a-f][0-9a-f-]*$/i,
+];
+
+const FILLER_WORDS = new Set([
+  'copy',
+  'scan',
+  'scanned',
+  'final',
+  'new',
+  'doc',
+  'pdf',
+  'file',
+]);
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** The label at the start of `rest`, with the separators after it. */
+function leadingLabelRe(label: string): RegExp | null {
+  const words = label.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (!words.length) return null;
+  const parts = words.map((w) =>
+    /^licen[cs]e$/i.test(w) ? 'licen[cs]e' : escapeRegExp(w)
+  );
+  return new RegExp(
+    `^${parts.join('[\\s\\p{P}_]*')}(?!\\p{L})[\\s\\-_.,]*`,
+    'iu'
+  );
+}
+
+/**
+ * What a typed name keeps of the sender's own name or caption: nothing
+ * when that is a camera/app default, repeats the label, or is only
+ * digits, dates and filler words.
+ */
+function restFor(
+  doc: Pick<ClaimedDoc, 'kind' | 'original_name' | 'caption'>,
+  label: string
+): string {
+  const firstLine = (s: string | null) =>
+    (s || '').trim().split(/\r\n|\r|\n/)[0];
+  let rest: string;
+  if (doc.kind === 'image') {
+    rest = sanitizeBase(firstLine(doc.caption), '');
+  } else {
+    const [nameBase] = splitExtension((doc.original_name || '').trim());
+    rest =
+      sanitizeBase(nameBase, '') || sanitizeBase(firstLine(doc.caption), '');
+  }
+  const bare = rest.replace(/\s*\(\d+\)$/, '');
+  if (GENERIC_NAMES.some((re) => re.test(bare))) return '';
+  const lead = leadingLabelRe(label);
+  if (lead) rest = sanitizeBase(rest.replace(lead, ''), '');
+  if (!/\p{L}/u.test(rest)) return '';
+  const words = rest
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w && !/^\p{N}+$/u.test(w));
+  if (words.every((w) => FILLER_WORDS.has(w))) return '';
+  return rest;
+}
+
+/**
+ * The copy's name: `<stamp> <base>.<ext>`, or with a detected type
+ * `<stamp> <Label>[ - <rest>].<ext>`. The 200-byte cap cuts `<rest>`,
+ * never the label.
+ */
 export function fileNameFor(
   doc: Pick<
     ClaimedDoc,
     'kind' | 'mime' | 'original_name' | 'caption' | 'received_at'
   >,
-  timeZone: string
+  timeZone: string,
+  typeLabel?: string | null
 ): string {
   const ext = extensionFor(doc.original_name, doc.mime);
+  const label = typeLabel ? sanitizeBase(typeLabel, '') : '';
+  if (label) {
+    const head = `${stampFor(doc.received_at, timeZone)} ${label}`;
+    const budget =
+      MAX_NAME_BYTES -
+      Buffer.byteLength(head, 'utf8') -
+      Buffer.byteLength(` - .${ext}`, 'utf8');
+    let rest = restFor(doc, label);
+    if (Buffer.byteLength(rest, 'utf8') > budget) {
+      rest =
+        budget > 0
+          ? cutToBytes(rest, budget).replace(/(?<![ .])[ .]+$/, '')
+          : '';
+    }
+    return rest ? `${head} - ${rest}.${ext}` : `${head}.${ext}`;
+  }
   let base: string;
   if (doc.kind === 'image') {
     const firstLine = (doc.caption || '').trim().split(/\r\n|\r|\n/)[0];
@@ -885,34 +1019,36 @@ async function mkdirUnderRoot(fs: FsOps, path: string): Promise<boolean> {
 }
 
 /**
- * A file already in the folder with exactly these bytes, named `fileName`
- * or its ` (n)` variant: what an earlier attempt published before its
- * settle was lost. Size first, then at most MAX_ADOPT_HASHES reads. A
- * candidate that cannot be read (gone, or locked by a person over SMB) is
- * just not adopted.
+ * A file already in the folder with exactly these bytes, named one of
+ * `fileNames` or its ` (n)` variant: what an earlier attempt published
+ * before its settle was lost. The names are tried in order: the typed
+ * name, then the untyped one, since an earlier attempt's detection may
+ * have come out differently (tools installed since, a timeout). Size
+ * first, then at most MAX_ADOPT_HASHES reads in all. A candidate that
+ * cannot be read (gone, or locked by a person over SMB) is just not
+ * adopted.
  */
 async function findIdentical(
   fs: FsOps,
   folder: string,
-  fileName: string,
+  fileNames: string[],
   bytes: Uint8Array,
   sha256: string
 ): Promise<string | null> {
-  const dot = fileName.lastIndexOf('.');
-  const stem = fileName.slice(0, dot);
-  const ext = fileName.slice(dot);
-  const suffixOf = (name: string): number | null => {
-    if (name === fileName) return 1;
-    const head = `${stem} (`;
-    const tail = `)${ext}`;
-    if (!name.startsWith(head) || !name.endsWith(tail)) return null;
-    const n = name.slice(head.length, name.length - tail.length);
-    return /^[0-9]{1,6}$/.test(n) ? Number(n) : null;
-  };
-  const candidates = (await fs.readdir(folder))
-    .map((name) => ({ name, n: suffixOf(name) }))
-    .filter((c): c is { name: string; n: number } => c.n !== null)
-    .sort((a, b) => a.n - b.n);
+  const listed = await fs.readdir(folder);
+  const seen = new Set<string>();
+  const candidates: { name: string }[] = [];
+  for (const fileName of fileNames) {
+    const matches = listed
+      .map((name) => ({ name, n: variantOf(name, fileName) }))
+      .filter((c): c is { name: string; n: number } => c.n !== null)
+      .sort((a, b) => a.n - b.n);
+    for (const c of matches) {
+      if (seen.has(c.name)) continue;
+      seen.add(c.name);
+      candidates.push(c);
+    }
+  }
   let hashed = 0;
   for (const { name } of candidates) {
     if (hashed >= MAX_ADOPT_HASHES) break;
@@ -968,7 +1104,9 @@ export async function writeDocument(
   doc: Pick<ClaimedDoc, 'id' | 'ref'>,
   fileName: string,
   bytes: Uint8Array,
-  sha256: string
+  sha256: string,
+  /** Also adopted: the name without a detected type. */
+  untypedName?: string
 ): Promise<WriteResult> {
   if (!REF_RE.test(doc.ref)) {
     return { ok: false, outcome: 'failed', error: 'invalid folder reference' };
@@ -982,7 +1120,13 @@ export async function writeDocument(
   if (!(await mkdirUnderRoot(fs, folder))) {
     return { ok: false, outcome: 'not_ready', error: 'NAS root vanished' };
   }
-  const adopted = await findIdentical(fs, folder, fileName, bytes, sha256);
+  const adopted = await findIdentical(
+    fs,
+    folder,
+    untypedName ? [fileName, untypedName] : [fileName],
+    bytes,
+    sha256
+  );
   if (adopted !== null) return { ok: true, name: adopted };
   if (!(await mkdirUnderRoot(fs, incoming))) {
     return { ok: false, outcome: 'not_ready', error: 'NAS root vanished' };
@@ -1024,10 +1168,82 @@ export async function writeDocument(
 
 // ---------------------------------------------------------------- batch
 
+/** A file's document type, or null. Must not throw; the caller guards anyway. */
+export type Detect = (bytes: Uint8Array) => Promise<{ label: string } | null>;
+
+// The last OCR pass: English only, automatic page segmentation with
+// orientation detection. Measured on 60 real ID documents it read 31
+// where eng+ara (default psm 3) read 23, mostly passports' machine-readable
+// zones, and no setting ever produced a wrong type. Arabic documents still
+// need eng+ara, so this is a fallback, never a replacement.
+export const OCR_FALLBACK = { ocrLangs: 'eng', psm: 1 } as const;
+
+/**
+ * The document type of a file, read locally: its PDF text layer or OCR,
+ * then doc-detect's rules. No AI, nothing leaves the machine. A PDF whose
+ * text layer says nothing recognisable (garbled fonts, a stamp over a
+ * scan) gets one OCR pass of its first page. A PDF or image still without
+ * a type gets one more OCR pass with OCR_FALLBACK. At most 2 tesseract
+ * runs per file: a PDF gets either extractDocText's own page-1 OCR or the
+ * text-layer retry, then the English fallback; pdftoppm can render page 1
+ * twice. Each run uses settings the other did not.
+ */
+export async function detectDocument(
+  bytes: Uint8Array,
+  ocrLangs: string,
+  opts?: Omit<DocTextOptions, 'ocrLangs'>
+): Promise<{ label: string } | null> {
+  const textOpts = { ...opts, ocrLangs };
+  const got = await extractDocText(bytes, textOpts);
+  if (got !== null) {
+    const guess = detectDocType(got.text);
+    if (guess !== null) return guess;
+    // A short text layer already had its OCR pass inside extractDocText.
+    if (got.source === 'pdf-text' && hasTextLayer(got.text)) {
+      const ocr = await ocrPdfFirstPage(bytes, textOpts);
+      const second = ocr === null ? null : detectDocType(ocr);
+      if (second !== null) return second;
+    }
+  }
+  const kind = sniffKind(bytes);
+  const fallbackOpts = { ...opts, ...OCR_FALLBACK };
+  let text: string | null = null;
+  if (kind === 'pdf') text = await ocrPdfFirstPage(bytes, fallbackOpts);
+  else if (kind === 'jpeg' || kind === 'png') {
+    text = await ocrImage(bytes, fallbackOpts);
+  }
+  return text === null ? null : detectDocType(text);
+}
+
+export const DETECT_TOOLS = ['pdftotext', 'pdftoppm', 'tesseract'] as const;
+// The PATH doc-text gives its children.
+const TOOL_DIRS = ['/usr/local/bin', '/usr/bin', '/bin'];
+
+/** The detection tools found in none of doc-text's PATH directories. */
+export async function missingDetectTools(): Promise<string[]> {
+  const missing: string[] = [];
+  for (const tool of DETECT_TOOLS) {
+    let found = false;
+    for (const dir of TOOL_DIRS) {
+      try {
+        await stat(join(dir, tool));
+        found = true;
+        break;
+      } catch {
+        // Not here (or not readable to us): try the next directory.
+      }
+    }
+    if (!found) missing.push(tool);
+  }
+  return missing;
+}
+
 export type BatchDeps = {
   config: WorkerConfig;
   rpc: Rpc;
   download: Download;
+  /** Default: `detectDocument` with `config.ocrLangs`. */
+  detect?: Detect;
   /** Default: `makeStorageDownload(config)`. */
   storageDownload?: StorageDownload;
   fs?: FsOps;
@@ -1035,7 +1251,20 @@ export type BatchDeps = {
   log?: (line: string) => void;
   /** Checked between rows: an abort finishes the current file only. */
   signal?: AbortSignal;
+  /**
+   * Monotonic clock (ms) for the detection budget: a wall-clock step (NTP)
+   * must not change how long the batch has run. Default: `performance.now`.
+   */
+  monoNow?: () => number;
 };
+
+/**
+ * One bad PDF can take ~200 s to read (pdftotext 20 s plus two
+ * pdftoppm/tesseract rounds), and a claim expires after 15 minutes. Once a
+ * batch has run this long, its remaining rows are saved without reading
+ * them: the old, untyped name.
+ */
+export const DETECT_BATCH_BUDGET_MS = 10 * 60_000;
 
 export type BatchResult =
   | { ready: false; reason: string }
@@ -1043,25 +1272,69 @@ export type BatchResult =
       ready: true;
       claimed: number;
       stored: number;
+      /** Stored rows whose name carries a detected document type. */
+      typed: number;
       duplicate: number;
       retry: number;
       failed: number;
       /** Claimed but left for the claim expiry (stopping). */
       skipped: number;
+      /** Stored untyped because the batch had outrun the detection budget. */
+      budgetUntyped: number;
       settleErrors: number;
     };
 
 type RowResult =
-  | { outcome: 'stored'; sha256: string; size: number; name: string }
+  | {
+      outcome: 'stored';
+      sha256: string;
+      size: number;
+      name: string;
+      typed: boolean;
+    }
   | { outcome: 'duplicate'; sha256: string; size: number }
   | { outcome: 'retry' | 'failed'; error: string }
   /** The share went away mid-write: stop, settle nothing. */
   | { outcome: 'not_ready'; error: string };
 
+/** 1 for `fileName` itself, n for its ` (n)` variant, else null. */
+function variantOf(name: string, fileName: string): number | null {
+  if (name === fileName) return 1;
+  const dot = fileName.lastIndexOf('.');
+  const head = `${fileName.slice(0, dot)} (`;
+  const tail = `)${fileName.slice(dot)}`;
+  if (!name.startsWith(head) || !name.endsWith(tail)) return null;
+  const n = name.slice(head.length, name.length - tail.length);
+  return /^[0-9]{1,6}$/.test(n) ? Number(n) : null;
+}
+
+/**
+ * The detected type's label, or null. Detection is a nicety on the
+ * name: whatever goes wrong in it, the file is still saved, under the
+ * name it would have had without it.
+ */
+async function typeLabelOf(
+  bytes: Uint8Array,
+  deps: Pick<BatchDeps, 'config'> & { detect: Detect }
+): Promise<string | null> {
+  if (!deps.config.detect) return null;
+  try {
+    const guess = await deps.detect(bytes);
+    return typeof guess?.label === 'string'
+      ? sanitizeBase(guess.label, '') || null
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 async function processRow(
   doc: ClaimedDoc,
   deps: Required<
-    Pick<BatchDeps, 'config' | 'rpc' | 'download' | 'storageDownload' | 'fs'>
+    Pick<
+      BatchDeps,
+      'config' | 'rpc' | 'download' | 'storageDownload' | 'fs' | 'detect'
+    >
   >
 ): Promise<RowResult> {
   // A customer's document has a media_url; a staff upload or case build
@@ -1090,17 +1363,30 @@ async function processRow(
     return { outcome: 'duplicate', sha256, size };
   }
 
-  const fileName = fileNameFor(doc, deps.config.timeZone);
+  // Only now: a duplicate is never read, let alone OCR'd.
+  const label = await typeLabelOf(bytes, deps);
+  const untyped = fileNameFor(doc, deps.config.timeZone);
+  const fileName = label
+    ? fileNameFor(doc, deps.config.timeZone, label)
+    : untyped;
   const written = await writeDocument(
     deps.fs,
     deps.config.nasRoot,
     doc,
     fileName,
     bytes,
-    sha256
+    sha256,
+    fileName === untyped ? undefined : untyped
   );
   if (!written.ok) return { outcome: written.outcome, error: written.error };
-  return { outcome: 'stored', sha256, size, name: written.name };
+  return {
+    outcome: 'stored',
+    sha256,
+    size,
+    name: written.name,
+    // An adopted untyped copy keeps its untyped name.
+    typed: label !== null && variantOf(written.name, fileName) !== null,
+  };
 }
 
 export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
@@ -1109,6 +1395,10 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
   const readMountInfo = deps.readMountInfo ?? readProcMountInfo;
   const storageDownload =
     deps.storageDownload ?? makeStorageDownload(deps.config);
+  const detect =
+    deps.detect ??
+    ((bytes: Uint8Array) => detectDocument(bytes, deps.config.ocrLangs));
+  const monoNow = deps.monoNow ?? (() => performance.now());
   const state = await checkNas(deps.config, fs, readMountInfo);
   if (!state.ready) return state;
 
@@ -1119,14 +1409,19 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
     throw new Error('customer_documents_claim: not an array');
   const rows = claimed as ClaimedDoc[];
 
+  const startedAt = monoNow();
+  const noDetect: Detect = async () => null;
+
   const result = {
     ready: true as const,
     claimed: rows.length,
     stored: 0,
+    typed: 0,
     duplicate: 0,
     retry: 0,
     failed: 0,
     skipped: 0,
+    budgetUntyped: 0,
     settleErrors: 0,
   };
 
@@ -1146,6 +1441,7 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
     }
     const still = await checkNas(deps.config, fs, readMountInfo, false);
     if (!still.ready) return stop(i, still.reason);
+    const overBudget = monoNow() - startedAt >= DETECT_BATCH_BUDGET_MS;
     let row: RowResult;
     try {
       row = await processRow(doc, {
@@ -1154,12 +1450,16 @@ export async function processBatch(deps: BatchDeps): Promise<BatchResult> {
         download: deps.download,
         storageDownload,
         fs,
+        detect: overBudget ? noDetect : detect,
       });
     } catch (e) {
       row = { outcome: 'retry', error: describeError(e) };
     }
     if (row.outcome === 'not_ready') return stop(i, row.error);
     result[row.outcome]++;
+    if (row.outcome === 'stored' && row.typed) result.typed++;
+    if (row.outcome === 'stored' && overBudget && deps.config.detect)
+      result.budgetUntyped++;
     if (row.outcome !== 'stored') {
       const why = 'error' in row ? `: ${row.error}` : '';
       log(`row ${doc.id} (${doc.ref}) ${row.outcome}${why}`);
@@ -1199,6 +1499,8 @@ export type WorkerDeps = Partial<Omit<BatchDeps, 'config'>> & {
   once?: boolean;
   now?: () => Date;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** Default: `missingDetectTools`. */
+  missingTools?: () => Promise<string[]>;
 };
 
 function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -1230,6 +1532,19 @@ export async function runWorker(
   const storageDownload = deps.storageDownload ?? makeStorageDownload(config);
   let lastState = '';
 
+  // Once, so an operator can tell why nothing gets a type: a missing
+  // tool only ever shows as names without one.
+  if (!config.detect) {
+    log('document types: off');
+  } else {
+    const missing = await (deps.missingTools ?? missingDetectTools)();
+    log(
+      missing.length
+        ? `document types: on; missing ${missing.join(', ')}`
+        : 'document types: on'
+    );
+  }
+
   for (;;) {
     let ok = true;
     let full = false;
@@ -1252,8 +1567,12 @@ export async function runWorker(
       } else {
         if (r.claimed > 0) {
           log(
-            `batch: claimed ${r.claimed}, stored ${r.stored}, duplicate ${r.duplicate}, ` +
+            `batch: claimed ${r.claimed}, stored ${r.stored}, typed ${r.typed}, ` +
+              `duplicate ${r.duplicate}, ` +
               `retry ${r.retry}, failed ${r.failed}` +
+              (r.budgetUntyped
+                ? `, untyped (time budget) ${r.budgetUntyped}`
+                : '') +
               (r.skipped ? `, left for later ${r.skipped}` : '')
           );
         }
