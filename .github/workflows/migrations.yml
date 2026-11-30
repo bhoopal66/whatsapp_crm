@@ -1920,3 +1920,11 @@ jobs:
       # nothing for another workspace or a sorted upload. Rolled back.
       - name: Verify desk Jev shown judgments read (373)
         run: supabase db query --local --file supabase/ci/verify-desk-judgments-read.sql
+
+      # Migration 376: the Ready check's sign-off counts only a draft
+      # created after the newest passed file; staff can ask for a review
+      # when none is on its way (one queued, none twice); another
+      # workspace's case, the reviewer off and a closed case are refused.
+      # Rolled back.
+      - name: Verify Ready check sign-off and review request (376)
+        run: supabase db query --local --file supabase/ci/verify-ready-gate-signoff.sql
