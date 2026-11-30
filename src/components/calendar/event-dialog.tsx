@@ -28,7 +28,9 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { PersonAvatar } from '@/components/meetings/person-avatars';
+import { TeamInvitePicker } from '@/components/meetings/team-invite-picker';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
+import { useWorkspaceTeams } from '@/components/meetings/use-workspace-teams';
 import { useAuth } from '@/hooks/use-auth';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import {
@@ -75,6 +77,7 @@ import {
   toggleReminder,
 } from '@/lib/calendar/ui/reminder-chips';
 import {
+  ATTENDEES_MAX,
   DESCRIPTION_MAX,
   EVENT_COLORS,
   EVENT_VISIBILITIES,
@@ -126,6 +129,7 @@ export function EventDialog({
   const narrow = useMediaQuery('(max-width: 640px)');
   const { user } = useAuth();
   const { members, nameOf, avatarOf } = useWorkspaceMembers();
+  const teams = useWorkspaceTeams();
   const editing = request.mode === 'edit';
   const item = request.mode === 'edit' ? request.item : null;
   const scope = request.mode === 'edit' ? request.scope : 'all';
@@ -231,7 +235,9 @@ export function EventDialog({
     setSaving(true);
     try {
       await calendarFetch(
-        item ? `/api/calendar/events/${encodeURIComponent(item.id)}` : '/api/calendar/events',
+        item
+          ? `/api/calendar/events/${encodeURIComponent(item.id)}`
+          : '/api/calendar/events',
         item
           ? {
               method: 'PATCH',
@@ -470,6 +476,14 @@ export function EventDialog({
               {t('form.editedDatesKeepGuests')}
             </p>
           )}
+        <TeamInvitePicker
+          teams={teams}
+          members={members}
+          selected={values.attendees}
+          exclude={[organizerId ?? user?.id]}
+          max={ATTENDEES_MAX}
+          onAdd={(ids) => set('attendees', [...values.attendees, ...ids])}
+        />
         <AttendeeSearch
           search={search}
           setSearch={setSearch}

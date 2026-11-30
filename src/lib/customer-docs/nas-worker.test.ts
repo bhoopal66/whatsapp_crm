@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Run } from '@/lib/customer-docs/doc-text';
 import { BodyTooLargeError } from '@/lib/media/capped-body';
 import { UnsafeUrlError } from '@/lib/webhooks/ssrf';
 
@@ -23,6 +24,8 @@ import {
   BATCH_SIZE,
   type ClaimedDoc,
   type WorkerConfig,
+  DETECT_BATCH_BUDGET_MS,
+  detectDocument,
   fileNameFor,
   type FsOps,
   isSafeExternalUrl,
@@ -31,9 +34,11 @@ import {
   makeDownload,
   makeStorageDownload,
   nodeFs,
+  OCR_FALLBACK,
   parseMountPoints,
   processBatch,
   resolveMediaUrl,
+  runWorker,
   makeRpc,
   sanitizeBase,
 } from './nas-worker';
@@ -43,6 +48,97 @@ const CLAIMED_AT = '2026-11-10T07:53:16.925123+00:00';
 const ACCOUNT = '0a1b2c3d-1111-4222-8333-444455556666';
 const OTHER_ACCOUNT = 'ffffffff-1111-4222-8333-444455556666';
 const DOC = '11111111-2222-3333-4444-555555555555';
+
+describe('detectDocument', () => {
+  it('OCRs a scanned PDF once when its short text layer finds no type', async () => {
+    const calls: string[] = [];
+    const run: Run = async (cmd) => {
+      calls.push(cmd);
+      if (cmd === 'pdftotext')
+        return { ok: true, stdout: new TextEncoder().encode('Page 1 of') };
+      if (cmd === 'pdftoppm') return { ok: true, stdout: new Uint8Array(8) };
+      return { ok: true, stdout: new TextEncoder().encode(' \n') };
+    };
+    const pdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj\n');
+    expect(await detectDocument(pdf, 'eng', { run })).toBeNull();
+    // The scan's own OCR (blank), then the one fallback pass; never the
+    // same settings twice.
+    expect(calls.filter((c) => c === 'tesseract')).toHaveLength(2);
+  });
+
+  const MRZ = [
+    'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<',
+    'L898902C36UTO7408122F1204159ZE184226B<<<<<10',
+  ].join('\n');
+  const png = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48,
+    0x44, 0x52, 0, 0, 3, 0x20, 0, 0, 2, 0x58, 8, 0, 0, 0, 0, 0, 0, 0, 0,
+  ]);
+  const enc = new TextEncoder();
+
+  /** A fake Run whose tesseract answer depends on the language list. */
+  const tessRun = (answer: (args: readonly string[]) => string) => {
+    const tess: (readonly string[])[] = [];
+    const run: Run = async (cmd, args) => {
+      if (cmd === 'tesseract') {
+        tess.push(args);
+        return { ok: true, stdout: enc.encode(answer(args)) };
+      }
+      return { ok: true, stdout: new Uint8Array(8) };
+    };
+    return { run, tess };
+  };
+
+  it('reads an ICAO passport by the English fallback when eng+ara gave nothing', async () => {
+    const { run, tess } = tessRun((args) =>
+      args.includes('--psm') ? MRZ : ' \n'
+    );
+    expect(await detectDocument(png, 'eng+ara', { run })).toMatchObject({
+      type: 'passport',
+    });
+    expect(tess).toEqual([
+      ['stdin', 'stdout', '-l', 'eng+ara'],
+      ['stdin', 'stdout', '-l', 'eng', '--psm', '1'],
+    ]);
+    expect(OCR_FALLBACK).toEqual({ ocrLangs: 'eng', psm: 1 });
+  });
+
+  it('never runs the fallback when the first pass found a type', async () => {
+    const { run, tess } = tessRun(() => MRZ);
+    expect(await detectDocument(png, 'eng+ara', { run })).not.toBeNull();
+    expect(tess).toHaveLength(1);
+  });
+
+  it('runs at most 3 tesseract passes on a PDF with an unreadable text layer', async () => {
+    const layer = 'lorem ipsum dolor sit amet '.repeat(5);
+    const tess: (readonly string[])[] = [];
+    const run: Run = async (cmd, args) => {
+      if (cmd === 'tesseract') {
+        tess.push(args);
+        return { ok: true, stdout: enc.encode('nothing useful here') };
+      }
+      return {
+        ok: true,
+        stdout: cmd === 'pdftotext' ? enc.encode(layer) : new Uint8Array(8),
+      };
+    };
+    const pdf = enc.encode('%PDF-1.7\n1 0 obj\n');
+    expect(await detectDocument(pdf, 'eng+ara', { run })).toBeNull();
+    expect(tess).toHaveLength(2);
+    expect(tess[1]).toEqual(['stdin', 'stdout', '-l', 'eng', '--psm', '1']);
+  });
+
+  it('never runs tesseract on a zip', async () => {
+    const calls: string[] = [];
+    const run: Run = async (cmd) => {
+      calls.push(cmd);
+      return { ok: true, stdout: new Uint8Array(8) };
+    };
+    const zip = new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, 0, 0]);
+    expect(await detectDocument(zip, 'eng+ara', { run })).toBeNull();
+    expect(calls).toEqual([]);
+  });
+});
 
 describe('makeDownload', () => {
   const base = 'http://127.0.0.1:8000';
@@ -615,6 +711,91 @@ describe('fileNameFor', () => {
   });
 });
 
+describe('fileNameFor with a detected type', () => {
+  const at = '2026-03-04T21:30:00Z';
+  const stamp = '2026-03-04 2130';
+  const named = (
+    original_name: string | null,
+    label: string,
+    over: Partial<ClaimedDoc> = {}
+  ) =>
+    fileNameFor(
+      {
+        kind: 'document',
+        mime: null,
+        original_name,
+        caption: null,
+        received_at: at,
+        ...over,
+      },
+      'UTC',
+      label
+    ).slice(stamp.length + 1);
+  const image = (caption: string | null, label: string, mime = 'image/jpeg') =>
+    named(null, label, { kind: 'image', mime, caption });
+
+  it('leaves the untyped name alone without a label', () => {
+    const d = {
+      kind: 'document' as const,
+      mime: null,
+      original_name: 'Ahmed passport.pdf',
+      caption: null,
+      received_at: at,
+    };
+    expect(fileNameFor(d, 'UTC', null)).toBe(fileNameFor(d, 'UTC'));
+    expect(fileNameFor(d, 'UTC', '')).toBe(`${stamp} Ahmed passport.pdf`);
+  });
+
+  it.each([
+    ['IMG-20251130-WA0012.jpg', 'Passport', 'Passport.jpg'],
+    ['Ahmed passport.pdf', 'Passport', 'Passport - Ahmed passport.pdf'],
+    ['Trade License 2025.pdf', 'Trade licence', 'Trade licence.pdf'],
+    [
+      'Bank statement Oct 2026.pdf',
+      'Bank statement',
+      'Bank statement - Oct 2026.pdf',
+    ],
+    ['WhatsApp Image 2025-11-30 at 14.32.11.jpeg', 'Passport', 'Passport.jpeg'],
+    ['CamScanner 11-30-2025 14.32.pdf', 'Emirates ID', 'Emirates ID.pdf'],
+    ['scan0001.pdf', 'Passport', 'Passport.pdf'],
+    ['document.pdf', 'Passport', 'Passport.pdf'],
+    ['Doc1.pdf', 'Passport', 'Passport.pdf'],
+    ['PXL_20251130_101010123.jpg', 'Passport', 'Passport.jpg'],
+    ['Screenshot_20251130-101010.png', 'Emirates ID', 'Emirates ID.png'],
+    [
+      '3f2b8c1e-9a4d-4e2b-8f6a-1c2d3e4f5a6b.pdf',
+      'Bank statement',
+      'Bank statement.pdf',
+    ],
+    ['passport copy.pdf', 'Passport', 'Passport.pdf'],
+    ['جواز سفر احمد.pdf', 'Passport', 'Passport - جواز سفر احمد.pdf'],
+  ])('names %s typed %s as %s', (original, label, expected) => {
+    expect(named(original, label)).toBe(expected);
+  });
+
+  it('types an image by its caption, never the photo fallback', () => {
+    expect(image('Emirates ID front', 'Emirates ID')).toBe(
+      'Emirates ID - front.jpg'
+    );
+    expect(image(null, 'Emirates ID')).toBe('Emirates ID.jpg');
+    expect(image('photo', 'Passport', 'image/png')).toBe('Passport.png');
+  });
+
+  it('cuts the rest, never the label, at 200 bytes', () => {
+    const long = named(`Ahmed ${'ب'.repeat(300)}.pdf`, 'Bank statement');
+    const full = `${stamp} ${long}`;
+    expect(Buffer.byteLength(full, 'utf8')).toBeLessThanOrEqual(200);
+    expect(long.startsWith('Bank statement - Ahmed ب')).toBe(true);
+    expect(long.endsWith('ب.pdf')).toBe(true);
+    expect(long).not.toContain('�');
+  });
+
+  it('drops " - " when nothing of the rest fits', () => {
+    const label = 'L'.repeat(178);
+    expect(named('Ahmed.pdf', label)).toBe(`${label}.pdf`);
+  });
+});
+
 describe('resolveMediaUrl', () => {
   it('names our own object on any origin and under a path prefix', () => {
     for (const origin of [
@@ -688,6 +869,48 @@ describe('loadConfig', () => {
     });
     expect('error' in r && r.error).toMatch(/inside/);
   });
+
+  const env = {
+    SUPABASE_INTERNAL_URL: 'http://127.0.0.1:8000',
+    SUPABASE_SERVICE_ROLE_KEY: 'k',
+    CUSTOMER_DOCS_NAS_MOUNT: '/mnt/nas-share',
+    CUSTOMER_DOCS_NAS_ROOT: '/mnt/nas-share/Customer Documents',
+  };
+  const configOf = (over: Record<string, string>) => {
+    const r = loadConfig({ ...env, ...over });
+    return 'config' in r ? r.config : r.error;
+  };
+
+  it('detects document types unless switched off', () => {
+    expect(configOf({})).toMatchObject({ detect: true, ocrLangs: 'eng+ara' });
+    for (const on of ['', 'on', '1', 'true', ' TRUE ']) {
+      expect(configOf({ CUSTOMER_DOCS_DETECT: on })).toMatchObject({
+        detect: true,
+      });
+    }
+    for (const off of ['off', '0', 'false', 'Off']) {
+      expect(configOf({ CUSTOMER_DOCS_DETECT: off })).toMatchObject({
+        detect: false,
+      });
+    }
+    expect(configOf({ CUSTOMER_DOCS_DETECT: 'yes' })).toMatch(
+      /invalid configuration: CUSTOMER_DOCS_DETECT/
+    );
+  });
+
+  it('takes an OCR language list and refuses anything else', () => {
+    expect(configOf({ CUSTOMER_DOCS_OCR_LANGS: 'eng' })).toMatchObject({
+      ocrLangs: 'eng',
+    });
+    expect(
+      configOf({ CUSTOMER_DOCS_OCR_LANGS: 'eng+ara+chi_sim' })
+    ).toMatchObject({ ocrLangs: 'eng+ara+chi_sim' });
+    for (const bad of ['eng ara', 'eng+', '-l eng', 'ENG', 'eng;rm']) {
+      expect(configOf({ CUSTOMER_DOCS_OCR_LANGS: bad })).toMatch(
+        /invalid configuration: CUSTOMER_DOCS_OCR_LANGS/
+      );
+    }
+  });
 });
 
 describe('processBatch', () => {
@@ -741,6 +964,8 @@ describe('processBatch', () => {
       timeZone: 'Asia/Dubai',
       pollSeconds: 20,
       batchSize: BATCH_SIZE,
+      detect: false,
+      ocrLangs: 'eng+ara',
     };
     settled = [];
     calls = [];
@@ -1029,6 +1254,253 @@ describe('processBatch', () => {
     expect(settled[0]).toMatchObject({ p_nas_name: second });
     expect(await readFile(inRef(name), 'utf8')).toBe('PDF-2');
     expect(await readFile(inRef(second), 'utf8')).toBe('PDF-1');
+  });
+
+  describe('document types', () => {
+    const typedName = '2026-03-05 0130 Passport.pdf';
+    const untypedName = '2026-03-05 0130 scan0001.pdf';
+    let detected: Uint8Array[];
+    const detectAs =
+      (label: string | null) =>
+      async (bytes: Uint8Array): Promise<{ label: string } | null> => {
+        detected.push(bytes);
+        return label === null ? null : { label };
+      };
+
+    beforeEach(() => {
+      config = { ...config, detect: true };
+      rows = [row({ original_name: 'scan0001.pdf' })];
+      detected = [];
+    });
+
+    it('names a stored copy by its detected type', async () => {
+      const r = await processBatch({
+        config,
+        rpc,
+        download: okDownload('PDF-1'),
+        readMountInfo: mountinfo,
+        detect: detectAs('Passport'),
+      });
+      expect(r).toMatchObject({ stored: 1, typed: 1 });
+      expect(new TextDecoder().decode(detected[0])).toBe('PDF-1');
+      expect(settled[0]).toMatchObject({
+        p_outcome: 'stored',
+        p_nas_name: typedName,
+      });
+      expect(await readFile(inRef(typedName), 'utf8')).toBe('PDF-1');
+    });
+
+    it.each([
+      [
+        'throws',
+        async () => {
+          throw new Error('tesseract crashed');
+        },
+      ],
+      ['finds nothing', async () => null],
+      ['answers garbage', async () => ({ label: 42 }) as never],
+    ])(
+      'stores under the untyped name when detection %s',
+      async (_how, detect) => {
+        const r = await processBatch({
+          config,
+          rpc,
+          download: okDownload('PDF-1'),
+          readMountInfo: mountinfo,
+          detect,
+        });
+        expect(r).toMatchObject({ stored: 1, typed: 0, retry: 0, failed: 0 });
+        expect(settled[0]).toMatchObject({
+          p_outcome: 'stored',
+          p_nas_name: untypedName,
+        });
+      }
+    );
+
+    it('never detects when switched off', async () => {
+      const r = await processBatch({
+        config: { ...config, detect: false },
+        rpc,
+        download: okDownload('PDF-1'),
+        readMountInfo: mountinfo,
+        detect: detectAs('Passport'),
+      });
+      expect(r).toMatchObject({ stored: 1, typed: 0 });
+      expect(detected).toEqual([]);
+      expect(settled[0]).toMatchObject({ p_nas_name: untypedName });
+    });
+
+    describe('the per-batch detection budget', () => {
+      const ID2 = '11111111-2222-3333-4444-666666666666';
+      const ID3 = '11111111-2222-3333-4444-777777777777';
+      const threeRows = () => [
+        row({ original_name: 'a.pdf' }),
+        row({ id: ID2, ref: 'TC-000124', original_name: 'b.pdf' }),
+        row({ id: ID3, ref: 'TC-000125', original_name: 'c.pdf' }),
+      ];
+      const byDoc = async (url: string, id: string) => ({
+        ok: true as const,
+        bytes: bytesOf(`PDF-${id}`),
+      });
+
+      it('stops detecting once the batch has outrun the budget', async () => {
+        rows = threeRows();
+        let t = 0;
+        const slow = async (bytes: Uint8Array) => {
+          detected.push(bytes);
+          t += DETECT_BATCH_BUDGET_MS + 1; // the first file is the slow one
+          return { label: 'Passport' };
+        };
+        const r = await processBatch({
+          config,
+          rpc,
+          download: byDoc,
+          readMountInfo: mountinfo,
+          detect: slow,
+          monoNow: () => t,
+        });
+        expect(r).toMatchObject({ stored: 3, typed: 1, budgetUntyped: 2 });
+        expect(detected).toHaveLength(1);
+        expect(settled.map((s) => s.p_nas_name)).toEqual([
+          '2026-03-05 0130 Passport - a.pdf',
+          '2026-03-05 0130 b.pdf',
+          '2026-03-05 0130 c.pdf',
+        ]);
+      });
+
+      // The first row's detection moves the clock to `elapsed` ms.
+      const runWithElapsed = (elapsed: number) => {
+        rows = threeRows();
+        let t = 0;
+        return processBatch({
+          config,
+          rpc,
+          download: byDoc,
+          readMountInfo: mountinfo,
+          detect: async (bytes) => {
+            detected.push(bytes);
+            t = elapsed;
+            return { label: 'Passport' };
+          },
+          monoNow: () => t,
+        });
+      };
+
+      it('detects every row one millisecond inside the budget', async () => {
+        const r = await runWithElapsed(DETECT_BATCH_BUDGET_MS - 1);
+        expect(r).toMatchObject({ stored: 3, typed: 3, budgetUntyped: 0 });
+        expect(detected).toHaveLength(3);
+      });
+
+      it('stops detecting at exactly the budget', async () => {
+        const r = await runWithElapsed(DETECT_BATCH_BUDGET_MS);
+        expect(r).toMatchObject({ stored: 3, typed: 1, budgetUntyped: 2 });
+        expect(detected).toHaveLength(1);
+      });
+
+      it('names the skipped rows in the batch summary', async () => {
+        rows = threeRows();
+        let t = 0;
+        const lines: string[] = [];
+        await runWorker(config, {
+          once: true,
+          rpc,
+          download: byDoc,
+          readMountInfo: mountinfo,
+          detect: async () => {
+            t = DETECT_BATCH_BUDGET_MS;
+            return { label: 'Passport' };
+          },
+          missingTools: async () => [],
+          monoNow: () => t,
+          log: (line) => lines.push(line),
+        });
+        expect(lines).toContain(
+          'batch: claimed 3, stored 3, typed 1, duplicate 0, retry 0, failed 0, untyped (time budget) 2'
+        );
+      });
+    });
+
+    it('never detects a duplicate', async () => {
+      existing = '2026-01-01 1000 Passport.pdf';
+      const r = await processBatch({
+        config,
+        rpc,
+        download: okDownload('PDF-1'),
+        readMountInfo: mountinfo,
+        detect: detectAs('Passport'),
+      });
+      expect(r).toMatchObject({ duplicate: 1, typed: 0 });
+      expect(detected).toEqual([]);
+    });
+
+    it('adopts an untyped copy an earlier attempt wrote, writing no typed one', async () => {
+      // The earlier attempt found no type (a tool missing, a timeout);
+      // this one does. The file is the same: adopt it, don't file it twice.
+      await mkdir(join(root, 'TC-000123'), { recursive: true });
+      await writeFile(inRef(untypedName), 'PDF-1');
+      const r = await processBatch({
+        config,
+        rpc,
+        download: okDownload('PDF-1'),
+        readMountInfo: mountinfo,
+        detect: detectAs('Passport'),
+      });
+      expect(r).toMatchObject({ stored: 1, typed: 0 });
+      expect(settled[0]).toMatchObject({
+        p_outcome: 'stored',
+        p_nas_name: untypedName,
+      });
+      expect(await readdir(join(root, 'TC-000123'))).toEqual([untypedName]);
+    });
+
+    it('reports detection at start and the typed count per batch', async () => {
+      rows = [
+        row({ id: 'a1', original_name: 'scan0001.pdf' }),
+        row({ id: 'b2', original_name: 'Doc1.pdf' }),
+      ];
+      const labels = ['Passport', null];
+      const lines: string[] = [];
+      const { exitCode } = await runWorker(config, {
+        once: true,
+        rpc,
+        download: okDownload('PDF-1'),
+        readMountInfo: mountinfo,
+        detect: async () => {
+          const label = labels.shift();
+          return label ? { label } : null;
+        },
+        missingTools: async () => ['pdftoppm', 'tesseract'],
+        log: (line) => lines.push(line),
+      });
+      expect(exitCode).toBe(0);
+      expect(lines[0]).toBe('document types: on; missing pdftoppm, tesseract');
+      expect(lines).toContain(
+        'batch: claimed 2, stored 2, typed 1, duplicate 0, retry 0, failed 0'
+      );
+    });
+
+    it('says detection is off, without looking for tools', async () => {
+      rows = [];
+      const lines: string[] = [];
+      let looked = false;
+      await runWorker(
+        { ...config, detect: false },
+        {
+          once: true,
+          rpc,
+          download: okDownload('x'),
+          readMountInfo: mountinfo,
+          missingTools: async () => {
+            looked = true;
+            return [];
+          },
+          log: (line) => lines.push(line),
+        }
+      );
+      expect(lines[0]).toBe('document types: off');
+      expect(looked).toBe(false);
+    });
   });
 
   describe('storage-pair rows (180)', () => {

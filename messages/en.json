@@ -7900,6 +7900,14 @@
       "inviteesSearch": "Search people",
       "inviteesEmpty": "No one matches.",
       "invitedCount": "{count} invited",
+      "teamPick": {
+        "label": "Add a whole team",
+        "option": "{name} ({count, plural, one {# person} other {# people}})",
+        "added": "Added {count, plural, one {# person} other {# people}} from {team}",
+        "allAlready": "Everyone in {team} is already invited",
+        "nobody": "No one in {team} can be invited",
+        "overCap": "{count} not added: the limit is {max}"
+      },
       "openToWorkspace": "Anyone in the workspace can join",
       "openToWorkspaceHint": "Otherwise only the people you invite, and owners and admins.",
       "cancel": "Cancel",

@@ -15,6 +15,16 @@ and polish.
 ### Added: "Reply or restart" in the inbox Assistant
 
 - The inbox Assistant panel has a new **Reply or restart** button. It reads the chat and tells you where it stands: when the customer is waiting, it drafts the answer; when the chat has gone quiet (we wrote last and the customer has not replied for two days or more), it drafts a short, friendly message that picks up what was last discussed and asks one easy question. When we wrote recently it suggests waiting, with **Suggest one anyway**. If the customer said no or asked not to be contacted, it suggests nothing. On Meta, once the 24-hour window is closed, it points you to the templates instead of the reply box. Nothing is sent: the text goes to the reply box for you to edit and send.
+### Added: invite a whole team when scheduling
+
+- Meetings (schedule or edit a meeting) and Calendar (new or edited event) have an "Add a whole team" option next to the people search. It lists your workspace's teams; choosing one invites the team's leader and members in one step. People already invited, deactivated members and the host or organiser are skipped, and a meeting or event never goes past 100 invitees (the option says how many were left out).
+- No migration.
+
+### Added: customer documents on the NAS are named by their type
+
+- The NAS copier now reads each new file on the server (no AI, nothing leaves it) and puts the document's type in the file name: Trade licence, Emirates ID, Passport, Residence visa, Bank statement, VAT certificate, Corporate tax certificate, Memorandum of association, Power of attorney, Ejari or No objection certificate. For example `2026-11-30 1432 Trade licence.pdf`, `2026-11-30 1433 Passport - Ahmed passport.pdf`, `2026-11-30 1433 Emirates ID - front.jpg`, `2026-11-30 1436 Bank statement - Oct 2026.pdf`. A generic camera or scanner name (IMG_..., "WhatsApp Image ...") is left out after the type.
+- When the type is not clear, or a file holds several documents, or it is not a PDF, JPEG or PNG, the file keeps the name it had before. Reading a file never blocks or fails a save. Only files saved from now on are named this way; files already on the NAS are not renamed.
+- Self-hosting: no migration. On the host that runs `wacrm-customer-docs`, install `sudo apt install poppler-utils tesseract-ocr tesseract-ocr-ara`, re-copy `scripts/systemd/wacrm-customer-docs.service` (it now caps memory with `MemoryMax=2G` and sets `OOMPolicy=continue`, so an out-of-memory kill of an OCR child no longer stops the service), run `sudo systemctl daemon-reload` and restart the service. Without the tools names stay as before. `CUSTOMER_DOCS_DETECT=off` turns it off; `CUSTOMER_DOCS_OCR_LANGS` (default `eng+ara`) sets the OCR languages. See `docs/customer-documents.md`.
 
 ### Fixed: a retried group file shows why it was not filed (**Migration required: 375**)
 
