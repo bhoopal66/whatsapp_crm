@@ -1069,6 +1069,15 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'kb_learn_looks',
             'ai_knowledge_chunks',
             'ai_knowledge_documents',
+            // 384: the brain bundle applied to the workspace and its
+            // history (company knowledge, bot settings, approved answers:
+            // the brain repository refuses customer details), and the chat
+            // tests run over it (scripted messages, the bot's replies, the
+            // judge's verdicts). Staff ids only, no customer.
+            'brain_sync_state',
+            'brain_sync_runs',
+            'brain_test_runs',
+            'brain_test_results',
             'ts_label',
             'whatsapp_market_prefix',
             'whatsapp_rate_card',
