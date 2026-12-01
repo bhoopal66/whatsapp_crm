@@ -37,6 +37,8 @@ Give the key only the scopes you want used:
   chats;
 - `deals:read` for pipelines and deals (and `deals:write` to change
   them), and `tasks:read` for follow-up tasks;
+- `templates:read` so skills can pick an approved template outside the
+  24-hour window;
 - add `messages:send` (and `contacts:write`) to send, and `tasks:write`
   to create follow-up tasks.
 
@@ -51,9 +53,10 @@ the connection and teach it how you write on WhatsApp.
   it to send.
 - **The 24-hour window.** Free text is used only when the customer wrote
   in the last 24 hours. Otherwise only an approved template can reach
-  them: the skill asks you for the template name, language and variables
-  (the server cannot list them), or tells you to send one from the
-  inbox's Templates.
+  them. The skill lists your templates, picks the approved one that fits
+  in the customer's language, and fills its variables from the chat. If
+  none fits, or the key cannot read templates, it asks you, or tells you
+  to send one from the inbox's Templates.
 - **Consent.** Contacts who opted out or are marked do not contact are
   never messaged. Taamul refuses the send anyway.
 - **Short messages.** Two to four sentences with one clear ask, in the
@@ -79,7 +82,6 @@ It cannot:
 - write notes;
 - assign chats;
 - read call transcripts;
-- list templates.
 
 A logged call or meeting gives you its note as paste-ready text for the
 Taamul contact. Inside Taamul Connect itself:

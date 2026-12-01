@@ -80,6 +80,7 @@ when their guard is set.
 | `list_pipelines`     | read      | `deals:read`         | List pipelines with their stages in order       |
 | `list_deals`         | read      | `deals:read`         | List deals, filter by status/pipeline/stage/contact/owner |
 | `get_deal`           | read      | `deals:read`         | Read one deal, stage and owner named            |
+| `list_templates`     | read      | `templates:read`     | List message templates, sendable ones first, with their variables in send order |
 | `list_tasks`         | read      | `tasks:read`         | List follow-up tasks, filter by status/link/assignee |
 | `send_message`       | write     | `messages:send`      | Send a WhatsApp message (text/template/media), once per call |
 | `create_contact`     | write     | `contacts:write`     | Create (find-or-create) a contact               |

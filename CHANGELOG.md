@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: list message templates through the public API and the MCP server
+
+- `GET /api/v1/templates` (new scope `templates:read`) lists the workspace's templates, one per name and language. Each comes with its body, header, footer and buttons, and its variables in the order a send fills them.
+  - By the same rules the inbox composer uses, each template says whether the Meta number can send it now, or why not: in review, paused, or not approved.
+- The MCP server gains `list_templates`. The `taamul-sales` plugin now picks an approved template itself when a chat is outside the 24-hour window, instead of asking you for its name, language and variables.
+- No migration. Grant `templates:read` to the key in Settings → Integrations → API keys.
+
 ### Added: create deals through the public API and the MCP server (**Migration required: 385**)
 
 - `POST /api/v1/deals` (scope `deals:write`) opens a deal.
