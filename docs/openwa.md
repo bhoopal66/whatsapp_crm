@@ -63,12 +63,16 @@ setup (Docker):
   guessed.
 - Allow the app's host for webhooks: `SSRF_ALLOWED_HOSTS=host.docker.internal`
   with `extra_hosts: host.docker.internal:host-gateway` on the container.
-- Optional but recommended: `SEND_PACING_ENABLED=true`, a per-number daily
-  allowance that grows with the number's age in OpenWA, plus a cap on
-  first messages to new chats. A refused send shows in the CRM as
-  "OpenWA's sending limits for this number have been reached". The
-  allowance counts from when the number was linked to OpenWA, not from the
-  number's real age, so an established number may want a more generous
+- Optional: `SEND_PACING_ENABLED=true`, a per-number daily allowance that
+  grows with the number's age in OpenWA, plus a cap on first messages to
+  new chats. A refused send shows in the CRM as "OpenWA's sending limits
+  for this number have been reached". The setting covers every number on
+  the gateway, and the allowance counts from when the number was linked to
+  OpenWA, not from the number's real age: a staff member's personal number
+  (an old account, freshly scanned) gets 20 messages on its first day.
+  With personal numbers, leave it off: company numbers stay protected by
+  the CRM's own Team activity restrictions, which never apply to personal
+  numbers. Otherwise give established numbers a more generous
   `SEND_PACING_WARMUP_SCHEDULE`.
 - Keep OpenWA's built-in MCP server **off** (`MCP_ENABLED=false`, the
   default). It lets an AI agent act on the WhatsApp session directly,

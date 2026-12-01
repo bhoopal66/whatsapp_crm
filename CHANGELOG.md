@@ -19,11 +19,25 @@ and polish.
 - Submission groups: a file received in a group is copied into the workspace's own storage as it arrives, so it keeps opening after the gateway's 30 days.
 - Files received before this update: run `npx tsx scripts/repair-group-media.ts` (a dry run) and then with `--apply` on the host, soon: it copies the WhatsApp-group and submission-group files that still point at the gateway's link, while the gateway still has them. Needs 378.
 
+### Added: "WhatsApp disconnected" in the top bar
+
+- A person whose own WhatsApp (a personal number) is no longer linked sees a red "WhatsApp disconnected" pill in the top bar on every screen, with a pulsing dot and a short nudge every few seconds (still for people who turned animations off). Clicking it opens the QR code to scan again; it goes away once the phone is linked. People without a personal number never see it. No migration.
+
+### Changed: no outreach limits on personal numbers
+
+- A chat on a staff member's own WhatsApp no longer shows the outreach limits or "the next message will be blocked until they reply". Those restrictions are for company numbers only, and the server never applied them to personal numbers.
+- Self-hosting: OpenWA's own send pacing (`SEND_PACING_ENABLED`) covers every number on the gateway and counts from the scan, so a freshly scanned personal number could send only 20 messages on its first day. With personal numbers, turn it off; company numbers stay protected by the Team activity restrictions. See `docs/openwa.md`.
+
+### Added: HR-only templates
+
+- A WhatsApp template whose name starts with `hr_` is offered only to members of the HR department, owners and admins (the template picker in the inbox and on the contact page, and deal rooms). A send of one by anyone else is refused ("This template is for the HR team only."). Settings → Templates still lists every template for admins; the public API (`/api/v1`), which acts for a key rather than a person, is unchanged. No migration.
+
 ### Added: database support for repairing expired chat files (**Migration required: 378**)
 
 - Submission groups: a file a customer sent into a group is stored with WhatsApp gateway's link, which stops working after about 30 days. A repair can now point the message at a copy in the `chat-media` bucket: only the file's link changes, only to a `chat-media` address in the workspace's own folder, and only if the message still has the link the repair read.
 - Personal history import: each imported chat keeps the state of its file recovery (status, attempts, files recovered and the chat it was imported into).
-- Apply `supabase/migrations/378_chat_media_repair.sql` after 377. It restates 267's submission group message guard: apply in order, once (re-apply 378 after 267).
+- Personal history import queue: a number with chat text still to import goes before one that is only fetching files, so a newly scanned number never waits behind an older one.
+- Apply `supabase/migrations/378_chat_media_repair.sql` after 377. It restates 267's submission group message guard and 191's import queue claim: apply in order, once (re-apply 378 after re-applying 267 or 191).
 
 ### Added: invite a whole team when scheduling
 
