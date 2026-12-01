@@ -27,9 +27,18 @@
 --      imported into. Columns only; the table's grants (service role
 --      only, RLS on) cover them.
 --
--- Restates 267's submission_group_messages_settle: apply in order, once
--- (re-applying 267 would undo the media branch; re-apply this file after
--- it). Every statement is guarded; the file is re-runnable.
+--   3. Personal history import claim order (191). The media phase
+--      reopens old finished jobs as 'running' and can hold one for hours,
+--      and 191's claim takes the oldest job first, so a number linked
+--      today would wait behind it before any of its chat text arrived.
+--      claim_personal_history_import now takes first a job that still
+--      has text to import (queued, listing, or a chat still pending),
+--      then the oldest as before.
+--
+-- Restates 267's submission_group_messages_settle and 191's
+-- claim_personal_history_import: apply in order, once (re-applying 267
+-- or 191 would undo this file's version; re-apply this file after it).
+-- Every statement is guarded; the file is re-runnable.
 -- ============================================================
 
 -- ---------- 1. Submission groups: an inbound file's link ----------
@@ -161,3 +170,41 @@ COMMENT ON COLUMN public.personal_history_import_chats.media_recovered IS
   'Files the media phase copied into chat-media. Migration 378.';
 COMMENT ON COLUMN public.personal_history_import_chats.conversation_id IS
   'The conversation the chat was imported into; NULL once it is deleted. Migration 378.';
+
+-- ---------- 3. Personal history import: claim text work first ----------
+
+-- 191's body; only the ORDER BY changes. A job with text still to import
+-- (queued, listing, or a chat still pending) goes before one that only
+-- has its media phase left, then the oldest first as in 191.
+CREATE OR REPLACE FUNCTION public.claim_personal_history_import(p_lease_seconds int)
+RETURNS SETOF public.personal_history_imports
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF p_lease_seconds IS NULL OR p_lease_seconds < 1 THEN
+    RAISE EXCEPTION 'lease must be at least one second' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+  UPDATE personal_history_imports i
+     SET lease_until = now() + make_interval(secs => p_lease_seconds),
+         started_at  = coalesce(i.started_at, now()),
+         updated_at  = now()
+   WHERE i.config_id = (
+     SELECT j.config_id FROM personal_history_imports j
+      WHERE j.status IN ('queued', 'listing', 'running', 'paused')
+        AND (j.lease_until IS NULL OR j.lease_until < now())
+      ORDER BY
+        (j.status IN ('queued', 'listing')
+           OR EXISTS (SELECT 1 FROM public.personal_history_import_chats c
+                       WHERE c.config_id = j.config_id AND c.status = 'pending')) DESC,
+        j.created_at, j.config_id
+      LIMIT 1
+      FOR UPDATE SKIP LOCKED)
+  RETURNING i.*;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_personal_history_import(int) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_personal_history_import(int) TO service_role;
