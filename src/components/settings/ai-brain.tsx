@@ -45,6 +45,8 @@ import { AiBrainTests } from './ai-brain-tests';
 
 type Pending =
   | { kind: 'apply'; hash: string }
+  /** Re-apply the applied bundle to repair drift (`force`). */
+  | { kind: 'repair'; hash: string }
   | { kind: 'rollback'; runId: string; hash: string };
 
 /** Relative time ("3 minutes ago"), or `fallback` for a missing date. */
@@ -221,14 +223,17 @@ function BundleCard({ bundle }: { bundle: BrainStatusResponse['bundle'] }) {
 function AppliedCard({
   applied,
   bundle,
+  drift,
   now,
 }: {
   applied: BrainStatusResponse['applied'];
   bundle: BrainStatusResponse['bundle'];
+  drift: boolean;
   now: number;
 }) {
   const t = useTranslations('AiBrain.applied');
   const state = updateState(applied, bundle);
+  const drifted = state === 'up_to_date' && drift;
   return (
     <Card>
       <CardHeader>
@@ -237,12 +242,18 @@ function AppliedCard({
           <CardAction>
             <span
               className={
-                state === 'up_to_date'
-                  ? 'bg-success-soft text-success rounded-full px-2 py-0.5 text-xs font-medium'
-                  : 'bg-info-soft text-info rounded-full px-2 py-0.5 text-xs font-medium'
+                drifted
+                  ? 'bg-warning-soft text-warning rounded-full px-2 py-0.5 text-xs font-medium'
+                  : state === 'up_to_date'
+                    ? 'bg-success-soft text-success rounded-full px-2 py-0.5 text-xs font-medium'
+                    : 'bg-info-soft text-info rounded-full px-2 py-0.5 text-xs font-medium'
               }
             >
-              {state === 'up_to_date' ? t('upToDate') : t('updateAvailable')}
+              {drifted
+                ? t('drifted')
+                : state === 'up_to_date'
+                  ? t('upToDate')
+                  : t('updateAvailable')}
             </span>
           </CardAction>
         ) : null}
@@ -347,7 +358,9 @@ function HistoryCard({
                         ? t('failed')
                         : run.kind === 'rollback'
                           ? t('rollback')
-                          : t('apply')}
+                          : run.summary?.repair
+                            ? t('repair')
+                            : t('apply')}
                       {run.current ? (
                         <span className="bg-success-soft text-success rounded-full px-2 py-0.5 text-xs font-medium">
                           {t('current')}
@@ -455,7 +468,15 @@ export function AiBrain() {
     const [url, body] =
       action.kind === 'apply'
         ? ['/api/ai/brain/apply', { bundle_hash: action.hash, base_hash: base }]
-        : ['/api/ai/brain/rollback', { run_id: action.runId, base_hash: base }];
+        : action.kind === 'repair'
+          ? [
+              '/api/ai/brain/apply',
+              { bundle_hash: action.hash, base_hash: base, force: true },
+            ]
+          : [
+              '/api/ai/brain/rollback',
+              { run_id: action.runId, base_hash: base },
+            ];
     setBusy(true);
     try {
       const res = await fetch(url, {
@@ -472,7 +493,9 @@ export function AiBrain() {
           toast.success(
             action.kind === 'apply'
               ? t('done.applied', { summary: text })
-              : t('done.rolledBack', { summary: text })
+              : action.kind === 'repair'
+                ? t('done.repaired', { summary: text })
+                : t('done.rolledBack', { summary: text })
           );
         }
         await load();
@@ -562,7 +585,12 @@ export function AiBrain() {
       <div className="grid gap-4 md:grid-cols-3">
         <SourceCard mirror={data.mirror} now={now} />
         <BundleCard bundle={bundle} />
-        <AppliedCard applied={data.applied} bundle={bundle} now={now} />
+        <AppliedCard
+          applied={data.applied}
+          bundle={bundle}
+          drift={data.drift}
+          now={now}
+        />
       </div>
 
       {data.preview && bundle?.state === 'ok' ? (
@@ -570,7 +598,13 @@ export function AiBrain() {
           preview={data.preview}
           bundleHash={bundle.hash}
           busy={busy}
-          onApply={() => setPending({ kind: 'apply', hash: bundle.hash })}
+          repair={data.drift}
+          onApply={() =>
+            setPending({
+              kind: data.drift ? 'repair' : 'apply',
+              hash: bundle.hash,
+            })
+          }
         />
       ) : null}
 
@@ -594,14 +628,22 @@ export function AiBrain() {
         title={
           pending?.kind === 'rollback'
             ? t('confirm.rollbackTitle', { hash: pendingHash })
-            : t('confirm.applyTitle', { hash: pendingHash })
+            : pending?.kind === 'repair'
+              ? t('confirm.repairTitle', { hash: pendingHash })
+              : t('confirm.applyTitle', { hash: pendingHash })
         }
-        description={t('confirm.description')}
+        description={
+          pending?.kind === 'rollback'
+            ? `${t('confirm.description')} ${t('confirm.rollbackNote')}`
+            : t('confirm.description')
+        }
         cancelLabel={t('confirm.cancel')}
         confirmLabel={
           pending?.kind === 'rollback'
             ? t('confirm.rollback')
-            : t('confirm.apply')
+            : pending?.kind === 'repair'
+              ? t('confirm.repair')
+              : t('confirm.apply')
         }
         onConfirm={() => {
           const action = pending;

@@ -6130,7 +6130,8 @@
       "when": "Applied",
       "by": "By",
       "upToDate": "Up to date",
-      "updateAvailable": "Update available"
+      "updateAvailable": "Update available",
+      "drifted": "Changed here"
     },
     "preview": {
       "title": "What applying would change",
@@ -6155,7 +6156,8 @@
       "tests": "Tests",
       "testsCount": "{cases, plural, one {# test} other {# tests}}, {hard, plural, one {# hard} other {# hard}}",
       "blockingTitle": "Apply can't run yet",
-      "apply": "Apply this version"
+      "apply": "Apply this version",
+      "takesOver": "Takes over an answer made in the CRM"
     },
     "fields": {
       "system_prompt": "Instructions (system prompt)",
@@ -6174,12 +6176,16 @@
       "description": "The bot and the reply suggestions use it from the next message. Answers still need an admin's approval before the bot sends them word for word.",
       "apply": "Apply",
       "rollback": "Roll back",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "repairTitle": "Re-apply version {hash}?",
+      "repair": "Re-apply",
+      "rollbackNote": "Answers retired or sent back for approval since then stay that way until an admin approves them again."
     },
     "done": {
       "applied": "Applied: {summary}",
       "rolledBack": "Rolled back: {summary}",
-      "noChange": "Nothing to change: the CRM already uses this version."
+      "noChange": "Nothing to change: the CRM already uses this version.",
+      "repaired": "Re-applied: {summary}"
     },
     "errors": {
       "stale": "Someone applied a different version meanwhile. The screen has been reloaded: check the changes again.",
@@ -6215,9 +6221,15 @@
       "rollback": "Rolled back",
       "failed": "Failed",
       "current": "Current",
-      "rollbackButton": "Roll back to this version"
+      "rollbackButton": "Roll back to this version",
+      "repair": "Repair"
     },
-    "managedNotice": "Managed by the brain: changes made here are replaced at the next apply."
+    "managedNotice": "Managed by the brain: changes made here are replaced at the next apply.",
+    "drift": {
+      "title": "Out of step with the applied version",
+      "description": "This workspace no longer matches the applied brain version (changed here since). Re-apply to restore it.",
+      "reapply": "Re-apply"
+    }
   },
   "Chat": {
     "typing": {

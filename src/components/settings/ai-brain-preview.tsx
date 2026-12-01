@@ -116,17 +116,23 @@ function ItemList({
   );
 }
 
-/** What Apply would change, and the Apply button. */
+/**
+ * What Apply would change, and the Apply button. With `repair`, the
+ * bundle is the applied one and these are the differences made here
+ * since (drift): the card warns and its button re-applies.
+ */
 export function BrainPreviewCard({
   preview,
   bundleHash,
   busy,
   onApply,
+  repair = false,
 }: {
   preview: BrainPreview;
   bundleHash: string;
   busy: boolean;
   onApply: () => void;
+  repair?: boolean;
 }) {
   const t = useTranslations('AiBrain');
   const blocked = preview.blocking.length > 0;
@@ -135,12 +141,20 @@ export function BrainPreviewCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('preview.title')}</CardTitle>
+        <CardTitle>{repair ? t('drift.title') : t('preview.title')}</CardTitle>
         <CardDescription>
           {t('preview.description', { hash: shortHash(bundleHash) })}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        {repair ? (
+          <p
+            role="status"
+            className="bg-warning-soft text-warning rounded-md px-3 py-2 text-sm"
+          >
+            {t('drift.description')}
+          </p>
+        ) : null}
         {preview.bot.length > 0 ? (
           <Section title={t('preview.bot')}>
             <ul className="space-y-3">
@@ -222,11 +236,21 @@ export function BrainPreviewCard({
               items={preview.answers.changed.map((a) => ({
                 id: a.ref,
                 text: a.question,
-                badge: a.loses_approval ? (
-                  <span className="bg-warning-soft text-warning rounded-full px-2 py-0.5 text-xs font-medium">
-                    {t('preview.reapproval')}
-                  </span>
-                ) : undefined,
+                badge:
+                  a.loses_approval || a.takes_over ? (
+                    <span className="flex flex-wrap gap-1">
+                      {a.takes_over ? (
+                        <span className="bg-info-soft text-info rounded-full px-2 py-0.5 text-xs font-medium">
+                          {t('preview.takesOver')}
+                        </span>
+                      ) : null}
+                      {a.loses_approval ? (
+                        <span className="bg-warning-soft text-warning rounded-full px-2 py-0.5 text-xs font-medium">
+                          {t('preview.reapproval')}
+                        </span>
+                      ) : null}
+                    </span>
+                  ) : undefined,
               }))}
             />
             <ItemList
@@ -278,7 +302,7 @@ export function BrainPreviewCard({
         <div className="flex justify-end">
           <Button onClick={onApply} disabled={blocked || busy}>
             {busy ? <Loader2 className="animate-spin" /> : null}
-            {t('preview.apply')}
+            {repair ? t('drift.reapply') : t('preview.apply')}
           </Button>
         </div>
       </CardContent>
