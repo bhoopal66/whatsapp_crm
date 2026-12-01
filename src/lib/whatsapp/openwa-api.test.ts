@@ -746,6 +746,36 @@ describe('phone history', () => {
     timeout.mockRestore();
   });
 
+  it('asks for inline media without deep, and keeps the media field', async () => {
+    const media = { mimetype: 'image/jpeg', data: 'AAAA', sizeBytes: 3 };
+    fetchMock.mockResolvedValueOnce(
+      json(200, [{ id: 'm1', body: '', type: 'image', media }])
+    );
+    const rows = await getChatHistory({
+      ...creds,
+      chatId: '971@c.us',
+      limit: 100,
+      includeMedia: true,
+    });
+    expect(lastCall().url).toBe(
+      'http://openwa.test:2785/api/sessions/sess-1/messages/971%40c.us/history?limit=100&includeMedia=true'
+    );
+    expect(rows[0].media).toEqual(media);
+  });
+
+  it('refuses a deep read with media before calling the gateway', async () => {
+    await expect(
+      getChatHistory({
+        ...creds,
+        chatId: 'a@c.us',
+        limit: 100,
+        deep: true,
+        includeMedia: true,
+      })
+    ).rejects.toThrow(/deep/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('maps a gateway 5xx on history to an OpenWAError', async () => {
     fetchMock.mockResolvedValueOnce(json(504, {}));
     const err = await getChatHistory({ ...creds, chatId: 'a@c.us', limit: 1 })
