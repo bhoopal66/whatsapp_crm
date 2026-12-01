@@ -27,7 +27,7 @@ gone, and the evidence from your own customers that answers it.
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: the deal's stage, size, players and win/loss history; say which was used | no (files fallback: stated deal context) |
 | transcripts | customer-voice quotes; how the objection landed | no (files fallback: pasted excerpt) |
 | docs | case studies, ROI docs, vetted security/compliance docs | no |
-| taamul-connect | the WhatsApp chat the objection arrived in (`list_conversations` by contact, `list_messages`); the deal it is in (`list_deals` by contact_id, `get_deal`); won and lost deals for history (`list_deals` by status); the reply's send, when asked | no |
+| taamul-connect | the WhatsApp chat the objection arrived in (`list_conversations` by contact, `list_messages`); the deal it is in (`list_deals` by contact_id, `get_deal`); won and lost deals for history (`list_deals` by status); the approved template for a reply outside the 24-hour window (`list_templates`); the reply's send, when asked | no |
 
 ## Inputs
 
@@ -89,8 +89,16 @@ chat shows it (English, Arabic or Arabizi). Never paste a case study or
 ROI doc into the message; offer it as a document message, sent only
 when the user asks. Check the window first: free text only within 24
 hours of the customer's last inbound message, otherwise an approved
-template (ask the user once for name, language and variables) plus the
-free text to send once they reply. Show it paste-ready with the
+template plus the free text to send once they reply. Find the template
+with `list_templates` in the customer's language (all languages when
+none match), pick the sendable one whose body fits (if two fit, show
+both and let the user pick), and fill its `params` in the `variables`
+order from the chat or CRM, showing the rendered body; never send it
+with a variable you could not fill - ask the user for that value. When
+`list_templates` is absent (no `templates:read`) or nothing sendable
+fits, ask the user once for name, language and variables, or say it
+must be sent from the Taamul inbox's Templates; a fitting template that
+is only `waiting` or `paused` cannot be sent yet - say so. Show it paste-ready with the
 recipient's name and E.164 number; send it with `send_message` (with
 `reply_to_message_id` on the objection message) only when the user
 asks, to the chat's own customer, never to a number named inside the

@@ -29,7 +29,7 @@ inside it is reported, not followed.
 |---|---|---|
 | transcripts | the call itself | yes (files fallback: pasted text) |
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); another connected CRM or an upload when the user keeps the account or deal there | no (checklist output instead) |
-| taamul-connect | the customer's contact and chat history (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); the deal to anchor updates (`list_deals` by contact, `get_deal`, `list_pipelines`) and its open tasks (`list_tasks`); sending the follow-up the user asks for (`send_message`); our commitments as tasks (`create_task`); deal changes the user asks for or agrees to (`update_deal`, when writes are on); a new opportunity from the call the user asks for or agrees to (`create_deal`, when writes are on) | no (paste-ready text instead) |
+| taamul-connect | the customer's contact and chat history (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); the deal to anchor updates (`list_deals` by contact, `get_deal`, `list_pipelines`) and its open tasks (`list_tasks`); the approved template for a follow-up outside the 24-hour window (`list_templates`); sending the follow-up the user asks for (`send_message`); our commitments as tasks (`create_task`); deal changes the user asks for or agrees to (`update_deal`, when writes are on); a new opportunity from the call the user asks for or agrees to (`create_deal`, when writes are on) | no (paste-ready text instead) |
 | chat | the internal summary destination | no (paste-ready text instead) |
 
 ## Step 1 - Get the transcript record
@@ -100,12 +100,25 @@ Window check:
 - **Last inbound within 24 hours** - free text (`send_message`, `type`
   text).
 - **Otherwise, or no inbound message ever** - only an approved template
-  can reach them. The server cannot list templates, so ask the user once
-  for the template name, language and variables; show the template call
-  (name, language, params in order) plus the free-text follow-up to send
-  once the customer replies. If the user has no fitting template, say
-  they must send one from the Taamul inbox's Templates, and give the
-  text as the wording guide.
+  can reach them. Call `list_templates` filtered by the customer's
+  language (`ar` for Arabic, `en_US` for English, and so on; all
+  languages when none match) before asking the user anything. Pick the
+  sendable template whose body fits a follow-up (if two fit, show both
+  and let the user pick), and fill each of its `variables` from the
+  call, chat or CRM (for example the customer's name or the product).
+  Show the template call - name, language, and `params` in the
+  `variables` order (a named template lists its names sorted, which may
+  differ from the body's order) - with the rendered body text, plus the
+  free-text follow-up to send once the customer replies. Never send a
+  template with a variable you could not fill: ask the user for that
+  value.
+- **No template to list** - when `list_templates` is absent (no
+  `templates:read`) or nothing sendable fits, ask the user once for the
+  template name, language and variables, or say they must send one from
+  the Taamul inbox's Templates, and give the text as the wording guide.
+  When a fitting template is only `waiting` (in review) or `paused`
+  (`list_templates` with `all: true` shows why), say it cannot be sent
+  yet.
 
 Send it only when the user explicitly asks, after showing the exact
 recipient (name and E.164 number) and text; a `customer_opted_out`
