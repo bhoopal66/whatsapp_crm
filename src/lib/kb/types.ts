@@ -59,6 +59,8 @@ export interface KbEntry {
   approved_at: string | null;
   created_at: string;
   updated_at: string;
+  /** 'brain' when the company brain owns the row (migration 384). */
+  managed_by?: 'brain' | null;
 }
 
 /** One `kb_shortlist` row: an approved, client-audience answer. */

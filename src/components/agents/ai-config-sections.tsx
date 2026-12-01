@@ -41,6 +41,8 @@ import { AiKnowledgeCard } from '@/components/settings/ai-knowledge';
 import { AiKnowledgeGapsCard } from '@/components/settings/ai-knowledge-gaps';
 import { AiKbLearnSwitch } from '@/components/settings/ai-kb-learn-switch';
 import type { KbEntry } from '@/lib/kb/types';
+import type { ManagedSection } from '@/lib/brain-sync/types';
+import { BrainManagedNotice } from '@/components/settings/brain-managed-notice';
 import {
   AI_PROVIDER_DEFAULT_MODEL,
   AI_TIER_DEFAULT_MODELS,
@@ -141,7 +143,13 @@ function GroupTitle({ icon, children }: { icon: ReactNode; children: string }) {
 // Assistant
 // ------------------------------------------------------------------
 
-export function AssistantSection({ form }: { form: AiConfigForm }) {
+export function AssistantSection({
+  form,
+  brainManaged = [],
+}: {
+  form: AiConfigForm;
+  brainManaged?: ManagedSection[];
+}) {
   const t = useTranslations('Settings.aiConfig');
   const ta = useTranslations('AiAgents');
   const [showKey, setShowKey] = useState(false);
@@ -298,6 +306,8 @@ export function AssistantSection({ form }: { form: AiConfigForm }) {
         </CardContent>
       </Card>
 
+      <BrainManagedNotice sections={['system_prompt']} managed={brainManaged} />
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{t('businessContext')}</CardTitle>
@@ -354,7 +364,13 @@ export function AssistantSection({ form }: { form: AiConfigForm }) {
 // Auto-reply
 // ------------------------------------------------------------------
 
-export function AutoReplySection({ form }: { form: AiConfigForm }) {
+export function AutoReplySection({
+  form,
+  brainManaged = [],
+}: {
+  form: AiConfigForm;
+  brainManaged?: ManagedSection[];
+}) {
   const t = useTranslations('Settings.aiConfig');
   const ta = useTranslations('AiAgents');
   const { values: v, set } = form;
@@ -385,6 +401,15 @@ export function AutoReplySection({ form }: { form: AiConfigForm }) {
       <TabHead
         title={ta('tabs.auto-reply')}
         description={ta('desc.auto-reply')}
+      />
+
+      <BrainManagedNotice
+        sections={[
+          'handoff_message',
+          'escalation_keywords',
+          'sensitive_data_reply',
+        ]}
+        managed={brainManaged}
       />
 
       <SwitchRow
@@ -750,8 +775,10 @@ export function AutoReplySection({ form }: { form: AiConfigForm }) {
 export function KnowledgeSection({
   form,
   onWriteAnswer,
+  brainManaged = [],
 }: {
   form: AiConfigForm;
+  brainManaged?: ManagedSection[];
   /** Opens the Answers tab's editor on a draft made from a gap topic. */
   onWriteAnswer?: (entry: KbEntry) => void;
 }) {
@@ -766,6 +793,11 @@ export function KnowledgeSection({
       <TabHead
         title={ta('tabs.knowledge')}
         description={ta('desc.knowledge')}
+      />
+
+      <BrainManagedNotice
+        sections={['strict_grounding']}
+        managed={brainManaged}
       />
 
       <SwitchRow

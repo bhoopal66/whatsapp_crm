@@ -9,6 +9,7 @@ import {
   Pencil,
   RefreshCw,
   BookOpen,
+  BrainCircuit,
   Upload,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ interface DocSummary {
   id: string;
   title: string;
   updated_at: string;
+  managed_by?: 'brain' | null;
 }
 
 /** Editor target: 'new' when creating, a doc id when editing, null when closed. */
@@ -111,7 +113,9 @@ export function AiKnowledgeCard({
     try {
       const isNew = editing === 'new';
       const res = await fetch(
-        isNew ? '/api/ai/knowledge' : `/api/ai/knowledge/${encodeURIComponent(String(editing))}`,
+        isNew
+          ? '/api/ai/knowledge'
+          : `/api/ai/knowledge/${encodeURIComponent(String(editing))}`,
         {
           method: isNew ? 'POST' : 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -140,8 +144,17 @@ export function AiKnowledgeCard({
   };
 
   const remove = async (id: string) => {
+    const doc = docs.find((x) => x.id === id);
+    if (
+      doc?.managed_by === 'brain' &&
+      !window.confirm(t('removeBrainConfirm'))
+    ) {
+      return;
+    }
     try {
-      const res = await fetch(`/api/ai/knowledge/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const res = await fetch(`/api/ai/knowledge/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
       if (res.ok) {
         toast.success(t('removeSuccess'));
         setDocs((d) => d.filter((x) => x.id !== id));
@@ -234,8 +247,16 @@ export function AiKnowledgeCard({
                     key={doc.id}
                     className="flex items-center justify-between gap-2 px-3 py-2"
                   >
-                    <span className="text-foreground min-w-0 truncate text-sm">
-                      {doc.title}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="text-foreground min-w-0 truncate text-sm">
+                        {doc.title}
+                      </span>
+                      {doc.managed_by === 'brain' ? (
+                        <span className="bg-info-soft text-info inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap">
+                          <BrainCircuit className="h-3 w-3" aria-hidden />
+                          {t('fromBrain')}
+                        </span>
+                      ) : null}
                     </span>
                     {canEdit && (
                       <span className="flex shrink-0 gap-1">

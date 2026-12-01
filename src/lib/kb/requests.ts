@@ -16,7 +16,7 @@ import { isLearnedEntry } from './learn-settings';
 
 /** A `KbEntry`'s columns (the generated `search` tsvector left out). */
 export const KB_ENTRY_COLUMNS =
-  'id, account_id, ref, audience, category, question, answer_en, answer_ar, status, handoff_after, source, reviewer_notes, version, approved_by, approved_at, created_at, updated_at';
+  'id, account_id, ref, audience, category, question, answer_en, answer_ar, status, handoff_after, source, reviewer_notes, version, approved_by, approved_at, created_at, updated_at, managed_by';
 
 /** Largest workbook `POST /api/ai/kb/import` accepts. */
 export const MAX_KB_UPLOAD_BYTES = 5 * 1024 * 1024;

@@ -170,9 +170,9 @@ describe('indexFailures', () => {
     expect(indexFailures(summary())).toEqual([]);
     expect(indexFailures(null)).toEqual([]);
     const failed = [{ key: 'fees', error: 'timeout' }];
-    expect(indexFailures(summary({ index: { ok: 2, failed } }))).toEqual(
-      failed
-    );
+    expect(
+      indexFailures(summary({ index: { ok: 2, failed, words_only: false } }))
+    ).toEqual(failed);
   });
 });
 

@@ -61,6 +61,7 @@ import {
   KnowledgeSection,
   TabHead,
 } from './ai-config-sections';
+import { useBrainManaged } from '@/hooks/use-brain-managed';
 import { useAiConfigForm, type AiConfigForm } from './use-ai-config-form';
 
 const TAB_ICONS: Record<AgentTab, typeof Bot> = {
@@ -117,6 +118,7 @@ export function AiAgentsArea({
   const t = useTranslations('AiAgents');
   const tSafety = useTranslations('Settings.aiSafety');
   const form = useAiConfigForm();
+  const brainManaged = useBrainManaged();
   const { accountRole, profileLoading } = useAuth();
   const role = profileLoading ? null : accountRole;
   const canViewUsage = role ? canEditSettings(role) : false;
@@ -284,17 +286,21 @@ export function AiAgentsArea({
 
       <TabsContent value="assistant" className="mt-4">
         <FormTab form={form}>
-          <AssistantSection form={form} />
+          <AssistantSection form={form} brainManaged={brainManaged} />
         </FormTab>
       </TabsContent>
       <TabsContent value="auto-reply" className="mt-4">
         <FormTab form={form}>
-          <AutoReplySection form={form} />
+          <AutoReplySection form={form} brainManaged={brainManaged} />
         </FormTab>
       </TabsContent>
       <TabsContent value="knowledge" className="mt-4">
         <FormTab form={form}>
-          <KnowledgeSection form={form} onWriteAnswer={writeAnswer} />
+          <KnowledgeSection
+            form={form}
+            onWriteAnswer={writeAnswer}
+            brainManaged={brainManaged}
+          />
         </FormTab>
       </TabsContent>
       <TabsContent value="answers" className="mt-4">
@@ -313,6 +319,7 @@ export function AiAgentsArea({
       <TabsContent value="safety" className="mt-4">
         <AiSafetyPanel
           guardrailExtra={<GuardrailRetryRow form={form} />}
+          brainManaged={brainManaged}
           onDataChange={onSafetyData}
         />
       </TabsContent>

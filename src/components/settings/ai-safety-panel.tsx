@@ -85,6 +85,8 @@ import {
 import type { PartnerBanksDraft } from '@/lib/typesafe/partner-banks-draft';
 
 import { PartnerBanksCard } from './partner-banks-card';
+import { BrainManagedNotice } from './brain-managed-notice';
+import type { ManagedSection } from '@/lib/brain-sync/types';
 import { SettingsChip, type ChipVariant } from './settings-chip';
 import { SettingsPanelHead } from './settings-panel-head';
 import { canOpenSection } from './settings-sections';
@@ -236,19 +238,19 @@ function useLabel() {
 export function AiSafetyPanel({
   guardrailExtra,
   onDataChange,
+  brainManaged = [],
 }: {
   /** Rendered right under the Reply guardrail switch (AI Agents puts
    *  the AI-config form's "rewrite a held draft once" there). */
   guardrailExtra?: ReactNode;
   /** Told whenever the loaded or saved settings change. */
   onDataChange?: (data: TsSettingsResponse) => void;
+  /** Sections the company brain manages (partner banks shows a notice). */
+  brainManaged?: ManagedSection[];
 } = {}) {
   const { accountId, accountRole, profileLoading } = useAuth();
   const t = useTranslations('Settings.aiSafety');
-  const allowed = canOpenSection(
-    'ai',
-    profileLoading ? null : accountRole
-  );
+  const allowed = canOpenSection('ai', profileLoading ? null : accountRole);
 
   const [data, setData] = useState<TsSettingsResponse | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'error' | 'ready'>(
@@ -450,13 +452,19 @@ export function AiSafetyPanel({
           />
           {/* Checked, not trusted: absent from a backend without it. */}
           {Array.isArray(data.bank_catalogue) ? (
-            <PartnerBanksCard
-              key={accountId ?? 'none'}
-              catalogue={data.bank_catalogue}
-              saved={data.partner_banks ?? null}
-              saving={saving}
-              onSave={(value) => void save({}, false, value)}
-            />
+            <>
+              <BrainManagedNotice
+                sections={['partner_banks']}
+                managed={brainManaged}
+              />
+              <PartnerBanksCard
+                key={accountId ?? 'none'}
+                catalogue={data.bank_catalogue}
+                saved={data.partner_banks ?? null}
+                saving={saving}
+                onSave={(value) => void save({}, false, value)}
+              />
+            </>
           ) : null}
         </>
       ) : null}

@@ -282,6 +282,11 @@ function SummaryChips({ summary }: { summary: BrainApplySummary }) {
             </Badge>
           ))
         )}
+        {summary.index?.words_only ? (
+          <Badge variant="outline" title={t('wordsOnlyTitle')}>
+            {t('wordsOnly')}
+          </Badge>
+        ) : null}
       </div>
       {failed.length > 0 ? (
         <p className="text-warning flex items-start gap-1 text-xs">

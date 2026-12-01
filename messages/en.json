@@ -3674,7 +3674,9 @@
       "uploadTooltip": "PDF, .txt, .md, .csv or .json — the text is extracted and added as a document",
       "uploadSuccess": "Document added ({chars} characters extracted).",
       "uploadEncoding": "Some letters in this file can’t be read. Save it as UTF-8 text (in Excel, “CSV UTF-8”) and upload that.",
-      "uploadFailed": "Upload failed."
+      "uploadFailed": "Upload failed.",
+      "fromBrain": "From the Brain",
+      "removeBrainConfirm": "This document comes from the brain. Unless it is removed there too, the next apply adds it back."
     },
     "aiKnowledgeGaps": {
       "title": "Unanswered questions",
@@ -6084,7 +6086,9 @@
       "all": "Any origin",
       "learned": "Learned only",
       "badge": "Learned",
-      "learnedTitle": "Drafted from how the team answered this question in chat. Check it before approving."
+      "learnedTitle": "Drafted from how the team answered this question in chat. Check it before approving.",
+      "brainBadge": "From the Brain",
+      "brainTitle": "Comes from the brain. Approving and editing here works; a later brain change to its text sends it back for approval."
     }
   },
   "AiBrain": {
@@ -6195,7 +6199,9 @@
       "banks": "Partner banks changed",
       "bot": "{count, plural, one {# bot setting} other {# bot settings}}",
       "none": "No changes",
-      "indexFailed": "{count, plural, one {# knowledge document couldn't be indexed} other {# knowledge documents couldn't be indexed}}: {keys}"
+      "indexFailed": "{count, plural, one {# knowledge document couldn't be indexed} other {# knowledge documents couldn't be indexed}}: {keys}",
+      "wordsOnly": "Word search only",
+      "wordsOnlyTitle": "No embeddings key is set, so the bot finds these documents by words only."
     },
     "history": {
       "title": "History",
@@ -6210,7 +6216,8 @@
       "failed": "Failed",
       "current": "Current",
       "rollbackButton": "Roll back to this version"
-    }
+    },
+    "managedNotice": "Managed by the brain: changes made here are replaced at the next apply."
   },
   "Chat": {
     "typing": {

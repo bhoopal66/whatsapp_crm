@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import {
   AlertTriangle,
   BadgeCheck,
+  BrainCircuit,
   Loader2,
   GraduationCap,
   Lock,
@@ -571,6 +572,15 @@ function EntryRow({ entry, onOpen }: { entry: KbEntry; onOpen: () => void }) {
               {t('origin.badge')}
             </span>
           ) : null}
+          {entry.managed_by === 'brain' ? (
+            <span
+              className="bg-info-soft text-info inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap"
+              title={t('origin.brainTitle')}
+            >
+              <BrainCircuit className="h-3 w-3" aria-hidden />
+              {t('origin.brainBadge')}
+            </span>
+          ) : null}
         </span>
       </TableCell>
       <TableCell>
@@ -774,7 +784,9 @@ function EditEntryDialog({
     setConfirmDelete(false);
     setBusy(true);
     try {
-      const res = await fetch(`/api/ai/kb/${encodeURIComponent(entry.id)}`, { method: 'DELETE' });
+      const res = await fetch(`/api/ai/kb/${encodeURIComponent(entry.id)}`, {
+        method: 'DELETE',
+      });
       if (res.ok) {
         toast.success(t('edit.deleted'));
         onDeleted(entry.id);

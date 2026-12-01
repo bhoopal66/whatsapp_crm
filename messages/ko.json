@@ -3674,7 +3674,9 @@
       "uploadTooltip": "PDF, .txt, .md, .csv 또는 .json — 텍스트를 추출하여 문서로 추가합니다",
       "uploadSuccess": "문서가 추가되었습니다 ({chars}자 추출).",
       "uploadEncoding": "이 파일의 일부 글자를 읽을 수 없습니다. UTF-8 텍스트(Excel에서는 \"CSV UTF-8\")로 저장한 뒤 업로드하세요.",
-      "uploadFailed": "업로드에 실패했습니다."
+      "uploadFailed": "업로드에 실패했습니다.",
+      "fromBrain": "브레인에서",
+      "removeBrainConfirm": "이 문서는 브레인에서 온 것입니다. 브레인에서도 삭제하지 않으면 다음 적용 때 다시 추가됩니다."
     },
     "aiKnowledgeGaps": {
       "title": "답변하지 못한 질문",
@@ -6084,7 +6086,9 @@
       "all": "모든 출처",
       "learned": "학습된 항목만",
       "badge": "학습됨",
-      "learnedTitle": "팀이 채팅에서 이 질문에 답한 내용으로 작성한 초안입니다. 승인 전에 확인하세요."
+      "learnedTitle": "팀이 채팅에서 이 질문에 답한 내용으로 작성한 초안입니다. 승인 전에 확인하세요.",
+      "brainBadge": "브레인에서",
+      "brainTitle": "브레인에서 온 항목입니다. 여기서 승인하고 수정할 수 있으며, 이후 브레인에서 본문이 바뀌면 다시 승인 대기로 돌아갑니다."
     }
   },
   "AiBrain": {
@@ -6195,7 +6199,9 @@
       "banks": "파트너 은행 변경됨",
       "bot": "{count, plural, other {봇 설정 #개}}",
       "none": "변경 없음",
-      "indexFailed": "{count, plural, other {지식 문서 #개를 색인하지 못했습니다}}: {keys}"
+      "indexFailed": "{count, plural, other {지식 문서 #개를 색인하지 못했습니다}}: {keys}",
+      "wordsOnly": "단어 검색만",
+      "wordsOnlyTitle": "임베딩 키가 설정되어 있지 않아 봇은 이 문서들을 단어로만 찾습니다."
     },
     "history": {
       "title": "기록",
@@ -6210,7 +6216,8 @@
       "failed": "실패",
       "current": "현재",
       "rollbackButton": "이 버전으로 되돌리기"
-    }
+    },
+    "managedNotice": "브레인이 관리합니다: 여기서 변경한 내용은 다음 적용 시 교체됩니다."
   },
   "Chat": {
     "typing": {
