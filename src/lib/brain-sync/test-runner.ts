@@ -31,6 +31,10 @@ const DEFAULT_BUDGET_MS = 40_000;
 const DEFAULT_CONCURRENCY = 3;
 const REASON_MAX_CHARS = 200;
 
+/** A run still unfinished this long after it first started is failed: the
+ *  provider keeps refusing, and waiting longer only burns the cron. */
+export const BRAIN_TEST_MAX_RUN_MS = 60 * 60_000;
+
 const ACTIVE_STATUSES = ['queued', 'running'] as const;
 
 export type BrainTestErrorCode =
@@ -221,7 +225,8 @@ export interface BrainTestsTickSummary {
   runId: string | null;
   processed: number;
   finished: boolean;
-  stopped: 'budget' | 'retry_later' | 'claim_taken' | 'no_config' | null;
+  stopped:
+    'budget' | 'retry_later' | 'claim_taken' | 'no_config' | 'timed_out' | null;
 }
 
 /**
@@ -278,6 +283,25 @@ export async function runBrainTestsTick(
   if (claimError) throw claimError;
   if (!claimed || claimed.length === 0) {
     summary.stopped = 'claim_taken';
+    return summary;
+  }
+
+  if (
+    run.started_at &&
+    startedAt - Date.parse(run.started_at) > BRAIN_TEST_MAX_RUN_MS
+  ) {
+    await admin
+      .from('brain_test_runs')
+      .update({
+        status: 'failed',
+        error:
+          'Stopped after an hour: the AI provider kept refusing (rate limit or the daily spend cap)',
+        finished_at: nowIso,
+        lease_until: null,
+      })
+      .eq('id', run.id)
+      .eq('status', 'running');
+    summary.stopped = 'timed_out';
     return summary;
   }
 

@@ -30,6 +30,7 @@ vi.mock('./judge', async (importOriginal) => ({
 
 import {
   BRAIN_TEST_DAILY_CAP,
+  BRAIN_TEST_MAX_RUN_MS,
   BrainTestError,
   cancelBrainTestRun,
   runBrainTestsTick,
@@ -578,6 +579,41 @@ describe('runBrainTestsTick', () => {
       error: 'The AI provider is not set up',
     });
     expect(mocks.simulateBotReply).not.toHaveBeenCalled();
+  });
+
+  it('fails a run that has been running for over an hour', async () => {
+    const startedAt = new Date(NOW - BRAIN_TEST_MAX_RUN_MS - 1000);
+    const db = fakeAdmin({
+      'brain_test_runs.select': [
+        {
+          data: [
+            {
+              ...runRow([testCase('T001')]),
+              started_at: startedAt.toISOString(),
+            },
+          ],
+        },
+      ],
+      'brain_test_runs.update': [{ data: [{ id: 'r1' }] }, { data: null }],
+    });
+    const summary = await runBrainTestsTick({
+      admin: db.client,
+      now: () => NOW,
+    });
+    expect(summary.stopped).toBe('timed_out');
+    const updates = db.find('brain_test_runs', 'update');
+    expect(db.arg(updates[1], 'update')?.[0]).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('Stopped after an hour'),
+      finished_at: new Date(NOW).toISOString(),
+      lease_until: null,
+    });
+    expect(updates[1].calls).toContainEqual({
+      method: 'eq',
+      args: ['status', 'running'],
+    });
+    expect(mocks.simulateBotReply).not.toHaveBeenCalled();
+    expect(db.find('brain_test_results', 'select')).toHaveLength(0);
   });
 
   it('does nothing when no run is waiting', async () => {
