@@ -317,9 +317,10 @@ after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
 - `NEXT_PUBLIC_*` values are inlined at build time — changing one requires a
   rebuild, not just a restart (see `scripts/sync-tunnel-url.sh`).
 - Commit style: `type(scope): imperative summary`; body explains the *why*.
-- This is a **template meant to be forked** (see `CONTRIBUTING.md`), so
-  user-visible changes belong in `CHANGELOG.md` and self-hosting
-  behaviour is documented in `docs/` — `whapi.md`, `meta-cloud-api.md`,
+- This is **Taamul's own product** (it started from an open-source template;
+  nothing links back to it any more, and `LICENSE` keeps the original MIT
+  notice as required). User-visible changes belong in `CHANGELOG.md` and
+  operating behaviour is documented in `docs/` (see `CONTRIBUTING.md`) — `whapi.md`, `meta-cloud-api.md`,
   `docker.md`, `public-api.md`, `mcp.md`, `campaign-journeys.md`,
   `compass.md`, `typesafe.md`, `team-activity.md`, `ai-agent.md`,
   `meetings.md`, `whatsapp-groups.md`, `submission-groups.md`,

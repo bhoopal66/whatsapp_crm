@@ -9,10 +9,9 @@ that standard.
 ## Reporting
 
 If you witness or experience behaviour that violates the Code, please
-report it privately to the project maintainer:
-
-- Email: **a.donauskas@hostinger.com** with `[CRM template conduct]` in
-  the subject.
+report it privately to the project owner, [@bhoopal66](https://github.com/bhoopal66)
+on GitHub (a private security advisory on this repository works when no
+other channel does).
 
 Reports are handled confidentially. Expect an acknowledgement within
 72 hours and a decision on next steps within a week.

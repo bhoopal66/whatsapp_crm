@@ -2,9 +2,9 @@
   "name": "taamul-connect",
   "version": "0.8.0",
   "private": true,
-  "description": "Self-hostable CRM template for WhatsApp built on Next.js and Supabase — shared inbox, contacts, sales pipelines, broadcasts, and no-code automations.",
+  "description": "Taamul Connect — Taamul's WhatsApp-first CRM: shared inbox, company and personal WhatsApp numbers, groups, cases and case desk, HR, calls, meetings and team chat. Next.js and Supabase, self-hosted.",
   "license": "MIT",
-  "author": "Arnas Donauskas",
+  "author": "Taamul",
   "keywords": [
     "crm",
     "whatsapp",

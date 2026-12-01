@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in the template isn't working the way the docs say it should.
+description: Something in Taamul Connect isn't working the way it should.
 title: "[bug] "
 labels: ["bug", "triage"]
 body:
@@ -47,8 +47,7 @@ body:
     attributes:
       label: Commit / version
       description: |
-        The commit SHA or release you're on. `git rev-parse --short HEAD`
-        in the fork works.
+        The commit SHA or release you're on (`git rev-parse --short HEAD`).
       placeholder: "e.g. d6a4677 or v0.2.0"
     validations:
       required: false
@@ -58,11 +57,11 @@ body:
     attributes:
       label: Where is it running?
       options:
+        - Production (our server)
+        - Test or staging stack
         - Local dev (npm run dev)
-        - Hostinger Managed Node.js
-        - Hostinger VPS
-        - Vercel
-        - Other Node host
+        - Docker
+        - Other
     validations:
       required: false
 

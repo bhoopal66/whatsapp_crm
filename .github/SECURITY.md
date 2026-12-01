@@ -5,8 +5,8 @@ Thanks for taking the time to look into the security of this project.
 ## Reporting a vulnerability
 
 **Do not open a public GitHub issue for security bugs.** Public issues are
-indexed by search engines and seen by every fork long before the upstream fix
-lands.
+indexed by search engines and seen by anyone long before a fix is
+deployed.
 
 Instead, please report privately via:
 
@@ -45,8 +45,8 @@ Out of scope:
 - Issues that require a pre-compromised deployment (e.g. a leaked
   service-role key) unless they widen the blast radius beyond the initial
   compromise.
-- Social engineering, physical attacks, or third-party services your fork
-  adds after deploy.
+- Social engineering, physical attacks, or third-party services added to a
+  deployment after the fact.
 
 ## Safe harbor
 
@@ -58,4 +58,4 @@ action against anyone who:
 - Gives us reasonable time to respond before any public disclosure.
 - Doesn't exploit the issue beyond what's necessary to demonstrate it.
 
-Thanks for helping keep this template (and its forks) safe.
+Thanks for helping keep Taamul Connect safe.

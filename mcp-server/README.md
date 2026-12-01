@@ -1,7 +1,7 @@
 # Taamul Connect MCP server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server for
-**[Taamul Connect](https://github.com/ArnasDon/wacrm)** — the self-hostable
+**[Taamul Connect](https://github.com/bhoopal66/whatsapp_crm)** — Taamul's
 WhatsApp CRM. It lets MCP clients (Claude Desktop, Claude Code, Cursor,
 and others) drive your CRM in natural language:
 

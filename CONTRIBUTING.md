@@ -1,124 +1,82 @@
-# Using this template
+# Contributing to Taamul Connect
 
-This is a **template repository**, not a collaborative product. The
-expected flow is:
+How changes are made, checked and released. The detailed rules per module
+(the invariants that most often bite) are in [`CLAUDE.md`](CLAUDE.md) and
+[`docs/agents/`](docs/agents); read the module's file before changing that
+area.
 
-1. **Fork** it to your own GitHub account or organisation.
-2. **Deploy** the fork — see [`docs/`](./docs/README.md).
-3. **Customise** your fork. Rebrand, add the features you need, remove
-   the ones you don't, swap hosting, change the schema.
+## Branches and commits
 
-You **don't** need to send changes back upstream. The fact that your
-fork diverges is the whole point — the upstream is deliberately
-opinionated about stack, UX, and scope, and your fork is where those
-opinions become yours.
+- Work on a branch off the latest `main` (`feat/…`, `fix/…`, `chore/…`,
+  `docs/…`); never commit straight to `main`.
+- One logical change per branch. Commit messages read `type(scope): summary`
+  in the imperative, with a body that explains **why**.
+- `main` is what runs in production. After a release, `main` and the live
+  build are the same commit; keep it that way.
+- Delete a branch once it is merged.
 
-## Fork and run
-
-```bash
-# 1. Fork on GitHub: https://github.com/ArnasDon/wacrm → Fork
-# 2. Clone your fork
-git clone https://github.com/<your-username>/taamul-connect.git
-cd taamul-connect
-
-cp .env.local.example .env.local   # fill in Supabase + Meta creds
-npm install
-npm run dev
-```
-
-Full setup (Supabase migrations, WhatsApp Business API, deploy) lives in
-[`docs/`](./docs/README.md).
-
-## Keeping your fork up to date
-
-Pull in upstream bug fixes and security patches periodically:
+## Checks before a change is merged
 
 ```bash
-git remote add upstream https://github.com/ArnasDon/wacrm.git  # once
-git fetch upstream
-git checkout main
-git merge upstream/main     # or: git rebase upstream/main
-# Resolve any conflicts (likely in areas you've customised), then push
-git push origin main
+npm run lint        # 0 errors (CI fails on any error)
+npm run typecheck   # tsc --noEmit (give Node 6 GB on this codebase:
+                    #   NODE_OPTIONS=--max-old-space-size=6144)
+npm test            # the whole Vitest suite
 ```
 
-If you've made heavy local customisations, rebasing can surface
-conflicts every time you pull. Pinning to a specific upstream tag and
-updating on your schedule is a valid alternative.
+- A bug fix comes with a test that fails without the fix.
+- Format only the files you touched: `npx prettier --write <paths>`
+  (never `npm run format`, which rewrites the whole tree).
+- Tests run in Node without a DOM: logic that needs one belongs in `src/lib/`
+  behind a pure function.
+- `mcp-server/` and `copilot/` are separate packages with their own checks
+  (`npm --prefix mcp-server run typecheck`, `npm --prefix copilot test`).
 
-## Reporting bugs in the upstream template
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and a build on
+every pull request; `.github/workflows/migrations.yml` replays every migration
+on a clean database and runs every verify file.
 
-If you find a bug in the upstream code — not one you introduced in your
-fork — please file it using the
-[bug report](https://github.com/ArnasDon/wacrm/issues/new?template=bug_report.yml)
-template. Including the commit SHA, the runtime (Hostinger / Vercel /
-local / other), and logs will get to a fix fastest.
+## Database changes
 
-## Reporting security issues
+- A schema change is a new numbered file `supabase/migrations/NNN_name.sql`
+  (the next free number), plus a verify file `supabase/ci/verify-*.sql`
+  wired into `migrations.yml`, plus a **Migration required** note in
+  `CHANGELOG.md`, plus the TypeScript mirror of any SQL rule it changes.
+- Every statement is guarded (`IF NOT EXISTS`, `CREATE OR REPLACE`, guarded
+  constraints) so a file can run twice; files carry no `BEGIN`/`COMMIT`.
+- A file that restates an earlier file's function says "apply in order,
+  once".
+- Row-level security is the enforcement point: never rely on the UI alone.
 
-**Do not file security issues publicly.** Follow the private flow in
-[SECURITY.md](./.github/SECURITY.md).
+## Text and translations
 
-## Upstream pull requests
+- Every user-visible string lives in `messages/en.json`, `messages/ar.json`
+  and `messages/ko.json` with the same keys; Arabic keeps the English
+  string's ICU placeholders.
+- Use logical (right-to-left safe) classes: `ms-`, `ps-`, `start-`,
+  `text-start`.
 
-Not the primary flow, but welcome in specific cases:
+## Docs and changelog
 
-- **Security fixes** — always welcome, please follow SECURITY.md first
-  for disclosure.
-- **Bug fixes** that match upstream intent (crash, correctness,
-  documentation errors, typos) — land quickly.
-- **Small improvements** (accessibility, obvious UX nits) — usually
-  welcome, open an issue first to check alignment.
+- User-visible changes go in `CHANGELOG.md` under **Unreleased**.
+- Operating behaviour (settings, switches, self-hosting) goes in the module's
+  guide under `docs/`.
 
-Less likely to land:
+## Releases
 
-- **New features.** The template's scope is intentionally narrow. A
-  "great idea for a CRM" is often a great idea for *your* CRM — i.e.
-  your fork — but would dilute the template for the next forker.
-- **Stack changes** (different ORM, different UI kit, different auth
-  provider). These belong in a fork, not upstream.
-- **Opinionated refactors** without a concrete correctness or
-  performance motivation.
+1. Gates green on the release commit: lint, typecheck, full test suite, and
+   the migration replay with every verify file.
+2. Production build **outside** the live tree, smoke-tested on a spare port.
+3. Backup, then the release's migrations, then the atomic swap of the build;
+   the previous build is kept for rollback, and the NAS copier is restarted.
+4. Push `main`, so GitHub, the server and the live build match.
 
-If you do send a PR, the usual rules apply:
+## Reporting problems
 
-- Branch off the latest `main` (don't push to a merged branch — commits
-  end up orphaned).
-- Run `npm run typecheck` and `npm run format` locally first.
-- Fill in the PR template, especially the **Test plan**.
-- One logical change per PR.
-- Commit-message first line is imperative + terse; the body explains
-  the *why*, the diff shows the *what*.
+- Bugs and ideas: open an issue with the templates in this repository.
+- Security issues: **never** in a public issue; follow
+  [`.github/SECURITY.md`](.github/SECURITY.md).
 
-Expect a review within a few days. PRs opened without an issue may be
-closed — open the issue first to align.
+## License
 
-## If you maintain a public fork
-
-- Rebrand. The "CRM Template for WhatsApp" name, favicon, and
-  `wacrm.tech` URL belong to the upstream project; please swap them
-  for your own before putting your deployment in front of users.
-- Keep the MIT [`LICENSE`](./LICENSE) file — that's how the template's
-  permissions travel with the code. Attribution in a `README` section
-  is appreciated but not required.
-- You are free to re-license additions to your fork however you like.
-
-## Dev-loop reference
-
-Even if you never send a PR upstream, these are the scripts you'll use
-in your fork:
-
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Turbopack dev server on port 3000. |
-| `npm run build` | Production build. Next also runs its own typecheck here. |
-| `npm run typecheck` | `tsc --noEmit`. Fast TS-only pass. |
-| `npm run lint` | ESLint. |
-| `npm run format` | Prettier write. |
-| `npm run format:check` | Prettier in check-only mode. Useful in CI. |
-
-## Licensing
-
-This template is MIT ([`LICENSE`](./LICENSE)). Anything you contribute
-upstream is assumed to be MIT too. Your fork's additions are yours to
-license however you like.
+MIT, see [`LICENSE`](LICENSE).

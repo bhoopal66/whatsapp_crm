@@ -6,6 +6,3 @@ contact_links:
   - name: Setup / "how do I..." questions
     url: https://github.com/bhoopal66/whatsapp_crm/tree/main/docs
     about: Check the docs first — setup, deploy, troubleshooting are all covered.
-  - name: Using this as a template (forking)
-    url: https://github.com/bhoopal66/whatsapp_crm/blob/main/CONTRIBUTING.md
-    about: This is a template. Most changes belong in your fork, not an upstream issue — here's how that works.

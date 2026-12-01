@@ -1,198 +1,275 @@
-# Taamul Connect — CRM Template for WhatsApp
+# Taamul Connect
 
-> Self-hostable CRM template for WhatsApp® — shared inbox, contacts,
-> sales pipelines, broadcasts, and no-code automations. Fork it, brand
-> it, host it.
+Taamul's WhatsApp-first CRM. One self-hosted app for the sales floor, bank
+case processing, HR recruiting, phone calls, meetings and team chat, built on
+**Next.js 16** and **Supabase** (Postgres, Auth, Storage, Realtime), with
+row-level security deciding who sees what.
 
-<p align="center">
-  <a href="https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST">
-    <img src="./.github/assets/hostinger-deploy.png" alt="Ship your Node.js app in one click — Deploy to Hostinger" width="900">
-  </a>
-</p>
+- **Every conversation in one place**: company WhatsApp numbers (Meta Cloud API,
+  Whapi, OpenWA), staff members' own phones, WhatsApp groups and bank
+  submission groups, with the same composer and media everywhere.
+- **Work, not just chat**: contacts, pipelines and deals, tasks and reminders,
+  cases from the submission tracker, a case desk for documents, HR workflows,
+  calls from the PBX, meetings and calendar.
+- **Safe by default**: owner → admin → team leader → agent → viewer → bank guest
+  roles enforced in the database, per-chat access to customer files, number
+  ban-risk protection, supervised AI only, and a privacy (PDPL) data map.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-violet.svg)](./LICENSE)
-[![CI](https://github.com/bhoopal66/whatsapp_crm/actions/workflows/ci.yml/badge.svg)](https://github.com/bhoopal66/whatsapp_crm/actions/workflows/ci.yml)
-[![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)](https://nextjs.org)
-[![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Auth-3ecf8e?logo=supabase)](https://supabase.com)
-[![Stars](https://img.shields.io/github/stars/ArnasDon/wacrm?style=social)](https://github.com/ArnasDon/wacrm/stargazers)
+> Current state of the product is in [`CHANGELOG.md`](CHANGELOG.md); every
+> module has its own guide under [`docs/`](docs).
 
-The marketing site and self-host docs live in a separate repo:
-[ArnasDon/wacrm-site](https://github.com/ArnasDon/wacrm-site)
-([wacrm.tech](https://wacrm.tech)). This repo is the product —
-clone or fork it to run your own CRM.
+---
 
-## What you get out of the box
+## Contents
 
-- **Shared inbox** on your own WhatsApp number via a
-  [Whapi.Cloud](https://whapi.cloud) channel — multiple agents working
-  one number, per-conversation assignment, status, and notes.
-- **Contacts + tags + custom fields**, CSV import, deduplication.
-- **Sales pipelines** (Kanban) with deals linked to conversations.
-- **Broadcasts** with reusable message templates, delivery + read
-  tracking, per-recipient variable substitution, scheduled sends,
-  quiet hours, and a frequency cap. No approval queue — a template you
-  save is usable on the next send. A campaign can **continue as a
-  conversation**: replies start a Flow, the AI agent answers whatever
-  the Flow did not plan for, and a human is brought in only when
-  neither can help. See [docs/campaign-journeys.md](./docs/campaign-journeys.md).
-- **No-code automations** — triggers on inbound messages, new
-  contacts, keywords, or schedule; conditional branches, waits,
-  tags, webhooks. Visual builder.
-- **AI reply assistant** — bring your own OpenAI or Anthropic key
-  (stored encrypted; no per-seat AI fee, your data stays yours).
-  One-click AI-drafted replies in the inbox, plus an optional
-  auto-reply bot with a per-conversation cap and clean human handoff.
-  Add a **knowledge base** (FAQs, policies, product docs) and it
-  answers from your own content — hybrid retrieval (Postgres full-text,
-  or semantic pgvector when an embeddings key is set). Three
-  **escalation gates** keep it honest: escalation keywords that bypass
-  the model, a retrieval threshold below which it hands off (and logs
-  the unanswered question), and strict grounding so it never states a
-  fact it cannot quote. Model tiers, pause and resume, and held-draft
-  review are described in [docs/ai-agent.md](./docs/ai-agent.md).
-- **Real-time dashboard** — response times, daily volume, pipeline
-  value, cross-module activity feed.
-- **Team accounts** — invite teammates by link, role-based access
-  (owner / admin / agent / viewer), ownership transfer. Every install
-  is account-scoped, so one shared inbox can be staffed by a whole
-  team. Solo use stays single-user with zero setup.
-- **Account management** — email, password, avatar, global sign-out.
-- **Public REST API** (`/api/v1`) with scoped, revocable API keys —
-  build your own automations on top of your CRM. See
-  [docs/public-api.md](./docs/public-api.md).
-- **MCP server** — drive your CRM from Claude, Cursor, and other AI
-  assistants over the [Model Context Protocol](https://modelcontextprotocol.io).
-  Read-only by default, opt-in writes. See [docs/mcp.md](./docs/mcp.md)
-  (server in [`mcp-server/`](./mcp-server)).
+- [Features](#features)
+- [How it is built](#how-it-is-built)
+- [Repository layout](#repository-layout)
+- [Development](#development)
+- [Running in production](#running-in-production)
+- [Documentation](#documentation)
+- [Contributing, security, license](#contributing-security-license)
 
-## Why fork this?
+---
 
-This is a **template**, not a product. Forking means you get:
+## Features
 
-- **Full ownership** — your code, your Supabase project, your domain,
-  your data. No SaaS lock-in, no seat pricing, no trust dance.
-- **Full customisation** — add the fields your team needs, remove the
-  modules you don't, redesign anything. The stack is boring on
-  purpose (Next.js + Supabase + Tailwind) so the learning curve is
-  short.
-- **Zero ops to start** — [Hostinger](https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST)
-  Managed Node.js deploys a fork in a few clicks. No Docker, no
-  Kubernetes, no infra team needed.
-  ([See below ↓](#-deploy-on-hostinger-recommended))
-- **Real security primitives** — token encryption (AES-256-GCM), RLS
-  on every table, HMAC-verified webhooks, CSP, rate limiting, CI
-  typecheck/build on every PR.
+### WhatsApp inbox
 
-Not a framework. Not an SDK. A concrete, working CRM you can stand up
-in an afternoon and make yours.
+- Personal **Inbox** and **Team inbox** (a team leader sees their team's
+  chats), split by department where a department has its own inbox.
+- **Several numbers at once**, on three providers: Meta Cloud API (templates,
+  24-hour window), Whapi and OpenWA (phone-linked numbers, self-hosted
+  gateway). A per-chat number switcher and a predicted sending number.
+- Text, **photos, videos, documents, stickers, locations, contact cards**;
+  one-tap **voice notes** (record, listen first, send) and a shared voice
+  library. Received files are kept in the app's own storage (up to 100 MB)
+  so they keep opening after the provider's link expires.
+- Templates with variables and headers, interactive buttons and lists,
+  quick replies (`/` shortcuts), quoted replies, reactions, forwarding.
+- Internal **notes**, **chat tags** with sub-tags, per-chat **drafts**,
+  reminders, **saved views**, automatic **assignment rotation**, response-time
+  tracking, CSAT surveys, a recycle bin, Arabic translation.
+- A supervised **Assistant** panel (drafts and actions wait for a person).
 
-## Quick start
+### Personal WhatsApp numbers
 
-```bash
-# Fork on GitHub first: https://github.com/ArnasDon/wacrm → Fork
-git clone https://github.com/<your-username>/taamul-connect.git
-cd taamul-connect
-npm install
-cp .env.local.example .env.local   # fill in Supabase creds
-npm run dev
+- An admin lets chosen staff (typically HR and recruiters) **link their own
+  phone** by scanning a QR code.
+- Each contact gets a **personal chat**, visible only to that person, their
+  team leader and admins; bots, broadcasts and the public API never touch it.
+- The phone's **chat history is imported** once, and the files of the newest
+  messages of each chat are fetched back in the background; messages and
+  files **sent from the phone** appear in the app as they happen.
+- A pulsing **"WhatsApp disconnected"** alert in the top bar opens the rescan
+  popup when the phone's link drops. Outreach limits for company numbers do
+  not apply to personal numbers.
+
+### WhatsApp groups and submission groups
+
+- **WhatsApp groups** on company numbers in an inbox-style view: files, voice
+  notes and quick replies in the composer, adding people (with consent and
+  daily caps), managers, a group wall, group documents filed for the desk.
+- **Submission groups** for bank cases: one group per submission with the
+  customer, staff and bank coordinators, a welcome message, tracker updates
+  posted into the group, invite links with join tracking, a close hold and an
+  audited **archive** after the group ends.
+
+### Contacts, pipelines and tasks
+
+- Contacts with owners and assignees, fuzzy and phone-digit search, sorting
+  by owner, assignee and last activity, opt-out, contact cards.
+- A customer page with every chat, case, call and **customer document**;
+  documents are copied to the office NAS, named by their detected type
+  (trade licence, Emirates ID, passport, bank statement, …).
+- **Pipelines and deals** for everyone (visibility follows the deal owner),
+  "Interested" tag → New Lead deal, deal rooms with partner banks.
+- **Tasks and reminders** created by people and by the system (calls,
+  journeys, automations, the public API), shown on the customer page, the
+  calls view, chat cards and **My worklist** ("waiting", "gone quiet").
+
+### Cases and the case desk
+
+- Cases arrive from **Taamul Compass** (the submission tracker), with company
+  and contact names, tracker status, stages and SLA hooks.
+- The **case desk**: an upload tray and sorting queue for documents, Jev's
+  suggestions with precision-checked bands, a documents board with source and
+  expiry flags, a **Ready check** with coordinator sign-off, review requests,
+  daily digests and CSAT after approval.
+- Bank coordinators see and act on their banks' cases only.
+
+### HR
+
+- **Departments** (sales, HR, IT, accounts): HR chats land in an HR inbox and
+  restricted departments stay out of sales areas.
+- Recruitment **workflows** with stages and topics, rules that create tasks,
+  interview reminders, HR agents and **automated messages**, an HR panel in the
+  chat, and **HR-only templates** (names starting `hr_` are shown to HR staff
+  only, and HR staff see only those).
+
+### Calls
+
+- **Yeastar PBX**: click-to-call, a floating call window with notes, customer
+  and history tabs, call-back reminders, recordings with speed controls,
+  transcripts and a call Assistant, call reports, call reviewers.
+
+### Meetings and calendar
+
+- Video **meetings** in the app (in-page room, pop-out window, background
+  blur, recording, host tools, attendance), a Google Meet **note taker**,
+  a **calendar** with invites (whole teams at once), and web push.
+
+### Team chat
+
+- Channels, DMs and threads with voice notes, files, quotes, typing and
+  seen-by, pins and saved items, moderation and export, restricted channels,
+  per-role DM rules, and deal rooms shared with bank guests.
+
+### Automation and outreach
+
+- **Broadcasts** with audience slices and spreadsheet audiences, **flows**,
+  **automations** (including time-based ones), the **journey bot**, a public
+  **web form**, and signed **outbound webhooks**.
+
+### AI
+
+- AI replies by tier, approved answers, **smart insights** (Jev), reminder
+  suggestions, a **second brain**, CRM memory and an encrypted vault, and the
+  **Copilot** for owners and admins. Every AI path is supervised (no AI sends
+  to a customer on its own), off until an admin enables it, and checked
+  against the privacy rules before data leaves the server.
+
+### Team activity and number safety
+
+- A ban-risk monitor per person and per number, **hard restrictions** on
+  company numbers (daily caps with warm-up, chase limits, quiet hours,
+  bursts), one-time unlocks, **My activity** for each agent, and alerts.
+
+### Administration, security and privacy
+
+- Roles from owner to bank guest, **several workspaces** per login, member
+  management (no self-signup; invitations by link), deactivation clean-up.
+- **Row-level security** on every table; customer files are private and open
+  only for people who can see the chat they came from; an enforced Content
+  Security Policy, rate limits and signed webhooks.
+- A **PDPL data map** of every table, erase and export, retention jobs,
+  health and readiness checks, metrics, and nightly backups.
+
+### Integrations
+
+- A versioned **public API** (`/api/v1`, scoped API keys) and an **MCP
+  server** (`mcp-server/`) on top of it, the Compass and OpenDesk sales
+  webhooks, and a **Claude plugin** for the sales team (`plugins/taamul-sales`).
+
+### Languages
+
+- English, Arabic (right-to-left) and Korean, chosen per person.
+
+---
+
+## How it is built
+
+| Layer           | What                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| App             | Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, shadcn/ui (base-ui), next-intl |
+| Data            | Supabase: Postgres with row-level security, Auth, Storage, Realtime                       |
+| WhatsApp        | Meta Cloud API, Whapi, and a self-hosted OpenWA gateway                                   |
+| Phone           | Yeastar PBX (Linkus SDK, call events, recordings)                                         |
+| Background work | Cron endpoints (`x-cron-secret`), Next `after()` work, a NAS copier service               |
+| Tests           | Vitest (about 23,000 tests), plus a SQL verify file per migration run in CI               |
+
+Rules worth knowing before changing anything:
+
+- **The database decides access.** Every row belongs to an account and RLS
+  enforces it; the UI only mirrors those rules.
+- **Migrations** live in `supabase/migrations/NNN_*.sql`, are re-runnable and
+  are applied by hand (with a backup first); each one has a verify file under
+  `supabase/ci/` that CI replays on a clean database.
+- The per-module rules for contributors and coding agents are in
+  [`CLAUDE.md`](CLAUDE.md) and [`docs/agents/`](docs/agents).
+
+---
+
+## Repository layout
+
+```
+src/app/(dashboard)   the signed-in app (inbox, contacts, cases, desk, calls, …)
+src/app/api           internal API routes; src/app/api/v1 is the public API
+src/lib               domain logic, mostly pure and unit-tested
+src/components        UI components (shadcn/ui under components/ui)
+supabase/migrations   numbered SQL migrations
+supabase/ci           verify files and CI fixtures for the migrations
+messages              translations (en, ar, ko)
+docs                  module guides; docs/agents holds the contributor rules
+mcp-server            MCP server package (taamul-connect-mcp)
+copilot               the Copilot agent service
+plugins               Claude plugin for the sales team
+scripts               operational scripts (migrations, repairs, PBX, workers)
 ```
 
-Open <http://localhost:3000>. You'll be redirected to `/login` (or
-`/dashboard` if already signed in).
+---
 
-To connect a WhatsApp number, see
-[docs/whapi.md](./docs/whapi.md) — create a Whapi.Cloud channel, scan a
-QR code, paste the channel token in Settings. Note that inbound messages
-need a **public HTTPS URL** (`NEXT_PUBLIC_SITE_URL`); a Cloudflare
-tunnel is enough for local work.
+## Development
 
-You can also connect a **Meta WhatsApp Cloud API** number alongside it
-and route each kind of message to one or the other — campaigns and
-automations on the official Business Platform, conversations on Whapi.
-See [docs/meta-cloud-api.md](./docs/meta-cloud-api.md).
+Requirements: **Node.js 22+**, npm, and a Supabase project (the self-hosted
+Docker stack or the Supabase CLI).
 
-Prefer containers? See [docs/docker.md](./docs/docker.md) for the
-Dockerfile + Docker Compose setup.
+```bash
+cp .env.local.example .env.local   # fill in Supabase URL/keys, ENCRYPTION_KEY, …
+npm install
+scripts/apply-migrations.sh         # apply supabase/migrations to your database
+npm run dev                         # http://localhost:3000
+```
 
-## 🚀 Deploy on Hostinger (recommended)
+```bash
+npm run typecheck   # tsc --noEmit
+npm run lint        # ESLint
+npm test            # Vitest, all tests
+npx vitest run src/lib/flows/engine.test.ts   # one file
+```
 
-<p align="center">
-  <a href="https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST">
-    <img src="./.github/assets/hostinger-deploy.png" alt="Ship your Node.js app in one click — Deploy to Hostinger" width="1000">
-  </a>
-</p>
-<p align="center">
-  <a href="https://wacrm.tech/docs/deployment-hostinger">
-    <img src="https://img.shields.io/badge/Step--by--step_guide-wacrm.tech%2Fdocs-111?style=for-the-badge" alt="Step-by-step guide" height="44">
-  </a>
-</p>
+`mcp-server/` and `copilot/` are separate packages:
+`npm --prefix mcp-server run typecheck`, `npm --prefix copilot test`.
 
-**Taamul Connect is built to run on [Hostinger](https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST).**
-It's the path we test, document, and recommend — and the fastest way
-to get a production-grade CRM live without owning a VPS or a
-Kubernetes cluster.
+There is no self-signup: owners and admins add people from
+**Settings → Members**, or share an invitation link.
 
-### Why Hostinger?
+---
 
-| | |
-|---|---|
-| **One-click Git deploy** | Connect your fork, push to `main`, Hostinger builds and ships it. No SSH, no Docker, no CI to wire up — this repo's own `main` deploys this way. |
-| **Managed Node.js** | Next.js 16 (App Router, server actions, ISR) runs out of the box on [Premium, Business, and Cloud](https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST) shared plans. You don't manage Node versions, processes, or reverse proxies. |
-| **Free SSL + free domain** | Automatic Let's Encrypt on your custom domain (or a free one included with annual plans). HTTPS is on by default — required for the WhatsApp Business webhook. |
-| **Global CDN + LiteSpeed** | Static assets cached at the edge, dynamic routes served from LiteSpeed. Snappy dashboards out of the box, no Cloudflare setup required. |
-| **Env vars + logs in hPanel** | Set `SUPABASE_*`, `WHATSAPP_*`, and `ENCRYPTION_KEY` from the panel — no `.env` on the server. Live application logs in the same UI. |
-| **DDoS protection + daily backups** | Built-in, no add-ons. The webhook endpoint is a public target — having protection at the edge matters. |
-| **Cheaper than a VPS** | Plans start at a few dollars a month — order-of-magnitude less than a comparable managed Node.js host, and you don't pay extra for the database (that's Supabase). |
-| **24/7 human support** | Live chat support in 20+ languages — useful when your CRM is the thing your team relies on to talk to customers. |
+## Running in production
 
-### The 60-second version
+Taamul Connect runs on Taamul's own server:
 
-1. **Fork** this repo on GitHub.
-2. In **hPanel → Websites → Create**, pick **Node.js** and connect
-   your fork.
-3. Paste your Supabase env vars into hPanel.
-4. Push to `main`. Hostinger builds and serves it. Done.
+- The app is a Next.js **standalone build** behind nginx, run by systemd;
+  Supabase runs in Docker next to it, and so does the OpenWA gateway.
+- Releases are built **outside** the live tree, smoke-tested on a spare port,
+  then swapped in atomically; migrations are applied before the swap, after
+  a backup, and every release keeps a rollback copy of the previous build.
+- See [`docs/docker.md`](docs/docker.md) (deployment),
+  [`docs/monitoring.md`](docs/monitoring.md) (health, metrics, alerts) and
+  [`docs/security.md`](docs/security.md).
 
-Full walkthrough with screenshots:
-**[wacrm.tech/docs/deployment-hostinger](https://wacrm.tech/docs/deployment-hostinger)**.
-
-> _Note: Taamul Connect is MIT-licensed and runs anywhere Node.js does
-> (Vercel, Railway, your own VPS). Hostinger is recommended, not
-> required._
+---
 
 ## Documentation
 
-Full self-host documentation — Supabase migrations, WhatsApp Business
-API config, and production deploy — lives at
-**[wacrm.tech/docs](https://wacrm.tech/docs)**
-(source: [ArnasDon/wacrm-site](https://github.com/ArnasDon/wacrm-site)).
+| Area                | Guides                                                                                                                                                                                                                                                                                                                                              |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WhatsApp            | [Meta Cloud API](docs/meta-cloud-api.md), [Whapi](docs/whapi.md), [OpenWA and personal numbers](docs/openwa.md), [WhatsApp groups](docs/whatsapp-groups.md), [submission groups](docs/submission-groups.md), [voice library](docs/voice-library.md), [chat notes](docs/chat-notes.md), [Meta restriction runbook](docs/runbook-meta-restriction.md) |
+| Customers and sales | [workspaces](docs/workspaces.md), [tasks](docs/tasks.md), [customer documents](docs/customer-documents.md), [coordinators](docs/coordinators.md), [Taamul sales (OpenDesk)](docs/taamul-sales.md), [web form](docs/web-form.md), [funnel report](docs/funnel-report.md), [chat tag report](docs/chat-tag-report.md), [recycle bin](docs/recycle.md) |
+| Cases               | [cases](docs/cases.md), [case desk](docs/case-desk.md), [case CSAT](docs/case-csat.md), [Compass](docs/compass.md)                                                                                                                                                                                                                                  |
+| HR and teams        | [departments](docs/departments.md), [HR workflows](docs/hr-workflows.md), [team activity](docs/team-activity.md), [team chat](docs/internal-chat.md)                                                                                                                                                                                                |
+| Calls and meetings  | [Yeastar PBX](docs/yeastar.md), [call transcripts](docs/call-transcripts.md), [meetings](docs/meetings.md), [note taker](docs/notetaker.md), [calendar](docs/calendar.md), [web push](docs/push.md)                                                                                                                                                 |
+| Automation          | [campaign journeys](docs/campaign-journeys.md), [journey bot](docs/journey-bot.md)                                                                                                                                                                                                                                                                  |
+| AI                  | [AI agent](docs/ai-agent.md), [assistant safety](docs/assistant-safety.md), [smart insights (Jev)](docs/jev-insights.md), [TypeSafe](docs/typesafe.md), [second brain](docs/second-brain.md), [memory and vault](docs/memory-and-vault.md), [Copilot](docs/copilot.md)                                                                              |
+| Platform            | [public API](docs/public-api.md), [MCP server](docs/mcp.md), [languages](docs/languages.md), [privacy](docs/privacy.md), [security](docs/security.md), [monitoring](docs/monitoring.md), [deployment](docs/docker.md)                                                                                                                               |
 
-Key pages:
-- [Getting started](https://wacrm.tech/docs/getting-started)
-- [Supabase setup](https://wacrm.tech/docs/supabase-setup)
-- [WhatsApp setup](https://wacrm.tech/docs/whatsapp-setup)
-- [Environment variables](https://wacrm.tech/docs/environment-variables)
-- [Deploy on Hostinger](https://wacrm.tech/docs/deployment-hostinger)
-- [Architecture](https://wacrm.tech/docs/architecture)
-- [Troubleshooting](https://wacrm.tech/docs/troubleshooting)
+---
 
-## Stack
+## Contributing, security, license
 
-- **App** — Next.js 16 (App Router), React 19, TypeScript, Tailwind v4.
-- **Data** — Supabase (Postgres + Auth + Storage + RLS).
-- **WhatsApp** — [Whapi.Cloud](https://whapi.cloud) gateway. Pair a
-  number by QR, paste the channel token in Settings, done. No Meta app
-  review, no Business Manager, no template approval.
-
-## Contributing
-
-This is a template, not a collaborative product — the expected flow is
-fork → customise → deploy, **not** upstream contribution. Bug reports
-and security issues are welcome; feature PRs often belong in your fork
-rather than here. Details in
-[`CONTRIBUTING.md`](./CONTRIBUTING.md) and
-[`.github/SECURITY.md`](./.github/SECURITY.md).
-
-## License
-
-[MIT](./LICENSE). Fork it, brand it, host it.
+- How changes are made, checked and released: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Report security issues privately: [`.github/SECURITY.md`](.github/SECURITY.md).
+- License: MIT, see [`LICENSE`](LICENSE).
+- Third-party code is credited where it lives (for example the Tremor chart
+  components and the Anthropic sales plugin the Claude plugin adapts).

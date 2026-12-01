@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: Taamul Connect is Taamul's own project
+
+- The repository no longer points at the open-source template it started from: a new README with today's features, a contributing guide for Taamul's team, issue and pull-request templates, the security and conduct contacts, the MCP server's listing and the package metadata are Taamul's. `LICENSE` keeps the original MIT notice next to Taamul's, as the license requires.
+- Invitations: when the app cannot tell its own address (no `NEXT_PUBLIC_SITE_URL` and no usable host), creating an invite link is refused, instead of falling back to the old project's website. No migration.
+
 ### Changed: received files up to 100 MB are kept (**Migration required: 379**)
 
 - A WhatsApp file someone sends you (in a chat, a WhatsApp group or a submission group) is now kept in the workspace's own storage up to 100 MB, not 16 MB. Larger files used to stay only on the gateway's link and stopped opening after about 30 days. What you send keeps WhatsApp's own limits per kind.
