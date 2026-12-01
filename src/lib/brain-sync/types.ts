@@ -198,6 +198,7 @@ export interface CrmBrainState {
     id: string;
     source_key: string;
     title: string;
+    /** md5(title + '\n' + content) of the LIVE row, so a hand edit shows as drift. */
     source_hash: string | null;
   }[];
   /** Every kb_entries row of the account (refs are unique per account). */

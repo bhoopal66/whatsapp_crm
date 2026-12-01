@@ -144,7 +144,7 @@ COMMENT ON COLUMN public.ai_knowledge_documents.managed_by IS
 COMMENT ON COLUMN public.ai_knowledge_documents.source_key IS
   'The document''s key in the brain bundle; set exactly when managed_by is set. Unique per account among brain rows. Migration 384.';
 COMMENT ON COLUMN public.ai_knowledge_documents.source_hash IS
-  'md5(title || E''\n'' || content) as last applied from the brain; an apply rewrites the row only when this differs. Migration 384.';
+  'md5(title || E''\n'' || content) as last applied from the brain: a record only. Drift and the apply both compare the bundle with the md5 of the LIVE title and content, so a hand edit in the CRM shows as changed and p_force repairs it. Migration 384.';
 COMMENT ON COLUMN public.kb_entries.managed_by IS
   '''brain'' once a Brain sync apply (384) has written this ref; a later bundle that no longer names it retires it (status remove). NULL = the CRM''s own answer.';
 
@@ -413,9 +413,12 @@ BEGIN
     FROM ts_account_settings s
    WHERE s.account_id = p_account_id;
 
+  -- source_hash is the md5 of the LIVE text, not the stored column: the
+  -- knowledge edit route changes title/content and leaves source_hash,
+  -- so the stored value would hide a hand edit from the drift check.
   SELECT coalesce(jsonb_agg(jsonb_build_object(
            'id', d.id, 'source_key', d.source_key,
-           'title', d.title, 'source_hash', d.source_hash)
+           'title', d.title, 'source_hash', md5(d.title || E'\n' || d.content))
            ORDER BY d.source_key), '[]'::jsonb)
     INTO v_docs
     FROM ai_knowledge_documents d
@@ -721,7 +724,10 @@ BEGIN
     END IF;
   END IF;
 
-  -- f. Knowledge documents. The hash is the app's preview hash too.
+  -- f. Knowledge documents. The hash is the app's preview hash too. It
+  -- is compared with the live row's text, not its stored source_hash, so
+  -- a document edited by hand in the CRM counts as changed (and p_force
+  -- repairs it).
   IF p_bundle ? 'knowledge' THEN
     v_managed := v_managed || to_jsonb('knowledge'::text);
     FOR v_doc IN SELECT e FROM jsonb_array_elements(p_bundle -> 'knowledge') e LOOP
@@ -730,7 +736,7 @@ BEGIN
       v_content := v_doc ->> 'content';
       v_hash := md5(v_title || E'\n' || v_content);
       v_doc_id := NULL;
-      SELECT d.id, d.source_hash INTO v_doc_id, v_doc_hash
+      SELECT d.id, md5(d.title || E'\n' || d.content) INTO v_doc_id, v_doc_hash
         FROM ai_knowledge_documents d
        WHERE d.account_id = p_account_id AND d.managed_by = 'brain'
          AND d.source_key = v_key

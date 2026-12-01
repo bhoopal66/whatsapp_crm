@@ -24,7 +24,9 @@
 -- lands as to_confirm; a CRM-made answer the bundle lists becomes
 -- brain-managed with the brain's text; p_force repairs a drifted
 -- workspace (a deleted document, a hand-edited prompt) while the same
--- call without it answers no_change; service_role updates only
+-- call without it answers no_change; a brain document edited by hand
+-- shows in the snapshot as changed (its hash is the live text's) and
+-- p_force restores it while an untouched one stays; service_role updates only
 -- brain_sync_runs.summary; a test result must share its run's account;
 -- no 7-argument brain_apply_bundle is left.
 --
@@ -903,6 +905,43 @@ BEGIN
   nchk := nchk + 1;
   IF v_r IS DISTINCT FROM v_h4 THEN
     fails := array_append(fails, 'repair changed the applied hash');
+  END IF;
+
+  -- A brain document edited by hand in the CRM (the knowledge edit route
+  -- changes title/content, never source_hash) is drift too.
+  UPDATE ai_knowledge_documents SET title = 'Rates (hand)', content = 'Rates by hand'
+   WHERE account_id = a_acct AND managed_by = 'brain' AND source_key = 'rates';
+  v_res := pg_temp.bs_json(pg_temp.bs_try(u_admin,
+    format('select public.brain_sync_snapshot(%L::uuid)::text', a_acct)));
+  nchk := nchk + 1;
+  IF (SELECT x ->> 'source_hash' FROM jsonb_array_elements(v_res -> 'managed_docs') x
+       WHERE x ->> 'source_key' = 'rates') IS NOT DISTINCT FROM md5('Rates' || E'\n' || 'Rates v1') THEN
+    fails := array_append(fails, 'hand edit: the snapshot still gives the hand-edited rates document the bundle''s hash');
+  END IF;
+  nchk := nchk + 1;
+  IF (SELECT x ->> 'source_hash' FROM jsonb_array_elements(v_res -> 'managed_docs') x
+       WHERE x ->> 'source_key' = 'docs-needed') IS DISTINCT FROM md5('Documents' || E'\n' || 'Passport') THEN
+    fails := array_append(fails, 'hand edit: the snapshot hash of the untouched docs-needed document is not the bundle''s');
+  END IF;
+  v_r := pg_temp.bs_apply(u_admin, a_acct, v_h4, v_h4, 'c4', v_b4, 'apply', NULL);
+  nchk := nchk + 1;
+  IF pg_temp.bs_json(v_r) IS DISTINCT FROM '{"status":"no_change"}'::jsonb THEN
+    fails := array_append(fails, format('hand edit: re-applying without p_force: expected no_change, got %s', left(v_r, 200)));
+  END IF;
+  v_r := pg_temp.bs_force(u_admin, a_acct, v_h4, v_h4, 'c4', v_b4, 'apply', NULL);
+  v_res := pg_temp.bs_json(v_r);
+  nchk := nchk + 1;
+  IF v_res ->> 'status' IS DISTINCT FROM 'applied'
+     OR v_res #> '{summary,knowledge}' IS DISTINCT FROM '{"added":0,"changed":1,"removed":0,"unchanged":1}'::jsonb
+     OR NOT coalesce(v_res #> '{reindex,updated}' @> '[{"key":"rates"}]'::jsonb, false)
+     OR coalesce(v_res #> '{reindex,updated}' @> '[{"key":"docs-needed"}]'::jsonb, true) THEN
+    fails := array_append(fails, format('hand edit: p_force should list only rates as updated: %s', left(v_r, 400)));
+  END IF;
+  SELECT title, content INTO v_rec FROM ai_knowledge_documents
+   WHERE account_id = a_acct AND managed_by = 'brain' AND source_key = 'rates';
+  nchk := nchk + 1;
+  IF v_rec.title IS DISTINCT FROM 'Rates' OR v_rec.content IS DISTINCT FROM 'Rates v1' THEN
+    fails := array_append(fails, format('hand edit: p_force did not restore the rates document: %s', row_to_json(v_rec)));
   END IF;
 
   -- service_role updates summary (summary.index), never the bundle.
