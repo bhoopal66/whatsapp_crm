@@ -6,6 +6,14 @@
  * rooms keep their files in buckets of their own. Streamed, never
  * buffered; Range and revalidation are Storage's answers.
  *
+ * A customer's file (chat-media inbound/, staged/, groups/, avatars/:
+ * `isCustomerMedia`) needs more than workspace staff: the caller must see
+ * a chat, customer document, group message or contact that uses it
+ * (migration 380, `customer_media_visible`, under their own row-level
+ * security), or hold a pass a screen with its own rules minted for them
+ * (`?g=`, `media-grant.ts`: the case desk, case file downloads).
+ * CHAT_MEDIA_ACCESS=workspace goes back to workspace staff alone.
+ *
  * Every refusal is the same 404, so an answer never tells whether a file
  * or a workspace exists.
  */
@@ -23,8 +31,14 @@ import {
   peekBody,
   tooLargeToDraw,
 } from '@/lib/media/image-pixels';
+import { chatMediaCheck } from '@/lib/media/chat-media-check';
+import {
+  chatMediaAccessFromEnv,
+  isCustomerMedia,
+} from '@/lib/media/chat-media-scope';
+import { MEDIA_GRANT_PARAM, verifyMediaGrant } from '@/lib/media/media-grant';
 import { mediaViewer } from '@/lib/media/media-viewer';
-import { parseOwnObjectPath } from '@/lib/media/own-object';
+import { parseOwnObjectPath, type OwnObjectRef } from '@/lib/media/own-object';
 import { ownObjectHeaders } from '@/lib/media/own-object-headers';
 import { fetchOwnObject } from '@/lib/media/own-object-server';
 import { createClient } from '@/lib/supabase/server';
@@ -43,16 +57,46 @@ const refuse = (status: 404 | 503 = 404) =>
     { status, headers: { 'Cache-Control': 'no-store' } }
   );
 
-async function mayRead(accountId: string): Promise<boolean> {
+async function mayRead(
+  ref: OwnObjectRef,
+  grant: string | null
+): Promise<boolean> {
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) return false;
-  const viewer = await mediaViewer(token, accountId, async () => {
-    const { accountId, role } = await getCurrentAccount();
-    return { accountId, role };
+  const viewer = await mediaViewer(token, ref.accountId, async () => {
+    const { accountId, role, userId } = await getCurrentAccount();
+    return { accountId, role, userId };
   });
-  return viewer.accountId === accountId && !isBankGuest(viewer.role);
+  if (viewer.accountId !== ref.accountId || isBankGuest(viewer.role)) {
+    return false;
+  }
+  if (
+    !isCustomerMedia(ref) ||
+    chatMediaAccessFromEnv(process.env.CHAT_MEDIA_ACCESS) === 'workspace'
+  ) {
+    return true;
+  }
+  if (!viewer.userId) return false;
+  if (verifyMediaGrant(grant, viewer.userId, ref.path)) return true;
+  const seen = await chatMediaCheck(token, ref.path, async () => {
+    const { data: visible, error } = await supabase.rpc(
+      'customer_media_visible',
+      {
+        p_path: ref.path,
+      }
+    );
+    if (error) throw new Error('customer_media_visible failed');
+    return visible === true;
+  });
+  if (!seen) {
+    // The folder only: the path names a customer's file.
+    console.warn(
+      `[media] per-chat check refused a ${ref.path.split('/')[1]}/ file`
+    );
+  }
+  return seen;
 }
 
 async function serve(
@@ -68,7 +112,9 @@ async function serve(
   if (!ref) return refuse();
 
   try {
-    if (!(await mayRead(ref.accountId))) return refuse();
+    if (!(await mayRead(ref, url.searchParams.get(MEDIA_GRANT_PARAM)))) {
+      return refuse();
+    }
   } catch (err) {
     if (err instanceof AuthUnavailableError) return authUnavailableResponse();
     return refuse();

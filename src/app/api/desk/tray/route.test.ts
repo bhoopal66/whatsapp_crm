@@ -10,6 +10,8 @@ vi.mock('@/lib/submission-groups/server', () => ({
   supabaseAdmin: () => ({ rpc: m.rpc }),
 }));
 
+import { verifyMediaGrant } from '@/lib/media/media-grant';
+
 import { GET } from './route';
 
 const get = (query: string) =>
@@ -51,5 +53,36 @@ describe('GET /api/desk/tray search (migration 348)', () => {
     expect(m.rpc).toHaveBeenCalledTimes(2);
     for (const [, args] of m.rpc.mock.calls)
       expect(args).not.toHaveProperty('p_q');
+  });
+});
+
+describe('GET /api/desk/tray files (migration 380)', () => {
+  it('gives each open file a pass for the caller', async () => {
+    const path =
+      'account-11111111-1111-4111-8111-111111111111/inbound/passport.jpg';
+    m.rpc.mockResolvedValue({
+      data: [
+        {
+          items: [
+            {
+              tray_id: 't-1',
+              reason: 'no_case',
+              state: 'open',
+              received_at: '2026-12-01T00:00:00Z',
+              media_url: `https://db.example/storage/v1/object/public/chat-media/${path}`,
+            },
+          ],
+          total: 1,
+        },
+      ],
+      error: null,
+    });
+    const res = await get('');
+    const body = (await res.json()) as { items: { mediaUrl: string }[] };
+    const [base, query] = body.items[0].mediaUrl.split('?');
+    expect(base).toBe(`/api/media/chat-media/${path}`);
+    const g = new URLSearchParams(query).get('g');
+    expect(verifyMediaGrant(g, 'u-1', path)).toBe(true);
+    expect(verifyMediaGrant(g, 'u-2', path)).toBe(false);
   });
 });

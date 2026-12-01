@@ -12,6 +12,8 @@ import type { AccountRole } from '@/lib/auth/roles';
 export interface MediaViewer {
   accountId: string;
   role: AccountRole;
+  /** The auth user id: who a per-chat check or a media pass is for. */
+  userId?: string;
 }
 
 export const VIEWER_TTL_MS = 20_000;

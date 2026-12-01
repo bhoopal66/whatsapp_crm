@@ -1957,3 +1957,9 @@ jobs:
       # and an unknown source is still refused. Rolled back.
       - name: Verify API task source (379)
         run: supabase db query --local --file supabase/ci/verify-task-source-api.sql
+
+      # Migration 380: a customer's chat-media file is visible to exactly
+      # the people who can see a message, document, group message or
+      # contact that uses it (or who uploaded it), on an index. Rolled back.
+      - name: Verify chat-media per chat (380)
+        run: supabase db query --local --file supabase/ci/verify-chat-media-per-chat.sql

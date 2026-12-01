@@ -340,7 +340,8 @@ never as something to open:
 
 - A screen loads it through `/api/media/<bucket>/<path>`
   (`browserMediaUrl`), which checks the object is in the active
-  workspace's folder and reads it with the service key.
+  workspace's folder and reads it with the service key. A customer's
+  file (see **Per chat** below) also needs the per-chat check.
 - A gateway is sent a link signed for 6 hours at the moment of sending
   (`gatewayMediaLink`, in `provider.ts` and `groups.ts`): media, template
   headers, group sends, forwards, broadcasts, flows.
@@ -373,6 +374,42 @@ Everything else about an object goes through RLS on `storage.objects`:
   library does.
 
 `verify-chat-media-owner.sql`.
+
+### Per chat (migration 380)
+
+A customer's file opens in the app only for someone who can see where it
+was sent. The files in `inbound/` (what customers and group members
+sent), `staged/` and `groups/` (what staff attached) and `avatars/`
+(contact pictures) of `chat-media` are customer files
+(`src/lib/media/chat-media-scope.ts`). For those, `/api/media` asks
+`customer_media_visible(path)` under the caller's own row-level
+security: is there a message, customer document, WhatsApp or submission
+group message, contact picture, or template or broadcast header that
+they can see and that names this file, or did they upload it
+themselves? No: the same 404 as a missing file, and a
+`[media] per-chat check refused a <folder>/ file` log line (the folder
+only). The answer is kept 20 s per person and file. Template and
+broadcast headers, the voice library and `flow-media` are staff content
+and stay open to the workspace's staff.
+
+- **The desk and case files decide for themselves.** The case desk tray
+  and case-file downloads may show a staff member a document from a chat
+  they are not in. Those routes add a pass to the link
+  (`?g=`, `src/lib/media/media-grant.ts`): 15 minutes, for that person
+  and that file only, signed with a key derived from `ENCRYPTION_KEY`.
+  A new screen that shows customer files under its own rules mints a
+  pass the same way, on the server (never import `media-grant.ts` into
+  client code; `client-bundle.test.ts` refuses it).
+- **The way back.** `CHAT_MEDIA_ACCESS=workspace` (runtime, restart
+  only) returns to the earlier rule, any staff member of the workspace,
+  should a screen turn out to need a file the check refuses. The log
+  line names the folder to look at.
+- **Not changed:** gateways and the public API still get signed links
+  (an API key is workspace-wide by design), and server readers still use
+  the service key.
+- Lookups are index probes (`customer_media_key`, one index per table).
+  `verify-chat-media-per-chat.sql` checks that the answer equals what
+  the messages policy shows, for every person in its fixture.
 
 Only agents and up write either bucket from a session (migration 342):
 an upload, a change or a removal needs `is_account_member(<id>, 'agent')`

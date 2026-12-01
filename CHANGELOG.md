@@ -12,6 +12,24 @@ and polish.
 
 ## [Unreleased]
 
+### Security: a customer's attachment opens only for people who can see its chat
+
+Until now any staff member of a workspace could open any customer
+attachment (passport scans, trade licences, statements) if they had its
+link, even from a chat they are not allowed to see. Now a customer's file,
+voice note or contact picture opens only for someone who can see a chat,
+customer document, group message or contact that uses it, or who uploaded
+it. The case desk and case-file downloads keep working for the people
+those screens admit: their links carry a 15-minute pass for that person.
+If something legitimate stops opening, set `CHAT_MEDIA_ACCESS=workspace`
+and restart to go back to the earlier rule, and tell us what it was (the
+log says `[media] per-chat check refused a …/ file`).
+
+**Migration required: 380** (`380_chat_media_per_chat.sql`, after 379), with
+this build. Apply it with `psql -f` in autocommit (as
+`scripts/apply-migrations.sh` does): it builds an index on `messages`
+without blocking the inbox.
+
 ### Added: pipelines, deals and tasks in the public API and the MCP server (**Migration required: 379**)
 
 - New read endpoints with the `deals:read` scope:

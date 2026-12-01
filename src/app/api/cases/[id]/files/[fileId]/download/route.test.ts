@@ -35,6 +35,7 @@ vi.mock('@/lib/case-files/store', async (importOriginal) => ({
 }));
 
 import { GET } from './route';
+import { verifyMediaGrant } from '@/lib/media/media-grant';
 
 const C = '11111111-1111-4111-8111-111111111111';
 const OTHER = '33333333-3333-4333-8333-333333333333';
@@ -85,14 +86,20 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('GET files/[fileId]/download', () => {
-  it('returns a chat-media document through the signed-in media route and marks issued', async () => {
+  it('returns a chat-media document through the signed-in media route, with a pass for the caller, and marks issued', async () => {
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.json()).toEqual({
-      url: '/api/media/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/a.pdf',
-      expiresAt: null,
-    });
+    const body = (await res.json()) as { url: string; expiresAt: string };
+    const path = 'account-11111111-1111-4111-8111-111111111111/inbound/a.pdf';
+    const [base, query] = body.url.split('?');
+    expect(base).toBe(`/api/media/chat-media/${path}`);
+    // Migration 380: the case's rules admitted the caller, so the media
+    // route takes the pass instead of asking for a chat they can see.
+    const grant = new URLSearchParams(query).get('g');
+    expect(verifyMediaGrant(grant, 'u-1', path)).toBe(true);
+    expect(verifyMediaGrant(grant, 'u-2', path)).toBe(false);
+    expect(Date.parse(body.expiresAt)).toBeGreaterThan(Date.now());
     expect(m.recordFileDownload).toHaveBeenCalledWith(
       'u-1',
       F,

@@ -38,7 +38,7 @@ export async function GET(_request: Request, { params }: Params) {
       trayId,
       now
     );
-    const link = await trayPreviewUrl(file, signer, now);
+    const link = await trayPreviewUrl(file, signer, now, ctx.userId);
     if (!link) throw new DeskRefusedError('FILE_NOT_FOUND');
     return noStore(
       NextResponse.json({

@@ -165,18 +165,20 @@ export async function intakePreviewUrl(
 
 /**
  * A tray document's URL: a 'case-files' object is signed for 300 s; a
- * chat-media object goes through the signed-in media route; anything else has no preview (null), so the server never hands
+ * chat-media object goes through the signed-in media route with a pass
+ * for the viewer (380); anything else has no preview (null), so the server never hands
  * out an arbitrary link.
  */
 export async function trayPreviewUrl(
   file: TrayPreviewFile,
   signer: CaseFilesSigner,
-  now: Date
+  now: Date,
+  viewerUserId: string
 ): Promise<SignedPreview | null> {
   if (file.storageBucket === CASE_FILES_BUCKET) {
     if (!safeObjectPath(file.storagePath)) return null;
     return signCaseFiles(signer, file.storagePath, now);
   }
   if (file.storageBucket) return null;
-  return chatMediaLink(file.mediaUrl);
+  return chatMediaLink(file.mediaUrl, viewerUserId, now);
 }

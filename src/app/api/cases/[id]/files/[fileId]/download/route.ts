@@ -49,7 +49,7 @@ export async function GET(_request: Request, { params }: Params) {
     const now = new Date();
     const rec = await store.recordFileDownload(ctx.userId, fileId, now);
     const doc = await store.getDocument(rec.customerDocumentId);
-    const link = doc ? await documentDownloadUrl(doc, signer, now) : null;
+    const link = doc ? await documentDownloadUrl(doc, signer, now, ctx.userId) : null;
     if (!link) throw refused('FILE_NOT_FOUND');
     await store.markDownloadIssued(rec.downloadId);
     return noStore(

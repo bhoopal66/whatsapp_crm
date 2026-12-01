@@ -17,6 +17,7 @@ vi.mock('@/lib/submission-groups/server', () => ({
 }));
 
 import { GET } from './route';
+import { verifyMediaGrant } from '@/lib/media/media-grant';
 
 const TRAY = '22222222-2222-4222-8222-222222222222';
 const CHAT_URL =
@@ -64,13 +65,20 @@ describe('GET /api/desk/tray/[id]/preview', () => {
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
-    expect(await res.json()).toEqual({
-      url: '/api/media/chat-media/account-11111111-1111-4111-8111-111111111111/inbound/a.jpg',
-      expiresAt: null,
+    const body = (await res.json()) as Record<string, string>;
+    const path = 'account-11111111-1111-4111-8111-111111111111/inbound/a.jpg';
+    expect(body).toMatchObject({
       mime: 'image/jpeg',
       name: 'id.jpg',
       kind: 'image',
     });
+    const [base, query] = body.url.split('?');
+    expect(base).toBe(`/api/media/chat-media/${path}`);
+    // 380: the desk's SQL admitted the caller; the pass is theirs alone.
+    expect(
+      verifyMediaGrant(new URLSearchParams(query).get('g'), 'u-1', path)
+    ).toBe(true);
+    expect(Date.parse(body.expiresAt)).toBeGreaterThan(Date.now());
     expect(m.rpc).toHaveBeenCalledWith(
       'desk_tray_file_for_preview',
       expect.objectContaining({

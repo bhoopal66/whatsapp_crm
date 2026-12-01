@@ -16,7 +16,8 @@
  * then produces the URL here, then marks it issued. A signer failure
  * throws, so the row stays `url_issued = false`.
  */
-import { browserMediaUrl, parseOwnObjectUrl } from '@/lib/media/own-object';
+import { grantedChatMediaLink } from '@/lib/media/media-grant';
+import { parseOwnObjectUrl } from '@/lib/media/own-object';
 import { toPublicSupabaseUrl } from '@/lib/supabase/urls';
 
 import { CASE_FILES_BUCKET } from './intake-file';
@@ -75,10 +76,19 @@ export async function signCaseFilesObject(
   };
 }
 
-/** A chat-media object through the signed-in media route, else null. */
-export function chatMediaLink(mediaUrl: string | null): DownloadUrl | null {
+/**
+ * A chat-media object through the signed-in media route, with a pass for
+ * `viewerUserId` (migration 380): the caller has already been judged by
+ * the case's or the desk's own rules, which may admit a document from a
+ * chat they cannot see. Null for anything else, or with no key to sign.
+ */
+export function chatMediaLink(
+  mediaUrl: string | null,
+  viewerUserId: string,
+  now: Date = new Date()
+): DownloadUrl | null {
   if (parseOwnObjectUrl(mediaUrl)?.bucket !== 'chat-media') return null;
-  return { url: browserMediaUrl(mediaUrl!), expiresAt: null };
+  return grantedChatMediaLink(mediaUrl, viewerUserId, now.getTime());
 }
 
 /**
@@ -88,12 +98,13 @@ export function chatMediaLink(mediaUrl: string | null): DownloadUrl | null {
 export async function documentDownloadUrl(
   doc: Pick<CustomerDocumentRow, 'mediaUrl' | 'storageBucket' | 'storagePath'>,
   signer: CaseFilesSigner,
-  now: Date
+  now: Date,
+  viewerUserId: string
 ): Promise<DownloadUrl | null> {
   if (doc.storageBucket === CASE_FILES_BUCKET) {
     if (!safeObjectPath(doc.storagePath)) return null;
     return signCaseFilesObject(signer, doc.storagePath, now);
   }
   if (doc.storageBucket) return null;
-  return chatMediaLink(doc.mediaUrl);
+  return chatMediaLink(doc.mediaUrl, viewerUserId, now);
 }
