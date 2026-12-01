@@ -6,7 +6,10 @@ import {
   mirrorInboundMedia,
   normalizeMimeType,
 } from './mirror-inbound-media';
-import { buildMediaPath, MEDIA_MAX_BYTES } from '@/lib/storage/upload-media';
+import {
+  buildMediaPath,
+  CHAT_MEDIA_MAX_BYTES as MEDIA_MAX_BYTES,
+} from '@/lib/storage/upload-media';
 
 const ACCOUNT = '11111111-2222-3333-4444-555555555555';
 const MEDIA_ID = '1234567890123456';
@@ -319,6 +322,24 @@ describe('mirrorInboundMedia', () => {
     expect(url).toBeNull();
     expect(download).not.toHaveBeenCalled();
     expect(uploads).toHaveLength(0);
+  });
+
+  it('keeps a file of up to 100 MB (379): the 27.8 MB group document of 2026-11-30', async () => {
+    expect(MEDIA_MAX_BYTES).toBe(100 * 1024 * 1024);
+    const { storage, uploads } = fakeStorage();
+    const download = fakeDownload(27_827_553, 'application/pdf');
+
+    const url = await mirrorInboundMedia({
+      ...BASE,
+      storage,
+      mimeType: 'application/pdf',
+      fileSize: 27_827_553,
+      download,
+    });
+
+    expect(url).not.toBeNull();
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(uploads).toHaveLength(1);
   });
 
   it('skips media that turns out oversized once downloaded', async () => {

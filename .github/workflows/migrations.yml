@@ -1951,3 +1951,9 @@ jobs:
       # import queue takes text work before file recovery. Rolled back.
       - name: Verify chat media repair (378)
         run: supabase db query --local --file supabase/ci/verify-chat-media-repair.sql
+
+      # Migration 379: the chat-media bucket keeps files up to 100 MB, and
+      # the migration never lowers a larger limit; flow-media keeps 16 MB.
+      # Rolled back.
+      - name: Verify chat media 100 MB (379)
+        run: supabase db query --local --file supabase/ci/verify-chat-media-100mb.sql

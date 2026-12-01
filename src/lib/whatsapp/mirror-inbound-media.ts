@@ -9,7 +9,10 @@ import {
   isMetaMediaHost,
 } from './meta-api';
 import { extensionForMime } from '@/lib/media/filename';
-import { buildMediaPath, MEDIA_MAX_BYTES } from '@/lib/storage/upload-media';
+import {
+  buildMediaPath,
+  CHAT_MEDIA_MAX_BYTES as MEDIA_MAX_BYTES,
+} from '@/lib/storage/upload-media';
 import { toPublicSupabaseUrl } from '@/lib/supabase/urls';
 import { createHash } from 'node:crypto';
 

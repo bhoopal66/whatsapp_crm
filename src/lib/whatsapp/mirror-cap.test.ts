@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BodyTooLargeError } from '@/lib/media/capped-body';
-import { MEDIA_MAX_BYTES } from '@/lib/storage/upload-media';
+import { CHAT_MEDIA_MAX_BYTES as MEDIA_MAX_BYTES } from '@/lib/storage/upload-media';
 import { mirrorInboundMedia } from './mirror-inbound-media';
 
 afterEach(() => vi.restoreAllMocks());

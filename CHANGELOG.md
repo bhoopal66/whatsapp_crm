@@ -12,6 +12,16 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: received files up to 100 MB are kept (**Migration required: 379**)
+
+- A WhatsApp file someone sends you (in a chat, a WhatsApp group or a submission group) is now kept in the workspace's own storage up to 100 MB, not 16 MB. Larger files used to stay only on the gateway's link and stopped opening after about 30 days. What you send keeps WhatsApp's own limits per kind.
+- Phone-linked (OpenWA) numbers: the gateway itself hands over files up to 50 MB by default (`MEDIA_DOWNLOAD_MAX_BYTES`).
+- Self-hosting: apply `supabase/migrations/379_chat_media_100mb.sql`, and raise Storage's own `FILE_SIZE_LIMIT` to at least `104857600` (the Supabase docker default is 50 MB), then recreate the storage container. 023 and 039 set the old 16 MB limit: apply in order, once (re-apply 379 after them).
+
+### Changed: HR staff see only HR templates
+
+- Members of the HR department now see and send only templates whose name starts with `hr_`; everyone else never sees those, and owners and admins see every template. A send outside this rule is refused before anything goes out. No migration.
+
 ### Fixed: files in personal-number chats, WhatsApp groups and submission groups (**Migration required: 378**)
 
 - Personal WhatsApp numbers: a photo, video, document, voice note or sticker the person sends from their own phone now shows as the file in their chat, not as "[voice note]" or "[document]". The chat history imported when the number was scanned gets the files of the newest 100 messages of each chat, fetched in the background; older files stay as labels, because WhatsApp Web hands out recent files only. A disconnected number gets its files once it is connected again.

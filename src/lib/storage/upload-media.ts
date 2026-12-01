@@ -16,8 +16,22 @@ import { chatMediaStoredMime, safeStoredMime } from './safe-mime';
  * composer call this so the logic lives in exactly one place.
  */
 
-/** 16 MB — matches the `file_size_limit` on both buckets (migrations 016/020/023). */
+/**
+ * 16 MB — the `flow-media` bucket's `file_size_limit` (016/020), and the
+ * ceiling for a Flows builder upload. `chat-media` keeps more since 379:
+ * see {@link CHAT_MEDIA_MAX_BYTES}.
+ */
 export const MEDIA_MAX_BYTES = 16 * 1024 * 1024;
+
+/**
+ * 100 MB — the `chat-media` bucket's `file_size_limit` since migration 379
+ * (16 MB before), and so the largest received WhatsApp file the inbound
+ * mirror keeps: a 27.8 MB document sent into a group was never copied and
+ * died with the gateway's link. Self-hosted Storage needs its own
+ * `FILE_SIZE_LIMIT` at least this high. Sends keep WhatsApp's per-kind caps
+ * ({@link MEDIA_MAX_BYTES_BY_KIND}).
+ */
+export const CHAT_MEDIA_MAX_BYTES = 100 * 1024 * 1024;
 
 /**
  * Per-kind upload ceilings that mirror Meta's WhatsApp Cloud API caps so
