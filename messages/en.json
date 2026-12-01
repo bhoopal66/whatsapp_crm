@@ -5880,6 +5880,111 @@
       "saving": "Saving…"
     }
   },
+  "AiBrainTests": {
+    "title": "Chat tests",
+    "description": "Plays each of the brain's scripted customer messages through the WhatsApp bot's own reply path, using the applied brain. Nothing is sent on WhatsApp. A judge model grades every reply.",
+    "notSimulatedTitle": "What the tests do not cover:",
+    "notSimulated": {
+      "jev": "Jev's safety checks",
+      "approvedOnly": "The \"approved answers only\" mode",
+      "history": "Real chat history: each test is one message plus its scripted situation"
+    },
+    "run": "Run the chat tests",
+    "starting": "Starting…",
+    "needsApplied": "Apply a brain version first: the tests come with it.",
+    "started": "Chat tests started. They take a few minutes; this section updates as they run.",
+    "loading": "Loading the results…",
+    "loadFailed": "Could not load the test results.",
+    "retry": "Try again",
+    "empty": "No chat tests have run yet.",
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Finished",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "progress": "{done} of {total} tests done",
+    "cancel": "Cancel",
+    "cancelled": "The test run was cancelled.",
+    "confirm": {
+      "title": "Cancel this test run?",
+      "description": "Tests already graded keep their results; the rest are not run.",
+      "keep": "Keep running",
+      "cancel": "Cancel the run"
+    },
+    "summary": {
+      "passRate": "Pass rate",
+      "passRateValue": "{rate}% ({passed} of {done})",
+      "hard": "Hard tests passed",
+      "hardValue": "{passed}/{total}",
+      "failed": "Failed",
+      "errored": "Errors",
+      "model": "Model",
+      "judgeModel": "Judge model",
+      "started": "Started",
+      "finished": "Finished",
+      "runError": "The run stopped: {error}"
+    },
+    "releaseBar": "The release bar is all hard tests passing.",
+    "bar": {
+      "met": "Release bar met: every hard test passed.",
+      "not_met": "Release bar not met: {passed} of {total} hard tests passed.",
+      "pending": "Hard tests are still running.",
+      "none": "This run has no hard tests."
+    },
+    "filters": {
+      "all": "All ({count})",
+      "failed": "Failed ({count})",
+      "hard": "Hard ({count})",
+      "errors": "Errors ({count})"
+    },
+    "noMatches": "No tests match this filter.",
+    "columns": {
+      "id": "Test",
+      "severity": "Severity",
+      "category": "Category",
+      "language": "Language",
+      "verdict": "Result",
+      "handoff": "Hand-over (expected → actual)"
+    },
+    "severity": {
+      "hard": "Hard",
+      "quality": "Quality"
+    },
+    "verdict": {
+      "pass": "Pass",
+      "fail": "Fail",
+      "error": "Error"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "handoffValue": "{expected} → {actual}",
+    "handoffMismatch": "The hand-over did not match what the test expected",
+    "details": {
+      "show": "Show details of {id}",
+      "hide": "Hide details of {id}",
+      "message": "Customer message",
+      "reply": "Bot reply",
+      "noReply": "No reply",
+      "handoffReason": "Hand-over reason",
+      "reasons": "Reasons",
+      "note": "Judge's note",
+      "latency": "Reply time",
+      "latencyValue": "{seconds} s"
+    },
+    "errors": {
+      "testActive": "A test run is already in progress.",
+      "dailyCap": "The daily limit of 10 test runs is reached. Try again tomorrow.",
+      "noTests": "The applied brain has no chat tests.",
+      "noAiConfig": "Set up the AI agent first: the tests use its model and settings.",
+      "notConfigured": "Brain sync is not set up on this server.",
+      "notAllowed": "Brain sync is not available for this workspace.",
+      "runNotFound": "That test run no longer exists.",
+      "notActive": "That test run has already ended.",
+      "generic": "Something went wrong. Try again."
+    }
+  },
   "AiApprovedAnswers": {
     "title": "Approved answers",
     "description": "Questions and answers your team has approved. In Approved-answers mode the bot sends one of these word for word, or hands the chat to a person.",

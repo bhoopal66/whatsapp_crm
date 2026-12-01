@@ -41,6 +41,7 @@ import {
   updateState,
 } from '@/lib/brain-sync/view';
 import { BrainPreviewCard } from './ai-brain-preview';
+import { AiBrainTests } from './ai-brain-tests';
 
 type Pending =
   | { kind: 'apply'; hash: string }
@@ -577,6 +578,8 @@ export function AiBrain() {
           setPending({ kind: 'rollback', runId: r.id, hash: r.bundle_hash })
         }
       />
+
+      <AiBrainTests latest={data.tests} canRun={data.applied !== null} />
 
       <ConfirmDialog
         open={pending !== null}
