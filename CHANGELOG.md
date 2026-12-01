@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: Brain sync, the bot's content from the brain repository (**Migration required: 384**)
+
+- Settings → AI Agents has a **Brain** tab for owners and admins of allowed workspaces. It shows where the content comes from (repository, branch, commit, last check), a preview of every change, and **Apply**. History keeps the last 50 applies; **Roll back** re-applies an older one. If the workspace drifts from the applied version (someone edited the prompt or deleted a brain document), the tab says so and **Re-apply** repairs it.
+- The brain manages the bot's system prompt, strict grounding, hand-off message, escalation keywords, sensitive-data reply, partner banks, its knowledge documents and its approved answers. The CRM keeps auto-reply on/off, which numbers answer, the answer mode and Jev's safety checks. Things the brain manages show a **From the Brain** badge or a **Managed by the brain** notice; a hand edit is replaced at the next apply. Documents you upload are never touched.
+- **Chat tests**: run the applied bundle's tests (today 100) through the bot's own reply path, graded by a judge model. Nothing is sent on WhatsApp. One run at a time, 10 a day. Their cost shows in AI usage as **Chat tests**.
+- Self-hosting: apply `supabase/migrations/384_brain_sync.sql` before the new build; the old build runs on it. Set `BRAIN_BUNDLE_DIR` (normally `/var/lib/wacrm-brain`) and `BRAIN_ACCOUNT_IDS` (workspace ids, comma-separated); with either empty the feature is off. Enable `wacrm-brain-mirror.timer`, which copies the verified bundle every 5 minutes. Guide: `docs/brain-sync.md`.
+
 ### Changed: Taamul Connect is Taamul's own project
 
 - The repository no longer points at the open-source template it started from: a new README with today's features, a contributing guide for Taamul's team, issue and pull-request templates, the security and conduct contacts, the MCP server's listing and the package metadata are Taamul's. `LICENSE` keeps the original MIT notice next to Taamul's, as the license requires.
