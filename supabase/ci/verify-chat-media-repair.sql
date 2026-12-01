@@ -16,6 +16,13 @@
 -- 0) and conversation_id (FK to conversations, ON DELETE SET NULL),
 -- none of them granted to anon or authenticated.
 --
+-- claim_personal_history_import takes first a job with text still to
+-- import (queued, listing, or a chat still pending), then the oldest:
+-- a newer queued job beats an older job with only its media phase left,
+-- a running job with a pending chat beats a media-only one either way
+-- round, two media-only jobs go oldest first, and a job under an
+-- unexpired lease is never returned. service_role only.
+--
 -- ONE statement on purpose: `supabase db query --file` sends the file
 -- as a single prepared statement and rejects several. The fixtures are
 -- rolled back by a sentinel exception; the results survive in plpgsql
@@ -28,6 +35,12 @@ DECLARE
   a_other UUID := '00000000-0000-4000-8000-000000378999';
   a_acct  UUID;
   w1      UUID;
+  wa      UUID;
+  wb      UUID;
+  wc      UUID;
+  wd      UUID;
+  v_cfg   UUID;
+  v_cnt   INT;
   c1      UUID;
   g1      UUID;
   tok     UUID;
@@ -340,6 +353,101 @@ BEGIN
       failed := failed || format('media_status %s was refused', r);
     END IF;
   END LOOP;
+
+  -- ---------- claim_personal_history_import: text work first ----------
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+    n := n + 1;
+    IF has_function_privilege(r, 'public.claim_personal_history_import(int)', 'EXECUTE') THEN
+      failed := failed || format('%s may execute claim_personal_history_import', r);
+    END IF;
+  END LOOP;
+  n := n + 1;
+  IF NOT has_function_privilege('service_role', 'public.claim_personal_history_import(int)', 'EXECUTE') THEN
+    failed := failed || 'service_role may not execute claim_personal_history_import'::text;
+  END IF;
+
+  -- Four jobs, oldest first: wa running with every chat done (media
+  -- phase only), wb queued, wc running with a chat still pending, wd
+  -- running with only done and skipped chats (media phase only). Every
+  -- other job is put under a lease so it cannot be claimed here. now()
+  -- is fixed for the transaction, so a claimed lease stays unexpired.
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
+  VALUES (u_owner, a_acct, 'whapi', 'CMR-378-CA', 'x', 'connected', false) RETURNING id INTO wa;
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
+  VALUES (u_owner, a_acct, 'whapi', 'CMR-378-CB', 'x', 'connected', false) RETURNING id INTO wb;
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
+  VALUES (u_owner, a_acct, 'whapi', 'CMR-378-CC', 'x', 'connected', false) RETURNING id INTO wc;
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
+  VALUES (u_owner, a_acct, 'whapi', 'CMR-378-CD', 'x', 'connected', false) RETURNING id INTO wd;
+  UPDATE personal_history_imports SET lease_until = 'infinity' WHERE lease_until IS DISTINCT FROM 'infinity';
+  INSERT INTO personal_history_imports (config_id, account_id, user_id, status, created_at) VALUES
+    (wa, a_acct, u_owner, 'running', '2000-01-01 00:00:00+00'),
+    (wb, a_acct, u_owner, 'queued',  '2000-01-02 00:00:00+00'),
+    (wc, a_acct, u_owner, 'running', '2000-01-03 00:00:00+00'),
+    (wd, a_acct, u_owner, 'running', '2000-01-04 00:00:00+00');
+  INSERT INTO personal_history_import_chats (config_id, chat_id, name, status) VALUES
+    (wa, 'cmr378-a1@c.us', 'CMR a1', 'done'),
+    (wa, 'cmr378-a2@c.us', 'CMR a2', 'done'),
+    (wc, 'cmr378-c1@c.us', 'CMR c1', 'done'),
+    (wc, 'cmr378-c2@c.us', 'CMR c2', 'pending'),
+    (wd, 'cmr378-d1@c.us', 'CMR d1', 'done'),
+    (wd, 'cmr378-d2@c.us', 'CMR d2', 'skipped');
+
+  -- A newer queued job beats an older media-only one.
+  SELECT count(*), max(config_id::text)::uuid INTO v_cnt, v_cfg FROM claim_personal_history_import(60);
+  n := n + 1;
+  IF v_cnt IS DISTINCT FROM 1 OR v_cfg IS DISTINCT FROM wb THEN
+    failed := failed || format('the claim took %s job(s) (%s), not the newer queued job ahead of the older media-only one',
+                               v_cnt, coalesce(v_cfg::text, 'none'));
+  END IF;
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM personal_history_imports
+                  WHERE config_id = wb AND lease_until > now() AND started_at IS NOT NULL) THEN
+    failed := failed || 'the claimed queued job was not leased'::text;
+  END IF;
+
+  -- wb is leased now: a newer running job with a pending chat beats the
+  -- older media-only wa.
+  SELECT count(*), max(config_id::text)::uuid INTO v_cnt, v_cfg FROM claim_personal_history_import(60);
+  n := n + 1;
+  IF v_cnt IS DISTINCT FROM 1 OR v_cfg IS DISTINCT FROM wc THEN
+    failed := failed || format('the claim took %s job(s) (%s), not the newer job with a pending chat ahead of the older media-only one',
+                               v_cnt, coalesce(v_cfg::text, 'none'));
+  END IF;
+
+  -- wa leased away: the older wc (pending chat, its lease released)
+  -- beats the newer media-only wd.
+  UPDATE personal_history_imports SET lease_until = 'infinity' WHERE config_id = wa;
+  UPDATE personal_history_imports SET lease_until = NULL WHERE config_id = wc;
+  SELECT count(*), max(config_id::text)::uuid INTO v_cnt, v_cfg FROM claim_personal_history_import(60);
+  n := n + 1;
+  IF v_cnt IS DISTINCT FROM 1 OR v_cfg IS DISTINCT FROM wc THEN
+    failed := failed || format('the claim took %s job(s) (%s), not the older job with a pending chat ahead of the newer media-only one',
+                               v_cnt, coalesce(v_cfg::text, 'none'));
+  END IF;
+
+  -- Two media-only jobs: the older wa (lease expired) before wd.
+  UPDATE personal_history_imports SET lease_until = now() - interval '1 second' WHERE config_id = wa;
+  SELECT count(*), max(config_id::text)::uuid INTO v_cnt, v_cfg FROM claim_personal_history_import(60);
+  n := n + 1;
+  IF v_cnt IS DISTINCT FROM 1 OR v_cfg IS DISTINCT FROM wa THEN
+    failed := failed || format('the claim took %s job(s) (%s), not the older of two media-only jobs',
+                               v_cnt, coalesce(v_cfg::text, 'none'));
+  END IF;
+  SELECT count(*), max(config_id::text)::uuid INTO v_cnt, v_cfg FROM claim_personal_history_import(60);
+  n := n + 1;
+  IF v_cnt IS DISTINCT FROM 1 OR v_cfg IS DISTINCT FROM wd THEN
+    failed := failed || format('the claim took %s job(s) (%s), not the remaining media-only job',
+                               v_cnt, coalesce(v_cfg::text, 'none'));
+  END IF;
+
+  -- Every job is under an unexpired lease now, the queued wb and the
+  -- pending wc among them: nothing is returned.
+  SELECT count(*) INTO v_cnt FROM claim_personal_history_import(60);
+  n := n + 1;
+  IF v_cnt IS DISTINCT FROM 0 THEN
+    failed := failed || format('the claim returned %s job(s) under an unexpired lease', v_cnt);
+  END IF;
 
   RAISE EXCEPTION USING ERRCODE = 'ZT378', MESSAGE = 'verify-chat-media-repair rollback';
   EXCEPTION WHEN SQLSTATE 'ZT378' THEN
