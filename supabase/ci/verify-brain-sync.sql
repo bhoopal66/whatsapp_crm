@@ -17,7 +17,16 @@
 -- refused); P0001 without ai_configs and success with no `bot` key; the
 -- newest-50 run retention; the snapshot's keys and its one `current`
 -- run; one active test run per account and UNIQUE(run_id, test_id);
--- and ai_usage_log mode 'brain_test'.
+-- and ai_usage_log mode 'brain_test'. Review fixes: a brain-retired
+-- answer listed again as a draft comes back as a draft; a rollback
+-- whose bundle differs from the run's, an LRN- ref and a ref listed
+-- twice are refused (22023); a [TO CONFIRM] answer sent as approved
+-- lands as to_confirm; a CRM-made answer the bundle lists becomes
+-- brain-managed with the brain's text; p_force repairs a drifted
+-- workspace (a deleted document, a hand-edited prompt) while the same
+-- call without it answers no_change; service_role updates only
+-- brain_sync_runs.summary; a test result must share its run's account;
+-- no 7-argument brain_apply_bundle is left.
 --
 -- ONE statement on purpose: `supabase db query --file` sends the file
 -- as a single prepared statement and rejects several. The CLI drops
@@ -37,6 +46,10 @@ DECLARE
   v_h1     TEXT := encode(sha256('vbs384 bundle 1'::bytea), 'hex');
   v_h2     TEXT := encode(sha256('vbs384 bundle 2'::bytea), 'hex');
   v_h3     TEXT := encode(sha256('vbs384 bundle 3'::bytea), 'hex');
+  v_h4     TEXT := encode(sha256('vbs384 bundle 4'::bytea), 'hex');
+  v_b4     JSONB;
+  v_run4   UUID;
+  v_run5   UUID;
   v_b1     JSONB;
   v_b2     JSONB;
   v_bad    JSONB;
@@ -105,6 +118,15 @@ BEGIN
     RETURNS text LANGUAGE sql AS $body$
       SELECT pg_temp.bs_try(p_uid, format(
         'select public.brain_apply_bundle(%L::uuid, %L::text, %L::text, %L::text, %L::jsonb, %L::text, %L::uuid)::text',
+        p_acct, p_base, p_hash, p_commit, p_bundle, p_kind, p_rb))
+    $body$
+  $fn$;
+  EXECUTE $fn$
+    CREATE FUNCTION pg_temp.bs_force(p_uid uuid, p_acct uuid, p_base text,
+      p_hash text, p_commit text, p_bundle jsonb, p_kind text, p_rb uuid)
+    RETURNS text LANGUAGE sql AS $body$
+      SELECT pg_temp.bs_try(p_uid, format(
+        'select public.brain_apply_bundle(%L::uuid, %L::text, %L::text, %L::text, %L::jsonb, %L::text, %L::uuid, true)::text',
         p_acct, p_base, p_hash, p_commit, p_bundle, p_kind, p_rb))
     $body$
   $fn$;
@@ -231,7 +253,7 @@ BEGIN
   FOR v_tbl IN
     SELECT * FROM (VALUES
       ('brain_sync_state',   ARRAY['SELECT']),
-      ('brain_sync_runs',    ARRAY['SELECT', 'UPDATE']),
+      ('brain_sync_runs',    ARRAY['SELECT']),
       ('brain_test_runs',    ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']),
       ('brain_test_results', ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE'])
     ) AS t(tbl, svc)
@@ -270,7 +292,7 @@ BEGIN
 
   FOR v_rec IN
     SELECT * FROM (VALUES
-      ('public.brain_apply_bundle(uuid, text, text, text, jsonb, text, uuid)'),
+      ('public.brain_apply_bundle(uuid, text, text, text, jsonb, text, uuid, boolean)'),
       ('public.brain_sync_snapshot(uuid)')
     ) AS t(fn)
   LOOP
@@ -283,6 +305,18 @@ BEGIN
       fails := array_append(fails, format('authenticated may not execute %s', v_rec.fn));
     END IF;
   END LOOP;
+
+  nchk := nchk + 1;
+  IF to_regprocedure('public.brain_apply_bundle(uuid, text, text, text, jsonb, text, uuid)') IS NOT NULL THEN
+    fails := array_append(fails, 'the 7-argument brain_apply_bundle overload is still there');
+  END IF;
+  -- service_role: UPDATE on brain_sync_runs.summary only (the server adds summary.index).
+  nchk := nchk + 1;
+  IF NOT has_column_privilege('service_role', 'public.brain_sync_runs', 'summary', 'UPDATE')
+     OR has_column_privilege('service_role', 'public.brain_sync_runs', 'bundle', 'UPDATE')
+     OR has_column_privilege('service_role', 'public.brain_sync_runs', 'previous', 'UPDATE') THEN
+    fails := array_append(fails, 'service_role column grants on brain_sync_runs: expected UPDATE on summary only');
+  END IF;
 
   -- ---------- callers who are not an admin of the workspace ----------
   FOR v_rec IN
@@ -576,6 +610,12 @@ BEGIN
     fails := array_append(fails, format('a rollback naming a run of another bundle: expected 22023, got %s', left(v_r, 200)));
   END IF;
 
+  v_r := pg_temp.bs_apply(u_admin, a_acct, v_h2, v_h1, 'c1', v_b2, 'rollback', v_run1);
+  nchk := nchk + 1;
+  IF v_r NOT LIKE 'ERROR 22023%brain_bad_rollback%' THEN
+    fails := array_append(fails, format('a rollback whose bundle differs from the named run''s: expected 22023 brain_bad_rollback, got %s', left(v_r, 200)));
+  END IF;
+
   v_r := pg_temp.bs_apply(u_admin, a_acct, v_h2, v_h1, 'c1', v_b1, 'rollback', v_run1);
   v_res := pg_temp.bs_json(v_r);
   v_run3 := (v_res ->> 'run_id')::uuid;
@@ -598,6 +638,13 @@ BEGIN
   nchk := nchk + 1;
   IF v_r IS DISTINCT FROM 'Brain prompt v1' THEN
     fails := array_append(fails, format('rollback: system_prompt is %s', v_r));
+  END IF;
+  -- KB-004 was retired by the second apply; bundle 1 lists it as a draft.
+  SELECT status, managed_by INTO v_rec FROM kb_entries WHERE account_id = a_acct AND ref = 'KB-004';
+  nchk := nchk + 1;
+  IF v_rec.status IS DISTINCT FROM 'draft' OR v_rec.managed_by IS DISTINCT FROM 'brain' THEN
+    fails := array_append(fails, format('retired-ref check: a brain-retired answer (KB-004) listed again as draft should come back as a brain-managed draft, is %s/%s',
+      v_rec.status, v_rec.managed_by));
   END IF;
   UPDATE brain_sync_runs SET created_at = '2026-01-03 00:00:00+00' WHERE id = v_run3;
 
@@ -743,6 +790,161 @@ BEGIN
   IF v_res IS NULL OR v_res -> 'bot' IS DISTINCT FROM 'null'::jsonb THEN
     fails := array_append(fails, format('snapshot without an ai_configs row: bot should be null: %s', v_res -> 'bot'));
   END IF;
+
+  -- ---------- review fixes: answers refs, a fourth bundle, repair ----------
+  -- State here: workspace a has bundle 1 applied (the rollback, run 3).
+  FOR v_rec IN
+    SELECT * FROM (VALUES
+      (v_b1 || jsonb_build_object('answers', (v_b1 -> 'answers') || jsonb_build_array(
+         (v_b1 #> '{answers,1}') || '{"ref":"lrn-abc123"}')),
+       'an answers ref in the CRM learner''s LRN- namespace'),
+      (v_b1 || jsonb_build_object('answers', (v_b1 -> 'answers') || jsonb_build_array(
+         (v_b1 #> '{answers,1}') || '{"ref":" kb-001 "}')),
+       'an answers ref listed twice (case and spaces aside)')
+    ) AS t(bundle, label)
+  LOOP
+    v_r := pg_temp.bs_apply(u_admin, a_acct, v_h1, v_h4, 'c4', v_rec.bundle, 'apply', NULL);
+    nchk := nchk + 1;
+    IF v_r NOT LIKE 'ERROR 22023%' THEN
+      fails := array_append(fails, format('%s: expected 22023, got %s', v_rec.label, left(v_r, 200)));
+    END IF;
+  END LOOP;
+
+  -- Bundle 4: bundle 1 plus a [TO CONFIRM] answer marked approved and
+  -- the CRM-made MAN-001 with the brain's text.
+  v_b4 := v_b1 || jsonb_build_object('answers', (v_b1 -> 'answers') || jsonb_build_array(
+    jsonb_build_object('ref', 'KB-005', 'audience', 'prospective_client', 'category', 'salary',
+      'question', 'Is there a minimum salary?', 'answer_en', '[TO CONFIRM] AED 5,000', 'answer_ar', NULL,
+      'handoff_after', false, 'status', 'approved', 'source', NULL, 'notes', NULL),
+    jsonb_build_object('ref', 'MAN-001', 'audience', 'existing_client', 'category', 'misc',
+      'question', 'A manual question?', 'answer_en', 'The brain''s answer', 'answer_ar', NULL,
+      'handoff_after', false, 'status', 'draft', 'source', NULL, 'notes', NULL)));
+  v_r := pg_temp.bs_apply(u_admin, a_acct, v_h1, v_h4, 'c4', v_b4, 'apply', NULL);
+  v_res := pg_temp.bs_json(v_r);
+  v_run4 := (v_res ->> 'run_id')::uuid;
+  nchk := nchk + 1;
+  IF v_res ->> 'status' IS DISTINCT FROM 'applied' OR v_run4 IS NULL THEN
+    fails := array_append(fails, format('bundle 4 did not apply: %s', left(v_r, 300)));
+  END IF;
+  SELECT status, managed_by INTO v_rec FROM kb_entries WHERE account_id = a_acct AND ref = 'KB-005';
+  nchk := nchk + 1;
+  IF v_rec.status IS DISTINCT FROM 'to_confirm' OR v_rec.managed_by IS DISTINCT FROM 'brain' THEN
+    fails := array_append(fails, format('a [TO CONFIRM] answer sent as approved should land as a brain-managed to_confirm, is %s/%s',
+      v_rec.status, v_rec.managed_by));
+  END IF;
+  SELECT status, managed_by, answer_en INTO v_rec FROM kb_entries WHERE account_id = a_acct AND ref = 'MAN-001';
+  nchk := nchk + 1;
+  IF v_rec.managed_by IS DISTINCT FROM 'brain' OR v_rec.answer_en IS DISTINCT FROM 'The brain''s answer'
+     OR v_rec.status IS DISTINCT FROM 'draft' THEN
+    fails := array_append(fails, format('a CRM-made answer the bundle lists should become brain-managed with the brain''s text: %s',
+      row_to_json(v_rec)));
+  END IF;
+
+  -- The workspace drifts: an admin deletes a managed document and edits the prompt.
+  v_r := pg_temp.bs_try(u_admin, format(
+    'delete from ai_knowledge_documents where account_id = %L and managed_by = ''brain'' and source_key = ''rates''', a_acct));
+  nchk := nchk + 1;
+  IF v_r <> '1' THEN
+    fails := array_append(fails, format('fixture: the admin could not delete the rates document: %s', v_r));
+  END IF;
+  -- ai_configs has no client UPDATE grant (Settings writes it server-side).
+  UPDATE ai_configs SET system_prompt = 'hand edit' WHERE account_id = a_acct;
+
+  v_r := pg_temp.bs_apply(u_admin, a_acct, v_h4, v_h4, 'c4', v_b4, 'apply', NULL);
+  nchk := nchk + 1;
+  IF pg_temp.bs_json(v_r) IS DISTINCT FROM '{"status":"no_change"}'::jsonb THEN
+    fails := array_append(fails, format('re-applying the applied bundle without p_force: expected no_change, got %s', left(v_r, 200)));
+  END IF;
+  SELECT system_prompt INTO v_r FROM ai_configs WHERE account_id = a_acct;
+  nchk := nchk + 1;
+  IF v_r IS DISTINCT FROM 'hand edit' THEN
+    fails := array_append(fails, format('no_change wrote the prompt (%s)', v_r));
+  END IF;
+  v_r := pg_temp.bs_force(u_admin, a_acct, NULL, v_h4, 'c4', v_b4, 'apply', NULL);
+  nchk := nchk + 1;
+  IF v_r NOT LIKE 'ERROR 40001%brain_stale%' THEN
+    fails := array_append(fails, format('p_force on a stale base: expected 40001 brain_stale, got %s', left(v_r, 200)));
+  END IF;
+  v_r := pg_temp.bs_force(u_admin, a_acct, v_h4, v_h4, 'c4', v_b4, 'rollback', v_run4);
+  nchk := nchk + 1;
+  IF v_r NOT LIKE 'ERROR 22023%brain_bad_force%' THEN
+    fails := array_append(fails, format('p_force with a rollback: expected 22023 brain_bad_force, got %s', left(v_r, 200)));
+  END IF;
+
+  v_r := pg_temp.bs_force(u_admin, a_acct, v_h4, v_h4, 'c4', v_b4, 'apply', NULL);
+  v_res := pg_temp.bs_json(v_r);
+  v_run5 := (v_res ->> 'run_id')::uuid;
+  nchk := nchk + 1;
+  IF v_res ->> 'status' IS DISTINCT FROM 'applied' OR v_run5 IS NULL
+     OR v_res #> '{summary,repair}' IS DISTINCT FROM 'true'::jsonb
+     OR v_res #> '{summary,bot_changed}' IS DISTINCT FROM '["system_prompt"]'::jsonb
+     OR v_res #> '{summary,knowledge,added}' IS DISTINCT FROM '1'::jsonb
+     OR NOT coalesce(v_res #> '{reindex,inserted}' @> '[{"key":"rates"}]'::jsonb, false) THEN
+    fails := array_append(fails, format('repair with p_force: expected applied, repair true, the prompt and rates back: %s', left(v_r, 400)));
+  END IF;
+  SELECT system_prompt INTO v_r FROM ai_configs WHERE account_id = a_acct;
+  nchk := nchk + 1;
+  IF v_r IS DISTINCT FROM 'Brain prompt v1' THEN
+    fails := array_append(fails, format('repair did not restore the prompt (%s)', v_r));
+  END IF;
+  nchk := nchk + 1;
+  IF NOT EXISTS (SELECT 1 FROM ai_knowledge_documents d
+                  WHERE d.account_id = a_acct AND d.managed_by = 'brain' AND d.source_key = 'rates'
+                    AND d.content = 'Rates v1') THEN
+    fails := array_append(fails, 'repair did not restore the deleted rates document');
+  END IF;
+  SELECT kind, base_hash, bundle_hash, summary INTO v_rec FROM brain_sync_runs WHERE id = v_run5;
+  nchk := nchk + 1;
+  IF v_rec.kind IS DISTINCT FROM 'apply' OR v_rec.base_hash IS DISTINCT FROM v_h4
+     OR v_rec.bundle_hash IS DISTINCT FROM v_h4 OR v_rec.summary -> 'repair' IS DISTINCT FROM 'true'::jsonb THEN
+    fails := array_append(fails, format('repair run row is wrong: %s', left(row_to_json(v_rec)::text, 300)));
+  END IF;
+  SELECT applied_hash INTO v_r FROM brain_sync_state WHERE account_id = a_acct;
+  nchk := nchk + 1;
+  IF v_r IS DISTINCT FROM v_h4 THEN
+    fails := array_append(fails, 'repair changed the applied hash');
+  END IF;
+
+  -- service_role updates summary (summary.index), never the bundle.
+  v_cnt := -1;
+  BEGIN
+    SET LOCAL ROLE service_role;
+    UPDATE brain_sync_runs SET summary = summary || '{"index":{"ok":1}}'::jsonb WHERE id = v_run5;
+    GET DIAGNOSTICS v_cnt = ROW_COUNT;
+    RESET ROLE;
+  EXCEPTION WHEN OTHERS THEN
+    RESET ROLE;
+    v_r := SQLSTATE || ': ' || SQLERRM;
+  END;
+  nchk := nchk + 1;
+  IF v_cnt <> 1 THEN
+    fails := array_append(fails, format('service_role could not UPDATE brain_sync_runs.summary (%s rows, %s)', v_cnt, v_r));
+  END IF;
+  SELECT summary -> 'index' INTO v_j FROM brain_sync_runs WHERE id = v_run5;
+  nchk := nchk + 1;
+  IF v_j IS DISTINCT FROM '{"ok":1}'::jsonb THEN
+    fails := array_append(fails, format('service_role summary update did not land: %s', v_j));
+  END IF;
+  nchk := nchk + 1;
+  BEGIN
+    SET LOCAL ROLE service_role;
+    UPDATE brain_sync_runs SET bundle = '{}'::jsonb WHERE id = v_run5;
+    RESET ROLE;
+    fails := array_append(fails, 'service_role could UPDATE brain_sync_runs.bundle');
+  EXCEPTION WHEN insufficient_privilege THEN
+    RESET ROLE;
+  END;
+
+  -- A result must belong to its run's workspace.
+  nchk := nchk + 1;
+  BEGIN
+    INSERT INTO brain_test_results (run_id, account_id, test_id, severity, client_message, expected_handoff, verdict)
+    VALUES (v_tr1, b_acct, 'T-OTHER', 'hard', 'Hello', false, 'pass');
+    fails := array_append(fails, 'a test result whose account differs from its run''s was accepted');
+    RAISE EXCEPTION USING ERRCODE = 'ZT385';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+            WHEN SQLSTATE 'ZT385' THEN NULL;
+  END;
 
   -- ---------- ai_usage_log mode ----------
   nchk := nchk + 1;
