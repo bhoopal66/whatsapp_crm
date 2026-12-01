@@ -588,6 +588,21 @@ describe('POST /api/whatsapp/send — HR templates', () => {
     expect(sendTemplateMessage).toHaveBeenCalledTimes(1);
   });
 
+  it('refuses any other template for an HR agent: HR staff send only hr_ ones', async () => {
+    callerDepartment = 'hr';
+
+    const res = await postContactTemplate();
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: 'HR staff can send only HR templates.',
+      code: 'hr_template',
+      retryable: false,
+    });
+    expect(conversationInserts).toHaveLength(0);
+    expect(sendTemplateMessage).not.toHaveBeenCalled();
+  });
+
   it('leaves other templates to a sales agent alone', async () => {
     const res = await postContactTemplate();
 

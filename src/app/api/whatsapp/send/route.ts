@@ -18,7 +18,7 @@ import { isWhatsAppProvider, loadChannels } from '@/lib/whatsapp/channels';
 import { isSendOrigin } from '@/lib/whatsapp/send-origin';
 import {
   HR_TEMPLATE_REFUSAL_CODE,
-  HR_TEMPLATE_REFUSAL_MESSAGE,
+  hrTemplateRefusalMessage,
   refusesHrTemplate,
 } from '@/lib/whatsapp/hr-templates';
 
@@ -149,7 +149,7 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json(
         {
-          error: HR_TEMPLATE_REFUSAL_MESSAGE,
+          error: hrTemplateRefusalMessage(template_name),
           code: HR_TEMPLATE_REFUSAL_CODE,
           retryable: false,
         },

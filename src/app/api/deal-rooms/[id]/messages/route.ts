@@ -24,7 +24,7 @@ import {
 } from '@/lib/auth/auth-unavailable';
 import {
   HR_TEMPLATE_REFUSAL_CODE,
-  HR_TEMPLATE_REFUSAL_MESSAGE,
+  hrTemplateRefusalMessage,
   refusesHrTemplate,
 } from '@/lib/whatsapp/hr-templates';
 
@@ -129,7 +129,7 @@ export async function POST(
       ) {
         return NextResponse.json(
           {
-            error: HR_TEMPLATE_REFUSAL_MESSAGE,
+            error: hrTemplateRefusalMessage(parsed.value.templateName),
             code: HR_TEMPLATE_REFUSAL_CODE,
           },
           { status: 403 }

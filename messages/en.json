@@ -674,7 +674,7 @@
       "optedOut": "This customer has opted out of messages, so the missed-call draft was not sent.",
       "sharedChatNumber": "This chat was shared with you, so you can reply only on the chat's own WhatsApp number.",
       "personalNumber": "You can't send from this colleague's own WhatsApp number. Switch the chat to a company number.",
-      "hrTemplate": "This template is for the HR team only.",
+      "hrTemplate": "This template isn't available to your department.",
       "attachmentExpired": "This attachment is too old to send again and has been removed. Attach the file again.",
       "maybeSentTitle": "May have been sent: check the chat before sending again",
       "copy": "Copy",
