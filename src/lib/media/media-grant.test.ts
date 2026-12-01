@@ -5,6 +5,7 @@ import {
   MEDIA_GRANT_TTL_SECONDS,
   mintMediaGrant,
   verifyMediaGrant,
+  withGroupMediaGrant,
   withMediaGrant,
 } from './media-grant';
 
@@ -117,6 +118,31 @@ describe('withMediaGrant', () => {
       '/api/whatsapp/media/9',
     ]) {
       expect(withMediaGrant(link, 'u-1', NOW)).toBe(link);
+    }
+  });
+});
+
+describe('withGroupMediaGrant', () => {
+  it("swaps a group message's own link for the app link with a pass", () => {
+    const stored = `https://db.example/storage/v1/object/public/chat-media/${PATH}`;
+    const out = withGroupMediaGrant(
+      { link: stored, filename: 'a.jpg' },
+      'u-1',
+      NOW
+    ) as { link: string; filename: string };
+    expect(out.filename).toBe('a.jpg');
+    const [base, query] = out.link.split('?');
+    expect(base).toBe(`/api/media/chat-media/${PATH}`);
+    expect(
+      verifyMediaGrant(new URLSearchParams(query).get('g'), 'u-1', PATH, NOW)
+    ).toBe(true);
+  });
+
+  it('leaves anything else as it is', () => {
+    const gateway = { link: 'https://gate.example/1.jpg' };
+    const card = { contacts: [{ name: 'A' }] };
+    for (const media of [null, undefined, 'x', [1], gateway, card]) {
+      expect(withGroupMediaGrant(media, 'u-1', NOW)).toBe(media);
     }
   });
 });

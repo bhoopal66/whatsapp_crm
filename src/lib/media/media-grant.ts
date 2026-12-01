@@ -116,3 +116,25 @@ export function withMediaGrant(
   if (!token) return link;
   return `${link}${link.includes('?') ? '&' : '?'}${MEDIA_GRANT_PARAM}=${token}`;
 }
+
+/**
+ * A group message's `media` jsonb (`{ link, … }`) with `link`, when it names
+ * one of our chat-media objects, replaced by the app link carrying a pass
+ * for `userId` (`groupMediaView` takes that link as it is). Anything else,
+ * a gateway's link included, comes back unchanged. For a route that read the
+ * message on the service role or through an audited archive, where the
+ * group's RLS that `customer_media_visible` asks would not admit the
+ * reader (an ENDED group, a case worker outside the group).
+ */
+export function withGroupMediaGrant(
+  media: unknown,
+  userId: string,
+  nowMs: number = Date.now()
+): unknown {
+  if (media === null || typeof media !== 'object' || Array.isArray(media))
+    return media;
+  const link = (media as { link?: unknown }).link;
+  if (typeof link !== 'string') return media;
+  const granted = grantedChatMediaLink(link, userId, nowMs);
+  return granted ? { ...media, link: granted.url } : media;
+}

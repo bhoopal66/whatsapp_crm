@@ -46,3 +46,14 @@ export function chatMediaAccessFromEnv(
 ): ChatMediaAccess {
   return raw?.trim().toLowerCase() === 'workspace' ? 'workspace' : 'chat';
 }
+
+/**
+ * Whether the per-chat check failed because the database has no
+ * `customer_media_visible` yet (382 not applied): PostgREST's PGRST202 (not
+ * in its schema cache) or Postgres's 42883 (undefined function). The route
+ * then keeps the rule from before 382 (workspace staff), so the app and the
+ * migration may be deployed in either order. Any other failure refuses.
+ */
+export function isMissingCheckFunction(code: unknown): boolean {
+  return code === 'PGRST202' || code === '42883';
+}

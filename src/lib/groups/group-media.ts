@@ -1,5 +1,7 @@
 import type { SharedContact } from '@/lib/whatsapp/contact-card';
-import { browserMediaUrl } from '@/lib/media/own-object';
+import { browserMediaUrl, parseOwnObjectPath } from '@/lib/media/own-object';
+
+const OWN_MEDIA_ROUTE = '/api/media/';
 
 /**
  * What a WhatsApp group message's attachment looks like on screen.
@@ -49,12 +51,22 @@ function str(v: unknown): string | null {
 /**
  * Only an absolute https link is ever put in an href or src: our public
  * storage origin or Whapi's. (A development stack on plain http shows its
- * copies as unavailable.)
+ * copies as unavailable.) Or our own media route's link to one of our
+ * objects, as a server route hands it out with a pass (382,
+ * `withGroupMediaGrant`): same origin, so it is kept as it is.
  */
 export function safeMediaUrl(v: unknown): string | null {
   const s = str(v);
   if (!s) return null;
   try {
+    if (s.startsWith(OWN_MEDIA_ROUTE)) {
+      const u = new URL(s, 'https://app.invalid');
+      return u.origin === 'https://app.invalid' &&
+        u.pathname.startsWith(OWN_MEDIA_ROUTE) &&
+        parseOwnObjectPath(u.pathname.slice(OWN_MEDIA_ROUTE.length))
+        ? s
+        : null;
+    }
     const u = new URL(s);
     return u.protocol === 'https:' ? u.toString() : null;
   } catch {
