@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GroupInboundMessage } from '@/lib/groups/inbound';
 
 import {
+  MEDIA_COPY_TIMEOUT_MS,
   recordSubmissionGroupInbound,
   senderKindOf,
+  type CopyMedia,
   type InboundStore,
 } from './inbound';
 import type { SubmissionGroup } from './store';
@@ -470,6 +472,125 @@ describe('recordSubmissionGroupInbound', () => {
       expect(throwing).toHaveBeenCalledTimes(2);
       expect(rejecting).toHaveBeenCalledTimes(2);
       err.mockRestore();
+    });
+  });
+
+  describe('a file is copied into our bucket before the write', () => {
+    const pdf = {
+      id: 'media-1',
+      link: 'https://s3.eu-central-1.wasabisys.com/in-files/doc.pdf',
+      mime_type: 'application/pdf',
+      filename: 'salary.pdf',
+      file_size: 1234,
+    };
+    const ours = {
+      ...pdf,
+      link: 'https://crm.example/supabase/storage/v1/object/public/chat-media/account-acc-1/inbound/media-1.pdf',
+    };
+    const docMsg = (over: Partial<GroupInboundMessage> = {}) =>
+      msg({ type: 'document', body: 'my salary', media: pdf, ...over });
+    const recordedMedia = (store: ReturnType<typeof fakeStore>) =>
+      vi.mocked(store.recordInbound).mock.calls.map(([input]) => input.media);
+
+    it('records our link, and the document hook files it', async () => {
+      const store = fakeStore();
+      const copyMedia = vi.fn(async () => ours);
+      const customerDocument = vi.fn();
+      const out = await recordSubmissionGroupInbound(
+        store,
+        channel,
+        [docMsg()],
+        { copyMedia, customerDocument }
+      );
+      expect(out).toMatchObject({ recorded: 1, failed: 0 });
+      expect(copyMedia).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'm-1', media: pdf })
+      );
+      expect(recordedMedia(store)).toEqual([ours]);
+      expect(customerDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ media: ours })
+      );
+    });
+
+    it('a file from the bank or anyone else is copied too', async () => {
+      const store = fakeStore();
+      await recordSubmissionGroupInbound(
+        store,
+        channel,
+        [docMsg({ senderWaId: '971550000002', type: 'video' })],
+        { copyMedia: async () => ours }
+      );
+      expect(recordedMedia(store)).toEqual([ours]);
+    });
+
+    it('no copy (opted out or failed) records the gateway link', async () => {
+      const store = fakeStore();
+      const customerDocument = vi.fn();
+      await recordSubmissionGroupInbound(store, channel, [docMsg()], {
+        copyMedia: async () => null,
+        customerDocument,
+      });
+      expect(recordedMedia(store)).toEqual([pdf]);
+      expect(customerDocument).toHaveBeenCalledWith(
+        expect.objectContaining({ media: pdf })
+      );
+    });
+
+    it('a throwing or rejecting copy still records the message', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const store = fakeStore();
+      const out = await recordSubmissionGroupInbound(
+        store,
+        channel,
+        [docMsg(), docMsg({ id: 'm-2' })],
+        {
+          copyMedia: vi
+            .fn<CopyMedia>()
+            .mockImplementationOnce(() => {
+              throw new Error('boom');
+            })
+            .mockRejectedValueOnce(new Error('storage down')),
+        }
+      );
+      expect(out).toMatchObject({ recorded: 2, failed: 0 });
+      expect(recordedMedia(store)).toEqual([pdf, pdf]);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('wasabisys');
+      warn.mockRestore();
+    });
+
+    it('a copy that hangs past the budget records the gateway link', async () => {
+      vi.useFakeTimers();
+      try {
+        const store = fakeStore();
+        const done = recordSubmissionGroupInbound(store, channel, [docMsg()], {
+          copyMedia: () => new Promise(() => {}),
+        });
+        await vi.advanceTimersByTimeAsync(MEDIA_COPY_TIMEOUT_MS);
+        expect(await done).toMatchObject({ recorded: 1, failed: 0 });
+        expect(recordedMedia(store)).toEqual([pdf]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('copies nothing for an echo, an unknown group or a message without a file', async () => {
+      const copyMedia = vi.fn(async () => ours);
+      const store = fakeStore();
+      await recordSubmissionGroupInbound(
+        store,
+        channel,
+        [
+          docMsg({ id: 'e', fromMe: true }),
+          docMsg({ id: 'u', waGroupId: 'other@g.us' }),
+          msg({ id: 't' }),
+          docMsg({ id: 'n', media: null }),
+          docMsg({ id: 'l', type: 'location' }),
+        ],
+        { copyMedia }
+      );
+      expect(copyMedia).not.toHaveBeenCalled();
+      expect(store.reconcileEcho).toHaveBeenCalledTimes(1);
+      expect(recordedMedia(store)).toEqual([null, null, pdf]);
     });
   });
 });

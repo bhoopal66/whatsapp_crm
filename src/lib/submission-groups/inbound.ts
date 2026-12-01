@@ -19,6 +19,7 @@
  */
 import { boundStoredText } from '@/lib/text/linear';
 import type { GroupChannel, GroupInboundMessage } from '@/lib/groups/inbound';
+import { hasGroupFile } from '@/lib/groups/inbound-media';
 import type { WhapiGroupEvent } from '@/lib/whatsapp/whapi-group-events';
 
 import type {
@@ -91,6 +92,50 @@ export interface InboundOutcome {
   failed: number;
 }
 
+/** `ownCopyOfGroupFile` bound to the number the message came in on. */
+export type CopyMedia = (
+  msg: GroupInboundMessage
+) => Promise<Record<string, unknown> | null>;
+
+/**
+ * How long a message waits for its file's copy before the gateway's link
+ * is recorded instead: the customer-document filing copy's budget
+ * (`FILING_COPY_TIMEOUT_MS`).
+ */
+export const MEDIA_COPY_TIMEOUT_MS = 20_000;
+
+/**
+ * The media to record. Whapi's link stops working after about 30 days,
+ * and nothing may update a submission-group row afterwards (writes are
+ * `sg_*` RPCs only), so a file is copied into our bucket BEFORE the write
+ * and the row, the SLA, document and intake hooks all carry our link.
+ * Whatever goes wrong with the copy (a throw, a rejection, a hang past
+ * the budget, no copy) the message is recorded with the gateway's media.
+ */
+async function mediaToRecord(
+  copyMedia: CopyMedia | undefined,
+  m: GroupInboundMessage
+): Promise<Record<string, unknown> | null> {
+  if (!copyMedia || !hasGroupFile(m)) return m.media;
+  // Swallowed before the race, so a copy still running after the timeout
+  // has nobody left to reject to. The log names ids only.
+  const copy = Promise.resolve()
+    .then(() => copyMedia(m))
+    .catch(() => {
+      console.warn(`[submission-groups] media copy for inbound ${m.id} failed`);
+      return null;
+    });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), MEDIA_COPY_TIMEOUT_MS);
+  });
+  try {
+    return (await Promise.race([copy, timedOut])) ?? m.media;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Who wrote, from the sender's digits. A hidden number (`…@lid`) matches
  * nobody, so it is 'other'.
@@ -125,6 +170,11 @@ export async function recordSubmissionGroupInbound(
     customerDocument?: GroupCustomerDocumentHook;
     /** A NEW customer text with a body (183's intake); never changes the counts. */
     customerText?: (msg: GroupCustomerText) => unknown;
+    /**
+     * The file's media with our own durable link, or null to keep the
+     * gateway's; asked before the write (see `mediaToRecord`).
+     */
+    copyMedia?: CopyMedia;
   } = {}
 ): Promise<InboundOutcome> {
   const out: InboundOutcome = {
@@ -168,6 +218,7 @@ export async function recordSubmissionGroupInbound(
         group.coordinatorPhone,
         group.coordinatorPhones
       );
+      const media = await mediaToRecord(opts.copyMedia, m);
       const recorded = await store.recordInbound({
         groupId: group.id,
         waMessageId: m.id,
@@ -175,7 +226,7 @@ export async function recordSubmissionGroupInbound(
         senderKind,
         type: m.type,
         body: m.body,
-        media: m.media,
+        media,
         waTimestamp: new Date(m.sentAt),
       });
       if (recorded) out.recorded++;
@@ -189,7 +240,7 @@ export async function recordSubmissionGroupInbound(
         recorded &&
         senderKind === 'customer' &&
         contactId &&
-        m.media &&
+        media &&
         (m.type === 'document' || m.type === 'image') &&
         opts.customerDocument
       )
@@ -199,7 +250,7 @@ export async function recordSubmissionGroupInbound(
           groupId: group.id,
           waMessageId: m.id,
           kind: m.type,
-          media: m.media,
+          media,
           caption: m.body,
           sentAt: m.sentAt,
         });

@@ -24,6 +24,7 @@ import {
 import {
   copyGroupMessageMedia,
   hasGroupFile,
+  ownCopyOfGroupFile,
 } from '@/lib/groups/inbound-media';
 import { recordSubmissionGroupInbound } from '@/lib/submission-groups/inbound';
 import { SubmissionGroupStore } from '@/lib/submission-groups/store';
@@ -395,6 +396,20 @@ async function runGroupMessage(
         customerText: async (m) => {
           intake.text(m);
           await recordGroupCustomerText(m);
+        },
+        // Before the write, so the row and the hooks carry our link; a
+        // number that cannot be loaded keeps Whapi's.
+        copyMedia: async (m) => {
+          let number: WhatsAppChannel;
+          try {
+            number = inboundChannel(event.provider, config);
+          } catch (e) {
+            console.warn(
+              `[submission-groups] no media copy for inbound ${m.id}: ${errorTag(e)}`
+            );
+            return null;
+          }
+          return ownCopyOfGroupFile(number, m);
         },
       }
     );

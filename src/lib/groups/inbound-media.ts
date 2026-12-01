@@ -12,6 +12,9 @@
  * ours. The write is a compare-and-set on the gateway id and link that were
  * read, so a row our send route, an erase or a retention job has written
  * meanwhile keeps what they wrote.
+ *
+ * A submission group's file is copied the same way but before its row is
+ * written (`ownCopyOfGroupFile`), since nothing may update that row.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -45,6 +48,69 @@ export function hasGroupFile(message: GroupInboundMessage): boolean {
     COPIED_TYPES.includes(message.type) &&
     (text(message.media?.id) ?? text(message.media?.link)) !== null
   );
+}
+
+/**
+ * Our URL for a copy of `media` (a group file's snake_case jsonb), or null
+ * when the mirror gave back anything else: the gateway's own link, or no
+ * link at all. Never throws (`resolveInboundMediaUrl` doesn't).
+ */
+async function ownCopyUrl(
+  channel: WhatsAppChannel,
+  message: Pick<GroupInboundMessage, 'id' | 'sentAt'>,
+  media: Record<string, unknown>
+): Promise<string | null> {
+  const size = media.file_size;
+  const url = await resolveInboundMediaUrl(
+    {
+      id: message.id,
+      timestamp: String(Math.floor(Date.parse(message.sentAt) / 1000)),
+      media: {
+        id: text(media.id),
+        link: text(media.link),
+        mimeType: text(media.mime_type),
+        filename: text(media.filename),
+        fileSize: typeof size === 'number' ? size : null,
+      },
+    },
+    channel,
+    { accountId: channel.accountId }
+  );
+  return url && isOurs(url, channel.accountId) ? url : null;
+}
+
+/**
+ * The message's media with `link` replaced by our durable copy, made
+ * BEFORE the message is recorded. For a submission group: its rows are
+ * written by `sg_*` RPCs only, so there is no row to point at the copy
+ * afterwards, and the hooks after the write (case SLA, customer
+ * documents, case intake) read the link that was recorded.
+ *
+ * Null when there is no file, the number opted out of copies (039, as
+ * above), or no copy of ours came back: the caller then records the
+ * gateway's link. Never throws, and logs ids only.
+ */
+export async function ownCopyOfGroupFile(
+  channel: WhatsAppChannel,
+  message: GroupInboundMessage
+): Promise<Record<string, unknown> | null> {
+  if (!message.media || !hasGroupFile(message)) return null;
+  if (channel.provider !== 'openwa' && !channel.mirrorInboundMedia) {
+    return null;
+  }
+  try {
+    const url = await ownCopyUrl(channel, message, message.media);
+    if (url) return { ...message.media, link: url };
+    console.warn(`[groups-webhook] no durable copy for message ${message.id}`);
+  } catch (error) {
+    const e = error as { code?: unknown; name?: unknown } | null;
+    console.warn(
+      `[groups-webhook] media copy failed for message ${message.id}: ${
+        text(e?.code) ?? text(e?.name) ?? 'unknown error'
+      }`
+    );
+  }
+  return null;
 }
 
 export async function copyGroupMessageMedia(
@@ -93,23 +159,8 @@ export async function copyGroupMessageMedia(
     if (link && isOurs(link, channel.accountId)) return;
     rowId = row.id;
 
-    const size = row.media.file_size;
-    const url = await resolveInboundMediaUrl(
-      {
-        id: message.id,
-        timestamp: String(Math.floor(Date.parse(message.sentAt) / 1000)),
-        media: {
-          id,
-          link,
-          mimeType: text(row.media.mime_type),
-          filename: text(row.media.filename),
-          fileSize: typeof size === 'number' ? size : null,
-        },
-      },
-      channel,
-      { accountId: channel.accountId }
-    );
-    if (!url || !isOurs(url, channel.accountId)) {
+    const url = await ownCopyUrl(channel, message, row.media);
+    if (!url) {
       console.warn(`[groups-webhook] no durable copy for message ${rowId}`);
       return;
     }
