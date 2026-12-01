@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   getMediaUrl: vi.fn(),
   downloadMedia: vi.fn(),
   upload: vi.fn(),
+  recordSg: vi.fn(),
 }));
 
 vi.mock('@/lib/whatsapp/provider', async (original) => ({
@@ -29,7 +30,7 @@ vi.mock('@/lib/flows/admin-client', () => ({
   }),
 }));
 vi.mock('@/lib/submission-groups/inbound', () => ({
-  recordSubmissionGroupInbound: async () => ({ failed: 0 }),
+  recordSubmissionGroupInbound: (...args: unknown[]) => h.recordSg(...args),
 }));
 vi.mock('@/lib/submission-groups/store', () => ({
   SubmissionGroupStore: class {},
@@ -198,6 +199,7 @@ beforeEach(() => {
   updates = 0;
   publicBucket = BUCKET;
   h.upload.mockResolvedValue({ error: null });
+  h.recordSg.mockResolvedValue({ failed: 0 });
   h.getMediaUrl.mockResolvedValue({
     url: 'http://127.0.0.1:2785/media',
     mimeType: 'application/octet-stream',
@@ -387,5 +389,67 @@ describe('a file sent in a WhatsApp group', () => {
     expect(stored().media).toEqual(message!.media);
     expect(h.getMediaUrl).not.toHaveBeenCalled();
     expect(updates).toBe(0);
+  });
+});
+
+describe('a file sent in a submission group', () => {
+  /** The copy the webhook hands the submission-group writer, called as it would. */
+  async function sgCopy(message: GroupInboundMessage | null, config?: Row) {
+    // Not a WhatsApp group of ours: only the submission-group path copies.
+    tables.whatsapp_groups = [];
+    await process('whapi', message, { config });
+    const opts = h.recordSg.mock.calls[0][3] as {
+      copyMedia: (m: GroupInboundMessage) => Promise<Row | null>;
+    };
+    return opts.copyMedia(message!);
+  }
+
+  it('whapi: is copied before the write, the rest of the media kept', async () => {
+    const copied = await sgCopy(whapi());
+    expect(h.downloadMedia).toHaveBeenCalledTimes(1);
+    expect(h.downloadMedia.mock.calls[0][0].downloadUrl).toBe(WHAPI_LINK);
+    expect(copied).toEqual({
+      id: 'pdf-abc',
+      link: expect.stringContaining(OURS),
+      mime_type: 'application/pdf',
+      filename: 'licence.pdf',
+      file_size: 12,
+    });
+  });
+
+  it('whapi: behind a Supabase path prefix (production) the copy is still ours', async () => {
+    publicBucket =
+      'https://crm.example/supabase/storage/v1/object/public/chat-media/';
+    const copied = await sgCopy(whapi());
+    expect(copied?.link).toMatch(
+      new RegExp(
+        `^https://crm\\.example/supabase/storage/v1/object/public/chat-media/account-${ACCT}/inbound/`
+      )
+    );
+  });
+
+  it('a number that opted out of copies keeps the link', async () => {
+    expect(await sgCopy(whapi(), { mirror_inbound_media: false })).toBeNull();
+    expect(h.downloadMedia).not.toHaveBeenCalled();
+  });
+
+  it('a failed copy keeps the link, and logs no number or link', async () => {
+    h.downloadMedia.mockRejectedValue(new Error('503'));
+    expect(await sgCopy(whapi())).toBeNull();
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).toContain('no durable copy for message w1');
+    expect(logged).not.toMatch(/971500000001|gate\.example/);
+  });
+
+  it('a copy that is not in our bucket keeps the link', async () => {
+    publicBucket = 'https://elsewhere.example/files/';
+    expect(await sgCopy(whapi())).toBeNull();
+  });
+
+  it('a message without a file copies nothing', async () => {
+    expect(
+      await sgCopy(whapi({ type: 'text', text: { body: 'hi' } }))
+    ).toBeNull();
+    expect(h.downloadMedia).not.toHaveBeenCalled();
   });
 });
