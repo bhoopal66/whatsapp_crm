@@ -76,6 +76,24 @@ describe('POST /api/account/invitations', () => {
     }
   );
 
+  it('refuses, writing nothing, when the app cannot tell its own address', async () => {
+    // No NEXT_PUBLIC_SITE_URL and a request with no Host header: there is
+    // no outside fallback domain to send people to.
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    mocks.getCurrentAccount.mockResolvedValue(ctx('admin'));
+    const res = await POST(request({ role: 'agent' }));
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/NEXT_PUBLIC_SITE_URL/);
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("puts the app's own address in the link", async () => {
+    mocks.getCurrentAccount.mockResolvedValue(ctx('admin'));
+    const res = await POST(request({ role: 'agent' }));
+    expect(res.status).toBe(201);
+    expect((await res.json()).url).toMatch(/^https:\/\/crm\.example\//);
+  });
+
   it('lets an admin invite an admin', async () => {
     mocks.getCurrentAccount.mockResolvedValue(ctx('admin'));
     const res = await POST(request({ role: 'admin' }));

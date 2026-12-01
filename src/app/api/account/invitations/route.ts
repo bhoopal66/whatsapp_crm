@@ -52,9 +52,10 @@ import {
 //      operator to set an env var.
 //   3. `Host` header + the protocol the request arrived on —
 //      bare deployments without a proxy.
-//   4. Last-resort marketing-site fallback. Only hit if the
-//      request has no Host header at all, which is essentially
-//      impossible from a real browser. Logs a warning so the
+//   4. None of the above: the invitation is refused (500). Only
+//      hit if the request has no Host header at all, which is
+//      essentially impossible from a real browser, or the host is
+//      not on `ALLOWED_INVITE_HOSTS`. Logs a warning so the
 //      operator can spot the misconfig.
 //
 // Defense-in-depth: `ALLOWED_INVITE_HOSTS`
@@ -69,22 +70,16 @@ import {
 //
 //   When `ALLOWED_INVITE_HOSTS` is set (comma-separated hostnames),
 //   we validate the derived host against the list. Anything not
-//   on the list falls through to the hard-coded fallback with a
+//   on the list is refused (no invitation is created) with a
 //   loud console.warn. Operators who care about this attack
 //   surface should set this to their canonical hostnames; everyone
 //   else gets today's permissive behavior.
 //
-// Previous implementation hard-defaulted to `https://wacrm.tech`
-// (the docs/marketing site, a different repo). Forks that didn't
-// set `NEXT_PUBLIC_SITE_URL` got invite links pointing at the
-// marketing site, which 404s on `/join/<token>`. This resolution
-// chain removes the foot-gun.
-//
-// TODO(rebrand): the last-resort literal below is still the upstream
-// wacrm marketing domain — it was left rather than guessed at a
-// Taamul Connect equivalent. Point it at your own domain, or rely on
-// `NEXT_PUBLIC_SITE_URL`, which every branch above prefers anyway.
-// Reaching it at all already means the host could not be derived.
+// There is no outside fallback: when none of the above gives an address
+// the invitation is refused (500, "set NEXT_PUBLIC_SITE_URL") before any
+// row is written. The original open-source project fell back to its own
+// marketing domain here, which would have put someone else's site in a
+// staff member's invite link.
 function parseAllowedHosts(): readonly string[] | null {
   const raw = process.env.ALLOWED_INVITE_HOSTS?.trim();
   if (!raw) return null;
@@ -103,7 +98,7 @@ function isHostAllowed(
   return allowList.includes(hostname.toLowerCase());
 }
 
-function getBaseUrl(request: Request): string {
+function getBaseUrl(request: Request): string | null {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (explicit) return explicit.replace(/(?<!\/)\/+$/, "");
 
@@ -140,10 +135,10 @@ function getBaseUrl(request: Request): string {
     );
   } else {
     console.warn(
-      "[POST /api/account/invitations] could not derive base URL from request; falling back to marketing domain",
+      "[POST /api/account/invitations] could not derive base URL from request; refusing (set NEXT_PUBLIC_SITE_URL)",
     );
   }
-  return "https://wacrm.tech";
+  return null;
 }
 
 const MAX_LABEL_LEN = 80;
@@ -233,6 +228,18 @@ export async function POST(request: Request) {
       label = trimmed === "" ? null : trimmed;
     }
 
+    // Before any row is written: a link to the wrong site is worse than none.
+    const baseUrl = getBaseUrl(request);
+    if (!baseUrl) {
+      return NextResponse.json(
+        {
+          error:
+            "This app's own address is not configured: set NEXT_PUBLIC_SITE_URL",
+        },
+        { status: 500 },
+      );
+    }
+
     const { token, hash } = generateInviteToken();
 
     const { data, error } = await ctx.supabase
@@ -261,7 +268,7 @@ export async function POST(request: Request) {
         invitation: data,
         // Plaintext payload — visible to the admin exactly once.
         token,
-        url: inviteUrl(token, getBaseUrl(request)),
+        url: inviteUrl(token, baseUrl),
         expiresInDays: expiryDays,
       },
       { status: 201 },
