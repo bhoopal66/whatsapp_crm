@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   grantedChatMediaLink,
+  MEDIA_GRANT_STEP_SECONDS,
   MEDIA_GRANT_TTL_SECONDS,
   mintMediaGrant,
   verifyMediaGrant,
@@ -22,6 +23,25 @@ describe('a media pass', () => {
     const end = NOW + MEDIA_GRANT_TTL_SECONDS * 1000;
     expect(verifyMediaGrant(token, 'u-1', PATH, end - 1000, KEY)).toBe(true);
     expect(verifyMediaGrant(token, 'u-1', PATH, end, KEY)).toBe(false);
+  });
+
+  it('lasts a working day, so a tab left open keeps opening its files', () => {
+    expect(MEDIA_GRANT_TTL_SECONDS).toBe(8 * 60 * 60);
+    const later = NOW + 7 * 60 * 60 * 1000;
+    expect(verifyMediaGrant(token, 'u-1', PATH, later, KEY)).toBe(true);
+  });
+
+  it('is the same link for every read within one step (a playing voice note is not restarted)', () => {
+    const a = mintMediaGrant('u-1', PATH, NOW + 1_000, KEY);
+    const b = mintMediaGrant('u-1', PATH, NOW + 5 * 60 * 1000, KEY);
+    expect(a).toBe(b);
+    const exp = Number(a!.split('.')[0]);
+    // Rounded up: never shorter than a full pass.
+    expect(exp * 1000).toBeGreaterThanOrEqual(
+      NOW + 1_000 + MEDIA_GRANT_TTL_SECONDS * 1000
+    );
+    expect(exp % MEDIA_GRANT_STEP_SECONDS).toBe(0);
+    expect(verifyMediaGrant(a, 'u-1', PATH, NOW + 1_000, KEY)).toBe(true);
   });
 
   it('opens nothing for anyone else, any other object, or under another key', () => {

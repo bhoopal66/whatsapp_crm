@@ -47,6 +47,8 @@ import { ownObjectHeaders } from '@/lib/media/own-object-headers';
 import { fetchOwnObject } from '@/lib/media/own-object-server';
 import { createClient } from '@/lib/supabase/server';
 
+/** Whether the degraded (workspace-rule) fallback was already logged by this process. */
+let warnedDegraded = false;
 export const dynamic = 'force-dynamic';
 
 const PREFIX = '/api/media/';
@@ -96,8 +98,17 @@ async function mayRead(
       const code = typeof error.code === 'string' ? error.code : 'unknown';
       console.error(`[media] per-chat check failed: ${code}`);
       // 382 not applied yet: the rule from before it, workspace staff,
-      // which the caller already passed above.
-      if (isMissingCheckFunction(error.code)) return true;
+      // which the caller already passed above. Said once per process in
+      // plain words, so a degraded security check is noticed in the log.
+      if (isMissingCheckFunction(error.code)) {
+        if (!warnedDegraded) {
+          warnedDegraded = true;
+          console.warn(
+            '[media] per-chat check UNAVAILABLE (customer_media_visible missing, migration 382): customer files fall back to the workspace rule'
+          );
+        }
+        return true;
+      }
       throw new Error('customer_media_visible failed');
     }
     return visible === true;

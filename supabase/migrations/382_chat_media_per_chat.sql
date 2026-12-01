@@ -32,7 +32,8 @@
 -- keeps writing while it builds: apply with psql -f in autocommit (no -1).
 -- If that build is interrupted it leaves an INVALID index that IF NOT
 -- EXISTS then skips; the check at the end refuses it: DROP INDEX
--- public.messages_customer_media_key_idx and apply again.
+-- CONCURRENTLY IF EXISTS public.messages_customer_media_key_idx (never a
+-- plain DROP, which locks messages) and apply again.
 --
 -- Re-runnable. Asserted by supabase/ci/verify-chat-media-per-chat.sql.
 -- ============================================================
@@ -137,7 +138,7 @@ DO $$ BEGIN
   -- NOT EXISTS skipped on this run: no lookup would use it.
   IF NOT (SELECT i.indisvalid FROM pg_catalog.pg_index i
            WHERE i.indexrelid = 'public.messages_customer_media_key_idx'::regclass) THEN
-    RAISE EXCEPTION '382: messages_customer_media_key_idx is INVALID (an interrupted build): DROP INDEX public.messages_customer_media_key_idx; then apply 382 again';
+    RAISE EXCEPTION '382: messages_customer_media_key_idx is INVALID (an interrupted build): DROP INDEX CONCURRENTLY IF EXISTS public.messages_customer_media_key_idx; (never a plain DROP: it locks messages) then apply 382 again';
   END IF;
 END $$;
 

@@ -20,8 +20,21 @@ import {
 } from './own-object';
 
 export const MEDIA_GRANT_PARAM = 'g';
-/** Long enough to read a document; a new list or preview mints a new one. */
-export const MEDIA_GRANT_TTL_SECONDS = 15 * 60;
+/**
+ * A working day. Archived case tabs and the submission-group archive never
+ * re-read, so a pass that ran out sooner left their files "unavailable" in a
+ * tab left open. A pass only ever admits the person the screen already
+ * admitted, to that one file: the length is how long a file already shown
+ * stays openable after their access is taken away.
+ */
+export const MEDIA_GRANT_TTL_SECONDS = 8 * 60 * 60;
+/**
+ * Expiries are rounded up to this step, so every read within one step mints
+ * the SAME link: a re-read (a new message, the 30 s refresh) then leaves an
+ * `<audio>` that is playing alone instead of restarting it, and pictures
+ * are not fetched again.
+ */
+export const MEDIA_GRANT_STEP_SECONDS = 15 * 60;
 const MAX_TOKEN = 128;
 
 function grantKey(secret: string | undefined): Buffer | null {
@@ -44,7 +57,11 @@ export function mintMediaGrant(
 ): string | null {
   const key = grantKey(secret);
   if (!key || !userId || !path) return null;
-  const exp = Math.floor(nowMs / 1000) + MEDIA_GRANT_TTL_SECONDS;
+  const exp =
+    Math.ceil(
+      (Math.floor(nowMs / 1000) + MEDIA_GRANT_TTL_SECONDS) /
+        MEDIA_GRANT_STEP_SECONDS
+    ) * MEDIA_GRANT_STEP_SECONDS;
   return `${exp}.${sign(key, userId, path, exp)}`;
 }
 
@@ -63,7 +80,11 @@ export function verifyMediaGrant(
   if (!(exp * 1000 > nowMs)) return false;
   // Never longer than a pass is minted for: a stolen key cannot mint
   // one that outlives its rotation by years.
-  if (exp * 1000 - nowMs > (MEDIA_GRANT_TTL_SECONDS + 60) * 1000) return false;
+  if (
+    exp * 1000 - nowMs >
+    (MEDIA_GRANT_TTL_SECONDS + MEDIA_GRANT_STEP_SECONDS + 60) * 1000
+  )
+    return false;
   const key = grantKey(secret);
   if (!key) return false;
   const want = Buffer.from(sign(key, userId, path, exp));

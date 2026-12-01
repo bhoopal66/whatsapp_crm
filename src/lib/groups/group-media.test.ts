@@ -103,6 +103,8 @@ describe('helpers', () => {
     );
     for (const bad of [
       '/api/media/chat-media/not-an-account/x.jpg',
+      // Only chat-media: a flow-media app link is not a group file.
+      '/api/media/flow-media/account-0a1b2c3d-0000-4000-8000-000000000001/x.jpg',
       '/api/media/chat-media/account-0a1b2c3d-0000-4000-8000-000000000001',
       '/api/media/../../evil',
       '/api/mediax/chat-media/x',

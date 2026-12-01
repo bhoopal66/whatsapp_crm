@@ -63,7 +63,8 @@ export function safeMediaUrl(v: unknown): string | null {
       const u = new URL(s, 'https://app.invalid');
       return u.origin === 'https://app.invalid' &&
         u.pathname.startsWith(OWN_MEDIA_ROUTE) &&
-        parseOwnObjectPath(u.pathname.slice(OWN_MEDIA_ROUTE.length))
+        parseOwnObjectPath(u.pathname.slice(OWN_MEDIA_ROUTE.length))?.bucket ===
+          'chat-media'
         ? s
         : null;
     }
