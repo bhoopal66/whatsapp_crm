@@ -151,6 +151,7 @@ export async function POST(request: Request) {
       else if (isUuid(v)) link[key] = v;
       else return fail('bad_request', `'${key}' must be a uuid`, 400);
     }
+    const assigneeGiven = link.assigned_to !== null;
     const idem = readIdempotencyKey(
       request.headers.get('idempotency-key'),
       body.idempotency_key
@@ -200,14 +201,19 @@ export async function POST(request: Request) {
         .eq('account_id', ctx.accountId)
         .eq('user_id', link.assigned_to)
         .in('account_role', ['owner', 'admin', 'team_leader', 'agent'])
+        // A deactivated member (069/199) cannot hold a new task.
+        .is('deactivated_at', null)
         .maybeSingle();
       if (error) throw error;
-      if (!data)
+      // A named assignee must be staff; a chat's agent who has left is
+      // skipped, and the task stays unassigned.
+      if (!data && assigneeGiven)
         return fail(
           'bad_request',
           'assigned_to must be an active staff member of this workspace',
           400
         );
+      if (!data) link.assigned_to = null;
     }
 
     let created: { id: string; created: boolean };

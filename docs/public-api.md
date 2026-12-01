@@ -825,6 +825,30 @@ of id as a conversation's `assigned_agent_id`.
 Scope: `deals:read`. One deal in the shape above; `404 not_found` for an
 id in another workspace or not a uuid.
 
+### `POST /api/v1/deals`
+
+Scope: `deals:write`. Opens a deal and answers it in the shape above
+(`201`).
+
+| Field | |
+|---|---|
+| `title` | Required, 1 to 200 characters |
+| `pipeline_id` | Optional when the workspace has one pipeline, or when `stage_id` is given |
+| `stage_id` | Optional; defaults to the pipeline's first stage |
+| `conversation_id`, `contact_id` | Optional links in this workspace (a personal chat is not found) |
+| `value`, `currency`, `expected_close_date`, `notes`, `status` | As for `PATCH`; the currency defaults to the workspace's |
+| `owner` | Optional user id of an active staff member |
+
+A deal about a conversation takes the conversation's contact and, with
+no `owner`, its assigned agent. With no owner at all, the deal is
+unassigned and counts as its creator's: the person who made the API key
+while they are active staff, else the workspace's owner.
+
+Send an `Idempotency-Key` header (or an `idempotency_key` field). A
+repeated key answers `200` with the deal the first request created,
+so a retry never opens a second deal (migration 385). A link, stage or
+owner that is not found is `400 bad_request`, and nothing is created.
+
 ### `PATCH /api/v1/deals/{id}`
 
 Scope: `deals:write`. Changes only the fields given, and answers the
@@ -1064,7 +1088,6 @@ refused at delivery time.
 ## Roadmap
 
 The public API covers messaging, contacts, conversations,
-broadcasts, outbound webhooks, pipelines and deals (read and update)
-and follow-up tasks (read and create). Future ideas (creating deals,
-templates, flows,
-a delivery queue for webhooks) are not yet scheduled.
+broadcasts, outbound webhooks, pipelines and deals (read, create and
+update) and follow-up tasks (read and create). Future ideas (templates,
+flows, a delivery queue for webhooks) are not yet scheduled.

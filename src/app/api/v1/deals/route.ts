@@ -1,5 +1,6 @@
 // ============================================================
-// GET /api/v1/deals — list deals (scope: deals:read)
+// GET  /api/v1/deals — list deals (scope: deals:read)
+// POST /api/v1/deals — create a deal (scope: deals:write), see POST below.
 //
 // Keyset-paginated, newest first. Filters: `?status=` (open/won/lost),
 // `?pipeline_id=`, `?stage_id=`, `?contact_id=`, and `?owner=` (an auth
@@ -9,7 +10,7 @@
 // ============================================================
 
 import { requireApiKey } from '@/lib/auth/api-context';
-import { okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { ok, okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import {
   parseListParams,
   keysetFilter,
@@ -23,6 +24,11 @@ import {
   serializeDeal,
 } from '@/lib/api/v1/deals';
 import { isUuid } from '@/lib/chat/mentions';
+import { readApiDeal } from '@/lib/api/v1/deals';
+import { parseDealCreate } from '@/lib/api/v1/deal-patch';
+import { readIdempotencyKey } from '@/lib/api/v1/message-keys';
+import { resolveAuditUserId } from '@/lib/api/v1/contacts';
+import { STAFF_ROLES } from '@/lib/auth/roles';
 
 type Row = { id: string; created_at: string } & Record<string, unknown>;
 
@@ -95,6 +101,223 @@ export async function GET(request: Request) {
       items.map((d) => serializeDeal(d, stageNames, people)),
       nextCursor
     );
+  } catch (err) {
+    return toApiErrorResponse(err);
+  }
+}
+
+// ------------------------------------------------------------
+// POST — create a deal:
+//   { title, pipeline_id?, stage_id?, status?, value?, currency?,
+//     expected_close_date?, notes?, owner?, contact_id?,
+//     conversation_id? }
+// The pipeline may be left out when the workspace has one (or when
+// stage_id names it); the stage defaults to the pipeline's first. A
+// deal about a chat takes the chat's contact and, with no owner given,
+// its assigned agent. The creator is the person who made the API key
+// while they are active staff here, else the workspace's audit user;
+// an unassigned deal counts as theirs (deal_owner()).
+// The service role skips deals_link_guard (286), so its checks are
+// made here. An Idempotency-Key (header or `idempotency_key`) is stored
+// as deals.api_ref (385): a retry answers 200 with the first deal.
+// ------------------------------------------------------------
+
+const DEAL_FAIL = 'Failed to create the deal';
+
+export async function POST(request: Request) {
+  try {
+    const ctx = await requireApiKey(request, 'deals:write');
+    const body = await request.json().catch(() => null);
+    const parsed = parseDealCreate(body);
+    if (!parsed.ok) return fail('bad_request', parsed.message, 400);
+    const c = parsed.create;
+    const idem = readIdempotencyKey(
+      request.headers.get('idempotency-key'),
+      (body as Record<string, unknown>).idempotency_key
+    );
+    const apiRef = idem ? `key:${idem}` : null;
+    const db = ctx.supabase;
+    const acct = ctx.accountId;
+
+    const existing = async () => {
+      if (!apiRef) return null;
+      const { data, error } = await db
+        .from('deals')
+        .select('id')
+        .eq('account_id', acct)
+        .eq('api_ref', apiRef)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? await readApiDeal(db, acct, data.id as string) : null;
+    };
+    const before = await existing();
+    if (before) return ok(before.deal, 200);
+
+    // The chat: this workspace's, not personal; it lends its contact
+    // and, with no owner given, its assigned agent.
+    let contactId = c.contact_id ?? null;
+    let ownerUserId: string | null | undefined = c.owner;
+    if (c.conversation_id) {
+      const { data, error } = await db
+        .from('conversations')
+        .select('contact_id, assigned_agent_id')
+        .eq('id', c.conversation_id)
+        .eq('account_id', acct)
+        .is('personal_owner_id', null)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data)
+        return fail('bad_request', 'conversation_id was not found', 400);
+      contactId ??= (data.contact_id as string | null) ?? null;
+      if (ownerUserId === undefined)
+        ownerUserId = (data.assigned_agent_id as string | null) ?? null;
+    }
+    if (contactId) {
+      const { data, error } = await db
+        .from('contacts')
+        .select('id')
+        .eq('id', contactId)
+        .eq('account_id', acct)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return fail('bad_request', 'contact_id was not found', 400);
+    }
+
+    // The pipeline and stage.
+    let pipelineId = c.pipeline_id ?? null;
+    let stageId = c.stage_id ?? null;
+    if (!pipelineId && stageId) {
+      const { data, error } = await db
+        .from('pipeline_stages')
+        .select('pipeline_id, pipelines!inner(account_id)')
+        .eq('id', stageId)
+        .eq('pipelines.account_id', acct)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return fail('bad_request', 'stage_id was not found', 400);
+      pipelineId = data.pipeline_id as string;
+    }
+    if (!pipelineId) {
+      const { data, error } = await db
+        .from('pipelines')
+        .select('id')
+        .eq('account_id', acct)
+        .limit(2);
+      if (error) throw error;
+      if (!data || data.length !== 1)
+        return fail(
+          'bad_request',
+          data && data.length > 1
+            ? "'pipeline_id' is required: this workspace has several pipelines"
+            : 'This workspace has no pipeline',
+          400
+        );
+      pipelineId = data[0].id as string;
+    } else {
+      const { data, error } = await db
+        .from('pipelines')
+        .select('id')
+        .eq('id', pipelineId)
+        .eq('account_id', acct)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return fail('bad_request', 'pipeline_id was not found', 400);
+    }
+    {
+      let q = db
+        .from('pipeline_stages')
+        .select('id')
+        .eq('pipeline_id', pipelineId);
+      q = stageId
+        ? q.eq('id', stageId)
+        : q.order('position', { ascending: true }).order('id').limit(1);
+      const { data, error } = await q;
+      if (error) throw error;
+      if (!data || data.length === 0)
+        return fail(
+          'bad_request',
+          stageId
+            ? "'stage_id' is not a stage of the pipeline"
+            : 'The pipeline has no stages',
+          400
+        );
+      stageId = data[0].id as string;
+    }
+
+    // The owner, as the profile the deal stores: active staff only.
+    const staffProfile = async (userId: string) => {
+      const { data, error } = await db
+        .from('profiles')
+        .select('id')
+        .eq('account_id', acct)
+        .eq('user_id', userId)
+        .in('account_role', [...STAFF_ROLES])
+        .is('deactivated_at', null)
+        .maybeSingle();
+      if (error) throw error;
+      return (data?.id as string | undefined) ?? null;
+    };
+    let assignedTo: string | null = null;
+    if (ownerUserId) {
+      assignedTo = await staffProfile(ownerUserId);
+      // A named owner must be staff; a chat's agent who left is skipped.
+      if (!assignedTo && c.owner)
+        return fail(
+          'bad_request',
+          "'owner' must be an active staff member of this workspace",
+          400
+        );
+    }
+
+    // The creator: the key's maker while active staff here.
+    const creator =
+      ctx.createdBy && (await staffProfile(ctx.createdBy))
+        ? ctx.createdBy
+        : await resolveAuditUserId(db, acct);
+
+    const row: Record<string, unknown> = {
+      account_id: acct,
+      user_id: creator,
+      pipeline_id: pipelineId,
+      stage_id: stageId,
+      title: c.title,
+      contact_id: contactId,
+      conversation_id: c.conversation_id ?? null,
+      assigned_to: assignedTo,
+      api_ref: apiRef,
+    };
+    for (const key of [
+      'status',
+      'value',
+      'currency',
+      'expected_close_date',
+      'notes',
+    ] as const)
+      if (c[key] !== undefined) row[key] = c[key];
+
+    const { data: inserted, error } = await db
+      .from('deals')
+      .insert(row)
+      .select('id')
+      .single();
+    if (error) {
+      // The same key won a race: answer the deal it created.
+      if (error.code === '23505' && apiRef) {
+        const won = await existing();
+        if (won) return ok(won.deal, 200);
+      }
+      if (['23514', '23503', '22003'].includes(error.code ?? ''))
+        return fail(
+          'bad_request',
+          'The deal was refused: check its values',
+          400
+        );
+      console.error('[api/v1/deals] create error:', error.code);
+      return fail('internal', DEAL_FAIL, 500);
+    }
+    const created = await readApiDeal(db, acct, inserted.id as string);
+    if (!created) return fail('internal', DEAL_FAIL, 500);
+    return ok(created.deal, 201);
   } catch (err) {
     return toApiErrorResponse(err);
   }

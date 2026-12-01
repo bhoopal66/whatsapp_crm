@@ -54,6 +54,7 @@ export class TaamulClient {
   /** Keys of broadcasts without a success yet, by what they send. */
   private readonly openBroadcasts = new Map<string, string>();
   private readonly openTasks = new Map<string, string>();
+  private readonly openDeals = new Map<string, string>();
 
   constructor(config: Pick<Config, 'baseUrl' | 'apiKey'>) {
     this.baseUrl = config.baseUrl;
@@ -259,6 +260,22 @@ export class TaamulClient {
 
   getDeal(id: string): Promise<{ data: unknown }> {
     return this.request('GET', `/deals/${encodeURIComponent(id)}`);
+  }
+
+  async createDeal(body: unknown): Promise<{ data: unknown }> {
+    // As for tasks: the same call made again (after a timeout) takes the
+    // same key and is answered with the deal it created (385).
+    const content = createHash('sha256')
+      .update(JSON.stringify(body))
+      .digest('hex');
+    const key = this.openDeals.get(content) ?? randomUUID();
+    this.openDeals.set(content, key);
+    const answer = await this.request('POST', '/deals', {
+      body,
+      idempotencyKey: key,
+    });
+    this.openDeals.delete(content);
+    return answer;
   }
 
   updateDeal(id: string, body: unknown): Promise<{ data: unknown }> {

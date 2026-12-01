@@ -12,6 +12,17 @@ and polish.
 
 ## [Unreleased]
 
+### Added: create deals through the public API and the MCP server (**Migration required: 385**)
+
+- `POST /api/v1/deals` (scope `deals:write`) opens a deal.
+  - The pipeline may be left out when the workspace has one, and the stage defaults to the first.
+  - A deal about a chat takes the chat's customer and agent.
+  - An `Idempotency-Key` means a retry never opens a second deal.
+  - The stage, the links and the owner are checked as the app checks them.
+- The MCP server gains `create_deal` (writes on). The `taamul-sales` plugin now opens deals itself, after showing you what it will create, instead of giving you a checklist.
+- Fixed: a task created through the API could be assigned to a deactivated member. A task about a chat whose agent has left now stays unassigned.
+- Apply `supabase/migrations/385_deal_api_ref.sql`. It adds `deals.api_ref` and a guard so only the API sets it, and it is re-runnable.
+
 ### Added: Brain sync, the bot's content from the brain repository (**Migration required: 384**)
 
 - Settings → AI Agents has a **Brain** tab for owners and admins of allowed workspaces. It shows where the content comes from (repository, branch, commit, last check), a preview of every change, and **Apply**. History keeps the last 50 applies; **Roll back** re-applies an older one. If the workspace drifts from the applied version (someone edited the prompt or deleted a brain document), the tab says so and **Re-apply** repairs it.
