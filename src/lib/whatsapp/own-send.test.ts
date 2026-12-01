@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   findOrCreateContact: vi.fn(),
   findOrCreatePersonalChat: vi.fn(),
+  resolveInboundMediaUrl: vi.fn(),
 }));
 
 vi.mock('./inbound-pipeline', () => ({
   findOrCreateContact: h.findOrCreateContact,
   findOrCreatePersonalChat: h.findOrCreatePersonalChat,
+  resolveInboundMediaUrl: h.resolveInboundMediaUrl,
 }));
 
 import type { WhatsAppChannel } from './channels';
@@ -200,6 +202,135 @@ describe('persistOwnSend', () => {
     const out = await persistOwnSend(fakeDb(), CHANNEL, SEND);
     expect(out).toBe('exists');
     expect(state.updates).toHaveLength(0);
+  });
+});
+
+describe('persistOwnSend: files sent from the phone', () => {
+  const LINK = 'https://crm.example/storage/v1/object/public/chat-media/x.pdf';
+  const DOC = {
+    ...SEND,
+    text: '[document]',
+    kind: 'document' as const,
+    caption: null,
+    media: {
+      id: '971501234567@c.us|wamid-1',
+      link: null,
+      mimeType: 'application/pdf',
+      filename: 'salary.pdf',
+      fileSize: 1234,
+    },
+  };
+  const VOICE = {
+    ...SEND,
+    text: '[voice note]',
+    kind: 'audio' as const,
+    caption: null,
+    media: { ...DOC.media, mimeType: 'audio/ogg; codecs=opus', filename: null },
+  };
+
+  it('stores a document as media with our mirrored link', async () => {
+    h.resolveInboundMediaUrl.mockResolvedValue(LINK);
+    const out = await persistOwnSend(fakeDb(), CHANNEL, DOC);
+    expect(out).toBe('inserted');
+    expect(h.resolveInboundMediaUrl).toHaveBeenCalledWith(
+      { id: 'wamid-1', media: DOC.media, timestamp: '1793174400' },
+      CHANNEL,
+      { accountId: 'acct-1' }
+    );
+    expect(state.upserts[0].row).toMatchObject({
+      content_type: 'document',
+      // No caption: the filename, as an inbound document.
+      content_text: 'salary.pdf',
+      media_url: LINK,
+      media_type: 'application/pdf',
+      sender_type: 'agent',
+      sender_id: 'owner-1',
+      message_id: 'wamid-1',
+    });
+    expect(state.updates[0].last_message_text).toBe('salary.pdf');
+  });
+
+  it('stores a voice note as audio with no caption, previewed as [audio]', async () => {
+    h.resolveInboundMediaUrl.mockResolvedValue(LINK);
+    await persistOwnSend(fakeDb(), CHANNEL, VOICE);
+    expect(state.upserts[0].row).toMatchObject({
+      content_type: 'audio',
+      content_text: null,
+      media_url: LINK,
+      media_type: 'audio/ogg; codecs=opus',
+    });
+    expect(state.updates[0].last_message_text).toBe('[audio]');
+  });
+
+  it('keeps the caption, and stores a sticker as an image', async () => {
+    h.resolveInboundMediaUrl.mockResolvedValue(LINK);
+    await persistOwnSend(fakeDb(), CHANNEL, {
+      ...DOC,
+      kind: 'image',
+      caption: 'the brochure',
+    });
+    expect(state.upserts[0].row).toMatchObject({
+      content_type: 'image',
+      content_text: 'the brochure',
+    });
+    state.upserts = [];
+    await persistOwnSend(fakeDb(), CHANNEL, { ...DOC, kind: 'sticker' });
+    expect(state.upserts[0].row).toMatchObject({
+      content_type: 'image',
+      content_text: null,
+    });
+  });
+
+  it('falls back to the placeholder text row when the file cannot be fetched', async () => {
+    h.resolveInboundMediaUrl.mockResolvedValue(null);
+    const out = await persistOwnSend(fakeDb(), CHANNEL, VOICE);
+    expect(out).toBe('inserted');
+    expect(state.upserts[0].row.content_type).toBe('text');
+    expect(state.upserts[0].row.content_text).toBe('[voice note]');
+    expect(state.upserts[0].row).not.toHaveProperty('media_url');
+    expect(state.updates[0].last_message_text).toBe('[voice note]');
+  });
+
+  it('never downloads for a send already filed (a CRM echo or a redelivery)', async () => {
+    state.onNumber = [{ id: 'crm-send' }];
+    expect(await persistOwnSend(fakeDb(), CHANNEL, DOC)).toBe('exists');
+    state.onNumber = [];
+    state.existing = [{ id: 'crm-send' }];
+    expect(await persistOwnSend(fakeDb(), CHANNEL, DOC)).toBe('exists');
+    expect(h.resolveInboundMediaUrl).not.toHaveBeenCalled();
+    expect(state.upserts).toHaveLength(0);
+  });
+
+  it('files a payload queued before kinds existed as its text, with no download', async () => {
+    const old = { ...SEND, text: '[document] the contract' };
+    expect(await persistOwnSend(fakeDb(), CHANNEL, old)).toBe('inserted');
+    expect(h.resolveInboundMediaUrl).not.toHaveBeenCalled();
+    expect(state.upserts[0].row).toMatchObject({
+      content_type: 'text',
+      content_text: '[document] the contract',
+    });
+  });
+
+  it('stores a location as a location row', async () => {
+    await persistOwnSend(fakeDb(), CHANNEL, {
+      ...SEND,
+      text: '[location]',
+      kind: 'location',
+      location: {
+        latitude: 25.2,
+        longitude: 55.27,
+        name: 'Office',
+        address: 'Sheikh Zayed Rd',
+      },
+    });
+    expect(h.resolveInboundMediaUrl).not.toHaveBeenCalled();
+    expect(state.upserts[0].row).toMatchObject({
+      content_type: 'location',
+      content_text: 'Office - Sheikh Zayed Rd - 25.2,55.27',
+    });
+    expect(state.updates[0].last_message_text).toBe(
+      'Office - Sheikh Zayed Rd - 25.2,55.27'
+    );
   });
 });
 

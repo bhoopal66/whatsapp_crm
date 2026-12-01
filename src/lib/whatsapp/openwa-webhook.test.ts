@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { toOpenWAMediaId } from './openwa-api';
 import {
   normalizeOpenWAWebhook,
   type RawOpenWAMessage,
@@ -421,6 +422,7 @@ describe('normalizeOpenWAWebhook — own sends (message.sent)', () => {
         peerLid: null,
         text: 'typed on the phone',
         timestamp: '1793174400',
+        kind: 'text',
       },
     ]);
   });
@@ -447,6 +449,72 @@ describe('normalizeOpenWAWebhook — own sends (message.sent)', () => {
       sent({ type: 'image', body: 'the brochure' })
     );
     expect(out.ownSends[0].text).toBe('[photo] the brochure');
+  });
+
+  it('carries a file’s kind, caption and the gateway’s media handle', () => {
+    const out = normalizeOpenWAWebhook(
+      sent({
+        type: 'document',
+        body: 'the contract',
+        media: {
+          mimetype: 'application/pdf',
+          filename: 'contract.pdf',
+          sizeBytes: 2048,
+        },
+      })
+    );
+    expect(out.ownSends[0]).toMatchObject({
+      text: '[document] the contract',
+      kind: 'document',
+      caption: 'the contract',
+      media: {
+        id: toOpenWAMediaId(
+          '971501234567@c.us',
+          'false_971501234567@c.us_3EB0ABC123'
+        ),
+        link: null,
+        mimeType: 'application/pdf',
+        filename: 'contract.pdf',
+        fileSize: 2048,
+      },
+    });
+  });
+
+  it('files a voice note as audio, never with a caption', () => {
+    const out = normalizeOpenWAWebhook(
+      sent({ type: 'voice', body: 'noise', media: { mimetype: 'audio/ogg' } })
+    );
+    expect(out.ownSends[0]).toMatchObject({
+      text: '[voice note]',
+      kind: 'audio',
+      caption: null,
+      media: { mimeType: 'audio/ogg' },
+    });
+  });
+
+  it('carries a location’s coordinates', () => {
+    const out = normalizeOpenWAWebhook(
+      sent({
+        type: 'location',
+        body: '',
+        location: {
+          latitude: 25.2,
+          longitude: 55.27,
+          description: 'Office',
+          address: 'Sheikh Zayed Rd',
+        },
+      })
+    );
+    expect(out.ownSends[0]).toMatchObject({
+      text: '[location]',
+      kind: 'location',
+      location: {
+        latitude: 25.2,
+        longitude: 55.27,
+        name: 'Office',
+        address: 'Sheikh Zayed Rd',
+      },
+    });
   });
 
   it('drops a group own send', () => {

@@ -9,6 +9,11 @@
  * the echo wins the race, the send path adopts the row instead
  * (send-message.ts, the 23505 branch).
  *
+ * A photo, video, document, voice note or sticker sent from the phone is
+ * fetched from the gateway's stored copy and mirrored into our bucket,
+ * then filed as the inbound pipeline files an attachment; `send.text`
+ * (a placeholder plus caption) is stored only when that fails.
+ *
  * Archive only: no unread bump, no reopen, no fan-out, no push, no
  * outbound webhook. Runs on the service role (the webhook has no user).
  */
@@ -18,13 +23,19 @@ import type { WhatsAppChannel } from './channels';
 import {
   findOrCreateContact,
   findOrCreatePersonalChat,
+  resolveInboundMediaUrl,
 } from './inbound-pipeline';
 import { InboundPersistError } from './inbound-persist-error';
 import { getContactPhone } from './openwa-api';
+import type { NormalizedOpenWAOwnSend } from './openwa-webhook';
 
-export interface OwnSend {
+export interface OwnSend extends Pick<
+  NormalizedOpenWAOwnSend,
+  'kind' | 'caption' | 'media' | 'location'
+> {
   id: string;
   peerPhone: string;
+  /** Stored as a text row when there is no file to store. */
   text: string;
   /** Epoch seconds, as a string. */
   timestamp: string;
@@ -37,6 +48,64 @@ function isoFromSeconds(seconds: string): string {
   return Number.isFinite(n) && n > 0
     ? new Date(n * 1000).toISOString()
     : new Date().toISOString();
+}
+
+const FILE_KINDS = new Set(['image', 'video', 'document', 'audio', 'sticker']);
+
+/**
+ * The row's content, as `parseMessageContent` and `processMessage` in
+ * inbound-pipeline.ts store an inbound message, plus the chat preview
+ * (`contentText || [type]`, as the inbound bump writes it). Never throws:
+ * the mirror swallows its own failures.
+ */
+async function ownSendContent(
+  send: OwnSend,
+  channel: WhatsAppChannel
+): Promise<{ row: Record<string, unknown>; preview: string }> {
+  const placeholder = {
+    row: { content_type: 'text', content_text: send.text },
+    preview: send.text,
+  };
+  const kind = send.kind;
+  if (kind && FILE_KINDS.has(kind) && send.media) {
+    // Mirrors even when the account opted out: an OpenWA link is the
+    // gateway's loopback URL, which no browser can load.
+    const url = await resolveInboundMediaUrl(
+      { id: send.id, media: send.media, timestamp: send.timestamp },
+      channel,
+      { accountId: channel.accountId }
+    );
+    if (!url) return placeholder;
+    const text =
+      send.caption ?? (kind === 'document' ? send.media.filename : null);
+    return {
+      row: {
+        // Stickers are WebP images, as inbound stores them.
+        content_type: kind === 'sticker' ? 'image' : kind,
+        content_text: text,
+        media_url: url,
+        media_type: send.media.mimeType,
+      },
+      preview: text || `[${kind}]`,
+    };
+  }
+  if (kind === 'location' && send.location) {
+    const loc = send.location;
+    const text = [loc.name, loc.address, `${loc.latitude},${loc.longitude}`]
+      .filter(Boolean)
+      .join(' - ');
+    return {
+      row: { content_type: 'location', content_text: text },
+      preview: text,
+    };
+  }
+  if (kind === 'contacts') {
+    return {
+      row: { content_type: 'contacts', content_text: send.text },
+      preview: send.text,
+    };
+  }
+  return placeholder;
 }
 
 export async function persistOwnSend(
@@ -98,6 +167,9 @@ export async function persistOwnSend(
   if (readError) throw readError;
   if (existing && existing.length > 0) return 'exists';
 
+  // Only after both checks above, so a CRM send's echo or a redelivery
+  // never fetches the file again.
+  const content = await ownSendContent(send, channel);
   const createdAt = isoFromSeconds(send.timestamp);
   const { data: inserted, error } = await db
     .from('messages')
@@ -106,8 +178,7 @@ export async function persistOwnSend(
         conversation_id: conversationId,
         sender_type: 'agent',
         sender_id: ownerId,
-        content_type: 'text',
-        content_text: send.text,
+        ...content.row,
         message_id: send.id,
         status: 'sent',
         provider: 'openwa',
@@ -123,7 +194,7 @@ export async function persistOwnSend(
   const { error: summaryError } = await db
     .from('conversations')
     .update({
-      last_message_text: send.text,
+      last_message_text: content.preview,
       last_message_at: createdAt,
       updated_at: new Date().toISOString(),
     })

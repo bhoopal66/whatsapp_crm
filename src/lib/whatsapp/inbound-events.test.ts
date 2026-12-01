@@ -401,6 +401,24 @@ describe('own_send', () => {
     );
   });
 
+  it('passes a file’s kind, caption and media handle through', async () => {
+    const media = {
+      id: '971500000002@c.us|o1',
+      link: null,
+      mimeType: 'application/pdf',
+      filename: 'a.pdf',
+      fileSize: 1,
+    };
+    const doc = { ...OWN, kind: 'document', caption: 'cap', media } as const;
+    await run('openwa', 'own_send', ownSendPayload(doc), PERSONAL);
+    expect(h.persistOwnSend.mock.calls[0][2]).toMatchObject({
+      id: 'o1',
+      kind: 'document',
+      caption: 'cap',
+      media,
+    });
+  });
+
   it('a chat that could not be resolved is failed', async () => {
     h.persistOwnSend.mockRejectedValue(new InboundPersistError('conversation'));
     expect(

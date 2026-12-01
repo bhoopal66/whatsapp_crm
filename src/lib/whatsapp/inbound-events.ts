@@ -297,7 +297,17 @@ async function runOwnSend(
   await persistOwnSend(
     admin,
     channel,
-    { id: own.id, peerPhone, text: own.text, timestamp: own.timestamp },
+    {
+      id: own.id,
+      peerPhone,
+      text: own.text,
+      timestamp: own.timestamp,
+      // Absent on a payload queued before they existed: filed as text.
+      kind: own.kind,
+      caption: own.caption,
+      media: own.media,
+      location: own.location,
+    },
     { onPersistFailure: 'throw' }
   );
   return DONE;
