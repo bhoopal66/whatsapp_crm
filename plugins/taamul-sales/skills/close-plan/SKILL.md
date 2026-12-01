@@ -28,7 +28,7 @@ and dates on both sides).
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); the opp record + contact roles from another connected CRM or an upload when the user keeps the deal there | no (files fallback: stated deal details / book row) |
 | transcripts | their stated problems, metrics, quantified pain | no (files fallback: pasted transcript) |
 | docs | prior proposals; the output docs | no (artifact/text output instead) |
-| taamul-connect | the deal (`get_deal`, `list_deals`, `list_pipelines`) and its open tasks (`list_tasks`); WhatsApp chat history with the deal's contacts - commitments in writing, procurement/legal/security questions (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); the champion message (`send_message`, only when writes are on and the user asks); our action-plan steps as tasks (`create_task`, only when writes are on) | no (paste-ready text instead) |
+| taamul-connect | the deal (`get_deal`, `list_deals`, `list_pipelines`) and its open tasks (`list_tasks`); WhatsApp chat history with the deal's contacts - commitments in writing, procurement/legal/security questions (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); the champion message (`send_message`, only when writes are on and the user asks); our action-plan steps as tasks (`create_task`, only when writes are on); deal changes the user asks for or agrees to (`update_deal`, only when writes are on) | no (paste-ready text instead) |
 
 ## Inputs
 
@@ -100,9 +100,21 @@ status. Flag steps whose dates make the close date impossible.
   backward plan says the current one is not credible - via
   `update-opportunity`, proposed with the plan evidence cited, applied as
   the user accepts, verified with a record link. Writes not available: checklist.
-  Taamul Connect cannot change a deal: a close-date (or other deal)
-  change to a Taamul deal is a checklist the user applies on the Taamul
-  pipeline board. Our dated steps on the action plan can be proposed as
+  A close-date (or other deal) change to a Taamul deal is shown as a
+  before/after (field, old value, new value, source) and written with
+  `update_deal`, passing `if_updated_at` (the deal's `updated_at` from
+  the read the before/after was built on), only when the user asks for
+  it or agrees to it; a scheduled or unattended run never writes a deal
+  and lists the change as a proposal. Verify by reading the returned
+  deal (or `get_deal`) and say what changed. `notes` replaces the whole
+  field: to add a line, send the current notes with the line appended,
+  and show that in the before/after. On a conflict, re-read with
+  `get_deal`, show what changed and ask again; never retry blindly. When
+  `update_deal` is absent (writes off, or no `deals:write`) or refuses,
+  quote any refusal and the change stays a checklist the user applies on
+  the Taamul pipeline board. Taamul has no next-step field: say so, and
+  offer the next dated step as a task (below) rather than putting it in
+  `notes`, unless the user asks. Our dated steps on the action plan can be proposed as
   Taamul tasks (`create_task`: title, `assigned_to`, `due_at` with time
   zone, linked by `deal_id`; the assignee is notified), skipping any
   already open in `list_tasks`, and created only when the user asks or
@@ -146,6 +158,7 @@ tiers:
                 user accepts, within connector permissions, verified
                 with citations; champion WhatsApp message via
                 send_message when the user asks; action-plan tasks via
-                create_task as the user agrees; Taamul deal changes stay
-                a checklist
+                create_task as the user agrees; Taamul deal changes via
+                update_deal (with if_updated_at) as the user asks or
+                agrees
 ```

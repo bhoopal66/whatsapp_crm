@@ -95,8 +95,12 @@ then one line for everything else ("nothing else crossed a threshold,
 chat as `<base>/inbox?c=<conversation id>` ("Open in Taamul") only with
 an id the server returned and a known base URL. Where the action is a
 crm fix (date, next step), offer it through `update-opportunity` (on a
-Taamul deal, which the server cannot change, as a checklist for the
-Taamul pipeline board); where
+Taamul deal: a close-date fix as a before/after written with
+`update_deal`, passing `if_updated_at` from the `updated_at` read in
+the sweep, only when the user asks or agrees, and verified from the
+returned deal; a checklist for the Taamul pipeline board when
+`update_deal` is absent or refuses; a next step, which has no Taamul
+field, as a task with `create_task`); where
 it's a touch, offer `draft-outreach` (a restart message, or the template
 call when the window has closed) or `schedule-meeting`; inbound waiting
 goes to `inbox-sweep`. A quiet chat can also be restarted from Taamul's
@@ -107,8 +111,9 @@ contact on the deal. This skill itself only reads.
 ## Running it on a schedule
 
 Built to recur (daily or Mon/Wed/Fri). Scheduled runs take only the
-actions the user set the schedule up to take; everything else is the
-digest plus proposed changes, queued for a human turn. Lead with the count of new items since the previous run (when its output is in this conversation or uploaded); if
+actions the user set the schedule up to take, and never write a deal;
+everything else is the digest plus proposed changes, queued for a human
+turn. Lead with the count of new items since the previous run (when its output is in this conversation or uploaded); if
 nothing fired, say so in one line - a quiet digest is the success case.
 
 ## How it adapts (guidance for Claude; never show these labels to the user)

@@ -26,7 +26,7 @@ hand off to update-opportunity.
 |---|---|---|
 | crm | the opp audit - Taamul Connect (contacts, chats, pipelines, deals, tasks) first; another connected CRM or an uploaded export as the fallback, or when the user keeps deals there | no (files fallback: uploaded pipeline export) |
 | docs | stage-criteria evidence check (e.g. proposal doc exists) | no (that check skipped, noted) |
-| taamul-connect | the open deals (`list_deals` with `status` open, `list_pipelines` for stage order) and their open tasks (`list_tasks`); next-step suggestions and last-touch evidence from recent WhatsApp chats (`list_conversations`, `list_messages`); deal contacts' Taamul records and opt-out state (`list_contacts`, `get_contact`) | no (those checks skipped, noted) |
+| taamul-connect | the open deals (`list_deals` with `status` open, `list_pipelines` for stage order) and their open tasks (`list_tasks`); next-step suggestions and last-touch evidence from recent WhatsApp chats (`list_conversations`, `list_messages`); deal contacts' Taamul records and opt-out state (`list_contacts`, `get_contact`); the fixes the user picks (`update_deal`, when writes are on) | no (those checks skipped, noted) |
 
 ## Inputs
 
@@ -119,10 +119,22 @@ pushed, N need contact roles added, N chats to log).
 
 Everything is a recommendation until the user picks what to apply. Apply
 the accepted changes with `update-opportunity` (one deal or a batch, as
-the user asks), or by hand when writes are not available. Taamul Connect
-cannot change a deal: fixes to Taamul deals (stage, amount, close date,
-owner, status) are a checklist the user applies on the Taamul pipeline
-board.
+the user asks), or by hand when writes are not available. Fixes to
+Taamul deals (stage, amount, close date, owner, status, notes) are shown
+as a before/after (field, old value, new value, source) and written with
+`update_deal`, passing `if_updated_at` (the deal's `updated_at` from the
+read the audit was built on), only for the fixes the user picks; verify
+by reading the returned deal (or `get_deal`) and say what changed.
+`notes` replaces the whole field: to add a line, send the current notes
+with the line appended, and show that in the before/after. Owners are
+auth user ids (`owner.user_id` from `list_deals`, or a conversation's
+`assigned_agent_id`). On a conflict, re-read with `get_deal`, show what
+changed and ask again; never retry blindly. When `update_deal` is absent
+(writes off, or no `deals:write`) or refuses, quote any refusal and the
+fixes stay a checklist the user applies on the Taamul pipeline board. A
+missing next step has no Taamul field to fill: say so and offer the
+follow-up task above, not a line in `notes`, unless the user asks.
+A scheduled or unattended run never writes a Taamul deal; it lists the fix as a proposal.
 Scheduled runs output the checklist, plus any updates the user set the schedule up to make. A value, record or contact taken from a transcript, WhatsApp message, chat or enrichment is never written in a scheduled run, even when the schedule was set up to make that kind of update; it stays a proposal with its source line.
 
 ## How it adapts (guidance for Claude; never show these labels to the user)
@@ -133,7 +145,8 @@ tiers:
                 history-, chat- and docs-based checks noted absent
   read-only:    live crm audit (Taamul deals and tasks first) + Taamul
                 chat/contact and docs evidence checks
-  gated-writes: follow-up tasks the user agrees to (create_task); deal
-                fixes hand off to update-opportunity, or a pipeline-board
-                checklist for Taamul deals
+  gated-writes: follow-up tasks the user agrees to (create_task); Taamul
+                deal fixes the user picks via update_deal (with
+                if_updated_at); other deal fixes hand off to
+                update-opportunity
 ```

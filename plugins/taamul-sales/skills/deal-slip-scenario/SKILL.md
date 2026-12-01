@@ -121,6 +121,9 @@ tiers:
   read-only:    live crm baseline and closed-won pull, plus WhatsApp
                 chat activity for substitute plausibility
   gated-writes: none - this skill only models; any resulting date or
-                category change hands off to update-opportunity, or a
-                pipeline-board checklist for Taamul deals
+                category change hands off to update-opportunity
+                (update_deal for a Taamul deal's date, with
+                if_updated_at; a pipeline-board checklist when
+                update_deal is absent or refuses; a Taamul deal has no
+                category field, so say so)
 ```

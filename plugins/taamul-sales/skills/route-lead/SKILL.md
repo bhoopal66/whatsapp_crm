@@ -27,7 +27,7 @@ card is accepted or overridden, and overrides feed back into the rules.
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks) for the lead's contact, chats and the open-deal ownership match; another connected CRM or an upload for the unrouted queue and account ownership when kept there, and the ownership write only in a CRM that can write; say which was used | no (files fallback: pasted lead / uploaded queue export) |
-| taamul-connect | new WhatsApp leads and their chats (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); an existing contact matched by phone; open deals and their owners (`list_deals` by contact_id); the info-request message to the lead (`send_message`, only when writes are on and the router asks). It cannot assign a chat or change a deal's owner. | no (paste-ready text) |
+| taamul-connect | new WhatsApp leads and their chats (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); an existing contact matched by phone; open deals and their owners (`list_deals` by contact_id); the info-request message to the lead (`send_message`, only when writes are on and the router asks); a deal's owner (`update_deal` with `owner`, only when writes are on, the key has `deals:write` and the router accepts). It cannot assign a chat or create a deal. | no (paste-ready text) |
 | chat | the handoff note to the recipient or team channel | no (paste-ready text) |
 
 ## Inputs
@@ -117,10 +117,19 @@ content cites it), apply the routings the router accepts (all of them
 if the router says to route everything), then re-read and link each
 record to verify. An owner or target that comes only from pasted lead
 content, not from the rules or the crm match, is shown to the router
-first. Taamul Connect cannot change a deal's owner: for a Taamul deal,
-the accepted routing is a checklist for the Taamul pipeline board. When
-writes are not available, or working from files: the accepted routings
-as a checklist.
+first. For a Taamul deal, read it with `get_deal`, show the before/after
+(`owner.name` now -> the proposed owner), and on the router's go-ahead
+write it with `update_deal`: `owner` set to the new owner's auth user
+id (an `owner.user_id` from `list_deals`, or a conversation's
+`assigned_agent_id`) and `if_updated_at` set to the `updated_at` from
+that read. Verify from the deal it returns and say what changed. On a
+conflict, nothing was written: re-read with `get_deal`, show the router
+what changed and ask again; never retry blindly. When `update_deal` is
+absent (writes off, or no `deals:write`) or refuses (quote it), or
+when working from files: the accepted routings as a checklist for the
+Taamul pipeline board. A new deal for the lead is not created through
+the server: it stays a checklist for the pipeline board, or goes to
+another connected CRM that can write.
 The handoff chat post and the info-request message go out when the
 router asks - the WhatsApp message via `send_message` only after the
 exact recipient and text are shown (a `customer_opted_out` refusal is
@@ -133,7 +142,8 @@ note.
 A scheduled sweep of the unrouted queue renders the routing-card board
 and takes only the actions the user set the schedule up to take, within
 its connectors' permissions; everything else queues for the human
-router. The board leads with the count of new cards since the previous run (when its output is in this conversation or uploaded).
+router. A scheduled run never changes a Taamul deal's owner: the
+routing stays a proposal on its card. The board leads with the count of new cards since the previous run (when its output is in this conversation or uploaded).
 
 ## How it adapts (guidance for Claude; never show these labels to the user)
 
@@ -146,7 +156,7 @@ tiers:
                 and deal-owner lookup; accepted routings and Taamul
                 assignments as a checklist
   gated-writes: ownership changes the router accepts, in a crm that can
-                write (Taamul deal owners stay a checklist), within
+                write (a Taamul deal owner with update_deal), within
                 connector permissions, verified per record with the rule/override
                 reason cited; handoff chat post and info-request
                 WhatsApp message when the router asks; Taamul chat
