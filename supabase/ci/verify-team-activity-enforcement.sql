@@ -450,11 +450,16 @@ BEGIN
 
   -- ---------------------------------------------------------------
   -- same_opener: e sent the same opener twice today, max 2.
+  -- Today in the account's zone (UTC above): an hour ago, but never
+  -- before midnight, or a run in the first hour of the day counts them
+  -- as yesterday's (main went red at 00:29 UTC on 2026-12-01).
   -- ---------------------------------------------------------------
   FOR i IN 1..2 LOOP
     cv := pg_temp.lt_conv(acct, u_o, w, 'EV e' || i);
     PERFORM pg_temp.lt_msg(cv, 'agent', u_e, 'Dear customer, a great card offer for you',
-                           now() - interval '1 hour' - i * interval '1 minute', w);
+                           greatest(now() - interval '1 hour' - i * interval '1 minute',
+                                    (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
+                                      + i * interval '1 millisecond'), w);
   END LOOP;
   cv := pg_temp.lt_conv(acct, u_o, w, 'EV opener');
   PERFORM pg_temp.ev_only(acct, '{same_opener}');

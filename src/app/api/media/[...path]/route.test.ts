@@ -4,9 +4,12 @@ const session = vi.hoisted(() => ({
   token: 'tok' as string | null,
   account: null as unknown,
   error: null as unknown,
+  // Migration 382's customer_media_visible, under the caller's own RLS.
+  rpc: null as unknown as (...args: unknown[]) => Promise<unknown>,
 }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
+    rpc: (...args: unknown[]) => session.rpc(...args),
     auth: {
       getSession: async () => ({
         data: {
@@ -24,6 +27,8 @@ vi.mock('@/lib/auth/account', () => ({
 }));
 
 import { AuthUnavailableError } from '@/lib/auth/auth-unavailable';
+import { clearChatMediaChecks } from '@/lib/media/chat-media-check';
+import { mintMediaGrant } from '@/lib/media/media-grant';
 import { clearMediaViewers } from '@/lib/media/media-viewer';
 
 import nextConfig from '../../../../../next.config';
@@ -52,13 +57,16 @@ function answers(
 
 beforeEach(() => {
   clearMediaViewers();
+  clearChatMediaChecks();
+  session.rpc = vi.fn(async () => ({ data: true, error: null }));
+  vi.stubEnv('CHAT_MEDIA_ACCESS', '');
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   vi.stubEnv('SUPABASE_INTERNAL_URL', 'http://internal:8000');
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service');
   session.token = 'tok';
   session.error = null;
-  session.account = { accountId: ACC, role: 'agent' };
+  session.account = { accountId: ACC, role: 'agent', userId: 'u-1' };
   answers('image/jpeg');
 });
 
@@ -268,5 +276,87 @@ describe('next.config', () => {
     expect(keysFor('/a/b/icon.png')).toContain('Content-Security-Policy');
     expect(keysFor('/api/contacts')).toContain('Cache-Control');
     expect(keysFor('/inbox')).toContain('X-Frame-Options');
+  });
+});
+
+describe('a customer file opens per chat (migration 382)', () => {
+  const inbound = `account-${ACC}/inbound/wamid-1.jpg`;
+  const asked = () =>
+    (session.rpc as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[1]);
+
+  it('asks whether the caller can see something that uses it', async () => {
+    const res = await GET(ask(`chat-media/${inbound}`));
+    expect(res.status).toBe(200);
+    expect(session.rpc).toHaveBeenCalledWith('customer_media_visible', {
+      p_path: inbound,
+    });
+  });
+
+  it('refuses it, as the same 404, when they cannot', async () => {
+    session.rpc = vi.fn(async () => ({ data: false, error: null }));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await refused(`chat-media/${inbound}`);
+    // The folder only, never the customer's file name.
+    expect(warn.mock.calls[0][0]).toBe(
+      '[media] per-chat check refused a inbound/ file'
+    );
+    warn.mockRestore();
+  });
+
+  it('refuses it when the question fails', async () => {
+    session.rpc = vi.fn(async () => ({ data: null, error: { message: 'x' } }));
+    await refused(`chat-media/${inbound}`);
+  });
+
+  it('checks every customer folder, and asks once per burst', async () => {
+    for (const folder of ['inbound', 'staged', 'groups', 'avatars']) {
+      await GET(ask(`chat-media/account-${ACC}/${folder}/x.jpg`));
+    }
+    await GET(ask(`chat-media/account-${ACC}/inbound/x.jpg`));
+    expect(asked()).toEqual(
+      ['inbound', 'staged', 'groups', 'avatars'].map((f) => ({
+        p_path: `account-${ACC}/${f}/x.jpg`,
+      }))
+    );
+  });
+
+  it('leaves staff content and flow media to the workspace', async () => {
+    session.rpc = vi.fn(async () => ({ data: false, error: null }));
+    expect((await GET(ask(file))).status).toBe(200);
+    expect(
+      (await GET(ask(`chat-media/account-${ACC}/voice-library/e.ogg`))).status
+    ).toBe(200);
+    expect(
+      (await GET(ask(`flow-media/account-${ACC}/inbound/x.jpg`))).status
+    ).toBe(200);
+    expect(session.rpc).not.toHaveBeenCalled();
+  });
+
+  it('takes a pass minted for this person and file instead', async () => {
+    session.rpc = vi.fn(async () => ({ data: false, error: null }));
+    const g = mintMediaGrant('u-1', inbound)!;
+    expect((await GET(ask(`chat-media/${inbound}?g=${g}`))).status).toBe(200);
+    expect(session.rpc).not.toHaveBeenCalled();
+  });
+
+  it('does not take a pass minted for someone else or another file', async () => {
+    session.rpc = vi.fn(async () => ({ data: false, error: null }));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const theirs = mintMediaGrant('u-2', inbound)!;
+    await refused(`chat-media/${inbound}?g=${theirs}`);
+    const other = mintMediaGrant('u-1', `account-${ACC}/inbound/other.jpg`)!;
+    await refused(`chat-media/${inbound}?g=${other}`);
+  });
+
+  it('never admits another workspace, pass or not', async () => {
+    const theirs = `account-${OTHER}/inbound/x.jpg`;
+    await refused(`chat-media/${theirs}?g=${mintMediaGrant('u-1', theirs)}`);
+  });
+
+  it('goes back to workspace staff under CHAT_MEDIA_ACCESS=workspace', async () => {
+    vi.stubEnv('CHAT_MEDIA_ACCESS', 'workspace');
+    session.rpc = vi.fn(async () => ({ data: false, error: null }));
+    expect((await GET(ask(`chat-media/${inbound}`))).status).toBe(200);
+    expect(session.rpc).not.toHaveBeenCalled();
   });
 });

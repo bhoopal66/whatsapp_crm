@@ -14,6 +14,7 @@ import {
   TRAY_PAGE_MAX,
   type TrayState,
 } from '@/lib/desk/tray';
+import { withMediaGrant } from '@/lib/media/media-grant';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
 
 const STATES: readonly TrayState[] = ['open', 'filed', 'dismissed'];
@@ -35,7 +36,16 @@ export async function GET(request: Request) {
       limit,
       normaliseTraySearch(params.get('q'))
     );
-    return NextResponse.json(page);
+    // A pass for the caller on each file (migration 382): the desk's SQL
+    // admitted them to the item, and the chat it came from may not be one
+    // they can see, which is what /api/media would otherwise ask.
+    return NextResponse.json({
+      ...page,
+      items: page.items.map((item) => ({
+        ...item,
+        mediaUrl: item.mediaUrl && withMediaGrant(item.mediaUrl, ctx.userId),
+      })),
+    });
   } catch (err) {
     return deskErrorResponse(err, 'tray');
   }
