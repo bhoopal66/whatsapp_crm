@@ -53,6 +53,35 @@ and polish.
 - Personal history import queue: a number with chat text still to import goes before one that is only fetching files, so a newly scanned number never waits behind an older one.
 - Apply `supabase/migrations/378_chat_media_repair.sql` after 377. It restates 267's submission group message guard and 191's import queue claim: apply in order, once (re-apply 378 after re-applying 267 or 191).
 
+### Added: pipelines, deals and tasks in the public API and the MCP server (**Migration required: 381**)
+
+- New read endpoints with the `deals:read` scope:
+  - `GET /api/v1/pipelines`: pipelines with their stages in order.
+  - `GET /api/v1/deals`: filter by status, pipeline, stage, contact or owner.
+  - `GET /api/v1/deals/{id}`.
+  - Each deal names its stage and its owner.
+- Tasks:
+  - `GET /api/v1/tasks` (scope `tasks:read`).
+  - `POST /api/v1/tasks` (scope `tasks:write`) creates a follow-up task. It defaults to the chat's assigned agent and contact, and notifies the assignee. An `Idempotency-Key` means a retry never creates a second task.
+- The MCP server (`taamul-connect-mcp`) gains `list_pipelines`, `list_deals`, `get_deal` and `list_tasks`, plus `create_task` when writes are on. The `taamul-sales` plugin uses them, so deals, forecasts and follow-ups work on Taamul without another CRM.
+- Apply `supabase/migrations/381_task_source_api.sql`. It allows the task source `api` and is re-runnable. Grant the new scopes to an API key in Settings → Integrations → API keys.
+
+### Added: a WhatsApp-first sales plugin for Claude (`plugins/taamul-sales`)
+
+- A Claude Code / Cowork plugin with 36 sales skills: call prep and follow-up, WhatsApp inbox sweep, outreach, deal and pipeline reviews, forecast, renewals and more. It is adapted from Anthropic's sales plugin (Apache-2.0) so that every customer email is a WhatsApp message through Taamul Connect's MCP server.
+- The skills respect the 24-hour window (an approved template outside it), never message an opted-out or do-not-contact customer, keep messages short and in the customer's language (including Arabizi), and send only when you ask.
+- Install with `claude plugin marketplace add bhoopal66/whatsapp_crm` and `claude plugin install taamul-sales@taamul`, then set `TAAMUL_BASE_URL` and `TAAMUL_API_KEY` (and `TAAMUL_ENABLE_WRITES=true` to send). See `plugins/taamul-sales/README.md`. No migration.
+
+### Added: "Gone quiet" on My worklist (**Migration required: 380**)
+
+- My worklist has a new **Gone quiet** section under the waiting customers. It lists the chats where we wrote last and the customer has not replied for two days to a month, most recent first, with who holds each one and whether the customer ever replied. Customers who opted out or are marked do not contact are never listed, nor closed or personal chats. Agents see their own chats and unassigned ones; team leaders and up can filter by person or team, as for the waiting customers.
+- Clicking a row opens the chat with the Assistant already drafting a message that restarts it (**Reply or restart**). You read, edit and send it; nothing is sent for you. If the Assistant is off, the chat simply opens.
+- Apply `supabase/migrations/380_worklist_quiet_chats.sql` (one new function, re-runnable). Without it the section stays hidden.
+
+### Added: "Reply or restart" in the inbox Assistant
+
+- The inbox Assistant panel has a new **Reply or restart** button. It reads the chat and tells you where it stands: when the customer is waiting, it drafts the answer; when the chat has gone quiet (we wrote last and the customer has not replied for two days or more), it drafts a short, friendly message that picks up what was last discussed and asks one easy question. When we wrote recently it suggests waiting, with **Suggest one anyway**. If the customer said no or asked not to be contacted, it suggests nothing. On Meta, once the 24-hour window is closed, it points you to the templates instead of the reply box. Nothing is sent: the text goes to the reply box for you to edit and send.
+
 ### Added: invite a whole team when scheduling
 
 - Meetings (schedule or edit a meeting) and Calendar (new or edited event) have an "Add a whole team" option next to the people search. It lists your workspace's teams; choosing one invites the team's leader and members in one step. People already invited, deactivated members and the host or organiser are skipped, and a meeting or event never goes past 100 invitees (the option says how many were left out).

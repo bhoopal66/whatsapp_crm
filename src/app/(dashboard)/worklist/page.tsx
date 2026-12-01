@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { ErrorState } from '@/components/dashboard/error-state';
 import { DeskWorklistCard } from '@/components/desk/desk-worklist-card';
+import { QuietChats } from '@/components/worklist/quiet-chats';
 import { WaitingCustomers } from '@/components/worklist/waiting-customers';
 import {
   WORKLIST_MY_TEAM,
@@ -31,6 +32,11 @@ import {
   WAITING_CHATS_LIMIT,
   type WaitingChat,
 } from '@/lib/worklist/waiting';
+import {
+  QUIET_CHATS_LIMIT,
+  loadQuietChats,
+  type QuietChat,
+} from '@/lib/worklist/quiet';
 import { rankWorklist, worklistMode } from '@/lib/worklist/rank';
 
 /** How often the waiting customers are re-read while the page is open. */
@@ -63,6 +69,13 @@ export default function WorklistPage() {
     attempt: number;
   } | null>(null);
   const [waitingAttempt, setWaitingAttempt] = useState(0);
+  // "Gone quiet" (380), tagged like `waiting`. A failed read keeps the
+  // last good rows; never read: the section stays hidden.
+  const [quiet, setQuiet] = useState<{
+    accountId: string;
+    rows: QuietChat[];
+    now: number;
+  } | null>(null);
   const retryWaiting = useCallback(() => setWaitingAttempt((n) => n + 1), []);
   const [filter, setFilter] = useState({ accountId, userId: '' });
   const assignedTo = filter.accountId === accountId ? filter.userId : '';
@@ -138,6 +151,48 @@ export default function WorklistPage() {
     };
   }, [accountId, waitingAttempt]);
 
+  // Read on open and whenever the tab comes back: it changes by the day,
+  // not the minute, so it is not polled.
+  useEffect(() => {
+    if (!accountId) return;
+    let live = true;
+    const read = () => {
+      const now = Date.now();
+      void loadQuietChats(createClient()).then((rows) => {
+        if (live && rows) setQuiet({ accountId, rows, now });
+      });
+    };
+    read();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') read();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      live = false;
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [accountId]);
+
+  const quietRows = useMemo(
+    () =>
+      quiet === null ||
+      quiet.accountId !== accountId ||
+      !user ||
+      mode === null ||
+      (teamView && team.ids === null)
+        ? null
+        : filterWaitingChats(quiet.rows, {
+            mode,
+            userId: user.id,
+            ...(teamView
+              ? { team: team.ids }
+              : assignedTo && assignedTo !== WORKLIST_MY_TEAM
+                ? { assignedTo }
+                : {}),
+          }),
+    [quiet, accountId, user, mode, assignedTo, teamView, team.ids]
+  );
+
   const waitingRows = useMemo(
     () =>
       waiting === null ||
@@ -207,6 +262,20 @@ export default function WorklistPage() {
             capped={
               waiting?.rows && waiting.rows.length >= WAITING_CHATS_LIMIT
                 ? WAITING_CHATS_LIMIT
+                : null
+            }
+          />
+        </div>
+      )}
+      {mode !== 'none' && !teamFailed && quietRows !== null && (
+        <div className="mx-auto mb-4 w-full max-w-6xl">
+          <QuietChats
+            rows={quietRows}
+            nameOf={nameOf}
+            now={quiet?.now ?? 0}
+            capped={
+              quiet && quiet.rows.length >= QUIET_CHATS_LIMIT
+                ? QUIET_CHATS_LIMIT
                 : null
             }
           />

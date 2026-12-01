@@ -10,6 +10,10 @@
 //   - summarises the chat, answers a question about it;
 //   - drafts a reply and hands it to the composer (`onUseDraft`): the
 //     person edits and sends it themselves. Nothing here sends;
+//   - "Reply or restart" reads where the chat stands: the answer when the
+//     customer is waiting, a message that picks a quiet chat up again.
+//     When Meta's 24-hour window is closed only a template can reach the
+//     customer, so it points to the templates instead of the reply box;
 //   - suggests actions as cards. A card changes nothing until the person
 //     confirms it (lib/chat-assist/client.ts: the pending action is
 //     confirmed, then run through the guarded router); Dismiss denies it.
@@ -26,12 +30,14 @@ import {
   MessageSquareText,
   NotebookPen,
   PencilLine,
+  RotateCcw,
   Send,
   Sparkles,
   Tag,
   UserPlus,
   X,
 } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -55,6 +61,7 @@ import {
 } from '@/lib/chat-assist/client';
 import type { ActionCard } from '@/lib/chat-assist/router';
 import { CHAT_ASSIST_QUESTION_MAX } from '@/lib/chat-assist/prompt';
+import { quietDays, type ChatPulse } from '@/lib/chat-assist/restart';
 import { cardsToRelease } from '@/lib/chat-assist/release';
 import {
   CHAT_ASSIST_NOTE_MAX,
@@ -76,20 +83,27 @@ interface Settings {
 type Result =
   | { kind: 'text'; title: 'summary' | 'answer'; text: string }
   | { kind: 'draft'; text: string }
+  | { kind: 'restart'; pulse: ChatPulse; text: string | null }
   | {
       kind: 'cards';
       cards: (ActionCard & { done?: 'confirmed' | 'dismissed' })[];
     };
 
-type Busy = null | 'summary' | 'draft' | 'ask' | 'suggest' | 'toggle';
+type Busy =
+  null | 'summary' | 'draft' | 'ask' | 'suggest' | 'restart' | 'toggle';
 
 export function AssistantPanelButton({
   conversationId,
   onUseDraft,
+  freeTextBlocked = false,
+  onOpenTemplates,
 }: {
   conversationId: string;
   /** Puts the draft into this chat's reply box; never sends. */
   onUseDraft: (conversationId: string, text: string) => void;
+  /** Meta's 24-hour window is closed: only a template reaches them. */
+  freeTextBlocked?: boolean;
+  onOpenTemplates?: () => void;
 }) {
   const t = useTranslations('ChatAssist');
   const locale = useLocale();
@@ -154,11 +168,7 @@ export function AssistantPanelButton({
     setOpen(next);
   };
 
-  if (!settings) return null;
-  const usable = settings.enabled && settings.canUse;
-  if (!usable && !settings.canToggle) return null;
-
-  const ask = async (task: Exclude<Busy, null | 'toggle'>) => {
+  const ask = async (task: Exclude<Busy, null | 'toggle'>, force = false) => {
     if (busy) return;
     const chat = conversationId;
     releaseCards();
@@ -172,6 +182,7 @@ export function AssistantPanelButton({
           task,
           locale,
           ...(task === 'ask' ? { question } : {}),
+          ...(force ? { force: true } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -197,7 +208,16 @@ export function AssistantPanelButton({
         );
         return;
       }
-      if (task === 'draft' && typeof data.draft === 'string')
+      if (task === 'restart' && data.pulse && typeof data.pulse === 'object')
+        setResult({
+          kind: 'restart',
+          pulse: data.pulse as ChatPulse,
+          text:
+            typeof data.draft === 'string' && data.draft.trim()
+              ? data.draft.trim()
+              : null,
+        });
+      else if (task === 'draft' && typeof data.draft === 'string')
         setResult({ kind: 'draft', text: data.draft.trim() });
       else if (task === 'suggest' && Array.isArray(data.cards))
         setResult({ kind: 'cards', cards: data.cards });
@@ -214,6 +234,36 @@ export function AssistantPanelButton({
       if (chatRef.current === chat) setBusy(null);
     }
   };
+
+  // "Gone quiet" on My worklist opens a chat with ?assist=restart: open
+  // the panel and ask for the restart once, then drop the flag so a
+  // reload or another chat does not ask again. Only while the Assistant
+  // is on for this person; otherwise the chat simply opens.
+  const askRef = useRef(ask);
+  useEffect(() => {
+    askRef.current = ask;
+  });
+  const searchParams = useSearchParams();
+  const wantRestart =
+    searchParams.get('assist') === 'restart' &&
+    searchParams.get('c') === conversationId;
+  const autoRanRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wantRestart || !settings?.enabled || !settings.canUse) return;
+    if (autoRanRef.current === conversationId) return;
+    autoRanRef.current = conversationId;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('assist');
+    window.history.replaceState(window.history.state, '', url);
+    queueMicrotask(() => {
+      setOpen(true);
+      void askRef.current('restart');
+    });
+  }, [wantRestart, settings, conversationId]);
+
+  if (!settings) return null;
+  const usable = settings.enabled && settings.canUse;
+  if (!usable && !settings.canToggle) return null;
 
   const toggle = async (enabled: boolean) => {
     if (busy) return;
@@ -404,7 +454,13 @@ export function AssistantPanelButton({
                     busy={busy === 'suggest'}
                     disabled={!!busy}
                     onClick={() => void ask('suggest')}
-                    className="col-span-2"
+                  />
+                  <ActionButton
+                    icon={RotateCcw}
+                    label={t('restart.button')}
+                    busy={busy === 'restart'}
+                    disabled={!!busy}
+                    onClick={() => void ask('restart')}
                   />
                 </div>
 
@@ -501,6 +557,28 @@ export function AssistantPanelButton({
                   </section>
                 )}
 
+                {result?.kind === 'restart' && (
+                  <RestartResult
+                    pulse={result.pulse}
+                    text={result.text}
+                    busy={busy === 'restart'}
+                    freeTextBlocked={freeTextBlocked}
+                    onForce={() => void ask('restart', true)}
+                    onUse={(text) => {
+                      onUseDraft(conversationId, text);
+                      setOpen(false);
+                    }}
+                    onOpenTemplates={
+                      onOpenTemplates
+                        ? () => {
+                            setOpen(false);
+                            onOpenTemplates();
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+
                 {result?.kind === 'cards' && (
                   <section className="flex flex-col gap-2">
                     <h3 className="text-muted-foreground text-xs font-medium">
@@ -532,6 +610,92 @@ export function AssistantPanelButton({
         </SheetContent>
       </Sheet>
     </>
+  );
+}
+
+/** Where the chat stands, and the message that moves it on. */
+function RestartResult({
+  pulse,
+  text,
+  busy,
+  freeTextBlocked,
+  onForce,
+  onUse,
+  onOpenTemplates,
+}: {
+  pulse: ChatPulse;
+  text: string | null;
+  busy: boolean;
+  freeTextBlocked: boolean;
+  onForce: () => void;
+  onUse: (text: string) => void;
+  onOpenTemplates?: () => void;
+}) {
+  const t = useTranslations('ChatAssist');
+  const days = pulse.state === 'empty' ? 0 : quietDays(pulse.sinceMs);
+  const state =
+    pulse.state === 'empty'
+      ? t('restart.empty')
+      : pulse.state === 'waiting'
+        ? t('restart.waiting')
+        : pulse.state === 'quiet'
+          ? pulse.customerEverWrote
+            ? t('restart.quiet', { days })
+            : t('restart.neverReplied', { days })
+          : t('restart.active');
+  return (
+    <section className="bg-card-2 flex flex-col gap-2 rounded-lg p-3">
+      <h3 className="text-muted-foreground text-xs font-medium">
+        {t('restart.title')}
+      </h3>
+      <p className="text-sm font-medium">{state}</p>
+      {text ? (
+        <>
+          <p dir="auto" className="text-start text-sm whitespace-pre-wrap">
+            {text}
+          </p>
+          {freeTextBlocked ? (
+            <>
+              <p className="bg-warning-soft text-warning rounded-md px-2 py-1.5 text-xs">
+                {t('restart.windowClosed')}
+              </p>
+              {onOpenTemplates && (
+                <Button
+                  size="sm"
+                  className="self-start"
+                  onClick={onOpenTemplates}
+                >
+                  <FileText className="me-1.5 h-4 w-4" />
+                  {t('restart.openTemplates')}
+                </Button>
+              )}
+            </>
+          ) : (
+            <Button
+              size="sm"
+              className="self-start"
+              onClick={() => onUse(text)}
+            >
+              <MessageSquareText className="me-1.5 h-4 w-4" />
+              {t('useDraft')}
+            </Button>
+          )}
+        </>
+      ) : pulse.state === 'active' ? (
+        <Button
+          size="sm"
+          variant="outline"
+          className="self-start"
+          disabled={busy}
+          onClick={onForce}
+        >
+          {busy && <Loader2 className="me-1.5 h-4 w-4 animate-spin" />}
+          {t('restart.anyway')}
+        </Button>
+      ) : pulse.state !== 'empty' ? (
+        <p className="text-muted-foreground text-sm">{t('restart.declined')}</p>
+      ) : null}
+    </section>
   );
 }
 

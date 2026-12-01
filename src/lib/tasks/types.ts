@@ -33,6 +33,8 @@ export const TASK_SOURCES = [
   'journey',
   'chat',
   'automation',
+  // The public API (381): POST /api/v1/tasks, service role only.
+  'api',
 ] as const;
 export type TaskSource = (typeof TASK_SOURCES)[number];
 
@@ -43,7 +45,7 @@ export const USER_TASK_SOURCES = [
 ] as const satisfies readonly TaskSource[];
 export type UserTaskSource = (typeof USER_TASK_SOURCES)[number];
 
-/** The sources only the service role writes: 'pbx' | 'journey' | 'automation'. */
+/** The sources only the service role writes: 'pbx' | 'journey' | 'automation' | 'api'. */
 export type SystemTaskSource = Exclude<TaskSource, UserTaskSource>;
 
 /** One `public.tasks` row. */

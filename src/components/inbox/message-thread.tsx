@@ -2304,6 +2304,8 @@ export function MessageThread({
           sharedBank={sharedBank}
           serviceWindowCountdown={windowCountdown}
           onUseAssistantDraft={placeAssistantDraft}
+          freeTextBlocked={freeTextBlocked}
+          onOpenTemplates={handleOpenTemplates}
         />
 
         {/* A chat the AI handed to a person (migration 078): its banner

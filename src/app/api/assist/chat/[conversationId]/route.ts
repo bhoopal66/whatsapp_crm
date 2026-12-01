@@ -2,11 +2,18 @@
 // POST /api/assist/chat/[conversationId] — the inbox's Assistant panel
 // (migration 343, docs/ai-agent.md).
 //
-// Body: { task: 'summary' | 'draft' | 'ask' | 'suggest', question?, locale? }
+// Body: { task: 'summary' | 'draft' | 'ask' | 'suggest' | 'restart',
+//         question?, locale?, force? }
 //   summary  → { text }   who, what they want, what is pending, last promise
 //   draft    → { draft }  a reply for the composer; never sent from here
 //   ask      → { text }   a question about the chat, answered from it
 //   suggest  → { cards }  actions held for the person's confirmation
+//   restart  → { pulse, draft? }  where the chat stands (lib/chat-assist/
+//              restart.ts) and the message that moves it on: the answer
+//              when the customer is waiting, a short message that picks
+//              the chat up again when it went quiet. A chat we wrote to
+//              recently gets no draft unless `force` (a nudge too soon
+//              reads as pushy). Never sent from here either.
 //
 // Off until an owner or admin switches it on (inbox_assistant_settings);
 // agents and up. The chat is read through 019a's guarded router as a
@@ -54,6 +61,11 @@ import {
   createChatAssistRouter,
   holdActions,
 } from '@/lib/chat-assist/router';
+import {
+  chatPulse,
+  restartDraft,
+  restartPlan,
+} from '@/lib/chat-assist/restart';
 import { readChatAssistEnabled } from '@/lib/chat-assist/settings';
 import {
   checkRateLimit,
@@ -66,7 +78,7 @@ import { DEFAULT_LOCALE, isLocale } from '@/i18n/locales';
 export const maxDuration = 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TASKS = ['summary', 'draft', 'ask', 'suggest'] as const;
+const TASKS = ['summary', 'draft', 'ask', 'suggest', 'restart'] as const;
 type Task = (typeof TASKS)[number];
 
 type Params = { params: Promise<{ conversationId: string }> };
@@ -93,6 +105,7 @@ export async function POST(request: Request, { params }: Params) {
       task?: unknown;
       question?: unknown;
       locale?: unknown;
+      force?: unknown;
     } | null;
     const task = body?.task;
     if (!(TASKS as readonly unknown[]).includes(task))
@@ -204,6 +217,34 @@ export async function POST(request: Request, { params }: Params) {
     const generate = async (systemPrompt: string, messages: ChatMessage[]) =>
       runModel(config, systemPrompt, messages, accountId, conversationId);
 
+    // The composer's own draft prompt: the chat's language, the
+    // knowledge base and the campaign the customer is answering, plus any
+    // extra instruction (the restart note). Null when there is nothing
+    // to draft from.
+    const draftFrom = async (notes: string[]): Promise<string | null> => {
+      const messages = buildDraftMessages({ rows, contactName });
+      if (!messages) return null;
+      const query = unansweredCustomerText(rows);
+      const knowledge = query
+        ? await retrieveKnowledge(supabase, accountId, config, query)
+        : [];
+      const campaign = conv.campaign_broadcast_id
+        ? await loadCampaignContext(
+            admin,
+            accountId,
+            conv.campaign_broadcast_id
+          )
+        : null;
+      const systemPrompt = buildSystemPrompt({
+        userPrompt: config.systemPrompt,
+        mode: 'draft',
+        knowledge,
+        campaign,
+        notes,
+      });
+      return generate(systemPrompt, messages);
+    };
+
     switch (task as Task) {
       case 'summary': {
         const p = buildSummaryPrompt({ rows, contactName, locale });
@@ -234,34 +275,23 @@ export async function POST(request: Request, { params }: Params) {
         });
       }
       case 'draft': {
-        // The composer's own draft prompt: the chat's language, the
-        // knowledge base and the campaign the customer is answering.
-        const messages = buildDraftMessages({ rows, contactName });
-        if (!messages)
+        const draft = await draftFrom([]);
+        if (draft === null)
           return NextResponse.json(
             { error: 'No messages to draft from yet.', code: 'no_messages' },
             { status: 400 }
           );
-        const query = unansweredCustomerText(rows);
-        const knowledge = query
-          ? await retrieveKnowledge(supabase, accountId, config, query)
-          : [];
-        const campaign = conv.campaign_broadcast_id
-          ? await loadCampaignContext(
-              admin,
-              accountId,
-              conv.campaign_broadcast_id
-            )
-          : null;
-        const systemPrompt = buildSystemPrompt({
-          userPrompt: config.systemPrompt,
-          mode: 'draft',
-          knowledge,
-          campaign,
-        });
-        return NextResponse.json({
-          draft: await generate(systemPrompt, messages),
-        });
+        return NextResponse.json({ draft });
+      }
+      case 'restart': {
+        const pulse = chatPulse(rows, Date.now());
+        const plan = restartPlan(pulse, body?.force === true);
+        if (!plan.call) return NextResponse.json({ pulse, draft: null });
+        const text = await draftFrom(plan.note ? [plan.note] : []);
+        // The model may decline (the customer said no): no draft then.
+        const draft =
+          text === null ? null : plan.note ? restartDraft(text) : text.trim();
+        return NextResponse.json({ pulse, draft });
       }
       case 'suggest': {
         const brainOn = await chatAssistBrainAvailable(brain, 'brain_remember');

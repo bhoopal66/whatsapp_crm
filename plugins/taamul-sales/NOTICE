@@ -1,0 +1,12 @@
+Taamul Sales
+Adapted from the "sales" plugin in anthropics/knowledge-work-plugins
+(https://github.com/anthropics/knowledge-work-plugins, commit
+5e504ae11498f2b8daa30d86b7dab97b2ecd8092), Copyright Anthropic,
+licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Modified for Taamul Connect: email is replaced by WhatsApp sent through
+the taamul-connect-mcp server (24-hour service window, approved
+templates, opt-out and do-not-contact rules, no subject lines or email
+signatures, messages shown before sending), Taamul Connect is the CRM
+of record for contacts and chats, and the inbox, outreach, follow-up
+and scheduling skills are rewritten for WhatsApp.

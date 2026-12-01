@@ -31,6 +31,11 @@ export const API_SCOPES = [
   // one WhatsApp group per submitted case and reports its status.
   'submission_groups:read',
   'submission_groups:write',
+  // Pipelines, deals and tasks for the sales plugin and other clients
+  // (plugins/taamul-sales). Read deals; read and create tasks.
+  'deals:read',
+  'tasks:read',
+  'tasks:write',
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -51,6 +56,9 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'submission_groups:read': 'Submission groups: read case groups',
   'submission_groups:write':
     'Submission groups: open case groups and report submission status',
+  'deals:read': 'List and read pipelines and deals',
+  'tasks:read': 'List and read tasks',
+  'tasks:write': 'Create follow-up tasks',
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */

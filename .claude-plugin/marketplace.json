@@ -1,0 +1,17 @@
+{
+  "name": "taamul",
+  "owner": {
+    "name": "Taamul Connect"
+  },
+  "metadata": {
+    "description": "Claude plugins for Taamul Connect, the self-hosted WhatsApp CRM."
+  },
+  "plugins": [
+    {
+      "name": "taamul-sales",
+      "displayName": "Taamul Sales",
+      "source": "./plugins/taamul-sales",
+      "description": "Sales skills for teams that sell over WhatsApp through Taamul Connect: call prep and follow-up, inbox sweep, quiet-chat restarts, account research, deals, pipeline and forecast. Adapted from Anthropic's sales plugin."
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+# This repository is PUBLIC. Source material and generated answers stay
+# on your machine by default; only the compiled wiki is committed.
+# Remove these lines only if the repository is private.
+raw/*
+!raw/README.md
+output/*
+!output/README.md

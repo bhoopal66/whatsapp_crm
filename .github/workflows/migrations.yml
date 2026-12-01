@@ -1957,3 +1957,17 @@ jobs:
       # Rolled back.
       - name: Verify chat media 100 MB (379)
         run: supabase db query --local --file supabase/ci/verify-chat-media-100mb.sql
+
+      # Migration 380 (GitHub #49, was 378): "Gone quiet" lists chats where we wrote last and
+      # the customer has been quiet 48 hours to 30 days, most recent
+      # first, as RLS shows them; never a waiting customer, a closed or
+      # personal chat, or an opted-out or do-not-contact customer.
+      # Rolled back.
+      - name: Verify gone-quiet worklist (380)
+        run: supabase db query --local --file supabase/ci/verify-worklist-quiet.sql
+
+      # Migration 381 (GitHub #50, was 379): the public API's tasks. The service role writes
+      # source 'api', a member cannot, one idempotency key holds one task,
+      # and an unknown source is still refused. Rolled back.
+      - name: Verify API task source (381)
+        run: supabase db query --local --file supabase/ci/verify-task-source-api.sql
