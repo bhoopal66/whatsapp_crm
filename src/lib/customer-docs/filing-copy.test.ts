@@ -206,6 +206,27 @@ describe('fileWithDurableCopy', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
+  it('files our own object as is, without copying it again', async () => {
+    const ours = STORED.replace(
+      'https://crm.example.com/',
+      'https://crm.example.com/supabase/'
+    );
+    await expect(
+      file({ media: { link: ours }, channel: { provider: 'whapi' } })
+    ).resolves.toEqual({ ref: 'TC-000123', mediaUrl: ours });
+    expect(mirror).not.toHaveBeenCalled();
+    expect(h.record).toHaveBeenCalledWith(admin, { ...record, mediaUrl: ours });
+  });
+
+  it("copies another account's object instead of filing it", async () => {
+    const theirs = STORED.replace(
+      'account-11111111-1111-4111-8111-111111111111',
+      'account-22222222-2222-4222-8222-222222222222'
+    );
+    await file({ media: { link: theirs }, channel: { provider: 'whapi' } });
+    expect(mirror).toHaveBeenCalledTimes(1);
+  });
+
   it("downloads through the channel's own gateway client", async () => {
     await file();
     const args = mirror.mock.calls[0][0];

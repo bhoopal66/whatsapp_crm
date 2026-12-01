@@ -144,6 +144,11 @@ export async function fileWithDurableCopy(args: {
     let fileSize = media.fileSize;
 
     const copy = (async (): Promise<string | null> => {
+      // Already our own object (a submission-group file is copied before
+      // it is recorded): filed as is, as the inbox files a mirrored one.
+      // Downloading it again would only fetch our private bucket's public
+      // path, which refuses, and log a failed mirror for every document.
+      if (link && isOwnStorageUrl(link, channel.accountId)) return link;
       if (!link) {
         if (!media.id) return null;
         const info = await deps.getMediaUrl({ channel, mediaId: media.id });
