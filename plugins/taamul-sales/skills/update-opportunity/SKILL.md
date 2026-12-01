@@ -31,8 +31,8 @@ not ask for or accept.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: read the deal's current values; the update itself through `update_deal`, or in another connected CRM that can write a deal | no (paste-ready checklist instead of a write) |
-| taamul-connect | `get_deal` / `list_deals` for the current values, `list_pipelines` for stage names and order; `update_deal` for the deal change, when writes are on and the key has `deals:write`; a next step as a follow-up task (`create_task`); a contact-level change the user asks for alongside the deal (name, email, company, lead source) through `get_contact` / `update_contact` | no |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: read the deal's current values; the update itself through `update_deal` (a new deal through `create_deal`), or in another connected CRM that can write a deal | no (paste-ready checklist instead of a write) |
+| taamul-connect | `get_deal` / `list_deals` for the current values, `list_pipelines` for stage names and order; `update_deal` for the deal change and `create_deal` for a new deal, when writes are on and the key has `deals:write`; a next step as a follow-up task (`create_task`); a contact-level change the user asks for alongside the deal (name, email, company, lead source) through `get_contact` / `update_contact` | no |
 
 ## Inputs
 
@@ -52,10 +52,11 @@ change as a checklist the user applies on the Taamul pipeline board,
 unless the user keeps the deal in another connected CRM that can write.
 The same checklist applies at files-only (no crm connector), or when
 the connector has no update tool or refuses it (quote the refusal).
-Taamul Connect cannot create a deal: a new deal stays a checklist for
-the pipeline board, or goes to another connected CRM that can write.
-A scheduled or unattended run never writes a Taamul deal: it lists the
-change as a proposal. In another CRM, scheduled runs apply only the
+A new Taamul deal is opened with `create_deal`, under the same
+conditions (see "A new opportunity" below); without it, a new deal is a
+checklist for the pipeline board, or goes to another connected CRM that
+can write. A scheduled or unattended run never writes or creates a
+Taamul deal: it lists the change or the new deal as a proposal. In another CRM, scheduled runs apply only the
 updates the user set the schedule up to make; anything else stops at
 the proposal.
 
@@ -144,6 +145,34 @@ scheme. If a value doesn't match (automation or a validation rule
 rewrote it), say exactly what came back instead. For a Taamul contact
 change, re-read with `get_contact`.
 
+## A new opportunity
+
+When the change is a deal that does not exist yet (the user asks for
+one, or accepts one another skill proposed):
+
+1. **Check first.** Call `list_deals` with the customer's `contact_id`.
+   If an open deal for the same thing already exists, propose updating
+   it through the steps above instead of opening a duplicate.
+2. **Show.** Show the deal `create_deal` would open: title (at most 200
+   characters), pipeline and stage (names from `list_pipelines`; the
+   pipeline may be left out when the workspace has only one, and the
+   stage defaults to the pipeline's first), value and currency (a
+   3-letter code), expected close date (YYYY-MM-DD), owner (by name; an
+   auth user id of an active staff member, from an `owner.user_id` in
+   `list_deals` or a conversation's `assigned_agent_id`), the contact or
+   chat, and the evidence for it (a value from untrusted content cites
+   its source line). A deal about a chat (`conversation_id`) takes the
+   chat's contact and, with no owner given, its assigned agent.
+3. **Create.** Call `create_deal` only when the user asked for the
+   deal or agreed to the one shown. A repeated call after a timeout
+   never opens a second deal, so a timeout may be retried once with the
+   same arguments.
+4. **Verify.** `create_deal` answers with the new deal: say what was
+   created and link it.
+5. **Fallback.** When `create_deal` is absent (writes off, or no
+   `deals:write`) or refuses (quote the refusal), the same fields are a
+   checklist for the Taamul pipeline board.
+
 ## Multiple opportunities
 
 For sweeping many opps (after `crm-hygiene-check` or `weekly-wrap`),
@@ -165,5 +194,7 @@ tiers:
                 ask again), or another crm that can write a deal - as
                 the user asks or accepts, within connector permissions,
                 verified per record, citations on untrusted-sourced
-                values; a new Taamul deal stays a checklist
+                values; a new Taamul deal with create_deal after a
+                list_deals duplicate check (checklist when it is
+                absent or refuses)
 ```

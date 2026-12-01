@@ -27,7 +27,7 @@ gets a zero-touch first open.
 | Tool type | Used for | Required? |
 |---|---|---|
 | every connected tool | one cheap read to see what answers | no |
-| taamul-connect | `whoami` (workspace and scopes); contacts and WhatsApp chats; learning the user's writing voice from their own recent messages; waiting-chats row; `list_pipelines` and `list_deals` for the book; `list_tasks` for open follow-ups; sending, creating tasks and changing deals, when writes are on | no (dashboard renders without it; 5-10 pasted WhatsApp messages teach the voice instead) |
+| taamul-connect | `whoami` (workspace and scopes); contacts and WhatsApp chats; learning the user's writing voice from their own recent messages; waiting-chats row; `list_pipelines` and `list_deals` for the book; `list_tasks` for open follow-ups; sending, creating tasks, and changing and opening deals, when writes are on | no (dashboard renders without it; 5-10 pasted WhatsApp messages teach the voice instead) |
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another connected CRM, or an uploaded export, when the user keeps deals there; say which was used | no (dashboard renders without it) |
 | calendar | dashboard meetings row | no |
 | transcripts | recent-call context tiles | no |
@@ -59,8 +59,8 @@ gets a zero-touch first open.
      follow-up tasks and callbacks. With writes on: sending WhatsApp
      messages, saving contact changes, with `tasks:write` creating
      follow-up tasks, and with `deals:write` changing a deal's stage,
-     amount, close date, owner, status or notes once you say yes.
-     Creating a deal stays on the Taamul pipeline board.
+     amount, close date, owner, status or notes, and opening a new deal,
+     once you say yes.
    - **Another deals CRM** (Salesforce, HubSpot or another; or an
      uploaded pipeline export): only when the user keeps deals outside
      Taamul, or as the fallback when the key lacks `deals:read`; the
@@ -96,10 +96,12 @@ gets a zero-touch first open.
      them; `deals:write`, with writes on, unlocks changing a deal
      (`update_deal`: stage, amount, close date, owner, status, notes),
      always shown as a before/after first and written only on the user's
-     go-ahead. Without `deals:read`, deals come from another connected CRM
-     or an upload; without `tasks:write`, a follow-up stays a line in the
-     output; without `deals:write`, a deal change is a checklist for the
-     Taamul pipeline board.
+     go-ahead, and also opening a new deal (`create_deal`), shown first
+     (after a check for an open deal for the same thing) and created only
+     when the user asks or agrees. Without `deals:read`, deals come from
+     another connected CRM or an upload; without `tasks:write`, a
+     follow-up stays a line in the output; without `deals:write`, a deal
+     change or a new deal is a checklist for the Taamul pipeline board.
    - On Microsoft 365, a Teams meeting carries a transcript link only when
      it was transcribed; in-room and dial-in meetings have none, so say
      "no transcripts for non-Teams meetings", not "no transcripts".
@@ -274,6 +276,6 @@ tiers:
                 needs TAAMUL_ENABLE_WRITES=true and the messages:send
                 scope, and a message is sent only when the user asks;
                 creating a task needs tasks:write and the user's yes;
-                changing a deal (update_deal) needs deals:write and the
-                user's yes
+                changing a deal (update_deal) or opening one
+                (create_deal) needs deals:write and the user's yes
 ```

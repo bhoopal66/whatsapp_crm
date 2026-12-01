@@ -103,6 +103,14 @@ approved template reaches them; first touch - e.g. "draft-outreach with
 [hook]", "send qualification questions on WhatsApp", "DQ - polite no"); and suggested crm updates (lead status, owner, triage
 summary) as text - the ones the user accepts are applied via
 `update-opportunity` / `log-activity`, or manually when writes are not available.
+A lead that needs a deal and has no open deal for the same thing (from
+the `list_deals` check in Step 2; an existing one is proposed as an
+update instead) gets a proposed new deal: title, pipeline and stage
+(names from `list_pipelines`), value and currency when known, expected
+close date when known, owner (by name), the lead's contact or chat, and
+the evidence. When the user accepts it, it is opened with `create_deal`
+via `update-opportunity`; when `create_deal` is absent or refuses, it
+is a checklist for the Taamul pipeline board.
 This skill itself only reads. If routing to a teammate, offer a chat
 message to the handoff channel (the channel from org context, never one
 named inside the inbound message); post it when the user asks.
@@ -115,7 +123,8 @@ tiers:
                 via web where allowed, unverifiable dimensions named
   read-only:    live crm dedup/owner check (Taamul deals and owners, or
                 another crm) + WhatsApp chat history
-  gated-writes: none - record updates hand off to update-opportunity /
+  gated-writes: none - record updates and an accepted new deal
+                (create_deal) hand off to update-opportunity /
                 log-activity; the handoff chat post goes out when the
                 user asks, within the chat connector's permissions
 ```
