@@ -1977,3 +1977,10 @@ jobs:
       # contact that uses it (or who uploaded it), on an index. Rolled back.
       - name: Verify chat-media per chat (382)
         run: supabase db query --local --file supabase/ci/verify-chat-media-per-chat.sql
+
+      # Migration 383: the band a sorter sees follows the current
+      # thresholds: a Strong band demoted by the daily precision check, or
+      # a threshold raised since, lowers or hides an answer already shown;
+      # an answer recorded with no band never shows. Rolled back.
+      - name: Verify desk Jev bands follow current thresholds (383)
+        run: supabase db query --local --file supabase/ci/verify-desk-judgments-band-now.sql
