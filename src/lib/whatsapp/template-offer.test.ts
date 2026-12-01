@@ -215,7 +215,11 @@ describe('the picker', () => {
     const picker = src('inbox/template-picker.tsx');
     expect(picker).not.toMatch(/\.eq\(["']status["']/);
     expect(picker).toMatch(/\.limit\(MAX_TEMPLATES\)/);
-    expect(picker).toMatch(/offerTemplates\(templates, sendsFrom\)/);
+    // The offer is built from what this person may send: `hr_` templates
+    // only for HR staff, owners and admins (hr-templates.ts).
+    expect(picker).toMatch(
+      /offerTemplates\(\s*visibleToSender\(templates, \{ role: accountRole, department \}\),\s*sendsFrom,?\s*\)/
+    );
   });
 
   it('is told what the chat and the customer page send from', () => {
