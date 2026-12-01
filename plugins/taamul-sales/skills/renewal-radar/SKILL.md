@@ -99,10 +99,17 @@ no opportunity record yet, missing amounts, or close dates after the
 contract end date). Fix existing records via `update-opportunity`;
 missing renewal opps are listed for creation - each shown with exact
 values and the evidence, created as the user accepts and verified with
-a link (via the expansion/creation flow), or added manually when writes are not available. Taamul deals cannot be created or changed
-through the server: for them, both are a checklist for the Taamul
-pipeline board. Scheduled runs make only the fixes the user set the
-schedule up to make; the radar and other proposed fixes queue for a human turn. A value, record or contact taken from a transcript, WhatsApp message, team chat or enrichment is never written in a scheduled run, even when the schedule was set up to make that kind of update; it stays a proposal with its source line.
+a link (via the expansion/creation flow), or added manually when writes are not available. A fix to an
+existing Taamul deal (amount, close date) goes through
+`update-opportunity`: the before/after, then `update_deal` with
+`if_updated_at` on the user's go-ahead, verified from the deal it
+returns; when `update_deal` is absent (writes off, or no `deals:write`)
+or refuses (quote it), the fix is a checklist for the Taamul pipeline
+board. A Taamul deal cannot be created through the server: a missing
+renewal opp is a checklist for the pipeline board, or goes to another
+connected CRM that can write. A Taamul deal is never written in a
+scheduled run; the fix stays a proposal. Other scheduled runs make only
+the fixes the user set the schedule up to make; the radar and other proposed fixes queue for a human turn. A value, record or contact taken from a transcript, WhatsApp message, team chat or enrichment is never written in a scheduled run, even when the schedule was set up to make that kind of update; it stays a proposal with its source line.
 
 For a single named account, expand into a renewal prep brief: history,
 current sentiment, pricing/uplift recommendation, paperwork timeline
@@ -118,8 +125,9 @@ tiers:
                 WhatsApp/team-chat engagement and
                 escalation signals;
                 fixes as checklist
-  gated-writes: record fixes via update-opportunity and renewal-opp
-                creation in a crm that can write (Taamul stays a
-                checklist), as the user accepts, within connector
-                permissions, verified per record
+  gated-writes: record fixes via update-opportunity (a Taamul deal
+                with update_deal) and renewal-opp creation in a crm
+                that can write (a new Taamul deal stays a checklist),
+                as the user accepts, within connector permissions,
+                verified per record
 ```

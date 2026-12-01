@@ -53,8 +53,6 @@ and polish.
 - Personal history import queue: a number with chat text still to import goes before one that is only fetching files, so a newly scanned number never waits behind an older one.
 - Apply `supabase/migrations/378_chat_media_repair.sql` after 377. It restates 267's submission group message guard and 191's import queue claim: apply in order, once (re-apply 378 after re-applying 267 or 191).
 
-### Added: pipelines, deals and tasks in the public API and the MCP server (**Migration required: 381**)
-
 ### Security: a customer's attachment opens only for people who can see its chat
 
 Until now any staff member of a workspace could open any customer
@@ -73,7 +71,15 @@ this build. Apply it with `psql -f` in autocommit (as
 `scripts/apply-migrations.sh` does): it builds an index on `messages`
 without blocking the inbox.
 
-### Added: pipelines, deals and tasks in the public API and the MCP server (**Migration required: 379**)
+### Added: change deals through the public API and the MCP server
+
+- `PATCH /api/v1/deals/{id}` (new scope `deals:write`) changes the fields given: title, status (open / won / lost), stage (or pipeline and stage), value, currency, expected close date, notes and owner.
+  - It checks what the app checks for a person: the stage must belong to the deal's pipeline, and the owner must be staff of the workspace.
+  - `if_updated_at` refuses the write (409) if someone changed the deal meanwhile.
+- The MCP server gains `update_deal` when writes are on. The `taamul-sales` plugin uses it to apply a stage, amount, close-date or owner change after showing you the before and after, instead of handing you a checklist.
+- No migration. Grant `deals:write` to the key in Settings → Integrations → API keys.
+
+### Added: pipelines, deals and tasks in the public API and the MCP server (**Migration required: 381**)
 
 - New read endpoints with the `deals:read` scope:
   - `GET /api/v1/pipelines`: pipelines with their stages in order.

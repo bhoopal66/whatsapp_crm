@@ -107,10 +107,19 @@ gap; strengths; risks (each with evidence and mitigation); what's
 missing; recommended next actions (highest-leverage first, who/what/by
 when); and suggested crm updates (stage if mismatched, next step, close
 date if evidence says slip) - the ones the user accepts are applied via
-`update-opportunity`, or manually when writes are not available. Taamul
-Connect cannot change a deal: changes to a Taamul deal are a checklist
-the user applies on the Taamul pipeline board. This skill itself
-only reads.
+`update-opportunity`, or manually when writes are not available. For a
+Taamul deal, `update-opportunity` shows the before/after (field, old
+value, new value, source) and writes with `update_deal`, passing
+`if_updated_at` (the `updated_at` this review read), then verifies from
+the returned deal; on a conflict it re-reads with `get_deal`, shows what
+changed and asks again. When `update_deal` is absent (writes off, or no
+`deals:write`) or refuses, quote any refusal and the changes stay a
+checklist the user applies on the Taamul pipeline board. Next step,
+probability and forecast category have no Taamul field: say so, offer
+the next step as a task (`create_task`), and do not put them in `notes`
+unless the user asks. A scheduled or unattended run never writes a
+deal; it lists the change as a proposal. This skill itself only
+reads.
 
 ## How it adapts (guidance for Claude; never show these labels to the user)
 
@@ -119,6 +128,8 @@ tiers:
   files-only:   review from book row + pasted transcript/notes; signal
                 adjustments limited to visible signals, noted
   read-only:    live crm/deal/task/WhatsApp/transcripts/chat evidence
-  gated-writes: none - suggestions hand off to update-opportunity, or a
-                pipeline-board checklist for Taamul deals
+  gated-writes: none - suggestions hand off to update-opportunity
+                (update_deal for Taamul deals, with if_updated_at; a
+                pipeline-board checklist when update_deal is absent or
+                refuses)
 ```

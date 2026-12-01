@@ -23,11 +23,12 @@ pipelines, deals and follow-up tasks.
 | `send_broadcast`, `get_broadcast` | A template to many customers, only when you ask and confirm |
 | `list_pipelines` | Pipelines and their stages in order |
 | `list_deals`, `get_deal` | Deals: value, stage, close date, notes, contact, chat, and owner by name |
+| `update_deal` | Changing a deal's stage, status, value, close date, notes or owner, after you see the before and after (writes on, `deals:write`) |
 | `list_tasks` | Open and done follow-up tasks, by customer, chat, deal or person |
 | `create_task` | A follow-up task with a due time, assigned to the chat's agent by default (writes on, when you ask) |
 
 It needs `TAAMUL_BASE_URL` and `TAAMUL_API_KEY` in the environment;
-`TAAMUL_ENABLE_WRITES=true` turns on the sending, task and contact tools. See
+`TAAMUL_ENABLE_WRITES=true` turns on the sending, deal, task and contact tools. See
 `README.md`.
 
 ## Other categories

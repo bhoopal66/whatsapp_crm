@@ -94,10 +94,16 @@ evidence. Output as
 **proposals** - each with the field, before/after, and the transcript or
 WhatsApp citation - and apply the ones the user accepts through
 `log-activity` and `update-opportunity`, verified with record links.
-A change to a Taamul deal is a checklist for the Taamul pipeline board
-(the server cannot change a deal). When writes are not available, or
-working from files: the same set as a checklist. This skill itself
-writes nothing to deals or records.
+A change to a Taamul deal goes through `update-opportunity`: the
+before/after, then `update_deal` with `if_updated_at` on the user's
+go-ahead, verified from the deal it returns. A scheduled run never
+writes a deal; it lists the change as a proposal. Next step, forecast
+category and probability are not Taamul fields: a change to one has
+nothing to write, so say so (a next step can become a task, Step 5).
+When `update_deal` is absent (writes off, or no `deals:write`) or
+refuses (quote it), or when working from files: the same set as a
+checklist for the Taamul pipeline board. This skill itself writes
+nothing to deals or records.
 
 ## Step 5 - Commitments captured
 
@@ -169,6 +175,7 @@ tiers:
   gated-writes: create_task for a commitment the user asks for or
                 accepts; all other writes and sends flow through
                 call-summary, inbox-sweep, draft-outreach, log-activity
-                and update-opportunity, as the user accepts, within
-                connector permissions
+                and update-opportunity (a Taamul deal change through
+                update_deal), as the user accepts, within connector
+                permissions
 ```

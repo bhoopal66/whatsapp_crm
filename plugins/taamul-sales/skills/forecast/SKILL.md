@@ -95,10 +95,17 @@ apply them: list the proposed changes as before/after, one line per
 deal, with the evidence behind each. Apply the ones the user accepts (or
 all, if they say so) via `update-opportunity` (only the category field
 unless the user adds more), verified with record links. Writes not available:
-the changes as a checklist. Taamul deals have no category field: there,
-a change the narrative surfaces (a stage or close date) is a checklist
-for the Taamul pipeline board via `update-opportunity`. Scheduled runs apply only the changes the
-user set the schedule up to make; the rest stay as proposed changes. A value, record or contact taken from a transcript, WhatsApp message, chat or enrichment is never written in a scheduled run, even when the schedule was set up to make that kind of update; it stays a proposal with its source line.
+the changes as a checklist. Taamul deals have no category or
+probability field: a category change has nothing to write there, so say
+so. A change the narrative surfaces in a field Taamul has (a stage or
+close date) goes through `update-opportunity`: the before/after, then
+`update_deal` with `if_updated_at` on the user's go-ahead, verified from
+the deal it returns; when `update_deal` is absent (writes off, or no
+`deals:write`) or refuses (quote it), a checklist for the Taamul
+pipeline board. A Taamul deal is never written in a scheduled run; the
+change stays a proposal. Scheduled runs in another crm apply only the
+changes the user set the schedule up to make; the rest stay as proposed
+changes. A value, record or contact taken from a transcript, WhatsApp message, chat or enrichment is never written in a scheduled run, even when the schedule was set up to make that kind of update; it stays a proposal with its source line.
 
 Forecast *submission* itself (locking a number into the org's
 forecasting tool) is outside this skill - this only keeps the underlying
@@ -118,7 +125,8 @@ tiers:
                 last-touch per commit deal where Taamul answers; category
                 changes as checklist
   gated-writes: forecast-category updates via update-opportunity in a
-                crm that has the field and can write (Taamul stays a
-                checklist), as the user accepts, within connector
-                permissions, verified per deal
+                crm that has the field and can write (Taamul has no
+                category field); Taamul stage or close-date changes via
+                update-opportunity with update_deal; as the user
+                accepts, within connector permissions, verified per deal
 ```

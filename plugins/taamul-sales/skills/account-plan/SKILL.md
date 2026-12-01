@@ -26,7 +26,7 @@ the highlights where the team can see them.
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); another connected CRM (or an upload) for the account record and activities, or for deals the user keeps there; highlight sync-back | no (files fallback: book rows; checklist output) |
-| taamul-connect | the account's contacts (`list_contacts`, by company), their WhatsApp chats and recent messages (active topics, stated goals, open asks), their deals (`list_deals` by contact, `list_pipelines`), open tasks (`list_tasks`), and plan actions as tasks (`create_task`, when writes are on) | no |
+| taamul-connect | the account's contacts (`list_contacts`, by company), their WhatsApp chats and recent messages (active topics, stated goals, open asks), their deals (`list_deals` by contact, `list_pipelines`), open tasks (`list_tasks`), plan actions as tasks (`create_task`, when writes are on), and deal changes (`update_deal`, when writes are on) | no |
 | docs | existing plan doc, proposals, QBR decks; the plan doc output | no (plan renders as artifact/text instead) |
 | transcripts | their stated goals and initiatives | no |
 | enrichment | public signals on their goals | no (say what could not be verified) |
@@ -89,10 +89,24 @@ session).
 - **CRM (propose, apply, verify):** offer to update the account
   description (or the org's plan-summary fields per the live schema)
   with the 3-5 line summary, and next step on open opps with their plan
-  actions, in a connected CRM that has those fields. Taamul Connect
-  cannot change a deal: a change to a Taamul deal (stage, amount, close
-  date, owner, status) goes in a checklist the user applies on the
-  Taamul pipeline board. A dated plan action with an owner can be
+  actions, in a connected CRM that has those fields. A change to a
+  Taamul deal (stage, amount, close date, owner, status, notes) is
+  written with `update_deal`, passing `if_updated_at` (the deal's
+  `updated_at` from the read the before/after was built on), only for
+  the changes the user asks for or agrees to (a scheduled or unattended
+  run never writes a deal: it lists the change as a proposal); verify by reading the
+  returned deal (or `get_deal`) and say what changed. `notes` replaces
+  the whole field: to add a line, send the current notes with the line
+  appended, and show that in the before/after. Owners are auth user ids
+  (`owner.user_id` from `list_deals`, or a conversation's
+  `assigned_agent_id`). On a conflict, re-read with `get_deal`, show
+  what changed and ask again; never retry blindly. When `update_deal` is
+  absent (writes off, or no `deals:write`) or refuses, quote any refusal
+  and the change stays a checklist for the Taamul pipeline board.
+  Forecast category and next step have no Taamul field: say so, and do
+  not put them in `notes` unless the user asks. A new deal cannot be
+  created in Taamul: it stays a checklist for the pipeline board, or
+  goes to another connected CRM that can write. A dated plan action with an owner can be
   proposed as a Taamul task (`create_task`: title, `assigned_to`,
   `due_at`, linked by `deal_id` or `contact_id`; the assignee is
   notified), created only when the user asks or agrees after seeing its
@@ -119,5 +133,7 @@ tiers:
   gated-writes: doc refresh in place; crm summary + next-step sync the
                 user accepts, within connector permissions, verified
                 per field; plan actions as Taamul tasks the user agrees
-                to; Taamul deal changes stay a checklist
+                to; Taamul deal changes via update_deal (with
+                if_updated_at) the user asks for or accepts; a new
+                Taamul deal stays a checklist
 ```

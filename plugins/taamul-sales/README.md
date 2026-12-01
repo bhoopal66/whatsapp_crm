@@ -35,8 +35,8 @@ before starting Claude:
 Give the key only the scopes you want used:
 - `contacts:read`, `conversations:read` and `messages:read` to read
   chats;
-- `deals:read` for pipelines and deals, and `tasks:read` for follow-up
-  tasks;
+- `deals:read` for pipelines and deals (and `deals:write` to change
+  them), and `tasks:read` for follow-up tasks;
 - add `messages:send` (and `contacts:write`) to send, and `tasks:write`
   to create follow-up tasks.
 
@@ -69,12 +69,15 @@ the connection and teach it how you write on WhatsApp.
 
 The `taamul-connect` server reads contacts, chats, messages, pipelines,
 deals and follow-up tasks. With writes on, it sends a message, sends a
-broadcast, creates a follow-up task, and creates or updates a contact.
+broadcast, updates a deal (stage, status, value, close date, notes,
+owner), creates a follow-up task, and creates or updates a contact.
+A deal change is shown as a before and after and written only when you
+agree; if someone changed the deal meanwhile, it is refused and shown
+again.
 
 It cannot:
-- change or create a deal: a stage or amount change is a checklist you
-  apply on the Taamul pipeline board, or a write to another CRM if you
-  connect one;
+- create a deal: that is a checklist you apply on the Taamul pipeline
+  board, or a write to another CRM if you connect one;
 - write notes;
 - assign chats;
 - read call transcripts;

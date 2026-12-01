@@ -26,7 +26,7 @@ to advance - and the shortest path to getting it done.
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); contact roles and activity history from any other connected CRM or an uploaded export, which also supplies opp state when the user keeps deals there | no (files fallback: book row + stated details) |
-| taamul-connect | the deal (`get_deal`, `list_deals`, `list_pipelines`) and its open tasks (`list_tasks`); last WhatsApp exchange per deal contact (`list_conversations` by contact, `list_messages`); the #1 action as a task (`create_task`, only when writes are on and the user agrees) | no |
+| taamul-connect | the deal (`get_deal`, `list_deals`, `list_pipelines`) and its open tasks (`list_tasks`); last WhatsApp exchange per deal contact (`list_conversations` by contact, `list_messages`); the #1 action as a task (`create_task`, only when writes are on and the user agrees); deal changes (`update_deal`, only when writes are on and the user asks or agrees) | no |
 | transcripts | open commitments in both directions | no (files fallback: pasted transcript) |
 | chat | internal blockers raised (deal desk, legal, security) | no |
 
@@ -102,9 +102,20 @@ that lands after the current close date; and suggested crm updates
 (next step = the #1 action; close date if the path math says the
 current one is not credible) shown with evidence; the ones the user
 accepts are applied via `update-opportunity`, or manually when writes are not available.
-Taamul Connect cannot change a deal: a close-date or other change to a
-Taamul deal is a checklist the user applies on the Taamul pipeline
-board. The #1 action (and any dated step on us) can be proposed as a
+A close-date or other change to a Taamul deal is shown as a
+before/after (field, old value, new value, source) and written with
+`update_deal`, passing `if_updated_at` (the `updated_at` read in Step
+2), only when the user asks for it or agrees to it; a scheduled or
+unattended run never writes a deal and lists the change as a proposal.
+Verify by reading the returned deal (or `get_deal`) and say what
+changed. `notes` replaces the whole field: to add a line, send the
+current notes with the line appended, and show that in the
+before/after. On a conflict, re-read with `get_deal`, show what changed
+and ask again; never retry blindly. When `update_deal` is absent (writes
+off, or no `deals:write`) or refuses, quote any refusal and the change
+stays a checklist the user applies on the Taamul pipeline board. Next
+step, probability and forecast category have no Taamul field: say so,
+and do not put them in `notes` unless the user asks. The #1 action (and any dated step on us) can be proposed as a
 Taamul task (`create_task`: title, `assigned_to`, `due_at` with time
 zone, linked by `deal_id`; the assignee is notified), skipping any
 already open, and created only when the user asks or agrees after
@@ -117,7 +128,8 @@ tiers:
   files-only:   gap map from book row + pasted transcript/notes +
                 stated deal details
   read-only:    live crm/deal/task/WhatsApp/transcripts/chat evidence
-  gated-writes: follow-up tasks the user agrees to (create_task); other
-                updates hand off to update-opportunity / log-activity,
-                or a pipeline-board checklist for Taamul deals
+  gated-writes: follow-up tasks the user agrees to (create_task); Taamul
+                deal changes the user asks for or accepts via update_deal
+                (with if_updated_at); other updates hand off to
+                update-opportunity / log-activity
 ```
