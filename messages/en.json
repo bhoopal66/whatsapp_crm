@@ -6206,6 +6206,7 @@
       "bot": "{count, plural, one {# bot setting} other {# bot settings}}",
       "none": "No changes",
       "indexFailed": "{count, plural, one {# knowledge document couldn't be indexed} other {# knowledge documents couldn't be indexed}}: {keys}",
+      "indexFailedHint": "Some documents could not be re-indexed. Open the Knowledge tab and use Reindex.",
       "wordsOnly": "Word search only",
       "wordsOnlyTitle": "No embeddings key is set, so the bot finds these documents by words only."
     },

@@ -300,13 +300,18 @@ function SummaryChips({ summary }: { summary: BrainApplySummary }) {
         ) : null}
       </div>
       {failed.length > 0 ? (
-        <p className="text-warning flex items-start gap-1 text-xs">
+        <div className="text-warning flex items-start gap-1 text-xs">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" />
-          {t('indexFailed', {
-            count: failed.length,
-            keys: failed.map((f) => f.key).join(', '),
-          })}
-        </p>
+          <div className="space-y-0.5">
+            <p>
+              {t('indexFailed', {
+                count: failed.length,
+                keys: failed.map((f) => f.key).join(', '),
+              })}
+            </p>
+            <p>{t('indexFailedHint')}</p>
+          </div>
+        </div>
       ) : null}
     </div>
   );
@@ -314,12 +319,14 @@ function SummaryChips({ summary }: { summary: BrainApplySummary }) {
 
 function HistoryCard({
   runs,
+  appliedHash,
   repo,
   now,
   busy,
   onRollback,
 }: {
   runs: BrainRunRow[];
+  appliedHash: string | null;
   repo: string | null;
   now: number;
   busy: boolean;
@@ -381,7 +388,7 @@ function HistoryCard({
                     <SummaryChips summary={run.summary} />
                   </TableCell>
                   <TableCell className="text-end">
-                    {canRollBackTo(run) ? (
+                    {canRollBackTo(run, appliedHash) ? (
                       <Button
                         variant="outline"
                         size="sm"
@@ -422,7 +429,15 @@ function BrainLoading() {
  * and the history with Roll back. Owner/admin only (the area hides the
  * tab; the routes refuse everyone else).
  */
-export function AiBrain() {
+export function AiBrain({
+  onApplied,
+}: {
+  /**
+   * Called after every successful apply, rollback or re-apply, so the
+   * host can re-read what the bundle rewrote (the other AI tabs).
+   */
+  onApplied?: () => void;
+} = {}) {
   const t = useTranslations('AiBrain');
   const [data, setData] = useState<BrainStatusResponse | null>(null);
   const [now, setNow] = useState(0);
@@ -498,6 +513,7 @@ export function AiBrain() {
                 : t('done.rolledBack', { summary: text })
           );
         }
+        onApplied?.();
         await load();
         return;
       }
@@ -610,6 +626,7 @@ export function AiBrain() {
 
       <HistoryCard
         runs={data.runs}
+        appliedHash={data.applied?.hash ?? null}
         repo={repo}
         now={now}
         busy={busy}

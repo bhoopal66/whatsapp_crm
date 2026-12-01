@@ -356,6 +356,8 @@ export function useAiConfigForm() {
     /** The config could not be read: show an error with `retry`. */
     loadError,
     retry,
+    /** Re-read what the server holds (the Brain tab changed it). */
+    reload: retry,
     saving,
     testing,
     removing,

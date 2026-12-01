@@ -28,7 +28,7 @@ export function ChipList({ items, empty }: { items: string[]; empty: string }) {
   return (
     <span className="flex flex-wrap gap-1">
       {items.map((item, i) => (
-        <Badge key={`${item}-${i}`} variant="outline">
+        <Badge key={`${item}-${i}`} variant="outline" dir="auto">
           {item}
         </Badge>
       ))}
@@ -60,7 +60,7 @@ function BotValue({
       return <ChipList items={view.items} empty={t('noKeywords')} />;
     case 'text':
       return (
-        <span className="text-sm break-words whitespace-pre-wrap">
+        <span dir="auto" className="text-sm break-words whitespace-pre-wrap">
           {view.text}
         </span>
       );
@@ -73,7 +73,10 @@ function BotValue({
               {t('chars', { count: view.chars })}
             </span>
           </summary>
-          <pre className="max-h-80 overflow-auto px-3 pb-3 font-sans text-sm break-words whitespace-pre-wrap">
+          <pre
+            dir="auto"
+            className="max-h-80 overflow-auto px-3 pb-3 font-sans text-sm break-words whitespace-pre-wrap"
+          >
             {view.text}
           </pre>
         </details>
@@ -107,7 +110,9 @@ function ItemList({
         {items.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-2">
             <code className="bg-card-2 rounded px-1 text-xs">{item.id}</code>
-            <span className="min-w-0 text-sm break-words">{item.text}</span>
+            <span dir="auto" className="min-w-0 text-sm break-words">
+              {item.text}
+            </span>
             {item.badge}
           </li>
         ))}

@@ -6206,6 +6206,7 @@
       "bot": "{count, plural, other {봇 설정 #개}}",
       "none": "변경 없음",
       "indexFailed": "{count, plural, other {지식 문서 #개를 색인하지 못했습니다}}: {keys}",
+      "indexFailedHint": "일부 문서를 다시 색인하지 못했습니다. 지식 탭을 열고 재색인을 사용하세요.",
       "wordsOnly": "단어 검색만",
       "wordsOnlyTitle": "임베딩 키가 설정되어 있지 않아 봇은 이 문서들을 단어로만 찾습니다."
     },

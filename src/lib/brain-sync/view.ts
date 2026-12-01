@@ -108,9 +108,18 @@ export function indexFailures(
   return Array.isArray(failed) ? failed : [];
 }
 
-/** Only an earlier, successfully applied version can be rolled back to. */
-export function canRollBackTo(run: BrainRunRow): boolean {
-  return run.status === 'applied' && !run.current;
+/**
+ * Only an earlier, successfully applied version can be rolled back to,
+ * and not one whose bundle is the applied one already (an older run of
+ * the same bundle, after a repair or a rollback): that does nothing.
+ */
+export function canRollBackTo(
+  run: BrainRunRow,
+  appliedHash: string | null
+): boolean {
+  return (
+    run.status === 'applied' && !run.current && run.bundle_hash !== appliedHash
+  );
 }
 
 export type BotValueView =

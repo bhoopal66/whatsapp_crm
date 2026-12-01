@@ -177,11 +177,20 @@ describe('indexFailures', () => {
 });
 
 describe('canRollBackTo', () => {
+  const OTHER = 'b'.repeat(64);
   it('offers only applied, non-current runs', () => {
-    expect(canRollBackTo(run())).toBe(true);
-    expect(canRollBackTo(run({ kind: 'rollback' }))).toBe(true);
-    expect(canRollBackTo(run({ current: true }))).toBe(false);
-    expect(canRollBackTo(run({ status: 'failed' }))).toBe(false);
+    expect(canRollBackTo(run(), OTHER)).toBe(true);
+    expect(canRollBackTo(run({ kind: 'rollback' }), OTHER)).toBe(true);
+    expect(canRollBackTo(run(), null)).toBe(true);
+    expect(canRollBackTo(run({ current: true }), OTHER)).toBe(false);
+    expect(canRollBackTo(run({ status: 'failed' }), OTHER)).toBe(false);
+  });
+
+  it('hides an older run whose bundle is already the applied one', () => {
+    // After a repair or a rollback an earlier run of the same bundle is
+    // no longer `current`, yet rolling back to it would change nothing.
+    expect(canRollBackTo(run(), HASH)).toBe(false);
+    expect(canRollBackTo(run({ kind: 'rollback' }), HASH)).toBe(false);
   });
 });
 

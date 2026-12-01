@@ -118,7 +118,9 @@ export function AiAgentsArea({
   const t = useTranslations('AiAgents');
   const tSafety = useTranslations('Settings.aiSafety');
   const form = useAiConfigForm();
-  const brainManaged = useBrainManaged();
+  // Owners/admins only: the route refuses everyone else.
+  const { managed: brainManaged, refresh: refreshBrainManaged } =
+    useBrainManaged(form.canEdit);
   const { accountRole, profileLoading } = useAuth();
   const role = profileLoading ? null : accountRole;
   const canViewUsage = role ? canEditSettings(role) : false;
@@ -313,7 +315,15 @@ export function AiAgentsArea({
       </TabsContent>
       {form.canEdit ? (
         <TabsContent value="brain" className="mt-4">
-          <AiBrain />
+          <AiBrain
+            onApplied={() => {
+              // The bundle rewrote the prompt, settings and knowledge:
+              // re-read them, or a later save of the old form is
+              // refused as stale and the edit lost.
+              form.reload();
+              refreshBrainManaged();
+            }}
+          />
         </TabsContent>
       ) : null}
       <TabsContent value="safety" className="mt-4">
