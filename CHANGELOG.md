@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: database support for repairing expired chat files (**Migration required: 378**)
+
+- Submission groups: a file a customer sent into a group is stored with WhatsApp gateway's link, which stops working after about 30 days. A repair can now point the message at a copy in the `chat-media` bucket: only the file's link changes, only to a `chat-media` address in the workspace's own folder, and only if the message still has the link the repair read.
+- Personal history import: each imported chat keeps the state of its file recovery (status, attempts, files recovered and the chat it was imported into).
+- Apply `supabase/migrations/378_chat_media_repair.sql` after 377. It restates 267's submission group message guard: apply in order, once (re-apply 378 after 267).
+
 ### Added: invite a whole team when scheduling
 
 - Meetings (schedule or edit a meeting) and Calendar (new or edited event) have an "Add a whole team" option next to the people search. It lists your workspace's teams; choosing one invites the team's leader and members in one step. People already invited, deactivated members and the host or organiser are skipped, and a meeting or event never goes past 100 invitees (the option says how many were left out).
