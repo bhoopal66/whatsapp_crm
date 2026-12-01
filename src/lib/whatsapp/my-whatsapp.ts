@@ -5,6 +5,8 @@
 // Pure, so the card only renders it.
 // ============================================================
 
+import { isKeepPollingStatus, numberLinked } from './openwa-connect';
+
 export interface PersonalNumber {
   id: string;
   label: string | null;
@@ -132,6 +134,49 @@ export function myWhatsAppView(
   if (!info.allowed) return { kind: 'hidden' };
   if (!info.configured) return { kind: 'notConfigured' };
   return { kind: 'connect' };
+}
+
+// ------------------------------------------------------------
+// The top bar's "WhatsApp disconnected" pill
+// (components/layout/my-whatsapp-alert.tsx).
+// ------------------------------------------------------------
+
+/** How often the top bar re-reads a person's own number while on screen. */
+export const MY_WHATSAPP_ALERT_POLL_MS = 60_000;
+
+/**
+ * Whether the top bar tells the person their own WhatsApp is
+ * disconnected. Only a number they HOLD can be disconnected: no info (not
+ * read yet, a failed read, a bank guest's 403), no number (allowed but
+ * never connected) shows nothing. OpenWA's live word decides, as on the
+ * card, except a word that is still on its way somewhere (`created`,
+ * `initializing`, `authenticating`: a gateway restoring a linked session
+ * passes through these) is no answer, so the saved status stands in. A
+ * QR waiting (`qr_ready`) is a definite "scan again".
+ */
+export function showMyWhatsAppAlert(
+  info: PersonalNumberInfo | null,
+  liveStatus: string | null
+): boolean {
+  const number = info?.number;
+  if (!number) return false;
+  const inTransit =
+    liveStatus !== null &&
+    liveStatus !== 'qr_ready' &&
+    isKeepPollingStatus(liveStatus);
+  return !numberLinked(number.status, inTransit ? null : liveStatus);
+}
+
+/**
+ * The top bar's re-read interval, or null for none: only while the tab
+ * is on screen, and only for someone holding a number (anyone else is
+ * re-checked when they come back to the tab).
+ */
+export function myWhatsAppAlertPollMs(
+  info: PersonalNumberInfo | null,
+  visible: boolean
+): number | null {
+  return visible && info?.number ? MY_WHATSAPP_ALERT_POLL_MS : null;
 }
 
 /** Reads the route's body defensively; null on any other shape. */
