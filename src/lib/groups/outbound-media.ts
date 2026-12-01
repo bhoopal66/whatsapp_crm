@@ -49,7 +49,15 @@ function optText(v: unknown, field: string, max: number): string | null {
   return s || null;
 }
 
-/** The storage path a public chat-media URL names, or null. */
+/**
+ * The storage path a public chat-media URL names, or null.
+ *
+ * Found anywhere in the path, not only at its start: a public Supabase
+ * origin may carry a path prefix (production's is `https://<host>/supabase`),
+ * and a start-only match read every one of its links as foreign, so group
+ * sends with a file were refused and every inbound group copy was dropped.
+ * Only the path after the marker is used; callers rebuild any link they send.
+ */
 export function chatMediaPathOf(url: string): string | null {
   let u: URL;
   try {
@@ -59,9 +67,10 @@ export function chatMediaPathOf(url: string): string | null {
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
   if (u.search || u.hash || u.username || u.password) return null;
-  if (!u.pathname.startsWith(PUBLIC_PREFIX)) return null;
+  const at = u.pathname.indexOf(PUBLIC_PREFIX);
+  if (at < 0 || u.pathname.lastIndexOf(PUBLIC_PREFIX) !== at) return null;
   try {
-    return decodeURIComponent(u.pathname.slice(PUBLIC_PREFIX.length));
+    return decodeURIComponent(u.pathname.slice(at + PUBLIC_PREFIX.length));
   } catch {
     return null;
   }

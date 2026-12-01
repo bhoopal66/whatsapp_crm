@@ -22,7 +22,7 @@ vi.mock('@/lib/flows/admin-client', () => ({
       from: () => ({
         upload: h.upload,
         getPublicUrl: (path: string) => ({
-          data: { publicUrl: `${BUCKET}${path}` },
+          data: { publicUrl: `${publicBucket}${path}` },
         }),
       }),
     },
@@ -54,6 +54,8 @@ import { extractWhapiGroupMessages, type GroupInboundMessage } from './inbound';
 
 const ACCT = '00000000-0000-4000-8000-000000000001';
 const BUCKET = 'https://crm.example/storage/v1/object/public/chat-media/';
+/** What the fake bucket's getPublicUrl answers under; reset per test. */
+let publicBucket = BUCKET;
 const OURS = `${BUCKET}account-${ACCT}/inbound/`;
 const WA_GROUP = '120363000000000001@g.us';
 const WHAPI_LINK = 'https://gate.example/in-files/doc.pdf';
@@ -194,6 +196,7 @@ beforeEach(() => {
     submission_groups: [],
   };
   updates = 0;
+  publicBucket = BUCKET;
   h.upload.mockResolvedValue({ error: null });
   h.getMediaUrl.mockResolvedValue({
     url: 'http://127.0.0.1:2785/media',
@@ -269,6 +272,18 @@ describe('a file sent in a WhatsApp group', () => {
       filename: 'licence.pdf',
       file_size: 12,
     });
+  });
+
+  it('whapi: behind a Supabase path prefix (production) the copy is still ours', async () => {
+    publicBucket =
+      'https://crm.example/supabase/storage/v1/object/public/chat-media/';
+    await process('whapi', whapi());
+    expect(media().link).toMatch(
+      /^https:\/\/crm\.example\/supabase\/storage\/v1\/object\/public\/chat-media\/account-/
+    );
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('no durable copy')
+    );
   });
 
   it('whapi: a number that opted out of copies keeps the link', async () => {

@@ -18,6 +18,16 @@ describe('chatMediaPathOf', () => {
     expect(chatMediaPathOf(url(PATH))).toBe(PATH);
     expect(chatMediaPathOf(url(PATH, 'http://kong:8000'))).toBe(PATH);
   });
+  it('reads it behind a path prefix, as production serves Supabase', () => {
+    expect(chatMediaPathOf(url(PATH, 'https://wacrm.example/supabase'))).toBe(
+      PATH
+    );
+  });
+  it('refuses a path that names the bucket twice', () => {
+    expect(
+      chatMediaPathOf(url(url(PATH).replace('https://', ''), 'https://x'))
+    ).toBeNull();
+  });
   it('refuses other buckets, queries and non-URLs', () => {
     expect(chatMediaPathOf('nope')).toBeNull();
     expect(chatMediaPathOf(`${url(PATH)}?a=1`)).toBeNull();
@@ -81,6 +91,16 @@ describe('parseGroupMedia', () => {
     expect(got.url).toBe(
       `https://own.example/storage/v1/object/public/chat-media/${PATH}`
     );
+  });
+  it('accepts an upload whose public origin has a path prefix (production)', () => {
+    const origin = 'https://wacrm.example/supabase';
+    const got = parseGroupMedia(
+      { kind: 'voice', url: url(PATH, origin), path: PATH },
+      'a1',
+      origin
+    );
+    expect(got.url).toBe(url(PATH, origin));
+    expect(got.path).toBe(PATH);
   });
 });
 
