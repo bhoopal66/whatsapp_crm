@@ -796,6 +796,7 @@ export function MessageThread({
       send_channel_id: threadPin,
     });
     return outreachNotices({
+      personal: !!conversation?.personal_owner_id || !!n?.is_personal,
       messages,
       day: myOutreach,
       channelId: n?.id ?? null,
@@ -817,6 +818,7 @@ export function MessageThread({
     messages,
     myOutreach,
     outreachNow,
+    conversation?.personal_owner_id,
   ]);
 
   // Meta's 24-hour window (lib/inbox/service-window.ts), for a company

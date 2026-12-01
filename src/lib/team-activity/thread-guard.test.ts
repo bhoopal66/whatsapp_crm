@@ -172,6 +172,28 @@ describe('outreachNotices', () => {
     ).toEqual([]);
   });
 
+  it('says nothing on a personal chat or number: the limits are for company numbers', () => {
+    const messages = [
+      msg('agent', 4),
+      msg('agent', 3),
+      msg('agent', 2),
+      msg('agent', 1),
+    ];
+    expect(outreachNotices({ ...base, messages, day: day() })).not.toEqual([]);
+    expect(
+      outreachNotices({
+        ...base,
+        provider: 'openwa',
+        personal: true,
+        messages,
+        day: day({ started: 99 }),
+      })
+    ).toEqual([]);
+    expect(
+      outreachNotices({ ...base, personal: true, messages: [], day: day() })
+    ).toEqual([]);
+  });
+
   it('still warns about unanswered messages without the day figures', () => {
     const messages = [msg('agent', 3), msg('agent', 2), msg('agent', 1)];
     expect(

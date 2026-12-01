@@ -397,8 +397,16 @@ export function outreachNotices(args: {
   /** The sending number's created_at, for the warm-up limit (D6). */
   numberCreatedAt?: string | null;
   now: number;
+  /**
+   * A personal chat, or the person's own (personal) number: the limits
+   * and restrictions are for company numbers only (204's
+   * team_activity_start_check never blocks these), so nothing is said.
+   * A "will be blocked" notice here only stopped people writing.
+   */
+  personal?: boolean;
 }): OutreachNotice[] {
   const { messages, day, channelId, provider, numberCreatedAt, now } = args;
+  if (args.personal) return [];
   if (!provider || !isLinkedDeviceNumber(provider)) return [];
 
   const starting = wouldStartChat(messages, now);
