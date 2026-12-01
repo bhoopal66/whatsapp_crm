@@ -227,6 +227,18 @@ describe('fileWithDurableCopy', () => {
     expect(mirror).toHaveBeenCalledTimes(1);
   });
 
+  it("never files another account's object when its copy fails", async () => {
+    mirror.mockResolvedValue(null);
+    const theirs = STORED.replace(
+      'account-11111111-1111-4111-8111-111111111111',
+      'account-22222222-2222-4222-8222-222222222222'
+    );
+    await expect(
+      file({ media: { link: theirs }, channel: { provider: 'whapi' } })
+    ).resolves.toBeNull();
+    expect(h.record).not.toHaveBeenCalled();
+  });
+
   it("downloads through the channel's own gateway client", async () => {
     await file();
     const args = mirror.mock.calls[0][0];

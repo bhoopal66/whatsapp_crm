@@ -1943,3 +1943,11 @@ jobs:
       # is never claimed again. Rolled back.
       - name: Verify reminder and digest fixes (377)
         run: supabase db query --local --file supabase/ci/verify-reminder-digest-fixes.sql
+
+      # Migration 378: a submission group's inbound file can be pointed at
+      # our own chat-media copy (compare-and-set, the workspace's own
+      # folder only, service role only; 267's settle guard otherwise
+      # unchanged); the personal import's media-phase columns exist; the
+      # import queue takes text work before file recovery. Rolled back.
+      - name: Verify chat media repair (378)
+        run: supabase db query --local --file supabase/ci/verify-chat-media-repair.sql

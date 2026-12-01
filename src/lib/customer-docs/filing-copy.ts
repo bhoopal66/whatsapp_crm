@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { parseOwnObjectUrl } from '@/lib/media/own-object';
+import { ownMediaUrlProblem, parseOwnObjectUrl } from '@/lib/media/own-object';
 import type {
   WhatsAppChannel,
   WhatsAppProvider,
@@ -186,7 +186,14 @@ export async function fileWithDurableCopy(args: {
 
     let mediaUrl: string | null = null;
     if (mirrored) mediaUrl = mirrored;
-    else if (link && isCredentialFreeLink(link, channel.provider)) {
+    else if (
+      link &&
+      isCredentialFreeLink(link, channel.provider) &&
+      // Another workspace's object, or a signed link to our Storage, is
+      // never filed as this one's: our bucket is private, so the copy of
+      // such a link always fails and this fallback would record it.
+      !ownMediaUrlProblem(link, channel.accountId)
+    ) {
       mediaUrl = link;
     }
 
