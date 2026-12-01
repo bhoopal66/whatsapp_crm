@@ -114,7 +114,29 @@ async function readMirrorState(dir: string): Promise<MirrorState | null> {
   };
 }
 
+const MISMATCH_DETAIL = `${MIRROR_FILES.bundle} does not match ${MIRROR_FILES.sidecar} (checksum mismatch); the mirror may be mid-update, try again shortly`;
+
+/**
+ * Reads, verifies and validates the bundle the mirror published in `dir`.
+ * The mirror renames the bundle into place before its checksum file
+ * (wacrm-tools/brain-mirror/mirror.sh), so a read between the two
+ * renames sees a mismatch: wait `retryDelayMs` and read once more before
+ * calling it corrupt.
+ */
 export async function readBrainBundle(
+  dir: string,
+  opts: { bankCodes: ReadonlySet<string> },
+  retryDelayMs = 250
+): Promise<BundleSourceResult> {
+  const first = await readBrainBundleOnce(dir, opts);
+  if (first.kind !== 'corrupt' || first.detail !== MISMATCH_DETAIL) {
+    return first;
+  }
+  await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+  return readBrainBundleOnce(dir, opts);
+}
+
+async function readBrainBundleOnce(
   dir: string,
   opts: { bankCodes: ReadonlySet<string> }
 ): Promise<BundleSourceResult> {
@@ -169,9 +191,7 @@ export async function readBrainBundle(
 
   const hash = sha256Hex(bytes);
   if (hash !== expected) {
-    return corrupt(
-      `${bundleName} does not match ${sidecarName} (checksum mismatch); the mirror may be mid-update, try again shortly`
-    );
+    return corrupt(MISMATCH_DETAIL);
   }
 
   const text = decodeUtf8(bytes);

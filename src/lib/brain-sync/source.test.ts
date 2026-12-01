@@ -70,9 +70,9 @@ describe('readBrainBundle', () => {
     if (r.kind === 'corrupt') expect(r.detail).toMatch(/SHA-256/);
   });
 
-  it('refuses a checksum mismatch', async () => {
+  it('refuses a checksum mismatch that persists after one retry', async () => {
     await publish('{}', `${sha256Hex('something else')}  crm-bundle.json\n`);
-    const r = await readBrainBundle(dir, opts);
+    const r = await readBrainBundle(dir, opts, 5);
     expect(r.kind).toBe('corrupt');
     if (r.kind === 'corrupt') expect(r.detail).toMatch(/checksum mismatch/);
   });
@@ -103,6 +103,26 @@ describe('readBrainBundle', () => {
       hash: sha256Hex(bytes),
       issues: [{ path: 'version' }],
     });
+  });
+
+  it('reads again when the checksum lands just after the bundle', async () => {
+    // The mirror renames the bundle into place, then its checksum file.
+    const bytes = JSON.stringify({ format: BUNDLE_FORMAT, version: 1 });
+    await publish(
+      bytes,
+      `${sha256Hex('the previous bundle')}  crm-bundle.json\n`
+    );
+    const fix = new Promise<void>((resolve) =>
+      setTimeout(() => {
+        void writeFile(
+          path.join(dir, MIRROR_FILES.sidecar),
+          `${sha256Hex(bytes)}  crm-bundle.json\n`
+        ).then(() => resolve());
+      }, 20)
+    );
+    const r = await readBrainBundle(dir, opts, 200);
+    await fix;
+    expect(r.kind).toBe('ok');
   });
 
   it('returns a valid bundle with its hash', async () => {
