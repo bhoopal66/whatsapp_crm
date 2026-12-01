@@ -3676,7 +3676,9 @@
       "uploadEncoding": "이 파일의 일부 글자를 읽을 수 없습니다. UTF-8 텍스트(Excel에서는 \"CSV UTF-8\")로 저장한 뒤 업로드하세요.",
       "uploadFailed": "업로드에 실패했습니다.",
       "fromBrain": "브레인에서",
-      "removeBrainConfirm": "이 문서는 브레인에서 온 것입니다. 브레인에서도 삭제하지 않으면 다음 적용 때 다시 추가됩니다."
+      "removeBrainConfirm": "이 문서는 브레인에서 온 것입니다. 브레인에서도 삭제하지 않으면 다음 적용 때 다시 추가됩니다.",
+      "removeBrainTitle": "이 문서를 삭제할까요?",
+      "removeBrainAction": "삭제"
     },
     "aiKnowledgeGaps": {
       "title": "답변하지 못한 질문",
@@ -5948,7 +5950,8 @@
       "category": "카테고리",
       "language": "언어",
       "verdict": "결과",
-      "handoff": "상담원 연결 (예상 → 실제)"
+      "handoff": "상담원 연결 (예상 → 실제)",
+      "details": "세부 정보"
     },
     "severity": {
       "hard": "필수",
@@ -5984,7 +5987,8 @@
       "notAllowed": "이 워크스페이스에서는 브레인 동기화를 사용할 수 없습니다.",
       "runNotFound": "해당 테스트 실행이 더 이상 존재하지 않습니다.",
       "notActive": "해당 테스트 실행은 이미 종료되었습니다.",
-      "generic": "문제가 발생했습니다. 다시 시도하세요."
+      "generic": "문제가 발생했습니다. 다시 시도하세요.",
+      "rateLimited": "요청이 너무 많습니다. 잠시 후 다시 시도하세요."
     }
   },
   "AiApprovedAnswers": {
@@ -6196,7 +6200,8 @@
       "notAllowed": "이 워크스페이스에서는 브레인 동기화가 활성화되어 있지 않습니다.",
       "noBundle": "서버에 적용할 버전이 없습니다.",
       "runNotFound": "해당 버전이 더 이상 기록에 없습니다.",
-      "generic": "완료하지 못했습니다. 다시 시도하세요."
+      "generic": "완료하지 못했습니다. 다시 시도하세요.",
+      "rateLimited": "요청이 너무 많습니다. 잠시 후 다시 시도하세요."
     },
     "summary": {
       "knowledge": "지식 +{added} ~{changed} −{removed}",
@@ -6223,7 +6228,8 @@
       "failed": "실패",
       "current": "현재",
       "rollbackButton": "이 버전으로 되돌리기",
-      "repair": "복구"
+      "repair": "복구",
+      "actions": "작업"
     },
     "managedNotice": "브레인이 관리합니다: 여기서 변경한 내용은 다음 적용 시 교체됩니다.",
     "drift": {

@@ -300,6 +300,8 @@ describe('actionError', () => {
     ]) {
       expect(has(actionError(400, code).key), code).toBe(true);
     }
+    expect(has(actionError(429, undefined).key)).toBe(true);
+    expect(has('errors.generic')).toBe(true);
     expect(has(blockingMessage('no_ai_config').key)).toBe(true);
     expect(has(blockingMessage('other').key)).toBe(true);
     const chips = summaryChips(
@@ -325,5 +327,14 @@ describe('actionError', () => {
     expect(actionError(500, 'boom')).toEqual({ key: null, reload: false });
     expect(actionError(500, undefined)).toEqual({ key: null, reload: false });
     expect(actionError(409, 42)).toEqual({ key: null, reload: true });
+  });
+
+  it('names the rate limit, whose 429 body carries no code', () => {
+    expect(actionError(429, undefined)).toEqual({
+      key: 'errors.rateLimited',
+      reload: false,
+    });
+    expect(actionError(429, 'boom').key).toBe('errors.rateLimited');
+    expect(actionError(429, 'stale').key).toBe('errors.stale');
   });
 });

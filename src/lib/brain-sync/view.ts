@@ -191,17 +191,20 @@ const ERROR_KEYS: Record<string, string> = {
 };
 
 /**
- * The toast for a refused apply or rollback. `key` is null for an
- * unknown code (the caller shows the server's own error, else a generic
- * line). `reload` when the refusal means the screen is out of date:
- * someone else applied (409), the bundle turned out invalid (422), the
- * run is gone (404) or the feature/bundle went away (503).
+ * The toast for a refused apply or rollback. A 429 without a known code
+ * is the per-person rate limit (its body has no code). `key` is null for
+ * any other unknown code: the caller shows its own generic line, never
+ * the server's own (English) text. `reload` when the refusal means the
+ * screen is out of date: someone else applied (409), the bundle turned
+ * out invalid (422), the run is gone (404) or the feature/bundle went
+ * away (503).
  */
 export function actionError(
   status: number,
   code: unknown
 ): { key: string | null; reload: boolean } {
-  const key = typeof code === 'string' ? (ERROR_KEYS[code] ?? null) : null;
+  const known = typeof code === 'string' ? (ERROR_KEYS[code] ?? null) : null;
+  const key = known ?? (status === 429 ? 'errors.rateLimited' : null);
   const reload =
     status === 409 || status === 422 || status === 404 || status === 503;
   return { key, reload };

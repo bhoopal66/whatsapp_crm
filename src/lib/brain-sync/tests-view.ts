@@ -113,15 +113,40 @@ const TEST_ERROR_KEYS: Record<string, string> = {
 };
 
 /**
- * The toast for a refused start, cancel or read. `key` is null for an
- * unknown code (the caller shows the server's own error, else
- * `errors.generic`). `reload` when the screen is out of date: another
- * run is active or the run already ended (409), or it is gone (404).
+ * The toast for a refused start, cancel or read. A 429 without a known
+ * code is the per-person rate limit (its body has no code). `key` is
+ * null for any other unknown code: the caller shows `errors.generic`,
+ * never the server's own (English) text. `reload` when the screen is
+ * out of date: another run is active or the run already ended (409), or
+ * it is gone (404).
  */
 export function testsActionError(
   status: number,
   code: unknown
 ): { key: string | null; reload: boolean } {
-  const key = typeof code === 'string' ? (TEST_ERROR_KEYS[code] ?? null) : null;
+  const known =
+    typeof code === 'string' ? (TEST_ERROR_KEYS[code] ?? null) : null;
+  const key = known ?? (status === 429 ? 'errors.rateLimited' : null);
   return { key, reload: status === 409 || status === 404 };
+}
+
+/**
+ * One read of a run at a time. `next()` aborts the read still in flight
+ * and returns the signal for the new one, so an older response that
+ * lands last is dropped instead of flipping the status back for a poll
+ * cycle; `abort()` drops the one in flight (unmount, another run).
+ */
+export function latestOnly(): { next(): AbortSignal; abort(): void } {
+  let current: AbortController | null = null;
+  return {
+    next() {
+      current?.abort();
+      current = new AbortController();
+      return current.signal;
+    },
+    abort() {
+      current?.abort();
+      current = null;
+    },
+  };
 }

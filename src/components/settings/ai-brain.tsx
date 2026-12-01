@@ -105,16 +105,23 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/**
+ * A coloured notice. `status` (the default) for a state that is simply
+ * there when the card renders (mirror error, invalid bundle); `alert`
+ * only for what interrupts, such as a failed load.
+ */
 function Notice({
   tone,
+  live = 'status',
   children,
 }: {
   tone: 'warning' | 'destructive';
+  live?: 'status' | 'alert';
   children: ReactNode;
 }) {
   return (
     <div
-      role="alert"
+      role={live}
       className={
         tone === 'warning'
           ? 'bg-warning-soft text-warning flex gap-2 rounded-md p-3 text-sm'
@@ -350,7 +357,9 @@ function HistoryCard({
                 <TableHead>{t('version')}</TableHead>
                 <TableHead>{t('by')}</TableHead>
                 <TableHead>{t('changes')}</TableHead>
-                <TableHead />
+                <TableHead>
+                  <span className="sr-only">{t('actions')}</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -445,6 +454,15 @@ export function AiBrain({
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
+  // The dialog's wording comes from the last action asked, which is
+  // never cleared: confirming clears `pending` before the close
+  // animation ends, and a rollback dialog would otherwise read "Apply
+  // version ?" while it fades out.
+  const [asked, setAsked] = useState<Pending | null>(null);
+  const ask = (action: Pending) => {
+    setAsked(action);
+    setPending(action);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -456,7 +474,7 @@ export function AiBrain({
         setFailed(false);
       } else {
         setFailed(true);
-        toast.error(body?.error ?? t('loadFailed'));
+        toast.error(t(actionError(res.status, body?.code).key ?? 'loadFailed'));
       }
     } catch {
       setFailed(true);
@@ -518,13 +536,7 @@ export function AiBrain({
         return;
       }
       const err = actionError(res.status, out?.code);
-      toast.error(
-        err.key
-          ? t(err.key)
-          : typeof out?.error === 'string'
-            ? out.error
-            : t('errors.generic')
-      );
+      toast.error(t(err.key ?? 'errors.generic'));
       if (err.reload) await load();
     } catch {
       toast.error(t('errors.generic'));
@@ -564,7 +576,9 @@ export function AiBrain({
         ) : failed ? (
           <>
             {header}
-            <Notice tone="destructive">{t('loadFailed')}</Notice>
+            <Notice tone="destructive" live="alert">
+              {t('loadFailed')}
+            </Notice>
           </>
         ) : null}
       </div>
@@ -593,7 +607,7 @@ export function AiBrain({
 
   const bundle = data.bundle;
   const repo = data.mirror?.repo ?? null;
-  const pendingHash = pending ? shortHash(pending.hash) : '';
+  const askedHash = asked ? shortHash(asked.hash) : '';
 
   return (
     <div className="space-y-4">
@@ -616,7 +630,7 @@ export function AiBrain({
           busy={busy}
           repair={data.drift}
           onApply={() =>
-            setPending({
+            ask({
               kind: data.drift ? 'repair' : 'apply',
               hash: bundle.hash,
             })
@@ -631,7 +645,7 @@ export function AiBrain({
         now={now}
         busy={busy}
         onRollback={(r) =>
-          setPending({ kind: 'rollback', runId: r.id, hash: r.bundle_hash })
+          ask({ kind: 'rollback', runId: r.id, hash: r.bundle_hash })
         }
       />
 
@@ -643,22 +657,22 @@ export function AiBrain({
           if (!open) setPending(null);
         }}
         title={
-          pending?.kind === 'rollback'
-            ? t('confirm.rollbackTitle', { hash: pendingHash })
-            : pending?.kind === 'repair'
-              ? t('confirm.repairTitle', { hash: pendingHash })
-              : t('confirm.applyTitle', { hash: pendingHash })
+          asked?.kind === 'rollback'
+            ? t('confirm.rollbackTitle', { hash: askedHash })
+            : asked?.kind === 'repair'
+              ? t('confirm.repairTitle', { hash: askedHash })
+              : t('confirm.applyTitle', { hash: askedHash })
         }
         description={
-          pending?.kind === 'rollback'
+          asked?.kind === 'rollback'
             ? `${t('confirm.description')} ${t('confirm.rollbackNote')}`
             : t('confirm.description')
         }
         cancelLabel={t('confirm.cancel')}
         confirmLabel={
-          pending?.kind === 'rollback'
+          asked?.kind === 'rollback'
             ? t('confirm.rollback')
-            : pending?.kind === 'repair'
+            : asked?.kind === 'repair'
               ? t('confirm.repair')
               : t('confirm.apply')
         }

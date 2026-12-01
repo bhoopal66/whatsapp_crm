@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { AlertTriangle, ArrowRight, Loader2 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -100,11 +100,12 @@ function ItemList({
   label: string;
   items: { id: string; text: string; badge?: ReactNode }[];
 }) {
+  const format = useFormatter();
   if (items.length === 0) return null;
   return (
     <div className="space-y-1">
       <p className="text-muted-foreground text-xs font-medium">
-        {label} ({items.length})
+        {label} ({format.number(items.length)})
       </p>
       <ul className="space-y-1">
         {items.map((item) => (

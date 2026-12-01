@@ -4,6 +4,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -53,6 +54,7 @@ import {
   handoffMatches,
   hardBar,
   isActiveRun,
+  latestOnly,
   passRate,
   progressPercent,
   shouldPoll,
@@ -210,8 +212,8 @@ function RunSummary({
             total: run.hard_total,
           })}
         />
-        <Stat label={t('summary.failed')} value={run.failed} />
-        <Stat label={t('summary.errored')} value={run.errored} />
+        <Stat label={t('summary.failed')} value={format.number(run.failed)} />
+        <Stat label={t('summary.errored')} value={format.number(run.errored)} />
       </div>
 
       <div className={`${BAR_TONE[bar]} rounded-md p-3 text-sm`}>
@@ -335,7 +337,9 @@ function ResultsTable({ results }: { results: BrainTestResultRow[] }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-8" />
+              <TableHead className="w-8">
+                <span className="sr-only">{t('columns.details')}</span>
+              </TableHead>
               <TableHead>{t('columns.id')}</TableHead>
               <TableHead>{t('columns.severity')}</TableHead>
               <TableHead>{t('columns.category')}</TableHead>
@@ -366,7 +370,9 @@ function ResultsTable({ results }: { results: BrainTestResultRow[] }) {
                       </Button>
                     </TableCell>
                     <TableCell>
-                      <code className="text-xs">{row.test_id}</code>
+                      <code dir="auto" className="text-xs">
+                        {row.test_id}
+                      </code>
                     </TableCell>
                     <TableCell>
                       <Badge
@@ -377,8 +383,8 @@ function ResultsTable({ results }: { results: BrainTestResultRow[] }) {
                         {t(`severity.${row.severity}`)}
                       </Badge>
                     </TableCell>
-                    <TableCell>{row.category ?? '—'}</TableCell>
-                    <TableCell>{row.language ?? '—'}</TableCell>
+                    <TableCell dir="auto">{row.category ?? '—'}</TableCell>
+                    <TableCell dir="auto">{row.language ?? '—'}</TableCell>
                     <TableCell>
                       <Pill tone={VERDICT_TONE[row.verdict]}>
                         {t(`verdict.${row.verdict}`)}
@@ -444,11 +450,18 @@ export function AiBrainTests({
   const [run, setRun] = useState<BrainTestRunSummary | null>(latest);
   const [results, setResults] = useState<BrainTestResultRow[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  // Bumped after every read, so the poll timer re-arms only once the
-  // previous read has finished (reads never overlap).
+  // Bumped after every read that lands, so the poll timer re-arms only
+  // once the previous read has finished.
   const [tick, setTick] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
+  // The immediate read (Retry, Cancel, another run) and the poll timer
+  // are independent, so every read goes through one latest-only slot: a
+  // new read aborts the one in flight, and an aborted one changes nothing.
+  const [reads] = useState(latestOnly);
   const [starting, setStarting] = useState(false);
+  // `starting` disables the button only after a re-render; a fast double
+  // click lands before that, so the POST is guarded synchronously too.
+  const startingRef = useRef(false);
   const [cancelling, setCancelling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
 
@@ -471,51 +484,52 @@ export function AiBrainTests({
     }
   }
 
-  const readRun = useCallback(async (id: string, signal: AbortSignal) => {
-    try {
-      const res = await fetch(`/api/ai/brain/tests/${encodeURIComponent(id)}`, {
-        cache: 'no-store',
-        signal,
-      });
-      const body = await res.json().catch(() => null);
-      if (signal.aborted) return;
-      if (res.ok && body?.run) {
-        setRun(body.run as BrainTestRunSummary);
-        setResults(
-          Array.isArray(body.results)
-            ? (body.results as BrainTestResultRow[])
-            : []
+  const readRun = useCallback(
+    async (id: string) => {
+      const signal = reads.next();
+      try {
+        const res = await fetch(
+          `/api/ai/brain/tests/${encodeURIComponent(id)}`,
+          {
+            cache: 'no-store',
+            signal,
+          }
         );
-        setLoadFailed(false);
-      } else {
+        const body = await res.json().catch(() => null);
+        if (signal.aborted) return;
+        if (res.ok && body?.run) {
+          setRun(body.run as BrainTestRunSummary);
+          setResults(
+            Array.isArray(body.results)
+              ? (body.results as BrainTestResultRow[])
+              : []
+          );
+          setLoadFailed(false);
+        } else {
+          setLoadFailed(true);
+        }
+      } catch {
+        if (signal.aborted) return;
         setLoadFailed(true);
       }
-    } catch {
-      if (signal.aborted) return;
-      setLoadFailed(true);
-    }
-    setTick((n) => n + 1);
-  }, []);
+      setTick((n) => n + 1);
+    },
+    [reads]
+  );
 
   useEffect(() => {
     if (!shownId) return;
-    const ctrl = new AbortController();
-    void readRun(shownId, ctrl.signal);
-    return () => ctrl.abort();
-  }, [shownId, reloadKey, readRun]);
+    void readRun(shownId);
+    return () => reads.abort();
+  }, [shownId, reloadKey, readRun, reads]);
 
   const polling = shouldPoll(run);
   useEffect(() => {
     if (!shownId || !polling) return;
-    const ctrl = new AbortController();
-    const timer = setTimeout(
-      () => void readRun(shownId, ctrl.signal),
-      TEST_POLL_MS
-    );
-    return () => {
-      clearTimeout(timer);
-      ctrl.abort();
-    };
+    // The read itself is not aborted here: a new read, another run or
+    // unmount aborts it through `reads`.
+    const timer = setTimeout(() => void readRun(shownId), TEST_POLL_MS);
+    return () => clearTimeout(timer);
   }, [shownId, polling, tick, readRun]);
 
   /** Show the newest run the server has (after a 409/404 refusal). */
@@ -535,15 +549,9 @@ export function AiBrainTests({
   };
 
   const refused = async (status: number, out: unknown) => {
-    const body = (out ?? {}) as { code?: unknown; error?: unknown };
+    const body = (out ?? {}) as { code?: unknown };
     const err = testsActionError(status, body.code);
-    toast.error(
-      err.key
-        ? t(err.key)
-        : typeof body.error === 'string'
-          ? body.error
-          : t('errors.generic')
-    );
+    toast.error(t(err.key ?? 'errors.generic'));
     if (!err.reload) return;
     if (status === 409 && body.code === 'not_active') {
       setReloadKey((k) => k + 1);
@@ -553,6 +561,8 @@ export function AiBrainTests({
   };
 
   const start = async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
     setStarting(true);
     try {
       const res = await fetch('/api/ai/brain/tests', {
@@ -570,6 +580,7 @@ export function AiBrainTests({
     } catch {
       toast.error(t('errors.generic'));
     } finally {
+      startingRef.current = false;
       setStarting(false);
     }
   };

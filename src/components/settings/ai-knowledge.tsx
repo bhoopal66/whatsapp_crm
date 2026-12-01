@@ -23,6 +23,7 @@ import {
   CardTitle,
   CardDescription,
 } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
 import { useTranslations } from 'next-intl';
 
 interface DocSummary {
@@ -52,6 +53,8 @@ export function AiKnowledgeCard({
   const [saving, setSaving] = useState(false);
   const [reindexing, setReindexing] = useState(false);
   const [uploading, setUploading] = useState(false);
+  // A brain document waiting for the admin's yes in the confirm dialog.
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const loadedAccountIdRef = useRef<string | null>(null);
   const t = useTranslations('Settings.aiKnowledge');
@@ -143,14 +146,13 @@ export function AiKnowledgeCard({
     }
   };
 
-  const remove = async (id: string) => {
+  const remove = (id: string) => {
     const doc = docs.find((x) => x.id === id);
-    if (
-      doc?.managed_by === 'brain' &&
-      !window.confirm(t('removeBrainConfirm'))
-    ) {
-      return;
-    }
+    if (doc?.managed_by === 'brain') setConfirmRemove(id);
+    else void removeNow(id);
+  };
+
+  const removeNow = async (id: string) => {
     try {
       const res = await fetch(`/api/ai/knowledge/${encodeURIComponent(id)}`, {
         method: 'DELETE',
@@ -273,7 +275,7 @@ export function AiKnowledgeCard({
                           variant="ghost"
                           size="sm"
                           className="text-destructive hover:text-destructive h-8 w-8 p-0"
-                          onClick={() => void remove(doc.id)}
+                          onClick={() => remove(doc.id)}
                           title="Delete"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -378,6 +380,22 @@ export function AiKnowledgeCard({
           </>
         )}
       </CardContent>
+      <ConfirmDialog
+        open={confirmRemove !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRemove(null);
+        }}
+        title={t('removeBrainTitle')}
+        description={t('removeBrainConfirm')}
+        cancelLabel={t('cancel')}
+        confirmLabel={t('removeBrainAction')}
+        destructive
+        onConfirm={() => {
+          const id = confirmRemove;
+          setConfirmRemove(null);
+          if (id) void removeNow(id);
+        }}
+      />
     </Card>
   );
 }

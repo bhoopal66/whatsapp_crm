@@ -10,6 +10,7 @@ import {
   handoffMatches,
   hardBar,
   isActiveRun,
+  latestOnly,
   passRate,
   progressPercent,
   shouldPoll,
@@ -216,6 +217,35 @@ describe('testsActionError', () => {
     expect(testsActionError(500, undefined).key).toBe(null);
     expect(testsActionError(400, 42).key).toBe(null);
   });
+
+  it('names the rate limit, whose 429 body carries no code', () => {
+    expect(testsActionError(429, undefined)).toEqual({
+      key: 'errors.rateLimited',
+      reload: false,
+    });
+    expect(testsActionError(429, 'daily_cap').key).toBe('errors.dailyCap');
+  });
+});
+
+describe('latestOnly', () => {
+  it('aborts the read in flight when the next one starts', () => {
+    const reads = latestOnly();
+    const first = reads.next();
+    expect(first.aborted).toBe(false);
+    const second = reads.next();
+    expect(first.aborted).toBe(true);
+    expect(second.aborted).toBe(false);
+  });
+
+  it('abort() drops the read in flight and the next one starts clean', () => {
+    const reads = latestOnly();
+    const first = reads.next();
+    reads.abort();
+    expect(first.aborted).toBe(true);
+    expect(reads.next().aborted).toBe(false);
+    reads.abort();
+    reads.abort();
+  });
 });
 
 describe('catalogue', () => {
@@ -238,6 +268,7 @@ describe('catalogue', () => {
     for (const code of CODES) {
       expect(has(testsActionError(400, code).key), code).toBe(true);
     }
+    expect(has(testsActionError(429, undefined).key)).toBe(true);
     expect(has('errors.generic')).toBe(true);
   });
 

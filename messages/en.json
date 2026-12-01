@@ -3676,7 +3676,9 @@
       "uploadEncoding": "Some letters in this file can’t be read. Save it as UTF-8 text (in Excel, “CSV UTF-8”) and upload that.",
       "uploadFailed": "Upload failed.",
       "fromBrain": "From the Brain",
-      "removeBrainConfirm": "This document comes from the brain. Unless it is removed there too, the next apply adds it back."
+      "removeBrainConfirm": "This document comes from the brain. Unless it is removed there too, the next apply adds it back.",
+      "removeBrainTitle": "Remove this document?",
+      "removeBrainAction": "Remove"
     },
     "aiKnowledgeGaps": {
       "title": "Unanswered questions",
@@ -5948,7 +5950,8 @@
       "category": "Category",
       "language": "Language",
       "verdict": "Result",
-      "handoff": "Hand-over (expected → actual)"
+      "handoff": "Hand-over (expected → actual)",
+      "details": "Details"
     },
     "severity": {
       "hard": "Hard",
@@ -5984,7 +5987,8 @@
       "notAllowed": "Brain sync is not available for this workspace.",
       "runNotFound": "That test run no longer exists.",
       "notActive": "That test run has already ended.",
-      "generic": "Something went wrong. Try again."
+      "generic": "Something went wrong. Try again.",
+      "rateLimited": "Too many requests. Wait a moment and try again."
     }
   },
   "AiApprovedAnswers": {
@@ -6196,7 +6200,8 @@
       "notAllowed": "Brain sync isn't enabled for this workspace.",
       "noBundle": "The server has no version to apply.",
       "runNotFound": "That version is no longer in the history.",
-      "generic": "Couldn't complete that. Try again."
+      "generic": "Couldn't complete that. Try again.",
+      "rateLimited": "Too many requests. Wait a moment and try again."
     },
     "summary": {
       "knowledge": "Knowledge +{added} ~{changed} −{removed}",
@@ -6223,7 +6228,8 @@
       "failed": "Failed",
       "current": "Current",
       "rollbackButton": "Roll back to this version",
-      "repair": "Repair"
+      "repair": "Repair",
+      "actions": "Actions"
     },
     "managedNotice": "Managed by the brain: changes made here are replaced at the next apply.",
     "drift": {
