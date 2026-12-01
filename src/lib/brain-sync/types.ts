@@ -262,8 +262,17 @@ export interface BrainApplySummary {
     demoted: number;
     issues: number;
   };
-  /** Re-indexing after the commit (chunks + embeddings), from apply.ts. */
-  index?: { ok: number; failed: { key: string; error: string }[] };
+  /**
+   * Re-indexing after the commit (chunks + embeddings), from apply.ts.
+   * `words_only`: no embeddings key could be used (none set, no AI
+   * config, or it would not decrypt), so the documents answer word
+   * search only.
+   */
+  index?: {
+    ok: number;
+    failed: { key: string; error: string }[];
+    words_only: boolean;
+  };
 }
 
 export interface BrainRunRow {
