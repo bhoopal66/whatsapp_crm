@@ -144,6 +144,23 @@ describe('simulateBotReply', () => {
     });
   });
 
+  it('shows the handoff message for a model hand-over with no closing line', async () => {
+    mocks.generateReply.mockResolvedValue({
+      text: '',
+      handoff: true,
+      usage: null,
+    });
+    expect(await simulateBotReply(args())).toMatchObject({
+      kind: 'model',
+      reply: 'A colleague will take over.',
+      handoff: true,
+      handoffReason: 'model',
+    });
+    expect(
+      await simulateBotReply(args({ config: config({ handoffMessage: null }) }))
+    ).toMatchObject({ kind: 'model', reply: '', handoff: true });
+  });
+
   it('lets a model error propagate', async () => {
     const err = new AiError('rate limited', {
       code: 'rate_limited',

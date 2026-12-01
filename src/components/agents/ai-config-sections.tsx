@@ -699,7 +699,8 @@ export function AutoReplySection({
               placeholder={t('handoffMessagePlaceholder')}
               rows={3}
               maxLength={1000}
-              disabled={off}
+              // Also the playground's and the chat tests' hand-over reply.
+              disabled={disabled}
             />
           </div>
 
@@ -714,7 +715,8 @@ export function AutoReplySection({
               onChange={(e) => set('escalationKeywords', e.target.value)}
               placeholder={t('escalationKeywordsPlaceholder')}
               rows={4}
-              disabled={off}
+              // Also the playground's and the chat tests' first gate.
+              disabled={disabled}
             />
           </div>
 
@@ -892,7 +894,9 @@ export function KnowledgeSection({
                 value={v.retrievalMinScore}
                 onChange={(e) => set('retrievalMinScore', e.target.value)}
                 placeholder={t('retrievalThresholdOff')}
-                disabled={disabled || !v.autoReplyEnabled}
+                // The playground and the chat tests read it too: editable
+                // while auto-reply is off, so it can be tuned before.
+                disabled={disabled}
                 className="w-24"
               />
             </div>

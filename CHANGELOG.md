@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the AI bot's hand-off message and retrieval threshold
+
+- When the bot hands a chat to a person without writing its own closing line, the customer now gets the configured hand-off message instead of silence (the playground and the chat tests show the same); Settings → AI Agents keeps the retrieval threshold, hand-off message and escalation keywords editable while auto-reply is off, since the playground and the chat tests use them. No migration.
+
 ### Added: Brain sync, the bot's content from the brain repository (**Migration required: 384**)
 
 - Settings → AI Agents has a **Brain** tab for owners and admins of allowed workspaces. It shows where the content comes from (repository, branch, commit, last check), a preview of every change, and **Apply**. History keeps the last 50 applies; **Roll back** re-applies an older one. If the workspace drifts from the applied version (someone edited the prompt or deleted a brain document), the tab says so and **Re-apply** repairs it.

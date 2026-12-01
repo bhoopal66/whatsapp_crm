@@ -15,7 +15,8 @@ message (Unicode word boundaries, trailing `*` for prefix match), a
 `retrieval_min_score` cosine floor the best knowledge chunk must clear
 (only meaningful with an embeddings key), and `strict_grounding`, which
 makes the knowledge base the model's *only* source. A gate hand-off
-sends `handoff_message` to the customer and stamps
+sends `handoff_message` to the customer (and so does a model hand-off
+without a closing line) and stamps
 `conversations.ai_handoff_reason` (`keyword` / `no_knowledge` / `model`
 / `error` / `cap`) — the reply cap hands off rather than going silent
 (054). Every gate is off by default.

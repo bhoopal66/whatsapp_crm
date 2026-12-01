@@ -1646,8 +1646,9 @@ export async function dispatchInboundToAiReply(
     if (handoff || !text) {
       // The model can't (or shouldn't) answer. A closing line it put
       // before the marker ("a relationship manager will contact you")
-      // still goes out first.
-      return handOff('model', null, text || null);
+      // still goes out first; with none, the configured handoff message
+      // does, so the customer is not left waiting in silence.
+      return handOff('model', null, text || config.handoffMessage);
     }
 
     // A Flow's fallback is not coalesced above, so each message of a burst

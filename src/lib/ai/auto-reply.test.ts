@@ -777,6 +777,36 @@ describe('dispatchInboundToAiReply — handoff', () => {
     });
   });
 
+  it('sends the configured handoff message when the marker comes with no closing line', async () => {
+    h.loadAiConfig.mockResolvedValue(
+      aiConfig({ handoffMessage: 'A colleague will be in touch shortly.' })
+    );
+    h.generateReply.mockResolvedValue({ text: '', handoff: true });
+    await dispatchInboundToAiReply(ARGS);
+    expect(h.engineSendText).toHaveBeenCalledTimes(1);
+    expect(h.engineSendText).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'A colleague will be in touch shortly.' })
+    );
+    expect(h.state.updatePayload).toMatchObject({
+      ai_autoreply_disabled: true,
+    });
+  });
+
+  it('prefers the closing line to the configured handoff message', async () => {
+    h.loadAiConfig.mockResolvedValue(
+      aiConfig({ handoffMessage: 'A colleague will be in touch shortly.' })
+    );
+    h.generateReply.mockResolvedValue({
+      text: 'A relationship manager will call you.',
+      handoff: true,
+    });
+    await dispatchInboundToAiReply(ARGS);
+    expect(h.engineSendText).toHaveBeenCalledTimes(1);
+    expect(h.engineSendText).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'A relationship manager will call you.' })
+    );
+  });
+
   it('disables auto-reply, writes a summary, and does not send on handoff', async () => {
     h.generateReply.mockResolvedValue({ text: '', handoff: true });
     await dispatchInboundToAiReply(ARGS);

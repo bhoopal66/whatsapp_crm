@@ -41,8 +41,8 @@ export type SimulatedReply =
  * The auto-reply bot's answer to a transcript, without WhatsApp: the
  * escalation-keyword gate, knowledge retrieval, the retrieval threshold,
  * the `auto_reply` system prompt and the configured provider, in that
- * order. A gate hand-over comes back as the configured handoff message
- * (or empty). Nothing is logged here; usage logging and error mapping
+ * order. A gate hand-over, and a model hand-over without a closing line,
+ * comes back as the configured handoff message (or empty). Nothing is logged here; usage logging and error mapping
  * belong to the caller, and errors from the model call propagate.
  *
  * Not simulated: the TypeSafe decision layer (migration 063).
@@ -105,7 +105,9 @@ export async function simulateBotReply(
 
   return {
     kind: 'model',
-    reply: text,
+    // A hand-over with no closing line of its own sends the configured
+    // handoff message, as auto-reply does (or nothing).
+    reply: text || (handoff ? (config.handoffMessage ?? '') : ''),
     handoff,
     handoffReason: handoff ? 'model' : null,
     usage,
