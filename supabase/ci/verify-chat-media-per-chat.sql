@@ -5,15 +5,31 @@
 -- Fixture: one workspace with an owner and two agents, each agent with
 -- their own customer and chat, one message with an attachment in each
 -- chat, a contact picture, an upload by the second agent that no row
--- names yet, and another workspace's owner. Asserts:
+-- names yet, and another workspace's owner. Around them: an admin, the
+-- first agent's team leader, the second agent's team leader; a personal
+-- chat on the first agent's personal number; a WhatsApp group the first
+-- agent made; an ACTIVE submission group with the first agent on its
+-- list, an ENDED one, and a post_end row on the ACTIVE one (only
+-- reachable with the guard off); a customer document on the second
+-- agent's chat. Each holds one file only its own row names. Asserts:
 --   * customer_media_key reads the path of a stored URL (any origin, ?v=),
 --     and NULL for another bucket or a non-URL;
---   * for every person and every chat attachment, customer_media_visible
---     equals "they can SELECT a message that names it" (so the rule IS
---     the chats' rule), and the matrix is not vacuous (some yes, some no);
+--   * for every person and every file, customer_media_visible equals
+--     "they can SELECT a row of the file's own table that names it"
+--     (messages, customer_documents, whatsapp_group_messages,
+--     submission_group_messages), so the rule IS each table's rule, and
+--     the matrix is not vacuous (some yes, some no);
 --   * by hand: the owner sees both, each agent their own chat's file,
 --     the other workspace neither; the contact picture follows the
 --     contact; the uploader alone sees their unsent upload;
+--   * by hand, the whole person x file matrix of the fixture above: a
+--     leader sees their team's chats, not another team's; a personal chat
+--     shows to its number's owner, their leader and admins only; a group
+--     file follows the group; a relinked group message is followed to its
+--     new link and the old one goes dark; an ENDED group's files and a
+--     post_end row are visible to no one, the owner included (the app
+--     serves those with signed passes); a customer document follows its
+--     own policy;
 --   * SECURITY INVOKER, granted to authenticated, not anon;
 --   * the messages lookup is an index probe on the new index.
 --
@@ -27,13 +43,33 @@ DECLARE
   u_agent  UUID := '00000000-0000-4000-8000-000000380002';
   u_agent2 UUID := '00000000-0000-4000-8000-000000380003';
   u_other  UUID := '00000000-0000-4000-8000-000000380004';
+  u_admin  UUID := '00000000-0000-4000-8000-000000380005';
+  u_lead   UUID := '00000000-0000-4000-8000-000000380006';
+  u_lead2  UUID := '00000000-0000-4000-8000-000000380007';
   a_acct   UUID;
   b_acct   UUID;
   c1 UUID; c2 UUID; cv1 UUID; cv2 UUID;
+  t1 UUID; t2 UUID; w_co UUID; w_pn UUID; c_p UUID; cv_p UUID;
+  wg UUID; wgm UUID; sg_act UUID; sg_end_id UUID; f_doc UUID;
+  acl      JSONB;
+  people   UUID[];
+  files    TEXT[] := ARRAY[
+    'inbound/pc380-one.jpg', 'inbound/pc380-two.jpg', 'inbound/pc380-personal.jpg',
+    'inbound/pc380-doc.pdf', 'groups/pc380-wg.jpg', 'groups/pc380-wg-new.jpg',
+    'groups/pc380-wg-old.jpg', 'groups/pc380-sg-active.jpg', 'groups/pc380-sg-ended.jpg',
+    'groups/pc380-sg-after.jpg', 'groups/pc380-sg-postend.jpg'];
+  -- The table (and column) whose row names files[i].
+  tabs     TEXT[] := ARRAY[
+    'messages WHERE media_url', 'messages WHERE media_url', 'messages WHERE media_url',
+    'customer_documents WHERE media_url', 'whatsapp_group_messages WHERE media ->> ''link''',
+    'whatsapp_group_messages WHERE media ->> ''link''', 'whatsapp_group_messages WHERE media ->> ''link''',
+    'submission_group_messages WHERE media ->> ''link''', 'submission_group_messages WHERE media ->> ''link''',
+    'submission_group_messages WHERE media ->> ''link''', 'submission_group_messages WHERE media ->> ''link'''];
+  want     UUID[];
+  i        INT;
+  p        UUID;
   dir      TEXT;
   base     CONSTANT TEXT := 'https://db.example/storage/v1/object/public/chat-media/';
-  who      RECORD;
-  f        TEXT;
   via_fn   BOOLEAN;
   via_rls  BOOLEAN;
   yes_n    INT := 0;
@@ -66,6 +102,13 @@ BEGIN
       RETURN coalesce(v, 'NULL');
     END $body$
   $fn$;
+  -- customer_media_visible(p_path) as p_uid.
+  EXECUTE $fn$
+    CREATE FUNCTION pg_temp.pc_sees(p_uid uuid, p_path text)
+    RETURNS text LANGUAGE sql AS $body$
+      SELECT pg_temp.pc_as(p_uid, format('SELECT public.customer_media_visible(%L)::text', p_path))
+    $body$
+  $fn$;
 
   -- 1. The key.
   n := n + 1;
@@ -83,7 +126,10 @@ BEGIN
     (u_owner,  'pc380-owner@example.invalid'),
     (u_agent,  'pc380-agent@example.invalid'),
     (u_agent2, 'pc380-agent2@example.invalid'),
-    (u_other,  'pc380-other@example.invalid')
+    (u_other,  'pc380-other@example.invalid'),
+    (u_admin,  'pc380-admin@example.invalid'),
+    (u_lead,   'pc380-lead@example.invalid'),
+    (u_lead2,  'pc380-lead2@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_owner;
   SELECT account_id INTO b_acct FROM profiles WHERE user_id = u_other;
@@ -109,15 +155,113 @@ BEGIN
   INSERT INTO storage.objects (bucket_id, name, owner, owner_id)
     VALUES ('chat-media', dir || 'staged/pc380-unsent.jpg', u_agent2, u_agent2::text);
 
-  -- 3. Equivalence: the function answers what the messages policy shows.
-  FOR who IN SELECT unnest(ARRAY[u_owner, u_agent, u_agent2, u_other]) AS uid LOOP
-    FOREACH f IN ARRAY ARRAY['inbound/pc380-one.jpg', 'inbound/pc380-two.jpg'] LOOP
-      via_fn := pg_temp.pc_as(who.uid, format('SELECT public.customer_media_visible(%L)::text', dir || f)) = 'true';
-      via_rls := pg_temp.pc_as(who.uid, format(
-        'SELECT (count(*) > 0)::text FROM public.messages WHERE media_url = %L', base || dir || f)) = 'true';
+  -- Teams: the lead leads the first agent, lead2 the second.
+  UPDATE profiles SET account_id = a_acct, account_role = 'admin' WHERE user_id = u_admin;
+  UPDATE profiles SET account_id = a_acct, account_role = 'team_leader' WHERE user_id IN (u_lead, u_lead2);
+  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'pc380 team one', u_lead) RETURNING id INTO t1;
+  INSERT INTO team_members (team_id, user_id, account_id) VALUES (t1, u_agent, a_acct);
+  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'pc380 team two', u_lead2) RETURNING id INTO t2;
+  INSERT INTO team_members (team_id, user_id, account_id) VALUES (t2, u_agent2, a_acct);
+
+  -- A personal chat on the first agent's personal number (190, 191).
+  UPDATE profiles SET may_connect_personal_whatsapp = true WHERE user_id = u_agent;
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, is_personal)
+    VALUES (u_agent, a_acct, 'openwa', 'pc380-sess-p', 't', true) RETURNING id INTO w_pn;
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
+    VALUES (u_owner, a_acct, 'whapi', 'PC380-A1', 'x', 'connected', true) RETURNING id INTO w_co;
+  INSERT INTO contacts (account_id, user_id, phone, name)
+    VALUES (a_acct, u_agent, '971500380003', 'pc-personal') RETURNING id INTO c_p;
+  PERFORM set_config('request.jwt.claim.sub', u_owner::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', u_owner, 'role', 'authenticated')::text, true);
+  INSERT INTO conversations (account_id, user_id, contact_id, channel_id, personal_owner_id)
+    VALUES (a_acct, u_agent, c_p, w_pn, u_agent) RETURNING id INTO cv_p;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claims', '', true);
+  -- Without a signed-in caller: a customer message is the webhook's.
+  INSERT INTO messages (conversation_id, sender_type, sender_id, content_type, content_text, media_url)
+    VALUES (cv_p, 'customer', NULL, 'image', 'personal', base || dir || 'inbound/pc380-personal.jpg');
+
+  -- A customer document on the second agent's chat, named by no message.
+  INSERT INTO customer_doc_folders (account_id, contact_id, ref)
+    VALUES (a_acct, c2, 'TC-PC380') RETURNING id INTO f_doc;
+  INSERT INTO customer_documents (account_id, folder_id, contact_id, conversation_id,
+                                  source, kind, media_url, received_at)
+    VALUES (a_acct, f_doc, c2, cv2, 'chat', 'document', base || dir || 'inbound/pc380-doc.pdf', now());
+
+  -- A WhatsApp group the first agent made (114), one file, and one
+  -- message relinked after insert.
+  INSERT INTO whatsapp_groups (account_id, channel_id, wa_group_id, name, created_by, our_role)
+    VALUES (a_acct, w_co, '120363000000380001@g.us', 'pc380 group', u_agent, 'admin') RETURNING id INTO wg;
+  INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, type, body, media)
+    VALUES (a_acct, wg, 'pc380-wg-1', 'in', 'image', 'g',
+            jsonb_build_object('link', base || dir || 'groups/pc380-wg.jpg'));
+  INSERT INTO whatsapp_group_messages (account_id, group_id, wa_message_id, direction, type, body, media)
+    VALUES (a_acct, wg, 'pc380-wg-2', 'in', 'image', 'r',
+            jsonb_build_object('link', base || dir || 'groups/pc380-wg-old.jpg'))
+    RETURNING id INTO wgm;
+  n := n + 1;
+  IF pg_temp.pc_sees(u_owner, dir || 'groups/pc380-wg-old.jpg') <> 'true' THEN
+    failed := failed || 'before the relink, the owner does not see the group file'::text;
+  END IF;
+  UPDATE whatsapp_group_messages
+     SET media = jsonb_build_object('link', base || dir || 'groups/pc380-wg-new.jpg')
+   WHERE id = wgm;
+
+  -- Submission groups (115): one ACTIVE with the first agent on its list,
+  -- one ENDED (a file from before its end, one from after: post_end),
+  -- and a post_end row on the ACTIVE one, reachable only with the guard
+  -- off, so the policy's own NOT post_end is what hides it.
+  acl := jsonb_build_array(jsonb_build_object('user_id', u_agent, 'label', 'agent'));
+  sg_act := (SELECT o.group_id FROM sg_open(a_acct, 'PC380-SG-1', c1, NULL, 'one', NULL, acl, NULL, 'none') o);
+  sg_end_id := (SELECT o.group_id FROM sg_open(a_acct, 'PC380-SG-2', c1, NULL, 'two', NULL, acl, NULL, 'none') o);
+  IF sg_act IS NULL OR sg_end_id IS NULL THEN
+    RAISE EXCEPTION 'fixture: sg_open returned no group (% / %)', sg_act, sg_end_id;
+  END IF;
+  INSERT INTO submission_group_messages (group_id, account_id, direction, sender_wa_id, sender_kind, type, body, wa_message_id, media)
+    VALUES (sg_act, a_acct, 'in', '971500380001', 'customer', 'image', 'a', 'pc380-sg-1',
+            jsonb_build_object('link', base || dir || 'groups/pc380-sg-active.jpg')),
+           (sg_end_id, a_acct, 'in', '971500380001', 'customer', 'image', 'e', 'pc380-sg-2',
+            jsonb_build_object('link', base || dir || 'groups/pc380-sg-ended.jpg'));
+  IF sg_end(sg_end_id, 'pc380') IS NOT TRUE THEN
+    RAISE EXCEPTION 'fixture: sg_end refused';
+  END IF;
+  INSERT INTO submission_group_messages (group_id, account_id, direction, sender_wa_id, sender_kind, type, body, wa_message_id, media)
+    VALUES (sg_end_id, a_acct, 'in', '971500380001', 'customer', 'image', 'x', 'pc380-sg-3',
+            jsonb_build_object('link', base || dir || 'groups/pc380-sg-after.jpg'));
+  ALTER TABLE submission_group_messages DISABLE TRIGGER submission_group_messages_guard;
+  INSERT INTO submission_group_messages (group_id, account_id, direction, sender_wa_id, sender_kind, type, body, wa_message_id, media, post_end)
+    VALUES (sg_act, a_acct, 'in', '971500380001', 'customer', 'image', 'p', 'pc380-sg-4',
+            jsonb_build_object('link', base || dir || 'groups/pc380-sg-postend.jpg'), true);
+  ALTER TABLE submission_group_messages ENABLE TRIGGER submission_group_messages_guard;
+
+  -- The fixture is what the expectations assume (read as the migration
+  -- owner, past row-level security): every file's row exists once.
+  n := n + 1;
+  IF (SELECT status FROM submission_groups WHERE id = sg_act) IS DISTINCT FROM 'ACTIVE'
+     OR (SELECT status FROM submission_groups WHERE id = sg_end_id) IS DISTINCT FROM 'ENDED'
+     OR (SELECT string_agg(wa_message_id || ':' || post_end, ',' ORDER BY wa_message_id)
+           FROM submission_group_messages WHERE group_id IN (sg_act, sg_end_id))
+          IS DISTINCT FROM 'pc380-sg-1:false,pc380-sg-2:false,pc380-sg-3:true,pc380-sg-4:true'
+     OR (SELECT count(*) FROM whatsapp_group_messages WHERE media ->> 'link' = base || dir || 'groups/pc380-wg-old.jpg') <> 0
+     OR (SELECT count(*) FROM whatsapp_group_messages WHERE media ->> 'link' = base || dir || 'groups/pc380-wg-new.jpg') <> 1
+     OR (SELECT count(*) FROM customer_documents WHERE media_url = base || dir || 'inbound/pc380-doc.pdf') <> 1
+     OR (SELECT count(*) FROM messages WHERE media_url = base || dir || 'inbound/pc380-personal.jpg') <> 1 THEN
+    failed := failed || 'fixture: a file''s row is not as built'::text;
+  END IF;
+
+  people := ARRAY[u_owner, u_admin, u_lead, u_lead2, u_agent, u_agent2, u_other];
+
+  -- 3. Equivalence: the function answers what each file's own table
+  --    shows the person under their row-level security.
+  FOREACH p IN ARRAY people LOOP
+    FOR i IN 1 .. array_length(files, 1) LOOP
+      via_fn := pg_temp.pc_sees(p, dir || files[i]) = 'true';
+      via_rls := pg_temp.pc_as(p, format(
+        'SELECT (count(*) > 0)::text FROM public.%s = %L', tabs[i], base || dir || files[i])) = 'true';
       n := n + 1;
       IF via_fn IS DISTINCT FROM via_rls THEN
-        failed := failed || format('%s / %s: function %s, messages %s', who.uid, f, via_fn, via_rls);
+        failed := failed || format('%s / %s: function %s, %s %s', p, files[i], via_fn,
+                                   split_part(tabs[i], ' ', 1), via_rls);
       END IF;
       IF via_fn THEN yes_n := yes_n + 1; ELSE no_n := no_n + 1; END IF;
     END LOOP;
@@ -159,6 +303,36 @@ BEGIN
      OR pg_temp.pc_as(u_owner, format('SELECT public.customer_media_visible(%L)::text', dir || 'inbound/nothing.jpg')) <> 'false' THEN
     failed := failed || 'an empty or unused path is visible'::text;
   END IF;
+
+  -- 4b. By hand, every person and every file: who should see it.
+  n := n + 1;
+  IF pg_temp.pc_sees(u_owner, dir || 'groups/pc380-wg-new.jpg') <> 'true'
+     OR pg_temp.pc_sees(u_owner, dir || 'groups/pc380-wg-old.jpg') <> 'false' THEN
+    failed := failed || 'a relinked group message is not followed to its new link (or the old one still shows)'::text;
+  END IF;
+  FOR i IN 1 .. array_length(files, 1) LOOP
+    want := CASE files[i]
+      -- The first agent's chat: the workspace, the agent, their leader.
+      WHEN 'inbound/pc380-one.jpg'      THEN ARRAY[u_owner, u_admin, u_lead, u_agent]
+      WHEN 'inbound/pc380-two.jpg'      THEN ARRAY[u_owner, u_admin, u_lead2, u_agent2]
+      -- A personal chat: its number's owner, their leader, admins.
+      WHEN 'inbound/pc380-personal.jpg' THEN ARRAY[u_owner, u_admin, u_lead, u_agent]
+      WHEN 'inbound/pc380-doc.pdf'      THEN ARRAY[u_owner, u_admin, u_lead2, u_agent2]
+      -- The group follows its maker (and their leader).
+      WHEN 'groups/pc380-wg.jpg'        THEN ARRAY[u_owner, u_admin, u_lead, u_agent]
+      WHEN 'groups/pc380-wg-new.jpg'    THEN ARRAY[u_owner, u_admin, u_lead, u_agent]
+      -- An ACTIVE submission group: admins and its access list.
+      WHEN 'groups/pc380-sg-active.jpg' THEN ARRAY[u_owner, u_admin, u_agent]
+      -- The old link, an ENDED group's files, a post_end row: no one.
+      ELSE '{}'::uuid[]
+    END;
+    FOREACH p IN ARRAY people LOOP
+      n := n + 1;
+      IF pg_temp.pc_sees(p, dir || files[i]) IS DISTINCT FROM (p = ANY (want))::text THEN
+        failed := failed || format('%s / %s: expected %s', p, files[i], p = ANY (want));
+      END IF;
+    END LOOP;
+  END LOOP;
 
   -- 5. Grants and kind.
   n := n + 1;
