@@ -34,7 +34,12 @@
 --
 -- Re-runnable: IF NOT EXISTS, guarded constraints, DROP POLICY IF
 -- EXISTS, CREATE OR REPLACE. The usage-mode refusal scan runs before
--- the first DDL and turns the session read-only (as 369 does).
+-- the first DDL and turns the session read-only (as 369 does). The
+-- usage-mode list is restated only while it lacks 'brain_test', so a
+-- re-run never undoes a later migration's modes. The file runs in
+-- autocommit under a 5s lock_timeout: a lock timeout mid-file leaves
+-- the statements before it applied, and re-running the whole file
+-- completes it.
 -- ============================================================
 
 SET lock_timeout = '5s';
@@ -50,7 +55,11 @@ BEGIN
             AND conname = 'ai_usage_log_mode_check' AND contype = 'c'
             AND pg_get_constraintdef(oid) LIKE '%call_transcribe%') <> 1 THEN
     v_refusal := '384: ai_usage_log_mode_check is not the list 369 leaves; apply 369_transcribe_usage.sql first';
-  ELSIF EXISTS (SELECT 1 FROM public.ai_usage_log
+  ELSIF NOT EXISTS (SELECT 1 FROM pg_constraint
+                     WHERE conrelid = 'public.ai_usage_log'::regclass
+                       AND conname = 'ai_usage_log_mode_check' AND contype = 'c'
+                       AND pg_get_constraintdef(oid) LIKE '%brain_test%')
+    AND EXISTS (SELECT 1 FROM public.ai_usage_log
                  WHERE mode NOT IN ('auto_reply', 'draft', 'translate', 'hr_agent', 'kb_learn', 'chat_assist', 'meeting_notes', 'call_transcribe', 'brain_test')) THEN
     v_refusal := '384: ai_usage_log holds a mode this list does not name; look at it first';
   ELSIF to_regclass('public.kb_entries') IS NULL
@@ -72,13 +81,22 @@ DO $$ BEGIN
 END $$;
 
 -- ------------------------------------------------------------
--- 1. Usage log mode: the whole list, restated
+-- 1. Usage log mode: the whole list, restated. Skipped once the list
+-- names 'brain_test': a later migration that restates it with more
+-- modes must not lose them when this file is re-run.
 -- ------------------------------------------------------------
-ALTER TABLE public.ai_usage_log
-  DROP CONSTRAINT ai_usage_log_mode_check,
-  ADD CONSTRAINT ai_usage_log_mode_check
-    CHECK (mode IN ('auto_reply', 'draft', 'translate', 'hr_agent', 'kb_learn', 'chat_assist', 'meeting_notes', 'call_transcribe', 'brain_test')) NOT VALID;
-ALTER TABLE public.ai_usage_log VALIDATE CONSTRAINT ai_usage_log_mode_check;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conrelid = 'public.ai_usage_log'::regclass
+                    AND conname = 'ai_usage_log_mode_check' AND contype = 'c'
+                    AND pg_get_constraintdef(oid) LIKE '%brain_test%') THEN
+    ALTER TABLE public.ai_usage_log
+      DROP CONSTRAINT ai_usage_log_mode_check,
+      ADD CONSTRAINT ai_usage_log_mode_check
+        CHECK (mode IN ('auto_reply', 'draft', 'translate', 'hr_agent', 'kb_learn', 'chat_assist', 'meeting_notes', 'call_transcribe', 'brain_test')) NOT VALID;
+    ALTER TABLE public.ai_usage_log VALIDATE CONSTRAINT ai_usage_log_mode_check;
+  END IF;
+END $$;
 
 -- ------------------------------------------------------------
 -- 2. Which rows the brain owns
@@ -193,7 +211,9 @@ CREATE POLICY brain_sync_runs_select ON public.brain_sync_runs FOR SELECT
   USING (is_account_member(account_id, 'admin'));
 REVOKE ALL ON public.brain_sync_runs FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.brain_sync_runs TO authenticated;
-GRANT SELECT, UPDATE ON public.brain_sync_runs TO service_role;
+-- The server only adds summary.index after re-indexing: UPDATE on that
+-- one column, never the bundle, the previous values or the run's identity.
+GRANT SELECT, UPDATE (summary) ON public.brain_sync_runs TO service_role;
 
 COMMENT ON TABLE public.brain_sync_runs IS
   'Brain sync (384): one row per apply or rollback, newest 50 kept per account. Inserted only by brain_apply_bundle(); the server adds summary.index after re-indexing.';
@@ -234,8 +254,21 @@ CREATE TABLE IF NOT EXISTS public.brain_test_runs (
   hard_passed  integer NOT NULL DEFAULT 0,
   config       jsonb NOT NULL DEFAULT '{}'::jsonb,
   lease_until  timestamptz NULL,
-  error        text NULL
+  error        text NULL,
+  CONSTRAINT brain_test_runs_id_account_key UNIQUE (id, account_id)
 );
+
+-- brain_test_results references (id, account_id), so a result always
+-- belongs to its run's workspace. A table made by an earlier draft of
+-- this file lacks the key.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conrelid = 'public.brain_test_runs'::regclass
+                    AND conname = 'brain_test_runs_id_account_key') THEN
+    ALTER TABLE public.brain_test_runs
+      ADD CONSTRAINT brain_test_runs_id_account_key UNIQUE (id, account_id);
+  END IF;
+END $$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS brain_test_runs_one_active_idx
   ON public.brain_test_runs (account_id)
@@ -274,7 +307,7 @@ COMMENT ON COLUMN public.brain_test_runs.error IS 'Why a failed run failed.';
 
 CREATE TABLE IF NOT EXISTS public.brain_test_results (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  run_id            uuid NOT NULL REFERENCES public.brain_test_runs(id) ON DELETE CASCADE,
+  run_id            uuid NOT NULL,
   account_id        uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
   test_id           text NOT NULL,
   severity          text NOT NULL CHECK (severity IN ('hard', 'quality')),
@@ -291,8 +324,26 @@ CREATE TABLE IF NOT EXISTS public.brain_test_results (
   judge             jsonb NULL,
   latency_ms        integer NULL,
   created_at        timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT brain_test_results_run_test_key UNIQUE (run_id, test_id)
+  CONSTRAINT brain_test_results_run_test_key UNIQUE (run_id, test_id),
+  CONSTRAINT brain_test_results_run_account_fkey FOREIGN KEY (run_id, account_id)
+    REFERENCES public.brain_test_runs (id, account_id) ON DELETE CASCADE
 );
+
+-- A table made by an earlier draft of this file referenced run_id alone.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint
+              WHERE conrelid = 'public.brain_test_results'::regclass
+                AND conname = 'brain_test_results_run_id_fkey') THEN
+    ALTER TABLE public.brain_test_results DROP CONSTRAINT brain_test_results_run_id_fkey;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conrelid = 'public.brain_test_results'::regclass
+                    AND conname = 'brain_test_results_run_account_fkey') THEN
+    ALTER TABLE public.brain_test_results
+      ADD CONSTRAINT brain_test_results_run_account_fkey FOREIGN KEY (run_id, account_id)
+        REFERENCES public.brain_test_runs (id, account_id) ON DELETE CASCADE;
+  END IF;
+END $$;
 
 ALTER TABLE public.brain_test_results ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS brain_test_results_select ON public.brain_test_results;
@@ -458,6 +509,10 @@ COMMENT ON FUNCTION public.brain_sync_snapshot(uuid) IS
 -- ------------------------------------------------------------
 -- 7. brain_apply_bundle(): apply a bundle in one transaction
 -- ------------------------------------------------------------
+-- The 7-argument form of an earlier draft: CREATE OR REPLACE below
+-- would otherwise leave it beside the 8-argument one.
+DROP FUNCTION IF EXISTS public.brain_apply_bundle(uuid, text, text, text, jsonb, text, uuid);
+
 CREATE OR REPLACE FUNCTION public.brain_apply_bundle(
   p_account_id     uuid,
   p_base_hash      text,
@@ -465,7 +520,8 @@ CREATE OR REPLACE FUNCTION public.brain_apply_bundle(
   p_bundle_commit  text,
   p_bundle         jsonb,
   p_kind           text DEFAULT 'apply',
-  p_rollback_of    uuid DEFAULT NULL
+  p_rollback_of    uuid DEFAULT NULL,
+  p_force          boolean DEFAULT false
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -510,6 +566,7 @@ DECLARE
   a_issues   int := 0;
   v_summary  jsonb;
   v_run_id   uuid;
+  v_repair   boolean := false;
 BEGIN
   IF p_account_id IS NULL OR NOT is_account_member(p_account_id, 'admin') THEN
     RAISE EXCEPTION 'only an admin of this account may apply a brain bundle'
@@ -563,6 +620,15 @@ BEGIN
                       OR jsonb_typeof(e -> 'ref') IS DISTINCT FROM 'string')) THEN
     RAISE EXCEPTION 'brain_bad_bundle: answers' USING ERRCODE = '22023';
   END IF;
+  -- LRN- is the CRM learner's namespace (290); a ref listed twice would
+  -- have kb_import write one row twice.
+  IF p_bundle ? 'answers' AND (
+       EXISTS (SELECT 1 FROM jsonb_array_elements(p_bundle -> 'answers') e
+                WHERE upper(btrim(e ->> 'ref')) LIKE 'LRN-%')
+       OR (SELECT count(DISTINCT upper(btrim(e ->> 'ref'))) <> count(*)
+             FROM jsonb_array_elements(p_bundle -> 'answers') e)) THEN
+    RAISE EXCEPTION 'brain_bad_bundle: answers ref' USING ERRCODE = '22023';
+  END IF;
   IF p_bundle ? 'tests' AND jsonb_typeof(p_bundle -> 'tests') <> 'object' THEN
     RAISE EXCEPTION 'brain_bad_bundle: tests' USING ERRCODE = '22023';
   END IF;
@@ -570,8 +636,12 @@ BEGIN
     IF p_rollback_of IS NULL OR NOT EXISTS (
          SELECT 1 FROM brain_sync_runs r
           WHERE r.id = p_rollback_of AND r.account_id = p_account_id
-            AND r.status = 'applied' AND r.bundle_hash = p_bundle_hash) THEN
+            AND r.status = 'applied' AND r.bundle_hash = p_bundle_hash
+            AND r.bundle = p_bundle) THEN
       RAISE EXCEPTION 'brain_bad_rollback' USING ERRCODE = '22023';
+    END IF;
+    IF coalesce(p_force, false) THEN
+      RAISE EXCEPTION 'brain_bad_force: a repair is an apply' USING ERRCODE = '22023';
     END IF;
   ELSIF p_rollback_of IS NOT NULL THEN
     RAISE EXCEPTION 'brain_bad_rollback' USING ERRCODE = '22023';
@@ -590,7 +660,12 @@ BEGIN
     RAISE EXCEPTION 'brain_stale' USING ERRCODE = '40001';
   END IF;
   IF v_state.applied_hash = p_bundle_hash THEN
-    RETURN '{"status":"no_change"}'::jsonb;
+    IF NOT coalesce(p_force, false) THEN
+      RETURN '{"status":"no_change"}'::jsonb;
+    END IF;
+    -- A repair: the workspace drifted from the applied bundle (a managed
+    -- document deleted, a setting edited by hand); write it again.
+    v_repair := true;
   END IF;
 
   -- d. Bot settings: only the keys the bundle names.
@@ -690,7 +765,8 @@ BEGIN
   -- g. Approved answers, through kb_import (081) so its approval rules
   -- hold: an approved answer whose text changes without a status in the
   -- bundle needs approving again. A brain 'draft' sends no status, so
-  -- the CRM's own status stays.
+  -- the CRM's own status stays, except on a retired ('remove') row: the
+  -- brain listing it again brings it back as a draft for review.
   IF p_bundle ? 'answers' THEN
     v_managed := v_managed || to_jsonb('answers'::text);
     v_refs := ARRAY(SELECT upper(btrim(e ->> 'ref'))
@@ -707,6 +783,9 @@ BEGIN
                'reviewer_notes', a -> 'notes', 'row', t.ord)
              || CASE WHEN a ->> 'status' IN ('approved', 'to_confirm', 'remove')
                      THEN jsonb_build_object('status', a ->> 'status')
+                     WHEN a ->> 'status' = 'draft'
+                      AND v_before ->> upper(btrim(a ->> 'ref')) = 'remove'
+                     THEN '{"status":"draft"}'::jsonb
                      ELSE '{}'::jsonb END
              ORDER BY t.ord), '[]'::jsonb)
       INTO v_rows
@@ -747,6 +826,9 @@ BEGIN
     'answers', jsonb_build_object(
       'added', a_added, 'changed', a_changed, 'removed', a_removed,
       'unchanged', a_same, 'demoted', a_demoted, 'issues', a_issues));
+  IF v_repair THEN
+    v_summary := v_summary || '{"repair":true}'::jsonb;
+  END IF;
 
   -- i. Record it.
   UPDATE brain_sync_state SET
@@ -783,8 +865,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.brain_apply_bundle(uuid, text, text, text, jsonb, text, uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.brain_apply_bundle(uuid, text, text, text, jsonb, text, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.brain_apply_bundle(uuid, text, text, text, jsonb, text, uuid, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.brain_apply_bundle(uuid, text, text, text, jsonb, text, uuid, boolean) TO authenticated;
 
-COMMENT ON FUNCTION public.brain_apply_bundle(uuid, text, text, text, jsonb, text, uuid) IS
-  'Brain sync (384): apply a validated brain bundle to the account in one transaction (bot settings, partner bank codes, brain-managed knowledge documents, approved answers via kb_import). Compare-and-set on brain_sync_state.applied_hash: a base other than the applied hash raises brain_stale (40001); the applied bundle again returns no_change. Records a brain_sync_runs row (newest 50 kept) and returns the documents to re-index. Admins of the account only.';
+COMMENT ON FUNCTION public.brain_apply_bundle(uuid, text, text, text, jsonb, text, uuid, boolean) IS
+  'Brain sync (384): apply a validated brain bundle to the account in one transaction (bot settings, partner bank codes, brain-managed knowledge documents, approved answers via kb_import). Compare-and-set on brain_sync_state.applied_hash: a base other than the applied hash raises brain_stale (40001); the applied bundle again returns no_change unless p_force, which repairs a drifted workspace by applying it again (kind apply, summary.repair true). Refuses (22023) answer refs in the LRN- namespace or listed twice, and a rollback whose bundle differs from the run''s. A brain draft brings a retired answer back as a draft. Records a brain_sync_runs row (newest 50 kept) and returns the documents to re-index. Admins of the account only.';
