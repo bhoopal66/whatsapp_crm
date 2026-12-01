@@ -26,9 +26,14 @@ function sameList(a: string[] | null, b: string[]): boolean {
 
 type StateAnswer = CrmBrainState['answers'][number];
 
-/** kb_import's rule for the status a row ends up with. */
+/**
+ * kb_import's rule for the status a row ends up with. A row retired in
+ * the CRM ('remove') that the brain lists again as a draft comes back
+ * for review as 'draft' instead of staying retired.
+ */
 function effectiveStatus(a: BrainAnswer, cur: StateAnswer): string {
   if (a.status !== 'draft') return a.status;
+  if (cur.status === 'remove') return 'draft';
   const textChanged =
     cur.question !== a.question ||
     cur.answer_en !== a.answer_en ||
@@ -97,11 +102,7 @@ export function diffBundle(
     const current = new Map(state.answers.map((a) => [a.ref, a]));
     const inBundle = new Set(bundle.answers.map((a) => a.ref));
     const added: { ref: string; question: string }[] = [];
-    const changed: {
-      ref: string;
-      question: string;
-      loses_approval: boolean;
-    }[] = [];
+    const changed: NonNullable<BrainPreview['answers']>['changed'] = [];
     let unchanged = 0;
     for (const a of bundle.answers) {
       const cur = current.get(a.ref);
@@ -110,7 +111,11 @@ export function diffBundle(
         continue;
       }
       const status = effectiveStatus(a, cur);
+      // Apply makes every listed ref brain-managed, so a row made in the
+      // CRM changes hands even when its text is identical.
+      const takesOver = cur.managed_by !== 'brain';
       const differs =
+        takesOver ||
         cur.audience !== a.audience ||
         cur.category !== a.category ||
         cur.question !== a.question ||
@@ -126,6 +131,7 @@ export function diffBundle(
           ref: a.ref,
           question: a.question,
           loses_approval: cur.status === 'approved' && status !== 'approved',
+          takes_over: takesOver,
         });
     }
     const removed = state.answers
@@ -153,4 +159,21 @@ export function diffBundle(
     : null;
 
   return { bot, partner_banks, knowledge, answers, tests, blocking };
+}
+
+/**
+ * Whether a preview of the applied bundle against the CRM shows drift:
+ * any bot, partner-bank, knowledge or answer change. `tests` is a count,
+ * not a change, so it never counts.
+ */
+export function previewHasChanges(p: BrainPreview): boolean {
+  const lists = (
+    s: { added: unknown[]; changed: unknown[]; removed: unknown[] } | null
+  ) => s !== null && s.added.length + s.changed.length + s.removed.length > 0;
+  return (
+    p.bot.length > 0 ||
+    p.partner_banks !== null ||
+    lists(p.knowledge) ||
+    lists(p.answers)
+  );
 }

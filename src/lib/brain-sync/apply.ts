@@ -41,6 +41,11 @@ export interface ApplyBrainBundleArgs {
   baseHash: string | null;
   kind: 'apply' | 'rollback';
   rollbackOf: string | null;
+  /**
+   * Apply even when `hash` is already the applied bundle, to repair a CRM
+   * that drifted from it (`p_force`; the summary then has `repair`).
+   */
+  force?: boolean;
 }
 
 type DocRef = { key: string; id: string };
@@ -167,6 +172,7 @@ export async function applyBrainBundle(
     p_bundle: bundle,
     p_kind: args.kind,
     p_rollback_of: args.rollbackOf,
+    p_force: args.force ?? false,
   });
   if (error) throw rpcError(error);
 

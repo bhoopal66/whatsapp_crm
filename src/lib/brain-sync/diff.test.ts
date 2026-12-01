@@ -319,7 +319,12 @@ describe('diffBundle: answers', () => {
       emptyState({ answers: [row(a)] })
     );
     expect(p.answers?.changed).toEqual([
-      { ref: 'KB-001', question: 'Q?', loses_approval: true },
+      {
+        ref: 'KB-001',
+        question: 'Q?',
+        loses_approval: true,
+        takes_over: false,
+      },
     ]);
   });
 
@@ -344,7 +349,12 @@ describe('diffBundle: answers', () => {
       emptyState({ answers: [row(a)] })
     );
     expect(p.answers?.changed).toEqual([
-      { ref: 'KB-001', question: 'Q?', loses_approval: false },
+      {
+        ref: 'KB-001',
+        question: 'Q?',
+        loses_approval: false,
+        takes_over: false,
+      },
     ]);
   });
 
@@ -373,7 +383,12 @@ describe('diffBundle: answers', () => {
       emptyState({ answers: [row(a, { status: 'to_confirm' })] })
     );
     expect(p.answers?.changed).toEqual([
-      { ref: 'KB-001', question: 'Q?', loses_approval: false },
+      {
+        ref: 'KB-001',
+        question: 'Q?',
+        loses_approval: false,
+        takes_over: false,
+      },
     ]);
   });
 
@@ -393,15 +408,75 @@ describe('diffBundle: answers', () => {
       emptyState({ answers: [row(a)] })
     );
     expect(p.answers?.changed).toEqual([
-      { ref: 'KB-001', question: 'Q?', loses_approval: false },
+      {
+        ref: 'KB-001',
+        question: 'Q?',
+        loses_approval: false,
+        takes_over: false,
+      },
     ]);
   });
 
-  it('managed_by-only difference is unchanged', () => {
+  it.each([
+    ['made in the CRM (null)', null],
+    ['another owner', 'learner'],
+  ])(
+    'a row %s with identical text is changed and taken over',
+    (_n, managedBy) => {
+      const a = ans();
+      const p = diffBundle(
+        bundleOf({ answers: [a] }),
+        emptyState({ answers: [row(a, { managed_by: managedBy })] })
+      );
+      expect(p.answers).toMatchObject({
+        changed: [
+          {
+            ref: 'KB-001',
+            question: 'Q?',
+            loses_approval: false,
+            takes_over: true,
+          },
+        ],
+        unchanged: 0,
+      });
+    }
+  );
+
+  it('a CRM row whose text also changes is taken over and can lose approval', () => {
     const a = ans();
     const p = diffBundle(
-      bundleOf({ answers: [a] }),
+      bundleOf({ answers: [{ ...a, status: 'to_confirm' }] }),
       emptyState({ answers: [row(a, { managed_by: null })] })
+    );
+    expect(p.answers?.changed).toEqual([
+      { ref: 'KB-001', question: 'Q?', loses_approval: true, takes_over: true },
+    ]);
+  });
+
+  it('a retired row listed again as a draft comes back for review', () => {
+    const a = ans({ status: 'draft' });
+    const p = diffBundle(
+      bundleOf({ answers: [a] }),
+      emptyState({ answers: [row(a, { status: 'remove' })] })
+    );
+    expect(p.answers).toMatchObject({
+      changed: [
+        {
+          ref: 'KB-001',
+          question: 'Q?',
+          loses_approval: false,
+          takes_over: false,
+        },
+      ],
+      unchanged: 0,
+    });
+  });
+
+  it('a retired row the bundle still lists as remove stays unchanged', () => {
+    const a = ans({ status: 'remove' });
+    const p = diffBundle(
+      bundleOf({ answers: [a] }),
+      emptyState({ answers: [row(a)] })
     );
     expect(p.answers).toMatchObject({ changed: [], unchanged: 1 });
   });

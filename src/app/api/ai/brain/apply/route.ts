@@ -18,7 +18,9 @@ import { SHA256_HEX_RE } from '@/lib/brain-sync/types';
  * the applied hash it was previewed against (null = nothing applied).
  * The bundle is read again from the mirror and applied only if it is
  * still the one previewed; `brain_apply_bundle` refuses (409 'stale')
- * when the applied hash moved meanwhile.
+ * when the applied hash moved meanwhile. Optional `force: true` applies
+ * the bundle even when it is already the applied one, to repair drift
+ * (the run's summary then carries `repair: true`).
  */
 export async function POST(request: Request) {
   try {
@@ -29,9 +31,17 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => null)) as {
       bundle_hash?: unknown;
       base_hash?: unknown;
+      force?: unknown;
     } | null;
     const bundleHash = body?.bundle_hash;
     const baseHash = body?.base_hash;
+    const force = body?.force === undefined ? false : body.force;
+    if (typeof force !== 'boolean') {
+      return NextResponse.json(
+        { error: 'force must be a boolean' },
+        { status: 400 }
+      );
+    }
     if (
       typeof bundleHash !== 'string' ||
       !SHA256_HEX_RE.test(bundleHash) ||
@@ -92,6 +102,7 @@ export async function POST(request: Request) {
       baseHash,
       kind: 'apply',
       rollbackOf: null,
+      force,
     });
     if (result.status === 'no_change') {
       return NextResponse.json({ status: 'no_change' });

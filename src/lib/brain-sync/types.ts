@@ -235,7 +235,17 @@ export interface BrainPreview {
   } | null;
   answers: {
     added: { ref: string; question: string }[];
-    changed: { ref: string; question: string; loses_approval: boolean }[];
+    /**
+     * `takes_over`: the row was made in the CRM (managed_by is not
+     * 'brain'); Apply makes it brain-managed, so it is listed even when
+     * its text is identical.
+     */
+    changed: {
+      ref: string;
+      question: string;
+      loses_approval: boolean;
+      takes_over: boolean;
+    }[];
     removed: { ref: string; question: string }[];
     unchanged: number;
   } | null;
@@ -262,6 +272,8 @@ export interface BrainApplySummary {
     demoted: number;
     issues: number;
   };
+  /** The applied bundle was applied again to repair drift (p_force). */
+  repair?: boolean;
   /**
    * Re-indexing after the commit (chunks + embeddings), from apply.ts.
    * `words_only`: no embeddings key could be used (none set, no AI
@@ -349,7 +361,16 @@ export interface BrainStatusResponse {
     | { state: 'invalid'; hash: string; issues: BundleIssue[] }
     | null;
   applied: CrmBrainState['applied'];
-  /** Present when the bundle is valid and differs from the applied one. */
+  /**
+   * The fetched bundle is the applied one, but the CRM no longer matches
+   * it (edited or deleted here since); `preview` then lists the
+   * differences and re-applying with `force` repairs them.
+   */
+  drift: boolean;
+  /**
+   * Present when the bundle is valid and differs from the applied one,
+   * or when it is the applied one and `drift` is true.
+   */
   preview: BrainPreview | null;
   runs: BrainRunRow[];
   tests: BrainTestRunSummary | null;

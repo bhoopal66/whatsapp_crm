@@ -170,6 +170,42 @@ describe('POST /api/ai/brain/apply', () => {
       baseHash: null,
       kind: 'apply',
       rollbackOf: null,
+      force: false,
     });
+  });
+
+  it('refuses a force that is not a boolean', async () => {
+    for (const force of ['true', 1, null]) {
+      const res = await POST(
+        post({ bundle_hash: HASH, base_hash: BASE, force })
+      );
+      expect(res.status).toBe(400);
+    }
+    expect(mocks.readBrainBundle).not.toHaveBeenCalled();
+  });
+
+  it('passes force through and returns the repair summary', async () => {
+    mocks.readBrainBundle.mockResolvedValue({
+      kind: 'ok',
+      hash: HASH,
+      bundle,
+      mirror: null,
+    });
+    const summary = { banks_changed: false, repair: true };
+    mocks.applyBrainBundle.mockResolvedValue({
+      status: 'applied',
+      runId: 'run-2',
+      summary,
+    });
+
+    const res = await POST(
+      post({ bundle_hash: HASH, base_hash: HASH, force: true })
+    );
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).summary).toEqual(summary);
+    expect(mocks.applyBrainBundle).toHaveBeenCalledWith(
+      expect.objectContaining({ baseHash: HASH, force: true })
+    );
   });
 });

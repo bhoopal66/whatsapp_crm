@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { brainSyncAccess } from '@/lib/brain-sync/access';
 import { bundleSections, catalogueBankCodes } from '@/lib/brain-sync/bundle';
-import { diffBundle } from '@/lib/brain-sync/diff';
+import { diffBundle, previewHasChanges } from '@/lib/brain-sync/diff';
 import { readBrainBundle } from '@/lib/brain-sync/source';
 import type {
+  BrainPreview,
   BrainSnapshot,
   BrainStatusResponse,
   BundleSourceResult,
@@ -42,7 +43,8 @@ function bundleStatus(read: BundleSourceResult): BrainStatusResponse['bundle'] {
  *
  * The Brain tab: what the server mirror fetched from the company brain,
  * what the CRM has applied, and — when the fetched bundle is valid and
- * not the applied one — a preview of what Apply would change.
+ * not the applied one — a preview of what Apply would change. When it
+ * is the applied one, `drift` says whether the CRM still matches it.
  */
 export async function GET() {
   try {
@@ -56,6 +58,7 @@ export async function GET() {
         mirror: null,
         bundle: null,
         applied: null,
+        drift: false,
         preview: null,
         runs: [],
         tests: null,
@@ -76,16 +79,26 @@ export async function GET() {
     }
     const snapshot = snap.data as BrainSnapshot;
 
-    const preview =
-      read.kind === 'ok' && read.hash !== snapshot.applied?.hash
-        ? diffBundle(read.bundle, snapshot)
-        : null;
+    // The applied bundle is diffed too: anything it would still change
+    // is drift (edited or deleted here since), which a forced re-apply
+    // repairs.
+    let preview: BrainPreview | null = null;
+    let drift = false;
+    if (read.kind === 'ok') {
+      const diff = diffBundle(read.bundle, snapshot);
+      if (read.hash !== snapshot.applied?.hash) preview = diff;
+      else if (previewHasChanges(diff)) {
+        drift = true;
+        preview = diff;
+      }
+    }
 
     const body: BrainStatusResponse = {
       enabled: true,
       mirror: read.mirror,
       bundle: bundleStatus(read),
       applied: snapshot.applied,
+      drift,
       preview,
       runs: snapshot.runs,
       tests: snapshot.tests,

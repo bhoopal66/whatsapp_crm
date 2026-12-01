@@ -112,6 +112,7 @@ describe('applyBrainBundle', () => {
       p_bundle: bundle,
       p_kind: 'apply',
       p_rollback_of: null,
+      p_force: false,
     });
     expect(mocks.ingestDocument).toHaveBeenCalledTimes(2);
     expect(mocks.ingestDocument).toHaveBeenCalledWith(
@@ -166,6 +167,23 @@ describe('applyBrainBundle', () => {
       failed: [],
       words_only: true,
     });
+  });
+
+  it('passes force to the RPC and keeps the repair flag', async () => {
+    mocks.from.mockReturnValue(updateChain().builder);
+    mocks.ingestDocument.mockResolvedValue(undefined);
+    const { rpc, supabase } = client({
+      data: { ...applied, summary: { ...summary, repair: true } },
+      error: null,
+    });
+
+    const result = await applyBrainBundle({ ...args(supabase), force: true });
+
+    expect(rpc).toHaveBeenCalledWith(
+      'brain_apply_bundle',
+      expect.objectContaining({ p_force: true })
+    );
+    expect(result.status === 'applied' && result.summary.repair).toBe(true);
   });
 
   it('re-indexes nothing when the bundle changes nothing', async () => {

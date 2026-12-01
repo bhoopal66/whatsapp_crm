@@ -23,10 +23,19 @@ vi.mock('@/lib/brain-sync/access', () => ({
 vi.mock('@/lib/brain-sync/source', () => ({
   readBrainBundle: mocks.readBrainBundle,
 }));
-vi.mock('@/lib/brain-sync/diff', () => ({ diffBundle: mocks.diffBundle }));
+vi.mock('@/lib/brain-sync/diff', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/brain-sync/diff')>(
+    '@/lib/brain-sync/diff'
+  )),
+  diffBundle: mocks.diffBundle,
+}));
 
 import { GET } from './route';
-import type { BrainBundle, BrainSnapshot } from '@/lib/brain-sync/types';
+import type {
+  BrainBundle,
+  BrainPreview,
+  BrainSnapshot,
+} from '@/lib/brain-sync/types';
 
 const HASH = 'a'.repeat(64);
 const mirror = {
@@ -60,6 +69,16 @@ const snapshot = {
   tests: null,
 } satisfies BrainSnapshot;
 
+/** A preview of the applied bundle with nothing left to change. */
+const cleanPreview: BrainPreview = {
+  bot: [],
+  partner_banks: null,
+  knowledge: { added: [], changed: [], removed: [], unchanged: 1 },
+  answers: { added: [], changed: [], removed: [], unchanged: 3 },
+  tests: { cases: 4, hard: 1 },
+  blocking: [],
+};
+
 function admin(snap: { data: unknown; error: unknown }) {
   const rpc = vi.fn().mockResolvedValue(snap);
   mocks.requireRole.mockResolvedValue({
@@ -92,6 +111,7 @@ describe('GET /api/ai/brain', () => {
       mirror: null,
       bundle: null,
       applied: null,
+      drift: false,
       preview: null,
       runs: [],
       tests: null,
@@ -127,10 +147,70 @@ describe('GET /api/ai/brain', () => {
         sections: ['knowledge', 'tests'],
       },
       applied: snapshot.applied,
+      drift: false,
       preview: { blocking: [] },
       runs: [],
       tests: null,
     });
+  });
+
+  it('reports drift when the CRM no longer matches the applied bundle', async () => {
+    const applied = {
+      ...snapshot,
+      applied: { ...snapshot.applied, hash: HASH },
+    };
+    admin({ data: applied, error: null });
+    mocks.readBrainBundle.mockResolvedValue({
+      kind: 'ok',
+      hash: HASH,
+      bundle,
+      mirror,
+    });
+    const drifted = {
+      ...cleanPreview,
+      knowledge: {
+        added: [{ key: 'fees', title: 'Fees' }],
+        changed: [],
+        removed: [],
+        unchanged: 0,
+      },
+    };
+    mocks.diffBundle.mockReturnValue(drifted);
+
+    const body = await (await GET()).json();
+
+    expect(mocks.diffBundle).toHaveBeenCalledWith(bundle, applied);
+    expect(body).toMatchObject({ drift: true, preview: drifted });
+  });
+
+  it.each([
+    ['a bot field', { bot: [{ field: 'system_prompt', from: 'x', to: 'y' }] }],
+    ['partner banks', { partner_banks: { from: null, to: ['ENBD'] } }],
+    [
+      'an answer',
+      {
+        answers: {
+          added: [],
+          changed: [],
+          removed: [{ ref: 'KB-001', question: 'Q?' }],
+          unchanged: 0,
+        },
+      },
+    ],
+  ])('counts %s as drift', async (_n, patch) => {
+    admin({
+      data: { ...snapshot, applied: { ...snapshot.applied, hash: HASH } },
+      error: null,
+    });
+    mocks.readBrainBundle.mockResolvedValue({
+      kind: 'ok',
+      hash: HASH,
+      bundle,
+      mirror,
+    });
+    mocks.diffBundle.mockReturnValue({ ...cleanPreview, ...patch });
+
+    expect((await (await GET()).json()).drift).toBe(true);
   });
 
   it('shows no preview for the applied bundle, and passes an invalid one through', async () => {
@@ -144,7 +224,10 @@ describe('GET /api/ai/brain', () => {
       bundle,
       mirror,
     });
-    expect((await (await GET()).json()).preview).toBeNull();
+    // Unchanged sections and a test count are not drift.
+    mocks.diffBundle.mockReturnValue(cleanPreview);
+    const same = await (await GET()).json();
+    expect(same).toMatchObject({ drift: false, preview: null });
 
     const issues = [{ path: 'answers[0].ref', message: 'bad ref' }];
     mocks.readBrainBundle.mockResolvedValueOnce({
@@ -156,7 +239,7 @@ describe('GET /api/ai/brain', () => {
     const body = await (await GET()).json();
     expect(body.bundle).toEqual({ state: 'invalid', hash: HASH, issues });
     expect(body.preview).toBeNull();
-    expect(mocks.diffBundle).not.toHaveBeenCalled();
+    expect(mocks.diffBundle).toHaveBeenCalledTimes(1);
   });
 
   it('answers 500 without echoing a snapshot error', async () => {
