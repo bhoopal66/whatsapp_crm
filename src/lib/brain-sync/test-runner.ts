@@ -4,6 +4,7 @@ import { loadAiConfig } from '@/lib/ai/config';
 import { simulateBotReply } from '@/lib/ai/simulate';
 import { logAiUsage, logFailedAiUsage } from '@/lib/ai/usage';
 import { AiError, type AiConfig } from '@/lib/ai/types';
+import { brainSyncAccess } from './access';
 import { decideVerdict, judgeTestReply } from './judge';
 import type { BrainTestCase, BrainTests, BrainTestVerdict } from './types';
 
@@ -30,6 +31,13 @@ const LEASE_MS = 120_000;
 const DEFAULT_BUDGET_MS = 40_000;
 const DEFAULT_CONCURRENCY = 3;
 const REASON_MAX_CHARS = 200;
+/** How long one read of the run's status is trusted before a worker starts
+ *  another case: a cancel stops new cases within this long. */
+const STATUS_RECHECK_MS = 2_000;
+
+const NOT_ALLOWED_ERROR = 'Brain sync is no longer enabled for this workspace.';
+const TIMED_OUT_ERROR =
+  'Stopped after an hour without finishing (the AI provider kept refusing, or the run was interrupted).';
 
 /** A run still unfinished this long after it first started is failed: the
  *  provider keeps refusing, and waiting longer only burns the cron. */
@@ -226,7 +234,14 @@ export interface BrainTestsTickSummary {
   processed: number;
   finished: boolean;
   stopped:
-    'budget' | 'retry_later' | 'claim_taken' | 'no_config' | 'timed_out' | null;
+    | 'budget'
+    | 'retry_later'
+    | 'claim_taken'
+    | 'not_allowed'
+    | 'no_config'
+    | 'timed_out'
+    | 'not_running'
+    | null;
 }
 
 /**
@@ -286,6 +301,23 @@ export async function runBrainTestsTick(
     return summary;
   }
 
+  // The oldest run of any account was claimed: one whose workspace has
+  // since left the allowlist (or lost the mirror) is closed, not played.
+  if (!brainSyncAccess(run.account_id).enabled) {
+    await admin
+      .from('brain_test_runs')
+      .update({
+        status: 'failed',
+        error: NOT_ALLOWED_ERROR,
+        finished_at: nowIso,
+        lease_until: null,
+      })
+      .eq('id', run.id)
+      .eq('status', 'running');
+    summary.stopped = 'not_allowed';
+    return summary;
+  }
+
   if (
     run.started_at &&
     startedAt - Date.parse(run.started_at) > BRAIN_TEST_MAX_RUN_MS
@@ -294,8 +326,7 @@ export async function runBrainTestsTick(
       .from('brain_test_runs')
       .update({
         status: 'failed',
-        error:
-          'Stopped after an hour: the AI provider kept refusing (rate limit or the daily spend cap)',
+        error: TIMED_OUT_ERROR,
         finished_at: nowIso,
         lease_until: null,
       })
@@ -350,12 +381,45 @@ export async function runBrainTestsTick(
   let retryLater = false;
   let budgetHit = false;
 
+  // A cancel lands on the run row while this tick holds the lease: read
+  // the status again before each case (one read shared by the workers for
+  // STATUS_RECHECK_MS), so no case starts on a run that is no longer
+  // running. A failed read stops new cases too; the lease is handed back.
+  let notRunning = false;
+  let statusReadAt = -Infinity;
+  let statusRead: Promise<boolean> | null = null;
+  const stillRunning = async (): Promise<boolean> => {
+    if (notRunning) return false;
+    if (now() - statusReadAt < STATUS_RECHECK_MS) return true;
+    statusRead ??= (async () => {
+      const { data, error } = await admin
+        .from('brain_test_runs')
+        .select('status')
+        .eq('id', run.id)
+        .eq('account_id', accountId)
+        .maybeSingle();
+      if (error) {
+        console.error('[brain tests] run status read failed:', error.message);
+      }
+      const running =
+        !error && (data as { status?: string } | null)?.status === 'running';
+      if (running) statusReadAt = now();
+      else notRunning = true;
+      statusRead = null;
+      return running;
+    })();
+    return statusRead;
+  };
+
   const worker = async () => {
     while (!retryLater && next < pending.length) {
       if (now() - startedAt >= budgetMs) {
         budgetHit = true;
         return;
       }
+      if (!(await stillRunning())) return;
+      // Another worker may have taken the last case during the read.
+      if (retryLater || next >= pending.length) return;
       const testCase = pending[next++];
       const outcome = await runCase({
         admin,
@@ -382,14 +446,15 @@ export async function runBrainTestsTick(
     summary.stopped = 'retry_later';
     return summary;
   }
-  if (budgetHit) {
-    // Hand the run back at once so the next tick resumes it.
+  if (budgetHit || notRunning) {
+    // Hand the run back at once so the next tick resumes it (a no-op on a
+    // cancelled run: the update only touches a running one).
     await admin
       .from('brain_test_runs')
       .update({ lease_until: null })
       .eq('id', run.id)
       .eq('status', 'running');
-    summary.stopped = 'budget';
+    summary.stopped = notRunning ? 'not_running' : 'budget';
     return summary;
   }
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiError } from '@/lib/ai/types';
 import type { BrainTestCase } from './types';
 
@@ -120,6 +120,11 @@ function testCase(id: string, over: Partial<BrainTestCase> = {}) {
     ...over,
   } satisfies BrainTestCase;
 }
+
+/** A workspace on the brain-sync allowlist in the tick tests. */
+const ACCOUNT = '0b7c1d8e-4f2a-4c3b-9d1e-2a3b4c5d6e7f';
+/** The run-status read a worker makes before starting a case. */
+const RUNNING = { data: { status: 'running' } };
 
 const USAGE = { promptTokens: 1, completionTokens: 1, totalTokens: 2 };
 
@@ -284,10 +289,18 @@ describe('cancelBrainTestRun', () => {
 });
 
 describe('runBrainTestsTick', () => {
+  beforeEach(() => {
+    vi.stubEnv('BRAIN_ACCOUNT_IDS', ACCOUNT);
+    vi.stubEnv('BRAIN_BUNDLE_DIR', '/srv/brain');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   const NOW = Date.parse('2026-12-01T10:00:00.000Z');
   const runRow = (cases: BrainTestCase[], flags: string[] = []) => ({
     id: 'r1',
-    account_id: 'a1',
+    account_id: ACCOUNT,
     tests: { handoff_flags: flags, cases },
     started_at: null,
   });
@@ -309,7 +322,7 @@ describe('runBrainTestsTick', () => {
         model: 'gpt-large',
       });
     const db = fakeAdmin({
-      'brain_test_runs.select': [{ data: [runRow(cases)] }],
+      'brain_test_runs.select': [{ data: [runRow(cases)] }, RUNNING],
       'brain_test_runs.update': [
         { data: [{ id: 'r1' }] },
         { data: [{ id: 'r1' }] },
@@ -363,7 +376,7 @@ describe('runBrainTestsTick', () => {
     expect(db.arg(upserts[1], 'upsert')).toEqual([
       expect.objectContaining({
         run_id: 'r1',
-        account_id: 'a1',
+        account_id: ACCOUNT,
         test_id: 'T002',
         verdict: 'fail',
         reasons: ['Missed: be polite'],
@@ -376,7 +389,7 @@ describe('runBrainTestsTick', () => {
 
     expect(mocks.simulateBotReply).toHaveBeenNthCalledWith(2, {
       db: db.client,
-      accountId: 'a1',
+      accountId: ACCOUNT,
       config: CONFIG,
       messages: [{ role: 'user', content: 'message T002' }],
       purpose: 'brain_test',
@@ -388,7 +401,7 @@ describe('runBrainTestsTick', () => {
     // Bot reply and judge, per case, each logged as brain_test.
     expect(mocks.logAiUsage).toHaveBeenCalledTimes(4);
     for (const [, args] of mocks.logAiUsage.mock.calls) {
-      expect(args).toMatchObject({ accountId: 'a1', mode: 'brain_test' });
+      expect(args).toMatchObject({ accountId: ACCOUNT, mode: 'brain_test' });
     }
   });
 
@@ -407,6 +420,7 @@ describe('runBrainTestsTick', () => {
     const db = fakeAdmin({
       'brain_test_runs.select': [
         { data: [runRow([testCase('T001'), testCase('T002')])] },
+        RUNNING,
       ],
       'brain_test_runs.update': [{ data: [{ id: 'r1' }] }],
       'brain_test_results.select': [{ data: [{ test_id: 'T001' }] }],
@@ -438,6 +452,8 @@ describe('runBrainTestsTick', () => {
             runRow([testCase('T001'), testCase('T002'), testCase('T003')]),
           ],
         },
+        RUNNING,
+        RUNNING,
       ],
       'brain_test_runs.update': [{ data: [{ id: 'r1' }] }, { data: [] }],
       'brain_test_results.select': [{ data: [] }],
@@ -465,6 +481,7 @@ describe('runBrainTestsTick', () => {
     const db = fakeAdmin({
       'brain_test_runs.select': [
         { data: [runRow([testCase('T001'), testCase('T002')])] },
+        RUNNING,
       ],
       'brain_test_runs.update': [{ data: [{ id: 'r1' }] }],
       'brain_test_results.select': [{ data: [] }],
@@ -490,7 +507,10 @@ describe('runBrainTestsTick', () => {
     });
     mocks.simulateBotReply.mockRejectedValue(err);
     const db = fakeAdmin({
-      'brain_test_runs.select': [{ data: [runRow([testCase('T001')])] }],
+      'brain_test_runs.select': [
+        { data: [runRow([testCase('T001')])] },
+        RUNNING,
+      ],
       'brain_test_runs.update': [
         { data: [{ id: 'r1' }] },
         { data: [{ id: 'r1' }] },
@@ -540,6 +560,7 @@ describe('runBrainTestsTick', () => {
             ),
           ],
         },
+        RUNNING,
       ],
       'brain_test_runs.update': [{ data: [{ id: 'r1' }] }],
       'brain_test_results.select': [{ data: [] }, { data: [] }],
@@ -604,7 +625,8 @@ describe('runBrainTestsTick', () => {
     const updates = db.find('brain_test_runs', 'update');
     expect(db.arg(updates[1], 'update')?.[0]).toMatchObject({
       status: 'failed',
-      error: expect.stringContaining('Stopped after an hour'),
+      error:
+        'Stopped after an hour without finishing (the AI provider kept refusing, or the run was interrupted).',
       finished_at: new Date(NOW).toISOString(),
       lease_until: null,
     });
@@ -612,6 +634,120 @@ describe('runBrainTestsTick', () => {
       method: 'eq',
       args: ['status', 'running'],
     });
+    expect(mocks.simulateBotReply).not.toHaveBeenCalled();
+    expect(db.find('brain_test_results', 'select')).toHaveLength(0);
+  });
+
+  it('starts no case once the run was cancelled during the tick', async () => {
+    let clock = NOW;
+    mocks.simulateBotReply.mockImplementation(async () => {
+      clock += 3_000;
+      return {
+        kind: 'model',
+        reply: 'Hello',
+        handoff: false,
+        handoffReason: null,
+        usage: USAGE,
+        excerpts: 1,
+      };
+    });
+    const db = fakeAdmin({
+      'brain_test_runs.select': [
+        {
+          data: [
+            runRow([testCase('T001'), testCase('T002'), testCase('T003')]),
+          ],
+        },
+        RUNNING,
+        { data: { status: 'cancelled' } },
+      ],
+      'brain_test_runs.update': [{ data: [{ id: 'r1' }] }, { data: [] }],
+      'brain_test_results.select': [{ data: [] }],
+    });
+    const summary = await runBrainTestsTick({
+      admin: db.client,
+      now: () => clock,
+      concurrency: 1,
+    });
+    expect(summary).toMatchObject({ processed: 1, stopped: 'not_running' });
+    expect(mocks.simulateBotReply).toHaveBeenCalledTimes(1);
+    expect(mocks.judgeTestReply).toHaveBeenCalledTimes(1);
+    const reads = db.find('brain_test_runs', 'select').slice(1);
+    expect(reads).toHaveLength(2);
+    expect(reads[0].calls).toContainEqual({ method: 'eq', args: ['id', 'r1'] });
+    expect(reads[0].calls).toContainEqual({
+      method: 'eq',
+      args: ['account_id', ACCOUNT],
+    });
+    // No finish: only the claim and the guarded hand-back.
+    const updates = db.find('brain_test_runs', 'update');
+    expect(updates).toHaveLength(2);
+    expect(db.arg(updates[1], 'update')?.[0]).toEqual({ lease_until: null });
+    expect(updates[1].calls).toContainEqual({
+      method: 'eq',
+      args: ['status', 'running'],
+    });
+  });
+
+  it('shares one status read between workers for two seconds', async () => {
+    const db = fakeAdmin({
+      'brain_test_runs.select': [
+        { data: [runRow([testCase('T001'), testCase('T002')])] },
+        RUNNING,
+      ],
+      'brain_test_runs.update': [
+        { data: [{ id: 'r1' }] },
+        { data: [{ id: 'r1' }] },
+      ],
+      'brain_test_results.select': [
+        { data: [] },
+        {
+          data: [
+            { test_id: 'T001', verdict: 'pass', severity: 'hard' },
+            { test_id: 'T002', verdict: 'pass', severity: 'hard' },
+          ],
+        },
+      ],
+    });
+    const summary = await runBrainTestsTick({
+      admin: db.client,
+      now: () => NOW,
+    });
+    expect(summary).toMatchObject({ processed: 2, finished: true });
+    expect(db.find('brain_test_runs', 'select')).toHaveLength(2);
+  });
+
+  it('fails, without playing a case, a run whose workspace left the allowlist', async () => {
+    const db = fakeAdmin({
+      'brain_test_runs.select': [
+        {
+          data: [
+            {
+              ...runRow([testCase('T001')]),
+              account_id: '9f8e7d6c-5b4a-4321-8fed-cba987654321',
+            },
+          ],
+        },
+      ],
+      'brain_test_runs.update': [{ data: [{ id: 'r1' }] }, { data: null }],
+    });
+    const summary = await runBrainTestsTick({
+      admin: db.client,
+      now: () => NOW,
+    });
+    expect(summary).toMatchObject({ stopped: 'not_allowed', processed: 0 });
+    const updates = db.find('brain_test_runs', 'update');
+    expect(db.arg(updates[1], 'update')?.[0]).toEqual({
+      status: 'failed',
+      error: 'Brain sync is no longer enabled for this workspace.',
+      finished_at: new Date(NOW).toISOString(),
+      lease_until: null,
+    });
+    expect(updates[1].calls).toContainEqual({
+      method: 'eq',
+      args: ['status', 'running'],
+    });
+    expect(mocks.loadAiConfig).not.toHaveBeenCalled();
     expect(mocks.simulateBotReply).not.toHaveBeenCalled();
     expect(db.find('brain_test_results', 'select')).toHaveLength(0);
   });
