@@ -18,6 +18,10 @@ and polish.
 - Phone-linked (OpenWA) numbers: the gateway itself hands over files up to 50 MB by default (`MEDIA_DOWNLOAD_MAX_BYTES`).
 - Self-hosting: apply `supabase/migrations/379_chat_media_100mb.sql`, and raise Storage's own `FILE_SIZE_LIMIT` to at least `104857600` (the Supabase docker default is 50 MB), then recreate the storage container. 023 and 039 set the old 16 MB limit: apply in order, once (re-apply 379 after them).
 
+### Fixed: file recovery on personal chats with many files
+
+- A personal chat whose newest messages hold many files could time out three times while its files were being fetched back, and got none. Each retry now asks for fewer messages (100, 100, 40, then 15), so even those chats get their newest files; chats given up on before this get one more try. No migration.
+
 ### Changed: HR staff see only HR templates
 
 - Members of the HR department now see and send only templates whose name starts with `hr_`; everyone else never sees those, and owners and admins see every template. A send outside this rule is refused before anything goes out. No migration.
