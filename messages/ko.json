@@ -14723,6 +14723,7 @@
     "loadFailed": "사용량을 불러오지 못했습니다",
     "meetingNotes": "회의록",
     "callTranscription": "통화 전사",
+    "brainTests": "채팅 테스트",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {

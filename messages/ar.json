@@ -14723,6 +14723,7 @@
     "loadFailed": "تعذّر تحميل الاستخدام",
     "meetingNotes": "ملاحظات الاجتماعات",
     "callTranscription": "نسخ المكالمات",
+    "brainTests": "اختبارات المحادثة",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {

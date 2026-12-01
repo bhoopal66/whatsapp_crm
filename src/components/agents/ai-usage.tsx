@@ -13,6 +13,7 @@ import {
   PencilLine,
   NotebookPen,
   AudioLines,
+  FlaskConical,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
@@ -64,6 +65,9 @@ interface UsageResponse {
     // Call transcription through OpenAI (migration 369): no tokens, a
     // cost from the audio length; absent from older servers.
     call_transcribe?: { calls: number; tokens: number; cost_usd?: number };
+    // Brain chat tests: the bot's reply and the judge (migration 384);
+    // absent from older servers.
+    brain_test?: { calls: number; tokens: number };
   };
   by_model: {
     model: string;
@@ -227,6 +231,13 @@ export function AiUsageCard() {
                   cost: formatUsd(data.by_mode.call_transcribe?.cost_usd ?? 0),
                 })}
                 icon={AudioLines}
+              />
+              <Stat
+                label={t('brainTests')}
+                value={formatCompactNumber(
+                  data.by_mode.brain_test?.tokens ?? 0
+                )}
+                icon={FlaskConical}
               />
             </div>
 

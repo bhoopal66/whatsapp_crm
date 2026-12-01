@@ -14,7 +14,8 @@ export interface LogAiUsageArgs {
     | 'kb_learn'
     | 'chat_assist'
     | 'meeting_notes'
-    | 'call_transcribe';
+    | 'call_transcribe'
+    | 'brain_test';
   provider: AiProvider;
   model: string;
   /** Provider usage; a no-op when null (nothing worth recording). */

@@ -14723,6 +14723,7 @@
     "loadFailed": "Failed to load usage",
     "meetingNotes": "Meeting notes",
     "callTranscription": "Call transcription",
+    "brainTests": "Chat tests",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
