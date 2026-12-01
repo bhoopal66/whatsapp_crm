@@ -139,4 +139,27 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
     },
     handle(async ({ id, ...body }) => jsonResult(await client.updateDeal(id, body))),
   );
+
+  server.registerTool(
+    'create_deal',
+    {
+      title: 'Create deal',
+      description:
+        "Open a new deal in Taamul Connect. pipeline_id may be left out when the workspace has one pipeline; the stage defaults to the pipeline's first. A deal about a conversation takes its contact and, with no owner given, its assigned agent. owner is a user id of an active staff member. Check first with list_deals (by contact_id) that the customer has no open deal for the same thing. Needs the deals:write scope. This creates a real record the team works from: show the user the title, pipeline, stage, value and owner and get their go-ahead first.",
+      inputSchema: {
+        title: z.string().describe('At most 200 characters, e.g. "Acme — business account".'),
+        pipeline_id: z.string().optional(),
+        stage_id: z.string().optional().describe("Defaults to the pipeline's first stage."),
+        conversation_id: z.string().optional(),
+        contact_id: z.string().optional(),
+        value: z.number().min(0).optional(),
+        currency: z.string().optional().describe('3-letter code, e.g. AED; defaults to the workspace currency.'),
+        expected_close_date: z.string().optional().describe('YYYY-MM-DD.'),
+        notes: z.string().optional(),
+        owner: z.string().optional().describe('User id of an active staff member.'),
+      },
+      annotations: { title: 'Create deal', readOnlyHint: false, openWorldHint: false },
+    },
+    handle(async (args) => jsonResult(await client.createDeal(args))),
+  );
 }

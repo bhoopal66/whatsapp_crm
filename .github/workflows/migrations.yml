@@ -1991,3 +1991,9 @@ jobs:
       # snapshot, grants and RLS. Rolled back.
       - name: Verify brain sync (384)
         run: supabase db query --local --file supabase/ci/verify-brain-sync.sql
+
+      # Migration 385: a deal created through the public API carries its
+      # idempotency key in deals.api_ref; one key holds one deal, NULLs
+      # never collide, and a member cannot set or change it. Rolled back.
+      - name: Verify deal API key (385)
+        run: supabase db query --local --file supabase/ci/verify-deal-api-ref.sql

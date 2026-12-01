@@ -69,15 +69,13 @@ the connection and teach it how you write on WhatsApp.
 
 The `taamul-connect` server reads contacts, chats, messages, pipelines,
 deals and follow-up tasks. With writes on, it sends a message, sends a
-broadcast, updates a deal (stage, status, value, close date, notes,
-owner), creates a follow-up task, and creates or updates a contact.
-A deal change is shown as a before and after and written only when you
-agree; if someone changed the deal meanwhile, it is refused and shown
-again.
+broadcast, opens a deal, updates a deal (stage, status, value, close
+date, notes, owner), creates a follow-up task, and creates or updates a
+contact. A new deal is shown before it is opened, and a deal change as a
+before and after; both are written only when you agree. If someone
+changed the deal meanwhile, the change is refused and shown again.
 
 It cannot:
-- create a deal: that is a checklist you apply on the Taamul pipeline
-  board, or a write to another CRM if you connect one;
 - write notes;
 - assign chats;
 - read call transcripts;

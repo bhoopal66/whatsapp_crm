@@ -163,3 +163,56 @@ export function dealUpdateRow(
   if ('owner' in patch) row.assigned_to = ownerProfileId ?? null;
   return row;
 }
+
+// ------------------------------------------------------------
+// POST /api/v1/deals: the same field rules, plus the links and a title
+// that must be there. The pipeline may be left out when the workspace
+// has one; the stage defaults to the pipeline's first (the route).
+// ------------------------------------------------------------
+
+export interface DealCreate extends Omit<DealPatch, 'if_updated_at'> {
+  title: string;
+  contact_id?: string;
+  conversation_id?: string;
+}
+
+export type ParsedCreate =
+  { ok: true; create: DealCreate } | { ok: false; message: string };
+
+export function parseDealCreate(body: unknown): ParsedCreate {
+  if (!body || typeof body !== 'object' || Array.isArray(body))
+    return { ok: false, message: 'The body must be a JSON object' };
+  const {
+    contact_id,
+    conversation_id,
+    idempotency_key: _key,
+    if_updated_at,
+    ...rest
+  } = body as Record<string, unknown>;
+  void _key; // read by the route from the header or this field
+  if (if_updated_at !== undefined)
+    return { ok: false, message: "Unknown field 'if_updated_at'" };
+  if (typeof rest.title !== 'string' || !rest.title.trim())
+    return { ok: false, message: "'title' is required" };
+  // A new deal may name its pipeline alone: it starts at the first stage.
+  const { pipeline_id, ...fields } = rest;
+  if (
+    pipeline_id !== undefined &&
+    (typeof pipeline_id !== 'string' || !UUID.test(pipeline_id))
+  )
+    return { ok: false, message: "'pipeline_id' must be a uuid" };
+  const parsed = parseDealPatch(fields);
+  if (!parsed.ok) return parsed;
+  const create: DealCreate = { ...parsed.patch, title: parsed.patch.title! };
+  if (pipeline_id !== undefined) create.pipeline_id = pipeline_id as string;
+  for (const [key, v] of [
+    ['contact_id', contact_id],
+    ['conversation_id', conversation_id],
+  ] as const) {
+    if (v === undefined || v === null) continue;
+    if (typeof v !== 'string' || !UUID.test(v))
+      return { ok: false, message: `'${key}' must be a uuid` };
+    create[key] = v;
+  }
+  return { ok: true, create };
+}

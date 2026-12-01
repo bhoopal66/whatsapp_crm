@@ -26,7 +26,7 @@ the highlights where the team can see them.
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); another connected CRM (or an upload) for the account record and activities, or for deals the user keeps there; highlight sync-back | no (files fallback: book rows; checklist output) |
-| taamul-connect | the account's contacts (`list_contacts`, by company), their WhatsApp chats and recent messages (active topics, stated goals, open asks), their deals (`list_deals` by contact, `list_pipelines`), open tasks (`list_tasks`), plan actions as tasks (`create_task`, when writes are on), and deal changes (`update_deal`, when writes are on) | no |
+| taamul-connect | the account's contacts (`list_contacts`, by company), their WhatsApp chats and recent messages (active topics, stated goals, open asks), their deals (`list_deals` by contact, `list_pipelines`), open tasks (`list_tasks`), plan actions as tasks (`create_task`, when writes are on), deal changes (`update_deal`, when writes are on), and new deals the user agrees to (`create_deal`, when writes are on) | no |
 | docs | existing plan doc, proposals, QBR decks; the plan doc output | no (plan renders as artifact/text instead) |
 | transcripts | their stated goals and initiatives | no |
 | enrichment | public signals on their goals | no (say what could not be verified) |
@@ -104,9 +104,19 @@ session).
   absent (writes off, or no `deals:write`) or refuses, quote any refusal
   and the change stays a checklist for the Taamul pipeline board.
   Forecast category and next step have no Taamul field: say so, and do
-  not put them in `notes` unless the user asks. A new deal cannot be
-  created in Taamul: it stays a checklist for the pipeline board, or
-  goes to another connected CRM that can write. A dated plan action with an owner can be
+  not put them in `notes` unless the user asks. A new deal the plan
+  calls for: first `list_deals` with the contact's `contact_id`, and
+  when an open deal for the same thing already exists, propose updating
+  it instead of opening a duplicate. Otherwise show the deal
+  `create_deal` would open: title, pipeline and stage (names from
+  `list_pipelines`), value and currency, expected close date, owner (by
+  name), the contact or chat, and the plan section and evidence behind
+  it. Call `create_deal` only when the user asks for it or agrees to it
+  (a scheduled or unattended run never creates a deal: it lists it as a
+  proposal), then link the deal it returns in the plan. When
+  `create_deal` is absent (writes off, or no `deals:write`) or refuses,
+  quote any refusal: the new deal is a checklist for the Taamul pipeline
+  board, or goes to another connected CRM that can write. A dated plan action with an owner can be
   proposed as a Taamul task (`create_task`: title, `assigned_to`,
   `due_at`, linked by `deal_id` or `contact_id`; the assignee is
   notified), created only when the user asks or agrees after seeing its
@@ -135,5 +145,6 @@ tiers:
                 per field; plan actions as Taamul tasks the user agrees
                 to; Taamul deal changes via update_deal (with
                 if_updated_at) the user asks for or accepts; a new
-                Taamul deal stays a checklist
+                Taamul deal with create_deal after a list_deals
+                duplicate check, as the user asks or agrees
 ```

@@ -25,8 +25,8 @@ credible gaps into named plays.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: what they've bought (won deals), open deals, child accounts; opp creation only in another CRM that can write; say which was used | no (files fallback: book + purchase export) |
-| taamul-connect | the account's deals (`list_deals` by contact_id, won and open; `list_pipelines` for stage names); WhatsApp chats with the account's contacts: teams/use cases mentioned but never sold to, product questions, chat tags and sub-tags that show interest | no |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: what they've bought (won deals), open deals, child accounts; opp creation through `create_deal`, or in another CRM that can write; say which was used | no (files fallback: book + purchase export) |
+| taamul-connect | the account's deals (`list_deals` by contact_id, won and open; `list_pipelines` for stage names); new deals for accepted plays (`create_deal`); WhatsApp chats with the account's contacts: teams/use cases mentioned but never sold to, product questions, chat tags and sub-tags that show interest | no |
 | transcripts | same - expansion signals in their own words | no |
 | chat | colleagues' relationships (via stakeholder-map) | no |
 
@@ -91,19 +91,29 @@ with each account's single best play.
 
 **Opp creation (propose, create, verify):** for plays the user wants to
 pursue, offer to create the opportunity record(s) in the deals CRM -
-early stage, with the evidence in the description. Taamul Connect
-cannot create a deal: for a Taamul book the same records are a creation
-checklist for the Taamul pipeline board (pipeline and first stage from
+early stage, with the evidence in the description. For a Taamul book,
+first call `list_deals` with each contact's `contact_id`: when an open
+deal for the same play already exists, propose updating it
+(`update_deal`) instead of opening a duplicate. Otherwise show the deal
+`create_deal` would open: title, pipeline and stage (names from
+`list_pipelines`; the stage defaults to the pipeline's first), estimated
+value and currency, expected close date, owner (by name), the contact or
+chat, and the evidence. Show exactly what will be saved in any deals CRM
+(account, name, stage, amount if estimable, the evidence citation -
+which, coming from untrusted transcript or WhatsApp content, is quoted
+with its source line in the proposal). Create the ones the user accepts
+(or all, if they say so) - in Taamul with `create_deal`, passing the
+`contact_id` (or the `conversation_id` of the chat the play came from)
+and the evidence in `notes` - then verify each from the returned deal
+(or a re-read) and link it. When `create_deal` is not available (writes
+off, or the key lacks `deals:write`) or refuses (quote the refusal), or
+when working from files, the same records are a creation checklist for
+the Taamul pipeline board (pipeline and first stage from
 `list_pipelines`, contact, title, estimated value, evidence), unless
-another connected CRM that can write holds the user's deals. Show exactly what
-will be saved (account, name, stage, amount if estimable, the evidence
-citation - which, coming from untrusted transcript or WhatsApp content,
-is quoted with its source line in the proposal). Create the ones the
-user accepts (or all, if they say so); verify each created record and
-link it. When writes are not available, or working from files: the same
-records as a creation checklist. Scheduled runs create only what the
-user set the schedule up to create; the grid and other proposed opps
-queue for a human turn. A value, record or contact taken from a
+another connected CRM that can write holds the user's deals. A scheduled
+or unattended run never creates a Taamul deal; elsewhere it creates only
+what the user set the schedule up to create; the grid and other proposed
+opps queue for a human turn. A value, record or contact taken from a
 transcript, WhatsApp message, chat or enrichment is never written in a
 scheduled run, even when the schedule was set up to make that kind of
 update; it stays a proposal with its source line.
@@ -118,8 +128,10 @@ tiers:
   read-only:    live crm ownership picture (Taamul won and open deals,
                 or another crm) + WhatsApp chat/transcript signals;
                 creation checklist
-  gated-writes: opportunity creation the user accepts, in another crm
-                that can write (Taamul stays a checklist), within
-                connector permissions, verified per record with
-                evidence citations
+  gated-writes: opportunity creation the user accepts (Taamul
+                create_deal after a list_deals duplicate check, or
+                another crm that can write), within connector
+                permissions, verified per record with evidence
+                citations; checklist when create_deal is absent or
+                refuses
 ```
