@@ -345,3 +345,14 @@ export interface BrainStatusResponse {
   runs: BrainRunRow[];
   tests: BrainTestRunSummary | null;
 }
+
+/**
+ * `brain_sync_snapshot(p_account_id)` (migration 384): everything the
+ * Brain tab needs from the database in one round trip.
+ */
+export interface BrainSnapshot extends CrmBrainState {
+  /** Newest first, at most 20; `current` marks the applied one. */
+  runs: BrainRunRow[];
+  /** The newest test run, `done` counted from its results. */
+  tests: BrainTestRunSummary | null;
+}
