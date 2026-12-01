@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { chatMediaAccessFromEnv, isCustomerMedia } from './chat-media-scope';
+import {
+  chatMediaAccessFromEnv,
+  isCustomerMedia,
+  isMissingCheckFunction,
+} from './chat-media-scope';
+
+describe('isMissingCheckFunction', () => {
+  it('is the function missing, not any other failure', () => {
+    expect(isMissingCheckFunction('PGRST202')).toBe(true);
+    expect(isMissingCheckFunction('42883')).toBe(true);
+    for (const code of ['57014', '42501', 'PGRST301', '', undefined, null]) {
+      expect(isMissingCheckFunction(code)).toBe(false);
+    }
+  });
+});
 
 const A = 'account-11111111-2222-4333-8444-555555555555';
 

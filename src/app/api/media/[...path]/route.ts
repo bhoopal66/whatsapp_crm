@@ -12,7 +12,10 @@
  * (migration 382, `customer_media_visible`, under their own row-level
  * security), or hold a pass a screen with its own rules minted for them
  * (`?g=`, `media-grant.ts`: the case desk, case file downloads).
- * CHAT_MEDIA_ACCESS=workspace goes back to workspace staff alone.
+ * CHAT_MEDIA_ACCESS=workspace goes back to workspace staff alone, as does a
+ * database without 382 (the function is missing: PGRST202 / 42883), so
+ * either deploy order is safe; any other failed check refuses. A failed
+ * check logs its error code, never the path.
  *
  * Every refusal is the same 404, so an answer never tells whether a file
  * or a workspace exists.
@@ -35,6 +38,7 @@ import { chatMediaCheck } from '@/lib/media/chat-media-check';
 import {
   chatMediaAccessFromEnv,
   isCustomerMedia,
+  isMissingCheckFunction,
 } from '@/lib/media/chat-media-scope';
 import { MEDIA_GRANT_PARAM, verifyMediaGrant } from '@/lib/media/media-grant';
 import { mediaViewer } from '@/lib/media/media-viewer';
@@ -87,7 +91,15 @@ async function mayRead(
         p_path: ref.path,
       }
     );
-    if (error) throw new Error('customer_media_visible failed');
+    if (error) {
+      // The code only, never the path or the message (it can echo both).
+      const code = typeof error.code === 'string' ? error.code : 'unknown';
+      console.error(`[media] per-chat check failed: ${code}`);
+      // 382 not applied yet: the rule from before it, workspace staff,
+      // which the caller already passed above.
+      if (isMissingCheckFunction(error.code)) return true;
+      throw new Error('customer_media_visible failed');
+    }
     return visible === true;
   });
   if (!seen) {

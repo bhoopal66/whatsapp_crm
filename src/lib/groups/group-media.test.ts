@@ -90,6 +90,28 @@ describe('helpers', () => {
     expect(safeMediaUrl('  ')).toBeNull();
     expect(safeMediaUrl('data:text/html,hi')).toBeNull();
   });
+
+  // 382: a route that read an ENDED group's archive hands out the app link
+  // with a pass; it is drawn and downloaded as it is.
+  it("accepts our own media route's link to one of our objects", () => {
+    const granted =
+      '/api/media/chat-media/account-0a1b2c3d-0000-4000-8000-000000000001/inbound/1-a.jpg?g=1.abc';
+    expect(safeMediaUrl(granted)).toBe(granted);
+    expect(groupMediaView('image', { link: granted }, null)?.url).toBe(granted);
+    expect(groupDownloadUrl(granted, 'a.jpg')).toBe(
+      `${granted}&download=a.jpg`
+    );
+    for (const bad of [
+      '/api/media/chat-media/not-an-account/x.jpg',
+      '/api/media/chat-media/account-0a1b2c3d-0000-4000-8000-000000000001',
+      '/api/media/../../evil',
+      '/api/mediax/chat-media/x',
+      '//evil.example/api/media/chat-media/x',
+      '/other/route',
+    ]) {
+      expect(safeMediaUrl(bad)).toBeNull();
+    }
+  });
 });
 
 describe('groupContactCards', () => {

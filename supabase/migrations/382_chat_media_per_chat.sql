@@ -31,8 +31,8 @@
 -- name chat-media at all. messages' is built CONCURRENTLY so the inbox
 -- keeps writing while it builds: apply with psql -f in autocommit (no -1).
 -- If that build is interrupted it leaves an INVALID index that IF NOT
--- EXISTS then skips: DROP INDEX public.messages_customer_media_key_idx and
--- apply again.
+-- EXISTS then skips; the check at the end refuses it: DROP INDEX
+-- public.messages_customer_media_key_idx and apply again.
 --
 -- Re-runnable. Asserted by supabase/ci/verify-chat-media-per-chat.sql.
 -- ============================================================
@@ -58,9 +58,15 @@ $$;
 COMMENT ON FUNCTION public.customer_media_key(text) IS
   'The chat-media object path a stored public-style URL names (the path after /chat-media/, without query or fragment), else NULL. Migration 382.';
 
+-- No lock timeout for this one statement: CONCURRENTLY waits out every
+-- transaction older than it, and a 5 s timeout cancels that wait, leaving
+-- an INVALID index behind. '5s' again after it, not RESET (RESET returns
+-- to the session default, which a PGOPTIONS of 5 s would make the same).
+SET lock_timeout = 0;
 CREATE INDEX CONCURRENTLY IF NOT EXISTS messages_customer_media_key_idx
   ON public.messages (public.customer_media_key(media_url))
   WHERE media_url LIKE '%/chat-media/%';
+SET lock_timeout = '5s';
 CREATE INDEX IF NOT EXISTS customer_documents_customer_media_key_idx
   ON public.customer_documents (public.customer_media_key(media_url))
   WHERE media_url LIKE '%/chat-media/%';
@@ -100,9 +106,11 @@ AS $$
                 WHERE c.avatar_url LIKE '%/chat-media/%'
                   AND public.customer_media_key(c.avatar_url) = p_path)
     OR EXISTS (SELECT 1 FROM public.message_templates t
-                WHERE public.customer_media_key(t.header_media_url) = p_path)
+                WHERE t.header_media_url LIKE '%/chat-media/%'
+                  AND public.customer_media_key(t.header_media_url) = p_path)
     OR EXISTS (SELECT 1 FROM public.broadcasts b
-                WHERE public.customer_media_key(b.header_media_url) = p_path)
+                WHERE b.header_media_url LIKE '%/chat-media/%'
+                  AND public.customer_media_key(b.header_media_url) = p_path)
     -- Its uploader, before any row names it (a composer preview). 283's
     -- restrictive policy leaves the storage row to its owner alone.
     OR EXISTS (SELECT 1 FROM storage.objects o
@@ -124,6 +132,12 @@ DO $$ BEGIN
      OR (SELECT prosecdef FROM pg_proc WHERE oid = 'public.customer_media_visible(text)'::regprocedure)
      OR to_regclass('public.messages_customer_media_key_idx') IS NULL THEN
     RAISE EXCEPTION '382 did not apply completely';
+  END IF;
+  -- An interrupted CONCURRENTLY build leaves an INVALID index, which IF
+  -- NOT EXISTS skipped on this run: no lookup would use it.
+  IF NOT (SELECT i.indisvalid FROM pg_catalog.pg_index i
+           WHERE i.indexrelid = 'public.messages_customer_media_key_idx'::regclass) THEN
+    RAISE EXCEPTION '382: messages_customer_media_key_idx is INVALID (an interrupted build): DROP INDEX public.messages_customer_media_key_idx; then apply 382 again';
   END IF;
 END $$;
 

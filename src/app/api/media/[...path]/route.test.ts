@@ -303,9 +303,35 @@ describe('a customer file opens per chat (migration 382)', () => {
     warn.mockRestore();
   });
 
-  it('refuses it when the question fails', async () => {
-    session.rpc = vi.fn(async () => ({ data: null, error: { message: 'x' } }));
+  it('refuses it when the question fails, and logs the code alone', async () => {
+    session.rpc = vi.fn(async () => ({
+      data: null,
+      error: { code: '57014', message: `canceling ${inbound}` },
+    }));
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     await refused(`chat-media/${inbound}`);
+    expect(err.mock.calls).toEqual([['[media] per-chat check failed: 57014']]);
+    err.mockRestore();
+  });
+
+  it('keeps the workspace rule while the database has no 382', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const code of ['PGRST202', '42883']) {
+      clearChatMediaChecks();
+      session.rpc = vi.fn(async () => ({
+        data: null,
+        error: { code, message: 'no such function' },
+      }));
+      expect((await GET(ask(`chat-media/${inbound}`))).status).toBe(200);
+    }
+    expect(err.mock.calls).toEqual([
+      ['[media] per-chat check failed: PGRST202'],
+      ['[media] per-chat check failed: 42883'],
+    ]);
+    err.mockRestore();
+    // Never another workspace's file, function or not.
+    fetchMock.mockClear();
+    await refused(`chat-media/account-${OTHER}/inbound/x.jpg`);
   });
 
   it('checks every customer folder, and asks once per burst', async () => {

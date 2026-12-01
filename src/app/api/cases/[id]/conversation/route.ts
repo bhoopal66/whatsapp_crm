@@ -52,6 +52,7 @@ import {
   SG_TEXT_MAX,
   SgHttpError,
 } from '@/lib/submission-groups/http';
+import { withGroupMediaGrant } from '@/lib/media/media-grant';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
 import { loadNames } from '@/lib/submission-groups/view-refs';
 import { toMessageView } from '@/lib/submission-groups/views';
@@ -88,12 +89,19 @@ export async function GET(request: Request, { params }: Params) {
       ctx.accountId,
       read.messages.map((m) => m.senderUserId)
     );
+    // A pass for the caller on each file (382): the case's rules admitted
+    // them, and the group's RLS that /api/media would otherwise ask may
+    // not (an ENDED group's rows never are visible, nor post_end ones; a
+    // case worker may be outside an ACTIVE group).
     return NextResponse.json({
       groupId: read.groupId,
       archived: read.archived,
       waMode: read.waMode,
       truncated: read.truncated,
-      messages: read.messages.map((m) => toMessageView(m, names)),
+      messages: read.messages.map((m) => {
+        const view = toMessageView(m, names);
+        return { ...view, media: withGroupMediaGrant(view.media, ctx.userId) };
+      }),
     });
   } catch (err) {
     return caseErrorResponse(err);

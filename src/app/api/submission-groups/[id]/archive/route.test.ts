@@ -22,6 +22,7 @@ vi.mock('@/lib/submission-groups/view-refs', () => ({
 }));
 
 import { UnauthorizedError } from '@/lib/auth/account';
+import { verifyMediaGrant } from '@/lib/media/media-grant';
 
 import { POST } from './route';
 
@@ -108,6 +109,37 @@ describe('POST archive', () => {
       null,
       'user-1',
     ]);
+  });
+
+  // 382: an ENDED group's rows (and post_end ones) are never visible
+  // through RLS, which is what /api/media asks; sg_read_archive admitted
+  // the caller, so each file goes out with a pass of theirs.
+  it('gives an ended group file a pass for the caller', async () => {
+    const path =
+      'account-11111111-1111-4111-8111-111111111111/inbound/licence.pdf';
+    const gateway = 'https://gate.example/media/1.pdf';
+    mocks.viewArchive.mockResolvedValue({
+      allowed: true,
+      messages: [
+        stored({
+          type: 'document',
+          postEnd: true,
+          media: {
+            link: `https://db.example/storage/v1/object/public/chat-media/${path}`,
+            filename: 'licence.pdf',
+          },
+        }),
+        stored({ id: '2', type: 'document', media: { link: gateway } }),
+      ],
+    });
+    const { messages } = await (await post()).json();
+    const [base, query] = messages[0].media.link.split('?');
+    expect(base).toBe(`/api/media/chat-media/${path}`);
+    expect(messages[0].media.filename).toBe('licence.pdf');
+    const g = new URLSearchParams(query).get('g');
+    expect(verifyMediaGrant(g, 'lead-1', path)).toBe(true);
+    expect(verifyMediaGrant(g, 'user-1', path)).toBe(false);
+    expect(messages[1].media).toEqual({ link: gateway });
   });
 
   it('answers 403 when the service refuses', async () => {

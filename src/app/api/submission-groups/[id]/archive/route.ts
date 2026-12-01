@@ -13,6 +13,7 @@ import {
   getCurrentAccount,
   toErrorResponse,
 } from '@/lib/auth/account';
+import { withGroupMediaGrant } from '@/lib/media/media-grant';
 import { isUuid, ownGroup, SgHttpError } from '@/lib/submission-groups/http';
 import {
   submissionGroupService,
@@ -43,8 +44,14 @@ export async function POST(_request: Request, { params }: Params) {
       ctx.accountId,
       result.messages.map((m) => m.senderUserId)
     );
+    // A pass for the caller on each file (382): sg_read_archive admitted
+    // them, and an ENDED group's rows are never visible through RLS, which
+    // is all /api/media would otherwise ask.
     return NextResponse.json({
-      messages: result.messages.map((m) => toMessageView(m, names)),
+      messages: result.messages.map((m) => {
+        const view = toMessageView(m, names);
+        return { ...view, media: withGroupMediaGrant(view.media, ctx.userId) };
+      }),
     });
   } catch (err) {
     if (err instanceof SgHttpError)

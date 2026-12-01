@@ -62,6 +62,7 @@ vi.mock('@/lib/submission-groups/view-refs', () => ({
 
 import { FakeClient, type Query } from '@/lib/cases/read-fakes';
 import { CaseRefusedError } from '@/lib/cases/store';
+import { verifyMediaGrant } from '@/lib/media/media-grant';
 import {
   SubmissionGroupSendBlockedError,
   SubmissionGroupSendRefusedError,
@@ -171,6 +172,45 @@ describe('GET /api/cases/[id]/conversation', () => {
       created_at: '2026-10-01T10:00:00.000Z',
     });
   });
+
+  // 382: /api/media asks the group's RLS, which never shows an ENDED
+  // group's rows (or post_end ones), nor an ACTIVE group a case worker is
+  // outside of. The case's rules admitted the caller, so the route hands
+  // each file out with a pass of theirs.
+  it.each([true, false])(
+    'gives each file a pass for the caller (archived %s)',
+    async (archived) => {
+      const path = `account-${ID}/inbound/passport.jpg`;
+      const gateway = 'https://gate.example/media/1.jpg';
+      m.conv.read.mockResolvedValue({
+        allowed: true,
+        groupId: 'g-1',
+        archived,
+        waMode: 'group',
+        messages: [
+          {
+            ...message,
+            type: 'image',
+            postEnd: true,
+            media: {
+              link: `https://db.example/storage/v1/object/public/chat-media/${path}`,
+              filename: 'passport.jpg',
+            },
+          },
+          { ...message, id: 'msg-2', type: 'image', media: { link: gateway } },
+        ],
+      });
+      const body = await (await get()).json();
+      const [base, query] = body.messages[0].media.link.split('?');
+      expect(base).toBe(`/api/media/chat-media/${path}`);
+      expect(body.messages[0].media.filename).toBe('passport.jpg');
+      const g = new URLSearchParams(query).get('g');
+      expect(verifyMediaGrant(g, USER, path)).toBe(true);
+      expect(verifyMediaGrant(g, 'u-2', path)).toBe(false);
+      // A gateway's link is not ours to pass.
+      expect(body.messages[1].media).toEqual({ link: gateway });
+    }
+  );
 });
 
 describe('GET /api/cases/[id]/conversation?since', () => {
