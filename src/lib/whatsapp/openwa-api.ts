@@ -962,6 +962,21 @@ export interface OpenWAHistoryMessage {
   kind?: string;
   location?: { description?: string; address?: string } | null;
   poll?: { name?: string } | null;
+  /**
+   * Only with `includeMedia`. The bytes come inline as base64 until one
+   * call has inlined 25 MiB; past that a file is `omitted` with no data.
+   */
+  media?: OpenWAHistoryMedia | null;
+}
+
+/** A history message's attachment, as `includeMedia` returns it. */
+export interface OpenWAHistoryMedia {
+  mimetype: string;
+  filename?: string;
+  /** Base64. Absent when `omitted`. */
+  data?: string;
+  omitted?: boolean;
+  sizeBytes?: number;
 }
 
 /**
@@ -970,17 +985,24 @@ export interface OpenWAHistoryMessage {
  * There is no cursor: one call returns the newest `limit` messages.
  * Slow on a long chat, so the caller sets `timeoutMs`; a timeout only
  * stops our wait (503 like any network failure), not the gateway's read.
+ * `includeMedia` inlines the attachments (at most 100 messages); the
+ * gateway turns media off under `deep`, so the two are never combined.
  */
 export async function getChatHistory(
   args: Credentials & {
     chatId: string;
     limit: number;
     deep?: boolean;
+    includeMedia?: boolean;
     timeoutMs?: number;
   }
 ): Promise<OpenWAHistoryMessage[]> {
+  if (args.deep && args.includeMedia) {
+    throw new Error('A deep history read carries no media.');
+  }
   const query = new URLSearchParams({ limit: String(args.limit) });
   if (args.deep) query.set('deep', 'true');
+  if (args.includeMedia) query.set('includeMedia', 'true');
   const data = await openwaRequest<unknown>({
     apiKey: args.apiKey,
     sessionId: args.sessionId,
