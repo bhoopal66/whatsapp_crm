@@ -44,6 +44,7 @@ import { runCaseRulesSweep } from '@/lib/cases/rules';
 import { memoryStore } from '@/lib/memory/server';
 import { runKbGapRecomputePass } from '@/lib/kb/gap-recompute';
 import { runKbLearning } from '@/lib/kb/learn-run';
+import { runBrainTestsTick } from '@/lib/brain-sync/test-runner';
 import { drainWebhookOutbox, purgeWebhookOutbox } from '@/lib/webhooks/outbox';
 import { purgeMessageKeys } from '@/lib/api/v1/message-keys';
 import { runInboundQueueTick } from '@/lib/whatsapp/inbound-drain';
@@ -852,6 +853,39 @@ function scheduleKbLearning() {
 }
 
 /**
+ * Brain chat tests (migration 384): a few queued test cases are played
+ * through the bot and judged, at most once a minute per process inside
+ * after(). The run is leased, so overlapping processes never run one
+ * case twice on purpose; a failure is only logged and the next pass
+ * resumes the run from its stored results.
+ */
+const brainTestsDue = everyInterval(60_000);
+
+function scheduleBrainTests() {
+  try {
+    if (!brainTestsDue()) return;
+    after(async () => {
+      try {
+        const summary = await runBrainTestsTick();
+        if (summary.processed > 0 || summary.finished) {
+          console.log('[automations-cron] brain tests:', summary);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] brain tests failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the brain tests:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * Inbound WhatsApp queue (migration 264): the events a webhook recorded
  * and did not finish are retried, the dead ones ring their admins, and
  * done rows are purged, at most once a minute per process inside after().
@@ -1395,6 +1429,7 @@ export async function GET(request: Request) {
   scheduleMemoryExpiry();
   scheduleKbGapRecompute();
   scheduleKbLearning();
+  scheduleBrainTests();
   scheduleWebhookInbox();
   scheduleWebhookOutbox();
   schedulePbxCron();
