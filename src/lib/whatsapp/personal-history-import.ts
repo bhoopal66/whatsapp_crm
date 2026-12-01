@@ -18,8 +18,16 @@
  * has no cursor and can take minutes; a timeout only stops our wait,
  * so a retry asks for fewer messages (2000 → 500 → 100) rather than
  * the same read again.
+ *
+ * Media come in as text placeholders ("[photo]"). Once no chat is left
+ * to read, the job's media phase (378) puts the real files back, one
+ * imported chat at a time (`recoverChatMedia`), before the job is done.
+ * A finished job of a connected number with chats the phase never ran
+ * on is reopened for it. Before 378 is applied its columns do not
+ * exist: the phase is then skipped and the import runs as it did.
  */
 
+import { findExistingContact } from '@/lib/contacts/dedupe';
 import { boundStoredText } from '@/lib/text/linear';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -43,6 +51,11 @@ import {
   type OpenWAChatSummary,
   type OpenWAHistoryMessage,
 } from './openwa-api';
+import {
+  MediaRecoveryReadError,
+  isRetryableRecoveryError,
+  recoverChatMedia,
+} from './personal-media-recovery';
 import { isLiveMember } from './personal-owner';
 import { normalizePhone } from './phone-utils';
 import { sanitizePayload } from './webhook-inbox';
@@ -197,6 +210,7 @@ interface ImportRow {
   chats_total: number | null;
   chats_done: number | null;
   messages_imported: number | null;
+  created_at?: string | null;
 }
 
 interface ImportChatRow {
@@ -206,8 +220,40 @@ interface ImportChatRow {
   next_limit: number | null;
 }
 
+interface MediaChatRow {
+  chat_id: string;
+  conversation_id: string | null;
+  media_attempts: number | null;
+}
+
 /** Stops the tick; the message is recorded on the job. */
 class StopTick extends Error {}
+
+/**
+ * Whether 378's columns are missing, for this tick. The first read or
+ * write that finds them missing turns the media phase off and logs once.
+ */
+interface MediaSwitch {
+  off: boolean;
+}
+
+/**
+ * Postgres' undefined_column (a read or filter naming a column 378 adds)
+ * or PostgREST's unknown column in a write (PGRST204).
+ */
+function isUndefinedColumn(
+  error: { code?: string } | null | undefined
+): boolean {
+  return error?.code === '42703' || error?.code === 'PGRST204';
+}
+
+function mediaColumnsMissing(media: MediaSwitch): void {
+  if (media.off) return;
+  media.off = true;
+  console.error(
+    '[history-import] media phase skipped: migration 378 is not applied'
+  );
+}
 
 /**
  * The database refused one chat's contact, chat or rows. That may be the
@@ -269,9 +315,14 @@ async function numberIsDown(
 
 /**
  * Enqueue a job for every linked personal OpenWA number that has none
- * yet; returns how many rows the enqueue offered.
+ * yet, and reopen the finished jobs of those numbers that still have
+ * chats waiting for their media phase; returns how many rows the
+ * enqueue offered.
  */
-async function enqueue(admin: SupabaseClient): Promise<number> {
+async function enqueue(
+  admin: SupabaseClient,
+  media: MediaSwitch
+): Promise<number> {
   const { data, error } = await admin
     .from('whatsapp_config')
     .select('id, account_id, user_id')
@@ -299,7 +350,73 @@ async function enqueue(admin: SupabaseClient): Promise<number> {
     .from('personal_history_imports')
     .upsert(rows, { onConflict: 'config_id', ignoreDuplicates: true });
   if (insertError) throw new StopTick(`enqueue: ${insertError.message}`);
+  await reopenForMedia(
+    admin,
+    rows.map((r) => r.config_id),
+    media
+  );
   return rows.length;
+}
+
+/**
+ * Reopen the finished jobs among `configIds` (connected numbers only)
+ * that have an imported chat whose media phase has not run: finished
+ * before the phase existed, or before 378 was applied. A number that is
+ * disconnected is not listed, so its job is reopened once it is linked
+ * again. One read of the finished jobs, one of their chats, one write.
+ */
+async function reopenForMedia(
+  admin: SupabaseClient,
+  configIds: string[],
+  media: MediaSwitch
+): Promise<void> {
+  if (configIds.length === 0 || media.off) return;
+  const { data: jobs, error: jobsError } = await admin
+    .from('personal_history_imports')
+    .select('config_id')
+    .in('config_id', configIds)
+    .eq('status', 'done');
+  if (jobsError) throw new StopTick(`reopen: ${jobsError.message}`);
+  const finished = ((jobs ?? []) as Array<{ config_id: string }>).map(
+    (j) => j.config_id
+  );
+  if (finished.length === 0) return;
+
+  const { data: chats, error: chatsError } = await admin
+    .from('personal_history_import_chats')
+    .select('config_id')
+    .in('config_id', finished)
+    .eq('status', 'done')
+    .gt('messages_imported', 0)
+    .is('media_status', null)
+    .lt('media_attempts', MAX_ATTEMPTS)
+    .limit(CHAT_PAGE);
+  if (chatsError) {
+    if (isUndefinedColumn(chatsError)) {
+      mediaColumnsMissing(media);
+      return;
+    }
+    throw new StopTick(`reopen: ${chatsError.message}`);
+  }
+  const reopen = [
+    ...new Set(
+      ((chats ?? []) as Array<{ config_id: string }>).map((c) => c.config_id)
+    ),
+  ];
+  if (reopen.length === 0) return;
+
+  // `running`, not `queued`: the chats are listed already.
+  const { error: reopenError } = await admin
+    .from('personal_history_imports')
+    .update({
+      status: 'running',
+      finished_at: null,
+      lease_until: null,
+      updated_at: new Date().toISOString(),
+    })
+    .in('config_id', reopen)
+    .eq('status', 'done');
+  if (reopenError) throw new StopTick(`reopen: ${reopenError.message}`);
 }
 
 /**
@@ -335,8 +452,9 @@ export async function runPersonalHistoryImportTick(
     messagesImported: 0,
   };
 
+  const media: MediaSwitch = { off: false };
   try {
-    result.enqueued = await enqueue(admin);
+    result.enqueued = await enqueue(admin, media);
   } catch (err) {
     // A failed enqueue still lets an existing job progress.
     console.error('[history-import] enqueue failed:', errorText(err));
@@ -368,7 +486,14 @@ export async function runPersonalHistoryImportTick(
   };
 
   try {
-    await work(admin, job, state, { now, deadline, sleep, pauseMs, result });
+    await work(admin, job, state, {
+      now,
+      deadline,
+      sleep,
+      pauseMs,
+      result,
+      media,
+    });
   } catch (err) {
     state.lastError = errorText(err);
     console.error(
@@ -427,6 +552,7 @@ interface WorkCtx {
   sleep: (ms: number) => Promise<void>;
   pauseMs: number;
   result: PersonalHistoryImportTickResult;
+  media: MediaSwitch;
 }
 
 async function work(
@@ -483,6 +609,16 @@ async function work(
   const ownerId = channel.personalUserId ?? job.user_id;
   const ownPhone = normalizePhone(channel.wabaId ?? '');
   let first = true;
+  // Before each chat, of either phase: the pause between two chats, and
+  // the read's timeout, or null when the tick has too little time left.
+  const pace = async (): Promise<number | null> => {
+    if (ctx.deadline - ctx.now() < MIN_READ_MS) return null;
+    if (!first && ctx.pauseMs > 0) await ctx.sleep(ctx.pauseMs);
+    first = false;
+    const left = ctx.deadline - ctx.now();
+    if (left < MIN_READ_MS) return null;
+    return Math.min(left - READ_MARGIN_MS, MAX_READ_MS);
+  };
 
   for (;;) {
     const { data: pending, error: pendingError } = await admin
@@ -494,26 +630,176 @@ async function work(
       .limit(PENDING_PAGE);
     if (pendingError) throw new StopTick(`chats: ${pendingError.message}`);
     const chats = (pending ?? []) as ImportChatRow[];
-    if (chats.length === 0) {
-      state.status = 'done';
-      state.lastError = null;
-      state.finishedAt = new Date(ctx.now()).toISOString();
-      return;
-    }
+    if (chats.length === 0) break;
     for (const chat of chats) {
-      const remaining = ctx.deadline - ctx.now();
-      if (remaining < MIN_READ_MS) return;
-      if (!first && ctx.pauseMs > 0) await ctx.sleep(ctx.pauseMs);
-      first = false;
-      const left = ctx.deadline - ctx.now();
-      if (left < MIN_READ_MS) return;
+      const timeoutMs = await pace();
+      if (timeoutMs === null) return;
       await importChat(admin, job, channel, chat, state, ctx, {
         ownerId,
         ownPhone,
-        timeoutMs: Math.min(left - READ_MARGIN_MS, MAX_READ_MS),
+        timeoutMs,
       });
     }
   }
+
+  const mediaDone = await mediaPhase(admin, job, channel, ctx, pace, {
+    ownerId,
+    ownPhone,
+  });
+  if (!mediaDone) return;
+  state.status = 'done';
+  state.lastError = null;
+  state.finishedAt = new Date(ctx.now()).toISOString();
+}
+
+/**
+ * The media phase: every imported chat, newest first, gets its media
+ * placeholders replaced with the real files (`recoverChatMedia`), with
+ * the text phase's pause and deadline. True when no chat is left for it
+ * (or 378 is not applied); false when the tick ends first.
+ */
+async function mediaPhase(
+  admin: SupabaseClient,
+  job: ImportRow,
+  channel: WhatsAppChannel,
+  ctx: WorkCtx,
+  pace: () => Promise<number | null>,
+  args: { ownerId: string; ownPhone: string }
+): Promise<boolean> {
+  if (ctx.media.off) return true;
+  for (;;) {
+    const { data, error } = await admin
+      .from('personal_history_import_chats')
+      .select('chat_id, conversation_id, media_attempts')
+      .eq('config_id', job.config_id)
+      .eq('status', 'done')
+      .gt('messages_imported', 0)
+      .is('media_status', null)
+      .lt('media_attempts', MAX_ATTEMPTS)
+      .order('chat_ts', { ascending: false, nullsFirst: false })
+      .limit(PENDING_PAGE);
+    if (error) {
+      if (isUndefinedColumn(error)) {
+        mediaColumnsMissing(ctx.media);
+        return true;
+      }
+      throw new StopTick(`media chats: ${error.message}`);
+    }
+    const chats = (data ?? []) as MediaChatRow[];
+    if (chats.length === 0) return true;
+    for (const chat of chats) {
+      const timeoutMs = await pace();
+      if (timeoutMs === null) return false;
+      const next = await recoverChat(admin, job, channel, chat, ctx, {
+        ...args,
+        timeoutMs,
+      });
+      if (next === 'off') return true;
+      if (next === 'later') return false;
+    }
+  }
+}
+
+/**
+ * One chat's media phase. 'next': go on; 'later': a retryable failure,
+ * so the phase ends for this tick and the chat is tried again in a
+ * later one rather than seconds from now; 'off': 378 is missing.
+ */
+async function recoverChat(
+  admin: SupabaseClient,
+  job: ImportRow,
+  channel: WhatsAppChannel,
+  chat: MediaChatRow,
+  ctx: WorkCtx,
+  args: { ownerId: string; ownPhone: string; timeoutMs: number }
+): Promise<'next' | 'later' | 'off'> {
+  let patch: Record<string, unknown>;
+  let next: 'next' | 'later' = 'next';
+  try {
+    const conversationId =
+      chat.conversation_id ??
+      (await existingPersonalChat(admin, job, channel, chat.chat_id, args));
+    if (!conversationId) {
+      patch = { media_status: 'none' };
+    } else {
+      const res = await recoverChatMedia({
+        admin,
+        channel,
+        chatId: chat.chat_id,
+        conversationId,
+        liveSince: job.created_at ?? null,
+        timeoutMs: args.timeoutMs,
+      });
+      patch =
+        res.placeholders === 0
+          ? { media_status: 'none', conversation_id: conversationId }
+          : {
+              media_status: 'done',
+              media_recovered: res.recovered,
+              conversation_id: conversationId,
+            };
+    }
+  } catch (err) {
+    if (err instanceof StopTick || (await numberIsDown(err, channel)))
+      throw err;
+    const attempts = (chat.media_attempts ?? 0) + 1;
+    const retry = isRetryableRecoveryError(err) && attempts < MAX_ATTEMPTS;
+    // Chat ids spell out phone numbers: the job's id only.
+    console.error(
+      '[history-import] media phase failed:',
+      job.config_id,
+      errorText(err)
+    );
+    patch = retry
+      ? { media_attempts: attempts }
+      : { media_status: 'failed', media_attempts: attempts };
+    if (retry) next = 'later';
+  }
+  const { error } = await patchChat(admin, job.config_id, chat.chat_id, patch);
+  if (error) {
+    if (isUndefinedColumn(error)) {
+      mediaColumnsMissing(ctx.media);
+      return 'off';
+    }
+    throw new StopTick(`chat update: ${error.message}`);
+  }
+  return next;
+}
+
+/**
+ * The owner's existing personal chat with this chat's person, found
+ * without creating anything (no contact, no chat); null when there is
+ * none. A failed read is retryable.
+ */
+async function existingPersonalChat(
+  admin: SupabaseClient,
+  job: ImportRow,
+  channel: WhatsAppChannel,
+  chatId: string,
+  args: { ownerId: string; ownPhone: string }
+): Promise<string | null> {
+  const phone = await resolveChatPhone(channel, chatId);
+  if (!phone || phone === args.ownPhone) return null;
+  const contact = await findExistingContact(admin, job.account_id, phone).catch(
+    (err) => {
+      throw new MediaRecoveryReadError(`contact lookup: ${errorText(err)}`);
+    }
+  );
+  if (!contact) return null;
+  // findOrCreatePersonalChat's lookup: the oldest of the owner's chats.
+  const { data, error } = await admin
+    .from('conversations')
+    .select('id')
+    .eq('account_id', job.account_id)
+    .eq('contact_id', contact.id)
+    .eq('personal_owner_id', args.ownerId)
+    .order('created_at', { ascending: true })
+    .limit(1);
+  if (error) {
+    throw new MediaRecoveryReadError(`personal chat lookup: ${error.message}`);
+  }
+  const row = (data ?? [])[0] as { id: string } | undefined;
+  return row?.id ?? null;
 }
 
 /** Page the phone's chats into `personal_history_import_chats`. */
@@ -561,17 +847,27 @@ async function listInto(
   state.chatsTotal = total;
 }
 
+async function patchChat(
+  admin: SupabaseClient,
+  configId: string,
+  chatId: string,
+  patch: Record<string, unknown>
+): Promise<{ error: { code?: string; message: string } | null }> {
+  const { error } = await admin
+    .from('personal_history_import_chats')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('config_id', configId)
+    .eq('chat_id', chatId);
+  return { error };
+}
+
 async function updateChat(
   admin: SupabaseClient,
   configId: string,
   chatId: string,
   patch: Record<string, unknown>
 ): Promise<void> {
-  const { error } = await admin
-    .from('personal_history_import_chats')
-    .update({ ...patch, updated_at: new Date().toISOString() })
-    .eq('config_id', configId)
-    .eq('chat_id', chatId);
+  const { error } = await patchChat(admin, configId, chatId, patch);
   if (error) throw new StopTick(`chat update: ${error.message}`);
 }
 
@@ -631,6 +927,7 @@ async function importChat(
       .filter((r): r is HistoryRow => r !== null);
 
     let imported = 0;
+    let conversationId: string | null = null;
     if (rows.length > 0) {
       const contact = await findOrCreateContact(
         job.account_id,
@@ -650,6 +947,7 @@ async function importChat(
         channel
       );
       if (!conv) throw new ChatDbError('personal chat not resolved');
+      conversationId = conv.conversation.id;
       for (let i = 0; i < rows.length; i += ROW_BATCH) {
         const { data, error } = await admin.rpc('import_history_rows', {
           p_conversation_id: conv.conversation.id,
@@ -660,11 +958,28 @@ async function importChat(
       }
     }
 
-    await updateChat(admin, job.config_id, chat.chat_id, {
+    const done = {
       status: 'done',
       messages_imported: imported,
       last_error: null,
-    });
+    };
+    // The media phase finds the chat's conversation here (378). Before
+    // 378 the column is missing: the chat is marked done without it.
+    let marked = false;
+    if (conversationId && !ctx.media.off) {
+      const { error: doneError } = await patchChat(
+        admin,
+        job.config_id,
+        chat.chat_id,
+        { ...done, conversation_id: conversationId }
+      );
+      if (doneError && !isUndefinedColumn(doneError)) {
+        throw new StopTick(`chat update: ${doneError.message}`);
+      }
+      if (doneError) mediaColumnsMissing(ctx.media);
+      marked = !doneError;
+    }
+    if (!marked) await updateChat(admin, job.config_id, chat.chat_id, done);
     state.chatsDone++;
     state.messagesImported += imported;
     ctx.result.chatsDone++;

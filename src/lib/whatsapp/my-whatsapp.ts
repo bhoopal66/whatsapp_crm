@@ -66,9 +66,21 @@ function parseImport(v: unknown): PersonalImportProgress | null {
 /** The card re-reads this often while the import is still moving. */
 export const IMPORT_POLL_MS = 10_000;
 
+/**
+ * Every chat's text is in and the job is only putting files back into
+ * them (its media phase, which also reopens a finished job): shown as
+ * finished, not as an import stuck at "N of N".
+ */
+function onlyFilesLeft(p: PersonalImportProgress): boolean {
+  return (
+    p.status === 'running' && p.chats_total > 0 && p.chats_done >= p.chats_total
+  );
+}
+
 export function isImportActive(p: PersonalImportProgress | null): boolean {
   return (
     p !== null &&
+    !onlyFilesLeft(p) &&
     (p.status === 'queued' || p.status === 'listing' || p.status === 'running')
   );
 }
@@ -85,6 +97,13 @@ export function importLine(
   p: PersonalImportProgress | null
 ): ImportLine | null {
   if (!p) return null;
+  if (onlyFilesLeft(p)) {
+    return {
+      key: 'done',
+      total: p.chats_total,
+      messages: p.messages_imported,
+    };
+  }
   switch (p.status) {
     case 'queued':
     case 'listing':
