@@ -9,7 +9,8 @@ or paste notes, and it works from that.
 
 `taamul-connect` runs the `taamul-connect-mcp` server (this repo's
 `mcp-server/`, published on npm) against your Taamul Connect instance.
-It is the channel to customers and the record for contacts and chats.
+It is the channel to customers and the record for contacts, chats,
+pipelines, deals and follow-up tasks.
 
 | Tool | Used for |
 |---|---|
@@ -20,16 +21,20 @@ It is the channel to customers and the record for contacts and chats.
 | `send_message` | Sending a WhatsApp text inside the window, or an approved template outside it (writes on, when you ask) |
 | `create_contact`, `update_contact` | Adding or correcting a contact (writes on, when you ask) |
 | `send_broadcast`, `get_broadcast` | A template to many customers, only when you ask and confirm |
+| `list_pipelines` | Pipelines and their stages in order |
+| `list_deals`, `get_deal` | Deals: value, stage, close date, notes, contact, chat, and owner by name |
+| `list_tasks` | Open and done follow-up tasks, by customer, chat, deal or person |
+| `create_task` | A follow-up task with a due time, assigned to the chat's agent by default (writes on, when you ask) |
 
 It needs `TAAMUL_BASE_URL` and `TAAMUL_API_KEY` in the environment;
-`TAAMUL_ENABLE_WRITES=true` turns on the sending and contact tools. See
+`TAAMUL_ENABLE_WRITES=true` turns on the sending, task and contact tools. See
 `README.md`.
 
 ## Other categories
 
 | Category | Included servers | Other options |
 |---|---|---|
-| Deals and pipeline (another CRM, if you keep deals there) | none by default | HubSpot, Salesforce, Pipedrive, Zoho CRM, or an uploaded export |
+| Another CRM (only if you also keep deals there) | none by default | HubSpot, Salesforce, Pipedrive, Zoho CRM, or an uploaded export |
 | Calendar | Google Calendar, Calendly, Microsoft 365 (Outlook calendar) | |
 | Team chat (colleagues, not customers) | Slack, Microsoft 365 (Teams) | |
 | Docs and knowledge base | Google Drive, Notion, Microsoft 365 (SharePoint) | Confluence, Box, Dropbox |

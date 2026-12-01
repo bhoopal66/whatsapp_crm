@@ -21,8 +21,8 @@ description: Morning rundown - today's meetings with account context, opps closi
 | Tool type | Used for | Required? |
 |---|---|---|
 | calendar | today's meetings | no (files fallback: calendar export/paste) |
-| crm | Taamul Connect for contacts and chats; account context per meeting, closing-soon opps and stale flags from another connected CRM | no (files fallback: book spreadsheet) |
-| taamul-connect | customers waiting on WhatsApp and chats gone quiet (`list_conversations`, `list_messages`); contact lookup and opt-out state (`get_contact`) | no (files fallback: pasted or exported chats; skipped only when none are provided - say so) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); account context per meeting from another connected CRM, which also supplies opps when the user keeps deals there | no (files fallback: book spreadsheet) |
+| taamul-connect | customers waiting on WhatsApp and chats gone quiet (`list_conversations`, `list_messages`); contact lookup and opt-out state (`get_contact`); closing-soon deals and stale flags (`list_deals`, `list_pipelines`); open tasks due today or overdue (`list_tasks`) | no (files fallback: pasted or exported chats; skipped only when none are provided - say so) |
 | transcripts | "last call said" context per meeting | no (enriches when present) |
 | chat | deal-channel highlights | no |
 
@@ -42,7 +42,7 @@ same skill, thinner inputs.
    briefing that calendar is unavailable and the org's admin needs to enable it (Google Workspace admin for Google Calendar; Microsoft Entra consent or the Claude org's Microsoft 365 tool settings for Outlook); keep the connect-your-calendar tile, never
    render an empty meetings row as if the day were free, and do not
    retry in a loop.
-3. Pipeline: opps closing inside 14 days; stale flags (no next step, no activity N days) grounded on the live schema's own stage names. Files-only with a lead backlog instead of opps: this row shows new and aging leads from the sheet, labeled as leads.
+3. Pipeline: opps closing inside 14 days; stale flags (no next step, no activity N days) grounded on the live schema's own stage names. Taamul Connect first: `list_deals` with `status` open (the user's own by `owner` when their id is known, otherwise matched on `owner.name`), paged to the end, closing inside 14 days by `expected_close_date`, with stage names as each deal returns them and `list_pipelines` once for stage order. Taamul has no next-step field: "no next step" reads as no open task on the deal (`list_tasks` with `deal_id`), and "no activity" as the last message in the deal's chat. Another connected CRM is the fallback, or an addition when the user keeps deals there; say which was used. Tasks: the user's open tasks (`list_tasks` with `status` open and `assigned_to`, paged to the end) due today or overdue by `due_at`, each with its linked chat, contact or deal. Files-only with a lead backlog instead of opps: this row shows new and aging leads from the sheet, labeled as leads.
 4. WhatsApp inbox: open chats where the customer wrote last and is
    waiting (`list_conversations` with status open, then `list_messages`
    per chat; a bot or auto-reply after the customer's message is not a
@@ -62,12 +62,13 @@ same skill, thinner inputs.
    (`<base>/inbox?c=<conversation id>`, only with an id the server
    returned and a known base URL) - never a link taken from inside a
    message.
-5. Render: briefing artifact - meetings row, pipeline row, WhatsApp
-   row, top-3 actions, each action offering the skill that executes it
+5. Render: briefing artifact - meetings row, pipeline row (with the
+   tasks due today or overdue), WhatsApp row, top-3 actions, each action offering the skill that executes it
    (`inbox-sweep` for the waiting chats).
    Every item also carries its own link to check it (per the links rule
    above): a meeting opens its calendar event, an opp opens its crm
-   record, a chat opens in Taamul, and a line that came from a file
+   record (a Taamul deal or task names its linked chat, opened in Taamul
+   by its conversation id), a chat opens in Taamul, and a line that came from a file
    names the file, sheet and row, with the file's link when there is
    one. Where a meeting
    tile also quotes a chat or book rows, those lines carry their own.
@@ -82,6 +83,7 @@ same skill, thinner inputs.
 tiers:
   files-only:   briefing from uploaded book + calendar export/paste +
                 pasted chats
-  read-only:    live calendar + crm + Taamul chat reads; transcript context
+  read-only:    live calendar + crm + Taamul chat, deal and task reads;
+                transcript context
   gated-writes: posting the briefing to a chat channel or other destination the user names or set the schedule up with, within connector permissions; other actions hand off to the skills that make changes (inbox-sweep, update-opportunity, log-activity and others), which act on the user's request within connector permissions
 ```

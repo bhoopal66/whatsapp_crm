@@ -94,4 +94,25 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
     },
     handle(async ({ id, ...body }) => jsonResult(await client.updateContact(id, body))),
   );
+
+  server.registerTool(
+    'create_task',
+    {
+      title: 'Create follow-up task',
+      description:
+        "Create a follow-up task in Taamul Connect, shown on the customer's page and to its assignee (who gets a notification). Link it to a conversation, contact and/or deal. With no assignee, a task about a conversation goes to that conversation's assigned agent; with no contact, it takes the conversation's or the deal's. due_at is an ISO 8601 time with a time zone. Needs the tasks:write scope. This creates a real task and notifies a person: confirm the title, assignee and due time with the user first.",
+      inputSchema: {
+        title: z.string().describe('What to do, at most 300 characters.'),
+        note: z.string().optional().describe('Details, at most 4000 characters.'),
+        kind: z.enum(['follow_up', 'callback']).optional().describe('Defaults to follow_up.'),
+        due_at: z.string().optional().describe('ISO 8601 time with a time zone, e.g. 2026-12-01T06:00:00Z.'),
+        conversation_id: z.string().optional(),
+        contact_id: z.string().optional(),
+        deal_id: z.string().optional(),
+        assigned_to: z.string().optional().describe('User id of an active staff member.'),
+      },
+      annotations: { title: 'Create follow-up task', readOnlyHint: false, openWorldHint: false },
+    },
+    handle(async (args) => jsonResult(await client.createTask(args))),
+  );
 }

@@ -59,6 +59,9 @@ it. Grant the minimum.
 | `compass_notifications:send` | Send Compass status notifications (Whapi only)           |
 | `submission_groups:read`     | Read a submission's WhatsApp group                       |
 | `submission_groups:write`    | Open a submission's WhatsApp group and report its status |
+| `deals:read`                 | List and read pipelines and deals                        |
+| `tasks:read`                 | List and read tasks                                      |
+| `tasks:write`                | Create follow-up tasks                                   |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -787,6 +790,72 @@ Scope: `submission_groups:read`. `{ bank, product, items: [{ key, label,
 position }] }`: the documents the bank requires for the product (matched
 case-insensitively on trimmed text). `bank` and `product` are required.
 
+### `GET /api/v1/pipelines`
+
+Scope: `deals:read`. The workspace's pipelines, each `{ id, name,
+stages: [{ id, name, position }], created_at }` with stages in board
+order. Not paginated.
+
+### `GET /api/v1/deals`
+
+Scope: `deals:read`. Keyset-paginated, newest first. Filters:
+`status` (`open` | `won` | `lost`), `pipeline_id`, `stage_id`,
+`contact_id`, and `owner` (a user id: deals assigned to that person, or
+created by them and assigned to nobody). Each deal:
+
+```json
+{
+  "id": "…", "title": "Acme — business account",
+  "value": 12500.5, "currency": "AED", "status": "open",
+  "expected_close_date": "2026-12-15", "notes": null,
+  "pipeline_id": "…", "stage": { "id": "…", "name": "Documents" },
+  "contact_id": "…", "conversation_id": null,
+  "owner": { "user_id": "…", "name": "Omar Agent" },
+  "created_at": "…", "updated_at": "…"
+}
+```
+
+The owner is the assignee, else the creator. A user id is the same kind
+of id as a conversation's `assigned_agent_id`.
+
+### `GET /api/v1/deals/{id}`
+
+Scope: `deals:read`. One deal in the shape above; `404 not_found` for an
+id in another workspace or not a uuid.
+
+### `GET /api/v1/tasks`
+
+Scope: `tasks:read`. Keyset-paginated, newest first. Filters: `status`
+(`open` | `done` | `cancelled`), `contact_id`, `conversation_id`,
+`deal_id`, `assigned_to` (a user id). Each task: `{ id, kind, title,
+note, status, due_at, contact_id, conversation_id, deal_id, assignee:
+{ user_id, name } | null, source, created_at, updated_at, completed_at }`.
+`source` is `api` for a task this API created.
+
+### `POST /api/v1/tasks`
+
+Scope: `tasks:write`. Creates a follow-up task. It shows on the
+customer's page and in the calls view, and its assignee gets a
+notification.
+
+| Field | |
+|---|---|
+| `title` | Required, at most 300 characters |
+| `note` | Optional, at most 4000 characters |
+| `kind` | `follow_up` (default) or `callback` |
+| `due_at` | Optional ISO 8601 time **with a time zone** |
+| `conversation_id`, `contact_id`, `deal_id` | Optional links, each in this workspace (a personal chat is not found) |
+| `assigned_to` | Optional user id of an active staff member (owner, admin, team leader or agent) |
+
+With no `assigned_to`, a task about a conversation goes to that
+conversation's assigned agent. With no `contact_id`, it takes the
+conversation's or the deal's contact.
+
+Send an `Idempotency-Key` header (or an `idempotency_key` field). A
+repeated key answers `200` with the task the first request created; a
+new task answers `201`. A link or assignee that is not found is `400
+bad_request` and nothing is created.
+
 ### Taamul Compass endpoints
 
 `/api/v1/compass/contacts` (customer sync into a dedicated
@@ -966,8 +1035,7 @@ refused at delivery time.
 
 ## Roadmap
 
-The public API now covers messaging, contacts, conversations,
-broadcasts, and outbound webhooks — the full scope of
-[#245](https://github.com/ArnasDon/wacrm/issues/245). Future ideas
-(deals/pipelines, templates, flows, a delivery queue for webhooks) are
-not yet scheduled.
+The public API covers messaging, contacts, conversations,
+broadcasts, outbound webhooks, pipelines and deals (read) and follow-up
+tasks (read and create). Future ideas (writing deals, templates, flows,
+a delivery queue for webhooks) are not yet scheduled.

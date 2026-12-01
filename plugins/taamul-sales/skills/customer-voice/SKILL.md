@@ -37,12 +37,14 @@ book; files-only, it mines whatever the user uploads.
 |---|---|---|
 | taamul-connect | customer messages in WhatsApp chats (`list_conversations`, `list_messages`); contact name and company for attribution | no (any one source suffices) |
 | transcripts | quotes from calls | no (any one source suffices) |
-| crm | Taamul Connect for contacts and chats; another connected CRM (or the book file) for account scope, titles and attribution | no (fallback: book file) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); another connected CRM (or the book file) for account scope, titles and attribution | no (fallback: book file) |
 | docs | account-named notes docs | no |
 
 ## Step 1 - Scope
 
-Resolve accounts in scope from the crm (or book file), and their
+Resolve accounts in scope from the crm (or book file; for a deal-based
+scope such as "my open deals", Taamul `list_deals` with `status` and
+`owner`, paged to the end, gives each deal's `contact_id`), and their
 contacts and chats in Taamul Connect (match on company, then on the
 phone numbers the CRM holds). Customer vs internal speech separates on
 the message sender in Taamul (customer versus agent, bot or template)

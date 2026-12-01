@@ -24,8 +24,8 @@ next.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for contacts and chats; the opp, contact roles and activity history from any other connected CRM or an uploaded export | no (files fallback: book row + stated details) |
-| taamul-connect | deal contacts (`list_contacts` / `get_contact`) and their WhatsApp chat history, 60 days (`list_conversations` by contact, `list_messages`) | no |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); contact roles and activity history from any other connected CRM or an uploaded export, which also supplies the opp when the user keeps deals there | no (files fallback: book row + stated details) |
+| taamul-connect | the deal (`get_deal`, `list_deals`, `list_pipelines`) and its open tasks (`list_tasks`); deal contacts (`list_contacts` / `get_contact`) and their WhatsApp chat history, 60 days (`list_conversations` by contact, `list_messages`) | no |
 | transcripts | decisions, objections, commitments from recent calls | no (files fallback: pasted transcript) |
 | chat | internal mentions - deal desk, exec asks, concerns | no |
 
@@ -39,10 +39,19 @@ source behind every signal.
 
 ## Step 2 - Gather deal signals
 
-From the CRM: the opp (stage, amount, close date, next step, type,
-created/last-activity dates, owner, forecast category, probability)
-with contact roles, plus the last ~15 activities - from the connected
-CRM or the uploaded export (Taamul Connect holds no deals). WhatsApp:
+The opp comes first from Taamul Connect: `get_deal` (or `list_deals` by
+the account's contacts to find it), reading `stage.name`, `value` and
+`currency`, `status`, `expected_close_date`, `owner.name`, `notes`,
+`contact_id`, `conversation_id`, `created_at` and `updated_at`, with
+`list_pipelines` once for stage order. Next step, type, forecast
+category, probability, contact roles and MEDDICC-style qualification
+are not in Taamul: say so, use the deal's `notes` and the chat as
+evidence, and never invent them. Open tasks on the deal (`list_tasks`
+with `deal_id` and `status` open; overdue by `due_at`) count as
+committed next actions. Another connected CRM or the uploaded export is
+the fallback (the opp with those fields, contact roles and the last ~15
+activities), or an addition when the user keeps deals there; say which
+was used. WhatsApp:
 the deal contacts' Taamul chats, last 60 days (`list_conversations` by
 contact, then `list_messages`) - last exchange date, topic, and who
 wrote last per contact. Transcripts: the most recent 2 records - extract decisions,
@@ -59,7 +68,8 @@ message.
 
 ## Step 4 - Signal-adjusted probability
 
-Start from the crm probability (or stage default). Adjust:
+Start from the crm probability (or stage default; a Taamul deal has no
+probability, so use the stage default and say so). Adjust:
 
 | Signal | Adjustment |
 |---|---|
@@ -76,7 +86,9 @@ Start from the crm probability (or stage default). Adjust:
 | Open pricing gap between the customer's ask and our stated position (WhatsApp, transcript or doc evidence) | -10% |
 | Open dispute, held invoice or SLA breach on the account | -10% |
 
-Floor 5%, ceiling 95%. Show the math. Flag a binding contract date (notice or renewal deadline) inside 45 days even when the close date is later. Weights flex to the org's
+Floor 5%, ceiling 95%. Show the math. A Taamul deal keeps no
+close-date history, so "close date slipped" is scored only from evidence
+in the notes or chat, or marked not visible. Flag a binding contract date (notice or renewal deadline) inside 45 days even when the close date is later. Weights flex to the org's
 historical win patterns when win-loss data exists.
 
 ## Step 5 - Stage reality check
@@ -95,7 +107,9 @@ gap; strengths; risks (each with evidence and mitigation); what's
 missing; recommended next actions (highest-leverage first, who/what/by
 when); and suggested crm updates (stage if mismatched, next step, close
 date if evidence says slip) - the ones the user accepts are applied via
-`update-opportunity`, or manually when writes are not available. This skill itself
+`update-opportunity`, or manually when writes are not available. Taamul
+Connect cannot change a deal: changes to a Taamul deal are a checklist
+the user applies on the Taamul pipeline board. This skill itself
 only reads.
 
 ## How it adapts (guidance for Claude; never show these labels to the user)
@@ -104,6 +118,7 @@ only reads.
 tiers:
   files-only:   review from book row + pasted transcript/notes; signal
                 adjustments limited to visible signals, noted
-  read-only:    live crm/WhatsApp/transcripts/chat evidence
-  gated-writes: none - suggestions hand off to update-opportunity
+  read-only:    live crm/deal/task/WhatsApp/transcripts/chat evidence
+  gated-writes: none - suggestions hand off to update-opportunity, or a
+                pipeline-board checklist for Taamul deals
 ```

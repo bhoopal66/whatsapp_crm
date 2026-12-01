@@ -25,7 +25,7 @@ the people you're missing.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for contacts and chats (`list_contacts` / `get_contact`; `create_contact` for dark contacts); contact roles and reporting lines from any other connected CRM or an upload | no (files fallback: book contacts + pasted attendee lists) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks): `list_contacts` / `get_contact`, the deal (`get_deal`, `list_deals` by contact_id), `create_contact` for dark contacts; contact roles and reporting lines from another connected CRM or an upload; say which was used | no (files fallback: book contacts + pasted attendee lists) |
 | taamul-connect | WhatsApp chat history per contact (`list_conversations` by contact, `list_messages`): last exchange and reply direction | no |
 | calendar | who has actually attended meetings | no |
 | transcripts | who spoke, what stance they took | no |
@@ -50,7 +50,10 @@ from.
 From the CRM: contact roles on the opp (role, primary flag) and the
 account's contacts (title, phone, email, reporting line where modeled),
 from Taamul Connect (`list_contacts` by company) and any other connected
-CRM or upload. WhatsApp: per contact, `list_conversations` by contact
+CRM or upload. A Taamul deal links one contact (`contact_id`) and
+carries no contact roles: that contact is the deal's primary person,
+and roles come from another CRM, the deal's `notes`, or the evidence
+below - never invented. WhatsApp: per contact, `list_conversations` by contact
 then `list_messages` - last exchange date and direction (did they reply,
 or did we write last?).
 Calendar: who has actually attended meetings. Transcripts: who spoke

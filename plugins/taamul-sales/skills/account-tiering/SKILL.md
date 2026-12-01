@@ -24,8 +24,8 @@ tier.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for contacts and chats; the account set with opps and contact titles from any other connected CRM or an upload | no (files fallback: uploaded book spreadsheet) |
-| taamul-connect | WhatsApp inbound-signal and contacts-engaged scoring rows (`list_contacts`, `list_conversations`, `list_messages`) | no (rows fall back to CRM activity, or are dropped; scores renormalized and noted) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); the account set and contact titles from any other connected CRM or an upload, which also supplies opps when the user keeps deals there | no (files fallback: uploaded book spreadsheet) |
+| taamul-connect | WhatsApp inbound-signal and contacts-engaged scoring rows (`list_contacts`, `list_conversations`, `list_messages`); the open-opportunity row (`list_deals` with `status` open, by contact) | no (rows fall back to CRM activity, or are dropped; scores renormalized and noted) |
 
 ## Inputs
 
@@ -42,8 +42,15 @@ personal scope: fail fast and ask, never silently widen to org-wide.
 ## Step 2 - Pull the account set
 
 From the CRM: accounts in scope with industry, size, revenue, type,
-owner, last activity, open opps (stage, amount, close date), and contact
-titles. Files fallback: the same columns from the uploaded book.
+owner, last activity, and contact titles. Files fallback: the same
+columns from the uploaded book.
+
+Open opps come first from Taamul Connect: for each matched contact
+(below), `list_deals` with its `contact_id` and `status` open (page to
+the end), reading `stage.name`, `value` and `currency`,
+`expected_close_date` and `owner.name`. Another connected CRM or the
+uploaded book is the fallback, or an addition when the user keeps deals
+there; say which was used.
 
 From Taamul Connect: match each account's people to Taamul contacts
 (`list_contacts` searches name or phone, not company - search by the

@@ -28,9 +28,9 @@ comparison artifact when it's a scan, not a read).
 | Tool type | Used for | Required? |
 |---|---|---|
 | enrichment | competitor public signals - launches, pricing moves, news | no (web primary; unverifiable items named) |
-| crm | Taamul Connect for contacts and chats; deals tagged competitive and win/loss by competitor from another connected CRM | no (files fallback: closed-opps export with a competitor column) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); another connected CRM for competitor and loss-reason fields, or when the user keeps deals there | no (files fallback: closed-opps export with a competitor column) |
 | transcripts | what customers actually say about the competitor | no (cross-reference customer-voice; pasted excerpts) |
-| taamul-connect | competitor mentions in customer WhatsApp chats (`list_conversations` by contact, `list_messages`) | no |
+| taamul-connect | won and lost deals with their notes (`list_deals` by `status`, `get_deal`, `list_pipelines`); competitor mentions in customer WhatsApp chats (`list_conversations` by contact, `list_messages`) | no |
 
 ## Step 1 - Ground
 
@@ -45,7 +45,16 @@ say so and work from transcript/chat mentions only, labeled as such.
 
 - **crm:** won/lost deals in the window (default 30 days) carrying a
   competitor value - amount, stage, close date, why-won and loss-reason
-  fields where recorded; plus a win/loss rollup per competitor.
+  fields where recorded; plus a win/loss rollup per competitor. Taamul
+  Connect first: `list_deals` with `status` won and with `status` lost,
+  paged to the end (the list is ordered by creation, so keep paging and
+  filter on `updated_at` for the window), reading `title`, `value` and
+  `currency`, `stage.name`, `expected_close_date`, `owner.name` and
+  `notes`. Taamul deals have no competitor or loss-reason field: say so,
+  and count a deal as against a competitor only when its `notes` or the
+  linked chat names that competitor, quoted. Another connected CRM with
+  those fields, or the uploaded export, is the fallback or an addition;
+  say which was used.
 - **transcripts + WhatsApp chats:** what customers say about the
   competitor, in their words - pull via `customer-voice`'s quote
   pipeline rather than duplicating it; each quote keeps source, date,
@@ -72,7 +81,7 @@ facts from interpretations.
 
 For "[competitor] in [deal]": pull the deal's own context (stage,
 players, what this customer has said on calls and in their WhatsApp
-chat), the relevant battlecard section, and how similar deals against
+chat; the Taamul deal via `get_deal` first, else the other crm), the relevant battlecard section, and how similar deals against
 this competitor actually ended. Answer as text: where they're strong
 (don't pretend otherwise), where this customer's needs don't match that
 strength, the trap question that surfaces the difference, proof points

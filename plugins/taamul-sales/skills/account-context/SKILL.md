@@ -23,8 +23,8 @@ the connected tools into a single brief that leads with current state.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for contacts and chats; account record, opps and activities from any other connected CRM or an uploaded export | no (files fallback: book spreadsheet rows) |
-| taamul-connect | the account's contacts (`list_contacts` by company, `get_contact`) and their WhatsApp chats (`list_conversations` by contact, `list_messages`) | no (skip section; say so) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); the account record and activities from any other connected CRM or an uploaded export | no (files fallback: book spreadsheet rows) |
+| taamul-connect | the account's contacts (`list_contacts` by company, `get_contact`), their WhatsApp chats (`list_conversations` by contact, `list_messages`), their deals (`list_deals` by contact, `list_pipelines` for stage order) and open tasks (`list_tasks` by contact) | no (skip section; say so) |
 | docs | account plans, proposals, MSAs | no |
 | transcripts | most recent call record + key point | no |
 | chat | internal chatter - deal desk, escalations | no |
@@ -42,8 +42,17 @@ From the CRM: the account (name, industry, size, revenue, type,
 location, owner, created/last-activity dates), then related records -
 open + recent closed opps (stage, amount, close date, next step, owner,
 last activity; ~10 most recent) and activities from the last 90 days
-(~10) - from the connected CRM or an uploaded export (Taamul Connect
-holds no deals). Contacts by last touch (~15): Taamul Connect
+(~10). Deals come first from Taamul Connect: `list_deals` with each of
+the account's contacts as `contact_id` (open, won and lost; page to the
+end), reading title, `value` and `currency`, `stage.name`,
+`expected_close_date`, `owner.name`, `notes` and `updated_at`, and
+`list_pipelines` once for stage order. Taamul has no next-step field:
+say so and quote the deal's `notes` or the chat as evidence, never an
+invented value. Open tasks on those contacts and deals: `list_tasks`
+with `status` open (title, due time, assignee). Another connected CRM or
+an uploaded export is the fallback, or an addition when the user keeps
+deals there; say which was used. The account record and activities come
+from that CRM or export. Contacts by last touch (~15): Taamul Connect
 `list_contacts` matching the account's company (name, phone, email,
 lead source, opt-out state), merged with the other CRM's contacts by
 phone or email, never silently. Files fallback: the matching rows of

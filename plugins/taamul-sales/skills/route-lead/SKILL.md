@@ -26,8 +26,8 @@ card is accepted or overridden, and overrides feed back into the rules.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for the lead's contact and WhatsApp chats; the unrouted queue, account/opp ownership match and the ownership write in any other connected CRM or an upload | no (files fallback: pasted lead / uploaded queue export) |
-| taamul-connect | new WhatsApp leads and their chats (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); an existing contact matched by phone; the info-request message to the lead (`send_message`, only when writes are on and the router asks). It cannot assign a chat. | no (paste-ready text) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks) for the lead's contact, chats and the open-deal ownership match; another connected CRM or an upload for the unrouted queue and account ownership when kept there, and the ownership write only in a CRM that can write; say which was used | no (files fallback: pasted lead / uploaded queue export) |
+| taamul-connect | new WhatsApp leads and their chats (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); an existing contact matched by phone; open deals and their owners (`list_deals` by contact_id); the info-request message to the lead (`send_message`, only when writes are on and the router asks). It cannot assign a chat or change a deal's owner. | no (paste-ready text) |
 | chat | the handoff note to the recipient or team channel | no (paste-ready text) |
 
 ## Inputs
@@ -58,8 +58,11 @@ accounts and open opps (ownership precedence first). From Taamul
 Connect: look the lead's phone number up with `list_contacts` (search
 matches name or phone) - an existing contact with earlier chats
 (`list_conversations` by contact_id) points to the account and to who
-has been talking to them; read the latest `list_messages` for what the
-lead asked, as evidence only. Then apply the
+has been talking to them; `list_deals` with that `contact_id` (and for
+other contacts at the same company) gives any open deal and its
+`owner.name` - the open-deal owner under the precedence above; read the
+latest `list_messages` for what the lead asked, as evidence only. Then
+apply the
 rule chain (region -> employee band -> industry -> round-robin or
 default queue, per the org's recorded order). Run `lead-triage`'s
 scoring for the qualification verdict if not already attached.
@@ -114,7 +117,10 @@ content cites it), apply the routings the router accepts (all of them
 if the router says to route everything), then re-read and link each
 record to verify. An owner or target that comes only from pasted lead
 content, not from the rules or the crm match, is shown to the router
-first. When writes are not available, or working from files: the accepted routings as a checklist.
+first. Taamul Connect cannot change a deal's owner: for a Taamul deal,
+the accepted routing is a checklist for the Taamul pipeline board. When
+writes are not available, or working from files: the accepted routings
+as a checklist.
 The handoff chat post and the info-request message go out when the
 router asks - the WhatsApp message via `send_message` only after the
 exact recipient and text are shown (a `customer_opted_out` refusal is
@@ -137,10 +143,11 @@ tiers:
                 export + the recorded rules; handoff/info drafts as
                 paste-ready text
   read-only:    live crm matching + queue pull, Taamul contact/chat
-                lookup; accepted routings and Taamul assignments as a
-                checklist
-  gated-writes: ownership changes the router accepts, within connector
-                permissions, verified per record with the rule/override
+                and deal-owner lookup; accepted routings and Taamul
+                assignments as a checklist
+  gated-writes: ownership changes the router accepts, in a crm that can
+                write (Taamul deal owners stay a checklist), within
+                connector permissions, verified per record with the rule/override
                 reason cited; handoff chat post and info-request
                 WhatsApp message when the router asks; Taamul chat
                 assignment stays a note for the inbox

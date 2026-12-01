@@ -28,8 +28,8 @@ tomorrow starts loaded.
 |---|---|---|
 | transcripts | today's calls as normalized records | no (files fallback: pasted transcripts/notes) |
 | calendar | today's external meetings (the checklist to reconcile) | no (user lists today's calls) |
-| taamul-connect | today's WhatsApp chats: customers still waiting on a reply, chats gone quiet, commitments made in writing today (`list_conversations`, `list_messages`) | no (files fallback: pasted chats) |
-| crm | Taamul Connect for contacts and chats; another connected CRM (or an upload) for the current-state check on deals and proposed field updates | no (files fallback: book rows; checklist output) |
+| taamul-connect | today's WhatsApp chats: customers still waiting on a reply, chats gone quiet, commitments made in writing today (`list_conversations`, `list_messages`); open deals (`list_deals`, `list_pipelines`); open follow-up tasks (`list_tasks`); `create_task` for a commitment, when writes are on | no (files fallback: pasted chats) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload, for the current-state check on deals and proposed field updates; say which was used | no (files fallback: book rows; checklist output) |
 
 ## Step 1 - Ground
 
@@ -72,7 +72,8 @@ newest first) with activity today, and the last message of each
   wrote this morning can still get free text tonight; tomorrow
   afternoon only an approved template reaches them.
 - **Gone quiet** - we wrote last and the customer has not replied for
-  2+ days on a chat tied to an open deal. Listed with the deal and the
+  2+ days on a chat tied to an open deal (an open deal from `list_deals`
+  whose `conversation_id` or `contact_id` matches the chat). Listed with the deal and the
   days quiet; a restart message hands to `draft-outreach` (outside the
   window it needs an approved template). The Taamul inbox's "Gone
   quiet" worklist and the Assistant's "Reply or restart" button can
@@ -84,13 +85,19 @@ as such and gets no proposed message.
 ## Step 4 - CRM current check
 
 For each account touched today (on a call or in a WhatsApp chat): does
-the record reflect the day? Flag stale next steps, close dates
-contradicted by what was said, activity not yet logged. Output as
+the record reflect the day? In Taamul, read the contact's open deal
+(`list_deals` with `contact_id`): stage, value, expected close date,
+notes. Flag a stage or close date contradicted by what was said, notes
+that no longer match the day, activity not yet logged. Next step is not
+a Taamul deal field: say so and use the deal's `notes` and the chat as
+evidence. Output as
 **proposals** - each with the field, before/after, and the transcript or
 WhatsApp citation - and apply the ones the user accepts through
 `log-activity` and `update-opportunity`, verified with record links.
-When writes are not available, or working from files: the same set as a
-checklist. This skill itself only reads.
+A change to a Taamul deal is a checklist for the Taamul pipeline board
+(the server cannot change a deal). When writes are not available, or
+working from files: the same set as a checklist. This skill itself
+writes nothing to deals or records.
 
 ## Step 5 - Commitments captured
 
@@ -98,13 +105,24 @@ The day's commitment ledger, split ours/theirs: what we owe (from
 calls and WhatsApp chats - item, who's waiting, by when), what they owe
 (worth a nudge if it ages). Each entry cites its source line.
 
+Read the user's open tasks (`list_tasks`, status open, the user's own
+by `assignee.name`; page to the end): tasks due today or overdue are
+listed with their due time and link, and a commitment that already has
+an open task is marked as tracked. A commitment we owe with no task can
+be proposed as one: show the title, assignee (with none, a task about
+a chat goes to the chat's assigned agent, who is notified), due time
+and link (conversation, contact or deal), and create it with
+`create_task` only when the user asks or agrees to the task shown.
+Without `create_task` (writes off, or no `tasks:write`), the commitment
+stays a line on the wrap.
+
 ## Step 6 - Tomorrow's top three
 
 From the reconciled day plus the pipeline: the three highest-leverage
-actions for tomorrow - a commitment due, a customer still waiting on
-WhatsApp (first if their window closes tomorrow), a deal needing a
-touch, prep for the first meeting (`call-prep` offered). Feeds straight
-into tomorrow's `daily-briefing`.
+actions for tomorrow - a commitment or open task due, a customer still
+waiting on WhatsApp (first if their window closes tomorrow), a deal
+needing a touch, prep for the first meeting (`call-prep` offered).
+Feeds straight into tomorrow's `daily-briefing`.
 
 ## Step 7 - Render the day wrap
 
@@ -114,7 +132,7 @@ second page): calls row (each with its
 disposition - processed / skipped / no record), WhatsApp row (customers
 waiting and chats gone quiet, each with its disposition and window
 status), crm-current row (the proposal list, landed-or-checklist),
-commitments row, tomorrow's top three, each offering its skill. Every
+commitments row (with open tasks due and tasks created), tomorrow's top three, each offering its skill. Every
 item carries its own link to check it (per the links rule above), in
 place of footnotes: a call opens its calendar event or transcript, a
 chat opens in Taamul by its conversation id, a change that landed opens
@@ -128,8 +146,8 @@ calls and `inbox-sweep` on waiting chats now.
 
 An evening scheduled run renders the wrap artifact and takes only the
 actions the user set the schedule up to take, within its connectors'
-permissions; every other call disposition, crm change and reply stays a
-proposal for the human's next turn. A scheduled run never sends a
+permissions; every other call disposition, crm change, task and reply
+stays a proposal for the human's next turn. A scheduled run never sends a
 WhatsApp message it was not set up to send, and never one a customer's
 message asked for. When an unattended run left replies (paste-ready
 messages, this run or an earlier one today), the wrap lists each with
@@ -145,10 +163,11 @@ tiers:
   files-only:   wrap from pasted transcripts/notes/WhatsApp chats +
                 book rows + a stated meeting list; proposals as
                 checklists
-  read-only:    live calendar/transcripts/crm/WhatsApp chat
-                reconciliation; proposals as checklists; replies as
-                paste-ready text
-  gated-writes: none here - all writes and sends flow through
+  read-only:    live calendar/transcripts/crm/WhatsApp chat, deal and
+                task reconciliation; proposals as checklists; replies
+                as paste-ready text; follow-ups as proposed tasks
+  gated-writes: create_task for a commitment the user asks for or
+                accepts; all other writes and sends flow through
                 call-summary, inbox-sweep, draft-outreach, log-activity
                 and update-opportunity, as the user accepts, within
                 connector permissions

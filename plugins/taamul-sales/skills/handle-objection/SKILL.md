@@ -24,10 +24,10 @@ gone, and the evidence from your own customers that answers it.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for contacts and chats; the deal's stage, size, players and win/loss history from any other connected CRM or an uploaded export | no (files fallback: stated deal context) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: the deal's stage, size, players and win/loss history; say which was used | no (files fallback: stated deal context) |
 | transcripts | customer-voice quotes; how the objection landed | no (files fallback: pasted excerpt) |
 | docs | case studies, ROI docs, vetted security/compliance docs | no |
-| taamul-connect | the WhatsApp chat the objection arrived in (`list_conversations` by contact, `list_messages`); the reply's send, when asked | no |
+| taamul-connect | the WhatsApp chat the objection arrived in (`list_conversations` by contact, `list_messages`); the deal it is in (`list_deals` by contact_id, `get_deal`); won and lost deals for history (`list_deals` by status); the reply's send, when asked | no |
 
 ## Inputs
 
@@ -53,13 +53,17 @@ the response differs.
 ## Step 3 - Pull your own evidence
 
 - **Win/loss history** (`win-loss-review` pulls): how deals where this
-  objection appeared actually ended; what the wins did differently
+  objection appeared actually ended; what the wins did differently (in
+  Taamul, won and lost deals with their `notes` and chats; a loss
+  reason is evidence only where the notes or chat state one)
 - **Customer voice** (`customer-voice` pull): verbatim quotes from
   existing customers that speak to this exact concern, sources named
 - **docs:** case studies, ROI docs, security/compliance docs already
   vetted for external use
-- **The deal itself:** what this customer has already told you that
-  contradicts or sharpens the objection - their own stated pain and
+- **The deal itself:** the contact's open deal in Taamul (`list_deals`
+  with `contact_id`: stage, value, notes) or the other CRM; what this
+  customer has already told you that contradicts or sharpens the
+  objection - their own stated pain and
   metrics are the best rebuttal (cite the call or the WhatsApp message)
 
 ## Step 4 - Build the response

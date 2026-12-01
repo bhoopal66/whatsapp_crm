@@ -53,6 +53,7 @@ export class TaamulClient {
   private readonly apiKey: string;
   /** Keys of broadcasts without a success yet, by what they send. */
   private readonly openBroadcasts = new Map<string, string>();
+  private readonly openTasks = new Map<string, string>();
 
   constructor(config: Pick<Config, 'baseUrl' | 'apiKey'>) {
     this.baseUrl = config.baseUrl;
@@ -236,6 +237,57 @@ export class TaamulClient {
     query: { limit?: number; cursor?: string },
   ): Promise<Paginated<unknown>> {
     return this.list(`/conversations/${encodeURIComponent(id)}/messages`, query);
+  }
+
+  // --- Pipelines, deals and tasks -----------------------------------
+
+  listPipelines(): Promise<{ data: unknown }> {
+    return this.request('GET', '/pipelines');
+  }
+
+  listDeals(query: {
+    limit?: number;
+    cursor?: string;
+    status?: string;
+    pipeline_id?: string;
+    stage_id?: string;
+    contact_id?: string;
+    owner?: string;
+  }): Promise<Paginated<unknown>> {
+    return this.list('/deals', query);
+  }
+
+  getDeal(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/deals/${encodeURIComponent(id)}`);
+  }
+
+  listTasks(query: {
+    limit?: number;
+    cursor?: string;
+    status?: string;
+    contact_id?: string;
+    conversation_id?: string;
+    deal_id?: string;
+    assigned_to?: string;
+  }): Promise<Paginated<unknown>> {
+    return this.list('/tasks', query);
+  }
+
+  async createTask(body: unknown): Promise<{ data: unknown }> {
+    // As for broadcasts: the same call made again (after a timeout) takes
+    // the same key and is answered with the task it created. Only a
+    // success ends the key, so the same task can be created again later.
+    const content = createHash('sha256')
+      .update(JSON.stringify(body))
+      .digest('hex');
+    const key = this.openTasks.get(content) ?? randomUUID();
+    this.openTasks.set(content, key);
+    const answer = await this.request('POST', '/tasks', {
+      body,
+      idempotencyKey: key,
+    });
+    this.openTasks.delete(content);
+    return answer;
   }
 
   // --- Broadcasts ---------------------------------------------------

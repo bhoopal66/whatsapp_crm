@@ -33,8 +33,12 @@ before starting Claude:
 | `TAAMUL_ENABLE_BROADCASTS` | `true` (with a `broadcasts:send` key) only if skills may launch a template broadcast when you ask. Leave unset otherwise. |
 
 Give the key only the scopes you want used:
-- `contacts:read`, `conversations:read` and `messages:read` to read;
-- add `messages:send` (and `contacts:write`) to send.
+- `contacts:read`, `conversations:read` and `messages:read` to read
+  chats;
+- `deals:read` for pipelines and deals, and `tasks:read` for follow-up
+  tasks;
+- add `messages:send` (and `contacts:write`) to send, and `tasks:write`
+  to create follow-up tasks.
 
 A read-only key with writes off cannot send anything; the skills then
 give you the message to paste. Run `/taamul-sales:setup` once to check
@@ -63,14 +67,20 @@ the connection and teach it how you write on WhatsApp.
 
 ## What Taamul Connect provides, and what it does not
 
-The `taamul-connect` server reads contacts, chats and messages, and,
-with writes on, sends a message, sends a broadcast, and creates or
-updates a contact.
+The `taamul-connect` server reads contacts, chats, messages, pipelines,
+deals and follow-up tasks. With writes on, it sends a message, sends a
+broadcast, creates a follow-up task, and creates or updates a contact.
 
-It does not expose deals, pipelines, tasks, notes, call transcripts or
-the template list. For deals, stages and forecasts, the skills read
-another connected CRM or an uploaded export, as the original plugin
-does without a CRM. Logging a note gives you paste-ready text for the
+It cannot:
+- change or create a deal: a stage or amount change is a checklist you
+  apply on the Taamul pipeline board, or a write to another CRM if you
+  connect one;
+- write notes;
+- assign chats;
+- read call transcripts;
+- list templates.
+
+A logged call or meeting gives you its note as paste-ready text for the
 Taamul contact. Inside Taamul Connect itself:
 - My worklist's **Gone quiet** list and the inbox Assistant's
   **Reply or restart** do the quiet-chat restart from the app;

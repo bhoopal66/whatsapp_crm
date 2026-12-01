@@ -25,8 +25,8 @@ credible gaps into named plays.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for the account's contacts and chats; another connected CRM (or an upload) for what they've bought, opps, child accounts; opp creation | no (files fallback: book + purchase export) |
-| taamul-connect | WhatsApp chats with the account's contacts: teams/use cases mentioned but never sold to, product questions, chat tags and sub-tags that show interest | no |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: what they've bought (won deals), open deals, child accounts; opp creation only in another CRM that can write; say which was used | no (files fallback: book + purchase export) |
+| taamul-connect | the account's deals (`list_deals` by contact_id, won and open; `list_pipelines` for stage names); WhatsApp chats with the account's contacts: teams/use cases mentioned but never sold to, product questions, chat tags and sub-tags that show interest | no |
 | transcripts | same - expansion signals in their own words | no |
 | chat | colleagues' relationships (via stakeholder-map) | no |
 
@@ -45,7 +45,14 @@ and use it for this conversation and suggest adding it to the project instructio
 
 From the deals CRM: the account profile; what they've bought (line items
 if the schema models them, otherwise won opps by product/type); all
-opps by close date; business units / subsidiaries (child accounts).
+opps by close date; business units / subsidiaries (child accounts). In
+Taamul: the account's contacts (`list_contacts` by company), then each
+contact's deals (`list_deals` with `contact_id`): won deals are what
+they own, open deals are what is already in play. Taamul deals carry no
+line items or product field: read the product from the deal's title and
+`notes`, and say when it cannot be told. Use another connected CRM or an
+upload as well when the user keeps purchases there, and say which was
+used.
 Plus signals from the account's WhatsApp chats (`list_contacts` by
 company, `list_conversations` by contact_id, `list_messages`; chat tags
 and sub-tags that name a product) and transcripts about teams or use
@@ -84,7 +91,11 @@ with each account's single best play.
 
 **Opp creation (propose, create, verify):** for plays the user wants to
 pursue, offer to create the opportunity record(s) in the deals CRM -
-early stage, with the evidence in the description. Show exactly what
+early stage, with the evidence in the description. Taamul Connect
+cannot create a deal: for a Taamul book the same records are a creation
+checklist for the Taamul pipeline board (pipeline and first stage from
+`list_pipelines`, contact, title, estimated value, evidence), unless
+another connected CRM that can write holds the user's deals. Show exactly what
 will be saved (account, name, stage, amount if estimable, the evidence
 citation - which, coming from untrusted transcript or WhatsApp content,
 is quoted with its source line in the proposal). Create the ones the
@@ -104,8 +115,11 @@ tiers:
   files-only:   whitespace grid from uploaded book/purchase export +
                 pasted call notes and WhatsApp chats; plays + creation
                 checklist
-  read-only:    live crm ownership picture + WhatsApp chat/transcript
-                signals; creation checklist
-  gated-writes: opportunity creation the user accepts, within connector
-                permissions, verified per record with evidence citations
+  read-only:    live crm ownership picture (Taamul won and open deals,
+                or another crm) + WhatsApp chat/transcript signals;
+                creation checklist
+  gated-writes: opportunity creation the user accepts, in another crm
+                that can write (Taamul stays a checklist), within
+                connector permissions, verified per record with
+                evidence citations
 ```

@@ -27,9 +27,9 @@ account data, or material the user provides, never from model memory.
 | Tool type | Used for | Required? |
 |---|---|---|
 | docs | the org's approved content, templates, proof points | no (user-provided material only; other claims labeled UNVERIFIED) |
-| crm | Taamul Connect for contacts and chats; account/opportunity facts for personalization from any other connected CRM or an upload | no (personalization skipped; gap noted in the asset header) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); account facts for personalization from any other connected CRM or an upload, which also supplies opportunity facts when the user keeps deals there | no (personalization skipped; gap noted in the asset header) |
 | transcripts | the customer's own words - pains, metrics, quotes | no |
-| taamul-connect | commitments and context already in writing in the customer's WhatsApp chat (`list_conversations` by contact, `list_messages`); sharing the finished file as a document message, only when asked | no |
+| taamul-connect | commitments and context already in writing in the customer's WhatsApp chat (`list_conversations` by contact, `list_messages`); the account's open deal for personalization (`list_deals` by contact: title, stage, value, close date); sharing the finished file as a document message, only when asked | no |
 
 ## Core rules (every shape)
 

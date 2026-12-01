@@ -24,8 +24,8 @@ and sets up the next phase.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect (`taamul-connect`) is the CRM of record for contacts and chats; account, opps, activities and cases/tickets if modeled come from any other connected CRM or an upload | no (files fallback: book row + pasted history) |
-| taamul-connect | the account's contacts (`list_contacts`, `get_contact`); WhatsApp chat cadence and engagement vs prior period (`list_conversations`, `list_messages`) | no (dimension marked not visible) |
+| crm | Taamul Connect (`taamul-connect`) is the CRM of record for contacts, chats, pipelines, deals and tasks; the account record, activities and cases/tickets if modeled come from any other connected CRM or an upload, which also supplies opps when the user keeps deals there | no (files fallback: book row + pasted history) |
+| taamul-connect | the account's contacts (`list_contacts`, `get_contact`); WhatsApp chat cadence and engagement vs prior period (`list_conversations`, `list_messages`); the account's deals (`list_deals` by contact, `list_pipelines`) and open tasks (`list_tasks`) | no (dimension marked not visible) |
 | calendar | meeting cadence trend | no (same) |
 | docs | success plan, past QBR decks, notes | no |
 | transcripts | sentiment and commitments from recent calls | no |
@@ -51,6 +51,15 @@ Cite every value as read.
 From the CRM: the account (owner, type, industry); all opps by close
 date (type, stage, amount, won/lost); activities last 90 days; support
 cases last 90 days if the schema models them (skip gracefully if not).
+Opps come first from Taamul Connect: `list_deals` with each of the
+account's contacts as `contact_id` (open, won and lost; page to the
+end), reading `stage.name`, `value` and `currency`, `status`,
+`expected_close_date`, `owner.name` and `notes`, with `list_pipelines`
+once for stage order; Taamul deals have no type field, so say so rather
+than guess one. Open tasks on those contacts and deals (`list_tasks`
+with `status` open), with any past their `due_at` noted as overdue.
+Another connected CRM or an upload is the fallback, or an addition when
+the user keeps deals there; say which was used.
 WhatsApp (`taamul-connect`): find the account's contacts with
 `list_contacts` (its search matches name or phone, not company - search
 by the stakeholder names or numbers from the CRM, or page through and
@@ -103,7 +112,8 @@ everything else stays as proposed changes in the artifact. A value, record or co
    with sources
 2. **Adoption story** - what's working, what's underused (visible facts
    only)
-3. **Open items** - escalations resolved/open, last QBR commitments
+3. **Open items** - escalations resolved/open, last QBR commitments,
+   open Taamul tasks on the account
 4. **Next phase** - expansion plays (`expansion-whitespace`) and renewal
    framing (`renewal-radar`) worth raising
 5. **Agenda + attendees** - who should be in the room from the
@@ -117,8 +127,8 @@ Offer the agenda as a doc and the meeting via `schedule-meeting`.
 tiers:
   files-only:   health read from book row + pasted activity/notes;
                 invisible dimensions named, not guessed
-  read-only:    live crm/WhatsApp chat/calendar/docs signals; updates as
-                checklist
+  read-only:    live crm/deal/task/WhatsApp chat/calendar/docs signals;
+                updates as checklist
   gated-writes: health/status field updates the user accepts, within
                 connector permissions, verified; meeting booking hands
                 to schedule-meeting

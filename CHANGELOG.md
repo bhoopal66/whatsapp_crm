@@ -12,6 +12,19 @@ and polish.
 
 ## [Unreleased]
 
+### Added: pipelines, deals and tasks in the public API and the MCP server (**Migration required: 379**)
+
+- New read endpoints with the `deals:read` scope:
+  - `GET /api/v1/pipelines`: pipelines with their stages in order.
+  - `GET /api/v1/deals`: filter by status, pipeline, stage, contact or owner.
+  - `GET /api/v1/deals/{id}`.
+  - Each deal names its stage and its owner.
+- Tasks:
+  - `GET /api/v1/tasks` (scope `tasks:read`).
+  - `POST /api/v1/tasks` (scope `tasks:write`) creates a follow-up task. It defaults to the chat's assigned agent and contact, and notifies the assignee. An `Idempotency-Key` means a retry never creates a second task.
+- The MCP server (`taamul-connect-mcp`) gains `list_pipelines`, `list_deals`, `get_deal` and `list_tasks`, plus `create_task` when writes are on. The `taamul-sales` plugin uses them, so deals, forecasts and follow-ups work on Taamul without another CRM.
+- Apply `supabase/migrations/379_task_source_api.sql`. It allows the task source `api` and is re-runnable. Grant the new scopes to an API key in Settings → Integrations → API keys.
+
 ### Added: a WhatsApp-first sales plugin for Claude (`plugins/taamul-sales`)
 
 - A Claude Code / Cowork plugin with 36 sales skills: call prep and follow-up, WhatsApp inbox sweep, outreach, deal and pipeline reviews, forecast, renewals and more. It is adapted from Anthropic's sales plugin (Apache-2.0) so that every customer email is a WhatsApp message through Taamul Connect's MCP server.

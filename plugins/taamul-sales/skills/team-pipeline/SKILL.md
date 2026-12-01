@@ -24,8 +24,8 @@ where to spend coaching time.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for contacts and chats; team membership, team opps and closed-won from any other connected CRM or an upload | no (files fallback: uploaded team pipeline export) |
-| taamul-connect | WhatsApp engagement on the deals that matter - who wrote last, days since the customer's last message, reply speed, chats gone quiet (`list_contacts`, `list_conversations`, `list_messages`) | no (WhatsApp signals noted absent) |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: team opps and closed-won; team membership from another CRM where it models a hierarchy, else the leader's list; say which was used | no (files fallback: uploaded team pipeline export) |
+| taamul-connect | team deals (`list_pipelines`, `list_deals` by owner); WhatsApp engagement on the deals that matter - who wrote last, days since the customer's last message, reply speed, chats gone quiet (`list_contacts`, `list_conversations`, `list_messages`) | no (WhatsApp signals noted absent) |
 | chat | what reps have already flagged in the team channel | no (Monday questions skip the already-flagged check) |
 
 ## Inputs
@@ -44,23 +44,34 @@ quotas aren't visible anywhere, ask once and remember for the session.
 
 From the CRM: active users reporting to the leader (manager
 hierarchy, role hierarchy, or the provided list - whichever the org's
-schema actually models).
+schema actually models). Taamul deals name each rep through
+`owner {user_id, name}`, but Taamul does not expose who reports to
+whom: with Taamul only, take the reps from the leader's list of names
+(ask once when "my team" is not otherwise known) and match each by
+`owner.name`.
 
 ## Step 3 - Pull team opportunities
 
 Team opps closing this period (account, owner, stage, forecast
 category, amount, close date, next step, last activity, created date),
-plus closed-won this period per rep.
+plus closed-won this period per rep. In Taamul: `list_pipelines` once
+for stage order, then `list_deals` with each rep's `owner` (their
+`owner.user_id`) and status open, and won, paged to the end, kept where
+`expected_close_date` falls in the period. Forecast category,
+probability and next step are not in Taamul: say so, bucket by stage
+under the grounded mapping, and use the deal's `notes` as evidence.
 
 ## Step 4 - Per-rep scoreboard
 
-Per rep: closed, commit, weighted (sum of amount x probability), gap vs
+Per rep: closed, commit, weighted (sum of amount x probability, only
+where the CRM has a probability; otherwise left out and said so), gap vs
 quota, and a one-word **Call** - Ahead / On-track / Behind. When
 WhatsApp signals were read, add per rep: chats on their deals where the
 customer wrote last and is still waiting, chats gone quiet, and typical
-reply speed (a conversation's assigned agent is an id; match it to the
-rep only from a mapping the leader gave or the CRM's deal contacts,
-never by guessing). Tip: if a
+reply speed (a conversation's `assigned_agent_id` is the same kind of
+id as a Taamul deal's `owner.user_id`, so the rep's name comes from
+`owner.name`; a chat whose agent matches no owner is counted as
+unmatched, never guessed). Tip: if a
 rep's commit exceeds their weighted, their stages are probably
 optimistic - challenge it.
 
@@ -115,7 +126,8 @@ reads; any fix hands off to the skills that make changes (update-opportunity, lo
 tiers:
   files-only:   full rollup from an uploaded team pipeline export +
                 stated quotas
-  read-only:    live crm hierarchy + opps + team-chat context +
+  read-only:    live crm hierarchy (or the leader's list) + opps
+                (Taamul deals or another crm) + team-chat context +
                 WhatsApp engagement on key deals
   gated-writes: none - hygiene fixes hand off to update-opportunity;
                 Monday questions post to chat when the user asks

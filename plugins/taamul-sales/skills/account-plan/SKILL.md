@@ -25,8 +25,8 @@ the highlights where the team can see them.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| crm | Taamul Connect for the account's contacts and chats; another connected CRM (or an upload) for the account record, opps and activities; highlight sync-back | no (files fallback: book rows; checklist output) |
-| taamul-connect | the account's contacts (`list_contacts`, by company), their WhatsApp chats and recent messages: active topics, stated goals, open asks | no |
+| crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); another connected CRM (or an upload) for the account record and activities, or for deals the user keeps there; highlight sync-back | no (files fallback: book rows; checklist output) |
+| taamul-connect | the account's contacts (`list_contacts`, by company), their WhatsApp chats and recent messages (active topics, stated goals, open asks), their deals (`list_deals` by contact, `list_pipelines`), open tasks (`list_tasks`), and plan actions as tasks (`create_task`, when writes are on) | no |
 | docs | existing plan doc, proposals, QBR decks; the plan doc output | no (plan renders as artifact/text instead) |
 | transcripts | their stated goals and initiatives | no |
 | enrichment | public signals on their goals | no (say what could not be verified) |
@@ -44,9 +44,16 @@ and org context (inferred from what is connected or uploaded; if the answer depe
 
 ## Step 2 - Gather the account picture
 
-From the deals CRM: the account record (profile, size, owner), all opps
-ordered open-first by close date (stage, amount, close date, forecast
-category, next step), and the last ~25 activities. Taamul Connect: the
+Deals from Taamul Connect first: `list_deals` with each of the account's
+contacts as `contact_id` (page to the end), ordered open-first by
+`expected_close_date` (`stage.name`, `value` and `currency`, close date,
+`owner.name`, `notes`), with `list_pipelines` read once for stage order.
+Forecast category and next step are not in Taamul: say so and use the
+deal's `notes` or the chat as evidence, never an invented value. Open
+tasks: `list_tasks` by contact and by deal. Another connected CRM or an
+uploaded export is the fallback, or an addition when the user keeps deals
+there; say which was used. From that CRM or export: the account record
+(profile, size, owner) and the last ~25 activities. Taamul Connect: the
 account's contacts (match on company, then on the phone numbers the CRM
 holds), each one's chats (`list_conversations` by contact_id, with chat
 tag and sub-tag) and recent messages (`list_messages`) - what they ask
@@ -82,7 +89,14 @@ session).
 - **CRM (propose, apply, verify):** offer to update the account
   description (or the org's plan-summary fields per the live schema)
   with the 3-5 line summary, and next step on open opps with their plan
-  actions. Show exact before/after and cite the plan section (and any
+  actions, in a connected CRM that has those fields. Taamul Connect
+  cannot change a deal: a change to a Taamul deal (stage, amount, close
+  date, owner, status) goes in a checklist the user applies on the
+  Taamul pipeline board. A dated plan action with an owner can be
+  proposed as a Taamul task (`create_task`: title, `assigned_to`,
+  `due_at`, linked by `deal_id` or `contact_id`; the assignee is
+  notified), created only when the user asks or agrees after seeing its
+  title, assignee, due time and link. Show exact before/after and cite the plan section (and any
   transcript or WhatsApp evidence line) behind each value; apply the ones the
   user accepts (or all, if they say so) and verify each with a record
   link. When writes are not available, or working from files: the same set as a checklist. Scheduled
@@ -100,9 +114,10 @@ tiers:
   files-only:   plan drafted from uploaded book rows + pasted notes/
                 transcripts/WhatsApp chats; delivered as artifact +
                 checklist
-  read-only:    live crm/docs/transcript/WhatsApp chat reads; doc
-                created; crm sync as checklist
+  read-only:    live crm/docs/transcript/WhatsApp chat/deal/task reads;
+                doc created; crm sync as checklist
   gated-writes: doc refresh in place; crm summary + next-step sync the
                 user accepts, within connector permissions, verified
-                per field
+                per field; plan actions as Taamul tasks the user agrees
+                to; Taamul deal changes stay a checklist
 ```
