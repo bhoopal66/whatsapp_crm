@@ -10,12 +10,14 @@ const m = vi.hoisted(() => ({
   sendGroupText: vi.fn(),
   sendGroupTemplate: vi.fn(),
   sendGroupMedia: vi.fn(),
+  getCurrentAccount: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', () => {
   class UnauthorizedError extends Error {}
   return {
     UnauthorizedError,
+    getCurrentAccount: m.getCurrentAccount,
     toErrorResponse: (err: unknown) =>
       Response.json(
         { error: 'x' },
@@ -110,6 +112,7 @@ beforeEach(() => {
   m.sendGroupText.mockResolvedValue({ messageId: 'wamid.T' });
   m.sendGroupTemplate.mockResolvedValue({ messageId: 'wamid.P' });
   m.sendGroupMedia.mockResolvedValue({ messageId: 'wamid.M' });
+  m.getCurrentAccount.mockResolvedValue({ role: 'agent', department: 'sales' });
   seed(new Date(Date.now() + HOUR).toISOString());
 });
 
@@ -207,6 +210,32 @@ describe('POST /api/deal-rooms/[id]/messages', () => {
       );
       expect((await post(template)).status).toBe(201);
     }
+  });
+
+  it('refuses an hr_ template to staff outside HR, sending nothing', async () => {
+    const res = await post({ templateName: 'hr_offer', language: 'en' });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: 'This template is for the HR team only.',
+      code: 'hr_template',
+    });
+    expect(m.sendGroupTemplate).not.toHaveBeenCalled();
+    expect(mem.rpcCalls).not.toContainEqual([
+      'deal_room_record_message',
+      expect.anything(),
+    ]);
+  });
+
+  it('sends an hr_ template for HR staff and for an admin', async () => {
+    for (const who of [
+      { role: 'agent', department: 'hr' },
+      { role: 'admin', department: 'sales' },
+    ]) {
+      m.getCurrentAccount.mockResolvedValue(who);
+      const res = await post({ templateName: 'hr_offer', language: 'en' });
+      expect(res.status).toBe(201);
+    }
+    expect(m.sendGroupTemplate).toHaveBeenCalledTimes(2);
   });
 
   it('stops one person at 30 sends a minute and the room at 60', async () => {

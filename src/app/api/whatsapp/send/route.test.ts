@@ -17,6 +17,8 @@ let contactRow: Record<string, unknown> | null = null;
 // The caller's role, as `requireRole` reads it off the profile. Sending
 // requires 'agent'; 'viewer' must be refused before anything reaches Meta.
 let callerRole: string = 'admin';
+// The caller's department (migration 192); HR templates follow it.
+let callerDepartment: string = 'sales';
 // Extra whatsapp_config rows (e.g. a personal number) listed after the
 // company Whapi channel; empty = the single company channel.
 let extraConfigRows: Array<Record<string, unknown>> = [];
@@ -54,7 +56,11 @@ function makeSupabaseMock() {
       switch (table) {
         case 'profiles':
           return {
-            data: { account_id: 'acct-1', account_role: callerRole },
+            data: {
+              account_id: 'acct-1',
+              account_role: callerRole,
+              department: callerDepartment,
+            },
             error: null,
           };
         case 'accounts':
@@ -524,6 +530,65 @@ describe('POST /api/whatsapp/send — role enforcement', () => {
   it('allows an agent through', async () => {
     callerRole = 'agent';
 
+    const res = await postContactTemplate();
+
+    expect(res.status).toBe(200);
+    expect(sendTemplateMessage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('POST /api/whatsapp/send — HR templates', () => {
+  beforeEach(() => {
+    conversationInserts.length = 0;
+    messageInserts.length = 0;
+    existingConversation = null;
+    createdConversation = null;
+    contactRow = CONTACT;
+    callerRole = 'agent';
+    callerDepartment = 'sales';
+    extraConfigRows = [];
+    supabaseMock = makeSupabaseMock();
+    sendTemplateMessage.mockClear();
+  });
+
+  afterEach(() => {
+    callerDepartment = 'sales';
+    vi.clearAllMocks();
+  });
+
+  it('refuses an hr_ template for a sales agent, before opening a chat or sending', async () => {
+    const res = await postContactTemplate({ template_name: 'HR_offer' });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: 'This template is for the HR team only.',
+      code: 'hr_template',
+      retryable: false,
+    });
+    expect(conversationInserts).toHaveLength(0);
+    expect(sendTemplateMessage).not.toHaveBeenCalled();
+    expect(messageInserts).toHaveLength(0);
+  });
+
+  it('lets an HR agent past the guard', async () => {
+    callerDepartment = 'hr';
+
+    const res = await postContactTemplate({ template_name: 'hr_offer' });
+
+    expect(res.status).toBe(200);
+    expect(sendTemplateMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets an admin outside HR past the guard', async () => {
+    callerRole = 'admin';
+
+    const res = await postContactTemplate({ template_name: 'hr_offer' });
+
+    expect(res.status).toBe(200);
+    expect(sendTemplateMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves other templates to a sales agent alone', async () => {
     const res = await postContactTemplate();
 
     expect(res.status).toBe(200);

@@ -73,6 +73,7 @@ import {
 import { roomSendOutcome } from '@/lib/deal-rooms/send-outcome';
 import { rightColumn, withRightColumn } from '@/lib/chat/panels';
 import { renderTemplateBody } from '@/lib/whatsapp/template-body';
+import { visibleToSender } from '@/lib/whatsapp/hr-templates';
 import { cn } from '@/lib/utils';
 
 export interface RoomContext {
@@ -571,7 +572,7 @@ function GroupComposer({
   const t = useTranslations('Chat.rooms');
   const tPicker = useTranslations('Inbox.templatePicker');
   const { sb } = useChatWorkspaceContext();
-  const { accountId } = useAuth();
+  const { accountId, accountRole, department } = useAuth();
   const [text, setText] = useState('');
   // What is in the box now: the box stays live while a send is in flight.
   const textRef = useRef(text);
@@ -612,9 +613,14 @@ function GroupComposer({
     };
   }, [sb, accountId, wantTemplates]);
 
+  // `hr_` templates only for HR staff, owners and admins; the route
+  // refuses them to anyone else.
   const options = useMemo(
-    () => roomTemplateOptions(templates ?? []),
-    [templates]
+    () =>
+      roomTemplateOptions(
+        visibleToSender(templates ?? [], { role: accountRole, department })
+      ),
+    [templates, accountRole, department]
   );
   const template =
     options.find((o) => !o.reason && o.template.id === picked)?.template ??

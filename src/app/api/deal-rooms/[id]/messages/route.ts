@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 
-import { UnauthorizedError, toErrorResponse } from '@/lib/auth/account';
+import {
+  UnauthorizedError,
+  getCurrentAccount,
+  toErrorResponse,
+} from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/automations/admin-client';
 import {
   parseMediaForm,
@@ -18,6 +22,11 @@ import {
   AuthUnavailableError,
   isAuthUnavailable,
 } from '@/lib/auth/auth-unavailable';
+import {
+  HR_TEMPLATE_REFUSAL_CODE,
+  HR_TEMPLATE_REFUSAL_MESSAGE,
+  refusesHrTemplate,
+} from '@/lib/whatsapp/hr-templates';
 
 /** One gateway round trip. */
 export const maxDuration = 60;
@@ -109,6 +118,20 @@ export async function POST(
       if (accessError || access === 'guest') {
         return NextResponse.json(
           { error: 'Only staff can send a template', code: 'forbidden' },
+          { status: 403 }
+        );
+      }
+      // An `hr_` template is for HR staff, owners and admins only
+      // (lib/whatsapp/hr-templates.ts), read off the caller's active
+      // profile: staff access to a room is through the active workspace.
+      if (
+        refusesHrTemplate(parsed.value.templateName, await getCurrentAccount())
+      ) {
+        return NextResponse.json(
+          {
+            error: HR_TEMPLATE_REFUSAL_MESSAGE,
+            code: HR_TEMPLATE_REFUSAL_CODE,
+          },
           { status: 403 }
         );
       }

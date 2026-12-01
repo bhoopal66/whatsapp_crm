@@ -16,6 +16,11 @@ import {
 } from '@/lib/whatsapp/send-message';
 import { isWhatsAppProvider, loadChannels } from '@/lib/whatsapp/channels';
 import { isSendOrigin } from '@/lib/whatsapp/send-origin';
+import {
+  HR_TEMPLATE_REFUSAL_CODE,
+  HR_TEMPLATE_REFUSAL_MESSAGE,
+  refusesHrTemplate,
+} from '@/lib/whatsapp/hr-templates';
 
 // The dashboard's outbound-send endpoint. It owns auth, per-user rate
 // limiting, and the two ways the UI targets a thread — an existing
@@ -38,7 +43,8 @@ export async function POST(request: Request) {
     // still delivered a real WhatsApp message to the customer and merely
     // failed to record it (surfacing as "sent to Meta but failed to save
     // to DB"). RLS can't un-send that, so the role check belongs here.
-    const { supabase, accountId, userId } = await requireRole('agent');
+    const { supabase, accountId, userId, role, department } =
+      await requireRole('agent');
 
     // Per-user rate limit. Bucket key is scoped to this route so
     // `/broadcast` has an independent budget.
@@ -131,6 +137,24 @@ export async function POST(request: Request) {
         return sendErrorResponse(err);
       }
       throw err;
+    }
+
+    // An `hr_` template is for HR staff, owners and admins only
+    // (lib/whatsapp/hr-templates.ts). The picker hides it from everyone
+    // else; this refuses a hand-made request too, before a conversation
+    // is opened or anything reaches the gateway.
+    if (
+      message_type === 'template' &&
+      refusesHrTemplate(template_name, { role, department })
+    ) {
+      return NextResponse.json(
+        {
+          error: HR_TEMPLATE_REFUSAL_MESSAGE,
+          code: HR_TEMPLATE_REFUSAL_CODE,
+          retryable: false,
+        },
+        { status: 403 }
+      );
     }
 
     // Resolve the target conversation. With `conversation_id` we load the
