@@ -21,10 +21,20 @@ import {
   isImportableChat,
   runPersonalHistoryImportTick,
 } from './personal-history-import';
+import {
+  MediaRecoveryReadError,
+  recoverChatMedia,
+} from './personal-media-recovery';
+import { findExistingContact } from '@/lib/contacts/dedupe';
 
 vi.mock('./inbound-pipeline', () => ({
   findOrCreateContact: vi.fn(),
   findOrCreatePersonalChat: vi.fn(),
+}));
+vi.mock('@/lib/contacts/dedupe', () => ({ findExistingContact: vi.fn() }));
+vi.mock('./personal-media-recovery', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./personal-media-recovery')>()),
+  recoverChatMedia: vi.fn(),
 }));
 vi.mock('./openwa-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./openwa-api')>()),
@@ -146,14 +156,41 @@ describe('isImportableChat', () => {
 
 type Row = Record<string, unknown>;
 
-function fakeDb(tables: Record<string, Row[]>) {
+/** 378's columns on personal_history_import_chats, with their defaults. */
+const MEDIA_COLUMNS: Row = {
+  media_status: null,
+  media_attempts: 0,
+  media_recovered: 0,
+  conversation_id: null,
+};
+
+/**
+ * `pre378`: the database 378 was not applied to. A read or filter naming
+ * one of its columns fails with 42703, a write with PGRST204.
+ */
+function fakeDb(
+  tables: Record<string, Row[]>,
+  opts: { pre378?: boolean } = {}
+) {
   tables.profiles ??= [
     { id: 'p1', user_id: OWNER, account_id: ACCOUNT, deactivated_at: null },
     { id: 'p2', user_id: 'u-2', account_id: ACCOUNT, deactivated_at: null },
   ];
+  const CHATS = 'personal_history_import_chats';
+  const withDefaults = (r: Row): Row =>
+    opts.pre378
+      ? { messages_imported: 0, ...r }
+      : { messages_imported: 0, ...MEDIA_COLUMNS, ...r };
+  tables[CHATS] = (tables[CHATS] ?? []).map(withDefaults);
+  const missing = (table: string, cols: string[]) =>
+    opts.pre378 &&
+    table === CHATS &&
+    cols.some((c) => Object.hasOwn(MEDIA_COLUMNS, c));
   const seen = new Set<string>();
   const rpcCalls: Array<{ name: string; args: Row }> = [];
   const failRpc: Record<string, string> = {};
+  /** Every refused undefined-column call, as `<op> <code>`. */
+  const undefinedColumnCalls: string[] = [];
 
   function from(table: string) {
     tables[table] ??= [];
@@ -162,17 +199,39 @@ function fakeDb(tables: Record<string, Row[]>) {
     let upsertRows: Row[] = [];
     let conflict: string[] = [];
     const filters: Array<(r: Row) => boolean> = [];
+    const named: string[] = [];
     let orderBy: { col: string; asc: boolean } | null = null;
     let max = Infinity;
+    const filter = (col: string, f: (r: Row) => boolean) => {
+      named.push(col);
+      filters.push(f);
+      return b;
+    };
 
     const run = () => {
       const rows = tables[table];
       if (op === 'upsert') {
         for (const r of upsertRows) {
           const dup = rows.some((x) => conflict.every((k) => x[k] === r[k]));
-          if (!dup) rows.push({ ...r });
+          if (!dup) {
+            rows.push(table === CHATS ? withDefaults({ ...r }) : { ...r });
+          }
         }
         return { data: null, error: null };
+      }
+      if (op === 'update' && missing(table, Object.keys(patch))) {
+        undefinedColumnCalls.push('update PGRST204');
+        return {
+          data: null,
+          error: { code: 'PGRST204', message: 'Could not find the column' },
+        };
+      }
+      if (missing(table, named)) {
+        undefinedColumnCalls.push(`${op} 42703`);
+        return {
+          data: null,
+          error: { code: '42703', message: 'column does not exist' },
+        };
       }
       const hit = rows.filter((r) => filters.every((f) => f(r)));
       if (op === 'update') {
@@ -191,7 +250,10 @@ function fakeDb(tables: Record<string, Row[]>) {
     };
 
     const b = {
-      select: () => b,
+      select: (cols = '*') => (
+        named.push(...cols.split(',').map((c) => c.trim())),
+        b
+      ),
       update: (p: Row) => ((op = 'update'), (patch = p), b),
       upsert: (rows: Row[], o: { onConflict: string }) => {
         op = 'upsert';
@@ -199,17 +261,21 @@ function fakeDb(tables: Record<string, Row[]>) {
         conflict = o.onConflict.split(',');
         return b;
       },
-      eq: (col: string, v: unknown) => (filters.push((r) => r[col] === v), b),
-      is: (col: string, v: null) => (filters.push((r) => r[col] === v), b),
-      not: (col: string) => (filters.push((r) => r[col] != null), b),
+      eq: (col: string, v: unknown) => filter(col, (r) => r[col] === v),
+      in: (col: string, vs: unknown[]) =>
+        filter(col, (r) => vs.includes(r[col])),
+      gt: (col: string, v: number) => filter(col, (r) => Number(r[col]) > v),
+      lt: (col: string, v: number) => filter(col, (r) => Number(r[col]) < v),
+      is: (col: string, v: null) => filter(col, (r) => (r[col] ?? null) === v),
+      not: (col: string) => filter(col, (r) => r[col] != null),
       order: (col: string, o: { ascending: boolean }) => (
         (orderBy = { col, asc: o.ascending }),
         b
       ),
       limit: (n: number) => ((max = n), b),
       maybeSingle: async () => {
-        const { data } = run();
-        return { data: (data as Row[])[0] ?? null, error: null };
+        const { data, error } = run();
+        return { data: ((data ?? []) as Row[])[0] ?? null, error };
       },
       then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) =>
         Promise.resolve(run()).then(ok, bad),
@@ -248,7 +314,7 @@ function fakeDb(tables: Record<string, Row[]>) {
   }
 
   const client = { from, rpc } as unknown as SupabaseClient;
-  return { client, tables, rpcCalls, failRpc };
+  return { client, tables, rpcCalls, failRpc, undefinedColumnCalls };
 }
 
 function configRow(over: Row = {}): Row {
@@ -293,10 +359,18 @@ const phoneMock = vi.mocked(getContactPhone);
 const sessionMock = vi.mocked(getSession);
 const contactMock = vi.mocked(findOrCreateContact);
 const chatMock = vi.mocked(findOrCreatePersonalChat);
+const recoverMock = vi.mocked(recoverChatMedia);
+const existingContactMock = vi.mocked(findExistingContact);
 
 beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  recoverMock.mockResolvedValue({
+    placeholders: 0,
+    recovered: 0,
+    unavailable: 0,
+  });
+  existingContactMock.mockResolvedValue(null);
   contactMock.mockImplementation(async (_a, _o, phone) => ({
     contact: { id: `contact-${phone}` },
     wasCreated: true,
@@ -822,5 +896,489 @@ describe('runPersonalHistoryImportTick', () => {
     await expect(
       runPersonalHistoryImportTick(db.client, { budgetMs: 60_000, ...noPause })
     ).resolves.toMatchObject({ configId: null });
+  });
+});
+
+// ============================================================
+// The media phase (378)
+// ============================================================
+
+describe('runPersonalHistoryImportTick: media phase', () => {
+  const CREATED = '2026-11-11T10:00:00.000Z';
+
+  /** A job whose text phase is over, with these imported chats. */
+  function finishedText(
+    chats: Row[],
+    jobOver: Row = {},
+    opts: { pre378?: boolean; configs?: Row[] } = {}
+  ) {
+    return fakeDb(
+      {
+        whatsapp_config: opts.configs ?? [configRow()],
+        personal_history_imports: [
+          {
+            config_id: CONFIG,
+            account_id: ACCOUNT,
+            user_id: OWNER,
+            status: 'running',
+            chats_total: chats.length,
+            chats_done: chats.length,
+            messages_imported: 10,
+            lease_until: null,
+            created_at: CREATED,
+            ...jobOver,
+          },
+        ],
+        personal_history_import_chats: chats.map((c, i) => ({
+          config_id: CONFIG,
+          status: 'done',
+          messages_imported: 5,
+          chat_ts: `2026-11-0${9 - i}T00:00:00.000Z`,
+          ...c,
+        })),
+      },
+      { pre378: opts.pre378 }
+    );
+  }
+
+  const recovered = (placeholders: number, n: number) => ({
+    placeholders,
+    recovered: n,
+    unavailable: placeholders - n,
+  });
+
+  it('runs after the text phase, storing each chat conversation and outcome', async () => {
+    const db = fakeDb({
+      whatsapp_config: [configRow()],
+      personal_history_imports: [
+        {
+          config_id: CONFIG,
+          account_id: ACCOUNT,
+          user_id: OWNER,
+          status: 'queued',
+          lease_until: null,
+          created_at: CREATED,
+        },
+      ],
+    });
+    listChatsMock.mockResolvedValueOnce([
+      chatSummary('971500000001@c.us', 200),
+      chatSummary('971500000002@c.us', 100),
+    ]);
+    recoverMock.mockImplementation(async ({ chatId }) =>
+      chatId === '971500000001@c.us' ? recovered(3, 2) : recovered(0, 0)
+    );
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    // Every text read before the first media call.
+    const lastRead = Math.max(...historyMock.mock.invocationCallOrder);
+    expect(Math.min(...recoverMock.mock.invocationCallOrder)).toBeGreaterThan(
+      lastRead
+    );
+    expect(recoverMock.mock.calls.map((c) => c[0].chatId)).toEqual([
+      '971500000001@c.us',
+      '971500000002@c.us',
+    ]);
+    expect(recoverMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channel: expect.objectContaining({ id: CONFIG }),
+        conversationId: 'conv-contact-971500000001',
+        liveSince: CREATED,
+        timeoutMs: 40_000,
+      })
+    );
+    expect(chatRow(db, '971500000001@c.us')).toMatchObject({
+      status: 'done',
+      conversation_id: 'conv-contact-971500000001',
+      media_status: 'done',
+      media_recovered: 2,
+    });
+    expect(chatRow(db, '971500000002@c.us')).toMatchObject({
+      conversation_id: 'conv-contact-971500000002',
+      media_status: 'none',
+    });
+    expect(job(db)).toMatchObject({ status: 'done', lease_until: null });
+    expect(job(db).finished_at).toBeTruthy();
+  });
+
+  it('stores no conversation for a chat with nothing imported, and skips it', async () => {
+    const db = fakeDb({ whatsapp_config: [configRow()] });
+    listChatsMock.mockResolvedValueOnce([chatSummary('971500000001@c.us', 1)]);
+    historyMock.mockResolvedValueOnce([msg({ type: 'revoked' })]);
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(chatRow(db, '971500000001@c.us')).toMatchObject({
+      status: 'done',
+      messages_imported: 0,
+      conversation_id: null,
+      media_status: null,
+    });
+    expect(recoverMock).not.toHaveBeenCalled();
+    expect(job(db).status).toBe('done');
+  });
+
+  it('finds the conversation of an older chat read-only, and creates nothing', async () => {
+    const db = finishedText([
+      { chat_id: '971500000001@c.us' },
+      { chat_id: '555@lid' },
+      { chat_id: '971500000003@c.us' },
+    ]);
+    db.tables.conversations = [
+      {
+        id: 'conv-other-owner',
+        account_id: ACCOUNT,
+        contact_id: 'ct-1',
+        personal_owner_id: 'u-2',
+        created_at: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'conv-newer',
+        account_id: ACCOUNT,
+        contact_id: 'ct-1',
+        personal_owner_id: OWNER,
+        created_at: '2026-03-01T00:00:00Z',
+      },
+      {
+        id: 'conv-old',
+        account_id: ACCOUNT,
+        contact_id: 'ct-1',
+        personal_owner_id: OWNER,
+        created_at: '2026-02-01T00:00:00Z',
+      },
+    ];
+    phoneMock.mockResolvedValueOnce('971500000002');
+    // 971500000002 has a contact but no personal chat of the owner;
+    // 971500000003 has no contact at all.
+    existingContactMock.mockImplementation(async (_db, _acc, phone) =>
+      phone === '971500000001'
+        ? ({ id: 'ct-1' } as never)
+        : phone === '971500000002'
+          ? ({ id: 'ct-2' } as never)
+          : null
+    );
+    recoverMock.mockResolvedValue(recovered(4, 4));
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(existingContactMock).toHaveBeenCalledWith(
+      db.client,
+      ACCOUNT,
+      '971500000001'
+    );
+    expect(recoverMock).toHaveBeenCalledTimes(1);
+    expect(recoverMock.mock.calls[0][0]).toMatchObject({
+      chatId: '971500000001@c.us',
+      conversationId: 'conv-old',
+    });
+    expect(chatRow(db, '971500000001@c.us')).toMatchObject({
+      media_status: 'done',
+      media_recovered: 4,
+      conversation_id: 'conv-old',
+    });
+    expect(chatRow(db, '555@lid')).toMatchObject({ media_status: 'none' });
+    expect(chatRow(db, '971500000003@c.us')).toMatchObject({
+      media_status: 'none',
+      conversation_id: null,
+    });
+    expect(contactMock).not.toHaveBeenCalled();
+    expect(chatMock).not.toHaveBeenCalled();
+    expect(db.tables.conversations).toHaveLength(3);
+    expect(job(db).status).toBe('done');
+  });
+
+  it('reopens a finished job with media-pending chats, only on a connected number', async () => {
+    const finished = (configId: string) => ({
+      config_id: configId,
+      account_id: ACCOUNT,
+      user_id: OWNER,
+      status: 'done',
+      finished_at: 'before',
+      lease_until: null,
+      created_at: CREATED,
+    });
+    const pendingChat = (configId: string, chatId: string) => ({
+      config_id: configId,
+      chat_id: chatId,
+      status: 'done',
+      messages_imported: 3,
+      conversation_id: `conv-${configId}`,
+    });
+    const db = fakeDb({
+      whatsapp_config: [
+        configRow(),
+        configRow({ id: 'cfg-off', status: 'disconnected' }),
+        configRow({ id: 'cfg-clear' }),
+      ],
+      personal_history_imports: [
+        finished(CONFIG),
+        finished('cfg-off'),
+        finished('cfg-clear'),
+      ],
+      personal_history_import_chats: [
+        pendingChat(CONFIG, '971500000001@c.us'),
+        pendingChat('cfg-off', '971500000002@c.us'),
+        {
+          ...pendingChat('cfg-clear', '971500000003@c.us'),
+          media_status: 'done',
+        },
+        {
+          ...pendingChat('cfg-clear', '971500000004@c.us'),
+          messages_imported: 0,
+        },
+        {
+          ...pendingChat('cfg-clear', '971500000005@c.us'),
+          media_attempts: 3,
+        },
+      ],
+    });
+    recoverMock.mockResolvedValue(recovered(2, 2));
+
+    const res = await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(res).toMatchObject({ configId: CONFIG, status: 'done' });
+    expect(recoverMock).toHaveBeenCalledTimes(1);
+    expect(recoverMock.mock.calls[0][0]).toMatchObject({
+      chatId: '971500000001@c.us',
+      conversationId: `conv-${CONFIG}`,
+    });
+    const jobOf = (id: string) =>
+      db.tables.personal_history_imports.find((j) => j.config_id === id)!;
+    expect(jobOf(CONFIG).finished_at).not.toBe('before');
+    expect(jobOf('cfg-off')).toMatchObject({
+      status: 'done',
+      finished_at: 'before',
+    });
+    expect(jobOf('cfg-clear')).toMatchObject({
+      status: 'done',
+      finished_at: 'before',
+    });
+    // No text history is read again.
+    expect(listChatsMock).not.toHaveBeenCalled();
+    expect(historyMock).not.toHaveBeenCalled();
+
+    // Linked again: its job reopens on the next tick.
+    db.tables.whatsapp_config[1].status = 'connected';
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+    expect(recoverMock).toHaveBeenCalledTimes(2);
+    expect(recoverMock.mock.calls[1][0].chatId).toBe('971500000002@c.us');
+    expect(jobOf('cfg-off').status).toBe('done');
+    expect(jobOf('cfg-off').finished_at).not.toBe('before');
+  });
+
+  it('before 378: imports and finishes as before, logging once per tick', async () => {
+    const db = fakeDb({ whatsapp_config: [configRow()] }, { pre378: true });
+    listChatsMock.mockResolvedValueOnce([
+      chatSummary('971500000001@c.us', 200),
+      chatSummary('971500000002@c.us', 100),
+    ]);
+    const logged = () =>
+      vi
+        .mocked(console.error)
+        .mock.calls.filter((c) => String(c[0]).includes('378')).length;
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(job(db)).toMatchObject({
+      status: 'done',
+      chats_done: 2,
+      messages_imported: 4,
+      lease_until: null,
+      last_error: null,
+    });
+    for (const id of ['971500000001@c.us', '971500000002@c.us']) {
+      expect(chatRow(db, id)).toMatchObject({
+        status: 'done',
+        messages_imported: 2,
+      });
+      expect(chatRow(db, id)).not.toHaveProperty('conversation_id');
+    }
+    expect(recoverMock).not.toHaveBeenCalled();
+    // The first chat's write found the column missing; the second wrote
+    // without it and the media phase never ran.
+    expect(db.undefinedColumnCalls).toEqual(['update PGRST204']);
+    expect(logged()).toBe(1);
+
+    // A later tick: the reopen check finds the column missing too.
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+    expect(job(db).status).toBe('done');
+    expect(db.undefinedColumnCalls).toEqual([
+      'update PGRST204',
+      'select 42703',
+    ]);
+    expect(logged()).toBe(2);
+    expect(recoverMock).not.toHaveBeenCalled();
+  });
+
+  it('before 378: a job already in its last step finishes as before', async () => {
+    const db = finishedText(
+      [{ chat_id: '971500000001@c.us' }],
+      {},
+      {
+        pre378: true,
+      }
+    );
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(job(db)).toMatchObject({ status: 'done', lease_until: null });
+    expect(job(db).finished_at).toBeTruthy();
+    expect(recoverMock).not.toHaveBeenCalled();
+  });
+
+  it('counts a retryable failure and leaves the rest to a later tick', async () => {
+    const db = finishedText([
+      { chat_id: '971500000001@c.us', conversation_id: 'conv-1' },
+      { chat_id: '971500000002@c.us', conversation_id: 'conv-2' },
+    ]);
+    recoverMock.mockRejectedValueOnce(
+      new OpenWAError('OpenWA request failed: timeout', 503)
+    );
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(recoverMock).toHaveBeenCalledTimes(1);
+    expect(chatRow(db, '971500000001@c.us')).toMatchObject({
+      media_status: null,
+      media_attempts: 1,
+    });
+    expect(chatRow(db, '971500000002@c.us')).toMatchObject({
+      media_status: null,
+      media_attempts: 0,
+    });
+    // Still open, and claimable again at once.
+    expect(job(db)).toMatchObject({ status: 'running', lease_until: null });
+  });
+
+  it('fails a chat on its last retryable attempt, or on a non-retryable error, and goes on', async () => {
+    const db = finishedText([
+      {
+        chat_id: '971500000001@c.us',
+        conversation_id: 'conv-1',
+        media_attempts: 2,
+      },
+      { chat_id: '971500000002@c.us', conversation_id: 'conv-2' },
+      { chat_id: '971500000003@c.us', conversation_id: 'conv-3' },
+    ]);
+    recoverMock
+      .mockRejectedValueOnce(new MediaRecoveryReadError('read failed'))
+      .mockRejectedValueOnce(new Error('a bug'))
+      .mockResolvedValueOnce(recovered(1, 1));
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(chatRow(db, '971500000001@c.us')).toMatchObject({
+      media_status: 'failed',
+      media_attempts: 3,
+    });
+    expect(chatRow(db, '971500000002@c.us')).toMatchObject({
+      media_status: 'failed',
+      media_attempts: 1,
+    });
+    expect(chatRow(db, '971500000003@c.us')).toMatchObject({
+      media_status: 'done',
+      media_recovered: 1,
+    });
+    expect(job(db).status).toBe('done');
+  });
+
+  it('stops and steps aside when the number is down, spending no attempt', async () => {
+    const db = finishedText([
+      { chat_id: '971500000001@c.us', conversation_id: 'conv-1' },
+    ]);
+    recoverMock.mockRejectedValueOnce(new OpenWAError('unauthorized', 401));
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(chatRow(db, '971500000001@c.us')).toMatchObject({
+      media_status: null,
+      media_attempts: 0,
+    });
+    expect(job(db).status).toBe('running');
+    expect(job(db).last_error).toContain('unauthorized');
+    expectSteppedAside(db);
+  });
+
+  it('pauses on a disconnected number without touching the gateway', async () => {
+    const db = finishedText(
+      [{ chat_id: '971500000001@c.us', conversation_id: 'conv-1' }],
+      {},
+      { configs: [configRow({ status: 'disconnected' })] }
+    );
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(job(db).status).toBe('paused');
+    expect(recoverMock).not.toHaveBeenCalled();
+  });
+
+  it('pauses between chats and stops when the budget is spent', async () => {
+    const db = finishedText([
+      { chat_id: '971500000001@c.us', conversation_id: 'conv-1' },
+      { chat_id: '971500000002@c.us', conversation_id: 'conv-2' },
+      { chat_id: '971500000003@c.us', conversation_id: 'conv-3' },
+    ]);
+    let t = 0;
+    recoverMock.mockImplementation(async () => {
+      t += 20_000;
+      return recovered(1, 1);
+    });
+    const sleep = vi.fn(async () => {});
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 45_000,
+      now: () => t,
+      pauseMs: 1_000,
+      sleep,
+    });
+
+    expect(recoverMock).toHaveBeenCalledTimes(2);
+    expect(recoverMock.mock.calls.map((c) => c[0].timeoutMs)).toEqual([
+      40_000, 20_000,
+    ]);
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(sleep).toHaveBeenCalledWith(1_000);
+    expect(chatRow(db, '971500000003@c.us')).toMatchObject({
+      media_status: null,
+    });
+    expect(job(db)).toMatchObject({ status: 'running', lease_until: null });
+    expect(job(db).finished_at).toBeUndefined();
   });
 });

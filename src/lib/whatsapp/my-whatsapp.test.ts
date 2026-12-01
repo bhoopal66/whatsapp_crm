@@ -64,6 +64,18 @@ describe('import progress', () => {
     expect(isImportActive(null)).toBe(false);
   });
 
+  it('reads a job only putting files back (every chat done) as finished', () => {
+    const filesOnly = job({ chats_done: 10, chats_total: 10 });
+    expect(importLine(filesOnly)).toEqual({
+      key: 'done',
+      total: 10,
+      messages: 120,
+    });
+    expect(isImportActive(filesOnly)).toBe(false);
+    // Nothing listed yet is still a moving import.
+    expect(isImportActive(job({ chats_done: 0, chats_total: 0 }))).toBe(true);
+  });
+
   it('parses the route body and drops a bad status', () => {
     const body = (imp: unknown) => ({
       allowed: true,
