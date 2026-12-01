@@ -13,6 +13,8 @@ export const DEAL_TITLE_MAX = 200;
 export const DEAL_NOTES_MAX = 5000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// deals.value is NUMERIC(12,2): anything larger is Postgres 22003.
+const MAX_VALUE = 9_999_999_999.99;
 const FIELDS = [
   'title',
   'status',
@@ -90,8 +92,11 @@ export function parseDealPatch(body: unknown): ParsedPatch {
     };
   if ('value' in b) {
     const v = b.value;
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1e13)
-      return { ok: false, message: "'value' must be a number of 0 or more" };
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > MAX_VALUE)
+      return {
+        ok: false,
+        message: "'value' must be a number from 0 to 9999999999.99",
+      };
     patch.value = Math.round(v * 100) / 100;
   }
   if ('currency' in b) {

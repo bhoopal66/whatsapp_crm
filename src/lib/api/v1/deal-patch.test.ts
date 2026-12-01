@@ -38,6 +38,7 @@ describe('parseDealPatch', () => {
     [{ pipeline_id: PIPE }, /stage_id/],
     [{ stage_id: 'Documents' }, /uuid/],
     [{ value: -1 }, /value/],
+    [{ value: 10_000_000_000 }, /value/],
     [{ value: '100' }, /value/],
     [{ currency: 'aed' }, /currency/],
     [{ expected_close_date: '2026-02-30' }, /expected_close_date/],

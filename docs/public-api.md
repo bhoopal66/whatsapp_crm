@@ -90,6 +90,7 @@ may be reworded.
 | 429    | `number_daily_limit` | `POST /api/v1/messages` would start a new chat on a phone (Whapi or OpenWA) number that has reached its daily new-chat limit, with the workspace's hard restrictions on. Replies to existing chats still go out; new chats can start again tomorrow |
 | 400    | `bad_request`  | Malformed input                                                                     |
 | 404    | `not_found`    | No such resource                                                                    |
+| 409    | `conflict`     | `PATCH /api/v1/deals/{id}`: the deal changed since `if_updated_at` (or while the change was being written); read it again |
 | 409    | `idempotency_key_reused`, `in_progress`, `delivery_unconfirmed` | `POST /api/v1/messages` or `/api/v1/broadcasts` with an idempotency key, below |
 | 500    | `internal`     | Server error                                                                        |
 | 503    | `unavailable`  | The key could not be checked (the database did not answer). Says nothing about the key and is not counted as a bad one; nothing was done. Retry after `Retry-After` seconds |
@@ -835,7 +836,7 @@ deal as it is now.
 | `status` | `open`, `won` or `lost` |
 | `stage_id` | A stage of the deal's pipeline |
 | `pipeline_id` | With `stage_id` only: moves the deal to that pipeline's stage |
-| `value` | A number of 0 or more (rounded to 2 decimals) |
+| `value` | A number from 0 to 9999999999.99 (rounded to 2 decimals) |
 | `currency` | A 3-letter code such as `AED` |
 | `expected_close_date` | `YYYY-MM-DD`, or `null` to clear |
 | `notes` | Up to 5000 characters, or `null` to clear; replaces the notes |
@@ -845,7 +846,10 @@ deal as it is now.
 An unknown field, a stage of another pipeline, or an owner who is not
 staff of this workspace is `400 bad_request`, and nothing is written. A
 deal in another workspace is `404`. The same request sent twice writes
-the same values, so it is safe to retry.
+the same values, so a retry without `if_updated_at` is safe. A retry
+that sends `if_updated_at` after a write that succeeded but timed out
+gets `409 conflict` (its own write moved `updated_at`): read the deal
+again to see whether it landed.
 
 ### `GET /api/v1/tasks`
 

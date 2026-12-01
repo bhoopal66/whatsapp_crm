@@ -24,6 +24,7 @@ export type ApiErrorCode =
   | 'rate_limited' // per-key budget exhausted
   | 'bad_request' // malformed input
   | 'not_found'
+  | 'conflict' // 409: a deal changed since it was read (PATCH deals)
   | 'idempotency_key_reused' // 409: the key was used for another request
   | 'in_progress' // 409: the key's first request is still running
   | 'delivery_unconfirmed' // 409: it may have reached the customer

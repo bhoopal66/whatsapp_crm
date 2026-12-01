@@ -28,6 +28,7 @@ import {
 } from '@/lib/api/v1/deals';
 import { dealUpdateRow, parseDealPatch } from '@/lib/api/v1/deal-patch';
 import { isUuid } from '@/lib/chat/mentions';
+import { STAFF_ROLES } from '@/lib/auth/roles';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -113,7 +114,8 @@ export async function PATCH(request: Request, { params }: Params) {
         .select('id')
         .eq('account_id', ctx.accountId)
         .eq('user_id', patch.owner)
-        .in('account_role', ['owner', 'admin', 'team_leader', 'agent'])
+        .in('account_role', [...STAFF_ROLES])
+        .is('deactivated_at', null)
         .maybeSingle();
       if (error) throw error;
       if (!data)
@@ -145,9 +147,17 @@ export async function PATCH(request: Request, { params }: Params) {
       .eq('account_id', ctx.accountId);
     if (patch.if_updated_at)
       update = update.eq('updated_at', current.row.updated_at as string);
+    // A stage alone is a stage of the pipeline just read: a concurrent
+    // move to another pipeline must not leave a foreign stage behind.
+    if (patch.stage_id && !patch.pipeline_id)
+      update = update.eq('pipeline_id', current.row.pipeline_id as string);
     const { data: written, error } = await update.select('id');
     if (error) {
-      if (error.code === '23514' || error.code === '23503')
+      if (
+        error.code === '23514' ||
+        error.code === '23503' ||
+        error.code === '22003'
+      )
         return fail(
           'bad_request',
           'The change was refused: check its values',
@@ -155,12 +165,16 @@ export async function PATCH(request: Request, { params }: Params) {
         );
       throw error;
     }
-    if (!written || written.length === 0)
+    if (!written || written.length === 0) {
+      // No row matched: deleted meanwhile, or changed since it was read.
+      if (!(await readDeal(db, ctx.accountId, id)))
+        return fail('not_found', 'Deal not found', 404);
       return fail(
         'conflict',
-        'The deal changed since if_updated_at; read it again',
+        'The deal changed since it was read; read it again',
         409
       );
+    }
 
     const after = await readDeal(db, ctx.accountId, id);
     if (!after) return fail('not_found', 'Deal not found', 404);

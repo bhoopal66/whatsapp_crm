@@ -121,7 +121,7 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
     {
       title: 'Update deal',
       description:
-        "Change a deal in Taamul Connect: only the fields given are written. stage_id must be a stage of the deal's pipeline (list_pipelines); to move it to another pipeline give pipeline_id and stage_id. owner is a user id of an active staff member, or null to unassign. Pass if_updated_at (the updated_at you read with get_deal) so the change is refused with a conflict if someone changed the deal meanwhile; then read it again and show the user. Needs the deals:write scope. This changes a real record the team works from: show the user the before and after and get their go-ahead first.",
+        "Change a deal in Taamul Connect: only the fields given are written. stage_id must be a stage of the deal's pipeline (list_pipelines); to move it to another pipeline give pipeline_id and stage_id. owner is a user id of an active staff member, or null to unassign. Pass if_updated_at (the updated_at you read with get_deal) so the change is refused with a conflict if someone changed the deal meanwhile; then read it again and show the user. If a call with if_updated_at timed out, read the deal before retrying: a retry would conflict with its own write. Needs the deals:write scope. This changes a real record the team works from: show the user the before and after and get their go-ahead first.",
       inputSchema: {
         id: z.string().describe('Deal id.'),
         title: z.string().optional(),
@@ -135,7 +135,7 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
         owner: z.string().nullable().optional().describe('User id, or null to unassign.'),
         if_updated_at: z.string().optional().describe("The deal's updated_at as last read."),
       },
-      annotations: { title: 'Update deal', readOnlyHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { title: 'Update deal', readOnlyHint: false, openWorldHint: false },
     },
     handle(async ({ id, ...body }) => jsonResult(await client.updateDeal(id, body))),
   );
