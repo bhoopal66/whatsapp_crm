@@ -205,8 +205,16 @@ team leaders and agents, never viewers or bank guests.
   one (or continues it) from the person's own number. The customer page
   lists the personal chats you may see as small links.
 - **History import.** On first link, all one-to-one chats are imported
-  once, text only, as far back as the phone allows. Messages typed on
-  the phone itself appear in the chat. (Both are being built now.)
+  once, as far back as the phone allows. The text comes first; then, for
+  the newest 100 messages of each chat, the photos, videos, documents and
+  voice notes are fetched and stored like any received file. Older files
+  stay as a label such as "[photo]": WhatsApp Web hands out the files of
+  the newest messages only. A number that is disconnected gets its files
+  once it is connected again.
+- **Sent from the phone.** Messages the person types on their phone
+  appear in the chat, and so do the files they send from it (photo,
+  video, document, voice note, sticker, location). Only when the file
+  cannot be fetched is a label such as "[voice note]" shown instead.
 - **Who can send.** Only an admin, the owner of the number, or a team
   leader of the owner.
 - **No bots.** A personal number runs no flows, automations, AI

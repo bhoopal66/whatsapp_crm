@@ -404,8 +404,13 @@ integrations and the public API filter `personal_owner_id IS NULL`.
 `POST /api/whatsapp/send` with `personal: true` uses the caller's
 personal chat (409 `no_personal_number`); `can_use_channel` has a
 personal branch and only an admin, the owner or the owner's leader sends
-(`maySendFromPersonal`). History import (first link, text only) has its
-own tables and RPCs. The customer page takes the company chat as its
+(`maySendFromPersonal`). History import (first link) has its own tables
+and RPCs: text first, then a media phase (378's `media_*` columns,
+`personal-media-recovery.ts`) that swaps the placeholders of the newest
+100 messages per chat for the real files (`includeMedia`, never with
+`deep`; stickers are stored as `image`, 050's CHECK has no `sticker`).
+Phone sends (`message.sent`) on a personal number fetch their file through
+`resolveInboundMediaUrl`; the placeholder text is only the fallback. The customer page takes the company chat as its
 conversation and links personal chats apart (`splitConversations`).
 `verify-personal-numbers.sql`, `verify-personal-chats.sql`,
 `verify-departments.sql`.

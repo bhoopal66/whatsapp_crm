@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: files in personal-number chats, WhatsApp groups and submission groups (**Migration required: 378**)
+
+- Personal WhatsApp numbers: a photo, video, document, voice note or sticker the person sends from their own phone now shows as the file in their chat, not as "[voice note]" or "[document]". The chat history imported when the number was scanned gets the files of the newest 100 messages of each chat, fetched in the background; older files stay as labels, because WhatsApp Web hands out recent files only. A disconnected number gets its files once it is connected again.
+- WhatsApp groups: sending a photo, video, document or voice note from the group chat no longer fails ("media.url must be an upload of this workspace"), and a file received in a group is kept in the workspace's own storage instead of only the gateway's link, which stops working after about 30 days. Both failed on any install whose Supabase address has a path, such as `https://<host>/supabase`.
+- Submission groups: a file received in a group is copied into the workspace's own storage as it arrives, so it keeps opening after the gateway's 30 days.
+- Files received before this update: run `npx tsx scripts/repair-group-media.ts` (a dry run) and then with `--apply` on the host, soon: it copies the WhatsApp-group and submission-group files that still point at the gateway's link, while the gateway still has them. Needs 378.
+
 ### Added: database support for repairing expired chat files (**Migration required: 378**)
 
 - Submission groups: a file a customer sent into a group is stored with WhatsApp gateway's link, which stops working after about 30 days. A repair can now point the message at a copy in the `chat-media` bucket: only the file's link changes, only to a `chat-media` address in the workspace's own folder, and only if the message still has the link the repair read.
