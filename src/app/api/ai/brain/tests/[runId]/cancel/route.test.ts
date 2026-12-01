@@ -28,7 +28,8 @@ vi.mock('@/lib/brain-sync/test-runner', async (importOriginal) => ({
 import { BrainTestError } from '@/lib/brain-sync/test-runner';
 import { POST } from './route';
 
-const ctx = { params: Promise.resolve({ runId: 'r1' }) };
+const RUN = '3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+const ctx = { params: Promise.resolve({ runId: RUN }) };
 const req = () => new Request('http://x', { method: 'POST' });
 
 beforeEach(() => {
@@ -66,7 +67,16 @@ describe('POST /api/ai/brain/tests/[runId]/cancel', () => {
     expect(mocks.cancelBrainTestRun).toHaveBeenCalledWith({
       admin: 'admin',
       accountId: 'a1',
-      runId: 'r1',
+      runId: RUN,
     });
+  });
+
+  it('answers 404 for a malformed run id without reaching the database', async () => {
+    const res = await POST(req(), {
+      params: Promise.resolve({ runId: 'not-a-uuid' }),
+    });
+    expect(res.status).toBe(404);
+    expect((await res.json()).code).toBe('run_not_found');
+    expect(mocks.cancelBrainTestRun).not.toHaveBeenCalled();
   });
 });
