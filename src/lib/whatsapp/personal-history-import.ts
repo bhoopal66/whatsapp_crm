@@ -224,6 +224,7 @@ interface MediaChatRow {
   chat_id: string;
   conversation_id: string | null;
   media_attempts: number | null;
+  media_recovered: number | null;
 }
 
 /** Stops the tick; the message is recorded on the job. */
@@ -670,7 +671,7 @@ async function mediaPhase(
   for (;;) {
     const { data, error } = await admin
       .from('personal_history_import_chats')
-      .select('chat_id, conversation_id, media_attempts')
+      .select('chat_id, conversation_id, media_attempts, media_recovered')
       .eq('config_id', job.config_id)
       .eq('status', 'done')
       .gt('messages_imported', 0)
@@ -702,6 +703,7 @@ async function mediaPhase(
 
 /**
  * One chat's media phase. 'next': go on; 'later': a retryable failure,
+ * or the tick's deadline reached mid-chat (`partial`, no attempt spent),
  * so the phase ends for this tick and the chat is tried again in a
  * later one rather than seconds from now; 'off': 378 is missing.
  */
@@ -729,15 +731,27 @@ async function recoverChat(
         conversationId,
         liveSince: job.created_at ?? null,
         timeoutMs: args.timeoutMs,
+        deadline: ctx.deadline,
+        now: ctx.now,
       });
-      patch =
-        res.placeholders === 0
-          ? { media_status: 'none', conversation_id: conversationId }
-          : {
-              media_status: 'done',
-              media_recovered: res.recovered,
-              conversation_id: conversationId,
-            };
+      if (res.partial) {
+        // The tick ran out mid-chat: keep what was stored, spend no
+        // attempt, and leave the chat pending for the next tick.
+        patch = {
+          media_recovered: (chat.media_recovered ?? 0) + res.recovered,
+          conversation_id: conversationId,
+        };
+        next = 'later';
+      } else {
+        patch =
+          res.placeholders === 0
+            ? { media_status: 'none', conversation_id: conversationId }
+            : {
+                media_status: 'done',
+                media_recovered: (chat.media_recovered ?? 0) + res.recovered,
+                conversation_id: conversationId,
+              };
+      }
     }
   } catch (err) {
     if (err instanceof StopTick || (await numberIsDown(err, channel)))

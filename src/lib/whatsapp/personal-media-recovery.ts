@@ -18,8 +18,14 @@
  * live inbound uses (`toOpenWAMediaId`), so names, the bucket's size cap
  * and MIME rules are the live ones. The row is then rewritten with the
  * service-role client (284's `messages_session_no_change` refuses only
- * signed-in sessions), compare-and-set on the text that was read, so a
- * row changed meanwhile is left alone.
+ * signed-in sessions), compare-and-set on the row still being a text row
+ * with no file, so a row filled meanwhile is left alone. Not on the text
+ * itself: a long caption in the PATCH query string can pass the request
+ * line's limit (414).
+ *
+ * Runs inside a cron tick whose lease ends 30 s past its deadline: no
+ * file is started too close to `deadline`, a stored-copy download never
+ * outlives it, and a call cut short says so (`partial`).
  *
  * Message ids spell out phone numbers: logs carry our row ids only.
  */
@@ -173,6 +179,16 @@ export const HISTORY_LIMIT = 100;
 export const FALLBACK_LIMIT = 50;
 /** Message ids per `in` filter, to keep the request URL short. */
 const ID_CHUNK = 25;
+/** Kept back before the deadline: no file is started inside it. */
+export const ROW_MARGIN_MS = 5_000;
+/** The least a stored-copy download is given; a shorter one waits. */
+export const MIN_DOWNLOAD_MS = 5_000;
+/** The gateway client's own download timeout, never exceeded. */
+const DOWNLOAD_TIMEOUT_MS = 30_000;
+/** Left after the history read, to store what it brought. */
+export const AFTER_READ_MS = 10_000;
+/** A history read shorter than this is not started. */
+export const MIN_HISTORY_READ_MS = 5_000;
 
 interface PlaceholderRow {
   id: string;
@@ -194,8 +210,12 @@ export interface RecoverChatMediaArgs {
   conversationId: string;
   /** From when the gateway saw this number's traffic live (ISO); null: never. */
   liveSince: string | null;
-  /** For the history read. */
+  /** For the history read; cut to leave `AFTER_READ_MS` before `deadline`. */
   timeoutMs: number;
+  /** Epoch ms after which no work runs (the tick's deadline). */
+  deadline: number;
+  /** Defaults to `Date.now`. */
+  now?: () => number;
   /** Defaults to the service-role client's storage. */
   storage?: MirrorStorage;
 }
@@ -213,6 +233,11 @@ export interface RecoverChatMediaResult {
    * count in neither.
    */
   unavailable: number;
+  /**
+   * True when the deadline stopped the call before every row was tried:
+   * the rest is for a later call, and no row it left counts above.
+   */
+  partial?: boolean;
 }
 
 /**
@@ -259,13 +284,17 @@ export async function recoverChatMedia(
   };
   if (result.placeholders === 0) return result;
 
+  const now = args.now ?? Date.now;
+  const left = () => args.deadline - now();
+  const readMs = Math.min(args.timeoutMs, left() - AFTER_READ_MS);
+  if (readMs < MIN_HISTORY_READ_MS) return { ...result, partial: true };
   const history = await getChatHistory({
     apiKey: channel.accessToken,
     sessionId: channel.phoneNumberId,
     chatId,
     limit: HISTORY_LIMIT,
     includeMedia: true,
-    timeoutMs: args.timeoutMs,
+    timeoutMs: readMs,
   });
 
   const failed = new Set<string>();
@@ -292,7 +321,7 @@ export async function recoverChatMedia(
         content_text: outcome.caption,
       })
       .eq('id', row.id)
-      .eq('content_text', row.content_text)
+      .eq('content_type', 'text')
       .is('media_url', null)
       .select('id');
     if (error) {
@@ -314,7 +343,8 @@ export async function recoverChatMedia(
     if (historyContentType(msg.type) && msg.media) byId.set(msg.id, msg);
   }
   const ids = [...byId.keys()];
-  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+  let partial = false;
+  for (let i = 0; i < ids.length && !partial; i += ID_CHUNK) {
     const { data, error } = await placeholderRows().in(
       'message_id',
       ids.slice(i, i + ID_CHUNK)
@@ -333,6 +363,10 @@ export async function recoverChatMedia(
         // Omitted: the stored copy below may still have it.
         failed.add(row.id);
         continue;
+      }
+      if (left() < ROW_MARGIN_MS) {
+        partial = true;
+        break;
       }
       const contentType = historyContentType(msg.type) ?? parsed.contentType;
       await fill(row, async () => ({
@@ -362,8 +396,11 @@ export async function recoverChatMedia(
   }
 
   // ---- 2. The gateway's stored copy, for messages it saw live ----
-  if (liveSince) {
+  // Phone sends only: they are its one real source, since live inbound
+  // media is mirrored by the pipeline and never left a placeholder.
+  if (liveSince && !partial) {
     const { data, error } = await placeholderRows()
+      .eq('sender_type', 'agent')
       .gte('created_at', liveSince)
       .order('created_at', { ascending: false })
       .limit(FALLBACK_LIMIT);
@@ -375,6 +412,13 @@ export async function recoverChatMedia(
     for (const row of (data ?? []) as PlaceholderRow[]) {
       const parsed = parsePlaceholder(row.content_text);
       if (!parsed) continue;
+      if (left() < ROW_MARGIN_MS + MIN_DOWNLOAD_MS) {
+        partial = true;
+        break;
+      }
+      // Never past the deadline's margin, so the upload and the row
+      // update still land inside the lease.
+      const downloadMs = Math.min(DOWNLOAD_TIMEOUT_MS, left() - ROW_MARGIN_MS);
       const mediaId = toOpenWAMediaId(chatId, row.message_id);
       // The response's type: getMediaUrl's is a stand-in, and a MIME
       // handed to the mirror would win over the real one.
@@ -395,6 +439,7 @@ export async function recoverChatMedia(
               sessionId: channel.phoneNumberId,
               downloadUrl,
               maxBytes,
+              signal: AbortSignal.timeout(downloadMs),
             });
             servedType = got.contentType;
             return got;
@@ -412,10 +457,22 @@ export async function recoverChatMedia(
           placeholderCaption: parsed.caption,
         }),
       }));
+      // A download the deadline cut short says nothing about the file:
+      // it is tried again by a later call, not counted as unavailable.
+      if (
+        failed.has(row.id) &&
+        downloadMs < DOWNLOAD_TIMEOUT_MS &&
+        left() < ROW_MARGIN_MS
+      ) {
+        failed.delete(row.id);
+        partial = true;
+        break;
+      }
     }
   }
 
   result.unavailable = failed.size;
+  if (partial) result.partial = true;
   return result;
 }
 
