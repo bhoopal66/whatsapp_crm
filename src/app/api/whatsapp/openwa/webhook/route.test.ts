@@ -542,6 +542,7 @@ describe('OpenWA webhook: own sends (message.sent)', () => {
       peerPhone: '971500000001',
       text: 'typed on the phone',
       timestamp: '1761638400',
+      kind: 'text',
     });
     expect(h.screenWebhook.mock.calls[0][1].events[0].key).toBe(
       'openwa:own:cfg-openwa-1:own-1'

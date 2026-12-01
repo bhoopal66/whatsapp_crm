@@ -128,14 +128,38 @@ export interface RawOpenWAGroupEvent {
   };
 }
 
+/** What an own send is, in the inbound pipeline's message types. */
+export type OpenWAOwnSendKind =
+  | 'text'
+  | 'image'
+  | 'video'
+  | 'document'
+  | 'audio'
+  | 'sticker'
+  | 'location'
+  | 'contacts';
+
 /** One own send. The peer is a phone, or an `@lid` the route resolves. */
 export interface NormalizedOpenWAOwnSend {
   id: string;
   peerPhone: string | null;
   peerLid: string | null;
+  /**
+   * The row's text when no file is stored: the message itself, or a
+   * placeholder plus caption ("[photo] the brochure").
+   */
   text: string;
   /** Epoch seconds, as a string (like the inbound shape). */
   timestamp: string;
+  // The fields below are optional because own sends are queued
+  // serialized (inbound-events.ts): a payload queued before they existed
+  // has none, and is filed as the placeholder text it always was.
+  kind?: OpenWAOwnSendKind;
+  /** A photo's, video's or document's caption; never set for audio. */
+  caption?: string | null;
+  /** The gateway's stored copy of the file, for a file kind. */
+  media?: NormalizedMedia | null;
+  location?: NormalizedInboundMessage['location'];
 }
 
 // ============================================================
@@ -364,8 +388,9 @@ const OWN_SEND_PLACEHOLDER: Record<string, string> = {
 
 /**
  * Map one `message.sent` data object, or null. Only the number's own
- * 1:1 sends; media is stored as a text placeholder plus its caption,
- * because the phone's copy of the bytes is not fetched.
+ * 1:1 sends. A file carries the gateway's media handle, which
+ * persistence fetches and mirrors as it does an inbound file; `text` is
+ * the placeholder plus caption it stores when the fetch fails.
  */
 export function normalizeOpenWAOwnSend(
   raw: RawOpenWAMessage
@@ -384,20 +409,49 @@ export function normalizeOpenWAOwnSend(
 
   const body = nonEmpty(raw.body);
   let text: string | null = null;
+  let extra: Pick<
+    NormalizedOpenWAOwnSend,
+    'kind' | 'caption' | 'media' | 'location'
+  > = {};
   const type = raw.type ?? '';
   if (type === 'text') {
     text = body;
+    extra = { kind: 'text' };
   } else if (OWN_SEND_PLACEHOLDER[type]) {
     // A voice note has no caption; whatsapp-web.js may put noise there.
     const caption = type === 'voice' || type === 'audio' ? null : body;
     text = caption
       ? `${OWN_SEND_PLACEHOLDER[type]} ${caption}`
       : OWN_SEND_PLACEHOLDER[type];
+    extra = {
+      // Voice notes and music files both persist as audio, as inbound.
+      kind: type === 'voice' ? 'audio' : (type as OpenWAOwnSendKind),
+      caption,
+      // The gateway stores the file under the chat it was sent in.
+      media: mediaOf(raw, raw.chatId ?? peer, raw.id),
+    };
   } else if (type === 'location') {
     text = '[location]';
+    const loc = raw.location;
+    if (
+      loc &&
+      typeof loc.latitude === 'number' &&
+      typeof loc.longitude === 'number'
+    ) {
+      extra = {
+        kind: 'location',
+        location: {
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          name: loc.description,
+          address: loc.address,
+        },
+      };
+    }
   } else if (type === 'contact') {
     const card = body ? parseVcard(body) : null;
     text = card ? contactCardsText([card]) : null;
+    extra = { kind: 'contacts' };
   }
   if (!text) return null;
 
@@ -407,6 +461,7 @@ export function normalizeOpenWAOwnSend(
     peerLid,
     text,
     timestamp: secondsString(raw.timestamp),
+    ...extra,
   };
 }
 

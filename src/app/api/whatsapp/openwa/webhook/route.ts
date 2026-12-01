@@ -635,6 +635,10 @@ async function processOpenWAWebhook(
         peerPhone,
         text: own.text,
         timestamp: own.timestamp,
+        kind: own.kind,
+        caption: own.caption,
+        media: own.media,
+        location: own.location,
       });
     } catch (err) {
       // One failed archive write must not drop the sends after it.
