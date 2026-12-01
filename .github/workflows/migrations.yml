@@ -1984,3 +1984,10 @@ jobs:
       # an answer recorded with no band never shows. Rolled back.
       - name: Verify desk Jev bands follow current thresholds (383)
         run: supabase db query --local --file supabase/ci/verify-desk-judgments-band-now.sql
+
+      # Migration 384: only an admin applies a brain bundle, in one
+      # transaction behind a compare-and-set (stale base = 40001), keeping
+      # unmanaged rows and admin approvals of unchanged answers; rollback,
+      # snapshot, grants and RLS. Rolled back.
+      - name: Verify brain sync (384)
+        run: supabase db query --local --file supabase/ci/verify-brain-sync.sql
