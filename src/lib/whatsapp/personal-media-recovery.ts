@@ -6,7 +6,8 @@
  * text rows with no `media_url`.
  *
  * Two sources, in this order:
- *  1. The chat's newest 100 messages read with `includeMedia`, which
+ *  1. The chat's newest 100 messages (fewer when `historyLimit` says
+ *     so) read with `includeMedia`, which
  *     inlines the bytes (base64) until the call has carried 25 MiB;
  *     past that a file comes back `omitted`.
  *  2. The gateway's own stored copy, for placeholder rows the first
@@ -190,6 +191,12 @@ export const AFTER_READ_MS = 10_000;
 /** A history read shorter than this is not started. */
 export const MIN_HISTORY_READ_MS = 5_000;
 
+/** `historyLimit` as a whole number in 1..`HISTORY_LIMIT`. */
+function historyLimitOf(limit: number | undefined): number {
+  if (limit === undefined || !Number.isFinite(limit)) return HISTORY_LIMIT;
+  return Math.min(HISTORY_LIMIT, Math.max(1, Math.floor(limit)));
+}
+
 interface PlaceholderRow {
   id: string;
   message_id: string;
@@ -212,6 +219,12 @@ export interface RecoverChatMediaArgs {
   liveSince: string | null;
   /** For the history read; cut to leave `AFTER_READ_MS` before `deadline`. */
   timeoutMs: number;
+  /**
+   * The history read's size, 1..`HISTORY_LIMIT` (default). A smaller
+   * read carries less media, so it can finish where the full one timed
+   * out on a media-heavy chat.
+   */
+  historyLimit?: number;
   /** Epoch ms after which no work runs (the tick's deadline). */
   deadline: number;
   /** Defaults to `Date.now`. */
@@ -292,7 +305,7 @@ export async function recoverChatMedia(
     apiKey: channel.accessToken,
     sessionId: channel.phoneNumberId,
     chatId,
-    limit: HISTORY_LIMIT,
+    limit: historyLimitOf(args.historyLimit),
     includeMedia: true,
     timeoutMs: readMs,
   });

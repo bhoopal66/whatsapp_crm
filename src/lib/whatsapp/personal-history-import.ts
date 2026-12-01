@@ -52,6 +52,7 @@ import {
   type OpenWAHistoryMessage,
 } from './openwa-api';
 import {
+  HISTORY_LIMIT,
   MediaRecoveryReadError,
   isRetryableRecoveryError,
   recoverChatMedia,
@@ -176,6 +177,27 @@ const FIRST_LIMIT = 2000;
 const LIMIT_STEPS: Record<number, number> = { 2000: 500, 500: 100 };
 const MIN_LIMIT = 100;
 const MAX_ATTEMPTS = 3;
+/**
+ * The media phase's tries per chat, and each try's history window by
+ * the attempts already spent. A timed-out read leaves the gateway
+ * downloading, so the second try repeats the full window on its warm
+ * cache; a chat that still times out has too much media for one read,
+ * so later tries ask for less rather than failing with nothing stored.
+ */
+const MEDIA_MAX_ATTEMPTS = 4;
+const MEDIA_WINDOWS = [HISTORY_LIMIT, HISTORY_LIMIT, 40, 15];
+/**
+ * A chat's media phase is still owed: never run, or failed with tries
+ * left (a chat failed before the windows stepped down gets its last
+ * try; a terminal failure has `MEDIA_MAX_ATTEMPTS` spent).
+ */
+const MEDIA_PENDING = 'media_status.is.null,media_status.eq.failed';
+
+function mediaWindow(attempts: number): number {
+  return MEDIA_WINDOWS[
+    Math.min(Math.max(attempts, 0), MEDIA_WINDOWS.length - 1)
+  ];
+}
 const ROW_BATCH = 500;
 /** No history read is started with less time left than this. */
 const MIN_READ_MS = 10_000;
@@ -361,8 +383,9 @@ async function enqueue(
 
 /**
  * Reopen the finished jobs among `configIds` (connected numbers only)
- * that have an imported chat whose media phase has not run: finished
- * before the phase existed, or before 378 was applied. A number that is
+ * that have an imported chat whose media phase is still owed: finished
+ * before the phase existed, or before 378 was applied, or failed with
+ * tries left (`MEDIA_PENDING`). A number that is
  * disconnected is not listed, so its job is reopened once it is linked
  * again. One read of the finished jobs, one of their chats, one write.
  */
@@ -389,8 +412,8 @@ async function reopenForMedia(
     .in('config_id', finished)
     .eq('status', 'done')
     .gt('messages_imported', 0)
-    .is('media_status', null)
-    .lt('media_attempts', MAX_ATTEMPTS)
+    .or(MEDIA_PENDING)
+    .lt('media_attempts', MEDIA_MAX_ATTEMPTS)
     .limit(CHAT_PAGE);
   if (chatsError) {
     if (isUndefinedColumn(chatsError)) {
@@ -675,8 +698,8 @@ async function mediaPhase(
       .eq('config_id', job.config_id)
       .eq('status', 'done')
       .gt('messages_imported', 0)
-      .is('media_status', null)
-      .lt('media_attempts', MAX_ATTEMPTS)
+      .or(MEDIA_PENDING)
+      .lt('media_attempts', MEDIA_MAX_ATTEMPTS)
       .order('chat_ts', { ascending: false, nullsFirst: false })
       .limit(PENDING_PAGE);
     if (error) {
@@ -731,6 +754,7 @@ async function recoverChat(
         conversationId,
         liveSince: job.created_at ?? null,
         timeoutMs: args.timeoutMs,
+        historyLimit: mediaWindow(chat.media_attempts ?? 0),
         deadline: ctx.deadline,
         now: ctx.now,
       });
@@ -756,8 +780,12 @@ async function recoverChat(
   } catch (err) {
     if (err instanceof StopTick || (await numberIsDown(err, channel)))
       throw err;
-    const attempts = (chat.media_attempts ?? 0) + 1;
-    const retry = isRetryableRecoveryError(err) && attempts < MAX_ATTEMPTS;
+    const retryable = isRetryableRecoveryError(err);
+    // A non-retryable failure spends every try: it never comes back.
+    const attempts = retryable
+      ? (chat.media_attempts ?? 0) + 1
+      : MEDIA_MAX_ATTEMPTS;
+    const retry = retryable && attempts < MEDIA_MAX_ATTEMPTS;
     // Chat ids spell out phone numbers: the job's id only.
     console.error(
       '[history-import] media phase failed:',

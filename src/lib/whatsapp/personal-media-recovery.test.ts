@@ -202,7 +202,8 @@ function run(
   rows: Row[],
   storage: ReturnType<typeof fakeStorage>['storage'],
   liveSince: string | null = null,
-  clock: { now?: () => number; deadline?: number } = {}
+  clock: { now?: () => number; deadline?: number } = {},
+  historyLimit?: number
 ) {
   return recoverChatMedia({
     now: clock.now ?? (() => 0),
@@ -213,6 +214,7 @@ function run(
     conversationId: CONVERSATION,
     liveSince,
     timeoutMs: 30_000,
+    historyLimit,
     storage,
   });
 }
@@ -699,6 +701,26 @@ describe('recoverChatMedia', () => {
       '2026-11-20T00:00:00.000Z'
     );
     expect(result).toEqual({ placeholders: 1, recovered: 0, unavailable: 1 });
+  });
+
+  it('reads the given history window, clamped to 1..100', async () => {
+    historyMock.mockResolvedValue([]);
+    const limits: Array<[number | undefined, number]> = [
+      [undefined, 100],
+      [40, 40],
+      [15, 15],
+      [0, 1],
+      [-5, 1],
+      [500, 100],
+      [2.7, 2],
+      [Number.NaN, 100],
+    ];
+    for (const [given] of limits) {
+      await run([row('w1', '[photo]')], fakeStorage().storage, null, {}, given);
+    }
+    expect(historyMock.mock.calls.map((c) => c[0].limit)).toEqual(
+      limits.map(([, sent]) => sent)
+    );
   });
 
   it('throws a classifiable error when the history read fails', async () => {

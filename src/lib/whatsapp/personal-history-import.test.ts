@@ -268,6 +268,20 @@ function fakeDb(
       lt: (col: string, v: number) => filter(col, (r) => Number(r[col]) < v),
       is: (col: string, v: null) => filter(col, (r) => (r[col] ?? null) === v),
       not: (col: string) => filter(col, (r) => r[col] != null),
+      // PostgREST `or`, as `<col>.is.null` / `<col>.eq.<value>` terms.
+      or: (expr: string) => {
+        const terms = expr.split(',').map((t) => {
+          const [col, op, ...rest] = t.split('.');
+          const v = rest.join('.');
+          if (op === 'is' && v === 'null')
+            return { col, test: (r: Row) => (r[col] ?? null) === null };
+          if (op === 'eq') return { col, test: (r: Row) => r[col] === v };
+          throw new Error(`unsupported or term ${t}`);
+        });
+        named.push(...terms.map((t) => t.col));
+        filters.push((r) => terms.some((t) => t.test(r)));
+        return b;
+      },
       order: (col: string, o: { ascending: boolean }) => (
         (orderBy = { col, asc: o.ascending }),
         b
@@ -1138,7 +1152,16 @@ describe('runPersonalHistoryImportTick: media phase', () => {
         },
         {
           ...pendingChat('cfg-clear', '971500000005@c.us'),
-          media_attempts: 3,
+          media_attempts: 4,
+        },
+        {
+          ...pendingChat('cfg-clear', '971500000006@c.us'),
+          media_status: 'failed',
+          media_attempts: 4,
+        },
+        {
+          ...pendingChat('cfg-clear', '971500000007@c.us'),
+          media_status: 'none',
         },
       ],
     });
@@ -1283,7 +1306,7 @@ describe('runPersonalHistoryImportTick: media phase', () => {
       {
         chat_id: '971500000001@c.us',
         conversation_id: 'conv-1',
-        media_attempts: 2,
+        media_attempts: 3,
       },
       { chat_id: '971500000002@c.us', conversation_id: 'conv-2' },
       { chat_id: '971500000003@c.us', conversation_id: 'conv-3' },
@@ -1300,17 +1323,134 @@ describe('runPersonalHistoryImportTick: media phase', () => {
 
     expect(chatRow(db, '971500000001@c.us')).toMatchObject({
       media_status: 'failed',
-      media_attempts: 3,
+      media_attempts: 4,
     });
+    // Non-retryable: terminal at once, every try spent.
     expect(chatRow(db, '971500000002@c.us')).toMatchObject({
       media_status: 'failed',
-      media_attempts: 1,
+      media_attempts: 4,
     });
     expect(chatRow(db, '971500000003@c.us')).toMatchObject({
       media_status: 'done',
       media_recovered: 1,
     });
     expect(job(db).status).toBe('done');
+  });
+
+  it('steps the history window down per attempt (100, 100, 40, 15), then fails the chat for good', async () => {
+    const db = finishedText([
+      { chat_id: '971500000001@c.us', conversation_id: 'conv-1' },
+    ]);
+    recoverMock.mockRejectedValue(
+      new OpenWAError('OpenWA request failed: timeout', 503)
+    );
+
+    for (let tick = 0; tick < 5; tick++) {
+      await runPersonalHistoryImportTick(db.client, {
+        budgetMs: 60_000,
+        ...noPause,
+      });
+    }
+
+    expect(recoverMock.mock.calls.map((c) => c[0].historyLimit)).toEqual([
+      100, 100, 40, 15,
+    ]);
+    expect(chatRow(db, '971500000001@c.us')).toMatchObject({
+      media_status: 'failed',
+      media_attempts: 4,
+    });
+    expect(job(db).status).toBe('done');
+  });
+
+  it('gives a chat failed after 3 timeouts one more try with 15, never a terminal one', async () => {
+    const db = finishedText([
+      {
+        chat_id: '971500000001@c.us',
+        conversation_id: 'conv-1',
+        media_status: 'failed',
+        media_attempts: 3,
+      },
+      {
+        chat_id: '971500000002@c.us',
+        conversation_id: 'conv-2',
+        media_status: 'failed',
+        media_attempts: 4,
+      },
+    ]);
+    recoverMock.mockResolvedValue(recovered(5, 5));
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(recoverMock).toHaveBeenCalledTimes(1);
+    expect(recoverMock.mock.calls[0][0]).toMatchObject({
+      chatId: '971500000001@c.us',
+      historyLimit: 15,
+    });
+    expect(chatRow(db, '971500000001@c.us')).toMatchObject({
+      media_status: 'done',
+      media_recovered: 5,
+    });
+    expect(chatRow(db, '971500000002@c.us')).toMatchObject({
+      media_status: 'failed',
+      media_attempts: 4,
+    });
+    expect(job(db).status).toBe('done');
+  });
+
+  it('reopens a finished job whose only owed chat failed with tries left', async () => {
+    const finished = (configId: string) => ({
+      config_id: configId,
+      account_id: ACCOUNT,
+      user_id: OWNER,
+      status: 'done',
+      finished_at: 'before',
+      lease_until: null,
+      created_at: CREATED,
+    });
+    const failedChat = (
+      configId: string,
+      chatId: string,
+      attempts: number
+    ) => ({
+      config_id: configId,
+      chat_id: chatId,
+      status: 'done',
+      messages_imported: 3,
+      conversation_id: `conv-${configId}`,
+      media_status: 'failed',
+      media_attempts: attempts,
+    });
+    const db = fakeDb({
+      whatsapp_config: [configRow(), configRow({ id: 'cfg-spent' })],
+      personal_history_imports: [finished(CONFIG), finished('cfg-spent')],
+      personal_history_import_chats: [
+        failedChat(CONFIG, '971500000001@c.us', 3),
+        failedChat('cfg-spent', '971500000002@c.us', 4),
+      ],
+    });
+    recoverMock.mockResolvedValue(recovered(2, 2));
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+
+    expect(recoverMock).toHaveBeenCalledTimes(1);
+    expect(recoverMock.mock.calls[0][0]).toMatchObject({
+      chatId: '971500000001@c.us',
+      historyLimit: 15,
+    });
+    const jobOf = (id: string) =>
+      db.tables.personal_history_imports.find((j) => j.config_id === id)!;
+    expect(jobOf(CONFIG).status).toBe('done');
+    expect(jobOf(CONFIG).finished_at).not.toBe('before');
+    expect(jobOf('cfg-spent')).toMatchObject({
+      status: 'done',
+      finished_at: 'before',
+    });
   });
 
   it('stops and steps aside when the number is down, spending no attempt', async () => {
