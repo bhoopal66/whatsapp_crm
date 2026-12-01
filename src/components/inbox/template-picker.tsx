@@ -29,6 +29,8 @@ import {
   type TemplateSendsFrom,
 } from "@/lib/whatsapp/template-offer";
 import { useTranslations } from "next-intl";
+import { useAuth } from "@/hooks/use-auth";
+import { visibleToSender } from "@/lib/whatsapp/hr-templates";
 
 export interface TemplateSendValues {
   body: string[];
@@ -85,10 +87,18 @@ export function TemplatePicker({
 }: TemplatePickerProps) {
   const t = useTranslations("Inbox.templatePicker");
 
+  const { accountRole, department } = useAuth();
+
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
+  // `hr_` templates only for HR staff, owners and admins; the send route
+  // refuses them to anyone else.
   const offer = useMemo(
-    () => offerTemplates(templates, sendsFrom),
-    [templates, sendsFrom],
+    () =>
+      offerTemplates(
+        visibleToSender(templates, { role: accountRole, department }),
+        sendsFrom,
+      ),
+    [templates, sendsFrom, accountRole, department],
   );
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);

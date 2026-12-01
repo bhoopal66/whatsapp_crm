@@ -194,6 +194,7 @@ import {
   type SuggestionActionOutcome,
 } from '@/lib/reminders/suggestion-view';
 import { isPersonalNumberRefusal } from '@/lib/whatsapp/my-whatsapp';
+import { isHrTemplateRefusal } from '@/lib/whatsapp/hr-templates';
 import { resolveConversationHandler } from '@/lib/inbox/handler';
 import {
   MESSAGE_PAGE_SELECT,
@@ -1641,7 +1642,9 @@ export function MessageThread({
           ? tFailedSend('sharedChatNumber')
           : isPersonalNumberRefusal(res.status, payload)
             ? tFailedSend('personalNumber')
-            : sendFailureReason(res.status, payload);
+            : isHrTemplateRefusal(res.status, payload)
+              ? tFailedSend('hrTemplate')
+              : sendFailureReason(res.status, payload);
       console.error(`Failed to send ${message.content_type}:`, reason);
       // A team-activity rule's refusal gets the chat's own card (with
       // the unlock request) instead of a toast; Retry stays below.
