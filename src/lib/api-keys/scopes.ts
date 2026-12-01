@@ -32,8 +32,9 @@ export const API_SCOPES = [
   'submission_groups:read',
   'submission_groups:write',
   // Pipelines, deals and tasks for the sales plugin and other clients
-  // (plugins/taamul-sales). Read deals; read and create tasks.
+  // (plugins/taamul-sales). Read and change deals; read and create tasks.
   'deals:read',
+  'deals:write',
   'tasks:read',
   'tasks:write',
 ] as const;
@@ -57,6 +58,7 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'submission_groups:write':
     'Submission groups: open case groups and report submission status',
   'deals:read': 'List and read pipelines and deals',
+  'deals:write': 'Change deals: stage, status, value, close date, owner',
   'tasks:read': 'List and read tasks',
   'tasks:write': 'Create follow-up tasks',
 };

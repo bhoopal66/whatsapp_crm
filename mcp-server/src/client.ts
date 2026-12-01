@@ -261,6 +261,12 @@ export class TaamulClient {
     return this.request('GET', `/deals/${encodeURIComponent(id)}`);
   }
 
+  updateDeal(id: string, body: unknown): Promise<{ data: unknown }> {
+    // Only the fields given are written, so the same call made again
+    // writes the same values: safe to repeat after a timeout.
+    return this.request('PATCH', `/deals/${encodeURIComponent(id)}`, { body });
+  }
+
   listTasks(query: {
     limit?: number;
     cursor?: string;

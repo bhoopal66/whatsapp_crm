@@ -60,6 +60,7 @@ it. Grant the minimum.
 | `submission_groups:read`     | Read a submission's WhatsApp group                       |
 | `submission_groups:write`    | Open a submission's WhatsApp group and report its status |
 | `deals:read`                 | List and read pipelines and deals                        |
+| `deals:write`                | Change deals: stage, status, value, close date, owner    |
 | `tasks:read`                 | List and read tasks                                      |
 | `tasks:write`                | Create follow-up tasks                                   |
 
@@ -823,6 +824,29 @@ of id as a conversation's `assigned_agent_id`.
 Scope: `deals:read`. One deal in the shape above; `404 not_found` for an
 id in another workspace or not a uuid.
 
+### `PATCH /api/v1/deals/{id}`
+
+Scope: `deals:write`. Changes only the fields given, and answers the
+deal as it is now.
+
+| Field | |
+|---|---|
+| `title` | 1 to 200 characters |
+| `status` | `open`, `won` or `lost` |
+| `stage_id` | A stage of the deal's pipeline |
+| `pipeline_id` | With `stage_id` only: moves the deal to that pipeline's stage |
+| `value` | A number of 0 or more (rounded to 2 decimals) |
+| `currency` | A 3-letter code such as `AED` |
+| `expected_close_date` | `YYYY-MM-DD`, or `null` to clear |
+| `notes` | Up to 5000 characters, or `null` to clear; replaces the notes |
+| `owner` | A user id of an active staff member, or `null` to unassign (the creator then counts as the owner) |
+| `if_updated_at` | The `updated_at` you last read. If the deal changed since, nothing is written and the answer is `409 conflict`; read it again |
+
+An unknown field, a stage of another pipeline, or an owner who is not
+staff of this workspace is `400 bad_request`, and nothing is written. A
+deal in another workspace is `404`. The same request sent twice writes
+the same values, so it is safe to retry.
+
 ### `GET /api/v1/tasks`
 
 Scope: `tasks:read`. Keyset-paginated, newest first. Filters: `status`
@@ -1036,6 +1060,7 @@ refused at delivery time.
 ## Roadmap
 
 The public API covers messaging, contacts, conversations,
-broadcasts, outbound webhooks, pipelines and deals (read) and follow-up
-tasks (read and create). Future ideas (writing deals, templates, flows,
+broadcasts, outbound webhooks, pipelines and deals (read and update)
+and follow-up tasks (read and create). Future ideas (creating deals,
+templates, flows,
 a delivery queue for webhooks) are not yet scheduled.

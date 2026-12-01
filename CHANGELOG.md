@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: change deals through the public API and the MCP server
+
+- `PATCH /api/v1/deals/{id}` (new scope `deals:write`) changes the fields given: title, status (open / won / lost), stage (or pipeline and stage), value, currency, expected close date, notes and owner.
+  - It checks what the app checks for a person: the stage must belong to the deal's pipeline, and the owner must be staff of the workspace.
+  - `if_updated_at` refuses the write (409) if someone changed the deal meanwhile.
+- The MCP server gains `update_deal` when writes are on. The `taamul-sales` plugin uses it to apply a stage, amount, close-date or owner change after showing you the before and after, instead of handing you a checklist.
+- No migration. Grant `deals:write` to the key in Settings → Integrations → API keys.
+
 ### Added: pipelines, deals and tasks in the public API and the MCP server (**Migration required: 379**)
 
 - New read endpoints with the `deals:read` scope:
