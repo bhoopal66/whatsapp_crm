@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   isPersonalNumberRefusal,
+  MY_WHATSAPP_ALERT_POLL_MS,
+  myWhatsAppAlertPollMs,
   myWhatsAppView,
+  showMyWhatsAppAlert,
+  type PersonalNumberInfo,
   parsePersonalNumberInfo,
   routableNumbers,
   importLine,
@@ -200,5 +204,82 @@ describe('routableNumbers', () => {
       { id: 'c' },
     ];
     expect(routableNumbers(rows).map((r) => r.id)).toEqual(['a', 'c']);
+  });
+});
+
+const holding = (status: string | null): PersonalNumberInfo => ({
+  allowed: true,
+  configured: true,
+  number:
+    status === null
+      ? null
+      : {
+          id: 'n1',
+          label: null,
+          status,
+          phone: '971500000000',
+          connected_at: null,
+          created_at: '',
+        },
+  import: null,
+});
+
+describe('showMyWhatsAppAlert', () => {
+  it('shows nothing without an answer (not read, failed read, 403)', () => {
+    expect(showMyWhatsAppAlert(null, null)).toBe(false);
+    expect(showMyWhatsAppAlert(null, 'disconnected')).toBe(false);
+  });
+
+  it('shows nothing for someone allowed who never connected', () => {
+    expect(showMyWhatsAppAlert(holding(null), null)).toBe(false);
+    expect(
+      showMyWhatsAppAlert(
+        { ...holding(null), allowed: false, configured: false },
+        'disconnected'
+      )
+    ).toBe(false);
+  });
+
+  it('shows nothing while the phone is linked', () => {
+    expect(showMyWhatsAppAlert(holding('connected'), 'ready')).toBe(false);
+    expect(showMyWhatsAppAlert(holding('disconnected'), 'ready')).toBe(false);
+    expect(showMyWhatsAppAlert(holding('connected'), null)).toBe(false);
+  });
+
+  it('shows when OpenWA says the phone is not linked', () => {
+    for (const live of [
+      'disconnected',
+      'qr_ready',
+      'failed',
+      'action_required',
+    ]) {
+      expect(showMyWhatsAppAlert(holding('connected'), live)).toBe(true);
+    }
+  });
+
+  it('falls back to the saved status when OpenWA cannot be read', () => {
+    expect(showMyWhatsAppAlert(holding('disconnected'), null)).toBe(true);
+  });
+
+  it('takes a word still on its way somewhere as no answer', () => {
+    for (const live of ['created', 'initializing', 'authenticating']) {
+      expect(showMyWhatsAppAlert(holding('connected'), live)).toBe(false);
+      expect(showMyWhatsAppAlert(holding('disconnected'), live)).toBe(true);
+    }
+  });
+});
+
+describe('myWhatsAppAlertPollMs', () => {
+  it('polls only someone holding a number, only while on screen', () => {
+    expect(MY_WHATSAPP_ALERT_POLL_MS).toBe(60_000);
+    expect(myWhatsAppAlertPollMs(holding('connected'), true)).toBe(
+      MY_WHATSAPP_ALERT_POLL_MS
+    );
+    expect(myWhatsAppAlertPollMs(holding('disconnected'), true)).toBe(
+      MY_WHATSAPP_ALERT_POLL_MS
+    );
+    expect(myWhatsAppAlertPollMs(holding('connected'), false)).toBeNull();
+    expect(myWhatsAppAlertPollMs(holding(null), true)).toBeNull();
+    expect(myWhatsAppAlertPollMs(null, true)).toBeNull();
   });
 });

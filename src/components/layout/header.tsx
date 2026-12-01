@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { CommandBarTrigger } from '@/components/command/command-bar-trigger';
 import { ModeToggle } from '@/components/layout/mode-toggle';
+import { MyWhatsAppAlert } from '@/components/layout/my-whatsapp-alert';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { pageTitleKey } from '@/components/layout/page-title';
 
@@ -55,13 +56,12 @@ export function Header({ onOpenSidebar }: HeaderProps) {
 
       <div className="flex items-center gap-1 sm:gap-2">
         <CommandBarTrigger />
+        <MyWhatsAppAlert />
         <NotificationBell />
         <ModeToggle />
 
         <DropdownMenu>
-          <DropdownMenuTrigger
-            className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-md px-1 py-1 transition-colors focus:outline-none sm:gap-3 sm:pe-3 sm:ps-1"
-          >
+          <DropdownMenuTrigger className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-md px-1 py-1 transition-colors focus:outline-none sm:gap-3 sm:ps-1 sm:pe-3">
             <Avatar className="size-8" aria-hidden>
               {profile?.avatar_url ? (
                 <AvatarImage

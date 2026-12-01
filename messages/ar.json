@@ -222,7 +222,9 @@
     "groupWall": "جدار المجموعات",
     "agentActivity": "نشاط المساعد",
     "copilot": "المساعد الذكي",
-    "meetingNotes": "ملاحظات الاجتماعات"
+    "meetingNotes": "ملاحظات الاجتماعات",
+    "myWhatsAppDisconnected": "انقطع اتصال WhatsApp",
+    "myWhatsAppDisconnectedHint": "انقطع اتصال WhatsApp. هاتفك لم يعد مرتبطًا: انقر لمسح رمز QR مرة أخرى."
   },
   "Notifications": {
     "title": "الإشعارات",

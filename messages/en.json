@@ -222,7 +222,9 @@
     "groupWall": "Group wall",
     "agentActivity": "Agent activity",
     "copilot": "Copilot",
-    "meetingNotes": "Meeting notes"
+    "meetingNotes": "Meeting notes",
+    "myWhatsAppDisconnected": "WhatsApp disconnected",
+    "myWhatsAppDisconnectedHint": "WhatsApp disconnected. Your phone is no longer linked: click to scan the QR code again."
   },
   "Notifications": {
     "title": "Notifications",

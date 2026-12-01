@@ -222,7 +222,9 @@
     "groupWall": "Group wall",
     "agentActivity": "에이전트 활동",
     "copilot": "코파일럿",
-    "meetingNotes": "회의록"
+    "meetingNotes": "회의록",
+    "myWhatsAppDisconnected": "WhatsApp 연결 끊김",
+    "myWhatsAppDisconnectedHint": "WhatsApp 연결 끊김. 휴대폰이 더 이상 연결되어 있지 않습니다. 클릭하여 QR 코드를 다시 스캔하세요."
   },
   "Notifications": {
     "title": "알림",
