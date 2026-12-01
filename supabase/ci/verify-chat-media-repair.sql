@@ -238,6 +238,8 @@ BEGIN
     base || 'inbound/../../account-' || a_other::text || '/x.jpg',
     base || '%2e%2e/x.jpg',
     base || '..',
+    -- a user name before the host
+    'https://x@h.example.invalid/storage/v1/object/public/chat-media/account-' || a_acct::text || '/inbound/x.jpg',
     -- not a URL, another scheme
     'not a url',
     'javascript:alert(1)//storage/v1/object/public/chat-media/account-' || a_acct::text || '/x',

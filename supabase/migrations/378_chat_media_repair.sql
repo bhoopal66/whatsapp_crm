@@ -99,7 +99,8 @@ BEGIN
   v_at := strpos(p_link, v_marker);
   -- Encoded dots and slashes count as what they decode to.
   v_norm := replace(replace(replace(lower(p_link), '%2e', '.'), '%2f', '/'), '%5c', '/');
-  IF p_link !~ '^https?://[^/?#]+/'
+  -- No user name or password before the host: the app's own parser refuses them too.
+  IF p_link !~ '^https?://[^/?#@]+/'
      OR p_link ~ '[?#[:space:][:cntrl:]]'
      OR strpos(p_link, chr(92)) > 0
      OR v_norm ~ '(^|/)\.\.(/|$)'
