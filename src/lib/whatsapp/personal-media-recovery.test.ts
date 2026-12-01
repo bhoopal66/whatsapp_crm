@@ -48,6 +48,7 @@ interface Row {
   media_url: string | null;
   media_type: string | null;
   message_id: string;
+  sender_type: string;
   created_at: string;
 }
 
@@ -61,16 +62,21 @@ function row(id: string, text: string | null, over: Partial<Row> = {}): Row {
     media_url: null,
     media_type: null,
     message_id: `false_${CHAT}_${id.toUpperCase()}`,
+    sender_type: 'agent',
     created_at: '2026-11-01T10:00:00.000Z',
     ...over,
   };
 }
+
+/** The columns each update was filtered on, in order. */
+const updateFilters: string[][] = [];
 
 /** Just the PostgREST surface the module uses, evaluated over `rows`. */
 function fakeAdmin(rows: Row[]) {
   const from = (table: string) => {
     expect(table).toBe('messages');
     const filters: Array<(r: Row) => boolean> = [];
+    const filterCols: string[] = [];
     let patch: Partial<Row> | null = null;
     let head = false;
     let order: { column: keyof Row; ascending: boolean } | null = null;
@@ -78,6 +84,7 @@ function fakeAdmin(rows: Row[]) {
     const run = () => {
       let hit = rows.filter((r) => filters.every((f) => f(r)));
       if (patch) {
+        updateFilters.push(filterCols);
         for (const r of hit) Object.assign(r, patch);
         return { data: hit.map((r) => ({ id: r.id })), error: null };
       }
@@ -104,10 +111,12 @@ function fakeAdmin(rows: Row[]) {
         return builder;
       },
       eq(c: string, v: unknown) {
+        filterCols.push(c);
         filters.push((r) => field(r, c) === v);
         return builder;
       },
       is(c: string, v: unknown) {
+        filterCols.push(c);
         filters.push((r) => field(r, c) === v);
         return builder;
       },
@@ -192,9 +201,12 @@ function historyMsg(
 function run(
   rows: Row[],
   storage: ReturnType<typeof fakeStorage>['storage'],
-  liveSince: string | null = null
+  liveSince: string | null = null,
+  clock: { now?: () => number; deadline?: number } = {}
 ) {
   return recoverChatMedia({
+    now: clock.now ?? (() => 0),
+    deadline: clock.deadline ?? 600_000,
     admin: fakeAdmin(rows),
     channel: CHANNEL,
     chatId: CHAT,
@@ -214,6 +226,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   historyMock.mockReset();
   downloadMock.mockReset();
+  updateFilters.length = 0;
 });
 
 describe('parsePlaceholder', () => {
@@ -500,14 +513,14 @@ describe('recoverChatMedia', () => {
     expect(downloadMock).not.toHaveBeenCalled();
   });
 
-  it('does not overwrite a row changed while its file was stored', async () => {
+  it('does not overwrite a row filled while its file was stored', async () => {
     const r = row('c1', '[photo]\ncap');
     historyMock.mockResolvedValueOnce([
       historyMsg(r, 'image', { mimetype: 'image/jpeg', data: b64('IMG') }),
     ]);
     const { storage } = fakeStorage({
       onUpload: () => {
-        r.content_text = 'edited meanwhile';
+        r.media_url = 'https://x.test/filled-meanwhile.jpg';
       },
     });
 
@@ -516,9 +529,143 @@ describe('recoverChatMedia', () => {
     expect(result).toEqual({ placeholders: 1, recovered: 0, unavailable: 0 });
     expect(r).toMatchObject({
       content_type: 'text',
-      content_text: 'edited meanwhile',
-      media_url: null,
+      content_text: '[photo]\ncap',
+      media_url: 'https://x.test/filled-meanwhile.jpg',
     });
+  });
+
+  it('compares and sets on the row, never on its text (a long caption is a 414)', async () => {
+    const r = row('c2', `[photo]\n${'مرحبا '.repeat(800)}`);
+    historyMock.mockResolvedValueOnce([
+      historyMsg(r, 'image', { mimetype: 'image/jpeg', data: b64('IMG') }),
+    ]);
+    const result = await run([r], fakeStorage().storage);
+    expect(result.recovered).toBe(1);
+    expect(updateFilters).toEqual([['id', 'content_type', 'media_url']]);
+  });
+
+  it('stops before the next file when the deadline is near, and says partial', async () => {
+    const first = row('a1', '[photo]', {
+      created_at: '2026-11-25T09:00:00.000Z',
+    });
+    const second = row('a2', '[video]', {
+      created_at: '2026-11-25T08:00:00.000Z',
+    });
+    historyMock.mockResolvedValueOnce([
+      historyMsg(first, 'image', { mimetype: 'image/jpeg', data: b64('ONE') }),
+      historyMsg(second, 'video', { mimetype: 'video/mp4', data: b64('TWO') }),
+    ]);
+    let t = 0;
+    const { storage, uploads } = fakeStorage({
+      // The first upload leaves 4 s: inside the 5 s margin.
+      onUpload: () => {
+        t = 36_000;
+      },
+    });
+
+    const result = await run([first, second], storage, '2026-11-01T00:00:00Z', {
+      now: () => t,
+      deadline: 40_000,
+    });
+
+    expect(result).toEqual({
+      placeholders: 2,
+      recovered: 1,
+      unavailable: 0,
+      partial: true,
+    });
+    expect(uploads).toHaveLength(1);
+    expect(second).toMatchObject({ content_type: 'text', media_url: null });
+    // Phase 2 never starts on a partial call.
+    expect(downloadMock).not.toHaveBeenCalled();
+  });
+
+  it('leaves room after the history read, and skips a read with no room', async () => {
+    const r = row('h1', '[photo]');
+    historyMock.mockResolvedValue([]);
+    await run([r], fakeStorage().storage, null, {
+      now: () => 0,
+      deadline: 25_000,
+    });
+    expect(historyMock.mock.calls[0][0].timeoutMs).toBe(15_000);
+
+    historyMock.mockClear();
+    const result = await run([r], fakeStorage().storage, null, {
+      now: () => 0,
+      deadline: 14_000,
+    });
+    expect(historyMock).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      placeholders: 1,
+      recovered: 0,
+      unavailable: 0,
+      partial: true,
+    });
+  });
+
+  it('bounds a stored-copy download by the time left', async () => {
+    const r = row('s1', '[photo]', { created_at: '2026-11-25T00:00:00.000Z' });
+    let t = 0;
+    historyMock.mockImplementation(async () => {
+      t = 28_000; // 12 s left after the read
+      return [];
+    });
+    downloadMock.mockResolvedValue({
+      buffer: Buffer.from('IMG'),
+      contentType: 'image/jpeg',
+    });
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+
+    const result = await run(
+      [r],
+      fakeStorage().storage,
+      '2026-11-20T00:00:00.000Z',
+      { now: () => t, deadline: 40_000 }
+    );
+
+    expect(result.recovered).toBe(1);
+    expect(downloadMock).toHaveBeenCalledTimes(1);
+    const signal = downloadMock.mock.calls[0][0].signal;
+    expect(signal).toBeDefined();
+    expect(timeout).toHaveBeenCalledWith(7_000);
+    expect(timeout.mock.results.at(-1)?.value).toBe(signal);
+  });
+
+  it('starts no stored-copy download without room for one', async () => {
+    const r = row('s1', '[photo]', { created_at: '2026-11-25T00:00:00.000Z' });
+    let t = 0;
+    historyMock.mockImplementation(async () => {
+      t = 31_000; // 9 s left: under margin + the least download
+      return [];
+    });
+    const result = await run(
+      [r],
+      fakeStorage().storage,
+      '2026-11-20T00:00:00.000Z',
+      { now: () => t, deadline: 40_000 }
+    );
+    expect(downloadMock).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      recovered: 0,
+      unavailable: 0,
+      partial: true,
+    });
+  });
+
+  it('tries the stored copy for phone sends only, never a customer row', async () => {
+    const customer = row('c1', '[photo]', {
+      sender_type: 'customer',
+      created_at: '2026-11-25T00:00:00.000Z',
+    });
+    historyMock.mockResolvedValueOnce([]);
+    const result = await run(
+      [customer],
+      fakeStorage().storage,
+      '2026-11-20T00:00:00.000Z'
+    );
+    expect(downloadMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ placeholders: 1, recovered: 0, unavailable: 0 });
+    expect(customer).toMatchObject({ content_type: 'text', media_url: null });
   });
 
   it('counts a file that cannot be stored and still stores the rest', async () => {

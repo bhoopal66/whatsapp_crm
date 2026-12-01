@@ -19,6 +19,9 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+
+import { parseOwnObjectUrl } from '@/lib/media/own-object';
+
 import type { WhatsAppChannel } from './channels';
 import {
   findOrCreateContact,
@@ -170,6 +173,28 @@ export async function persistOwnSend(
   // Only after both checks above, so a CRM send's echo or a redelivery
   // never fetches the file again.
   const content = await ownSendContent(send, channel);
+  const fileUrl =
+    typeof content.row.media_url === 'string' ? content.row.media_url : null;
+  if (fileUrl) {
+    // The CRM files its own send only once the gateway has answered, so
+    // its echo can pass both checks above while that row is still on its
+    // way: look again now the file is here.
+    const { data: filed, error: refetchError } = await db
+      .from('messages')
+      .select('id, media_url')
+      .eq('channel_id', channel.id)
+      .eq('message_id', send.id)
+      .limit(1);
+    if (refetchError) throw refetchError;
+    if (filed && filed.length > 0) {
+      const sharedBy = (filed as { media_url?: string | null }[]).some(
+        (r) => r.media_url === fileUrl
+      );
+      // A redelivery of this same send may have filed the same object.
+      if (!sharedBy) await removeMirroredFile(db, channel, filed, fileUrl);
+      return 'exists';
+    }
+  }
   const createdAt = isoFromSeconds(send.timestamp);
   const { data: inserted, error } = await db
     .from('messages')
@@ -205,6 +230,32 @@ export async function persistOwnSend(
     console.error('[own-send] summary update failed:', summaryError);
   }
   return 'inserted';
+}
+
+/**
+ * Best-effort removal of a file mirrored for a send that turned out to be
+ * filed already. Only our own chat-media object in this account's folder;
+ * never throws. Logs carry row ids only.
+ */
+async function removeMirroredFile(
+  db: SupabaseClient,
+  channel: WhatsAppChannel,
+  filed: { id?: string }[],
+  url: string
+): Promise<void> {
+  const ref = parseOwnObjectUrl(url);
+  const rowId = filed[0]?.id ?? null;
+  if (ref?.bucket !== 'chat-media' || ref.accountId !== channel.accountId) {
+    return;
+  }
+  try {
+    const { error } = await db.storage.from('chat-media').remove([ref.path]);
+    if (error) {
+      console.warn('[own-send] could not remove an echo file for', rowId);
+    }
+  } catch {
+    console.warn('[own-send] could not remove an echo file for', rowId);
+  }
 }
 
 /**

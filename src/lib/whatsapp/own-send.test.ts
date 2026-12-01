@@ -38,10 +38,19 @@ const state = {
   upserts: [] as { row: Record<string, unknown>; opts: unknown }[],
   updates: [] as Record<string, unknown>[],
   reads: [] as Record<string, unknown>[],
+  removed: [] as { bucket: string; paths: string[] }[],
 };
 
 function fakeDb() {
   return {
+    storage: {
+      from: (bucket: string) => ({
+        remove: async (paths: string[]) => {
+          state.removed.push({ bucket, paths });
+          return { error: null };
+        },
+      }),
+    },
     from: (table: string) => {
       if (table === 'messages') {
         return {
@@ -97,6 +106,7 @@ beforeEach(() => {
   state.upserts = [];
   state.updates = [];
   state.reads = [];
+  state.removed = [];
   h.findOrCreateContact.mockResolvedValue({ contact: { id: 'contact-1' } });
   h.findOrCreatePersonalChat.mockResolvedValue({
     conversation: { id: 'conv-1' },
@@ -299,6 +309,56 @@ describe('persistOwnSend: files sent from the phone', () => {
     expect(await persistOwnSend(fakeDb(), CHANNEL, DOC)).toBe('exists');
     expect(h.resolveInboundMediaUrl).not.toHaveBeenCalled();
     expect(state.upserts).toHaveLength(0);
+  });
+
+  describe('an echo of the CRM’s own file send, filed while it downloaded', () => {
+    const ACCT = '0b7c1e2a-3d4f-4a5b-8c6d-7e8f9a0b1c2d';
+    const OWN_CHANNEL = { ...CHANNEL, accountId: ACCT } as WhatsAppChannel;
+    const PATH = `account-${ACCT}/openwa-wamid-1.pdf`;
+    const OWN_LINK = `https://sb.test/storage/v1/object/public/chat-media/${PATH}`;
+
+    it('re-checks after the fetch, returns exists and removes the upload', async () => {
+      h.resolveInboundMediaUrl.mockImplementation(async () => {
+        // The CRM's own row lands while the file is being fetched.
+        state.onNumber = [
+          {
+            id: 'crm-send',
+            media_url: `https://sb.test/storage/v1/object/public/chat-media/account-${ACCT}/crm.pdf`,
+          } as { id: string },
+        ];
+        return OWN_LINK;
+      });
+      const out = await persistOwnSend(fakeDb(), OWN_CHANNEL, DOC);
+      expect(out).toBe('exists');
+      expect(state.reads[2]).toEqual({
+        channel_id: 'cfg-1',
+        message_id: 'wamid-1',
+      });
+      expect(state.upserts).toHaveLength(0);
+      expect(state.updates).toHaveLength(0);
+      expect(state.removed).toEqual([{ bucket: 'chat-media', paths: [PATH] }]);
+    });
+
+    it('keeps the object when the row filed meanwhile holds it (a redelivery)', async () => {
+      h.resolveInboundMediaUrl.mockImplementation(async () => {
+        state.onNumber = [
+          { id: 'same-send', media_url: OWN_LINK } as { id: string },
+        ];
+        return OWN_LINK;
+      });
+      expect(await persistOwnSend(fakeDb(), OWN_CHANNEL, DOC)).toBe('exists');
+      expect(state.upserts).toHaveLength(0);
+      expect(state.removed).toEqual([]);
+    });
+
+    it('never removes an object outside this account', async () => {
+      h.resolveInboundMediaUrl.mockImplementation(async () => {
+        state.onNumber = [{ id: 'crm-send' }];
+        return LINK;
+      });
+      expect(await persistOwnSend(fakeDb(), OWN_CHANNEL, DOC)).toBe('exists');
+      expect(state.removed).toEqual([]);
+    });
   });
 
   it('files a payload queued before kinds existed as its text, with no download', async () => {

@@ -1349,6 +1349,43 @@ describe('runPersonalHistoryImportTick: media phase', () => {
     expect(recoverMock).not.toHaveBeenCalled();
   });
 
+  it('leaves a chat the deadline cut short pending, spending no attempt, and ends the phase', async () => {
+    const db = finishedText([
+      {
+        chat_id: '971500000001@c.us',
+        conversation_id: 'conv-1',
+        media_recovered: 3,
+      },
+      { chat_id: '971500000002@c.us', conversation_id: 'conv-2' },
+    ]);
+    recoverMock.mockResolvedValueOnce({ ...recovered(10, 4), partial: true });
+    const now = () => 1_000;
+
+    await runPersonalHistoryImportTick(db.client, {
+      budgetMs: 40_000,
+      now,
+      ...noPause,
+    });
+
+    expect(recoverMock).toHaveBeenCalledTimes(1);
+    expect(recoverMock.mock.calls[0][0]).toMatchObject({
+      deadline: 41_000,
+      now,
+    });
+    expect(chatRow(db, '971500000001@c.us')).toMatchObject({
+      media_status: null,
+      media_attempts: 0,
+      media_recovered: 7,
+      conversation_id: 'conv-1',
+    });
+    expect(chatRow(db, '971500000002@c.us')).toMatchObject({
+      media_status: null,
+      media_attempts: 0,
+    });
+    expect(job(db)).toMatchObject({ status: 'running', lease_until: null });
+    expect(job(db).finished_at).toBeUndefined();
+  });
+
   it('pauses between chats and stops when the budget is spent', async () => {
     const db = finishedText([
       { chat_id: '971500000001@c.us', conversation_id: 'conv-1' },
