@@ -988,7 +988,8 @@ describe('inbound webhook: inbound media is mirrored (#466)', () => {
       document: {
         id: '999',
         mime_type: 'application/pdf',
-        file_size: 40 * 1024 * 1024,
+        // Over chat-media's 100 MB limit (379; it was 16 MB before).
+        file_size: 120 * 1024 * 1024,
         file_name: 'huge.pdf',
         link: bigLink,
       },
