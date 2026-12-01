@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AGENT_TABS,
+  EDITOR_TABS,
   FORM_TABS,
   isAgentTab,
   resolveAgentTab,
 } from './agent-tabs';
 
-const ctx = { configured: true, canViewUsage: true };
+const ctx = { configured: true, canEditAi: true };
 
 describe('resolveAgentTab', () => {
   it('accepts every known tab', () => {
@@ -22,10 +23,18 @@ describe('resolveAgentTab', () => {
     );
   });
 
-  it('keeps usage from roles that cannot see it', () => {
-    expect(resolveAgentTab('usage', { ...ctx, canViewUsage: false })).toBe(
-      'overview'
-    );
+  it('keeps usage and brain from roles that cannot edit AI settings', () => {
+    for (const tab of ['usage', 'brain']) {
+      expect(resolveAgentTab(tab, { ...ctx, canEditAi: false })).toBe(
+        'overview'
+      );
+    }
+  });
+
+  it('has a Brain tab after Approved answers, outside the config form', () => {
+    expect(AGENT_TABS.indexOf('brain')).toBe(AGENT_TABS.indexOf('answers') + 1);
+    expect(FORM_TABS).not.toContain('brain');
+    expect(EDITOR_TABS).toContain('brain');
   });
 
   it('maps legacy ids', () => {

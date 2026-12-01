@@ -5810,6 +5810,7 @@
       "auto-reply": "Auto-reply",
       "knowledge": "Knowledge",
       "answers": "Approved answers",
+      "brain": "Brain",
       "safety": "Safety checks",
       "playground": "Playground",
       "usage": "Usage"
@@ -5979,6 +5980,131 @@
       "learned": "Learned only",
       "badge": "Learned",
       "learnedTitle": "Drafted from how the team answered this question in chat. Check it before approving."
+    }
+  },
+  "AiBrain": {
+    "title": "Brain sync",
+    "description": "The company brain holds the WhatsApp bot's instructions, knowledge, approved answers and partner banks. See the version the server fetched, what applying it would change, apply it, or roll back to an earlier version.",
+    "refresh": "Refresh",
+    "loadFailed": "Couldn't load the brain status.",
+    "retry": "Try again",
+    "off": {
+      "title": "Brain sync is off",
+      "not_configured": "The server has no brain mirror set up, so there is no version to read. Ask whoever runs the server to set up the brain mirror.",
+      "not_allowed": "Brain sync isn't enabled for this workspace."
+    },
+    "source": {
+      "title": "Source",
+      "repo": "Repository",
+      "commit": "Commit",
+      "committed": "Committed",
+      "fetched": "Fetched",
+      "unknown": "unknown",
+      "none": "The server hasn't fetched the brain yet.",
+      "error": "The last fetch failed: {error}",
+      "errorUnknown": "The last fetch failed."
+    },
+    "bundle": {
+      "title": "Fetched version",
+      "valid": "Valid",
+      "counts": "{knowledge, plural, one {# knowledge document} other {# knowledge documents}} · {answers, plural, one {# answer} other {# answers}} · {tests, plural, one {# test} other {# tests}}",
+      "none": "No version fetched yet.",
+      "missing": "No bundle found: {detail}",
+      "corrupt": "The bundle can't be read: {detail}",
+      "invalidTitle": "Invalid",
+      "invalid": "This version isn't valid, so it can't be applied. Fix these in the brain repository:"
+    },
+    "applied": {
+      "title": "Applied",
+      "nothing": "Nothing applied yet",
+      "version": "Version",
+      "when": "Applied",
+      "by": "By",
+      "upToDate": "Up to date",
+      "updateAvailable": "Update available"
+    },
+    "preview": {
+      "title": "What applying would change",
+      "description": "Version {hash} compared with what the CRM uses now.",
+      "bot": "Bot settings",
+      "notSet": "not set",
+      "on": "On",
+      "off": "Off",
+      "noKeywords": "none",
+      "promptFrom": "Current instructions",
+      "promptTo": "New instructions",
+      "chars": "{count, plural, one {# character} other {# characters}}",
+      "banks": "Partner banks",
+      "builtIn": "built-in list",
+      "knowledge": "Knowledge",
+      "answers": "Answers",
+      "added": "Added",
+      "changed": "Changed",
+      "removed": "Removed",
+      "unchanged": "{count, plural, one {# unchanged} other {# unchanged}}",
+      "reapproval": "Needs approval again",
+      "tests": "Tests",
+      "testsCount": "{cases, plural, one {# test} other {# tests}}, {hard, plural, one {# hard} other {# hard}}",
+      "blockingTitle": "Apply can't run yet",
+      "apply": "Apply this version"
+    },
+    "fields": {
+      "system_prompt": "Instructions (system prompt)",
+      "strict_grounding": "Answer only from knowledge",
+      "handoff_message": "Hand-off message",
+      "escalation_keywords": "Escalation keywords",
+      "sensitive_data_reply": "Sensitive data reply"
+    },
+    "blocking": {
+      "no_ai_config": "The AI agent isn't set up for this workspace yet. Save the Assistant tab once, then apply.",
+      "unknown": "Blocked: {reason}"
+    },
+    "confirm": {
+      "applyTitle": "Apply version {hash}?",
+      "rollbackTitle": "Roll back to version {hash}?",
+      "description": "The bot and the reply suggestions use it from the next message. Answers still need an admin's approval before the bot sends them word for word.",
+      "apply": "Apply",
+      "rollback": "Roll back",
+      "cancel": "Cancel"
+    },
+    "done": {
+      "applied": "Applied: {summary}",
+      "rolledBack": "Rolled back: {summary}",
+      "noChange": "Nothing to change: the CRM already uses this version."
+    },
+    "errors": {
+      "stale": "Someone applied a different version meanwhile. The screen has been reloaded: check the changes again.",
+      "bundleChanged": "The server fetched a newer version meanwhile. The screen has been reloaded: check the changes again.",
+      "invalidBundle": "This version isn't valid, so nothing was applied.",
+      "noAiConfig": "The AI agent isn't set up for this workspace yet. Save the Assistant tab once, then try again.",
+      "notConfigured": "The server has no brain mirror set up.",
+      "notAllowed": "Brain sync isn't enabled for this workspace.",
+      "noBundle": "The server has no version to apply.",
+      "runNotFound": "That version is no longer in the history.",
+      "generic": "Couldn't complete that. Try again."
+    },
+    "summary": {
+      "knowledge": "Knowledge +{added} ~{changed} −{removed}",
+      "answers": "Answers +{added} ~{changed} −{removed}",
+      "demoted": "{count, plural, one {# answer needs approval again} other {# answers need approval again}}",
+      "banks": "Partner banks changed",
+      "bot": "{count, plural, one {# bot setting} other {# bot settings}}",
+      "none": "No changes",
+      "indexFailed": "{count, plural, one {# knowledge document couldn't be indexed} other {# knowledge documents couldn't be indexed}}: {keys}"
+    },
+    "history": {
+      "title": "History",
+      "empty": "Nothing applied yet.",
+      "when": "When",
+      "action": "Action",
+      "version": "Version",
+      "by": "By",
+      "changes": "Changes",
+      "apply": "Applied",
+      "rollback": "Rolled back",
+      "failed": "Failed",
+      "current": "Current",
+      "rollbackButton": "Roll back to this version"
     }
   },
   "Chat": {

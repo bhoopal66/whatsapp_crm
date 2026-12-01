@@ -13,6 +13,7 @@ import {
   BarChart3,
   BookOpen,
   Bot,
+  BrainCircuit,
   LayoutDashboard,
   Loader2,
   MessageSquareReply,
@@ -27,6 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollFadeRow } from '@/components/ui-ext/scroll-fade-row';
 import { AiActivityCard } from '@/components/settings/ai-activity';
 import { AiApprovedAnswers } from '@/components/settings/ai-approved-answers';
+import { AiBrain } from '@/components/settings/ai-brain';
 import {
   nextGapAnswerRequest,
   type GapAnswerRequest,
@@ -67,6 +69,7 @@ const TAB_ICONS: Record<AgentTab, typeof Bot> = {
   'auto-reply': MessageSquareReply,
   knowledge: BookOpen,
   answers: BadgeCheck,
+  brain: BrainCircuit,
   safety: ShieldCheck,
   playground: Sparkles,
   usage: BarChart3,
@@ -226,6 +229,7 @@ export function AiAgentsArea({
     'auto-reply',
     'knowledge',
     'answers',
+    ...(form.canEdit ? (['brain'] as const) : []),
     'safety',
     'playground',
     ...(canViewUsage ? (['usage'] as const) : []),
@@ -301,6 +305,11 @@ export function AiAgentsArea({
           onAnswerRequestHandled={clearAnswerRequest}
         />
       </TabsContent>
+      {form.canEdit ? (
+        <TabsContent value="brain" className="mt-4">
+          <AiBrain />
+        </TabsContent>
+      ) : null}
       <TabsContent value="safety" className="mt-4">
         <AiSafetyPanel
           guardrailExtra={<GuardrailRetryRow form={form} />}

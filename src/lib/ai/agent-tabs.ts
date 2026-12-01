@@ -9,6 +9,7 @@ export const AGENT_TABS = [
   'auto-reply',
   'knowledge',
   'answers',
+  'brain',
   'safety',
   'playground',
   'usage',
@@ -31,18 +32,23 @@ export function isAgentTab(value: unknown): value is AgentTab {
   );
 }
 
+/** Tabs only people who can edit AI settings (owner/admin) see. */
+export const EDITOR_TABS: readonly AgentTab[] = ['brain', 'usage'];
+
 /**
  * The tab to show for a raw `?tab=` value. Unknown, missing or not
- * permitted (`usage` without `canViewUsage`) lands on the default:
+ * permitted (an EDITOR_TAB without `canEditAi`) lands on the default:
  * Overview once the AI is configured, else Assistant (setup first).
  */
 export function resolveAgentTab(
   raw: string | null | undefined,
-  { configured, canViewUsage }: { configured: boolean; canViewUsage: boolean }
+  { configured, canEditAi }: { configured: boolean; canEditAi: boolean }
 ): AgentTab {
   // Older links: the pre-tabs "Setup", and Settings' section id.
   const value =
     raw === 'setup' ? 'assistant' : raw === 'ai-safety' ? 'safety' : raw;
-  if (isAgentTab(value) && (value !== 'usage' || canViewUsage)) return value;
+  if (isAgentTab(value) && (canEditAi || !EDITOR_TABS.includes(value))) {
+    return value;
+  }
   return configured ? 'overview' : 'assistant';
 }

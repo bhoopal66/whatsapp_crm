@@ -680,7 +680,7 @@ function SettingsAiAgents({
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const { accountRole, accountId } = useAuth();
-  const canViewUsage = accountRole ? canEditSettings(accountRole) : false;
+  const canEditAi = accountRole ? canEditSettings(accountRole) : false;
   // Decides the landing tab, per account.
   const [configured, setConfigured] = useState<{
     accountId: string | null;
@@ -710,7 +710,7 @@ function SettingsAiAgents({
   }
   const tab = resolveAgentTab(agentTab, {
     configured: configured.value,
-    canViewUsage,
+    canEditAi,
   });
   return (
     <AiAgentsArea
