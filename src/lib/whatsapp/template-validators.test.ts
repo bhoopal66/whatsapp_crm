@@ -294,3 +294,16 @@ describe('validateTemplatePayload — integration', () => {
     ).toThrow(/exactly 1 sample/);
   });
 });
+
+describe('validateButtons and an unknown button type (code scanning #18)', () => {
+  it('never touches the prototype for a __proto__ type', () => {
+    const before = Object.getPrototypeOf({});
+    try {
+      validateButtons([{ type: '__proto__', text: 'x' } as never]);
+    } catch {
+      // Refused or not, the prototype must be untouched.
+    }
+    expect(Object.getPrototypeOf({})).toBe(before);
+    expect(({} as Record<string, unknown>).constructor).toBe(Object);
+  });
+});

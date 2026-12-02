@@ -45,6 +45,7 @@ import {
   type Resolver,
 } from '@/lib/webhooks/ssrf';
 import type { WebhookEvent } from '@/lib/webhooks/events';
+import { logText } from '@/lib/log-text';
 
 /** How long a request's `after()` waits for deliveries still running. */
 export const AFTER_WAIT_MS = 20_000;
@@ -358,8 +359,8 @@ async function deliverOne(
       .eq('id', row.id);
   } catch (err) {
     console.warn(
-      `[webhooks] delivery to ${row.id} failed:`,
-      err instanceof Error ? err.message : err
+      `[webhooks] delivery to ${logText(row.id)} failed:`,
+      logText(err)
     );
     await recordFailure(db, row);
   }

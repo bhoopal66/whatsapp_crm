@@ -18,3 +18,12 @@ describe('customer-links', () => {
     expect(customerPath('abc', false)).toBe('/contacts/abc');
   });
 });
+
+describe('customerPath encodes the id (code scanning #4, #5)', () => {
+  it('cannot be turned into another address', () => {
+    expect(customerPath('../settings', false)).toBe('/contacts/..%2Fsettings');
+    expect(customerPath('x?y#z', true)).toBe('/contacts/x%3Fy%23z?from=team');
+    const id = '6f1c2d3e-4a5b-4c6d-8e7f-0123456789ab';
+    expect(customerPath(id, false)).toBe(`/contacts/${id}`);
+  });
+});

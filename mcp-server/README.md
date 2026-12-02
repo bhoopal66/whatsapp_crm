@@ -87,6 +87,7 @@ when their guard is set.
 | `update_contact`     | write     | `contacts:write`     | Update a contact's name, email or company       |
 | `create_deal`        | write     | `deals:write`        | Open a deal (first stage by default, the chat's contact and agent); the same call after a timeout never creates a second one |
 | `update_deal`        | write     | `deals:write`        | Change a deal's stage, status, value, close date, notes or owner; `if_updated_at` refuses a stale write |
+| `assign_conversation`| write     | `conversations:assign` | Hand a chat to a team member or release it; `expected_assigned_to` refuses a stale change |
 | `create_task`        | write     | `tasks:write`        | Create a follow-up task (notifies its assignee); the same call after a timeout never creates a second one |
 | `send_broadcast`     | broadcast | `broadcasts:send`    | Launch a template broadcast (requires `confirm`); the same call after a timeout never creates a second one |
 

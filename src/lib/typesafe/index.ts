@@ -45,6 +45,7 @@ import {
   runDeskIntakeJudgment,
   type DeskIntakeInput,
 } from './checks/desk-intake';
+import { runDocReadJudgment, type DocReadInput } from './checks/doc-read';
 import { runIntentMatch, type IntentMatchInput } from './checks/intent-match';
 import { runReplyOption, type ReplyOptionInput } from './checks/reply-option';
 import {
@@ -249,6 +250,13 @@ export function createDecisionLayer(opts: DecisionLayerOptions = {}) {
      */
     deskIntake: (input: DeskIntakeInput) =>
       runDeskIntakeJudgment({ config, gateway }, input),
+    /**
+     * Customer document reading (lib/doc-reading, migration 386): the
+     * kind of document and how readable its OCR text is. Advice only;
+     * `{ ok: false }` on any failure, never throws.
+     */
+    docRead: (input: DocReadInput) =>
+      runDocReadJudgment({ config, gateway }, input),
     /**
      * Compass status -> case stage suggestion (lib/cases/status-map.ts).
      * Not a safety check: no account switch, policy or log row. Never

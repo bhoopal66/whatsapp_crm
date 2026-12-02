@@ -23,6 +23,24 @@ and polish.
 - Pin versions and stage changes stored before this update are linked too (387), from the pin and stage records they came from; the case and bank summaries they feed are marked for a rebuild. Nothing is deleted, and forgetting the newest version makes the one before it current again.
 - Self-hosting: apply `supabase/migrations/386_brain_supersedes.sql` **before** deploying the new build, which searches through its new `brain_search_candidates_v2`; without it, second-brain search fails. It adds two columns to `brain_items`, a `brain_item_replacements` table (hand marks) and new functions only, changes nothing in 194–196, and is re-runnable. Then apply `supabase/migrations/387_brain_supersedes_backfill.sql` straight away, which links the existing items once (re-running it changes nothing; it refuses, changing nothing, if 386 is missing). Afterwards an owner or admin can press **Rebuild summaries** on a case's Brain tab to refresh the marked summaries.
 
+### Added: assign chats through the public API and the MCP server
+
+- `POST /api/v1/conversations/{id}/assign` (new scope `conversations:assign`) hands a chat to an active agent, team leader, admin or owner, or releases it.
+  - It works like the inbox's Assign menu: the assignee is notified, the AI bot stands down, and the contact's owner follows the chat.
+  - `expected_assigned_to` refuses the change (409) if someone reassigned the chat meanwhile.
+- The MCP server gains `assign_conversation`. The `taamul-sales` plugin's lead routing can now hand a chat to its owner on your go-ahead, instead of leaving you a note.
+- Chat notes stay out of the public API, as before.
+- No migration. Grant `conversations:assign` to the key in Settings → Integrations → API keys.
+
+### Added: reading the text of customer documents (**Migration required: 386**)
+
+- Settings → Cases has a **Reading customer documents** card (owners and admins change it; everyone sees it). Off until switched on. When on, every new document or photo a customer sends (PDFs and pictures) is read: a PDF's own text, else OCR on your server (Tesseract, English and Arabic).
+- Jev judges whether the text is readable and what kind of document it is (Emirates ID, passport, trade licence, bank statement, residence visa); the details each kind needs (ID number, name, expiry, IBAN, …) are found by fixed rules. Without Jev the text is kept as **Read, not checked** and nothing more is tried.
+- Two further steps, each off until switched on, run only when Jev says the text is unclear: **AI vision** (the picture goes to your own AI provider, through the AI transfer register and the daily AI spend cap) and **enhancement** (your own self-hosted Kandinsky ImageSR server makes a sharper copy; never the public demo). Text read from a sharper copy is shown as **Needs checking** until an agent compares it with the original and confirms it, correcting it if needed. A document that stays unreadable says **Ask the customer for a clearer copy**. The original file is never changed.
+- On the customer page, each document shows its reading: a status badge, the text, the details found and missing, how it was read and the sharper copy beside the original. Owners and admins can read a document again, or read an older one.
+- Scanned PDFs are not read yet (no page renderer); they show **Not read** with the reason.
+- Self-hosting: apply `supabase/migrations/386_doc_reading.sql` (re-runnable). Optional environment: `TESSERACT_LANG_PATH` (your own `eng`/`ara` language data; otherwise the copy shipped with the app is used, so no internet route is needed), `TESSERACT_CACHE_PATH`, and `IMAGE_SR_URL` + `IMAGE_SR_TOKEN` for the enhancement server (`scripts/image-sr-server`, marked unverified: it needs a GPU and was not run here). Guide: `docs/doc-reading.md`.
+
 ### Added: list message templates through the public API and the MCP server
 
 - `GET /api/v1/templates` (new scope `templates:read`) lists the workspace's templates, one per name and language. Each comes with its body, header, footer and buttons, and its variables in the order a send fills them.

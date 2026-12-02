@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { listMessageTemplates, MetaError } from './meta-api';
+import { listMessageTemplates, META_API_BASE, MetaError } from './meta-api';
 
 // Sync disables what the list does not name, so the list says whether it
 // is whole.
@@ -19,7 +19,10 @@ describe('listMessageTemplates', () => {
   it('follows the pages to the end', async () => {
     pages((i) =>
       i === 0
-        ? { data: [{ id: '1' }], paging: { next: 'https://x/2' } }
+        ? {
+            data: [{ id: '1' }],
+            paging: { next: `${META_API_BASE}/w/message_templates?after=2` },
+          }
         : { data: [{ id: '2' }], paging: {} }
     );
     const r = await list();
@@ -34,7 +37,12 @@ describe('listMessageTemplates', () => {
 
   it('is incomplete when an answer has no data', async () => {
     pages((i) =>
-      i === 0 ? { data: [{ id: '1' }], paging: { next: 'https://x/2' } } : {}
+      i === 0
+        ? {
+            data: [{ id: '1' }],
+            paging: { next: `${META_API_BASE}/w/message_templates?after=2` },
+          }
+        : {}
     );
     const r = await list();
     expect(r.templates.map((t) => t.id)).toEqual(['1']);
@@ -44,7 +52,7 @@ describe('listMessageTemplates', () => {
   it('is incomplete when the page bound stops it', async () => {
     const f = pages(() => ({
       data: [{ id: '1' }],
-      paging: { next: 'https://x/n' },
+      paging: { next: `${META_API_BASE}/w/message_templates?after=n` },
     }));
     expect((await list()).complete).toBe(false);
     expect(f).toHaveBeenCalledTimes(50);

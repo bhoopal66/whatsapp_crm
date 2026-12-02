@@ -220,7 +220,24 @@ function countButtonsByType(
     PHONE_NUMBER: 0,
     COPY_CODE: 0,
   };
-  for (const b of buttons) counts[b.type]++;
+  // `type` arrives in a request body: only a known type is counted, by
+  // name, so a `__proto__` or `constructor` never becomes a key written.
+  for (const b of buttons) {
+    switch (b.type) {
+      case 'QUICK_REPLY':
+        counts.QUICK_REPLY++;
+        break;
+      case 'URL':
+        counts.URL++;
+        break;
+      case 'PHONE_NUMBER':
+        counts.PHONE_NUMBER++;
+        break;
+      case 'COPY_CODE':
+        counts.COPY_CODE++;
+        break;
+    }
+  }
   return counts;
 }
 

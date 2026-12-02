@@ -97,6 +97,8 @@ export const SELECTION_CALLERS = [
   'desk_case',
   // Desk intake judgment per upload (lib/desk judge runner, migration 367).
   'desk_intake',
+  // Customer document reading: kind and readability (lib/doc-reading, 386).
+  'doc_read',
 ] as const;
 export type SelectionCaller = (typeof SELECTION_CALLERS)[number];
 export type GatewayCheck = CheckName | SelectionCaller;
