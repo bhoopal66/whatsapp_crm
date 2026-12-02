@@ -1,0 +1,16 @@
+# Exact pins for the sidecar's runtime.
+#
+# deepmost 0.5.2 pins its own dependencies exactly (torch 2.7.1,
+# transformers 4.52.3, stable-baselines3 2.6.0, gymnasium 1.1.1,
+# numpy 2.4.0, openai 1.102.0, huggingface_hub 0.34.4, smolagents[toolkit]
+# 1.19.0, accelerate 1.8.1, requests, tqdm), and they are installed as it
+# declares them: `import deepmost` imports its prospecting module, which
+# refuses to load without smolagents, so they cannot be trimmed.
+# numpy 2.4.0 has been yanked on PyPI ("backward compatibility bug"); pip
+# still installs a yanked release pinned with ==, with a warning.
+# torch is installed first from the CPU wheel index (Dockerfile); its
+# 2.7.1+cpu satisfies deepmost's torch==2.7.1 and keeps CUDA out.
+deepmost==0.5.2
+fastapi==0.115.12
+uvicorn==0.34.3
+pydantic==2.11.7

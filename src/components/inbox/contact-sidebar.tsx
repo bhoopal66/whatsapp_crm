@@ -26,6 +26,7 @@ import {
   Plus,
   Handshake,
   Sparkles,
+  Gauge,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -36,6 +37,7 @@ import { ContactDocumentsRow } from './contact-documents-row';
 import { ContactJourneySections } from '@/components/journeys/contact-journey';
 import { DealRoomLinks } from '@/components/deal-rooms/room-links';
 import { CustomerInsightsCard } from '@/components/insights/customer-insights-card';
+import { ConversionChanceCard } from '@/components/insights/conversion-chance-card';
 import { showsSalesInsights } from '@/lib/hr/sales-only';
 import type { CustomerInsightFigures } from '@/lib/insights/customer-view';
 import { HrPanel } from '@/components/hr/hr-panel';
@@ -315,6 +317,23 @@ export function ContactSidebar({
               frame={(title, body) => (
                 <section className="bg-wa-panel px-5 py-4">
                   <SectionTitle icon={Sparkles}>{title}</SectionTitle>
+                  <div className="mt-2.5">{body}</div>
+                </section>
+              )}
+            />
+          )}
+
+          {/* Conversion chance (migration 387): a sales tool beside the
+              insights, on demand only; never for an HR chat. Keyed by
+              the chat so a switch never shows the last chat's check. */}
+          {showsSalesInsights({ hrScreen: false, inboxDepartment }) && (
+            <ConversionChanceCard
+              key={`conversion-${conversationId ?? ''}`}
+              conversationId={conversationId}
+              tone="wa"
+              frame={(title, body) => (
+                <section className="bg-wa-panel px-5 py-4">
+                  <SectionTitle icon={Gauge}>{title}</SectionTitle>
                   <div className="mt-2.5">{body}</div>
                 </section>
               )}

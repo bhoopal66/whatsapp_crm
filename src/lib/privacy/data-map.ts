@@ -144,6 +144,14 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // 387: a chat's conversion chance, one row per check (numbers and
+  // codes, no text); exported and erased through privacy_extensions.
+  conversation_conversion_scores: {
+    link: 'conversation',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
   // 359: a meeting note taker session linked to a customer (contact_id):
   // its transcript and AI notes. Unlinked sessions name no customer.
   notetaker_sessions: {
@@ -978,6 +986,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'kb_learn_settings',
             // 386: document reading's per-workspace switches.
             'doc_reading_settings',
+            // 387: the conversion chance switch.
+            'conversion_settings',
             // 343: the in-chat AI assistant's per-workspace switch.
             'inbox_assistant_settings',
             // 359: the workspace's Vexa server (URL, encrypted key, bot name).
