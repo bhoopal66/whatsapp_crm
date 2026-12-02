@@ -16,6 +16,7 @@ import {
 } from '@/lib/desk/http';
 import { copyIntoIntake } from '@/lib/desk/route-inbound';
 import { DeskRefusedError, DeskStore } from '@/lib/desk/store';
+import { recordTrayJudgeDecision } from '@/lib/judge/decision';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
 
 type Params = { params: Promise<{ id: string }> };
@@ -36,8 +37,11 @@ export async function POST(request: Request, { params }: Params) {
       caseId,
       confirm
     );
-    if (r.outcome === 'filed')
+    if (r.outcome === 'filed') {
+      // Jev's precision learns what the person chose (250); never throws.
+      await recordTrayJudgeDecision(admin, ctx.userId, ctx.accountId, trayId);
       return NextResponse.json({ outcome: 'filed', caseNumber: r.caseNumber });
+    }
     if (!r.mediaUrl || !r.caseNumber)
       throw new DeskRefusedError('FILE_INVALID');
     // The tray item's id is the upload's: filing it twice replays.
@@ -70,6 +74,7 @@ export async function POST(request: Request, { params }: Params) {
       caseId,
       item.itemId
     );
+    await recordTrayJudgeDecision(admin, ctx.userId, ctx.accountId, trayId);
     return NextResponse.json({
       outcome: 'filed',
       caseNumber: r.caseNumber,

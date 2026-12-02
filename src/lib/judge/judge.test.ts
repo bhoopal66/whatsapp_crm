@@ -1,6 +1,7 @@
 // R1, statically: no Jev answer can file anything. The judgment layer
-// (src/lib/judge) and its routes (src/app/api/desk/judge) may call only
-// 247's read / log / decision / precision functions, import only an
+// (src/lib/judge) and its routes (src/app/api/desk/judge, the tray route
+// of 250 included) may call only 247's and 250's read / log / decision /
+// precision functions, import only an
 // allow-list of modules (none of which files, links, sends or changes a
 // stage), and never write a table directly. Comments are stripped first,
 // so documenting a forbidden name is fine; calling it is not.
@@ -34,7 +35,7 @@ const SOURCES = DIRS.flatMap(files).map((f) => ({
 const FORBIDDEN_CALLS =
   /\b(intake_file|intake_file_new_case|intake_retag|intake_reject|intake_set_state|intake_apply|intake_submit|desk_tray_file|desk_tray_resolve|desk_tray_dismiss|desk_whatsapp_intake|desk_doc_link|desk_case_open|case_set_stage|case_stage_set|case_open_lead|chat_post_message|sendMessage|sendTemplate|createSystemTaskForCase)\b/;
 
-/** The judge's RPCs: 247's, nothing else. */
+/** The judge's RPCs: 247's and 250's, nothing else. */
 const ALLOWED_RPCS = new Set([
   'desk_jev_settings_get',
   'desk_jev_settings_set',
@@ -44,6 +45,11 @@ const ALLOWED_RPCS = new Set([
   'desk_jev_decide_from_item',
   'desk_jev_precision_all',
   'desk_jev_precision_report',
+  // 250: tray documents
+  'desk_jev_tray_input',
+  'desk_jev_tray_versions',
+  'desk_jev_tray_record',
+  'desk_jev_tray_decide',
 ]);
 
 const ALLOWED_IMPORTS = [
@@ -52,6 +58,8 @@ const ALLOWED_IMPORTS = [
   /^@\/lib\/typesafe\/(client|config|redact|checks\/common)$/,
   /^@\/lib\/privacy\/ai-transfer$/,
   /^@\/lib\/ai\/extract-text$/,
+  // reads a customer document's bytes inside this install (no writes)
+  /^@\/lib\/case-files\/bytes$/,
   /^@\/lib\/tasks\/system$/,
   /^@\/lib\/auth\/account$/,
   /^@\/lib\/desk\/http$/,
@@ -69,8 +77,19 @@ describe('R1: the judge never files', () => {
         'src/lib/judge/run.ts',
         'src/lib/judge/jev.ts',
         'src/lib/judge/store.ts',
+        'src/app/api/desk/judge/tray/[id]/route.ts',
+        'src/app/api/desk/judge/items/[id]/route.ts',
       ])
     );
+  });
+
+  it('the byte reader the judge may import writes nothing', () => {
+    const code = stripComments(
+      readFileSync(join(ROOT, 'src/lib/case-files/bytes.ts'), 'utf8')
+    );
+    expect(code).not.toMatch(FORBIDDEN_CALLS);
+    expect(code).not.toMatch(/\.(insert|upsert|delete|upload|update)\(/);
+    expect(code).not.toMatch(/\.rpc\(/);
   });
 
   it.each(SOURCES.map((s) => [s.file, s.code] as const))(

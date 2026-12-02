@@ -1,15 +1,16 @@
 /**
  * Jev judgments for one sorting-queue upload (spec v2 section 7, J1-J10;
- * migration 247). ADVICE ONLY (R1): this module reads the item, asks the
- * port, stores the answers and returns a `DeskSuggestions` payload. It
- * never files, links, rejects, marks a duplicate, changes a stage,
- * drafts or sends a message; a person does, and the suggestion is never
- * pre-selected for them. judge.test.ts reads this file to keep it so.
+ * migration 247) or one TRAY document (230's desk_tray, migration 250).
+ * ADVICE ONLY (R1): this module reads the subject, asks the port, stores
+ * the answers and returns a suggestions payload. It never files, links,
+ * rejects, dismisses, marks a duplicate, changes a stage, drafts or sends
+ * a message; a person does, and the suggestion is never pre-selected for
+ * them. judge.test.ts reads this file to keep it so.
  *
  * Order:
  *  1. Not configured (no port): `not_configured` (the route answers 501).
  *  2. The workspace switch is off (the default): `off`, nothing asked.
- *  3. The item, as the SQL lets this sorter see it (refusals propagate).
+ *  3. The subject, as the SQL lets this sorter see it (refusals propagate).
  *  4. Request 1, every independent question at once: J1 kind, J2 bank,
  *     J3 document type, J5 same legal entity, J6 the document asked for,
  *     J7 legible / complete, J10 needs action / urgency. Questions whose
@@ -26,6 +27,14 @@
  * the port adds the transfer register and timeouts (2 s, one retry).
  * A failed request records its questions with the error code and gives
  * no suggestions; intake never waits on any of this.
+ *
+ * A tray document (judgeTray) runs the same steps over its own input
+ * (250's desk_jev_tray_input), worded for a customer's file and recorded
+ * under its own question version (qs-desk-tray-v1): no J1 (a customer's
+ * document has no kind) and no J6 (nothing was asked for); J2 only when
+ * none of the tray's candidates names a bank; J4 over the tray's own
+ * candidate cases; J10 on the customer's caption. The item path is
+ * unchanged.
  */
 import { createHash } from 'node:crypto';
 
@@ -48,7 +57,6 @@ import type {
 import {
   DOC_OTHER,
   DOC_UNREADABLE,
-  JUDGE_QS_VERSION,
   KIND_OPTIONS,
   MAX_CASES,
   MAX_VERSIONS,
@@ -67,7 +75,9 @@ import {
   sameEntityQuestion,
   spanQuestion,
   urgencyQuestion,
+  versionFor,
   type KindOption,
+  type QuestionSubject,
   type SpanField,
 } from './questions';
 import { markSpans, spansFor, type Span } from './spans';
@@ -76,6 +86,7 @@ import type {
   ItemInput,
   JudgeStore,
   JudgmentRow,
+  TrayInput,
   VersionFile,
 } from './store';
 import type { DocText } from './text';
@@ -101,13 +112,12 @@ export interface CaseCandidateSuggestion {
   bankCode: string;
   /** null: Jev gave this case less than the Possible threshold. */
   band: ShownBand | null;
-  /** Plain words, built by the code from the item's own facts. */
+  /** Plain words, built by the code from the subject's own facts. */
   reason: string;
 }
 
-/** What the screens render for one upload (live mode only). */
-export interface DeskSuggestions {
-  itemId: string;
+/** What the screens render for one upload or tray document (live only). */
+export interface SuggestionBody {
   questionVersion: string;
   /** "Trade licence - STRONG": the document type, as one line. */
   readsAs: { line: string; text: string; band: ShownBand } | null;
@@ -131,12 +141,25 @@ export interface DeskSuggestions {
   flags: { code: FlagCode; band: ShownBand; level?: number }[];
 }
 
-export type JudgeOutcome =
+/** One sorting-queue upload (247's route contract). */
+export interface DeskSuggestions extends SuggestionBody {
+  itemId: string;
+}
+
+/** One tray document (250's route contract): `kind` is always null. */
+export interface TraySuggestions extends SuggestionBody {
+  trayId: string;
+}
+
+type Outcome<S> =
   | { status: 'not_configured' }
   | { status: 'off' }
   | { status: 'shadow'; recorded: number }
   | { status: 'unavailable'; reason: JudgeErrorCode }
-  | { status: 'live'; suggestions: DeskSuggestions };
+  | { status: 'live'; suggestions: S };
+
+export type JudgeOutcome = Outcome<DeskSuggestions>;
+export type TrayJudgeOutcome = Outcome<TraySuggestions>;
 
 export interface RunDeps {
   store: Pick<JudgeStore, 'settings' | 'itemInput' | 'versions' | 'record'>;
@@ -146,6 +169,55 @@ export interface RunDeps {
   /** An earlier version's text (text.ts). */
   versionText: (v: VersionFile) => Promise<DocText>;
 }
+
+export interface TrayRunDeps {
+  store: Pick<
+    JudgeStore,
+    'settings' | 'trayInput' | 'trayVersions' | 'recordTray'
+  >;
+  port: JudgePort | null;
+  /** The tray document's own text (text.ts). */
+  trayText: (input: TrayInput) => Promise<DocText>;
+  /** An earlier version's text (text.ts). */
+  versionText: (v: VersionFile) => Promise<DocText>;
+}
+
+/** The subject of one judgment, as the shared steps see it. */
+interface SubjectView {
+  subject: QuestionSubject;
+  /** the bank the person tagged (an upload); null for a tray document */
+  bankTag: string | null;
+  /** the bank recorded with each row (precision is per bank) */
+  contextBank: string | null;
+  /** the slot the person tagged (an upload); null for a tray document */
+  docKeyTag: string | null;
+  /** the uploader's note, or the customer's caption */
+  note: string | null;
+  originalName: string | null;
+  mime: string | null;
+  askKind: boolean;
+  askBank: boolean;
+  banks: { code: string; name: string }[];
+  checklists: Record<string, { docKey: string; label: string }[]>;
+  candidates: ItemCandidate[];
+  /** a candidate's reason when nothing more specific holds */
+  fallbackReason: string;
+}
+
+interface CoreDeps {
+  port: JudgePort;
+  settings: JudgeSettings;
+  view: SubjectView;
+  text: DocText | null;
+  versions: (caseId: string, docKey: string) => Promise<VersionFile[]>;
+  versionText: (v: VersionFile) => Promise<DocText>;
+  record: (rows: JudgmentRow[]) => Promise<number>;
+}
+
+type CoreOutcome =
+  | { status: 'shadow'; recorded: number }
+  | { status: 'unavailable'; reason: JudgeErrorCode }
+  | { status: 'live'; body: SuggestionBody };
 
 const sha256 = (v: unknown) =>
   createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -190,18 +262,102 @@ export async function judgeItem(
   const settings = await deps.store.settings(actor, account);
   if (!settings.enabled) return { status: 'off' };
   const input = await deps.store.itemInput(actor, account, itemId);
-  const port = deps.port;
+  const it = input.item;
+  const text = await deps.itemText(input).catch(() => null);
+  const out = await runJudgment(account, {
+    port: deps.port,
+    settings,
+    text,
+    view: {
+      subject: 'item',
+      bankTag: it.bankCode,
+      contextBank: it.bankCode ?? it.queueBankCode ?? null,
+      docKeyTag: it.docKey,
+      note: it.note,
+      originalName: it.originalName,
+      mime: it.mime,
+      askKind: true,
+      askBank: input.banks.length > 0,
+      banks: input.banks,
+      checklists: input.checklists,
+      candidates: input.candidates,
+      fallbackReason: 'Open case of the same company',
+    },
+    versions: (caseId, docKey) =>
+      deps.store.versions(actor, account, itemId, caseId, docKey),
+    versionText: deps.versionText,
+    record: (rows) => deps.store.record(account, itemId, rows),
+  });
+  return out.status === 'live'
+    ? { status: 'live', suggestions: { itemId: it.id, ...out.body } }
+    : out;
+}
+
+/**
+ * The same judgments for one OPEN tray document (migration 250). Only
+ * someone who may sort it asks (the SQL refuses anyone else with
+ * TRAY_NOT_FOUND, which propagates). Advice only, like judgeItem.
+ */
+export async function judgeTray(
+  deps: TrayRunDeps,
+  actor: string,
+  account: string,
+  trayId: string
+): Promise<TrayJudgeOutcome> {
+  if (!deps.port) return { status: 'not_configured' };
+  const settings = await deps.store.settings(actor, account);
+  if (!settings.enabled) return { status: 'off' };
+  const input = await deps.store.trayInput(actor, account, trayId);
+  const tr = input.tray;
+  const text = await deps.trayText(input).catch(() => null);
+  const oneBank =
+    input.candidateBanks.length === 1 ? input.candidateBanks[0]! : null;
+  const out = await runJudgment(account, {
+    port: deps.port,
+    settings,
+    text,
+    view: {
+      subject: 'tray',
+      bankTag: null,
+      contextBank: oneBank,
+      docKeyTag: null,
+      note: tr.caption,
+      originalName: tr.originalName,
+      mime: tr.mime,
+      askKind: false,
+      // J2 only when no candidate case names a bank.
+      askBank: input.candidateBanks.length === 0 && input.banks.length > 0,
+      banks: input.banks,
+      checklists: input.checklists,
+      candidates: input.candidates,
+      fallbackReason: 'One of the open cases found for this sender',
+    },
+    versions: (caseId, docKey) =>
+      deps.store.trayVersions(actor, account, trayId, caseId, docKey),
+    versionText: deps.versionText,
+    record: (rows) => deps.store.recordTray(account, trayId, rows),
+  });
+  return out.status === 'live'
+    ? { status: 'live', suggestions: { trayId: tr.id, ...out.body } }
+    : out;
+}
+
+async function runJudgment(
+  account: string,
+  deps: CoreDeps
+): Promise<CoreOutcome> {
+  const { port, settings, view: v, text } = deps;
   const mode = settings.mode;
   const live = mode === 'live';
-  const it = input.item;
-  const contextBank = it.bankCode ?? it.queueBankCode ?? null;
-  const text = await deps.itemText(input).catch(() => null);
+  const version = versionFor(v.subject);
+  const qs = v.subject;
+  const contextBank = v.contextBank;
   const readable = !!text?.readable;
 
   const checklistFor = (bank: string | null) => {
-    if (bank && input.checklists[bank]?.length) return input.checklists[bank]!;
+    if (bank && v.checklists[bank]?.length) return v.checklists[bank]!;
     const seen = new Map<string, string>();
-    for (const docs of Object.values(input.checklists))
+    for (const docs of Object.values(v.checklists))
       for (const d of docs)
         if (!seen.has(d.docKey)) seen.set(d.docKey, d.label);
     return [...seen].map(([docKey, label]) => ({ docKey, label }));
@@ -211,9 +367,9 @@ export async function judgeItem(
     humanise(docKey);
 
   const upload = {
-    file_name: maskClip(it.originalName, 120),
-    type: maskClip(it.mime, 40),
-    note: maskClip(it.note, 600),
+    file_name: maskClip(v.originalName, 120),
+    type: maskClip(v.mime, 40),
+    note: maskClip(v.note, 600),
     text: readable ? maskClip(text!.firstPage, 1500) : '',
   };
 
@@ -233,7 +389,7 @@ export async function judgeItem(
       const a = asked[rid]!;
       const base = {
         question_id: a.questionId,
-        question_version: JUDGE_QS_VERSION,
+        question_version: version,
         sub_key: a.subKey ?? null,
         bank_code: contextBank,
         state_sha256: hash,
@@ -284,13 +440,7 @@ export async function judgeItem(
         rows.push({ ...base, band: 'none', error_code: 'BAD_RESPONSE' });
         continue;
       }
-      r.shown = shownBand(
-        r.band,
-        settings,
-        a.questionId,
-        JUDGE_QS_VERSION,
-        contextBank
-      );
+      r.shown = shownBand(r.band, settings, a.questionId, version, contextBank);
       readings.set(key(a.questionId, a.subKey), r);
       rows.push({
         ...base,
@@ -298,9 +448,9 @@ export async function judgeItem(
         p: Number(r.p.toFixed(4)),
         probabilities: r.probabilities
           ? Object.fromEntries(
-              Object.entries(r.probabilities).map(([k, v]) => [
+              Object.entries(r.probabilities).map(([k, val]) => [
                 k,
-                Number(Math.max(0, Math.min(1, Number(v) || 0)).toFixed(4)),
+                Number(Math.max(0, Math.min(1, Number(val) || 0)).toFixed(4)),
               ])
             )
           : null,
@@ -319,39 +469,43 @@ export async function judgeItem(
     q1[rid] = q;
     a1[rid] = a;
   };
-  put('j1_kind', kindQuestion(), { questionId: 'j1_kind' });
-  if (input.banks.length > 0)
-    put('j2_bank', bankQuestion(input.banks), { questionId: 'j2_bank' });
-  const docs3 = checklistFor(it.bankCode);
+  if (v.askKind) put('j1_kind', kindQuestion(), { questionId: 'j1_kind' });
+  if (v.askBank)
+    put('j2_bank', bankQuestion(v.banks, qs), { questionId: 'j2_bank' });
+  const docs3 = checklistFor(v.subject === 'item' ? v.bankTag : contextBank);
   if (docs3.length > 0)
-    put('j3_doc_type', docTypeQuestion(docs3), { questionId: 'j3_doc_type' });
+    put('j3_doc_type', docTypeQuestion(docs3, qs), {
+      questionId: 'j3_doc_type',
+    });
   if (readable) {
     const names = [
       ...new Set(
-        input.candidates
-          .filter((c) => c.byRef || !input.candidates.some((x) => x.byRef))
+        v.candidates
+          .filter((c) => c.byRef || !v.candidates.some((x) => x.byRef))
           .map((c) => c.legalName)
           .filter((x): x is string => !!x)
       ),
     ];
     if (names.length === 1) {
       s1.customer = maskClip(names[0], 200);
-      put('j5_same_entity', sameEntityQuestion(), {
+      put('j5_same_entity', sameEntityQuestion(qs), {
         questionId: 'j5_same_entity',
       });
     }
-    if (it.docKey) {
-      s1.requested = maskClip(labelOf(it.docKey, it.bankCode), 200);
-      put('j6_asked_for', askedForQuestion(), { questionId: 'j6_asked_for' });
+    if (v.docKeyTag) {
+      s1.requested = maskClip(labelOf(v.docKeyTag, v.bankTag), 200);
+      put('j6_asked_for', askedForQuestion(qs), {
+        questionId: 'j6_asked_for',
+      });
     }
-    put('j7_legible', legibleQuestion(), { questionId: 'j7_legible' });
-    put('j7_complete', completeQuestion(), { questionId: 'j7_complete' });
+    put('j7_legible', legibleQuestion(qs), { questionId: 'j7_legible' });
+    put('j7_complete', completeQuestion(qs), { questionId: 'j7_complete' });
   }
   if (upload.note.trim()) {
-    put('j10_action', actionQuestion(), { questionId: 'j10_action' });
-    put('j10_urgency', urgencyQuestion(), { questionId: 'j10_urgency' });
+    put('j10_action', actionQuestion(qs), { questionId: 'j10_action' });
+    put('j10_urgency', urgencyQuestion(qs), { questionId: 'j10_urgency' });
   }
-  const err1 = await ask(s1, q1, a1);
+  const err1 = Object.keys(q1).length > 0 ? await ask(s1, q1, a1) : null;
 
   // ---------- request 2: what request 1 built ----------
   let candidates: ItemCandidate[] = [];
@@ -360,11 +514,9 @@ export async function judgeItem(
   if (!err1) {
     const j2 = readings.get('j2_bank');
     const bankPick =
-      j2 && j2.band !== 'none' && j2.answer !== NO_BANK
-        ? j2.answer
-        : it.bankCode;
-    const inBank = input.candidates.filter((c) => c.bankCode === bankPick);
-    candidates = (inBank.length > 0 ? inBank : input.candidates).slice(
+      j2 && j2.band !== 'none' && j2.answer !== NO_BANK ? j2.answer : v.bankTag;
+    const inBank = v.candidates.filter((c) => c.bankCode === bankPick);
+    candidates = (inBank.length > 0 ? inBank : v.candidates).slice(
       0,
       MAX_CASES
     );
@@ -372,7 +524,7 @@ export async function judgeItem(
     const docKey =
       j3 && j3.band !== 'none' && !NO_MATCH.includes(j3.answer)
         ? j3.answer
-        : it.docKey;
+        : v.docKeyTag;
 
     const q2: JudgeQuestions = {};
     const a2: Record<string, Asked> = {};
@@ -389,7 +541,7 @@ export async function judgeItem(
         };
       });
       s2.cases = cases;
-      q2.j4_case = caseQuestion(candidates.length);
+      q2.j4_case = caseQuestion(candidates.length, qs);
       a2.j4_case = {
         questionId: 'j4_case',
         mapAnswer: (k) => {
@@ -409,7 +561,7 @@ export async function judgeItem(
           const keys = spansFor(spans, field).map((s) => s.key);
           if (keys.length === 0) continue;
           const rid = SPAN_QUESTION[field];
-          q2[rid] = spanQuestion(field, keys);
+          q2[rid] = spanQuestion(field, keys, qs);
           a2[rid] = { questionId: rid };
         }
       }
@@ -418,46 +570,40 @@ export async function judgeItem(
       candidates.find((c) => c.byRef) ??
       (candidates.length === 1 ? candidates[0] : undefined);
     if (readable && docKey && target) {
-      const versions = await deps.store
-        .versions(actor, account, itemId, target.caseId, docKey)
+      const versions = await deps
+        .versions(target.caseId, docKey)
         .catch(() => [] as VersionFile[]);
-      for (const v of versions.slice(0, MAX_VERSIONS)) {
-        const vt = await deps.versionText(v).catch(() => null);
+      for (const ver of versions.slice(0, MAX_VERSIONS)) {
+        const vt = await deps.versionText(ver).catch(() => null);
         if (!vt?.readable) continue;
-        const name = `earlier_${v.versionKey}`;
+        const name = `earlier_${ver.versionKey}`;
         s2[name] = maskClip(vt.firstPage, 1500);
-        const rid = `j9_rescan_${v.versionKey}`;
-        q2[rid] = rescanQuestion(name);
-        a2[rid] = { questionId: 'j9_rescan', subKey: v.versionKey };
+        const rid = `j9_rescan_${ver.versionKey}`;
+        q2[rid] = rescanQuestion(name, qs);
+        a2[rid] = { questionId: 'j9_rescan', subKey: ver.versionKey };
       }
     }
     if (Object.keys(q2).length > 0) err2 = await ask(s2, q2, a2);
   }
 
-  const recorded = await deps.store.record(account, itemId, rows);
+  const recorded = await deps.record(rows);
   if (!live) return { status: 'shadow', recorded };
   if (err1) return { status: 'unavailable', reason: err1 };
   void err2; // request 2 failing leaves request 1's suggestions standing
 
   return {
     status: 'live',
-    suggestions: buildSuggestions(
-      input,
-      settings,
-      readings,
-      candidates,
-      spans,
-      {
-        labelOf,
-        bankPickTag: it.bankCode,
-        docKeyTag: it.docKey,
-      }
-    ),
+    body: buildSuggestions(v, version, settings, readings, candidates, spans, {
+      labelOf,
+      bankPickTag: v.bankTag,
+      docKeyTag: v.docKeyTag,
+    }),
   };
 }
 
 function buildSuggestions(
-  input: ItemInput,
+  view: SubjectView,
+  version: string,
   settings: JudgeSettings,
   readings: Map<string, Reading>,
   candidates: ItemCandidate[],
@@ -467,7 +613,7 @@ function buildSuggestions(
     bankPickTag: string | null;
     docKeyTag: string | null;
   }
-): DeskSuggestions {
+): SuggestionBody {
   const get = (q: string) => readings.get(q);
   const visible = (r: Reading | undefined) =>
     r && r.shown !== 'none' && !NO_MATCH.includes(r.answer) ? r : undefined;
@@ -475,7 +621,7 @@ function buildSuggestions(
   const j1 = visible(get('j1_kind'));
   const j2 = visible(get('j2_bank'));
   const j3 = visible(get('j3_doc_type'));
-  const bank = j2 ? input.banks.find((b) => b.code === j2.answer) : undefined;
+  const bank = j2 ? view.banks.find((b) => b.code === j2.answer) : undefined;
   const bankCode = bank?.code ?? ctx.bankPickTag;
   const docType = j3
     ? {
@@ -501,7 +647,7 @@ function buildSuggestions(
     0,
     ...Object.entries(probs)
       .filter(([k]) => /^c\d+$/.test(k) && k !== pickedKey)
-      .map(([, v]) => Number(v) || 0)
+      .map(([, val]) => Number(val) || 0)
   );
   const close = !!j4 && j4.answer !== NONE && j4.p - caseRunnerUp < t4.margin;
   const suggestedCaseId =
@@ -523,7 +669,7 @@ function buildSuggestions(
         ? 'This case still needs this document'
         : bankCode && c.bankCode === bankCode
           ? 'Open case at the same bank'
-          : 'Open case of the same company';
+          : view.fallbackReason;
     return {
       caseId: c.caseId,
       caseNumber: c.caseNumber,
@@ -533,7 +679,7 @@ function buildSuggestions(
     };
   });
 
-  const flags: DeskSuggestions['flags'] = [];
+  const flags: SuggestionBody['flags'] = [];
   const flagIf = (q: string, answer: 'yes' | 'no', code: FlagCode) => {
     const r = get(q);
     if (r && r.answer === answer && r.shown !== 'none')
@@ -565,8 +711,7 @@ function buildSuggestions(
   }
 
   return {
-    itemId: input.item.id,
-    questionVersion: JUDGE_QS_VERSION,
+    questionVersion: version,
     readsAs: docType
       ? {
           line: `${docType.label} - ${docType.band.toUpperCase()}`,

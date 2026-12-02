@@ -46,7 +46,11 @@ describe('POST /api/desk/tray/[id]/file', () => {
       outcome: 'filed',
       caseNumber: 'TC-26-00001-RAK',
     });
-    expect(m.rpc).toHaveBeenCalledTimes(1);
+    // then Jev's decision hook (250), after the filing returned
+    expect(m.rpc.mock.calls.map((c) => c[0])).toEqual([
+      'desk_tray_file',
+      'desk_jev_tray_decide',
+    ]);
     expect(m.rpc.mock.calls[0]![1]).toMatchObject({
       p_actor: 'u-1',
       p_account: 'acc-1',
@@ -86,6 +90,7 @@ describe('POST /api/desk/tray/[id]/file', () => {
       'desk_tray_file',
       'desk_whatsapp_intake',
       'desk_tray_resolve',
+      'desk_jev_tray_decide',
     ]);
     expect(m.rpc.mock.calls[1]![1]).toMatchObject({
       p_actor: 'u-1',
@@ -102,6 +107,29 @@ describe('POST /api/desk/tray/[id]/file', () => {
     expect(m.upload).toHaveBeenCalledTimes(1);
   });
 
+  it('files even when the Jev decision hook fails or throws', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    m.rpc
+      .mockResolvedValueOnce({
+        data: [{ outcome: 'filed', case_number: 'TC-26-00001-RAK' }],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: { code: '57014' } });
+    let res = await POST(post({ caseId: CASE }), params);
+    expect(res.status).toBe(200);
+    expect((await res.json()).outcome).toBe('filed');
+    m.rpc
+      .mockResolvedValueOnce({
+        data: [{ outcome: 'filed', case_number: 'TC-26-00001-RAK' }],
+        error: null,
+      })
+      .mockRejectedValueOnce(new Error('network'));
+    res = await POST(post({ caseId: CASE }), params);
+    expect(res.status).toBe(200);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
   it('maps CONFIRM_COMPANY and needs a case id', async () => {
     m.rpc.mockResolvedValueOnce({
       data: null,
@@ -109,6 +137,8 @@ describe('POST /api/desk/tray/[id]/file', () => {
     });
     let res = await POST(post({ caseId: CASE }), params);
     expect(res.status).toBe(422);
+    // a refused filing records no decision
+    expect(m.rpc.mock.calls.map((c) => c[0])).toEqual(['desk_tray_file']);
     expect((await res.json()).code).toBe('CONFIRM_COMPANY');
     res = await POST(post({}), params);
     expect(res.status).toBe(400);

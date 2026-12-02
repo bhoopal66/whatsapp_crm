@@ -16,6 +16,7 @@ export const JUDGE_REFUSAL_HTTP: Readonly<
 > = {
   NOT_ALLOWED: { status: 403, text: 'Not allowed' },
   ITEM_NOT_FOUND: { status: 404, text: 'Upload not found' },
+  TRAY_NOT_FOUND: { status: 404, text: 'Document not found' },
   CASE_NOT_FOUND: { status: 404, text: 'Case not found' },
   INVALID: { status: 422, text: 'That request is not valid' },
   STALE: {

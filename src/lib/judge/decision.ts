@@ -26,3 +26,27 @@ export async function recordJudgeDecision(
     );
   }
 }
+
+/**
+ * The same for a tray document (migration 250): after 230's
+ * desk_tray_file ('filed'), desk_tray_resolve or desk_tray_dismiss has
+ * returned, `desk_jev_tray_decide` reads what happened (the case, its
+ * bank and doc key; or dismissed = no case) and marks the latest
+ * judgments right or wrong. Additive, never throws: filing or dismissing
+ * never fails because of it.
+ */
+export async function recordTrayJudgeDecision(
+  db: Pick<SupabaseClient, 'rpc'>,
+  actor: string,
+  account: string,
+  trayId: string
+): Promise<void> {
+  try {
+    await new JudgeStore(db).decideFromTray(actor, account, trayId);
+  } catch (err) {
+    const e = err as { fn?: string; code?: string | null; reason?: string };
+    console.error(
+      `[judge] tray decision not recorded (${e.reason ?? e.code ?? (err instanceof Error ? err.name : '-')})`
+    );
+  }
+}

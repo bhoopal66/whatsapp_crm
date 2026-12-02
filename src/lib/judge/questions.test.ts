@@ -8,6 +8,7 @@ import {
   DOC_OTHER,
   DOC_UNREADABLE,
   JUDGE_QS_VERSION,
+  JUDGE_TRAY_QS_VERSION,
   NO_BANK,
   NONE,
   QUESTION_IDS,
@@ -16,6 +17,7 @@ import {
   docTypeQuestion,
   kindQuestion,
   spanQuestion,
+  trayWordingFingerprintSource,
   wordingFingerprintSource,
 } from './questions';
 
@@ -30,12 +32,39 @@ const PINNED = {
   sha256: 'f553b36674bf970196926eb74053a499bec95aca7c80374381e888fc79cf0276',
 };
 
+/** The tray document's wording (migration 250), pinned the same way. */
+const PINNED_TRAY = {
+  version: 'qs-desk-tray-v1',
+  sha256: '54abc08151fa81cfee255b1f45f68a34c93faec8cf360a8596b73d78ad3289f3',
+};
+
 describe('desk judge questions', () => {
   it('a wording change bumps the version', () => {
     const hash = createHash('sha256')
       .update(wordingFingerprintSource())
       .digest('hex');
     expect({ version: JUDGE_QS_VERSION, sha256: hash }).toEqual(PINNED);
+  });
+
+  it('a tray wording change bumps the tray version (250)', () => {
+    const hash = createHash('sha256')
+      .update(trayWordingFingerprintSource())
+      .digest('hex');
+    expect({ version: JUDGE_TRAY_QS_VERSION, sha256: hash }).toEqual(
+      PINNED_TRAY
+    );
+    expect(JUDGE_TRAY_QS_VERSION).toMatch(/^qs-[a-z0-9-]{1,60}$/);
+    expect(JUDGE_TRAY_QS_VERSION).not.toBe(JUDGE_QS_VERSION);
+    // the item wording is untouched by the tray's (same questions, other words)
+    expect(trayWordingFingerprintSource()).not.toContain(
+      'a member of staff uploaded'
+    );
+    const sql = readFileSync(
+      join(process.cwd(), 'supabase/migrations/250_desk_jev_tray.sql'),
+      'utf8'
+    );
+    expect(sql).toContain("'j4_case', t.resolved_case_id::text");
+    expect(sql).toContain("v_d := jsonb_build_object('j4_case', 'none')");
   });
 
   it('the version fits 247 and the ids fit its CHECK', () => {

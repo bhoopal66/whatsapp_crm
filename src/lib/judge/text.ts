@@ -8,6 +8,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { extractPdfPages } from '@/lib/ai/extract-text';
+import {
+  readDocumentBytes,
+  type CaseFilesStorage,
+  type DocumentBytesSource,
+} from '@/lib/case-files/bytes';
 
 export interface DocText {
   readable: boolean;
@@ -64,6 +69,26 @@ export async function readStoredText(
     const { data, error } = await db.storage.from(bucket).download(path);
     if (error || !data) return NO_TEXT;
     return textOfBytes(new Uint8Array(await data.arrayBuffer()), mime);
+  } catch {
+    return NO_TEXT;
+  }
+}
+
+/**
+ * A customer document's text (a tray document, migration 250): its
+ * 'case-files' copy or its public chat-media object, read inside this
+ * install only (case-files/bytes.ts never fetches an arbitrary URL).
+ * Never throws.
+ */
+export async function readDocumentText(
+  storage: CaseFilesStorage,
+  doc: DocumentBytesSource,
+  mime: string | null
+): Promise<DocText> {
+  if (mime !== 'application/pdf') return NO_TEXT;
+  try {
+    const bytes = await readDocumentBytes(doc, { storage });
+    return bytes ? textOfBytes(bytes, mime) : NO_TEXT;
   } catch {
     return NO_TEXT;
   }

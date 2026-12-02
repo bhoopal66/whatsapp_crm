@@ -1,5 +1,5 @@
 /**
- * The judgment layer's database calls (migration 247), all service-role
+ * The judgment layer's database calls (migrations 247 and 250), all service-role
  * RPCs confined by the SQL to the caller's ACTIVE account. Reads, the
  * judgment log, the person's decision and the weekly precision: nothing
  * here files, links, rejects or changes a case (R1; judge.test.ts reads
@@ -12,6 +12,7 @@ import { parseSettings, type JudgeSettings } from './bands';
 export const JUDGE_REFUSALS = [
   'NOT_ALLOWED',
   'ITEM_NOT_FOUND',
+  'TRAY_NOT_FOUND',
   'CASE_NOT_FOUND',
   'INVALID',
   'STALE',
@@ -63,6 +64,28 @@ export interface ItemInput {
   };
   banks: { code: string; name: string }[];
   checklists: Record<string, { docKey: string; label: string }[]>;
+  candidates: ItemCandidate[];
+}
+
+/** 250's desk_jev_tray_input: one open tray document, for its sorters. */
+export interface TrayInput {
+  tray: {
+    id: string;
+    reason: string | null;
+    documentKind: string | null;
+    mime: string | null;
+    /** the customer's own words; masked before anything leaves the app */
+    caption: string | null;
+    originalName: string | null;
+    storageBucket: string | null;
+    storagePath: string | null;
+    mediaUrl: string | null;
+  };
+  /** every bank the tray's candidates name (J2 is asked only without) */
+  candidateBanks: string[];
+  banks: { code: string; name: string }[];
+  checklists: Record<string, { docKey: string; label: string }[]>;
+  /** the tray's own candidates the actor may file to and read */
   candidates: ItemCandidate[];
 }
 
@@ -175,14 +198,6 @@ export class JudgeStore {
       p_item: itemId,
     })) ?? {}) as Raw;
     const it = (raw.item ?? {}) as Raw;
-    const checklists: ItemInput['checklists'] = {};
-    for (const [bank, docs] of Object.entries((raw.checklists ?? {}) as Raw))
-      checklists[bank] = (Array.isArray(docs) ? docs : [])
-        .map((d: Raw) => ({
-          docKey: s(d.doc_key) ?? '',
-          label: s(d.label) ?? '',
-        }))
-        .filter((d) => /^[a-z0-9_]{1,64}$/.test(d.docKey) && d.label);
     return {
       item: {
         id: s(it.id) ?? itemId,
@@ -199,28 +214,41 @@ export class JudgeStore {
         queueBankCode: s(it.queue_bank_code),
         queueReason: s(it.queue_reason),
       },
-      banks: (Array.isArray(raw.banks) ? (raw.banks as Raw[]) : [])
-        .map((b) => ({ code: s(b.code) ?? '', name: s(b.name) ?? '' }))
-        .filter((b) => /^[A-Z0-9_]{2,32}$/.test(b.code)),
-      checklists,
-      candidates: (Array.isArray(raw.candidates)
-        ? (raw.candidates as Raw[])
+      ...parseContext(raw),
+    };
+  }
+
+  /** 250: one open tray document the actor may sort (TRAY_NOT_FOUND). */
+  async trayInput(
+    actor: string,
+    account: string,
+    trayId: string
+  ): Promise<TrayInput> {
+    const raw = ((await this.call('desk_jev_tray_input', {
+      p_actor: actor,
+      p_account: account,
+      p_tray: trayId,
+    })) ?? {}) as Raw;
+    const t = (raw.tray ?? {}) as Raw;
+    return {
+      tray: {
+        id: s(t.id) ?? trayId,
+        reason: s(t.reason),
+        documentKind: s(t.document_kind),
+        mime: s(t.mime),
+        caption: s(t.caption),
+        originalName: s(t.original_name),
+        storageBucket: s(t.storage_bucket),
+        storagePath: s(t.storage_path),
+        mediaUrl: s(t.media_url),
+      },
+      candidateBanks: (Array.isArray(raw.candidate_banks)
+        ? (raw.candidate_banks as unknown[])
         : []
-      )
-        .filter((c) => typeof c.case_id === 'string')
-        .map((c) => ({
-          caseId: String(c.case_id),
-          caseNumber: s(c.case_number),
-          bankCode: s(c.bank_code) ?? '',
-          product: s(c.product),
-          legalName: s(c.legal_name),
-          byRef: c.by_ref === true,
-          missing: Array.isArray(c.missing)
-            ? (c.missing as unknown[]).filter(
-                (x): x is string => typeof x === 'string'
-              )
-            : [],
-        })),
+      ).filter(
+        (b): b is string => typeof b === 'string' && /^[A-Z0-9_]{2,32}$/.test(b)
+      ),
+      ...parseContext(raw),
     };
   }
 
@@ -231,21 +259,33 @@ export class JudgeStore {
     caseId: string,
     docKey: string
   ): Promise<VersionFile[]> {
-    const rows = (await this.call('desk_jev_versions', {
-      p_actor: actor,
-      p_account: account,
-      p_item: itemId,
-      p_case: caseId,
-      p_doc_key: docKey,
-    })) as Raw[] | null;
-    return (rows ?? [])
-      .filter((r) => typeof r.storage_path === 'string')
-      .map((r) => ({
-        versionKey: s(r.version_key) ?? 'v1',
-        storageBucket: s(r.storage_bucket),
-        storagePath: String(r.storage_path),
-        mime: s(r.mime),
-      }));
+    return parseVersions(
+      (await this.call('desk_jev_versions', {
+        p_actor: actor,
+        p_account: account,
+        p_item: itemId,
+        p_case: caseId,
+        p_doc_key: docKey,
+      })) as Raw[] | null
+    );
+  }
+
+  async trayVersions(
+    actor: string,
+    account: string,
+    trayId: string,
+    caseId: string,
+    docKey: string
+  ): Promise<VersionFile[]> {
+    return parseVersions(
+      (await this.call('desk_jev_tray_versions', {
+        p_actor: actor,
+        p_account: account,
+        p_tray: trayId,
+        p_case: caseId,
+        p_doc_key: docKey,
+      })) as Raw[] | null
+    );
   }
 
   async record(
@@ -260,6 +300,41 @@ export class JudgeStore {
           p_account: account,
           p_item: itemId,
           p_rows: rows,
+        })
+      ) ?? 0
+    );
+  }
+
+  /** 250: judgments about a tray document (shape-checked by the SQL). */
+  async recordTray(
+    account: string,
+    trayId: string,
+    rows: JudgmentRow[]
+  ): Promise<number> {
+    if (rows.length === 0) return 0;
+    return (
+      n(
+        await this.call('desk_jev_tray_record', {
+          p_account: account,
+          p_tray: trayId,
+          p_rows: rows,
+        })
+      ) ?? 0
+    );
+  }
+
+  /** 250: after a person filed or dismissed a tray document (230). */
+  async decideFromTray(
+    actor: string,
+    account: string,
+    trayId: string
+  ): Promise<number> {
+    return (
+      n(
+        await this.call('desk_jev_tray_decide', {
+          p_actor: actor,
+          p_account: account,
+          p_tray: trayId,
         })
       ) ?? 0
     );
@@ -305,4 +380,50 @@ export class JudgeStore {
       })),
     };
   }
+}
+
+/** Banks, checklists and candidate cases: the same shape in 247 and 250. */
+function parseContext(
+  raw: Raw
+): Pick<ItemInput, 'banks' | 'checklists' | 'candidates'> {
+  const checklists: ItemInput['checklists'] = {};
+  for (const [bank, docs] of Object.entries((raw.checklists ?? {}) as Raw))
+    checklists[bank] = (Array.isArray(docs) ? docs : [])
+      .map((d: Raw) => ({
+        docKey: s(d.doc_key) ?? '',
+        label: s(d.label) ?? '',
+      }))
+      .filter((d) => /^[a-z0-9_]{1,64}$/.test(d.docKey) && d.label);
+  return {
+    banks: (Array.isArray(raw.banks) ? (raw.banks as Raw[]) : [])
+      .map((b) => ({ code: s(b.code) ?? '', name: s(b.name) ?? '' }))
+      .filter((b) => /^[A-Z0-9_]{2,32}$/.test(b.code)),
+    checklists,
+    candidates: (Array.isArray(raw.candidates) ? (raw.candidates as Raw[]) : [])
+      .filter((c) => typeof c.case_id === 'string')
+      .map((c) => ({
+        caseId: String(c.case_id),
+        caseNumber: s(c.case_number),
+        bankCode: s(c.bank_code) ?? '',
+        product: s(c.product),
+        legalName: s(c.legal_name),
+        byRef: c.by_ref === true,
+        missing: Array.isArray(c.missing)
+          ? (c.missing as unknown[]).filter(
+              (x): x is string => typeof x === 'string'
+            )
+          : [],
+      })),
+  };
+}
+
+function parseVersions(rows: Raw[] | null): VersionFile[] {
+  return (rows ?? [])
+    .filter((r) => typeof r.storage_path === 'string')
+    .map((r) => ({
+      versionKey: s(r.version_key) ?? 'v1',
+      storageBucket: s(r.storage_bucket),
+      storagePath: String(r.storage_path),
+      mime: s(r.mime),
+    }));
 }
