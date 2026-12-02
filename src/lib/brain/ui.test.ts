@@ -353,6 +353,8 @@ describe('replaceErrorKey / replaceProblem', () => {
     expect(replaceErrorKey('NOT_ALLOWED')).toBe('notAllowed');
     expect(replaceErrorKey('TARGET_REPLACED')).toBe('targetReplaced');
     expect(replaceErrorKey('SCOPE_INVALID')).toBe('scopeInvalid');
+    expect(replaceErrorKey('ALREADY_REPLACED')).toBe('alreadyReplaced');
+    expect(replaceErrorKey('DUPLICATE_NOTE')).toBe('duplicateNote');
   });
   it('anything else is the generic failure', () => {
     expect(replaceErrorKey('itemId must be a uuid')).toBe('failed');
@@ -368,6 +370,9 @@ describe('replaceErrorKey / replaceProblem', () => {
     expect(replaceProblem(404, { error: 'ITEM_NOT_FOUND' })).toBe('notFound');
     expect(replaceProblem(409, { error: 'TARGET_REPLACED' })).toBe(
       'targetReplaced'
+    );
+    expect(replaceProblem(409, { error: 'ALREADY_REPLACED' })).toBe(
+      'alreadyReplaced'
     );
     expect(replaceProblem(400, { error: 'SCOPE_INVALID' })).toBe(
       'scopeInvalid'

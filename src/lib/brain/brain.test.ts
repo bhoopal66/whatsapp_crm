@@ -22,6 +22,7 @@ import {
   snippet,
   SNIPPET_MAX,
 } from './search';
+import { BrainError } from './store';
 import { MemPorts, memDeps as deps } from './test-fakes';
 
 const PHONE_RE = /\+?\d[\d\s-]{7,}\d/;
@@ -455,6 +456,32 @@ describe('022a search scoring and audit (in-memory ports)', () => {
     expect(byId.get('h')!.undoable).toBe(false);
     expect(byId.get('n')!.undoable).toBe(false);
     expect(byId.get('x')!.undoable).toBe(false);
+  });
+  it('386: a failing markState leaves every hit not undoable and search still answers and audits', async () => {
+    const m = new MemPorts();
+    m.cands = [old('o', 0.9, null, 1), cand('x', 0.7, 0)];
+    const markState = vi.fn<NonNullable<BrainStore['markState']>>(async () => {
+      throw new BrainError('brain_items_mark_state', null, '57014');
+    });
+    (m as BrainStore).markState = markState;
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const hits = await run(m);
+      expect(markState).toHaveBeenCalledTimes(1);
+      expect(hits.map((h) => [h.itemId, h.status, h.undoable])).toEqual([
+        ['x', 'current', false],
+        ['o', 'replaced', false],
+      ]);
+      expect(m.audits).toHaveLength(1);
+      expect(m.audits[0]!.n).toBe(2);
+      expect(err.mock.calls.flat()).toEqual([
+        '[brain] markState failure:',
+        'brain_items_mark_state',
+        '57014',
+      ]);
+    } finally {
+      err.mockRestore();
+    }
   });
   it('386: no replaced hit, no markState call', async () => {
     const m = new MemPorts();

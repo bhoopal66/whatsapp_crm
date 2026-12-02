@@ -309,6 +309,11 @@ BEGIN
   r := pg_temp.bsup_try(format('SELECT public.brain_item_mark_replaced(%L, %L, %L, %L)::text', u_agent, a_acct, n1, s1));
   IF r NOT LIKE 'ERROR % TARGET_REPLACED:%' THEN failed := failed || format('a slot-replaced target accepted: %s', r); END IF;
 
+  -- s1 is replaced in its slot (by s2): no mark on top of that.
+  n := n + 1;
+  r := pg_temp.bsup_try(format('SELECT public.brain_item_mark_replaced(%L, %L, %L, NULL)::text', u_agent, a_acct, s1));
+  IF r NOT LIKE 'ERROR % ALREADY_REPLACED:%' THEN failed := failed || format('a slot-replaced item was marked: %s', r); END IF;
+
   n := n + 1;
   SELECT count(*) INTO v_n FROM brain_item_replacements WHERE account_id = a_acct;
   IF v_n <> 0 THEN failed := failed || format('refused marks wrote %s rows', v_n); END IF;
@@ -377,6 +382,27 @@ BEGIN
   IF k3 IS NULL OR ck IS NULL OR v_b IS NOT TRUE OR r NOT LIKE 'ERROR % NOT_ALLOWED:%' THEN
     failed := failed || format('another agent who reads the item undid a mark (case %s, item %s, mark %s): %s', k3, ck, v_b, r);
   END IF;
+  -- Nor may agent2 re-mark it (a re-mark undoes the admin's mark, and
+  -- would then be agent2's own to undo); the mark stays as it was.
+  r := pg_temp.bsup_try(format('SELECT public.brain_item_mark_replaced(%L, %L, %L, %L)::text', u_agent2, a_acct, ck, n_a2));
+  IF r NOT LIKE 'ERROR % NOT_ALLOWED:%' THEN
+    failed := failed || format('another agent who reads the item re-marked it: %s', r);
+  END IF;
+  SELECT count(*) INTO v_n FROM brain_item_replacements WHERE old_item_id = ck;
+  SELECT count(*) INTO v_m FROM brain_item_replacements
+   WHERE old_item_id = ck AND undone_at IS NULL AND marked_by = u_admin AND new_item_id IS NULL;
+  IF v_n <> 1 OR v_m <> 1 THEN
+    failed := failed || format('a refused re-mark changed the mark (%s rows, %s active by the admin)', v_n, v_m);
+  END IF;
+  -- An admin who is not the marker (the owner) may re-mark it.
+  v_b := brain_item_mark_replaced(u_owner, a_acct, ck, n_a2);
+  SELECT count(*) INTO v_n FROM brain_item_replacements
+   WHERE old_item_id = ck AND marked_by = u_admin AND undone_by = u_owner AND undone_at IS NOT NULL;
+  SELECT count(*) INTO v_m FROM brain_item_replacements
+   WHERE old_item_id = ck AND undone_at IS NULL AND marked_by = u_owner AND new_item_id = n_a2;
+  IF v_b IS NOT TRUE OR v_n <> 1 OR v_m <> 1 THEN
+    failed := failed || format('an admin could not re-mark another person''s mark (%s, %s undone, %s active)', v_b, v_n, v_m);
+  END IF;
   r := pg_temp.bsup_try(format('SELECT public.brain_item_unmark_replaced(%L, %L, %L)::text', u_viewer, a_acct, n1));
   IF r NOT LIKE 'ERROR % NOT_ALLOWED:%' THEN failed := failed || format('a viewer undid a mark: %s', r); END IF;
   SELECT count(*) INTO v_n FROM brain_item_replacements WHERE old_item_id = n1 AND undone_at IS NULL;
@@ -416,6 +442,21 @@ BEGIN
      OR EXISTS (SELECT 1 FROM brain_items_mark_state(u_admin, a_out, ARRAY[ck, n1]))
      OR EXISTS (SELECT 1 FROM brain_items_mark_state(u_admin, a_acct, NULL)) THEN
     failed := failed || 'mark state answered for a caller with no brain role, another account or no ids'::text;
+  END IF;
+
+  -- A marked item that is then replaced in its slot: no Undo, for its
+  -- marker or an admin, since the slot keeps it replaced. s2 is the stage
+  -- slot's current entry (s3 forgotten); s4 comes after it.
+  n := n + 1;
+  v_b := brain_item_mark_replaced(u_agent, a_acct, s2, NULL);
+  v_id := brain_item_upsert_subject(a_acct, 'timeline', 'bsup-st-4', k1, NULL, NULL, 'stage moved to signed',
+                                    false, NULL, u_agent, NULL, 'stage:' || k1, t3);
+  SELECT string_agg(format('%s:%s/%s', s.item_id, s.marked, s.can_undo), ', ') INTO v_t
+    FROM brain_items_mark_state(u_agent, a_acct, ARRAY[s2]) s;
+  IF v_b IS NOT TRUE OR v_id IS NULL
+     OR NOT EXISTS (SELECT 1 FROM brain_items_mark_state(u_agent, a_acct, ARRAY[s2]) s WHERE s.marked AND NOT s.can_undo)
+     OR NOT EXISTS (SELECT 1 FROM brain_items_mark_state(u_admin, a_acct, ARRAY[s2]) s WHERE s.marked AND NOT s.can_undo) THEN
+    failed := failed || format('mark state offers Undo on a slot-replaced item (mark %s, s4 %s): %s', v_b, v_id, v_t);
   END IF;
 
   n := n + 1;

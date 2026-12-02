@@ -42,6 +42,7 @@ import type {
 } from './ports';
 import { brainRedact } from './redact';
 import { tokens } from './embed';
+import { BrainError } from './store';
 
 export const COSINE_WEIGHT = 0.7;
 export const KEYWORD_WEIGHT = 0.3;
@@ -143,9 +144,24 @@ async function markUndoable(
     .flatMap((h) => [h, ...h.olderVersions])
     .filter((h) => h.status === 'replaced');
   if (replaced.length === 0) return;
-  const state = await store.markState(input.actorId, input.accountId, [
-    ...new Set(replaced.map((h) => h.itemId)),
-  ]);
+  let state: Awaited<ReturnType<NonNullable<BrainStore['markState']>>>;
+  try {
+    state = await store.markState(input.actorId, input.accountId, [
+      ...new Set(replaced.map((h) => h.itemId)),
+    ]);
+  } catch (err) {
+    // Undo is an extra: a failing mark-state read leaves every hit not
+    // undoable and search answers (and audits) as usual. The RPC name and
+    // code only, never a message.
+    if (err instanceof BrainError)
+      console.error('[brain] markState failure:', err.fn, err.code);
+    else
+      console.error(
+        '[brain] markState failure:',
+        err instanceof Error ? err.name : typeof err
+      );
+    return;
+  }
   for (const h of replaced) h.undoable = state.get(h.itemId)?.canUndo === true;
 }
 

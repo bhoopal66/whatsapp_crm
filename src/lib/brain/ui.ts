@@ -193,6 +193,8 @@ export type BrainReplaceProblem =
   | 'notFound'
   | 'notAllowed'
   | 'targetReplaced'
+  | 'alreadyReplaced'
+  | 'duplicateNote'
   | 'scopeInvalid'
   | 'rateLimited'
   | 'failed';
@@ -201,6 +203,8 @@ const REPLACE_ERROR_KEYS: Record<string, BrainReplaceProblem> = {
   ITEM_NOT_FOUND: 'notFound',
   NOT_ALLOWED: 'notAllowed',
   TARGET_REPLACED: 'targetReplaced',
+  ALREADY_REPLACED: 'alreadyReplaced',
+  DUPLICATE_NOTE: 'duplicateNote',
   SCOPE_INVALID: 'scopeInvalid',
 };
 

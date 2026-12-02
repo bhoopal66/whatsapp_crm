@@ -234,6 +234,12 @@ export function BrainSearch({ caseId }: { caseId: string | null }) {
           if (!duplicate) setText('');
           return;
         }
+        // Nothing was stored (forgotten before, or the contact is marked):
+        // no "Saved, but…"; the form stays open to change the text.
+        if (parsed !== null && parsed.itemIds.length === 0) {
+          setSaved('skipped');
+          return;
+        }
         // The note is stored either way; only the mark may have failed.
         setReplacing(null);
         setReplaceText('');

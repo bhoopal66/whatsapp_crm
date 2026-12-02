@@ -289,6 +289,44 @@ describe('POST /api/brain/remember', () => {
       expect(markCalls()).toEqual([]);
     });
 
+    it('a text already stored as a note: 201 DUPLICATE_NOTE and no mark call', async () => {
+      m.ingestRemember.mockResolvedValue({
+        ok: true,
+        itemIds: ['earlier'],
+        skipped: 0,
+        existing: 1,
+      });
+      markReply({ data: true, error: null });
+      const res = await post({ text: 'new rate', replacesItemId: OLD });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({
+        itemIds: ['earlier'],
+        duplicate: true,
+        replaced: false,
+        replaceError: 'DUPLICATE_NOTE',
+      });
+      expect(markCalls()).toEqual([]);
+    });
+
+    it('some chunks already stored: DUPLICATE_NOTE and no mark call', async () => {
+      m.ingestRemember.mockResolvedValue({
+        ok: true,
+        itemIds: ['earlier', 'i2'],
+        skipped: 0,
+        existing: 1,
+      });
+      markReply({ data: true, error: null });
+      const res = await post({ text: 'new rate', replacesItemId: OLD });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({
+        itemIds: ['earlier', 'i2'],
+        duplicate: false,
+        replaced: false,
+        replaceError: 'DUPLICATE_NOTE',
+      });
+      expect(markCalls()).toEqual([]);
+    });
+
     it('without replacesItemId: no mark call and no replaced key', async () => {
       markReply({ data: true, error: null });
       const body = await (await post({ text: 'x' })).json();

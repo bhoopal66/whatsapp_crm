@@ -45,7 +45,8 @@ export type BrainRefusal =
   | 'CONFLICT'
   | 'PAGE_NOT_FOUND'
   | 'SUBJECT_INVALID'
-  | 'TARGET_REPLACED';
+  | 'TARGET_REPLACED'
+  | 'ALREADY_REPLACED';
 export const BRAIN_REFUSALS: readonly BrainRefusal[] = [
   'CASE_NOT_FOUND',
   'ITEM_NOT_FOUND',
@@ -60,6 +61,7 @@ export const BRAIN_REFUSALS: readonly BrainRefusal[] = [
   'PAGE_NOT_FOUND',
   'SUBJECT_INVALID',
   'TARGET_REPLACED',
+  'ALREADY_REPLACED',
 ];
 const REFUSALS: ReadonlySet<string> = new Set(BRAIN_REFUSALS);
 
