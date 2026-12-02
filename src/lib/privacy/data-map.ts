@@ -581,7 +581,9 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     exported: false,
   },
   // 247: Jev's answers about a desk upload (option keys, bands, hashes;
-  // never document text) and the person's final decision
+  // never document text) and the person's final decision; 250: also
+  // about a tray document (tray_id), exported and erased through the
+  // 'desk_jev_tray' registration
   jev_judgments: {
     link: 'contact',
     class: 'content',

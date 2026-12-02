@@ -1247,6 +1247,15 @@ jobs:
       - name: Verify desk names and events
         run: supabase db query --local --file supabase/ci/verify-desk-names-events.sql
 
+      # Migration 250: Jev judgments for tray documents. One subject per
+      # judgment (upload or tray document), the tray input only for people
+      # who may sort an open item, keys never text, the decision once from
+      # the filing or dismissal, 247's precision counting them, PDPL export
+      # and erase (and a deleted tray row takes its judgments), closed to
+      # the API roles.
+      - name: Verify desk Jev tray judgments
+        run: supabase db query --local --file supabase/ci/verify-desk-jev-tray.sql
+
       # Desk launch blockers. LAST on purpose: part B drives concurrent
       # connections over dblink and commits its fixtures (a workspace of its
       # own). Direct writes to the files table are refused to app roles; a
