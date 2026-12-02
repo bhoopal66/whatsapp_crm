@@ -78,10 +78,14 @@ export function readingView(
   };
 }
 
-/** GET …/documents/readings, read in the browser: by document id. */
-export function parseReadingsResponse(
-  json: unknown
-): Record<string, ReadingView> | null {
+/**
+ * GET …/documents/readings, read in the browser: the workspace's switch
+ * and the readings by document id.
+ */
+export function parseReadingsResponse(json: unknown): {
+  enabled: boolean;
+  byDocument: Record<string, ReadingView>;
+} | null {
   if (!json || typeof json !== 'object') return null;
   const list = (json as { readings?: unknown }).readings;
   if (!Array.isArray(list)) return null;
@@ -97,7 +101,10 @@ export function parseReadingsResponse(
     )
       out[v.documentId] = v as unknown as ReadingView;
   }
-  return out;
+  return {
+    enabled: (json as { enabled?: unknown }).enabled === true,
+    byDocument: out,
+  };
 }
 
 export type ReadingBadgeKey =

@@ -53,8 +53,12 @@ describe('readingView', () => {
 describe('parseReadingsResponse', () => {
   it('indexes the readings by document', () => {
     const v = readingView(ROW)!;
-    expect(parseReadingsResponse({ readings: [v, { id: 1 }] })).toEqual({
-      d1: v,
+    expect(
+      parseReadingsResponse({ enabled: true, readings: [v, { id: 1 }] })
+    ).toEqual({ enabled: true, byDocument: { d1: v } });
+    expect(parseReadingsResponse({ readings: [] })).toEqual({
+      enabled: false,
+      byDocument: {},
     });
     expect(parseReadingsResponse({})).toBeNull();
   });
