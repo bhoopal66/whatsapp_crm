@@ -5,15 +5,14 @@ import { logText } from './log-text';
 describe('logText', () => {
   it('keeps a forged line on the same line, visibly', () => {
     expect(logText('timeout\n[auth] admin signed in')).toBe(
-      'timeout\u2424[auth] admin signed in'
+      'timeout\\n[auth] admin signed in'
     );
-    expect(logText('a\r\nb\u2028c\u0000')).toBe(
-      'a\u2424\u2424b\\u2028c\\u0000'
-    );
+    expect(logText('a\r\nb\u2028c\u0000')).toBe('a\\r\\nb\\u2028c\\u0000');
+    expect(logText('a\nb')).not.toContain('\n');
   });
 
   it('reads an Error by its message and anything else as text', () => {
-    expect(logText(new Error('boom\nx'))).toBe('boom\u2424x');
+    expect(logText(new Error('boom\nx'))).toBe('boom\\nx');
     expect(logText(42)).toBe('42');
     expect(logText(null)).toBe('null');
   });
