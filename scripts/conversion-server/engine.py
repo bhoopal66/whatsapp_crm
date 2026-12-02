@@ -248,6 +248,9 @@ class DeepMostScorer:
                 deadline,
                 recorder,
                 llm_metrics=bool(provider.chat_available),
+                # On a timeout or failure, cut the OpenAI client so the
+                # prefix threads still running end now, not at their timeout.
+                on_abort=lambda: provider._raw_client.close(),
             )
         finally:
             provider.client = None
@@ -263,9 +266,16 @@ def run_points(
     deadline: float,
     recorder: Optional[_Recorder] = None,
     llm_metrics: bool = True,
+    on_abort: Optional[Callable[[], None]] = None,
 ) -> Dict[str, Any]:
     """Predict each sampled prefix (in parallel) and shape the answer.
-    Raises ScoreError on the deadline or a failed embedding call."""
+    Raises ScoreError on the deadline or a failed embedding call.
+
+    It returns or raises only once every prefix thread has finished or was
+    cancelled before starting: the server's worker slot is released after
+    this, so CONVERSION_WORKERS bounds the OpenAI work actually running. On
+    a timeout or failure ``on_abort`` runs first (the engine closes the
+    request's OpenAI client) so running threads end quickly."""
     recorder = recorder or _Recorder()
     points = sample_points(len(conversation), max_points)
     if not points:
@@ -277,13 +287,17 @@ def run_points(
         done, pending = wait(
             futures, timeout=max(0.0, remaining), return_when=FIRST_EXCEPTION
         )
-        for f in done:
-            if f.exception() is not None:
-                raise ScoreError("model_failed", 500)
-        if pending:
-            raise ScoreError("timeout", 504)
+        failed = any(f.exception() is not None for f in done)
+        if failed or pending:
+            if on_abort is not None:
+                try:
+                    on_abort()
+                except Exception:  # noqa: BLE001 - best effort
+                    pass
+            raise ScoreError("model_failed" if failed else "timeout", 500 if failed else 504)
     finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        # Waits for running threads; queued ones are cancelled.
+        pool.shutdown(wait=True, cancel_futures=True)
     if recorder.embedding_failures:
         raise ScoreError("embedding_failed", 502)
 

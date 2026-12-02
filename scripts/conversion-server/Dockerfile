@@ -2,9 +2,11 @@
 # UNVERIFIED: this image has not been built where it was written (no
 # access to huggingface.co or the PyTorch wheel index there).
 #
+# MODEL_REVISION and MODEL_SHA256 are REQUIRED; README.md "Pinning the
+# model" says how to get them.
 #   docker build -t taamul-conversion \
-#     --build-arg MODEL_REVISION=<commit sha> \
-#     --build-arg MODEL_SHA256=<sha256 of sales_model_311.zip> \
+#     --build-arg MODEL_REVISION=<40-hex commit sha> \
+#     --build-arg MODEL_SHA256=<64-hex sha256 of sales_model_311.zip> \
 #     scripts/conversion-server
 #   docker run -d --name conversion -p 127.0.0.1:8090:8090 \
 #     -e CONVERSION_SERVER_TOKEN=<long random secret> taamul-conversion
@@ -25,8 +27,10 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 # The weights are part of the image: a running container never fetches.
-ARG MODEL_REVISION=main
-ARG MODEL_SHA256=
+# Both pins are required (no defaults): fetch_model.py stops the build
+# with instructions when either is missing, and checks the file's sha256.
+ARG MODEL_REVISION
+ARG MODEL_SHA256
 COPY fetch_model.py .
 RUN MODEL_REVISION="$MODEL_REVISION" MODEL_SHA256="$MODEL_SHA256" \
     MODEL_OUT=/models/sales_model.zip python fetch_model.py \

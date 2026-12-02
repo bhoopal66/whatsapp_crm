@@ -389,3 +389,68 @@ def test_deepmost_scorer_runs_the_package_on_each_prefix(monkeypatch, fail_embed
     assert out["model"] == "deepmost-0.5.2"
     assert len(ppo.seen) == 3
     assert KEY not in json.dumps(out)
+
+
+def test_run_points_holds_until_running_prefixes_end_and_cuts_the_client():
+    started, finished, aborted = [], [], []
+    gate = threading.Event()
+
+    def predict(prefix):
+        started.append(len(prefix))
+        gate.wait(2)  # released by on_abort, as closing the client would
+        finished.append(len(prefix))
+        return {"probability": 0.5}
+
+    def abort():
+        aborted.append(True)
+        gate.set()
+
+    with pytest.raises(engine.ScoreError) as e:
+        engine.run_points(predict, _conv(8), 8, 2, time.monotonic() + 0.2, on_abort=abort)
+    assert e.value.code == "timeout"
+    assert aborted == [True]
+    # Nothing still running when it returns; queued prefixes never started.
+    assert sorted(finished) == sorted(started)
+    assert len(started) == 2
+
+
+# -- fetch_model: the weights must be pinned ---------------------------
+import fetch_model  # noqa: E402
+
+
+def test_fetch_model_requires_both_pins():
+    good_rev, good_sha = "a" * 40, "b" * 64
+    assert fetch_model.check_pins(good_rev, good_sha) is None
+    assert fetch_model.check_pins("main", good_sha)
+    assert fetch_model.check_pins("", good_sha)
+    assert fetch_model.check_pins(good_rev, "")
+    assert fetch_model.check_pins(good_rev, "b" * 63)
+    assert fetch_model.check_pins("A" * 40, good_sha)
+
+
+def test_fetch_model_refuses_to_build_unpinned_and_says_how(monkeypatch, capsys):
+    monkeypatch.delenv("MODEL_REVISION", raising=False)
+    monkeypatch.delenv("MODEL_SHA256", raising=False)
+    assert fetch_model.main() == 2
+    err = capsys.readouterr().err
+    assert "api/models/DeepMostInnovations/sales-conversion-model-reinf-learning/revision/main" in err
+    assert "sha256sum" in err
+
+
+def test_fetch_model_refuses_a_file_with_the_wrong_hash(monkeypatch, tmp_path):
+    import hashlib
+
+    f = tmp_path / "dl.zip"
+    f.write_bytes(b"not the model")
+    hub = types.ModuleType("huggingface_hub")
+    hub.hf_hub_download = lambda **kw: str(f)
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    out = tmp_path / "out" / "model.zip"
+    monkeypatch.setenv("MODEL_REVISION", "a" * 40)
+    monkeypatch.setenv("MODEL_SHA256", "b" * 64)
+    monkeypatch.setenv("MODEL_OUT", str(out))
+    assert fetch_model.main() == 1
+    assert not out.exists()
+    monkeypatch.setenv("MODEL_SHA256", hashlib.sha256(b"not the model").hexdigest())
+    assert fetch_model.main() == 0
+    assert out.read_bytes() == b"not the model"

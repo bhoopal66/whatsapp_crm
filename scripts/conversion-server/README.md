@@ -59,21 +59,55 @@ request, the same ones the package makes). The package's and the HTTP
 clients' logs are held at WARNING and scrubbed of anything shaped like a
 key; uvicorn runs with `--no-access-log`.
 
+## Pinning the model
+
+`PPO.load` unpickles the weights file inside the process that receives
+every workspace's OpenAI key, so the build refuses to run without both
+pins and checks the downloaded file against the hash (`fetch_model.py`).
+No values are shipped here: get them yourself, once, from a machine that
+reaches huggingface.co, and review what you pin.
+
+1. `MODEL_REVISION`, the repo's commit sha (40 hex characters):
+
+   ```bash
+   curl -s https://huggingface.co/api/models/DeepMostInnovations/sales-conversion-model-reinf-learning/revision/main \
+     | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])'
+   ```
+
+2. `MODEL_SHA256`, the sha256 of `sales_model_311.zip` at that commit:
+
+   ```bash
+   curl -L -o sales_model_311.zip \
+     https://huggingface.co/DeepMostInnovations/sales-conversion-model-reinf-learning/resolve/<MODEL_REVISION>/sales_model_311.zip
+   sha256sum sales_model_311.zip
+   ```
+
+A build without either fails with these instructions; a file whose hash
+differs is refused. To move to a newer revision, repeat both steps.
+
 ## Run
 
 ```bash
 docker build -t taamul-conversion \
-  --build-arg MODEL_REVISION=<commit sha of the HF repo> \
-  --build-arg MODEL_SHA256=<sha256 of sales_model_311.zip> \
+  --build-arg MODEL_REVISION=<40-hex commit sha> \
+  --build-arg MODEL_SHA256=<64-hex sha256 of sales_model_311.zip> \
   scripts/conversion-server
 docker run -d --restart unless-stopped --name conversion \
   -p 127.0.0.1:8090:8090 \
   -e CONVERSION_SERVER_TOKEN="$(openssl rand -hex 32)" taamul-conversion
 ```
 
-Then set `CONVERSION_SERVER_URL=http://<host>:8090` and the same
-`CONVERSION_SERVER_TOKEN` on the app. Keep the port on the private
-network: the request carries the workspace's OpenAI key.
+Then set `CONVERSION_SERVER_URL` and the same `CONVERSION_SERVER_TOKEN`
+on the app. Keep the port on the private network: the request carries
+the workspace's OpenAI key and the chat. **Across hosts, use TLS**
+(`https://`, e.g. behind your reverse proxy): the app refuses plain
+`http://` except to loopback, private and link-local addresses (127/8,
+10/8, 172.16/12, 192.168/16, 169.254/16, ::1, fc00::/7, fe80::/10) and
+single-label names such as a Compose service (`http://conversion:8090`).
+
+A timed-out request keeps its worker slot until the OpenAI calls it had
+started end (its client is closed at once), so `CONVERSION_WORKERS`
+bounds the OpenAI work really running.
 
 | Env                           | Default                   |                                              |
 | ----------------------------- | ------------------------- | -------------------------------------------- |
@@ -108,8 +142,6 @@ built).
 - The Docker image has not been built, and the real PPO weights have not
   been loaded or run: the sandbox this was written in reaches PyPI but
   neither huggingface.co nor download.pytorch.org.
-- `MODEL_REVISION` defaults to `main`; pin it to a commit sha (and set
-  `MODEL_SHA256`) on the first real build.
 - The assembly in `engine.py` (`_provider`, `_assemble`) mirrors the
   attributes deepmost 0.5.2's `__init__` methods set, checked against its
   source; a newer deepmost needs that re-checked.
