@@ -2,6 +2,88 @@
   "Common": {
     "toasts": "알림"
   },
+  "ConversionChance": {
+    "title": "전환 가능성",
+    "check": "전환 가능성 확인",
+    "checkAgain": "다시 확인",
+    "checking": "확인 중… 최대 1분이 걸릴 수 있습니다.",
+    "never": "아직 확인하지 않았습니다.",
+    "estimateNote": "영어 대화로 학습한 영업 모델의 추정치를 Taamul에서의 이 고객 진행 상황으로 조정한 값입니다. 참고용으로만 사용하세요.",
+    "bands": {
+      "low": "낮음",
+      "medium": "보통",
+      "high": "높음"
+    },
+    "percentAria": "전환 가능성 {percent}%, {band}",
+    "modelVsTaamul": "모델 추정 {model}% · Taamul 조정 {taamul}%",
+    "why": "이유",
+    "noFactors": "적용된 Taamul 조정이 없습니다.",
+    "noChange": "변화 없음",
+    "factors": {
+      "documents": "{count, plural, other {서류 #건 수신}}",
+      "bank_chosen": "채팅 태그에서 은행 선택됨",
+      "quiet": "{days}일 동안 답장 없음",
+      "unanswered": "마지막 메시지에 {days}일 동안 답장 없음",
+      "case_submitted": "은행에 제출됨: 최소 {value}%",
+      "case_approved": "은행 승인: 최소 {value}%",
+      "case_declined": "은행 거절: 최대 {value}%",
+      "case_withdrawn": "케이스 철회: 최대 {value}%",
+      "opted_out": "고객 수신 거부: 최대 {value}%",
+      "do_not_contact": "연락 금지: 최대 {value}%"
+    },
+    "trend": {
+      "title": "대화 흐름별",
+      "aria": "대화의 {count}개 지점에서의 모델 추정, {first}%에서 {last}%까지",
+      "summary": "{first}%에서 {last}%까지"
+    },
+    "checkedBy": "{when} {name}님이 확인",
+    "checkedAt": "{when} 확인",
+    "history": "{count, plural, other {이전 확인 #건}}",
+    "historyItem": "{percent}% · {band} · {when}",
+    "blocked": {
+      "personal": "개인 채팅은 평가하지 않습니다.",
+      "not_sales": "영업 채팅만 평가합니다.",
+      "disabled": "전환 가능성이 꺼져 있습니다. 소유자나 관리자가 설정 → 스마트 인사이트에서 켤 수 있습니다.",
+      "not_configured": "전환 모델 서버가 아직 설정되지 않았습니다.",
+      "no_openai_key": "AI 에이전트 → 어시스턴트에 OpenAI 키가 필요합니다.",
+      "no_permission": "에이전트 이상만 전환 가능성을 확인할 수 있습니다."
+    },
+    "errors": {
+      "generic": "확인에 실패했습니다. 다시 시도하세요.",
+      "rate": "확인 요청이 너무 많습니다. 1분 후 다시 시도하세요.",
+      "conversion_busy": "전환 모델이 사용 중입니다. 1분 후 다시 시도하세요.",
+      "conversion_timeout": "전환 모델의 응답이 너무 오래 걸렸습니다. 다시 시도하세요.",
+      "conversion_unreachable": "전환 모델 서버에 연결할 수 없습니다.",
+      "openai_key_rejected": "OpenAI가 워크스페이스 키를 거부했습니다.",
+      "no_messages": "이 채팅에는 아직 평가할 메시지가 없습니다.",
+      "transfer_basis_required": "이 워크스페이스는 채팅을 AI 제공자에게 보내기 전에 기록된 법적 근거가 필요합니다(설정 → 개인정보).",
+      "ai_spend_cap": "이 워크스페이스의 오늘 AI 지출 한도에 도달했습니다."
+    },
+    "loadFailed": "전환 가능성을 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "settings": {
+      "title": "전환 가능성",
+      "description": "에이전트가 채팅의 전환 가능성을 확인할 수 있게 합니다. 영업 모델(DeepMost)이 채팅을 읽고, 결과를 고객의 서류, 은행 태그, 케이스 단계로 조정합니다. 요청할 때만, 워크스페이스의 OpenAI 키로 실행됩니다.",
+      "enabled": "전환 가능성 확인 허용",
+      "enabledHint": "기본값은 꺼짐입니다. 에이전트 이상은 채팅 사이드 패널에서 전환 가능성 확인 버튼을 볼 수 있습니다.",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "readOnly": "소유자나 관리자만 변경할 수 있습니다.",
+      "save": "저장",
+      "saved": "전환 가능성 설정을 저장했습니다.",
+      "saveFailed": "설정을 저장하지 못했습니다.",
+      "stale": "다른 사람이 설정을 변경했습니다. 다시 불러왔습니다.",
+      "loadFailed": "설정을 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "status": {
+        "title": "상태",
+        "serverOn": "전환 모델 서버가 설정되어 있습니다",
+        "serverOff": "전환 모델 서버가 설정되지 않았습니다(CONVERSION_SERVER_URL 및 CONVERSION_SERVER_TOKEN)",
+        "keyOn": "OpenAI 키 있음",
+        "keyOff": "OpenAI 키 없음(AI 에이전트 → 어시스턴트, AI 켜짐 필요)"
+      }
+    }
+  },
   "DocReading": {
     "badge": {
       "pending": "Waiting to be read",
