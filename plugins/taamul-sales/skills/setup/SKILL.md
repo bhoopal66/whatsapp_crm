@@ -98,10 +98,14 @@ gets a zero-touch first open.
      always shown as a before/after first and written only on the user's
      go-ahead, and also opening a new deal (`create_deal`), shown first
      (after a check for an open deal for the same thing) and created only
-     when the user asks or agrees. Without `deals:read`, deals come from
+     when the user asks or agrees; `conversations:assign`, with writes
+     on, unlocks handing a chat to a team member (`assign_conversation`,
+     used by route-lead), only on the user's go-ahead. Without `deals:read`, deals come from
      another connected CRM or an upload; without `tasks:write`, a
      follow-up stays a line in the output; without `deals:write`, a deal
-     change or a new deal is a checklist for the Taamul pipeline board.
+     change or a new deal is a checklist for the Taamul pipeline board;
+     without `conversations:assign`, a chat handoff is a note to apply in
+     the Taamul inbox.
    - On Microsoft 365, a Teams meeting carries a transcript link only when
      it was transcribed; in-room and dial-in meetings have none, so say
      "no transcripts for non-Teams meetings", not "no transcripts".
