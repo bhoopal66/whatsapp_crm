@@ -91,9 +91,18 @@ In search results:
   one is shown with a **Replaced** label and its date, never with the
   newer text.
 
-The database can also mark any item replaced by hand. Anyone who can read
-the item, agent and up, may do it, and the marker or an admin may undo
-it. There is no screen for this yet.
+You can also mark an item replaced by hand, from its search result on
+`/brain` (agents and up, any item you can read):
+
+- **Mark outdated** marks it replaced, with nothing named in its place.
+- **Replace…** writes the newer version as a note and marks the old item
+  replaced by it. The note is stored in the same case as the old item
+  (or in no case, when the old one had none), so the case team sees the
+  newer version. If the note is saved but the old item cannot be marked
+  (someone replaced it meanwhile), the screen says so; the note stays.
+- **Undo** puts an item you marked back; an owner or admin can undo
+  anyone's mark. An item replaced by a newer pin or stage change has no
+  Undo: that follows from the newer version itself.
 
 Items stored before 386 were linked once by migration 387, from the
 stage changes and bank pin versions they came from. An item it could
@@ -166,7 +175,9 @@ original action; it is logged (without the text) and counted.
 | Route | Who |
 |---|---|
 | POST `/api/brain/search` `{ query, caseId?, contactId?, bankCode?, limit? }` | agents and up |
-| POST `/api/brain/remember` `{ text, caseId?, contactId? }` | agents and up |
+| POST `/api/brain/remember` `{ text, caseId?, contactId?, replacesItemId? }` | agents and up |
+| POST `/api/brain/replaced` `{ itemId, replacedBy? }` | agents and up, item readable by them |
+| POST `/api/brain/replaced/undo` `{ itemId }` | whoever marked it, owner, admin |
 | POST `/api/brain/forget` `{ itemId \| contactId \| olderThan, reason }` | owner, admin |
 | POST `/api/brain/contact-mark` `{ contactId, kind: opt_out \| deletion }` | agents and up, contact visible to them |
 | GET `/api/brain/pages/{case\|contact\|bank}/{key}` | anyone with sales access; 404 when missing or not visible |
