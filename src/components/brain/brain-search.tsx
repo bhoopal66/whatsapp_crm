@@ -11,7 +11,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Search } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -41,6 +41,46 @@ async function post(
     body: JSON.stringify(body),
   });
   return { status: res.status, body: await res.json().catch(() => null) };
+}
+
+/** "12 Nov 2026" in the active locale; '' for a time that does not parse. */
+function formatDay(iso: string | null, locale: string): string {
+  if (iso === null) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? ''
+    : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(d);
+}
+
+/** One hit's badges, case link and snippet (a current hit or an older version). */
+function HitBody({ hit }: { hit: BrainUiHit }) {
+  const t = useTranslations('Brain');
+  const locale = useLocale();
+  const href = hitHref(hit);
+  const day = formatDay(hit.replacedAt, locale);
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="secondary">{t(`kind.${hit.sourceKind}`)}</Badge>
+          {hit.aiGenerated ? <Badge variant="outline">{t('ai')}</Badge> : null}
+          {hit.status === 'replaced' ? (
+            <Badge className="bg-warning-soft text-warning">
+              {day === '' ? t('replaced') : t('replacedOn', { date: day })}
+            </Badge>
+          ) : null}
+        </span>
+        {href !== null ? (
+          <Link href={href} className="text-primary underline">
+            {t('openCase')}
+          </Link>
+        ) : (
+          <span className="text-muted-foreground">{t('noCase')}</span>
+        )}
+      </div>
+      <p className="text-sm break-words whitespace-pre-wrap">{hit.snippet}</p>
+    </>
+  );
 }
 
 type Saved = 'saved' | 'skipped' | 'refused' | 'failed';
@@ -216,39 +256,32 @@ export function BrainSearch({ caseId }: { caseId: string | null }) {
       ) : null}
       {!loading && !failed && hits !== null && hits.length > 0 ? (
         <ul className="space-y-2" aria-label={t('results')}>
-          {hits.map((h) => {
-            const href = hitHref(h);
-            return (
-              <li key={h.itemId}>
-                <Card size="sm">
-                  <CardContent className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="secondary">
-                          {t(`kind.${h.sourceKind}`)}
-                        </Badge>
-                        {h.aiGenerated ? (
-                          <Badge variant="outline">{t('ai')}</Badge>
-                        ) : null}
-                      </span>
-                      {href !== null ? (
-                        <Link href={href} className="text-primary underline">
-                          {t('openCase')}
-                        </Link>
-                      ) : (
-                        <span className="text-muted-foreground">
-                          {t('noCase')}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm break-words whitespace-pre-wrap">
-                      {h.snippet}
-                    </p>
-                  </CardContent>
-                </Card>
-              </li>
-            );
-          })}
+          {hits.map((h) => (
+            <li key={h.itemId}>
+              <Card size="sm">
+                <CardContent className="space-y-2">
+                  <HitBody hit={h} />
+                  {h.olderVersions.length > 0 ? (
+                    <details className="text-sm">
+                      <summary className="text-primary cursor-pointer">
+                        {t('olderVersions', { count: h.olderVersions.length })}
+                      </summary>
+                      <ul className="mt-2 space-y-2">
+                        {h.olderVersions.map((o) => (
+                          <li
+                            key={o.itemId}
+                            className="bg-card-2 space-y-2 rounded-md p-2"
+                          >
+                            <HitBody hit={o} />
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
+                </CardContent>
+              </Card>
+            </li>
+          ))}
         </ul>
       ) : null}
 

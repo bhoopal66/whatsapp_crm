@@ -102,6 +102,9 @@ describe('parseSearchHits', () => {
         sourceKind: 'note',
         caseId: 'c1',
         aiGenerated: false,
+        status: 'current',
+        replacedAt: null,
+        olderVersions: [],
       },
       {
         itemId: 'b',
@@ -109,6 +112,9 @@ describe('parseSearchHits', () => {
         sourceKind: 'page',
         caseId: null,
         aiGenerated: true,
+        status: 'current',
+        replacedAt: null,
+        olderVersions: [],
       },
     ]);
   });
@@ -116,6 +122,86 @@ describe('parseSearchHits', () => {
     expect(parseSearchHits(null)).toBeNull();
     expect(parseSearchHits({ hits: 'x' })).toBeNull();
     expect(parseSearchHits({ hits: [] })).toEqual([]);
+  });
+});
+
+describe('parseSearchHits, superseded items', () => {
+  const row = (id: string, extra: Record<string, unknown> = {}) => ({
+    itemId: id,
+    snippet: `s${id}`,
+    sourceKind: 'note',
+    caseId: null,
+    aiGenerated: false,
+    ...extra,
+  });
+
+  it('an old answer without the fields gets the defaults', () => {
+    const [h] = parseSearchHits({ hits: [row('a')] })!;
+    expect(h.status).toBe('current');
+    expect(h.replacedAt).toBeNull();
+    expect(h.olderVersions).toEqual([]);
+  });
+
+  it('parses a replaced top-level hit and its date', () => {
+    const [h] = parseSearchHits({
+      hits: [
+        row('a', { status: 'replaced', replacedAt: '2026-11-01T10:00:00Z' }),
+      ],
+    })!;
+    expect(h.status).toBe('replaced');
+    expect(h.replacedAt).toBe('2026-11-01T10:00:00Z');
+  });
+
+  it('a non-string replacedAt is null, a non-array olderVersions is []', () => {
+    const [h] = parseSearchHits({
+      hits: [row('a', { replacedAt: 5, olderVersions: 'x' })],
+    })!;
+    expect(h.replacedAt).toBeNull();
+    expect(h.olderVersions).toEqual([]);
+  });
+
+  it('an unknown status is current', () => {
+    const [h] = parseSearchHits({ hits: [row('a', { status: 'archived' })] })!;
+    expect(h.status).toBe('current');
+  });
+
+  it('parses nested versions in order, capped at 3, one level deep', () => {
+    const old = (id: string) =>
+      row(id, {
+        status: 'replaced',
+        replacedAt: '2026-10-01T00:00:00Z',
+        olderVersions: [row('deep', { status: 'replaced' })],
+      });
+    const [h] = parseSearchHits({
+      hits: [
+        row('a', {
+          olderVersions: [old('o1'), old('o2'), old('o3'), old('o4')],
+        }),
+      ],
+    })!;
+    expect(h.olderVersions.map((o) => o.itemId)).toEqual(['o1', 'o2', 'o3']);
+    expect(h.olderVersions[0].status).toBe('replaced');
+    expect(h.olderVersions[0].replacedAt).toBe('2026-10-01T00:00:00Z');
+    expect(h.olderVersions.every((o) => o.olderVersions.length === 0)).toBe(
+      true
+    );
+  });
+
+  it('drops bad nested rows before applying the cap', () => {
+    const [h] = parseSearchHits({
+      hits: [
+        row('a', {
+          olderVersions: [
+            null,
+            { itemId: 1 },
+            row('o1'),
+            { ...row('bad'), sourceKind: 'bogus' },
+            row('o2'),
+          ],
+        }),
+      ],
+    })!;
+    expect(h.olderVersions.map((o) => o.itemId)).toEqual(['o1', 'o2']);
   });
 });
 
