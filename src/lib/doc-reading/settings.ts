@@ -36,7 +36,7 @@ export interface DocReadingCapabilities {
   aiKey: boolean;
   /** IMAGE_SR_URL and IMAGE_SR_TOKEN are set. */
   enhancer: boolean;
-  /** TESSERACT_LANG_PATH is set (else the public CDN). */
+  /** TESSERACT_LANG_PATH is set (else the copy shipped with the app). */
   ownLanguageData: boolean;
 }
 

@@ -52,6 +52,8 @@
     "@mediapipe/tasks-vision": "1.2.3",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
+    "@tesseract.js-data/ara": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "@typesafe-ai/sdk": "0.6.0",
     "@xyflow/react": "^12.12.1",
     "class-variance-authority": "^0.7.1",

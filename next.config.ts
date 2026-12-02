@@ -136,6 +136,9 @@ const nextConfig: NextConfig = {
       'node_modules/tesseract.js-core/package.json',
       'node_modules/tesseract.js-core/*.js',
       'node_modules/tesseract.js-core/*.wasm',
+      // The shipped language data (ocr.ts `bundledLangDir`), read by path.
+      'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+      'node_modules/@tesseract.js-data/ara/4.0.0_best_int/ara.traineddata.gz',
       'node_modules/wasm-feature-detect/package.json',
       'node_modules/wasm-feature-detect/dist/cjs/*',
       'node_modules/bmp-js/**/*',

@@ -11,8 +11,11 @@
  *
  * Language data: TESSERACT_LANG_PATH (a directory or an http(s) URL
  * holding eng.traineddata.gz and ara.traineddata.gz, or the files without
- * .gz in a directory), read at call time; unset = the library's default
- * CDN. `ensureLangData` puts both, unzipped, in TESSERACT_CACHE_PATH (else
+ * .gz in a directory), read at call time; unset = the copy shipped with
+ * the app (`@tesseract.js-data/eng` and `/ara`, dependencies traced into
+ * the standalone build), else the library's default CDN. Shipping it
+ * means a locked-down server (no route to jsdelivr) reads documents with
+ * no setting at all. `ensureLangData` puts both, unzipped, in TESSERACT_CACHE_PATH (else
  * the system temp directory) BEFORE a worker starts: tesseract.js never
  * settles the worker it is starting when it cannot fetch the data, so a
  * failed download inside it would leave a thread running for good. With
@@ -27,6 +30,31 @@ import { gunzipSync } from 'node:zlib';
 
 export const OCR_LANGS = 'eng+ara';
 export const OCR_LANG_CODES = ['eng', 'ara'] as const;
+/**
+ * The shipped copy of a language's data: the npm package the library's
+ * CDN serves, installed as a dependency (same `4.0.0_best_int` models).
+ */
+export const bundledLangDir = (lang: string, cwd: string = process.cwd()) =>
+  join(cwd, 'node_modules', '@tesseract.js-data', lang, '4.0.0_best_int');
+
+/**
+ * Where one language's data is read from: the configured path, else the
+ * shipped copy when it is there, else the CDN. Pure, for the test.
+ */
+export function langSource(
+  langPath: string | undefined,
+  lang: string,
+  bundledExists: boolean,
+  cwd: string = process.cwd()
+): { kind: 'url' | 'dir'; at: string } {
+  if (langPath)
+    return /^https?:\/\//i.test(langPath)
+      ? { kind: 'url', at: langPath }
+      : { kind: 'dir', at: langPath.replace(/^file:\/\//i, '') };
+  if (bundledExists) return { kind: 'dir', at: bundledLangDir(lang, cwd) };
+  return { kind: 'url', at: DEFAULT_LANG_URL(lang) };
+}
+
 /** The library's own default (LSTM-only, integer models). */
 export const DEFAULT_LANG_URL = (lang: string) =>
   `https://cdn.jsdelivr.net/npm/@tesseract.js-data/${lang}/4.0.0_best_int`;
@@ -129,11 +157,20 @@ export async function ensureLangData(
       } catch {
         // Not cached yet.
       }
-      const src = paths.langPath;
+      let bundled = false;
+      if (!paths.langPath) {
+        try {
+          await access(join(bundledLangDir(lang), `${lang}.traineddata.gz`));
+          bundled = true;
+        } catch {
+          // Not shipped (a trimmed install): the CDN.
+        }
+      }
+      const src = langSource(paths.langPath, lang, bundled);
       const raw =
-        !src || /^https?:\/\//i.test(src)
-          ? await fetchLang(src ?? DEFAULT_LANG_URL(lang), lang)
-          : await readLocalLang(src.replace(/^file:\/\//i, ''), lang);
+        src.kind === 'url'
+          ? await fetchLang(src.at, lang)
+          : await readLocalLang(src.at, lang);
       const data = unzip(raw);
       if (data.byteLength < 1024) throw new Error('language data too small');
       // Whole or not at all: a half-written file would be read as data.

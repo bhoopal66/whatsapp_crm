@@ -93,34 +93,29 @@ OCR language data comes from.
 Apply `supabase/migrations/386_doc_reading.sql` (re-runnable). Nothing else is
 required: OCR runs inside the app.
 
-| Variable               | Meaning                                                                                                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `TESSERACT_LANG_PATH`  | A directory or http(s) URL holding `eng.traineddata.gz` and `ara.traineddata.gz`. Unset: downloaded once from the public jsDelivr CDN. Without the CDN, see below. |
-| `TESSERACT_CACHE_PATH` | Where the unzipped data is kept. Default: the system temp directory.                                                                                               |
-| `IMAGE_SR_URL`         | The enhancement server's base URL, e.g. `http://127.0.0.1:8000`.                                                                                                   |
-| `IMAGE_SR_TOKEN`       | Its bearer token. Both or neither; without them enhancement is "not configured" and skipped.                                                                       |
+| Variable               | Meaning                                                                                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TESSERACT_LANG_PATH`  | Your own language data: a directory or http(s) URL holding `eng.traineddata.gz` and `ara.traineddata.gz`. Unset: the copy shipped with the app (see below). |
+| `TESSERACT_CACHE_PATH` | Where the unzipped data is kept. Default: the system temp directory.                                                                                        |
+| `IMAGE_SR_URL`         | The enhancement server's base URL, e.g. `http://127.0.0.1:8000`.                                                                                            |
+| `IMAGE_SR_TOKEN`       | Its bearer token. Both or neither; without them enhancement is "not configured" and skipped.                                                                |
 
 All are read when used, so a restart is enough.
 
-### OCR language data without the CDN
+### OCR language data
 
-Tesseract needs English and Arabic language data. Unset, the app downloads
-it once from `cdn.jsdelivr.net`, which a locked-down server may not reach (the
-reader then reports "no language data" and retries later). The same files are
-published on npm, so they can be fetched wherever `npm` works:
+Tesseract needs English and Arabic language data. It ships with the app: the
+`@tesseract.js-data/eng` and `@tesseract.js-data/ara` npm packages
+(`4.0.0_best_int` models) are dependencies, and `next.config.ts` traces their
+two files into the standalone build, so a server with no internet route reads
+documents with no setting at all. The data is unzipped once into
+`TESSERACT_CACHE_PATH`.
 
-```bash
-mkdir -p /opt/wacrm/tessdata && cd /tmp
-npm pack @tesseract.js-data/eng @tesseract.js-data/ara
-for f in tesseract.js-data-eng-*.tgz tesseract.js-data-ara-*.tgz; do
-  tar -xzf "$f" && cp package/4.0.0_best_int/*.traineddata.gz /opt/wacrm/tessdata/ && rm -rf package
-done
-ls /opt/wacrm/tessdata   # ara.traineddata.gz  eng.traineddata.gz
-```
-
-Then set `TESSERACT_LANG_PATH=/opt/wacrm/tessdata` (the folder, not a file)
-and restart. The data is unzipped once into `TESSERACT_CACHE_PATH`. In Docker,
-mount the folder into the container and point the variable at the mount.
+Set `TESSERACT_LANG_PATH` only to use your own copy (a folder or an http(s)
+URL holding `eng.traineddata.gz` and `ara.traineddata.gz`). The public jsDelivr
+CDN is used only when nothing is set and the shipped copy is missing (a
+trimmed install); the reader then reports "no language data" and retries
+later if it cannot reach it.
 
 ### The enhancement server
 

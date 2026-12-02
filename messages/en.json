@@ -106,7 +106,7 @@
         "enhancerOn": "Enhancement server configured.",
         "enhancerOff": "Enhancement server not configured",
         "ownLangOn": "OCR language data: your own copy.",
-        "ownLangOff": "OCR language data: downloaded from the public CDN on first use."
+        "ownLangOff": "OCR language data: the copy that comes with the app."
       },
       "save": "Save",
       "saved": "Saved.",
