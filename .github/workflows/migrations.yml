@@ -1043,6 +1043,14 @@ jobs:
       - name: Verify brain pages
         run: supabase db query --local --file supabase/ci/verify-brain-pages.sql
 
+      # Migration 386: a later item of the same slot (stage:<case>,
+      # pin:<bank>:<kind>) replaces an earlier one at read time, out-of-order
+      # inserts and forgets included; staff marks and who may undo them;
+      # search v2 tells a reader a hit was replaced but names (and pulls in)
+      # the replacement only when the reader can see it.
+      - name: Verify brain supersedes
+        run: supabase db query --local --file supabase/ci/verify-brain-supersedes.sql
+
       # Migration 197: reminder suggestions are read by whoever can see the
       # chat and written only by the service role (CHECKs, one per
       # message, task delete keeps the row, message delete removes it,

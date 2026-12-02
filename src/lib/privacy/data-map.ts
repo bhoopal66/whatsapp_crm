@@ -894,6 +894,13 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  brain_item_replacements: {
+    link: 'brain_item',
+    class: 'identifier',
+    erase: 'retain',
+    reason: 'item ids and the staff actor only, no text; goes with its items',
+    exported: false,
+  },
   vault_items: {
     link: 'scope',
     class: 'special',
