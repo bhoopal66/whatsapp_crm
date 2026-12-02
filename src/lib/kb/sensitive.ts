@@ -112,16 +112,23 @@ function ibanAt(
 function findIbans(text: string): { found: boolean; blanked: string } {
   // One space for any whitespace run (a pasted NBSP, a double space).
   const t = text.replace(/\s+/g, ' ');
-  const chars = t.split('');
-  let found = false;
+  // The spans to blank, in order; the copy is built from slices, so no
+  // index taken from the text is ever written to.
+  const spans: [number, number][] = [];
   for (const m of t.matchAll(IBAN_START)) {
     const at = ibanAt(t, m);
-    if (at && isValidIban(at.compact)) {
-      found = true;
-      for (let q = m.index ?? 0; q < at.end; q++) chars[q] = '#';
-    }
+    if (at && isValidIban(at.compact)) spans.push([m.index ?? 0, at.end]);
   }
-  return { found, blanked: chars.join('') };
+  let blanked = '';
+  let from = 0;
+  for (const [start, end] of spans) {
+    if (end <= from) continue;
+    const s = Math.max(start, from);
+    blanked += t.slice(from, s) + '#'.repeat(end - s);
+    from = end;
+  }
+  blanked += t.slice(from);
+  return { found: spans.length > 0, blanked };
 }
 
 function hasCard(text: string): boolean {
