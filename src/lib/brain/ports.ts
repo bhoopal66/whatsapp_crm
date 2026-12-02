@@ -50,7 +50,7 @@ export interface BrainWriter {
 }
 
 /**
- * 387: the slot an item states the current value of (`stage:<case>`,
+ * 388: the slot an item states the current value of (`stage:<case>`,
  * `pin:<bank>:<kind>`) and when it was stated. A later item in the same
  * slot replaces it; SQL works that out at read time. Built by subject.ts.
  */
@@ -73,7 +73,7 @@ export interface BrainItemInput {
   restrictedRole?: BrainRestrictedRole | null;
   createdBy?: string | null;
   systemLabel?: string | null;
-  /** 387: absent or null stores the item in no slot. */
+  /** 388: absent or null stores the item in no slot. */
   subject?: BrainSubject | null;
 }
 
@@ -130,7 +130,7 @@ export interface BrainHit {
   /** Replaced versions folded under this hit, newest first; [] on a nested hit. */
   olderVersions: BrainHit[];
   /**
-   * 387: a replaced hit whose active staff mark this reader may undo (its
+   * 388: a replaced hit whose active staff mark this reader may undo (its
    * marker, or an admin). False for current hits and slot replacements.
    */
   undoable: boolean;
@@ -169,7 +169,7 @@ export type ForgetScope =
 
 export type ContactMarkKind = 'opt_out' | 'deletion';
 
-/** 387: whether an item carries an active staff mark, and whether the reader may undo it. */
+/** 388: whether an item carries an active staff mark, and whether the reader may undo it. */
 export interface BrainMarkState {
   marked: boolean;
   canUndo: boolean;
@@ -199,7 +199,7 @@ export interface BrainStore {
     resultCount: number
   ): Promise<void>;
   /**
-   * 387: marks `oldId` replaced (by `newId`, or by nothing stored); false
+   * 388: marks `oldId` replaced (by `newId`, or by nothing stored); false
    * when the same mark is already active. Optional: only the mark routes
    * and search ask, so older fakes still fit.
    */
@@ -209,13 +209,13 @@ export interface BrainStore {
     oldId: string,
     newId: string | null
   ): Promise<boolean>;
-  /** 387: undoes `oldId`'s active staff mark; false when there is none. */
+  /** 388: undoes `oldId`'s active staff mark; false when there is none. */
   unmarkReplaced?(
     actorId: string,
     accountId: string,
     oldId: string
   ): Promise<boolean>;
-  /** 387: the mark state of each given item the actor can read; unreadable ids are absent. */
+  /** 388: the mark state of each given item the actor can read; unreadable ids are absent. */
   markState?(
     actorId: string,
     accountId: string,

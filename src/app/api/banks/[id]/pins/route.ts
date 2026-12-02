@@ -57,7 +57,7 @@ export async function PUT(request: Request, { params }: Params) {
     if (body.length > BANK_WS_CAPS.pin)
       throw badRequest(`body must be at most ${BANK_WS_CAPS.pin} characters`);
 
-    // 387: the slot time of this version is the version's own time: the
+    // 388: the slot time of this version is the version's own time: the
     // same instant is stored as its created_at (setPin's p_now), so the
     // brain slot orders exactly as the pin history does.
     const at = new Date();

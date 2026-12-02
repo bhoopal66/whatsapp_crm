@@ -100,7 +100,7 @@ describe('022c ExtractiveSummariser', () => {
   });
 });
 
-describe('387 ExtractiveSummariser skips replaced items', () => {
+describe('388 ExtractiveSummariser skips replaced items', () => {
   const s = new ExtractiveSummariser();
   const lines = async (kind: 'case' | 'bank', xs: PageSourceItem[]) =>
     (await s.summarise(kind, xs)).split('\n');

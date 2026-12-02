@@ -8,7 +8,7 @@
 // `duplicate` means every chunk was already stored. Text is never logged.
 // The pages built from the new items are then marked dirty (022d-2),
 // best-effort: a failure is counted in brain_page_dirty_failures only.
-// 387 "Replace…": an optional `replacesItemId` (uuid) marks that item
+// 388 "Replace…": an optional `replacesItemId` (uuid) marks that item
 // replaced by the new note's first item (brain_item_mark_replaced) once
 // the note is stored. The answer stays 201 and adds `replaced` (true when
 // the mark changed something) and, on a refusal, `replaceError: <hint>`

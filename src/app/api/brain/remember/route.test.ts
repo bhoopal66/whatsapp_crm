@@ -213,7 +213,7 @@ describe('POST /api/brain/remember', () => {
     expect(m.rpc).not.toHaveBeenCalled();
   });
 
-  describe('387: replacesItemId', () => {
+  describe('388: replacesItemId', () => {
     const OLD = '33333333-3333-4333-8333-333333333333';
     const markCalls = () =>
       m.rpc.mock.calls.filter(([fn]) => fn === 'brain_item_mark_replaced');

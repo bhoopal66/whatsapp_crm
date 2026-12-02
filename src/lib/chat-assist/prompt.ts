@@ -126,7 +126,7 @@ export function brainBlock(
       .slice(0, BRAIN_SNIPPET_MAX);
     const kind = BRAIN_KIND_LABEL[h.sourceKind] ?? 'note';
     // A top-level replaced hit is one whose newer version this reader
-    // cannot see (387): the model must still know it is not current.
+    // cannot see (388): the model must still know it is not current.
     // Only the date part of replacedAt goes in, and only in ISO shape.
     const day = /^\d{4}-\d{2}-\d{2}/.exec(h.replacedAt ?? '')?.[0];
     const replaced =

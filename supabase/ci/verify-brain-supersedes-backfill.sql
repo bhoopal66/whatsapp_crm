@@ -1,7 +1,7 @@
 -- Behavioural regression suite for the superseded-items backfill
--- (migration 388, on 387, 194, 195 and 126).
+-- (migration 389, on 388, 194, 195 and 126).
 --
--- Items stored before 387 have no slot. brain_backfill_subjects() gives
+-- Items stored before 388 have no slot. brain_backfill_subjects() gives
 -- stage moves stage:<case> at the time at the end of their source id
 -- (else created_at) and pin versions pin:<bank>:<kind> at the pin's
 -- created_at. This asserts, through the real functions: out-of-order
@@ -54,7 +54,7 @@ DECLARE
 BEGIN
   BEGIN
   IF to_regprocedure('public.brain_backfill_subjects()') IS NULL THEN
-    RAISE EXCEPTION 'verify-brain-supersedes-backfill: brain_backfill_subjects() does not exist (apply 388)';
+    RAISE EXCEPTION 'verify-brain-supersedes-backfill: brain_backfill_subjects() does not exist (apply 389)';
   END IF;
 
   -- ---------- fixture ----------
@@ -92,7 +92,7 @@ BEGIN
     RAISE EXCEPTION 'fixture: bank workspace or pins not created';
   END IF;
 
-  -- Pre-387 items: brain_item_upsert, no subject. (a) out of order t2, t1, t3.
+  -- Pre-388 items: brain_item_upsert, no subject. (a) out of order t2, t1, t3.
   s2 := brain_item_upsert(a_acct, 'timeline', k1 || ':Docs: pending:' || to_char(t2 AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
                           k1, NULL, NULL, 'Stage changed from lead to Docs: pending', false, NULL, NULL, 'system:stage');
   s1 := brain_item_upsert(a_acct, 'timeline', k1 || ':lead:' || to_char(t1 AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
@@ -240,8 +240,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT388', MESSAGE = 'verify-brain-supersedes-backfill rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT388' THEN
+  RAISE EXCEPTION USING ERRCODE = 'ZT389', MESSAGE = 'verify-brain-supersedes-backfill rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT389' THEN
     NULL;  -- fixtures undone; results kept
   END;
 

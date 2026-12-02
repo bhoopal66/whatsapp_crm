@@ -1,6 +1,6 @@
 // ============================================================
 // POST /api/brain/replaced/undo — undoes a staff "replaced" mark on a
-// second brain item (migration 387, brain_item_unmark_replaced). Agent
+// second brain item (migration 388, brain_item_unmark_replaced). Agent
 // and up, sales access, brain switched on; bucket `brain:mark:<userId>`
 // (adminAction), shared with the mark route. Body `{ itemId: uuid }`.
 // Allowed for the mark's author or an admin who can read the item; the

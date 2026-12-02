@@ -1,6 +1,6 @@
 > Moved verbatim from `CLAUDE.md` (2026-11-22). Read this file before changing this area.
 
-### Second brain (`lib/brain/*`, migrations 194-196, 387-388)
+### Second brain (`lib/brain/*`, migrations 194-196, 388-389)
 
 A searchable, redacted store of case notes, case replies, case-group
 customer text, stage changes and bank workspace pins/posts, plus
@@ -39,13 +39,13 @@ extractive case/contact/bank summary pages and a per-person daily digest
 - **One body per function.** `brain_item_forget` and the contact-delete
   trigger live only in 194 and call 195's `brain_page_wipe` behind a
   `to_regprocedure` guard, so re-running 194 after 195 changes nothing.
-- **Replaced versions (387) are derived at read time.** A slot is
+- **Replaced versions (388) are derived at read time.** A slot is
   `subject_key` (`stage:<case>` or `pin:<bank>:<kind>`, set once through
   `brain_item_upsert_subject`). A live item in the same slot with a later
   `subject_at` replaces it; equal times (the chunks of one version) never
   replace each other. Staff marks live in `brain_item_replacements`.
-  `SUBJECT_KEY_RE` (`subject.ts`) mirrors 387's CHECK: change both.
-  388 gave items stored before 387 their slot once, by parsing the
+  `SUBJECT_KEY_RE` (`subject.ts`) mirrors 388's CHECK: change both.
+  389 gave items stored before 388 their slot once, by parsing the
   `source_id` shapes `stageChangedEvent` and the pins route write
   (`<case>:<stage>:<ISO>`, the `bank_ws_pins` id).
   Search calls `brain_search_candidates_v2`; 194's v1 is left untouched

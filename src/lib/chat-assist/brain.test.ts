@@ -401,7 +401,7 @@ describe('the model is offered the brain only when it is on', () => {
     expect(c.match(/<\/brain>/g)).toHaveLength(1);
   });
 
-  it('labels a replaced hit so the model never gives it as current (387)', () => {
+  it('labels a replaced hit so the model never gives it as current (388)', () => {
     const args = { rows: [], question: 'Rate?', locale: 'en' as const };
     const old: BrainHit = {
       ...HIT,

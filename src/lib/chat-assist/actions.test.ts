@@ -185,7 +185,7 @@ describe('planActions', () => {
   });
 });
 
-describe('a remember that replaces an earlier brain fact (387)', () => {
+describe('a remember that replaces an earlier brain fact (388)', () => {
   const ITEM = 'c0000000-0000-4000-8000-000000000001';
   const CASE = 'c0000000-0000-4000-8000-000000000002';
   const OLD_ITEM = 'c0000000-0000-4000-8000-000000000003';

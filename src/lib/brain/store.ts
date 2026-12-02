@@ -159,7 +159,7 @@ export class SupabaseBrainStore implements BrainStore {
       p_created_by: i.createdBy ?? null,
       p_system_label: i.systemLabel ?? null,
     };
-    // 387: an item in a slot goes through the subject variant (same 11
+    // 388: an item in a slot goes through the subject variant (same 11
     // params plus the slot); every other item keeps the 194 call unchanged.
     const data = i.subject
       ? await call(this.db, 'brain_item_upsert_subject', {

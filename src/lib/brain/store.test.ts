@@ -102,7 +102,7 @@ describe('SupabaseBrainStore', () => {
     });
   });
 
-  it('387: an item with a subject calls brain_item_upsert_subject with the 11 params and the slot', async () => {
+  it('388: an item with a subject calls brain_item_upsert_subject with the 11 params and the slot', async () => {
     const { client, calls } = fakeClient({ data: 'item-2', error: null });
     const id = await new SupabaseBrainStore(client).upsert({
       accountId: 'acc',
@@ -139,7 +139,7 @@ describe('SupabaseBrainStore', () => {
     ]);
   });
 
-  it('387: a null subject keeps the plain brain_item_upsert call', async () => {
+  it('388: a null subject keeps the plain brain_item_upsert call', async () => {
     const { client, calls } = fakeClient({ data: 'item-1', error: null });
     await new SupabaseBrainStore(client).upsert({
       accountId: 'acc',
@@ -152,7 +152,7 @@ describe('SupabaseBrainStore', () => {
     expect(keys(calls[0]!.args)).not.toContain('p_subject_key');
   });
 
-  it('387: a SUBJECT_INVALID hint becomes BrainError reason SUBJECT_INVALID', async () => {
+  it('388: a SUBJECT_INVALID hint becomes BrainError reason SUBJECT_INVALID', async () => {
     const { client } = fakeClient({
       data: null,
       error: { code: '22023', hint: 'SUBJECT_INVALID', message: 'bad key' },
@@ -233,7 +233,7 @@ describe('SupabaseBrainStore', () => {
     ]);
   });
 
-  it('387: markReplaced / unmarkReplaced call their RPCs with exact parameters and read the boolean', async () => {
+  it('388: markReplaced / unmarkReplaced call their RPCs with exact parameters and read the boolean', async () => {
     const { client, calls } = fakeClient({ data: true, error: null });
     const store = new SupabaseBrainStore(client);
     expect(await store.markReplaced('u1', 'acc', 'old', 'new')).toBe(true);
@@ -260,7 +260,7 @@ describe('SupabaseBrainStore', () => {
     expect(await no.unmarkReplaced('u1', 'acc', 'old')).toBe(false);
   });
 
-  it('387: the four mark refusals become BrainError reasons', async () => {
+  it('388: the four mark refusals become BrainError reasons', async () => {
     for (const hint of [
       'NOT_ALLOWED',
       'ITEM_NOT_FOUND',
@@ -281,7 +281,7 @@ describe('SupabaseBrainStore', () => {
     }
   });
 
-  it('387: markState calls brain_items_mark_state and maps rows defensively', async () => {
+  it('388: markState calls brain_items_mark_state and maps rows defensively', async () => {
     const { client, calls } = fakeClient({
       data: [
         { item_id: 'a', marked: true, can_undo: true },
