@@ -235,13 +235,19 @@ export function chatAssistHandlers(
         args.query.length
       );
       if (!check.ok || !scope.brain) throw new ChatAssistActionError('refused');
+      // The suggest task: this chat's customer only, its contact read
+      // through RLS before a search token is spent (no contact: nothing
+      // to search, nothing spent).
+      const contactId =
+        'byContact' in args
+          ? await chatContactId(scope, args.conversationId)
+          : null;
+      if ('byContact' in args && !contactId) return [];
       if (!(await scope.brain.searchAllowed()))
         throw new ChatAssistActionError('refused');
-      if (!('byContact' in args)) return scope.brain.search(args.query);
-      // The suggest task: this chat's customer only, its contact read
-      // through RLS (no contact: nothing to search).
-      const contactId = await chatContactId(scope, args.conversationId);
-      return contactId ? scope.brain.search(args.query, { contactId }) : [];
+      return contactId
+        ? scope.brain.search(args.query, { contactId })
+        : scope.brain.search(args.query);
     },
 
     brain_remember: async (raw) => {
