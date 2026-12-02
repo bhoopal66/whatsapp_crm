@@ -100,9 +100,14 @@ export function finalStatus(
   kept: Pass | null
 ): Exclude<ReadingStatus, 'pending' | 'reading' | 'confirmed' | 'failed'> {
   if (!kept) return 'unreadable';
-  if (passes.some((p) => p.judgment === null)) return 'unjudged';
   const r = accepted(kept.judgment);
-  if (kept.enhanced) return r === 'unreadable' ? 'unreadable' : 'needs_check';
+  // First: text from an enhanced copy always waits for a person, even when
+  // Jev failed on that pass (it must never settle as plain `unjudged`).
+  if (kept.enhanced)
+    return r === 'unreadable' || kept.text.trim() === ''
+      ? 'unreadable'
+      : 'needs_check';
+  if (passes.some((p) => p.judgment === null)) return 'unjudged';
   if (r === 'readable') return 'read';
   if (r === 'unreadable' || kept.text.trim() === '') return 'unreadable';
   return 'partly';

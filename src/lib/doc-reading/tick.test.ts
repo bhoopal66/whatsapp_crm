@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  DOC_FILE_EXTENSIONS,
   fileKind,
   readOne,
   runDocReadingTick,
@@ -335,7 +339,12 @@ describe('runDocReadingTick', () => {
     });
     const out = await runDocReadingTick(p);
     expect(out.stoppedEarly).toBe(true);
-    expect(p.settled).toHaveLength(1);
+    // The second was never started: handed back, its attempt returned.
+    expect(p.settled.map((s) => [(s[0] as ClaimedReading).id, s[1]])).toEqual([
+      ['r1', 'done'],
+      ['r2', 'release'],
+    ]);
+    expect(p.ocr).toHaveBeenCalledTimes(1);
   });
 
   it('never throws: a failed claim reads nothing, a thrown read retries', async () => {
@@ -393,5 +402,55 @@ describe('kinds offered to Jev', () => {
       doc_type: null,
       missing_fields: [],
     });
+  });
+});
+
+describe('the review fixes', () => {
+  it('keeps enhanced text needs_check when Jev fails on the enhanced pass', async () => {
+    const judge = vi
+      .fn<DocReadingPorts['judge']>()
+      .mockResolvedValueOnce(judged('unreadable'))
+      .mockResolvedValueOnce({ kind: 'failed' });
+    const ocr = vi
+      .fn<DocReadingPorts['ocr']>()
+      .mockResolvedValueOnce({ ok: true, text: 'Emirates ID ~~' })
+      .mockResolvedValueOnce({ ok: true, text: EID_TEXT });
+    const r = await readOne(ports({ judge, ocr }), item({ enhance: true }));
+    expect(r.result).toMatchObject({ status: 'needs_check', enhanced: true });
+  });
+
+  it('reads the enhanced copy with the larger limits, and says why it failed', async () => {
+    const ocr = vi
+      .fn<DocReadingPorts['ocr']>()
+      .mockResolvedValueOnce({ ok: true, text: 'Emirates ID ~~' })
+      .mockResolvedValueOnce({ ok: false, reason: 'too_large' });
+    const p = ports({ judge: vi.fn(async () => judged('partly')), ocr });
+    const r = await readOne(p, item({ enhance: true }));
+    expect(ocr.mock.calls[1]![1]).toEqual({ enhanced: true });
+    expect(r.result).toMatchObject({
+      status: 'partly',
+      reason: 'enhanced_ocr_too_large',
+    });
+  });
+
+  it('sends Jev the values it found, to be masked', async () => {
+    const judge = vi.fn<DocReadingPorts['judge']>(async () =>
+      judged('readable')
+    );
+    await readOne(ports({ judge }), item());
+    expect(judge.mock.calls[0]![0].values).toEqual(
+      expect.arrayContaining(['784-1985-1234567-1', 'Ahmed Ali', 'Egypt'])
+    );
+  });
+
+  it('queues the same octet-stream files as 386 (one extension list)', () => {
+    const sql = readFileSync(
+      join(process.cwd(), 'supabase/migrations/386_doc_reading.sql'),
+      'utf8'
+    );
+    expect(sql).toContain(`'\\.(${DOC_FILE_EXTENSIONS})$'`);
+    expect(fileKind('application/octet-stream', 'scan.webp', 'document')).toBe(
+      'image'
+    );
   });
 });

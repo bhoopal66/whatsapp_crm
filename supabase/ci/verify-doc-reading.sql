@@ -4,8 +4,11 @@
 -- workspace see no reading; doc_reading_doc_visible agrees with the
 -- customer_documents policies; an agent who sees the customer confirms;
 -- clients write neither table nor anything under doc-enhanced/; the
--- claim's lease and token; an enhanced copy's text is never 'read'; the
--- erase removes the rows and names the enhanced copy.
+-- claim's lease and token; an enhanced copy's text is never trusted
+-- (needs_check unless unreadable, even unjudged); 'release' returns the
+-- attempt; an expired lease with 5 attempts is failed, not reclaimed;
+-- octet-stream is queued by extension; a later run keeps the copy's
+-- path; the erase removes the rows and names every copy by its path.
 --
 -- ONE statement: `supabase db query --file` rejects several. Fixtures
 -- (emails prefixed docread386-) are rolled back by a sentinel exception.
@@ -24,6 +27,12 @@ DECLARE
   m1      uuid;
   m2      uuid;
   m3      uuid;
+  m4      uuid;
+  m5      uuid;
+  d4      uuid;
+  d5      uuid;
+  r4      uuid;
+  i       int;
   d1      uuid;
   d2      uuid;
   d3      uuid;
@@ -87,6 +96,10 @@ BEGIN
     VALUES (cv1, 'customer', 'image', 'https://x.invalid/dr2.jpg') RETURNING id INTO m2;
   INSERT INTO messages (conversation_id, sender_type, content_type, media_url)
     VALUES (cv1, 'customer', 'document', 'https://x.invalid/dr3.txt') RETURNING id INTO m3;
+  INSERT INTO messages (conversation_id, sender_type, content_type, media_url)
+    VALUES (cv1, 'customer', 'document', 'https://x.invalid/dr4.pdf') RETURNING id INTO m4;
+  INSERT INTO messages (conversation_id, sender_type, content_type, media_url)
+    VALUES (cv1, 'customer', 'document', 'https://x.invalid/dr5.bin') RETURNING id INTO m5;
 
   -- ---------- (a) settings: off by default, owner/admin writes ----------
   PERFORM customer_documents_record(a_acct, c1, 'chat', 'document', 'https://x.invalid/dr1.pdf', now(),
@@ -244,6 +257,63 @@ BEGIN
   v := pg_temp.dr_try('authenticated', u_agent, format('SELECT public.doc_reading_confirm(%L, NULL)', r1));
   IF v NOT LIKE 'ERROR 55000 [STATE]%' THEN failed := failed || ('a confirmed reading was confirmed again: ' || v); END IF;
 
+  -- ---------- (f2) review fixes ----------
+  -- A generic octet-stream is queued by its extension, as fileKind() reads it.
+  PERFORM customer_documents_record(a_acct, c1, 'chat', 'document', 'https://x.invalid/dr4.pdf', now(),
+                                    cv1, m4, NULL, 'application/octet-stream', 'scan.PDF', NULL);
+  PERFORM customer_documents_record(a_acct, c1, 'chat', 'document', 'https://x.invalid/dr5.bin', now(),
+                                    cv1, m5, NULL, 'application/octet-stream', 'data.bin', NULL);
+  SELECT id INTO d4 FROM customer_documents WHERE message_id = m4;
+  SELECT id INTO d5 FROM customer_documents WHERE message_id = m5;
+  SELECT id INTO r4 FROM customer_doc_readings WHERE document_id = d4;
+  n := n + 1;
+  IF r4 IS NULL OR EXISTS (SELECT 1 FROM customer_doc_readings WHERE document_id = d5) THEN
+    failed := failed || 'octet-stream was not queued by its extension'::text;
+  END IF;
+
+  -- 'release' hands a never-started claim back and returns its attempt.
+  SELECT c.claimed_at INTO tok FROM doc_reading_claim(5) c WHERE c.id = r4;
+  v := doc_reading_settle(r4, tok, 'release', NULL, NULL);
+  n := n + 1;
+  IF v <> 'pending' OR (SELECT attempts FROM customer_doc_readings WHERE id = r4) <> 0 THEN
+    failed := failed || ('release did not return the attempt: ' || v);
+  END IF;
+
+  -- Enhanced text that Jev could not judge still waits for a person; an
+  -- enhanced copy Jev found unreadable stays unreadable.
+  SELECT c.claimed_at INTO tok FROM doc_reading_claim(5) c WHERE c.id = r4;
+  v := doc_reading_settle(r4, tok, 'done', jsonb_build_object(
+    'status', 'unjudged', 'engine', 'tesseract', 'enhanced', true,
+    'enhanced_path', 'account-' || a_acct || '/doc-enhanced/' || d4 || '.png',
+    'text', 'UPSCALED TEXT'), NULL);
+  n := n + 1;
+  IF v <> 'needs_check' THEN failed := failed || ('enhanced unjudged text settled as ' || v); END IF;
+  UPDATE customer_doc_readings SET status = 'pending' WHERE id = r4;
+  SELECT c.claimed_at INTO tok FROM doc_reading_claim(5) c WHERE c.id = r4;
+  v := doc_reading_settle(r4, tok, 'done', jsonb_build_object(
+    'status', 'unreadable', 'enhanced', true, 'text', 'noise'), NULL);
+  n := n + 1;
+  IF v <> 'unreadable' THEN failed := failed || ('enhanced unreadable text settled as ' || v); END IF;
+  -- A later run that stored no copy keeps the path of the copy that exists.
+  n := n + 1;
+  IF (SELECT enhanced_path FROM customer_doc_readings WHERE id = r4)
+       IS DISTINCT FROM 'account-' || a_acct || '/doc-enhanced/' || d4 || '.png' THEN
+    failed := failed || 'a run without a copy dropped the stored copy''s path'::text;
+  END IF;
+
+  -- A lease that ran out with 5 attempts spent is failed, not reclaimed.
+  UPDATE customer_doc_readings
+     SET status = 'reading', attempts = 5, claimed_at = now() - interval '6 minutes'
+   WHERE id = r4;
+  SELECT count(*) INTO i FROM doc_reading_claim(5) c WHERE c.id = r4;
+  n := n + 1;
+  IF i <> 0 OR (SELECT status || '/' || coalesce(last_error, '') FROM customer_doc_readings WHERE id = r4)
+       <> 'failed/lease_expired' THEN
+    failed := failed || 'an expired lease with 5 attempts spent was claimed again'::text;
+  END IF;
+  -- The column forgotten: the erase must still name the copy (below).
+  UPDATE customer_doc_readings SET enhanced_path = NULL WHERE id = r4;
+
   -- ---------- (g) retry ----------
   n := n + 1;
   v := pg_temp.dr_try('authenticated', u_agent, format('SELECT public.doc_reading_retry(%L)', d1));
@@ -264,12 +334,12 @@ BEGIN
     failed := failed || 'the readings are not registered in privacy_extensions'::text;
   END IF;
   n := n + 1;
-  IF jsonb_array_length(privacy_doc_readings_export(a_acct, c1)) <> 2 THEN
-    failed := failed || 'the export did not list both readings'::text;
+  IF jsonb_array_length(privacy_doc_readings_export(a_acct, c1)) <> 3 THEN
+    failed := failed || 'the export did not list the three readings'::text;
   END IF;
   objs := privacy_doc_readings_erase(a_acct, c1);
   n := n + 1;
-  IF (objs #>> '{counts,customer_doc_readings}')::int <> 2
+  IF (objs #>> '{counts,customer_doc_readings}')::int <> 3
      OR EXISTS (SELECT 1 FROM customer_doc_readings r JOIN customer_documents d ON d.id = r.document_id
                  WHERE d.contact_id = c1) THEN
     failed := failed || ('the erase left readings: ' || objs::text);
@@ -278,6 +348,11 @@ BEGIN
   IF NOT (objs -> 'objects') @> jsonb_build_array(jsonb_build_object(
             'bucket', 'chat-media', 'path', 'account-' || a_acct || '/doc-enhanced/' || d2 || '.png')) THEN
     failed := failed || ('the erase did not name the enhanced copy: ' || objs::text);
+  END IF;
+  n := n + 1;
+  IF NOT (objs -> 'objects') @> jsonb_build_array(jsonb_build_object(
+            'bucket', 'chat-media', 'path', 'account-' || a_acct || '/doc-enhanced/' || d4 || '.png')) THEN
+    failed := failed || ('the erase missed a copy whose path the row forgot: ' || objs::text);
   END IF;
 
   RAISE EXCEPTION USING ERRCODE = 'ZT386', MESSAGE = 'verify-doc-reading rollback';

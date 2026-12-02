@@ -36,6 +36,26 @@ export const OCR_TIMEOUT_MS = 30_000;
 export const OCR_MAX_INPUT_PIXELS = 40_000_000;
 export const OCR_MAX_SIDE = 3000;
 export const OCR_MAX_INPUT_BYTES = 20 * 1024 * 1024;
+/**
+ * An enhanced copy (the sidecar's own PNG, from an input it capped at
+ * 12 MP) is up to 4x on each side: let it be decoded so it can be scaled
+ * down to OCR_MAX_SIDE like any picture, instead of refused.
+ */
+export const ENHANCED_MAX_INPUT_PIXELS = 200_000_000;
+export const ENHANCED_MAX_INPUT_BYTES = 64 * 1024 * 1024;
+
+export interface InputLimits {
+  maxInputPixels: number;
+  maxInputBytes: number;
+}
+export const ORIGINAL_LIMITS: InputLimits = {
+  maxInputPixels: OCR_MAX_INPUT_PIXELS,
+  maxInputBytes: OCR_MAX_INPUT_BYTES,
+};
+export const ENHANCED_LIMITS: InputLimits = {
+  maxInputPixels: ENHANCED_MAX_INPUT_PIXELS,
+  maxInputBytes: ENHANCED_MAX_INPUT_BYTES,
+};
 /** The most text one picture contributes. */
 export const OCR_TEXT_CAP = 60_000;
 
@@ -134,17 +154,18 @@ export async function ensureLangData(
 
 /** A picture made ready for OCR, or why it cannot be. */
 export async function normaliseForOcr(
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  limits: InputLimits = ORIGINAL_LIMITS
 ): Promise<
   | { ok: true; png: Buffer }
   | { ok: false; reason: 'too_large' | 'not_an_image' }
 > {
-  if (bytes.byteLength === 0 || bytes.byteLength > OCR_MAX_INPUT_BYTES)
+  if (bytes.byteLength === 0 || bytes.byteLength > limits.maxInputBytes)
     return { ok: false, reason: 'too_large' };
   try {
     const { default: sharp } = await import('sharp');
     const png = await sharp(Buffer.from(bytes), {
-      limitInputPixels: OCR_MAX_INPUT_PIXELS,
+      limitInputPixels: limits.maxInputPixels,
       failOn: 'error',
     })
       .rotate()
@@ -180,9 +201,9 @@ export function tidyOcrText(text: string): string {
 
 export async function ocrImage(
   bytes: Uint8Array,
-  opts: { timeoutMs?: number } = {}
+  opts: { timeoutMs?: number; limits?: InputLimits } = {}
 ): Promise<OcrResult> {
-  const image = await normaliseForOcr(bytes);
+  const image = await normaliseForOcr(bytes, opts.limits);
   if (!image.ok) return image;
   const paths = ocrPathsFromEnv();
   if (!(await ensureLangData(paths)))

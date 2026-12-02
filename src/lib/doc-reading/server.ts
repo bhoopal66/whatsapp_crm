@@ -14,14 +14,14 @@ import { insightsAvailable } from '@/lib/insights/settings';
 import { getDecisionLayer } from '@/lib/typesafe';
 
 import { enhanceConfigFromEnv, enhanceImage, enhancedPath } from './enhance';
-import { ocrImage } from './ocr';
+import { ENHANCED_LIMITS, ORIGINAL_LIMITS, ocrImage } from './ocr';
 import {
   runDocReadingTick,
   type ClaimedReading,
   type DocReadingPorts,
   type TickOutcome,
 } from './tick';
-import { visionRead } from './vision';
+import { prepareForVision, visionRead } from './vision';
 
 export function docReadingPorts(
   admin: SupabaseClient = supabaseAdmin()
@@ -62,7 +62,10 @@ export function docReadingPorts(
         ? { ok: true, text: r.text }
         : { ok: false, reason: r.reason };
     },
-    ocr: (bytes) => ocrImage(bytes),
+    ocr: (bytes, opts) =>
+      ocrImage(bytes, {
+        limits: opts?.enhanced ? ENHANCED_LIMITS : ORIGINAL_LIMITS,
+      }),
     jevAvailable: (accountId) => insightsAvailable(accountId),
     async judge(input) {
       const layer = getDecisionLayer();
@@ -84,14 +87,20 @@ export function docReadingPorts(
         return { kind: 'failed' };
       }
     },
-    async vision(accountId, image) {
+    async vision(accountId, image, opts) {
       let config;
       try {
         config = await loadAiConfig(admin, accountId, { requireActive: false });
       } catch {
         return { ok: false, reason: 'no_key' };
       }
-      return visionRead(config, image);
+      return visionRead(config, image, {
+        prepare: (b) =>
+          prepareForVision(
+            b,
+            opts?.enhanced ? ENHANCED_LIMITS.maxInputPixels : undefined
+          ),
+      });
     },
     enhanceConfigured: () => enhanceConfigFromEnv() !== null,
     enhance: (image, opts) => enhanceImage(image, opts),

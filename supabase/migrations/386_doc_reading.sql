@@ -274,7 +274,11 @@ $$;
 -- ------------------------------------------------------------
 -- A case file the CRM assembled (case_build) is our own text and is not
 -- read. A type the reader cannot open (not a PDF or a picture) is not
--- queued; a missing type is, and the reader decides.
+-- queued; a missing type is, and the reader decides. A generic
+-- application/octet-stream counts by its file name's extension, or as a
+-- picture when the kind is 'image': the same rule as fileKind() in
+-- src/lib/doc-reading/tick.ts (DOC_FILE_EXTENSIONS; tick.test.ts reads
+-- this file to keep the two equal).
 CREATE OR REPLACE FUNCTION public.doc_reading_enqueue()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -284,7 +288,10 @@ AS $$
 BEGIN
   BEGIN
     IF NEW.source IS DISTINCT FROM 'case_build'
-       AND (NEW.mime IS NULL OR NEW.mime ~* '^(image/|application/pdf)')
+       AND (NEW.mime IS NULL OR NEW.mime ~* '^(image/|application/pdf)'
+            OR (lower(NEW.mime) = 'application/octet-stream'
+                AND (NEW.kind = 'image'
+                     OR NEW.original_name ~* '\.(pdf|jpe?g|png|webp|tiff?|bmp|heic|heif)$')))
        AND EXISTS (SELECT 1 FROM public.doc_reading_settings s
                     WHERE s.account_id = NEW.account_id AND s.enabled) THEN
       INSERT INTO public.customer_doc_readings (account_id, document_id)
@@ -307,7 +314,12 @@ CREATE TRIGGER customer_documents_doc_reading_enqueue
 -- 6. The reader (service role)
 -- ------------------------------------------------------------
 -- Claims up to p_limit due readings, oldest first: pending, or reading
--- under a lease older than 5 minutes (the tick died mid-read). The
+-- under a lease older than 5 minutes (the tick died mid-read). A reading
+-- whose lease ran out with 5 attempts spent is settled 'failed'
+-- (lease_expired) instead: a file that kills or hangs the process must
+-- not be picked up forever. A claimed item the tick never started (past
+-- its deadline) is handed back with settle's 'release', which returns
+-- the attempt. The
 -- workspace's settings come with each row (no row reads as off: the
 -- reader settles it 'skipped'). claimed_at is the claim's token, as 178.
 CREATE OR REPLACE FUNCTION public.doc_reading_claim(p_limit integer DEFAULT 5)
@@ -329,6 +341,10 @@ BEGIN
     RAISE EXCEPTION 'doc_reading_claim: limit % is outside 1..20', p_limit
       USING ERRCODE = 'invalid_parameter_value', HINT = 'INVALID';
   END IF;
+  UPDATE public.customer_doc_readings r
+     SET status = 'failed', last_error = 'lease_expired', claimed_at = NULL, updated_at = v_at
+   WHERE r.status = 'reading' AND r.claimed_at < v_at - interval '5 minutes'
+     AND r.attempts >= 5;
   RETURN QUERY
   WITH picked AS (
     SELECT r.id
@@ -365,6 +381,8 @@ $$;
 --            p_doc_type, readability, p_readable, passes.
 --   'retry'  back to pending with a backoff; 'failed' once 5 attempts
 --            are spent.
+--   'release' never started (the tick's deadline): back to pending now,
+--            the attempt the claim counted returned.
 --   'failed' p_error is a code ([a-z0-9_], no document text).
 -- A row claimed since by another run, or not claimed, answers
 -- STALE_CLAIM and is left untouched.
@@ -385,7 +403,7 @@ DECLARE
   v_passes jsonb;
   v_missing text[];
 BEGIN
-  IF p_outcome IS NULL OR p_outcome NOT IN ('done', 'retry', 'failed') THEN
+  IF p_outcome IS NULL OR p_outcome NOT IN ('done', 'retry', 'failed', 'release') THEN
     RAISE EXCEPTION 'doc_reading_settle: outcome % is not valid', p_outcome
       USING ERRCODE = 'invalid_parameter_value', HINT = 'INVALID';
   END IF;
@@ -400,8 +418,11 @@ BEGIN
       RAISE EXCEPTION 'doc_reading_settle: result status % is not valid', v_status
         USING ERRCODE = 'invalid_parameter_value', HINT = 'INVALID';
     END IF;
-    -- An enhanced copy's text is never 'read': a person confirms it.
-    IF coalesce((p_result ->> 'enhanced')::boolean, false) AND v_status = 'read' THEN
+    -- Text from an enhanced copy is never trusted until a person
+    -- confirms it: anything but 'unreadable' waits as needs_check.
+    IF coalesce((p_result ->> 'enhanced')::boolean, false)
+       AND nullif(btrim(coalesce(p_result ->> 'text', '')), '') IS NOT NULL
+       AND v_status <> 'unreadable' THEN
       v_status := 'needs_check';
     END IF;
     v_fields := CASE WHEN jsonb_typeof(p_result -> 'fields') = 'object' THEN p_result -> 'fields' ELSE '{}'::jsonb END;
@@ -426,7 +447,9 @@ BEGIN
        SET status = v_status,
            engine = p_result ->> 'engine',
            enhanced = coalesce((p_result ->> 'enhanced')::boolean, false),
-           enhanced_path = p_result ->> 'enhanced_path',
+           -- A copy stored by an earlier run stays named (the erase finds
+           -- it by path anyway).
+           enhanced_path = coalesce(p_result ->> 'enhanced_path', r.enhanced_path),
            read_text = left(p_result ->> 'text', 60000),
            corrected_text = NULL,
            fields = v_fields,
@@ -441,6 +464,14 @@ BEGIN
            confirmed_by = NULL, confirmed_at = NULL
      WHERE r.id = p_id;
     RETURN v_status;
+  END IF;
+
+  IF p_outcome = 'release' THEN
+    UPDATE public.customer_doc_readings r
+       SET status = 'pending', attempts = greatest(r.attempts - 1, 0), claimed_at = NULL,
+           updated_at = now()
+     WHERE r.id = p_id;
+    RETURN 'pending';
   END IF;
 
   IF p_outcome = 'retry' AND v_row.attempts < 5 THEN
@@ -599,7 +630,10 @@ AS $$
 $$;
 
 -- The readings of the documents the erase deletes (311: unfiled ones),
--- and their enhanced copies.
+-- and their enhanced copies: the copy's path is fixed by the document
+-- (account-<id>/doc-enhanced/<document id>.png), so it is returned for
+-- every such document that has a reading, whatever enhanced_path holds
+-- (a run that stored a copy may have lost its claim before saying so).
 CREATE OR REPLACE FUNCTION public.privacy_doc_readings_erase(p_account uuid, p_contact uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -610,14 +644,15 @@ DECLARE
   v_n   integer;
   v_obj jsonb;
 BEGIN
-  SELECT coalesce(jsonb_agg(jsonb_build_object('bucket', 'chat-media', 'path', r.enhanced_path)), '[]'::jsonb)
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+           'bucket', 'chat-media',
+           'path', 'account-' || p_account::text || '/doc-enhanced/' || d.id::text || '.png')), '[]'::jsonb)
     INTO v_obj
     FROM public.customer_doc_readings r
     JOIN public.customer_documents d ON d.id = r.document_id
    WHERE r.account_id = p_account AND d.account_id = p_account AND d.contact_id = p_contact
      AND d.case_id IS NULL
-     AND NOT EXISTS (SELECT 1 FROM public.case_document_files f WHERE f.customer_document_id = d.id)
-     AND r.enhanced_path IS NOT NULL;
+     AND NOT EXISTS (SELECT 1 FROM public.case_document_files f WHERE f.customer_document_id = d.id);
   DELETE FROM public.customer_doc_readings r
    USING public.customer_documents d
    WHERE d.id = r.document_id

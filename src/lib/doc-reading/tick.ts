@@ -24,6 +24,7 @@ import type { DocumentRead } from '@/lib/case-files/bytes';
 import {
   DOC_TYPES,
   DOC_TYPE_DESCRIPTIONS,
+  allFieldValues,
   detectFields,
   fieldsFor,
   type DocType,
@@ -106,23 +107,30 @@ export interface DocReadingPorts {
   claim(limit: number): Promise<ClaimedReading[]>;
   settle(
     item: ClaimedReading,
-    outcome: 'done' | 'retry' | 'failed',
+    outcome: 'done' | 'retry' | 'failed' | 'release',
     result: SettleResult | null,
     error: string | null
   ): Promise<void>;
   readBytes(item: ClaimedReading): Promise<DocumentRead>;
   pdfText(bytes: Uint8Array): Promise<PdfText>;
-  ocr(bytes: Uint8Array): Promise<OcrResult>;
+  /** `enhanced`: the sidecar's copy, larger than any original. */
+  ocr(bytes: Uint8Array, opts?: { enhanced?: boolean }): Promise<OcrResult>;
   /** Whether Jev may be asked for this workspace at all. */
   jevAvailable(accountId: string): boolean;
   judge(input: {
     accountId: string;
     text: string;
+    /** The values found, masked out before the text leaves. */
+    values: string[];
     candidates: string[];
     foundFields: string[];
     missingFields: string[];
   }): Promise<JudgeOutcome>;
-  vision(accountId: string, image: Uint8Array): Promise<VisionResult>;
+  vision(
+    accountId: string,
+    image: Uint8Array,
+    opts?: { enhanced?: boolean }
+  ): Promise<VisionResult>;
   enhanceConfigured(): boolean;
   enhance(
     image: Uint8Array,
@@ -141,6 +149,14 @@ export interface TickOutcome {
 
 type FileKind = 'pdf' | 'image' | null;
 
+/**
+ * File names read when the type says nothing (none, or
+ * application/octet-stream). 386's enqueue trigger uses the same
+ * expression; tick.test.ts reads the migration to keep them equal.
+ */
+export const DOC_FILE_EXTENSIONS = 'pdf|jpe?g|png|webp|tiff?|bmp|heic|heif';
+const EXTENSION = new RegExp(`\\.(${DOC_FILE_EXTENSIONS})$`, 'i');
+
 export function fileKind(
   mime: string | null,
   name: string | null,
@@ -152,8 +168,7 @@ export function fileKind(
     return 'image';
   if (m === '' || m === 'application/octet-stream') {
     if (/\.pdf$/i.test(name ?? '')) return 'pdf';
-    if (/\.(jpe?g|png|webp|tiff?|bmp|heic|heif)$/i.test(name ?? ''))
-      return 'image';
+    if (EXTENSION.test(name ?? '')) return 'image';
     if (kind === 'image') return 'image';
   }
   return null;
@@ -192,6 +207,7 @@ async function judgePass(
   const out = await ports.judge({
     accountId: item.account_id,
     text,
+    values: allFieldValues(text),
     candidates: offered.map((t) => DOC_TYPE_DESCRIPTIONS[t]),
     foundFields: Object.keys(det.fields),
     missingFields: det.missing,
@@ -365,17 +381,21 @@ export async function readOne(
         if (!storedPath) {
           reason = 'enhance_not_stored';
         } else {
-          const o2 = await ports.ocr(e.png);
+          const o2 = await ports.ocr(e.png, { enhanced: true });
           if (o2.ok)
             judged.push(
               await judgePass(ports, item, 'tesseract', true, o2.text, jev)
             );
+          else reason = `enhanced_ocr_${o2.reason}`;
           if (mayEscalate(judged.map((j) => j.pass)) && item.ai_vision) {
-            const v2 = await ports.vision(item.account_id, e.png);
+            const v2 = await ports.vision(item.account_id, e.png, {
+              enhanced: true,
+            });
             if (v2.ok)
               judged.push(
                 await judgePass(ports, item, 'ai_vision', true, v2.text, jev)
               );
+            else reason = `enhanced_vision_${v2.reason}`;
           }
         }
       }
@@ -410,10 +430,19 @@ export async function runDocReadingTick(
   }
   out.claimed = items.length;
   for (const item of items) {
-    // Past the deadline, the rest go back once their lease runs out.
+    // Past the deadline, the rest are handed back at once, their attempt
+    // returned: they were never started.
     if (ports.now() >= deadline) {
       out.stoppedEarly = true;
-      break;
+      try {
+        await ports.settle(item, 'release', null, null);
+      } catch (err) {
+        console.error(
+          `[doc-reading] release ${item.id} failed:`,
+          err instanceof Error ? err.name : 'error'
+        );
+      }
+      continue;
     }
     let r: Awaited<ReturnType<typeof readOne>>;
     try {

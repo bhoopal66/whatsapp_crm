@@ -79,5 +79,10 @@ describe('bestPass and finalStatus', () => {
     expect(finalStatus([pass(j('partly')), e], e)).toBe('needs_check');
     const eBad = pass(j('unreadable'), { enhanced: true });
     expect(finalStatus([eBad], eBad)).toBe('unreadable');
+    // Jev judged the original, then failed on the enhanced pass.
+    const eUnjudged = pass(null, { enhanced: true });
+    const orig = pass(j('unreadable'));
+    expect(bestPass([orig, eUnjudged])).toBe(eUnjudged);
+    expect(finalStatus([orig, eUnjudged], eUnjudged)).toBe('needs_check');
   });
 });
