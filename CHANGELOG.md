@@ -21,6 +21,12 @@ and polish.
 - Only items stored after 386 is applied are linked; earlier pin versions and stage changes stay as they were. Nothing is deleted, and forgetting the newest version makes the one before it current again.
 - Self-hosting: apply `supabase/migrations/386_brain_supersedes.sql` **before** deploying the new build, which searches through its new `brain_search_candidates_v2`; without it, second-brain search fails. It adds two columns to `brain_items`, a `brain_item_replacements` table (hand marks; the screens for them come later) and new functions only, changes nothing in 194–196, and is re-runnable.
 
+### Added: Jev's line on the case desk Overview
+
+- Under the Overview table, team leaders and up see the banks Jev is on and in shadow for. Beside them is its Strong precision over the last 7 days: of the Strong answers a sorter has since decided, how many matched. The workspace's target is shown with it, in green at or above the target and amber below.
+- Owners and admins get **Turn off**, which switches Jev off for the workspace and keeps the target. Switch it back on in Settings → Case desk.
+- No migration: it reads what migration 367 already stores.
+
 ### Added: create deals through the public API and the MCP server (**Migration required: 385**)
 
 - `POST /api/v1/deals` (scope `deals:write`) opens a deal.
