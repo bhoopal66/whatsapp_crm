@@ -25,12 +25,18 @@ import {
   type Readability,
 } from '../questions/doc-read';
 import { redactClipped } from './common';
+import { normaliseDigits } from '../redact';
 import { maskDateOfBirth } from './desk-intake';
 
 export interface DocReadInput {
   accountId: string;
   /** OCR text as read. */
   text: string;
+  /**
+   * Every value the rules found in the text (names, numbers, dates, …):
+   * masked out of it before anything is sent.
+   */
+  values?: string[];
   /** Descriptions of the kinds the rules found, most likely first. */
   candidates: string[];
   foundFields: string[];
@@ -60,6 +66,61 @@ export const DOC_READ_TEXT_MAX = 3000;
 
 const FIELD = /^[a-z_]{1,40}$/;
 
+const MONTHS =
+  '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?';
+const DATE_ANY = new RegExp(
+  [
+    '\\b\\d{4}[./\\-\\s]\\d{1,2}[./\\-\\s]\\d{1,2}\\b',
+    '\\b\\d{1,2}[./\\-\\s]\\d{1,2}[./\\-\\s]\\d{2,4}\\b',
+    `\\b\\d{1,2}[\\s./\\-]*${MONTHS}[\\s./,\\-]*\\d{2,4}\\b`,
+    `\\b${MONTHS}\\s*\\d{1,2},?\\s*\\d{2,4}\\b`,
+  ].join('|'),
+  'giu'
+);
+/** A token carrying four or more digits: a document, file or account number. */
+const NUMBER_TOKEN = /[A-Za-z0-9/\-]*\d{4,}[A-Za-z0-9/\-]*/g;
+/** The value after a label that names a person, a nationality or a company. */
+const LABELLED = new RegExp(
+  '((?:full\\s*name|name|surname|given\\s*names?|nationality|holder|trade\\s*name|company\\s*name|legal\\s*name|place\\s*of\\s*birth|الاسم|الجنسية|الاسم\\s*التجاري)\\s*[:：\\-–/]?)[^\\n]*',
+  'giu'
+);
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The OCR text with every value taken out, for Jev: machine-readable zone
+ * lines (TD1/TD3) become [MRZ], every value the rules found (and each of
+ * its words of three letters or more) becomes [VALUE], the value after a
+ * name or nationality label [VALUE], dates [DATE] and any token with four
+ * or more digits [NUMBER]. What is left (labels, headings, the shape of
+ * the text) is enough to judge readability and kind. Pure.
+ */
+export function maskDocText(text: string, values: readonly string[] = []) {
+  let out = normaliseDigits(text ?? '')
+    .split('\n')
+    .map((line) =>
+      /^[A-Z0-9<]{30,44}$/.test(line.replace(/\s+/g, '').toUpperCase()) &&
+      line.includes('<')
+        ? '[MRZ]'
+        : line
+    )
+    .join('\n');
+  const parts = new Set<string>();
+  for (const v of values) {
+    const t = (v ?? '').trim();
+    if (t.length >= 2) parts.add(t);
+    for (const w of t.split(/[\s,/<-]+/)) if (w.length >= 3) parts.add(w);
+  }
+  // Longest first, so a whole value goes before its words.
+  for (const p of [...parts].sort((a, b) => b.length - a.length)) {
+    const re = new RegExp(escapeRe(p).replace(/\s+/g, '\\s+'), 'giu');
+    out = out.replace(re, '[VALUE]');
+  }
+  return out
+    .replace(LABELLED, '$1 [VALUE]')
+    .replace(DATE_ANY, '[DATE]')
+    .replace(NUMBER_TOKEN, '[NUMBER]');
+}
+
 export function buildDocReadState(
   input: Omit<DocReadInput, 'accountId'>
 ): DocReadState {
@@ -71,7 +132,10 @@ export function buildDocReadState(
     list.filter((f) => FIELD.test(f)).slice(0, 20);
   return {
     document: {
-      text: redactClipped(maskDateOfBirth(input.text ?? ''), DOC_READ_TEXT_MAX),
+      text: redactClipped(
+        maskDocText(maskDateOfBirth(input.text ?? ''), input.values ?? []),
+        DOC_READ_TEXT_MAX
+      ),
       found_fields: names(input.foundFields),
       missing_fields: names(input.missingFields),
     },

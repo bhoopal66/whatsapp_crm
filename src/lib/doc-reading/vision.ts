@@ -70,12 +70,13 @@ export interface VisionDeps {
 
 /** The picture as a JPEG no larger than VISION_MAX_SIDE, or null. */
 export async function prepareForVision(
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  maxInputPixels = 40_000_000
 ): Promise<Uint8Array | null> {
   try {
     const { default: sharp } = await import('sharp');
     const out = await sharp(Buffer.from(bytes), {
-      limitInputPixels: 40_000_000,
+      limitInputPixels: maxInputPixels,
       failOn: 'error',
     })
       .rotate()
@@ -95,6 +96,11 @@ export async function prepareForVision(
 
 function base64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('base64');
+}
+
+/** Characters sent: the picture as base64 plus the prompt. */
+export function visionPayloadSize(jpeg: Uint8Array): number {
+  return Math.ceil(jpeg.byteLength / 3) * 4 + VISION_PROMPT.length;
 }
 
 /** The request body for the workspace's provider. Pure. */
@@ -202,11 +208,12 @@ export async function visionRead(
   if (!jpeg) return { ok: false, reason: 'not_an_image' };
   const model = config.model;
   try {
+    // What actually leaves: the picture (base64 in the request) and the prompt.
     await (deps.transfer ?? assertAiTransfer)(
       config,
       VISION_PURPOSE,
       model,
-      VISION_IMAGE_CHARS + VISION_PROMPT.length
+      visionPayloadSize(jpeg)
     );
   } catch {
     return { ok: false, reason: 'transfer_refused' };

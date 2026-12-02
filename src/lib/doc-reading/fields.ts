@@ -357,6 +357,21 @@ export function fieldsFor(
   };
 }
 
+/**
+ * Every value any kind's rules find in the text, whatever the kind: what
+ * must be masked before the text goes to Jev.
+ */
+export function allFieldValues(raw: string, now = new Date()): string[] {
+  const text = normaliseDigits(raw ?? '');
+  const out = new Set<string>();
+  for (const type of DOC_TYPES)
+    for (const v of Object.values(FIND[type](text, now)))
+      if (typeof v === 'string' && v.trim() !== '') out.add(v);
+  const mrz = parseMrz(text, now);
+  if (mrz) for (const v of Object.values(mrz)) if (v.trim() !== '') out.add(v);
+  return [...out];
+}
+
 export function isDocType(v: unknown): v is DocType {
   return (DOC_TYPES as readonly unknown[]).includes(v);
 }

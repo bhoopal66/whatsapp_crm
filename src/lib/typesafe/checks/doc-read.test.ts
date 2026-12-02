@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { TypeSafeGateway } from '../client';
 import { testConfig, TEST_ACCOUNT } from '../test-helpers';
+import { allFieldValues } from '@/lib/doc-reading/fields';
 import {
   buildDocReadQuestions,
   buildDocReadState,
@@ -151,5 +152,55 @@ describe('runDocReadJudgment', () => {
     );
     expect(j).toMatchObject({ ok: false, errorCode: 'DISABLED' });
     expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('no value reaches Jev', () => {
+  const PASSPORT = [
+    'UNITED ARAB EMIRATES PASSPORT',
+    'Passport No. N1234567',
+    'Surname: ALMANSOORI Given names: AHMED KHALID',
+    'Nationality: EMIRATI',
+    'Date of birth 12 MAR 1985  Date of expiry 01/02/2030',
+    'P<AREALMANSOORI<<AHMED<KHALID<<<<<<<<<<<<<<<',
+    'N1234567<4ARE8503127M3002011<<<<<<<<<<<<<<02',
+  ].join('\n');
+  const EID = [
+    'Resident Identity Card',
+    'ID Number 784-1985-1234567-1',
+    'Name: Fatima Hassan Saeed',
+    'Nationality: Jordan',
+    'Expiry Date 12/05/2028',
+  ].join('\n');
+  const SECRETS: Record<string, string[]> = {
+    passport: [
+      'ALMANSOORI',
+      'AHMED',
+      'KHALID',
+      'EMIRATI',
+      'N1234567',
+      '1985',
+      '2030',
+      '850312',
+      '300201',
+    ],
+    eid: ['784', '1234567', 'Fatima', 'Hassan', 'Saeed', 'Jordan', '2028'],
+  };
+
+  it.each([
+    ['passport', PASSPORT],
+    ['eid', EID],
+  ])('masks every value of a %s sample', (kind, text) => {
+    const s = buildDocReadState({
+      ...INPUT,
+      text,
+      values: allFieldValues(text),
+    });
+    const sent = JSON.stringify(s);
+    for (const secret of SECRETS[kind]!)
+      expect(sent.toLowerCase(), secret).not.toContain(secret.toLowerCase());
+    // The shape is still there for the readability question.
+    expect(s.document.text).toMatch(/Nationality/);
+    if (kind === 'passport') expect(s.document.text).toContain('[MRZ]');
   });
 });

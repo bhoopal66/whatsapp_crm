@@ -4,9 +4,11 @@ import type { AiConfig } from '@/lib/ai/types';
 import type { assertAiTransfer } from '@/lib/privacy/ai-transfer';
 
 import {
+  VISION_PROMPT,
   VISION_PURPOSE,
   parseVisionAnswer,
   visionRead,
+  visionPayloadSize,
   visionRequest,
 } from './vision';
 
@@ -86,6 +88,11 @@ describe('visionRead', () => {
       })
     ).toEqual({ ok: false, reason: 'transfer_refused' });
     expect(transfer.mock.calls[0]![1]).toBe(VISION_PURPOSE);
+    // The real size sent: the picture as base64 plus the prompt.
+    expect(transfer.mock.calls[0]![3]).toBe(visionPayloadSize(JPEG));
+    expect(visionPayloadSize(new Uint8Array(300))).toBe(
+      400 + VISION_PROMPT.length
+    );
     expect(f).not.toHaveBeenCalled();
   });
 
