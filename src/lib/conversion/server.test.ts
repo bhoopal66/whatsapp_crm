@@ -210,7 +210,54 @@ describe('englishFor', () => {
     expect(untranslated).toBe(5);
   });
 
-  it('a failed translation leaves the turn in Arabic, a refused transfer stops the check', async () => {
+  it('stops starting translations at the budget', async () => {
+    const admin = fakeDb({ message_translations: { data: [], error: null } });
+    const turns = Array.from({ length: 8 }, (_, i) =>
+      m(`x${i}`, 'أريد قرضا لشركتي')
+    );
+    // A budget below the minimum per call: nothing is started at all.
+    const r = await englishFor(
+      admin as never,
+      CONFIG,
+      'acct',
+      'conv',
+      turns,
+      100
+    );
+    expect(mocks.translateText).not.toHaveBeenCalled();
+    expect(r.untranslated).toBe(8);
+  });
+
+  it('ends at the budget and ignores a translation that finishes late', async () => {
+    const admin = fakeDb({ message_translations: { data: [], error: null } });
+    mocks.translateText.mockImplementation(
+      ({ timeoutMs }: { timeoutMs: number }) =>
+        new Promise((resolve) =>
+          setTimeout(
+            () => resolve({ text: 'late', model: 'm', usage: null }),
+            timeoutMs + 200
+          )
+        )
+    );
+    const started = Date.now();
+    const r = await englishFor(
+      admin as never,
+      CONFIG,
+      'acct',
+      'conv',
+      [m('a', 'أريد قرضا لشركتي')],
+      2_100
+    );
+    const took = Date.now() - started;
+    expect(took).toBeLessThan(2_250);
+    expect(mocks.translateText.mock.calls[0]![0].timeoutMs).toBeLessThanOrEqual(
+      2_100
+    );
+    expect(r.english.size).toBe(0);
+    expect(r.untranslated).toBe(1);
+  });
+
+  it('a failed translation leaves the turn untranslated, a refused transfer stops the check', async () => {
     const admin = fakeDb({ message_translations: { data: [], error: null } });
     mocks.translateText.mockRejectedValueOnce(
       new AiError('x', { code: 'truncated', status: 502 })
@@ -249,33 +296,35 @@ describe('runConversionCheck', () => {
     model_version: 'deepmost-0.5.2',
   };
 
-  function dbs() {
+  function dbs({ cases = [] as unknown[], visible = ROW as unknown } = {}) {
+    // The caller's client: the chat's messages, the stored row read back.
     const db = fakeDb({
       messages: {
         data: [m('a', 'I need a loan, my card is 4111 1111 1111 1111')],
         error: null,
       },
-      contacts: {
-        data: { opted_out_at: null, do_not_contact_at: null },
-        error: null,
-      },
-      customer_documents: { data: null, error: null, count: 2 },
-      cases: { data: [], error: null },
+      conversation_conversion_scores: { data: visible, error: null },
       profiles: {
         data: [{ user_id: 'user-1', full_name: 'Agent One' }],
         error: null,
       },
     });
+    // The service role: the signals (one rule for everyone) and the insert.
     const admin = fakeDb({
+      contacts: {
+        data: { opted_out_at: null, do_not_contact_at: null },
+        error: null,
+      },
+      customer_documents: { data: null, error: null, count: 2 },
+      cases: { data: cases, error: null },
       message_translations: { data: [], error: null },
-      conversation_conversion_scores: { data: ROW, error: null },
+      conversation_conversion_scores: { data: { id: 'score-1' }, error: null },
     });
     return { db, admin };
   }
 
-  it('reads through the caller, asks the register before the sidecar, and stores the blend', async () => {
-    const { db, admin } = dbs();
-    const score = await runConversionCheck({
+  const run = (db: unknown, admin: unknown) =>
+    runConversionCheck({
       db: db as never,
       admin: admin as never,
       config: CONFIG,
@@ -285,18 +334,32 @@ describe('runConversionCheck', () => {
       conversation,
       now: new Date('2026-11-30T12:00:00Z'),
     });
+
+  it('reads the signals by one rule, asks the register before the sidecar, and stores the blend', async () => {
+    const { db, admin } = dbs();
+    const { score, hidden } = await run(db, admin);
     expect(mocks.order).toEqual(['transfer', 'reserve', 'sidecar']);
     expect(mocks.assertAiTransfer.mock.calls[0]![1]).toBe(CONVERSION_PURPOSE);
-    // The CRM reads went through the caller's client.
+    // The chat and the read-back go through the caller's client...
     expect(new Set(db.calls.map((c) => c.table))).toEqual(
-      new Set([
-        'messages',
-        'contacts',
-        'customer_documents',
-        'cases',
-        'profiles',
-      ])
+      new Set(['messages', 'conversation_conversion_scores', 'profiles'])
     );
+    // ...the signals through the service role, scoped to the workspace,
+    // documents only from this chat.
+    const docEqs = admin.calls
+      .filter((c) => c.table === 'customer_documents' && c.method === 'eq')
+      .map((c) => c.args);
+    expect(docEqs).toEqual([
+      ['account_id', 'acct'],
+      ['conversation_id', 'conv'],
+      ['source', 'chat'],
+    ]);
+    expect(
+      admin.calls.some(
+        (c) =>
+          c.table === 'cases' && c.method === 'eq' && c.args[0] === 'account_id'
+      )
+    ).toBe(true);
     // The card number never left.
     const sent = mocks.scoreWithSidecar.mock.calls[0]![0];
     expect(JSON.stringify(sent.conversation)).not.toContain('4111');
@@ -312,9 +375,39 @@ describe('runConversionCheck', () => {
       taamul_p: 55,
       band: 'medium',
       model_version: 'deepmost-0.5.2',
+      case_ids: [],
     });
     expect(JSON.stringify(insert)).not.toContain('loan');
-    expect(score.requestedBy).toEqual({ id: 'user-1', name: 'Agent One' });
+    expect(hidden).toBe(false);
+    expect(score!.requestedBy).toEqual({ id: 'user-1', name: 'Agent One' });
+  });
+
+  it('stores the case a floor or cap came from, and hides the result when the caller cannot read it', async () => {
+    const { db, admin } = dbs({
+      cases: [
+        { id: 'k-lead', stage: 'Interested', outcome: null },
+        { id: 'k-dec', stage: 'Declined', outcome: 'Declined' },
+      ],
+      visible: null,
+    });
+    const r = await run(db, admin);
+    const insert = admin.calls.find((c) => c.method === 'insert')!
+      .args[0] as Record<string, unknown>;
+    // The lead outranks the declined case: no cap, no case stored.
+    expect(insert.case_ids).toEqual([]);
+    expect(r).toEqual({ score: null, hidden: true });
+
+    const two = dbs({
+      cases: [{ id: 'k-sub', stage: 'Under review', outcome: null }],
+    });
+    await run(two.db, two.admin);
+    const ins2 = two.admin.calls.find((c) => c.method === 'insert')!
+      .args[0] as Record<string, unknown>;
+    expect(ins2.case_ids).toEqual(['k-sub']);
+    expect(ins2.taamul_p).toBe(55);
+    expect(ins2.factors).toContainEqual(
+      expect.objectContaining({ code: 'case_submitted', kind: 'floor' })
+    );
   });
 
   it('refunds the spend when the sidecar refused before spending', async () => {

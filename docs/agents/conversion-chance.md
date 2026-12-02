@@ -25,13 +25,26 @@ sidecar, and the Taamul layer adjusts the estimate.
   reads the table in `docs/conversion-chance.md`: change the three
   together. Every applied rule is stored as a factor (`code`, `kind`,
   `value`, `applied`); `FACTOR_CODES` are the card's i18n keys.
-- **Reads.** The conversation, messages, contact (opt-out, do-not-contact),
-  `customer_documents` and `cases` are read through the CALLER's RLS
-  client: a check never knows more than its asker. The service role is
-  used only for `ai_configs` (the key), `message_translations` (154's
-  cache, service role only), the spend ledger, the HR-chat check
-  (`notSalesChat`, `readOnly`) and the score insert, after the caller's
-  client showed them the conversation.
+- **Reads.** The conversation and its messages go through the CALLER's
+  RLS client (404 when hidden). The signals then follow ONE fixed rule,
+  whoever asks, on the service role scoped to the chat's workspace
+  (`loadSignals`): the contact's opt-out / do-not-contact, the documents
+  with `source = 'chat'` of THIS conversation (seen by whoever sees the
+  chat), and the contact's cases. So a check can know more than its
+  asker about cases: a score whose floor or cap came from a case stores
+  it in `case_ids`, and 387's SELECT policy requires
+  `case_rls_can_read` (122's cases predicate) for each one, hiding the
+  whole row (the percent encodes the cap). The POST re-reads the stored
+  row through the caller and answers `{ score: null, hidden: true }`
+  when it is hidden from them. The service role is also used for
+  `ai_configs` (the key), `message_translations` (154's cache), the
+  spend ledger, the HR-chat check and the insert.
+- **What is sent.** Only text kinds keep words (`TEXT_KINDS`: text,
+  image/video caption, template, interactive); every other kind is its
+  placeholder in any language. Arabic without English (cap, failure,
+  the 25 s `TRANSLATE_BUDGET_MS`) becomes `[message in Arabic]`, never
+  raw. The transcript is capped at `CONVERSION_MAX_TOTAL_CHARS` (24,000,
+  oldest dropped, last kept) for the embedding model's 8,191 tokens.
 - **Never a personal chat.** The route refuses (409 `personal_chat`), and
   387's `conversion_scores_guard` trigger refuses any writer, the service
   role included (HINT `PERSONAL_CHAT`). HR or another department's chat:
@@ -41,6 +54,8 @@ sidecar, and the Taamul layer adjusts the estimate.
   refused transfer during translation stops the check. The daily AI spend
   cap reserves `CHECK_SPEND_MICROS` (26 unpriced calls) and refunds it
   only when the sidecar answered before spending (`mayHaveSpent: false`).
+- **Settings writes** are compare-and-set on the first save too: two
+  saves that both read no row cannot both win (the second is STALE).
   The sidecar's own OpenAI calls are not in `ai_usage_log` (no tokens are
   reported; adding a mode needs 154's CHECK, `LogAiUsageArgs` and `byMode`
   changed together); fresh translations are logged as `translate`.
@@ -65,4 +80,11 @@ sidecar, and the Taamul layer adjusts the estimate.
   fails the request. A newer deepmost needs `_provider`/`_assemble`
   re-checked against its `__init__`s.
 - **Client** (`client.ts`): env read per call, 60 s timeout,
-  `redirect: 'error'`, 64 KB answer cap, strict parse, never throws.
+  `redirect: 'error'`, 64 KB answer cap, strict parse, never throws;
+  plain `http:` only to `isPrivateHost` (loopback, RFC 1918, link-local,
+  fc00::/7, single-label names), else https.
+- **Weights.** `fetch_model.py` refuses a build without a 40-hex
+  `MODEL_REVISION` and a 64-hex `MODEL_SHA256` and checks the file:
+  `PPO.load` unpickles it in the process holding the keys. The prefix
+  pool is joined before a request's slot is released (`on_abort` closes
+  the client first).

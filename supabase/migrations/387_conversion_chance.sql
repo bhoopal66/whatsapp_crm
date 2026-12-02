@@ -12,14 +12,22 @@
 --
 -- What is stored. Numbers and codes only: the model's probability, the
 -- Taamul-adjusted percent, its band, the per-turn probabilities (turn,
--- speaker, probability: never message text) and the adjustment factors
--- (codes and points). No message text, no key.
+-- speaker, probability: never message text), the adjustment factors
+-- (codes and points) and the id of a case that set a floor or cap. No
+-- message text, no key.
 --
--- Who sees. A score is visible exactly when its conversation is: the
--- SELECT policy is an EXISTS on conversations under the caller's own
+-- Who sees. A score is visible when its conversation is: the SELECT
+-- policy is an EXISTS on conversations under the caller's own
 -- conversations policies (061's conversation_events_select pattern), so
--- a change there carries over. Settings are readable by every member;
--- only an owner or admin writes them (conversion_settings_set).
+-- a change there carries over. The signals behind a score are read by
+-- ONE fixed rule whoever asks (the service role, after the caller's RLS
+-- showed them the chat), so a case can set a floor or cap that the
+-- reader's own case access would not show; the score then carries that
+-- case's id in case_ids, and the policy also requires
+-- case_rls_can_read (122, the cases SELECT predicate) for every one of
+-- them. The whole row is hidden, not just its factors: the percent
+-- itself encodes the floor or cap. Settings are readable by every
+-- member; only an owner or admin writes them (conversion_settings_set).
 --
 -- Writes. No client role writes either table. Scores are inserted by
 -- the API route with the service role, after the caller's own RLS client
@@ -36,7 +44,7 @@
 --
 -- Re-runnable: CREATE … IF NOT EXISTS, guarded constraints, CREATE OR
 -- REPLACE (functions this file creates), DROP POLICY / TRIGGER IF EXISTS.
--- Needs 086, 191 and 229. Verify: supabase/ci/verify-conversion-scores.sql.
+-- Needs 086, 122, 191 and 229. Verify: supabase/ci/verify-conversion-scores.sql.
 -- ============================================================
 
 SET lock_timeout = '5s';
@@ -44,10 +52,11 @@ SET lock_timeout = '5s';
 DO $$ BEGIN
   IF to_regclass('public.privacy_extensions') IS NULL
      OR to_regclass('public.conversations_id_account_key') IS NULL
+     OR to_regprocedure('public.case_rls_can_read(uuid)') IS NULL
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns
                      WHERE table_schema = 'public' AND table_name = 'conversations'
                        AND column_name = 'personal_owner_id') THEN
-    RAISE EXCEPTION '387: apply 086, 191 and 229 first';
+    RAISE EXCEPTION '387: apply 086, 122, 191 and 229 first';
   END IF;
 END $$;
 
@@ -89,11 +98,18 @@ CREATE TABLE IF NOT EXISTS public.conversation_conversion_scores (
   turns            jsonb NOT NULL DEFAULT '[]'::jsonb,
   factors          jsonb NOT NULL DEFAULT '[]'::jsonb,
   model_version    text NOT NULL,
+  -- The case(s) whose stage set a floor or cap (none: no case factor).
+  case_ids         uuid[] NOT NULL DEFAULT '{}',
   created_at       timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT conversation_conversion_scores_conversation_fkey
     FOREIGN KEY (conversation_id, account_id)
     REFERENCES public.conversations (id, account_id) ON DELETE CASCADE
 );
+
+-- Added before 387 first shipped; kept for a database that applied an
+-- earlier draft of this file.
+ALTER TABLE public.conversation_conversion_scores
+  ADD COLUMN IF NOT EXISTS case_ids uuid[] NOT NULL DEFAULT '{}';
 
 DO $$
 DECLARE
@@ -110,6 +126,8 @@ BEGIN
      $c$CHECK (jsonb_typeof(turns) = 'array' AND jsonb_typeof(factors) = 'array'
                AND jsonb_array_length(turns) <= 200 AND jsonb_array_length(factors) <= 20
                AND pg_column_size(turns) <= 32768 AND pg_column_size(factors) <= 4096)$c$),
+    ('conversation_conversion_scores_case_ids_check',
+     $c$CHECK (cardinality(case_ids) <= 5 AND array_position(case_ids, NULL) IS NULL)$c$),
     ('conversation_conversion_scores_version_check',
      $c$CHECK (model_version ~ '^[a-z0-9][a-z0-9._-]{0,39}$')$c$)
   ) t(name, def) LOOP
@@ -153,13 +171,16 @@ CREATE TRIGGER conversation_conversion_scores_guard
 ALTER TABLE public.conversation_conversion_scores ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.conversation_conversion_scores FORCE ROW LEVEL SECURITY;
 
--- Under the caller's own conversations policies (061's pattern).
+-- Under the caller's own conversations policies (061's pattern), and
+-- able to read every case the score's floor or cap came from.
 DROP POLICY IF EXISTS conversation_conversion_scores_select ON public.conversation_conversion_scores;
 CREATE POLICY conversation_conversion_scores_select ON public.conversation_conversion_scores
   FOR SELECT TO authenticated
   USING (account_id = (SELECT public.current_account_id())
          AND EXISTS (SELECT 1 FROM public.conversations c
-                      WHERE c.id = conversation_conversion_scores.conversation_id));
+                      WHERE c.id = conversation_conversion_scores.conversation_id)
+         AND NOT EXISTS (SELECT 1 FROM unnest(conversation_conversion_scores.case_ids) AS k(case_id)
+                          WHERE NOT coalesce(public.case_rls_can_read(k.case_id), false)));
 
 REVOKE ALL ON public.conversation_conversion_scores FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.conversation_conversion_scores TO authenticated;
@@ -169,7 +190,9 @@ GRANT SELECT, INSERT ON public.conversation_conversion_scores TO service_role;
 -- 3. Settings write (owner/admin, version-checked)
 -- ------------------------------------------------------------
 -- p_expected_updated_at is the updated_at the screen showed (NULL when
--- there was no row yet). A row changed since answers STALE.
+-- there was no row yet). A row changed since answers STALE, and so does
+-- the second of two first saves: the insert does nothing on a row another
+-- save created meanwhile (it waits on the key until that one commits).
 CREATE OR REPLACE FUNCTION public.conversion_settings_set(
   p_enabled boolean, p_expected_updated_at timestamptz DEFAULT NULL)
 RETURNS public.conversion_settings
@@ -191,14 +214,28 @@ BEGIN
       USING ERRCODE = 'invalid_parameter_value', HINT = 'INVALID';
   END IF;
   SELECT * INTO v_row FROM public.conversion_settings s WHERE s.account_id = v_account FOR UPDATE;
-  IF FOUND AND v_row.updated_at IS DISTINCT FROM p_expected_updated_at THEN
+  IF NOT FOUND THEN
+    IF p_expected_updated_at IS NOT NULL THEN
+      RAISE EXCEPTION 'conversion_settings_set: changed by someone else since it was read'
+        USING ERRCODE = 'serialization_failure', HINT = 'STALE';
+    END IF;
+    INSERT INTO public.conversion_settings (account_id, enabled, updated_at, updated_by)
+    VALUES (v_account, p_enabled, clock_timestamp(), auth.uid())
+    ON CONFLICT (account_id) DO NOTHING
+    RETURNING * INTO v_row;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'conversion_settings_set: changed by someone else since it was read'
+        USING ERRCODE = 'serialization_failure', HINT = 'STALE';
+    END IF;
+    RETURN v_row;
+  END IF;
+  IF v_row.updated_at IS DISTINCT FROM p_expected_updated_at THEN
     RAISE EXCEPTION 'conversion_settings_set: changed by someone else since it was read'
       USING ERRCODE = 'serialization_failure', HINT = 'STALE';
   END IF;
-  INSERT INTO public.conversion_settings AS s (account_id, enabled, updated_at, updated_by)
-  VALUES (v_account, p_enabled, clock_timestamp(), auth.uid())
-  ON CONFLICT (account_id) DO UPDATE
-    SET enabled = excluded.enabled, updated_at = excluded.updated_at, updated_by = excluded.updated_by
+  UPDATE public.conversion_settings s
+     SET enabled = p_enabled, updated_at = clock_timestamp(), updated_by = auth.uid()
+   WHERE s.account_id = v_account
   RETURNING * INTO v_row;
   RETURN v_row;
 END;
@@ -217,7 +254,8 @@ AS $$
   SELECT coalesce(jsonb_agg(jsonb_build_object(
            'conversation_id', s.conversation_id, 'model_p', s.model_p, 'taamul_p', s.taamul_p,
            'band', s.band, 'factors', s.factors, 'turns', s.turns,
-           'model_version', s.model_version, 'created_at', s.created_at) ORDER BY s.created_at), '[]'::jsonb)
+           'model_version', s.model_version, 'case_ids', s.case_ids,
+           'created_at', s.created_at) ORDER BY s.created_at), '[]'::jsonb)
     FROM public.conversation_conversion_scores s
     JOIN public.conversations c ON c.id = s.conversation_id
    WHERE s.account_id = p_account AND c.account_id = p_account AND c.contact_id = p_contact

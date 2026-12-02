@@ -101,37 +101,85 @@ export function pickTurns(
 }
 
 /**
- * Whether a turn is translated before scoring: the same test as the
- * inbox's Translate link (at least two Arabic letters, 30% of them).
- * Placeholders alone are never translated.
+ * The kinds whose text is the message: a text, a photo's or video's
+ * caption, a template's or button reply's wording. Every other kind
+ * (document, voice note, location, contact card) is only its placeholder,
+ * in any language: its text is never translated or sent.
+ */
+const TEXT_KINDS: ReadonlySet<ContentType> = new Set<ContentType>([
+  'text',
+  'image',
+  'video',
+  'template',
+  'interactive',
+]);
+
+/**
+ * Whether a turn is translated before scoring: a text kind, by the same
+ * test as the inbox's Translate link (at least two Arabic letters, 30% of
+ * them).
  */
 export function needsTranslation(m: TranscriptMessage): boolean {
-  return hasArabicText(m.content_text ?? '') && m.content_type !== 'document';
+  return TEXT_KINDS.has(m.content_type) && hasArabicText(m.content_text ?? '');
+}
+
+/** What an Arabic turn with no English becomes: never its raw text. */
+export const ARABIC_PLACEHOLDER = '[message in Arabic]';
+
+/**
+ * Total characters sent (the sidecar embeds the whole chat in one
+ * `text-embedding-3-large` call, 8,191 tokens): the oldest turns are
+ * dropped first, the last turn is always kept.
+ */
+export const CONVERSION_MAX_TOTAL_CHARS = 24_000;
+
+/** Drops the oldest turns until the total fits; keeps the last turn. */
+export function capTranscript(
+  turns: readonly TranscriptTurn[],
+  maxChars = CONVERSION_MAX_TOTAL_CHARS
+): TranscriptTurn[] {
+  let total = 0;
+  let from = turns.length;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const next = total + turns[i]!.message.length;
+    if (next > maxChars && i < turns.length - 1) break;
+    total = next;
+    from = i;
+  }
+  return turns.slice(from);
 }
 
 /**
- * The turns as sent to the sidecar: English where a translation is
- * known (by message id), every turn masked (`redactForProvider`: Emirates
- * ID, card, IBAN, account, passport, OTP, phone, e-mail) and clipped.
+ * The turns as sent to the sidecar: English where a translation is known
+ * (by message id); an Arabic turn without one is ARABIC_PLACEHOLDER (a
+ * caption: just the media placeholder); every turn masked
+ * (`redactForProvider`: Emirates ID, card, IBAN, account, passport, OTP,
+ * phone, e-mail), clipped, and the whole capped (`capTranscript`).
  */
 export function buildTranscript(
   messages: readonly TranscriptMessage[],
   english: ReadonlyMap<string, string> = new Map()
 ): TranscriptTurn[] {
-  return messages.map((m) => {
-    const translated = english.get(m.id);
+  const turns = messages.map((m) => {
     let text = messageText(m);
-    if (translated) {
-      text =
+    if (needsTranslation(m)) {
+      const translated = english.get(m.id);
+      const media =
         m.content_type === 'image' || m.content_type === 'video'
-          ? `${MEDIA_PLACEHOLDER[m.content_type]} ${translated}`
-          : translated;
+          ? MEDIA_PLACEHOLDER[m.content_type]!
+          : null;
+      text = translated
+        ? media
+          ? `${media} ${translated}`
+          : translated
+        : (media ?? ARABIC_PLACEHOLDER);
     }
     return {
       speaker: speakerOf(m.sender_type),
       message: redactForProvider(text).slice(0, CONVERSION_MAX_MESSAGE_CHARS),
     };
   });
+  return capTranscript(turns);
 }
 
 // ------------------------------------------------------------------
@@ -144,8 +192,9 @@ export type CaseState =
 const PRESUB = new Set(['Interested', 'Data collection', 'Review']);
 const FINAL = new Set(['Approved', 'Declined', 'Withdrawn', 'Closed']);
 
-/** One case of the customer, as read through the caller's RLS. */
+/** One case of the customer (all of the workspace's, one fixed rule). */
 export interface CaseRow {
+  id: string;
   stage: string;
   outcome: string | null;
 }
@@ -175,12 +224,25 @@ const CASE_RANK: Record<CaseState, number> = {
  * is open (a customer declined by one bank may be with another).
  */
 export function caseStateOf(cases: readonly CaseRow[]): CaseState | null {
-  let best: CaseState | null = null;
+  return furthestCase(cases)?.state ?? null;
+}
+
+/** The furthest case and its id (the first of equals, in the given order). */
+export function furthestCase(
+  cases: readonly CaseRow[]
+): { state: CaseState; id: string } | null {
+  let best: { state: CaseState; id: string } | null = null;
   for (const c of cases) {
     const s = caseStateOne(c);
-    if (s && (best === null || CASE_RANK[s] > CASE_RANK[best])) best = s;
+    if (s && (best === null || CASE_RANK[s] > CASE_RANK[best.state]))
+      best = { state: s, id: c.id };
   }
   return best;
+}
+
+/** Case states that set a floor or cap: the score then shows the case. */
+export function caseSetsFactor(state: CaseState | null): boolean {
+  return state !== null && state !== 'presub';
 }
 
 export interface TaamulSignals {
@@ -188,9 +250,11 @@ export interface TaamulSignals {
   doNotContact: boolean;
   /** The chat carries a sub-tag (Interested › the bank chosen). */
   bankChosen: boolean;
-  /** Customer documents received. */
+  /** Documents the customer sent in this chat. */
   documents: number;
   caseState: CaseState | null;
+  /** The case the state came from, when it sets a floor or cap. */
+  caseId: string | null;
   /** The newest customer message, ISO; null when the customer never wrote. */
   lastCustomerAt: string | null;
   /** The newest message of ours (agent or bot), ISO. */

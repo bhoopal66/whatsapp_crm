@@ -133,7 +133,7 @@ beforeEach(() => {
     apiKey: 'sk-chat',
     embeddingsApiKey: null,
   });
-  mocks.runConversionCheck.mockResolvedValue(SCORE);
+  mocks.runConversionCheck.mockResolvedValue({ score: SCORE, hidden: false });
   mocks.readScores.mockResolvedValue([SCORE]);
   mocks.hasOpenAiKey.mockResolvedValue(true);
 });
@@ -149,7 +149,7 @@ describe('POST /api/conversations/[id]/conversion', () => {
     const db = setup();
     const res = await post();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ score: SCORE });
+    expect(await res.json()).toEqual({ score: SCORE, hidden: false });
     expect(db.reads[0]).toBe('conversations');
     const args = mocks.runConversionCheck.mock.calls[0]![0];
     expect(args.openAiApiKey).toBe('sk-chat');
@@ -167,6 +167,14 @@ describe('POST /api/conversations/[id]/conversion', () => {
     setup({ conversation: { ...ROW, account_id: 'other' } });
     expect((await post()).status).toBe(404);
     expect(mocks.runConversionCheck).not.toHaveBeenCalled();
+  });
+
+  it('says when the stored result depends on a case the caller cannot read', async () => {
+    setup();
+    mocks.runConversionCheck.mockResolvedValue({ score: null, hidden: true });
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ score: null, hidden: true });
   });
 
   it('rejects a bad id before reading anything', async () => {

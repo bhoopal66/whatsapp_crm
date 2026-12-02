@@ -23,7 +23,10 @@ Migration **387**. Off until an owner or admin switches it on
    | `CONVERSION_SERVER_TOKEN` | the same long random secret the sidecar has          |
 
    Unset = "not set up": the card says so and the API answers 503
-   `conversion_not_configured`.
+   `conversion_not_configured`. The request carries the workspace's
+   OpenAI key and the chat, so **across hosts use TLS** (`https://`):
+   plain `http://` is refused except to loopback, private or link-local
+   addresses and single-label names (a Compose service name).
 
 2. **An OpenAI key** on the workspace (AI Agents → Assistant): the chat
    key when the provider is OpenAI, else the separate embeddings key.
@@ -37,15 +40,23 @@ Migration **387**. Off until an owner or admin switches it on
 Agents and up, on a sales chat they can see:
 
 1. The chat's last **60 turns** (customer → `customer`, a person or the
-   bot → `sales_rep`; photos, documents and voice notes as `[photo]`,
-   `[document]`, `[voice note]`; a document's file name is never sent).
+   bot → `sales_rep`). Only texts, photo and video captions, templates
+   and button replies keep their words; documents, voice notes,
+   locations and contact cards are only `[document]`, `[voice note]`,
+   `[location]`, `[contact card]`, in any language (a document's file
+   name, an address, a contact's number are never sent).
 2. **Arabic** turns are translated into English first, because the
    model was trained on English chats: the inbox's own Translate (English
    on the small model tier). A translation already saved for the message
-   is reused; at most 30 fresh ones per check, the rest go in Arabic.
-   Fresh translations are logged as `translate` usage.
+   is reused; at most 30 fresh ones per check, all within 25 seconds.
+   An Arabic turn left without English is sent as `[message in Arabic]`
+   (a caption: just `[photo]`), never in Arabic. Fresh translations are
+   logged as `translate` usage.
 3. Every turn is **redacted** (Emirates ID, card, IBAN, account,
-   passport, OTP, phone, e-mail) and clipped to 4,000 characters.
+   passport, OTP, phone, e-mail) and clipped to 4,000 characters; the
+   whole transcript is kept under 24,000 characters (the embedding
+   model's limit), dropping the oldest turns first and always keeping
+   the last.
 4. The **AI transfer register** is asked (purpose `conversion_score`)
    before the text leaves; a workspace that requires a recorded legal
    basis and has none is refused (451).
@@ -82,17 +93,29 @@ card lists every rule that applied with what it changed. Constants:
 "Our last message unanswered" counts only when the 14-day rule did not.
 The customer's furthest case counts: approved, then open with a bank,
 then a lead, then declined, then withdrawn (a customer declined by one
-bank may be with another). Everything is read with the asking person's
-own access: a case they cannot see does not count.
+bank may be with another).
+
+The signals are read by **one fixed rule, whoever asks**, so a chat
+scores the same for everyone: after the asker's own access showed them
+the chat, the server reads the contact's opt-out and do-not-contact
+stamps, the documents the customer sent **in this chat**, and all of the
+customer's cases in the workspace. A case can therefore move the score
+even when the asker cannot open it, so a score whose floor or cap came
+from a case stores that case and is shown only to people who can read
+it (see below).
 
 Bands: **Low** below 30%, **Medium** 30–59%, **High** 60% and up, shown
 with an icon and a word.
 
 ## Who sees what
 
-- The score history of a chat is visible exactly to the people who can
-  see the chat (RLS on the conversation). Viewers see scores; agents and
-  up run checks.
+- A score is visible to the people who can see the chat (RLS on the
+  conversation). When a case set a floor or cap, the whole score (its
+  percent encodes the case's outcome) is also limited to people who can
+  read that case: viewers, and agents not on the case, do not see it.
+  Someone who runs a check whose result depends on such a case is told
+  "the result depends on a bank case you can't open" instead of the
+  result. Viewers see scores; agents and up run checks.
 - Personal chats are never scored (refused in the database too), nor HR
   or other departments' chats.
 - PDPL: scores are in the data map, exported with the customer and

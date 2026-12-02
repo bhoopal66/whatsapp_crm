@@ -13,8 +13,11 @@ import {
   UNANSWERED_DAYS,
 } from './constants';
 import {
+  ARABIC_PLACEHOLDER,
   blend,
   buildTranscript,
+  capTranscript,
+  CONVERSION_MAX_TOTAL_CHARS,
   caseStateOf,
   lastMessages,
   messageText,
@@ -48,6 +51,7 @@ const NONE: TaamulSignals = {
   bankChosen: false,
   documents: 0,
   caseState: null,
+  caseId: null,
   lastCustomerAt: daysAgo(1),
   lastOursAt: daysAgo(1),
 };
@@ -253,31 +257,33 @@ describe('blend', () => {
 describe('case state', () => {
   it('picks the furthest case', () => {
     expect(caseStateOf([])).toBeNull();
-    expect(caseStateOf([{ stage: 'Interested', outcome: null }])).toBe(
+    expect(caseStateOf([{ id: 'k', stage: 'Interested', outcome: null }])).toBe(
       'presub'
     );
-    expect(caseStateOf([{ stage: 'Under review', outcome: null }])).toBe(
-      'submitted'
-    );
-    expect(caseStateOf([{ stage: 'Bank X own stage', outcome: null }])).toBe(
-      'submitted'
-    );
+    expect(
+      caseStateOf([{ id: 'k', stage: 'Under review', outcome: null }])
+    ).toBe('submitted');
+    expect(
+      caseStateOf([{ id: 'k', stage: 'Bank X own stage', outcome: null }])
+    ).toBe('submitted');
     expect(
       caseStateOf([
-        { stage: 'Declined', outcome: 'Declined' },
-        { stage: 'Submitted', outcome: null },
+        { id: 'k', stage: 'Declined', outcome: 'Declined' },
+        { id: 'k', stage: 'Submitted', outcome: null },
       ])
     ).toBe('submitted');
     expect(
       caseStateOf([
-        { stage: 'Closed', outcome: 'Approved' },
-        { stage: 'Declined', outcome: 'Declined' },
+        { id: 'k', stage: 'Closed', outcome: 'Approved' },
+        { id: 'k', stage: 'Declined', outcome: 'Declined' },
       ])
     ).toBe('approved');
-    expect(caseStateOf([{ stage: 'Withdrawn', outcome: 'Withdrawn' }])).toBe(
-      'withdrawn'
-    );
-    expect(caseStateOf([{ stage: 'Closed', outcome: null }])).toBeNull();
+    expect(
+      caseStateOf([{ id: 'k', stage: 'Withdrawn', outcome: 'Withdrawn' }])
+    ).toBe('withdrawn');
+    expect(
+      caseStateOf([{ id: 'k', stage: 'Closed', outcome: null }])
+    ).toBeNull();
   });
 });
 
@@ -380,5 +386,97 @@ describe('transcript', () => {
       lastCustomerAt: null,
       lastOursAt: null,
     });
+  });
+});
+
+describe('what leaves as text, in either language', () => {
+  const ARABIC_LOCATION = 'منزلي - شارع الوصل دبي - 25.2048,55.2708';
+  const ENGLISH_LOCATION = 'My home - Al Wasl St Dubai - 25.2048,55.2708';
+
+  it('a location or contact card is only its placeholder, Arabic or English', () => {
+    for (const text of [ARABIC_LOCATION, ENGLISH_LOCATION]) {
+      for (const kind of [
+        'location',
+        'contacts',
+        'document',
+        'audio',
+      ] as const) {
+        const msgOf = msg({ id: 'l', content_type: kind, content_text: text });
+        expect(needsTranslation(msgOf)).toBe(false);
+        const [t] = buildTranscript([msgOf], new Map([['l', 'TRANSLATED']]));
+        expect(t!.message).not.toContain('Wasl');
+        expect(t!.message).not.toContain('الوصل');
+        expect(t!.message).not.toContain('TRANSLATED');
+        expect(t!.message).toMatch(/^\[[a-z ]+\]$/);
+      }
+    }
+  });
+
+  it('translates text, captions, templates and button replies', () => {
+    for (const kind of [
+      'text',
+      'image',
+      'video',
+      'template',
+      'interactive',
+    ] as const)
+      expect(
+        needsTranslation(
+          msg({ content_type: kind, content_text: 'أريد قرضا لشركتي' })
+        )
+      ).toBe(true);
+    const [tpl] = buildTranscript(
+      [
+        msg({
+          id: 't',
+          content_type: 'template',
+          content_text: 'مرحبا بك في تعامل',
+        }),
+      ],
+      new Map([['t', 'Welcome to Taamul']])
+    );
+    expect(tpl!.message).toBe('Welcome to Taamul');
+  });
+
+  it('an Arabic turn with no English is a placeholder, never raw Arabic', () => {
+    const [text, caption, button] = buildTranscript([
+      msg({ id: 'a', content_text: 'أريد قرضا لشركتي' }),
+      msg({ id: 'b', content_type: 'image', content_text: 'رخصتي التجارية' }),
+      msg({ id: 'c', content_type: 'interactive', content_text: 'نعم أوافق' }),
+    ]);
+    expect(text!.message).toBe(ARABIC_PLACEHOLDER);
+    expect(caption!.message).toBe('[photo]');
+    expect(button!.message).toBe(ARABIC_PLACEHOLDER);
+    // English stays as written.
+    const [en] = buildTranscript([msg({ content_text: 'I want a loan' })]);
+    expect(en!.message).toBe('I want a loan');
+  });
+});
+
+describe('the transcript total', () => {
+  const turn = (n: number, len: number) => ({
+    speaker: 'customer' as const,
+    message: String(n).padEnd(len, 'x'),
+  });
+
+  it('drops the oldest turns first and always keeps the last', () => {
+    const turns = Array.from({ length: 10 }, (_, i) => turn(i, 4000));
+    const kept = capTranscript(turns);
+    expect(kept.reduce((n, t) => n + t.message.length, 0)).toBeLessThanOrEqual(
+      CONVERSION_MAX_TOTAL_CHARS
+    );
+    expect(kept).toHaveLength(6);
+    expect(kept[0]!.message.startsWith('4')).toBe(true);
+    expect(kept.at(-1)).toBe(turns.at(-1));
+    expect(capTranscript([turn(1, 30_000)])).toHaveLength(1);
+    expect(capTranscript([turn(1, 10), turn(2, 30_000)])).toHaveLength(1);
+    expect(capTranscript([])).toEqual([]);
+  });
+
+  it('is applied by buildTranscript', () => {
+    const long = Array.from({ length: 60 }, (_, i) =>
+      msg({ id: `m${i}`, content_text: 'a'.repeat(1000) })
+    );
+    expect(buildTranscript(long)).toHaveLength(24);
   });
 });

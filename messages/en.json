@@ -7,6 +7,7 @@
     "check": "Check conversion chance",
     "checkAgain": "Check again",
     "checking": "Checking… this can take up to a minute.",
+    "hiddenResult": "Checked. The result depends on a bank case you can't open, so it is shown only to people who can.",
     "never": "Not checked yet.",
     "estimateNote": "Estimate from a sales model trained on English chats, adjusted with this customer's progress in Taamul. Use it as a hint.",
     "bands": {

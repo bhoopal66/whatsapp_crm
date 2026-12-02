@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
 import {
   Gauge,
   Loader2,
@@ -164,10 +164,16 @@ export function ConversionChanceCard({
         { method: 'POST' }
       );
       const body = (await res.json().catch(() => null)) as {
-        score?: ConversionScore;
+        score?: ConversionScore | null;
+        hidden?: boolean;
         code?: string;
       } | null;
-      if (res.ok && body?.score) {
+      if (res.ok && body?.hidden) {
+        // Stored, but its floor or cap comes from a case this person
+        // cannot open (387): only people who can see the case see it.
+        toast.info(t('hiddenResult'));
+        void load();
+      } else if (res.ok && body?.score) {
         const score = body.score;
         setState((s) =>
           s && s.id === id && s.view
@@ -258,10 +264,12 @@ export function ConversionChanceCard({
 function ScoreBlock({ score, tone }: { score: ConversionScore; tone: Tone }) {
   const t = useTranslations('ConversionChance');
   const format = useFormatter();
+  // Passed to relativeTime (no ENVIRONMENT_FALLBACK) and ticks each minute.
+  const now = useNow({ updateInterval: 60_000 });
   const c = TONES[tone];
   const style = BAND_STYLE[score.band];
   const bandWord = t(`bands.${score.band}`);
-  const when = format.relativeTime(new Date(score.createdAt));
+  const when = format.relativeTime(new Date(score.createdAt), now);
   return (
     <div className={cn('space-y-3 rounded-lg px-3 py-2.5', c.inner)}>
       <div className="flex flex-wrap items-center gap-2">
@@ -395,6 +403,7 @@ function Trend({ score, tone }: { score: ConversionScore; tone: Tone }) {
 function History({ scores, tone }: { scores: ConversionScore[]; tone: Tone }) {
   const t = useTranslations('ConversionChance');
   const format = useFormatter();
+  const now = useNow({ updateInterval: 60_000 });
   const c = TONES[tone];
   if (scores.length === 0) return null;
   return (
@@ -408,7 +417,7 @@ function History({ scores, tone }: { scores: ConversionScore[]; tone: Tone }) {
             {t('historyItem', {
               percent: s.taamulPercent,
               band: t(`bands.${s.band}`),
-              when: format.relativeTime(new Date(s.createdAt)),
+              when: format.relativeTime(new Date(s.createdAt), now),
             })}
           </li>
         ))}

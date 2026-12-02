@@ -5,7 +5,10 @@
 //   GET  (viewer+)  -> { status, latest, history }: the workspace switch,
 //        whether the sidecar and an OpenAI key are there, whether this
 //        chat can be scored, and its last 10 scores (the caller's RLS).
-//   POST (agent+)   -> { score }: runs one check, stores it, returns it.
+//   POST (agent+)   -> { score, hidden }: runs one check, stores it, and
+//        returns it as the caller's RLS shows it. A score whose case floor
+//        or cap comes from a case the caller cannot read is stored but
+//        not shown to them: { score: null, hidden: true }.
 //
 // The conversation is read through the caller's own RLS client before
 // anything else: a chat they cannot see, or one in another workspace,
@@ -183,7 +186,7 @@ export async function POST(
     const key = config ? openAiKeyOf(config) : null;
     if (!config || !key) return refuse('no_openai_key', 409);
 
-    const score = await runConversionCheck({
+    const { score, hidden } = await runConversionCheck({
       db: supabase,
       admin,
       config,
@@ -192,7 +195,7 @@ export async function POST(
       userId,
       conversation: row,
     });
-    return NextResponse.json({ score }, { headers: NO_STORE });
+    return NextResponse.json({ score, hidden }, { headers: NO_STORE });
   } catch (err) {
     if (err instanceof ConversionError) return refuse(err.code, err.status);
     if (err instanceof AiError) {

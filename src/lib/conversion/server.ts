@@ -32,7 +32,8 @@ import {
 import {
   blend,
   buildTranscript,
-  caseStateOf,
+  caseSetsFactor,
+  furthestCase,
   lastMessages,
   needsTranslation,
   pickTurns,
@@ -154,33 +155,47 @@ export interface CheckConversation {
   chat_sub_tag_id: string | null;
 }
 
+/** Cases read per check, newest opened first. */
+const CASE_READ_LIMIT = 200;
+
 /**
- * The customer's progress, read through the CALLER's RLS client. A read
- * that fails counts as "nothing known" (no adjustment) and is logged:
- * the model's estimate still stands on its own.
+ * The customer's progress, by ONE fixed rule whoever asks, so the same
+ * chat scores the same for everyone. The service role reads, scoped to
+ * the chat's workspace, and only after the caller's own RLS client showed
+ * them the chat (the route): the contact's opt-out and do-not-contact
+ * stamps, the documents the customer sent IN THIS CHAT (seen by whoever
+ * sees the chat), and every case of the contact. A case changes the score
+ * only through a floor or cap; that case's id is stored with the score
+ * and 387's SELECT policy then shows the row only to people who can read
+ * that case (`case_rls_can_read`). A read that fails counts as "nothing
+ * known" (no adjustment) and is logged.
  */
 export async function loadSignals(
-  db: SupabaseClient,
+  admin: SupabaseClient,
   conv: CheckConversation,
   messages: readonly TranscriptMessage[]
 ): Promise<TaamulSignals> {
   const [contact, docs, cases] = await Promise.all([
-    db
+    admin
       .from('contacts')
       .select('opted_out_at, do_not_contact_at')
+      .eq('account_id', conv.account_id)
       .eq('id', conv.contact_id)
       .maybeSingle(),
-    db
+    admin
       .from('customer_documents')
       .select('id', { count: 'exact', head: true })
       .eq('account_id', conv.account_id)
-      .eq('contact_id', conv.contact_id),
-    db
+      .eq('conversation_id', conv.id)
+      .eq('source', 'chat'),
+    admin
       .from('cases')
-      .select('stage, outcome')
+      .select('id, stage, outcome')
       .eq('account_id', conv.account_id)
       .eq('contact_id', conv.contact_id)
-      .limit(50),
+      .order('opened_at', { ascending: false })
+      .order('id', { ascending: true })
+      .limit(CASE_READ_LIMIT),
   ]);
   for (const [name, r] of [
     ['contact', contact],
@@ -194,14 +209,16 @@ export async function loadSignals(
     opted_out_at: string | null;
     do_not_contact_at: string | null;
   } | null;
+  const best = cases.error
+    ? null
+    : furthestCase((cases.data ?? []) as CaseRow[]);
   return {
     optedOut: !!c?.opted_out_at,
     doNotContact: !!c?.do_not_contact_at,
     bankChosen: !!conv.chat_sub_tag_id,
     documents: docs.error ? 0 : (docs.count ?? 0),
-    caseState: cases.error
-      ? null
-      : caseStateOf((cases.data ?? []) as CaseRow[]),
+    caseState: best?.state ?? null,
+    caseId: best && caseSetsFactor(best.state) ? best.id : null,
     ...lastMessages(messages),
   };
 }
@@ -240,27 +257,44 @@ async function mapLimit<T>(
 }
 
 /**
+ * The whole translation step's budget: with the sidecar's 60 s it stays
+ * inside the route's maxDuration (120 s).
+ */
+export const TRANSLATE_BUDGET_MS = 25_000;
+/** A translation is not started with less time than this left. */
+const TRANSLATE_MIN_MS = 2_000;
+
+/**
  * English for the Arabic turns: the cached `message_translations` row
  * when its hash still matches (154), else a fresh translation with the
  * inbox's own Translate code (English on `model_small`), cached and its
  * usage logged as `translate`. At most CONVERSION_MAX_FRESH_TRANSLATIONS
- * fresh ones; a turn that is not translated goes in Arabic.
+ * fresh ones, all within TRANSLATE_BUDGET_MS (each call's timeout is the
+ * time left; one finishing late is ignored). A turn left without English
+ * is sent as a placeholder (`buildTranscript`), never in Arabic.
  */
 export async function englishFor(
   admin: SupabaseClient,
   config: AiConfig,
   accountId: string,
   conversationId: string,
-  turns: readonly TranscriptMessage[]
+  turns: readonly TranscriptMessage[],
+  budgetMs = TRANSLATE_BUDGET_MS
 ): Promise<{ english: Map<string, string>; untranslated: number }> {
+  const deadline = Date.now() + budgetMs;
   const english = new Map<string, string>();
-  const arabic = turns.filter(
-    (m) =>
-      needsTranslation(m) &&
-      (m.content_text ?? '').length <= TRANSLATE_MAX_CHARS
+  const wanted = turns.filter(needsTranslation);
+  const result = () => {
+    const done = new Map(english);
+    return {
+      english: done,
+      untranslated: wanted.filter((m) => !done.has(m.id)).length,
+    };
+  };
+  const arabic = wanted.filter(
+    (m) => (m.content_text ?? '').length <= TRANSLATE_MAX_CHARS
   );
-  let untranslated = turns.filter(needsTranslation).length - arabic.length;
-  if (arabic.length === 0) return { english, untranslated };
+  if (arabic.length === 0) return result();
 
   const hashes = new Map(arabic.map((m) => [m.id, sha256(m.content_text!)]));
   const { data: cached, error } = await admin
@@ -282,17 +316,21 @@ export async function englishFor(
       english.set(row.message_id, row.translated_text);
   }
 
-  const fresh = arabic.filter((m) => !english.has(m.id));
-  const now = fresh.slice(0, CONVERSION_MAX_FRESH_TRANSLATIONS);
-  untranslated += fresh.length - now.length;
-  await mapLimit(now, CONVERSION_TRANSLATE_CONCURRENCY, async (m) => {
+  const fresh = arabic
+    .filter((m) => !english.has(m.id))
+    .slice(0, CONVERSION_MAX_FRESH_TRANSLATIONS);
+  let closed = false;
+  const work = mapLimit(fresh, CONVERSION_TRANSLATE_CONCURRENCY, async (m) => {
+    const left = deadline - Date.now();
+    if (closed || left < TRANSLATE_MIN_MS) return;
     try {
       const { text, model, usage } = await translateText({
         config,
         text: m.content_text!,
         target: 'en',
+        timeoutMs: left,
       });
-      english.set(m.id, text);
+      if (!closed) english.set(m.id, text);
       // 154's trigger fills account_id and conversation_id from the message.
       const { error: writeErr } = await admin
         .from('message_translations')
@@ -322,7 +360,6 @@ export async function englishFor(
         usage,
       });
     } catch (err) {
-      untranslated += 1;
       await logFailedAiUsage(supabaseAdmin, err, {
         accountId,
         conversationId,
@@ -335,7 +372,19 @@ export async function englishFor(
         throw err;
     }
   });
-  return { english, untranslated };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      work,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, Math.max(0, deadline - Date.now()));
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    closed = true;
+  }
+  return result();
 }
 
 /**
@@ -372,7 +421,10 @@ function sidecarFailure(code: string): ConversionError {
 /**
  * One check: transcript (translated, redacted) → transfer register →
  * spend cap → sidecar → blend → stored row. Throws ConversionError or
- * AiError (transfer refused, spend cap) for the route to answer.
+ * AiError (transfer refused, spend cap) for the route to answer. The
+ * stored row is read back through the CALLER's client: when its case
+ * floor or cap comes from a case the caller cannot read, 387's policy
+ * hides it and `score` is null (`hidden`).
  */
 export async function runConversionCheck(args: {
   db: SupabaseClient;
@@ -383,13 +435,13 @@ export async function runConversionCheck(args: {
   userId: string;
   conversation: CheckConversation;
   now?: Date;
-}): Promise<ConversionScore> {
+}): Promise<{ score: ConversionScore | null; hidden: boolean }> {
   const { db, admin, config, accountId, conversation } = args;
   const all = await readMessages(db, conversation.id);
   const turns = pickTurns(all);
   if (turns.length === 0) throw new ConversionError('no_messages', 422);
 
-  const signals = await loadSignals(db, conversation, all);
+  const signals = await loadSignals(admin, conversation, all);
   const { english } = await englishFor(
     admin,
     config,
@@ -451,8 +503,9 @@ export async function runConversionCheck(args: {
       turns: storedTurns(outcome.result.turns),
       factors: result.factors,
       model_version: outcome.result.model,
+      case_ids: signals.caseId ? [signals.caseId] : [],
     })
-    .select(SCORE_COLUMNS)
+    .select('id')
     .single();
   if (error) {
     console.error(`[conversion] score insert failed: ${error.code}`);
@@ -461,8 +514,17 @@ export async function runConversionCheck(args: {
       error.hint === 'PERSONAL_CHAT' ? 409 : 500
     );
   }
+  const id = (data as { id?: unknown } | null)?.id;
+  if (typeof id !== 'string') throw new ConversionError('store_failed', 500);
+  const { data: seen, error: readErr } = await db
+    .from('conversation_conversion_scores')
+    .select(SCORE_COLUMNS)
+    .eq('id', id)
+    .maybeSingle();
+  if (readErr) throw new ConversionError('store_failed', 500);
+  if (!seen) return { score: null, hidden: true };
   const names = await memberNames(db, accountId, [args.userId]);
-  const score = scoreFromRow(data, names);
+  const score = scoreFromRow(seen, names);
   if (!score) throw new ConversionError('store_failed', 500);
-  return score;
+  return { score, hidden: false };
 }

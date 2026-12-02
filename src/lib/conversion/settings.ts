@@ -42,9 +42,7 @@ export function parseConversionSettingsBody(
 }
 
 /** The GET answer, checked. */
-export function parseConversionSettingsResponse(
-  raw: unknown
-): {
+export function parseConversionSettingsResponse(raw: unknown): {
   settings: ConversionSettings;
   capabilities: ConversionCapabilities;
 } | null {
