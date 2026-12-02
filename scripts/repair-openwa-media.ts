@@ -272,7 +272,10 @@ async function main() {
   console.log(
     `\n${fixed.length} messages ${apply ? 'repaired' : 'recoverable'}, ${skipped.length} left alone`
   );
-  for (const s of skipped) console.log(`  skip ${s}`);
+  for (const s of skipped) {
+    const safe = s.replace(/[\r\n]+/g, ' ').replace(/[\u0000-\u001f\u007f]/g, ' ');
+    console.log(`  skip ${safe}`);
+  }
 
   // 4. NAS archive rows of those messages.
   const byMsg = new Map(fixed.map((f) => [f.id, f]));
