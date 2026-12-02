@@ -41,6 +41,7 @@ DECLARE
   b1 UUID; b2 UUID;               -- (b) no time / impossible time
   p1a UUID; p1b UUID; p2 UUID; p3 UUID;  -- (c) pin v1 (two chunks), v2, cleared
   d_nopin UUID; d_bank UUID; d_case UUID; d_forgot UUID; d_subj UUID;  -- (d)
+  d_zero UUID; d_markold UUID; d_target UUID;  -- (d) leading zero; (g) mark target
   v_n      INT;
   v_m      INT;
   v_b      BOOLEAN;
@@ -121,11 +122,13 @@ BEGIN
   d_subj := brain_item_upsert_subject(a_acct, 'timeline', k3 || ':approved:2026-02-03T00:00:00.000Z', k3, NULL, NULL,
                                       'Stage changed from docs to approved', false, NULL, NULL, 'system:stage',
                                       'stage:' || k3, tx);
+  -- A pin id with a leading zero is not the pin of that number.
+  d_zero := brain_item_upsert(a_acct, 'pinned', '0' || pin2::text, NULL, NULL, 'ADCB', 'product_rules: zero padded', false, NULL, u_owner, NULL);
   n := n + 1;
   SELECT count(*) INTO v_m FROM brain_items
-   WHERE item_id IN (s1, s2, s3, b1, b2, p1a, p1b, p2, p3, d_nopin, d_bank, d_case, d_forgot, d_subj);
-  IF v_n <> 1 OR v_m <> 14 THEN
-    failed := failed || format('fixture: %s of 14 items stored, forget returned %s', v_m, v_n);
+   WHERE item_id IN (s1, s2, s3, b1, b2, p1a, p1b, p2, p3, d_nopin, d_bank, d_case, d_forgot, d_subj, d_zero);
+  IF v_n <> 1 OR v_m <> 15 THEN
+    failed := failed || format('fixture: %s of 15 items stored, forget returned %s', v_m, v_n);
   END IF;
   n := n + 1;
   SELECT count(*) INTO v_n FROM brain_items WHERE account_id = a_acct AND subject_key IS NOT NULL;
@@ -190,7 +193,7 @@ BEGIN
   -- ---------- (d) left untouched ----------
   n := n + 1;
   SELECT string_agg(format('%s=%s@%s', item_id, subject_key, subject_at), ', ') INTO v_t
-    FROM brain_items WHERE item_id IN (d_nopin, d_bank, d_case, d_forgot) AND subject_key IS NOT NULL;
+    FROM brain_items WHERE item_id IN (d_nopin, d_bank, d_case, d_forgot, d_zero) AND subject_key IS NOT NULL;
   IF v_t IS NOT NULL THEN failed := failed || format('(d) items that are not the backfill''s got a subject: %s', v_t); END IF;
   SELECT subject_key, subject_at INTO v_key, v_at FROM brain_items WHERE item_id = d_subj;
   IF v_key IS DISTINCT FROM 'stage:' || k3 OR v_at IS DISTINCT FROM tx THEN
@@ -213,6 +216,19 @@ BEGIN
   n := n + 1;
   v_n := brain_backfill_subjects();
   IF v_n <> 0 THEN failed := failed || format('(e) a second backfill updated %s rows', v_n); END IF;
+
+  -- ---------- (g) an item a staff mark names as the replacement is skipped ----------
+  -- (after (e), so this call can only update what is created here)
+  n := n + 1;
+  d_target := brain_item_upsert(a_acct, 'pinned', pin1::text, NULL, NULL, 'ADCB', 'product_rules: the newer word', false, NULL, u_owner, NULL);
+  d_markold := brain_item_upsert_subject(a_acct, 'pinned', 'bsbf-markold', NULL, NULL, 'ADCB', 'bank_contacts: call the branch',
+                                         false, NULL, u_owner, NULL, 'pin:ADCB:bank_contacts', tx);
+  v_b := brain_item_mark_replaced(u_owner, a_acct, d_markold, d_target);
+  v_n := brain_backfill_subjects();
+  SELECT subject_key INTO v_key FROM brain_items WHERE item_id = d_target;
+  IF v_b IS NOT TRUE OR v_n <> 0 OR v_key IS NOT NULL THEN
+    failed := failed || format('(g) mark %s; backfill updated %s; the marked replacement got %s', v_b, v_n, v_key);
+  END IF;
 
   -- ---------- (f) privileges ----------
   n := n + 1;

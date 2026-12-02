@@ -33,7 +33,8 @@
 --
 -- Only live items without a subject are touched (set once; erasure
 -- records are left alone). A computed key that fails 386's CHECK pattern
--- is skipped, never an error. The pages of every updated item are marked
+-- is skipped, never an error, and so is an item an active staff mark
+-- names as the replacement. The pages of every updated item are marked
 -- dirty (195), once per account, so summaries drop replaced items at the
 -- next rebuild. Returns the number of items updated.
 --
@@ -124,13 +125,15 @@ BEGIN
        AND i.text LIKE 'Stage changed%'
     UNION ALL
     -- Pin versions: the pin of that id in the item's account, of the
-    -- item's bank. The CASE keeps the cast off ids that are not numbers.
+    -- item's bank. The CASE keeps the cast off ids that are not numbers;
+    -- no leading zero, so '04' is not taken for pin 4 (ids are written
+    -- as the bigint's own text).
     SELECT i.item_id,
            'pin:' || w.bank_code || ':' || p.kind,
            p.created_at
       FROM public.brain_items i
       JOIN public.bank_ws_pins p
-        ON p.id = CASE WHEN i.source_id ~ '^[0-9]{1,18}$' THEN i.source_id::bigint END
+        ON p.id = CASE WHEN i.source_id ~ '^[1-9][0-9]{0,17}$' THEN i.source_id::bigint END
        AND p.account_id = i.account_id
       JOIN public.bank_workspaces w
         ON w.id = p.bank_ws_id AND w.account_id = i.account_id
@@ -145,6 +148,12 @@ BEGIN
      WHERE i.item_id = c.item_id
        AND i.subject_key IS NULL AND i.deleted_at IS NULL
        -- 386's CHECK pattern: a key it would refuse is skipped.
+       -- An item a staff mark names as the replacement is skipped: once
+       -- slotted, an older time could put it behind the very item that
+       -- was marked replaced by it, and neither would read as current.
+       -- Possible only when marks were made between 386 and 387.
+       AND NOT EXISTS (SELECT 1 FROM public.brain_item_replacements m
+                        WHERE m.new_item_id = i.item_id AND m.undone_at IS NULL)
        AND c.k ~ '^(stage:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|pin:[^:[:space:]]{1,64}:[a-z_]{1,40})$'
     RETURNING i.account_id, i.item_id
   )
