@@ -3,7 +3,8 @@
  * Server-only. CONVERSION_SERVER_URL and CONVERSION_SERVER_TOKEN are read
  * at call time: unset means "not configured". Never throws: every failure
  * is a code. The request carries the workspace's OpenAI key, so the URL
- * must be on the private network; redirects are refused, the answer is
+ * must be on the private network, and plain http is refused unless the
+ * host is loopback or private (`isPrivateHost`); redirects are refused, the answer is
  * read up to RESPONSE_MAX_BYTES and checked field by field.
  */
 import { CONVERSION_MODEL_VERSION } from './constants';
@@ -16,6 +17,38 @@ export const RESPONSE_MAX_BYTES = 64 * 1024;
 export interface SidecarConfig {
   url: string;
   token: string;
+}
+
+/**
+ * Whether plain HTTP is acceptable to this host: it never leaves the
+ * machine or the private network. Loopback (localhost, 127/8, ::1),
+ * RFC 1918 (10/8, 172.16/12, 192.168/16), link-local (169.254/16,
+ * fe80::/10), unique-local IPv6 (fc00::/7), and a single-label name with
+ * no dot (a Docker/Compose service name, resolved on the private
+ * network). Any other host needs https: across hosts, use TLS.
+ */
+export function isPrivateHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h.endsWith('.localhost')) return true;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return (
+      a === 127 ||
+      a === 10 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254)
+    );
+  }
+  if (h.includes(':')) {
+    return (
+      h === '::1' ||
+      /^f[cd][0-9a-f]{0,2}:/.test(h) ||
+      /^fe[89ab][0-9a-f]?:/.test(h)
+    );
+  }
+  return h !== '' && !h.includes('.');
 }
 
 export function conversionServerConfig(
@@ -31,6 +64,13 @@ export function conversionServerConfig(
     return null;
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  // The request body carries the workspace's OpenAI key and the chat.
+  if (parsed.protocol === 'http:' && !isPrivateHost(parsed.hostname)) {
+    console.error(
+      '[conversion] CONVERSION_SERVER_URL is plain http to a public host; use https'
+    );
+    return null;
+  }
   return { url: parsed.origin + parsed.pathname.replace(/\/+$/, ''), token };
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   conversionServerConfig,
+  isPrivateHost,
   parseSidecarResult,
   RESPONSE_MAX_BYTES,
   scoreWithSidecar,
@@ -179,5 +180,52 @@ describe('parseSidecarResult', () => {
       })
     ).toBeNull();
     expect(parseSidecarResult(null)).toBeNull();
+  });
+});
+
+describe('plain http only on the private network', () => {
+  const cfg = (url: string) =>
+    conversionServerConfig({
+      CONVERSION_SERVER_URL: url,
+      CONVERSION_SERVER_TOKEN: 't',
+    });
+
+  it('accepts http to loopback, private, link-local and single-label hosts', () => {
+    for (const url of [
+      'http://localhost:8090',
+      'http://127.0.0.1:8099',
+      'http://10.1.2.3:8090',
+      'http://172.16.0.5:8090',
+      'http://172.31.255.1:8090',
+      'http://192.168.1.10:8090',
+      'http://169.254.10.1:8090',
+      'http://[::1]:8090',
+      'http://[fd12:3456::1]:8090',
+      'http://[fe80::1]:8090',
+      'http://conversion:8090',
+    ])
+      expect(cfg(url), url).not.toBeNull();
+  });
+
+  it('refuses http to any other host, and accepts https anywhere', () => {
+    for (const url of [
+      'http://conversion.example.com',
+      'http://8.8.8.8:8090',
+      'http://172.32.0.1:8090',
+      'http://192.169.1.1:8090',
+      'http://[2001:db8::1]:8090',
+    ])
+      expect(cfg(url), url).toBeNull();
+    expect(cfg('https://conversion.example.com')).toEqual({
+      url: 'https://conversion.example.com',
+      token: 't',
+    });
+  });
+
+  it('isPrivateHost', () => {
+    expect(isPrivateHost('LOCALHOST')).toBe(true);
+    expect(isPrivateHost('api.localhost')).toBe(true);
+    expect(isPrivateHost('public.example')).toBe(false);
+    expect(isPrivateHost('')).toBe(false);
   });
 });
