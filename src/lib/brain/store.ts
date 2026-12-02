@@ -11,9 +11,10 @@
  * with `reason: null` and only the SQLSTATE, never the database's text.
  *
  * SupabaseCosineIndex is the VectorIndex without pgvector: vectors are stored
- * as real[] (brain_embedding_put) and brain_search_candidates computes cosine
- * similarity in SQL over the role-visible candidate set, next to the keyword
- * rank.
+ * as real[] (brain_embedding_put) and brain_search_candidates_v2 computes
+ * cosine similarity in SQL over the role-visible candidate set, next to the
+ * keyword rank, and says which rows a later item replaced (search.ts folds
+ * them).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -109,6 +110,10 @@ export function parseCandidate(r: Row): BrainCandidate | null {
   const itemId = str(r.item_id);
   const sourceKind = str(r.source_kind);
   const createdAt = new Date(String(r.created_at));
+  const replacedAt =
+    r.replaced_at === null || r.replaced_at === undefined
+      ? null
+      : new Date(String(r.replaced_at));
   if (!itemId || !sourceKind || !KINDS.has(sourceKind)) return null;
   if (Number.isNaN(createdAt.getTime())) return null;
   return {
@@ -123,6 +128,10 @@ export function parseCandidate(r: Row): BrainCandidate | null {
     createdAt,
     cosine: num(r.cosine),
     kwRank: num(r.kw_rank),
+    replacedAt:
+      replacedAt && !Number.isNaN(replacedAt.getTime()) ? replacedAt : null,
+    replacedBy: str(r.replaced_by),
+    pulledFor: str(r.pulled_for),
   };
 }
 
@@ -222,7 +231,7 @@ export class SupabaseCosineIndex implements VectorIndex {
 
   async candidates(q: VectorQuery): Promise<BrainCandidate[]> {
     const f = q.filters ?? {};
-    const data = await call(this.db, 'brain_search_candidates', {
+    const data = await call(this.db, 'brain_search_candidates_v2', {
       p_actor: q.actorId,
       p_account: q.accountId,
       p_query: q.queryText,
