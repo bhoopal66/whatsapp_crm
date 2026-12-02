@@ -253,8 +253,8 @@ package 035a-c. `docs/case-desk.md` is the contract.
   `questions/desk-intake.ts`: a wording change is a new version and
   restarts the evaluation). Text only (a PDF's text layer; no OCR), masked
   in the check (`redact` plus `maskDateOfBirth`). Not asked yet: J4/J5
-  (the tray's own suggestion covers J4), J8 (needs a second request after
-  J3), and J9 is built but the runner does not feed it earlier versions.
+  (the tray's own suggestion covers J4) and J8 (needs a second request
+  after J3). J9 is fed from 386 (below).
   `desk_judge_demote_due` (daily, rolling 7 days, at least 20 decided
   Strong answers) demotes in SQL and returns the last day's demotions, so
   `runDeskJudgeDemotions` raises the lead's task idempotently
@@ -267,6 +267,21 @@ package 035a-c. `docs/case-desk.md` is the contract.
   Thresholds are edited in Settings -> Case desk (`ThresholdRow`), checked
   client-side with `thresholdPairError`, the route's and 367's rule.
   `verify-desk-judgments-read.sql`.
+- **386 (J9, re-scans).** A `desk_judgments` row is about an upload
+  (`item_id`) OR a filed file (`file_id` + `compared_file_id`, J9a-c
+  only; `desk_judgments_subject_check`), so 367's thresholds, precision
+  and demotion cover J9 unchanged. The one rule for "an earlier version"
+  is `desk_judge_earlier_files`: same case and document type,
+  classified (superseded counts), a PDF, never the same sha256, newest
+  first, at most 3. The runner asks a waiting upload that names a case
+  inside its one request (`desk_judge_previous_files` → `previous`). Filed
+  files go through `runDeskFileRescans`: `desk_judge_files_due`, then one
+  request with `rescanOnly` (no J7), then `desk_file_judgment_record`.
+  That function refuses a compared file that is not an earlier version.
+  J9a is the first earlier version that had text. A filed file's
+  decision comes only from `desk_file_judgment_decide` (case writers,
+  shown rows); `desk_file_judgments_shown` bands by the current
+  thresholds, as 383 does. `verify-desk-judge-rescans.sql`.
 - **383.** `desk_judgments_shown` (restated, apply in order, once after
   373) recomputes each row's band from `p_answer` and the CURRENT
   `desk_judge_thresholds` (Strong only while set, not demoted and met;

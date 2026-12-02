@@ -47,6 +47,11 @@ import {
   type JudgeSettings,
   type ShownJudgment,
 } from './judge';
+import {
+  parseFileRescans,
+  type FileRescan,
+  type RescanDecision,
+} from './rescans';
 
 export const DESK_REFUSALS = [
   'INVALID',
@@ -1281,6 +1286,46 @@ export class DeskStore {
       })
     )[0];
     return parseJudgeSettings(r);
+  }
+
+  /**
+   * Jev's shown re-scan answers on a case's files (386), for someone who
+   * may read the case; NOT_ALLOWED otherwise. Advice only.
+   */
+  async fileRescans(
+    actor: string,
+    account: string,
+    caseId: string
+  ): Promise<FileRescan[]> {
+    return parseFileRescans(
+      await this.rpc('desk_file_judgments_shown', {
+        p_actor: actor,
+        p_account: account,
+        p_case: caseId,
+      })
+    );
+  }
+
+  /**
+   * A person's yes / no on a shown re-scan answer (386); who may change
+   * the case (NOT_ALLOWED), FILE_NOT_FOUND when nothing was shown there.
+   */
+  async decideFileRescan(
+    actor: string,
+    account: string,
+    fileId: string,
+    comparedFileId: string,
+    decision: RescanDecision
+  ): Promise<number> {
+    const r = await this.rpc('desk_file_judgment_decide', {
+      p_actor: actor,
+      p_account: account,
+      p_file: fileId,
+      p_compared: comparedFileId,
+      p_decision: decision,
+    });
+    const n = Number(Array.isArray(r) ? r[0] : r);
+    return Number.isFinite(n) ? n : 0;
   }
 
   /** Owners and admins; setting a threshold clears its demotion. */

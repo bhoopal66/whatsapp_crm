@@ -460,6 +460,21 @@ switch, then per bank **Off**, **Shadow** or **On**.
   text, file name, caption or note** is stored with it. What is sent is
   text only (never the file), with passport, Emirates ID and IBAN
   numbers and dates of birth masked, through the AI transfer register.
+- **Re-scans (386):** Jev also asks whether a new file is the same
+  document as an earlier version, re-scanned. It compares the new
+  file's text with up to three earlier PDF versions of the same document
+  on the case, newest first, and never with a file that has the same
+  bytes (that is code's to see). It asks this in two places: an upload
+  waiting to be sorted that names a case (no kind, a bank mismatch, or a
+  filing that failed), and a file **filed onto a case**. A file filed
+  straight onto a case never waits in the queue, so this is where most
+  re-scans arrive. For filed files, a classified PDF from the last 7 days
+  on an open case is checked while its bank is in shadow or on. In mode
+  On, the case's **Files** shows *"Jev: v3 looks like a re-scan of v2"*
+  with its band under that document. Whoever may change the case answers
+  *It is a re-scan* or *It is not*, and that answer is what the daily
+  precision check measures for J9. Until people answer, J9's Strong band
+  is never checked, so start J9 with a Possible threshold only.
 - Jev never files, links, rejects, marks a duplicate, changes a stage or
   sends anything.
 
@@ -543,6 +558,7 @@ Refusals answer `{ error, code }`.
 | `GET /settings`, `PUT /settings` | staff / owners and admins | routing switch, desk numbers, escalation delay |
 | `PUT /duty` | team leaders and up | `{ userId }` or `null` |
 | `GET /judge`, `PUT /judge` | staff / owners and admins | Jev on uploads: `{ enabled, strongTarget }` (367) |
+| `GET /cases/[id]/rescans`, `POST` | case readers / who may change the case | Jev's re-scan hints on the case's files; `{ fileId, comparedFileId, decision }` records yes or no (386) |
 | `PUT /judge/banks/[code]` | owners and admins | `{ mode }`: off, shadow or on |
 | `PUT /judge/thresholds/[question]` | owners and admins | `{ strong, possible }`, each null or (0, 1] |
 

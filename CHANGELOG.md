@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: Jev spots re-scans of a case's documents (**Migration required: 386**)
+
+- Jev asks whether a new file is the same document as an earlier version, re-scanned. It checks files filed onto a case, which is where re-scans arrive, and uploads waiting to be sorted that name a case. It compares with up to three earlier PDF versions of the same document, never with a file that has the same bytes.
+- In mode On, the case's **Files** shows "Jev: v3 looks like a re-scan of v2" with its band. Whoever may change the case answers **It is a re-scan** or **It is not**, and those answers are what Jev's daily precision check measures for this question. Nothing is filed, removed or replaced.
+- Off until Jev is switched on for the workspace and the case's bank is in Shadow or On. Set a Possible threshold for J9a-c first; Strong is only checked once people have answered.
+- Apply `supabase/migrations/386_desk_judge_previous_files.sql` after 367 and 383. It is re-runnable and restates nothing.
+
 ### Added: create deals through the public API and the MCP server (**Migration required: 385**)
 
 - `POST /api/v1/deals` (scope `deals:write`) opens a deal.

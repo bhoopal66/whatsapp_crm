@@ -13441,7 +13441,20 @@
       "generic": "문제가 발생했습니다. 다시 시도하세요."
     },
     "downloadBlocked": "브라우저가 새 탭을 차단했습니다. 이 사이트의 팝업을 허용하고 다시 시도하세요.",
-    "buildLoadFailed": "조합된 케이스 파일을 불러오지 못했습니다."
+    "buildLoadFailed": "조합된 케이스 파일을 불러오지 못했습니다.",
+    "rescan": {
+      "hint": "Jev: v{version}은(는) v{earlier}을(를) 다시 스캔한 것으로 보입니다",
+      "hintUnnamed": "Jev: 이 파일은 이전 버전을 다시 스캔한 것으로 보입니다",
+      "bands": {
+        "strong": "강함",
+        "possible": "가능"
+      },
+      "saidYes": "다시 스캔한 파일로 표시됨",
+      "saidNo": "다시 스캔한 파일이 아님으로 표시됨",
+      "yes": "다시 스캔한 파일입니다",
+      "no": "아닙니다",
+      "saveFailed": "답변을 저장하지 못했습니다. 다시 시도하세요."
+    }
   },
   "CaseSnooze": {
     "snooze": "다시 알림",

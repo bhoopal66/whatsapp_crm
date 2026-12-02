@@ -59,10 +59,16 @@ import {
   parseDocumentsResponse,
   type CustomerDocumentView,
 } from '@/lib/customer-docs/view';
+import {
+  parseRescansBody,
+  rescansFor,
+  type FileRescan,
+} from '@/lib/desk/rescans';
 import { cn } from '@/lib/utils';
 
 import { sendCaseRequest } from './case-dialogs';
 import { TabStatus, useCaseResource, useWhen } from './tab-kit';
+import { RescanHints } from './rescan-hints';
 
 const CHIP_TONE: Record<CaseFileChip, string> = {
   missing: 'bg-muted text-muted-foreground',
@@ -119,6 +125,12 @@ export function CaseFilesSection({
     reload: reloadBuild,
   } = useCaseResource(`/api/cases/${encodeURIComponent(caseId)}/build`, parseCaseBuild);
   const build = buildData?.build ?? null;
+  // Jev's re-scan hints (386); advice only, and nothing when they cannot
+  // be read (Jev off for the bank, 386 not applied, no right to read).
+  const { data: rescans, reload: reloadRescans } = useCaseResource(
+    `/api/desk/cases/${encodeURIComponent(caseId)}/rescans`,
+    parseRescansBody
+  );
   const [dialog, setDialog] = useState<{
     kind: 'attach' | 'upload';
     spec: CaseFileSpecView;
@@ -206,6 +218,8 @@ export function CaseFilesSection({
               label={labelOf(row.spec.docKey)}
               canAct={canAct}
               caseId={caseId}
+              rescans={rescans ?? []}
+              onRescanAnswered={() => void reloadRescans()}
               settle={settle}
               onAttach={() => setDialog({ kind: 'attach', spec: row.spec })}
               onUpload={() => setDialog({ kind: 'upload', spec: row.spec })}
@@ -255,6 +269,8 @@ function DocRow({
   label,
   canAct,
   caseId,
+  rescans,
+  onRescanAnswered,
   settle,
   onAttach,
   onUpload,
@@ -263,6 +279,8 @@ function DocRow({
   label: string;
   canAct: boolean;
   caseId: string;
+  rescans: FileRescan[];
+  onRescanAnswered: () => void;
   settle: (r: Reply, success: string | null) => boolean;
   onAttach: () => void;
   onUpload: () => void;
@@ -272,6 +290,8 @@ function DocRow({
   const [reuse, setReuse] = useState<CaseFileView | null>(null);
   const { current, history } = row;
   const versions = history.length + (current ? 1 : 0);
+  const docFiles = current ? [current, ...history] : history;
+  const hints = rescansFor(rescans, docFiles.map((f) => f.id));
 
   return (
     <li className="space-y-1.5 py-2">
@@ -304,6 +324,13 @@ function DocRow({
                 .join(' · ')}
             </p>
           )}
+          <RescanHints
+            caseId={caseId}
+            hints={hints}
+            files={docFiles}
+            canAnswer={canAct}
+            onAnswered={onRescanAnswered}
+          />
           {row.failures.length > 0 && (
             <ul className="text-destructive space-y-0.5 text-xs">
               {row.failures.map((c, i) => (
