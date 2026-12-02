@@ -21,6 +21,12 @@ and polish.
 - Scanned PDFs are not read yet (no page renderer); they show **Not read** with the reason.
 - Self-hosting: apply `supabase/migrations/386_doc_reading.sql` (re-runnable). Optional environment: `TESSERACT_LANG_PATH` (your own `eng`/`ara` language data; otherwise the copy shipped with the app is used, so no internet route is needed), `TESSERACT_CACHE_PATH`, and `IMAGE_SR_URL` + `IMAGE_SR_TOKEN` for the enhancement server (`scripts/image-sr-server`, marked unverified: it needs a GPU and was not run here). Guide: `docs/doc-reading.md`.
 
+### Added: Jev's line on the case desk Overview
+
+- Under the Overview table, team leaders and up see the banks Jev is on and in shadow for. Beside them is its Strong precision over the last 7 days: of the Strong answers a sorter has since decided, how many matched. The workspace's target is shown with it, in green at or above the target and amber below.
+- Owners and admins get **Turn off**, which switches Jev off for the workspace and keeps the target. Switch it back on in Settings → Case desk.
+- No migration: it reads what migration 367 already stores.
+
 ### Added: create deals through the public API and the MCP server (**Migration required: 385**)
 
 - `POST /api/v1/deals` (scope `deals:write`) opens a deal.

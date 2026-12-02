@@ -9,9 +9,12 @@ import {
   bandBadge,
   judgeQuestionKey,
   judgmentWording,
+  jevBankModes,
   jevMayShow,
+  parseJudgePrecision,
   parseJudgeSettings,
   parseThresholdInput,
+  strongPrecision,
   thresholdPairError,
   thresholdRows,
   thresholdValue,
@@ -261,5 +264,82 @@ describe('jevMayShow', () => {
         banks: [{ bankCode: 'ENBD', mode: 'on' }],
       })
     ).toBe(false);
+  });
+});
+
+describe('the Overview Jev line', () => {
+  const row = (over: object) => ({
+    question_id: 'J1',
+    bank_code: 'RAK',
+    band: 'strong',
+    decided: 10,
+    correct: 9,
+    hit_rate: '0.9000',
+    ...over,
+  });
+
+  it('parses precision rows and drops malformed ones', () => {
+    expect(parseJudgePrecision(null)).toEqual([]);
+    expect(parseJudgePrecision({ question_id: 'J1' })).toEqual([]);
+    expect(
+      parseJudgePrecision([
+        row({}),
+        row({ bank_code: null, band: 'possible', decided: '4', correct: '2' }),
+        row({ band: 'none' }),
+        row({ question_id: 7 }),
+        row({ decided: -1 }),
+        row({ correct: 11 }),
+        row({ decided: 'x' }),
+        row({ bank_code: 5 }),
+        'junk',
+      ])
+    ).toEqual([
+      {
+        questionId: 'J1',
+        bankCode: 'RAK',
+        band: 'strong',
+        decided: 10,
+        correct: 9,
+      },
+      {
+        questionId: 'J1',
+        bankCode: null,
+        band: 'possible',
+        decided: 4,
+        correct: 2,
+      },
+    ]);
+  });
+
+  it('sums Strong only, null when nothing was decided', () => {
+    const rows = parseJudgePrecision([
+      row({}),
+      row({ question_id: 'J2', decided: 60, correct: 60 }),
+      row({ band: 'possible', decided: 100, correct: 1 }),
+    ]);
+    expect(strongPrecision(rows)).toEqual({ decided: 70, correct: 69 });
+    expect(
+      strongPrecision(rows.filter((r) => r.band === 'possible'))
+    ).toBeNull();
+    expect(strongPrecision([])).toBeNull();
+  });
+
+  it('lists on and shadow banks by name, off banks omitted', () => {
+    const s: JudgeSettings = {
+      enabled: true,
+      strongTarget: 0.98,
+      thresholds: [],
+      banks: [
+        { bankCode: 'ENBD', mode: 'on' },
+        { bankCode: 'CBD', mode: 'shadow' },
+        { bankCode: 'FAB', mode: 'off' },
+        { bankCode: 'RAK', mode: 'on' },
+      ],
+    };
+    const names: Record<string, string> = { RAK: 'RAKBANK' };
+    expect(jevBankModes(s, (c) => names[c] ?? c)).toEqual({
+      on: ['ENBD', 'RAKBANK'],
+      shadow: ['CBD'],
+    });
   });
 });
