@@ -14379,7 +14379,7 @@
       "jev": {
         "label": "Jev:",
         "off": "꺼짐",
-        "noBank": "켜짐, 하지만 섀도 또는 켜짐 상태인 은행이 없습니다",
+        "noBank": "켜져 있지만 섀도 또는 켜짐 상태인 은행이 없습니다",
         "onBanks": "켜짐 ({banks})",
         "shadowBanks": "섀도 ({banks})",
         "separator": ", ",

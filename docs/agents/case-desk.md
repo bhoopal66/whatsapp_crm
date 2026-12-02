@@ -277,7 +277,10 @@ package 035a-c. `docs/case-desk.md` is the contract.
   calls 367's `desk_judge_precision` for the last 7 days (team leaders
   and up). `strongPrecision` sums the `strong` rows only, and
   `JevOverviewLine` (`components/desk/jev-overview-line.tsx`) compares
-  that sum with `strong_target`. Turn off is `desk_judge_set(false,
+  that sum with `strong_target`. `strongPermille` rounds the share DOWN
+  to a tenth of a percent: the target is `numeric(4,3)` and the daily
+  check demotes on the exact share, so a rounded-up 98.0% would read as
+  met while Strong is being switched off. Turn off is `desk_judge_set(false,
   target)`, so the database decides who may. The settings and precision
   reads run beside the overview's own read, and a failed read never
   breaks the table.

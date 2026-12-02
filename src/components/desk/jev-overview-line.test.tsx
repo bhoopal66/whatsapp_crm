@@ -28,6 +28,7 @@ import { findElements, render, resetHooks, settle } from '@/test/hook-renderer';
 
 import {
   JevOverviewLine,
+  strongPermille,
   useJevOverview,
   type JevOverview,
 } from './jev-overview-line';
@@ -151,6 +152,20 @@ describe('useJevOverview', () => {
     expect(toast.success).toHaveBeenCalledWith('turnedOff');
   });
 
+  it('sends one Turn off however fast it is clicked', async () => {
+    api.judge.mockResolvedValue(ok(SETTINGS));
+    api.judgePrecision.mockResolvedValue(ok({ since: '', rows: [] }));
+    api.setJudge.mockResolvedValue(ok({ ...SETTINGS, enabled: false }));
+    render(() => useJevOverview());
+    await settle();
+    const first = render(() => useJevOverview());
+    first.turnOff();
+    first.turnOff();
+    await settle();
+    expect(api.setJudge).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the settings when turning off is refused', async () => {
     api.judge.mockResolvedValue(ok(SETTINGS));
     api.judgePrecision.mockResolvedValue(ok({ since: '', rows: [] }));
@@ -192,13 +207,27 @@ describe('JevOverviewLine', () => {
   it('gives the Strong precision against the target, in tone', () => {
     const met = line({ strong: { decided: 70, correct: 69 } });
     expect(text(met)).toContain(
-      'precision:{"rate":"98.6%","correct":69,"decided":70,"target":"98%"}'
+      'precision:{"rate":"98.5%","correct":69,"decided":70,"target":"98.0%"}'
     );
     expect(withClass(met, 'text-success')).toHaveLength(1);
     expect(withClass(met, 'text-warning')).toHaveLength(0);
     const below = line({ strong: { decided: 50, correct: 45 } });
     expect(withClass(below, 'text-warning')).toHaveLength(1);
     expect(withClass(below, 'text-success')).toHaveLength(0);
+  });
+
+  it('rounds down, so the figure and its tone agree with the daily check', () => {
+    // 489 of 499 is 0.97996: below a 0.98 target, as the daily check says.
+    const under = line({ strong: { decided: 499, correct: 489 } });
+    expect(text(under)).toContain('"rate":"97.9%"');
+    expect(withClass(under, 'text-warning')).toHaveLength(1);
+    // Exactly on the target meets it.
+    const on = line({ strong: { decided: 50, correct: 49 } });
+    expect(text(on)).toContain('"rate":"98.0%"');
+    expect(withClass(on, 'text-success')).toHaveLength(1);
+    expect(strongPermille({ decided: 100, correct: 29 })).toBe(290);
+    expect(strongPermille({ decided: 3, correct: 2 })).toBe(666);
+    expect(strongPermille({ decided: 7, correct: 7 })).toBe(1000);
   });
 
   it('says nothing was checked yet, and nothing when the read failed', () => {

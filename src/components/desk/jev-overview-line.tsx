@@ -8,7 +8,7 @@
  * the workspace switch. Nothing is shown when the settings cannot be read
  * (367 not applied); a precision read that fails drops only that part.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -48,30 +48,48 @@ export function useJevOverview(): JevOverview {
     undefined
   );
   const [busy, setBusy] = useState(false);
+  // Refs, not state: a second click before the re-render, or an answer
+  // after the tab has gone, must see the current value.
+  const live = useRef(true);
+  const sending = useRef(false);
   useEffect(() => {
-    let live = true;
+    live.current = true;
     void deskApi.judge().then((r) => {
-      if (live && r.ok) setSettings(r.data);
+      if (live.current && r.ok) setSettings(r.data);
     });
     void deskApi.judgePrecision().then((r) => {
-      if (live && r.ok) setStrong(strongPrecision(r.data.rows));
+      if (live.current && r.ok) setStrong(strongPrecision(r.data.rows));
     });
     return () => {
-      live = false;
+      live.current = false;
     };
   }, []);
   const turnOff = useCallback(() => {
-    if (!settings || busy) return;
+    if (!settings || sending.current) return;
+    sending.current = true;
     setBusy(true);
     void deskApi.setJudge(false, settings.strongTarget).then((r) => {
+      sending.current = false;
+      if (!live.current) return;
       setBusy(false);
       if (r.ok) {
         setSettings(r.data);
         toast.success(t('turnedOff'));
       } else toast.error(r.error);
     });
-  }, [settings, busy, t]);
+  }, [settings, t]);
   return { settings, strong, busy, turnOff };
+}
+
+/**
+ * The share matched, in tenths of a percent, rounded DOWN. The target is
+ * stored to three places (numeric(4,3)) and the daily check demotes Strong
+ * when the exact share is below it, so a share shown and coloured this way
+ * meets the target exactly when the daily check says it does (0.97996
+ * reads 97.9%, below 98.0%, never a rounded-up 98.0%).
+ */
+export function strongPermille(t: StrongTally): number {
+  return Math.floor((t.correct * 1000) / t.decided + 1e-9);
 }
 
 export function JevOverviewLine({
@@ -88,11 +106,13 @@ export function JevOverviewLine({
   const t = useTranslations('Desk.overview.jev');
   const locale = useLocale();
   if (!settings) return null;
-  const pct = (n: number) =>
+  const pct = (permille: number) =>
     new Intl.NumberFormat(locale, {
       style: 'percent',
+      minimumFractionDigits: 1,
       maximumFractionDigits: 1,
-    }).format(n);
+    }).format(permille / 1000);
+  const target = Math.round(settings.strongTarget * 1000);
   const list = (names: string[]) => names.join(t('separator'));
   const modes = jevBankModes(settings, nameOf);
   const state = !settings.enabled
@@ -119,16 +139,14 @@ export function JevOverviewLine({
         (strong ? (
           <span
             className={
-              strong.correct / strong.decided >= settings.strongTarget
-                ? 'text-success'
-                : 'text-warning'
+              strongPermille(strong) >= target ? 'text-success' : 'text-warning'
             }
           >
             {t('precision', {
-              rate: pct(strong.correct / strong.decided),
+              rate: pct(strongPermille(strong)),
               correct: strong.correct,
               decided: strong.decided,
-              target: pct(settings.strongTarget),
+              target: pct(target),
             })}
           </span>
         ) : (
