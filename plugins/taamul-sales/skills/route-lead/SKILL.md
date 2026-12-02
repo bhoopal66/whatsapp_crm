@@ -27,7 +27,7 @@ card is accepted or overridden, and overrides feed back into the rules.
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks) for the lead's contact, chats and the open-deal ownership match; another connected CRM or an upload for the unrouted queue and account ownership when kept there, and the ownership write only in a CRM that can write; say which was used | no (files fallback: pasted lead / uploaded queue export) |
-| taamul-connect | new WhatsApp leads and their chats (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); an existing contact matched by phone; open deals and their owners (`list_deals` by contact_id); the info-request message to the lead (`send_message`, only when writes are on and the router asks); a deal's owner (`update_deal` with `owner`, only when writes are on, the key has `deals:write` and the router accepts); a new deal for a lead that needs one (`create_deal`, same conditions). It cannot assign a chat. | no (paste-ready text) |
+| taamul-connect | new WhatsApp leads and their chats (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); an existing contact matched by phone; open deals and their owners (`list_deals` by contact_id); the approved template for an info request outside the 24-hour window (`list_templates`); the info-request message to the lead (`send_message`, only when writes are on and the router asks); a deal's owner (`update_deal` with `owner`, only when writes are on, the key has `deals:write` and the router accepts); a new deal for a lead that needs one (`create_deal`, same conditions). It cannot assign a chat. | no (paste-ready text) |
 | chat | the handoff note to the recipient or team channel | no (paste-ready text) |
 
 ## Inputs
@@ -94,12 +94,21 @@ row, actions attached; a single lead is text):
     words), one question, in the language their recent messages use
     (English, Arabic or Arabizi). Check the last inbound message time
     with `list_messages`: within 24 hours free text is fine; otherwise
-    only an approved template reaches them - ask the user once for the
-    template name, language and variables and show the template call
-    (name, language, params in order) plus the free-text question to
-    send once they reply, or, with no fitting template, say the router
-    sends one from the Taamul inbox's Templates with the text as the
-    wording guide. A lead who opted out or is marked do-not-contact gets
+    only an approved template reaches them. Call `list_templates` in
+    the lead's language (all languages when none match) before asking
+    anything, pick the sendable template whose body fits (if two fit,
+    show both and let the router pick), fill each of its `variables`
+    from the chat or CRM, and show the template call - name, language,
+    and `params` in the `variables` order (a named template lists its
+    names sorted, which may differ from the body's order) - with the
+    rendered body text, plus the free-text question to send once they
+    reply. Never send a template with a variable you could not fill:
+    ask the router for that value. When `list_templates` is absent (no
+    `templates:read`) or nothing sendable fits, ask the router once for
+    the template name, language and variables, or say the router sends
+    one from the Taamul inbox's Templates with the text as the wording
+    guide; a fitting template that is only `waiting` (in review) or
+    `paused` cannot be sent yet - say so. A lead who opted out or is marked do-not-contact gets
     no message: say so and stop for that lead. Shown paste-ready with
     the lead's name and E.164 number.
 

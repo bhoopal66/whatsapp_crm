@@ -21,6 +21,13 @@ and polish.
 - Pin versions and stage changes stored before this update are linked too (387), from the pin and stage records they came from; the case and bank summaries they feed are marked for a rebuild. Nothing is deleted, and forgetting the newest version makes the one before it current again.
 - Self-hosting: apply `supabase/migrations/386_brain_supersedes.sql` **before** deploying the new build, which searches through its new `brain_search_candidates_v2`; without it, second-brain search fails. It adds two columns to `brain_items`, a `brain_item_replacements` table (hand marks; the screens for them come later) and new functions only, changes nothing in 194–196, and is re-runnable. Then apply `supabase/migrations/387_brain_supersedes_backfill.sql` straight away, which links the existing items once (re-running it changes nothing; it refuses, changing nothing, if 386 is missing). Afterwards an owner or admin can press **Rebuild summaries** on a case's Brain tab to refresh the marked summaries.
 
+### Added: list message templates through the public API and the MCP server
+
+- `GET /api/v1/templates` (new scope `templates:read`) lists the workspace's templates, one per name and language. Each comes with its body, header, footer and buttons, and its variables in the order a send fills them.
+  - By the same rules the inbox composer uses, each template says whether the Meta number can send it now, or why not: in review, paused, or not approved.
+- The MCP server gains `list_templates`. The `taamul-sales` plugin now picks an approved template itself when a chat is outside the 24-hour window, instead of asking you for its name, language and variables.
+- No migration. Grant `templates:read` to the key in Settings → Integrations → API keys.
+
 ### Added: Jev's line on the case desk Overview
 
 - Under the Overview table, team leaders and up see the banks Jev is on and in shadow for. Beside them is its Strong precision over the last 7 days: of the Strong answers a sorter has since decided, how many matched. The workspace's target is shown with it, in green at or above the target and amber below.
