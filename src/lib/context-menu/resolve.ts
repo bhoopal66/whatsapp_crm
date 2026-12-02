@@ -51,8 +51,9 @@ export interface ResolvedLink {
 
 /**
  * Resolves a raw `href`/`src` attribute against the page URL. Returns
- * null for nothing usable: empty, unparsable, or `javascript:` (never
- * run a link's script from a menu, and its "address" is not one).
+ * null for nothing usable: empty, unparsable, or executable schemes like
+ * `javascript:`, `data:`, and `vbscript:` (never run a link's script
+ * from a menu, and its "address" is not one).
  */
 export function resolveLink(
   raw: string | null | undefined,
@@ -68,7 +69,13 @@ export function resolveLink(
   } catch {
     return null;
   }
-  if (parsed.protocol === 'javascript:') return null;
+  if (
+    parsed.protocol === 'javascript:' ||
+    parsed.protocol === 'data:' ||
+    parsed.protocol === 'vbscript:'
+  ) {
+    return null;
+  }
   const openable = parsed.protocol === 'http:' || parsed.protocol === 'https:';
   return {
     url: parsed.href,
