@@ -155,9 +155,9 @@ BEGIN
     AND pg_temp.ds_prev_item(gen_random_uuid()) = '',
     'an upload naming no case (or no upload) got earlier files');
   UPDATE intake_items SET doc_key = NULL WHERE id = i_w;
-  n := n + 1; failed := failed || pg_temp.ds_ok(pg_temp.ds_prev_item(i_w) = 'trade_licence:1,moa:1'
-    OR pg_temp.ds_prev_item(i_w) = 'moa:1,trade_licence:1',
-    format('an upload of no named type did not get every PDF but its own bytes (%s)', pg_temp.ds_prev_item(i_w)));
+  n := n + 1; failed := failed || pg_temp.ds_ok(pg_temp.ds_prev_item(i_w) = '',
+    format('an upload naming no document type got earlier files (%s)', pg_temp.ds_prev_item(i_w)));
+  UPDATE intake_items SET doc_key = 'trade_licence' WHERE id = i_w;
   UPDATE intake_items SET state = 'rejected', reject_reason = 'not ours', decided_by = u_owner, decided_at = now()
    WHERE id = i_w;
   n := n + 1; failed := failed || pg_temp.ds_ok(pg_temp.ds_prev_item(i_w) = '',
@@ -195,6 +195,17 @@ BEGIN
       'probabilities', jsonb_build_object('yes', 0.95, 'no', 0.05), 'p_answer', 0.95))))
     LIKE 'ERROR % INVALID:%',
     'a row comparing with a file that is not an earlier version was stored');
+  n := n + 1; failed := failed || pg_temp.ds_ok(pg_temp.ds_try(format(
+    'SELECT desk_file_judgment_record(%L, %L, %L, 100, %L::jsonb)::text', f3, 'qs-v1', sha_st,
+    jsonb_build_array(jsonb_build_object('question_id', 'J9a', 'compared_file_id', f2, 'answer', 'maybe',
+      'probabilities', jsonb_build_object('yes', 0.95), 'p_answer', 0.95))))
+    LIKE 'ERROR % INVALID:%'
+    AND pg_temp.ds_try(format(
+    'SELECT desk_file_judgment_record(%L, %L, %L, 100, %L::jsonb)::text', f3, 'qs-v1', sha_st,
+    jsonb_build_array(jsonb_build_object('question_id', 'J9a', 'compared_file_id', f2, 'answer', 'yes',
+      'probabilities', jsonb_build_object('yes', 0.95)))))
+    LIKE 'ERROR % INVALID:%',
+    'a row with no yes/no answer or no probability was stored');
   v_n := desk_file_judgment_record(f3, 'qs-v1', sha_st, 100, jsonb_build_array(
     jsonb_build_object('question_id', 'J9a', 'compared_file_id', f2, 'answer', 'yes',
       'probabilities', jsonb_build_object('yes', 0.95, 'no', 0.05), 'p_answer', 0.95),
@@ -257,7 +268,26 @@ BEGIN
     AND pg_temp.ds_try(format('SELECT desk_file_judgment_decide(%L, %L, %L, %L, %L)::text',
                               u_owner, a_acct, f3, f_moa, 'yes')) LIKE 'ERROR % FILE_NOT_FOUND:%',
     'a bad decision, another workspace or a file with no shown answer was accepted');
+  -- An older version's answer about the same pair, shown at the time but a
+  -- "no": never decided by the person's click on the hint.
+  v_n := desk_file_judgment_record(f3, 'qs-v1b', sha_st, 100, jsonb_build_array(
+    jsonb_build_object('question_id', 'J9a', 'compared_file_id', f2, 'answer', 'no',
+      'probabilities', jsonb_build_object('yes', 0.05, 'no', 0.95), 'p_answer', 0.95)));
+  UPDATE desk_judgments SET created_at = created_at - interval '1 hour'
+   WHERE file_id = f3 AND question_version = 'qs-v1b';
+  j := desk_judge_bank_set(u_owner, a_acct, 'RAK', 'shadow');
+  n := n + 1; failed := failed || pg_temp.ds_ok(
+    pg_temp.ds_try(format('SELECT desk_file_judgment_decide(%L, %L, %L, %L, %L)::text',
+                          u_owner, a_acct, f3, f2, 'yes')) LIKE 'ERROR % FILE_NOT_FOUND:%',
+    'a hint was answered while the bank was back in shadow');
+  j := desk_judge_bank_set(u_owner, a_acct, 'RAK', 'on');
   PERFORM desk_file_judgment_decide(u_agent, a_acct, f3, f2, 'yes');
+  n := n + 1; failed := failed || pg_temp.ds_ok(
+    (SELECT string_agg(question_version || ':' || coalesce(human_decision, '-'), ',' ORDER BY question_version)
+       FROM desk_judgments WHERE file_id = f3 AND question_id = 'J9a') = 'qs-v1:-,qs-v1b:-,qs-v2:yes',
+    format('the click decided rows the screen never showed (%s)',
+           (SELECT string_agg(question_version || ':' || coalesce(human_decision, '-'), ',' ORDER BY question_version)
+              FROM desk_judgments WHERE file_id = f3 AND question_id = 'J9a')));
   n := n + 1; failed := failed || pg_temp.ds_ok(pg_temp.ds_shown(u_owner, a_acct, k_r) = 'J9a:v2:strong:yes'
     AND (SELECT decided_by FROM desk_judgments WHERE file_id = f3 AND question_id = 'J9a'
           AND question_version = 'qs-v2') = u_agent,
@@ -311,7 +341,7 @@ BEGIN
     IF SQLERRM <> 'DJS_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 25 THEN RAISE EXCEPTION 'verify-desk-judge-rescans: only % checks ran', n; END IF;
+  IF n <> 28 THEN RAISE EXCEPTION 'verify-desk-judge-rescans: only % checks ran', n; END IF;
   failed := array_remove(failed, NULL);
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-desk-judge-rescans failed: %', array_to_string(failed, '; ');

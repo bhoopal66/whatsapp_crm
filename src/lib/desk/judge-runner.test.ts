@@ -1,6 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/typesafe', () => ({ getDecisionLayer: () => null }));
+// The default case-file reader's two steps, for the read-failure tests.
+const reads = vi.hoisted(() => ({
+  readDocument: vi.fn(),
+  extractPdfPages: vi.fn(),
+}));
+vi.mock('@/lib/case-files/bytes', () => ({
+  readDocument: reads.readDocument,
+}));
+vi.mock('@/lib/ai/extract-text', () => ({
+  extractPdfPages: reads.extractPdfPages,
+}));
 
 import { DESK_INTAKE_QS_VERSION } from '@/lib/typesafe/questions/desk-intake';
 
@@ -438,6 +449,71 @@ describe('runDeskFileRescans', () => {
         .filter((r) => r.fn === 'desk_file_judge_attempt')
         .map((r) => [r.args.p_file, r.args.p_error, r.args.p_final])
     ).toEqual([['f3', 'NOTHING_TO_COMPARE', true]]);
+  });
+
+  it('retries, never gives up, when a file could not be read this time', async () => {
+    // Through the default reader: a storage error, a hash mismatch or an
+    // extraction failure is not "no text".
+    const failures: [string, () => void][] = [
+      [
+        'storage',
+        () => reads.readDocument.mockResolvedValue({ kind: 'unavailable' }),
+      ],
+      [
+        'mismatch',
+        () => reads.readDocument.mockResolvedValue({ kind: 'mismatch' }),
+      ],
+      [
+        'extraction',
+        () => {
+          reads.readDocument.mockResolvedValue({
+            kind: 'bytes',
+            bytes: new Uint8Array([1]),
+          });
+          reads.extractPdfPages.mockRejectedValue(new Error('timeout'));
+        },
+      ],
+    ];
+    for (const [name, fail] of failures) {
+      reads.readDocument.mockReset();
+      reads.extractPdfPages.mockReset();
+      fail();
+      const { admin, rpcs } = rpcAdmin({
+        desk_judge_files_due: { data: [due] },
+        desk_judge_file_previous: { data: [earlierRow('f2', 2)] },
+      });
+      Object.assign(admin as object, { storage: {} });
+      const judge = vi.fn();
+      const summary = await runDeskFileRescans(admin, { judge });
+      expect(judge, name).not.toHaveBeenCalled();
+      expect(summary, name).toMatchObject({ failed: 1, nothingToAsk: 0 });
+      expect(
+        rpcs
+          .filter((r) => r.fn === 'desk_file_judge_attempt')
+          .map((r) => [r.args.p_error, r.args.p_final]),
+        name
+      ).toEqual([['RUNNER_ERROR', false]]);
+    }
+  });
+
+  it('retries when the file reads but an earlier version does not', async () => {
+    const { admin, rpcs } = rpcAdmin({
+      desk_judge_files_due: { data: [due] },
+      desk_judge_file_previous: { data: [earlierRow('f2', 2)] },
+    });
+    const judge = vi.fn();
+    const summary = await runDeskFileRescans(admin, {
+      judge,
+      readCaseFile: async (src) =>
+        src.customerDocumentId === 'd-f2' ? null : ['text'],
+    });
+    expect(judge).not.toHaveBeenCalled();
+    expect(summary).toMatchObject({ failed: 1, nothingToAsk: 0 });
+    expect(
+      rpcs
+        .filter((r) => r.fn === 'desk_file_judge_attempt')
+        .map((r) => [r.args.p_error, r.args.p_final])
+    ).toEqual([['RUNNER_ERROR', false]]);
   });
 
   it('never throws: a failed try is counted and retried later', async () => {

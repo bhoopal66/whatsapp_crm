@@ -76,11 +76,16 @@ export interface JudgeRunnerDeps {
   judge?: (input: DeskIntakeInput) => Promise<DeskIntakeJudgment>;
   /** A PDF upload's text per page; [] when it has none or cannot be read. */
   readPages?: (storagePath: string) => Promise<string[]>;
-  /** A case file's text per page (PDFs only); [] when none or unreadable. */
+  /**
+   * A case file's text per page: [] when it has none (not a PDF, or a PDF
+   * with no text layer), null when it could not be read this time (a
+   * storage error, a hash mismatch, an extraction timeout), which is
+   * retried rather than taken as "nothing to compare".
+   */
   readCaseFile?: (
     src: CaseFileSource,
     limits: typeof EARLIER_LIMITS
-  ) => Promise<string[]>;
+  ) => Promise<string[] | null>;
   clock?: () => Date;
 }
 
@@ -130,7 +135,7 @@ async function defaultReadCaseFile(
   admin: SupabaseClient,
   src: CaseFileSource,
   limits: typeof EARLIER_LIMITS
-): Promise<string[]> {
+): Promise<string[] | null> {
   if (src.mime !== 'application/pdf') return [];
   const read = await readDocument(
     {
@@ -143,8 +148,8 @@ async function defaultReadCaseFile(
     },
     { storage: admin.storage as unknown as CaseFilesStorage }
   );
-  if (read.kind !== 'bytes') return [];
-  return extractPdfPages(read.bytes, limits).catch(() => []);
+  if (read.kind !== 'bytes') return null;
+  return extractPdfPages(read.bytes, limits).catch(() => null);
 }
 
 /** A 386 row as a CaseFileSource (the workspace is the caller's). */
@@ -173,14 +178,17 @@ function sourceOf(
 async function earlierVersions(
   rows: unknown,
   accountId: string,
-  read: (src: CaseFileSource) => Promise<string[]>
+  read: (src: CaseFileSource) => Promise<string[] | null>
 ): Promise<{
   fileIds: string[];
   previous: { label: string; text: string }[];
+  /** Some earlier version could not be read this time. */
+  unread: boolean;
 }> {
   const out = {
     fileIds: [] as string[],
     previous: [] as { label: string; text: string }[],
+    unread: false,
   };
   for (const raw of Array.isArray(rows) ? rows : []) {
     if (out.previous.length >= DESK_INTAKE_PREVIOUS_IDS.length) break;
@@ -188,7 +196,12 @@ async function earlierVersions(
     const fileId = str(r.file_id);
     const src = sourceOf(r, accountId);
     if (!fileId || !src) continue;
-    const text = ((await read(src))[0] ?? '').trim();
+    const pages = await read(src);
+    if (pages === null) {
+      out.unread = true;
+      continue;
+    }
+    const text = (pages[0] ?? '').trim();
     if (text === '') continue;
     out.fileIds.push(fileId);
     out.previous.push({
@@ -474,8 +487,9 @@ export async function runDeskFileRescans(
       summary.due++;
       try {
         const pages = await readCaseFile(src, FILED_LIMITS);
-        // Nothing to read on this file, or no earlier version with text:
-        // nothing to compare, never again for this version.
+        if (pages === null) throw new Error('file not read');
+        // No text on this file, or no earlier version with text (all of
+        // them read): nothing to compare, never again for this version.
         const prev = pages.some((p) => p.trim() !== '')
           ? await admin.rpc('desk_judge_file_previous', { p_file: fileId })
           : null;
@@ -484,8 +498,9 @@ export async function runDeskFileRescans(
           ? await earlierVersions(prev.data, accountId, (s) =>
               readCaseFile(s, EARLIER_LIMITS)
             )
-          : { fileIds: [], previous: [] };
+          : { fileIds: [], previous: [], unread: false };
         if (earlier.previous.length === 0) {
+          if (earlier.unread) throw new Error('earlier version not read');
           summary.nothingToAsk++;
           await attempt(fileId, 'NOTHING_TO_COMPARE', true);
           continue;
@@ -524,7 +539,8 @@ export async function runDeskFileRescans(
           p_rows: rows,
         });
         if (rec.error) throw new Error(`record ${rec.error.code ?? ''}`);
-        summary.recorded++;
+        // 0: switched off mid-pass, or already recorded.
+        if (Number(rec.data) > 0) summary.recorded++;
       } catch (err) {
         summary.failed++;
         console.error(

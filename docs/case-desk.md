@@ -465,8 +465,9 @@ switch, then per bank **Off**, **Shadow** or **On**.
   file's text with up to three earlier PDF versions of the same document
   on the case, newest first, and never with a file that has the same
   bytes (that is code's to see). It asks this in two places: an upload
-  waiting to be sorted that names a case (no kind, a bank mismatch, or a
-  filing that failed), and a file **filed onto a case**. A file filed
+  waiting to be sorted that names a case and a document (with no kind, a
+  bank mismatch, or a filing that failed), and a file **filed onto a
+  case**. A file filed
   straight onto a case never waits in the queue, so this is where most
   re-scans arrive. For filed files, a classified PDF from the last 7 days
   on an open case is checked while its bank is in shadow or on. In mode

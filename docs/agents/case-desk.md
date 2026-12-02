@@ -273,14 +273,18 @@ package 035a-c. `docs/case-desk.md` is the contract.
   and demotion cover J9 unchanged. The one rule for "an earlier version"
   is `desk_judge_earlier_files`: same case and document type,
   classified (superseded counts), a PDF, never the same sha256, newest
-  first, at most 3. The runner asks a waiting upload that names a case
-  inside its one request (`desk_judge_previous_files` → `previous`). Filed
+  first, at most 3. The runner asks a waiting upload that names an open
+  case and a document type inside its one request
+  (`desk_judge_previous_files` → `previous`). Filed
   files go through `runDeskFileRescans`: `desk_judge_files_due`, then one
   request with `rescanOnly` (no J7), then `desk_file_judgment_record`.
   That function refuses a compared file that is not an earlier version.
-  J9a is the first earlier version that had text. A filed file's
-  decision comes only from `desk_file_judgment_decide` (case writers,
-  shown rows); `desk_file_judgments_shown` bands by the current
+  J9a is the first earlier version that had text. A file that could not
+  be read (`readCaseFile` → null: storage, hash mismatch, extraction) is
+  a retried failure, never the final NOTHING_TO_COMPARE. A filed file's
+  decision comes only from `desk_file_judgment_decide` (case writers;
+  exactly the rows the screen shows for that pair, per question the
+  newest shown "yes", while the bank is on); `desk_file_judgments_shown` bands by the current
   thresholds, as 383 does. `verify-desk-judge-rescans.sql`.
 - **383.** `desk_judgments_shown` (restated, apply in order, once after
   373) recomputes each row's band from `p_answer` and the CURRENT

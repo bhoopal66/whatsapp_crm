@@ -134,9 +134,9 @@ AS $$
    LIMIT greatest(1, least(coalesce(p_limit, 3), 3))
 $$;
 
--- A waiting upload's case's earlier PDFs (nothing when it is not
--- waiting, names no case, or the case is not an open one of its own
--- workspace).
+-- A waiting upload's case's earlier PDFs of its document type (nothing
+-- when it is not waiting, names no case or no document type, or the case
+-- is not an open one of its own workspace).
 CREATE OR REPLACE FUNCTION public.desk_judge_previous_files(p_item uuid, p_limit integer DEFAULT 3)
 RETURNS TABLE (file_id uuid, doc_key text, version integer, customer_document_id uuid, account_id uuid,
   mime text, storage_bucket text, storage_path text, media_url text, sha256 text)
@@ -151,11 +151,14 @@ DECLARE
   v_case uuid;
 BEGIN
   SELECT * INTO i FROM public.intake_items x WHERE x.id = p_item;
-  IF NOT FOUND OR i.state <> 'untagged' OR public.desk_blank(i.case_ref) THEN
+  -- Versions of ONE document: an upload naming no type has none.
+  IF NOT FOUND OR i.state <> 'untagged' OR public.desk_blank(i.case_ref) OR i.doc_key IS NULL THEN
     RETURN;
   END IF;
   v_case := public.intake_case_by_ref(i.account_id, i.case_ref);
-  IF v_case IS NULL THEN
+  IF v_case IS NULL OR NOT EXISTS (SELECT 1 FROM public.cases c
+                                    WHERE c.id = v_case AND c.account_id = i.account_id
+                                      AND c.closed_at IS NULL) THEN
     RETURN;
   END IF;
   RETURN QUERY
@@ -270,6 +273,12 @@ BEGIN
        OR coalesce(r ->> 'compared_file_id', '') !~ '^[0-9a-fA-F-]{36}$' THEN
       PERFORM public.desk_refuse('desk_file_judgment_record', 'INVALID', 'a J9 row names its question and file');
     END IF;
+    IF coalesce(r ->> 'answer', '') NOT IN ('yes', 'no')
+       OR jsonb_typeof(r -> 'p_answer') IS DISTINCT FROM 'number'
+       OR (r ->> 'p_answer')::numeric NOT BETWEEN 0 AND 1
+       OR jsonb_typeof(r -> 'probabilities') IS DISTINCT FROM 'object' THEN
+      PERFORM public.desk_refuse('desk_file_judgment_record', 'INVALID', 'a yes/no answer with its probability');
+    END IF;
     v_cmp := (r ->> 'compared_file_id')::uuid;
     IF NOT EXISTS (SELECT 1 FROM public.desk_judge_file_previous(f.id, 3) e WHERE e.file_id = v_cmp) THEN
       PERFORM public.desk_refuse('desk_file_judgment_record', 'INVALID', 'not an earlier version of this file');
@@ -378,9 +387,11 @@ BEGIN
 END;
 $$;
 
--- The person's answer on a shown re-scan answer: 'yes' (it is a re-scan
--- of that file) or 'no'. Who may change the case; a later answer
--- replaces an earlier one. What precision is measured on.
+-- The person's answer on a shown re-scan hint: 'yes' (it is a re-scan of
+-- that file) or 'no'. Who may change the case; a later answer replaces an
+-- earlier one. Only the rows the screen shows for that pair are decided
+-- (FILE_NOT_FOUND when there are none, e.g. the bank is no longer on).
+-- What precision is measured on.
 CREATE OR REPLACE FUNCTION public.desk_file_judgment_decide(p_actor uuid, p_account uuid, p_file uuid,
   p_compared uuid, p_decision text)
 RETURNS integer
@@ -400,9 +411,22 @@ BEGIN
   IF v_case IS NULL OR p_actor IS NULL OR NOT coalesce(public.case_can_write(v_case, p_actor), false) THEN
     PERFORM public.desk_refuse('desk_file_judgment_decide', 'NOT_ALLOWED', 'not a case you may change');
   END IF;
+  -- Exactly the answers the screen shows for that pair: per question the
+  -- newest shown "yes" (desk_file_judgments_shown's row), still banded
+  -- under the current thresholds while the bank is on. An older version's
+  -- answer, or a "no" that was never shown as a hint, is not decided here.
   UPDATE public.desk_judgments j
      SET human_decision = p_decision, decided_at = now(), decided_by = p_actor
-   WHERE j.account_id = p_account AND j.file_id = p_file AND j.compared_file_id = p_compared AND j.shown;
+   WHERE j.id IN (
+           SELECT DISTINCT ON (x.question_id) x.id
+             FROM public.desk_judgments x
+            WHERE x.account_id = p_account AND x.file_id = p_file
+              AND x.shown AND x.mode = 'on' AND x.band IN ('strong', 'possible') AND x.answer = 'yes'
+            ORDER BY x.question_id, x.created_at DESC, x.id)
+     AND j.compared_file_id = p_compared
+     AND EXISTS (SELECT 1 FROM public.desk_file_judgments_shown(p_actor, p_account, v_case) s
+                  WHERE s.file_id = p_file AND s.question_id = j.question_id
+                    AND s.compared_file_id = p_compared);
   GET DIAGNOSTICS v_n = ROW_COUNT;
   IF v_n = 0 THEN
     PERFORM public.desk_refuse('desk_file_judgment_decide', 'FILE_NOT_FOUND', 'no re-scan answer on that file');
