@@ -15060,7 +15060,8 @@
       "note": "내부 메모 추가",
       "due": "마감 {when}",
       "remember": "세컨드 브레인에 기억하기",
-      "replaces": "대체 대상:"
+      "replaces": "대체 대상:",
+      "replacePartial": "저장했지만 이전 사실을 표시하지 못했습니다."
     },
     "cardErrors": {
       "expired": "이 제안은 만료되었습니다. 다시 요청하세요.",

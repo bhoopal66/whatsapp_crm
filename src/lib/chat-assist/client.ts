@@ -18,7 +18,8 @@ export type PendingCard = Extract<ActionCard, { status: 'pending' }>;
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 export type CardOutcome =
-  | { ok: true }
+  /** `result` is the run answer's `result` (the tool's own answer), if any. */
+  | { ok: true; result?: unknown }
   /** `code` is the server's refusal (EXPIRED, NOT_FOUND, refused, …). */
   | { ok: false; step: 'confirm' | 'run'; code: string };
 
@@ -29,7 +30,10 @@ async function post(fetcher: Fetch, url: string, body: unknown) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const data = (await res.json().catch(() => ({}))) as {
+    const parsed: unknown = await res.json().catch(() => null);
+    const data = (
+      typeof parsed === 'object' && parsed !== null ? parsed : {}
+    ) as {
       code?: unknown;
       error?: unknown;
     };
@@ -39,9 +43,9 @@ async function post(fetcher: Fetch, url: string, body: unknown) {
         : typeof data.error === 'string'
           ? data.error
           : `http_${res.status}`;
-    return { ok: res.ok, code };
+    return { ok: res.ok, code, body: parsed };
   } catch {
-    return { ok: false, code: 'network' };
+    return { ok: false, code: 'network', body: null as unknown };
   }
 }
 
@@ -84,7 +88,11 @@ export async function confirmPendingAction(
     tool: card.tool,
     args: card.args,
   });
-  return ran.ok ? { ok: true } : { ok: false, step: 'run', code: ran.code };
+  if (!ran.ok) return { ok: false, step: 'run', code: ran.code };
+  const body = ran.body;
+  return typeof body === 'object' && body !== null && 'result' in body
+    ? { ok: true, result: (body as { result: unknown }).result }
+    : { ok: true };
 }
 
 export type ReviseResult =

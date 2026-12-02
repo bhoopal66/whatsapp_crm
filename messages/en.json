@@ -15060,7 +15060,8 @@
       "note": "Add an internal note",
       "due": "Due {when}",
       "remember": "Remember in the second brain",
-      "replaces": "Replaces:"
+      "replaces": "Replaces:",
+      "replacePartial": "Saved, but the earlier fact couldn't be marked."
     },
     "cardErrors": {
       "expired": "This suggestion expired. Ask again.",

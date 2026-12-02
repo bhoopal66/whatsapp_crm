@@ -52,6 +52,23 @@ describe('the card confirmation flow', () => {
     expect(cardErrorKey('not_editable')).toBe('invalid');
   });
 
+  it('hands back the run answer result, and none when absent', async () => {
+    const result = { itemIds: ['i'], replaced: false, replaceError: null };
+    const f = vi.fn<Fetcher>(async (url) =>
+      url.includes('/pending/')
+        ? reply(200, { ok: true })
+        : reply(200, { ok: true, result })
+    );
+    expect(await confirmPendingAction('/run', card, f)).toEqual({
+      ok: true,
+      result,
+    });
+    const bare = vi.fn<Fetcher>(async () => new Response('not json'));
+    expect(await confirmPendingAction('/run', card, bare)).toEqual({
+      ok: true,
+    });
+  });
+
   it('runs through the panel own route, the case page one', async () => {
     const f = vi.fn<Fetcher>(async () => reply(200, { ok: true }));
     const run = '/api/assist/case/55555555-5555-4555-8555-555555555555/run';
