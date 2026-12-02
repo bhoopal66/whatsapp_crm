@@ -16,9 +16,14 @@ export function logText(value: unknown, max: number = LOG_TEXT_MAX): string {
       : typeof value === 'string'
         ? value
         : String(value);
-  const flat = raw.replace(
-    CONTROL,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
-  );
+  // Line breaks first and by name (code scanning recognises this form),
+  // then every other control character.
+  const flat = raw
+    .replace(/\r/g, '\\u000d')
+    .replace(/\n/g, '\\u000a')
+    .replace(
+      CONTROL,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
+    );
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
