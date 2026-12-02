@@ -27,7 +27,12 @@ import {
 import type { TraySuggestion } from '@/lib/desk/suggest';
 import type { SuggestionAgreement } from '@/lib/desk/suggestion-agreement';
 import type { LeadOverviewRow, ReadyCheck } from '@/lib/desk/ready';
-import type { JudgeMode, JudgeSettings, ShownJudgment } from '@/lib/desk/judge';
+import type {
+  JudgeMode,
+  JudgePrecisionRow,
+  JudgeSettings,
+  ShownJudgment,
+} from '@/lib/desk/judge';
 
 /** One case's Ready check, as /api/desk/companies/[id]/ready answers. */
 export interface CaseReadiness {
@@ -218,6 +223,12 @@ export const deskApi = {
   // Jev on uploads (migration 367)
   judge: () =>
     call('/api/desk/judge', undefined, (b) => b.settings as JudgeSettings),
+  judgePrecision: () =>
+    call(
+      '/api/desk/judge/precision',
+      undefined,
+      (b) => b.precision as { since: string; rows: JudgePrecisionRow[] }
+    ),
   setJudge: (enabled: boolean, strongTarget: number) =>
     call(
       '/api/desk/judge',
