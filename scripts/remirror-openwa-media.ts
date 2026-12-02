@@ -26,6 +26,10 @@ const USAGE =
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+function sanitizeForLog(value: string): string {
+  return value.replace(/[\r\n\x00-\x1f\x7f]/g, ' ');
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const apply = args.includes('--apply');
@@ -61,9 +65,11 @@ async function main() {
   let failed = 0;
   for (const id of ids) {
     const m = (msgs ?? []).find((r) => r.id === id);
-    const label = m
-      ? `${m.id} ${String(m.created_at).slice(0, 16)} ${m.content_type} ${(m.content_text ?? '').slice(0, 50)}`
-      : id;
+    const label = sanitizeForLog(
+      m
+        ? `${m.id} ${String(m.created_at).slice(0, 16)} ${m.content_type} ${(m.content_text ?? '').slice(0, 50)}`
+        : id
+    );
     if (!m) {
       console.log(`  skip ${label}: no such message`);
       failed++;
@@ -139,9 +145,10 @@ async function main() {
       }
       console.log(`  ok   ${label}: ${buffer.byteLength} bytes, restored`);
     } catch (e) {
-      console.log(
-        `  FAIL ${label}: ${e instanceof Error ? e.message.slice(0, 160) : 'download failed'}`
+      const errMsg = sanitizeForLog(
+        e instanceof Error ? e.message.slice(0, 160) : 'download failed'
       );
+      console.log(`  FAIL ${label}: ${errMsg}`);
       failed++;
     }
   }
@@ -149,6 +156,7 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(e instanceof Error ? e.message : e);
+  const errMsg = sanitizeForLog(e instanceof Error ? e.message : String(e));
+  console.error(errMsg);
   process.exit(1);
 });
