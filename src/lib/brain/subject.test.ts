@@ -1,5 +1,5 @@
 /**
- * 386: the subject key helpers and SUBJECT_KEY_RE, the JS mirror of the
+ * 387: the subject key helpers and SUBJECT_KEY_RE, the JS mirror of the
  * SQL CHECK. A key the helpers build must pass it; one it refuses gives null.
  */
 import { describe, expect, it } from 'vitest';

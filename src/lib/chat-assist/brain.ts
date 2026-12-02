@@ -41,7 +41,7 @@ export interface ChatAssistBrainPort {
    * when the redactor refuses) then pages marked dirty. `ok: false` is a
    * redaction refusal.
    *
-   * With `replaces` (the /brain Replace… flow, 386): the note goes in the
+   * With `replaces` (the /brain Replace… flow, 387): the note goes in the
    * old item's case (after a read check of that case; unreadable is
    * `not_found`), and the old item is marked replaced by the note's first
    * item only when every chunk is newly stored (else `DUPLICATE_NOTE`). A

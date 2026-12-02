@@ -48,7 +48,7 @@ export interface SourceRef {
   /** The person who wrote it; null with a `systemLabel` for a system writer. */
   createdBy?: string | null;
   systemLabel?: string | null;
-  /** 386: the slot every chunk of this source states (subject.ts). */
+  /** 387: the slot every chunk of this source states (subject.ts). */
   subject?: BrainSubject | null;
 }
 

@@ -1,6 +1,6 @@
 // ============================================================
 // POST /api/brain/replaced — "Mark outdated / Replace…" on a second brain
-// item (migration 386, brain_item_mark_replaced). Agent and up, sales
+// item (migration 387, brain_item_mark_replaced). Agent and up, sales
 // access, brain switched on; bucket `brain:mark:<userId>` (adminAction).
 // Body `{ itemId: uuid, replacedBy?: uuid }`: marks itemId replaced by
 // replacedBy, or by nothing stored when it is absent. Both items must be

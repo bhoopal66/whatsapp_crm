@@ -39,7 +39,7 @@ export function brainDeps(): IngestDeps & SearchDeps {
   };
 }
 
-/** The item store on the service role (the 386 mark routes use its mark methods). */
+/** The item store on the service role (the 387 mark routes use its mark methods). */
 export function brainStore(): SupabaseBrainStore {
   return new SupabaseBrainStore(supabaseAdmin());
 }
@@ -109,7 +109,7 @@ export function requiredUuid(value: unknown, field: string): string {
 const NOT_FOUND = new Set(['CASE_NOT_FOUND', 'ITEM_NOT_FOUND']);
 
 /**
- * The 386 mark routes' refusal statuses on top of the defaults: an item
+ * The 387 mark routes' refusal statuses on top of the defaults: an item
  * replacing itself is a bad request, a target that is itself replaced a
  * conflict. (forget keeps SCOPE_INVALID at the default 422.)
  */

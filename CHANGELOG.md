@@ -12,7 +12,7 @@ and polish.
 
 ## [Unreleased]
 
-### Added: the second brain knows when a fact was replaced (**Migration required: 386, 387**)
+### Added: the second brain knows when a fact was replaced (**Migration required: 387, 388**)
 
 - A bank pin edit or a stage change now replaces the earlier version in the second brain instead of sitting beside it as an equal. Search shows the current version first, with older versions folded under **Older versions**, and finds the current version even when only the old wording matched your search.
 - If you can see an older version but not the newer one (a bank pin a colleague changed), the older one shows **Replaced** and the date, never the newer text, so nobody acts on it as current.
@@ -20,8 +20,8 @@ and polish.
 - **Mark outdated** and **Replace…** on each search result on `/brain` (agents and up): mark an item replaced, or write its newer version as a note in the same case, which then replaces it. Whoever marked it, or an owner or admin, can **Undo**.
 - The inbox Assistant's **Remember** suggestion can replace an earlier fact about the chat's customer: the card shows the old fact struck through, and confirming saves the note in the same case and marks the old one replaced.
 - Fixed: clearing a bank pin left its old text searchable, plus a bare "product_rules:"-style item. It is now stored as "<kind>: (cleared)" and replaces the old text.
-- Pin versions and stage changes stored before this update are linked too (387), from the pin and stage records they came from; the case and bank summaries they feed are marked for a rebuild. Nothing is deleted, and forgetting the newest version makes the one before it current again.
-- Self-hosting: apply `supabase/migrations/386_brain_supersedes.sql` **before** deploying the new build, which searches through its new `brain_search_candidates_v2`; without it, second-brain search fails. It adds two columns to `brain_items`, a `brain_item_replacements` table (hand marks) and new functions only, changes nothing in 194–196, and is re-runnable. Then apply `supabase/migrations/387_brain_supersedes_backfill.sql` straight away, which links the existing items once (re-running it changes nothing; it refuses, changing nothing, if 386 is missing). Afterwards an owner or admin can press **Rebuild summaries** on a case's Brain tab to refresh the marked summaries.
+- Pin versions and stage changes stored before this update are linked too (388), from the pin and stage records they came from; the case and bank summaries they feed are marked for a rebuild. Nothing is deleted, and forgetting the newest version makes the one before it current again.
+- Self-hosting: apply `supabase/migrations/387_brain_supersedes.sql` **before** deploying the new build, which searches through its new `brain_search_candidates_v2`; without it, second-brain search fails. It adds two columns to `brain_items`, a `brain_item_replacements` table (hand marks) and new functions only, changes nothing in 194–196, and is re-runnable. Then apply `supabase/migrations/388_brain_supersedes_backfill.sql` straight away, which links the existing items once (re-running it changes nothing; it refuses, changing nothing, if 387 is missing). Afterwards an owner or admin can press **Rebuild summaries** on a case's Brain tab to refresh the marked summaries.
 
 ### Added: assign chats through the public API and the MCP server
 

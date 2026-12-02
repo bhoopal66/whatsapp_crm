@@ -38,7 +38,7 @@ export interface PageSourceItem {
   text: string;
   createdAt: Date;
   sourceKind: string;
-  /** 386: a later item in the same slot replaced it; no summary line uses it. */
+  /** 387: a later item in the same slot replaced it; no summary line uses it. */
   replaced: boolean;
 }
 
@@ -116,14 +116,14 @@ const TASK_RE = /\b(task|todo|to do|pending|follow[- ]up|awaiting)\b/i;
  * mentioned (<= 5), last 3 messages (<= 120 chars each), pinned info on a bank
  * page (<= 5). Every fact line starts with its [item:<id8>] citation. It
  * cannot tell a customer's message from a staff member's and emits no dates.
- * Replaced items (386) are skipped by every line.
+ * Replaced items (387) are skipped by every line.
  */
 export class ExtractiveSummariser implements Summariser {
   async summarise(
     kind: BrainPageKind,
     items: readonly PageSourceItem[]
   ): Promise<string> {
-    // 386: a replaced item (an older stage move, an older pin version) is
+    // 387: a replaced item (an older stage move, an older pin version) is
     // no longer true, so no line may state it.
     const xs = items
       .filter((i) => !i.replaced)
@@ -275,7 +275,7 @@ export class SupabaseBrainPageStore implements BrainPageStore {
       });
     }
     if (out.length === 0) return out;
-    // 386: one call for the whole page; it returns rows only for the ids
+    // 387: one call for the whole page; it returns rows only for the ids
     // that a later item in their slot replaced.
     const state = await brainRpc(this.db, 'brain_items_replaced_state', {
       p_account: accountId,

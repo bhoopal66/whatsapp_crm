@@ -164,7 +164,7 @@ module gets its own file and one line here; don't grow this file.
 - **Departments** (`lib/auth/departments.ts`, 192) → `departments.md`. Defaults in SQL and `DEPARTMENT_DEFAULTS`; restriction is layout/API, not RLS.
 - **HR workflows** (`lib/hr/*`, 200–203, 212–213, 215, 226) → `hr-workflows.md`. No new visibility (`hr_can_see`); AI drafts never send; restating migrations: apply in order, once.
 - **Contact search** (`lib/contacts/fuzzy-search.ts`, 193) → `contact-search.md`. `search_contact_candidates` repeats the contacts SELECT policies: change both.
-- **Second brain** (`lib/brain/*`, 194–196, 386–387) → `second-brain.md`. Off by default; TS redaction must cover what the SQL guard refuses.
+- **Second brain** (`lib/brain/*`, 194–196, 387–388) → `second-brain.md`. Off by default; TS redaction must cover what the SQL guard refuses.
 - **Cases** (`lib/cases/*`, 122–130, 134, 179–187, 214, 225, 356) → `cases.md`. Check the case's account against the ACTIVE account before any service-role call.
 - **Case desk** (`lib/desk/*`, 220, 229–235, 248) → `case-desk.md`. Check character lives in SQL and TS; `DESK_REFUSALS` read from the migration.
 - **Health and metrics** (`lib/metrics/*`, 228) → `health-metrics.md`. `/api/healthz` never touches the database; edge-refusal counting never changes the answer.

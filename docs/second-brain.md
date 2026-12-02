@@ -9,8 +9,8 @@ personal to-do list), and a **Brain** tab on every case (an AI-generated
 summary of the case with its sources).
 
 It is ported from module 022 of the outside wacrm package (022a–022e).
-Migrations 194 (store), 195 (summary pages), 196 (digest), 386
-(replaced versions) and 387 (their backfill).
+Migrations 194 (store), 195 (summary pages), 196 (digest), 387
+(replaced versions) and 388 (their backfill).
 
 ## Switching it on
 
@@ -69,7 +69,7 @@ nobody (then only you and the admins see it).
 ## Replaced versions
 
 Some facts change, and the second brain knows which version is current
-(migration 386):
+(migration 387):
 
 - **A stage change** replaces the case's earlier stage changes.
 - **A bank pin** (each kind: bank contacts, product rules, required
@@ -104,7 +104,7 @@ You can also mark an item replaced by hand, from its search result on
   anyone's mark. An item replaced by a newer pin or stage change has no
   Undo: that follows from the newer version itself.
 
-Items stored before 386 were linked once by migration 387, from the
+Items stored before 387 were linked once by migration 388, from the
 stage changes and bank pin versions they came from. An item it could
 not match (an id in an unexpected shape) is left as it was.
 

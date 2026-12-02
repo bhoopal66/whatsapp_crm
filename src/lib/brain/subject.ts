@@ -1,5 +1,5 @@
 /**
- * 386 (superseded brain items): the subject keys of the two slots an item
+ * 387 (superseded brain items): the subject keys of the two slots an item
  * can state the current value of. A later item in the same slot replaces
  * the earlier one at read time (brain_items_replaced_state).
  *
@@ -13,7 +13,7 @@
  */
 import type { BrainSubject } from './ports';
 
-// Mirrors 386's CHECK on brain_items.subject_key: change both. `\s` (with
+// Mirrors 387's CHECK on brain_items.subject_key: change both. `\s` (with
 // U+0085) covers at least Postgres's [[:space:]], and the `u` flag counts
 // characters as Postgres does, so this refuses everything the SQL refuses.
 export const SUBJECT_KEY_RE =

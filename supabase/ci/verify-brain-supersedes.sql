@@ -1,5 +1,5 @@
 -- Behavioural regression suite for superseded second brain items
--- (migration 386, on 194 and 195).
+-- (migration 387, on 194 and 195).
 --
 -- An item may state the current value of a slot (stage:<case>,
 -- pin:<bank>:<kind>); a later item of the slot replaces it, worked out at
@@ -590,8 +590,8 @@ BEGIN
     failed := failed || 'RLS not enabled and forced on brain_item_replacements'::text;
   END IF;
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT386', MESSAGE = 'verify-brain-supersedes rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT386' THEN
+  RAISE EXCEPTION USING ERRCODE = 'ZT387', MESSAGE = 'verify-brain-supersedes rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT387' THEN
     NULL;  -- fixtures undone; results kept
   END;
 

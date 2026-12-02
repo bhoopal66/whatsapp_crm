@@ -80,7 +80,7 @@ export type BrainSearchArgs =
   | { conversationId: string; query: string }
   | { conversationId: string; query: string; byContact: true };
 /**
- * A plain note, or one that replaces an earlier item (386): the ids come
+ * A plain note, or one that replaces an earlier item (387): the ids come
  * from the server's own search hit (`actions.ts`), never the model.
  */
 export type BrainRememberArgs =

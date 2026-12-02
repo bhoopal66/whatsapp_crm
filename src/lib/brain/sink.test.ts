@@ -285,7 +285,7 @@ describe('022c BrainSink page dirty marks', () => {
   });
 });
 
-describe('386 stage subject', () => {
+describe('387 stage subject', () => {
   const CASE = 'ABCDEF01-2345-4678-89AB-CDEF01234567';
   const at = new Date('2026-12-01T10:00:00Z');
 

@@ -1,5 +1,5 @@
 -- ============================================================
--- Migration 386: SECOND BRAIN, superseded items. A newer fact about the
+-- Migration 387: SECOND BRAIN, superseded items. A newer fact about the
 -- same thing replaces the older one, worked out at read time.
 -- ============================================================
 --
@@ -92,9 +92,9 @@ CREATE INDEX IF NOT EXISTS brain_items_subject_idx
   WHERE subject_key IS NOT NULL AND deleted_at IS NULL;
 
 COMMENT ON COLUMN public.brain_items.subject_key IS
-  'The slot this item states the current value of: stage:<case uuid> (timeline) or pin:<bank_code>:<kind> (pinned). A live item of the same slot with a later subject_at replaces it, at read time. Set once by brain_item_upsert_subject. Migration 386.';
+  'The slot this item states the current value of: stage:<case uuid> (timeline) or pin:<bank_code>:<kind> (pinned). A live item of the same slot with a later subject_at replaces it, at read time. Set once by brain_item_upsert_subject. Migration 387.';
 COMMENT ON COLUMN public.brain_items.subject_at IS
-  'When this item''s slot value took effect; set with subject_key, never alone. Migration 386.';
+  'When this item''s slot value took effect; set with subject_key, never alone. Migration 387.';
 
 -- ---------- 2. Staff marks ----------
 
@@ -118,7 +118,7 @@ CREATE INDEX IF NOT EXISTS brain_item_replacements_new_idx
   ON public.brain_item_replacements (new_item_id) WHERE new_item_id IS NOT NULL;
 
 COMMENT ON TABLE public.brain_item_replacements IS
-  'Second brain: staff marks that an item is replaced (optionally by another item). At most one active (undone_at NULL) mark per item; undone marks are kept with who undid them. Ids and actors only, no text. Written only through brain_item_mark_replaced / brain_item_unmark_replaced. Migration 386.';
+  'Second brain: staff marks that an item is replaced (optionally by another item). At most one active (undone_at NULL) mark per item; undone marks are kept with who undid them. Ids and actors only, no text. Written only through brain_item_mark_replaced / brain_item_unmark_replaced. Migration 387.';
 
 ALTER TABLE public.brain_item_replacements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.brain_item_replacements FORCE ROW LEVEL SECURITY;
@@ -176,7 +176,7 @@ END
 $$;
 
 COMMENT ON FUNCTION public.brain_item_upsert_subject(uuid, text, text, uuid, uuid, text, text, boolean, text, uuid, text, text, timestamptz) IS
-  'brain_item_upsert plus a slot (subject_key, subject_at), set once. No subject: exactly brain_item_upsert. SUBJECT_INVALID for half a subject, an unknown shape, a stage slot not of the item''s case (timeline) or a pin slot not of its bank (pinned). Migration 386.';
+  'brain_item_upsert plus a slot (subject_key, subject_at), set once. No subject: exactly brain_item_upsert. SUBJECT_INVALID for half a subject, an unknown shape, a stage slot not of the item''s case (timeline) or a pin slot not of its bank (pinned). Migration 387.';
 
 -- ---------- 4. Replaced state ----------
 
@@ -231,7 +231,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.brain_items_replaced_state(uuid, uuid[]) IS
-  'For the given live items of an account that are replaced: when (the earliest later entry of the item''s slot, or the active staff mark, whichever is first) and by what (the slot''s current item, else the mark''s live target). One hop. No visibility filter: callers must drop replaced_by the reader cannot see. Migration 386.';
+  'For the given live items of an account that are replaced: when (the earliest later entry of the item''s slot, or the active staff mark, whichever is first) and by what (the slot''s current item, else the mark''s live target). One hop. No visibility filter: callers must drop replaced_by the reader cannot see. Migration 387.';
 
 -- ---------- 5. Staff marks: mark and undo ----------
 
@@ -339,7 +339,7 @@ END
 $$;
 
 COMMENT ON FUNCTION public.brain_item_mark_replaced(uuid, uuid, uuid, uuid) IS
-  'Marks an item replaced, optionally by another item (NULL = replaced by nothing stored). Any brain role who can read both items; an item already replaced in its slot is refused; a re-mark undoes the previous mark, so only its marker or an admin / super_admin may re-mark; false when the same mark is already active. Marks both items'' pages dirty. Refusals: NOT_ALLOWED, ITEM_NOT_FOUND, SCOPE_INVALID, TARGET_REPLACED, ALREADY_REPLACED. Migration 386.';
+  'Marks an item replaced, optionally by another item (NULL = replaced by nothing stored). Any brain role who can read both items; an item already replaced in its slot is refused; a re-mark undoes the previous mark, so only its marker or an admin / super_admin may re-mark; false when the same mark is already active. Marks both items'' pages dirty. Refusals: NOT_ALLOWED, ITEM_NOT_FOUND, SCOPE_INVALID, TARGET_REPLACED, ALREADY_REPLACED. Migration 387.';
 
 CREATE OR REPLACE FUNCTION public.brain_item_unmark_replaced(p_actor uuid, p_account uuid, p_old uuid)
 RETURNS boolean
@@ -394,7 +394,7 @@ END
 $$;
 
 COMMENT ON FUNCTION public.brain_item_unmark_replaced(uuid, uuid, uuid) IS
-  'Undoes the active replaced mark of an item (kept, with undone_by / undone_at): its marker, or an admin / super_admin, who can read the item; false when there is none. Marks both items'' pages dirty. Refusals: NOT_ALLOWED, ITEM_NOT_FOUND (an item the actor cannot read, marked or not). Migration 386.';
+  'Undoes the active replaced mark of an item (kept, with undone_by / undone_at): its marker, or an admin / super_admin, who can read the item; false when there is none. Marks both items'' pages dirty. Refusals: NOT_ALLOWED, ITEM_NOT_FOUND (an item the actor cannot read, marked or not). Migration 387.';
 
 -- Per given item the actor can read (the read test of a mark: live,
 -- brain_item_visible, contact not marked): whether an active staff mark
@@ -435,7 +435,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.brain_items_mark_state(uuid, uuid, uuid[]) IS
-  'For each given live item the actor can read (the read test of brain_item_mark_replaced): marked = an active staff mark is on it; can_undo = marked, not replaced in its slot (the item would stay replaced, so Undo is not offered; brain_item_unmark_replaced itself still allows it) and the actor is its marker or an admin / super_admin (brain_item_unmark_replaced''s rule). No row for an item the actor cannot read; no rows for an actor with no brain role. Migration 386.';
+  'For each given live item the actor can read (the read test of brain_item_mark_replaced): marked = an active staff mark is on it; can_undo = marked, not replaced in its slot (the item would stay replaced, so Undo is not offered; brain_item_unmark_replaced itself still allows it) and the actor is its marker or an admin / super_admin (brain_item_unmark_replaced''s rule). No row for an item the actor cannot read; no rows for an actor with no brain role. Migration 387.';
 
 -- ---------- 6. Search candidates v2 ----------
 
@@ -596,7 +596,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.brain_search_candidates_v2(uuid, uuid, text, real[], text, uuid, uuid, text, integer) IS
-  'Second brain search v2: brain_search_candidates'' rows and order, with each hit''s replaced state (replaced_by only when the reader can see it), then each item of a replaced hit''s reader-visible replacement chain (up to 5 hops) that is not a hit, with its own replaced state (pulled_for = the hit). Migration 386.';
+  'Second brain search v2: brain_search_candidates'' rows and order, with each hit''s replaced state (replaced_by only when the reader can see it), then each item of a replaced hit''s reader-visible replacement chain (up to 5 hops) that is not a hit, with its own replaced state (pulled_for = the hit). Migration 387.';
 
 -- ---------- 7. Privileges ----------
 
