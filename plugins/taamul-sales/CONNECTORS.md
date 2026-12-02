@@ -21,6 +21,7 @@ pipelines, deals and follow-up tasks.
 | `send_message` | Sending a WhatsApp text inside the window, or an approved template outside it (writes on, when you ask) |
 | `create_contact`, `update_contact` | Adding or correcting a contact (writes on, when you ask) |
 | `send_broadcast`, `get_broadcast` | A template to many customers, only when you ask and confirm |
+| `list_templates` | The approved templates that can reach a customer outside the 24-hour window, with their variables in send order |
 | `list_pipelines` | Pipelines and their stages in order |
 | `list_deals`, `get_deal` | Deals: value, stage, close date, notes, contact, chat, and owner by name |
 | `create_deal` | Opening a deal, in the first stage by default, after you see what it will be (writes on, `deals:write`) |

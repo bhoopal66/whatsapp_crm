@@ -28,7 +28,7 @@ and dates on both sides).
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); the opp record + contact roles from another connected CRM or an upload when the user keeps the deal there | no (files fallback: stated deal details / book row) |
 | transcripts | their stated problems, metrics, quantified pain | no (files fallback: pasted transcript) |
 | docs | prior proposals; the output docs | no (artifact/text output instead) |
-| taamul-connect | the deal (`get_deal`, `list_deals`, `list_pipelines`) and its open tasks (`list_tasks`); WhatsApp chat history with the deal's contacts - commitments in writing, procurement/legal/security questions (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); the champion message (`send_message`, only when writes are on and the user asks); our action-plan steps as tasks (`create_task`, only when writes are on); deal changes the user asks for or agrees to (`update_deal`, only when writes are on) | no (paste-ready text instead) |
+| taamul-connect | the deal (`get_deal`, `list_deals`, `list_pipelines`) and its open tasks (`list_tasks`); WhatsApp chat history with the deal's contacts - commitments in writing, procurement/legal/security questions (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); the approved template when the champion is outside the 24-hour window (`list_templates`); the champion message (`send_message`, only when writes are on and the user asks); our action-plan steps as tasks (`create_task`, only when writes are on); deal changes the user asks for or agrees to (`update_deal`, only when writes are on) | no (paste-ready text instead) |
 
 ## Inputs
 
@@ -132,12 +132,23 @@ status. Flag steps whose dates make the close date impossible.
     retried.
   - 24-hour window: check the champion's last inbound message time with
     `list_messages`. Within 24 hours, free text is fine. Otherwise (or
-    no inbound message ever) only an approved template reaches them:
-    ask the user once for the template name, language and variables,
-    show the template call (name, language, params in order) plus the
-    free-text message to send once they reply; with no fitting
-    template, the user sends one from the Taamul inbox's Templates and
-    the text is the wording guide.
+    no inbound message ever) only an approved template reaches them.
+    Call `list_templates` filtered by the champion's language (`ar` for
+    Arabic, `en_US` for English, and so on; all languages when none
+    match) before asking the user anything; pick the sendable template
+    whose body fits (if two fit, show both and let the user pick); fill
+    each of its `variables` from the chat or CRM; and show the template
+    call - name, language, and `params` in the `variables` order (a
+    named template lists its names sorted, which may differ from the
+    body's order) - with the rendered body text, plus the free-text
+    message to send once they reply. Never send a template with a
+    variable you could not fill: ask the user for that value. When
+    `list_templates` is absent (no `templates:read`) or nothing sendable
+    fits, ask the user once for the template name, language and
+    variables, or the user sends one from the Taamul inbox's Templates
+    and the text is the wording guide; a fitting template that is only
+    `waiting` (in review) or `paused` (`list_templates` with `all:
+    true` shows why) cannot be sent yet - say so.
   - Show it paste-ready with the champion's name and E.164 number, and
     the chat link when the conversation id and base URL are known. Send
     with `send_message` only when the user explicitly asks, after

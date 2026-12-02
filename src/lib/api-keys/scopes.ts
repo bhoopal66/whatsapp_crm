@@ -37,6 +37,8 @@ export const API_SCOPES = [
   'deals:write',
   'tasks:read',
   'tasks:write',
+  // The message templates a client may send (GET /api/v1/templates).
+  'templates:read',
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -61,6 +63,7 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'deals:write': 'Change deals: stage, status, value, close date, owner',
   'tasks:read': 'List and read tasks',
   'tasks:write': 'Create follow-up tasks',
+  'templates:read': 'List message templates and whether they can be sent',
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */
