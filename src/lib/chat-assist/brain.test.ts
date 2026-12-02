@@ -36,6 +36,9 @@ const HIT: BrainHit = {
   score: 0.9,
   aiGenerated: false,
   citation: { kind: 'note', id: '99999999-9999-4999-8999-999999999999' },
+  status: 'current',
+  replacedAt: null,
+  olderVersions: [],
 };
 
 function port(over: Partial<ChatAssistBrainPort> = {}) {

@@ -71,7 +71,10 @@ export interface BrainFilters {
   bankCode?: string | null;
 }
 
-/** A role-visible candidate with its cosine similarity to the query vector and its keyword rank (both 0..1). */
+/**
+ * A role-visible candidate with its cosine similarity to the query vector and
+ * its keyword rank (both 0..1), and whether a later item replaced it.
+ */
 export interface BrainCandidate {
   itemId: string;
   sourceKind: BrainSourceKind;
@@ -84,6 +87,15 @@ export interface BrainCandidate {
   createdAt: Date;
   cosine: number;
   kwRank: number;
+  /** When a later item (or a staff mark) replaced this one; null while current. */
+  replacedAt: Date | null;
+  /**
+   * The current version, only when the reader can see it (else null even if
+   * replaced). When set, that item is in the same candidate set.
+   */
+  replacedBy: string | null;
+  /** Set on rows added only because they replace a hit: that hit's item id. */
+  pulledFor: string | null;
 }
 
 export interface BrainCitation {
@@ -99,6 +111,12 @@ export interface BrainHit {
   score: number;
   aiGenerated: boolean;
   citation: BrainCitation;
+  /** 'replaced' when a later item replaced this one (search.ts folds it). */
+  status: 'current' | 'replaced';
+  /** ISO time it was replaced; null while current. */
+  replacedAt: string | null;
+  /** Replaced versions folded under this hit, newest first; [] on a nested hit. */
+  olderVersions: BrainHit[];
 }
 
 /** Text -> vector. `model` names the vector space; vectors of different models are never compared. */
