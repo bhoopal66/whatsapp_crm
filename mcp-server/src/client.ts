@@ -284,6 +284,20 @@ export class TaamulClient {
     return this.request('PATCH', `/deals/${encodeURIComponent(id)}`, { body });
   }
 
+  listTemplates(query: {
+    all?: boolean;
+    language?: string;
+    name?: string;
+  }): Promise<{ data: unknown }> {
+    return this.request('GET', '/templates', {
+      query: {
+        all: query.all ? 'true' : undefined,
+        language: query.language,
+        name: query.name,
+      },
+    });
+  }
+
   listTasks(query: {
     limit?: number;
     cursor?: string;

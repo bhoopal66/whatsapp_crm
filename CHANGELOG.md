@@ -21,6 +21,13 @@ and polish.
 - Scanned PDFs are not read yet (no page renderer); they show **Not read** with the reason.
 - Self-hosting: apply `supabase/migrations/386_doc_reading.sql` (re-runnable). Optional environment: `TESSERACT_LANG_PATH` (your own `eng`/`ara` language data; otherwise the copy shipped with the app is used, so no internet route is needed), `TESSERACT_CACHE_PATH`, and `IMAGE_SR_URL` + `IMAGE_SR_TOKEN` for the enhancement server (`scripts/image-sr-server`, marked unverified: it needs a GPU and was not run here). Guide: `docs/doc-reading.md`.
 
+### Added: list message templates through the public API and the MCP server
+
+- `GET /api/v1/templates` (new scope `templates:read`) lists the workspace's templates, one per name and language. Each comes with its body, header, footer and buttons, and its variables in the order a send fills them.
+  - By the same rules the inbox composer uses, each template says whether the Meta number can send it now, or why not: in review, paused, or not approved.
+- The MCP server gains `list_templates`. The `taamul-sales` plugin now picks an approved template itself when a chat is outside the 24-hour window, instead of asking you for its name, language and variables.
+- No migration. Grant `templates:read` to the key in Settings → Integrations → API keys.
+
 ### Added: Jev's line on the case desk Overview
 
 - Under the Overview table, team leaders and up see the banks Jev is on and in shadow for. Beside them is its Strong precision over the last 7 days: of the Strong answers a sorter has since decided, how many matched. The workspace's target is shown with it, in green at or above the target and amber below.

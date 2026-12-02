@@ -63,6 +63,7 @@ it. Grant the minimum.
 | `deals:write`                | Change deals: stage, status, value, close date, owner    |
 | `tasks:read`                 | List and read tasks                                      |
 | `tasks:write`                | Create follow-up tasks                                   |
+| `templates:read`             | List message templates and whether they can be sent      |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -875,6 +876,37 @@ that sends `if_updated_at` after a write that succeeded but timed out
 gets `409 conflict` (its own write moved `updated_at`): read the deal
 again to see whether it landed.
 
+### `GET /api/v1/templates`
+
+Scope: `templates:read`. The workspace's message templates, one per
+name and language, sendable ones first. Not paginated.
+
+```json
+{
+  "id": "…", "name": "account_follow_up", "language": "en_US",
+  "category": "Utility", "status": "APPROVED",
+  "sendable": true, "blocked": null,
+  "body": "Hi {{1}}, just checking in on your {{2}} application.",
+  "variables": ["1", "2"],
+  "header": null, "footer": null,
+  "buttons": [{ "type": "QUICK_REPLY", "text": "Yes, continue" }],
+  "updated_at": "…"
+}
+```
+
+- `sendable`: the Meta Cloud API number can send it now. By default
+  only sendable templates are listed. `?all=true` adds the others,
+  with `blocked` set to `waiting` (in review), `paused` or
+  `not_approved`. Drafts and templates removed from Meta are never
+  listed.
+- `variables`: the order `template.params` of `POST /api/v1/messages`
+  fills them. Positional templates give `"1"`, `"2"`…; a template using
+  named variables gives the names **sorted**, which may differ from
+  their order in the text.
+- `header.text` is given only for a text header; a media header needs
+  its media in `template.params`.
+- Filters: `?language=` (e.g. `ar`), `?name=`.
+
 ### `GET /api/v1/tasks`
 
 Scope: `tasks:read`. Keyset-paginated, newest first. Filters: `status`
@@ -1089,5 +1121,6 @@ refused at delivery time.
 
 The public API covers messaging, contacts, conversations,
 broadcasts, outbound webhooks, pipelines and deals (read, create and
-update) and follow-up tasks (read and create). Future ideas (templates,
-flows, a delivery queue for webhooks) are not yet scheduled.
+update), follow-up tasks (read and create) and message templates (read).
+Future ideas (flows, a delivery queue for webhooks) are not yet
+scheduled.

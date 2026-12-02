@@ -24,7 +24,7 @@ review; send it through Taamul Connect only when the user asks.
 
 | Tool type | Used for | Required? |
 |---|---|---|
-| taamul-connect | contact lookup (`list_contacts` / `get_contact`: name, E.164 phone, company, lead source, opt-out state); chat history (`list_conversations` by contact, `list_messages`) for the prior-contact and 24-hour-window checks; sending (`send_message`) when the user asks and writes are enabled | no (paste-ready text from stated context) |
+| taamul-connect | contact lookup (`list_contacts` / `get_contact`: name, E.164 phone, company, lead source, opt-out state); chat history (`list_conversations` by contact, `list_messages`) for the prior-contact and 24-hour-window checks; the approved template outside the 24-hour window (`list_templates`); sending (`send_message`) when the user asks and writes are enabled | no (paste-ready text from stated context) |
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); activity history from any other connected CRM or an uploaded export, which also supplies open opps when the user keeps deals there | no (files fallback: book row / stated context) |
 | enrichment | hook research when no history exists | no (state what could not be verified) |
 | calendar | a booking link or proposed times when the ask is a meeting | no (times as plain text) |
@@ -93,13 +93,29 @@ hours of their last inbound message. Compare that time (from
 
 - **Inside the window:** a free-text message (`type: text`).
 - **Outside it, or no inbound message ever (cold outreach):** only an
-  approved Meta template can open or reopen the chat. Taamul Connect
-  cannot list templates, so ask the user ONCE for the template name,
-  language, and variables. Output the template call (name, language,
-  params in order) plus the free-text message to send once the customer
-  replies. If the user has no fitting template, say it must be sent from
-  the Taamul inbox's Templates, and give the drafted text as the wording
-  guide for choosing or requesting one.
+  approved Meta template can open or reopen the chat.
+  1. **List.** Call `list_templates` filtered by the customer's language
+     (`ar` for Arabic, `en_US` for English, and so on; all languages
+     when none match). Ask the user nothing yet.
+  2. **Pick.** Choose the sendable template whose body fits the purpose
+     (first touch, follow-up, restart, meeting, document request). If
+     two fit, show both and let the user pick.
+  3. **Fill.** Work out each of its `variables` from the chat or CRM
+     (for example the customer's name or the product). Output the
+     template call - name, language, and `params` in the `variables`
+     order (positional `"1"`, `"2"`, ...; a named template lists its
+     names sorted, which may differ from the body's order) - with the
+     rendered body text. Never send a template with a variable you
+     could not fill: ask the user for that value.
+  4. **Follow-up.** Draft the free-text message to send once the
+     customer replies, below.
+  5. **When it cannot be listed.** If `list_templates` is absent (no
+     `templates:read`) or returns nothing that fits, ask the user ONCE
+     for the template name, language, and variables, or say it must be
+     sent from the Taamul inbox's Templates, and give the drafted text
+     as the wording guide for choosing or requesting one. If a fitting
+     template is only `waiting` (in review) or `paused` (`list_templates`
+     with `all: true` shows why), say so: it cannot be sent yet.
 
 Structure (2-4 short sentences, normally under 60 words, tunable to the
 org's motion):
@@ -157,7 +173,8 @@ public `media_url`, only when the user asks. A `customer_opted_out`
 refusal is reported as such and never retried, by this or any other
 route. With writes off (`send_message` absent), the paste-ready text is
 the output, with the chat link where known. Several recipients at once
-go through `send_broadcast` only when the user explicitly asks, with its
+go through `send_broadcast`, with its template chosen from
+`list_templates` as above, only when the user explicitly asks, with its
 confirm.
 
 ## Step 5 - Output

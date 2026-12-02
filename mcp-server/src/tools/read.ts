@@ -189,4 +189,20 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     },
     handle(async (args) => jsonResult(await client.listTasks(args))),
   );
+
+  server.registerTool(
+    'list_templates',
+    {
+      title: 'List message templates',
+      description:
+        "List the workspace's WhatsApp message templates: name, language, category, body, header, footer and buttons. 'variables' are the body's variables in the order send_message's template.params must fill them (positional \"1\",\"2\"…, or a NAMED template's names in sorted order, which may differ from their order in the text). By default only templates the Meta number can send now; all=true adds the others with 'blocked' (waiting = in review, paused, not_approved). Outside the 24-hour window only a sendable template reaches the customer. Needs the templates:read scope.",
+      inputSchema: {
+        language: z.string().optional().describe('Language code, e.g. en_US or ar.'),
+        name: z.string().optional().describe('Exact template name.'),
+        all: z.boolean().optional().describe('Also list templates that cannot be sent now.'),
+      },
+      annotations: { ...READ_ONLY, title: 'List message templates' },
+    },
+    handle(async (args) => jsonResult(await client.listTemplates(args))),
+  );
 }
