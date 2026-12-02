@@ -1051,6 +1051,15 @@ jobs:
       - name: Verify brain supersedes
         run: supabase db query --local --file supabase/ci/verify-brain-supersedes.sql
 
+      # Migration 387: items stored before 386 get their slot: stage moves
+      # stage:<case> at their source id's trailing time (else created_at),
+      # pin versions pin:<bank>:<kind> at the pin's time; items that are
+      # not theirs (no such pin, another bank or case, forgotten, already
+      # set) are left alone; a second run updates nothing; no client role
+      # may execute it.
+      - name: Verify brain supersedes backfill
+        run: supabase db query --local --file supabase/ci/verify-brain-supersedes-backfill.sql
+
       # Migration 197: reminder suggestions are read by whoever can see the
       # chat and written only by the service role (CHECKs, one per
       # message, task delete keeps the row, message delete removes it,
