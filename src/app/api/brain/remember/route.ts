@@ -12,9 +12,13 @@
 // replaced by the new note's first item (brain_item_mark_replaced) once
 // the note is stored. The answer stays 201 and adds `replaced` (true when
 // the mark changed something) and, on a refusal, `replaceError: <hint>`
-// (ITEM_NOT_FOUND, NOT_ALLOWED, SCOPE_INVALID, TARGET_REPLACED). When
-// nothing was stored there is no mark: `replaced: false`. Without
-// `replacesItemId` the answer is exactly as above.
+// (ITEM_NOT_FOUND, NOT_ALLOWED, SCOPE_INVALID, TARGET_REPLACED,
+// ALREADY_REPLACED). There is no mark, `replaced: false`, when nothing was
+// stored, and when any chunk was already stored (notes de-duplicate
+// across cases, so the item would not be this case's newer version):
+// then `replaceError: 'DUPLICATE_NOTE'`. A retry of a Replace whose mark
+// failed therefore needs changed text. Without `replacesItemId` the
+// answer is exactly as above.
 // ============================================================
 
 import { NextResponse } from 'next/server';

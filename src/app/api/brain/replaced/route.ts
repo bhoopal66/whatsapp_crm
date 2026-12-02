@@ -7,8 +7,11 @@
 // readable by the caller; the actor and account come from the session.
 // -> 200 `{ changed }`, false when the same mark was already active.
 // Refusals `{ error: <hint> }`: ITEM_NOT_FOUND 404 (missing, forgotten or
-// unreadable, either item), NOT_ALLOWED 403, SCOPE_INVALID 400 (an item
-// replacing itself), TARGET_REPLACED 409 (replacedBy is itself replaced).
+// unreadable, either item), NOT_ALLOWED 403 (no brain role, or the item
+// carries someone else's mark and the caller is not an admin),
+// SCOPE_INVALID 400 (an item replacing itself), TARGET_REPLACED 409
+// (replacedBy is itself replaced), ALREADY_REPLACED 409 (a newer version
+// in its slot already replaces itemId).
 // ============================================================
 
 import { NextResponse } from 'next/server';

@@ -240,6 +240,13 @@ export function BrainSearch({ caseId }: { caseId: string | null }) {
           setSaved('skipped');
           return;
         }
+        // The text is an earlier note of this person's (notes de-duplicate
+        // across cases), so nothing new was saved and nothing was marked:
+        // no "Saved, but…"; the form keeps the text so it can be changed.
+        if (parsed?.replaceError === 'DUPLICATE_NOTE') {
+          setSaved('duplicateNote');
+          return;
+        }
         // The note is stored either way; only the mark may have failed.
         setReplacing(null);
         setReplaceText('');

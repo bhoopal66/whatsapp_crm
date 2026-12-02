@@ -435,7 +435,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.brain_items_mark_state(uuid, uuid, uuid[]) IS
-  'For each given live item the actor can read (the read test of brain_item_mark_replaced): marked = an active staff mark is on it; can_undo = marked, not replaced in its slot (an undo would change nothing) and the actor is its marker or an admin / super_admin (brain_item_unmark_replaced''s rule). No row for an item the actor cannot read; no rows for an actor with no brain role. Migration 386.';
+  'For each given live item the actor can read (the read test of brain_item_mark_replaced): marked = an active staff mark is on it; can_undo = marked, not replaced in its slot (the item would stay replaced, so Undo is not offered; brain_item_unmark_replaced itself still allows it) and the actor is its marker or an admin / super_admin (brain_item_unmark_replaced''s rule). No row for an item the actor cannot read; no rows for an actor with no brain role. Migration 386.';
 
 -- ---------- 6. Search candidates v2 ----------
 

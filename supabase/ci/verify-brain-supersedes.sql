@@ -388,6 +388,12 @@ BEGIN
   IF r NOT LIKE 'ERROR % NOT_ALLOWED:%' THEN
     failed := failed || format('another agent who reads the item re-marked it: %s', r);
   END IF;
+  -- The same mark again (no target, as the admin's) is refused too, not
+  -- answered 'no change': the guard comes before the same-mark return.
+  r := pg_temp.bsup_try(format('SELECT public.brain_item_mark_replaced(%L, %L, %L, NULL)::text', u_agent2, a_acct, ck));
+  IF r NOT LIKE 'ERROR % NOT_ALLOWED:%' THEN
+    failed := failed || format('another agent repeating the same mark was not refused: %s', r);
+  END IF;
   SELECT count(*) INTO v_n FROM brain_item_replacements WHERE old_item_id = ck;
   SELECT count(*) INTO v_m FROM brain_item_replacements
    WHERE old_item_id = ck AND undone_at IS NULL AND marked_by = u_admin AND new_item_id IS NULL;
