@@ -126,6 +126,43 @@ describe('pins: second-brain hook', () => {
     );
   });
 
+  it('386: each version states the pin slot; a cleared pin replaces it with (cleared)', async () => {
+    brain.after.length = 0;
+    m.list.mockResolvedValue([
+      { bankWsId: WS, accountId: 'acct-1', bankCode: 'ADCB' },
+    ]);
+    const before = Date.now();
+    await put({ kind: 'product_rules', body: 'min 5k' });
+    await put({ kind: 'product_rules', body: '   ' });
+    for (const cb of brain.after) await cb();
+    const evs = (brain.record.mock.calls as unknown[][]).map(
+      (c) =>
+        c[0] as { text: string; ref: { subject: { key: string; at: Date } } }
+    );
+    expect(evs.map((e) => e.text)).toEqual([
+      'product_rules: min 5k',
+      'product_rules: (cleared)',
+    ]);
+    for (const e of evs) {
+      expect(e.ref.subject.key).toBe('pin:ADCB:product_rules');
+      expect(e.ref.subject.at.getTime()).toBeGreaterThanOrEqual(before);
+    }
+  });
+
+  it('386: no bank code, no subject', async () => {
+    brain.after.length = 0;
+    m.list.mockResolvedValue([
+      { bankWsId: WS, accountId: 'acct-1', bankCode: null },
+    ]);
+    await put({ kind: 'product_rules', body: 'x' });
+    for (const cb of brain.after) await cb();
+    expect(brain.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ref: expect.objectContaining({ subject: null }),
+      })
+    );
+  });
+
   it('registers nothing when the pin write is refused', async () => {
     brain.after.length = 0;
     m.setPin.mockRejectedValue(new BankWorkspaceRefusedError('NOT_ALLOWED'));

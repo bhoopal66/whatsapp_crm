@@ -102,6 +102,72 @@ describe('SupabaseBrainStore', () => {
     });
   });
 
+  it('386: an item with a subject calls brain_item_upsert_subject with the 11 params and the slot', async () => {
+    const { client, calls } = fakeClient({ data: 'item-2', error: null });
+    const id = await new SupabaseBrainStore(client).upsert({
+      accountId: 'acc',
+      sourceKind: 'pinned',
+      sourceId: '42',
+      bankCode: 'ADCB',
+      text: 'product_rules: min 5k',
+      createdBy: 'u1',
+      subject: {
+        key: 'pin:ADCB:product_rules',
+        at: new Date('2026-12-01T10:00:00Z'),
+      },
+    });
+    expect(id).toBe('item-2');
+    expect(calls).toEqual([
+      {
+        fn: 'brain_item_upsert_subject',
+        args: {
+          p_account: 'acc',
+          p_source_kind: 'pinned',
+          p_source_id: '42',
+          p_case: null,
+          p_contact: null,
+          p_bank_code: 'ADCB',
+          p_text: 'product_rules: min 5k',
+          p_ai_generated: false,
+          p_restricted_role: null,
+          p_created_by: 'u1',
+          p_system_label: null,
+          p_subject_key: 'pin:ADCB:product_rules',
+          p_subject_at: '2026-12-01T10:00:00.000Z',
+        },
+      },
+    ]);
+  });
+
+  it('386: a null subject keeps the plain brain_item_upsert call', async () => {
+    const { client, calls } = fakeClient({ data: 'item-1', error: null });
+    await new SupabaseBrainStore(client).upsert({
+      accountId: 'acc',
+      sourceKind: 'note',
+      sourceId: 'n1',
+      text: 'hello',
+      subject: null,
+    });
+    expect(calls.map((c) => c.fn)).toEqual(['brain_item_upsert']);
+    expect(keys(calls[0]!.args)).not.toContain('p_subject_key');
+  });
+
+  it('386: a SUBJECT_INVALID hint becomes BrainError reason SUBJECT_INVALID', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { code: '22023', hint: 'SUBJECT_INVALID', message: 'bad key' },
+    });
+    await expect(
+      new SupabaseBrainStore(client).upsert({
+        accountId: 'acc',
+        sourceKind: 'note',
+        sourceId: 'n1',
+        text: 'hello',
+        subject: { key: 'pin:X:y', at: new Date() },
+      })
+    ).rejects.toMatchObject({ name: 'BrainError', reason: 'SUBJECT_INVALID' });
+  });
+
   it('forget sends one scope, the writer and the reason; the count may arrive as a string', async () => {
     const { client, calls } = fakeClient({ data: '3', error: null });
     const store = new SupabaseBrainStore(client);

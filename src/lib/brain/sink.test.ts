@@ -10,6 +10,7 @@ import {
   BestEffortBrainSink,
   brainSinkCounters,
   recordGroupCustomerText,
+  stageChangedEvent,
   type SinkEvent,
 } from './sink';
 import { MemPorts, memDeps } from './test-fakes';
@@ -281,5 +282,40 @@ describe('022c BrainSink page dirty marks', () => {
     });
     await sink.record(msg('hello there'));
     expect(markDirty).not.toHaveBeenCalled();
+  });
+});
+
+describe('386 stage subject', () => {
+  const CASE = 'ABCDEF01-2345-4678-89AB-CDEF01234567';
+  const at = new Date('2026-12-01T10:00:00Z');
+
+  it('a stage move states the case stage slot, at the event time', async () => {
+    const ev = stageChangedEvent(
+      { accountId: 'a1', caseId: CASE, createdBy: 'u1' },
+      { moved: true, fromStage: 'new', toStage: 'docs' },
+      at
+    );
+    expect(ev).toMatchObject({
+      kind: 'timeline',
+      eventId: `${CASE}:docs:2026-12-01T10:00:00.000Z`,
+      ref: {
+        caseId: CASE,
+        subject: { key: `stage:${CASE.toLowerCase()}`, at },
+      },
+    });
+    const { sink, m } = fakes();
+    await sink.record(ev!);
+    expect(m.items.map((i) => i.subject)).toEqual([
+      { key: `stage:${CASE.toLowerCase()}`, at },
+    ]);
+  });
+
+  it('a case id the slot pattern refuses is stored without a subject', () => {
+    const ev = stageChangedEvent(
+      { accountId: 'a1', caseId: 'not-a-uuid' },
+      { moved: true, fromStage: null, toStage: 'docs' },
+      at
+    );
+    expect(ev?.ref.subject).toBeNull();
   });
 });

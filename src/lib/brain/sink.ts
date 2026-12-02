@@ -28,6 +28,7 @@ import {
 import { HashingEmbedder } from './embed';
 import { SupabaseBrainPageStore, type BrainPageStore } from './pages';
 import { SupabaseBrainStore, SupabaseCosineIndex } from './store';
+import { stageSubject } from './subject';
 
 export type SinkEvent =
   | { kind: 'message'; ref: SourceRef; messageId: string; text: string }
@@ -154,7 +155,9 @@ export function stageChangedEvent(
   if (!r.moved) return null;
   return {
     kind: 'timeline',
-    ref,
+    // 386: the move states the case's current stage; the slot time is the
+    // event id's, so a re-sent event is the same item at the same time.
+    ref: { ...ref, subject: stageSubject(ref.caseId, at) },
     eventId: `${ref.caseId}:${r.toStage}:${at.toISOString()}`,
     summary: `Stage changed from ${r.fromStage ?? 'none'} to ${r.toStage}`,
   };

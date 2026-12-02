@@ -10,6 +10,7 @@ import { after, NextResponse } from 'next/server';
 
 import { assertSalesAccess, getCurrentAccount } from '@/lib/auth/account';
 import { brainSink } from '@/lib/brain/sink';
+import { pinSubject } from '@/lib/brain/subject';
 import { bankErrorResponse, loadBankWorkspace } from '@/lib/cases/bank-http';
 import {
   BANK_WS_CAPS,
@@ -56,10 +57,14 @@ export async function PUT(request: Request, { params }: Params) {
     if (body.length > BANK_WS_CAPS.pin)
       throw badRequest(`body must be at most ${BANK_WS_CAPS.pin} characters`);
 
+    // 386: the slot time of this version. setPin returns only the id, so
+    // the time is taken here, before the write, as the version's own is.
+    const at = new Date();
+    const kind = input.kind;
     const pinId = await store.setPin(
       workspace.bankWsId,
       ctx.userId,
-      input.kind,
+      kind,
       body
     );
     after(() =>
@@ -69,9 +74,15 @@ export async function PUT(request: Request, { params }: Params) {
           accountId: workspace.accountId,
           bankCode: workspace.bankCode,
           createdBy: ctx.userId,
+          subject: workspace.bankCode
+            ? pinSubject(workspace.bankCode, kind, at)
+            : null,
         },
         pinId,
-        text: `${input.kind}: ${body}`,
+        // A cleared pin is stored as a version of its own in the same slot,
+        // so it replaces the last text instead of leaving it current (it
+        // used to be stored as the bare `<kind>:`).
+        text: `${kind}: ${body === '' ? '(cleared)' : body}`,
       })
     );
     return NextResponse.json({ pinId });
