@@ -143,6 +143,17 @@ export interface QueueItem extends ItemTags {
   hasFile: boolean;
   queueBankCode: string | null;
   queueReason: string | null;
+  /** 249: the uploader's display name, when the actor may see it. */
+  uploaderName: string | null;
+}
+
+export interface RecentEvent {
+  at: string;
+  state: ItemState;
+  caseNumber: string | null;
+  docKey: string | null;
+  kind: string | null;
+  personName: string | null;
 }
 
 export interface MyItem extends ItemTags {
@@ -379,8 +390,14 @@ export class DeskStore {
       p_account: account,
       p_bank_code: bankCode,
     });
+    const names = await this.uploaderNames(
+      actor,
+      account,
+      rows.map((r) => String(r.item_id))
+    );
     return rows.map((r) => ({
       ...tagsOf(r),
+      uploaderName: names.get(String(r.item_id)) ?? null,
       itemId: String(r.item_id),
       uploadedBy: String(r.uploaded_by),
       receivedAt: String(r.received_at),
@@ -391,6 +408,52 @@ export class DeskStore {
       hasFile: r.has_file === true,
       queueBankCode: str(r.queue_bank_code),
       queueReason: str(r.queue_reason),
+    }));
+  }
+
+  /**
+   * 249: names for queue items. Best effort: a database without 249, or any
+   * failure, just leaves the names out (the sentence says "The uploader").
+   */
+  private async uploaderNames(
+    actor: string,
+    account: string,
+    itemIds: string[]
+  ): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    if (itemIds.length === 0) return out;
+    try {
+      for (const r of await this.rpc('desk_uploader_names', {
+        p_actor: actor,
+        p_account: account,
+        p_items: itemIds,
+      }))
+        if (typeof r.uploader_name === 'string' && r.uploader_name)
+          out.set(String(r.item_id), r.uploader_name);
+    } catch {
+      /* optional */
+    }
+    return out;
+  }
+
+  /** 249: the last few intake events the actor may see (at most 20). */
+  async recentEvents(
+    actor: string,
+    account: string,
+    limit = 5
+  ): Promise<RecentEvent[]> {
+    const rows = await this.rpc('desk_recent_events', {
+      p_actor: actor,
+      p_account: account,
+      p_limit: limit,
+    });
+    return rows.map((r) => ({
+      at: String(r.at),
+      state: String(r.state) as ItemState,
+      caseNumber: str(r.case_number),
+      docKey: str(r.doc_key),
+      kind: str(r.kind),
+      personName: str(r.person_name),
     }));
   }
 
@@ -826,7 +889,33 @@ export class DeskStore {
         p_customer: customerId,
       })
     )[0];
-    return parseCompanyOverview(r);
+    const overview = parseCompanyOverview(r);
+    // 249: who registered each file and where it came from. Best effort.
+    try {
+      const sources = new Map<
+        string,
+        { by: string | null; source: string | null }
+      >();
+      for (const s of await this.rpc('desk_file_sources', {
+        p_actor: actor,
+        p_account: account,
+        p_customer: customerId,
+      }))
+        sources.set(String(s.file_id), {
+          by: str(s.uploaded_by_name),
+          source: str(s.source),
+        });
+      for (const f of overview.files) {
+        const m = sources.get(f.fileId);
+        if (m) {
+          f.uploadedByName = m.by;
+          f.source = m.source;
+        }
+      }
+    } catch {
+      /* optional */
+    }
+    return overview;
   }
 
   async grantConsent(

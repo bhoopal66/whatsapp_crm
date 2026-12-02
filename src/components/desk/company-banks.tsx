@@ -253,6 +253,14 @@ function FileRow({
       <Badge variant={file.shared ? 'secondary' : 'outline'}>
         {file.shared ? t('banks.shared') : tf('caseOnly')}
       </Badge>
+      {file.uploadedByName && (
+        <span className="text-muted-foreground text-xs">
+          {t('banks.uploadedBy', { name: file.uploadedByName })}
+          {file.source === 'chat' || file.source === 'submission_group'
+            ? ` · ${t(`banks.source.${file.source}`)}`
+            : ''}
+        </span>
+      )}
       {file.expiresOn && (
         <span className="text-muted-foreground text-xs">
           {tf('expiry', { date: file.expiresOn })}

@@ -41,6 +41,7 @@ function item(over: Partial<QueueItem> = {}): QueueItem {
     hasFile: true,
     queueBankCode: null,
     queueReason: null,
+    uploaderName: null,
     kind: 'pending_doc',
     bankCode: null,
     caseRef: NUMBER,

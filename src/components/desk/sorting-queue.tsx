@@ -232,7 +232,7 @@ export function SortingQueue({
                   </span>
                   <span className="text-muted-foreground block truncate text-xs">
                     {t(`why.${sortingReasonKey(i.queueReason, i.kind)}`, {
-                      name: t('why.uploader'),
+                      name: i.uploaderName ?? t('why.uploader'),
                     })}
                   </span>
                 </button>

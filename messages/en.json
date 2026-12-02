@@ -12231,6 +12231,11 @@
         "passed": "accepted",
         "failed": "rejected",
         "superseded": "replaced"
+      },
+      "uploadedBy": "Uploaded by {name}",
+      "source": {
+        "chat": "WhatsApp chat",
+        "submission_group": "Case group"
       }
     },
     "cover": {
@@ -12443,7 +12448,16 @@
   },
   "DeskStrip": {
     "oldest": "Oldest unsorted: {unit, select, now {under 1 min} min {{n} min} hour {{n} h} other {{n, plural, one {# day} other {# days}}}}",
-    "waiting": "{count, plural, one {# upload waits} other {# uploads wait}} in your sorting queues"
+    "waiting": "{count, plural, one {# upload waits} other {# uploads wait}} in your sorting queues",
+    "liveTitle": "Latest on the desk",
+    "liveSomeone": "Someone",
+    "live": {
+      "filed": "{who} filed an upload",
+      "filedTo": "{who} filed an upload to {case}",
+      "waiting": "{who} sent an upload to the sorting queue",
+      "rejected": "{who}'s upload was rejected",
+      "duplicate": "{who}'s upload was a duplicate"
+    }
   },
   "DeskSuggest": {
     "title": "Suggested by Jev",

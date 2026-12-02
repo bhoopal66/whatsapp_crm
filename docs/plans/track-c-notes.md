@@ -518,14 +518,27 @@ Gate results on the final tree: lint 0 errors / 31 warnings; typecheck clean;
 replay 368 of 368 (Postgres 17 image + real GoTrue/storage containers, not the
 Supabase CLI), `verify-desk-launch-blockers.sql` still last.
 
+Third pass (2026-12-02), migration **249** (`249_desk_names_events_sources.sql`,
+`verify-desk-names-events.sql`, wired before the launch-blocker step): three
+new read-only service-role functions, none restating an older one.
+- `desk_uploader_names`: the sorting queue now says "Omar did not say which
+  case" (name only for the actor's own uploads and queues they sort).
+- `desk_recent_events` + `GET /api/desk/events`: the desk strip's live list of
+  the last five events the viewer may see.
+- `desk_file_sources`: "Uploaded by <name> · WhatsApp chat / Case group" on the
+  Companies view's files (merged in `DeskStore.companyOverview`; all three are
+  best effort, so a database without 249 simply omits them).
+Apply 249 after 220 and 231, as a superuser or BYPASSRLS role; renumber with
+247 at merge if another track took either number. CHANGELOG: "Migration
+required: 249". Gates after this pass: lint 0 errors / 31 warnings, typecheck,
+1111 files / 15,865 tests, build, replay 370 of 370.
+
 Still open (cannot or should not be done here):
 - Jev: docs.typesafe.ai was unreachable, so four wire assumptions are
   UNVERIFIED (listed in the Jev notes); the 2-week shadow evaluation with 200
   labelled items per bank must run before Jev is switched to live. Counsel
   sign-off on the cross-border transfer is required before leaving shadow.
 - No browser check (PDF iframe, 375 px, key handling, drag/camera).
-- Live desk-events list and "uploaded by" on the Companies view need new SQL.
-- Reason sentence says "The uploader" (queue returns only an id).
 - Tray documents are not judged (`jev_judgments` needs an intake item).
 - CSAT stays outside the shared daily cap of 3.
 - `scan.pdf` OCR request: file absent and huggingface.co unreachable.

@@ -323,7 +323,7 @@ export function SortPanel({
         <AlertTriangle aria-hidden className="text-warning mt-0.5 size-4" />
         <p>
           <span className="font-medium">{t('why.label')} </span>
-          {t(`why.${reasonKey}`, { name: t('why.uploader') })}
+          {t(`why.${reasonKey}`, { name: item.uploaderName ?? t('why.uploader') })}
         </p>
       </div>
 

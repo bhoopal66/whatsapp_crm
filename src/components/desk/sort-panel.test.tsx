@@ -26,6 +26,7 @@ const ITEM: QueueItem = {
   hasFile: true,
   queueBankCode: null,
   queueReason: 'NO_CASE',
+  uploaderName: 'Omar',
   kind: 'pending_doc',
   bankCode: null,
   caseRef: null,
@@ -55,7 +56,7 @@ const html = (suggestions: Suggestions) =>
 describe('SortPanel first render', () => {
   it('says why the item is here and selects no case', () => {
     const out = html([]);
-    expect(out).toContain('did not say which case it is for');
+    expect(out).toContain('Omar did not say which case it is for');
     expect(out).toContain('No case is selected');
     expect(out).not.toContain('checked');
     expect(out).not.toContain('Suggested (none selected)');

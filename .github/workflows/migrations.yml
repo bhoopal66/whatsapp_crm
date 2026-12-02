@@ -1240,6 +1240,13 @@ jobs:
       - name: Verify desk Jev judgments
         run: supabase db query --local --file supabase/ci/verify-desk-jev.sql
 
+      # Migration 249: the uploader's name for a waiting item (own uploads
+      # and queues the actor sorts only), the last intake events a person
+      # may see, and who registered each file of a company's readable
+      # cases. Read-only, service role only.
+      - name: Verify desk names and events
+        run: supabase db query --local --file supabase/ci/verify-desk-names-events.sql
+
       # Desk launch blockers. LAST on purpose: part B drives concurrent
       # connections over dblink and commits its fixtures (a workspace of its
       # own). Direct writes to the files table are refused to app roles; a

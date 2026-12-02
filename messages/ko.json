@@ -12231,6 +12231,11 @@
         "passed": "승인됨",
         "failed": "거부됨",
         "superseded": "교체됨"
+      },
+      "uploadedBy": "Uploaded by {name}",
+      "source": {
+        "chat": "WhatsApp chat",
+        "submission_group": "Case group"
       }
     },
     "cover": {
@@ -12443,7 +12448,16 @@
   },
   "DeskStrip": {
     "oldest": "가장 오래된 미분류: {unit, select, now {1분 미만} min {{n}분} hour {{n}시간} other {{n}일}}",
-    "waiting": "분류 대기열에 업로드 {count, plural, other {#건}}이 대기 중"
+    "waiting": "분류 대기열에 업로드 {count, plural, other {#건}}이 대기 중",
+    "liveTitle": "Latest on the desk",
+    "liveSomeone": "Someone",
+    "live": {
+      "filed": "{who} filed an upload",
+      "filedTo": "{who} filed an upload to {case}",
+      "waiting": "{who} sent an upload to the sorting queue",
+      "rejected": "{who}'s upload was rejected",
+      "duplicate": "{who}'s upload was a duplicate"
+    }
   },
   "DeskSuggest": {
     "title": "Suggested by Jev",

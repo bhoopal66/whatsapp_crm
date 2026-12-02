@@ -33,6 +33,10 @@ export interface OverviewFile {
   kind: string | null;
   registeredAt: string;
   shared: boolean;
+  /** 249: who registered the file; null when unknown. */
+  uploadedByName?: string | null;
+  /** 249: 'chat' | 'submission_group' (178's source); null when unknown. */
+  source?: string | null;
 }
 
 export interface OverviewConsent {
