@@ -155,6 +155,22 @@ export function toCaseSuggestions(s: JudgeSuggestions): CaseSuggestion[] {
   );
 }
 
+/**
+ * The Tray tab's badges (migration 250): for each candidate case Jev put in
+ * a band, its band and reason, keyed by case id. The tray's own list keeps
+ * its order and nothing in it is selected; `suggestedCaseId` is ignored
+ * here too, and a close call gives both cases the same standing.
+ */
+export function trayCaseBadges(
+  s: JudgeSuggestions | null
+): ReadonlyMap<string, { band: ShownBand; reason: string }> {
+  const out = new Map<string, { band: ShownBand; reason: string }>();
+  if (!s) return out;
+  for (const c of toCaseSuggestions(s))
+    out.set(c.caseId, { band: c.band, reason: c.reason });
+  return out;
+}
+
 /** Kinds a person may adopt from Jev (not_case_related is only a word). */
 export const ADOPTABLE_KINDS = ['new_case', 'pending_doc', 'info'] as const;
 export type AdoptableKind = (typeof ADOPTABLE_KINDS)[number];

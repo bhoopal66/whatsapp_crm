@@ -26,6 +26,8 @@ function Band({ band }: { band: ShownBand }) {
  * What Jev read in the file, as suggestions only: a "reads as" line, a kind
  * and a document type a person may adopt with a button (nothing is applied
  * for them), and warnings about the file. It never touches the case choice.
+ * Without a handler (the Tray tab, which has no kind or document field) a
+ * button is simply not offered.
  */
 export function JudgeHints({
   s,
@@ -33,8 +35,8 @@ export function JudgeHints({
   onUseDocType,
 }: {
   s: JudgeSuggestions;
-  onUseKind: (k: AdoptableKind) => void;
-  onUseDocType: (docKey: string) => void;
+  onUseKind?: (k: AdoptableKind) => void;
+  onUseDocType?: (docKey: string) => void;
 }) {
   const t = useTranslations('DeskSuggest');
   const kind = adoptableKind(s.kind?.value);
@@ -65,7 +67,7 @@ export function JudgeHints({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {kind && s.kind && (
+        {onUseKind && kind && s.kind && (
           <Button
             type="button"
             variant="outline"
@@ -76,7 +78,7 @@ export function JudgeHints({
             <Band band={s.kind.band} />
           </Button>
         )}
-        {s.docType && (
+        {onUseDocType && s.docType && (
           <Button
             type="button"
             variant="outline"

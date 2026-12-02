@@ -6,6 +6,7 @@ import {
   parsePrecision,
   precisionSummary,
   toCaseSuggestions,
+  trayCaseBadges,
 } from './judge-ui';
 
 const live = {
@@ -98,5 +99,52 @@ describe('precision', () => {
       demoted: 1,
     });
     expect(precisionSummary([]).percent).toBeNull();
+  });
+});
+
+describe('trayCaseBadges (the Tray tab, 250)', () => {
+  it('badges only banded cases, never a selection', () => {
+    const r = parseJudgeResponse({
+      ...live,
+      suggestions: { ...live.suggestions, trayId: 't1', kind: null },
+    });
+    if (r.status !== 'live') throw new Error('not live');
+    const b = trayCaseBadges(r.suggestions);
+    expect([...b.entries()]).toEqual([
+      ['c1', { band: 'strong', reason: 'by reference' }],
+    ]);
+    expect(trayCaseBadges(null).size).toBe(0);
+  });
+  it('a close call badges both cases alike', () => {
+    const r = parseJudgeResponse({
+      status: 'live',
+      suggestions: {
+        ...live.suggestions,
+        cases: {
+          suggestedCaseId: null,
+          close: true,
+          candidates: [
+            {
+              caseId: 'a',
+              caseNumber: 'A',
+              bankCode: 'RAK',
+              band: 'possible',
+              reason: 'x',
+            },
+            {
+              caseId: 'b',
+              caseNumber: 'B',
+              bankCode: 'ENBD',
+              band: 'possible',
+              reason: 'y',
+            },
+          ],
+        },
+      },
+    });
+    if (r.status !== 'live') throw new Error('not live');
+    const b = trayCaseBadges(r.suggestions);
+    expect(b.get('a')?.band).toBe('possible');
+    expect(b.get('b')?.band).toBe('possible');
   });
 });

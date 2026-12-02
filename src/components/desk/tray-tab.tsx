@@ -6,8 +6,15 @@
  * Rules against misfiling: no case is pre-selected, the case number,
  * company and bank are always shown, a company the sender does not act
  * for needs its legal name typed, and filing needs a chosen case.
+ *
+ * Jev (migration 250): once a card comes into view its document is judged
+ * (POST /api/desk/judge/tray/[id]); a live answer shows what the file
+ * reads as and badges the candidate cases it banded, under the queue's
+ * "Suggested (none selected)" words. Advice only: nothing is selected,
+ * and the file and dismiss gates are exactly as before.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { Sparkles, Star } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -17,9 +24,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/hooks/use-auth';
+import { useNearViewport } from '@/hooks/use-near-viewport';
 import { mergeCandidates } from '@/lib/desk/case-search';
 import { trayDismissBlock, trayFileBlock } from '@/lib/desk/form-hints';
 import { formatAge } from '@/lib/desk/intake-form';
+import { trayCaseBadges, type JudgeResult } from '@/lib/desk/judge-ui';
 import {
   needsCompanyConfirm,
   type DeskSettings,
@@ -30,7 +39,9 @@ import {
 import { deskApi } from './desk-api';
 import { FilePreview } from './file-preview';
 import { DisabledHint } from './disabled-hint';
+import { JudgeHints } from './judge-hints';
 import { TrayCaseFinder } from './tray-case-finder';
+import { useJudgeSuggestions } from './use-judge-suggestions';
 
 export function TrayTab({ isLead }: { isLead: boolean }) {
   const t = useTranslations('Desk');
@@ -120,15 +131,28 @@ export function TrayTab({ isLead }: { isLead: boolean }) {
   );
 }
 
-function TrayCard({
+export function TrayCard({
   item,
   onDone,
+  judge: judgeGiven,
 }: {
   item: TrayItem;
   onDone: () => Promise<unknown>;
+  /** Tests only: a Jev answer instead of asking the route. */
+  judge?: JudgeResult;
 }) {
   const t = useTranslations('Desk');
   const tf = useTranslations('DeskForms');
+  const ts = useTranslations('DeskSorting');
+  // Asked once, when the card is about to be seen (one request per document).
+  const { ref, near } = useNearViewport<HTMLDivElement>('200px 0px');
+  const fetched = useJudgeSuggestions(
+    near && !judgeGiven ? item.trayId : null,
+    'tray'
+  );
+  const judge = judgeGiven ?? fetched;
+  const jev = judge.status === 'live' ? judge.suggestions : null;
+  const badges = trayCaseBadges(jev);
   // Never pre-selected (design 035): the person chooses.
   const [caseId, setCaseId] = useState<string | null>(null);
   // Cases the person found with "Find case", listed after the item's own.
@@ -198,7 +222,7 @@ function TrayCard({
   };
 
   return (
-    <Card>
+    <Card ref={ref}>
       <CardContent className="space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-foreground font-medium break-words">
@@ -238,10 +262,16 @@ function TrayCard({
           mime={item.mime}
           name={item.originalName}
         />
+        {jev && <JudgeHints s={jev} />}
         <fieldset className="space-y-2">
           <legend className="text-foreground mb-1 font-medium">
             {t('tray.candidates')}
           </legend>
+          {badges.size > 0 && (
+            <p className="text-muted-foreground text-xs">
+              {ts('suggested.title')}
+            </p>
+          )}
           {candidates.length === 0 && (
             <p className="text-muted-foreground text-xs">
               {t('tray.noCandidates')}
@@ -276,6 +306,21 @@ function TrayCard({
               ))}
               {c.why.length === 0 && (
                 <Badge variant="outline">{tf('find.badge')}</Badge>
+              )}
+              {badges.get(c.caseId) && (
+                <>
+                  <Badge variant="outline">
+                    {badges.get(c.caseId)!.band === 'strong' ? (
+                      <Star aria-hidden />
+                    ) : (
+                      <Sparkles aria-hidden />
+                    )}
+                    {ts(`suggested.${badges.get(c.caseId)!.band}`)}
+                  </Badge>
+                  <span className="text-muted-foreground text-xs">
+                    {badges.get(c.caseId)!.reason}
+                  </span>
+                </>
               )}
             </label>
           ))}
