@@ -533,13 +533,20 @@ Apply 249 after 220 and 231, as a superuser or BYPASSRLS role; renumber with
 required: 249". Gates after this pass: lint 0 errors / 31 warnings, typecheck,
 1111 files / 15,865 tests, build, replay 370 of 370.
 
+Fourth pass: Jev for tray documents, migration **250**
+(`250_desk_jev_tray.sql`, `verify-desk-jev-tray.sql`; details and the route
+contract in `track-c-jev-tray-notes.md`). Apply 250 after 230, 235, 247 and
+248 as a superuser or BYPASSRLS role; renumber if taken. The tray wording
+(`qs-desk-tray-v1`) has never been asked of the real model: run it in shadow
+first. Gates: lint 0 errors / 31 warnings, typecheck, 1115 files / 15,894
+tests, build, replay 372 of 372.
+
 Still open (cannot or should not be done here):
 - Jev: docs.typesafe.ai was unreachable, so four wire assumptions are
   UNVERIFIED (listed in the Jev notes); the 2-week shadow evaluation with 200
   labelled items per bank must run before Jev is switched to live. Counsel
   sign-off on the cross-border transfer is required before leaving shadow.
 - No browser check (PDF iframe, 375 px, key handling, drag/camera).
-- Tray documents are not judged (`jev_judgments` needs an intake item).
 - CSAT stays outside the shared daily cap of 3.
 - `scan.pdf` OCR request: file absent and huggingface.co unreachable.
 - Korean strings are English or unreviewed machine text; Arabic needs native review.
