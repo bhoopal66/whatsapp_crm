@@ -38,6 +38,8 @@ export interface PageSourceItem {
   text: string;
   createdAt: Date;
   sourceKind: string;
+  /** 386: a later item in the same slot replaced it; no summary line uses it. */
+  replaced: boolean;
 }
 
 export interface Summariser {
@@ -114,17 +116,22 @@ const TASK_RE = /\b(task|todo|to do|pending|follow[- ]up|awaiting)\b/i;
  * mentioned (<= 5), last 3 messages (<= 120 chars each), pinned info on a bank
  * page (<= 5). Every fact line starts with its [item:<id8>] citation. It
  * cannot tell a customer's message from a staff member's and emits no dates.
+ * Replaced items (386) are skipped by every line.
  */
 export class ExtractiveSummariser implements Summariser {
   async summarise(
     kind: BrainPageKind,
     items: readonly PageSourceItem[]
   ): Promise<string> {
-    const xs = [...items].sort(
-      (a, b) =>
-        b.createdAt.getTime() - a.createdAt.getTime() ||
-        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-    );
+    // 386: a replaced item (an older stage move, an older pin version) is
+    // no longer true, so no line may state it.
+    const xs = items
+      .filter((i) => !i.replaced)
+      .sort(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() ||
+          (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+      );
     const lines = [PAGE_HEADER];
     const stage = xs.find(
       (i) => i.sourceKind === 'timeline' && /^Stage changed/i.test(i.text)
@@ -264,8 +271,18 @@ export class SupabaseBrainPageStore implements BrainPageStore {
         text: str(r.text) ?? '',
         createdAt,
         sourceKind: str(r.source_kind) ?? '',
+        replaced: false,
       });
     }
+    if (out.length === 0) return out;
+    // 386: one call for the whole page; it returns rows only for the ids
+    // that a later item in their slot replaced.
+    const state = await brainRpc(this.db, 'brain_items_replaced_state', {
+      p_account: accountId,
+      p_item_ids: out.map((i) => i.id),
+    });
+    const replaced = new Set(rows(state).map((r) => str(r.item_id) ?? ''));
+    for (const i of out) i.replaced = replaced.has(i.id);
     return out;
   }
 
@@ -364,6 +381,10 @@ export async function rebuildDirtyPages(o: {
         );
         const summary = await summariser.summarise(p.kind, items);
         try {
+          // Every source id, replaced ones included: 195's brain_page_put
+          // keeps a page dirty while a source newer than the oldest fed item
+          // was not fed, so dropping replaced ids would leave it dirty for
+          // ever.
           await store.put(
             accountId,
             p.kind,

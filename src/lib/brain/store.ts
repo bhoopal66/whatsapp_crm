@@ -42,7 +42,8 @@ export type BrainRefusal =
   | 'SCOPE_INVALID'
   | 'HASH_INVALID'
   | 'CONFLICT'
-  | 'PAGE_NOT_FOUND';
+  | 'PAGE_NOT_FOUND'
+  | 'SUBJECT_INVALID';
 export const BRAIN_REFUSALS: readonly BrainRefusal[] = [
   'CASE_NOT_FOUND',
   'ITEM_NOT_FOUND',
@@ -55,6 +56,7 @@ export const BRAIN_REFUSALS: readonly BrainRefusal[] = [
   'HASH_INVALID',
   'CONFLICT',
   'PAGE_NOT_FOUND',
+  'SUBJECT_INVALID',
 ];
 const REFUSALS: ReadonlySet<string> = new Set(BRAIN_REFUSALS);
 
@@ -139,7 +141,7 @@ export class SupabaseBrainStore implements BrainStore {
   constructor(private readonly db: SupabaseClient) {}
 
   async upsert(i: BrainItemInput): Promise<string | null> {
-    const data = await call(this.db, 'brain_item_upsert', {
+    const args = {
       p_account: i.accountId,
       p_source_kind: i.sourceKind,
       p_source_id: i.sourceId,
@@ -151,7 +153,16 @@ export class SupabaseBrainStore implements BrainStore {
       p_restricted_role: i.restrictedRole ?? null,
       p_created_by: i.createdBy ?? null,
       p_system_label: i.systemLabel ?? null,
-    });
+    };
+    // 386: an item in a slot goes through the subject variant (same 11
+    // params plus the slot); every other item keeps the 194 call unchanged.
+    const data = i.subject
+      ? await call(this.db, 'brain_item_upsert_subject', {
+          ...args,
+          p_subject_key: i.subject.key,
+          p_subject_at: i.subject.at.toISOString(),
+        })
+      : await call(this.db, 'brain_item_upsert', args);
     return str(scalar(data));
   }
 

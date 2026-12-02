@@ -49,6 +49,16 @@ export interface BrainWriter {
   systemLabel?: string | null;
 }
 
+/**
+ * 386: the slot an item states the current value of (`stage:<case>`,
+ * `pin:<bank>:<kind>`) and when it was stated. A later item in the same
+ * slot replaces it; SQL works that out at read time. Built by subject.ts.
+ */
+export interface BrainSubject {
+  key: string;
+  at: Date;
+}
+
 /** One redacted chunk to store. */
 export interface BrainItemInput {
   accountId: string;
@@ -63,6 +73,8 @@ export interface BrainItemInput {
   restrictedRole?: BrainRestrictedRole | null;
   createdBy?: string | null;
   systemLabel?: string | null;
+  /** 386: absent or null stores the item in no slot. */
+  subject?: BrainSubject | null;
 }
 
 export interface BrainFilters {
