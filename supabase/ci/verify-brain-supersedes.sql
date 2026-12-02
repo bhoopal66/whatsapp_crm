@@ -7,9 +7,10 @@
 -- asserts, through the real functions: slot replacement with out-of-order
 -- inserts; forgetting the newest entry hands the slot back; search v2's
 -- replaced state, its reader filter on replaced_by and its pull-in of the
--- current version; brain_item_upsert_subject's refusals and set-once
--- subject; mark / unmark refusals, re-mark history and who may undo; v2's
--- hits being exactly v1's rows; and the privileges.
+-- current version, along a slot-then-mark chain too; brain_item_upsert_subject's
+-- refusals and set-once subject; mark / unmark refusals (an undo of an item
+-- the actor cannot read is ITEM_NOT_FOUND, marked or not), re-mark history
+-- and who may undo; v2's hits being exactly v1's rows; and the privileges.
 --
 -- ONE statement on purpose: `supabase db query --file` sends the file
 -- as a single prepared statement and rejects several. The CLI drops
@@ -28,9 +29,12 @@ DECLARE
   u_out    UUID := '00000000-0000-4000-8000-000000386006';  -- another workspace
   a_acct   UUID;
   a_out    UUID;
-  c1 UUID; c2 UUID; c_out UUID;
+  c1 UUID; c2 UUID; c3 UUID; c_out UUID;
   k1 UUID;  -- a lead case of a_acct, agent u_agent
   k2 UUID;  -- another lead case of a_acct
+  k3 UUID;  -- a lead case of a_acct, agent u_agent2
+  ck UUID;  -- a note on k3: u_agent2 reads it, not as its marker
+  q1 UUID; q2 UUID; qn UUID;           -- chain: pin q1 -> q2 (slot), q2 marked -> note qn
   t1 TIMESTAMPTZ := '2026-01-01 10:00+00';
   t2 TIMESTAMPTZ := '2026-01-02 10:00+00';
   t3 TIMESTAMPTZ := '2026-01-03 10:00+00';
@@ -43,6 +47,7 @@ DECLARE
   v_t      TEXT;
   v_n      INT;
   v_m      INT;
+  v_k      INT;
   v_b      BOOLEAN;
   v_ids    UUID[];
   v_ids2   UUID[];
@@ -316,6 +321,11 @@ BEGIN
   SELECT count(*) INTO v_n FROM brain_item_replacements WHERE old_item_id = n1;
   IF v_n <> 1 THEN failed := failed || format('the same mark twice wrote %s rows', v_n); END IF;
 
+  -- The crossed mark (n2 by n1, with n1 by n2 active) would close a loop.
+  n := n + 1;
+  r := pg_temp.bsup_try(format('SELECT public.brain_item_mark_replaced(%L, %L, %L, %L)::text', u_agent, a_acct, n2, n1));
+  IF r NOT LIKE 'ERROR % TARGET_REPLACED:%' THEN failed := failed || format('a crossed mark was accepted: %s', r); END IF;
+
   n := n + 1;
   SELECT marked_at INTO v_at FROM brain_item_replacements WHERE old_item_id = n1 AND undone_at IS NULL;
   IF NOT EXISTS (SELECT 1 FROM brain_items_replaced_state(a_acct, ARRAY[n1]) x
@@ -344,10 +354,28 @@ BEGIN
     failed := failed || 'a mark with no target does not read as replaced by nothing'::text;
   END IF;
 
-  -- Undo: another non-admin is refused, a non-member too; an admin may.
+  -- Undo: an actor who cannot read the item (agent2, u_agent's case-less
+  -- notes) is told ITEM_NOT_FOUND whether it carries a mark (n1) or not
+  -- (n3), and a missing id reads the same.
   n := n + 1;
-  r := pg_temp.bsup_try(format('SELECT public.brain_item_unmark_replaced(%L, %L, %L)::text', u_agent2, a_acct, n1));
-  IF r NOT LIKE 'ERROR % NOT_ALLOWED:%' THEN failed := failed || format('another agent undid a mark: %s', r); END IF;
+  FOREACH v_id IN ARRAY ARRAY[n1, n3, gen_random_uuid()] LOOP
+    r := pg_temp.bsup_try(format('SELECT public.brain_item_unmark_replaced(%L, %L, %L)::text', u_agent2, a_acct, v_id));
+    IF r NOT LIKE 'ERROR % ITEM_NOT_FOUND:%' THEN
+      failed := failed || format('an undo of an unreadable item not ITEM_NOT_FOUND: %s', r);
+    END IF;
+  END LOOP;
+
+  -- Another non-admin who can read the item (agent2, the agent of k3) but
+  -- did not mark it is refused, a non-member too; an admin may.
+  n := n + 1;
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_agent2, '971500386004', 'BSUP 4') RETURNING id INTO c3;
+  k3 := case_open_lead(u_agent2, a_acct, c3, 'ADCB', 'Loan', u_agent2, 1000);
+  ck := brain_item_upsert(a_acct, 'note', 'bsup-ck', k3, NULL, NULL, 'case note about pelicans', false, NULL, u_agent2, NULL);
+  v_b := brain_item_mark_replaced(u_admin, a_acct, ck, NULL);
+  r := pg_temp.bsup_try(format('SELECT public.brain_item_unmark_replaced(%L, %L, %L)::text', u_agent2, a_acct, ck));
+  IF k3 IS NULL OR ck IS NULL OR v_b IS NOT TRUE OR r NOT LIKE 'ERROR % NOT_ALLOWED:%' THEN
+    failed := failed || format('another agent who reads the item undid a mark (case %s, item %s, mark %s): %s', k3, ck, v_b, r);
+  END IF;
   r := pg_temp.bsup_try(format('SELECT public.brain_item_unmark_replaced(%L, %L, %L)::text', u_viewer, a_acct, n1));
   IF r NOT LIKE 'ERROR % NOT_ALLOWED:%' THEN failed := failed || format('a viewer undid a mark: %s', r); END IF;
   SELECT count(*) INTO v_n FROM brain_item_replacements WHERE old_item_id = n1 AND undone_at IS NULL;
@@ -401,6 +429,50 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM brain_search_candidates_v2(u_agent, a_acct, 'nine', ARRAY[0, 1, 0]::real[], 'm-bsup', NULL, NULL, NULL, 1) s
                   WHERE s.item_id = n3 AND s.pulled_for = n1) THEN
     failed := failed || 'a staff-replaced hit did not pull its visible target in'::text;
+  END IF;
+
+  -- ---------- 6b. a slot-then-mark chain pulls every visible link ----------
+  -- Pin q1 is replaced in its slot by q2 (both u_agent's), and an admin
+  -- marks q2 replaced by qn (u_agent2's note). A query matching only q1.
+  q1 := brain_item_upsert_subject(a_acct, 'pinned', 'bsup-cq-1', NULL, NULL, 'ADCB', 'adcb docs list capybara',
+                                  false, NULL, u_agent, NULL, 'pin:ADCB:docs', t1);
+  q2 := brain_item_upsert_subject(a_acct, 'pinned', 'bsup-cq-2', NULL, NULL, 'ADCB', 'adcb docs list revised',
+                                  false, NULL, u_agent, NULL, 'pin:ADCB:docs', t2);
+  qn := brain_item_upsert(a_acct, 'note', 'bsup-cq-n', NULL, NULL, NULL, 'docs now listed in the bank portal',
+                          false, NULL, u_agent2, NULL);
+  PERFORM brain_embedding_put(a_acct, q1, 'm-bsup', ARRAY[0, 0, 1]::real[]);
+  v_b := brain_item_mark_replaced(u_admin, a_acct, q2, qn);
+  n := n + 1;
+  IF q1 IS NULL OR q2 IS NULL OR qn IS NULL OR v_b IS NOT TRUE THEN
+    failed := failed || 'chain fixture not stored'::text;
+  END IF;
+
+  -- An admin gets q1 as the only hit, then q2 and qn pulled for it.
+  n := n + 1;
+  SELECT string_agg(format('%s/%s/%s', s.item_id, s.replaced_by, s.pulled_for), ', ') INTO v_t
+    FROM brain_search_candidates_v2(u_admin, a_acct, 'capybara', ARRAY[0, 0, 1]::real[], 'm-bsup', NULL, NULL, NULL, 1) s;
+  SELECT count(*) FILTER (WHERE s.item_id = q1 AND s.pulled_for IS NULL AND s.replaced_by = q2),
+         count(*) FILTER (WHERE s.item_id = q2 AND s.pulled_for = q1 AND s.replaced_at IS NOT NULL AND s.replaced_by = qn),
+         count(*) FILTER (WHERE s.item_id = qn AND s.pulled_for = q1 AND s.replaced_at IS NULL)
+    INTO v_n, v_m, v_k
+    FROM brain_search_candidates_v2(u_admin, a_acct, 'capybara', ARRAY[0, 0, 1]::real[], 'm-bsup', NULL, NULL, NULL, 1) s;
+  IF v_n <> 1 OR v_m <> 1 OR v_k <> 1
+     OR (SELECT count(*) FROM brain_search_candidates_v2(u_admin, a_acct, 'capybara', ARRAY[0, 0, 1]::real[], 'm-bsup',
+                                                         NULL, NULL, NULL, 1)) <> 3 THEN
+    failed := failed || format('admin search did not pull the whole chain for q1: %s', v_t);
+  END IF;
+
+  -- u_agent sees q1 and q2 but not qn: q2 is pulled and reads as replaced,
+  -- never by what, and qn is not offered.
+  n := n + 1;
+  SELECT string_agg(format('%s/%s/%s/%s', s.item_id, s.replaced_at, s.replaced_by, s.pulled_for), ', ') INTO v_t
+    FROM brain_search_candidates_v2(u_agent, a_acct, 'capybara', ARRAY[0, 0, 1]::real[], 'm-bsup', NULL, NULL, NULL, 1) s;
+  SELECT count(*) FILTER (WHERE s.item_id = q2 AND s.pulled_for = q1 AND s.replaced_at IS NOT NULL AND s.replaced_by IS NULL),
+         count(*) FILTER (WHERE s.item_id = qn OR s.replaced_by = qn)
+    INTO v_n, v_m
+    FROM brain_search_candidates_v2(u_agent, a_acct, 'capybara', ARRAY[0, 0, 1]::real[], 'm-bsup', NULL, NULL, NULL, 1) s;
+  IF v_n <> 1 OR v_m <> 0 THEN
+    failed := failed || format('a reader who cannot see qn: %s', v_t);
   END IF;
 
   -- ---------- 7. privileges ----------

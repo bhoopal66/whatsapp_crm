@@ -81,6 +81,15 @@ describe('BankWorkspaceStore: what each wrapper sends', () => {
     });
   });
 
+  it('setPin sends a given version time as p_now, else the clock', async () => {
+    const { db, s } = store({ bank_ws_pin_set: { data: 43 } });
+    const at = new Date('2026-10-20T09:30:00.123Z');
+    await s.setPin(WS, ACTOR, 'product_rules', 'rules', at);
+    expect(db.calls[0].args.p_now).toBe('2026-10-20T09:30:00.123Z');
+    await s.setPin(WS, ACTOR, 'product_rules', 'rules');
+    expect(db.calls[1].args.p_now).toBe(NOW);
+  });
+
   it('createThread with and without a link', async () => {
     const { db, s } = store({ bank_ws_thread_create: { data: THREAD } });
     await s.createThread({ bankWsId: WS, actor: ACTOR, title: 'T', body: 'B' });

@@ -57,15 +57,17 @@ export async function PUT(request: Request, { params }: Params) {
     if (body.length > BANK_WS_CAPS.pin)
       throw badRequest(`body must be at most ${BANK_WS_CAPS.pin} characters`);
 
-    // 386: the slot time of this version. setPin returns only the id, so
-    // the time is taken here, before the write, as the version's own is.
+    // 386: the slot time of this version is the version's own time: the
+    // same instant is stored as its created_at (setPin's p_now), so the
+    // brain slot orders exactly as the pin history does.
     const at = new Date();
     const kind = input.kind;
     const pinId = await store.setPin(
       workspace.bankWsId,
       ctx.userId,
       kind,
-      body
+      body,
+      at
     );
     after(() =>
       brainSink().record({
