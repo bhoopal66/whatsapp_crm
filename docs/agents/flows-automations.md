@@ -59,8 +59,8 @@ Cron / GitHub Actions / any pinger):
   purge and chat file sweep (15 min), deal-room reconcile,
   submission groups and the meeting note taker (2 min), journey tick, PBX housekeeping, push
   delivery, calendar reminders, the assist pending sweep and the
-  personal-number history import, the HR automated-message drain and
-  time-based automations (1 min),
+  personal-number history import, the HR automated-message drain,
+  customer document reading (386) and time-based automations (1 min),
   closing empty instant meetings, the HR rule sweep with draft
   expiry and reply nudges, and desk tray escalation (5 min),
   assist rate prune (1 h), memory expiry, knowledge-gap topics and

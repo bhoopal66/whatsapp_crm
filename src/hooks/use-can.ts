@@ -2,6 +2,7 @@
 
 import { useAuth } from '@/hooks/use-auth';
 import {
+  canConfirmDocReadings,
   canCreateMeetings,
   canDeleteAccount,
   canEditSettings,
@@ -29,6 +30,7 @@ export type CanAction =
   | 'transfer-ownership'
   | 'create-meetings'
   | 'retry-customer-documents'
+  | 'confirm-doc-readings'
   | 'write-chat-notes'
   | 'export-reports';
 
@@ -66,6 +68,8 @@ export function useCan(action: CanAction): boolean {
       return canCreateMeetings(accountRole);
     case 'retry-customer-documents':
       return canRetryCustomerDocuments(accountRole);
+    case 'confirm-doc-readings':
+      return canConfirmDocReadings(accountRole);
     case 'write-chat-notes':
       return canWriteChatNotes(accountRole);
     case 'export-reports':

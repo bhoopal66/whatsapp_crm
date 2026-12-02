@@ -128,8 +128,36 @@ const nextConfig: NextConfig = {
       'node_modules/unpdf/package.json',
       'node_modules/unpdf/dist/index.mjs',
       'node_modules/unpdf/dist/pdfjs.mjs',
+      // Customer document reading (src/lib/doc-reading/ocr.ts): Tesseract
+      // starts its worker thread from a path built at run time and loads
+      // its WASM core from that thread, which no trace follows either.
+      'node_modules/tesseract.js/package.json',
+      'node_modules/tesseract.js/src/**/*.js',
+      'node_modules/tesseract.js-core/package.json',
+      'node_modules/tesseract.js-core/*.js',
+      'node_modules/tesseract.js-core/*.wasm',
+      // The shipped language data (ocr.ts `bundledLangDir`), read by path.
+      'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+      'node_modules/@tesseract.js-data/ara/4.0.0_best_int/ara.traineddata.gz',
+      'node_modules/wasm-feature-detect/package.json',
+      'node_modules/wasm-feature-detect/dist/cjs/*',
+      'node_modules/bmp-js/**/*',
+      'node_modules/is-url/**/*',
+      'node_modules/zlibjs/**/*',
+      'node_modules/regenerator-runtime/**/*',
+      'node_modules/node-fetch/**/*',
+      'node_modules/whatwg-url/**/*',
+      'node_modules/tr46/**/*',
+      'node_modules/webidl-conversions/**/*',
     ],
   },
+
+  /**
+   * Tesseract (customer document reading) resolves its worker script from
+   * its own __dirname, which bundling rewrites: required at run time
+   * instead, as Next already does for sharp.
+   */
+  serverExternalPackages: ['tesseract.js'],
 
   /**
    * Cross-origin dev access (Next.js 16).

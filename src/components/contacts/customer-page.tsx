@@ -778,9 +778,12 @@ export function CustomerPage({
               }
             />
           )}
-          <DealsCard key={contactId} contactId={contactId} />
+          {/* Keys per card: both are keyed by the contact to reset on a
+              switch, and two siblings sharing one key made React clone
+              the Deals card and drop Documents. */}
+          <DealsCard key={`deals:${contactId}`} contactId={contactId} />
           {canSeeCases && <CasesCard contactId={contactId} />}
-          <DocumentsCard key={contactId} contactId={contactId} />
+          <DocumentsCard key={`docs:${contactId}`} contactId={contactId} />
           <Card title={tl('openTasks')}>
             {sections.tasks === 'loading' ? (
               <div

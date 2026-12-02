@@ -12,6 +12,9 @@
 --   groups/    what staff attached in a group composer (210)
 --   avatars/   a contact's WhatsApp picture
 --
+-- (386 adds doc-enhanced/, a sharper copy of a customer's document: no
+-- row names it here, so it opens only with the reading route's pass.)
+--
 -- customer_media_visible(path) answers, under the CALLER's row-level
 -- security (SECURITY INVOKER), whether they can see at least one row that
 -- uses the object: a message, a customer document, a WhatsApp or

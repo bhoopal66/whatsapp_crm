@@ -421,6 +421,16 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     exported: true,
     reason: 'a document filed to a case is kept with the case (KYC)',
   },
+  // 386: the text read from a customer document, its detected fields and
+  // the enhanced copy's path: as sensitive as the document. Erased with
+  // the document (a document filed to a case keeps its reading).
+  customer_doc_readings: {
+    link: 'contact',
+    class: 'special',
+    erase: 'delete',
+    exported: true,
+    reason: 'the reading of a document filed to a case is kept with it (KYC)',
+  },
   // Cases (KYC/AML: kept)
   cases: {
     link: 'contact',
@@ -966,6 +976,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'ai_insight_settings',
             // 290: the learn-from-team-answers switch and its last run.
             'kb_learn_settings',
+            // 386: document reading's per-workspace switches.
+            'doc_reading_settings',
             // 343: the in-chat AI assistant's per-workspace switch.
             'inbox_assistant_settings',
             // 359: the workspace's Vexa server (URL, encrypted key, bot name).
