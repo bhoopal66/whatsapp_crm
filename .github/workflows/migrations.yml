@@ -1997,3 +1997,11 @@ jobs:
       # never collide, and a member cannot set or change it. Rolled back.
       - name: Verify deal API key (385)
         run: supabase db query --local --file supabase/ci/verify-deal-api-ref.sql
+
+      # Migration 386: customer document reading. Settings start off and
+      # only an owner/admin writes them; a reading is seen exactly by who
+      # sees its document (and the definer's restatement agrees); an agent
+      # who sees the customer confirms; clients write neither table nor
+      # doc-enhanced/; the claim's lease and token; the erase. Rolled back.
+      - name: Verify customer document reading (386)
+        run: supabase db query --local --file supabase/ci/verify-doc-reading.sql
