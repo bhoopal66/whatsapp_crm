@@ -16,14 +16,22 @@
  * the standalone build), else the library's default CDN. Shipping it
  * means a locked-down server (no route to jsdelivr) reads documents with
  * no setting at all. `ensureLangData` puts both, unzipped, in TESSERACT_CACHE_PATH (else
- * the system temp directory) BEFORE a worker starts: tesseract.js never
+ * a private 0700 directory of this process) BEFORE a worker starts: tesseract.js never
  * settles the worker it is starting when it cannot fetch the data, so a
  * failed download inside it would leave a thread running for good. With
  * the files in its cache it fetches nothing.
  *
  * Never throws: a failure is a reason code. The text is never logged.
  */
-import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -99,14 +107,30 @@ export type OcrResult =
         | 'no_language_data';
     };
 
-/** Where the language data comes from and is cached, from the environment. */
+/**
+ * Where the language data comes from and is cached, from the environment.
+ * No TESSERACT_CACHE_PATH means a private directory of this process's own
+ * (`privateCacheDir`), never a fixed name in the shared temp directory:
+ * another local user could create that name first, or plant a link in
+ * it, and have Tesseract read their file (CodeQL, PR #59).
+ */
 export function ocrPathsFromEnv(
   env: Record<string, string | undefined> = process.env
-): { langPath?: string; cachePath: string } {
+): { langPath?: string; cachePath?: string } {
   const langPath = env.TESSERACT_LANG_PATH?.trim() || undefined;
-  const cachePath =
-    env.TESSERACT_CACHE_PATH?.trim() || join(tmpdir(), 'wacrm-tesseract');
+  const cachePath = env.TESSERACT_CACHE_PATH?.trim() || undefined;
   return { langPath, cachePath };
+}
+
+let privateDir: Promise<string> | null = null;
+
+/** A fresh 0700 directory (mkdtemp), made once per process. */
+function privateCacheDir(): Promise<string> {
+  privateDir ??= mkdtemp(join(tmpdir(), 'wacrm-tesseract-')).catch((err) => {
+    privateDir = null;
+    throw err;
+  });
+  return privateDir;
 }
 
 const ready = new Set<string>();
@@ -139,18 +163,20 @@ async function readLocalLang(dir: string, lang: string): Promise<Uint8Array> {
 
 /**
  * Both languages' data unzipped in the cache directory, fetched or copied
- * once per process. False when any of it cannot be had (no worker is
+ * once per process. Returns the cache directory, or null when any of it cannot be had (no worker is
  * started then). Never throws.
  */
 export async function ensureLangData(
-  paths: { langPath?: string; cachePath: string } = ocrPathsFromEnv()
-): Promise<boolean> {
-  const key = `${paths.langPath ?? ''}\n${paths.cachePath}`;
-  if (ready.has(key)) return true;
+  paths: { langPath?: string; cachePath?: string } = ocrPathsFromEnv()
+): Promise<string | null> {
   try {
-    await mkdir(paths.cachePath, { recursive: true });
+    let cachePath = paths.cachePath;
+    if (cachePath) await mkdir(cachePath, { recursive: true, mode: 0o700 });
+    else cachePath = await privateCacheDir();
+    const key = `${paths.langPath ?? ''}\n${cachePath}`;
+    if (ready.has(key)) return cachePath;
     for (const lang of OCR_LANG_CODES) {
-      const target = join(paths.cachePath, `${lang}.traineddata`);
+      const target = join(cachePath, `${lang}.traineddata`);
       try {
         await access(target);
         continue;
@@ -174,18 +200,21 @@ export async function ensureLangData(
       const data = unzip(raw);
       if (data.byteLength < 1024) throw new Error('language data too small');
       // Whole or not at all: a half-written file would be read as data.
+      // Exclusive create, owner-only: a file or link already at this name
+      // (planted, or left by a crash) is never written through.
       const tmp = `${target}.${process.pid}.tmp`;
-      await writeFile(tmp, data);
+      await unlink(tmp).catch(() => {});
+      await writeFile(tmp, data, { flag: 'wx', mode: 0o600 });
       await rename(tmp, target);
     }
     ready.add(key);
-    return true;
+    return cachePath;
   } catch (err) {
     console.error(
       '[doc-reading] Tesseract language data unavailable:',
       err instanceof Error ? err.message : 'error'
     );
-    return false;
+    return null;
   }
 }
 
@@ -242,9 +271,8 @@ export async function ocrImage(
 ): Promise<OcrResult> {
   const image = await normaliseForOcr(bytes, opts.limits);
   if (!image.ok) return image;
-  const paths = ocrPathsFromEnv();
-  if (!(await ensureLangData(paths)))
-    return { ok: false, reason: 'no_language_data' };
+  const cachePath = await ensureLangData(ocrPathsFromEnv());
+  if (!cachePath) return { ok: false, reason: 'no_language_data' };
   let worker: { terminate(): Promise<unknown> } | null = null;
   // Set once the call is over: a worker that finishes starting after a
   // timeout stops itself instead of running on.
@@ -261,7 +289,7 @@ export async function ocrImage(
     const work = (async () => {
       const w = await createWorker(OCR_LANGS, undefined, {
         // Read from the cache ensureLangData filled; nothing is fetched.
-        cachePath: paths.cachePath,
+        cachePath,
         // Without one, a failed job (language data that cannot be
         // fetched) is rethrown outside any promise and ends the process.
         errorHandler: () => undefined,

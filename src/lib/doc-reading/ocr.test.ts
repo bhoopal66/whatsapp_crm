@@ -1,9 +1,11 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   bundledLangDir,
   DEFAULT_LANG_URL,
+  ensureLangData,
   langSource,
   OCR_LANG_CODES,
 } from './ocr';
@@ -57,4 +59,22 @@ describe('shipped language data', () => {
       existsSync(join(bundledLangDir(lang), `${lang}.traineddata.gz`))
     ).toBe(true);
   });
+});
+
+// CodeQL (PR #59): no fixed name in the shared temp directory, which
+// another local user could create first or plant a link in.
+describe('ensureLangData cache', () => {
+  it('defaults to a private 0700 directory with 0600 files', async () => {
+    const dir = await ensureLangData({});
+    expect(dir).not.toBeNull();
+    expect(dir!.startsWith(join(tmpdir(), 'wacrm-tesseract-'))).toBe(true);
+    expect(dir).not.toBe(join(tmpdir(), 'wacrm-tesseract'));
+    expect(statSync(dir!).mode & 0o777).toBe(0o700);
+    for (const lang of OCR_LANG_CODES)
+      expect(statSync(join(dir!, `${lang}.traineddata`)).mode & 0o777).toBe(
+        0o600
+      );
+    // The same directory for the rest of the process.
+    expect(await ensureLangData({})).toBe(dir);
+  }, 30_000);
 });
