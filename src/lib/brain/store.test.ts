@@ -233,6 +233,86 @@ describe('SupabaseBrainStore', () => {
     ]);
   });
 
+  it('386: markReplaced / unmarkReplaced call their RPCs with exact parameters and read the boolean', async () => {
+    const { client, calls } = fakeClient({ data: true, error: null });
+    const store = new SupabaseBrainStore(client);
+    expect(await store.markReplaced('u1', 'acc', 'old', 'new')).toBe(true);
+    expect(await store.markReplaced('u1', 'acc', 'old', null)).toBe(true);
+    expect(await store.unmarkReplaced('u1', 'acc', 'old')).toBe(true);
+    expect(calls).toEqual([
+      {
+        fn: 'brain_item_mark_replaced',
+        args: { p_actor: 'u1', p_account: 'acc', p_old: 'old', p_new: 'new' },
+      },
+      {
+        fn: 'brain_item_mark_replaced',
+        args: { p_actor: 'u1', p_account: 'acc', p_old: 'old', p_new: null },
+      },
+      {
+        fn: 'brain_item_unmark_replaced',
+        args: { p_actor: 'u1', p_account: 'acc', p_old: 'old' },
+      },
+    ]);
+    const no = new SupabaseBrainStore(
+      fakeClient({ data: false, error: null }).client
+    );
+    expect(await no.markReplaced('u1', 'acc', 'old', null)).toBe(false);
+    expect(await no.unmarkReplaced('u1', 'acc', 'old')).toBe(false);
+  });
+
+  it('386: the four mark refusals become BrainError reasons', async () => {
+    for (const hint of [
+      'NOT_ALLOWED',
+      'ITEM_NOT_FOUND',
+      'SCOPE_INVALID',
+      'TARGET_REPLACED',
+    ]) {
+      const { client } = fakeClient({
+        data: null,
+        error: { code: 'P0001', hint, message: 'x' },
+      });
+      const err = await new SupabaseBrainStore(client)
+        .markReplaced('u', 'a', 'o', 'n')
+        .catch((e: unknown) => e);
+      expect(err).toMatchObject({
+        reason: hint,
+        fn: 'brain_item_mark_replaced',
+      });
+    }
+  });
+
+  it('386: markState calls brain_items_mark_state and maps rows defensively', async () => {
+    const { client, calls } = fakeClient({
+      data: [
+        { item_id: 'a', marked: true, can_undo: true },
+        { item_id: 'b', marked: true, can_undo: false },
+        { item_id: 'c', marked: false, can_undo: true },
+        { item_id: null, marked: true, can_undo: true },
+      ],
+      error: null,
+    });
+    const state = await new SupabaseBrainStore(client).markState('u1', 'acc', [
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(calls).toEqual([
+      {
+        fn: 'brain_items_mark_state',
+        args: { p_actor: 'u1', p_account: 'acc', p_item_ids: ['a', 'b', 'c'] },
+      },
+    ]);
+    expect([...state]).toEqual([
+      ['a', { marked: true, canUndo: true }],
+      ['b', { marked: true, canUndo: false }],
+      ['c', { marked: false, canUndo: false }],
+    ]);
+    const empty = await new SupabaseBrainStore(
+      fakeClient({ data: null, error: null }).client
+    ).markState('u1', 'acc', ['a']);
+    expect(empty.size).toBe(0);
+  });
+
   it('maps a refusal hint to BrainError.reason', async () => {
     const { client } = fakeClient({
       data: null,

@@ -39,6 +39,7 @@ const HIT: BrainHit = {
   status: 'current',
   replacedAt: null,
   olderVersions: [],
+  undoable: false,
 };
 
 function port(over: Partial<ChatAssistBrainPort> = {}) {

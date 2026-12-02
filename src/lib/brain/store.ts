@@ -22,6 +22,7 @@ import {
   BRAIN_SOURCE_KINDS,
   type BrainCandidate,
   type BrainItemInput,
+  type BrainMarkState,
   type BrainSourceKind,
   type BrainStore,
   type BrainWriter,
@@ -43,7 +44,8 @@ export type BrainRefusal =
   | 'HASH_INVALID'
   | 'CONFLICT'
   | 'PAGE_NOT_FOUND'
-  | 'SUBJECT_INVALID';
+  | 'SUBJECT_INVALID'
+  | 'TARGET_REPLACED';
 export const BRAIN_REFUSALS: readonly BrainRefusal[] = [
   'CASE_NOT_FOUND',
   'ITEM_NOT_FOUND',
@@ -57,6 +59,7 @@ export const BRAIN_REFUSALS: readonly BrainRefusal[] = [
   'CONFLICT',
   'PAGE_NOT_FOUND',
   'SUBJECT_INVALID',
+  'TARGET_REPLACED',
 ];
 const REFUSALS: ReadonlySet<string> = new Set(BRAIN_REFUSALS);
 
@@ -220,6 +223,54 @@ export class SupabaseBrainStore implements BrainStore {
       p_query_sha256: querySha256,
       p_result_count: resultCount,
     });
+  }
+
+  async markReplaced(
+    actorId: string,
+    accountId: string,
+    oldId: string,
+    newId: string | null
+  ): Promise<boolean> {
+    const data = await call(this.db, 'brain_item_mark_replaced', {
+      p_actor: actorId,
+      p_account: accountId,
+      p_old: oldId,
+      p_new: newId,
+    });
+    return scalar(data) === true;
+  }
+
+  async unmarkReplaced(
+    actorId: string,
+    accountId: string,
+    oldId: string
+  ): Promise<boolean> {
+    const data = await call(this.db, 'brain_item_unmark_replaced', {
+      p_actor: actorId,
+      p_account: accountId,
+      p_old: oldId,
+    });
+    return scalar(data) === true;
+  }
+
+  async markState(
+    actorId: string,
+    accountId: string,
+    ids: readonly string[]
+  ): Promise<Map<string, BrainMarkState>> {
+    const data = await call(this.db, 'brain_items_mark_state', {
+      p_actor: actorId,
+      p_account: accountId,
+      p_item_ids: [...ids],
+    });
+    const out = new Map<string, BrainMarkState>();
+    for (const r of Array.isArray(data) ? (data as Row[]) : []) {
+      const id = str(r.item_id);
+      if (!id) continue;
+      const marked = r.marked === true;
+      out.set(id, { marked, canUndo: marked && r.can_undo === true });
+    }
+    return out;
   }
 }
 
