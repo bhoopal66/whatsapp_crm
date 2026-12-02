@@ -29,12 +29,15 @@
 --   (any role brain_actor_role names: agent and above) may mark it
 --   replaced, optionally by another item they can read
 --   (brain_item_mark_replaced). One active mark per item; a new mark undoes
---   the old one (kept, with undone_by / undone_at). The marker, or an
---   admin / super_admin, may undo it (brain_item_unmark_replaced). Every
---   change marks the pages of both items dirty (195).
+--   the old one (kept, with undone_by / undone_at), so only those who may
+--   undo it (below) may re-mark a marked item. An item already replaced
+--   in its slot cannot be marked (ALREADY_REPLACED). The marker, or an
+--   admin / super_admin, may undo a mark (brain_item_unmark_replaced).
+--   Every change marks the pages of both items dirty (195).
 --   brain_items_mark_state tells a reader, per item they can read, whether
 --   it carries an active staff mark and whether they may undo it (the
---   /brain "Undo" button), with the same read and undo tests.
+--   /brain "Undo" button), with the same read and undo tests; never while
+--   the item is replaced in its slot, which no undo can change.
 -- REPLACED STATE (brain_items_replaced_state): per live item, when it
 --   was replaced (the earliest later slot entry, or the mark) and by what
 --   (the slot's current item, else the mark's live target). One hop: no
@@ -54,7 +57,8 @@
 --   SECURITY DEFINER functions executable by service_role only.
 --
 -- Refusals (hint): SUBJECT_INVALID, NOT_ALLOWED, ITEM_NOT_FOUND,
---   SCOPE_INVALID, TARGET_REPLACED (plus brain_item_upsert's own).
+--   SCOPE_INVALID, TARGET_REPLACED, ALREADY_REPLACED (plus
+--   brain_item_upsert's own).
 --
 -- Re-runnable: every statement is guarded.
 -- ============================================================
@@ -243,6 +247,7 @@ DECLARE
   v_ok     boolean;
   v_active uuid;
   v_target uuid;
+  v_by     uuid;
 BEGIN
   IF v_role IS NULL THEN
     RAISE EXCEPTION 'brain_item_mark_replaced: % may not mark items of %', p_actor, p_account
@@ -271,6 +276,17 @@ BEGIN
     RAISE EXCEPTION 'brain_item_mark_replaced: item % not found', p_old
       USING ERRCODE = 'no_data_found', HINT = 'ITEM_NOT_FOUND';
   END IF;
+  -- A later live entry of its slot already replaces it, for good: a mark
+  -- could add nothing but an Undo that changes nothing.
+  IF EXISTS (SELECT 1
+               FROM public.brain_items o
+               JOIN public.brain_items l
+                 ON l.account_id = o.account_id AND l.subject_key = o.subject_key
+                AND l.deleted_at IS NULL AND l.subject_at > o.subject_at
+              WHERE o.item_id = p_old AND o.account_id = p_account) THEN
+    RAISE EXCEPTION 'brain_item_mark_replaced: item % is already replaced in its slot', p_old
+      USING ERRCODE = 'invalid_parameter_value', HINT = 'ALREADY_REPLACED';
+  END IF;
   IF p_new = p_old THEN
     RAISE EXCEPTION 'brain_item_mark_replaced: an item cannot replace itself'
       USING ERRCODE = 'invalid_parameter_value', HINT = 'SCOPE_INVALID';
@@ -293,10 +309,17 @@ BEGIN
         USING ERRCODE = 'invalid_parameter_value', HINT = 'TARGET_REPLACED';
     END IF;
   END IF;
-  SELECT r.replacement_id, r.new_item_id INTO v_active, v_target
+  SELECT r.replacement_id, r.new_item_id, r.marked_by INTO v_active, v_target, v_by
     FROM public.brain_item_replacements r
    WHERE r.old_item_id = p_old AND r.account_id = p_account AND r.undone_at IS NULL;
   IF v_active IS NOT NULL THEN
+    -- A re-mark undoes the active mark, so it takes the undo rule
+    -- (brain_item_unmark_replaced): otherwise anyone who reads the item
+    -- could re-mark another person's mark and then undo their own.
+    IF v_by IS DISTINCT FROM p_actor AND v_role NOT IN ('admin', 'super_admin') THEN
+      RAISE EXCEPTION 'brain_item_mark_replaced: % may not change another person''s mark', p_actor
+        USING ERRCODE = 'insufficient_privilege', HINT = 'NOT_ALLOWED';
+    END IF;
     IF v_target IS NOT DISTINCT FROM p_new THEN
       RETURN false;   -- already marked so: nothing changes
     END IF;
@@ -316,7 +339,7 @@ END
 $$;
 
 COMMENT ON FUNCTION public.brain_item_mark_replaced(uuid, uuid, uuid, uuid) IS
-  'Marks an item replaced, optionally by another item (NULL = replaced by nothing stored). Any brain role who can read both items; a re-mark undoes the previous mark; false when the same mark is already active. Marks both items'' pages dirty. Refusals: NOT_ALLOWED, ITEM_NOT_FOUND, SCOPE_INVALID, TARGET_REPLACED. Migration 386.';
+  'Marks an item replaced, optionally by another item (NULL = replaced by nothing stored). Any brain role who can read both items; an item already replaced in its slot is refused; a re-mark undoes the previous mark, so only its marker or an admin / super_admin may re-mark; false when the same mark is already active. Marks both items'' pages dirty. Refusals: NOT_ALLOWED, ITEM_NOT_FOUND, SCOPE_INVALID, TARGET_REPLACED, ALREADY_REPLACED. Migration 386.';
 
 CREATE OR REPLACE FUNCTION public.brain_item_unmark_replaced(p_actor uuid, p_account uuid, p_old uuid)
 RETURNS boolean
@@ -376,7 +399,8 @@ COMMENT ON FUNCTION public.brain_item_unmark_replaced(uuid, uuid, uuid) IS
 -- Per given item the actor can read (the read test of a mark: live,
 -- brain_item_visible, contact not marked): whether an active staff mark
 -- is on it, and whether the actor may undo it (the marker, or an admin /
--- super_admin, as brain_item_unmark_replaced decides). Items the actor
+-- super_admin, as brain_item_unmark_replaced decides, and the item is not
+-- replaced in its slot, which an undo would leave as it is). Items the actor
 -- cannot read get no row, so the answer says nothing about them; a caller
 -- with no brain role gets no rows at all.
 CREATE OR REPLACE FUNCTION public.brain_items_mark_state(p_actor uuid, p_account uuid, p_item_ids uuid[])
@@ -388,7 +412,10 @@ SET search_path = ''
 AS $$
   WITH a AS (SELECT public.brain_actor_role(p_account, p_actor) AS role),
   it AS (
-    SELECT i.item_id
+    SELECT i.item_id,
+           EXISTS (SELECT 1 FROM public.brain_items l
+                    WHERE l.account_id = p_account AND l.subject_key = i.subject_key
+                      AND l.deleted_at IS NULL AND l.subject_at > i.subject_at) AS slot_replaced
       FROM public.brain_items i CROSS JOIN a
      WHERE a.role IS NOT NULL
        AND i.account_id = p_account
@@ -400,6 +427,7 @@ AS $$
   SELECT it.item_id,
          r.replacement_id IS NOT NULL,
          r.replacement_id IS NOT NULL
+           AND NOT it.slot_replaced
            AND (r.marked_by = p_actor OR (SELECT a.role FROM a) IN ('admin', 'super_admin'))
     FROM it
     LEFT JOIN public.brain_item_replacements r
@@ -407,7 +435,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.brain_items_mark_state(uuid, uuid, uuid[]) IS
-  'For each given live item the actor can read (the read test of brain_item_mark_replaced): marked = an active staff mark is on it; can_undo = marked and the actor is its marker or an admin / super_admin (brain_item_unmark_replaced''s rule). No row for an item the actor cannot read; no rows for an actor with no brain role. Migration 386.';
+  'For each given live item the actor can read (the read test of brain_item_mark_replaced): marked = an active staff mark is on it; can_undo = marked, not replaced in its slot (an undo would change nothing) and the actor is its marker or an admin / super_admin (brain_item_unmark_replaced''s rule). No row for an item the actor cannot read; no rows for an actor with no brain role. Migration 386.';
 
 -- ---------- 6. Search candidates v2 ----------
 

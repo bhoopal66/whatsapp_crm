@@ -116,6 +116,7 @@ const NOT_FOUND = new Set(['CASE_NOT_FOUND', 'ITEM_NOT_FOUND']);
 export const BRAIN_MARK_STATUS: Partial<Record<BrainRefusal, number>> = {
   SCOPE_INVALID: 400,
   TARGET_REPLACED: 409,
+  ALREADY_REPLACED: 409,
 };
 
 /**

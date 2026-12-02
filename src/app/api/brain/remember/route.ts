@@ -74,9 +74,15 @@ export async function POST(request: Request) {
     if (!r.ok) throw new BrainHttpError(422, 'REDACTION_REFUSED');
     // 022d-2: pages built from these items go dirty; never fails the call.
     await markPagesDirty(brainPages(), ctx.accountId, r.itemIds);
-    const replace = replacesItemId
-      ? await markReplacedBy(ctx, replacesItemId, r.itemIds[0] ?? null)
-      : {};
+    // Remember items de-duplicate on (actor, text) whatever the case, so
+    // a chunk that was already stored (r.existing, counted by
+    // ingestRemember) may be an older note of another case: the old item
+    // is marked only when every stored chunk is new.
+    const replace = !replacesItemId
+      ? {}
+      : r.existing > 0
+        ? { replaced: false, replaceError: 'DUPLICATE_NOTE' }
+        : await markReplacedBy(ctx, replacesItemId, r.itemIds[0] ?? null);
     return NextResponse.json(
       {
         itemIds: r.itemIds,

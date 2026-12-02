@@ -11164,6 +11164,8 @@
       "notFound": "That item is gone or you can't see it.",
       "notAllowed": "You can't change this item.",
       "targetReplaced": "That item is already replaced.",
+      "alreadyReplaced": "It was already replaced by a newer version.",
+      "duplicateNote": "This text is already saved as a note. Change it to save it as the newer version.",
       "scopeInvalid": "The old and new items must be in the same case.",
       "rateLimited": "Too many changes. Wait a moment and try again."
     }
