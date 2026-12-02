@@ -224,6 +224,14 @@ export async function metaFetch(url: string, init?: RequestInit): Promise<Respon
   }
 }
 
+function assertMetaPhoneNumberId(phoneNumberId: string): string {
+  const normalized = phoneNumberId.trim()
+  if (!/^\d+$/.test(normalized)) {
+    throw new MetaError('Invalid Meta phone number id format.', 400)
+  }
+  return normalized
+}
+
 // ============================================================
 // Phone number / account
 // ============================================================
@@ -241,7 +249,8 @@ export async function verifyPhoneNumber(
   args: VerifyPhoneNumberArgs
 ): Promise<MetaPhoneInfo> {
   const { phoneNumberId, accessToken } = args
-  const url = `${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating`
+  const safePhoneNumberId = assertMetaPhoneNumberId(phoneNumberId)
+  const url = `${META_API_BASE}/${encodeURIComponent(safePhoneNumberId)}?fields=id,display_phone_number,verified_name,quality_rating`
   const response = await metaFetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
