@@ -22,6 +22,7 @@
 import type { DocumentRead } from '@/lib/case-files/bytes';
 
 import {
+  DOC_TYPES,
   DOC_TYPE_DESCRIPTIONS,
   detectFields,
   fieldsFor,
@@ -30,6 +31,7 @@ import {
 } from './fields';
 import {
   EMPTY_TEXT_JUDGMENT,
+  JEV_MIN_P,
   bestPass,
   finalStatus,
   mayEscalate,
@@ -161,7 +163,10 @@ const asFactor = (n: number): EnhanceFactor => (n === 1 || n === 4 ? n : 2);
 
 interface Judged {
   pass: Pass;
-  candidates: DocType[];
+  /** The kinds the rules found, most likely first. */
+  detected: DocType[];
+  /** The kinds offered to Jev (its typeIndex points here). */
+  offered: DocType[];
 }
 
 /** The detection and Jev's view of one pass's text. */
@@ -174,20 +179,20 @@ async function judgePass(
   jev: boolean
 ): Promise<Judged> {
   const det = detectFields(text);
+  // No keyword matched: Jev may still recognise one of the kinds.
+  const offered = det.candidates.length ? det.candidates : [...DOC_TYPES];
+  const kinds = { detected: det.candidates, offered };
   if (!jev)
-    return {
-      pass: { engine, enhanced, text, judgment: null },
-      candidates: det.candidates,
-    };
+    return { pass: { engine, enhanced, text, judgment: null }, ...kinds };
   if (text.trim() === '')
     return {
       pass: { engine, enhanced, text, judgment: EMPTY_TEXT_JUDGMENT },
-      candidates: det.candidates,
+      ...kinds,
     };
   const out = await ports.judge({
     accountId: item.account_id,
     text,
-    candidates: det.candidates.map((t) => DOC_TYPE_DESCRIPTIONS[t]),
+    candidates: offered.map((t) => DOC_TYPE_DESCRIPTIONS[t]),
     foundFields: Object.keys(det.fields),
     missingFields: det.missing,
   });
@@ -198,7 +203,7 @@ async function judgePass(
       text,
       judgment: out.kind === 'judged' ? out.judgment : null,
     },
-    candidates: det.candidates,
+    ...kinds,
   };
 }
 
@@ -215,12 +220,11 @@ export function buildResult(
   const text = kept?.text ?? '';
   // Jev's kind when it is sure, else the rules' first candidate.
   const j = kept?.judgment ?? null;
-  const candidates = keptJudged?.candidates ?? [];
   const jevType =
-    j && j.typeIndex !== null && j.pType >= 0.6
-      ? (candidates[j.typeIndex] ?? null)
+    j && j.typeIndex !== null && j.pType >= JEV_MIN_P
+      ? (keptJudged?.offered[j.typeIndex] ?? null)
       : null;
-  const docType = jevType ?? candidates[0] ?? null;
+  const docType = jevType ?? keptJudged?.detected[0] ?? null;
   const found = docType
     ? fieldsFor(docType, text)
     : { fields: {}, missing: [] as FieldName[] };

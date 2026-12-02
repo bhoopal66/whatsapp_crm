@@ -360,3 +360,38 @@ describe('runDocReadingTick', () => {
     quiet.mockRestore();
   });
 });
+
+describe('kinds offered to Jev', () => {
+  it('offers every kind when the rules found none, and takes Jev’s pick', async () => {
+    const judge = vi.fn<DocReadingPorts['judge']>(async () => ({
+      kind: 'judged',
+      judgment: { readability: 'readable', p: 0.9, typeIndex: 1, pType: 0.8 },
+    }));
+    const p = ports({
+      judge,
+      ocr: vi.fn(async () => ({ ok: true as const, text: 'SMITH JOHN 2030' })),
+    });
+    const r = await readOne(p, item());
+    expect(judge.mock.calls[0]![0].candidates).toHaveLength(5);
+    expect(r.result).toMatchObject({ doc_type: 'passport', p_doc_type: 0.8 });
+  });
+
+  it('keeps no kind when the rules found none and Jev is unsure', async () => {
+    const p = ports({
+      judge: vi.fn(async () => ({
+        kind: 'judged' as const,
+        judgment: {
+          readability: 'readable' as const,
+          p: 0.9,
+          typeIndex: 0,
+          pType: 0.4,
+        },
+      })),
+      ocr: vi.fn(async () => ({ ok: true as const, text: 'hello there' })),
+    });
+    expect((await readOne(p, item())).result).toMatchObject({
+      doc_type: null,
+      missing_fields: [],
+    });
+  });
+});
