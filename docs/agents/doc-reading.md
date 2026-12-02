@@ -32,19 +32,34 @@ contract.
   (`checks/doc-read.ts`, `qs-doc-read-v1`): kind as ordinals `t1…tn` plus
   `none`, readability `readable | partly | unreadable`, accepted at
   `JEV_MIN_P` 0.6. Masked, clipped text (`redactClipped` plus
-  `maskDateOfBirth`) and field NAMES only. Unavailable, failed or
+  `maskDateOfBirth`) and field NAMES only: `maskDocText` first turns MRZ
+  lines into [MRZ] and every value any kind's rules found
+  (`allFieldValues`), labelled names, dates and 4+ digit tokens into
+  placeholders (`doc-read.test.ts` pins a passport and an Emirates ID). Unavailable, failed or
   mismatched = the reading settles `unjudged` and nothing more runs.
   Changing the wording means a new QS version.
-- **Enhanced text is never `read`.** `finalStatus` gives `needs_check` (or
-  `unreadable`), and `doc_reading_settle` rewrites an enhanced `read` to
-  `needs_check` itself. A person confirms.
+- **Enhanced text is never trusted until a person confirms it.**
+  `finalStatus` checks `kept.enhanced` first (even with a failed Jev
+  pass): `needs_check`, or `unreadable` when Jev is sure or there is no
+  text. `doc_reading_settle` enforces it too: enhanced text that is not
+  `unreadable` is `needs_check`.
+- **Leases end.** A claimed item the tick never started is handed back
+  with settle's `release` (attempt returned); a lease that runs out with 5
+  attempts spent is failed (`lease_expired`) by the claim, not reclaimed.
+- **The enqueue and `fileKind` read types alike**: `application/octet-stream`
+  by its extension (`DOC_FILE_EXTENSIONS`, pinned against 386 by a test)
+  or as a picture when the kind is `image`.
 - **The original is never changed.** The copy goes to
   `chat-media/account-<id>/doc-enhanced/<document id>.png` (service role,
   upsert); RESTRICTIVE storage policies refuse every signed-in read and
   write there, and `chat-media-scope.ts` lists `doc-enhanced` as a
   customer folder, so `/api/media` opens it only with the pass the
-  readings route mints after RLS showed the reading. `enhanced_path` is
-  kept whenever a copy was stored (the erase returns it).
+  readings route mints after RLS showed the reading. Settle keeps an
+  earlier `enhanced_path` when a run stores none; the erase returns the
+  fixed path `account-<id>/doc-enhanced/<document id>.png` for every erased
+  document with a reading, whatever the column holds. The enhanced copy is
+  read with larger input limits (up to 200 MP / 64 MB) and scaled down to
+  the OCR size; a failure is recorded as `enhanced_ocr_*`.
 - **Tesseract runs in the app server, one worker per picture.**
   `ensureLangData` puts `eng`/`ara` data in the cache BEFORE a worker
   starts: tesseract.js never settles a worker whose data fetch failed, and
@@ -54,7 +69,8 @@ contract.
   the standalone build.
 - **AI vision is its own small client** (`vision.ts`): the chat adapters
   send text only. It calls `assertAiTransfer` (purpose `doc_read_vision`)
-  and reserves/settles the daily AI spend cap, like `provider-call.ts`. It
+  with the real payload size (base64 picture plus prompt) and
+  reserves/settles the daily AI spend cap, like `provider-call.ts`. It
   does not write `ai_usage_log` (its `mode` CHECK has no value for it).
 - **Scanned PDFs** are `skipped` with reason `unreadable_scan`: there is no
   page renderer in the app.

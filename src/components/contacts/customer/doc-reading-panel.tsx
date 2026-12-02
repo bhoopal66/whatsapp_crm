@@ -243,7 +243,8 @@ export function DocReadingPanel({
           {reading.status === 'partly' && (
             <p className="text-muted-foreground text-xs">{t('partlyHint')}</p>
           )}
-          {reading.status === 'unjudged' && (
+          {/* One line: a known reason already says it was not checked. */}
+          {reading.status === 'unjudged' && !isReasonKey(reading.reason) && (
             <p className="text-muted-foreground text-xs">{t('unjudgedHint')}</p>
           )}
           {isReasonKey(reading.reason) && reading.status !== 'read' ? (

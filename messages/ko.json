@@ -75,8 +75,8 @@
       "off": "Document reading was switched off when this was queued.",
       "unsupported_type": "Only PDFs and pictures are read.",
       "unreadable_scan": "This is a scanned PDF. Scanned PDFs aren't read yet: open it to read it.",
-      "no_jev": "Not checked for readability: Jev isn't available for this workspace.",
-      "jev_failed": "The readability check didn't answer, so nothing more was tried.",
+      "no_jev": "Not checked for readability: Jev isn't available for this workspace. Compare it with the original before using it.",
+      "jev_failed": "Not checked for readability: the check didn't answer, so nothing more was tried. Compare it with the original before using it.",
       "enhance_not_configured": "The enhancement server isn't configured, so no sharper copy was made."
     },
     "notReadGeneric": "This document couldn't be read. Try again later.",
