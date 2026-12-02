@@ -54,6 +54,7 @@ import {
   buildSuggestPrompt,
   buildSummaryPrompt,
   normalizeQuestion,
+  suggestBrainQuery,
 } from '@/lib/chat-assist/prompt';
 import { loadSuggestRefs } from '@/lib/chat-assist/refs';
 import {
@@ -295,6 +296,29 @@ export async function POST(request: Request, { params }: Params) {
       }
       case 'suggest': {
         const brainOn = await chatAssistBrainAvailable(brain, 'brain_remember');
+        // Current brain facts about this chat's customer, so a "remember"
+        // can say which one it replaces: one brain_search READ through
+        // the guard (the ask task's bucket), the chat's contact as the
+        // filter (read by the handler). Any refusal or failure only
+        // leaves the excerpts out.
+        let brainHits: BrainHit[] = [];
+        const brainQuery = suggestBrainQuery(rows);
+        if (
+          brainOn &&
+          brainQuery &&
+          (await chatAssistBrainAvailable(brain, 'brain_search'))
+        ) {
+          const found = await assist.router
+            .execute(ctx, {
+              tool: 'brain_search',
+              args: { conversationId, query: brainQuery, byContact: true },
+            })
+            .catch(() => null);
+          if (found?.status === 'ok')
+            brainHits = (found.result as BrainHit[]).filter(
+              (h) => h.status === 'current'
+            );
+        }
         const refs = await loadSuggestRefs(supabase, {
           accountId,
           userId,
@@ -312,6 +336,7 @@ export async function POST(request: Request, { params }: Params) {
           ),
           locale,
           brain: brainOn,
+          brainHits,
         });
         const text = await generate(p.systemPrompt, p.messages);
         const planned = planActions(text, {
@@ -323,6 +348,7 @@ export async function POST(request: Request, { params }: Params) {
           assignedTo: conv.assigned_agent_id,
           now: Date.now(),
           brain: brainOn,
+          brainHits,
         });
         // Each one is held for the person; nothing runs here.
         const cards = await holdActions(assist, ctx, planned);

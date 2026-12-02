@@ -136,6 +136,39 @@ export function brainBlock(hits: readonly BrainHit[]): string {
   ].join('\n');
 }
 
+/** The suggest task's brain query cap (the /brain search route's). */
+export const SUGGEST_BRAIN_QUERY_MAX = 300;
+
+/**
+ * What the suggest task searches the brain for: the customer's latest
+ * text messages, newest first, joined until 300 characters. The customer
+ * states the facts a "remember" would keep (and so the ones an older
+ * note may contradict); our own replies mostly repeat or ask. '' when
+ * the customer has written nothing (then no search).
+ */
+export function suggestBrainQuery(rows: readonly DraftMessageRow[]): string {
+  const texts = [...rows]
+    .filter(
+      (r) =>
+        r.sender_type === 'customer' &&
+        r.status !== 'failed' &&
+        typeof r.content_text === 'string' &&
+        r.content_text.trim() !== ''
+    )
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((r) => (r.content_text as string).replace(/\s+/g, ' ').trim());
+  let out = '';
+  for (const t of texts) {
+    const next = out ? `${out} ${t}` : t;
+    if (next.length > SUGGEST_BRAIN_QUERY_MAX) {
+      if (!out) out = t.slice(0, SUGGEST_BRAIN_QUERY_MAX);
+      break;
+    }
+    out = next;
+  }
+  return out.trim();
+}
+
 export interface BuiltPrompt {
   systemPrompt: string;
   messages: ChatMessage[];
@@ -219,8 +252,15 @@ export function buildSuggestPrompt(args: {
   locale: Locale;
   /** The second brain is on for this request: offer "remember". */
   brain?: boolean;
+  /**
+   * Current `brain_search` hits about this chat's customer. Quoted as
+   * [B1]…; only then may a "remember" name one it replaces.
+   */
+  brainHits?: readonly BrainHit[];
 }): BuiltPrompt {
   const lang = LANGUAGE_NAME[args.locale];
+  const hits = args.brain ? (args.brainHits ?? []) : [];
+  const brain = brainBlock(hits);
   const tagLines = args.tags.flatMap((t) => [
     `${t.ordinal}: ${promptName(t.name)}`,
     ...t.subs.map((s) => `  ${s.ordinal}: ${promptName(s.name)}`),
@@ -248,6 +288,7 @@ export function buildSuggestPrompt(args: {
         content: [
           transcriptBlock(args.rows),
           customerLine(args.contactName),
+          brain,
           lists,
           [
             `Task: propose at most ${CHAT_ASSIST_MAX_SUGGESTIONS} next actions for the team member, only ones the chat clearly calls for. Each is only a proposal: the team member confirms or dismisses it.`,
@@ -257,7 +298,7 @@ export function buildSuggestPrompt(args: {
             '  {"type":"task","title":"...","due_in_hours":24,"why":"..."},',
             '  {"type":"assign","member":"M1","why":"..."},',
             args.brain
-              ? '  {"type":"note","text":"...","why":"..."},\n  {"type":"remember","text":"...","why":"..."}'
+              ? `  {"type":"note","text":"...","why":"..."},\n  {"type":"remember","text":"...",${hits.length ? '"replaces":"B1",' : ''}"why":"..."}`
               : '  {"type":"note","text":"...","why":"..."}',
             ']}',
             '- "tag": a main tag ordinal from the list; "sub" a sub-tag ordinal of that tag, or null. Do not propose the tag the chat already has.',
@@ -267,6 +308,11 @@ export function buildSuggestPrompt(args: {
             ...(args.brain
               ? [
                   '- "remember": a lasting fact from this chat worth keeping in the team\'s second brain (a preference, a commitment, a document status), under 400 characters, without phone, ID or account numbers.',
+                  ...(hits.length
+                    ? [
+                        '- "replaces": only on a "remember", and only when this chat clearly shows that one <brain> excerpt is out of date and the new "text" states its newer value: that excerpt\'s ordinal (B1, B2). Otherwise leave "replaces" out.',
+                      ]
+                    : []),
                 ]
               : []),
             `- Write "title", "text" and "why" in ${lang}. "why" is one short sentence.`,
