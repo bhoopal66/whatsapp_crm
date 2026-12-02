@@ -1,0 +1,326 @@
+/**
+ * The Taamul layer around DeepMost's sales-conversion model (migration
+ * 387, docs/conversion-chance.md). Pure: no I/O.
+ *
+ * The model was trained on English SaaS sales chats and takes a fixed
+ * input, so it is used as it is; this file decides what it is shown (the
+ * chat's last turns, redacted, Arabic turns in English) and how its
+ * estimate is moved by what Taamul knows about the customer's progress
+ * toward bank finance: the chat tag's bank, documents, the case stage,
+ * silence, opt-out. The numbers are in `constants.ts`.
+ */
+import { redactForProvider } from '@/lib/ai/redact-input';
+import { hasArabicText } from '@/lib/translate/detect';
+import type { ContentType, SenderType } from '@/types';
+
+import {
+  ADJUSTMENTS,
+  CONVERSION_MAX_MESSAGE_CHARS,
+  CONVERSION_MAX_TURNS,
+  QUIET_DAYS,
+  UNANSWERED_DAYS,
+  type ConversionBand,
+} from './constants';
+import { bandOf, type ConversionFactor, type ConversionTurn } from './view';
+
+/** The columns of `messages` the transcript is built from. */
+export interface TranscriptMessage {
+  id: string;
+  sender_type: SenderType;
+  content_type: ContentType;
+  content_text: string | null;
+  created_at: string;
+}
+
+export interface TranscriptTurn {
+  speaker: 'customer' | 'sales_rep';
+  message: string;
+}
+
+const MEDIA_PLACEHOLDER: Partial<Record<ContentType, string>> = {
+  image: '[photo]',
+  video: '[video]',
+  document: '[document]',
+  audio: '[voice note]',
+  location: '[location]',
+  contacts: '[contact card]',
+};
+
+/**
+ * What a message says, as the model reads it. A photo or video keeps its
+ * caption after the placeholder; a document never shows its file name
+ * (it can name the customer); a template or button reply its text.
+ */
+export function messageText(m: TranscriptMessage): string {
+  const text = (m.content_text ?? '').trim();
+  switch (m.content_type) {
+    case 'text':
+      return text;
+    case 'image':
+    case 'video':
+      return text
+        ? `${MEDIA_PLACEHOLDER[m.content_type]} ${text}`
+        : MEDIA_PLACEHOLDER[m.content_type]!;
+    case 'document':
+    case 'audio':
+    case 'location':
+    case 'contacts':
+      return MEDIA_PLACEHOLDER[m.content_type]!;
+    case 'template':
+      return text || '[template message]';
+    case 'interactive':
+      return text || '[button reply]';
+    default: {
+      // A kind added later says nothing until it is mapped here.
+      const unmapped: never = m.content_type;
+      void unmapped;
+      return '';
+    }
+  }
+}
+
+/** Customer → `customer`; a person or the bot on our side → `sales_rep`. */
+export function speakerOf(sender: SenderType): TranscriptTurn['speaker'] {
+  return sender === 'customer' ? 'customer' : 'sales_rep';
+}
+
+/**
+ * The messages that become turns: oldest first, the last
+ * CONVERSION_MAX_TURNS with something to say. Notes never reach here
+ * (they are not in `messages`, 241).
+ */
+export function pickTurns(
+  messages: readonly TranscriptMessage[]
+): TranscriptMessage[] {
+  return [...messages]
+    .sort((a, b) =>
+      a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0
+    )
+    .filter((m) => messageText(m) !== '')
+    .slice(-CONVERSION_MAX_TURNS);
+}
+
+/**
+ * Whether a turn is translated before scoring: the same test as the
+ * inbox's Translate link (at least two Arabic letters, 30% of them).
+ * Placeholders alone are never translated.
+ */
+export function needsTranslation(m: TranscriptMessage): boolean {
+  return hasArabicText(m.content_text ?? '') && m.content_type !== 'document';
+}
+
+/**
+ * The turns as sent to the sidecar: English where a translation is
+ * known (by message id), every turn masked (`redactForProvider`: Emirates
+ * ID, card, IBAN, account, passport, OTP, phone, e-mail) and clipped.
+ */
+export function buildTranscript(
+  messages: readonly TranscriptMessage[],
+  english: ReadonlyMap<string, string> = new Map()
+): TranscriptTurn[] {
+  return messages.map((m) => {
+    const translated = english.get(m.id);
+    let text = messageText(m);
+    if (translated) {
+      text =
+        m.content_type === 'image' || m.content_type === 'video'
+          ? `${MEDIA_PLACEHOLDER[m.content_type]} ${translated}`
+          : translated;
+    }
+    return {
+      speaker: speakerOf(m.sender_type),
+      message: redactForProvider(text).slice(0, CONVERSION_MAX_MESSAGE_CHARS),
+    };
+  });
+}
+
+// ------------------------------------------------------------------
+// Signals from the CRM
+// ------------------------------------------------------------------
+
+export type CaseState =
+  'approved' | 'submitted' | 'presub' | 'declined' | 'withdrawn';
+
+const PRESUB = new Set(['Interested', 'Data collection', 'Review']);
+const FINAL = new Set(['Approved', 'Declined', 'Withdrawn', 'Closed']);
+
+/** One case of the customer, as read through the caller's RLS. */
+export interface CaseRow {
+  stage: string;
+  outcome: string | null;
+}
+
+function caseStateOne(c: CaseRow): CaseState | null {
+  const end = c.stage === 'Closed' ? c.outcome : c.stage;
+  if (end === 'Approved') return 'approved';
+  if (end === 'Declined') return 'declined';
+  if (end === 'Withdrawn') return 'withdrawn';
+  if (FINAL.has(c.stage)) return null; // Closed with no outcome
+  if (PRESUB.has(c.stage)) return 'presub';
+  // Submitted and every later bank stage, a bank's own stages included.
+  return 'submitted';
+}
+
+const CASE_RANK: Record<CaseState, number> = {
+  approved: 4,
+  submitted: 3,
+  presub: 2,
+  declined: 1,
+  withdrawn: 0,
+};
+
+/**
+ * The customer's furthest case: approved › open with a bank › a lead ›
+ * declined › withdrawn. A declined case counts only when nothing better
+ * is open (a customer declined by one bank may be with another).
+ */
+export function caseStateOf(cases: readonly CaseRow[]): CaseState | null {
+  let best: CaseState | null = null;
+  for (const c of cases) {
+    const s = caseStateOne(c);
+    if (s && (best === null || CASE_RANK[s] > CASE_RANK[best])) best = s;
+  }
+  return best;
+}
+
+export interface TaamulSignals {
+  optedOut: boolean;
+  doNotContact: boolean;
+  /** The chat carries a sub-tag (Interested › the bank chosen). */
+  bankChosen: boolean;
+  /** Customer documents received. */
+  documents: number;
+  caseState: CaseState | null;
+  /** The newest customer message, ISO; null when the customer never wrote. */
+  lastCustomerAt: string | null;
+  /** The newest message of ours (agent or bot), ISO. */
+  lastOursAt: string | null;
+}
+
+/** When the customer and we last wrote, from the chat's messages. */
+export function lastMessages(messages: readonly TranscriptMessage[]): {
+  lastCustomerAt: string | null;
+  lastOursAt: string | null;
+} {
+  let lastCustomerAt: string | null = null;
+  let lastOursAt: string | null = null;
+  for (const m of messages) {
+    if (m.sender_type === 'customer') {
+      if (!lastCustomerAt || m.created_at > lastCustomerAt)
+        lastCustomerAt = m.created_at;
+    } else if (!lastOursAt || m.created_at > lastOursAt) {
+      lastOursAt = m.created_at;
+    }
+  }
+  return { lastCustomerAt, lastOursAt };
+}
+
+const DAY_MS = 86_400_000;
+
+function daysSince(iso: string, now: Date): number {
+  const t = Date.parse(iso);
+  return Number.isFinite(t)
+    ? Math.max(0, Math.floor((now.getTime() - t) / DAY_MS))
+    : 0;
+}
+
+// ------------------------------------------------------------------
+// The blend
+// ------------------------------------------------------------------
+
+export interface Blended {
+  modelPercent: number;
+  taamulPercent: number;
+  band: ConversionBand;
+  factors: ConversionFactor[];
+}
+
+/**
+ * The model's probability moved by the Taamul evidence (ADJUSTMENTS):
+ * points first, then the highest floor, then the lowest cap, clamped to
+ * 0–100. Every factor that applied is listed with what it changed.
+ */
+export function blend(
+  modelProbability: number,
+  s: TaamulSignals,
+  now: Date
+): Blended {
+  const p = Number.isFinite(modelProbability)
+    ? Math.min(1, Math.max(0, modelProbability))
+    : 0;
+  const modelPercent = Math.round(p * 100);
+  const factors: ConversionFactor[] = [];
+  let chance = modelPercent;
+
+  const points = (
+    code: ConversionFactor['code'],
+    value: number,
+    extra: Partial<ConversionFactor> = {}
+  ) => {
+    const next = Math.min(100, Math.max(0, chance + value));
+    factors.push({
+      code,
+      kind: 'points',
+      value,
+      applied: next - chance,
+      ...extra,
+    });
+    chance = next;
+  };
+
+  if (s.documents >= 1)
+    points('documents', ADJUSTMENTS.documents, { count: s.documents });
+  if (s.bankChosen) points('bank_chosen', ADJUSTMENTS.bankChosen);
+  const quietDays = s.lastCustomerAt ? daysSince(s.lastCustomerAt, now) : null;
+  if (quietDays !== null && quietDays >= QUIET_DAYS) {
+    points('quiet', ADJUSTMENTS.quiet, { days: quietDays });
+  } else if (
+    s.lastOursAt &&
+    (!s.lastCustomerAt || s.lastOursAt > s.lastCustomerAt)
+  ) {
+    const waiting = daysSince(s.lastOursAt, now);
+    if (waiting >= UNANSWERED_DAYS)
+      points('unanswered', ADJUSTMENTS.unanswered, { days: waiting });
+  }
+
+  const floors: [ConversionFactor['code'], number][] = [];
+  if (s.caseState === 'approved')
+    floors.push(['case_approved', ADJUSTMENTS.approvedFloor]);
+  if (s.caseState === 'submitted')
+    floors.push(['case_submitted', ADJUSTMENTS.submittedFloor]);
+  for (const [code, value] of floors) {
+    const next = Math.max(chance, value);
+    factors.push({ code, kind: 'floor', value, applied: next - chance });
+    chance = next;
+  }
+
+  const caps: [ConversionFactor['code'], number][] = [];
+  if (s.caseState === 'declined')
+    caps.push(['case_declined', ADJUSTMENTS.declinedCap]);
+  if (s.caseState === 'withdrawn')
+    caps.push(['case_withdrawn', ADJUSTMENTS.withdrawnCap]);
+  if (s.optedOut) caps.push(['opted_out', ADJUSTMENTS.optedOutCap]);
+  if (s.doNotContact)
+    caps.push(['do_not_contact', ADJUSTMENTS.doNotContactCap]);
+  // Highest cap first, so each later (lower) one shows what it took off.
+  caps.sort((a, b) => b[1] - a[1]);
+  for (const [code, value] of caps) {
+    const next = Math.min(chance, value);
+    factors.push({ code, kind: 'cap', value, applied: next - chance });
+    chance = next;
+  }
+
+  const taamulPercent = Math.round(Math.min(100, Math.max(0, chance)));
+  return { modelPercent, taamulPercent, band: bandOf(taamulPercent), factors };
+}
+
+/** The sidecar's per-turn list, kept as stored (no text). */
+export function storedTurns(
+  turns: readonly ConversionTurn[]
+): ConversionTurn[] {
+  return turns.map((t) => ({
+    turn: t.turn,
+    speaker: t.speaker,
+    probability: Math.round(t.probability * 10_000) / 10_000,
+  }));
+}
