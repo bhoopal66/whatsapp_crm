@@ -96,7 +96,7 @@ required: OCR runs inside the app.
 | Variable               | Meaning                                                                                                                                                     |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TESSERACT_LANG_PATH`  | Your own language data: a directory or http(s) URL holding `eng.traineddata.gz` and `ara.traineddata.gz`. Unset: the copy shipped with the app (see below). |
-| `TESSERACT_CACHE_PATH` | Where the unzipped data is kept. Default: the system temp directory.                                                                                        |
+| `TESSERACT_CACHE_PATH` | Where the unzipped data is kept (owner-only). Default: a private directory each app process makes in the system temp directory.                             |
 | `IMAGE_SR_URL`         | The enhancement server's base URL, e.g. `http://127.0.0.1:8000`.                                                                                            |
 | `IMAGE_SR_TOKEN`       | Its bearer token. Both or neither; without them enhancement is "not configured" and skipped.                                                                |
 
