@@ -15059,7 +15059,8 @@
       "assign": "Assign the chat to {name}",
       "note": "Add an internal note",
       "due": "Due {when}",
-      "remember": "Remember in the second brain"
+      "remember": "Remember in the second brain",
+      "replaces": "Replaces:"
     },
     "cardErrors": {
       "expired": "This suggestion expired. Ask again.",

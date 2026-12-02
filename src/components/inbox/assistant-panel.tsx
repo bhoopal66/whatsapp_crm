@@ -808,6 +808,16 @@ function SuggestionCard({
               {v.text}
             </p>
           )}
+          {v.kind === 'remember' && v.replaces && (
+            <p dir="auto" className="mt-1 text-start text-xs">
+              <span className="text-muted-foreground">
+                {t('cards.replaces')}
+              </span>{' '}
+              <span className="text-muted-foreground line-through">
+                {v.replaces.snippet}
+              </span>
+            </p>
+          )}
           {v.kind === 'task' && v.dueAt && (
             <p className="text-muted-foreground mt-1 text-xs">
               {t('cards.due', {
