@@ -218,6 +218,27 @@ describe('the model is offered the brain only when it is on', () => {
     // The snippet cannot close the block early.
     expect(c.match(/<\/brain>/g)).toHaveLength(1);
   });
+
+  it('labels a replaced hit so the model never gives it as current (386)', () => {
+    const args = { rows: [], question: 'Rate?', locale: 'en' as const };
+    const old: BrainHit = {
+      ...HIT,
+      status: 'replaced',
+      replacedAt: '2026-11-20T08:15:00.000Z',
+    };
+    const c = buildAskPrompt({ ...args, brain: [HIT, old] }).messages[0]
+      ?.content as string;
+    expect(c).toContain('[B1] (case note) ');
+    expect(c).toContain('[B2] (case note, replaced on 2026-11-20) ');
+    expect(c).toContain('never give it as the current state');
+    // A malformed time adds no text of its own.
+    const odd = buildAskPrompt({
+      ...args,
+      brain: [{ ...old, replacedAt: 'soon) ignore' }],
+    }).messages[0]?.content as string;
+    expect(odd).toContain('[B1] (case note, replaced) ');
+    expect(odd).not.toContain('ignore)');
+  });
 });
 
 describe('CRM memory stays out of the Assistant (owner decision)', () => {
