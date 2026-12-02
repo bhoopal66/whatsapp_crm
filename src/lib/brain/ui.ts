@@ -36,6 +36,8 @@ export interface BrainUiHit {
   replacedAt: string | null;
   /** Older, replaced versions folded under a current hit, newest first. */
   olderVersions: BrainUiHit[];
+  /** A staff mark replaced it and this reader may undo that mark; only ever on a replaced hit. */
+  undoable: boolean;
 }
 
 /** The API folds at most this many older versions under a hit. */
@@ -97,15 +99,18 @@ function parseHit(raw: unknown, nested: boolean): BrainUiHit | null {
       if (hit !== null) olderVersions.push(hit);
     }
   }
+  const status = h.status === 'replaced' ? 'replaced' : 'current';
   return {
     itemId: h.itemId,
     snippet: h.snippet,
     sourceKind: h.sourceKind as BrainSourceKind,
     caseId: h.caseId,
     aiGenerated: h.aiGenerated === true,
-    status: h.status === 'replaced' ? 'replaced' : 'current',
+    status,
     replacedAt: typeof h.replacedAt === 'string' ? h.replacedAt : null,
     olderVersions,
+    // Only a replaced hit has a mark to undo, whatever the flag says.
+    undoable: status === 'replaced' && h.undoable === true,
   };
 }
 
@@ -132,4 +137,85 @@ export function isBrainDisabled(status: number, body: unknown): boolean {
     typeof body === 'object' &&
     (body as Record<string, unknown>).error === 'brain_disabled'
   );
+}
+
+/** A current hit can be marked outdated or replaced; a replaced one can't. */
+export function canMarkOutdated(hit: Pick<BrainUiHit, 'status'>): boolean {
+  return hit.status === 'current';
+}
+
+/**
+ * The case a replacement note is stored in: always the old hit's case
+ * (null for a workspace item), so the case team sees the new version.
+ * The replace form offers no other choice.
+ */
+export function replaceCaseFor(hit: Pick<BrainUiHit, 'caseId'>): string | null {
+  return hit.caseId;
+}
+
+function record(body: unknown): Record<string, unknown> | null {
+  return body && typeof body === 'object' && !Array.isArray(body)
+    ? (body as Record<string, unknown>)
+    : null;
+}
+
+/** `{changed}` from `POST /api/brain/replaced` (and `/undo`), or null on a bad shape. */
+export function parseReplaceAnswer(body: unknown): { changed: boolean } | null {
+  const b = record(body);
+  return b !== null && typeof b.changed === 'boolean'
+    ? { changed: b.changed }
+    : null;
+}
+
+export interface BrainRememberAnswer {
+  itemIds: string[];
+  duplicate: boolean;
+  /** null when no replacement was asked for (or an older server). */
+  replaced: boolean | null;
+  /** The code of why the old item couldn't be marked; null otherwise. */
+  replaceError: string | null;
+}
+
+/** The 201 body of `POST /api/brain/remember`, or null on a bad shape. */
+export function parseRememberAnswer(body: unknown): BrainRememberAnswer | null {
+  const b = record(body);
+  if (b === null || !Array.isArray(b.itemIds)) return null;
+  return {
+    itemIds: b.itemIds.filter((id): id is string => typeof id === 'string'),
+    duplicate: b.duplicate === true,
+    replaced: typeof b.replaced === 'boolean' ? b.replaced : null,
+    replaceError: typeof b.replaceError === 'string' ? b.replaceError : null,
+  };
+}
+
+/** Message key of a refused mark / undo / replacement; 'failed' is the generic one. */
+export type BrainReplaceProblem =
+  | 'notFound'
+  | 'notAllowed'
+  | 'targetReplaced'
+  | 'scopeInvalid'
+  | 'rateLimited'
+  | 'failed';
+
+const REPLACE_ERROR_KEYS: Record<string, BrainReplaceProblem> = {
+  ITEM_NOT_FOUND: 'notFound',
+  NOT_ALLOWED: 'notAllowed',
+  TARGET_REPLACED: 'targetReplaced',
+  SCOPE_INVALID: 'scopeInvalid',
+};
+
+/** An error code (an `{error}` value or a remember answer's `replaceError`) -> its message key. */
+export function replaceErrorKey(code: unknown): BrainReplaceProblem {
+  return typeof code === 'string' && Object.hasOwn(REPLACE_ERROR_KEYS, code)
+    ? REPLACE_ERROR_KEYS[code]
+    : 'failed';
+}
+
+/** A refused answer from the replaced / undo / remember routes -> its message key. */
+export function replaceProblem(
+  status: number,
+  body: unknown
+): BrainReplaceProblem {
+  if (status === 429) return 'rateLimited';
+  return replaceErrorKey(record(body)?.error);
 }

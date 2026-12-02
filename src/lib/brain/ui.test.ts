@@ -5,12 +5,18 @@ import {
   BRAIN_QUERY_MAX,
   BRAIN_QUERY_MIN,
   BRAIN_UI_SOURCE_KINDS,
+  canMarkOutdated,
   hitHref,
   isBrainDisabled,
   parseCaseScope,
+  parseRememberAnswer,
+  parseReplaceAnswer,
   parseSearchHits,
   queryProblem,
   rememberCaseOptions,
+  replaceCaseFor,
+  replaceErrorKey,
+  replaceProblem,
 } from './ui';
 
 describe('queryProblem', () => {
@@ -105,6 +111,7 @@ describe('parseSearchHits', () => {
         status: 'current',
         replacedAt: null,
         olderVersions: [],
+        undoable: false,
       },
       {
         itemId: 'b',
@@ -115,6 +122,7 @@ describe('parseSearchHits', () => {
         status: 'current',
         replacedAt: null,
         olderVersions: [],
+        undoable: false,
       },
     ]);
   });
@@ -202,6 +210,170 @@ describe('parseSearchHits, superseded items', () => {
       ],
     })!;
     expect(h.olderVersions.map((o) => o.itemId)).toEqual(['o1', 'o2']);
+  });
+});
+
+describe('parseSearchHits, undoable', () => {
+  const row = (id: string, extra: Record<string, unknown> = {}) => ({
+    itemId: id,
+    snippet: `s${id}`,
+    sourceKind: 'note',
+    caseId: null,
+    aiGenerated: false,
+    ...extra,
+  });
+
+  it('is false when missing or not exactly true', () => {
+    const hits = parseSearchHits({
+      hits: [
+        row('a', { status: 'replaced' }),
+        row('b', { status: 'replaced', undoable: 'true' }),
+        row('c', { status: 'replaced', undoable: 1 }),
+      ],
+    })!;
+    expect(hits.map((h) => h.undoable)).toEqual([false, false, false]);
+  });
+
+  it('is true on a replaced hit that says so', () => {
+    const [h] = parseSearchHits({
+      hits: [row('a', { status: 'replaced', undoable: true })],
+    })!;
+    expect(h.undoable).toBe(true);
+  });
+
+  it('is never true on a current hit', () => {
+    const [h] = parseSearchHits({ hits: [row('a', { undoable: true })] })!;
+    expect(h.undoable).toBe(false);
+  });
+
+  it('is parsed on nested versions too', () => {
+    const [h] = parseSearchHits({
+      hits: [
+        row('a', {
+          olderVersions: [
+            row('o1', { status: 'replaced', undoable: true }),
+            row('o2', { status: 'replaced' }),
+          ],
+        }),
+      ],
+    })!;
+    expect(h.undoable).toBe(false);
+    expect(h.olderVersions.map((o) => o.undoable)).toEqual([true, false]);
+  });
+});
+
+describe('canMarkOutdated', () => {
+  it('only a current hit', () => {
+    expect(canMarkOutdated({ status: 'current' })).toBe(true);
+    expect(canMarkOutdated({ status: 'replaced' })).toBe(false);
+  });
+});
+
+describe('replaceCaseFor', () => {
+  it("is always the old hit's case, or null for a workspace item", () => {
+    expect(replaceCaseFor({ caseId: 'case-1' })).toBe('case-1');
+    expect(replaceCaseFor({ caseId: null })).toBeNull();
+  });
+});
+
+describe('parseReplaceAnswer', () => {
+  it('reads a boolean changed', () => {
+    expect(parseReplaceAnswer({ changed: true })).toEqual({ changed: true });
+    expect(parseReplaceAnswer({ changed: false, extra: 1 })).toEqual({
+      changed: false,
+    });
+  });
+  it('null on a bad shape', () => {
+    expect(parseReplaceAnswer(null)).toBeNull();
+    expect(parseReplaceAnswer({})).toBeNull();
+    expect(parseReplaceAnswer({ changed: 'true' })).toBeNull();
+    expect(parseReplaceAnswer([true])).toBeNull();
+  });
+});
+
+describe('parseRememberAnswer', () => {
+  it('reads a plain save: no replacement fields -> null', () => {
+    expect(
+      parseRememberAnswer({ itemIds: ['a', 'b'], duplicate: false })
+    ).toEqual({
+      itemIds: ['a', 'b'],
+      duplicate: false,
+      replaced: null,
+      replaceError: null,
+    });
+  });
+  it('reads a replacement that worked and one that could not mark', () => {
+    expect(
+      parseRememberAnswer({ itemIds: ['a'], duplicate: false, replaced: true })
+    ).toEqual({
+      itemIds: ['a'],
+      duplicate: false,
+      replaced: true,
+      replaceError: null,
+    });
+    expect(
+      parseRememberAnswer({
+        itemIds: ['a'],
+        duplicate: true,
+        replaced: false,
+        replaceError: 'TARGET_REPLACED',
+      })
+    ).toEqual({
+      itemIds: ['a'],
+      duplicate: true,
+      replaced: false,
+      replaceError: 'TARGET_REPLACED',
+    });
+  });
+  it('drops non-string ids and non-boolean flags', () => {
+    expect(
+      parseRememberAnswer({
+        itemIds: ['a', 1, null],
+        duplicate: 'yes',
+        replaced: 'no',
+        replaceError: 5,
+      })
+    ).toEqual({
+      itemIds: ['a'],
+      duplicate: false,
+      replaced: null,
+      replaceError: null,
+    });
+  });
+  it('null on a bad shape', () => {
+    expect(parseRememberAnswer(null)).toBeNull();
+    expect(parseRememberAnswer({ duplicate: false })).toBeNull();
+    expect(parseRememberAnswer({ itemIds: 'a' })).toBeNull();
+  });
+});
+
+describe('replaceErrorKey / replaceProblem', () => {
+  it('maps the server codes', () => {
+    expect(replaceErrorKey('ITEM_NOT_FOUND')).toBe('notFound');
+    expect(replaceErrorKey('NOT_ALLOWED')).toBe('notAllowed');
+    expect(replaceErrorKey('TARGET_REPLACED')).toBe('targetReplaced');
+    expect(replaceErrorKey('SCOPE_INVALID')).toBe('scopeInvalid');
+  });
+  it('anything else is the generic failure', () => {
+    expect(replaceErrorKey('itemId must be a uuid')).toBe('failed');
+    expect(replaceErrorKey('toString')).toBe('failed');
+    expect(replaceErrorKey(null)).toBe('failed');
+    expect(replaceErrorKey(404)).toBe('failed');
+  });
+  it('a 429 is rate limited whatever the body; otherwise the body code', () => {
+    expect(replaceProblem(429, { error: 'ITEM_NOT_FOUND' })).toBe(
+      'rateLimited'
+    );
+    expect(replaceProblem(429, null)).toBe('rateLimited');
+    expect(replaceProblem(404, { error: 'ITEM_NOT_FOUND' })).toBe('notFound');
+    expect(replaceProblem(409, { error: 'TARGET_REPLACED' })).toBe(
+      'targetReplaced'
+    );
+    expect(replaceProblem(400, { error: 'SCOPE_INVALID' })).toBe(
+      'scopeInvalid'
+    );
+    expect(replaceProblem(400, { error: 'Invalid body' })).toBe('failed');
+    expect(replaceProblem(500, null)).toBe('failed');
   });
 });
 

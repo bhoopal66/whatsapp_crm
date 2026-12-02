@@ -11138,6 +11138,34 @@
       "refused": "This can't be saved safely. Remove the personal details and try again.",
       "failed": "Couldn't save. Try again.",
       "hint": "Phone numbers, emails and account numbers are redacted before saving."
+    },
+    "actions": {
+      "markOutdated": "Mark outdated",
+      "replace": "Replace…",
+      "undo": "Undo",
+      "working": "Saving the change...",
+      "marked": "Marked outdated.",
+      "alreadyMarked": "Already marked outdated.",
+      "undone": "Mark undone.",
+      "alreadyUndone": "Nothing to undo."
+    },
+    "replace": {
+      "title": "Replace an item",
+      "old": "Old version",
+      "text": "What is the new version?",
+      "case": "Case",
+      "sameCase": "Same case as the old item.",
+      "save": "Save replacement",
+      "cancel": "Cancel",
+      "saved": "Replacement saved; the old item is marked replaced.",
+      "partial": "Saved, but the old item couldn't be marked."
+    },
+    "replaceErrors": {
+      "notFound": "That item is gone or you can't see it.",
+      "notAllowed": "You can't change this item.",
+      "targetReplaced": "That item is already replaced.",
+      "scopeInvalid": "The old and new items must be in the same case.",
+      "rateLimited": "Too many changes. Wait a moment and try again."
     }
   },
   "Banks": {
