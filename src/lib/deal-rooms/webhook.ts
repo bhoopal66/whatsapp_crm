@@ -32,6 +32,7 @@ import {
 
 import { sendRoomInvites } from './invites';
 import { alertRecipients, workspaceAdminIds } from './shared';
+import { logText } from '@/lib/log-text';
 
 export const GROUP_WEBHOOK_FIELDS = [
   'group_lifecycle_update',
@@ -729,7 +730,7 @@ export async function handleGroupWebhook(
       media.storage_path = path;
       media.deal_file_id = (file as { id: string }).id;
     } catch (err) {
-      console.error('[deal-rooms] saving group media failed:', err);
+      console.error('[deal-rooms] saving group media failed:', logText(err));
       media.error = err instanceof Error ? err.message : String(err);
     }
     return media;

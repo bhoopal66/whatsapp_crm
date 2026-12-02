@@ -80,6 +80,7 @@ import {
   consentRefusal,
   CONSENT_REFUSAL_MESSAGES,
 } from '@/lib/whatsapp/send-origin';
+import { logText } from '@/lib/log-text';
 
 export const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const;
 
@@ -1215,7 +1216,7 @@ export async function sendMessageToConversation(
     // told apart after the fact.
     console.error(
       `[send-message] send failed for all variants on ${describeChannel(channel)}:`,
-      message,
+      logText(message),
       gatewayErrorFields(err)
     );
     const failure = new SendMessageError(

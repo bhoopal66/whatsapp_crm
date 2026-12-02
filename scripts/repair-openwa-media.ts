@@ -29,6 +29,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { logText } from '../src/lib/log-text';
 
 try {
   process.loadEnvFile('.env.local');
@@ -272,7 +273,7 @@ async function main() {
   console.log(
     `\n${fixed.length} messages ${apply ? 'repaired' : 'recoverable'}, ${skipped.length} left alone`
   );
-  for (const s of skipped) console.log(`  skip ${s}`);
+  for (const s of skipped) console.log(`  skip ${logText(s)}`);
 
   // 4. NAS archive rows of those messages.
   const byMsg = new Map(fixed.map((f) => [f.id, f]));

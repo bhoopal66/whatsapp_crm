@@ -238,6 +238,15 @@ export function canRetryCustomerDocuments(role: AccountRole): boolean {
 }
 
 /**
+ * Agent and up: confirm (and correct) the text read from a customer
+ * document they can see (doc_reading_confirm, migration 386). Viewers
+ * read it.
+ */
+export function canConfirmDocReadings(role: AccountRole): boolean {
+  return hasMinRole(role, 'agent');
+}
+
+/**
  * Owner / admin: place or lift a legal hold on a call recording
  * (pbx_set_recording_hold, migration 093). A hold keeps the audio past
  * the retention period and blocks the owner's erasure.
