@@ -31,6 +31,16 @@ write guards:
 | `TAAMUL_ENABLE_WRITES`     | no       | `true` to expose contact writes + message sending             |
 | `TAAMUL_ENABLE_BROADCASTS` | no       | `true` to expose mass broadcasts (needs `TAAMUL_ENABLE_WRITES`) |
 
+### Getting the server
+
+The package is **not published to npm**, so `npx taamul-connect-mcp`
+does not work. Use one of:
+
+- the ready-built single file `plugins/taamul-sales/server/taamul-connect-mcp.mjs`
+  (Node 22+, no install; rebuild it with `npm run bundle` here after
+  changing `src/`; CI fails when it is out of date), or
+- `npm ci && npm run build`, then `node dist/index.js`.
+
 ### Claude Desktop / Claude Code / Cursor
 
 Add to your MCP client config (e.g. `claude_desktop_config.json`, or
@@ -40,8 +50,8 @@ Add to your MCP client config (e.g. `claude_desktop_config.json`, or
 {
   "mcpServers": {
     "Taamul Connect": {
-      "command": "npx",
-      "args": ["-y", "taamul-connect-mcp"],
+      "command": "node",
+      "args": ["/path/to/whatsapp_crm/plugins/taamul-sales/server/taamul-connect-mcp.mjs"],
       "env": {
         "TAAMUL_BASE_URL": "https://crm.example.com",
         "TAAMUL_API_KEY": "taamul_live_xxxxxxxxxxxxxxxxxxxxxxxx"

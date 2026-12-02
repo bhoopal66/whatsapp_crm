@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the sales plugin's Taamul connection
+
+- The `taamul-sales` plugin started its Taamul server with `npx taamul-connect-mcp`, but that package was never published to npm, so the connection always failed. The plugin now carries the server as one file (`plugins/taamul-sales/server/taamul-connect-mcp.mjs`) and runs it with `node` (Node 22 or later, nothing to install).
+- `docs/mcp.md` and the server README show the same file, or a build from `mcp-server/`, for other MCP clients. The server is now version 0.2.0.
+- CI rebuilds the bundled file and fails when it differs from `mcp-server/src`.
+
 ### Added: assign chats through the public API and the MCP server
 
 - `POST /api/v1/conversations/{id}/assign` (new scope `conversations:assign`) hands a chat to an active agent, team leader, admin or owner, or releases it.

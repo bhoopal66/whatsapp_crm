@@ -8,8 +8,9 @@ Claude Code, Cursor, and any other MCP client — in natural language:
 > "Show the last five messages with +1 415 555 0123."
 > "Send the `order_update` template to that contact."
 
-It lives in [`mcp-server/`](../mcp-server) and is published to npm as
-[`taamul-connect-mcp`](https://www.npmjs.com/package/taamul-connect-mcp). Under the hood
+It lives in [`mcp-server/`](../mcp-server) (package name
+`taamul-connect-mcp`; **not published to npm**, so `npx taamul-connect-mcp`
+does not work). Under the hood
 it's a thin wrapper over the [public API](./public-api.md), so every
 request is authenticated and scoped by your instance exactly like any
 other API call.
@@ -19,14 +20,23 @@ other API call.
 1. Create an API key in the dashboard: **Settings → Integrations → API keys**. Grant
    only the scopes your assistant needs (a read-only assistant only
    needs the `*:read` scopes).
-2. Add the server to your MCP client config:
+2. Get the server. Either:
+   - use the ready-built single file
+     `plugins/taamul-sales/server/taamul-connect-mcp.mjs` from this
+     repository (Node 22 or later, nothing to install), or
+   - build it: `npm --prefix mcp-server ci && npm --prefix mcp-server run build`,
+     then run `mcp-server/dist/index.js`.
+
+   The [sales plugin](../plugins/taamul-sales/README.md) already runs the
+   single file for you.
+3. Add the server to your MCP client config:
 
    ```jsonc
    {
      "mcpServers": {
        "Taamul Connect": {
-         "command": "npx",
-         "args": ["-y", "taamul-connect-mcp"],
+         "command": "node",
+         "args": ["/path/to/whatsapp_crm/plugins/taamul-sales/server/taamul-connect-mcp.mjs"],
          "env": {
            "TAAMUL_BASE_URL": "https://crm.example.com",
            "TAAMUL_API_KEY": "taamul_live_xxxxxxxxxxxxxxxxxxxxxxxx"

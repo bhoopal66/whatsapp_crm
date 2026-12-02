@@ -89,3 +89,10 @@ jobs:
       - name: MCP server (install, typecheck, build)
         working-directory: mcp-server
         run: npm ci && npm run typecheck && npm run build
+
+      # The sales plugin runs a bundled copy of the server
+      # (plugins/taamul-sales/server/); fail when it is out of date.
+      - name: MCP server bundle is current
+        run: |
+          npm --prefix mcp-server run bundle
+          git diff --exit-code -- plugins/taamul-sales/server

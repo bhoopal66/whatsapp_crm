@@ -22,6 +22,9 @@ claude plugin marketplace add bhoopal66/whatsapp_crm
 claude plugin install taamul-sales@taamul
 ```
 
+The plugin carries its own copy of the Taamul MCP server; it needs
+**Node.js 22 or later** on your machine (`node --version`).
+
 Then set these in your environment (or your Claude settings' `env`)
 before starting Claude:
 

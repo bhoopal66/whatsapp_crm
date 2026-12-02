@@ -2,8 +2,10 @@
   "mcpServers": {
     "taamul-connect": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "taamul-connect-mcp"],
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server/taamul-connect-mcp.mjs"
+      ],
       "env": {
         "TAAMUL_BASE_URL": "${TAAMUL_BASE_URL}",
         "TAAMUL_API_KEY": "${TAAMUL_API_KEY}",
@@ -11,20 +13,53 @@
         "TAAMUL_ENABLE_BROADCASTS": "${TAAMUL_ENABLE_BROADCASTS:-false}"
       }
     },
-    "google calendar": { "type": "http", "url": "" },
-    "google drive": { "type": "http", "url": "" },
-    "microsoft-365": { "type": "http", "url": "https://microsoft365.mcp.claude.com/mcp" },
-    "calendly": { "type": "http", "url": "https://mcp.calendly.com/" },
-    "fireflies": { "type": "http", "url": "https://api.fireflies.ai/mcp" },
-    "gong": { "type": "http", "url": "https://mcp.gong.io/mcp" },
-    "notion": { "type": "http", "url": "https://mcp.notion.com/mcp" },
-    "apollo": { "type": "http", "url": "https://mcp.apollo.io/mcp" },
-    "zoominfo": { "type": "http", "url": "https://mcp.zoominfo.com/mcp" },
-    "lusha": { "type": "http", "url": "https://mcp.lusha.com/mcp/claude" },
+    "google calendar": {
+      "type": "http",
+      "url": ""
+    },
+    "google drive": {
+      "type": "http",
+      "url": ""
+    },
+    "microsoft-365": {
+      "type": "http",
+      "url": "https://microsoft365.mcp.claude.com/mcp"
+    },
+    "calendly": {
+      "type": "http",
+      "url": "https://mcp.calendly.com/"
+    },
+    "fireflies": {
+      "type": "http",
+      "url": "https://api.fireflies.ai/mcp"
+    },
+    "gong": {
+      "type": "http",
+      "url": "https://mcp.gong.io/mcp"
+    },
+    "notion": {
+      "type": "http",
+      "url": "https://mcp.notion.com/mcp"
+    },
+    "apollo": {
+      "type": "http",
+      "url": "https://mcp.apollo.io/mcp"
+    },
+    "zoominfo": {
+      "type": "http",
+      "url": "https://mcp.zoominfo.com/mcp"
+    },
+    "lusha": {
+      "type": "http",
+      "url": "https://mcp.lusha.com/mcp/claude"
+    },
     "slack": {
       "type": "http",
       "url": "https://mcp.slack.com/mcp",
-      "oauth": { "clientId": "1601185624273.8899143856786", "callbackPort": 3118 }
+      "oauth": {
+        "clientId": "1601185624273.8899143856786",
+        "callbackPort": 3118
+      }
     }
   }
 }
