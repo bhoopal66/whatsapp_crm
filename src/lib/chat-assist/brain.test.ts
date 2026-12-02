@@ -17,9 +17,14 @@ import {
   chatAssistBrainAvailable,
   chatAssistBrainCheck,
   type ChatAssistBrainPort,
+  type ChatAssistRememberResult,
 } from './brain';
 import { chatAssistHandlers } from './handlers';
-import { buildAskPrompt, buildSuggestPrompt } from './prompt';
+import {
+  buildAskPrompt,
+  buildSuggestPrompt,
+  suggestBrainQuery,
+} from './prompt';
 import { chatAssistContext } from './router';
 import { CHAT_ASSIST_TOOL_SPECS } from './tools';
 
@@ -49,7 +54,12 @@ function port(over: Partial<ChatAssistBrainPort> = {}) {
     transfer: vi.fn(async () => {}),
     searchAllowed: vi.fn(async () => true),
     search: vi.fn(async () => [HIT]),
-    remember: vi.fn(async () => ({ ok: true as const, itemIds: ['i1'] })),
+    remember: vi.fn(async (): Promise<ChatAssistRememberResult> => ({
+      ok: true,
+      itemIds: ['i1'],
+      replaced: false,
+      replaceError: null,
+    })),
     ...over,
   };
 }
@@ -119,6 +129,16 @@ describe('brain_search handler', () => {
     expect(p.transfer).toHaveBeenCalledWith('brain_search', 8);
   });
 
+  it("byContact narrows to the chat's contact, read through RLS", async () => {
+    const p = port();
+    await handlers(p).brain_search({
+      conversationId: CHAT,
+      query: 'language',
+      byContact: true,
+    });
+    expect(p.search).toHaveBeenCalledWith('language', { contactId: CONTACT });
+  });
+
   it.each(OFF_CASES)('refuses and searches nothing: %s', async (_n, mk) => {
     const p = mk();
     await expect(
@@ -143,8 +163,53 @@ describe('brain_remember handler', () => {
       conversationId: CHAT,
       text: 'Prefers Arabic',
     });
-    expect(r).toEqual({ itemIds: ['i1'] });
-    expect(p.remember).toHaveBeenCalledWith('Prefers Arabic', CONTACT);
+    expect(r).toEqual({ itemIds: ['i1'], replaced: false, replaceError: null });
+    // No replaces: exactly the plain remember path.
+    expect(p.remember).toHaveBeenCalledWith('Prefers Arabic', CONTACT, null);
+  });
+
+  it('passes replaces from the args and reports the mark', async () => {
+    const p = port({
+      remember: vi.fn(async () => ({
+        ok: true as const,
+        itemIds: ['i2'],
+        replaced: false,
+        replaceError: 'NOT_ALLOWED',
+      })),
+    });
+    const r = await handlers(p).brain_remember({
+      conversationId: CHAT,
+      text: 'Now prefers English',
+      replacesItemId: HIT.itemId,
+      caseId: null,
+    });
+    expect(p.remember).toHaveBeenCalledWith('Now prefers English', CONTACT, {
+      itemId: HIT.itemId,
+      caseId: null,
+    });
+    // A mark refusal never fails the action: the note is saved.
+    expect(r).toEqual({
+      itemIds: ['i2'],
+      replaced: false,
+      replaceError: 'NOT_ALLOWED',
+    });
+  });
+
+  it("an unreadable replaced item's case is not_found", async () => {
+    const p = port({
+      remember: vi.fn(async () => ({
+        ok: false as const,
+        reason: 'not_found' as const,
+      })),
+    });
+    await expect(
+      handlers(p).brain_remember({
+        conversationId: CHAT,
+        text: 'x',
+        replacesItemId: HIT.itemId,
+        caseId: CONTACT,
+      })
+    ).rejects.toThrow('not_found');
   });
 
   it.each(OFF_CASES)('refuses and stores nothing: %s', async (_n, mk) => {
@@ -156,7 +221,12 @@ describe('brain_remember handler', () => {
   });
 
   it('a redaction refusal stores nothing and says invalid', async () => {
-    const p = port({ remember: vi.fn(async () => ({ ok: false as const })) });
+    const p = port({
+      remember: vi.fn(async () => ({
+        ok: false as const,
+        reason: 'redaction' as const,
+      })),
+    });
     await expect(
       handlers(p).brain_remember({ conversationId: CHAT, text: 'x' })
     ).rejects.toThrow('invalid');
@@ -204,6 +274,58 @@ describe('the model is offered the brain only when it is on', () => {
       ?.content as string;
     expect(off).not.toContain('"remember"');
     expect(on).toContain('"remember"');
+  });
+
+  it('quotes current customer facts in the suggest prompt only when hits exist', () => {
+    const base = {
+      rows: [],
+      tags: [],
+      members: [],
+      currentTag: null,
+      locale: 'en' as const,
+      brain: true,
+    };
+    const none = buildSuggestPrompt({ ...base, brainHits: [] }).messages[0]
+      ?.content as string;
+    expect(none).not.toContain('<brain>');
+    expect(none).not.toContain('"replaces"');
+    // The brain off: hits are never quoted.
+    const off = buildSuggestPrompt({ ...base, brain: false, brainHits: [HIT] })
+      .messages[0]?.content as string;
+    expect(off).not.toContain('<brain>');
+    const c = buildSuggestPrompt({ ...base, brainHits: [HIT] }).messages[0]
+      ?.content as string;
+    expect(c).toContain('<brain>');
+    expect(c).toContain('[B1] (case note)');
+    expect(c).toContain('"replaces":"B1"');
+    expect(c).toContain(
+      'clearly shows that one <brain> excerpt is out of date'
+    );
+    expect(c).not.toContain(HIT.itemId);
+    expect(c).not.toContain(HIT.citation.id);
+    expect(c.match(/<\/brain>/g)).toHaveLength(1);
+  });
+
+  it('queries the customer’s latest text, newest first, at most 300 characters', () => {
+    const row = (sender: string, text: string, at: string) => ({
+      sender_type: sender,
+      content_type: 'text',
+      content_text: text,
+      created_at: at,
+    });
+    expect(suggestBrainQuery([])).toBe('');
+    expect(
+      suggestBrainQuery([
+        row('customer', 'old ask', '2026-01-01T00:00:00Z'),
+        row('agent', 'our reply', '2026-01-02T00:00:00Z'),
+        row('customer', 'new  fact', '2026-01-03T00:00:00Z'),
+      ])
+    ).toBe('new fact old ask');
+    const long = suggestBrainQuery([
+      row('customer', 'a'.repeat(250), '2026-01-01T00:00:00Z'),
+      row('customer', 'b'.repeat(400), '2026-01-02T00:00:00Z'),
+    ]);
+    expect(long).toBe('b'.repeat(300));
   });
 
   it('quotes brain hits as untrusted data, cited by ordinal, never by id', () => {

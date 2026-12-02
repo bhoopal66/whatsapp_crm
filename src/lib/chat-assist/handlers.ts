@@ -81,6 +81,21 @@ function argsFor<T extends ChatAssistTool>(
   return args;
 }
 
+/** The chat's contact, read on the caller's client; null when none. */
+async function chatContactId(
+  scope: HandlerScope,
+  conversationId: string
+): Promise<string | null> {
+  const { data, error } = await scope.rls
+    .from('conversations')
+    .select('contact_id')
+    .eq('account_id', scope.accountId)
+    .eq('id', conversationId)
+    .maybeSingle();
+  if (error) throw new ChatAssistActionError('failed');
+  return (data as { contact_id: string | null } | null)?.contact_id ?? null;
+}
+
 export function chatAssistHandlers(
   scope: HandlerScope
 ): Record<ChatAssistTool, ToolHandler> {
@@ -222,7 +237,11 @@ export function chatAssistHandlers(
       if (!check.ok || !scope.brain) throw new ChatAssistActionError('refused');
       if (!(await scope.brain.searchAllowed()))
         throw new ChatAssistActionError('refused');
-      return scope.brain.search(args.query);
+      if (!('byContact' in args)) return scope.brain.search(args.query);
+      // The suggest task: this chat's customer only, its contact read
+      // through RLS (no contact: nothing to search).
+      const contactId = await chatContactId(scope, args.conversationId);
+      return contactId ? scope.brain.search(args.query, { contactId }) : [];
     },
 
     brain_remember: async (raw) => {
@@ -245,11 +264,22 @@ export function chatAssistHandlers(
       if (!conversation) throw new ChatAssistActionError('not_found');
       const r = await scope.brain.remember(
         args.text,
-        (conversation as { contact_id: string | null }).contact_id
+        (conversation as { contact_id: string | null }).contact_id,
+        'replacesItemId' in args
+          ? { itemId: args.replacesItemId, caseId: args.caseId }
+          : null
       );
-      // The redactor refused the text: nothing was stored.
-      if (!r.ok) throw new ChatAssistActionError('invalid');
-      return { itemIds: r.itemIds };
+      // The redactor refused the text, or the replaced item's case is not
+      // the caller's to read: nothing was stored.
+      if (!r.ok)
+        throw new ChatAssistActionError(
+          r.reason === 'not_found' ? 'not_found' : 'invalid'
+        );
+      return {
+        itemIds: r.itemIds,
+        replaced: r.replaced,
+        replaceError: r.replaceError,
+      };
     },
   };
 }

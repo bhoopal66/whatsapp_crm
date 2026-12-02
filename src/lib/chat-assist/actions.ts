@@ -12,6 +12,7 @@
  * Pure, so every rule is tested.
  */
 import { cleanText } from '@/lib/assist/confirm';
+import type { BrainHit } from '@/lib/brain/ports';
 import { brainRedact } from '@/lib/brain/redact';
 
 import {
@@ -53,7 +54,16 @@ export interface SuggestionRefs {
    * a "remember" suggestion is dropped like an unknown type.
    */
   brain?: boolean;
+  /**
+   * The brain hits the suggest prompt quoted, in order (B1 is the
+   * first). A remember's "replaces" ordinal maps to one of these; the
+   * ids stay here.
+   */
+  brainHits?: readonly BrainHit[];
 }
+
+/** At most this many characters of a replaced item's snippet on a card. */
+export const REPLACES_SNIPPET_MAX = 160;
 
 /** What the person sees on a card (names, never ids alone). */
 export type CardView =
@@ -61,7 +71,12 @@ export type CardView =
   | { kind: 'task'; title: string; dueAt: string | null }
   | { kind: 'assign'; memberName: string }
   | { kind: 'note'; body: string }
-  | { kind: 'remember'; text: string };
+  | {
+      kind: 'remember';
+      text: string;
+      /** The earlier note this one replaces (its clipped snippet), or null. */
+      replaces: { snippet: string } | null;
+    };
 
 export interface PlannedAction<
   T extends ChatAssistWriteTool = ChatAssistWriteTool,
@@ -226,12 +241,38 @@ function planOne(
       if (!red.ok) return null;
       const text = clip(red.text.trim(), CHAT_ASSIST_BRAIN_TEXT_MAX).trim();
       if (!text) return null;
-      const args = parseToolArgs('brain_remember', { conversationId, text });
+      // "replaces" names a quoted excerpt by ordinal only; the ids come
+      // from the server's own hit. Anything else (an unknown ordinal, a
+      // replaced hit, an id) keeps a plain remember.
+      const m = /^B([1-9]\d?)$/.exec(str(s.replaces));
+      const hit = m ? refs.brainHits?.[Number(m[1]) - 1] : undefined;
+      const old = hit && hit.status === 'current' ? hit : null;
+      const args =
+        (old &&
+          parseToolArgs('brain_remember', {
+            conversationId,
+            text,
+            replacesItemId: old.itemId,
+            caseId: old.caseId ?? null,
+          })) ||
+        parseToolArgs('brain_remember', { conversationId, text });
       return args
         ? {
             tool: 'brain_remember',
             args,
-            view: { kind: 'remember', text },
+            view: {
+              kind: 'remember',
+              text,
+              replaces:
+                old && 'replacesItemId' in args
+                  ? {
+                      snippet: clip(
+                        cleanText(old.snippet),
+                        REPLACES_SNIPPET_MAX
+                      ),
+                    }
+                  : null,
+            },
             why,
           }
         : null;
