@@ -117,7 +117,12 @@ for staff who can use `/brain`, and when the AI transfer check allows it.
 A search sees only what the person could find on `/brain` and counts
 against the same per-minute limit. Excerpts that were replaced are
 labelled for the model, which is told never to give them as current. A note is saved only after the person
-confirms the card, redacted exactly as "Remember this" is. CRM memory is
+confirms the card, redacted exactly as "Remember this" is. When it
+suggests a note, the Assistant is shown up to 6 current facts about the
+chat's customer and may propose that the note replaces one of them: the
+card shows the old fact struck through, and on Confirm the note is saved
+in that fact's case and the old one is marked replaced, as Replace… on
+`/brain` does. CRM memory is
 not given to the Assistant.
 
 ## Case summaries (Brain tab)
