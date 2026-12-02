@@ -2022,3 +2022,11 @@ jobs:
       # doc-enhanced/; the claim's lease and token; the erase. Rolled back.
       - name: Verify customer document reading (386)
         run: supabase db query --local --file supabase/ci/verify-doc-reading.sql
+
+      # Migration 387: conversion chance. Settings start off and only an
+      # owner/admin writes them; clients write no score and the service
+      # role never updates one; a personal chat is never scored; a score
+      # is seen exactly by who sees its chat; it goes with its chat; the
+      # export and the erase. Rolled back.
+      - name: Verify conversion scores (387)
+        run: supabase db query --local --file supabase/ci/verify-conversion-scores.sql

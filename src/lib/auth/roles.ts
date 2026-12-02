@@ -324,6 +324,15 @@ export function canWriteChatNotes(role: AccountRole): boolean {
 }
 
 /**
+ * Agent and up: run a conversion-chance check on a chat they can see
+ * (migration 387; the route's requireRole('agent')). Viewers read the
+ * scores.
+ */
+export function canCheckConversionChance(role: AccountRole): boolean {
+  return hasMinRole(role, 'agent');
+}
+
+/**
  * Viewer: read-only across everything. Provided as a positive
  * predicate so UI gates read naturally (`if (canViewOnly(role))`
  * shows the "Read-only" tooltip without inverting `canSendMessages`).

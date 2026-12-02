@@ -31,6 +31,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
 
 import { ComposeCheckStatsCard } from './compose-check-stats';
+import { ConversionSettingsCard } from './conversion-settings-card';
 import { SettingsPanelHead } from './settings-panel-head';
 
 const NATIVE_FIELD =
@@ -356,6 +357,11 @@ export function InsightsPanel() {
           />
         }
       />
+
+      {/* Its own switch and save (migration 387): it runs on the
+          workspace's OpenAI key through the model sidecar, not on Jev,
+          so it is not held back while Jev is unavailable. */}
+      <ConversionSettingsCard />
     </div>
   );
 }
