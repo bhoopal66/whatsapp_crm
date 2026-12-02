@@ -9,7 +9,8 @@ personal to-do list), and a **Brain** tab on every case (an AI-generated
 summary of the case with its sources).
 
 It is ported from module 022 of the outside wacrm package (022a–022e).
-Migrations 194 (store), 195 (summary pages) and 196 (digest).
+Migrations 194 (store), 195 (summary pages), 196 (digest) and 386
+(replaced versions).
 
 ## Switching it on
 
@@ -65,6 +66,38 @@ applies, and a link to its case. **Remember this** stores a short note
 (up to 4000 characters, redacted) against a case you can read, or against
 nobody (then only you and the admins see it).
 
+## Replaced versions
+
+Some facts change, and the second brain knows which version is current
+(migration 386):
+
+- **A stage change** replaces the case's earlier stage changes.
+- **A bank pin** (each kind: bank contacts, product rules, required
+  documents, turnaround times, known pitfalls) replaces that bank's
+  earlier version of the same kind. Clearing a pin stores
+  "<kind>: (cleared)", which replaces the old text too.
+
+Nothing is deleted: an older version stays stored and searchable. Which
+version is current is worked out each time you search, so if the newest
+version is forgotten, the one before it is current again.
+
+In search results:
+
+- The current version comes first, with older versions folded under it
+  (**Older versions**). It is found even when only an older version's
+  wording matched your search.
+- If you can see an older version but not the newer one (a bank pin is
+  visible only to owners, admins and the person who wrote it), the older
+  one is shown with a **Replaced** label and its date, never with the
+  newer text.
+
+The database can also mark any item replaced by hand. Anyone who can read
+the item, agent and up, may do it, and the marker or an admin may undo
+it. There is no screen for this yet.
+
+Only items stored after 386 is applied are linked. Pin versions and stage
+changes stored before that stay side by side, as they were.
+
 ## In the inbox Assistant
 
 The inbox Assistant can search the second brain and offer to save a note
@@ -72,7 +105,8 @@ to it (`brain_search`, `brain_remember`; `docs/assistant-safety.md`).
 Both appear only while the second brain is switched on for the account,
 for staff who can use `/brain`, and when the AI transfer check allows it.
 A search sees only what the person could find on `/brain` and counts
-against the same per-minute limit. A note is saved only after the person
+against the same per-minute limit. Excerpts that were replaced are
+labelled for the model, which is told never to give them as current. A note is saved only after the person
 confirms the card, redacted exactly as "Remember this" is. CRM memory is
 not given to the Assistant.
 
@@ -82,7 +116,8 @@ Each case, contact and bank has a summary page built from its stored
 items. The summary is **extractive**: the last stage change, open tasks
 mentioned, the last three messages, up to five bank pins, each line
 citing its source item. It does not paraphrase, carries no dates, and
-cannot tell a customer's message from a staff one. It is labelled
+cannot tell a customer's message from a staff one. Replaced items are
+left out of it. It is labelled
 "AI-generated summary — verify against the case"; the case itself stays
 the record.
 
@@ -141,5 +176,6 @@ Read paths (search, summary pages, the digest) check visibility once per
 case, not once per item: on a 20,000-item test account a search takes
 about 0.4 s and a digest query about 0.4 s.
 
-The SQL behaviour is asserted by `supabase/ci/verify-second-brain.sql`
-and `supabase/ci/verify-brain-pages.sql`.
+The SQL behaviour is asserted by `supabase/ci/verify-second-brain.sql`,
+`supabase/ci/verify-brain-pages.sql` and
+`supabase/ci/verify-brain-supersedes.sql`.

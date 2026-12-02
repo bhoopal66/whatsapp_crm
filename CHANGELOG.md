@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the second brain knows when a fact was replaced (**Migration required: 386**)
+
+- A bank pin edit or a stage change now replaces the earlier version in the second brain instead of sitting beside it as an equal. Search shows the current version first, with older versions folded under **Older versions**, and finds the current version even when only the old wording matched your search.
+- If you can see an older version but not the newer one (a bank pin a colleague changed), the older one shows **Replaced** and the date, never the newer text, so nobody acts on it as current.
+- Case and bank summaries on the Brain tab leave replaced items out from their next rebuild. The inbox Assistant labels replaced excerpts and is told never to give them as current.
+- Fixed: clearing a bank pin left its old text searchable, plus a bare "product_rules:"-style item. It is now stored as "<kind>: (cleared)" and replaces the old text.
+- Only items stored after 386 is applied are linked; earlier pin versions and stage changes stay as they were. Nothing is deleted, and forgetting the newest version makes the one before it current again.
+- Self-hosting: apply `supabase/migrations/386_brain_supersedes.sql` **before** deploying the new build, which searches through its new `brain_search_candidates_v2`; without it, second-brain search fails. It adds two columns to `brain_items`, a `brain_item_replacements` table (hand marks; the screens for them come later) and new functions only, changes nothing in 194–196, and is re-runnable.
+
 ### Added: create deals through the public API and the MCP server (**Migration required: 385**)
 
 - `POST /api/v1/deals` (scope `deals:write`) opens a deal.
