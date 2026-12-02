@@ -14375,6 +14375,18 @@
         "lead": "Over 4 hours",
         "no_coordinator": "No coordinator",
         "no_second": "No second coordinator"
+      },
+      "jev": {
+        "label": "Jev:",
+        "off": "off",
+        "noBank": "on, but no bank is in shadow or on",
+        "onBanks": "on ({banks})",
+        "shadowBanks": "shadow ({banks})",
+        "separator": ", ",
+        "precision": "Strong precision last 7 days: {rate} ({correct} of {decided}), target {target}",
+        "noneDecided": "Strong precision last 7 days: no Strong answers checked yet",
+        "turnOff": "Turn off",
+        "turnedOff": "Jev is off. Switch it back on in Settings → Case desk."
       }
     },
     "codes": {

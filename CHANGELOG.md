@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: Jev's line on the case desk Overview
+
+- Under the Overview table, team leaders and up see the banks Jev is on and in shadow for. Beside them is its Strong precision over the last 7 days: of the Strong answers a sorter has since decided, how many matched. The workspace's target is shown with it, in green at or above the target and amber below.
+- Owners and admins get **Turn off**, which switches Jev off for the workspace and keeps the target. Switch it back on in Settings → Case desk.
+- No migration: it reads what migration 367 already stores.
+
 ### Added: create deals through the public API and the MCP server (**Migration required: 385**)
 
 - `POST /api/v1/deals` (scope `deals:write`) opens a deal.
