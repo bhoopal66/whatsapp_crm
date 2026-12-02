@@ -44,7 +44,7 @@ export function sanitizeContactSearch(term: string): string {
  * already stripped from the term itself.
  */
 export function escapeIlike(clean: string): string {
-  return clean.replace(/[%_]/g, '\\$&');
+  return clean.replace(/[\\%_]/g, '\\$&');
 }
 
 /**
