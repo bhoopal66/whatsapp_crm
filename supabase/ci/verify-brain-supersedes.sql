@@ -10,7 +10,8 @@
 -- current version, along a slot-then-mark chain too; brain_item_upsert_subject's
 -- refusals and set-once subject; mark / unmark refusals (an undo of an item
 -- the actor cannot read is ITEM_NOT_FOUND, marked or not), re-mark history
--- and who may undo; v2's hits being exactly v1's rows; and the privileges.
+-- and who may undo; the per-reader mark state (brain_items_mark_state);
+-- v2's hits being exactly v1's rows; and the privileges.
 --
 -- ONE statement on purpose: `supabase db query --file` sends the file
 -- as a single prepared statement and rejects several. The CLI drops
@@ -381,6 +382,42 @@ BEGIN
   SELECT count(*) INTO v_n FROM brain_item_replacements WHERE old_item_id = n1 AND undone_at IS NULL;
   IF v_n <> 1 THEN failed := failed || 'a refused undo changed the mark'::text; END IF;
 
+  -- brain_items_mark_state: n1 carries u_agent's mark, ck u_admin's, n3
+  -- none. The marker may undo; another agent who reads ck sees the mark
+  -- but may not undo it; an admin may undo either; an item the actor
+  -- cannot read (agent2 and u_agent's case-less n1), a missing id and a
+  -- caller with no brain role get no row.
+  n := n + 1;
+  SELECT string_agg(format('%s:%s/%s', s.item_id, s.marked, s.can_undo), ', ' ORDER BY s.item_id) INTO v_t
+    FROM brain_items_mark_state(u_agent, a_acct, ARRAY[n1, n3]) s;
+  IF (SELECT count(*) FROM brain_items_mark_state(u_agent, a_acct, ARRAY[n1, n3])) <> 2
+     OR NOT EXISTS (SELECT 1 FROM brain_items_mark_state(u_agent, a_acct, ARRAY[n1]) s WHERE s.marked AND s.can_undo)
+     OR NOT EXISTS (SELECT 1 FROM brain_items_mark_state(u_agent, a_acct, ARRAY[n3]) s
+                     WHERE NOT s.marked AND NOT s.can_undo) THEN
+    failed := failed || format('mark state for the marker wrong: %s', v_t);
+  END IF;
+  n := n + 1;
+  SELECT string_agg(format('%s:%s/%s', s.item_id, s.marked, s.can_undo), ', ') INTO v_t
+    FROM brain_items_mark_state(u_agent2, a_acct, ARRAY[ck, n1, gen_random_uuid()]) s;
+  IF (SELECT count(*) FROM brain_items_mark_state(u_agent2, a_acct, ARRAY[ck, n1, gen_random_uuid()])) <> 1
+     OR NOT EXISTS (SELECT 1 FROM brain_items_mark_state(u_agent2, a_acct, ARRAY[ck]) s
+                     WHERE s.marked AND NOT s.can_undo) THEN
+    failed := failed || format('mark state for another agent who reads the item wrong: %s', v_t);
+  END IF;
+  n := n + 1;
+  SELECT string_agg(format('%s:%s/%s', s.item_id, s.marked, s.can_undo), ', ') INTO v_t
+    FROM brain_items_mark_state(u_admin, a_acct, ARRAY[ck, n1]) s;
+  IF (SELECT count(*) FROM brain_items_mark_state(u_admin, a_acct, ARRAY[ck, n1]) s WHERE s.marked AND s.can_undo) <> 2 THEN
+    failed := failed || format('mark state for an admin wrong: %s', v_t);
+  END IF;
+  n := n + 1;
+  IF EXISTS (SELECT 1 FROM brain_items_mark_state(u_viewer, a_acct, ARRAY[ck, n1]))
+     OR EXISTS (SELECT 1 FROM brain_items_mark_state(u_out, a_acct, ARRAY[ck, n1]))
+     OR EXISTS (SELECT 1 FROM brain_items_mark_state(u_admin, a_out, ARRAY[ck, n1]))
+     OR EXISTS (SELECT 1 FROM brain_items_mark_state(u_admin, a_acct, NULL)) THEN
+    failed := failed || 'mark state answered for a caller with no brain role, another account or no ids'::text;
+  END IF;
+
   n := n + 1;
   v_b := brain_item_unmark_replaced(u_admin, a_acct, n1);
   SELECT undone_by INTO v_by FROM brain_item_replacements WHERE old_item_id = n1 AND new_item_id = n3;
@@ -482,6 +519,7 @@ BEGIN
       'public.brain_items_replaced_state(uuid, uuid[])',
       'public.brain_item_mark_replaced(uuid, uuid, uuid, uuid)',
       'public.brain_item_unmark_replaced(uuid, uuid, uuid)',
+      'public.brain_items_mark_state(uuid, uuid, uuid[])',
       'public.brain_search_candidates_v2(uuid, uuid, text, real[], text, uuid, uuid, text, integer)'] LOOP
     IF has_function_privilege('authenticated', fn, 'EXECUTE') OR has_function_privilege('anon', fn, 'EXECUTE') THEN
       failed := failed || format('authenticated or anon may execute %s', fn);

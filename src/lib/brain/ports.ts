@@ -129,6 +129,11 @@ export interface BrainHit {
   replacedAt: string | null;
   /** Replaced versions folded under this hit, newest first; [] on a nested hit. */
   olderVersions: BrainHit[];
+  /**
+   * 386: a replaced hit whose active staff mark this reader may undo (its
+   * marker, or an admin). False for current hits and slot replacements.
+   */
+  undoable: boolean;
 }
 
 /** Text -> vector. `model` names the vector space; vectors of different models are never compared. */
@@ -164,6 +169,12 @@ export type ForgetScope =
 
 export type ContactMarkKind = 'opt_out' | 'deletion';
 
+/** 386: whether an item carries an active staff mark, and whether the reader may undo it. */
+export interface BrainMarkState {
+  marked: boolean;
+  canUndo: boolean;
+}
+
 export interface BrainStore {
   /** The item id (new or existing), or null when nothing was stored (forgotten chunk, marked contact, brain off). */
   upsert(item: BrainItemInput): Promise<string | null>;
@@ -187,4 +198,27 @@ export interface BrainStore {
     querySha256: string,
     resultCount: number
   ): Promise<void>;
+  /**
+   * 386: marks `oldId` replaced (by `newId`, or by nothing stored); false
+   * when the same mark is already active. Optional: only the mark routes
+   * and search ask, so older fakes still fit.
+   */
+  markReplaced?(
+    actorId: string,
+    accountId: string,
+    oldId: string,
+    newId: string | null
+  ): Promise<boolean>;
+  /** 386: undoes `oldId`'s active staff mark; false when there is none. */
+  unmarkReplaced?(
+    actorId: string,
+    accountId: string,
+    oldId: string
+  ): Promise<boolean>;
+  /** 386: the mark state of each given item the actor can read; unreadable ids are absent. */
+  markState?(
+    actorId: string,
+    accountId: string,
+    ids: readonly string[]
+  ): Promise<Map<string, BrainMarkState>>;
 }

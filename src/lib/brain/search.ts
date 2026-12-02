@@ -21,6 +21,11 @@
  * to carry a hit. Hits at or above minScore are returned best first, at most
  * `limit` top-level hits.
  *
+ * Each replaced hit (top-level or folded) is `undoable` when it carries an
+ * active staff mark this reader may undo: one store.markState call with the
+ * ids of every replaced hit, skipped when there are none or the store has
+ * no markState (then every hit stays false).
+ *
  * Every search writes one brain_audit row with sha256(redacted query) and the
  * top-level hit count - never the query text. Forgotten items are never
  * candidates. Server-only (node:crypto).
@@ -127,6 +132,23 @@ const newestFirst = (a: BrainCandidate, b: BrainCandidate): number =>
   b.createdAt.getTime() - a.createdAt.getTime() ||
   (a.itemId < b.itemId ? -1 : 1);
 
+/** Sets `undoable` on every replaced hit (and folded version) the reader may un-mark. */
+async function markUndoable(
+  store: BrainStore,
+  input: SearchInput,
+  hits: readonly BrainHit[]
+): Promise<void> {
+  if (!store.markState) return;
+  const replaced = hits
+    .flatMap((h) => [h, ...h.olderVersions])
+    .filter((h) => h.status === 'replaced');
+  if (replaced.length === 0) return;
+  const state = await store.markState(input.actorId, input.accountId, [
+    ...new Set(replaced.map((h) => h.itemId)),
+  ]);
+  for (const h of replaced) h.undoable = state.get(h.itemId)?.canUndo === true;
+}
+
 export async function searchBrain(
   deps: SearchDeps,
   input: SearchInput
@@ -171,6 +193,7 @@ export async function searchBrain(
       status: c.replacedAt === null ? 'current' : 'replaced',
       replacedAt: c.replacedAt === null ? null : c.replacedAt.toISOString(),
       olderVersions,
+      undoable: false,
     });
     // A pulled row with nothing folded under it scores only its own match,
     // so the minScore filter drops it unless it matches on its own; a pulled
@@ -201,6 +224,7 @@ export async function searchBrain(
         )
       );
   }
+  await markUndoable(deps.store, input, hits);
   await deps.store.audit(
     input.accountId,
     input.actorId,

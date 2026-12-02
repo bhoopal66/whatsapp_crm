@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CHUNK_MAX, chunkText } from './chunk';
 import { cosine, HashingEmbedder } from './embed';
 import { ingestMessage, ingestNote, ingestRemember } from './ingest';
-import type { BrainCandidate } from './ports';
+import type { BrainCandidate, BrainStore } from './ports';
 import { brainRedact } from './redact';
 import {
   OLDER_VERSIONS_MAX,
@@ -395,6 +395,7 @@ describe('022a search scoring and audit (in-memory ports)', () => {
         status: 'replaced',
         replacedAt: at(2).toISOString(),
         olderVersions: [],
+        undoable: false,
       },
     ]);
   });
@@ -422,6 +423,57 @@ describe('022a search scoring and audit (in-memory ports)', () => {
     expect(hits[1]!.score).toBeCloseTo(0.7 * 0.8 * REPLACED_WEIGHT, 10);
     expect(hits[1]!.replacedAt).toBe(at(2).toISOString());
     expect(hits[1]!.olderVersions).toEqual([]);
+  });
+  it('386: one markState call with every replaced id (top-level and folded) sets undoable', async () => {
+    const m = new MemPorts();
+    m.cands = [
+      old('o', 0.9, 'n', 1),
+      cand('n', 0.1, 0, 'text n', { pulledFor: 'o', createdAt: at(5) }),
+      old('h', 0.8, null, 1),
+      cand('x', 0.7, 0),
+    ];
+    const markState = vi.fn<NonNullable<BrainStore['markState']>>(
+      async () =>
+        new Map([
+          ['o', { marked: true, canUndo: true }],
+          ['h', { marked: true, canUndo: false }],
+        ])
+    );
+    (m as BrainStore).markState = markState;
+    const hits = await run(m);
+    expect(markState).toHaveBeenCalledTimes(1);
+    const [actor, account, ids] = markState.mock.calls[0]!;
+    expect([actor, account, [...ids].sort()]).toEqual([
+      'user-x',
+      'acc1',
+      ['h', 'o'],
+    ]);
+    const byId = new Map(
+      hits.flatMap((h) => [h, ...h.olderVersions]).map((h) => [h.itemId, h])
+    );
+    expect(byId.get('o')!.undoable).toBe(true);
+    expect(byId.get('h')!.undoable).toBe(false);
+    expect(byId.get('n')!.undoable).toBe(false);
+    expect(byId.get('x')!.undoable).toBe(false);
+  });
+  it('386: no replaced hit, no markState call', async () => {
+    const m = new MemPorts();
+    m.cands = [cand('x', 0.7, 0)];
+    const markState = vi.fn<NonNullable<BrainStore['markState']>>(
+      async () => new Map()
+    );
+    (m as BrainStore).markState = markState;
+    const hits = await run(m);
+    expect(hits.map((h) => [h.itemId, h.undoable])).toEqual([['x', false]]);
+    expect(markState).not.toHaveBeenCalled();
+  });
+  it('386: a store without markState leaves every hit not undoable', async () => {
+    const m = new MemPorts();
+    m.cands = [old('h', 0.8, null, 1)];
+    const hits = await run(m);
+    expect(hits.map((h) => [h.itemId, h.status, h.undoable])).toEqual([
+      ['h', 'replaced', false],
+    ]);
   });
   it('folds a chain A -> B -> C under the current C', async () => {
     const m = new MemPorts();

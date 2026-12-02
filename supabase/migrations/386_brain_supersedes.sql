@@ -32,6 +32,9 @@
 --   the old one (kept, with undone_by / undone_at). The marker, or an
 --   admin / super_admin, may undo it (brain_item_unmark_replaced). Every
 --   change marks the pages of both items dirty (195).
+--   brain_items_mark_state tells a reader, per item they can read, whether
+--   it carries an active staff mark and whether they may undo it (the
+--   /brain "Undo" button), with the same read and undo tests.
 -- REPLACED STATE (brain_items_replaced_state): per live item, when it
 --   was replaced (the earliest later slot entry, or the mark) and by what
 --   (the slot's current item, else the mark's live target). One hop: no
@@ -370,6 +373,42 @@ $$;
 COMMENT ON FUNCTION public.brain_item_unmark_replaced(uuid, uuid, uuid) IS
   'Undoes the active replaced mark of an item (kept, with undone_by / undone_at): its marker, or an admin / super_admin, who can read the item; false when there is none. Marks both items'' pages dirty. Refusals: NOT_ALLOWED, ITEM_NOT_FOUND (an item the actor cannot read, marked or not). Migration 386.';
 
+-- Per given item the actor can read (the read test of a mark: live,
+-- brain_item_visible, contact not marked): whether an active staff mark
+-- is on it, and whether the actor may undo it (the marker, or an admin /
+-- super_admin, as brain_item_unmark_replaced decides). Items the actor
+-- cannot read get no row, so the answer says nothing about them; a caller
+-- with no brain role gets no rows at all.
+CREATE OR REPLACE FUNCTION public.brain_items_mark_state(p_actor uuid, p_account uuid, p_item_ids uuid[])
+RETURNS TABLE (item_id uuid, marked boolean, can_undo boolean)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  WITH a AS (SELECT public.brain_actor_role(p_account, p_actor) AS role),
+  it AS (
+    SELECT i.item_id
+      FROM public.brain_items i CROSS JOIN a
+     WHERE a.role IS NOT NULL
+       AND i.account_id = p_account
+       AND i.deleted_at IS NULL
+       AND i.item_id = ANY (coalesce(p_item_ids, '{}'))
+       AND public.brain_item_visible(p_account, i.case_id, i.created_by, i.restricted_role, p_actor)
+       AND NOT public.brain_contact_marked(p_account, i.contact_id)
+  )
+  SELECT it.item_id,
+         r.replacement_id IS NOT NULL,
+         r.replacement_id IS NOT NULL
+           AND (r.marked_by = p_actor OR (SELECT a.role FROM a) IN ('admin', 'super_admin'))
+    FROM it
+    LEFT JOIN public.brain_item_replacements r
+      ON r.old_item_id = it.item_id AND r.account_id = p_account AND r.undone_at IS NULL
+$$;
+
+COMMENT ON FUNCTION public.brain_items_mark_state(uuid, uuid, uuid[]) IS
+  'For each given live item the actor can read (the read test of brain_item_mark_replaced): marked = an active staff mark is on it; can_undo = marked and the actor is its marker or an admin / super_admin (brain_item_unmark_replaced''s rule). No row for an item the actor cannot read; no rows for an actor with no brain role. Migration 386.';
+
 -- ---------- 6. Search candidates v2 ----------
 
 -- 194's brain_search_candidates, body copied (it stays as it is), plus
@@ -540,6 +579,7 @@ REVOKE ALL ON FUNCTION
   public.brain_items_replaced_state(uuid, uuid[]),
   public.brain_item_mark_replaced(uuid, uuid, uuid, uuid),
   public.brain_item_unmark_replaced(uuid, uuid, uuid),
+  public.brain_items_mark_state(uuid, uuid, uuid[]),
   public.brain_search_candidates_v2(uuid, uuid, text, real[], text, uuid, uuid, text, integer)
   FROM PUBLIC, anon, authenticated, service_role;
 
@@ -548,5 +588,6 @@ GRANT EXECUTE ON FUNCTION
   public.brain_items_replaced_state(uuid, uuid[]),
   public.brain_item_mark_replaced(uuid, uuid, uuid, uuid),
   public.brain_item_unmark_replaced(uuid, uuid, uuid),
+  public.brain_items_mark_state(uuid, uuid, uuid[]),
   public.brain_search_candidates_v2(uuid, uuid, text, real[], text, uuid, uuid, text, integer)
   TO service_role;
