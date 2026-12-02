@@ -15,6 +15,7 @@ import {
 } from '@/lib/storage/upload-media';
 import { toPublicSupabaseUrl } from '@/lib/supabase/urls';
 import { createHash } from 'node:crypto';
+import { logText } from '@/lib/log-text';
 
 /**
  * Copies inbound WhatsApp media into the `chat-media` bucket so it
@@ -318,8 +319,8 @@ export async function mirrorInboundMedia(
       return null;
     }
     console.warn(
-      `[mirror-media] could not mirror ${logId}:`,
-      error instanceof Error ? error.message : error
+      `[mirror-media] could not mirror ${logText(logId)}:`,
+      logText(error)
     );
     return null;
   }

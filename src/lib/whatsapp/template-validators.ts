@@ -220,7 +220,11 @@ function countButtonsByType(
     PHONE_NUMBER: 0,
     COPY_CODE: 0,
   };
-  for (const b of buttons) counts[b.type]++;
+  // `type` arrives in a request body: only a known type is counted, so
+  // a `__proto__` or `constructor` cannot touch the object's prototype.
+  for (const b of buttons) {
+    if (Object.prototype.hasOwnProperty.call(counts, b.type)) counts[b.type]++;
+  }
   return counts;
 }
 

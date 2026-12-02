@@ -76,3 +76,9 @@ describe('wildcards', () => {
     }
   });
 });
+
+describe('escapeIlike escapes the escape character (code scanning #7)', () => {
+  it('escapes a backslash as well as % and _', () => {
+    expect(escapeIlike('a\\b%c_d')).toBe('a\\\\b\\%c\\_d');
+  });
+});

@@ -34,6 +34,7 @@ import {
 } from './provider';
 import { isValidE164 } from './phone-utils';
 import { WhapiError } from './whapi-api';
+import { logText } from '@/lib/log-text';
 
 /** How long a lookup's answer stands before the contact is asked again. */
 export const AVATAR_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
@@ -372,8 +373,8 @@ export async function refreshContactAvatar(
       return { contactId, avatarUrl: null, status: 'skipped' };
     }
     console.warn(
-      `[contact-avatars] could not refresh ${contactId}:`,
-      err instanceof Error ? err.message : err
+      `[contact-avatars] could not refresh ${logText(contactId)}:`,
+      logText(err)
     );
     return { contactId, avatarUrl: null, status: 'error' };
   }
