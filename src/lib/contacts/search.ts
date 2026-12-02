@@ -44,7 +44,9 @@ export function sanitizeContactSearch(term: string): string {
  * already stripped from the term itself.
  */
 export function escapeIlike(clean: string): string {
-  return clean.replace(/[%_]/g, '\\$&');
+  // The backslash too: the sanitiser strips it today, but an escape that
+  // relies on its caller is one refactor away from a broken pattern.
+  return clean.replace(/[\\%_]/g, '\\$&');
 }
 
 /**
