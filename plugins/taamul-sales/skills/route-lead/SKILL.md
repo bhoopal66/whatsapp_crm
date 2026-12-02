@@ -27,7 +27,7 @@ card is accepted or overridden, and overrides feed back into the rules.
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks) for the lead's contact, chats and the open-deal ownership match; another connected CRM or an upload for the unrouted queue and account ownership when kept there, and the ownership write only in a CRM that can write; say which was used | no (files fallback: pasted lead / uploaded queue export) |
-| taamul-connect | new WhatsApp leads and their chats (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); an existing contact matched by phone; open deals and their owners (`list_deals` by contact_id); the approved template for an info request outside the 24-hour window (`list_templates`); the info-request message to the lead (`send_message`, only when writes are on and the router asks); a deal's owner (`update_deal` with `owner`, only when writes are on, the key has `deals:write` and the router accepts); a new deal for a lead that needs one (`create_deal`, same conditions). It cannot assign a chat. | no (paste-ready text) |
+| taamul-connect | new WhatsApp leads and their chats (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); an existing contact matched by phone; open deals and their owners (`list_deals` by contact_id); the approved template for an info request outside the 24-hour window (`list_templates`); the info-request message to the lead (`send_message`, only when writes are on and the router asks); a deal's owner (`update_deal` with `owner`, only when writes are on, the key has `deals:write` and the router accepts); a new deal for a lead that needs one (`create_deal`, same conditions); handing the lead's chat to its owner (`assign_conversation`, only when writes are on, the key has `conversations:assign` and the router accepts). | no (paste-ready text) |
 | chat | the handoff note to the recipient or team channel | no (paste-ready text) |
 
 ## Inputs
@@ -76,15 +76,22 @@ row, actions attached; a single lead is text):
   owner [name]" / "region EMEA + band 500-1000 -> [name]")
 - **Qualification verdict:** convert yes/no, priority (from
   lead-triage), DQ reason if DQ
-- **Handoff note draft** - the Taamul MCP server cannot assign a
-  chat, so the handoff is one of two things, both short, with the lead's
-  context and the triage evidence:
-  - a note for the router to apply in the Taamul inbox: the contact's
-    name and E.164 number, the chat link (`<base>/inbox?c=<conversation
-    id>`, only from a conversation id the server returned and a known
-    base URL), and "assign to [owner]";
+- **Handoff** - with the lead's context and the triage evidence, short:
+  - **assign the chat** to the routed owner with `assign_conversation`
+    (`assigned_to` = the owner's auth user id, `expected_assigned_to` =
+    the chat's `assigned_agent_id` as read). Show the chat (contact name,
+    E.164 number, link `<base>/inbox?c=<conversation id>` only from a
+    conversation id the server returned and a known base URL), its
+    current assignee and the new one, and assign only when the router
+    accepts. The owner is notified by Taamul, the AI bot stands down on
+    the chat, and the contact's owner follows. On a conflict, re-read
+    the chat, show who holds it now and ask again; never retry blindly.
+    When `assign_conversation` is absent (writes off, or no
+    `conversations:assign`) or refuses (quote it), give a note for the
+    router to apply in the Taamul inbox instead: the contact's name and
+    number, the chat link, and "assign to [owner]";
   - a post to the recipient or the team channel on chat (chat draft or
-    paste-ready).
+    paste-ready), when the router wants one.
 - **Info-request draft** when the record is too thin to route
   confidently - what's missing and who to ask:
   - a colleague (the lead's source, an SDR) - a chat draft or
@@ -156,17 +163,17 @@ another connected CRM that can write.
 The handoff chat post and the info-request message go out when the
 router asks - the WhatsApp message via `send_message` only after the
 exact recipient and text are shown (a `customer_opted_out` refusal is
-reported, never retried); drafts until then. Chat assignment in Taamul
-is always applied by a person in the Taamul inbox from the handoff
-note.
+reported, never retried); drafts until then. The chat is assigned with
+`assign_conversation` only on the router's go-ahead, and by a person in
+the Taamul inbox from the handoff note when the tool is not available.
 
 ## Scheduled intake runs
 
 A scheduled sweep of the unrouted queue renders the routing-card board
 and takes only the actions the user set the schedule up to take, within
 its connectors' permissions; everything else queues for the human
-router. A scheduled run never changes a Taamul deal's owner or creates
-a Taamul deal: the routing and any new deal stay proposals on the card. The board leads with the count of new cards since the previous run (when its output is in this conversation or uploaded).
+router. A scheduled run never changes a Taamul deal's owner, creates
+a Taamul deal or assigns a chat: the routing and any new deal stay proposals on the card. The board leads with the count of new cards since the previous run (when its output is in this conversation or uploaded).
 
 ## How it adapts (guidance for Claude; never show these labels to the user)
 

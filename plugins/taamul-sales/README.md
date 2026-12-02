@@ -37,6 +37,7 @@ Give the key only the scopes you want used:
   chats;
 - `deals:read` for pipelines and deals (and `deals:write` to change
   them), and `tasks:read` for follow-up tasks;
+- `conversations:assign` so lead routing can hand a chat to its owner;
 - `templates:read` so skills can pick an approved template outside the
   24-hour window;
 - add `messages:send` (and `contacts:write`) to send, and `tasks:write`
@@ -80,7 +81,6 @@ changed the deal meanwhile, the change is refused and shown again.
 
 It cannot:
 - write notes;
-- assign chats;
 - read call transcripts;
 
 A logged call or meeting gives you its note as paste-ready text for the

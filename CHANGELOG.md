@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: assign chats through the public API and the MCP server
+
+- `POST /api/v1/conversations/{id}/assign` (new scope `conversations:assign`) hands a chat to an active agent, team leader, admin or owner, or releases it.
+  - It works like the inbox's Assign menu: the assignee is notified, the AI bot stands down, and the contact's owner follows the chat.
+  - `expected_assigned_to` refuses the change (409) if someone reassigned the chat meanwhile.
+- The MCP server gains `assign_conversation`. The `taamul-sales` plugin's lead routing can now hand a chat to its owner on your go-ahead, instead of leaving you a note.
+- Chat notes stay out of the public API, as before.
+- No migration. Grant `conversations:assign` to the key in Settings → Integrations → API keys.
+
 ### Added: list message templates through the public API and the MCP server
 
 - `GET /api/v1/templates` (new scope `templates:read`) lists the workspace's templates, one per name and language. Each comes with its body, header, footer and buttons, and its variables in the order a send fills them.

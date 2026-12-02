@@ -52,6 +52,7 @@ it. Grant the minimum.
 | `contacts:read`              | List and read contacts                                   |
 | `contacts:write`             | Create and update contacts                               |
 | `conversations:read`         | List and read conversations                              |
+| `conversations:assign`       | Assign conversations to team members                     |
 | `broadcasts:send`            | Launch broadcast campaigns                               |
 | `webhooks:manage`            | Register and manage outbound webhooks                    |
 | `compass_contacts:read`      | Read customers synced from Taamul Compass                |
@@ -91,7 +92,7 @@ may be reworded.
 | 429    | `number_daily_limit` | `POST /api/v1/messages` would start a new chat on a phone (Whapi or OpenWA) number that has reached its daily new-chat limit, with the workspace's hard restrictions on. Replies to existing chats still go out; new chats can start again tomorrow |
 | 400    | `bad_request`  | Malformed input                                                                     |
 | 404    | `not_found`    | No such resource                                                                    |
-| 409    | `conflict`     | `PATCH /api/v1/deals/{id}`: the deal changed since `if_updated_at` (or while the change was being written); read it again |
+| 409    | `conflict`     | `POST /api/v1/conversations/{id}/assign`: the chat was reassigned since `expected_assigned_to`. `PATCH /api/v1/deals/{id}`: the deal changed since `if_updated_at` (or while the change was being written); read it again |
 | 409    | `idempotency_key_reused`, `in_progress`, `delivery_unconfirmed` | `POST /api/v1/messages` or `/api/v1/broadcasts` with an idempotency key, below |
 | 500    | `internal`     | Server error                                                                        |
 | 503    | `unavailable`  | The key could not be checked (the database did not answer). Says nothing about the key and is not counted as a bad one; nothing was done. Retry after `Retry-After` seconds |
@@ -371,6 +372,26 @@ in its messages, or in webhook deliveries.
 
 Read one conversation, in the same shape as the list rows. Scope:
 `conversations:read`. `404` if it belongs to another account.
+
+### `POST /api/v1/conversations/{id}/assign`
+
+Scope: `conversations:assign`. Hands the chat to a team member, or
+releases it, and answers the conversation as it is now.
+
+| Field | |
+|---|---|
+| `assigned_to` | Required: the user id of an active agent, team leader, admin or owner of this workspace, or `null` to unassign |
+| `expected_assigned_to` | Optional: the `assigned_agent_id` you last read (`null` for unassigned). If the chat has been reassigned since, nothing changes and the answer is `409 conflict`, unless it already holds `assigned_to` |
+
+It works like the inbox's Assign menu:
+- the assignee is notified;
+- the AI bot stands down on the chat;
+- the contact's owner follows the chat.
+
+It is an explicit assignment by the caller; automatic round-robin
+assignment stays the app's own. A personal chat answers `404`, as
+everywhere in this API. Sending the same assignee again changes
+nothing.
 
 ### `GET /api/v1/conversations/{id}/messages`
 
