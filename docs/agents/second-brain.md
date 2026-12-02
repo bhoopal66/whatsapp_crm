@@ -1,6 +1,6 @@
 > Moved verbatim from `CLAUDE.md` (2026-11-22). Read this file before changing this area.
 
-### Second brain (`lib/brain/*`, migrations 194-196, 386)
+### Second brain (`lib/brain/*`, migrations 194-196, 386-387)
 
 A searchable, redacted store of case notes, case replies, case-group
 customer text, stage changes and bank workspace pins/posts, plus
@@ -45,6 +45,9 @@ extractive case/contact/bank summary pages and a per-person daily digest
   `subject_at` replaces it; equal times (the chunks of one version) never
   replace each other. Staff marks live in `brain_item_replacements`.
   `SUBJECT_KEY_RE` (`subject.ts`) mirrors 386's CHECK: change both.
+  387 gave items stored before 386 their slot once, by parsing the
+  `source_id` shapes `stageChangedEvent` and the pins route write
+  (`<case>:<stage>:<ISO>`, the `bank_ws_pins` id).
   Search calls `brain_search_candidates_v2`; 194's v1 is left untouched
   (one body per function). `replaced_by` reaches a reader only when they
   can see that item. `rebuildDirtyPages` still feeds every source id to

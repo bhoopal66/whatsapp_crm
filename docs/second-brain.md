@@ -9,8 +9,8 @@ personal to-do list), and a **Brain** tab on every case (an AI-generated
 summary of the case with its sources).
 
 It is ported from module 022 of the outside wacrm package (022a–022e).
-Migrations 194 (store), 195 (summary pages), 196 (digest) and 386
-(replaced versions).
+Migrations 194 (store), 195 (summary pages), 196 (digest), 386
+(replaced versions) and 387 (their backfill).
 
 ## Switching it on
 
@@ -95,8 +95,9 @@ The database can also mark any item replaced by hand. Anyone who can read
 the item, agent and up, may do it, and the marker or an admin may undo
 it. There is no screen for this yet.
 
-Only items stored after 386 is applied are linked. Pin versions and stage
-changes stored before that stay side by side, as they were.
+Items stored before 386 were linked once by migration 387, from the
+stage changes and bank pin versions they came from. An item it could
+not match (an id in an unexpected shape) is left as it was.
 
 ## In the inbox Assistant
 
@@ -177,5 +178,6 @@ case, not once per item: on a 20,000-item test account a search takes
 about 0.4 s and a digest query about 0.4 s.
 
 The SQL behaviour is asserted by `supabase/ci/verify-second-brain.sql`,
-`supabase/ci/verify-brain-pages.sql` and
-`supabase/ci/verify-brain-supersedes.sql`.
+`supabase/ci/verify-brain-pages.sql`,
+`supabase/ci/verify-brain-supersedes.sql` and
+`supabase/ci/verify-brain-supersedes-backfill.sql`.

@@ -12,14 +12,14 @@ and polish.
 
 ## [Unreleased]
 
-### Added: the second brain knows when a fact was replaced (**Migration required: 386**)
+### Added: the second brain knows when a fact was replaced (**Migration required: 386, 387**)
 
 - A bank pin edit or a stage change now replaces the earlier version in the second brain instead of sitting beside it as an equal. Search shows the current version first, with older versions folded under **Older versions**, and finds the current version even when only the old wording matched your search.
 - If you can see an older version but not the newer one (a bank pin a colleague changed), the older one shows **Replaced** and the date, never the newer text, so nobody acts on it as current.
 - Case and bank summaries on the Brain tab leave replaced items out from their next rebuild. The inbox Assistant labels replaced excerpts and is told never to give them as current.
 - Fixed: clearing a bank pin left its old text searchable, plus a bare "product_rules:"-style item. It is now stored as "<kind>: (cleared)" and replaces the old text.
-- Only items stored after 386 is applied are linked; earlier pin versions and stage changes stay as they were. Nothing is deleted, and forgetting the newest version makes the one before it current again.
-- Self-hosting: apply `supabase/migrations/386_brain_supersedes.sql` **before** deploying the new build, which searches through its new `brain_search_candidates_v2`; without it, second-brain search fails. It adds two columns to `brain_items`, a `brain_item_replacements` table (hand marks; the screens for them come later) and new functions only, changes nothing in 194–196, and is re-runnable.
+- Pin versions and stage changes stored before this update are linked too (387), from the pin and stage records they came from; the case and bank summaries they feed are marked for a rebuild. Nothing is deleted, and forgetting the newest version makes the one before it current again.
+- Self-hosting: apply `supabase/migrations/386_brain_supersedes.sql` **before** deploying the new build, which searches through its new `brain_search_candidates_v2`; without it, second-brain search fails. It adds two columns to `brain_items`, a `brain_item_replacements` table (hand marks; the screens for them come later) and new functions only, changes nothing in 194–196, and is re-runnable. Then apply `supabase/migrations/387_brain_supersedes_backfill.sql`, which links the existing items once (re-running it changes nothing; it refuses, changing nothing, if 386 is missing). Afterwards an owner or admin can press **Rebuild summaries** on a case's Brain tab to refresh the marked summaries.
 
 ### Added: Jev's line on the case desk Overview
 
