@@ -15,6 +15,8 @@
  * printed. Reads `.env.local`; run on the host after migration 209.
  */
 
+import { logText } from '../src/lib/log-text';
+
 try {
   process.loadEnvFile('.env.local');
 } catch {
@@ -140,7 +142,7 @@ async function main() {
       console.log(`  ok   ${label}: ${buffer.byteLength} bytes, restored`);
     } catch (e) {
       console.log(
-        `  FAIL ${label}: ${e instanceof Error ? e.message.slice(0, 160) : 'download failed'}`
+        `  FAIL ${label}: ${e instanceof Error ? logText(e.message, 160) : 'download failed'}`
       );
       failed++;
     }

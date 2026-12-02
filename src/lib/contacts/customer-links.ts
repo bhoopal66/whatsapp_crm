@@ -15,5 +15,9 @@ export const contactsListPath = (team: boolean): string =>
   team ? '/team-contacts' : '/contacts';
 
 /** A customer's page, remembering which list it was opened from. */
-export const customerPath = (id: string, team: boolean): string =>
-  team ? `/contacts/${id}?from=${FROM_TEAM}` : `/contacts/${id}`;
+export const customerPath = (id: string, team: boolean): string => {
+  // An id is a uuid; encoded anyway, so a path built from call or page
+  // data can never become another address.
+  const path = `/contacts/${encodeURIComponent(id)}`;
+  return team ? `${path}?from=${FROM_TEAM}` : path;
+};
