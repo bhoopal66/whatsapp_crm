@@ -39,9 +39,12 @@ import threading
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from PIL import Image
+from starlette.concurrency import run_in_threadpool
 
 MODEL_ID = "kandinskylab/Kandinsky-ImageSR-2.0"
 MODEL_REVISION = "44f95143faaac940723baba66e82ad01e8f0cba7"
+# The kandinsky-image-sr package is installed from this commit (Dockerfile).
+PACKAGE_COMMIT = "328b8a2ea9f71b76233439f5e29f07581e754ac3"
 
 # The README's defaults per upscale factor (one_step_t).
 DEFAULT_T = {1: 0.05, 2: 0.15, 4: 0.244}
@@ -107,17 +110,27 @@ def one_step_t(factor: int, creativity: int) -> float:
 async def _read_image_bytes(request: Request) -> bytes:
     ctype = request.headers.get("content-type", "")
     if ctype.startswith("multipart/form-data"):
-        form = await request.form()
+        # The form parser spools the whole body before we see it: refuse a
+        # body that does not say its size, or says too much, first.
+        declared = request.headers.get("content-length", "")
+        if not declared.isdigit():
+            raise HTTPException(status_code=411, detail="length required")
+        if int(declared) > MAX_BYTES + 64 * 1024:
+            raise HTTPException(status_code=413, detail="image too large")
+        form = await request.form(max_files=1, max_fields=4)
         upload = form.get("image")
         if upload is None or not hasattr(upload, "read"):
             raise HTTPException(status_code=400, detail="no image field")
         data = await upload.read(MAX_BYTES + 1)
     else:
-        data = b""
+        parts = []
+        size = 0
         async for chunk in request.stream():
-            data += chunk
-            if len(data) > MAX_BYTES:
-                break
+            size += len(chunk)
+            if size > MAX_BYTES:
+                raise HTTPException(status_code=413, detail="image too large")
+            parts.append(chunk)
+        data = b"".join(parts)
     if not data:
         raise HTTPException(status_code=400, detail="empty body")
     if len(data) > MAX_BYTES:
@@ -172,9 +185,8 @@ async def enhance(request: Request, factor: int = 2, creativity: int = 1):
     if not 0 <= creativity <= 8:
         raise HTTPException(status_code=400, detail="creativity must be 0..8")
     data = await _read_image_bytes(request)
-    img = _open_checked(data)
-    from starlette.concurrency import run_in_threadpool
-
+    # Decoding a picture is CPU work: off the event loop, like the model.
+    img = await run_in_threadpool(_open_checked, data)
     try:
         png = await run_in_threadpool(_enhance, img, factor, creativity)
     except HTTPException:

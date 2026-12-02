@@ -16,7 +16,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip3 install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cu128 \
  && pip3 install --no-cache-dir -r requirements.txt \
- && pip3 install --no-cache-dir git+https://github.com/kandinskylab/kandinsky-image-sr.git
+ && pip3 install --no-cache-dir git+https://github.com/kandinskylab/kandinsky-image-sr.git@328b8a2ea9f71b76233439f5e29f07581e754ac3
 
 COPY server.py .
 

@@ -21,10 +21,13 @@ the public Hugging Face demo.
 - Refuses everything (503) while `IMAGE_SR_TOKEN` is unset, compares the
   token in constant time (401 otherwise), caps the input at 20 MiB and
   12 megapixels (checked from the header, before decoding), and never logs
-  anything about an image. No text prompt is ever passed to the model.
+  anything about an image. A multipart upload must say its size
+  (Content-Length) and is refused over the cap before it is parsed; pictures
+  are decoded off the event loop. No text prompt is ever passed to the model.
 
 The model is loaded on the first request (about 10.5 GB of weights, pinned to
-revision `44f95143faaac940723baba66e82ad01e8f0cba7`).
+revision `44f95143faaac940723baba66e82ad01e8f0cba7`). The `kandinsky-image-sr`
+package is installed from commit `328b8a2ea9f71b76233439f5e29f07581e754ac3`.
 
 ## Creativity and factor
 
@@ -54,7 +57,7 @@ Without Docker (CUDA 12.8 drivers):
 ```bash
 pip install torch --index-url https://download.pytorch.org/whl/cu128
 pip install -r scripts/image-sr-server/requirements.txt
-pip install git+https://github.com/kandinskylab/kandinsky-image-sr.git
+pip install git+https://github.com/kandinskylab/kandinsky-image-sr.git@328b8a2ea9f71b76233439f5e29f07581e754ac3
 IMAGE_SR_TOKEN=... uvicorn server:app --app-dir scripts/image-sr-server --port 8000 --workers 1
 ```
 

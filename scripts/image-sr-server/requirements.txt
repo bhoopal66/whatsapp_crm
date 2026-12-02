@@ -1,7 +1,7 @@
 # torch is installed first, from the CUDA 12.8 index (see Dockerfile):
 #   pip install torch --index-url https://download.pytorch.org/whl/cu128
 # The model package itself (needs Diffusers >= 0.41):
-#   pip install git+https://github.com/kandinskylab/kandinsky-image-sr.git
+#   pip install git+https://github.com/kandinskylab/kandinsky-image-sr.git@328b8a2ea9f71b76233439f5e29f07581e754ac3
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
 python-multipart==0.0.20
