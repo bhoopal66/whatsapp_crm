@@ -68,10 +68,17 @@ describe('pins', () => {
       WS,
       'u-1',
       'product_rules',
-      'min salary 5k'
+      'min salary 5k',
+      expect.any(Date)
     );
     expect((await put({ kind: 'product_rules', body: '  ' })).status).toBe(200);
-    expect(m.setPin).toHaveBeenLastCalledWith(WS, 'u-1', 'product_rules', '');
+    expect(m.setPin).toHaveBeenLastCalledWith(
+      WS,
+      'u-1',
+      'product_rules',
+      '',
+      expect.any(Date)
+    );
   });
 
   it("answers 404 for a workspace not in the active account's list", async () => {
@@ -147,6 +154,12 @@ describe('pins: second-brain hook', () => {
       expect(e.ref.subject.key).toBe('pin:ADCB:product_rules');
       expect(e.ref.subject.at.getTime()).toBeGreaterThanOrEqual(before);
     }
+    // The slot time is the version's own: the instant setPin stores as its
+    // created_at, not a second reading of the clock.
+    const versionTimes = (m.setPin.mock.calls as unknown[][]).map((c) => c[4]);
+    expect(evs.map((e) => e.ref.subject.at)).toEqual(versionTimes);
+    for (const [i, e] of evs.entries())
+      expect(e.ref.subject.at).toBe(versionTimes[i]);
   });
 
   it('386: no bank code, no subject', async () => {

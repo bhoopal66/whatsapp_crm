@@ -337,12 +337,18 @@ export class BankWorkspaceStore extends CaseRpc {
 
   // ---------- pins ----------
 
-  /** A new version of the kind; a blank body clears it. Returns the version id. */
+  /**
+   * A new version of the kind; a blank body clears it. Returns the version
+   * id. `at` is the version's time (its `created_at`), so a caller that
+   * needs that time (386's brain slot) holds the stored value; without it,
+   * the injected clock.
+   */
   async setPin(
     bankWsId: string,
     actor: string,
     kind: PinKind,
-    body: string
+    body: string,
+    at?: Date
   ): Promise<string> {
     const fn = 'bank_ws_pin_set';
     return scalar(
@@ -352,7 +358,7 @@ export class BankWorkspaceStore extends CaseRpc {
         p_actor: actor,
         p_kind: kind,
         p_body: body,
-        p_now: this.now(),
+        p_now: at ? at.toISOString() : this.now(),
       })
     );
   }

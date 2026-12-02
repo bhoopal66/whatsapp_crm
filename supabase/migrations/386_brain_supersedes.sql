@@ -43,7 +43,10 @@
 --   told the hit was replaced, never by what); and, for each hit replaced
 --   by a visible item that is not itself a hit, that item's row
 --   (pulled_for = the hit), so the current version is offered even when
---   its words do not match the query. 194's v1 is left as it is.
+--   its words do not match the query. The pull follows the chain up to 5
+--   hops while each next link is visible, so a version replaced in its
+--   slot and then marked replaced still leads to the current one. 194's
+--   v1 is left as it is.
 -- PRIVILEGES: RLS forced, no policies, every table privilege revoked;
 --   SECURITY DEFINER functions executable by service_role only.
 --
@@ -242,17 +245,25 @@ BEGIN
     RAISE EXCEPTION 'brain_item_mark_replaced: % may not mark items of %', p_actor, p_account
       USING ERRCODE = 'insufficient_privilege', HINT = 'NOT_ALLOWED';
   END IF;
+  -- Both items are locked, in item_id order (no deadlock between two
+  -- marks), before anything is checked: a forget waits, two marks of one
+  -- item queue instead of one failing on the active-mark index, and two
+  -- crossed marks (A by B, B by A) queue too, so under READ COMMITTED the
+  -- later one's TARGET_REPLACED check below sees the earlier one's
+  -- committed mark instead of both passing and closing a loop.
+  PERFORM 1
+     FROM public.brain_items i
+    WHERE i.item_id IN (p_old, p_new) AND i.account_id = p_account AND i.deleted_at IS NULL
+    ORDER BY i.item_id
+      FOR UPDATE;
   -- Missing, forgotten, unreadable and marked-contact items all read as
   -- ITEM_NOT_FOUND, so a refusal says nothing about an item the actor
-  -- cannot see. FOR UPDATE: a forget waits (and we re-read deleted_at
-  -- after it), and two marks of one item queue instead of one failing on
-  -- the active-mark index.
+  -- cannot see. Read after the lock, so deleted_at is current.
   SELECT public.brain_item_visible(p_account, i.case_id, i.created_by, i.restricted_role, p_actor)
          AND NOT public.brain_contact_marked(p_account, i.contact_id)
     INTO v_ok
     FROM public.brain_items i
-   WHERE i.item_id = p_old AND i.account_id = p_account AND i.deleted_at IS NULL
-   FOR UPDATE;
+   WHERE i.item_id = p_old AND i.account_id = p_account AND i.deleted_at IS NULL;
   IF NOT coalesce(v_ok, false) THEN
     RAISE EXCEPTION 'brain_item_mark_replaced: item % not found', p_old
       USING ERRCODE = 'no_data_found', HINT = 'ITEM_NOT_FOUND';
@@ -286,10 +297,13 @@ BEGIN
     IF v_target IS NOT DISTINCT FROM p_new THEN
       RETURN false;   -- already marked so: nothing changes
     END IF;
-    -- A re-mark keeps the old row as history, undone by this actor.
+    -- A re-mark keeps the old row as history, undone by this actor. Only
+    -- while it is still active: an undo that committed meanwhile keeps its
+    -- own undone_by / undone_at, and the new mark is inserted all the same
+    -- (the active-mark index still allows one active row).
     UPDATE public.brain_item_replacements r
        SET undone_at = now(), undone_by = p_actor
-     WHERE r.replacement_id = v_active;
+     WHERE r.replacement_id = v_active AND r.undone_at IS NULL;
   END IF;
   INSERT INTO public.brain_item_replacements (account_id, old_item_id, new_item_id, marked_by)
   VALUES (p_account, p_old, p_new, p_actor);
@@ -310,6 +324,7 @@ SET search_path = ''
 AS $$
 DECLARE
   v_role   text := public.brain_actor_role(p_account, p_actor);
+  v_ok     boolean;
   v_active uuid;
   v_by     uuid;
   v_target uuid;
@@ -320,6 +335,18 @@ BEGIN
   IF v_role IS NULL THEN
     RAISE EXCEPTION 'brain_item_unmark_replaced: % may not undo marks of %', p_actor, p_account
       USING ERRCODE = 'insufficient_privilege', HINT = 'NOT_ALLOWED';
+  END IF;
+  -- The same read test as a mark: an item the actor cannot read (missing,
+  -- forgotten, unreadable, marked contact) is ITEM_NOT_FOUND whether or
+  -- not it carries a mark, so the answer says nothing about it.
+  SELECT public.brain_item_visible(p_account, i.case_id, i.created_by, i.restricted_role, p_actor)
+         AND NOT public.brain_contact_marked(p_account, i.contact_id)
+    INTO v_ok
+    FROM public.brain_items i
+   WHERE i.item_id = p_old AND i.account_id = p_account AND i.deleted_at IS NULL;
+  IF NOT coalesce(v_ok, false) THEN
+    RAISE EXCEPTION 'brain_item_unmark_replaced: item % not found', p_old
+      USING ERRCODE = 'no_data_found', HINT = 'ITEM_NOT_FOUND';
   END IF;
   SELECT r.replacement_id, r.marked_by, r.new_item_id INTO v_active, v_by, v_target
     FROM public.brain_item_replacements r
@@ -341,7 +368,7 @@ END
 $$;
 
 COMMENT ON FUNCTION public.brain_item_unmark_replaced(uuid, uuid, uuid) IS
-  'Undoes the active replaced mark of an item (kept, with undone_by / undone_at): its marker, or an admin / super_admin; false when there is none. Marks both items'' pages dirty. Refusal: NOT_ALLOWED. Migration 386.';
+  'Undoes the active replaced mark of an item (kept, with undone_by / undone_at): its marker, or an admin / super_admin, who can read the item; false when there is none. Marks both items'' pages dirty. Refusals: NOT_ALLOWED, ITEM_NOT_FOUND (an item the actor cannot read, marked or not). Migration 386.';
 
 -- ---------- 6. Search candidates v2 ----------
 
@@ -352,9 +379,9 @@ COMMENT ON FUNCTION public.brain_item_unmark_replaced(uuid, uuid, uuid) IS
 -- p_model embedding to p_qvec and by keyword rank (ts_rank, normalised
 -- to [0,1)). Hits are the union of the top p_limit by cosine and the top
 -- p_limit by keyword rank (rank > 0), exactly v1's rows; the caller
--- blends them. Then one row per visible replacement of a hit that is not
--- itself a hit (pulled_for = the hit; the lowest hit id when several
--- pull the same item), after the hits.
+-- blends them. Then one row per item of a hit's visible replacement
+-- chain (up to 5 hops) that is not itself a hit (pulled_for = the hit;
+-- the lowest hit id when several pull the same item), after the hits.
 CREATE OR REPLACE FUNCTION public.brain_search_candidates_v2(p_actor uuid, p_account uuid, p_query text,
   p_qvec real[], p_model text, p_case uuid, p_contact uuid, p_bank_code text, p_limit integer)
 RETURNS TABLE (item_id uuid, source_kind text, source_id text, case_id uuid, contact_id uuid, bank_code text,
@@ -452,13 +479,31 @@ BEGIN
       FROM public.brain_items_replaced_state(p_account, ARRAY(SELECT h.item_id FROM hits h)) s
   ),
   -- The current version of a replaced hit, even when its words did not
-  -- match. One hop: a pulled item pulls nothing further.
+  -- match: the chain of replacements from the hit, up to 5 hops (search.ts
+  -- FOLD_HOPS), stopping at the first link that is not replaced or that
+  -- this reader cannot see. A pin v1 replaced in its slot by v2, and v2
+  -- marked replaced by a note, pulls both v2 and the note, so the chain
+  -- folds to the note instead of ending at a v2 that reads as replaced.
+  -- One state lookup per chain link (few: hits are capped by p_limit).
+  chain AS MATERIALIZED (
+    WITH RECURSIVE ch (item_id, pulled_for, depth) AS (
+      SELECT hs.replaced_by, hs.item_id, 1
+        FROM hit_state hs
+       WHERE hs.replaced_by IS NOT NULL
+      UNION
+      SELECT s.replaced_by, ch.pulled_for, ch.depth + 1
+        FROM ch
+       CROSS JOIN LATERAL public.brain_items_replaced_state(p_account, ARRAY[ch.item_id]) s
+       WHERE ch.depth < 5
+         AND EXISTS (SELECT 1 FROM visible v WHERE v.item_id = s.replaced_by)
+    )
+    SELECT ch.item_id, ch.pulled_for FROM ch
+  ),
   pulled AS MATERIALIZED (
-    SELECT hs.replaced_by AS item_id, (array_agg(hs.item_id ORDER BY hs.item_id))[1] AS pulled_for
-      FROM hit_state hs
-     WHERE hs.replaced_by IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM hits h WHERE h.item_id = hs.replaced_by)
-     GROUP BY hs.replaced_by
+    SELECT c.item_id, (array_agg(c.pulled_for ORDER BY c.pulled_for))[1] AS pulled_for
+      FROM chain c
+     WHERE NOT EXISTS (SELECT 1 FROM hits h WHERE h.item_id = c.item_id)
+     GROUP BY c.item_id
   ),
   pulled_state AS MATERIALIZED (
     SELECT s.item_id, s.replaced_at,
@@ -484,7 +529,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.brain_search_candidates_v2(uuid, uuid, text, real[], text, uuid, uuid, text, integer) IS
-  'Second brain search v2: brain_search_candidates'' rows and order, with each hit''s replaced state (replaced_by only when the reader can see it), then the reader-visible current version of each replaced hit that is not a hit (pulled_for = the hit). Migration 386.';
+  'Second brain search v2: brain_search_candidates'' rows and order, with each hit''s replaced state (replaced_by only when the reader can see it), then each item of a replaced hit''s reader-visible replacement chain (up to 5 hops) that is not a hit, with its own replaced state (pulled_for = the hit). Migration 386.';
 
 -- ---------- 7. Privileges ----------
 
