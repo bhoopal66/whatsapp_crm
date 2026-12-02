@@ -2,6 +2,89 @@
   "Common": {
     "toasts": "Notifications"
   },
+  "ConversionChance": {
+    "title": "Conversion chance",
+    "check": "Check conversion chance",
+    "checkAgain": "Check again",
+    "checking": "Checking… this can take up to a minute.",
+    "hiddenResult": "Checked. The result depends on a bank case you can't open, so it is shown only to people who can.",
+    "never": "Not checked yet.",
+    "estimateNote": "Estimate from a sales model trained on English chats, adjusted with this customer's progress in Taamul. Use it as a hint.",
+    "bands": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "percentAria": "Conversion chance {percent}%, {band}",
+    "modelVsTaamul": "Model estimate {model}% · Taamul-adjusted {taamul}%",
+    "why": "Why",
+    "noFactors": "No Taamul adjustments applied.",
+    "noChange": "no change",
+    "factors": {
+      "documents": "{count, plural, one {# document received} other {# documents received}}",
+      "bank_chosen": "Bank chosen in the chat tag",
+      "quiet": "No reply for {days} days",
+      "unanswered": "Our last message unanswered for {days} days",
+      "case_submitted": "Submitted to a bank: at least {value}%",
+      "case_approved": "Approved by the bank: at least {value}%",
+      "case_declined": "Declined by the bank: at most {value}%",
+      "case_withdrawn": "Case withdrawn: at most {value}%",
+      "opted_out": "Customer opted out: at most {value}%",
+      "do_not_contact": "Do not contact: at most {value}%"
+    },
+    "trend": {
+      "title": "Turn by turn",
+      "aria": "Model estimate at {count} points in the chat, from {first}% to {last}%",
+      "summary": "From {first}% to {last}%"
+    },
+    "checkedBy": "Checked {when} by {name}",
+    "checkedAt": "Checked {when}",
+    "history": "{count, plural, one {# earlier check} other {# earlier checks}}",
+    "historyItem": "{percent}% · {band} · {when}",
+    "blocked": {
+      "personal": "Personal chats are never scored.",
+      "not_sales": "Only sales chats are scored.",
+      "disabled": "Conversion chance is off. An owner or admin can switch it on in Settings → Smart insights.",
+      "not_configured": "The conversion model server is not set up yet.",
+      "no_openai_key": "Needs an OpenAI key in AI Agents → Assistant.",
+      "no_permission": "Agents and above can check the conversion chance."
+    },
+    "errors": {
+      "generic": "The check failed. Try again.",
+      "rate": "Too many checks. Wait a minute and try again.",
+      "conversion_busy": "The conversion model is busy. Try again in a minute.",
+      "conversion_timeout": "The conversion model took too long. Try again.",
+      "conversion_unreachable": "The conversion model server could not be reached.",
+      "openai_key_rejected": "OpenAI refused the workspace's key.",
+      "no_messages": "This chat has no messages to score yet.",
+      "transfer_basis_required": "This workspace needs a recorded legal basis before sending chats to an AI provider (Settings → Privacy).",
+      "ai_spend_cap": "Today's AI spend limit for this workspace has been reached."
+    },
+    "loadFailed": "Could not load the conversion chance.",
+    "retry": "Retry",
+    "settings": {
+      "title": "Conversion chance",
+      "description": "Lets agents check how likely a chat is to convert: a sales model (DeepMost) reads the chat, and the result is adjusted with the customer's documents, bank tag and case stage. Runs only when someone asks, on the workspace's OpenAI key.",
+      "enabled": "Allow conversion checks",
+      "enabledHint": "Off by default. Agents and above see a Check conversion chance button in the chat's side panel.",
+      "on": "On",
+      "off": "Off",
+      "readOnly": "Only an owner or admin can change this.",
+      "save": "Save",
+      "saved": "Conversion chance settings saved.",
+      "saveFailed": "Could not save the settings.",
+      "stale": "Someone else changed these settings. They have been reloaded.",
+      "loadFailed": "Could not load the settings.",
+      "retry": "Retry",
+      "status": {
+        "title": "Status",
+        "serverOn": "Conversion model server is set up",
+        "serverOff": "Conversion model server is not set up (CONVERSION_SERVER_URL and CONVERSION_SERVER_TOKEN)",
+        "keyOn": "OpenAI key present",
+        "keyOff": "No OpenAI key (AI Agents → Assistant, with the AI switched on)"
+      }
+    }
+  },
   "DocReading": {
     "badge": {
       "pending": "Waiting to be read",

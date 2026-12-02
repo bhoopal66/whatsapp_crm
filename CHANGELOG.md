@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: conversion chance for a chat (**Migration required: 387**)
+
+- In the inbox's side panel, under the customer insights, agents and up can **Check conversion chance**: a sales model (DeepMost, MIT) reads the chat and estimates how likely the customer is to go through, then Taamul adjusts the estimate with what it knows of the customer's progress. The card shows the chance with its band (Low, Medium, High), the model's own estimate beside the adjusted one, every adjustment that applied ("Documents received +10", "No reply for 16 days −15", "Submitted to a bank: at least 50%"), a turn-by-turn line, who checked and when, and earlier checks. It is an estimate, and the card says so.
+- Nothing runs on its own: a check happens only when someone asks. Off until an owner or admin switches it on in Settings → Smart insights → **Conversion chance**, which also shows whether the model server and an OpenAI key are there.
+- The model runs on your own server (`scripts/conversion-server`, CPU, Docker) on the workspace's OpenAI key. The chat's last 60 turns are sent with identifiers masked; Arabic turns are translated into English first with the inbox's Translate (saved translations are reused). Each check goes through the AI transfer register (purpose `conversion_score`) and counts against the daily AI spend cap. Personal chats and HR chats are never scored.
+- Scores keep numbers and codes only, never message text; they are visible to whoever can see the chat, and are exported and erased with the customer. A score that a bank case moved (approved, submitted, declined, withdrawn) is shown only to people who can open that case.
+- Self-hosting: apply `supabase/migrations/387_conversion_chance.sql` (re-runnable). Build and run the sidecar (its README; the image is marked unverified: it was not built where it was written), then set `CONVERSION_SERVER_URL` (use `https://` across hosts; plain http only to a private address) and `CONVERSION_SERVER_TOKEN`. The image build needs the model pinned: `MODEL_REVISION` and `MODEL_SHA256` (the README says how to get them). Guide: `docs/conversion-chance.md`.
+
 ### Added: assign chats through the public API and the MCP server
 
 - `POST /api/v1/conversations/{id}/assign` (new scope `conversations:assign`) hands a chat to an active agent, team leader, admin or owner, or releases it.

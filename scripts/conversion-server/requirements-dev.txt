@@ -1,0 +1,6 @@
+# Tests only: the server and the engine's sampling with deepmost mocked
+# (no torch, no model, no network).
+fastapi==0.115.12
+pydantic==2.11.7
+httpx==0.28.1
+pytest==8.4.1
