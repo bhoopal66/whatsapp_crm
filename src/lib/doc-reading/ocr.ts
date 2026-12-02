@@ -1,0 +1,233 @@
+/**
+ * Local OCR for a customer's picture: Tesseract (tesseract.js, WASM, in
+ * a worker thread of its own) with English and Arabic. Server only.
+ *
+ * The picture is first checked and normalised with sharp: at most
+ * OCR_MAX_INPUT_PIXELS (a decompression bomb is refused before it is
+ * decoded), turned upright by its EXIF, grey, and scaled so the longest
+ * side is at most OCR_MAX_SIDE (Tesseract's time grows with the area).
+ * One worker per call, terminated after it, so nothing of one customer's
+ * file stays for the next; a wall clock of OCR_TIMEOUT_MS stops it.
+ *
+ * Language data: TESSERACT_LANG_PATH (a directory or an http(s) URL
+ * holding eng.traineddata.gz and ara.traineddata.gz, or the files without
+ * .gz in a directory), read at call time; unset = the library's default
+ * CDN. `ensureLangData` puts both, unzipped, in TESSERACT_CACHE_PATH (else
+ * the system temp directory) BEFORE a worker starts: tesseract.js never
+ * settles the worker it is starting when it cannot fetch the data, so a
+ * failed download inside it would leave a thread running for good. With
+ * the files in its cache it fetches nothing.
+ *
+ * Never throws: a failure is a reason code. The text is never logged.
+ */
+import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+
+export const OCR_LANGS = 'eng+ara';
+export const OCR_LANG_CODES = ['eng', 'ara'] as const;
+/** The library's own default (LSTM-only, integer models). */
+export const DEFAULT_LANG_URL = (lang: string) =>
+  `https://cdn.jsdelivr.net/npm/@tesseract.js-data/${lang}/4.0.0_best_int`;
+const LANG_FETCH_MS = 60_000;
+const LANG_MAX_BYTES = 40 * 1024 * 1024;
+export const OCR_TIMEOUT_MS = 30_000;
+export const OCR_MAX_INPUT_PIXELS = 40_000_000;
+export const OCR_MAX_SIDE = 3000;
+export const OCR_MAX_INPUT_BYTES = 20 * 1024 * 1024;
+/** The most text one picture contributes. */
+export const OCR_TEXT_CAP = 60_000;
+
+export type OcrResult =
+  | { ok: true; text: string }
+  | {
+      ok: false;
+      reason:
+        | 'too_large'
+        | 'not_an_image'
+        | 'timeout'
+        | 'ocr_failed'
+        | 'no_language_data';
+    };
+
+/** Where the language data comes from and is cached, from the environment. */
+export function ocrPathsFromEnv(
+  env: Record<string, string | undefined> = process.env
+): { langPath?: string; cachePath: string } {
+  const langPath = env.TESSERACT_LANG_PATH?.trim() || undefined;
+  const cachePath =
+    env.TESSERACT_CACHE_PATH?.trim() || join(tmpdir(), 'wacrm-tesseract');
+  return { langPath, cachePath };
+}
+
+const ready = new Set<string>();
+
+const unzip = (b: Uint8Array): Uint8Array =>
+  b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(gunzipSync(b)) : b;
+
+async function fetchLang(base: string, lang: string): Promise<Uint8Array> {
+  const res = await fetch(
+    `${base.replace(/\/+$/, '')}/${lang}.traineddata.gz`,
+    {
+      signal: AbortSignal.timeout(LANG_FETCH_MS),
+      redirect: 'follow',
+    }
+  );
+  if (!res.ok) throw new Error(`language data: HTTP ${res.status}`);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.byteLength > LANG_MAX_BYTES)
+    throw new Error('language data too large');
+  return buf;
+}
+
+async function readLocalLang(dir: string, lang: string): Promise<Uint8Array> {
+  try {
+    return new Uint8Array(await readFile(join(dir, `${lang}.traineddata.gz`)));
+  } catch {
+    return new Uint8Array(await readFile(join(dir, `${lang}.traineddata`)));
+  }
+}
+
+/**
+ * Both languages' data unzipped in the cache directory, fetched or copied
+ * once per process. False when any of it cannot be had (no worker is
+ * started then). Never throws.
+ */
+export async function ensureLangData(
+  paths: { langPath?: string; cachePath: string } = ocrPathsFromEnv()
+): Promise<boolean> {
+  const key = `${paths.langPath ?? ''}\n${paths.cachePath}`;
+  if (ready.has(key)) return true;
+  try {
+    await mkdir(paths.cachePath, { recursive: true });
+    for (const lang of OCR_LANG_CODES) {
+      const target = join(paths.cachePath, `${lang}.traineddata`);
+      try {
+        await access(target);
+        continue;
+      } catch {
+        // Not cached yet.
+      }
+      const src = paths.langPath;
+      const raw =
+        !src || /^https?:\/\//i.test(src)
+          ? await fetchLang(src ?? DEFAULT_LANG_URL(lang), lang)
+          : await readLocalLang(src.replace(/^file:\/\//i, ''), lang);
+      const data = unzip(raw);
+      if (data.byteLength < 1024) throw new Error('language data too small');
+      // Whole or not at all: a half-written file would be read as data.
+      const tmp = `${target}.${process.pid}.tmp`;
+      await writeFile(tmp, data);
+      await rename(tmp, target);
+    }
+    ready.add(key);
+    return true;
+  } catch (err) {
+    console.error(
+      '[doc-reading] Tesseract language data unavailable:',
+      err instanceof Error ? err.message : 'error'
+    );
+    return false;
+  }
+}
+
+/** A picture made ready for OCR, or why it cannot be. */
+export async function normaliseForOcr(
+  bytes: Uint8Array
+): Promise<
+  | { ok: true; png: Buffer }
+  | { ok: false; reason: 'too_large' | 'not_an_image' }
+> {
+  if (bytes.byteLength === 0 || bytes.byteLength > OCR_MAX_INPUT_BYTES)
+    return { ok: false, reason: 'too_large' };
+  try {
+    const { default: sharp } = await import('sharp');
+    const png = await sharp(Buffer.from(bytes), {
+      limitInputPixels: OCR_MAX_INPUT_PIXELS,
+      failOn: 'error',
+    })
+      .rotate()
+      .resize({
+        width: OCR_MAX_SIDE,
+        height: OCR_MAX_SIDE,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .grayscale()
+      .png()
+      .toBuffer();
+    return { ok: true, png };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    return {
+      ok: false,
+      reason: /pixel limit/i.test(msg) ? 'too_large' : 'not_an_image',
+    };
+  }
+}
+
+/** Collapses OCR's runs of spaces and blank lines; keeps line breaks. */
+export function tidyOcrText(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, OCR_TEXT_CAP);
+}
+
+export async function ocrImage(
+  bytes: Uint8Array,
+  opts: { timeoutMs?: number } = {}
+): Promise<OcrResult> {
+  const image = await normaliseForOcr(bytes);
+  if (!image.ok) return image;
+  const paths = ocrPathsFromEnv();
+  if (!(await ensureLangData(paths)))
+    return { ok: false, reason: 'no_language_data' };
+  let worker: { terminate(): Promise<unknown> } | null = null;
+  // Set once the call is over: a worker that finishes starting after a
+  // timeout stops itself instead of running on.
+  let over = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const { createWorker } = await import('tesseract.js');
+    const timeout = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(
+        () => resolve('timeout'),
+        opts.timeoutMs ?? OCR_TIMEOUT_MS
+      );
+    });
+    const work = (async () => {
+      const w = await createWorker(OCR_LANGS, undefined, {
+        // Read from the cache ensureLangData filled; nothing is fetched.
+        cachePath: paths.cachePath,
+        // Without one, a failed job (language data that cannot be
+        // fetched) is rethrown outside any promise and ends the process.
+        errorHandler: () => undefined,
+      });
+      if (over) {
+        await w.terminate().catch(() => undefined);
+        return '';
+      }
+      worker = w;
+      const { data } = await w.recognize(image.png);
+      return data.text ?? '';
+    })();
+    const out = await Promise.race([work, timeout]);
+    if (out === 'timeout') {
+      void work.catch(() => undefined);
+      return { ok: false, reason: 'timeout' };
+    }
+    return { ok: true, text: tidyOcrText(out) };
+  } catch {
+    return { ok: false, reason: 'ocr_failed' };
+  } finally {
+    over = true;
+    if (timer) clearTimeout(timer);
+    const w = worker as { terminate(): Promise<unknown> } | null;
+    if (w) await w.terminate().catch(() => undefined);
+  }
+}
