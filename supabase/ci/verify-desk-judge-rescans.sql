@@ -261,13 +261,15 @@ BEGIN
 
   -- ---------- 6. the person's answer ----------
   n := n + 1; failed := failed || pg_temp.ds_ok(
-    pg_temp.ds_try(format('SELECT desk_file_judgment_decide(%L, %L, %L, %L, %L)::text',
-                          u_owner, a_acct, f3, f2, 'maybe')) LIKE 'ERROR % INVALID:%'
-    AND pg_temp.ds_try(format('SELECT desk_file_judgment_decide(%L, %L, %L, %L, %L)::text',
-                              u_other, a_other, f3, f2, 'yes')) LIKE 'ERROR % NOT_ALLOWED:%'
-    AND pg_temp.ds_try(format('SELECT desk_file_judgment_decide(%L, %L, %L, %L, %L)::text',
-                              u_owner, a_acct, f3, f_moa, 'yes')) LIKE 'ERROR % FILE_NOT_FOUND:%',
-    'a bad decision, another workspace or a file with no shown answer was accepted');
+    pg_temp.ds_try(format('SELECT desk_file_judgment_decide(%L, %L, %L, %L, %L, %L)::text',
+                          u_owner, a_acct, k_r, f3, f2, 'maybe')) LIKE 'ERROR % INVALID:%'
+    AND pg_temp.ds_try(format('SELECT desk_file_judgment_decide(%L, %L, %L, %L, %L, %L)::text',
+                              u_other, a_other, k_r, f3, f2, 'yes')) LIKE 'ERROR % NOT_ALLOWED:%'
+    AND pg_temp.ds_try(format('SELECT desk_file_judgment_decide(%L, %L, %L, %L, %L, %L)::text',
+                              u_owner, a_acct, gen_random_uuid(), f3, f2, 'yes')) LIKE 'ERROR % NOT_ALLOWED:%'
+    AND pg_temp.ds_try(format('SELECT desk_file_judgment_decide(%L, %L, %L, %L, %L, %L)::text',
+                              u_owner, a_acct, k_r, f3, f_moa, 'yes')) LIKE 'ERROR % FILE_NOT_FOUND:%',
+    'a bad decision, another workspace, another case or a file with no shown answer was accepted');
   -- An older version's answer about the same pair, shown at the time but a
   -- "no": never decided by the person's click on the hint.
   v_n := desk_file_judgment_record(f3, 'qs-v1b', sha_st, 100, jsonb_build_array(
@@ -277,11 +279,11 @@ BEGIN
    WHERE file_id = f3 AND question_version = 'qs-v1b';
   j := desk_judge_bank_set(u_owner, a_acct, 'RAK', 'shadow');
   n := n + 1; failed := failed || pg_temp.ds_ok(
-    pg_temp.ds_try(format('SELECT desk_file_judgment_decide(%L, %L, %L, %L, %L)::text',
-                          u_owner, a_acct, f3, f2, 'yes')) LIKE 'ERROR % FILE_NOT_FOUND:%',
+    pg_temp.ds_try(format('SELECT desk_file_judgment_decide(%L, %L, %L, %L, %L, %L)::text',
+                          u_owner, a_acct, k_r, f3, f2, 'yes')) LIKE 'ERROR % FILE_NOT_FOUND:%',
     'a hint was answered while the bank was back in shadow');
   j := desk_judge_bank_set(u_owner, a_acct, 'RAK', 'on');
-  PERFORM desk_file_judgment_decide(u_agent, a_acct, f3, f2, 'yes');
+  PERFORM desk_file_judgment_decide(u_agent, a_acct, k_r, f3, f2, 'yes');
   n := n + 1; failed := failed || pg_temp.ds_ok(
     (SELECT string_agg(question_version || ':' || coalesce(human_decision, '-'), ',' ORDER BY question_version)
        FROM desk_judgments WHERE file_id = f3 AND question_id = 'J9a') = 'qs-v1:-,qs-v1b:-,qs-v2:yes',
@@ -318,7 +320,7 @@ BEGIN
   -- ---------- 9. grants ----------
   n := n + 1; failed := failed || pg_temp.ds_ok(
     NOT has_function_privilege('authenticated', 'public.desk_file_judgments_shown(uuid, uuid, uuid)', 'EXECUTE')
-    AND NOT has_function_privilege('anon', 'public.desk_file_judgment_decide(uuid, uuid, uuid, uuid, text)', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.desk_file_judgment_decide(uuid, uuid, uuid, uuid, uuid, text)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.desk_judge_files_due(text, integer, timestamptz)', 'EXECUTE')
     AND NOT has_function_privilege('service_role',
           'public.desk_judge_earlier_files(uuid, uuid, text, integer, text, integer)', 'EXECUTE')
@@ -331,7 +333,7 @@ BEGIN
           'public.desk_file_judge_attempt(uuid, text, text, boolean, timestamptz)', 'EXECUTE')
     AND has_function_privilege('service_role', 'public.desk_file_judgments_shown(uuid, uuid, uuid)', 'EXECUTE')
     AND has_function_privilege('service_role',
-          'public.desk_file_judgment_decide(uuid, uuid, uuid, uuid, text)', 'EXECUTE')
+          'public.desk_file_judgment_decide(uuid, uuid, uuid, uuid, uuid, text)', 'EXECUTE')
     AND NOT has_table_privilege('service_role', 'public.desk_file_judge_attempts', 'SELECT')
     AND (SELECT relforcerowsecurity FROM pg_class WHERE oid = 'public.desk_file_judge_attempts'::regclass),
     'grants');

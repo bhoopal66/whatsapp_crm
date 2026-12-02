@@ -90,6 +90,7 @@ describe('POST /api/desk/cases/[id]/rescans', () => {
     expect(m.rpc).toHaveBeenCalledWith('desk_file_judgment_decide', {
       p_actor: 'u-1',
       p_account: 'acc-1',
+      p_case: CASE,
       p_file: F3,
       p_compared: F2,
       p_decision: 'no',

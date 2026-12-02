@@ -388,12 +388,12 @@ END;
 $$;
 
 -- The person's answer on a shown re-scan hint: 'yes' (it is a re-scan of
--- that file) or 'no'. Who may change the case; a later answer replaces an
+-- that file) or 'no', on a file of p_case. Who may change the case; a later answer replaces an
 -- earlier one. Only the rows the screen shows for that pair are decided
 -- (FILE_NOT_FOUND when there are none, e.g. the bank is no longer on).
 -- What precision is measured on.
-CREATE OR REPLACE FUNCTION public.desk_file_judgment_decide(p_actor uuid, p_account uuid, p_file uuid,
-  p_compared uuid, p_decision text)
+CREATE OR REPLACE FUNCTION public.desk_file_judgment_decide(p_actor uuid, p_account uuid, p_case uuid,
+  p_file uuid, p_compared uuid, p_decision text)
 RETURNS integer
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -406,8 +406,9 @@ BEGIN
   IF p_decision IS NULL OR p_decision NOT IN ('yes', 'no') THEN
     PERFORM public.desk_refuse('desk_file_judgment_decide', 'INVALID', 'decision: yes or no');
   END IF;
+  -- The file must be on the case the caller is looking at.
   SELECT f.case_id INTO v_case FROM public.case_document_files f
-   WHERE f.id = p_file AND f.account_id = p_account;
+   WHERE f.id = p_file AND f.account_id = p_account AND f.case_id = p_case;
   IF v_case IS NULL OR p_actor IS NULL OR NOT coalesce(public.case_can_write(v_case, p_actor), false) THEN
     PERFORM public.desk_refuse('desk_file_judgment_decide', 'NOT_ALLOWED', 'not a case you may change');
   END IF;
@@ -445,7 +446,7 @@ REVOKE ALL ON FUNCTION
   public.desk_file_judgment_record(uuid, text, text, integer, jsonb),
   public.desk_file_judge_attempt(uuid, text, text, boolean, timestamptz),
   public.desk_file_judgments_shown(uuid, uuid, uuid),
-  public.desk_file_judgment_decide(uuid, uuid, uuid, uuid, text)
+  public.desk_file_judgment_decide(uuid, uuid, uuid, uuid, uuid, text)
 FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION
   public.desk_judge_previous_files(uuid, integer),
@@ -454,7 +455,7 @@ GRANT EXECUTE ON FUNCTION
   public.desk_file_judgment_record(uuid, text, text, integer, jsonb),
   public.desk_file_judge_attempt(uuid, text, text, boolean, timestamptz),
   public.desk_file_judgments_shown(uuid, uuid, uuid),
-  public.desk_file_judgment_decide(uuid, uuid, uuid, uuid, text)
+  public.desk_file_judgment_decide(uuid, uuid, uuid, uuid, uuid, text)
 TO service_role;
 
 COMMENT ON FUNCTION public.desk_judge_previous_files(uuid, integer) IS

@@ -7,8 +7,8 @@
 //        Advice only. NOT_ALLOWED for a case the caller may not read.
 //   POST `{ fileId, comparedFileId, decision: 'yes' | 'no' }` -> `{ decided }`:
 //        a person's answer, what Jev's precision is measured on. Who may
-//        change the case (the database decides: NOT_ALLOWED);
-//        FILE_NOT_FOUND when no hint was shown on that file.
+//        change the case (the database decides: NOT_ALLOWED, also for a
+//        file of another case); FILE_NOT_FOUND when no hint is shown there.
 import { NextResponse } from 'next/server';
 
 import { assertSalesAccess, getCurrentAccount } from '@/lib/auth/account';
@@ -42,7 +42,7 @@ export async function GET(_request: Request, { params }: Params) {
 export async function POST(request: Request, { params }: Params) {
   try {
     const ctx = assertSalesAccess(await getCurrentAccount());
-    requireUuid((await params).id, 'id');
+    const caseId = requireUuid((await params).id, 'id');
     const body = await readJson(request);
     const fileId = requireUuid(body.fileId, 'fileId');
     const comparedFileId = requireUuid(body.comparedFileId, 'comparedFileId');
@@ -51,6 +51,7 @@ export async function POST(request: Request, { params }: Params) {
     const decided = await new DeskStore(supabaseAdmin()).decideFileRescan(
       ctx.userId,
       ctx.accountId,
+      caseId,
       fileId,
       comparedFileId,
       body.decision

@@ -13453,7 +13453,9 @@
       "saidNo": "Marked as not a re-scan",
       "yes": "It is a re-scan",
       "no": "It is not",
-      "saveFailed": "Your answer could not be saved. Try again."
+      "saveFailed": "Your answer could not be saved. Try again.",
+      "notAllowed": "You cannot answer on this case.",
+      "gone": "Jev's hint is no longer shown here."
     }
   },
   "CaseSnooze": {

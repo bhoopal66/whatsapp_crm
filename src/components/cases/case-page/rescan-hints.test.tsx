@@ -56,7 +56,7 @@ const view = (
       files: FILES,
       canAnswer: true,
       onAnswered: vi.fn(),
-      send: vi.fn().mockResolvedValue(true),
+      send: vi.fn().mockResolvedValue(200),
       ...over,
     })
   );
@@ -77,7 +77,10 @@ describe('RescanHints', () => {
     const t = text(view());
     expect(t).toContain('hint:{"version":3,"earlier":2}');
     expect(t).toContain('bands.strong');
-    const unnamed = text(view({ hints: [{ ...HINT, comparedVersion: null }] }));
+    // Neither the list on screen nor the server knows the earlier version.
+    const unnamed = text(
+      view({ hints: [{ ...HINT, comparedVersion: null }], files: [FILES[0]] })
+    );
     expect(unnamed).toContain('hintUnnamed');
   });
 
@@ -92,7 +95,7 @@ describe('RescanHints', () => {
   });
 
   it('sends the answer once, then re-reads the hints', async () => {
-    const send = vi.fn().mockResolvedValue(true);
+    const send = vi.fn().mockResolvedValue(200);
     const onAnswered = vi.fn();
     const [yes, no] = buttons(view({ send, onAnswered }));
     (yes.props.onClick as () => void)();
@@ -103,14 +106,38 @@ describe('RescanHints', () => {
     expect(onAnswered).toHaveBeenCalledTimes(1);
   });
 
-  it('says so when the answer could not be saved', async () => {
-    const onAnswered = vi.fn();
-    const [, no] = buttons(
-      view({ send: vi.fn().mockResolvedValue(false), onAnswered })
+  it('says why an answer was not saved, re-reading a hint that is gone', async () => {
+    for (const [status, message, reread] of [
+      [0, 'saveFailed', false],
+      [500, 'saveFailed', false],
+      [403, 'notAllowed', false],
+      [404, 'gone', true],
+    ] as const) {
+      resetHooks();
+      vi.clearAllMocks();
+      const onAnswered = vi.fn();
+      const [, no] = buttons(
+        view({ send: vi.fn().mockResolvedValue(status), onAnswered })
+      );
+      (no.props.onClick as () => void)();
+      await settle();
+      expect(toast.error, String(status)).toHaveBeenCalledWith(message);
+      expect(onAnswered, String(status)).toHaveBeenCalledTimes(reread ? 1 : 0);
+    }
+  });
+
+  it('names the earlier version from the files on screen', () => {
+    const t = text(
+      view({
+        hints: [{ ...HINT, comparedVersion: 7 }],
+        files: [
+          { id: F3, version: 3 },
+          { id: F2, version: 2 },
+        ] as unknown as CaseFileView[],
+      })
     );
-    (no.props.onClick as () => void)();
-    await settle();
-    expect(toast.error).toHaveBeenCalledWith('saveFailed');
-    expect(onAnswered).not.toHaveBeenCalled();
+    expect(t).toContain('hint:{"version":3,"earlier":2}');
+    // The new file is not in this document's list: no version is guessed.
+    expect(text(view({ files: [] }))).toContain('hintUnnamed');
   });
 });

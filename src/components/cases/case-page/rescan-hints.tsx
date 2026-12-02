@@ -20,12 +20,15 @@ const BAND_TONE = {
   possible: 'bg-info-soft text-info',
 } as const;
 
-/** POST the answer; true when it was recorded. Never throws. */
+/**
+ * POST the answer: its HTTP status (0 when it never arrived). Never
+ * throws.
+ */
 export async function sendRescanDecision(
   caseId: string,
   hint: FileRescan,
   decision: RescanDecision
-): Promise<boolean> {
+): Promise<number> {
   try {
     const res = await fetch(
       `/api/desk/cases/${encodeURIComponent(caseId)}/rescans`,
@@ -39,9 +42,9 @@ export async function sendRescanDecision(
         }),
       }
     );
-    return res.ok;
+    return res.status;
   } catch {
-    return false;
+    return 0;
   }
 }
 
@@ -73,11 +76,18 @@ export function RescanHints({
     if (sending.current) return;
     sending.current = true;
     setBusy(`${hint.fileId}:${hint.comparedFileId}`);
-    const ok = await send(caseId, hint, decision);
+    const status = await send(caseId, hint, decision);
     sending.current = false;
     setBusy(null);
-    if (ok) onAnswered();
-    else toast.error(t('saveFailed'));
+    if (status >= 200 && status < 300) return onAnswered();
+    // Trying again cannot help: say why, and re-read (404: the hint is no
+    // longer shown, e.g. the bank was switched back to shadow).
+    if (status === 403) return void toast.error(t('notAllowed'));
+    if (status === 404) {
+      toast.error(t('gone'));
+      return onAnswered();
+    }
+    toast.error(t('saveFailed'));
   };
 
   return (
@@ -85,14 +95,16 @@ export function RescanHints({
       {hints.map((h) => {
         const key = `${h.fileId}:${h.comparedFileId}`;
         const v = versionOf(h.fileId);
+        // Both versions from the list on screen, so they always agree.
+        const earlier = versionOf(h.comparedFileId) ?? h.comparedVersion;
         return (
           <li
             key={key}
             className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
           >
             <span>
-              {v !== null && h.comparedVersion !== null
-                ? t('hint', { version: v, earlier: h.comparedVersion })
+              {v !== null && earlier !== null
+                ? t('hint', { version: v, earlier })
                 : t('hintUnnamed')}
             </span>
             <span

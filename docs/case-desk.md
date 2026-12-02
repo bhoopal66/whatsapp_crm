@@ -559,7 +559,7 @@ Refusals answer `{ error, code }`.
 | `GET /settings`, `PUT /settings` | staff / owners and admins | routing switch, desk numbers, escalation delay |
 | `PUT /duty` | team leaders and up | `{ userId }` or `null` |
 | `GET /judge`, `PUT /judge` | staff / owners and admins | Jev on uploads: `{ enabled, strongTarget }` (367) |
-| `GET /cases/[id]/rescans`, `POST` | case readers / who may change the case | Jev's re-scan hints on the case's files; `{ fileId, comparedFileId, decision }` records yes or no (386) |
+| `GET /cases/[id]/rescans`, `POST` | case readers / who may change the case | Jev's re-scan hints on the case's files; `{ fileId, comparedFileId, decision }` records yes or no on a file of that case (386) |
 | `PUT /judge/banks/[code]` | owners and admins | `{ mode }`: off, shadow or on |
 | `PUT /judge/thresholds/[question]` | owners and admins | `{ strong, possible }`, each null or (0, 1] |
 

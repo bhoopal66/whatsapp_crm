@@ -1307,12 +1307,14 @@ export class DeskStore {
   }
 
   /**
-   * A person's yes / no on a shown re-scan answer (386); who may change
-   * the case (NOT_ALLOWED), FILE_NOT_FOUND when nothing was shown there.
+   * A person's yes / no on a shown re-scan answer (386), on a file of
+   * that case; who may change the case (NOT_ALLOWED, also for a file of
+   * another case), FILE_NOT_FOUND when nothing is shown there.
    */
   async decideFileRescan(
     actor: string,
     account: string,
+    caseId: string,
     fileId: string,
     comparedFileId: string,
     decision: RescanDecision
@@ -1320,6 +1322,7 @@ export class DeskStore {
     const r = await this.rpc('desk_file_judgment_decide', {
       p_actor: actor,
       p_account: account,
+      p_case: caseId,
       p_file: fileId,
       p_compared: comparedFileId,
       p_decision: decision,
