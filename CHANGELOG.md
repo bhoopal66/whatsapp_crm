@@ -20,6 +20,15 @@ and polish.
 - Scores keep numbers and codes only, never message text; they are visible to whoever can see the chat, and are exported and erased with the customer. A score that a bank case moved (approved, submitted, declined, withdrawn) is shown only to people who can open that case.
 - Self-hosting: apply `supabase/migrations/387_conversion_chance.sql` (re-runnable). Build and run the sidecar (its README; the image is marked unverified: it was not built where it was written), then set `CONVERSION_SERVER_URL` (use `https://` across hosts; plain http only to a private address) and `CONVERSION_SERVER_TOKEN`. The image build needs the model pinned: `MODEL_REVISION` and `MODEL_SHA256` (the README says how to get them). Guide: `docs/conversion-chance.md`.
 
+### Added: assign chats through the public API and the MCP server
+
+- `POST /api/v1/conversations/{id}/assign` (new scope `conversations:assign`) hands a chat to an active agent, team leader, admin or owner, or releases it.
+  - It works like the inbox's Assign menu: the assignee is notified, the AI bot stands down, and the contact's owner follows the chat.
+  - `expected_assigned_to` refuses the change (409) if someone reassigned the chat meanwhile.
+- The MCP server gains `assign_conversation`. The `taamul-sales` plugin's lead routing can now hand a chat to its owner on your go-ahead, instead of leaving you a note.
+- Chat notes stay out of the public API, as before.
+- No migration. Grant `conversations:assign` to the key in Settings → Integrations → API keys.
+
 ### Added: reading the text of customer documents (**Migration required: 386**)
 
 - Settings → Cases has a **Reading customer documents** card (owners and admins change it; everyone sees it). Off until switched on. When on, every new document or photo a customer sends (PDFs and pictures) is read: a PDF's own text, else OCR on your server (Tesseract, English and Arabic).

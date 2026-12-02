@@ -162,4 +162,26 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
     },
     handle(async (args) => jsonResult(await client.createDeal(args))),
   );
+
+  server.registerTool(
+    'assign_conversation',
+    {
+      title: 'Assign conversation',
+      description:
+        "Hand a WhatsApp chat to a team member, or release it (assigned_to: null). The assignee must be an active agent, team leader, admin or owner of the workspace (a user id, e.g. a deal's owner.user_id). As in the inbox, the assignee is notified, the AI bot stands down on the chat, and the contact's owner follows the chat. Pass expected_assigned_to (the assigned_agent_id you read) so the change is refused with a conflict if someone reassigned the chat meanwhile. Needs the conversations:assign scope. This changes who works and sees the chat: confirm the person with the user first.",
+      inputSchema: {
+        conversation_id: z.string().describe('Conversation id.'),
+        assigned_to: z.string().nullable().describe('User id of the new assignee, or null to unassign.'),
+        expected_assigned_to: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("The chat's assigned_agent_id as last read (null if unassigned)."),
+      },
+      annotations: { title: 'Assign conversation', readOnlyHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    handle(async ({ conversation_id, ...body }) =>
+      jsonResult(await client.assignConversation(conversation_id, body)),
+    ),
+  );
 }

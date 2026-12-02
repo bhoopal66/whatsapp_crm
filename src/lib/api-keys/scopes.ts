@@ -19,6 +19,8 @@ export const API_SCOPES = [
   'contacts:read',
   'contacts:write',
   'conversations:read',
+  // Hand a chat to a person or release it (POST …/{id}/assign).
+  'conversations:assign',
   'broadcasts:send',
   'webhooks:manage',
   // Taamul Compass (the ERP) integration — docs/compass.md. Separate
@@ -50,6 +52,7 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'contacts:read': 'List and read contacts',
   'contacts:write': 'Create and update contacts',
   'conversations:read': 'List and read conversations',
+  'conversations:assign': 'Assign conversations to team members',
   'broadcasts:send': 'Launch broadcast campaigns',
   'webhooks:manage': 'Register and manage outbound event webhooks',
   'compass_contacts:read': 'Taamul Compass: read synced customer records',

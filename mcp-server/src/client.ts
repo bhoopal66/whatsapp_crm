@@ -233,6 +233,13 @@ export class TaamulClient {
     return this.request('GET', `/conversations/${encodeURIComponent(id)}`);
   }
 
+  assignConversation(id: string, body: unknown): Promise<{ data: unknown }> {
+    // Setting the same assignee again changes nothing: safe to repeat.
+    return this.request('POST', `/conversations/${encodeURIComponent(id)}/assign`, {
+      body,
+    });
+  }
+
   listConversationMessages(
     id: string,
     query: { limit?: number; cursor?: string },
