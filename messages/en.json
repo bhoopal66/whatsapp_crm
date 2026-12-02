@@ -11110,6 +11110,9 @@
     "ai": "AI-generated",
     "openCase": "Open case",
     "noCase": "Workspace note",
+    "replaced": "Replaced",
+    "replacedOn": "Replaced {date}",
+    "olderVersions": "{count, plural, one {# older version} other {# older versions}}",
     "failed": "Search failed. Try again.",
     "disabled": "The second brain is off. An admin can turn it on in Settings → Cases.",
     "kind": {

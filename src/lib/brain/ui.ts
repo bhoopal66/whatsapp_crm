@@ -30,7 +30,16 @@ export interface BrainUiHit {
   sourceKind: BrainSourceKind;
   caseId: string | null;
   aiGenerated: boolean;
+  /** 'replaced': a newer version supersedes it (maybe one the reader can't see). */
+  status: 'current' | 'replaced';
+  /** ISO time it was replaced; null unless status is 'replaced'. */
+  replacedAt: string | null;
+  /** Older, replaced versions folded under a current hit, newest first. */
+  olderVersions: BrainUiHit[];
 }
+
+/** The API folds at most this many older versions under a hit. */
+export const BRAIN_OLDER_VERSIONS_MAX = 3;
 
 /** null when the query may be sent; the API allows 1-300, the page asks for 2. */
 export function queryProblem(query: string): 'short' | 'long' | null {
@@ -69,6 +78,37 @@ export function parseCaseScope(
   return UUID_RE.test(v) ? v : null;
 }
 
+function parseHit(raw: unknown, nested: boolean): BrainUiHit | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const h = raw as Record<string, unknown>;
+  if (
+    typeof h.itemId !== 'string' ||
+    typeof h.snippet !== 'string' ||
+    !BRAIN_UI_SOURCE_KINDS.includes(h.sourceKind as BrainSourceKind) ||
+    !(h.caseId === null || typeof h.caseId === 'string')
+  )
+    return null;
+  const olderVersions: BrainUiHit[] = [];
+  // One level only: a nested hit's own olderVersions is ignored.
+  if (!nested && Array.isArray(h.olderVersions)) {
+    for (const o of h.olderVersions) {
+      if (olderVersions.length >= BRAIN_OLDER_VERSIONS_MAX) break;
+      const hit = parseHit(o, true);
+      if (hit !== null) olderVersions.push(hit);
+    }
+  }
+  return {
+    itemId: h.itemId,
+    snippet: h.snippet,
+    sourceKind: h.sourceKind as BrainSourceKind,
+    caseId: h.caseId,
+    aiGenerated: h.aiGenerated === true,
+    status: h.status === 'replaced' ? 'replaced' : 'current',
+    replacedAt: typeof h.replacedAt === 'string' ? h.replacedAt : null,
+    olderVersions,
+  };
+}
+
 /** `{hits: [...]}` from `POST /api/brain/search` -> hits, or null on a bad shape. Bad rows are dropped. */
 export function parseSearchHits(body: unknown): BrainUiHit[] | null {
   const hits =
@@ -78,22 +118,8 @@ export function parseSearchHits(body: unknown): BrainUiHit[] | null {
   if (!Array.isArray(hits)) return null;
   const out: BrainUiHit[] = [];
   for (const raw of hits) {
-    if (!raw || typeof raw !== 'object') continue;
-    const h = raw as Record<string, unknown>;
-    if (
-      typeof h.itemId !== 'string' ||
-      typeof h.snippet !== 'string' ||
-      !BRAIN_UI_SOURCE_KINDS.includes(h.sourceKind as BrainSourceKind) ||
-      !(h.caseId === null || typeof h.caseId === 'string')
-    )
-      continue;
-    out.push({
-      itemId: h.itemId,
-      snippet: h.snippet,
-      sourceKind: h.sourceKind as BrainSourceKind,
-      caseId: h.caseId,
-      aiGenerated: h.aiGenerated === true,
-    });
+    const hit = parseHit(raw, false);
+    if (hit !== null) out.push(hit);
   }
   return out;
 }
