@@ -308,6 +308,14 @@ and up):
   (*Ready*), and the status: OK, *No second coordinator*, over 2 hours,
   over 4 hours, or *No coordinator*. *To verify* counts submitted cases
   too: a document the bank asks for later still needs its checks.
+  Under the table, one line about Jev: the banks it is on and in shadow
+  for (off banks are not named), and its Strong precision over the last
+  7 days (of the Strong answers a sorter has since decided, how many
+  matched) beside the workspace's target, green at or above it and amber
+  below. With nothing decided yet it says so. Owners and admins get
+  **Turn off**, which switches Jev off for the workspace and keeps the
+  target; switch it back on in Settings → Case desk. When Jev's settings
+  cannot be read the line is left out and the table is unchanged.
 
 ## WhatsApp groups linked to a bank
 
@@ -562,6 +570,7 @@ Refusals answer `{ error, code }`.
 | `GET /cases/[id]/rescans`, `POST` | case readers / who may change the case | Jev's re-scan hints on the case's files; `{ fileId, comparedFileId, decision }` records yes or no on a file of that case (386) |
 | `PUT /judge/banks/[code]` | owners and admins | `{ mode }`: off, shadow or on |
 | `PUT /judge/thresholds/[question]` | owners and admins | `{ strong, possible }`, each null or (0, 1] |
+| `GET /judge/precision` | team leaders and up | Jev's tallies for the last 7 days, per question, bank and band (367's `desk_judge_precision`) |
 
 ## Not built (known gaps)
 
