@@ -7,6 +7,10 @@
  *   staged/    what staff attached in the inbox composer (155)
  *   groups/    what staff attached in a group composer (210)
  *   avatars/   a contact's WhatsApp picture
+ *   doc-enhanced/  a sharper copy of a customer's document (386); no row
+ *              names it for customer_media_visible, so it opens only with
+ *              the pass the reading's own route mints after RLS showed
+ *              the caller the reading
  *
  * Everything else under account-<id>/ is staff content (template and
  * broadcast headers at the top, the voice library) and stays open to the
@@ -20,6 +24,7 @@ export const CUSTOMER_MEDIA_FOLDERS = [
   'staged',
   'groups',
   'avatars',
+  'doc-enhanced',
 ] as const;
 
 /** Whether this object needs the per-chat check, not just workspace staff. */

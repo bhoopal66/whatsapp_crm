@@ -54,6 +54,7 @@ import { runPersonalHistoryImportTick } from '@/lib/whatsapp/personal-history-im
 import { runStagedMediaSweep } from '@/lib/storage/staged-media-sweep';
 import { retentionRunner } from '@/lib/privacy/retention';
 import { runCaseReviewTick } from '@/lib/case-review/review';
+import { runDocReadingTickNow } from '@/lib/doc-reading/server';
 import { dispatchPush } from '@/lib/push/dispatch';
 import { runRecurringReminders } from '@/lib/calendar/reminders';
 import { ConfirmationGate } from '@/lib/assist/confirm';
@@ -383,6 +384,39 @@ function scheduleCaseReview() {
   } catch (err) {
     console.error(
       '[automations-cron] could not schedule the case review:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
+ * Customer document reading (migration 386): up to five due readings a
+ * minute, each read (text layer or Tesseract, then Jev, then AI vision or
+ * an enhanced copy where the workspace allows) and settled. Only
+ * workspaces that switched it on ever queue one. Once a minute per
+ * process, inside after(), with its own 45 s deadline; a failure is only
+ * logged and the lease returns the rest to the queue.
+ */
+const docReadingDue = everyInterval(60_000);
+
+function scheduleDocReading() {
+  try {
+    if (!docReadingDue()) return;
+    after(async () => {
+      try {
+        const out = await runDocReadingTickNow();
+        if (out.claimed > 0)
+          console.log('[automations-cron] document reading', out);
+      } catch (err) {
+        console.error(
+          '[automations-cron] document reading failed:',
+          err instanceof Error ? err.name : 'error'
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule document reading:',
       err instanceof Error ? err.message : err
     );
   }
@@ -1418,6 +1452,7 @@ export async function GET(request: Request) {
   scheduleStagedMediaSweep();
   scheduleRetentionSweep();
   scheduleCaseReview();
+  scheduleDocReading();
   scheduleJourneyTick();
   scheduleTimeBasedAutomations();
   scheduleTimeRunsPurge();
