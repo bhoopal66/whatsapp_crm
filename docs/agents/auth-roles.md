@@ -10,6 +10,32 @@
   `current_account_id()` is NULL for a guest, so every account-wide
   policy denies them; access is opt-in per table (team chat, deal rooms).
   `ASSIGNABLE_ROLES` and `STAFF_ROLES` leave it out.
+- **Role vocabularies.** Three sets of role names live side by side, and
+  the same word can mean different things in each:
+  - *Account role*, stored in `profiles.account_role` (`account_role_enum`):
+    `owner`, `admin`, `team_leader`, `agent`, `viewer`, `bank_guest`.
+  - *Case role*, never stored; translated from the account role:
+    `super_admin` (owner), `admin`, `team_lead` (team_leader),
+    `coordinator`, `agent`. The translations are deliberately three:
+    - `case_account_role`: workspace-wide (122);
+    - `case_role`: on one case. A team leader is `team_lead` only on their
+      own agents' cases; `coordinator` means assigned to the case or holding
+      its bank (161).
+    - `brain_actor_role`: workspace-wide, plus `coordinator` for a bank
+      holder (194).
+
+    The desk, cases, bank workspaces and the brain compare these. TS:
+    `CaseRole` / `CASE_ROLES`.
+  - *Grant roles*, rows in a feature's own table: `vault_roles.role`
+    (`admin`, `super_admin`) and `memory_acl.role` (`member`,
+    `coordinator`, `admin`, `super_admin`). A vault role counts only while
+    its holder is a live owner or admin account role (`vault_has_role`).
+
+  Compare each value only with names from its own set:
+  `account_role::text = 'super_admin'` and `case_account_role(...) = 'owner'`
+  are never true, so such a check silently denies everyone.
+  `src/lib/auth/role-vocabulary.test.ts` reads every migration and fails
+  on either mix, and on the account enum drifting from `ACCOUNT_ROLES`.
 - One login can hold a profile in several workspaces, the active one
   marked `is_active`; see **Workspaces** below.
 - `lib/auth/account.ts` — **server-only**. API routes call
