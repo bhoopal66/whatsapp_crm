@@ -59,6 +59,11 @@ export interface DeskIntakeInput {
   slot?: { key: string; definition: string };
   /** J9: existing versions on the case, up to three. */
   previous?: { label: string; text: string }[];
+  /**
+   * A filed case file (386): only J9 is wanted, so J7 (legible,
+   * complete) is not asked. The file's text is still sent: J9 reads it.
+   */
+  rescanOnly?: boolean;
   /** J10: an info item. */
   info?: { note: string; stage: string };
   deadlineMs?: number;
@@ -147,6 +152,8 @@ interface Plan {
   docTypes: { key: string; definition: string }[];
   slot: boolean;
   file: boolean;
+  /** J7: a file's legibility and completeness, unless rescanOnly. */
+  quality: boolean;
   previous: { label: string; text: string }[];
   info: boolean;
 }
@@ -169,6 +176,7 @@ function plan(input: Omit<DeskIntakeInput, 'accountId'>): Plan {
       : [],
     slot: file && !!input.slot,
     file,
+    quality: file && input.rescanOnly !== true,
     previous: file
       ? (input.previous ?? []).slice(0, DESK_INTAKE_MAX_PREVIOUS)
       : [],
@@ -185,7 +193,7 @@ export function buildDeskIntakeQuestions(
   if (p.banks.length) q.J2 = bankQuestion(p.banks.map((b) => b.code));
   if (p.docTypes.length) q.J3 = docTypeQuestion(p.docTypes.map((d) => d.key));
   if (p.slot) q.J6 = slotQuestion();
-  if (p.file) {
+  if (p.quality) {
     q.J7a = legibleQuestion();
     q.J7b = completeQuestion();
   }
@@ -350,7 +358,7 @@ function rowsFrom(
       ])
     );
   if (p.slot) rows.push(noulRow('J6', answers.J6));
-  if (p.file) {
+  if (p.quality) {
     rows.push(noulRow('J7a', answers.J7a));
     rows.push(noulRow('J7b', answers.J7b));
   }

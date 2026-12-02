@@ -6,6 +6,7 @@ import { DESK_INTAKE_QS_VERSION } from '@/lib/typesafe/questions/desk-intake';
 
 import {
   judgeInputFor,
+  runDeskFileRescans,
   runDeskJudgeDemotions,
   runDeskJudgments,
 } from './judge-runner';
@@ -69,6 +70,7 @@ describe('judgeInputFor', () => {
     bankCode: null,
     kind: null,
     docKey: null,
+    caseRef: null,
     note: 'n',
     originalName: 'f.pdf',
     mime: 'application/pdf',
@@ -224,6 +226,236 @@ describe('runDeskJudgments', () => {
       readPages,
     });
     expect(readPages).not.toHaveBeenCalled();
+  });
+});
+
+/** A fake whose RPCs answer from a table of results, recording each call. */
+function rpcAdmin(
+  answers: Record<string, { data?: unknown; error?: unknown }>
+) {
+  const rpcs: { fn: string; args: Record<string, unknown> }[] = [];
+  const q = {
+    select: () => q,
+    eq: () => q,
+    then: (f: (v: { data: object[] }) => unknown) =>
+      Promise.resolve({ data: [] }).then(f),
+  };
+  return {
+    rpcs,
+    admin: {
+      from: () => q,
+      rpc: async (fn: string, args: Record<string, unknown>) => {
+        rpcs.push({ fn, args });
+        return { data: null, error: null, ...(answers[fn] ?? { data: 1 }) };
+      },
+    } as never,
+  };
+}
+
+const earlierRow = (fileId: string, version: number) => ({
+  file_id: fileId,
+  doc_key: 'trade_licence',
+  version,
+  customer_document_id: `d-${fileId}`,
+  mime: 'application/pdf',
+  storage_bucket: 'case-files',
+  storage_path: `p/${fileId}.pdf`,
+  media_url: null,
+  sha256: null,
+});
+
+const J9_OK = {
+  ok: true,
+  version: DESK_INTAKE_QS_VERSION,
+  stateSha256: 'c'.repeat(64),
+  latencyMs: 300,
+  rows: [
+    {
+      question_id: 'J9a',
+      answer: 'yes',
+      probabilities: { yes: 0.96, no: 0.04 },
+      p_answer: 0.96,
+    },
+    {
+      question_id: 'J9b',
+      answer: 'no',
+      probabilities: { yes: 0.2, no: 0.8 },
+      p_answer: 0.8,
+    },
+  ],
+};
+
+describe('J9 on a waiting upload that names a case', () => {
+  it("compares it with the case's earlier versions that have text", async () => {
+    const { admin, rpcs } = rpcAdmin({
+      desk_judge_items_due: { data: [{ ...ITEM, case_ref: '4271RAKD' }] },
+      desk_judge_previous_files: {
+        data: [earlierRow('f2', 2), earlierRow('f1', 1)],
+      },
+    });
+    const judge = vi.fn().mockResolvedValue({ ...J9_OK, rows: [] });
+    const readCaseFile = vi.fn(async (src: { customerDocumentId: string }) =>
+      src.customerDocumentId === 'd-f2' ? ['TRADE LICENCE v2'] : ['  ']
+    );
+    await runDeskJudgments(admin, {
+      judge,
+      readPages: async () => ['TRADE LICENCE'],
+      readCaseFile,
+    });
+    expect(
+      rpcs.find((r) => r.fn === 'desk_judge_previous_files')?.args
+    ).toEqual({ p_item: 'i1' });
+    // v1 had no text: only v2 is compared.
+    expect(judge.mock.calls[0][0].previous).toEqual([
+      { label: 'trade_licence v2', text: 'TRADE LICENCE v2' },
+    ]);
+  });
+
+  it('never looks for earlier files without a case or without text', async () => {
+    const noCase = rpcAdmin({ desk_judge_items_due: { data: [ITEM] } });
+    const judge = vi.fn().mockResolvedValue({ ...J9_OK, rows: [] });
+    await runDeskJudgments(noCase.admin, {
+      judge,
+      readPages: async () => ['TRADE LICENCE'],
+    });
+    const noText = rpcAdmin({
+      desk_judge_items_due: { data: [{ ...ITEM, case_ref: '4271RAKD' }] },
+    });
+    await runDeskJudgments(noText.admin, { judge, readPages: async () => [] });
+    for (const f of [noCase, noText])
+      expect(f.rpcs.map((r) => r.fn)).not.toContain(
+        'desk_judge_previous_files'
+      );
+    expect(judge.mock.calls[0][0].previous).toBeUndefined();
+  });
+});
+
+describe('runDeskFileRescans', () => {
+  const due = {
+    ...earlierRow('f3', 3),
+    account_id: 'a1',
+    case_id: 'k1',
+    bank_code: 'RAK',
+    mode: 'shadow',
+  };
+
+  it('does nothing without a TypeSafe layer', async () => {
+    const { admin, rpcs } = rpcAdmin({});
+    expect(await runDeskFileRescans(admin)).toBeNull();
+    expect(rpcs).toHaveLength(0);
+  });
+
+  it('asks only J9 and records each answer with the file it was compared with', async () => {
+    const { admin, rpcs } = rpcAdmin({
+      desk_judge_files_due: { data: [due] },
+      desk_judge_file_previous: {
+        data: [earlierRow('f2', 2), earlierRow('f1', 1)],
+      },
+    });
+    const judge = vi.fn().mockResolvedValue(J9_OK);
+    const readCaseFile = vi.fn(async (src: { customerDocumentId: string }) => [
+      `text of ${src.customerDocumentId}`,
+    ]);
+    const summary = await runDeskFileRescans(admin, {
+      judge,
+      readCaseFile,
+      clock: () => new Date('2026-12-02T10:00:00Z'),
+    });
+    expect(summary).toEqual({
+      due: 1,
+      recorded: 1,
+      failed: 0,
+      nothingToAsk: 0,
+    });
+    expect(judge.mock.calls[0][0]).toMatchObject({
+      accountId: 'a1',
+      rescanOnly: true,
+      pages: ['text of d-f3'],
+      previous: [
+        { label: 'trade_licence v2', text: 'text of d-f2' },
+        { label: 'trade_licence v1', text: 'text of d-f1' },
+      ],
+    });
+    // Read in the file's own workspace.
+    expect(readCaseFile.mock.calls[0][0]).toMatchObject({
+      accountId: 'a1',
+      customerDocumentId: 'd-f3',
+    });
+    const rec = rpcs.find((r) => r.fn === 'desk_file_judgment_record');
+    expect(rec?.args).toMatchObject({
+      p_file: 'f3',
+      p_version: DESK_INTAKE_QS_VERSION,
+      p_state_sha256: 'c'.repeat(64),
+      p_latency_ms: 300,
+    });
+    expect(
+      (
+        rec?.args.p_rows as { question_id: string; compared_file_id: string }[]
+      ).map((r) => [r.question_id, r.compared_file_id])
+    ).toEqual([
+      ['J9a', 'f2'],
+      ['J9b', 'f1'],
+    ]);
+  });
+
+  it('maps J9a to the first earlier version that had text', async () => {
+    const { admin, rpcs } = rpcAdmin({
+      desk_judge_files_due: { data: [due] },
+      desk_judge_file_previous: {
+        data: [earlierRow('f2', 2), earlierRow('f1', 1)],
+      },
+    });
+    const judge = vi.fn().mockResolvedValue({
+      ...J9_OK,
+      rows: [J9_OK.rows[0]],
+    });
+    await runDeskFileRescans(admin, {
+      judge,
+      readCaseFile: async (src) =>
+        src.customerDocumentId === 'd-f2' ? [] : ['some text'],
+    });
+    const rec = rpcs.find((r) => r.fn === 'desk_file_judgment_record');
+    expect(rec?.args.p_rows).toEqual([
+      expect.objectContaining({ question_id: 'J9a', compared_file_id: 'f1' }),
+    ]);
+  });
+
+  it('gives up for good when there is nothing to compare', async () => {
+    const { admin, rpcs } = rpcAdmin({
+      desk_judge_files_due: { data: [due] },
+      desk_judge_file_previous: { data: [earlierRow('f2', 2)] },
+    });
+    const judge = vi.fn();
+    const summary = await runDeskFileRescans(admin, {
+      judge,
+      readCaseFile: async (src) =>
+        src.customerDocumentId === 'd-f3' ? ['text'] : [],
+    });
+    expect(judge).not.toHaveBeenCalled();
+    expect(summary).toMatchObject({ nothingToAsk: 1, recorded: 0 });
+    expect(
+      rpcs
+        .filter((r) => r.fn === 'desk_file_judge_attempt')
+        .map((r) => [r.args.p_file, r.args.p_error, r.args.p_final])
+    ).toEqual([['f3', 'NOTHING_TO_COMPARE', true]]);
+  });
+
+  it('never throws: a failed try is counted and retried later', async () => {
+    const { admin, rpcs } = rpcAdmin({
+      desk_judge_files_due: { data: [due] },
+      desk_judge_file_previous: { data: [earlierRow('f2', 2)] },
+      desk_file_judgment_record: { data: null, error: { code: 'XX000' } },
+    });
+    const summary = await runDeskFileRescans(admin, {
+      judge: vi.fn().mockResolvedValue(J9_OK),
+      readCaseFile: async () => ['text'],
+    });
+    expect(summary).toMatchObject({ due: 1, recorded: 0, failed: 1 });
+    expect(
+      rpcs
+        .filter((r) => r.fn === 'desk_file_judge_attempt')
+        .map((r) => [r.args.p_error, r.args.p_final])
+    ).toEqual([['RUNNER_ERROR', false]]);
   });
 });
 
