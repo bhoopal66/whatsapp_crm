@@ -41,6 +41,11 @@
 --    in, and verify-desk-group-intake compares the two: it gets the
 --    same personal rule (owner, or a team lead of the owner; admins
 --    all).
+--  * desk_group_link_set / desk_group_link_for_group (355): a personal
+--    group is read and reply only, and no bot runs on a personal number
+--    (190), so the case desk never links one: link_set refuses it
+--    (check_violation, hint NOT_ALLOWED, message personal_group_read_only)
+--    and link_for_group, the inbound hook's read, returns no row for it.
 --  * 146/173's whatsapp_group_unread_count reads visible_ids, so it
 --    follows without change.
 --
@@ -56,9 +61,11 @@
 -- back the unfiltered staff-number triggers (a number in a personal
 -- group then logs a WARNING and its company grants in the same
 -- statement are lost) and its backfill fails on the refusal; re-applying
--- 355 puts back the company-only desk mirror. Re-apply 388 after any of
--- them. (The 194 to_regprocedure pattern would mean editing five
--- earlier files; this file is the one place the rule lives.)
+-- 355 puts back the company-only desk mirror and a desk link that
+-- accepts a personal group (the desk bot would then answer from a staff
+-- member's own phone). Re-apply 388 after any of them. (The 194
+-- to_regprocedure pattern would mean editing five earlier files; this
+-- file is the one place the rule lives.)
 --
 -- No refusal scan: before this file no group could sit on a personal
 -- number (208's guard), so every existing row is a company group and
@@ -379,3 +386,84 @@ AS $$
 $$;
 COMMENT ON FUNCTION public.desk_group_can_see(uuid, uuid, uuid) IS
   'whatsapp_group_visible_ids with the actor passed in, for live staff of p_account: owner/admin every group; else a company group created or managed by the actor or, for a team leader, a person in a team they lead; a personal-number group whose owner is the actor or in a team they lead. Never a submission group''s mirror. Migrations 355, 388.';
+
+-- ---------- 7. The desk never links a personal group (355) ----------
+
+-- 355's bodies, with the personal-group refusal / filter added; the
+-- grants are 355's (CREATE OR REPLACE keeps them).
+
+-- Owner / admin / team leader who can see the group: link it to a bank
+-- (NULL bank removes the link). Replies only with intake. Never a
+-- personal-number group (388).
+CREATE OR REPLACE FUNCTION public.desk_group_link_set(p_actor uuid, p_account uuid, p_group uuid, p_bank_code text,
+  p_intake boolean, p_replies boolean, p_now timestamptz DEFAULT NULL)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_wa text;
+BEGIN
+  IF coalesce(public.case_account_role(p_account, p_actor) IN ('team_lead', 'admin', 'super_admin'), false) IS NOT TRUE THEN
+    PERFORM public.desk_refuse('desk_group_link_set', 'NOT_ALLOWED', 'owners, admins and team leaders only');
+  END IF;
+  IF p_group IS NULL OR NOT public.desk_group_can_see(p_actor, p_account, p_group) THEN
+    PERFORM public.desk_refuse('desk_group_link_set', 'GROUP_NOT_FOUND', 'a group of this workspace you can see');
+  END IF;
+  -- A personal-number group is read and reply only and no bot runs on a
+  -- personal number (190): the desk would file and answer from a staff
+  -- member's own phone (388).
+  IF EXISTS (SELECT 1 FROM public.whatsapp_groups g
+              WHERE g.id = p_group AND g.account_id = p_account AND g.personal_owner_id IS NOT NULL) THEN
+    PERFORM public.desk_refuse('desk_group_link_set', 'NOT_ALLOWED', 'personal_group_read_only: a group on a personal number is never linked');
+  END IF;
+  IF p_bank_code IS NULL THEN
+    DELETE FROM public.desk_group_links l WHERE l.account_id = p_account AND l.group_id = p_group;
+    RETURN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.case_banks b WHERE b.account_id = p_account AND b.code = p_bank_code) THEN
+    PERFORM public.desk_refuse('desk_group_link_set', 'BANK_NOT_FOUND', 'a bank of this workspace');
+  END IF;
+  IF p_intake IS NULL OR p_replies IS NULL OR (p_replies AND NOT p_intake) THEN
+    PERFORM public.desk_refuse('desk_group_link_set', 'INVALID', 'replies only with intake on');
+  END IF;
+  -- Each of our numbers keeps its own whatsapp_groups row for one WhatsApp
+  -- group and message ids differ per gateway: a second linked row would
+  -- file and reply twice. Two numbers' rows linked at once would both pass
+  -- the check, so the check and the insert hold one lock per WhatsApp group.
+  SELECT g.wa_group_id INTO v_wa FROM public.whatsapp_groups g WHERE g.id = p_group AND g.account_id = p_account;
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_account::text || ':' || coalesce(v_wa, p_group::text), 0));
+  IF EXISTS (SELECT 1 FROM public.whatsapp_groups g, public.whatsapp_groups o, public.desk_group_links ol WHERE g.id = p_group AND g.account_id = p_account AND o.account_id = g.account_id AND o.wa_group_id = g.wa_group_id AND o.id <> g.id AND ol.account_id = o.account_id AND ol.group_id = o.id) THEN
+    PERFORM public.desk_refuse('desk_group_link_set', 'GROUP_ALREADY_LINKED', 'a group not linked through another of our numbers');
+  END IF;
+  INSERT INTO public.desk_group_links AS l (account_id, group_id, bank_code, intake_enabled, replies_enabled,
+                                            updated_by, updated_at)
+  VALUES (p_account, p_group, p_bank_code, p_intake, p_replies, p_actor, coalesce(p_now, now()))
+  ON CONFLICT (account_id, group_id) DO UPDATE
+     SET bank_code = excluded.bank_code, intake_enabled = excluded.intake_enabled,
+         replies_enabled = excluded.replies_enabled, updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at;
+END;
+$$;
+
+-- The inbound hook (no actor): one group's link, or no row for an
+-- unlinked group, a submission group's mirror or a personal-number
+-- group (388).
+CREATE OR REPLACE FUNCTION public.desk_group_link_for_group(p_account uuid, p_group uuid)
+RETURNS TABLE (bank_code text, intake_enabled boolean, replies_enabled boolean, bank_name text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT l.bank_code, l.intake_enabled, l.replies_enabled, b.name
+    FROM public.desk_group_links l
+    JOIN public.case_banks b ON b.account_id = l.account_id AND b.code = l.bank_code
+   WHERE l.account_id = p_account AND l.group_id = p_group
+     AND NOT public.desk_group_is_mirror(p_account, p_group)
+     AND NOT EXISTS (SELECT 1 FROM public.whatsapp_groups g
+                      WHERE g.id = p_group AND g.account_id = p_account
+                        AND g.personal_owner_id IS NOT NULL)
+$$;
