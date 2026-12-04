@@ -40,6 +40,18 @@ one undoes a protection below.
 8. **Keep it current**: `npm audit` and the Supabase images. At
    2026-11-25, `npm audit` reports no known vulnerabilities.
 
+## Code scanning
+
+`.github/workflows/codeql.yml` runs GitHub's CodeQL on every pull request,
+every push to `main` and weekly: the TypeScript/JavaScript (the app,
+`mcp-server/`, `copilot/`) with the `security-extended` queries, and the
+workflow files. Findings appear under Security → Code scanning and on the
+pull request. Read the first scan's findings, fix or dismiss each with a
+reason, then make "Analyze (javascript-typescript)" a required check in
+branch protection. CI's `npm audit --omit=dev --audit-level=high` and
+GitHub's secret scanning with push protection cover dependencies and
+committed secrets.
+
 ## Cross-site requests (CSRF)
 
 Every dashboard API call is authenticated by the session cookie, which a

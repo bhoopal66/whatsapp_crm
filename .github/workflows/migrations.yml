@@ -2003,6 +2003,28 @@ jobs:
       - name: Verify brain sync (384)
         run: supabase db query --local --file supabase/ci/verify-brain-sync.sql
 
+      # Migration 385: a deal created through the public API carries its
+      # idempotency key in deals.api_ref; one key holds one deal, NULLs
+      # never collide, and a member cannot set or change it. Rolled back.
+      - name: Verify deal API key (385)
+        run: supabase db query --local --file supabase/ci/verify-deal-api-ref.sql
+
+      # Migration 386: customer document reading. Settings start off and
+      # only an owner/admin writes them; a reading is seen exactly by who
+      # sees its document (and the definer's restatement agrees); an agent
+      # who sees the customer confirms; clients write neither table nor
+      # doc-enhanced/; the claim's lease and token; the erase. Rolled back.
+      - name: Verify customer document reading (386)
+        run: supabase db query --local --file supabase/ci/verify-doc-reading.sql
+
+      # Migration 387: conversion chance. Settings start off and only an
+      # owner/admin writes them; clients write no score and the service
+      # role never updates one; a personal chat is never scored; a score
+      # is seen exactly by who sees its chat; it goes with its chat; the
+      # export and the erase. Rolled back.
+      - name: Verify conversion scores (387)
+        run: supabase db query --local --file supabase/ci/verify-conversion-scores.sql
+
       # Migration 390: 'deepseek' is allowed wherever an AI provider or a
       # transfer destination is checked (ai_configs, ai_usage_log,
       # message_translations, ai_transfer_log). Rolled back.

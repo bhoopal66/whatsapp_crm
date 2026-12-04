@@ -238,6 +238,15 @@ export function canRetryCustomerDocuments(role: AccountRole): boolean {
 }
 
 /**
+ * Agent and up: confirm (and correct) the text read from a customer
+ * document they can see (doc_reading_confirm, migration 386). Viewers
+ * read it.
+ */
+export function canConfirmDocReadings(role: AccountRole): boolean {
+  return hasMinRole(role, 'agent');
+}
+
+/**
  * Owner / admin: place or lift a legal hold on a call recording
  * (pbx_set_recording_hold, migration 093). A hold keeps the audio past
  * the retention period and blocks the owner's erasure.
@@ -311,6 +320,15 @@ export function canSendMessages(role: AccountRole): boolean {
  * @mention teammates (migration 241's insert policy). Viewers read them.
  */
 export function canWriteChatNotes(role: AccountRole): boolean {
+  return hasMinRole(role, 'agent');
+}
+
+/**
+ * Agent and up: run a conversion-chance check on a chat they can see
+ * (migration 387; the route's requireRole('agent')). Viewers read the
+ * scores.
+ */
+export function canCheckConversionChance(role: AccountRole): boolean {
   return hasMinRole(role, 'agent');
 }
 

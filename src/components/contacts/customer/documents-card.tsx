@@ -5,6 +5,8 @@
 // sent. GET /api/contacts/[id]/documents reads with the caller's RLS
 // client, so whoever sees the page sees what they may. Owners and
 // admins can put a file the NAS worker could not save back in its queue.
+// Under each row, the text read from it (migration 386, DocReadingPanel),
+// from GET …/documents/readings; a failed or missing read shows nothing.
 
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -26,7 +28,12 @@ import {
 import { cn } from '@/lib/utils';
 
 import { SideCard } from './customer-cards';
+import { DocReadingPanel } from './doc-reading-panel';
 import { browserMediaUrl } from '@/lib/media/own-object';
+import {
+  parseReadingsResponse,
+  type ReadingView,
+} from '@/lib/doc-reading/view';
 
 const chip =
   'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium';
@@ -46,6 +53,11 @@ export function DocumentsCard({ contactId }: { contactId: string }) {
   const [copied, setCopied] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [readings, setReadings] = useState<{
+    enabled: boolean;
+    byDocument: Record<string, ReadingView>;
+  } | null>(null);
+  const [readingsReload, setReadingsReload] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -67,6 +79,25 @@ export function DocumentsCard({ contactId }: { contactId: string }) {
       live = false;
     };
   }, [contactId, reload]);
+
+  // The readings load on their own: a database without 386, or a failed
+  // read, leaves the documents list exactly as it was.
+  useEffect(() => {
+    let live = true;
+    void fetch(
+      `/api/contacts/${encodeURIComponent(contactId)}/documents/readings`,
+      { cache: 'no-store' }
+    )
+      .then(async (r) => {
+        if (!live || !r.ok) return;
+        const parsed = parseReadingsResponse(await r.json().catch(() => null));
+        if (live && parsed) setReadings(parsed);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [contactId, reload, readingsReload]);
 
   const copyRef = useCallback(async (ref: string) => {
     try {
@@ -204,6 +235,17 @@ export function DocumentsCard({ contactId }: { contactId: string }) {
                           </a>
                         )}
                       </div>
+                      {readings && (
+                        <DocReadingPanel
+                          contactId={contactId}
+                          documentId={d.id}
+                          reading={readings.byDocument[d.id] ?? null}
+                          enabled={readings.enabled}
+                          originalUrl={d.url}
+                          originalIsImage={d.kind === 'image'}
+                          onChanged={() => setReadingsReload((n) => n + 1)}
+                        />
+                      )}
                     </div>
                   </li>
                 );

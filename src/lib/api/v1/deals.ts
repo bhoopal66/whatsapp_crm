@@ -217,3 +217,28 @@ export async function loadStageNames(
     ((data ?? []) as Row[]).map((s) => [s.id as string, s.name as string])
   );
 }
+
+/** One deal of this workspace, as stored and as the API shows it. */
+export async function readApiDeal(
+  db: SupabaseClient,
+  accountId: string,
+  id: string
+): Promise<{ row: Record<string, unknown>; deal: ApiDeal } | null> {
+  const { data, error } = await db
+    .from('deals')
+    .select(DEAL_COLUMNS)
+    .eq('id', id)
+    .eq('account_id', accountId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const row = data as Record<string, unknown>;
+  const [stageNames, people] = await Promise.all([
+    loadStageNames(db, accountId, row.stage_id ? [row.stage_id as string] : []),
+    loadPeople(db, accountId, {
+      profileIds: row.assigned_to ? [row.assigned_to as string] : [],
+      userIds: row.user_id ? [row.user_id as string] : [],
+    }),
+  ]);
+  return { row, deal: serializeDeal(row, stageNames, people) };
+}

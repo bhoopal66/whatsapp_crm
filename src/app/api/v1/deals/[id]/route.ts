@@ -15,46 +15,14 @@
 // workspace, and an owner who is staff of this workspace.
 // ============================================================
 
-import type { SupabaseClient } from '@supabase/supabase-js';
-
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
-import {
-  DEAL_COLUMNS,
-  loadPeople,
-  loadStageNames,
-  serializeDeal,
-  type ApiDeal,
-} from '@/lib/api/v1/deals';
+import { readApiDeal as readDeal } from '@/lib/api/v1/deals';
 import { dealUpdateRow, parseDealPatch } from '@/lib/api/v1/deal-patch';
 import { isUuid } from '@/lib/chat/mentions';
 import { STAFF_ROLES } from '@/lib/auth/roles';
 
 type Params = { params: Promise<{ id: string }> };
-
-async function readDeal(
-  db: SupabaseClient,
-  accountId: string,
-  id: string
-): Promise<{ row: Record<string, unknown>; deal: ApiDeal } | null> {
-  const { data, error } = await db
-    .from('deals')
-    .select(DEAL_COLUMNS)
-    .eq('id', id)
-    .eq('account_id', accountId)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) return null;
-  const row = data as Record<string, unknown>;
-  const [stageNames, people] = await Promise.all([
-    loadStageNames(db, accountId, row.stage_id ? [row.stage_id as string] : []),
-    loadPeople(db, accountId, {
-      profileIds: row.assigned_to ? [row.assigned_to as string] : [],
-      userIds: row.user_id ? [row.user_id as string] : [],
-    }),
-  ]);
-  return { row, deal: serializeDeal(row, stageNames, people) };
-}
 
 export async function GET(request: Request, { params }: Params) {
   try {

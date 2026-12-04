@@ -68,7 +68,9 @@ export function resolveLink(
   } catch {
     return null;
   }
-  if (parsed.protocol === 'javascript:') return null;
+  // Script-bearing schemes are never a link to show or copy.
+  if (['javascript:', 'data:', 'vbscript:'].includes(parsed.protocol))
+    return null;
   const openable = parsed.protocol === 'http:' || parsed.protocol === 'https:';
   return {
     url: parsed.href,

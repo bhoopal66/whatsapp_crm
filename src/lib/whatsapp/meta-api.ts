@@ -205,12 +205,42 @@ export async function throwMetaError(response: Response, fallback: string): Prom
   throw new MetaError(message, response.status, code, subcode, details)
 }
 
+/** Meta's object ids (phone number, WABA, app, template) are digits. */
+export function isMetaGraphId(id: unknown): id is string {
+  return typeof id === 'string' && /^\d{1,30}$/.test(id)
+}
+
+/**
+ * Whether `url` is an https URL on graph.facebook.com whose path has no
+ * dot segments, written or encoded: an id that slipped in as `../me`
+ * would aim the workspace's token at another Graph endpoint.
+ */
+export function isGraphApiUrl(url: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  if (parsed.protocol !== 'https:' || parsed.host !== 'graph.facebook.com') return false
+  if (parsed.username || parsed.password) return false
+  // Judged on the text as written: the URL parser has already resolved
+  // `..` by the time `pathname` can be read.
+  const rawPath = url.slice(url.indexOf('graph.facebook.com') + 'graph.facebook.com'.length).split(/[?#]/)[0]
+  return !/(^|\/)(\.|%2e){1,2}(\/|$)/i.test(rawPath) && !/%2f|%5c|\\/i.test(rawPath)
+}
+
 /**
  * `fetch` with a deadline. Every Graph call in this module goes through
  * it so one unresponsive upstream cannot hold a serverless invocation
  * open until the platform kills it mid-write.
  */
 export async function metaFetch(url: string, init?: RequestInit): Promise<Response> {
+  if (!isGraphApiUrl(url)) {
+    // Every caller builds a Graph URL or follows Graph's own paging link;
+    // anything else would carry the workspace's token somewhere else.
+    throw new MetaError('Refused a request outside the Meta Graph API.', 400)
+  }
   try {
     return await fetch(url, { ...init, signal: AbortSignal.timeout(META_TIMEOUT_MS) })
   } catch (err) {
@@ -488,7 +518,8 @@ export async function sendTextMessage(
   return { messageId: data.messages[0].id }
 }
 
-export type MediaKind = 'image' | 'video' | 'document' | 'audio'
+export const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const
+export type MediaKind = (typeof MEDIA_KINDS)[number]
 
 export interface SendMediaMessageArgs {
   phoneNumberId: string
@@ -526,6 +557,10 @@ export async function sendMediaMessage(
   // Audio accepts neither caption nor filename per Meta's spec — adding
   // either yields a 400. image/video/document accept a caption; only
   // document accepts a filename.
+  // A runtime check too: `kind` becomes a key of the body Meta gets.
+  if (!(MEDIA_KINDS as readonly string[]).includes(kind)) {
+    throw new MetaError(`Unsupported media kind.`, 400)
+  }
   const media: Record<string, unknown> = { link }
   if (caption && kind !== 'audio') media.caption = caption
   if (kind === 'document' && filename) media.filename = filename

@@ -26,7 +26,7 @@ each renewal motion.
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: the renewal calendar (renewal deals, contracts, or renewal-date fields); say which was used | no (files fallback: uploaded renewals/contracts export) |
-| taamul-connect | renewal deals (`list_pipelines`, `list_deals`); WhatsApp engagement with the account's contacts - who wrote last, days since the customer's last message, reply speed, chats gone quiet; escalations and champion/signer changes raised in chat (`list_contacts`, `list_conversations`, `list_messages`) | no |
+| taamul-connect | renewal deals (`list_pipelines`, `list_deals`); a missing renewal deal the user accepts (`create_deal`, when writes are on and the key has `deals:write`); WhatsApp engagement with the account's contacts - who wrote last, days since the customer's last message, reply speed, chats gone quiet; escalations and champion/signer changes raised in chat (`list_contacts`, `list_conversations`, `list_messages`) | no |
 | chat | escalations raised internally | no |
 
 ## Inputs
@@ -105,10 +105,19 @@ existing Taamul deal (amount, close date) goes through
 `if_updated_at` on the user's go-ahead, verified from the deal it
 returns; when `update_deal` is absent (writes off, or no `deals:write`)
 or refuses (quote it), the fix is a checklist for the Taamul pipeline
-board. A Taamul deal cannot be created through the server: a missing
-renewal opp is a checklist for the pipeline board, or goes to another
-connected CRM that can write. A Taamul deal is never written in a
-scheduled run; the fix stays a proposal. Other scheduled runs make only
+board. A missing Taamul renewal deal: first `list_deals` with the
+customer's `contact_id`, and when an open renewal deal for the same
+contract already exists, propose fixing it instead of opening a
+duplicate. Otherwise show the deal `create_deal` would open: title,
+pipeline and stage (names from `list_pipelines`), value and currency,
+expected close date (worked back from the contract end date), owner (by
+name), the contact or chat, and the evidence. Call `create_deal` only
+when the user asks for it or accepts it, then link the deal it returns.
+When `create_deal` is absent (writes off, or no `deals:write`) or
+refuses (quote it), the missing renewal opp is a checklist for the
+pipeline board, or goes to another connected CRM that can write. A
+Taamul deal is never written or created in a scheduled run; the fix or
+the new deal stays a proposal. Other scheduled runs make only
 the fixes the user set the schedule up to make; the radar and other proposed fixes queue for a human turn. A value, record or contact taken from a transcript, WhatsApp message, team chat or enrichment is never written in a scheduled run, even when the schedule was set up to make that kind of update; it stays a proposal with its source line.
 
 For a single named account, expand into a renewal prep brief: history,
@@ -126,8 +135,9 @@ tiers:
                 escalation signals;
                 fixes as checklist
   gated-writes: record fixes via update-opportunity (a Taamul deal
-                with update_deal) and renewal-opp creation in a crm
-                that can write (a new Taamul deal stays a checklist),
+                with update_deal) and renewal-opp creation (a new
+                Taamul deal with create_deal after a list_deals
+                duplicate check, or a crm that can write),
                 as the user accepts, within connector permissions,
                 verified per record
 ```

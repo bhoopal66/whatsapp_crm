@@ -7,6 +7,7 @@ import { safeStoredMime } from '@/lib/storage/safe-mime';
 import { pbxApiFor, PbxConnectionError, type PbxHandle } from './connection';
 import { PBX_API_MAX_BYTES, PBX_AUDIO_MAX_BYTES, pbxFetch } from './safe-fetch';
 import { YeastarError } from './yeastar/errors';
+import { logText } from '@/lib/log-text';
 
 /**
  * Copies each call's recording off the PBX once, into the private
@@ -444,7 +445,9 @@ export async function fetchPendingRecordings(
       }
       let gaveUp = false;
       summary.failed++;
-      console.warn(`[pbx] recording of call ${callId}: ${message(err)}`);
+      console.warn(
+        `[pbx] recording of call ${logText(callId)}: ${logText(message(err))}`
+      );
       try {
         await writePending(db, call, (meta) => {
           const attempts = Number(meta.recording_attempts ?? 0) + 1;

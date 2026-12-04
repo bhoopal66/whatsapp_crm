@@ -182,6 +182,13 @@ vi.mock('@/lib/api/v1/message-keys', () => ({
   purgeMessageKeys: h.keyPurge,
 }));
 vi.mock('@/lib/pbx/housekeeping', () => ({ runPbxCron: h.pbx }));
+vi.mock('@/lib/doc-reading/server', () => ({
+  runDocReadingTickNow: vi.fn(async () => ({
+    claimed: 0,
+    settled: {},
+    stoppedEarly: false,
+  })),
+}));
 vi.mock('@/lib/chat/file-cleanup', () => ({ runChatFileSweep: h.chatFiles }));
 vi.mock('@/lib/push/dispatch', () => ({ dispatchPush: h.push }));
 vi.mock('@/lib/calendar/reminders', () => ({

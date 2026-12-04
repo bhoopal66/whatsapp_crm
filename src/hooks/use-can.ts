@@ -2,6 +2,8 @@
 
 import { useAuth } from '@/hooks/use-auth';
 import {
+  canCheckConversionChance,
+  canConfirmDocReadings,
   canCreateMeetings,
   canDeleteAccount,
   canEditSettings,
@@ -29,8 +31,10 @@ export type CanAction =
   | 'transfer-ownership'
   | 'create-meetings'
   | 'retry-customer-documents'
+  | 'confirm-doc-readings'
   | 'write-chat-notes'
-  | 'export-reports';
+  | 'export-reports'
+  | 'check-conversion-chance';
 
 /**
  * Inline alternative to `<RequireRole>` for places that need a
@@ -66,10 +70,14 @@ export function useCan(action: CanAction): boolean {
       return canCreateMeetings(accountRole);
     case 'retry-customer-documents':
       return canRetryCustomerDocuments(accountRole);
+    case 'confirm-doc-readings':
+      return canConfirmDocReadings(accountRole);
     case 'write-chat-notes':
       return canWriteChatNotes(accountRole);
     case 'export-reports':
       return canExportReports(accountRole);
+    case 'check-conversion-chance':
+      return canCheckConversionChance(accountRole);
     default: {
       // Exhaustiveness check — adding a new `CanAction` without a
       // case here fails the typecheck because TS narrows `action`

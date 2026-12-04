@@ -21,10 +21,13 @@ pipelines, deals and follow-up tasks.
 | `send_message` | Sending a WhatsApp text inside the window, or an approved template outside it (writes on, when you ask) |
 | `create_contact`, `update_contact` | Adding or correcting a contact (writes on, when you ask) |
 | `send_broadcast`, `get_broadcast` | A template to many customers, only when you ask and confirm |
+| `list_templates` | The approved templates that can reach a customer outside the 24-hour window, with their variables in send order |
 | `list_pipelines` | Pipelines and their stages in order |
 | `list_deals`, `get_deal` | Deals: value, stage, close date, notes, contact, chat, and owner by name |
+| `create_deal` | Opening a deal, in the first stage by default, after you see what it will be (writes on, `deals:write`) |
 | `update_deal` | Changing a deal's stage, status, value, close date, notes or owner, after you see the before and after (writes on, `deals:write`) |
 | `list_tasks` | Open and done follow-up tasks, by customer, chat, deal or person |
+| `assign_conversation` | Handing a chat to its owner when a lead is routed, after you agree (writes on, `conversations:assign`) |
 | `create_task` | A follow-up task with a due time, assigned to the chat's agent by default (writes on, when you ask) |
 
 It needs `TAAMUL_BASE_URL` and `TAAMUL_API_KEY` in the environment;

@@ -494,3 +494,30 @@ describe('POST /api/whatsapp/config/meta — failed reads', () => {
     });
   });
 });
+
+describe('POST /api/whatsapp/config/meta — ids are numbers (code scanning #1, #21)', () => {
+  it('refuses a phone number id or WABA id that is not digits, before any Graph call', async () => {
+    for (const body of [
+      { phone_number_id: '../me/accounts', waba_id: WABA },
+      { phone_number_id: `${PHONE}?fields=access_token`, waba_id: WABA },
+      { phone_number_id: PHONE, waba_id: '../../me' },
+      { phone_number_id: 'abc', waba_id: WABA },
+    ]) {
+      const res = await save(body);
+      expect(res.status).toBe(400);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(db.writes).toEqual([]);
+  });
+
+  it('still saves digit ids', async () => {
+    db.existing = {
+      id: 'cfg-meta',
+      access_token: 'stored-token',
+      phone_number_id: PHONE,
+      waba_id: WABA,
+    };
+    const res = await save({ phone_number_id: PHONE, waba_id: WABA });
+    expect(res.status).toBe(200);
+  });
+});
