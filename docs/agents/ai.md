@@ -3,8 +3,10 @@
 ### AI (`lib/ai/*`)
 
 Bring-your-own-key: the account stores an OpenAI, Anthropic or
-DeepSeek key (encrypted) plus an optional separate embeddings key
-(always OpenAI: DeepSeek has none). `providers/` holds the HTTP
+DeepSeek key (encrypted) plus an optional separate embeddings key, OpenAI
+or OpenRouter (`ai_configs.embeddings_provider`, 395; DeepSeek has none).
+A key is only ever sent to the provider that issued it: TTS and the
+conversion sidecar use an OpenAI key only, never an OpenRouter one. `providers/` holds the HTTP
 clients behind one shape (DeepSeek over `openai-compatible.ts`,
 non-thinking mode); `generate.ts` drafts,
 `auto-reply.ts` is the bot (per-conversation reply cap, `handoff.ts`
@@ -24,7 +26,7 @@ the migrations and fails when the newest CHECK and the TS list differ.
 message (Unicode word boundaries, trailing `*` for prefix match), a
 `retrieval_min_score` cosine floor the best knowledge chunk must clear
 (only meaningful with an embeddings key), and `strict_grounding`, which
-makes the knowledge base the model's *only* source. A gate hand-off
+makes the knowledge base the model's _only_ source. A gate hand-off
 sends `handoff_message` to the customer (and so does a model hand-off
 without a closing line) and stamps
 `conversations.ai_handoff_reason` (`keyword` / `no_knowledge` / `model`
@@ -32,7 +34,8 @@ without a closing line) and stamps
 (054). Every gate is off by default.
 
 The knowledge base is hybrid retrieval: `chunk.ts` splits documents,
-`embeddings.ts` embeds with OpenAI `text-embedding-3-small` (1536 dims,
+`embeddings.ts` embeds with OpenAI `text-embedding-3-small`, directly or
+through OpenRouter's `openai/text-embedding-3-small` (1536 dims,
 matching the `vector(1536)` column in migration 030 — changing the model
 means a migration), and `knowledge.ts` retrieves semantically when an
 embeddings key exists, topped up with Postgres full-text. With no
@@ -42,18 +45,19 @@ with a floor or strict grounding the bot hands off (`error`), except on a
 short turn. Gap questions are masked before they are stored or embedded.
 
 **AI agent v2 (migration 077, `docs/ai-agent.md`).**
-- *Tiers.* `ai_configs.model` is the standard tier; `model_small` / `model_large` are the others. `router.ts` picks one per message: a TypeSafe route judgment (`lib/typesafe/checks/route.ts`, `qs-route-v1`), run in parallel with triage, else a heuristic. The route judgment is not a safety check: it is not in `ts_account_settings`, never written to `ts_decision_log`, and has its own breaker key.
-- *Escalation.* At most one extra generation per dispatch, plus one guardrail rewrite on the large model.
-- *Held drafts.* A guardrail **hold** is queued in `conversations.ai_pending_draft` for Send / Edit / Discard (`/api/ai/pending-draft`, claim-then-send). It is written by the hand-off's own conditional update, so a chat a person took meanwhile gets neither. A **block** is never queued.
-- *Pauses.* `ai_paused_reason` records why the bot is paused. The `agent_reply` pause is set by a `messages` trigger, never by app code, and only that pause auto-resumes.
-- *Cut-off answers.* The adapters set `truncated` (the output cap, the context window, a refusal, a content filter) and every caller of an adapter runs `assertComplete`, which throws `AiError` `truncated`: half an answer, or a lost `[[HANDOFF]]`, never goes out. OpenAI reasoning models (by id) get `OPENAI_REASONING_TOKENS` on top of the cap.
-- *One provider call.* Only `provider-call.ts` imports the adapters (scanned by its test): it masks every turn and calls `assertAiTransfer`. Text that is sent on (Translate into Arabic) carries `⟦n⟧` placeholders, restored only if each comes back exactly once (`translate_unsafe` otherwise).
-- *Outcomes.* Every dispatch records one outcome (`outcomes.ts`) on the conversation and in `ai_reply_events`. That record is how "why didn't the AI reply" gets answered, so an exit path without one is a bug.
-- *Sales chats only.* The bot stands down (`skipped_number`) for a personal chat, an `inbox_department` other than sales, a chat with an `hr_conversations` row (closed too) and a message on an HR line; a check that cannot be read records `error` and sends nothing. `hr_lines` has no service-role grant: the line is asked of `hr_is_line` (279), before it of `hr_auto_open_recruiter`, which answers `off` while auto-open is off.
-- *Time budget.* The dispatch runs on a deadline inside the 60 s `after()`. A step that cannot fit is skipped in favour of a hand-off, never left to be killed.
-- *Partner banks (078).* `ts_account_settings.partner_banks` (`{codes, custom}`) is the account's own list for the guardrail; NULL means the built-in `PARTNER_BANK_CODES` (`lib/typesafe/banks.ts`). Parsed tolerantly by `parsePartnerBanks`.
-- *Important pin (078).* `conversations.ai_attention_at` is stamped at hand-off; the inbox pins those chats with a red "Important" label (`lib/inbox/attention.ts`). A person's reply clears it via 077's messages trigger (`ai_pause_on_agent_reply()`), whatever the AI config now says; Take over / Resume / acting on a held draft clear it too.
-- *Every number (079).* `ai_configs.reply_on_all_numbers` (default false) answers on the number the customer wrote to instead of only the `ai_reply` route; a chat pinned with `send_channel_id` is left alone.
+
+- _Tiers._ `ai_configs.model` is the standard tier; `model_small` / `model_large` are the others. `router.ts` picks one per message: a TypeSafe route judgment (`lib/typesafe/checks/route.ts`, `qs-route-v1`), run in parallel with triage, else a heuristic. The route judgment is not a safety check: it is not in `ts_account_settings`, never written to `ts_decision_log`, and has its own breaker key.
+- _Escalation._ At most one extra generation per dispatch, plus one guardrail rewrite on the large model.
+- _Held drafts._ A guardrail **hold** is queued in `conversations.ai_pending_draft` for Send / Edit / Discard (`/api/ai/pending-draft`, claim-then-send). It is written by the hand-off's own conditional update, so a chat a person took meanwhile gets neither. A **block** is never queued.
+- _Pauses._ `ai_paused_reason` records why the bot is paused. The `agent_reply` pause is set by a `messages` trigger, never by app code, and only that pause auto-resumes.
+- _Cut-off answers._ The adapters set `truncated` (the output cap, the context window, a refusal, a content filter) and every caller of an adapter runs `assertComplete`, which throws `AiError` `truncated`: half an answer, or a lost `[[HANDOFF]]`, never goes out. OpenAI reasoning models (by id) get `OPENAI_REASONING_TOKENS` on top of the cap.
+- _One provider call._ Only `provider-call.ts` imports the adapters (scanned by its test): it masks every turn and calls `assertAiTransfer`. Text that is sent on (Translate into Arabic) carries `⟦n⟧` placeholders, restored only if each comes back exactly once (`translate_unsafe` otherwise).
+- _Outcomes._ Every dispatch records one outcome (`outcomes.ts`) on the conversation and in `ai_reply_events`. That record is how "why didn't the AI reply" gets answered, so an exit path without one is a bug.
+- _Sales chats only._ The bot stands down (`skipped_number`) for a personal chat, an `inbox_department` other than sales, a chat with an `hr_conversations` row (closed too) and a message on an HR line; a check that cannot be read records `error` and sends nothing. `hr_lines` has no service-role grant: the line is asked of `hr_is_line` (279), before it of `hr_auto_open_recruiter`, which answers `off` while auto-open is off.
+- _Time budget._ The dispatch runs on a deadline inside the 60 s `after()`. A step that cannot fit is skipped in favour of a hand-off, never left to be killed.
+- _Partner banks (078)._ `ts_account_settings.partner_banks` (`{codes, custom}`) is the account's own list for the guardrail; NULL means the built-in `PARTNER_BANK_CODES` (`lib/typesafe/banks.ts`). Parsed tolerantly by `parsePartnerBanks`.
+- _Important pin (078)._ `conversations.ai_attention_at` is stamped at hand-off; the inbox pins those chats with a red "Important" label (`lib/inbox/attention.ts`). A person's reply clears it via 077's messages trigger (`ai_pause_on_agent_reply()`), whatever the AI config now says; Take over / Resume / acting on a held draft clear it too.
+- _Every number (079)._ `ai_configs.reply_on_all_numbers` (default false) answers on the number the customer wrote to instead of only the `ai_reply` route; a chat pinned with `send_channel_id` is left alone.
 
 **Approved answers (migration 081, `lib/kb/*`, `docs/ai-agent.md`).**
 `ai_configs.answer_mode = 'approved'` is a bot that **never writes

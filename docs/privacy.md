@@ -129,13 +129,13 @@ Settings → Privacy → Retention. Turn on a kind of data, give it a number
 of days (30 at least) and choose delete or blank. The automations cron
 sweeps once a day:
 
-| Kind | Delete | Blank |
-|---|---|---|
-| Deal room messages | yes | yes |
-| WhatsApp group messages | yes | yes |
-| HR automated message texts (sent, failed or cancelled) | | yes |
-| Decided HR AI drafts | yes | |
-| Call records (numbers and notes; only once the recording is gone) | | yes |
+| Kind                                                              | Delete | Blank |
+| ----------------------------------------------------------------- | ------ | ----- |
+| Deal room messages                                                | yes    | yes   |
+| WhatsApp group messages                                           | yes    | yes   |
+| HR automated message texts (sent, failed or cancelled)            |        | yes   |
+| Decided HR AI drafts                                              | yes    |       |
+| Call records (numbers and notes; only once the recording is gone) |        | yes   |
 
 - **Preview until applied.** Until you switch **Apply** on, the sweep
   only counts what it would remove and logs that.
@@ -170,7 +170,9 @@ These features send customer text to providers outside the UAE:
   (its privacy policy); it is its own destination in the transfer
   register (`deepseek`, migration 390), never logged as OpenAI;
 - HR AI drafts;
-- semantic search of the knowledge base (OpenAI embeddings);
+- semantic search of the knowledge base (OpenAI embeddings, directly or
+  through OpenRouter, US, which passes texts to OpenAI or Azure; its own
+  destination in the transfer register, `openrouter`, migration 395);
 - the safety checks and insights (Jev / TypeSafe, US);
 - call transcripts, only when `CALL_TRANSCRIBE_URL` points at OpenAI
   rather than your own service (see [call-transcripts.md](call-transcripts.md));
@@ -206,10 +208,10 @@ Settings → Privacy → Sending customer text to AI providers:
 
 All under `/api/privacy`, owners and admins, every answer `no-store`.
 
-| Route | Does |
-|---|---|
-| `POST /export` `{ contactId }` | the customer's data, as a download |
-| `POST /erase` `{ contactId, dryRun, confirm }` | preview or erase |
-| `GET/POST /legal-hold` | read, place (with a reason) or release a hold |
-| `GET/PUT /retention` | the retention policy and Apply |
-| `GET/PUT /ai-transfer` | the AI transfer basis and Require |
+| Route                                          | Does                                          |
+| ---------------------------------------------- | --------------------------------------------- |
+| `POST /export` `{ contactId }`                 | the customer's data, as a download            |
+| `POST /erase` `{ contactId, dryRun, confirm }` | preview or erase                              |
+| `GET/POST /legal-hold`                         | read, place (with a reason) or release a hold |
+| `GET/PUT /retention`                           | the retention policy and Apply                |
+| `GET/PUT /ai-transfer`                         | the AI transfer basis and Require             |

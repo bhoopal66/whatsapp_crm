@@ -24,8 +24,19 @@ mode.
   is picked; record the legal basis in Settings → Privacy before
   switching it on (see [privacy.md](privacy.md)).
 - DeepSeek has **no embeddings**: knowledge-base meaning search needs the
-  separate OpenAI embeddings key, and without it the bot searches by
-  keywords. Text-to-speech and transcription also use an OpenAI key.
+  separate embeddings key, and without it the bot searches by keywords.
+- The **embeddings key** is an OpenAI key or, since migration 395, an
+  **OpenRouter** key (Settings → AI Agents → Embeddings key → provider,
+  then paste the key, **Test key**, **Save**). OpenRouter serves the same
+  OpenAI model (`openai/text-embedding-3-small`, 1536 dimensions), and the
+  CRM asks it to use only OpenAI or Azure, so knowledge already indexed
+  stays searchable without a re-index. Texts go to OpenRouter (US), which
+  passes them to OpenAI or Azure; the transfer register logs them as
+  `openrouter`. Switching provider needs a newly typed key: a key saved for
+  one provider is never sent to the other.
+- Text-to-speech (the voice library) and transcription need an **OpenAI**
+  key: the Assistant's own OpenAI key or an OpenAI embeddings key, never
+  an OpenRouter one. The conversion score needs one too.
 
 ## Model tiers
 
