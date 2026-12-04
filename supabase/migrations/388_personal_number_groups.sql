@@ -80,14 +80,33 @@
 
 SET lock_timeout = '5s';
 
-DO $$ BEGIN
+-- Preconditions, before any change. As 130: the check stores the
+-- refusal and makes the session read-only without raising (so it
+-- persists under autocommit), the next statement raises it; a plain
+-- `psql -f` carries on and the read-only session refuses every later
+-- statement.
+DO $$
+DECLARE
+  v_refusal text := '';
+BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
-    RAISE EXCEPTION '388 must be applied by a superuser or BYPASSRLS role (the group functions read RLS-forced tables)';
-  END IF;
-  IF to_regprocedure('public.contact_visibility_people()') IS NULL
+    v_refusal := '388 must be applied by a superuser or BYPASSRLS role (the group functions read RLS-forced tables)';
+  ELSIF to_regprocedure('public.contact_visibility_people()') IS NULL
      OR to_regclass('public.submission_groups') IS NULL
      OR to_regprocedure('public.desk_group_is_mirror(uuid, uuid)') IS NULL THEN
-    RAISE EXCEPTION '388: apply 177, 299 and 355 first';
+    v_refusal := '388: apply 177, 299 and 355 first';
+  END IF;
+  PERFORM set_config('pg388.refusal', v_refusal, false);
+  IF v_refusal <> '' THEN
+    PERFORM set_config('default_transaction_read_only', 'on', false);
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF coalesce(current_setting('pg388.refusal', true), '') <> '' THEN
+    RAISE EXCEPTION '388 refused, nothing changed (this session is now read-only; reconnect): %',
+      current_setting('pg388.refusal')
+      USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 END $$;
 
