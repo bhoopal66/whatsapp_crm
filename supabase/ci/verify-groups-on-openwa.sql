@@ -4,7 +4,8 @@
 -- whatsapp_group_can_create is true for an admin on a company OpenWA
 -- number (and still on Whapi), false on a personal OpenWA number (190)
 -- and on a Meta number; the whatsapp_groups_guard trigger accepts a
--- group on company OpenWA and refuses one on personal OpenWA or Meta.
+-- group on company OpenWA and refuses one on Meta. Since 388 it also
+-- accepts one on personal OpenWA, stamped with the number's owner.
 --
 -- ONE statement on purpose: `supabase db query --file` sends the file
 -- as a single prepared statement and rejects several. The fixtures are
@@ -103,9 +104,16 @@ BEGIN
     VALUES (a_acct, w_pn, '120363000000208002@g.us', 'GO on personal OpenWA');
     r := 'inserted';
   EXCEPTION WHEN OTHERS THEN r := SQLSTATE || ': ' || SQLERRM; END;
+  -- 388: a group the personal number is already in is accepted and
+  -- belongs to the number's owner (creating one there stays refused).
+  IF r = 'inserted' THEN
+    SELECT coalesce(personal_owner_id::text, 'NULL') INTO r
+      FROM whatsapp_groups WHERE wa_group_id = '120363000000208002@g.us' AND account_id = a_acct;
+    r := CASE WHEN r = u_pers::text THEN 'stamped' ELSE 'owner ' || r END;
+  END IF;
   n := n + 1;
-  IF r NOT LIKE '23514: Groups need a Whapi or company OpenWA number%' THEN
-    failed := array_append(failed, ('a group on a personal OpenWA number was not refused: ' || r)::text);
+  IF r <> 'stamped' THEN
+    failed := array_append(failed, ('a group on a personal OpenWA number was not accepted and stamped (388): ' || r)::text);
   END IF;
   BEGIN
     INSERT INTO whatsapp_groups (account_id, channel_id, wa_group_id, name)
