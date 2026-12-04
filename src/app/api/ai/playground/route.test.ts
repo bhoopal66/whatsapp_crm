@@ -33,12 +33,8 @@ vi.mock('@/lib/ai/usage', () => ({
   logAiUsage: mocks.logAiUsage,
   logFailedAiUsage: mocks.logFailedAiUsage,
 }));
-// simulateBotReply runs the live auto-reply's own steps (sensitive data,
-// routing, gates, prompt notes), so the real module stands in here.
-vi.mock('@/lib/ai/auto-reply', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/ai/auto-reply')>()),
-  retrievalGateFailure: () => null,
-}));
+// No stand-in for '@/lib/ai/auto-reply': simulateBotReply runs the live
+// auto-reply's own steps (sensitive data, routing, gates, prompt notes).
 
 import { AiError } from '@/lib/ai/types';
 import { POST } from './route';
