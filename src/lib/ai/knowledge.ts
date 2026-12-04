@@ -4,7 +4,11 @@ import type { AiConfig } from './types';
 import { chunkText } from './chunk';
 import { KnowledgeIndexError } from './ingest-warning';
 import { redactForProvider } from './redact-input';
-import { embedTexts, toVectorLiteral } from './embeddings';
+import {
+  embedTexts,
+  embeddingsCredential,
+  toVectorLiteral,
+} from './embeddings';
 
 // ============================================================
 // Knowledge base: ingest (chunk + optionally embed) and hybrid
@@ -31,7 +35,7 @@ interface MatchRow {
 export async function ingestDocument(
   db: SupabaseClient,
   accountId: string,
-  config: Pick<AiConfig, 'embeddingsApiKey'>,
+  config: Pick<AiConfig, 'embeddingsApiKey' | 'embeddingsProvider'>,
   documentId: string,
   content: string
 ): Promise<void> {
@@ -45,17 +49,19 @@ export async function ingestDocument(
   // search really does still work.
   let embeddings: number[][] | null = null;
   let embedError: unknown = null;
-  if (config.embeddingsApiKey && chunks.length > 0) {
+  const credential = embeddingsCredential(config);
+  if (credential && chunks.length > 0) {
     try {
-      // Documents leave for OpenAI too: the transfer register (224). A
-      // refusal leaves them searchable by words.
+      // Documents leave for the embeddings provider too: the transfer
+      // register (224), under that provider (OpenAI or OpenRouter, 395).
+      // A refusal leaves them searchable by words.
       await assertAiTransfer(
-        { accountId, provider: 'openai' },
+        { accountId, provider: credential.provider },
         'embedding',
         null,
         content.length
       );
-      embeddings = await embedTexts(config.embeddingsApiKey, chunks);
+      embeddings = await embedTexts(credential, chunks);
     } catch (err) {
       embedError = err;
     }
@@ -146,7 +152,7 @@ const EMPTY: KnowledgeRetrieval = {
 export async function retrieveKnowledgeScored(
   db: SupabaseClient,
   accountId: string,
-  config: Pick<AiConfig, 'embeddingsApiKey'>,
+  config: Pick<AiConfig, 'embeddingsApiKey' | 'embeddingsProvider'>,
   queryText: string,
   k = 5
 ): Promise<KnowledgeRetrieval> {
@@ -173,18 +179,20 @@ export async function retrieveKnowledgeScored(
   let failed = false;
 
   // Semantic path.
-  if (config.embeddingsApiKey) {
+  const credential = embeddingsCredential(config);
+  if (credential) {
     try {
-      // The customer's text goes to OpenAI: the transfer register (224).
+      // The customer's text goes to the embeddings provider (OpenAI or
+      // OpenRouter, 395): the transfer register (224).
       await assertAiTransfer(
-        { accountId, provider: 'openai' },
+        { accountId, provider: credential.provider },
         'embedding',
         null,
         query.length
       );
       // Masked: the question can carry the customer's identifiers. The
       // full-text search below runs in our own database on the raw text.
-      const [queryEmbedding] = await embedTexts(config.embeddingsApiKey, [
+      const [queryEmbedding] = await embedTexts(credential, [
         redactForProvider(query),
       ]);
       if (queryEmbedding) {
@@ -283,7 +291,7 @@ function similarityFromDistance(distance: unknown): number | null {
 export async function retrieveKnowledge(
   db: SupabaseClient,
   accountId: string,
-  config: Pick<AiConfig, 'embeddingsApiKey'>,
+  config: Pick<AiConfig, 'embeddingsApiKey' | 'embeddingsProvider'>,
   queryText: string,
   k = 5
 ): Promise<string[]> {

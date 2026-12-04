@@ -103,15 +103,16 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     if (content !== undefined) {
-      const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-        supabaseAdmin(),
-        accountId
-      );
+      const {
+        key: embeddingsApiKey,
+        provider: embeddingsProvider,
+        corrupt,
+      } = await loadEmbeddingsKey(supabaseAdmin(), accountId);
       try {
         await ingestDocument(
           supabase,
           accountId,
-          { embeddingsApiKey },
+          { embeddingsApiKey, embeddingsProvider },
           id,
           content
         );

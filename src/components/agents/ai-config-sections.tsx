@@ -55,7 +55,7 @@ import {
   willHaveEmbeddingsKey,
 } from '@/lib/ai/config-form';
 import { AUTO_RESUME_CHOICES } from '@/lib/ai/outcomes';
-import type { AiProvider } from '@/lib/ai/types';
+import type { AiProvider, EmbeddingsProvider } from '@/lib/ai/types';
 import { memberLabel } from '@/lib/account/members';
 import { cn } from '@/lib/utils';
 import type { AiConfigForm } from './use-ai-config-form';
@@ -74,6 +74,16 @@ const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   openai: 'sk-...',
   anthropic: 'sk-ant-...',
   deepseek: 'sk-...',
+};
+
+const EMBEDDINGS_PROVIDER_LABEL: Record<EmbeddingsProvider, string> = {
+  openai: 'OpenAI',
+  openrouter: 'OpenRouter',
+};
+
+const EMBEDDINGS_KEY_PLACEHOLDER: Record<EmbeddingsProvider, string> = {
+  openai: 'sk-…',
+  openrouter: 'sk-or-v1-…',
 };
 
 /** One tab's heading: a title and a one-line description. */
@@ -865,6 +875,35 @@ export function KnowledgeSection({
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
+            <Label>{t('embeddingsProvider')}</Label>
+            <Select
+              value={v.embeddingsProvider}
+              onValueChange={(x) =>
+                form.changeEmbeddingsProvider(x as EmbeddingsProvider)
+              }
+              disabled={disabled}
+            >
+              <SelectTrigger className="sm:w-64">
+                <SelectValue>
+                  {EMBEDDINGS_PROVIDER_LABEL[v.embeddingsProvider]}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="openai">
+                  {EMBEDDINGS_PROVIDER_LABEL.openai}
+                </SelectItem>
+                <SelectItem value="openrouter">
+                  {EMBEDDINGS_PROVIDER_LABEL.openrouter}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            {v.embeddingsProvider === 'openrouter' ? (
+              <p className="text-muted-foreground text-xs">
+                {t('embeddingsOpenRouterNote')}
+              </p>
+            ) : null}
+          </div>
+          <div className="space-y-2">
             <div className="flex gap-2">
               <Input
                 id="ai-embeddings-key"
@@ -878,11 +917,28 @@ export function KnowledgeSection({
                   })
                 }
                 onBlur={() => form.keyEvent('embeddingsKey', { type: 'blur' })}
-                placeholder="sk-... (OpenAI)"
+                placeholder={EMBEDDINGS_KEY_PLACEHOLDER[v.embeddingsProvider]}
                 disabled={disabled}
                 autoComplete="off"
                 className="flex-1"
               />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void form.testEmbeddings()}
+                disabled={
+                  disabled ||
+                  form.testingEmbeddings ||
+                  (v.embeddingsKeyRemoved && !v.embeddingsKeyEdited)
+                }
+              >
+                {form.testingEmbeddings ? (
+                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="me-2 h-4 w-4" />
+                )}
+                {t('testKey')}
+              </Button>
               {form.hasStoredEmbeddingsKey && !v.embeddingsKeyRemoved && (
                 <Button
                   type="button"
@@ -901,9 +957,11 @@ export function KnowledgeSection({
             )}
             <p className="text-muted-foreground text-xs">
               {t('embeddingsHint', {
-                sameKeyText: aiProviderHints(v.provider).sameKeyForEmbeddings
-                  ? t('sameKeyText')
-                  : '',
+                sameKeyText:
+                  aiProviderHints(v.provider).sameKeyForEmbeddings &&
+                  v.embeddingsProvider === 'openai'
+                    ? t('sameKeyText')
+                    : '',
               })}
             </p>
             {aiProviderHints(v.provider).needsOpenAiForEmbeddings ? (

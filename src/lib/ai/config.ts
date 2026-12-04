@@ -1,6 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { decrypt } from '@/lib/whatsapp/encryption';
-import type { AiConfig, AiProvider } from './types';
+import {
+  isEmbeddingsProvider,
+  type AiConfig,
+  type AiProvider,
+  type EmbeddingsProvider,
+} from './types';
 
 interface AiConfigRow {
   provider: AiProvider;
@@ -27,7 +32,14 @@ interface AiConfigRow {
   answer_mode?: string | null;
   approved_min_score?: number | null;
   sensitive_data_reply?: string | null;
+  embeddings_provider?: string | null;
   escalation_message?: string | null;
+}
+
+/** Migration 395's column; absent (a pre-395 database) or unknown =
+ *  'openai', the column's default. */
+function embeddingsProviderOf(value: unknown): EmbeddingsProvider {
+  return isEmbeddingsProvider(value) ? value : 'openai';
 }
 
 /** A tier model id, or null when unset/blank ("use `model`"). */
@@ -39,7 +51,8 @@ const CONFIG_COLUMNS_078 =
   'provider, model, api_key, system_prompt, is_active, auto_reply_enabled, auto_reply_campaign_only, auto_reply_max_per_conversation, handoff_agent_id, embeddings_api_key, escalation_keywords, retrieval_min_score, strict_grounding, handoff_message, model_small, model_large, model_routing, pause_on_agent_reply, auto_resume_minutes, guardrail_retry';
 const CONFIG_COLUMNS_079 = `${CONFIG_COLUMNS_078}, reply_on_all_numbers`;
 const CONFIG_COLUMNS_081 = `${CONFIG_COLUMNS_079}, answer_mode, approved_min_score, sensitive_data_reply`;
-const CONFIG_COLUMNS = `${CONFIG_COLUMNS_081}, escalation_message`;
+const CONFIG_COLUMNS_395 = `${CONFIG_COLUMNS_081}, embeddings_provider`;
+const CONFIG_COLUMNS = `${CONFIG_COLUMNS_395}, escalation_message`;
 
 /**
  * True when the read failed only because a column from `names` is not
@@ -82,9 +95,13 @@ export async function loadAiConfig(
       .eq('account_id', accountId)
       .maybeSingle();
   let { data, error } = await read(CONFIG_COLUMNS);
-  // Migration 396's column, then 081's, then 079's: each step drops to
-  // the column list of the migration before it.
+  // Migration 396's column, then 395's, 081's and 079's: each step drops
+  // to the column list of the migration before it. A database missing
+  // both 395 and 396 names either column first; the steps cascade.
   if (missingColumn(error, ['escalation_message'])) {
+    ({ data, error } = await read(CONFIG_COLUMNS_395));
+  }
+  if (missingColumn(error, ['embeddings_provider'])) {
     ({ data, error } = await read(CONFIG_COLUMNS_081));
   }
   if (
@@ -141,6 +158,7 @@ export async function loadAiConfig(
     autoReplyMaxPerConversation: row.auto_reply_max_per_conversation,
     handoffAgentId: row.handoff_agent_id,
     embeddingsApiKey,
+    embeddingsProvider: embeddingsProviderOf(row.embeddings_provider),
     // Gate columns (migration 052). Each tolerates the column missing
     // on an older deployment by falling back to "gate off".
     escalationKeywords: Array.isArray(row.escalation_keywords)
@@ -201,27 +219,43 @@ export async function loadAiConfig(
  * semantic search works) whenever an embeddings key is present, even if
  * the assistant's master switch is currently off.
  *
- * Returns `{ key, corrupt }`: `key` is null when there's no key OR it
- * can't be decrypted; `corrupt` distinguishes those cases so callers can
- * warn ("a key is set but unusable") rather than silently indexing
- * lexical-only and reporting success.
+ * Returns `{ key, provider, corrupt }`: `key` is null when there's no key
+ * OR it can't be decrypted; `provider` is whose key it is (395, 'openai'
+ * before it); `corrupt` distinguishes those cases so callers can warn ("a
+ * key is set but unusable") rather than silently indexing lexical-only
+ * and reporting success.
  */
 export async function loadEmbeddingsKey(
   db: SupabaseClient,
   accountId: string
-): Promise<{ key: string | null; corrupt: boolean }> {
-  const { data, error } = await db
-    .from('ai_configs')
-    .select('embeddings_api_key')
-    .eq('account_id', accountId)
-    .maybeSingle();
-  if (error || !data?.embeddings_api_key) return { key: null, corrupt: false };
+): Promise<{
+  key: string | null;
+  provider: EmbeddingsProvider;
+  corrupt: boolean;
+}> {
+  const read = (columns: string) =>
+    db
+      .from('ai_configs')
+      .select(columns)
+      .eq('account_id', accountId)
+      .maybeSingle();
+  let { data, error } = await read('embeddings_api_key, embeddings_provider');
+  if (missingColumn(error, ['embeddings_provider'])) {
+    ({ data, error } = await read('embeddings_api_key'));
+  }
+  const row = data as {
+    embeddings_api_key?: string | null;
+    embeddings_provider?: string | null;
+  } | null;
+  const provider = embeddingsProviderOf(row?.embeddings_provider);
+  if (error || !row?.embeddings_api_key)
+    return { key: null, provider, corrupt: false };
   try {
-    return { key: decrypt(data.embeddings_api_key), corrupt: false };
+    return { key: decrypt(row.embeddings_api_key), provider, corrupt: false };
   } catch {
     console.error(
       `[ai config] embeddings key for account ${accountId} could not be decrypted — check ENCRYPTION_KEY.`
     );
-    return { key: null, corrupt: true };
+    return { key: null, provider, corrupt: true };
   }
 }

@@ -1,4 +1,4 @@
-import { AiError } from './types';
+import { AiError, type AiConfig, type EmbeddingsProvider } from './types';
 import { aiRequestTimeoutMs } from './defaults';
 import { providerHttpError, toNetworkError } from './providers/shared';
 
@@ -6,17 +6,102 @@ import { providerHttpError, toNetworkError } from './providers/shared';
 // Embeddings (OpenAI-compatible).
 //
 // Used for the knowledge base's optional semantic-search path: embed
-// each chunk at ingest, and embed the query at retrieval. Anthropic has
-// no embeddings endpoint, so this is always OpenAI's — the account
-// supplies a (possibly separate) embeddings key. 1536-dim
-// text-embedding-3-small matches the `vector(1536)` column in
-// migration 030.
+// each chunk at ingest, and embed the query at retrieval. Anthropic and
+// DeepSeek have no embeddings endpoint, so this is always OpenAI's
+// text-embedding-3-small — on an OpenAI key, or (395) on an OpenRouter
+// key that routes the same model to OpenAI or Azure only. 1536 dims
+// match the `vector(1536)` column in migration 030, so vectors from
+// either route are comparable.
 // ============================================================
 
 const OPENAI_EMBEDDINGS_URL = 'https://api.openai.com/v1/embeddings';
+export const OPENROUTER_EMBEDDINGS_URL =
+  'https://openrouter.ai/api/v1/embeddings';
 
 export const EMBEDDING_MODEL = 'text-embedding-3-small';
 export const EMBEDDING_DIMENSIONS = 1536;
+/** The same model on OpenRouter, held to the providers that run OpenAI's
+ *  own weights (`provider.only`), so its vectors match OpenAI's. */
+export const OPENROUTER_EMBEDDING_MODEL = `openai/${EMBEDDING_MODEL}`;
+export const OPENROUTER_EMBEDDING_PROVIDERS = ['openai', 'azure'] as const;
+
+/** An embeddings key and whose it is. The pair travels together so a
+ *  key is only ever sent to the service it was entered for. */
+export interface EmbeddingsCredential {
+  provider: EmbeddingsProvider;
+  apiKey: string;
+}
+
+/** The config's embeddings key with its provider, or null without one.
+ *  A config without the 395 field is an OpenAI key (the column's
+ *  default). */
+export function embeddingsCredential(
+  config: Pick<AiConfig, 'embeddingsApiKey' | 'embeddingsProvider'>
+): EmbeddingsCredential | null {
+  if (!config.embeddingsApiKey) return null;
+  return {
+    provider: config.embeddingsProvider ?? 'openai',
+    apiKey: config.embeddingsApiKey,
+  };
+}
+
+/** OpenRouter keys are `sk-or-…`. */
+export function looksLikeOpenRouterKey(key: string): boolean {
+  return key.trim().startsWith('sk-or-');
+}
+
+/**
+ * Why `key` must not go to `provider`, or null. An OpenRouter key is
+ * never sent to OpenAI and anything else never to OpenRouter: a key
+ * reaches only the company that issued it, even when a stored provider
+ * and key disagree.
+ */
+export function embeddingsKeyMismatch(
+  provider: EmbeddingsProvider,
+  key: string
+): string | null {
+  if (provider === 'openai' && looksLikeOpenRouterKey(key))
+    return 'This is an OpenRouter key (sk-or-…); choose OpenRouter as the embeddings provider.';
+  if (provider === 'openrouter' && !looksLikeOpenRouterKey(key))
+    return 'An OpenRouter key starts with sk-or-; paste the key from openrouter.ai/keys.';
+  return null;
+}
+
+const EMBEDDINGS_LABEL: Record<EmbeddingsProvider, string> = {
+  openai: 'OpenAI embeddings',
+  openrouter: 'OpenRouter embeddings',
+};
+
+function embeddingsRequest(
+  provider: EmbeddingsProvider,
+  batch: string[]
+): { url: string; body: Record<string, unknown> } {
+  switch (provider) {
+    case 'openai':
+      return {
+        url: OPENAI_EMBEDDINGS_URL,
+        body: { model: EMBEDDING_MODEL, input: batch },
+      };
+    case 'openrouter':
+      return {
+        url: OPENROUTER_EMBEDDINGS_URL,
+        body: {
+          model: OPENROUTER_EMBEDDING_MODEL,
+          input: batch,
+          dimensions: EMBEDDING_DIMENSIONS,
+          encoding_format: 'float',
+          provider: { only: [...OPENROUTER_EMBEDDING_PROVIDERS] },
+        },
+      };
+    default: {
+      const never: never = provider;
+      throw new AiError(`Unknown embeddings provider ${String(never)}.`, {
+        code: 'embeddings_provider',
+        status: 400,
+      });
+    }
+  }
+}
 
 // OpenAI accepts an array input; keep batches modest so a big re-index
 // stays under request-size limits and partial failures are cheap.
@@ -59,11 +144,18 @@ export function toVectorLiteral(embedding: number[]): string {
  * batch gets the usual request timeout.
  */
 export async function embedTexts(
-  apiKey: string,
+  credential: EmbeddingsCredential,
   inputs: string[],
   opts: { deadlineAt?: number } = {}
 ): Promise<number[][]> {
   if (inputs.length === 0) return [];
+  const { provider, apiKey } = credential;
+  const mismatch = embeddingsKeyMismatch(provider, apiKey);
+  if (mismatch)
+    throw new AiError(mismatch, {
+      code: 'embeddings_key_mismatch',
+      status: 400,
+    });
   const timeoutMs = aiRequestTimeoutMs();
   const out: number[][] = [];
 
@@ -76,15 +168,16 @@ export async function embedTexts(
       batchTimeoutMs = Math.min(timeoutMs, remaining);
     }
 
+    const request = embeddingsRequest(provider, batch);
     let res: Response;
     try {
-      res = await fetch(OPENAI_EMBEDDINGS_URL, {
+      res = await fetch(request.url, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ model: EMBEDDING_MODEL, input: batch }),
+        body: JSON.stringify(request.body),
         signal: AbortSignal.timeout(batchTimeoutMs),
       });
     } catch (err) {
@@ -92,7 +185,7 @@ export async function embedTexts(
     }
 
     if (!res.ok) {
-      throw await providerHttpError('OpenAI embeddings', res);
+      throw await providerHttpError(EMBEDDINGS_LABEL[provider], res);
     }
 
     const data = (await res

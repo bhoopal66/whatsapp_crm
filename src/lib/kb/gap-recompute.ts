@@ -27,7 +27,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { loadAiConfig } from '@/lib/ai/config';
-import { EmbeddingsDeadlineError, embedTexts } from '@/lib/ai/embeddings';
+import {
+  EmbeddingsDeadlineError,
+  embedTexts,
+  embeddingsCredential,
+} from '@/lib/ai/embeddings';
 import { redactForProvider } from '@/lib/ai/redact-input';
 import { getDecisionLayer } from '@/lib/typesafe';
 import { accountEnabled } from '@/lib/typesafe/config';
@@ -248,15 +252,16 @@ async function withEmbeddings(
   if (rows.length === 0) return rows;
   try {
     const config = await loadAiConfig(db, accountId, { requireActive: false });
-    if (!config?.embeddingsApiKey) return rows;
+    const credential = config ? embeddingsCredential(config) : null;
+    if (!credential) return rows;
     await assertAiTransfer(
-      { accountId, provider: 'openai' },
+      { accountId, provider: credential.provider },
       'gap_topics',
       null,
       rows.reduce((n, r) => n + r.question.length, 0)
     );
     const vectors = await embedTexts(
-      config.embeddingsApiKey,
+      credential,
       // Masked here too: rows stored before the insert masked them.
       rows.map((r) => redactForProvider(r.question)),
       { deadlineAt }

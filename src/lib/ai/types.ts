@@ -18,6 +18,20 @@ export function isAiProvider(value: unknown): value is AiProvider {
   return (AI_PROVIDERS as readonly unknown[]).includes(value);
 }
 
+/** Whose key the embeddings key is (migration 395): OpenAI's own API, or
+ *  OpenRouter serving the same OpenAI model. The list is
+ *  `ai_configs_embeddings_provider_check`: change one, change both
+ *  (`provider-parity.test.ts`). */
+export const EMBEDDINGS_PROVIDERS = ['openai', 'openrouter'] as const;
+
+export type EmbeddingsProvider = (typeof EMBEDDINGS_PROVIDERS)[number];
+
+export function isEmbeddingsProvider(
+  value: unknown
+): value is EmbeddingsProvider {
+  return (EMBEDDINGS_PROVIDERS as readonly unknown[]).includes(value);
+}
+
 /**
  * Account AI setup, decrypted and ready to use. Produced by
  * `loadAiConfig` — `apiKey` is the plaintext BYO provider key
@@ -44,6 +58,10 @@ export interface AiConfig {
    *  knowledge base is embedded and semantic retrieval turns on; when
    *  null, retrieval falls back to lexical full-text search. */
   embeddingsApiKey: string | null;
+  /** Whose key `embeddingsApiKey` is (migration 395). Absent = 'openai',
+   *  the column's default; `embedTexts` refuses an OpenRouter-shaped key
+   *  for OpenAI either way. */
+  embeddingsProvider?: EmbeddingsProvider;
   /**
    * Gate 1 (migration 052): words/phrases in the latest customer message
    * that hand the thread to a human before the model is called. Stored

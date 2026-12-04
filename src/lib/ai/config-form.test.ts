@@ -9,9 +9,12 @@ import {
   applyAiSaveResult,
   applyKeyFieldEvent,
   buildAiSavePlan,
+  embeddingsKeyPayload,
+  embeddingsSwitchNeedsKey,
   emptyAiConfigForm,
   isAiConfigFormDirty,
   switchAiProvider,
+  switchEmbeddingsProvider,
   toggleSensitiveReply,
   willHaveEmbeddingsKey,
   type AiConfigFormValues,
@@ -38,6 +41,7 @@ const other: { [K in keyof AiConfigFormValues]: AiConfigFormValues[K] } = {
   keyEdited: true,
   embeddingsKey: 'sk-e',
   embeddingsKeyEdited: true,
+  embeddingsProvider: 'openrouter',
   embeddingsKeyRemoved: true,
   systemPrompt: 'be nice',
   isActive: false,
@@ -569,5 +573,73 @@ describe('answer mode and sensitive-data reply', () => {
     expect(
       toggleSensitiveReply({ ...base, sensitiveDataReply: 'mine' }, false, 'D')
     ).toMatchObject({ sensitiveReplyOn: false, sensitiveDataReply: 'mine' });
+  });
+});
+
+// 395: the embeddings key's provider, and the 390 switch rule for it.
+describe('embeddings provider', () => {
+  const stored = aiConfigFormFromResponse({
+    configured: true,
+    provider: 'deepseek',
+    model: 'deepseek-flash',
+    has_key: true,
+    has_embeddings_key: true,
+    embeddings_provider: 'openrouter',
+  });
+
+  it('loads the stored provider; absent or unknown is OpenAI', () => {
+    expect(stored.embeddingsProvider).toBe('openrouter');
+    expect(
+      aiConfigFormFromResponse({ provider: 'openai' }).embeddingsProvider
+    ).toBe('openai');
+    expect(
+      aiConfigFormFromResponse({ embeddings_provider: 'x' }).embeddingsProvider
+    ).toBe('openai');
+    expect(emptyAiConfigForm().embeddingsProvider).toBe('openai');
+  });
+
+  it('the save payload carries it, and a change makes the form dirty', () => {
+    expect(aiConfigRequestBody(stored).embeddings_provider).toBe('openrouter');
+    const next = switchEmbeddingsProvider(stored, 'openai', 'openrouter');
+    expect(aiConfigRequestBody(next).embeddings_provider).toBe('openai');
+    expect(isAiConfigFormDirty(stored, next)).toBe(true);
+  });
+
+  it('a switch empties the key field; going back shows the saved mask', () => {
+    const away = switchEmbeddingsProvider(stored, 'openai', 'openrouter');
+    expect(away.embeddingsKey).toBe('');
+    expect(away.embeddingsKeyEdited).toBe(false);
+    const back = switchEmbeddingsProvider(away, 'openrouter', 'openrouter');
+    expect(back.embeddingsKey).toBe(MASKED_KEY);
+    expect(switchEmbeddingsProvider(stored, 'openrouter', 'openrouter')).toBe(
+      stored
+    );
+  });
+
+  it('a switch without a typed key is refused at Save, with one it is not', () => {
+    const away = switchEmbeddingsProvider(stored, 'openai', 'openrouter');
+    expect(embeddingsSwitchNeedsKey(away, 'openrouter')).toBe(true);
+    expect(embeddingsKeyPayload(away)).toBeUndefined();
+    const typed = applyKeyFieldEvent(
+      away,
+      'embeddingsKey',
+      { type: 'input', value: 'sk-new' },
+      false
+    );
+    expect(embeddingsSwitchNeedsKey(typed, 'openrouter')).toBe(false);
+    expect(embeddingsKeyPayload(typed)).toBe('sk-new');
+  });
+
+  it('no saved key, the same provider, or a removal needs no key', () => {
+    const away = switchEmbeddingsProvider(stored, 'openai', 'openrouter');
+    expect(embeddingsSwitchNeedsKey(away, null)).toBe(false);
+    expect(embeddingsSwitchNeedsKey(stored, 'openrouter')).toBe(false);
+    const removed = applyKeyFieldEvent(
+      away,
+      'embeddingsKey',
+      { type: 'remove' },
+      true
+    );
+    expect(embeddingsSwitchNeedsKey(removed, 'openrouter')).toBe(false);
   });
 });

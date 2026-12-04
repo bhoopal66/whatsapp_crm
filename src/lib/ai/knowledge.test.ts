@@ -1,10 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-const h = vi.hoisted(() => ({ embedTexts: vi.fn() }));
-vi.mock('./embeddings', () => ({
+const h = vi.hoisted(() => ({
+  embedTexts: vi.fn(),
+  assertAiTransfer: vi.fn(async () => {}),
+}));
+vi.mock('./embeddings', async (orig) => ({
+  embeddingsCredential: (await orig<typeof import('./embeddings')>())
+    .embeddingsCredential,
   embedTexts: h.embedTexts,
   toVectorLiteral: (v: number[]) => `[${v.join(',')}]`,
+}));
+vi.mock('@/lib/privacy/ai-transfer', () => ({
+  assertAiTransfer: h.assertAiTransfer,
 }));
 
 import {
@@ -99,7 +107,37 @@ describe('retrieveKnowledge', () => {
       { embeddingsApiKey: 'sk' },
       'is 784-1990-1234567-1 eligible?'
     );
-    expect(h.embedTexts).toHaveBeenCalledWith('sk', ['is [EID] eligible?']);
+    expect(h.embedTexts).toHaveBeenCalledWith(
+      { provider: 'openai', apiKey: 'sk' },
+      ['is [EID] eligible?']
+    );
+    expect(h.assertAiTransfer).toHaveBeenCalledWith(
+      { accountId: 'acct', provider: 'openai' },
+      'embedding',
+      null,
+      expect.any(Number)
+    );
+  });
+
+  it('sends an OpenRouter key to OpenRouter, logged as openrouter (395)', async () => {
+    const { db } = makeDb();
+    h.assertAiTransfer.mockClear();
+    await retrieveKnowledge(
+      db,
+      'acct',
+      { embeddingsApiKey: 'sk-or-v1-k', embeddingsProvider: 'openrouter' },
+      'is it eligible?'
+    );
+    expect(h.assertAiTransfer).toHaveBeenCalledWith(
+      { accountId: 'acct', provider: 'openrouter' },
+      'embedding',
+      null,
+      expect.any(Number)
+    );
+    expect(h.embedTexts).toHaveBeenCalledWith(
+      { provider: 'openrouter', apiKey: 'sk-or-v1-k' },
+      ['is it eligible?']
+    );
   });
 
   it('uses lexical FTS only when there is no embeddings key', async () => {
@@ -345,12 +383,10 @@ describe('retrieveKnowledgeScored: a failed search says so', () => {
 
   it('a full-text failure, when nothing else was found', async () => {
     const { db } = makeDb();
-    const rpc =
-      (semantic: unknown[]) =>
-      async (name: string) =>
-        name === 'match_ai_knowledge_fts'
-          ? { data: null, error: { message: 'timeout' } }
-          : { data: semantic, error: null };
+    const rpc = (semantic: unknown[]) => async (name: string) =>
+      name === 'match_ai_knowledge_fts'
+        ? { data: null, error: { message: 'timeout' } }
+        : { data: semantic, error: null };
     const alone = Object.assign({}, db, { rpc: rpc([]) }) as typeof db;
     expect((await ask(alone, null)).failed).toBe(true);
     const topUp = Object.assign({}, db, {

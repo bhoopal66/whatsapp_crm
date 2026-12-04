@@ -6,7 +6,7 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (v: string) => `plain:${v}`,
 }));
 
-import { loadAiConfig } from './config';
+import { loadAiConfig, loadEmbeddingsKey } from './config';
 
 function dbReturning(row: Record<string, unknown> | null): SupabaseClient {
   const chain = {
@@ -267,5 +267,76 @@ describe('loadAiConfig approved answers (migration 081)', () => {
       approvedMinScore: 0.8,
       sensitiveDataReply: null,
     });
+  });
+});
+
+describe('embeddings provider (395)', () => {
+  const opts = { requireActive: false };
+
+  it('reads the provider of the embeddings key', async () => {
+    const config = await loadAiConfig(
+      dbReturning({
+        ...ROW,
+        embeddings_api_key: 'enc-emb',
+        embeddings_provider: 'openrouter',
+      }),
+      'acct',
+      opts
+    );
+    expect(config).toMatchObject({
+      embeddingsApiKey: 'plain:enc-emb',
+      embeddingsProvider: 'openrouter',
+    });
+  });
+
+  it('retries without the column before 395 and reads openai', async () => {
+    const selects: string[] = [];
+    const chain = {
+      from: () => chain,
+      select: (cols: string) => {
+        selects.push(cols);
+        return chain;
+      },
+      eq: () => chain,
+      maybeSingle: () =>
+        Promise.resolve(
+          selects.at(-1)!.includes('embeddings_provider')
+            ? {
+                data: null,
+                error: {
+                  code: '42703',
+                  message:
+                    'column ai_configs.embeddings_provider does not exist',
+                },
+              }
+            : { data: { ...ROW, embeddings_api_key: 'enc-emb' }, error: null }
+        ),
+    };
+    const db = chain as unknown as SupabaseClient;
+    expect(await loadAiConfig(db, 'acct', opts)).toMatchObject({
+      embeddingsProvider: 'openai',
+    });
+    expect(selects).toHaveLength(2);
+    expect(selects[1]).toContain('answer_mode');
+
+    selects.length = 0;
+    expect(await loadEmbeddingsKey(db, 'acct')).toEqual({
+      key: 'plain:enc-emb',
+      provider: 'openai',
+      corrupt: false,
+    });
+    expect(selects).toHaveLength(2);
+  });
+
+  it('loadEmbeddingsKey returns the key with its provider', async () => {
+    expect(
+      await loadEmbeddingsKey(
+        dbReturning({
+          embeddings_api_key: 'enc-emb',
+          embeddings_provider: 'openrouter',
+        }),
+        'acct'
+      )
+    ).toEqual({ key: 'plain:enc-emb', provider: 'openrouter', corrupt: false });
   });
 });

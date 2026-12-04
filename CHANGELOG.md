@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the knowledge-base embeddings key can be an OpenRouter key (**Migration required: 395**)
+
+- The embeddings key now records whose key it is: OpenAI (as before) or OpenRouter. OpenRouter serves the same OpenAI model (`text-embedding-3-small`, 1536 dimensions), held to OpenAI and Azure, so knowledge already indexed stays searchable without a re-index.
+- Texts embedded through OpenRouter are recorded in the AI transfer register under their own destination, `openrouter`. An OpenRouter key (`sk-or-…`) is never sent to OpenAI, and any other key never to OpenRouter.
+- To switch: Settings → AI Agents → **Embeddings key**, choose **OpenRouter**, paste an `sk-or-v1-…` key, press **Test key**, then **Save**. Switching provider always needs a newly typed key: a key saved for one provider is never sent to the other. Documents that could not be embedded while the old key failed are kept for keyword search only: press **Reindex** on the knowledge base to embed them.
+- AI voice (the voice library) and the conversion score still need an OpenAI key: they never use an OpenRouter embeddings key, and say an OpenAI key is needed.
+- Apply `supabase/migrations/395_openrouter_embeddings.sql` after 390. It adds `ai_configs.embeddings_provider` (default `openai`, so every existing key keeps working) and widens the transfer register's destination list. Re-runnable.
+
 ### Added: complaints and threats get their own hand-over line (**Migration required: 396**)
 
 - Settings → AI Agents → Auto-reply has a new **Message for complaints and threats**. When a customer's message contains an escalation keyword (complaint, police, lawyer, court, newspaper, and their Arabic forms), the chat still goes to a person at once, and the customer now gets this line instead of the general hand-off message. Every other hand-over keeps the hand-off message; empty keeps today's behaviour.

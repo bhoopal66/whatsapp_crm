@@ -1,5 +1,11 @@
 import { AI_PROVIDER_DEFAULT_MODEL, AI_TIER_DEFAULT_MODELS } from './defaults';
-import { AI_PROVIDERS, isAiProvider, type AiProvider } from './types';
+import {
+  AI_PROVIDERS,
+  isAiProvider,
+  isEmbeddingsProvider,
+  type AiProvider,
+  type EmbeddingsProvider,
+} from './types';
 
 /**
  * The AI Agents screen's config form (GET/POST /api/ai/config) as plain
@@ -17,6 +23,9 @@ export interface AiConfigFormValues {
   keyEdited: boolean;
   embeddingsKey: string;
   embeddingsKeyEdited: boolean;
+  /** Whose embeddings key it is (395): OpenAI, or OpenRouter serving the
+   *  same OpenAI model. */
+  embeddingsProvider: EmbeddingsProvider;
   /** "Remove key" was confirmed: Save deletes the stored embeddings key. */
   embeddingsKeyRemoved: boolean;
   systemPrompt: string;
@@ -85,6 +94,7 @@ export function emptyAiConfigForm(
     keyEdited: false,
     embeddingsKey: '',
     embeddingsKeyEdited: false,
+    embeddingsProvider: 'openai',
     embeddingsKeyRemoved: false,
     systemPrompt: '',
     isActive: false,
@@ -127,6 +137,9 @@ export function aiConfigFormFromResponse(data: Row): AiConfigFormValues {
     keyEdited: false,
     embeddingsKey: data.has_embeddings_key ? MASKED_KEY : '',
     embeddingsKeyEdited: false,
+    embeddingsProvider: isEmbeddingsProvider(data.embeddings_provider)
+      ? data.embeddings_provider
+      : 'openai',
     embeddingsKeyRemoved: false,
     systemPrompt: str(data.system_prompt),
     isActive: data.is_active === true,
@@ -290,6 +303,49 @@ export function switchAiProvider(
   };
 }
 
+/** The embeddings provider select changed. Like `switchAiProvider`: the
+ *  saved embeddings key belongs to `storedKeyProvider` (null = no saved
+ *  key), so another provider starts with an empty key field and going
+ *  back shows the saved key's mask again (unless it is being removed). */
+export function switchEmbeddingsProvider(
+  values: AiConfigFormValues,
+  next: EmbeddingsProvider,
+  storedKeyProvider: EmbeddingsProvider | null = null
+): AiConfigFormValues {
+  if (next === values.embeddingsProvider) return values;
+  return {
+    ...values,
+    embeddingsProvider: next,
+    embeddingsKey:
+      next === storedKeyProvider && !values.embeddingsKeyRemoved
+        ? MASKED_KEY
+        : '',
+    embeddingsKeyEdited: false,
+  };
+}
+
+/**
+ * Save's check of the embeddings switch rule (the server refuses the
+ * same): a provider other than the saved key's needs a newly typed key,
+ * unless the saved key is being removed. `storedKeyProvider` null = no
+ * saved embeddings key.
+ */
+export function embeddingsSwitchNeedsKey(
+  values: AiConfigFormValues,
+  storedKeyProvider: EmbeddingsProvider | null
+): boolean {
+  if (storedKeyProvider === null || values.embeddingsKeyRemoved) return false;
+  if (values.embeddingsProvider === storedKeyProvider) return false;
+  return embeddingsKeyPayload(values) === undefined;
+}
+
+/** The embeddings key to send (test): undefined = the stored one. */
+export function embeddingsKeyPayload(
+  values: AiConfigFormValues
+): string | undefined {
+  return typedKey(values.embeddingsKeyEdited, values.embeddingsKey);
+}
+
 /** Which provider notes the Settings screen shows. */
 export interface AiProviderHints {
   /** The provider processes and stores data in China (DeepSeek, 390). */
@@ -344,6 +400,7 @@ export function aiConfigRequestBody(values: AiConfigFormValues) {
     embeddings_api_key:
       typedKey(values.embeddingsKeyEdited, values.embeddingsKey) ??
       (values.embeddingsKeyRemoved ? null : undefined),
+    embeddings_provider: values.embeddingsProvider,
     system_prompt: values.systemPrompt.trim() || null,
     is_active: values.isActive,
     auto_reply_enabled: values.autoReplyEnabled,
