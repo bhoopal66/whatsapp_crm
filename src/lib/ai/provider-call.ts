@@ -20,6 +20,7 @@ import {
  *  transient, so no caller retries it. */
 export const AI_SPEND_CAP_CODE = 'ai_spend_cap';
 import { generateAnthropic } from './providers/anthropic';
+import { generateDeepSeek } from './providers/deepseek';
 import { generateOpenAi } from './providers/openai';
 import type { ProviderArgs } from './providers/shared';
 import { redactMessages } from './redact-input';
@@ -125,6 +126,8 @@ function dispatch(
       return generateOpenAi(providerArgs);
     case 'anthropic':
       return generateAnthropic(providerArgs);
+    case 'deepseek':
+      return generateDeepSeek(providerArgs);
     default: {
       const never: never = provider;
       throw new AiError(`Unsupported AI provider: ${String(never)}`, {

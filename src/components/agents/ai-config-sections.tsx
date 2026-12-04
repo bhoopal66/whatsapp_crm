@@ -65,11 +65,13 @@ const RESUME_NEVER = '__never__';
 const PROVIDER_LABEL: Record<AiProvider, string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic (Claude)',
+  deepseek: 'DeepSeek',
 };
 
 const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   openai: 'sk-...',
   anthropic: 'sk-ant-...',
+  deepseek: 'sk-...',
 };
 
 /** One tab's heading: a title and a one-line description. */

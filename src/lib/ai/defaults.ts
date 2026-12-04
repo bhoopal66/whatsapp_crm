@@ -13,6 +13,7 @@ import type { AiProvider } from './types';
 export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
   openai: 'gpt-5.4-mini',
   anthropic: 'claude-haiku-4-5-20251001',
+  deepseek: 'deepseek-flash',
 };
 
 /**
@@ -26,6 +27,9 @@ export const AI_TIER_DEFAULT_MODELS: Record<
 > = {
   openai: { small: 'gpt-5.4-nano', large: 'gpt-5.5' },
   anthropic: { small: 'claude-haiku-5-5', large: 'claude-opus-5-5' },
+  // DeepSeek has no smaller model than Flash, so the cheap tier is the
+  // standard one (390).
+  deepseek: { small: 'deepseek-flash', large: 'deepseek-v4-pro' },
 };
 
 /**

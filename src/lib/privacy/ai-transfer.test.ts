@@ -139,6 +139,24 @@ describe('AI transfer check', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('records DeepSeek as its own destination, never as openai', async () => {
+    const check = vi.fn(async () => true);
+    await assertAiTransfer(
+      { accountId: 'a', provider: 'deepseek' },
+      'reply',
+      'deepseek-flash',
+      42,
+      check
+    );
+    expect(check).toHaveBeenCalledWith({
+      accountId: 'a',
+      destination: 'deepseek',
+      purpose: 'reply',
+      model: 'deepseek-flash',
+      bytes: 42,
+    });
+  });
+
   it('sizes a prompt', () => {
     expect(
       promptSize('ab', [{ content: 'cde' }, { content: [{ x: 1 }] }])

@@ -15,7 +15,17 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { AiError } from '@/lib/ai/types';
 
-export type AiDestination = 'openai' | 'anthropic' | 'typesafe';
+/** Where customer text goes. Each chat provider is its own destination:
+ *  DeepSeek (390) processes and stores data in China, so it is never
+ *  logged as 'openai' although it speaks OpenAI's format. The list is
+ *  224's `ai_transfer_log_destination_check` (widened by 390). */
+export type AiDestination = 'openai' | 'anthropic' | 'deepseek' | 'typesafe';
+
+const PROVIDER_DESTINATIONS: readonly string[] = [
+  'openai',
+  'anthropic',
+  'deepseek',
+] satisfies readonly AiDestination[];
 
 export interface TransferInput {
   accountId: string;
@@ -80,10 +90,10 @@ export async function assertAiTransfer(
   check: TransferCheck = aiTransferAllowed
 ): Promise<void> {
   if (!config.accountId) return;
-  if (config.provider !== 'openai' && config.provider !== 'anthropic') return;
+  if (!PROVIDER_DESTINATIONS.includes(config.provider)) return;
   const ok = await check({
     accountId: config.accountId,
-    destination: config.provider,
+    destination: config.provider as AiDestination,
     purpose,
     model,
     bytes,

@@ -70,6 +70,26 @@ describe('aiConfigFormFromResponse', () => {
     expect(loaded.guardrailRetry).toBe(true);
     expect(loaded.modelRouting).toBe(true);
   });
+
+  it('keeps a DeepSeek config DeepSeek, with its tier defaults', () => {
+    const ds = aiConfigFormFromResponse({
+      configured: true,
+      provider: 'deepseek',
+      model: 'deepseek-flash',
+    });
+    expect(ds.provider).toBe('deepseek');
+    expect(ds.modelSmall).toBe('deepseek-flash');
+    expect(ds.modelLarge).toBe('deepseek-v4-pro');
+  });
+});
+
+describe('emptyAiConfigForm for DeepSeek', () => {
+  it('proposes Flash as standard and small, V4 Pro as large', () => {
+    const blank = emptyAiConfigForm('deepseek');
+    expect(blank.model).toBe('deepseek-flash');
+    expect(blank.modelSmall).toBe('deepseek-flash');
+    expect(blank.modelLarge).toBe('deepseek-v4-pro');
+  });
 });
 
 describe('applyKeyFieldEvent', () => {

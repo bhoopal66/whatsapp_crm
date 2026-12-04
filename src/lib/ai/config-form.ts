@@ -1,5 +1,5 @@
 import { AI_PROVIDER_DEFAULT_MODEL, AI_TIER_DEFAULT_MODELS } from './defaults';
-import type { AiProvider } from './types';
+import { isAiProvider, type AiProvider } from './types';
 
 /**
  * The AI Agents screen's config form (GET/POST /api/ai/config) as plain
@@ -112,8 +112,9 @@ type Row = Record<string, unknown>;
 
 /** The form for a configured GET /api/ai/config response. */
 export function aiConfigFormFromResponse(data: Row): AiConfigFormValues {
-  const provider: AiProvider =
-    data.provider === 'anthropic' ? 'anthropic' : 'openai';
+  const provider: AiProvider = isAiProvider(data.provider)
+    ? data.provider
+    : 'openai';
   const tier = AI_TIER_DEFAULT_MODELS[provider];
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
   return {

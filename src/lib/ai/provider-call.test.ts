@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   openai: vi.fn(),
   anthropic: vi.fn(),
+  deepseek: vi.fn(),
   assertAiTransfer: vi.fn(),
   rpc: vi.fn(),
 }));
@@ -12,6 +13,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('./providers/openai', () => ({ generateOpenAi: mocks.openai }));
 vi.mock('./providers/anthropic', () => ({
   generateAnthropic: mocks.anthropic,
+}));
+vi.mock('./providers/deepseek', () => ({
+  generateDeepSeek: mocks.deepseek,
 }));
 vi.mock('./admin-client', () => ({
   supabaseAdmin: () => ({ rpc: mocks.rpc }),
@@ -169,7 +173,7 @@ describe('the daily AI spend cap', () => {
 });
 
 describe('callProvider', () => {
-  it.each(['openai', 'anthropic'] as const)(
+  it.each(['openai', 'anthropic', 'deepseek'] as const)(
     'masks every turn before %s sees it',
     async (provider) => {
       await call({ config: { ...CONFIG, provider } });
@@ -205,6 +209,19 @@ describe('callProvider', () => {
     expect(await call()).toBe(raw);
   });
 
+  it('sends a DeepSeek config to DeepSeek, and only there', async () => {
+    const raw = { text: 'hi', usage: null, truncated: false };
+    mocks.deepseek.mockResolvedValue(raw);
+    const config = { ...CONFIG, provider: 'deepseek' as const };
+    expect(await call({ config, purpose: 'reply' })).toBe(raw);
+    expect(mocks.deepseek).toHaveBeenCalledTimes(1);
+    expect(mocks.openai).not.toHaveBeenCalled();
+    expect(mocks.anthropic).not.toHaveBeenCalled();
+    // The register is asked with the DeepSeek config, so it logs
+    // destination 'deepseek', never 'openai'.
+    expect(mocks.assertAiTransfer.mock.calls[0][0].provider).toBe('deepseek');
+  });
+
   it('refuses an unknown provider', async () => {
     await expect(
       call({ config: { ...CONFIG, provider: 'gemini' as never } })
@@ -213,12 +230,12 @@ describe('callProvider', () => {
 });
 
 describe('the adapters have one caller', () => {
-  it('only provider-call.ts imports providers/openai and providers/anthropic', () => {
+  it('only provider-call.ts imports the provider adapters', () => {
     const root = path.resolve(__dirname, '../..');
     const importers = readdirSync(root, { recursive: true, encoding: 'utf8' })
       .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
       .filter((f) =>
-        /(?:from|import|require)\s*\(?\s*['"][^'"]*providers\/(?:openai|anthropic)(?:\.[jt]s)?['"]/.test(
+        /(?:from|import|require)\s*\(?\s*['"][^'"]*providers\/(?:openai|anthropic|deepseek|openai-compatible)(?:\.[jt]s)?['"]/.test(
           readFileSync(path.join(root, f), 'utf8')
         )
       )
