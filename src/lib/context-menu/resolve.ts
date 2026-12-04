@@ -51,8 +51,9 @@ export interface ResolvedLink {
 
 /**
  * Resolves a raw `href`/`src` attribute against the page URL. Returns
- * null for nothing usable: empty, unparsable, or `javascript:` (never
- * run a link's script from a menu, and its "address" is not one).
+ * null for nothing usable: empty, unparsable, or a script-bearing
+ * scheme, `javascript:`, `data:` or `vbscript:` (never run a link's
+ * script from a menu, and its "address" is not one).
  */
 export function resolveLink(
   raw: string | null | undefined,
