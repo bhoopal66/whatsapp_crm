@@ -132,4 +132,39 @@ describe('resolveTtsKey', () => {
       reason: 'no_openai_key',
     });
   });
+
+  it('never uses an OpenRouter embeddings key for OpenAI speech', () => {
+    expect(
+      resolveTtsKey(
+        cfg({
+          provider: 'deepseek',
+          embeddingsApiKey: 'sk-or',
+          embeddingsProvider: 'openrouter',
+        })
+      )
+    ).toEqual({ ok: false, reason: 'no_openai_key' });
+    expect(
+      resolveTtsKey(
+        cfg({
+          provider: 'deepseek',
+          embeddingsApiKey: 'sk-embed',
+          embeddingsProvider: 'openai',
+        })
+      )
+    ).toEqual({ ok: true, apiKey: 'sk-embed' });
+    expect(
+      resolveTtsKey(
+        cfg({
+          provider: 'deepseek',
+          embeddingsApiKey: 'sk-embed',
+          embeddingsProvider: undefined,
+        })
+      )
+    ).toEqual({ ok: true, apiKey: 'sk-embed' });
+    expect(
+      resolveTtsKey(
+        cfg({ embeddingsApiKey: 'sk-or', embeddingsProvider: 'openrouter' })
+      )
+    ).toEqual({ ok: true, apiKey: 'sk-main' });
+  });
 });

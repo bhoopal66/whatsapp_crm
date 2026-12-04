@@ -7384,7 +7384,7 @@
     "methodAi": "AI voice from a script",
     "ttsUnavailable": {
       "not_configured": "AI voice needs the AI assistant set up and switched on with an OpenAI key (AI Agents → Assistant).",
-      "no_openai_key": "AI voice needs an OpenAI key. This workspace's AI uses Anthropic only; an admin can add an OpenAI key in AI Agents.",
+      "no_openai_key": "AI 음성에는 OpenAI 키가 필요합니다. 관리자가 AI 에이전트에서 어시스턴트의 OpenAI 키 또는 OpenAI 임베딩 키로 추가할 수 있습니다.",
       "key_unreadable": "The workspace's AI key could not be read. An admin should enter it again in AI Agents."
     },
     "startRecording": "Start recording",

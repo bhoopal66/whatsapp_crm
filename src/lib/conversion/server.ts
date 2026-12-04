@@ -73,9 +73,14 @@ export async function readConversionEnabled(
  * when neither: the model's OpenAI backend has nothing else to use.
  */
 export function openAiKeyOf(
-  config: Pick<AiConfig, 'provider' | 'apiKey' | 'embeddingsApiKey'>
+  config: Pick<
+    AiConfig,
+    'provider' | 'apiKey' | 'embeddingsApiKey' | 'embeddingsProvider'
+  >
 ): string | null {
   if (config.provider === 'openai' && config.apiKey) return config.apiKey;
+  // An OpenRouter embeddings key is never sent to OpenAI.
+  if ((config.embeddingsProvider ?? 'openai') !== 'openai') return null;
   return config.embeddingsApiKey || null;
 }
 
@@ -86,15 +91,34 @@ export function openAiKeyOf(
  */
 export async function hasOpenAiKey(accountId: string): Promise<boolean> {
   try {
-    const { data, error } = await supabaseAdmin()
-      .from('ai_configs')
-      .select('provider, is_active, api_key, embeddings_api_key')
-      .eq('account_id', accountId)
-      .maybeSingle();
-    if (error || !data || data.is_active !== true) return false;
+    const read = (columns: string) =>
+      supabaseAdmin()
+        .from('ai_configs')
+        .select(columns)
+        .eq('account_id', accountId)
+        .maybeSingle();
+    const base = 'provider, is_active, api_key, embeddings_api_key';
+    let { data, error } = await read(`${base}, embeddings_provider`);
+    // Migration 395's column; a pre-395 database holds OpenAI keys only.
+    if (
+      error &&
+      (error.code === '42703' || error.code === 'PGRST204') &&
+      (error.message ?? '').includes('embeddings_provider')
+    ) {
+      ({ data, error } = await read(base));
+    }
+    const row = data as unknown as {
+      provider?: string | null;
+      is_active?: boolean | null;
+      api_key?: string | null;
+      embeddings_api_key?: string | null;
+      embeddings_provider?: string | null;
+    } | null;
+    if (error || !row || row.is_active !== true) return false;
     return (
-      (data.provider === 'openai' && !!data.api_key) ||
-      !!data.embeddings_api_key
+      (row.provider === 'openai' && !!row.api_key) ||
+      (!!row.embeddings_api_key &&
+        (row.embeddings_provider ?? 'openai') === 'openai')
     );
   } catch {
     return false;

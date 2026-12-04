@@ -46,7 +46,11 @@ export function resolveTtsKey(config: AiConfig | null): TtsKey {
   if (!config) return { ok: false, reason: 'not_configured' };
   if (config.provider === 'openai' && config.apiKey)
     return { ok: true, apiKey: config.apiKey };
-  if (config.embeddingsApiKey)
+  // An OpenRouter embeddings key is never sent to OpenAI.
+  if (
+    config.embeddingsApiKey &&
+    (config.embeddingsProvider ?? 'openai') === 'openai'
+  )
     return { ok: true, apiKey: config.embeddingsApiKey };
   return { ok: false, reason: 'no_openai_key' };
 }
