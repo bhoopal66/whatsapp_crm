@@ -1801,6 +1801,9 @@ export async function dispatchInboundToAiReply(
     if (text && echoesRedaction(text)) {
       // The model quoted a mask (redact-input.ts) back; the customer must
       // never read "[EID]", and the bot does not know the real value.
+      // In an opt-out closing line too: dropped, and the hand-over stays
+      // the word's.
+      if (optOutWord) return handOff('keyword', optOutWord, null, optOutReason);
       return handOff(
         'model',
         'The reply needed a masked number',

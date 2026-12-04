@@ -344,8 +344,9 @@ check's.
   the closing line has gone out. Every broadcast then skips them and
   the bot does not write to them again (docs/typesafe.md, Opt-outs,
   says what the mark does not stop). The hand-off note says "marked
-  opted-out" when this message is the one that marked them. The app has
-  no control to clear the mark yet.
+  opted-out" when this message is the one that marked them. A contact
+  marked do not contact who writes the word is marked opted out as
+  well. The app has no control to clear the mark yet.
 
 A request written as a sentence ("please stop messaging me") is not
 this rule's: TypeSafe triage reads those (docs/typesafe.md, Opt-outs).

@@ -60,7 +60,7 @@ describe('optOutWordOf', () => {
     expect(optOutWordOf('...')).toBeNull();
   });
 
-  it('is one list with deal-room groups: each word is an opt-out in both', () => {
+  it('every word of the list is an opt-out for a deal-room group too', () => {
     expect(OPT_OUT_WORDS.length).toBeGreaterThan(0);
     for (const word of OPT_OUT_WORDS) {
       expect(isOptOutText(word)).toBe(true);

@@ -1263,6 +1263,47 @@ describe('dispatchInboundToAiReply — an opt-out word (STOP, unsubscribe)', () 
     expect(detail()).toBe('triage: OPT_OUT_REVIEW; marked opted-out');
   });
 
+  it('a closing line that quotes a masked number is dropped: the hand-over stays the word’s', async () => {
+    h.generateReply.mockResolvedValue({
+      text: "Understood, we won't message you about [EID] again.",
+      handoff: false,
+    });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(h.engineSendText).not.toHaveBeenCalled();
+    expect(h.state.updatePayload).toMatchObject({
+      ai_handoff_reason: 'keyword',
+    });
+    expect(h.state.updatePayload!.ai_handoff_summary).toContain(
+      'the customer wrote “STOP” and asked not to be messaged.'
+    );
+    expect(h.markOptedOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('a contact marked do not contact is marked opted-out as well', async () => {
+    h.state.contact = { do_not_contact_at: '2026-11-20T08:00:00Z' };
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(h.generateReply).not.toHaveBeenCalled();
+    expect(h.engineSendText).not.toHaveBeenCalled();
+    expect(h.state.updatePayload).toMatchObject({
+      ai_handoff_reason: 'triage',
+    });
+    expect(h.markOptedOut).toHaveBeenCalledTimes(1);
+    expect(detail()).toBe(
+      'triage: contact is marked do not contact; marked opted-out'
+    );
+  });
+
+  it('records the word as the customer wrote it, without what was around it', async () => {
+    h.buildConversationContext.mockResolvedValue([
+      { role: 'user', content: '  Stop. ' },
+    ]);
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(detail()).toBe('keyword: Stop; marked opted-out');
+    expect(h.state.updatePayload!.ai_handoff_summary).toContain(
+      'the customer wrote “Stop” and asked not to be messaged.'
+    );
+  });
+
   it('a stamp that does not land is not claimed', async () => {
     h.markOptedOut.mockResolvedValue(false);
     expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');

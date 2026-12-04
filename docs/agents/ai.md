@@ -177,6 +177,8 @@ becomes a case in `corpus.ts`.
   every gate: no farewell but the model's own closing line
   (`optOutClosing`, set only at the model exit), and the contact stamped
   AFTER that line went out (stamped earlier, `contactBlock` drops it).
+  That includes `handOffBlocked`: a do-not-contact contact who writes
+  the word is stamped opted-out too, on purpose.
   The two exits that are not hand-overs for other turns are for this
   one, in silence and with no model: the sensitive-data warning and the
   account rate limit. A new exit that sends or skips needs the same
