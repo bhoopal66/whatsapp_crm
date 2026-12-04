@@ -122,6 +122,11 @@ describe('kinds', () => {
       expect(ttlFor(alarm)).toBe(1_800);
   });
 
+  it('keeps a reconnect reminder push for 6 hours, not 3 days', () => {
+    expect(PUSH_KINDS).toContain('whatsapp_reconnect_reminder');
+    expect(ttlFor('whatsapp_reconnect_reminder')).toBe(6 * 3_600);
+  });
+
   it('no chat_* bell type is a preference (its message pushes instead)', () => {
     expect(
       PUSH_KINDS.some(

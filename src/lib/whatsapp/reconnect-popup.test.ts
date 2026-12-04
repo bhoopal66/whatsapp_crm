@@ -2,13 +2,24 @@ import { describe, expect, it } from 'vitest';
 
 import type { Notification } from '@/types';
 
+import type { SupabaseClient } from '@supabase/supabase-js';
+
 import {
+  RECONNECT_GATE_START,
   RECONNECT_HREF,
   applyReminderChange,
+  clearReconnectReminders,
+  gateNumberState,
   onMyWhatsAppTab,
+  readWanted,
+  reconnectGate,
+  reconnectHeldBack,
   reconnectPopup,
   reminderNumberName,
   remindersAnswered,
+  trappedFocusIndex,
+  type ReconnectGate,
+  type ReconnectGateEvent,
   type ReconnectPopupContext,
 } from './reconnect-popup';
 
@@ -36,6 +47,7 @@ const ctx = (over: Partial<ReconnectPopupContext> = {}) => ({
   activeWorkspaceId: ACC,
   pathname: '/inbox',
   tab: null,
+  callActive: false,
   numberState: 'down' as const,
   ...over,
 });
@@ -95,6 +107,182 @@ describe('reconnectPopup', () => {
     expect(reconnectPopup(rows, ctx({ numberState: 'checking' }))).toBeNull();
     expect(reconnectPopup(rows, ctx({ numberState: 'linked' }))).toBeNull();
     expect(reconnectPopup(rows, ctx({ numberState: 'unknown' }))?.id).toBe('a');
+  });
+
+  it('waits out a call: never over the in-call panel', () => {
+    const rows = [reminder('a', '2026-12-04T06:00:00Z')];
+    expect(reconnectPopup(rows, ctx({ callActive: true }))).toBeNull();
+    expect(
+      reconnectHeldBack({ pathname: '/inbox', tab: null, callActive: true })
+    ).toBe(true);
+    // The call ended: it shows.
+    expect(reconnectPopup(rows, ctx({ callActive: false }))?.id).toBe('a');
+  });
+});
+
+describe('reconnectGate', () => {
+  const rows = [reminder('a', '2026-12-04T06:00:00Z')];
+  const run = (gate: ReconnectGate, ...events: ReconnectGateEvent[]) =>
+    events.reduce(reconnectGate, gate);
+  const shown = (
+    gate: ReconnectGate,
+    over: Partial<ReconnectPopupContext> = {}
+  ) =>
+    reconnectPopup(
+      rows,
+      ctx({ ...over, numberState: gateNumberState(gate, 'a') })
+    )?.id ?? null;
+  const PROFILE = { pathname: '/settings', tab: 'profile' };
+
+  it('reads once per reminder, then shows on that read', () => {
+    const want = readWanted(RECONNECT_GATE_START, 'a', false);
+    expect(want).toEqual({ reminderId: 'a', round: 0 });
+    expect(shown(RECONNECT_GATE_START)).toBeNull();
+    const gate = run(RECONNECT_GATE_START, {
+      type: 'read',
+      ...want!,
+      state: 'down',
+    });
+    expect(shown(gate)).toBe('a');
+    expect(readWanted(gate, 'a', false)).toBeNull();
+    // A newer reminder asks again.
+    expect(readWanted(gate, 'b', false)).toEqual({
+      reminderId: 'b',
+      round: 0,
+    });
+  });
+
+  it('shown → profile tab → relinked → leaving the tab does not show it', () => {
+    // Shown at 10:00 on a read of "down".
+    let gate = run(RECONNECT_GATE_START, {
+      type: 'read',
+      reminderId: 'a',
+      round: 0,
+      state: 'down',
+    });
+    expect(shown(gate)).toBe('a');
+    // The push opens Settings → Profile: held back, nothing is read.
+    gate = run(gate, { type: 'held', held: true });
+    expect(shown(gate, PROFILE)).toBeNull();
+    expect(readWanted(gate, 'a', true)).toBeNull();
+    // They scan the QR there (the bell's mark-read is lost), then leave
+    // for the inbox: the old "down" no longer counts.
+    gate = run(gate, { type: 'held', held: false });
+    expect(shown(gate)).toBeNull();
+    const want = readWanted(gate, 'a', false);
+    expect(want).toEqual({ reminderId: 'a', round: 1 });
+    gate = run(gate, { type: 'read', ...want!, state: 'linked' });
+    expect(shown(gate)).toBeNull();
+  });
+
+  it('ignores a read that started before a hold', () => {
+    let gate = run(RECONNECT_GATE_START, { type: 'held', held: true });
+    gate = run(gate, { type: 'held', held: false });
+    // Round 0's read lands after the hold: it answers for a moment gone.
+    gate = run(gate, {
+      type: 'read',
+      reminderId: 'a',
+      round: 0,
+      state: 'down',
+    });
+    expect(shown(gate)).toBeNull();
+    expect(readWanted(gate, 'a', false)).toEqual({
+      reminderId: 'a',
+      round: 1,
+    });
+  });
+
+  it('re-reads after a call, too, and shows on a fresh "down"', () => {
+    let gate = run(RECONNECT_GATE_START, {
+      type: 'read',
+      reminderId: 'a',
+      round: 0,
+      state: 'down',
+    });
+    gate = run(gate, { type: 'held', held: true });
+    expect(shown(gate, { callActive: true })).toBeNull();
+    gate = run(gate, { type: 'held', held: false });
+    expect(shown(gate)).toBeNull();
+    gate = run(gate, {
+      type: 'read',
+      reminderId: 'a',
+      round: 1,
+      state: 'down',
+    });
+    expect(shown(gate)).toBe('a');
+  });
+
+  it('starts no read while held, even before the gate hears of it', () => {
+    expect(readWanted(RECONNECT_GATE_START, 'a', true)).toBeNull();
+    expect(readWanted(RECONNECT_GATE_START, null, false)).toBeNull();
+  });
+
+  it('a repeated hold is one round', () => {
+    const once = run(RECONNECT_GATE_START, { type: 'held', held: true });
+    expect(run(once, { type: 'held', held: true })).toBe(once);
+    expect(once.round).toBe(1);
+  });
+});
+
+describe('trappedFocusIndex', () => {
+  it('goes round the buttons both ways, starting from the card', () => {
+    // From the card itself (or outside it): first, or last going back.
+    expect(trappedFocusIndex(2, -1, false)).toBe(0);
+    expect(trappedFocusIndex(2, -1, true)).toBe(1);
+    expect(trappedFocusIndex(2, 0, false)).toBe(1);
+    expect(trappedFocusIndex(2, 1, false)).toBe(0);
+    expect(trappedFocusIndex(2, 0, true)).toBe(1);
+    expect(trappedFocusIndex(2, 1, true)).toBe(0);
+    expect(trappedFocusIndex(0, -1, false)).toBe(-1);
+  });
+});
+
+describe('clearReconnectReminders', () => {
+  function recorder(result: unknown) {
+    const calls: Array<[string, ...unknown[]]> = [];
+    const builder: Record<string, unknown> = {};
+    for (const m of ['update', 'eq', 'is']) {
+      builder[m] = (...args: unknown[]) => {
+        calls.push([m, ...args]);
+        return builder;
+      };
+    }
+    builder.then = (
+      ok: (v: unknown) => unknown,
+      bad: (e: unknown) => unknown
+    ) =>
+      (result instanceof Error
+        ? Promise.reject(result)
+        : Promise.resolve(result)
+      ).then(ok, bad);
+    const sb = {
+      from: (table: string) => {
+        calls.push(['from', table]);
+        return builder;
+      },
+    } as unknown as SupabaseClient;
+    return { sb, calls };
+  }
+
+  it("marks the holder's unread reminders of the workspace read", async () => {
+    const { sb, calls } = recorder({ error: null });
+    const at = new Date('2026-12-04T07:00:00Z');
+    await clearReconnectReminders(sb, 'u-1', ACC, at);
+    expect(calls).toEqual([
+      ['from', 'notifications'],
+      ['update', { read_at: '2026-12-04T07:00:00.000Z' }],
+      ['eq', 'user_id', 'u-1'],
+      ['eq', 'account_id', ACC],
+      ['eq', 'type', 'whatsapp_reconnect_reminder'],
+      ['is', 'read_at', null],
+    ]);
+  });
+
+  it('never throws', async () => {
+    const { sb } = recorder(new Error('offline'));
+    await expect(
+      clearReconnectReminders(sb, 'u-1', ACC)
+    ).resolves.toBeUndefined();
   });
 });
 

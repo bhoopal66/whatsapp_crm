@@ -43,7 +43,12 @@ import {
   parsePersonalNumberInfo,
   type PersonalNumberInfo,
 } from '@/lib/whatsapp/my-whatsapp';
-import { MY_WHATSAPP_ANCHOR } from '@/lib/whatsapp/reconnect-popup';
+import {
+  MY_WHATSAPP_ANCHOR,
+  clearReconnectReminders,
+} from '@/lib/whatsapp/reconnect-popup';
+import { createClient } from '@/lib/supabase/client';
+import { useAuth } from '@/hooks/use-auth';
 import { OpenWAConnectDialog } from './openwa-connect-dialog';
 
 export function MyWhatsAppCard() {
@@ -127,6 +132,29 @@ export function MyWhatsAppCard() {
     invalidateCached('whatsapp-channels:');
     void load();
   }, [load]);
+
+  // Linked again: the reconnect reminders still unread in this workspace
+  // (391) are answered, so the bell and the pop-up stop saying it is
+  // down. Once per link; a drop and a new link on this page clear again.
+  // The route answers for the active workspace, and a workspace switch
+  // reloads the page, so the two always agree.
+  const { user, activeWorkspaceId } = useAuth();
+  const userId = user?.id ?? null;
+  const linkedNumberId =
+    info?.number && numberLinked(info.number.status, liveStatus)
+      ? info.number.id
+      : null;
+  const clearedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedNumberId || !userId || !activeWorkspaceId) {
+      clearedFor.current = null;
+      return;
+    }
+    const key = `${activeWorkspaceId}:${linkedNumberId}`;
+    if (clearedFor.current === key) return;
+    clearedFor.current = key;
+    void clearReconnectReminders(createClient(), userId, activeWorkspaceId);
+  }, [linkedNumberId, userId, activeWorkspaceId]);
 
   async function disconnect(id: string, force = false) {
     setRemoving(true);

@@ -11,27 +11,48 @@
 // one read on load (and after every gap realtime cannot fill), then the
 // bell's own realtime channel. Both buttons mark the reminder read, which
 // is also what closes the card on the person's other tabs and devices.
+//
+// It appears while someone may be typing, so it takes focus on itself,
+// never on a button (an Enter meant for the composer must not navigate),
+// keeps Tab inside, and hands focus back when it closes. It waits out a
+// call: at z-[57] it would cover the in-call panel's hang-up and mute.
 // ============================================================
 
-import { Suspense, useEffect, useId, useState } from 'react';
+import {
+  Suspense,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { WifiOff } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
+import { useActiveCall } from '@/components/meetings/session/meeting-session-provider';
 import { useNotifications } from '@/components/notifications/notifications-provider';
+import { useCalls } from '@/components/pbx/call-provider';
+import { isRingerBusy } from '@/lib/meetings/invite-ring';
 import { startLiveRead } from '@/lib/realtime/catch-up';
 import { createClient } from '@/lib/supabase/client';
 import { OPENWA_PERSONAL_BASE } from '@/lib/whatsapp/openwa-connect';
 import { parsePersonalNumberInfo } from '@/lib/whatsapp/my-whatsapp';
 import {
+  RECONNECT_GATE_START,
   RECONNECT_HREF,
   RECONNECT_SEED_LIMIT,
   applyReminderChange,
+  gateNumberState,
   pendingReminder,
+  readWanted,
+  reconnectGate,
+  reconnectHeldBack,
   reconnectPopup,
   reminderNumberName,
   remindersAnswered,
+  trappedFocusIndex,
   type NumberState,
 } from '@/lib/whatsapp/reconnect-popup';
 import type { Notification } from '@/types';
@@ -52,17 +73,59 @@ export function ReconnectReminderCardView({
   const t = useTranslations('ReconnectReminder');
   const titleId = useId();
   const bodyId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // Focus on the card itself: someone typing when it appears must not
+  // press "Reconnect now" with their next Enter. Closing gives focus
+  // back to where it was, if that is still on the page.
+  useEffect(() => {
+    const before =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    dialogRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
+
+  // aria-modal: Tab and Shift+Tab go round the card's buttons, never to
+  // the page behind; Escape is "Later", as for any dialog.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const box = dialogRef.current;
+      if (!box) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onLater();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = Array.from(
+        box.querySelectorAll<HTMLElement>('button:not([disabled])')
+      );
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      const next = trappedFocusIndex(items.length, at, e.shiftKey);
+      e.preventDefault();
+      if (next >= 0) items[next].focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onLater]);
+
   return (
     <div
       data-reconnect-reminder
       className="bg-overlay motion-safe:animate-in motion-safe:fade-in-0 fixed inset-0 z-[57] flex items-center justify-center p-4"
     >
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={bodyId}
-        className="bg-card text-card-foreground ring-foreground/10 motion-safe:animate-in motion-safe:zoom-in-95 w-full max-w-sm rounded-2xl p-5 shadow-xl ring-1"
+        tabIndex={-1}
+        className="bg-card text-card-foreground ring-foreground/10 motion-safe:animate-in motion-safe:zoom-in-95 w-full max-w-sm rounded-2xl p-5 shadow-xl ring-1 outline-none"
       >
         <div className="flex items-start gap-3">
           <span className="bg-destructive-soft text-destructive flex size-10 shrink-0 items-center justify-center rounded-full">
@@ -94,7 +157,6 @@ export function ReconnectReminderCardView({
           </button>
           <button
             type="button"
-            autoFocus
             onClick={onReconnect}
             className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium"
           >
@@ -130,11 +192,14 @@ function ReconnectReminderPopupInner() {
   const { onChange, onStatus, markRead } = useNotifications();
   const userId = user?.id ?? null;
   const [rows, setRows] = useState<readonly Notification[]>([]);
-  // The number's state, for the reminder it was read for.
-  const [checked, setChecked] = useState<{
-    id: string;
-    state: NumberState;
-  } | null>(null);
+  // The number's state, per reminder and round (see reconnectGate).
+  const [gate, dispatch] = useReducer(reconnectGate, RECONNECT_GATE_START);
+  const active = useActiveCall();
+  const calls = useCalls();
+  const callActive = isRingerBusy(active?.call.phase ?? null, calls);
+  const held = reconnectHeldBack({ pathname, tab, callActive });
+
+  useEffect(() => dispatch({ type: 'held', held }), [held]);
 
   useEffect(
     () =>
@@ -171,25 +236,32 @@ function ReconnectReminderPopupInner() {
     };
   }, [userId, onStatus]);
 
-  // Each new reminder asks once whether the number is still down: one
-  // read late must not claim a phone linked since is disconnected.
+  // Whether the number is still down, asked again for each reminder and
+  // each time the card is about to show after a hold: a read from before
+  // must not claim a phone linked since is disconnected.
   const pendingId = pendingReminder(rows, activeWorkspaceId)?.id ?? null;
+  const want = readWanted(gate, pendingId, held);
+  const wantId = want?.reminderId ?? null;
+  const wantRound = want?.round ?? null;
   useEffect(() => {
-    if (!pendingId) return;
+    if (wantId === null || wantRound === null) return;
     let stale = false;
     void readNumberState().then((state) => {
-      if (!stale) setChecked({ id: pendingId, state });
+      if (!stale) {
+        dispatch({ type: 'read', reminderId: wantId, round: wantRound, state });
+      }
     });
     return () => {
       stale = true;
     };
-  }, [pendingId]);
+  }, [wantId, wantRound]);
 
   const shown = reconnectPopup(rows, {
     activeWorkspaceId,
     pathname,
     tab,
-    numberState: checked?.id === pendingId ? checked.state : 'checking',
+    callActive,
+    numberState: gateNumberState(gate, pendingId),
   });
 
   function answer(row: Notification) {
@@ -210,16 +282,6 @@ function ReconnectReminderPopupInner() {
         () => {}
       );
   }
-
-  // Escape is "Later", as for any dialog.
-  useEffect(() => {
-    if (!shown) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') answer(shown);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
 
   if (!shown) return null;
 

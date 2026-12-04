@@ -91,9 +91,17 @@ const ALARM_TTL: readonly string[] = [
   'task_due',
 ];
 
+/**
+ * A reconnect reminder (391) is replaced by the next slot's (10:00 and
+ * 15:00); one delivered days late would ring for a number long since
+ * linked again.
+ */
+const RECONNECT_REMINDER_TTL = 21_600;
+
 /** Seconds the push service keeps an undelivered push. */
 export function ttlFor(kind: string): number {
   if (ALARM_TTL.includes(kind)) return 1_800;
+  if (kind === 'whatsapp_reconnect_reminder') return RECONNECT_REMINDER_TTL;
   return kind === 'whatsapp_message' ||
     kind === 'submission_group_message' ||
     kind === 'deal_room_message' ||
