@@ -8310,6 +8310,15 @@
     "join": "Join",
     "notNow": "Not now"
   },
+  "ReconnectReminder": {
+    "title": "Your WhatsApp is disconnected",
+    "body": "Your number {name} is no longer linked to the CRM: customers' messages don't arrive and every reply from it fails.",
+    "bodyGeneric": "Your WhatsApp number is no longer linked to the CRM: customers' messages don't arrive and every reply from it fails.",
+    "stepsTitle": "To link it again",
+    "steps": "On your phone: WhatsApp → Settings → Linked devices → Link a device, then scan the QR code in the CRM.",
+    "reconnect": "Reconnect now",
+    "later": "Later"
+  },
   "Recycle": {
     "intro": "Customers whose case was declined or withdrawn, or whose chat carries a declined-type tag, long enough ago to try again. Customers who opted out, asked not to be contacted, have an open case or wrote back since are never listed. Nothing is sent from here.",
     "searchLabel": "Search",
