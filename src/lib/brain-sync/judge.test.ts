@@ -364,6 +364,23 @@ describe('judgeTestReply', () => {
     expect(call.systemPrompt).toContain('strict QA reviewer');
   });
 
+  it('returns the start of an answer that holds no verdict', async () => {
+    mocks.generateReply.mockResolvedValue({
+      text: 'x'.repeat(800),
+      handoff: false,
+      usage: { promptTokens: 100, completionTokens: 20, totalTokens: 120 },
+    });
+    const result = await judgeTestReply({
+      config,
+      testCase,
+      reply: 'Opening is AED 1,500.',
+      handoff: false,
+      expectedHandoff: false,
+    });
+    expect(result.judged).toBeNull();
+    expect(result.unusable).toBe('x'.repeat(500));
+  });
+
   it('falls back to the standard model and lets provider errors through', async () => {
     const err = new Error('timeout');
     mocks.generateReply.mockRejectedValue(err);

@@ -11,6 +11,11 @@
 // whose calls the caller gets: owners, admins and call reviewers the
 // workspace, a team leader their teams plus themselves, everyone else
 // their own. SQL's 22023 (a zone or period it refuses) is a 400.
+//
+// The answer also carries `workTimes` (migration 397,
+// pbx_call_work_times: each person's first and last call per day, internal
+// calls too, same scope) and `workTimesError` ('migration' before 397 is
+// applied, 'failed' otherwise) when there are none.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -19,6 +24,11 @@ import { fail } from '@/lib/pbx/calls';
 import { callMatrixRange, isCallMatrixView } from '@/lib/pbx/call-matrix-range';
 import { parseCallMatrix } from '@/lib/pbx/call-matrix-parse';
 import { CALL_REPORT_MAX_DAYS, reportTimeZone } from '@/lib/pbx/call-report';
+import {
+  parseCallWorkTimes,
+  type CallWorkTimes,
+  type CallWorkTimesError,
+} from '@/lib/pbx/call-work-times';
 import { isMissingFunction } from '@/lib/team-activity/db-errors';
 
 const PROBLEMS = {
@@ -54,14 +64,24 @@ export async function GET(request: Request) {
     if (!period.ok) return fail(PROBLEMS[period.problem]);
     const { range } = period;
 
-    const { data, error } = await ctx.supabase.rpc('pbx_call_matrix', {
-      p_from: range.from,
-      p_to: range.to,
-      p_tz: timeZone,
-      p_bucket: range.bucket,
-      p_prev_from: range.previousFrom,
-      p_prev_to: range.previousTo,
-    });
+    // The first and last calls (397) are read beside the matrix, for the
+    // same period and zone. They never fail the report: without them the
+    // section says why and the rest shows as before.
+    const [{ data, error }, times] = await Promise.all([
+      ctx.supabase.rpc('pbx_call_matrix', {
+        p_from: range.from,
+        p_to: range.to,
+        p_tz: timeZone,
+        p_bucket: range.bucket,
+        p_prev_from: range.previousFrom,
+        p_prev_to: range.previousTo,
+      }),
+      ctx.supabase.rpc('pbx_call_work_times', {
+        p_from: range.from,
+        p_to: range.to,
+        p_tz: timeZone,
+      }),
+    ]);
     if (error) {
       if (error.code === '42501')
         return fail('You cannot view these calls', 403);
@@ -77,9 +97,23 @@ export async function GET(request: Request) {
       console.error('[pbx] call matrix: not an object');
       return fail('Failed to load the call report', 500);
     }
-    return NextResponse.json(matrix, {
-      headers: { 'Cache-Control': 'no-store' },
-    });
+    let workTimes: CallWorkTimes | null = null;
+    let workTimesError: CallWorkTimesError | null = null;
+    if (times.error) {
+      workTimesError = isMissingFunction(times.error) ? 'migration' : 'failed';
+      if (workTimesError === 'failed')
+        console.error('[pbx] call work times failed:', times.error.message);
+    } else {
+      workTimes = parseCallWorkTimes(times.data);
+      if (!workTimes) {
+        workTimesError = 'failed';
+        console.error('[pbx] call work times: not an object');
+      }
+    }
+    return NextResponse.json(
+      { ...matrix, workTimes, workTimesError },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err) {
     return toErrorResponse(err);
   }

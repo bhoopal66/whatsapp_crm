@@ -41,6 +41,13 @@ export function useReportFormat(range: CallMatrixRange) {
       utc(range.days[c.days[c.days.length - 1]]);
     const time = (iso: string | null) =>
       iso ? clock.format(new Date(iso)) : '—';
+    // Minutes after midnight are already local: formatted as UTC's.
+    const plainClock = new Intl.DateTimeFormat(locale, {
+      timeZone: 'UTC',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
     const rowName = (r: MatrixRow) =>
       r.kind === 'total'
         ? t('table.total')
@@ -68,6 +75,19 @@ export function useReportFormat(range: CallMatrixRange) {
     return {
       nf: (n: number) => nf.format(n),
       time,
+      /** Minutes after local midnight as a clock time. */
+      clock: (minutes: number | null) =>
+        minutes === null
+          ? '—'
+          : plainClock.format(
+              Date.UTC(2000, 0, 1, Math.floor(minutes / 60), minutes % 60)
+            ),
+      /** A day's two heading lines (weekday, number) and its full name. */
+      dayShort: (d: string): [string, string] => [
+        weekday.format(utc(d)),
+        number.format(utc(d)),
+      ],
+      dayLong: (d: string) => long.format(utc(d)),
       rowName,
       columnShort,
       columnLong,

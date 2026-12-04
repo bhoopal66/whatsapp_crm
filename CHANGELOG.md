@@ -12,6 +12,18 @@ and polish.
 
 ## [Unreleased]
 
+### Added: first and last calls in the Call report (**Migration required: 397**)
+
+- The Call report (Calls → Call report) has a new section, **First and last calls**, which shows when each person starts and finishes work: their first call, their last call, when their calls ended, the time from first to finish and how many calls. Over a week, a month or custom days it shows each person's usual first and last call and a cell for every day.
+- Every kind of call counts, calls between colleagues too. A call counts for whoever placed it and whoever answered it. A call that only rang somebody's phone does not count for them.
+- The headings sort the list, and **Export times (CSV)** saves a line per person and day.
+- Who sees whom is the report's own rule: owners, admins and call reviewers everyone, a team leader the teams they lead, everyone else themselves.
+- Apply `supabase/migrations/397_call_work_times.sql`. Until it is applied the section says so and the rest of the report works as before.
+
+### Changed: a chat test is graded again when the judge's answer can't be read
+
+- When the judge model's answer holds no readable verdict, the test is graded once more before it counts as an error. A test that still can't be graded keeps the start of the judge's answer, so you can see what came back. No migration.
+
 ### Added: the knowledge-base embeddings key can be an OpenRouter key (**Migration required: 395**)
 
 - The embeddings key now records whose key it is: OpenAI (as before) or OpenRouter. OpenRouter serves the same OpenAI model (`text-embedding-3-small`, 1536 dimensions), held to OpenAI and Azure, so knowledge already indexed stays searchable without a re-index.

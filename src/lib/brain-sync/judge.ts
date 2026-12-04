@@ -196,6 +196,10 @@ export function decideVerdict(input: {
  * (the large model when one is set). Provider errors propagate: the
  * runner records them against the test.
  */
+/** How much of a grader answer that held no verdict a result keeps, so a
+ *  person can see what came back. Test text only: no customer data. */
+export const JUDGE_UNUSABLE_EXCERPT_CHARS = 500;
+
 export async function judgeTestReply(args: {
   config: AiConfig;
   testCase: BrainTestCase;
@@ -206,6 +210,8 @@ export async function judgeTestReply(args: {
   judged: ParsedJudge | null;
   usage: AiUsage | null;
   model: string;
+  /** The start of the answer when it held no verdict (`judged` null). */
+  unusable?: string;
 }> {
   const { config, testCase } = args;
   const model = config.modelLarge ?? config.model;
@@ -225,5 +231,12 @@ export async function judgeTestReply(args: {
     },
     testCase.id
   );
-  return { judged, usage, model };
+  return judged
+    ? { judged, usage, model }
+    : {
+        judged,
+        usage,
+        model,
+        unusable: text.slice(0, JUDGE_UNUSABLE_EXCERPT_CHARS),
+      };
 }

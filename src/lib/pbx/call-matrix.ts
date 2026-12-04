@@ -9,6 +9,8 @@
  * in, so an hour never claims minutes of the next one.
  */
 
+import type { CallWorkTimes, CallWorkTimesError } from './call-work-times';
+
 export type CallMatrixView = 'day' | 'week' | 'month' | 'custom';
 /** `hour` for day and week, `day` for month and custom. */
 export type CallMatrixBucket = 'hour' | 'day';
@@ -105,6 +107,14 @@ export interface CallMatrix {
     previous: CallMatrixFigures;
   } | null;
   cells: CallMatrixCell[];
+  /**
+   * First and last calls per person and day (migration 397), which the
+   * route reads beside the matrix: pbx_call_work_times, not
+   * pbx_call_matrix. Null with `workTimesError` saying why; both absent
+   * in an answer from before 397.
+   */
+  workTimes?: CallWorkTimes | null;
+  workTimesError?: CallWorkTimesError | null;
 }
 
 export const EMPTY_FIGURES: CallMatrixFigures = {

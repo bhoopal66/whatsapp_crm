@@ -164,6 +164,20 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   a person always add up to their talk time, on clock changes too. A
   `team_id` is only ever a team of its `teams` list.
   `verify-call-matrix.sql`.
+- **First and last calls (397).** `pbx_call_work_times()` is the Call
+  report's section of that name: per person and local day, the start of
+  the first and last call, the latest end and the counts, shaped by
+  `lib/pbx/call-work-times.ts`. Its scope restates `pbx_call_matrix`
+  (340): change both. Its counting is its own, and wider than the
+  report's figures on purpose: internal calls count, and a call counts
+  for everyone who took part (the placer of an outgoing or internal call
+  whatever its status, the answerer of an incoming one, the other
+  colleague of an answered internal call, `meta.answered_user_ids`),
+  never for a phone that only rang: a missed call must not read as
+  somebody being at work. The matrix route reads it beside the matrix
+  and never fails the report over it (`workTimes`, `workTimesError`).
+  The section lists the report's people (team filter and search) and
+  hides by its own figures. `verify-call-work-times.sql`.
 - **Service details after a call (362).** Settings → Phone system's card
   (`service-details-card.tsx`, `/api/pbx/service-details`) is owner/admin
   only, as 362's policies and setter RPCs are; it offers only approved

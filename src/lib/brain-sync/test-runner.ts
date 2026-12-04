@@ -512,6 +512,10 @@ async function finishRun(
 }
 
 /** Play one case through the bot, judge it and store the result. */
+/** Grader calls per test: the first, and one more when its answer held no
+ *  readable verdict. */
+const JUDGE_ATTEMPTS = 2;
+
 async function runCase(args: {
   admin: SupabaseClient;
   accountId: string;
@@ -604,35 +608,42 @@ async function runCase(args: {
     latency_ms: latencyMs,
   };
 
-  let graded;
-  try {
-    graded = await judgeTestReply({
-      config,
-      testCase,
-      reply: reply.reply,
-      handoff: reply.handoff,
-      expectedHandoff,
-    });
-  } catch (err) {
-    await logFailedAiUsage(() => admin, err, {
+  // A grader answer that holds no readable verdict is asked for once
+  // more: one stray answer should not turn a test into an error. Each
+  // call records its own outcome.
+  let graded: Awaited<ReturnType<typeof judgeTestReply>> | null = null;
+  for (let attempt = 1; attempt <= JUDGE_ATTEMPTS; attempt++) {
+    try {
+      graded = await judgeTestReply({
+        config,
+        testCase,
+        reply: reply.reply,
+        handoff: reply.handoff,
+        expectedHandoff,
+      });
+    } catch (err) {
+      await logFailedAiUsage(() => admin, err, {
+        ...usageArgs,
+        model: config.modelLarge ?? config.model,
+      });
+      if (isRetryLater(err)) return 'retry_later';
+      await recordResult(admin, {
+        ...answered,
+        verdict: 'error',
+        reasons: [errorReason('The judge failed', err)],
+        note: routeNote,
+        judge: null,
+      });
+      return 'recorded';
+    }
+    await logAiUsage(admin, {
       ...usageArgs,
-      model: config.modelLarge ?? config.model,
+      model: graded.model,
+      usage: graded.usage,
     });
-    if (isRetryLater(err)) return 'retry_later';
-    await recordResult(admin, {
-      ...answered,
-      verdict: 'error',
-      reasons: [errorReason('The judge failed', err)],
-      note: routeNote,
-      judge: null,
-    });
-    return 'recorded';
+    if (graded.judged) break;
   }
-  await logAiUsage(admin, {
-    ...usageArgs,
-    model: graded.model,
-    usage: graded.usage,
-  });
+  if (!graded) throw new Error('unreachable: no grader attempt ran');
 
   const { verdict, reasons } = decideVerdict({
     testCase,
@@ -652,7 +663,7 @@ async function runCase(args: {
           missed: graded.judged.missed,
           violations: graded.judged.violations,
         }
-      : { model: graded.model },
+      : { model: graded.model, unusable: graded.unusable ?? null },
   });
   return 'recorded';
 }

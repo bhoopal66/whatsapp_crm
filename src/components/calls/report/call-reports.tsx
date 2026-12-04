@@ -176,6 +176,7 @@ export function CallReports() {
             onSort={onSort}
             expanded={expanded}
             onToggle={onToggle}
+            hideEmpty={hideEmpty}
             onShowHidden={onShowHidden}
             onClear={onClear}
             onTeam={onTeam}
