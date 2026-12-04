@@ -236,6 +236,8 @@ describe('GET /api/whatsapp/groups', () => {
       channel: { id: CH, name: 'Sales', phone: '971500000000' },
       last_message_at: null,
       created_by: 'agent-1',
+      // 388: null for a company group, the holder's id on a personal one.
+      personal_owner_id: null,
       can_manage: true,
     });
     expect(groups[1]).toMatchObject({ channel: null, can_manage: false });
