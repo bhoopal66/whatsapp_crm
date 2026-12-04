@@ -87,6 +87,13 @@ describe('canViewGroup on a personal number (388)', () => {
       expect(canViewGroup({ role, userId: 'u2', group: personal })).toBe(false);
     }
   });
+  it('leadsOwner counts only for a team leader (SQL reads led teams for leaders up)', () => {
+    for (const role of ['agent', 'viewer'] as const) {
+      expect(
+        canViewGroup({ role, userId: 'L', group: personal, leadsOwner: true })
+      ).toBe(false);
+    }
+  });
   it('leading the creator or a manager grants nothing', () => {
     expect(
       canViewGroup({
@@ -205,6 +212,18 @@ describe('canManageGroup on a personal number (388)', () => {
     expect(
       canManageGroup({ ...args, group: { ...personal, channelId: null } })
     ).toBe(false);
+  });
+  it('leadsOwner counts only for a team leader', () => {
+    for (const role of ['agent', 'viewer'] as const) {
+      expect(
+        canManageGroup({
+          role,
+          userId: 'L',
+          group: personal,
+          leadsOwner: true,
+        })
+      ).toBe(false);
+    }
   });
   it('a viewer owner and a guest never', () => {
     expect(

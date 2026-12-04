@@ -512,8 +512,8 @@ function applyScreen(
 }
 
 /**
- * Group traffic of one authenticated callback on a company number
- * (migration 114), through the Whapi route's writers: group messages
+ * Group traffic of one authenticated callback on a company or personal
+ * number (migrations 114, 388), through the Whapi route's writers: group messages
  * into `whatsapp_group_messages`, receipts onto our group sends, `group.*`
  * events onto known groups of this number. Submission groups are
  * Whapi-only and not touched. Never throws; false when the group

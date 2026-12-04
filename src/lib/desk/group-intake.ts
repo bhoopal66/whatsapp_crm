@@ -114,6 +114,8 @@ const DETAIL = /^[A-Za-z0-9_]{1,64}$/;
 interface GroupRow {
   id: string;
   wa_group_id: string;
+  /** Set on a group of a staff member's personal number (388). */
+  personal_owner_id: string | null;
 }
 
 interface MessageRow {
@@ -278,7 +280,7 @@ async function run(
   // its hidden mirror is never linked.
   const group = await admin
     .from('whatsapp_groups')
-    .select('id, wa_group_id')
+    .select('id, wa_group_id, personal_owner_id')
     .eq('account_id', accountId)
     .eq('channel_id', channel.id)
     .eq('wa_group_id', ref.waGroupId)
@@ -286,6 +288,10 @@ async function run(
   if (group.error) throw group.error;
   const g = group.data as GroupRow | null;
   if (!g) return;
+  // No bots or automations on a personal number (product rule since
+  // 2026-11-11; 388's desk_group_link_set refuses the link): even a link
+  // left from before is never filed from or answered in.
+  if (g.personal_owner_id) return;
   const found = await admin
     .from('whatsapp_group_messages')
     .select('id, direction, sender_wa_id, type, body, media')

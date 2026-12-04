@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
   rpc: vi.fn(),
+  /** The caller's own read of the group's personal_owner_id. */
+  groupRow: vi.fn(),
+  eq: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => ({
@@ -24,6 +27,19 @@ const BODY = {
   intakeEnabled: true,
   repliesEnabled: false,
 };
+const callerDb = {
+  from: (table: string) => {
+    const b = {
+      select: () => b,
+      eq: (col: string, v: unknown) => {
+        m.eq(table, col, v);
+        return b;
+      },
+      maybeSingle: async () => m.groupRow(),
+    };
+    return b;
+  },
+};
 const put = (body: unknown) =>
   PUT(new Request('http://x', { method: 'PUT', body: JSON.stringify(body) }));
 
@@ -33,8 +49,13 @@ beforeEach(() => {
     userId: 'u-1',
     accountId: 'acc-active',
     salesRestricted: false,
+    supabase: callerDb,
   });
   m.rpc.mockResolvedValue({ data: null, error: null });
+  m.groupRow.mockResolvedValue({
+    data: { personal_owner_id: null },
+    error: null,
+  });
 });
 
 describe('GET /api/desk/group-links', () => {
@@ -91,6 +112,27 @@ describe('PUT /api/desk/group-links', () => {
       p_intake: true,
       p_replies: false,
     });
+  });
+
+  it('a group on a personal number is refused 409 before the database', async () => {
+    m.groupRow.mockResolvedValue({
+      data: { personal_owner_id: 'staff-9' },
+      error: null,
+    });
+    for (const body of [BODY, { ...BODY, bankCode: null }]) {
+      const res = await put(body);
+      expect(res.status).toBe(409);
+      expect((await res.json()).code).toBe('personal_group_read_only');
+    }
+    expect(m.eq).toHaveBeenCalledWith('whatsapp_groups', 'id', G);
+    expect(m.rpc).not.toHaveBeenCalled();
+  });
+
+  it('a group the caller cannot read is 404 before the database', async () => {
+    m.groupRow.mockResolvedValue({ data: null, error: null });
+    const res = await put(BODY);
+    expect(res.status).toBe(404);
+    expect(m.rpc).not.toHaveBeenCalled();
   });
 
   it('a null bank unlinks', async () => {
