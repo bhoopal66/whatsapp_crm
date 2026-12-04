@@ -15,7 +15,8 @@
 -- while a leader still links a company group. A viewer holder sees but
 -- never manages (sends); a bank guest sees nothing; a leader loses the
 -- group when the holder leaves the team or is deactivated (199 drops
--- the team), admins keep it.
+-- the team), admins keep it. 389's import claim leaves a number alone
+-- while its 191 chat-history import is open.
 --
 -- ONE statement on purpose: `supabase db query --file` sends the file
 -- as a single prepared statement and rejects several. The fixtures are
@@ -130,6 +131,30 @@ BEGIN
   n := n + 1;
   IF v_owner IS NOT NULL THEN
     failed := array_append(failed, 'a company group kept the personal owner its writer sent'::text);
+  END IF;
+
+  -- ---------- 1b. 389: the group import waits for the chat import ----------
+  -- claim_personal_group_import leaves a number alone while its 191
+  -- chat-history import is open, so two imports never read one gateway
+  -- session at once; it takes the number once that import is done. The
+  -- job is dated first so the claim reaches it before any other.
+  INSERT INTO personal_group_imports (config_id, account_id, user_id, created_at)
+  VALUES (w_pn, a_acct, u_pn, '2000-01-01');
+  INSERT INTO personal_history_imports (config_id, account_id, user_id, status)
+  VALUES (w_pn, a_acct, u_pn, 'running')
+  ON CONFLICT (config_id) DO UPDATE SET status = 'running', lease_until = NULL;
+  SELECT c.config_id INTO u FROM claim_personal_group_import(60) c;
+  n := n + 1;
+  IF u IS NOT DISTINCT FROM w_pn THEN
+    failed := array_append(failed, 'the group import claimed a number whose chat import is still running'::text);
+  END IF;
+  UPDATE personal_history_imports SET status = 'done' WHERE config_id = w_pn;
+  -- A lease the first claim took on another job does not matter: this
+  -- one is older than any.
+  SELECT c.config_id INTO u FROM claim_personal_group_import(60) c;
+  n := n + 1;
+  IF u IS DISTINCT FROM w_pn THEN
+    failed := array_append(failed, ('the group import did not take the number once its chat import was done: ' || coalesce(u::text, 'none'))::text);
   END IF;
 
   -- ---------- 2. who sees and sends in the personal group ----------
