@@ -33,7 +33,7 @@ import {
   useMyNumberIds,
 } from '@/hooks/use-whatsapp-numbers';
 import { canEditSettings } from '@/lib/auth/roles';
-import { canSyncGroups, isGroupCapableNumber } from '@/lib/groups/access';
+import { canCreateGroupsOn, canSyncGroups } from '@/lib/groups/access';
 import type { AddMembersSummary } from '@/lib/groups/group-page';
 import type { ManagerNumbersReport } from '@/lib/groups/manager-numbers';
 import { GROUP_SETTINGS } from '@/lib/groups/types';
@@ -105,7 +105,7 @@ export function CreateGroupDialog({
   const options = useMemo(
     () =>
       usableNumbers(
-        (numbers ?? []).filter(isGroupCapableNumber),
+        (numbers ?? []).filter(canCreateGroupsOn),
         allocations ?? [],
         user?.id ?? null,
         !!accountRole && canEditSettings(accountRole)

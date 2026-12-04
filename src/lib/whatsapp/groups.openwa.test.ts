@@ -88,13 +88,25 @@ beforeEach(() => {
 });
 
 describe('gatewayFor refusals', () => {
-  it('refuses a Meta number and a personal OpenWA number', async () => {
+  it('refuses a Meta number', () => {
     expect(() => getGroup({ channel: metaChannel, groupId: GID })).toThrow(
       GroupsUnsupportedError
     );
-    expect(() => getGroup({ channel: personalChannel, groupId: GID })).toThrow(
-      GroupsUnsupportedError
-    );
+  });
+
+  // 388: a personal number hosts its owner's groups (read and reply).
+  it('serves a personal OpenWA number through its own session', async () => {
+    mocked.getGroup.mockResolvedValue(group(GID));
+    await getGroup({ channel: personalChannel, groupId: GID });
+    expect(mocked.getGroup).toHaveBeenCalledOnce();
+    expect(mocked.getGroup.mock.calls[0][0]).toMatchObject({
+      sessionId: 'sess-1',
+      apiKey: 'key',
+    });
+    expect(mocked.getGroup.mock.calls[0][1]).toBe(GID);
+  });
+
+  it('never creates a group on a personal OpenWA number', async () => {
     await expect(
       createGroup({
         channel: personalChannel,
@@ -103,6 +115,7 @@ describe('gatewayFor refusals', () => {
         deadline: Date.now() + 60_000,
       })
     ).rejects.toBeInstanceOf(GroupsUnsupportedError);
+    expect(mocked.createGroup).not.toHaveBeenCalled();
   });
 });
 

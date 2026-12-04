@@ -26,7 +26,11 @@ import {
   useAllNumberAllocations,
 } from '@/hooks/use-whatsapp-numbers';
 import { canEditSettings } from '@/lib/auth/roles';
-import { canSyncGroups, isGroupCapableNumber } from '@/lib/groups/access';
+import {
+  canCreateGroupsOn,
+  canHostGroups,
+  canSyncGroups,
+} from '@/lib/groups/access';
 import { canCreateGroups, canDeleteGroups } from '@/lib/auth/roles';
 import { GROUP_DELETED_EVENT, parseDeleteOutcome } from '@/lib/groups/delete';
 import {
@@ -115,12 +119,12 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
   const canSync = !!accountRole && canSyncGroups(accountRole);
   const canDelete = !!accountRole && canDeleteGroups(accountRole);
   const isAdmin = !!accountRole && canEditSettings(accountRole);
-  const hasWhapi = numbers?.some(isGroupCapableNumber) ?? null;
+  const hasWhapi = numbers?.some(canHostGroups) ?? null;
   // New group needs a number this person may send from (the wizard's filter).
   const canUseWhapi =
     numbers && allocations
       ? usableNumbers(
-          numbers.filter(isGroupCapableNumber),
+          numbers.filter(canCreateGroupsOn),
           allocations,
           user?.id ?? null,
           isAdmin

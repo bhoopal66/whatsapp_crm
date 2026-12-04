@@ -1,7 +1,7 @@
 /**
- * Who may see, manage and create a WhatsApp group. Mirror of 114, 208 and
- * 218 (whatsapp_group_visible_ids / _manageable_ids / _can_create) —
- * change both. It informs UI and route decisions only; the database decides.
+ * Who may see, manage and create a WhatsApp group. Mirror of 114, 208,
+ * 218 and 388 (whatsapp_group_visible_ids / _manageable_ids / _can_create)
+ * — change both. It informs UI and route decisions only; the database decides.
  *
  * Nothing here sees one thing 299 decides first: the mirror of a submission
  * group (a row with its WhatsApp id in the same account) is nobody's, admins
@@ -19,6 +19,11 @@ import {
 export interface GroupAccessFacts {
   createdBy: string | null;
   managerIds: readonly string[];
+  /**
+   * Migration 388: the owner (an auth user id) of the personal number the
+   * group lives on; null or absent = a company group.
+   */
+  personalOwnerId?: string | null;
 }
 
 export interface GroupManageFacts extends GroupAccessFacts {
@@ -33,16 +38,26 @@ function worksGroup(userId: string, g: GroupAccessFacts): boolean {
  * Admin and up: all. Viewer through team leader: groups they created or
  * manage; a team leader also those of the people they lead
  * (`ledTeamMemberIds`: members of the teams they lead). Never a guest.
+ *
+ * A group on a personal number (388, `personalOwnerId`) follows the
+ * personal-chat rule of 191 (`canViewConversation`): admin, the owner,
+ * or `leadsOwner` (the caller leads a team the owner is a member of).
+ * Creating or managing it grants nothing.
  */
 export function canViewGroup(args: {
   role: AccountRole;
   userId: string;
   group: GroupAccessFacts;
   ledTeamMemberIds?: readonly string[];
+  /** Does the caller lead `group.personalOwnerId`? (388's leader branch.) */
+  leadsOwner?: boolean;
 }): boolean {
   const { role, userId, group, ledTeamMemberIds = [] } = args;
   if (canViewAllGroups(role)) return true;
   if (!hasMinRole(role, 'viewer')) return false;
+  if (group.personalOwnerId) {
+    return group.personalOwnerId === userId || args.leadsOwner === true;
+  }
   if (worksGroup(userId, group)) return true;
   if (role !== 'team_leader') return false;
   const led = new Set(ledTeamMemberIds);
@@ -57,34 +72,57 @@ export function canViewGroup(args: {
  * manage, while the group still has a number. Whoever that number is
  * allocated to (218): appointing a manager is the grant for the group;
  * allocation decides only 1:1 chats and creating groups (canCreateGroup).
+ *
+ * A group on a personal number (388): the owner or `leadsOwner` (the
+ * caller leads the owner), still agent or team leader and while the
+ * group has a number; creating or managing it grants nothing. In the
+ * CRM that set may read and reply only: member, invite, icon, manager
+ * and edit actions on a personal group are refused by their routes.
  */
 export function canManageGroup(args: {
   role: AccountRole;
   userId: string;
   group: GroupManageFacts;
+  /** Does the caller lead `group.personalOwnerId`? (388's leader branch.) */
+  leadsOwner?: boolean;
 }): boolean {
   const { role, userId, group } = args;
   if (canViewAllGroups(role)) return true;
   if (role !== 'agent' && role !== 'team_leader') return false;
-  return group.channelId !== null && worksGroup(userId, group);
+  if (group.channelId === null) return false;
+  if (group.personalOwnerId) {
+    return group.personalOwnerId === userId || args.leadsOwner === true;
+  }
+  return worksGroup(userId, group);
+}
+
+interface GroupNumberFacts {
+  provider: string;
+  is_personal?: boolean | null;
 }
 
 /**
- * May this number host a group? A Whapi number, or a company (not
- * personal, 190) OpenWA number; never Meta. Mirror of 208's
- * whatsapp_group_can_create / whatsapp_groups_guard — change both.
+ * May this number host groups (list, sync, read, reply)? A Whapi number
+ * or any OpenWA number, company or personal (190, since 388); never
+ * Meta. Mirror of 388's whatsapp_groups_guard — change both.
  */
-export function isGroupCapableNumber(number: {
-  provider: string;
-  is_personal?: boolean | null;
-}): boolean {
-  if (number.provider === 'whapi') return true;
-  return number.provider === 'openwa' && !number.is_personal;
+export function canHostGroups(number: GroupNumberFacts): boolean {
+  return number.provider === 'whapi' || number.provider === 'openwa';
+}
+
+/**
+ * May a new group be created on this number? A Whapi or company OpenWA
+ * number: a personal number hosts the groups its owner is already in,
+ * but the CRM never creates one there. Mirror of 208's
+ * whatsapp_group_can_create — change both.
+ */
+export function canCreateGroupsOn(number: GroupNumberFacts): boolean {
+  return canHostGroups(number) && !number.is_personal;
 }
 
 /**
  * Agent and up, on a number they may use. The number's kind is checked
- * by isGroupCapableNumber, which narrows usableChannelIds first.
+ * by canCreateGroupsOn, which narrows usableChannelIds first.
  */
 export function canCreateGroup(
   role: AccountRole,
