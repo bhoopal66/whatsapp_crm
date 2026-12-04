@@ -38,6 +38,38 @@
 -- restates nothing an earlier file defines.
 -- ============================================================
 
+-- ---------- 0. Precondition, before any change ----------
+
+-- The import files groups on a personal number, which only 388's guard
+-- accepts (and stamps personal_owner_id); without 388 every filed group
+-- would be refused, or land as a company group. As 130: the scan stores
+-- the refusal and makes the session read-only without raising (so it
+-- persists under autocommit), the next statement raises it; a plain
+-- `psql -f` carries on and the read-only session refuses every later
+-- statement.
+DO $$
+DECLARE
+  v_refusal text := '';
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'whatsapp_groups'
+                    AND column_name = 'personal_owner_id') THEN
+    v_refusal := '389: whatsapp_groups.personal_owner_id is missing; apply 388_personal_number_groups.sql first';
+  END IF;
+  PERFORM set_config('pgi389.refusal', v_refusal, false);
+  IF v_refusal <> '' THEN
+    PERFORM set_config('default_transaction_read_only', 'on', false);
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF coalesce(current_setting('pgi389.refusal', true), '') <> '' THEN
+    RAISE EXCEPTION '389 refused, nothing changed (this session is now read-only; reconnect): %',
+      current_setting('pgi389.refusal')
+      USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
+END $$;
+
 CREATE TABLE IF NOT EXISTS public.personal_group_imports (
   config_id         uuid PRIMARY KEY REFERENCES public.whatsapp_config(id) ON DELETE CASCADE,
   account_id        uuid NOT NULL,

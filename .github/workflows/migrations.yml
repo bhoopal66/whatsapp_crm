@@ -1220,6 +1220,17 @@ jobs:
       - name: Verify WhatsApp groups on OpenWA
         run: supabase db query --local --file supabase/ci/verify-groups-on-openwa.sql
 
+      # Migration 388: WhatsApp groups on a staff member's personal OpenWA
+      # number. personal_owner_id is stamped from the number and frozen;
+      # the holder, the holder's current team leader(s) and owners/admins
+      # see such a group (a deactivated holder, a bank guest and anyone
+      # else do not); a viewer holder sees but never sends; nobody is a
+      # manager of one; the case desk never links one
+      # (desk_group_link_set refuses, desk_group_link_for_group returns
+      # no row) while a company group still links.
+      - name: Verify personal-number groups
+        run: supabase db query --local --file supabase/ci/verify-personal-number-groups.sql
+
       # Migration 209: the public chat-media bucket takes archives and the
       # other vetted safe types, exact types only, nothing renderable.
       - name: Verify chat-media types

@@ -9,7 +9,13 @@
 -- to nobody through a creator, a manager row or a saved staff number:
 -- manager rows on a personal group are refused, 219's staff-number
 -- triggers skip it. Company groups keep their creator rule.
--- desk_group_can_see agrees with visible_ids on both kinds.
+-- desk_group_can_see agrees with visible_ids on both kinds. The case
+-- desk never links a personal group (desk_group_link_set refuses with
+-- personal_group_read_only, desk_group_link_for_group returns no row)
+-- while a leader still links a company group. A viewer holder sees but
+-- never manages (sends); a bank guest sees nothing; a leader loses the
+-- group when the holder leaves the team or is deactivated (199 drops
+-- the team), admins keep it.
 --
 -- ONE statement on purpose: `supabase db query --file` sends the file
 -- as a single prepared statement and rejects several. The fixtures are
@@ -25,7 +31,11 @@ DECLARE
   u_lead2  UUID := '00000000-0000-4000-8000-000000388005';  -- leads u_other
   u_other  UUID := '00000000-0000-4000-8000-000000388006';  -- agent, creator of both groups
   u_agent3 UUID := '00000000-0000-4000-8000-000000388007';  -- agent whose number joins
+  u_viewer UUID := '00000000-0000-4000-8000-000000388008';  -- viewer with a personal number
+  u_guest  UUID := '00000000-0000-4000-8000-000000388009';  -- bank guest
   a_acct   UUID;
+  w_vw     UUID;
+  g_vw     UUID;
   t1       UUID;
   t2       UUID;
   w_co     UUID;
@@ -243,6 +253,100 @@ BEGIN
   n := n + 1;
   IF r <> 'true/false true/false false/false' THEN
     failed := array_append(failed, ('numberless personal group: owner / leader / other view/manage: ' || r)::text);
+  END IF;
+
+  -- ---------- 9. the case desk never links a personal group ----------
+  INSERT INTO case_banks (account_id, code, name) VALUES (a_acct, 'PNG388', 'PNG 388 bank')
+  ON CONFLICT DO NOTHING;
+  -- The leader and an admin both see it (desk_group_can_see), so only the
+  -- personal rule refuses.
+  FOREACH u IN ARRAY ARRAY[u_lead, u_admin] LOOP
+    BEGIN
+      PERFORM desk_group_link_set(u, a_acct, g_pn, 'PNG388', true, true);
+      r := 'linked';
+    EXCEPTION WHEN OTHERS THEN r := SQLSTATE || ': ' || SQLERRM; END;
+    n := n + 1;
+    IF r NOT LIKE '23514: desk_group_link_set: personal_group_read_only%' THEN
+      failed := array_append(failed, format('desk_group_link_set linked a personal group for %s: %s', u, r));
+    END IF;
+  END LOOP;
+  n := n + 1;
+  IF EXISTS (SELECT 1 FROM desk_group_links WHERE group_id = g_pn) THEN
+    failed := array_append(failed, 'a refused desk link on a personal group left a row'::text);
+  END IF;
+  -- A link row written past the function: the inbound hook still sees none.
+  INSERT INTO desk_group_links (account_id, group_id, bank_code, intake_enabled, replies_enabled)
+  VALUES (a_acct, g_pn, 'PNG388', true, true)
+  ON CONFLICT (account_id, group_id) DO NOTHING;  -- the link a refusal failed to stop
+  n := n + 1;
+  IF (SELECT count(*) FROM desk_group_link_for_group(a_acct, g_pn)) <> 0 THEN
+    failed := array_append(failed, 'desk_group_link_for_group returned a link for a personal group'::text);
+  END IF;
+  -- A company group still links, for a leader who sees it.
+  PERFORM desk_group_link_set(u_lead2, a_acct, g_co, 'PNG388', true, false);
+  n := n + 1;
+  IF (SELECT count(*) FROM desk_group_link_for_group(a_acct, g_co) x
+       WHERE x.bank_code = 'PNG388' AND x.intake_enabled AND NOT x.replies_enabled) <> 1 THEN
+    failed := array_append(failed, 'a team leader could not link a company group to the desk'::text);
+  END IF;
+
+  -- ---------- 10. a viewer's personal number: seen, never sent in ----------
+  -- 190 lets only agent and up connect one, so the holder connects as an
+  -- agent and is then made a viewer.
+  INSERT INTO auth.users (id, email) VALUES (u_viewer, 'png388-viewer@example.invalid') ON CONFLICT DO NOTHING;
+  UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id = u_viewer;
+  UPDATE profiles SET may_connect_personal_whatsapp = true WHERE user_id = u_viewer;
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary, is_personal)
+  VALUES (u_viewer, a_acct, 'openwa', 'PNG-388-VW', 'x', 'connected', false, true) RETURNING id INTO w_vw;
+  INSERT INTO whatsapp_groups (account_id, channel_id, wa_group_id, name, our_role)
+  VALUES (a_acct, w_vw, '120363000000388003@g.us', 'PNG on a viewer''s personal OpenWA', 'member')
+  RETURNING id INTO g_vw;
+  UPDATE profiles SET account_role = 'viewer' WHERE user_id = u_viewer;
+  r := pg_temp.png_vm(u_viewer, g_vw) || ' ' || pg_temp.png_vm(u_admin, g_vw);
+  n := n + 1;
+  IF r <> 'true/false true/true' THEN
+    failed := array_append(failed, ('viewer holder / admin view/manage on the viewer''s personal group: ' || r)::text);
+  END IF;
+
+  -- ---------- 11. a bank guest sees nothing ----------
+  INSERT INTO auth.users (id, email) VALUES (u_guest, 'png388-guest@example.invalid') ON CONFLICT DO NOTHING;
+  UPDATE profiles SET account_id = a_acct, account_role = 'bank_guest', bank_code = 'PNG388' WHERE user_id = u_guest;
+  r := pg_temp.png_vm(u_guest, g_pn) || ' ' || pg_temp.png_vm(u_guest, g_vw) || ' '
+       || pg_temp.png_try(u_guest, 'SELECT count(*)::text FROM whatsapp_groups');
+  n := n + 1;
+  IF r <> 'false/false false/false 0' THEN
+    failed := array_append(failed, ('a bank guest view/manage on personal groups, rows seen: ' || r)::text);
+  END IF;
+
+  -- ---------- 12. the holder leaves the leader's team ----------
+  DELETE FROM team_members WHERE team_id = t1 AND user_id = u_pn;
+  r := pg_temp.png_vm(u_lead, g_pn);
+  n := n + 1;
+  IF r <> 'false/false' THEN
+    failed := array_append(failed, ('a team leader kept a personal group after its holder left the team: ' || r)::text);
+  END IF;
+  INSERT INTO team_members (team_id, user_id, account_id) VALUES (t1, u_pn, a_acct);
+  r := pg_temp.png_vm(u_lead, g_pn);
+  n := n + 1;
+  IF r <> 'true/false' THEN
+    failed := array_append(failed, ('fixture: the holder back on the team, leader view/manage: ' || r)::text);
+  END IF;
+
+  -- ---------- 13. the holder is deactivated ----------
+  -- set_member_active returns void: '' when it ran.
+  r := pg_temp.png_try(u_admin, format('SELECT set_member_active(%L, false)::text', u_pn));
+  n := n + 1;
+  IF r NOT IN ('', 'ok') THEN
+    failed := array_append(failed, ('fixture: the admin could not deactivate the holder: ' || r)::text);
+  END IF;
+  -- 199 takes a deactivated member off every team, so the leader loses the
+  -- group as they lose the holder's 1:1 personal chats (191); admins keep
+  -- it.
+  r := pg_temp.png_vm(u_pn, g_pn) || ' ' || pg_temp.png_vm(u_admin, g_pn) || ' '
+       || pg_temp.png_vm(u_owner, g_pn) || ' ' || pg_temp.png_vm(u_lead, g_pn);
+  n := n + 1;
+  IF r <> 'false/false true/true true/true false/false' THEN
+    failed := array_append(failed, ('deactivated holder / admin / owner / former leader view/manage: ' || r)::text);
   END IF;
 
   -- Undo every fixture; `failed` and `n` survive the rollback.
