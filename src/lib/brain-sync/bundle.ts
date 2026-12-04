@@ -347,6 +347,13 @@ class Validator {
         { min: 1, max: L.sensitiveReplyChars }
       );
     }
+    if (v.escalation_message !== undefined) {
+      out.escalation_message = this.str(
+        v.escalation_message,
+        'bot.escalation_message',
+        { min: 1, max: L.escalationMessageChars }
+      );
+    }
     return out;
   }
 

@@ -6,6 +6,7 @@ import { matchEscalationKeyword } from './escalation';
 import {
   autoReplyPromptNotes,
   generateOnRoute,
+  keywordHandoffMessage,
   knowledgeGateFailure,
   openQuestionOf,
   raiseSmallRoute,
@@ -121,7 +122,7 @@ export async function simulateBotReply(
   if (keyword) {
     return {
       kind: 'gate',
-      reply: config.handoffMessage ?? '',
+      reply: keywordHandoffMessage(config) ?? '',
       handoff: true,
       handoffReason: 'keyword',
       detail: keyword,

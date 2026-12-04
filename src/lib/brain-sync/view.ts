@@ -157,6 +157,7 @@ export function describeBotValue(
         : { kind: 'unset' };
     case 'handoff_message':
     case 'sensitive_data_reply':
+    case 'escalation_message':
       return typeof value === 'string' && value.trim()
         ? { kind: 'text', text: value }
         : { kind: 'unset' };

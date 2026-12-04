@@ -431,6 +431,7 @@ export function AutoReplySection({
           'handoff_message',
           'escalation_keywords',
           'sensitive_data_reply',
+          'escalation_message',
         ]}
         managed={brainManaged}
       />
@@ -739,6 +740,24 @@ export function AutoReplySection({
               placeholder={t('escalationKeywordsPlaceholder')}
               rows={4}
               // Also the playground's and the chat tests' first gate.
+              disabled={disabled}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="ai-escalation-message">
+              {t('escalationMessage')}
+            </Label>
+            <p className="text-muted-foreground text-xs">
+              {t('escalationMessageDesc')}
+            </p>
+            <Textarea
+              id="ai-escalation-message"
+              value={v.escalationMessage}
+              onChange={(e) => set('escalationMessage', e.target.value)}
+              rows={3}
+              maxLength={1000}
+              // Also the playground's and the chat tests' keyword reply.
               disabled={disabled}
             />
           </div>

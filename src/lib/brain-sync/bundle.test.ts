@@ -87,6 +87,29 @@ function paths(value: unknown): string[] {
   return issuesOf(value).map((i) => i.path);
 }
 
+describe('validateBundle: bot.escalation_message (396)', () => {
+  it('accepts a trimmed line up to the hand-off message limit', () => {
+    const b = okBundle({
+      format: BUNDLE_FORMAT,
+      version: 1,
+      bot: { escalation_message: `  ${'x'.repeat(1000)}  ` },
+    });
+    expect(b.bot?.escalation_message).toBe('x'.repeat(1000));
+  });
+
+  it('refuses a blank, an over-long and a non-string line', () => {
+    for (const v of ['   ', 'x'.repeat(1001), 5, null]) {
+      expect(
+        paths({
+          format: BUNDLE_FORMAT,
+          version: 1,
+          bot: { escalation_message: v },
+        })
+      ).toEqual(['bot.escalation_message']);
+    }
+  });
+});
+
 describe('validateBundle: accepted bundles', () => {
   it('accepts a minimal bundle', () => {
     const b = okBundle({ format: BUNDLE_FORMAT, version: 1 });

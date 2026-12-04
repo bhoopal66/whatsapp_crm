@@ -3819,6 +3819,8 @@
       "escalationKeywords": "Escalation keywords",
       "escalationKeywordsDesc": "One per line, any language. A customer message containing one of these skips the bot entirely — refund, complaint, legal, manager… Add a trailing * to match word beginnings (refund* matches refunded, refunding).",
       "escalationKeywordsPlaceholder": "refund*\ncomplain*\nlegal\nspeak to a manager\nشكوى",
+      "escalationMessage": "Message for complaints and threats",
+      "escalationMessageDesc": "Sent instead of the hand-off message when an escalation keyword hands the chat over. Leave empty to send the hand-off message.",
       "retrievalThreshold": "Retrieval threshold",
       "retrievalThresholdDesc": "Minimum similarity (0–1) the best knowledge-base match must reach, otherwise the bot hands off and logs the question below. Needs an embeddings key and documents; 0.4 is a sensible start. Leave empty to turn off. The playground and the chat tests use it too, so it can be tuned while auto-reply is off.",
       "retrievalThresholdOff": "off",
@@ -6370,7 +6372,8 @@
       "strict_grounding": "Answer only from knowledge",
       "handoff_message": "Hand-off message",
       "escalation_keywords": "Escalation keywords",
-      "sensitive_data_reply": "Sensitive data reply"
+      "sensitive_data_reply": "Sensitive data reply",
+      "escalation_message": "Message for complaints and threats"
     },
     "blocking": {
       "no_ai_config": "The AI agent isn't set up for this workspace yet. Save the Assistant tab once, then apply.",
