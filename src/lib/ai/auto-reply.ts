@@ -944,10 +944,11 @@ export async function dispatchInboundToAiReply(
       : inboundText?.trim() || latest;
     const question = coalesce ? customerTurn : latest;
     // An opt-out word (`opt-out-word.ts`): the turn is only STOP or
-    // unsubscribe. Wherever this dispatch ends, a hand-over then stamps
-    // the contact, and the one message they may still get is the bot's
-    // own closing line (`optOutClosing`), never a configured hand-off
-    // message: they asked us to stop writing. A request in free text is
+    // unsubscribe. Past the checks above (the bot answers this chat),
+    // the dispatch always ends in a hand-over, which stamps the contact,
+    // and the one message they may still get is the bot's own closing
+    // line (`optOutClosing`), never a configured hand-off message or
+    // warning: they asked us to stop writing. A request in free text is
     // TypeSafe triage's to read (below).
     const optOutWord = optOutWordOf(customerTurn);
     let optOutClosing: string | null = null;
@@ -1308,6 +1309,10 @@ export async function dispatchInboundToAiReply(
     // redact() has replaced the identifier.
     const sensitiveReply = sensitiveDataReplyFor(config, customerTurn);
     if (sensitiveReply) {
+      // An opt-out word in the same turn wins: no warning to someone who
+      // asked us to stop, and no model for a closing line either (the
+      // turn carries the identifier). A person has the chat.
+      if (optOutWord) return handOff('keyword', optOutWord, null, optOutReason);
       const unsent = await sendReply(sensitiveReply);
       if (unsent) return unsent;
       await record('replied', 'Sensitive-data warning sent');
@@ -1335,6 +1340,10 @@ export async function dispatchInboundToAiReply(
       RATE_LIMITS.aiAutoReplyAccount
     );
     if (!acctLimit.success) {
+      // An opt-out word needs no model to be honoured: the chat goes to
+      // a person now, without a closing line. (After a campaign is when
+      // the limit is spent, and when customers write STOP.)
+      if (optOutWord) return handOff('keyword', optOutWord, null, optOutReason);
       console.warn(
         `[ai auto-reply] account ${accountId} hit the per-account rate limit — skipping this inbound.`
       );

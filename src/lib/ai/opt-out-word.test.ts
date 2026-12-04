@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { optOutWordOf } from './opt-out-word';
+import { OPT_OUT_WORDS, optOutWordOf } from './opt-out-word';
 import { isOptOutText } from '@/lib/deal-rooms/webhook';
 
 describe('optOutWordOf', () => {
@@ -26,9 +26,20 @@ describe('optOutWordOf', () => {
     expect(optOutWordOf('ايقاف')).not.toBeNull();
   });
 
+  it('reads through invisible format characters and a Persian yeh', () => {
+    // A zero-width space, a zero-width non-joiner, direction marks.
+    expect(optOutWordOf('st\u200Bop')).toBe('stop');
+    expect(optOutWordOf('إل\u200Cغاء')).toBe('إلغاء');
+    expect(optOutWordOf('\u200FSTOP\u200E')).toBe('STOP');
+    // ایقاف as an Urdu or Persian keyboard types it (U+06CC).
+    expect(optOutWordOf('ا\u06CCقاف')).not.toBeNull();
+  });
+
   it('finds the word on a line of its own in a burst', () => {
     expect(optOutWordOf('ok\nSTOP')).toBe('STOP');
     expect(optOutWordOf('STOP\r\nthanks')).toBe('STOP');
+    expect(optOutWordOf('ok\rSTOP')).toBe('STOP');
+    expect(optOutWordOf('ok\u2028STOP')).toBe('STOP');
   });
 
   it('leaves a word inside a sentence to a reader', () => {
@@ -49,16 +60,11 @@ describe('optOutWordOf', () => {
     expect(optOutWordOf('...')).toBeNull();
   });
 
-  it('takes what a deal-room group takes as an opt-out', () => {
-    for (const word of [
-      'STOP',
-      'UNSUBSCRIBE',
-      'إلغاء',
-      'الغاء',
-      'ايقاف',
-      'إيقاف',
-    ]) {
+  it('is one list with deal-room groups: each word is an opt-out in both', () => {
+    expect(OPT_OUT_WORDS.length).toBeGreaterThan(0);
+    for (const word of OPT_OUT_WORDS) {
       expect(isOptOutText(word)).toBe(true);
+      expect(isOptOutText(word.toUpperCase())).toBe(true);
       expect(optOutWordOf(word)).toBe(word);
     }
   });

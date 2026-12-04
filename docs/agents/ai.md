@@ -171,12 +171,19 @@ becomes a case in `corpus.ts`.
   took (`ai_outcome` on the flow result) is not looked at again.
 - **An opt-out word is the CRM's rule, not the prompt's**
   (`lib/ai/opt-out-word.ts`): a customer turn that is only STOP or
-  unsubscribe (one line of a burst is enough) always ends in a hand-over.
-  `optOutWord` is read once from `customerTurn`, and `handOff` itself
-  keeps the two promises for every gate: no farewell but the model's own
-  closing line (`optOutClosing`, set only at the model exit), and the
-  contact stamped AFTER that line went out (stamped earlier,
-  `contactBlock` drops it). Nothing is retrieved for such a turn, on the
-  first generation or the retry. `simulateBotReply` makes the same
-  decision without the stamp; change both. The word list is the one
-  `deal-rooms/webhook.ts` takes (`opt-out-word.test.ts` compares them).
+  unsubscribe (one line of a burst is enough) ends in a hand-over at
+  every exit past "the bot answers this chat". `optOutWord` is read once
+  from `customerTurn`, and `handOff` itself keeps the two promises for
+  every gate: no farewell but the model's own closing line
+  (`optOutClosing`, set only at the model exit), and the contact stamped
+  AFTER that line went out (stamped earlier, `contactBlock` drops it).
+  The two exits that are not hand-overs for other turns are for this
+  one, in silence and with no model: the sensitive-data warning and the
+  account rate limit. A new exit that sends or skips needs the same
+  look. Nothing is retrieved for such a turn, on the first generation
+  or the retry. `simulateBotReply` makes the same decision without the
+  stamp; change both. `OPT_OUT_WORDS` is the one list:
+  `deal-rooms/webhook.ts` reads it. Known and left: when Jev routes such
+  a turn to a small model of its own and that model does write the
+  marker, the account's model is still asked once more (rule b of
+  `generateOnRoute`); the hand-over holds either way.

@@ -1139,6 +1139,130 @@ describe('dispatchInboundToAiReply — an opt-out word (STOP, unsubscribe)', () 
     expect(detail()).toBe('triage: OPT_OUT; marked opted-out');
   });
 
+  it('an escalation keyword in the same turn: handed over without the complaints message', async () => {
+    h.loadAiConfig.mockResolvedValue(
+      aiConfig({
+        handoffMessage: HANDOFF,
+        escalationKeywords: ['refund'],
+        escalationMessage: 'We are sorry. A manager will call you.',
+      })
+    );
+    h.buildConversationContext.mockResolvedValue([
+      { role: 'user', content: 'I want a refund\nSTOP' },
+    ]);
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(h.generateReply).not.toHaveBeenCalled();
+    expect(h.engineSendText).not.toHaveBeenCalled();
+    expect(h.state.updatePayload).toMatchObject({
+      ai_handoff_reason: 'keyword',
+    });
+    expect(h.markOptedOut).toHaveBeenCalledTimes(1);
+    expect(detail()).toBe('keyword: refund; marked opted-out');
+  });
+
+  it('an ID or card number in the same turn: no warning, no model, a person has the chat', async () => {
+    h.loadAiConfig.mockResolvedValue(
+      aiConfig({
+        handoffMessage: HANDOFF,
+        sensitiveDataReply: 'Please do not share ID or card numbers here.',
+      })
+    );
+    h.buildConversationContext.mockResolvedValue([
+      { role: 'user', content: 'card 4111 1111 1111 1111\nSTOP' },
+    ]);
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(h.generateReply).not.toHaveBeenCalled();
+    expect(h.runTriageGate).not.toHaveBeenCalled();
+    expect(h.engineSendText).not.toHaveBeenCalled();
+    expect(h.state.updatePayload).toMatchObject({
+      ai_handoff_reason: 'keyword',
+    });
+    expect(h.markOptedOut).toHaveBeenCalledTimes(1);
+    expect(detail()).toBe('keyword: STOP; marked opted-out');
+  });
+
+  it('over the account-wide limit: handed over and stamped without a model call', async () => {
+    for (let i = 0; i < RATE_LIMITS.aiAutoReplyAccount.limit; i++) {
+      checkRateLimit('ai-autoreply:acct-1', RATE_LIMITS.aiAutoReplyAccount);
+    }
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(h.generateReply).not.toHaveBeenCalled();
+    expect(h.engineSendText).not.toHaveBeenCalled();
+    expect(h.state.updatePayload).toMatchObject({
+      ai_handoff_reason: 'keyword',
+      ai_autoreply_disabled: true,
+    });
+    expect(h.markOptedOut).toHaveBeenCalledTimes(1);
+    expect(lastOutcome()).toBe('handed_off');
+    expect(detail()).toBe('keyword: STOP; marked opted-out');
+  });
+
+  it('a failed routed model is retried on the account’s model, still with nothing retrieved', async () => {
+    h.loadAiConfig.mockResolvedValue(
+      aiConfig({
+        handoffMessage: HANDOFF,
+        modelRouting: true,
+        modelSmall: 'gpt-small',
+        modelLarge: 'gpt-large',
+      })
+    );
+    h.buildConversationContext.mockResolvedValue([
+      {
+        role: 'user',
+        content: 'What are the fees? And how long does it take?\nSTOP',
+      },
+    ]);
+    h.generateReply
+      .mockRejectedValueOnce(new AiError('timeout', { code: 'timeout' }))
+      .mockResolvedValueOnce({ text: LINE, handoff: false });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(
+      h.generateReply.mock.calls.map((c) => (c[0] as { model: string }).model)
+    ).toEqual(['gpt-large', 'gpt-test']);
+    expect(h.retrieveKnowledge).not.toHaveBeenCalled();
+    expect(h.engineSendText).toHaveBeenCalledTimes(1);
+    expect(h.engineSendText).toHaveBeenCalledWith(
+      expect.objectContaining({ text: LINE })
+    );
+    expect(h.state.updatePayload).toMatchObject({
+      ai_handoff_reason: 'keyword',
+    });
+  });
+
+  it('a closing line held for review waits as a draft: nothing is sent', async () => {
+    h.runGuardrailGate.mockResolvedValue({
+      outcome: 'hold',
+      detail: 'draft reply held for review.',
+      reasonCodes: ['PROMISES_APPROVAL_REVIEW'],
+      retryable: false,
+    });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(h.engineSendText).not.toHaveBeenCalled();
+    expect(h.state.drafts).toHaveLength(1);
+    expect(h.state.drafts[0]).toMatchObject({ ai_pending_draft: LINE });
+    expect(h.state.updatePayload).toMatchObject({
+      ai_handoff_reason: 'guardrail',
+    });
+    expect(h.markOptedOut).toHaveBeenCalledTimes(1);
+    expect(lastOutcome()).toBe('held_for_review');
+  });
+
+  it('a possible opt-out TypeSafe wants reviewed is marked all the same: the word needs no judgment', async () => {
+    h.runTriageGate.mockResolvedValue({
+      handoff: {
+        detail: 'OPT_OUT_REVIEW',
+        farewell: false,
+        optOut: 'suppress_pending_review',
+      },
+      restricted: false,
+      promptNotes: [],
+    });
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(h.engineSendText).not.toHaveBeenCalled();
+    expect(h.markOptedOut).toHaveBeenCalledTimes(1);
+    expect(detail()).toBe('triage: OPT_OUT_REVIEW; marked opted-out');
+  });
+
   it('a stamp that does not land is not claimed', async () => {
     h.markOptedOut.mockResolvedValue(false);
     expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');

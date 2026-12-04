@@ -14,10 +14,11 @@ and polish.
 
 ### Changed: the bot always hands STOP and unsubscribe to a person
 
-- When a customer's message is only an opt-out word (STOP, unsubscribe, إلغاء, إيقاف), the bot's chat now always goes to a person, whether or not the model ended its reply with the hand-off marker. Before, a small model that left the marker off kept the chat and would have answered the next message.
-- The customer gets the bot's own closing line and nothing else. When there is no such line (the model wrote none, the provider failed, the reply cap is reached, a safety check held it, or the mode is approved answers only) nothing is sent: the hand-off message is no longer sent to someone who asked us to stop.
-- The contact is marked opted out, so every broadcast skips them. Before, only a TypeSafe opt-out decision marked a contact. An admin can clear the mark on the contact.
+- When a customer's message is only an opt-out word (STOP, unsubscribe, إلغاء, إيقاف), a chat the bot answers now always goes to a person, whether or not the model ended its reply with the hand-off marker. Before, a small model that left the marker off kept the chat and would have answered the next message.
+- The customer gets the bot's own closing line and nothing else. When there is no such line (the model wrote none, the provider failed, the reply cap or the account-wide rate limit is reached, a safety check held it, an escalation keyword or an ID or card number came in the same message, or the mode is approved answers only) nothing is sent: the hand-off message, the message for complaints and threats and the sensitive-data warning no longer go to someone who asked us to stop.
+- The contact is marked opted out, so every broadcast skips them and the bot does not write to them again. Before, only a TypeSafe opt-out decision marked a contact, and a STOP that arrived while the account-wide rate limit was spent was left unanswered and unmarked. The app has no control to clear the mark yet.
 - No knowledge search runs for such a message. The chat tests and the playground make the same decision.
+- Deal-room groups and the bot now read one list of opt-out words.
 
 ### Added: first and last calls in the Call report (**Migration required: 397**)
 

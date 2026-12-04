@@ -96,8 +96,9 @@ export type SimulatedReply =
  * gate hand-over, and a model hand-over without a closing line, comes
  * back as the configured handoff message (or empty). An opt-out word
  * (STOP, unsubscribe) is answered by the model's one closing line with
- * nothing retrieved, and is a hand-over whatever the model wrote, as
- * live; live also stamps the contact, which a test has none of. Nothing
+ * nothing retrieved, and is a hand-over whatever the model wrote; a gate
+ * that stops such a turn first says nothing. As live, which also stamps
+ * the contact (a test has none). Nothing
  * is logged here; usage logging and error mapping belong to the caller,
  * and errors from the model call propagate.
  *
@@ -112,9 +113,23 @@ export async function simulateBotReply(
   const { db, accountId, config, messages, purpose, notes } = args;
   // A test has no burst: the newest customer message is the turn.
   const question = latestUserMessage(messages);
+  // An opt-out word (`opt-out-word.ts`): a hand-over at whichever gate
+  // the turn stops, with nothing said but the model's own closing line,
+  // as live.
+  const optOutWord = optOutWordOf(question);
 
   const sensitive = sensitiveDataReplyFor(config, question);
   if (sensitive) {
+    if (optOutWord) {
+      // No warning to someone who asked us to stop, and no model.
+      return {
+        kind: 'gate',
+        reply: '',
+        handoff: true,
+        handoffReason: 'keyword',
+        detail: optOutWord,
+      };
+    }
     return {
       kind: 'sensitive',
       reply: sensitive,
@@ -128,16 +143,13 @@ export async function simulateBotReply(
   if (keyword) {
     return {
       kind: 'gate',
-      reply: keywordHandoffMessage(config) ?? '',
+      // Not to someone who asked us to stop writing.
+      reply: optOutWord ? '' : (keywordHandoffMessage(config) ?? ''),
       handoff: true,
       handoffReason: 'keyword',
       detail: keyword,
     };
   }
-
-  // An opt-out word (`opt-out-word.ts`): no facts to ground, and a
-  // hand-over below whatever the model writes.
-  const optOutWord = optOutWordOf(question);
 
   // The tier for this message. TypeSafe triage is not simulated, so no
   // turn is raised for being urgent or ready to apply.

@@ -341,6 +341,48 @@ describe('simulateBotReply mirrors the live auto-reply', () => {
       expect(mocks.generateReply).toHaveBeenCalledTimes(1);
     });
 
+    it('says nothing when an escalation keyword stops the turn first, as live', async () => {
+      const result = await simulateBotReply(
+        args({
+          config: config({
+            escalationKeywords: ['refund'],
+            escalationMessage: 'We are sorry. A manager will call you.',
+            handoffMessage: 'A colleague will be in touch shortly.',
+          }),
+          messages: [{ role: 'user', content: 'I want a refund\nSTOP' }],
+        })
+      );
+      expect(result).toEqual({
+        kind: 'gate',
+        reply: '',
+        handoff: true,
+        handoffReason: 'keyword',
+        detail: 'refund',
+      });
+      expect(mocks.generateReply).not.toHaveBeenCalled();
+    });
+
+    it('wins over the sensitive-data warning: a silent hand-over, no model', async () => {
+      const result = await simulateBotReply(
+        args({
+          config: config({
+            sensitiveDataReply: 'Please do not share ID or card numbers here.',
+          }),
+          messages: [
+            { role: 'user', content: 'card 4111 1111 1111 1111\nSTOP' },
+          ],
+        })
+      );
+      expect(result).toEqual({
+        kind: 'gate',
+        reply: '',
+        handoff: true,
+        handoffReason: 'keyword',
+        detail: 'STOP',
+      });
+      expect(mocks.generateReply).not.toHaveBeenCalled();
+    });
+
     it('retrieves nothing, so a failed knowledge search cannot stand in for the closing line', async () => {
       mocks.retrieveKnowledgeScored.mockResolvedValue({
         excerpts: [],

@@ -323,27 +323,38 @@ playground send the same line.
 
 When a customer's message is only an opt-out word (STOP, unsubscribe,
 إلغاء, إيقاف; any case, with or without punctuation; in a burst of
-messages, one that is only the word), the chat always goes to a person
-(hand-off reason `keyword`), whether or not the model ended its reply
-with the hand-off marker. Small models often leave the marker off.
+messages, one that is only the word), a chat the bot answers always
+goes to a person, whether or not the model ended its reply with the
+hand-off marker. Small models often leave the marker off. The hand-off
+reason is `keyword`, unless an earlier check handed the chat over first
+(the reply cap, a safety check, a provider error): then it is that
+check's.
 
 - **One closing line, or nothing.** With generated answers the customer
   gets the bot's own closing line, the one your system prompt gives for
-  an opt-out, and no knowledge search runs. When there is no such line
-  (the model wrote none, the provider failed, the reply cap is reached,
-  a safety check held or blocked the line, or the mode is approved
-  answers only), nothing is sent. The hand-off message is never sent in
-  its place: they asked us to stop writing.
+  an opt-out, and no knowledge search runs. Nothing is sent when there
+  is no such line: the model wrote none, the provider failed, the reply
+  cap or the account-wide rate limit is reached, a safety check held or
+  blocked the line (a held line waits as a draft for a person), an
+  escalation keyword or an ID or card number came in the same message,
+  or the mode is approved answers only. The hand-off message, the
+  message for complaints and threats and the sensitive-data warning are
+  never sent in its place: they asked us to stop writing.
 - **The contact is marked opted out** (`contacts.opted_out_at`), after
-  the closing line has gone out, so every broadcast skips them. An admin
-  can clear the mark on the contact. The hand-off note says "marked
-  opted-out" when this message is the one that marked them.
+  the closing line has gone out. Every broadcast then skips them and
+  the bot does not write to them again (docs/typesafe.md, Opt-outs,
+  says what the mark does not stop). The hand-off note says "marked
+  opted-out" when this message is the one that marked them. The app has
+  no control to clear the mark yet.
 
 A request written as a sentence ("please stop messaging me") is not
 this rule's: TypeSafe triage reads those (docs/typesafe.md, Opt-outs).
-Where triage acts, it hands a bare STOP over first, in silence, and the
-contact is marked once. The chat tests and the playground make the same
-decision, without the mark.
+Where triage acts on a bare STOP, it hands the chat over first, in
+silence, and the contact is marked once. The chat tests and the
+playground make the same decision, without the mark. The rule does not
+reach a chat the bot is not answering (a person has it, the bot is
+paused or off): there the TypeSafe watch reads the message, when it is
+on.
 
 ### Learn from team answers (migrations 290, 318)
 
