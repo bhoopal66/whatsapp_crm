@@ -74,6 +74,22 @@ describe('visionRead', () => {
     });
   });
 
+  it('refuses a provider that reads no pictures before anything leaves', async () => {
+    const transfer = vi.fn<typeof assertAiTransfer>(async () => {});
+    const f = vi.fn<typeof fetch>();
+    expect(
+      await visionRead(config('deepseek'), JPEG, {
+        prepare,
+        transfer,
+        fetch: f,
+        spendDb: noCap,
+      })
+    ).toEqual({ ok: false, reason: 'unsupported_provider' });
+    // Neither the DeepSeek key nor the picture goes to OpenAI.
+    expect(transfer).not.toHaveBeenCalled();
+    expect(f).not.toHaveBeenCalled();
+  });
+
   it('asks the transfer register first, and stops when it refuses', async () => {
     const transfer = vi.fn<typeof assertAiTransfer>(async () => {
       throw new Error('refused');

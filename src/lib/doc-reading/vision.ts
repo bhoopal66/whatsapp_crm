@@ -52,6 +52,7 @@ export type VisionResult =
       ok: false;
       reason:
         | 'no_key'
+        | 'unsupported_provider'
         | 'not_an_image'
         | 'transfer_refused'
         | 'spend_cap'
@@ -59,6 +60,17 @@ export type VisionResult =
         | 'provider_error'
         | 'empty';
     };
+
+/**
+ * The providers whose picture reading this file speaks. Any other (a
+ * DeepSeek workspace: DeepSeek reads no pictures) is refused before
+ * anything leaves: visionRequest would send it to OpenAI with that
+ * provider's key.
+ */
+export const VISION_PROVIDERS: readonly AiConfig['provider'][] = [
+  'openai',
+  'anthropic',
+];
 
 export interface VisionDeps {
   fetch?: typeof fetch;
@@ -204,6 +216,8 @@ export async function visionRead(
 ): Promise<VisionResult> {
   if (!config?.apiKey || !config.accountId)
     return { ok: false, reason: 'no_key' };
+  if (!VISION_PROVIDERS.includes(config.provider))
+    return { ok: false, reason: 'unsupported_provider' };
   const jpeg = await (deps.prepare ?? prepareForVision)(image);
   if (!jpeg) return { ok: false, reason: 'not_an_image' };
   const model = config.model;
