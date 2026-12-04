@@ -144,6 +144,14 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // 387: a chat's conversion chance, one row per check (numbers and
+  // codes, no text); exported and erased through privacy_extensions.
+  conversation_conversion_scores: {
+    link: 'conversation',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
   // 359: a meeting note taker session linked to a customer (contact_id):
   // its transcript and AI notes. Unlinked sessions name no customer.
   notetaker_sessions: {
@@ -420,6 +428,16 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
     reason: 'a document filed to a case is kept with the case (KYC)',
+  },
+  // 386: the text read from a customer document, its detected fields and
+  // the enhanced copy's path: as sensitive as the document. Erased with
+  // the document (a document filed to a case keeps its reading).
+  customer_doc_readings: {
+    link: 'contact',
+    class: 'special',
+    erase: 'delete',
+    exported: true,
+    reason: 'the reading of a document filed to a case is kept with it (KYC)',
   },
   // Cases (KYC/AML: kept)
   cases: {
@@ -966,6 +984,10 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'ai_insight_settings',
             // 290: the learn-from-team-answers switch and its last run.
             'kb_learn_settings',
+            // 386: document reading's per-workspace switches.
+            'doc_reading_settings',
+            // 387: the conversion chance switch.
+            'conversion_settings',
             // 343: the in-chat AI assistant's per-workspace switch.
             'inbox_assistant_settings',
             // 359: the workspace's Vexa server (URL, encrypted key, bot name).

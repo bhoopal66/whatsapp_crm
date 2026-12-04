@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import {
   MetaError,
+  isMetaGraphId,
   listWabaPhoneNumbers,
   verifyPhoneNumber,
   subscribeWabaToApp,
@@ -226,6 +227,18 @@ export async function POST(request: Request) {
     if (!phoneNumberId) {
       return NextResponse.json(
         { error: 'A phone number id is required.' },
+        { status: 400 }
+      );
+    }
+    // Meta's ids are digits. Both are put into Graph API paths with the
+    // workspace's own token, so anything else (`../me/accounts`, a `?`)
+    // would aim that token at another Graph endpoint.
+    if (!isMetaGraphId(phoneNumberId) || (wabaId && !isMetaGraphId(wabaId))) {
+      return NextResponse.json(
+        {
+          error:
+            "The phone number id and WhatsApp Business Account id are numbers, as shown in Meta's WhatsApp Manager.",
+        },
         { status: 400 }
       );
     }

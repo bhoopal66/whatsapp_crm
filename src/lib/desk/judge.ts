@@ -272,3 +272,72 @@ export function judgmentWording(j: ShownJudgment): JudgmentWording {
     };
   return { question: 'other', kind: 'key', key: 'unknown' };
 }
+
+// ---------- the Overview's Jev line ----------
+
+/** One desk_judge_precision row: a (question, bank, band) tally. */
+export interface JudgePrecisionRow {
+  questionId: string;
+  bankCode: string | null;
+  band: JudgeBand;
+  decided: number;
+  correct: number;
+}
+
+const count = (v: unknown): number | null => {
+  const n = numOrNull(v);
+  return n !== null && Number.isInteger(n) && n >= 0 ? n : null;
+};
+
+/**
+ * desk_judge_precision's rows. Fails safe: a malformed row is dropped,
+ * anything but an array reads as no rows.
+ */
+export function parseJudgePrecision(v: unknown): JudgePrecisionRow[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((row) => {
+    const r = obj(row);
+    const decided = count(r.decided);
+    const correct = count(r.correct);
+    if (typeof r.question_id !== 'string') return [];
+    if (typeof r.band !== 'string' || !BANDS.has(r.band)) return [];
+    if (r.bank_code !== null && typeof r.bank_code !== 'string') return [];
+    if (decided === null || correct === null || correct > decided) return [];
+    return [
+      {
+        questionId: r.question_id,
+        bankCode: r.bank_code,
+        band: r.band as JudgeBand,
+        decided,
+        correct,
+      },
+    ];
+  });
+}
+
+/** Strong answers a person has decided, and how many matched; none: null. */
+export function strongPrecision(
+  rows: readonly JudgePrecisionRow[]
+): { decided: number; correct: number } | null {
+  let decided = 0;
+  let correct = 0;
+  for (const r of rows)
+    if (r.band === 'strong') {
+      decided += r.decided;
+      correct += r.correct;
+    }
+  return decided > 0 ? { decided, correct } : null;
+}
+
+/** The banks Jev is on and in shadow for, by name; off banks omitted. */
+export function jevBankModes(
+  s: JudgeSettings,
+  nameOf: (code: string) => string
+): { on: string[]; shadow: string[] } {
+  const named = (mode: JudgeMode) =>
+    s.banks
+      .filter((b) => b.mode === mode)
+      .map((b) => nameOf(b.bankCode))
+      .sort((a, b) => a.localeCompare(b));
+  return { on: named('on'), shadow: named('shadow') };
+}

@@ -42,7 +42,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useAuth } from '@/hooks/use-auth';
-import { canLeadTeam } from '@/lib/auth/roles';
+import { canEditSettings, canLeadTeam } from '@/lib/auth/roles';
 import { docTypeLabel } from '@/lib/desk/doc-types';
 import { groupByDay, reasonSentence } from '@/lib/desk/friendly';
 import { formatAge } from '@/lib/desk/intake-form';
@@ -82,6 +82,7 @@ import { QueueTab } from './queue-tab';
 import { TrayTab } from './tray-tab';
 import { UploadTab } from './upload-tab';
 import { deskApi } from './desk-api';
+import { JevOverviewLine, useJevOverview } from './jev-overview-line';
 import { LoadFailed } from './load-failed';
 import { useDocTypes } from './use-doc-types';
 import { TagFields, draftToTags, type TagDraft } from './tag-fields';
@@ -583,6 +584,9 @@ function RetagForm({
 function OverviewTab() {
   const locale = useLocale();
   const t = useTranslations('Desk');
+  const { accountRole } = useAuth();
+  // Read beside the table, never in its way (design 8.7).
+  const jev = useJevOverview();
   const [rows, setRows] = useState<LeadOverviewRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(
@@ -620,6 +624,11 @@ function OverviewTab() {
     r.extra
       ? `${r.extra.primaryName ?? '—'} / ${r.extra.secondName ?? '—'}`
       : String(r.holders);
+  const bankName = new Map(
+    rows.flatMap((r) =>
+      r.bankCode === null ? [] : [[r.bankCode, r.bankName ?? r.bankCode]]
+    )
+  );
   return (
     <Card>
       <CardContent className="relative overflow-x-auto">
@@ -663,6 +672,11 @@ function OverviewTab() {
             ))}
           </TableBody>
         </Table>
+        <JevOverviewLine
+          {...jev}
+          nameOf={(code) => bankName.get(code) ?? code}
+          canTurnOff={!!accountRole && canEditSettings(accountRole)}
+        />
       </CardContent>
     </Card>
   );

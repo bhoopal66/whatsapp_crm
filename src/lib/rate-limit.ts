@@ -227,6 +227,11 @@ export const RATE_LIMITS = {
    *  call (a cached translation spends nothing), so it caps the whole
    *  team's translation draws on the one shared BYO provider key. */
   aiTranslateAccount: { limit: 120, windowMs: 60_000 },
+  /** Conversion chance (387), per user: each check is a few dozen
+   *  OpenAI calls on the workspace's key, through the sidecar. */
+  conversionCheck: { limit: 10, windowMs: 60_000 },
+  /** Conversion chance, per account: the whole team's checks. */
+  conversionCheckAccount: { limit: 30, windowMs: 60_000 },
   /** Voice-note library AI speech (OpenAI TTS), per user: a saved note
    *  or a personalised one spoken for one send. */
   voiceTts: { limit: 20, windowMs: 60_000 },

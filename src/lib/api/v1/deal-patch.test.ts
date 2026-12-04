@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dealUpdateRow, parseDealPatch } from './deal-patch';
+import { dealUpdateRow, parseDealCreate, parseDealPatch } from './deal-patch';
 
 const STAGE = '11111111-1111-4111-8111-111111111111';
 const PIPE = '22222222-2222-4222-8222-222222222222';
@@ -65,5 +65,41 @@ describe('dealUpdateRow', () => {
     ).toEqual({ status: 'won', assigned_to: 'prof-1' });
     expect(dealUpdateRow({ owner: null }, null)).toEqual({ assigned_to: null });
     expect(dealUpdateRow({ title: 'T' }, undefined)).toEqual({ title: 'T' });
+  });
+});
+
+describe('parseDealCreate', () => {
+  it('needs a title, takes the links, and lets a pipeline go without its stage', () => {
+    expect(
+      parseDealCreate({
+        title: ' Acme - business account ',
+        pipeline_id: PIPE,
+        conversation_id: STAGE,
+        value: 1000,
+        idempotency_key: 'k1',
+      })
+    ).toEqual({
+      ok: true,
+      create: {
+        title: 'Acme - business account',
+        pipeline_id: PIPE,
+        conversation_id: STAGE,
+        value: 1000,
+      },
+    });
+  });
+
+  it.each([
+    [{}, /title/],
+    [{ title: '  ' }, /title/],
+    [{ title: 'x', if_updated_at: 'x' }, /if_updated_at/],
+    [{ title: 'x', contact_id: 'nope' }, /contact_id/],
+    [{ title: 'x', pipeline_id: 'nope' }, /pipeline_id/],
+    [{ title: 'x', stage: STAGE }, /Unknown field/],
+    [{ title: 'x', value: 1e12 }, /value/],
+  ])('refuses %j', (body, message) => {
+    const r = parseDealCreate(body);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(message);
   });
 });

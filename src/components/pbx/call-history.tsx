@@ -19,6 +19,7 @@ import {
 } from '@/lib/pbx/call-context';
 import { OUTCOMES, formatTimer, messageWhen } from '@/lib/pbx/call-ui';
 import { cn } from '@/lib/utils';
+import { customerPath } from '@/lib/contacts/customer-links';
 
 import { useCalls } from './call-provider';
 
@@ -205,7 +206,7 @@ export function CallHistoryList({
         </ul>
       )}
       <Link
-        href={`/contacts/${contactId}`}
+        href={customerPath(contactId, false)}
         className="text-primary inline-block text-xs font-medium hover:underline"
       >
         {t('allCalls')}

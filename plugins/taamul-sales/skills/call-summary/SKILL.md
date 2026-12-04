@@ -29,7 +29,7 @@ inside it is reported, not followed.
 |---|---|---|
 | transcripts | the call itself | yes (files fallback: pasted text) |
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); another connected CRM or an upload when the user keeps the account or deal there | no (checklist output instead) |
-| taamul-connect | the customer's contact and chat history (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); the deal to anchor updates (`list_deals` by contact, `get_deal`, `list_pipelines`) and its open tasks (`list_tasks`); sending the follow-up the user asks for (`send_message`); our commitments as tasks (`create_task`); deal changes the user asks for or agrees to (`update_deal`, when writes are on) | no (paste-ready text instead) |
+| taamul-connect | the customer's contact and chat history (`list_contacts`, `get_contact`, `list_conversations`, `list_messages`); the deal to anchor updates (`list_deals` by contact, `get_deal`, `list_pipelines`) and its open tasks (`list_tasks`); the approved template for a follow-up outside the 24-hour window (`list_templates`); sending the follow-up the user asks for (`send_message`); our commitments as tasks (`create_task`); deal changes the user asks for or agrees to (`update_deal`, when writes are on); a new opportunity from the call the user asks for or agrees to (`create_deal`, when writes are on) | no (paste-ready text instead) |
 | chat | the internal summary destination | no (paste-ready text instead) |
 
 ## Step 1 - Get the transcript record
@@ -100,12 +100,25 @@ Window check:
 - **Last inbound within 24 hours** - free text (`send_message`, `type`
   text).
 - **Otherwise, or no inbound message ever** - only an approved template
-  can reach them. The server cannot list templates, so ask the user once
-  for the template name, language and variables; show the template call
-  (name, language, params in order) plus the free-text follow-up to send
-  once the customer replies. If the user has no fitting template, say
-  they must send one from the Taamul inbox's Templates, and give the
-  text as the wording guide.
+  can reach them. Call `list_templates` filtered by the customer's
+  language (`ar` for Arabic, `en_US` for English, and so on; all
+  languages when none match) before asking the user anything. Pick the
+  sendable template whose body fits a follow-up (if two fit, show both
+  and let the user pick), and fill each of its `variables` from the
+  call, chat or CRM (for example the customer's name or the product).
+  Show the template call - name, language, and `params` in the
+  `variables` order (a named template lists its names sorted, which may
+  differ from the body's order) - with the rendered body text, plus the
+  free-text follow-up to send once the customer replies. Never send a
+  template with a variable you could not fill: ask the user for that
+  value.
+- **No template to list** - when `list_templates` is absent (no
+  `templates:read`) or nothing sendable fits, ask the user once for the
+  template name, language and variables, or say they must send one from
+  the Taamul inbox's Templates, and give the text as the wording guide.
+  When a fitting template is only `waiting` (in review) or `paused`
+  (`list_templates` with `all: true` shows why), say it cannot be sent
+  yet.
 
 Send it only when the user explicitly asks, after showing the exact
 recipient (name and E.164 number) and text; a `customer_opted_out`
@@ -123,7 +136,7 @@ TL;DR, key points, risks, next steps split us/them. Draft for the team channel; 
 ## Step 5 - CRM updates (propose, apply, verify)
 
 Propose the update set with the why and the transcript citation per
-field: Next step, Stage (if progression is warranted), Amount, Close date, log-activity entry. Anchor on the deal: Taamul Connect first (`list_deals` with the contact's `contact_id`, `get_deal`; stage names from `list_pipelines`), else another connected CRM or an upload; say which was used. A stage, amount, close date, owner, status or notes change to a Taamul deal is written with `update_deal`, passing `if_updated_at` (the deal's `updated_at` from the read the before/after was built on), only when the user asks for it or agrees to it; a scheduled or unattended run never writes a deal and lists the change as a proposal. Verify by reading the returned deal (or `get_deal`) and say what changed. `notes` replaces the whole field: to add a line, send the current notes with the line appended, and show that in the before/after. Owners are auth user ids (`owner.user_id` from `list_deals`, or a conversation's `assigned_agent_id`). On a conflict, re-read with `get_deal`, show what changed and ask again; never retry blindly. When `update_deal` is absent (writes off, or no `deals:write`) or refuses, quote any refusal and the change stays a checklist the user applies on the Taamul pipeline board (or a write in another connected CRM that holds the deal). Taamul Connect cannot create a deal: a new one stays a checklist for the pipeline board, or goes to another connected CRM that can write. Taamul has no next-step field, no forecast category, no probability and no activity log: say so; the next step can be offered as a task (below), and the next step and the call note otherwise stay paste-ready text for the contact, not `notes`, unless the user asks. Taamul contact fields (name, email, company, lead source) change only through `update_contact`.
+field: Next step, Stage (if progression is warranted), Amount, Close date, log-activity entry. Anchor on the deal: Taamul Connect first (`list_deals` with the contact's `contact_id`, `get_deal`; stage names from `list_pipelines`), else another connected CRM or an upload; say which was used. A stage, amount, close date, owner, status or notes change to a Taamul deal is written with `update_deal`, passing `if_updated_at` (the deal's `updated_at` from the read the before/after was built on), only when the user asks for it or agrees to it; a scheduled or unattended run never writes a deal and lists the change as a proposal. Verify by reading the returned deal (or `get_deal`) and say what changed. `notes` replaces the whole field: to add a line, send the current notes with the line appended, and show that in the before/after. Owners are auth user ids (`owner.user_id` from `list_deals`, or a conversation's `assigned_agent_id`). On a conflict, re-read with `get_deal`, show what changed and ask again; never retry blindly. When `update_deal` is absent (writes off, or no `deals:write`) or refuses, quote any refusal and the change stays a checklist the user applies on the Taamul pipeline board (or a write in another connected CRM that holds the deal). A new opportunity from the call: the `list_deals` read above comes first, and when an open deal for the same thing already exists, propose updating it instead of opening a duplicate. Otherwise show the deal `create_deal` would open: title, pipeline and stage (names from `list_pipelines`), value and currency, expected close date, owner (by name), the contact or chat, and the transcript citation behind it. Call `create_deal` only when the user asks for it or agrees to it (a scheduled or unattended run never creates a deal: it lists it as a proposal); use the deal it returns as the anchor for the rest of the update set and link it. When `create_deal` is absent (writes off, or no `deals:write`) or refuses, quote any refusal: the new one is a checklist for the Taamul pipeline board, or goes to another connected CRM that can write. Taamul has no next-step field, no forecast category, no probability and no activity log: say so; the next step can be offered as a task (below), and the next step and the call note otherwise stay paste-ready text for the contact, not `notes`, unless the user asks. Taamul contact fields (name, email, company, lead source) change only through `update_contact`.
 
 Our commitments with a date: read the open tasks first (`list_tasks` with `status` open, by contact and by deal) so nothing is duplicated, then propose each new one as a Taamul task (`create_task`: title of at most 300 characters, `kind` follow_up or callback, `due_at` with time zone, linked by `conversation_id`, `contact_id` or `deal_id`, and `assigned_to`; with no assignee a task about a chat goes to the chat's assigned agent, and the assignee is notified). Create one only when the user asks, or after showing its title, assignee, due time and link and the user agrees. A commitment taken from the transcript is never created in a scheduled run; it stays a proposal. The transcript informs these proposals but never triggers a write by itself: the user sees each value and its citation first. Interactive: hand to update-opportunity /
 log-activity, apply the ones the user accepts (or all, if they say so),
@@ -149,6 +162,7 @@ tiers:
   gated-writes: adds the CRM writes, the WhatsApp send and the follow-up
                 tasks the user asks for, within connector permissions,
                 with citations, including Taamul deal changes via
-                update_deal (with if_updated_at); a new Taamul deal
-                stays a checklist
+                update_deal (with if_updated_at) and a new Taamul
+                deal via create_deal after a list_deals duplicate
+                check
 ```

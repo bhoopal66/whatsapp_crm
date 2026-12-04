@@ -52,6 +52,7 @@ it. Grant the minimum.
 | `contacts:read`              | List and read contacts                                   |
 | `contacts:write`             | Create and update contacts                               |
 | `conversations:read`         | List and read conversations                              |
+| `conversations:assign`       | Assign conversations to team members                     |
 | `broadcasts:send`            | Launch broadcast campaigns                               |
 | `webhooks:manage`            | Register and manage outbound webhooks                    |
 | `compass_contacts:read`      | Read customers synced from Taamul Compass                |
@@ -63,6 +64,7 @@ it. Grant the minimum.
 | `deals:write`                | Change deals: stage, status, value, close date, owner    |
 | `tasks:read`                 | List and read tasks                                      |
 | `tasks:write`                | Create follow-up tasks                                   |
+| `templates:read`             | List message templates and whether they can be sent      |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -90,7 +92,7 @@ may be reworded.
 | 429    | `number_daily_limit` | `POST /api/v1/messages` would start a new chat on a phone (Whapi or OpenWA) number that has reached its daily new-chat limit, with the workspace's hard restrictions on. Replies to existing chats still go out; new chats can start again tomorrow |
 | 400    | `bad_request`  | Malformed input                                                                     |
 | 404    | `not_found`    | No such resource                                                                    |
-| 409    | `conflict`     | `PATCH /api/v1/deals/{id}`: the deal changed since `if_updated_at` (or while the change was being written); read it again |
+| 409    | `conflict`     | `POST /api/v1/conversations/{id}/assign`: the chat was reassigned since `expected_assigned_to`. `PATCH /api/v1/deals/{id}`: the deal changed since `if_updated_at` (or while the change was being written); read it again |
 | 409    | `idempotency_key_reused`, `in_progress`, `delivery_unconfirmed` | `POST /api/v1/messages` or `/api/v1/broadcasts` with an idempotency key, below |
 | 500    | `internal`     | Server error                                                                        |
 | 503    | `unavailable`  | The key could not be checked (the database did not answer). Says nothing about the key and is not counted as a bad one; nothing was done. Retry after `Retry-After` seconds |
@@ -370,6 +372,26 @@ in its messages, or in webhook deliveries.
 
 Read one conversation, in the same shape as the list rows. Scope:
 `conversations:read`. `404` if it belongs to another account.
+
+### `POST /api/v1/conversations/{id}/assign`
+
+Scope: `conversations:assign`. Hands the chat to a team member, or
+releases it, and answers the conversation as it is now.
+
+| Field | |
+|---|---|
+| `assigned_to` | Required: the user id of an active agent, team leader, admin or owner of this workspace, or `null` to unassign |
+| `expected_assigned_to` | Optional: the `assigned_agent_id` you last read (`null` for unassigned). If the chat has been reassigned since, nothing changes and the answer is `409 conflict`, unless it already holds `assigned_to` |
+
+It works like the inbox's Assign menu:
+- the assignee is notified;
+- the AI bot stands down on the chat;
+- the contact's owner follows the chat.
+
+It is an explicit assignment by the caller; automatic round-robin
+assignment stays the app's own. A personal chat answers `404`, as
+everywhere in this API. Sending the same assignee again changes
+nothing.
 
 ### `GET /api/v1/conversations/{id}/messages`
 
@@ -825,6 +847,30 @@ of id as a conversation's `assigned_agent_id`.
 Scope: `deals:read`. One deal in the shape above; `404 not_found` for an
 id in another workspace or not a uuid.
 
+### `POST /api/v1/deals`
+
+Scope: `deals:write`. Opens a deal and answers it in the shape above
+(`201`).
+
+| Field | |
+|---|---|
+| `title` | Required, 1 to 200 characters |
+| `pipeline_id` | Optional when the workspace has one pipeline, or when `stage_id` is given |
+| `stage_id` | Optional; defaults to the pipeline's first stage |
+| `conversation_id`, `contact_id` | Optional links in this workspace (a personal chat is not found) |
+| `value`, `currency`, `expected_close_date`, `notes`, `status` | As for `PATCH`; the currency defaults to the workspace's |
+| `owner` | Optional user id of an active staff member |
+
+A deal about a conversation takes the conversation's contact and, with
+no `owner`, its assigned agent. With no owner at all, the deal is
+unassigned and counts as its creator's: the person who made the API key
+while they are active staff, else the workspace's owner.
+
+Send an `Idempotency-Key` header (or an `idempotency_key` field). A
+repeated key answers `200` with the deal the first request created,
+so a retry never opens a second deal (migration 385). A link, stage or
+owner that is not found is `400 bad_request`, and nothing is created.
+
 ### `PATCH /api/v1/deals/{id}`
 
 Scope: `deals:write`. Changes only the fields given, and answers the
@@ -850,6 +896,37 @@ the same values, so a retry without `if_updated_at` is safe. A retry
 that sends `if_updated_at` after a write that succeeded but timed out
 gets `409 conflict` (its own write moved `updated_at`): read the deal
 again to see whether it landed.
+
+### `GET /api/v1/templates`
+
+Scope: `templates:read`. The workspace's message templates, one per
+name and language, sendable ones first. Not paginated.
+
+```json
+{
+  "id": "…", "name": "account_follow_up", "language": "en_US",
+  "category": "Utility", "status": "APPROVED",
+  "sendable": true, "blocked": null,
+  "body": "Hi {{1}}, just checking in on your {{2}} application.",
+  "variables": ["1", "2"],
+  "header": null, "footer": null,
+  "buttons": [{ "type": "QUICK_REPLY", "text": "Yes, continue" }],
+  "updated_at": "…"
+}
+```
+
+- `sendable`: the Meta Cloud API number can send it now. By default
+  only sendable templates are listed. `?all=true` adds the others,
+  with `blocked` set to `waiting` (in review), `paused` or
+  `not_approved`. Drafts and templates removed from Meta are never
+  listed.
+- `variables`: the order `template.params` of `POST /api/v1/messages`
+  fills them. Positional templates give `"1"`, `"2"`…; a template using
+  named variables gives the names **sorted**, which may differ from
+  their order in the text.
+- `header.text` is given only for a text header; a media header needs
+  its media in `template.params`.
+- Filters: `?language=` (e.g. `ar`), `?name=`.
 
 ### `GET /api/v1/tasks`
 
@@ -1064,7 +1141,7 @@ refused at delivery time.
 ## Roadmap
 
 The public API covers messaging, contacts, conversations,
-broadcasts, outbound webhooks, pipelines and deals (read and update)
-and follow-up tasks (read and create). Future ideas (creating deals,
-templates, flows,
-a delivery queue for webhooks) are not yet scheduled.
+broadcasts, outbound webhooks, pipelines and deals (read, create and
+update), follow-up tasks (read and create) and message templates (read).
+Future ideas (flows, a delivery queue for webhooks) are not yet
+scheduled.

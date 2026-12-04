@@ -41,9 +41,11 @@ import {
 } from './tray';
 import { parseReadyCheck, type OverviewExtra, type ReadyCheck } from './ready';
 import {
+  parseJudgePrecision,
   parseJudgeSettings,
   visibleJudgments,
   type JudgeMode,
+  type JudgePrecisionRow,
   type JudgeSettings,
   type ShownJudgment,
 } from './judge';
@@ -1245,6 +1247,25 @@ export class DeskStore {
       })
     )[0];
     return parseJudgeSettings(r);
+  }
+
+  /**
+   * Jev's precision since `since` (desk_judge_precision): per question,
+   * bank and band, the decided judgments and how many matched. Team
+   * leaders and up; the database refuses others with NOT_ALLOWED.
+   */
+  async judgePrecision(
+    actor: string,
+    account: string,
+    since: Date
+  ): Promise<JudgePrecisionRow[]> {
+    return parseJudgePrecision(
+      await this.rpc('desk_judge_precision', {
+        p_actor: actor,
+        p_account: account,
+        p_since: since.toISOString(),
+      })
+    );
   }
 
   /** Owners and admins. */

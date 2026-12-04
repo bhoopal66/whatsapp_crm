@@ -16,6 +16,56 @@ and polish.
 
 - When the bot hands a chat to a person without writing its own closing line, the customer now gets the configured hand-off message instead of silence (the playground and the chat tests show the same); Settings → AI Agents keeps the retrieval threshold, hand-off message and escalation keywords editable while auto-reply is off, since the playground and the chat tests use them. No migration.
 
+### Added: conversion chance for a chat (**Migration required: 387**)
+
+- In the inbox's side panel, under the customer insights, agents and up can **Check conversion chance**: a sales model (DeepMost, MIT) reads the chat and estimates how likely the customer is to go through, then Taamul adjusts the estimate with what it knows of the customer's progress. The card shows the chance with its band (Low, Medium, High), the model's own estimate beside the adjusted one, every adjustment that applied ("Documents received +10", "No reply for 16 days −15", "Submitted to a bank: at least 50%"), a turn-by-turn line, who checked and when, and earlier checks. It is an estimate, and the card says so.
+- Nothing runs on its own: a check happens only when someone asks. Off until an owner or admin switches it on in Settings → Smart insights → **Conversion chance**, which also shows whether the model server and an OpenAI key are there.
+- The model runs on your own server (`scripts/conversion-server`, CPU, Docker) on the workspace's OpenAI key. The chat's last 60 turns are sent with identifiers masked; Arabic turns are translated into English first with the inbox's Translate (saved translations are reused). Each check goes through the AI transfer register (purpose `conversion_score`) and counts against the daily AI spend cap. Personal chats and HR chats are never scored.
+- Scores keep numbers and codes only, never message text; they are visible to whoever can see the chat, and are exported and erased with the customer. A score that a bank case moved (approved, submitted, declined, withdrawn) is shown only to people who can open that case.
+- Self-hosting: apply `supabase/migrations/387_conversion_chance.sql` (re-runnable). Build and run the sidecar (its README; the image is marked unverified: it was not built where it was written), then set `CONVERSION_SERVER_URL` (use `https://` across hosts; plain http only to a private address) and `CONVERSION_SERVER_TOKEN`. The image build needs the model pinned: `MODEL_REVISION` and `MODEL_SHA256` (the README says how to get them). Guide: `docs/conversion-chance.md`.
+
+### Added: assign chats through the public API and the MCP server
+
+- `POST /api/v1/conversations/{id}/assign` (new scope `conversations:assign`) hands a chat to an active agent, team leader, admin or owner, or releases it.
+  - It works like the inbox's Assign menu: the assignee is notified, the AI bot stands down, and the contact's owner follows the chat.
+  - `expected_assigned_to` refuses the change (409) if someone reassigned the chat meanwhile.
+- The MCP server gains `assign_conversation`. The `taamul-sales` plugin's lead routing can now hand a chat to its owner on your go-ahead, instead of leaving you a note.
+- Chat notes stay out of the public API, as before.
+- No migration. Grant `conversations:assign` to the key in Settings → Integrations → API keys.
+
+### Added: reading the text of customer documents (**Migration required: 386**)
+
+- Settings → Cases has a **Reading customer documents** card (owners and admins change it; everyone sees it). Off until switched on. When on, every new document or photo a customer sends (PDFs and pictures) is read: a PDF's own text, else OCR on your server (Tesseract, English and Arabic).
+- Jev judges whether the text is readable and what kind of document it is (Emirates ID, passport, trade licence, bank statement, residence visa); the details each kind needs (ID number, name, expiry, IBAN, …) are found by fixed rules. Without Jev the text is kept as **Read, not checked** and nothing more is tried.
+- Two further steps, each off until switched on, run only when Jev says the text is unclear: **AI vision** (the picture goes to your own AI provider, through the AI transfer register and the daily AI spend cap) and **enhancement** (your own self-hosted Kandinsky ImageSR server makes a sharper copy; never the public demo). Text read from a sharper copy is shown as **Needs checking** until an agent compares it with the original and confirms it, correcting it if needed. A document that stays unreadable says **Ask the customer for a clearer copy**. The original file is never changed.
+- On the customer page, each document shows its reading: a status badge, the text, the details found and missing, how it was read and the sharper copy beside the original. Owners and admins can read a document again, or read an older one.
+- Scanned PDFs are not read yet (no page renderer); they show **Not read** with the reason.
+- Self-hosting: apply `supabase/migrations/386_doc_reading.sql` (re-runnable). Optional environment: `TESSERACT_LANG_PATH` (your own `eng`/`ara` language data; otherwise the copy shipped with the app is used, so no internet route is needed), `TESSERACT_CACHE_PATH`, and `IMAGE_SR_URL` + `IMAGE_SR_TOKEN` for the enhancement server (`scripts/image-sr-server`, marked unverified: it needs a GPU and was not run here). Guide: `docs/doc-reading.md`.
+
+### Added: list message templates through the public API and the MCP server
+
+- `GET /api/v1/templates` (new scope `templates:read`) lists the workspace's templates, one per name and language. Each comes with its body, header, footer and buttons, and its variables in the order a send fills them.
+  - By the same rules the inbox composer uses, each template says whether the Meta number can send it now, or why not: in review, paused, or not approved.
+- The MCP server gains `list_templates`. The `taamul-sales` plugin now picks an approved template itself when a chat is outside the 24-hour window, instead of asking you for its name, language and variables.
+- No migration. Grant `templates:read` to the key in Settings → Integrations → API keys.
+
+### Added: Jev's line on the case desk Overview
+
+- Under the Overview table, team leaders and up see the banks Jev is on and in shadow for. Beside them is its Strong precision over the last 7 days: of the Strong answers a sorter has since decided, how many matched. The workspace's target is shown with it, in green at or above the target and amber below.
+- Owners and admins get **Turn off**, which switches Jev off for the workspace and keeps the target. Switch it back on in Settings → Case desk.
+- No migration: it reads what migration 367 already stores.
+
+### Added: create deals through the public API and the MCP server (**Migration required: 385**)
+
+- `POST /api/v1/deals` (scope `deals:write`) opens a deal.
+  - The pipeline may be left out when the workspace has one, and the stage defaults to the first.
+  - A deal about a chat takes the chat's customer and agent.
+  - An `Idempotency-Key` means a retry never opens a second deal.
+  - The stage, the links and the owner are checked as the app checks them.
+- The MCP server gains `create_deal` (writes on). The `taamul-sales` plugin now opens deals itself, after showing you what it will create, instead of giving you a checklist.
+- Fixed: a task created through the API could be assigned to a deactivated member. A task about a chat whose agent has left now stays unassigned.
+- Apply `supabase/migrations/385_deal_api_ref.sql`. It adds `deals.api_ref` and a guard so only the API sets it, and it is re-runnable.
+
 ### Added: Brain sync, the bot's content from the brain repository (**Migration required: 384**)
 
 - Settings → AI Agents has a **Brain** tab for owners and admins of allowed workspaces. It shows where the content comes from (repository, branch, commit, last check), a preview of every change, and **Apply**. History keeps the last 50 applies; **Roll back** re-applies an older one. If the workspace drifts from the applied version (someone edited the prompt or deleted a brain document), the tab says so and **Re-apply** repairs it.

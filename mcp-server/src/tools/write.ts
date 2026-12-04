@@ -139,4 +139,49 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
     },
     handle(async ({ id, ...body }) => jsonResult(await client.updateDeal(id, body))),
   );
+
+  server.registerTool(
+    'create_deal',
+    {
+      title: 'Create deal',
+      description:
+        "Open a new deal in Taamul Connect. pipeline_id may be left out when the workspace has one pipeline; the stage defaults to the pipeline's first. A deal about a conversation takes its contact and, with no owner given, its assigned agent. owner is a user id of an active staff member. Check first with list_deals (by contact_id) that the customer has no open deal for the same thing. Needs the deals:write scope. This creates a real record the team works from: show the user the title, pipeline, stage, value and owner and get their go-ahead first.",
+      inputSchema: {
+        title: z.string().describe('At most 200 characters, e.g. "Acme — business account".'),
+        pipeline_id: z.string().optional(),
+        stage_id: z.string().optional().describe("Defaults to the pipeline's first stage."),
+        conversation_id: z.string().optional(),
+        contact_id: z.string().optional(),
+        value: z.number().min(0).optional(),
+        currency: z.string().optional().describe('3-letter code, e.g. AED; defaults to the workspace currency.'),
+        expected_close_date: z.string().optional().describe('YYYY-MM-DD.'),
+        notes: z.string().optional(),
+        owner: z.string().optional().describe('User id of an active staff member.'),
+      },
+      annotations: { title: 'Create deal', readOnlyHint: false, openWorldHint: false },
+    },
+    handle(async (args) => jsonResult(await client.createDeal(args))),
+  );
+
+  server.registerTool(
+    'assign_conversation',
+    {
+      title: 'Assign conversation',
+      description:
+        "Hand a WhatsApp chat to a team member, or release it (assigned_to: null). The assignee must be an active agent, team leader, admin or owner of the workspace (a user id, e.g. a deal's owner.user_id). As in the inbox, the assignee is notified, the AI bot stands down on the chat, and the contact's owner follows the chat. Pass expected_assigned_to (the assigned_agent_id you read) so the change is refused with a conflict if someone reassigned the chat meanwhile. Needs the conversations:assign scope. This changes who works and sees the chat: confirm the person with the user first.",
+      inputSchema: {
+        conversation_id: z.string().describe('Conversation id.'),
+        assigned_to: z.string().nullable().describe('User id of the new assignee, or null to unassign.'),
+        expected_assigned_to: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("The chat's assigned_agent_id as last read (null if unassigned)."),
+      },
+      annotations: { title: 'Assign conversation', readOnlyHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    handle(async ({ conversation_id, ...body }) =>
+      jsonResult(await client.assignConversation(conversation_id, body)),
+    ),
+  );
 }
