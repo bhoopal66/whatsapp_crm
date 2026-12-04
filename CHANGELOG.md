@@ -40,6 +40,12 @@ and polish.
 
 - When the bot hands a chat to a person without writing its own closing line, the customer now gets the configured hand-off message instead of silence (the playground and the chat tests show the same); Settings → AI Agents keeps the retrieval threshold, hand-off message and escalation keywords editable while auto-reply is off, since the playground and the chat tests use them. No migration.
 
+### Fixed: the sales plugin's Taamul connection
+
+- The `taamul-sales` plugin started its Taamul server with `npx taamul-connect-mcp`, but that package was never published to npm, so the connection always failed. The plugin now carries the server as one file (`plugins/taamul-sales/server/taamul-connect-mcp.mjs`) and runs it with `node` (Node 22 or later, nothing to install).
+- `docs/mcp.md` and the server README show the same file, or a build from `mcp-server/`, for other MCP clients. The server is now version 0.2.0.
+- CI rebuilds the bundled file and fails when it differs from `mcp-server/src`.
+
 ### Added: conversion chance for a chat (**Migration required: 387**)
 
 - In the inbox's side panel, under the customer insights, agents and up can **Check conversion chance**: a sales model (DeepMost, MIT) reads the chat and estimates how likely the customer is to go through, then Taamul adjusts the estimate with what it knows of the customer's progress. The card shows the chance with its band (Low, Medium, High), the model's own estimate beside the adjusted one, every adjustment that applied ("Documents received +10", "No reply for 16 days −15", "Submitted to a bank: at least 50%"), a turn-by-turn line, who checked and when, and earlier checks. It is an estimate, and the card says so.

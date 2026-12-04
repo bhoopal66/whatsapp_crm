@@ -8,7 +8,9 @@ or paste notes, and it works from that.
 ## Taamul Connect: WhatsApp and the CRM of record
 
 `taamul-connect` runs the `taamul-connect-mcp` server (this repo's
-`mcp-server/`, published on npm) against your Taamul Connect instance.
+`mcp-server/`, shipped inside the plugin as one file,
+`server/taamul-connect-mcp.mjs`, so it needs only Node 22 or later)
+against your Taamul Connect instance.
 It is the channel to customers and the record for contacts, chats,
 pipelines, deals and follow-up tasks.
 

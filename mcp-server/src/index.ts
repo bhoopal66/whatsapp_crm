@@ -18,8 +18,9 @@ import { loadConfig } from './config.js';
 import { TaamulClient } from './client.js';
 import { registerTools } from './tools/index.js';
 
-// package.json version, kept in sync manually with the manifest.
-const VERSION = '0.1.0';
+// package.json version, kept in sync manually with package.json and
+// server.json (and rebuilt into the plugin bundle by `npm run bundle`).
+const VERSION = '0.2.0';
 
 async function main(): Promise<void> {
   const config = loadConfig();
