@@ -5,8 +5,10 @@ import {
   currentTagOrdinal,
   extractJson,
   planActions,
+  REPLACES_SNIPPET_MAX,
   type SuggestionRefs,
 } from './actions';
+import type { BrainHit } from '@/lib/brain/ports';
 import { CHAT_ASSIST_NOTE_MAX } from './tools';
 
 const CHAT = '44444444-4444-4444-8444-444444444444';
@@ -180,5 +182,89 @@ describe('planActions', () => {
     expect(planActions('no idea', refs())).toEqual([]);
     expect(planActions('{"actions": "lots"}', refs())).toEqual([]);
     expect(planActions('{broken', refs())).toEqual([]);
+  });
+});
+
+describe('a remember that replaces an earlier brain fact (392)', () => {
+  const ITEM = 'c0000000-0000-4000-8000-000000000001';
+  const CASE = 'c0000000-0000-4000-8000-000000000002';
+  const OLD_ITEM = 'c0000000-0000-4000-8000-000000000003';
+  const hit = (over: Partial<BrainHit> = {}): BrainHit => ({
+    itemId: ITEM,
+    snippet: 'Prefers Arabic for every call',
+    sourceKind: 'remember',
+    caseId: CASE,
+    score: 0.9,
+    aiGenerated: false,
+    citation: { kind: 'remember', id: ITEM },
+    status: 'current',
+    replacedAt: null,
+    olderVersions: [],
+    undoable: false,
+    ...over,
+  });
+  const hits = [
+    hit(),
+    hit({ itemId: OLD_ITEM, status: 'replaced', caseId: null }),
+  ];
+  const one = (s: Record<string, unknown>, brainHits?: BrainHit[]) =>
+    planActions(
+      JSON.stringify({
+        actions: [{ type: 'remember', text: 'Now prefers English', ...s }],
+      }),
+      refs({ brain: true, brainHits })
+    )[0];
+
+  it('maps a listed ordinal to the server hit: ids and case from the hit', () => {
+    const p = one({ replaces: 'B1' }, hits);
+    expect(p?.args).toEqual({
+      conversationId: CHAT,
+      text: 'Now prefers English',
+      replacesItemId: ITEM,
+      caseId: CASE,
+    });
+    expect(p?.view).toEqual({
+      kind: 'remember',
+      text: 'Now prefers English',
+      replaces: { snippet: 'Prefers Arabic for every call' },
+    });
+  });
+
+  it('a hit with no case replaces with caseId null', () => {
+    const p = one({ replaces: 'B1' }, [hit({ caseId: null })]);
+    expect(p?.args).toMatchObject({ replacesItemId: ITEM, caseId: null });
+  });
+
+  it.each([
+    ['an unknown ordinal', { replaces: 'B9' }],
+    ['a replaced hit', { replaces: 'B2' }],
+    ['an id from the model', { replaces: ITEM }],
+    ['a malformed ordinal', { replaces: 'b1x' }],
+    ['extra keys from the model', { replacesItemId: ITEM, caseId: CASE }],
+  ])('%s keeps a plain remember', (_n, s) => {
+    const p = one(s, hits);
+    expect(p?.args).toEqual({
+      conversationId: CHAT,
+      text: 'Now prefers English',
+    });
+    expect(p?.view).toEqual({
+      kind: 'remember',
+      text: 'Now prefers English',
+      replaces: null,
+    });
+  });
+
+  it('without hits a replaces is dropped', () => {
+    expect(one({ replaces: 'B1' })?.args).toEqual({
+      conversationId: CHAT,
+      text: 'Now prefers English',
+    });
+  });
+
+  it('clips a long old snippet on the card', () => {
+    const p = one({ replaces: 'B1' }, [hit({ snippet: 'w '.repeat(200) })]);
+    const v = p?.view as { replaces: { snippet: string } };
+    expect(v.replaces.snippet.length).toBeLessThanOrEqual(REPLACES_SNIPPET_MAX);
+    expect(v.replaces.snippet.endsWith('…')).toBe(true);
   });
 });

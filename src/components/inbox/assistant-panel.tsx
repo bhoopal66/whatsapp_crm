@@ -59,6 +59,10 @@ import {
   reviseCard,
   type PendingCard,
 } from '@/lib/chat-assist/client';
+import {
+  rememberReplaceProblem,
+  type ReplacePartial,
+} from '@/lib/chat-assist/remember-replace';
 import type { ActionCard } from '@/lib/chat-assist/router';
 import { CHAT_ASSIST_QUESTION_MAX } from '@/lib/chat-assist/prompt';
 import { quietDays, type ChatPulse } from '@/lib/chat-assist/restart';
@@ -86,7 +90,10 @@ type Result =
   | { kind: 'restart'; pulse: ChatPulse; text: string | null }
   | {
       kind: 'cards';
-      cards: (ActionCard & { done?: 'confirmed' | 'dismissed' })[];
+      cards: (ActionCard & {
+        done?: 'confirmed' | 'dismissed';
+        replacePartial?: ReplacePartial;
+      })[];
     };
 
 type Busy =
@@ -287,14 +294,18 @@ export function AssistantPanelButton({
     }
   };
 
-  const markCard = (pendingId: string, done: 'confirmed' | 'dismissed') =>
+  const markCard = (
+    pendingId: string,
+    done: 'confirmed' | 'dismissed',
+    replacePartial?: ReplacePartial
+  ) =>
     setResult((r) =>
       r?.kind === 'cards'
         ? {
             ...r,
             cards: r.cards.map((c) =>
               c.status === 'pending' && c.pendingId === pendingId
-                ? { ...c, done }
+                ? { ...c, done, ...(replacePartial ? { replacePartial } : {}) }
                 : c
             ),
           }
@@ -307,7 +318,11 @@ export function AssistantPanelButton({
     try {
       const out = await confirmCard(conversationId, card);
       if (out.ok) {
-        markCard(card.pendingId, 'confirmed');
+        markCard(
+          card.pendingId,
+          'confirmed',
+          rememberReplaceProblem(card.view, out.result) ?? undefined
+        );
         toast.success(t('cardDone'));
       } else {
         // Refused at either step: the action is spent or never ran.
@@ -759,13 +774,17 @@ function SuggestionCard({
   onDismiss,
   onEditConfirm,
 }: {
-  card: ActionCard & { done?: 'confirmed' | 'dismissed' };
+  card: ActionCard & {
+    done?: 'confirmed' | 'dismissed';
+    replacePartial?: ReplacePartial;
+  };
   busy: boolean;
   onConfirm: (c: PendingCard) => void;
   onDismiss: (c: PendingCard) => void;
   onEditConfirm: (c: PendingCard, text: string) => void;
 }) {
   const t = useTranslations('ChatAssist');
+  const tBrain = useTranslations('Brain');
   const format = useFormatter();
   const edit = editOf(card);
   const [draft, setDraft] = useState<string | null>(null);
@@ -806,6 +825,16 @@ function SuggestionCard({
           {v.kind === 'remember' && (
             <p dir="auto" className="mt-1 text-start whitespace-pre-wrap">
               {v.text}
+            </p>
+          )}
+          {v.kind === 'remember' && v.replaces && (
+            <p dir="auto" className="mt-1 text-start text-xs">
+              <span className="text-muted-foreground">
+                {t('cards.replaces')}
+              </span>{' '}
+              <span className="text-muted-foreground line-through">
+                {v.replaces.snippet}
+              </span>
             </p>
           )}
           {v.kind === 'task' && v.dueAt && (
@@ -926,6 +955,14 @@ function SuggestionCard({
           </>
         )}
       </div>
+      {done === 'confirmed' && card.replacePartial && (
+        <p className="text-warning mt-1 text-sm">
+          {t('cards.replacePartial')}
+          {card.replacePartial.reason
+            ? ` ${tBrain(`replaceErrors.${card.replacePartial.reason}`)}`
+            : ''}
+        </p>
+      )}
     </div>
   );
 }

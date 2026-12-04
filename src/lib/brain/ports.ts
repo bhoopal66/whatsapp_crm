@@ -49,6 +49,16 @@ export interface BrainWriter {
   systemLabel?: string | null;
 }
 
+/**
+ * 392: the slot an item states the current value of (`stage:<case>`,
+ * `pin:<bank>:<kind>`) and when it was stated. A later item in the same
+ * slot replaces it; SQL works that out at read time. Built by subject.ts.
+ */
+export interface BrainSubject {
+  key: string;
+  at: Date;
+}
+
 /** One redacted chunk to store. */
 export interface BrainItemInput {
   accountId: string;
@@ -63,6 +73,8 @@ export interface BrainItemInput {
   restrictedRole?: BrainRestrictedRole | null;
   createdBy?: string | null;
   systemLabel?: string | null;
+  /** 392: absent or null stores the item in no slot. */
+  subject?: BrainSubject | null;
 }
 
 export interface BrainFilters {
@@ -71,7 +83,10 @@ export interface BrainFilters {
   bankCode?: string | null;
 }
 
-/** A role-visible candidate with its cosine similarity to the query vector and its keyword rank (both 0..1). */
+/**
+ * A role-visible candidate with its cosine similarity to the query vector and
+ * its keyword rank (both 0..1), and whether a later item replaced it.
+ */
 export interface BrainCandidate {
   itemId: string;
   sourceKind: BrainSourceKind;
@@ -84,6 +99,15 @@ export interface BrainCandidate {
   createdAt: Date;
   cosine: number;
   kwRank: number;
+  /** When a later item (or a staff mark) replaced this one; null while current. */
+  replacedAt: Date | null;
+  /**
+   * The current version, only when the reader can see it (else null even if
+   * replaced). When set, that item is in the same candidate set.
+   */
+  replacedBy: string | null;
+  /** Set on rows added only because they replace a hit: that hit's item id. */
+  pulledFor: string | null;
 }
 
 export interface BrainCitation {
@@ -99,6 +123,17 @@ export interface BrainHit {
   score: number;
   aiGenerated: boolean;
   citation: BrainCitation;
+  /** 'replaced' when a later item replaced this one (search.ts folds it). */
+  status: 'current' | 'replaced';
+  /** ISO time it was replaced; null while current. */
+  replacedAt: string | null;
+  /** Replaced versions folded under this hit, newest first; [] on a nested hit. */
+  olderVersions: BrainHit[];
+  /**
+   * 392: a replaced hit whose active staff mark this reader may undo (its
+   * marker, or an admin). False for current hits and slot replacements.
+   */
+  undoable: boolean;
 }
 
 /** Text -> vector. `model` names the vector space; vectors of different models are never compared. */
@@ -134,6 +169,12 @@ export type ForgetScope =
 
 export type ContactMarkKind = 'opt_out' | 'deletion';
 
+/** 392: whether an item carries an active staff mark, and whether the reader may undo it. */
+export interface BrainMarkState {
+  marked: boolean;
+  canUndo: boolean;
+}
+
 export interface BrainStore {
   /** The item id (new or existing), or null when nothing was stored (forgotten chunk, marked contact, brain off). */
   upsert(item: BrainItemInput): Promise<string | null>;
@@ -157,4 +198,27 @@ export interface BrainStore {
     querySha256: string,
     resultCount: number
   ): Promise<void>;
+  /**
+   * 392: marks `oldId` replaced (by `newId`, or by nothing stored); false
+   * when the same mark is already active. Optional: only the mark routes
+   * and search ask, so older fakes still fit.
+   */
+  markReplaced?(
+    actorId: string,
+    accountId: string,
+    oldId: string,
+    newId: string | null
+  ): Promise<boolean>;
+  /** 392: undoes `oldId`'s active staff mark; false when there is none. */
+  unmarkReplaced?(
+    actorId: string,
+    accountId: string,
+    oldId: string
+  ): Promise<boolean>;
+  /** 392: the mark state of each given item the actor can read; unreadable ids are absent. */
+  markState?(
+    actorId: string,
+    accountId: string,
+    ids: readonly string[]
+  ): Promise<Map<string, BrainMarkState>>;
 }

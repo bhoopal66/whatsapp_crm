@@ -11326,6 +11326,9 @@
     "ai": "AI-generated",
     "openCase": "Open case",
     "noCase": "Workspace note",
+    "replaced": "Replaced",
+    "replacedOn": "Replaced {date}",
+    "olderVersions": "{count, plural, one {# older version} other {# older versions}}",
     "failed": "Search failed. Try again.",
     "disabled": "The second brain is off. An admin can turn it on in Settings → Cases.",
     "kind": {
@@ -11351,6 +11354,36 @@
       "refused": "This can't be saved safely. Remove the personal details and try again.",
       "failed": "Couldn't save. Try again.",
       "hint": "Phone numbers, emails and account numbers are redacted before saving."
+    },
+    "actions": {
+      "markOutdated": "Mark outdated",
+      "replace": "Replace…",
+      "undo": "Undo",
+      "working": "Saving the change...",
+      "marked": "Marked outdated.",
+      "alreadyMarked": "Already marked outdated.",
+      "undone": "Mark undone.",
+      "alreadyUndone": "Nothing to undo."
+    },
+    "replace": {
+      "title": "Replace an item",
+      "old": "Old version",
+      "text": "What is the new version?",
+      "case": "Case",
+      "sameCase": "Same case as the old item.",
+      "save": "Save replacement",
+      "cancel": "Cancel",
+      "saved": "Replacement saved; the old item is marked replaced.",
+      "partial": "Saved, but the old item couldn't be marked."
+    },
+    "replaceErrors": {
+      "notFound": "That item is gone or you can't see it.",
+      "notAllowed": "You can't change this item.",
+      "targetReplaced": "That item is already replaced.",
+      "alreadyReplaced": "It was already replaced by a newer version.",
+      "duplicateNote": "This text is already saved as a note. Change it to save it as the newer version.",
+      "scopeInvalid": "The old and new items must be in the same case.",
+      "rateLimited": "Too many changes. Wait a moment and try again."
     }
   },
   "Banks": {
@@ -15242,7 +15275,9 @@
       "assign": "Assign the chat to {name}",
       "note": "Add an internal note",
       "due": "Due {when}",
-      "remember": "Remember in the second brain"
+      "remember": "Remember in the second brain",
+      "replaces": "Replaces:",
+      "replacePartial": "Saved, but the earlier fact couldn't be marked."
     },
     "cardErrors": {
       "expired": "This suggestion expired. Ask again.",

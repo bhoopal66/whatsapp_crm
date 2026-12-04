@@ -35,17 +35,42 @@ export interface ChatAssistBrainPort {
   /** The /brain search route's bucket (`brain.search`, 60 a minute). */
   searchAllowed(): Promise<boolean>;
   /** `searchBrain` as the caller: their visibility only. */
-  search(query: string): Promise<BrainHit[]>;
+  search(query: string, filters?: { contactId?: string }): Promise<BrainHit[]>;
   /**
    * The /brain "remember this" path: `ingestRemember` (redacted, refused
    * when the redactor refuses) then pages marked dirty. `ok: false` is a
    * redaction refusal.
+   *
+   * With `replaces` (the /brain Replace… flow, 392): the note goes in the
+   * old item's case (after a read check of that case; unreadable is
+   * `not_found`), and the old item is marked replaced by the note's first
+   * item only when every chunk is newly stored (else `DUPLICATE_NOTE`). A
+   * mark refusal never fails the call: the note stays saved and
+   * `replaceError` names the refusal.
    */
   remember(
     text: string,
-    contactId: string | null
-  ): Promise<{ ok: true; itemIds: string[] } | { ok: false }>;
+    contactId: string | null,
+    replaces?: ChatAssistReplaces | null
+  ): Promise<ChatAssistRememberResult>;
 }
+
+/** The item a remembered note replaces: server ids from a search hit. */
+export interface ChatAssistReplaces {
+  itemId: string;
+  caseId: string | null;
+}
+
+export type ChatAssistRememberResult =
+  | {
+      ok: true;
+      itemIds: string[];
+      /** The old item is now marked replaced; false without `replaces`. */
+      replaced: boolean;
+      /** A mark refusal hint (`DUPLICATE_NOTE`, `NOT_ALLOWED`, ...); else null. */
+      replaceError: string | null;
+    }
+  | { ok: false; reason: 'redaction' | 'not_found' };
 
 export type ChatAssistBrainRefusal = 'no_brain' | 'access' | 'off' | 'transfer';
 

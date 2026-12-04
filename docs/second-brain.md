@@ -9,7 +9,8 @@ personal to-do list), and a **Brain** tab on every case (an AI-generated
 summary of the case with its sources).
 
 It is ported from module 022 of the outside wacrm package (022a–022e).
-Migrations 194 (store), 195 (summary pages) and 196 (digest).
+Migrations 194 (store), 195 (summary pages), 196 (digest), 392
+(replaced versions) and 393 (their backfill).
 
 ## Switching it on
 
@@ -65,6 +66,48 @@ applies, and a link to its case. **Remember this** stores a short note
 (up to 4000 characters, redacted) against a case you can read, or against
 nobody (then only you and the admins see it).
 
+## Replaced versions
+
+Some facts change, and the second brain knows which version is current
+(migration 392):
+
+- **A stage change** replaces the case's earlier stage changes.
+- **A bank pin** (each kind: bank contacts, product rules, required
+  documents, turnaround times, known pitfalls) replaces that bank's
+  earlier version of the same kind. Clearing a pin stores
+  "<kind>: (cleared)", which replaces the old text too.
+
+Nothing is deleted: an older version stays stored and searchable. Which
+version is current is worked out each time you search, so if the newest
+version is forgotten, the one before it is current again.
+
+In search results:
+
+- The current version comes first, with older versions folded under it
+  (**Older versions**). It is found even when only an older version's
+  wording matched your search.
+- If you can see an older version but not the newer one (a bank pin is
+  visible only to owners, admins and the person who wrote it), the older
+  one is shown with a **Replaced** label and its date, never with the
+  newer text.
+
+You can also mark an item replaced by hand, from its search result on
+`/brain` (agents and up, any item you can read):
+
+- **Mark outdated** marks it replaced, with nothing named in its place.
+- **Replace…** writes the newer version as a note and marks the old item
+  replaced by it. The note is stored in the same case as the old item
+  (or in no case, when the old one had none), so the case team sees the
+  newer version. If the note is saved but the old item cannot be marked
+  (someone replaced it meanwhile), the screen says so; the note stays.
+- **Undo** puts an item you marked back; an owner or admin can undo
+  anyone's mark. An item replaced by a newer pin or stage change has no
+  Undo: that follows from the newer version itself.
+
+Items stored before 392 were linked once by migration 393, from the
+stage changes and bank pin versions they came from. An item it could
+not match (an id in an unexpected shape) is left as it was.
+
 ## In the inbox Assistant
 
 The inbox Assistant can search the second brain and offer to save a note
@@ -72,8 +115,14 @@ to it (`brain_search`, `brain_remember`; `docs/assistant-safety.md`).
 Both appear only while the second brain is switched on for the account,
 for staff who can use `/brain`, and when the AI transfer check allows it.
 A search sees only what the person could find on `/brain` and counts
-against the same per-minute limit. A note is saved only after the person
-confirms the card, redacted exactly as "Remember this" is. CRM memory is
+against the same per-minute limit. Excerpts that were replaced are
+labelled for the model, which is told never to give them as current. A note is saved only after the person
+confirms the card, redacted exactly as "Remember this" is. When it
+suggests a note, the Assistant is shown up to 6 current facts about the
+chat's customer and may propose that the note replaces one of them: the
+card shows the old fact struck through, and on Confirm the note is saved
+in that fact's case and the old one is marked replaced, as Replace… on
+`/brain` does. CRM memory is
 not given to the Assistant.
 
 ## Case summaries (Brain tab)
@@ -82,7 +131,8 @@ Each case, contact and bank has a summary page built from its stored
 items. The summary is **extractive**: the last stage change, open tasks
 mentioned, the last three messages, up to five bank pins, each line
 citing its source item. It does not paraphrase, carries no dates, and
-cannot tell a customer's message from a staff one. It is labelled
+cannot tell a customer's message from a staff one. Replaced items are
+left out of it. It is labelled
 "AI-generated summary — verify against the case"; the case itself stays
 the record.
 
@@ -130,7 +180,9 @@ original action; it is logged (without the text) and counted.
 | Route | Who |
 |---|---|
 | POST `/api/brain/search` `{ query, caseId?, contactId?, bankCode?, limit? }` | agents and up |
-| POST `/api/brain/remember` `{ text, caseId?, contactId? }` | agents and up |
+| POST `/api/brain/remember` `{ text, caseId?, contactId?, replacesItemId? }` | agents and up |
+| POST `/api/brain/replaced` `{ itemId, replacedBy? }` | agents and up, item readable by them |
+| POST `/api/brain/replaced/undo` `{ itemId }` | whoever marked it, owner, admin |
 | POST `/api/brain/forget` `{ itemId \| contactId \| olderThan, reason }` | owner, admin |
 | POST `/api/brain/contact-mark` `{ contactId, kind: opt_out \| deletion }` | agents and up, contact visible to them |
 | GET `/api/brain/pages/{case\|contact\|bank}/{key}` | anyone with sales access; 404 when missing or not visible |
@@ -141,5 +193,7 @@ Read paths (search, summary pages, the digest) check visibility once per
 case, not once per item: on a 20,000-item test account a search takes
 about 0.4 s and a digest query about 0.4 s.
 
-The SQL behaviour is asserted by `supabase/ci/verify-second-brain.sql`
-and `supabase/ci/verify-brain-pages.sql`.
+The SQL behaviour is asserted by `supabase/ci/verify-second-brain.sql`,
+`supabase/ci/verify-brain-pages.sql`,
+`supabase/ci/verify-brain-supersedes.sql` and
+`supabase/ci/verify-brain-supersedes-backfill.sql`.

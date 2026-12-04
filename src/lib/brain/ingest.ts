@@ -14,6 +14,7 @@ import type {
   BrainRestrictedRole,
   BrainSourceKind,
   BrainStore,
+  BrainSubject,
   Embedder,
   VectorIndex,
 } from './ports';
@@ -47,6 +48,8 @@ export interface SourceRef {
   /** The person who wrote it; null with a `systemLabel` for a system writer. */
   createdBy?: string | null;
   systemLabel?: string | null;
+  /** 392: the slot every chunk of this source states (subject.ts). */
+  subject?: BrainSubject | null;
 }
 
 async function ingest(
@@ -76,6 +79,7 @@ async function ingest(
       restrictedRole: ref.restrictedRole ?? null,
       createdBy: ref.createdBy ?? null,
       systemLabel: ref.systemLabel ?? null,
+      subject: ref.subject ?? null,
     };
     const known =
       opts.countExisting && deps.store.isLive

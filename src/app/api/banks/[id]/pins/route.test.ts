@@ -68,10 +68,17 @@ describe('pins', () => {
       WS,
       'u-1',
       'product_rules',
-      'min salary 5k'
+      'min salary 5k',
+      expect.any(Date)
     );
     expect((await put({ kind: 'product_rules', body: '  ' })).status).toBe(200);
-    expect(m.setPin).toHaveBeenLastCalledWith(WS, 'u-1', 'product_rules', '');
+    expect(m.setPin).toHaveBeenLastCalledWith(
+      WS,
+      'u-1',
+      'product_rules',
+      '',
+      expect.any(Date)
+    );
   });
 
   it("answers 404 for a workspace not in the active account's list", async () => {
@@ -122,6 +129,49 @@ describe('pins: second-brain hook', () => {
           bankCode: 'ADCB',
           createdBy: 'u-1',
         }),
+      })
+    );
+  });
+
+  it('392: each version states the pin slot; a cleared pin replaces it with (cleared)', async () => {
+    brain.after.length = 0;
+    m.list.mockResolvedValue([
+      { bankWsId: WS, accountId: 'acct-1', bankCode: 'ADCB' },
+    ]);
+    const before = Date.now();
+    await put({ kind: 'product_rules', body: 'min 5k' });
+    await put({ kind: 'product_rules', body: '   ' });
+    for (const cb of brain.after) await cb();
+    const evs = (brain.record.mock.calls as unknown[][]).map(
+      (c) =>
+        c[0] as { text: string; ref: { subject: { key: string; at: Date } } }
+    );
+    expect(evs.map((e) => e.text)).toEqual([
+      'product_rules: min 5k',
+      'product_rules: (cleared)',
+    ]);
+    for (const e of evs) {
+      expect(e.ref.subject.key).toBe('pin:ADCB:product_rules');
+      expect(e.ref.subject.at.getTime()).toBeGreaterThanOrEqual(before);
+    }
+    // The slot time is the version's own: the instant setPin stores as its
+    // created_at, not a second reading of the clock.
+    const versionTimes = (m.setPin.mock.calls as unknown[][]).map((c) => c[4]);
+    expect(evs.map((e) => e.ref.subject.at)).toEqual(versionTimes);
+    for (const [i, e] of evs.entries())
+      expect(e.ref.subject.at).toBe(versionTimes[i]);
+  });
+
+  it('392: no bank code, no subject', async () => {
+    brain.after.length = 0;
+    m.list.mockResolvedValue([
+      { bankWsId: WS, accountId: 'acct-1', bankCode: null },
+    ]);
+    await put({ kind: 'product_rules', body: 'x' });
+    for (const cb of brain.after) await cb();
+    expect(brain.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ref: expect.objectContaining({ subject: null }),
       })
     );
   });

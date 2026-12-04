@@ -102,6 +102,72 @@ describe('SupabaseBrainStore', () => {
     });
   });
 
+  it('392: an item with a subject calls brain_item_upsert_subject with the 11 params and the slot', async () => {
+    const { client, calls } = fakeClient({ data: 'item-2', error: null });
+    const id = await new SupabaseBrainStore(client).upsert({
+      accountId: 'acc',
+      sourceKind: 'pinned',
+      sourceId: '42',
+      bankCode: 'ADCB',
+      text: 'product_rules: min 5k',
+      createdBy: 'u1',
+      subject: {
+        key: 'pin:ADCB:product_rules',
+        at: new Date('2026-12-01T10:00:00Z'),
+      },
+    });
+    expect(id).toBe('item-2');
+    expect(calls).toEqual([
+      {
+        fn: 'brain_item_upsert_subject',
+        args: {
+          p_account: 'acc',
+          p_source_kind: 'pinned',
+          p_source_id: '42',
+          p_case: null,
+          p_contact: null,
+          p_bank_code: 'ADCB',
+          p_text: 'product_rules: min 5k',
+          p_ai_generated: false,
+          p_restricted_role: null,
+          p_created_by: 'u1',
+          p_system_label: null,
+          p_subject_key: 'pin:ADCB:product_rules',
+          p_subject_at: '2026-12-01T10:00:00.000Z',
+        },
+      },
+    ]);
+  });
+
+  it('392: a null subject keeps the plain brain_item_upsert call', async () => {
+    const { client, calls } = fakeClient({ data: 'item-1', error: null });
+    await new SupabaseBrainStore(client).upsert({
+      accountId: 'acc',
+      sourceKind: 'note',
+      sourceId: 'n1',
+      text: 'hello',
+      subject: null,
+    });
+    expect(calls.map((c) => c.fn)).toEqual(['brain_item_upsert']);
+    expect(keys(calls[0]!.args)).not.toContain('p_subject_key');
+  });
+
+  it('392: a SUBJECT_INVALID hint becomes BrainError reason SUBJECT_INVALID', async () => {
+    const { client } = fakeClient({
+      data: null,
+      error: { code: '22023', hint: 'SUBJECT_INVALID', message: 'bad key' },
+    });
+    await expect(
+      new SupabaseBrainStore(client).upsert({
+        accountId: 'acc',
+        sourceKind: 'note',
+        sourceId: 'n1',
+        text: 'hello',
+        subject: { key: 'pin:X:y', at: new Date() },
+      })
+    ).rejects.toMatchObject({ name: 'BrainError', reason: 'SUBJECT_INVALID' });
+  });
+
   it('forget sends one scope, the writer and the reason; the count may arrive as a string', async () => {
     const { client, calls } = fakeClient({ data: '3', error: null });
     const store = new SupabaseBrainStore(client);
@@ -165,6 +231,86 @@ describe('SupabaseBrainStore', () => {
         },
       },
     ]);
+  });
+
+  it('392: markReplaced / unmarkReplaced call their RPCs with exact parameters and read the boolean', async () => {
+    const { client, calls } = fakeClient({ data: true, error: null });
+    const store = new SupabaseBrainStore(client);
+    expect(await store.markReplaced('u1', 'acc', 'old', 'new')).toBe(true);
+    expect(await store.markReplaced('u1', 'acc', 'old', null)).toBe(true);
+    expect(await store.unmarkReplaced('u1', 'acc', 'old')).toBe(true);
+    expect(calls).toEqual([
+      {
+        fn: 'brain_item_mark_replaced',
+        args: { p_actor: 'u1', p_account: 'acc', p_old: 'old', p_new: 'new' },
+      },
+      {
+        fn: 'brain_item_mark_replaced',
+        args: { p_actor: 'u1', p_account: 'acc', p_old: 'old', p_new: null },
+      },
+      {
+        fn: 'brain_item_unmark_replaced',
+        args: { p_actor: 'u1', p_account: 'acc', p_old: 'old' },
+      },
+    ]);
+    const no = new SupabaseBrainStore(
+      fakeClient({ data: false, error: null }).client
+    );
+    expect(await no.markReplaced('u1', 'acc', 'old', null)).toBe(false);
+    expect(await no.unmarkReplaced('u1', 'acc', 'old')).toBe(false);
+  });
+
+  it('392: the four mark refusals become BrainError reasons', async () => {
+    for (const hint of [
+      'NOT_ALLOWED',
+      'ITEM_NOT_FOUND',
+      'SCOPE_INVALID',
+      'TARGET_REPLACED',
+    ]) {
+      const { client } = fakeClient({
+        data: null,
+        error: { code: 'P0001', hint, message: 'x' },
+      });
+      const err = await new SupabaseBrainStore(client)
+        .markReplaced('u', 'a', 'o', 'n')
+        .catch((e: unknown) => e);
+      expect(err).toMatchObject({
+        reason: hint,
+        fn: 'brain_item_mark_replaced',
+      });
+    }
+  });
+
+  it('392: markState calls brain_items_mark_state and maps rows defensively', async () => {
+    const { client, calls } = fakeClient({
+      data: [
+        { item_id: 'a', marked: true, can_undo: true },
+        { item_id: 'b', marked: true, can_undo: false },
+        { item_id: 'c', marked: false, can_undo: true },
+        { item_id: null, marked: true, can_undo: true },
+      ],
+      error: null,
+    });
+    const state = await new SupabaseBrainStore(client).markState('u1', 'acc', [
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(calls).toEqual([
+      {
+        fn: 'brain_items_mark_state',
+        args: { p_actor: 'u1', p_account: 'acc', p_item_ids: ['a', 'b', 'c'] },
+      },
+    ]);
+    expect([...state]).toEqual([
+      ['a', { marked: true, canUndo: true }],
+      ['b', { marked: true, canUndo: false }],
+      ['c', { marked: false, canUndo: false }],
+    ]);
+    const empty = await new SupabaseBrainStore(
+      fakeClient({ data: null, error: null }).client
+    ).markState('u1', 'acc', ['a']);
+    expect(empty.size).toBe(0);
   });
 
   it('maps a refusal hint to BrainError.reason', async () => {
@@ -253,6 +399,30 @@ describe('SupabaseCosineIndex', () => {
           kw_rank: 0.25,
         },
         {
+          item_id: 'i4',
+          source_kind: 'pinned',
+          source_id: 'p4',
+          text: 'old pin',
+          created_at: '2026-10-01T00:00:00+00:00',
+          cosine: 0.5,
+          kw_rank: 0,
+          replaced_at: '2026-11-02T00:00:00+00:00',
+          replaced_by: 'i5',
+          pulled_for: null,
+        },
+        {
+          item_id: 'i5',
+          source_kind: 'pinned',
+          source_id: 'p5',
+          text: 'new pin',
+          created_at: '2026-11-02T00:00:00+00:00',
+          cosine: 0.1,
+          kw_rank: 0,
+          replaced_at: null,
+          replaced_by: null,
+          pulled_for: 'i4',
+        },
+        {
           item_id: 'i2',
           source_kind: 'unknown_kind',
           created_at: '2026-11-01',
@@ -271,7 +441,7 @@ describe('SupabaseCosineIndex', () => {
     });
     expect(calls).toEqual([
       {
-        fn: 'brain_search_candidates',
+        fn: 'brain_search_candidates_v2',
         args: {
           p_actor: 'u1',
           p_account: 'acc',
@@ -298,6 +468,41 @@ describe('SupabaseCosineIndex', () => {
         createdAt: new Date('2026-11-01T00:00:00Z'),
         cosine: 0.75,
         kwRank: 0.25,
+        replacedAt: null,
+        replacedBy: null,
+        pulledFor: null,
+      },
+      {
+        itemId: 'i4',
+        sourceKind: 'pinned',
+        sourceId: 'p4',
+        caseId: null,
+        contactId: null,
+        bankCode: null,
+        text: 'old pin',
+        aiGenerated: false,
+        createdAt: new Date('2026-10-01T00:00:00Z'),
+        cosine: 0.5,
+        kwRank: 0,
+        replacedAt: new Date('2026-11-02T00:00:00Z'),
+        replacedBy: 'i5',
+        pulledFor: null,
+      },
+      {
+        itemId: 'i5',
+        sourceKind: 'pinned',
+        sourceId: 'p5',
+        caseId: null,
+        contactId: null,
+        bankCode: null,
+        text: 'new pin',
+        aiGenerated: false,
+        createdAt: new Date('2026-11-02T00:00:00Z'),
+        cosine: 0.1,
+        kwRank: 0,
+        replacedAt: null,
+        replacedBy: null,
+        pulledFor: 'i4',
       },
     ]);
   });

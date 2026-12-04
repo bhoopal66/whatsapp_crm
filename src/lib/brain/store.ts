@@ -11,9 +11,10 @@
  * with `reason: null` and only the SQLSTATE, never the database's text.
  *
  * SupabaseCosineIndex is the VectorIndex without pgvector: vectors are stored
- * as real[] (brain_embedding_put) and brain_search_candidates computes cosine
- * similarity in SQL over the role-visible candidate set, next to the keyword
- * rank.
+ * as real[] (brain_embedding_put) and brain_search_candidates_v2 computes
+ * cosine similarity in SQL over the role-visible candidate set, next to the
+ * keyword rank, and says which rows a later item replaced (search.ts folds
+ * them).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -21,6 +22,7 @@ import {
   BRAIN_SOURCE_KINDS,
   type BrainCandidate,
   type BrainItemInput,
+  type BrainMarkState,
   type BrainSourceKind,
   type BrainStore,
   type BrainWriter,
@@ -41,7 +43,10 @@ export type BrainRefusal =
   | 'SCOPE_INVALID'
   | 'HASH_INVALID'
   | 'CONFLICT'
-  | 'PAGE_NOT_FOUND';
+  | 'PAGE_NOT_FOUND'
+  | 'SUBJECT_INVALID'
+  | 'TARGET_REPLACED'
+  | 'ALREADY_REPLACED';
 export const BRAIN_REFUSALS: readonly BrainRefusal[] = [
   'CASE_NOT_FOUND',
   'ITEM_NOT_FOUND',
@@ -54,6 +59,9 @@ export const BRAIN_REFUSALS: readonly BrainRefusal[] = [
   'HASH_INVALID',
   'CONFLICT',
   'PAGE_NOT_FOUND',
+  'SUBJECT_INVALID',
+  'TARGET_REPLACED',
+  'ALREADY_REPLACED',
 ];
 const REFUSALS: ReadonlySet<string> = new Set(BRAIN_REFUSALS);
 
@@ -109,6 +117,10 @@ export function parseCandidate(r: Row): BrainCandidate | null {
   const itemId = str(r.item_id);
   const sourceKind = str(r.source_kind);
   const createdAt = new Date(String(r.created_at));
+  const replacedAt =
+    r.replaced_at === null || r.replaced_at === undefined
+      ? null
+      : new Date(String(r.replaced_at));
   if (!itemId || !sourceKind || !KINDS.has(sourceKind)) return null;
   if (Number.isNaN(createdAt.getTime())) return null;
   return {
@@ -123,6 +135,10 @@ export function parseCandidate(r: Row): BrainCandidate | null {
     createdAt,
     cosine: num(r.cosine),
     kwRank: num(r.kw_rank),
+    replacedAt:
+      replacedAt && !Number.isNaN(replacedAt.getTime()) ? replacedAt : null,
+    replacedBy: str(r.replaced_by),
+    pulledFor: str(r.pulled_for),
   };
 }
 
@@ -130,7 +146,7 @@ export class SupabaseBrainStore implements BrainStore {
   constructor(private readonly db: SupabaseClient) {}
 
   async upsert(i: BrainItemInput): Promise<string | null> {
-    const data = await call(this.db, 'brain_item_upsert', {
+    const args = {
       p_account: i.accountId,
       p_source_kind: i.sourceKind,
       p_source_id: i.sourceId,
@@ -142,7 +158,16 @@ export class SupabaseBrainStore implements BrainStore {
       p_restricted_role: i.restrictedRole ?? null,
       p_created_by: i.createdBy ?? null,
       p_system_label: i.systemLabel ?? null,
-    });
+    };
+    // 392: an item in a slot goes through the subject variant (same 11
+    // params plus the slot); every other item keeps the 194 call unchanged.
+    const data = i.subject
+      ? await call(this.db, 'brain_item_upsert_subject', {
+          ...args,
+          p_subject_key: i.subject.key,
+          p_subject_at: i.subject.at.toISOString(),
+        })
+      : await call(this.db, 'brain_item_upsert', args);
     return str(scalar(data));
   }
 
@@ -201,6 +226,54 @@ export class SupabaseBrainStore implements BrainStore {
       p_result_count: resultCount,
     });
   }
+
+  async markReplaced(
+    actorId: string,
+    accountId: string,
+    oldId: string,
+    newId: string | null
+  ): Promise<boolean> {
+    const data = await call(this.db, 'brain_item_mark_replaced', {
+      p_actor: actorId,
+      p_account: accountId,
+      p_old: oldId,
+      p_new: newId,
+    });
+    return scalar(data) === true;
+  }
+
+  async unmarkReplaced(
+    actorId: string,
+    accountId: string,
+    oldId: string
+  ): Promise<boolean> {
+    const data = await call(this.db, 'brain_item_unmark_replaced', {
+      p_actor: actorId,
+      p_account: accountId,
+      p_old: oldId,
+    });
+    return scalar(data) === true;
+  }
+
+  async markState(
+    actorId: string,
+    accountId: string,
+    ids: readonly string[]
+  ): Promise<Map<string, BrainMarkState>> {
+    const data = await call(this.db, 'brain_items_mark_state', {
+      p_actor: actorId,
+      p_account: accountId,
+      p_item_ids: [...ids],
+    });
+    const out = new Map<string, BrainMarkState>();
+    for (const r of Array.isArray(data) ? (data as Row[]) : []) {
+      const id = str(r.item_id);
+      if (!id) continue;
+      const marked = r.marked === true;
+      out.set(id, { marked, canUndo: marked && r.can_undo === true });
+    }
+    return out;
+  }
 }
 
 export class SupabaseCosineIndex implements VectorIndex {
@@ -222,7 +295,7 @@ export class SupabaseCosineIndex implements VectorIndex {
 
   async candidates(q: VectorQuery): Promise<BrainCandidate[]> {
     const f = q.filters ?? {};
-    const data = await call(this.db, 'brain_search_candidates', {
+    const data = await call(this.db, 'brain_search_candidates_v2', {
       p_actor: q.actorId,
       p_account: q.accountId,
       p_query: q.queryText,

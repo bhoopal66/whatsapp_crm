@@ -11326,6 +11326,9 @@
     "ai": "AI 생성",
     "openCase": "케이스 열기",
     "noCase": "워크스페이스 메모",
+    "replaced": "대체됨",
+    "replacedOn": "{date}에 대체됨",
+    "olderVersions": "{count, plural, other {이전 버전 #개}}",
     "failed": "검색에 실패했습니다. 다시 시도하세요.",
     "disabled": "세컨드 브레인이 꺼져 있습니다. 관리자가 설정 → 케이스에서 켤 수 있습니다.",
     "kind": {
@@ -11351,6 +11354,36 @@
       "refused": "안전하게 저장할 수 없습니다. 개인 정보를 지우고 다시 시도하세요.",
       "failed": "저장하지 못했습니다. 다시 시도하세요.",
       "hint": "전화번호, 이메일, 계좌번호는 저장 전에 가려집니다."
+    },
+    "actions": {
+      "markOutdated": "오래된 항목으로 표시",
+      "replace": "대체…",
+      "undo": "실행 취소",
+      "working": "변경 사항 저장 중...",
+      "marked": "오래된 항목으로 표시했습니다.",
+      "alreadyMarked": "이미 오래된 항목으로 표시되어 있습니다.",
+      "undone": "표시를 취소했습니다.",
+      "alreadyUndone": "취소할 내용이 없습니다."
+    },
+    "replace": {
+      "title": "항목 대체",
+      "old": "이전 버전",
+      "text": "새 버전은 무엇인가요?",
+      "case": "케이스",
+      "sameCase": "이전 항목과 같은 케이스입니다.",
+      "save": "대체 항목 저장",
+      "cancel": "취소",
+      "saved": "대체 항목을 저장했고, 이전 항목은 대체됨으로 표시했습니다.",
+      "partial": "저장했지만 이전 항목을 표시하지 못했습니다."
+    },
+    "replaceErrors": {
+      "notFound": "해당 항목이 없거나 볼 수 없습니다.",
+      "notAllowed": "이 항목을 변경할 수 없습니다.",
+      "targetReplaced": "해당 항목은 이미 대체되었습니다.",
+      "alreadyReplaced": "이미 더 새로운 버전으로 대체되었습니다.",
+      "duplicateNote": "이 텍스트는 이미 메모로 저장되어 있습니다. 새 버전으로 저장하려면 텍스트를 변경하세요.",
+      "scopeInvalid": "이전 항목과 새 항목은 같은 케이스에 있어야 합니다.",
+      "rateLimited": "변경이 너무 많습니다. 잠시 후 다시 시도하세요."
     }
   },
   "Banks": {
@@ -15242,7 +15275,9 @@
       "assign": "{name}에게 채팅 배정",
       "note": "내부 메모 추가",
       "due": "마감 {when}",
-      "remember": "세컨드 브레인에 기억하기"
+      "remember": "세컨드 브레인에 기억하기",
+      "replaces": "대체 대상:",
+      "replacePartial": "저장했지만 이전 사실을 표시하지 못했습니다."
     },
     "cardErrors": {
       "expired": "이 제안은 만료되었습니다. 다시 요청하세요.",

@@ -212,4 +212,133 @@ describe('POST /api/brain/remember', () => {
     expect((await post({ text: 'again' })).status).toBe(201);
     expect(m.rpc).not.toHaveBeenCalled();
   });
+
+  describe('392: replacesItemId', () => {
+    const OLD = '33333333-3333-4333-8333-333333333333';
+    const markCalls = () =>
+      m.rpc.mock.calls.filter(([fn]) => fn === 'brain_item_mark_replaced');
+    const markReply = (reply: { data: unknown; error: unknown }) =>
+      m.rpc.mockImplementation(async (fn: string) =>
+        fn === 'brain_item_mark_replaced' ? reply : { data: 1, error: null }
+      );
+
+    it('marks the old item replaced by the first new item: 201 replaced true', async () => {
+      m.ingestRemember.mockResolvedValue({
+        ok: true,
+        itemIds: ['i1', 'i2'],
+        skipped: 0,
+        existing: 0,
+      });
+      markReply({ data: true, error: null });
+      const res = await post({ text: 'new rate is 4.1', replacesItemId: OLD });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({
+        itemIds: ['i1', 'i2'],
+        duplicate: false,
+        replaced: true,
+      });
+      expect(markCalls()).toEqual([
+        [
+          'brain_item_mark_replaced',
+          { p_actor: 'u-1', p_account: 'acct-1', p_old: OLD, p_new: 'i1' },
+        ],
+      ]);
+    });
+
+    it('a refusal keeps 201 and reports replaceError', async () => {
+      markReply({
+        data: null,
+        error: { code: 'P0001', hint: 'TARGET_REPLACED', message: 'x' },
+      });
+      const res = await post({ text: 'new rate', replacesItemId: OLD });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({
+        itemIds: ['i1'],
+        duplicate: false,
+        replaced: false,
+        replaceError: 'TARGET_REPLACED',
+      });
+    });
+
+    it('any other mark failure keeps 201 with replaced false and no hint', async () => {
+      markReply({ data: null, error: { code: '08006' } });
+      const res = await post({ text: 'new rate', replacesItemId: OLD });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({
+        itemIds: ['i1'],
+        duplicate: false,
+        replaced: false,
+      });
+    });
+
+    it('nothing stored: replaced false and no mark call', async () => {
+      m.ingestRemember.mockResolvedValue({
+        ok: true,
+        itemIds: [],
+        skipped: 1,
+        existing: 0,
+      });
+      markReply({ data: true, error: null });
+      const res = await post({ text: 'again', replacesItemId: OLD });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({
+        itemIds: [],
+        duplicate: true,
+        replaced: false,
+      });
+      expect(markCalls()).toEqual([]);
+    });
+
+    it('a text already stored as a note: 201 DUPLICATE_NOTE and no mark call', async () => {
+      m.ingestRemember.mockResolvedValue({
+        ok: true,
+        itemIds: ['earlier'],
+        skipped: 0,
+        existing: 1,
+      });
+      markReply({ data: true, error: null });
+      const res = await post({ text: 'new rate', replacesItemId: OLD });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({
+        itemIds: ['earlier'],
+        duplicate: true,
+        replaced: false,
+        replaceError: 'DUPLICATE_NOTE',
+      });
+      expect(markCalls()).toEqual([]);
+    });
+
+    it('some chunks already stored: DUPLICATE_NOTE and no mark call', async () => {
+      m.ingestRemember.mockResolvedValue({
+        ok: true,
+        itemIds: ['earlier', 'i2'],
+        skipped: 0,
+        existing: 1,
+      });
+      markReply({ data: true, error: null });
+      const res = await post({ text: 'new rate', replacesItemId: OLD });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toEqual({
+        itemIds: ['earlier', 'i2'],
+        duplicate: false,
+        replaced: false,
+        replaceError: 'DUPLICATE_NOTE',
+      });
+      expect(markCalls()).toEqual([]);
+    });
+
+    it('without replacesItemId: no mark call and no replaced key', async () => {
+      markReply({ data: true, error: null });
+      const body = await (await post({ text: 'x' })).json();
+      expect(body).toEqual({ itemIds: ['i1'], duplicate: false });
+      expect(markCalls()).toEqual([]);
+    });
+
+    it('an invalid replacesItemId is 400 before anything is stored', async () => {
+      expect((await post({ text: 'x', replacesItemId: 'nope' })).status).toBe(
+        400
+      );
+      expect(m.ingestRemember).not.toHaveBeenCalled();
+    });
+  });
 });

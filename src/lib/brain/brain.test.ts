@@ -12,9 +12,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { CHUNK_MAX, chunkText } from './chunk';
 import { cosine, HashingEmbedder } from './embed';
 import { ingestMessage, ingestNote, ingestRemember } from './ingest';
-import type { BrainCandidate } from './ports';
+import type { BrainCandidate, BrainStore } from './ports';
 import { brainRedact } from './redact';
-import { searchBrain, sha256Hex, snippet, SNIPPET_MAX } from './search';
+import {
+  OLDER_VERSIONS_MAX,
+  REPLACED_WEIGHT,
+  searchBrain,
+  sha256Hex,
+  snippet,
+  SNIPPET_MAX,
+} from './search';
+import { BrainError } from './store';
 import { MemPorts, memDeps as deps } from './test-fakes';
 
 const PHONE_RE = /\+?\d[\d\s-]{7,}\d/;
@@ -292,7 +300,8 @@ describe('022a search scoring and audit (in-memory ports)', () => {
     id: string,
     cos: number,
     kw: number,
-    text = `text ${id}`
+    text = `text ${id}`,
+    over: Partial<BrainCandidate> = {}
   ): BrainCandidate => ({
     itemId: id,
     sourceKind: 'note',
@@ -305,6 +314,10 @@ describe('022a search scoring and audit (in-memory ports)', () => {
     createdAt: new Date('2026-11-01T00:00:00Z'),
     cosine: cos,
     kwRank: kw,
+    replacedAt: null,
+    replacedBy: null,
+    pulledFor: null,
+    ...over,
   });
   it('blends cosine and keyword rank, drops low scores, cites the source, audits the hash only', async () => {
     const m = new MemPorts();
@@ -324,6 +337,9 @@ describe('022a search scoring and audit (in-memory ports)', () => {
       aiGenerated: true,
       citation: { kind: 'note', id: 'n-b' },
       caseId: 'c1',
+      status: 'current',
+      replacedAt: null,
+      olderVersions: [],
     });
     expect(hits[0]!.score).toBeCloseTo(0.7 * 0.9 + 0.3 * 0.5, 10);
     expect(m.lastQuery!.queryText).not.toContain('4567');
@@ -342,6 +358,196 @@ describe('022a search scoring and audit (in-memory ports)', () => {
       },
     ]);
     expect(JSON.stringify(m.audits)).not.toContain('overdraft');
+  });
+  // Replaced items: s = 0.7 * cosine with kwRank 0 below.
+  const at = (day: number) => new Date(Date.UTC(2026, 9, day));
+  const old = (id: string, cos: number, by: string | null, day: number) =>
+    cand(id, cos, 0, `text ${id}`, {
+      replacedAt: at(day + 1),
+      replacedBy: by,
+      createdAt: at(day),
+    });
+  const run = (m: MemPorts, limit?: number) =>
+    searchBrain(deps(m), {
+      actorId: 'user-x',
+      accountId: 'acc1',
+      query: 'overdraft',
+      limit,
+    });
+  it('surfaces the current version when only the old one matched, at its score', async () => {
+    const m = new MemPorts();
+    m.cands = [
+      old('o', 0.9, 'n', 1),
+      cand('n', 0.1, 0, 'text n', { pulledFor: 'o', createdAt: at(5) }),
+    ];
+    const hits = await run(m);
+    expect(hits.map((h) => h.itemId)).toEqual(['n']);
+    expect(hits[0]).toMatchObject({ status: 'current', replacedAt: null });
+    expect(hits[0]!.score).toBeCloseTo(0.7 * 0.9, 10);
+    expect(hits[0]!.olderVersions).toEqual([
+      {
+        itemId: 'o',
+        snippet: 'text o',
+        sourceKind: 'note',
+        caseId: 'c1',
+        score: 0.7 * 0.9 * REPLACED_WEIGHT,
+        aiGenerated: false,
+        citation: { kind: 'note', id: 'n-o' },
+        status: 'replaced',
+        replacedAt: at(2).toISOString(),
+        olderVersions: [],
+        undoable: false,
+      },
+    ]);
+  });
+  it('drops a pulled row that carries nothing and does not match', async () => {
+    const m = new MemPorts();
+    m.cands = [cand('p', 0.1, 0, 'text p', { pulledFor: 'gone' })];
+    expect(await run(m)).toEqual([]);
+  });
+  it('when both versions match, returns one hit at the better score', async () => {
+    const m = new MemPorts();
+    m.cands = [old('o', 0.8, 'n', 1), cand('n', 0.6, 0)];
+    const hits = await run(m);
+    expect(hits.map((h) => h.itemId)).toEqual(['n']);
+    expect(hits[0]!.score).toBeCloseTo(0.7 * 0.8, 10);
+    expect(hits[0]!.olderVersions.map((h) => h.itemId)).toEqual(['o']);
+  });
+  it('a replacement the reader cannot see leaves the old one marked replaced at half score, below current hits', async () => {
+    const m = new MemPorts();
+    m.cands = [old('o', 0.8, null, 1), cand('x', 0.5, 0)];
+    const hits = await run(m);
+    expect(hits.map((h) => [h.itemId, h.status])).toEqual([
+      ['x', 'current'],
+      ['o', 'replaced'],
+    ]);
+    expect(hits[1]!.score).toBeCloseTo(0.7 * 0.8 * REPLACED_WEIGHT, 10);
+    expect(hits[1]!.replacedAt).toBe(at(2).toISOString());
+    expect(hits[1]!.olderVersions).toEqual([]);
+  });
+  it('392: one markState call with every replaced id (top-level and folded) sets undoable', async () => {
+    const m = new MemPorts();
+    m.cands = [
+      old('o', 0.9, 'n', 1),
+      cand('n', 0.1, 0, 'text n', { pulledFor: 'o', createdAt: at(5) }),
+      old('h', 0.8, null, 1),
+      cand('x', 0.7, 0),
+    ];
+    const markState = vi.fn<NonNullable<BrainStore['markState']>>(
+      async () =>
+        new Map([
+          ['o', { marked: true, canUndo: true }],
+          ['h', { marked: true, canUndo: false }],
+        ])
+    );
+    (m as BrainStore).markState = markState;
+    const hits = await run(m);
+    expect(markState).toHaveBeenCalledTimes(1);
+    const [actor, account, ids] = markState.mock.calls[0]!;
+    expect([actor, account, [...ids].sort()]).toEqual([
+      'user-x',
+      'acc1',
+      ['h', 'o'],
+    ]);
+    const byId = new Map(
+      hits.flatMap((h) => [h, ...h.olderVersions]).map((h) => [h.itemId, h])
+    );
+    expect(byId.get('o')!.undoable).toBe(true);
+    expect(byId.get('h')!.undoable).toBe(false);
+    expect(byId.get('n')!.undoable).toBe(false);
+    expect(byId.get('x')!.undoable).toBe(false);
+  });
+  it('392: a failing markState leaves every hit not undoable and search still answers and audits', async () => {
+    const m = new MemPorts();
+    m.cands = [old('o', 0.9, null, 1), cand('x', 0.7, 0)];
+    const markState = vi.fn<NonNullable<BrainStore['markState']>>(async () => {
+      throw new BrainError('brain_items_mark_state', null, '57014');
+    });
+    (m as BrainStore).markState = markState;
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const hits = await run(m);
+      expect(markState).toHaveBeenCalledTimes(1);
+      expect(hits.map((h) => [h.itemId, h.status, h.undoable])).toEqual([
+        ['x', 'current', false],
+        ['o', 'replaced', false],
+      ]);
+      expect(m.audits).toHaveLength(1);
+      expect(m.audits[0]!.n).toBe(2);
+      expect(err.mock.calls.flat()).toEqual([
+        '[brain] markState failure:',
+        'brain_items_mark_state',
+        '57014',
+      ]);
+    } finally {
+      err.mockRestore();
+    }
+  });
+  it('392: no replaced hit, no markState call', async () => {
+    const m = new MemPorts();
+    m.cands = [cand('x', 0.7, 0)];
+    const markState = vi.fn<NonNullable<BrainStore['markState']>>(
+      async () => new Map()
+    );
+    (m as BrainStore).markState = markState;
+    const hits = await run(m);
+    expect(hits.map((h) => [h.itemId, h.undoable])).toEqual([['x', false]]);
+    expect(markState).not.toHaveBeenCalled();
+  });
+  it('392: a store without markState leaves every hit not undoable', async () => {
+    const m = new MemPorts();
+    m.cands = [old('h', 0.8, null, 1)];
+    const hits = await run(m);
+    expect(hits.map((h) => [h.itemId, h.status, h.undoable])).toEqual([
+      ['h', 'replaced', false],
+    ]);
+  });
+  it('folds a chain A -> B -> C under the current C', async () => {
+    const m = new MemPorts();
+    m.cands = [
+      old('a', 0.9, 'b', 1),
+      { ...old('b', 0.1, 'c', 3), pulledFor: 'a' },
+      cand('c', 0.1, 0, 'text c', { pulledFor: 'a', createdAt: at(5) }),
+    ];
+    const hits = await run(m);
+    expect(hits.map((h) => h.itemId)).toEqual(['c']);
+    expect(hits[0]!.score).toBeCloseTo(0.7 * 0.9, 10);
+    expect(hits[0]!.olderVersions.map((h) => h.itemId)).toEqual(['b', 'a']);
+  });
+  it('limit counts top-level hits only, and so does the audit', async () => {
+    const m = new MemPorts();
+    m.cands = [
+      old('o1', 0.9, 'n1', 1),
+      cand('n1', 0.2, 0),
+      old('o2', 0.8, 'n2', 1),
+      cand('n2', 0.2, 0),
+      old('o3', 0.7, 'n3', 1),
+      cand('n3', 0.2, 0),
+    ];
+    const hits = await run(m, 2);
+    expect(hits.map((h) => h.itemId)).toEqual(['n1', 'n2']);
+    expect(hits.map((h) => h.olderVersions.length)).toEqual([1, 1]);
+    expect(m.audits.map((a) => a.n)).toEqual([2]);
+  });
+  it('keeps the newest older versions, newest first, at most OLDER_VERSIONS_MAX', async () => {
+    const m = new MemPorts();
+    m.cands = [
+      old('v1', 0.9, 'n', 1),
+      old('v4', 0.3, 'n', 4),
+      old('v2', 0.8, 'n', 2),
+      old('v5', 0.2, 'n', 5),
+      old('v3', 0.4, 'n', 3),
+      cand('n', 0.5, 0, 'text n', { createdAt: at(9) }),
+    ];
+    const hits = await run(m);
+    expect(OLDER_VERSIONS_MAX).toBe(3);
+    expect(hits.map((h) => h.itemId)).toEqual(['n']);
+    expect(hits[0]!.score).toBeCloseTo(0.7 * 0.9, 10);
+    expect(hits[0]!.olderVersions.map((h) => h.itemId)).toEqual([
+      'v5',
+      'v4',
+      'v3',
+    ]);
   });
   it('a blank query asks for no candidates but is still audited', async () => {
     const m = new MemPorts();

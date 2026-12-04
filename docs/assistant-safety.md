@@ -20,10 +20,20 @@ the AI transfer check (`assertAiTransfer`, purposes `brain_search` /
 it runs. `brain_search` runs for an "ask" with the person's question
 (first 300 characters) under the `/brain` search route's rate limit and
 visibility, and its hits reach the model as a quoted `<brain>` block
-labelled `[B1]`, `[B2]`… with no ids. `brain_remember` is a suggestion
-card: the text is redacted when the card is made, so the card shows
-exactly what will be stored, and nothing is stored until the person
-confirms. CRM memory (`src/lib/memory/*`) is never given to the
+labelled `[B1]`, `[B2]`… with no ids. A "suggest" also runs one
+`brain_search` (same guard and limit), limited to this chat's customer
+(the handler reads the chat's contact itself; no id is in the args),
+with the customer's recent messages as the query, and shows the current
+hits the same way. `brain_remember` is a suggestion card: the text is
+redacted when the card is made, so the card shows exactly what will be
+stored, and nothing is stored until the person confirms. A suggestion
+may say it replaces one of those excerpts (`"replaces":"B2"`): the
+server maps the ordinal to the item and its case (the model never sees
+either), the card shows the old excerpt struck through, and the ids are
+part of the confirmed call. On Confirm the note is stored in that item's
+case (after a case read check) and the old item is marked replaced, the
+same rules as `/brain`'s Replace…; a refused mark leaves the note
+saved. CRM memory (`src/lib/memory/*`) is never given to the
 Assistant (owner decision, 2026-11-28).
 No tool is DANGEROUS and none sends to a customer. Every call runs in the
 `supervised` mode, so every WRITE waits for the person: the panel shows

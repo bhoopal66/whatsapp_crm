@@ -72,14 +72,25 @@ export interface AddNoteArgs {
   conversationId: string;
   body: string;
 }
-export interface BrainSearchArgs {
-  conversationId: string;
-  query: string;
-}
-export interface BrainRememberArgs {
-  conversationId: string;
-  text: string;
-}
+/**
+ * `byContact: true` (the suggest task) narrows the search to the chat's
+ * contact, which the handler reads through RLS: no id in the args.
+ */
+export type BrainSearchArgs =
+  | { conversationId: string; query: string }
+  | { conversationId: string; query: string; byContact: true };
+/**
+ * A plain note, or one that replaces an earlier item (392): the ids come
+ * from the server's own search hit (`actions.ts`), never the model.
+ */
+export type BrainRememberArgs =
+  | { conversationId: string; text: string }
+  | {
+      conversationId: string;
+      text: string;
+      replacesItemId: string;
+      caseId: string | null;
+    };
 
 export type ToolArgs = {
   chat_read: ReadArgs;
@@ -159,13 +170,23 @@ export function parseToolArgs<T extends ChatAssistTool>(
         ? (raw as unknown as ToolArgs[T])
         : null;
     case 'brain_search':
-      return exactKeys(raw, ['conversationId', 'query']) &&
+      return (exactKeys(raw, ['conversationId', 'query']) ||
+        (exactKeys(raw, ['conversationId', 'query', 'byContact']) &&
+          raw.byContact === true)) &&
         isId(raw.conversationId) &&
         isText(raw.query, CHAT_ASSIST_BRAIN_QUERY_MAX)
         ? (raw as unknown as ToolArgs[T])
         : null;
     case 'brain_remember':
-      return exactKeys(raw, ['conversationId', 'text']) &&
+      return (exactKeys(raw, ['conversationId', 'text']) ||
+        (exactKeys(raw, [
+          'conversationId',
+          'text',
+          'replacesItemId',
+          'caseId',
+        ]) &&
+          isId(raw.replacesItemId) &&
+          (raw.caseId === null || isId(raw.caseId)))) &&
         isId(raw.conversationId) &&
         isText(raw.text, CHAT_ASSIST_BRAIN_TEXT_MAX)
         ? (raw as unknown as ToolArgs[T])
@@ -226,9 +247,13 @@ export const CHAT_ASSIST_TOOL_SPECS: Readonly<
   brain_remember: {
     risk: 'WRITE',
     displayName: 'Remember in the second brain',
-    describeArgs: (a) => [
-      field('note', (a as Partial<BrainRememberArgs>).text),
-    ],
+    describeArgs: (a) => {
+      const x = a as Partial<{ text: string; replacesItemId: string }>;
+      // The snippet is the card's; the confirmation names the fact plainly.
+      return x.replacesItemId
+        ? [field('note', x.text), field('replaces', 'an earlier note')]
+        : [field('note', x.text)];
+    },
   },
 };
 

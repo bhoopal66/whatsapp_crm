@@ -21,7 +21,12 @@ import { HashingEmbedder } from './embed';
 import type { IngestDeps } from './ingest';
 import { SupabaseBrainPageStore } from './pages';
 import type { SearchDeps } from './search';
-import { BrainError, SupabaseBrainStore, SupabaseCosineIndex } from './store';
+import {
+  BrainError,
+  type BrainRefusal,
+  SupabaseBrainStore,
+  SupabaseCosineIndex,
+} from './store';
 import { AuthUnavailableError } from '@/lib/auth/auth-unavailable';
 import { WorkspaceChangedError } from '@/lib/auth/workspace-changed';
 
@@ -32,6 +37,11 @@ export function brainDeps(): IngestDeps & SearchDeps {
     index: new SupabaseCosineIndex(admin),
     embedder: new HashingEmbedder(),
   };
+}
+
+/** The item store on the service role (the 392 mark routes use its mark methods). */
+export function brainStore(): SupabaseBrainStore {
+  return new SupabaseBrainStore(supabaseAdmin());
 }
 
 /** The 022c page store on the service role. */
@@ -89,13 +99,37 @@ export function optionalUuid(value: unknown, field: string): string | null {
   return value;
 }
 
+/** A uuid string -> it; anything else (absent too) -> 400. */
+export function requiredUuid(value: unknown, field: string): string {
+  if (typeof value !== 'string' || !isUuid(value))
+    throw badRequest(`${field} must be a uuid`);
+  return value;
+}
+
 const NOT_FOUND = new Set(['CASE_NOT_FOUND', 'ITEM_NOT_FOUND']);
 
 /**
- * One catch for every brain route. Logs the route and the failing RPC
- * name / code only: never a message, a query or remembered text.
+ * The 392 mark routes' refusal statuses on top of the defaults: an item
+ * replacing itself is a bad request, a target that is itself replaced a
+ * conflict. (forget keeps SCOPE_INVALID at the default 422.)
  */
-export function brainErrorResponse(err: unknown, route: string): NextResponse {
+export const BRAIN_MARK_STATUS: Partial<Record<BrainRefusal, number>> = {
+  SCOPE_INVALID: 400,
+  TARGET_REPLACED: 409,
+  ALREADY_REPLACED: 409,
+};
+
+/**
+ * One catch for every brain route. Logs the route and the failing RPC
+ * name / code only: never a message, a query or remembered text. A
+ * refusal answers `{ error: <hint> }`: NOT_ALLOWED 403, *_NOT_FOUND 404,
+ * else `status[hint]` or 422.
+ */
+export function brainErrorResponse(
+  err: unknown,
+  route: string,
+  status: Partial<Record<BrainRefusal, number>> = {}
+): NextResponse {
   const tag = `[brain] ${route}`;
   if (err instanceof BrainHttpError || err instanceof CaseHttpError)
     return NextResponse.json({ error: err.message }, { status: err.status });
@@ -107,13 +141,13 @@ export function brainErrorResponse(err: unknown, route: string): NextResponse {
   )
     return toErrorResponse(err);
   if (err instanceof BrainError && err.reason !== null) {
-    const status =
+    const code =
       err.reason === 'NOT_ALLOWED'
         ? 403
         : NOT_FOUND.has(err.reason)
           ? 404
-          : 422;
-    return NextResponse.json({ error: err.reason }, { status });
+          : (status[err.reason] ?? 422);
+    return NextResponse.json({ error: err.reason }, { status: code });
   }
   if (err instanceof BrainError)
     console.error(`${tag} store failure:`, err.fn, err.code);

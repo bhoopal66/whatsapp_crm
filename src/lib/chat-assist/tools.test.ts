@@ -103,6 +103,44 @@ describe('chat assistant tools', () => {
     expect(isChatAssistWriteTool('chat_assign')).toBe(true);
   });
 
+  it('brain_remember takes the plain shape or the replaces shape, nothing else', () => {
+    const plain = { conversationId: CHAT, text: 'Prefers English' };
+    const rep = { ...plain, replacesItemId: ID, caseId: null };
+    expect(parseToolArgs('brain_remember', plain)).toEqual(plain);
+    expect(parseToolArgs('brain_remember', rep)).toEqual(rep);
+    expect(
+      parseToolArgs('brain_remember', { ...rep, caseId: ID })
+    ).not.toBeNull();
+    for (const bad of [
+      { ...plain, replacesItemId: ID },
+      { ...plain, caseId: null },
+      { ...rep, replacesItemId: 'B1' },
+      { ...rep, replacesItemId: null },
+      { ...rep, caseId: 'case' },
+      { ...rep, caseId: undefined },
+      { ...rep, extra: 1 },
+      { ...plain, replaces: 'B1' },
+      { ...rep, text: '' },
+    ])
+      expect(parseToolArgs('brain_remember', bad)).toBeNull();
+    // The confirmation names the replace, never an id.
+    const lines = CHAT_ASSIST_TOOL_SPECS.brain_remember.describeArgs?.(rep);
+    expect(lines).toContainEqual(['replaces', 'an earlier note']);
+    expect(JSON.stringify(lines)).not.toContain(ID);
+  });
+
+  it('brain_search takes byContact: true as its only extra key', () => {
+    const q = { conversationId: CHAT, query: 'language' };
+    expect(parseToolArgs('brain_search', q)).toEqual(q);
+    expect(
+      parseToolArgs('brain_search', { ...q, byContact: true })
+    ).not.toBeNull();
+    expect(
+      parseToolArgs('brain_search', { ...q, byContact: false })
+    ).toBeNull();
+    expect(parseToolArgs('brain_search', { ...q, contactId: ID })).toBeNull();
+  });
+
   it('reads the nonce from the confirmation prompt the gate builds', () => {
     const nonce = 'abcdef0123456789abcd';
     const prompt = buildHumanPrompt({

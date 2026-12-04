@@ -23,8 +23,9 @@ const item = (
   id: string,
   sourceKind: string,
   text: string,
-  m: number
-): PageSourceItem => ({ id, sourceKind, text, createdAt: at(m) });
+  m: number,
+  replaced = false
+): PageSourceItem => ({ id, sourceKind, text, createdAt: at(m), replaced });
 const id = (n: number) =>
   `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`;
 const id8 = (n: number) => `[item:${String(n).padStart(8, '0')}]`;
@@ -99,6 +100,46 @@ describe('022c ExtractiveSummariser', () => {
   });
 });
 
+describe('392 ExtractiveSummariser skips replaced items', () => {
+  const s = new ExtractiveSummariser();
+  const lines = async (kind: 'case' | 'bank', xs: PageSourceItem[]) =>
+    (await s.summarise(kind, xs)).split('\n');
+
+  it('the stage line uses the newest stage move that is not replaced', async () => {
+    const out = await lines('case', [
+      item(id(1), 'timeline', 'Stage changed from new to docs', 1),
+      item(id(2), 'timeline', 'Stage changed from docs to bank', 2),
+      item(id(3), 'timeline', 'Stage changed from bank to docs', 3, true),
+    ]);
+    expect(out).toContain(
+      `${id8(2)} Last stage change: Stage changed from docs to bank`
+    );
+    expect(out.join('\n')).not.toContain(id8(3));
+  });
+
+  it('tasks, messages, notes and pins skip replaced items', async () => {
+    const out = await lines('bank', [
+      item(id(1), 'note', 'follow up on salary letter', 1, true),
+      item(id(2), 'message', 'old hello', 2, true),
+      item(id(3), 'note', 'old note', 3, true),
+      item(id(4), 'pinned', 'product_rules: min 5k', 4, true),
+      item(id(5), 'pinned', 'product_rules: (cleared)', 5),
+      item(id(6), 'message', 'new hello', 6),
+    ]);
+    expect(out).toEqual([
+      PAGE_HEADER,
+      `${id8(6)} Message: new hello`,
+      `${id8(5)} Pinned: product_rules: (cleared)`,
+    ]);
+  });
+
+  it('only replaced items: no facts', async () => {
+    expect(
+      await lines('case', [item(id(1), 'message', 'gone', 1, true)])
+    ).toEqual([PAGE_HEADER, 'No facts extracted yet.']);
+  });
+});
+
 type Reply = { data: unknown; error: unknown };
 function fakeClient(replies: Record<string, Reply> = {}) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
@@ -154,6 +195,7 @@ describe('SupabaseBrainPageStore', () => {
         text: 't',
         createdAt: new Date('2026-01-01T00:00:00Z'),
         sourceKind: 'note',
+        replaced: false,
       },
     ]);
     expect(await s.put(A, 'case', 'c1', 4, 'sum', [id(1)])).toBe(5);
@@ -172,6 +214,10 @@ describe('SupabaseBrainPageStore', () => {
       {
         fn: 'brain_page_sources',
         args: { p_account: A, p_kind: 'case', p_key: 'c1', p_limit: 200 },
+      },
+      {
+        fn: 'brain_items_replaced_state',
+        args: { p_account: A, p_item_ids: [id(1)] },
       },
       {
         fn: 'brain_page_put',
@@ -237,6 +283,57 @@ describe('SupabaseBrainPageStore', () => {
     ).toBeNull();
   });
 
+  it('sources: marks the ids brain_items_replaced_state returns, in one call', async () => {
+    const row = (n: number) => ({
+      item_id: id(n),
+      text: `t${n}`,
+      created_at: '2026-01-01T00:00:00Z',
+      source_kind: 'pinned',
+    });
+    const { client, calls } = fakeClient({
+      brain_page_sources: { data: [row(1), row(2), row(3)], error: null },
+      brain_items_replaced_state: {
+        data: [
+          {
+            item_id: id(2),
+            replaced_at: '2026-01-02T00:00:00Z',
+            replaced_by: id(3),
+          },
+        ],
+        error: null,
+      },
+    });
+    const got = await new SupabaseBrainPageStore(client).sources(
+      A,
+      'bank',
+      'ADCB',
+      200
+    );
+    expect(got.map((i) => [i.id, i.replaced])).toEqual([
+      [id(1), false],
+      [id(2), true],
+      [id(3), false],
+    ]);
+    expect(calls.map((c) => c.fn)).toEqual([
+      'brain_page_sources',
+      'brain_items_replaced_state',
+    ]);
+    expect(calls[1].args).toEqual({
+      p_account: A,
+      p_item_ids: [id(1), id(2), id(3)],
+    });
+  });
+
+  it('sources: no rows, no replaced-state call', async () => {
+    const { client, calls } = fakeClient({
+      brain_page_sources: { data: [], error: null },
+    });
+    expect(
+      await new SupabaseBrainPageStore(client).sources(A, 'case', 'c1', 200)
+    ).toEqual([]);
+    expect(calls.map((c) => c.fn)).toEqual(['brain_page_sources']);
+  });
+
   it('a CONFLICT hint becomes BrainError reason CONFLICT', async () => {
     const { client } = fakeClient({
       brain_page_put: {
@@ -289,6 +386,25 @@ describe('rebuildDirtyPages', () => {
     });
     expect(r).toEqual({ rebuilt: 2, failed: 0, remaining: 0 });
     expect(store.puts).toEqual([1, 9, 1]);
+  });
+
+  it('put still gets every source id, replaced ones included', async () => {
+    const fed: (readonly string[])[] = [];
+    const store: BrainPageStore = {
+      ...memStore([]),
+      dirty: async () => [{ kind: 'bank', key: 'ADCB', version: 1 }],
+      sources: async () => [
+        item(id(1), 'pinned', 'product_rules: min 5k', 1, true),
+        item(id(2), 'pinned', 'product_rules: min 6k', 2),
+      ],
+      put: async (_a, _k, _key, v, summary, ids) => {
+        fed.push(ids);
+        expect(summary).not.toContain(id8(1));
+        return v + 1;
+      },
+    };
+    await rebuildDirtyPages({ store, summariser, accountId: A, limit: 20 });
+    expect(fed).toEqual([[id(1), id(2)]]);
   });
 
   it('a second CONFLICT or another error is counted, never thrown', async () => {

@@ -10,6 +10,11 @@ const m = vi.hoisted(() => ({
   supabaseAdmin: vi.fn(),
   enabled: null as unknown,
   convReads: 0,
+  conv: null as unknown,
+  execute: vi.fn(),
+  hold: vi.fn(),
+  brainAvailable: vi.fn(),
+  loadSuggestRefs: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => ({
@@ -19,6 +24,31 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
 vi.mock('@/lib/ai/config', () => ({ loadAiConfig: m.loadAiConfig }));
 vi.mock('@/lib/ai/generate', () => ({ generateReply: m.generateReply }));
 vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: m.supabaseAdmin }));
+vi.mock('@/lib/ai/usage', () => ({
+  logAiUsage: vi.fn(async () => {}),
+  logFailedAiUsage: vi.fn(async () => {}),
+}));
+// The guarded router and the brain port are faked at their boundary: the
+// route's own control flow (what it searches, what it keeps, what it
+// passes on) is what these tests pin.
+vi.mock('@/lib/chat-assist/router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/chat-assist/router')>()),
+  createChatAssistRouter: () => ({
+    router: { execute: m.execute },
+    nonces: new Map(),
+  }),
+  holdActions: m.hold,
+}));
+vi.mock('@/lib/chat-assist/brain-server', () => ({
+  chatAssistBrainPort: () => ({}),
+}));
+vi.mock('@/lib/chat-assist/brain', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/chat-assist/brain')>()),
+  chatAssistBrainAvailable: m.brainAvailable,
+}));
+vi.mock('@/lib/chat-assist/refs', () => ({
+  loadSuggestRefs: m.loadSuggestRefs,
+}));
 
 import { POST } from './route';
 import { POST as RUN } from './run/route';
@@ -40,7 +70,7 @@ function rls() {
         if (table === 'inbox_assistant_settings')
           return { data: m.enabled, error: null };
         m.convReads++;
-        return { data: null, error: null };
+        return { data: m.conv, error: null };
       },
     };
     return b;
@@ -73,6 +103,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.convReads = 0;
   m.enabled = null;
+  m.conv = null;
 });
 
 const as = (role: string) =>
@@ -134,5 +165,204 @@ describe('the chat assistant switch', () => {
     expect((await ask('restart')).status).toBe(404);
     expect((await ask('nudge')).status).toBe(400);
     expect(m.generateReply).not.toHaveBeenCalled();
+  });
+});
+
+// ---- suggest and the second brain -------------------------------------
+
+const ITEM1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+const ITEM2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
+const ITEM3 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3';
+const CASE1 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+const CASE2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
+
+const hit = (
+  itemId: string,
+  snippet: string,
+  status: 'current' | 'replaced',
+  caseId: string | null
+) => ({
+  itemId,
+  snippet,
+  sourceKind: 'note',
+  caseId,
+  score: 0.9,
+  aiGenerated: false,
+  citation: { kind: 'note', id: itemId },
+  status,
+  replacedAt: status === 'replaced' ? '2026-01-02T00:00:00Z' : null,
+  olderVersions: [],
+  undoable: false,
+});
+const OLD = hit(ITEM1, 'STALE-FACT prefers email', 'replaced', CASE1);
+const NEW1 = hit(ITEM2, 'FIRST-CURRENT prefers Arabic', 'current', CASE1);
+const NEW2 = hit(ITEM3, 'SECOND-CURRENT lives in Doha', 'current', CASE2);
+
+const ROW = (sender: string, text: string | null) => ({
+  sender_type: sender,
+  content_type: 'text',
+  content_text: text,
+  created_at: '2026-01-01T00:00:00Z',
+  status: 'sent',
+});
+const REMEMBER = (replaces?: string) =>
+  JSON.stringify({
+    actions: [
+      {
+        type: 'remember',
+        text: 'Customer now prefers WhatsApp calls',
+        ...(replaces ? { replaces } : {}),
+        why: 'They said so',
+      },
+    ],
+  });
+
+let seq = 0;
+/** One suggest request, the brain and the search answer set by the case. */
+async function suggest(opts: {
+  brainOn?: boolean;
+  rows?: unknown[];
+  search?: () => unknown;
+  answer?: string;
+}) {
+  const user = `11111111-1111-4111-8111-${String(++seq).padStart(12, '0')}`;
+  m.getCurrentAccount.mockResolvedValue({
+    supabase: rls(),
+    userId: user,
+    accountId: ACCOUNT,
+    role: 'agent',
+  });
+  m.enabled = { enabled: true };
+  m.conv = {
+    id: CHAT,
+    assigned_agent_id: null,
+    chat_tag_id: null,
+    chat_sub_tag_id: null,
+    campaign_broadcast_id: null,
+    contact: { name: 'Sara' },
+  };
+  m.loadAiConfig.mockResolvedValue({
+    provider: 'openai',
+    model: 'x',
+    systemPrompt: '',
+  });
+  m.supabaseAdmin.mockReturnValue({});
+  m.loadSuggestRefs.mockResolvedValue({ tags: [], members: [] });
+  // The search tool's own check answers yes either way, so a skipped
+  // search is the route's `brainOn` condition alone, not that check.
+  m.brainAvailable.mockImplementation(
+    async (_port: unknown, purpose: string) =>
+      purpose === 'brain_search' ? true : (opts.brainOn ?? true)
+  );
+  m.generateReply.mockResolvedValue({
+    text: opts.answer ?? '{"actions":[]}',
+    usage: {},
+  });
+  m.hold.mockImplementation(
+    async (_a: unknown, _c: unknown, planned: unknown[]) =>
+      (planned as { tool: string; args: unknown }[]).map((p) => ({
+        status: 'pending',
+        tool: p.tool,
+        args: p.args,
+      }))
+  );
+  m.execute.mockImplementation(
+    async (_ctx: unknown, call: { tool: string }) => {
+      if (call.tool === 'chat_read')
+        return {
+          status: 'ok',
+          result: opts.rows ?? [ROW('customer', 'Please call me on WhatsApp')],
+        };
+      if (call.tool === 'brain_search')
+        return opts.search ? opts.search() : { status: 'ok', result: [NEW1] };
+      throw new Error(`unexpected tool ${call.tool}`);
+    }
+  );
+  return ask('suggest');
+}
+const searches = () =>
+  m.execute.mock.calls.filter(([, c]) => c.tool === 'brain_search');
+const promptSent = () => JSON.stringify(m.generateReply.mock.calls[0]?.[0]);
+const planned = () =>
+  m.hold.mock.calls[0]?.[2] as { tool: string; args: unknown }[];
+
+describe('suggest searches the second brain once', () => {
+  it('(a) does not search while the brain is off', async () => {
+    const res = await suggest({ brainOn: false });
+    expect(res.status).toBe(200);
+    expect(searches()).toHaveLength(0);
+    expect(promptSent()).not.toContain('FIRST-CURRENT');
+  });
+
+  it('searches the customer text by contact when the brain is on', async () => {
+    const res = await suggest({});
+    expect(res.status).toBe(200);
+    expect(searches()).toHaveLength(1);
+    expect(searches()[0]?.[1].args).toEqual({
+      conversationId: CHAT,
+      query: 'Please call me on WhatsApp',
+      byContact: true,
+    });
+  });
+
+  it('(b) does not search when the customer has written no text', async () => {
+    const res = await suggest({
+      rows: [
+        ROW('agent', 'Hello'),
+        ROW('customer', '   '),
+        ROW('customer', null),
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(searches()).toHaveLength(0);
+  });
+
+  it.each([
+    ['throws', () => Promise.reject(new Error('boom'))],
+    ['is denied', () => ({ status: 'denied', reason: 'RATE_LIMITED' })],
+  ])(
+    '(c) still answers with its cards when the search %s',
+    async (_n, search) => {
+      const res = await suggest({ search, answer: REMEMBER() });
+      expect(res.status).toBe(200);
+      const { cards } = await res.json();
+      expect(cards).toHaveLength(1);
+      expect(cards[0].tool).toBe('brain_remember');
+      expect(searches()).toHaveLength(1);
+      expect(promptSent()).not.toContain('<brain>');
+    }
+  );
+
+  it('(d) passes on only the current hits, to the prompt and the plan', async () => {
+    const res = await suggest({
+      search: () => ({ status: 'ok', result: [OLD, NEW1, NEW2] }),
+      answer: REMEMBER('B2'),
+    });
+    expect(res.status).toBe(200);
+    const sent = promptSent();
+    expect(sent).toContain('FIRST-CURRENT');
+    expect(sent).toContain('SECOND-CURRENT');
+    expect(sent).not.toContain('STALE-FACT');
+    // B2 is the second CURRENT hit: the replaced one took no ordinal.
+    expect(planned()[0]?.args).toMatchObject({
+      replacesItemId: ITEM3,
+      caseId: CASE2,
+    });
+  });
+
+  it('(e) holds a remember that replaces the first current hit', async () => {
+    const res = await suggest({
+      search: () => ({ status: 'ok', result: [OLD, NEW1, NEW2] }),
+      answer: REMEMBER('B1'),
+    });
+    const { cards } = await res.json();
+    expect(cards).toHaveLength(1);
+    expect(cards[0].tool).toBe('brain_remember');
+    expect(cards[0].args).toEqual({
+      conversationId: CHAT,
+      text: 'Customer now prefers WhatsApp calls',
+      replacesItemId: ITEM2,
+      caseId: CASE1,
+    });
   });
 });
