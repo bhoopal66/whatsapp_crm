@@ -29,4 +29,8 @@ Settings → AI Agents → Brain. User guide: `docs/brain-sync.md`.
 - **Privacy.** `brain_sync_state`, `brain_sync_runs`, `brain_test_runs` and
   `brain_test_results` are in `lib/privacy/data-map.ts` (NOT_PERSONAL).
 - **Never log bundle content.**
+- **396 restates 384's `brain_sync_snapshot` and `brain_apply_bundle`**
+  (adds `bot.escalation_message`). Apply 384 and 396 in order, once;
+  re-run 396 after any re-run of 384, or apply loses the field. A change
+  to either function now goes in a new migration that restates 396's body.
 - Verify file: `supabase/ci/verify-brain-sync.sql`.

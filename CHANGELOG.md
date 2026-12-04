@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: complaints and threats get their own hand-over line (**Migration required: 396**)
+
+- Settings → AI Agents → Auto-reply has a new **Message for complaints and threats**. When a customer's message contains an escalation keyword (complaint, police, lawyer, court, newspaper, and their Arabic forms), the chat still goes to a person at once, and the customer now gets this line instead of the general hand-off message. Every other hand-over keeps the hand-off message; empty keeps today's behaviour.
+- The brain can manage it (`bot.escalation_message`), like the other bot texts. The chat tests and the playground send the same line.
+- Self-hosting: apply `supabase/migrations/396_escalation_message.sql` before starting this build (the AI settings read the new column). It restates 384's `brain_sync_snapshot()` and `brain_apply_bundle()`: apply 384 and 396 in order, once, and re-run 396 after any re-run of 384.
+
 ### Added: Jev spots re-scans of a case's documents (**Migration required: 394**)
 
 - Jev asks whether a new file is the same document as an earlier version, re-scanned. It checks files filed onto a case, which is where re-scans arrive, and uploads waiting to be sorted that name a case and a document. It compares with up to three earlier PDF versions of the same document, never with a file that has the same bytes.
