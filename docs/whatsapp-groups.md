@@ -7,8 +7,8 @@ migration 114 (`lib/groups/*`).
 ## Which numbers
 
 Groups run on a **Whapi** number or a **company OpenWA** number (migration
-208). Not on a personal OpenWA number (a staff member's own phone), and
-not on the Meta Cloud API number: Meta only lets a group invite people by
+208), and, read + reply only, on a **personal OpenWA** number (a staff
+member's own phone, 388; see below). Not on the Meta Cloud API number: Meta only lets a group invite people by
 link, so its groups are the separate deal-room feature (see
 `meta-cloud-api.md`). The number has to be connected and, for most
 actions, an admin of the group.
@@ -35,6 +35,28 @@ for the whole gateway:
   Joins, leaves, join requests and name/description changes arrive live.
 - **Attachments** people send in an OpenWA group show as their caption
   and type; the file itself is not copied into the app yet.
+
+### Groups on personal numbers
+
+A staff member's personal OpenWA number (190) brings the groups that
+phone is already in (migrations 388, 389):
+
+- **Who sees them:** the number's owner, the owner's team leader(s), and
+  owners/admins, the rule the number's one-to-one chats follow (191).
+  Being a group's creator or manager grants nothing on a personal group.
+- **Read + reply only.** The same people may send. Adding or removing
+  people, the invite link, the picture, managers, join requests, the name
+  and description, leaving and deleting are refused (HTTP 409
+  `personal_group_read_only`); the screen hides them and says
+  "Personal number group: manage it on the phone." Each such group shows
+  a **Personal** badge in the list and its header.
+- **History:** a one-time import of each group's text history, up to
+  2,000 messages per group; files sent before the import show as a
+  placeholder.
+- **Creating** a group on a personal number stays impossible.
+- A group keeps its owner (`whatsapp_groups.personal_owner_id`) for
+  good, even if the number is removed; with the owner's login gone it is
+  left to owners/admins.
 
 ## Who can do what
 

@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: groups from staff members' personal WhatsApp numbers (**Migration required: 388, 389**)
+
+- WhatsApp groups that a staff member's personal number (OpenWA) is in now show on **Groups**, with a **Personal** badge. All personal numbers take part automatically.
+- Who sees them: the number's owner, the owner's team leader(s), and owners/admins. The same people may reply in them.
+- In the CRM they are **read + reply only**: adding or removing people, the invite link, the picture, managers, join requests, the name and description, leaving and deleting are hidden ("Personal number group: manage it on the phone.") and refused by the server.
+- Each group's earlier text messages are imported once (up to 2,000 per group); files sent before the import show as a placeholder.
+- Creating a group on a personal number is still not possible.
+- Self-hosting: apply `supabase/migrations/388_personal_number_groups.sql`, then 389, in order, once (re-applying an earlier groups migration afterwards undoes part of 388; re-apply 388 after it). This build needs 388 before it starts: group reads select `personal_owner_id`.
+
 ### Fixed: the AI bot's hand-off message and retrieval threshold
 
 - When the bot hands a chat to a person without writing its own closing line, the customer now gets the configured hand-off message instead of silence (the playground and the chat tests show the same); Settings → AI Agents keeps the retrieval threshold, hand-off message and escalation keywords editable while auto-reply is off, since the playground and the chat tests use them. No migration.

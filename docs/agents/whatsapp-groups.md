@@ -2,12 +2,24 @@
 
 ### WhatsApp groups (`lib/groups/*`, migration 114)
 
-Groups on a Whapi or company OpenWA number (208: `whatsapp_group_can_create`
-and `whatsapp_groups_guard`, mirrored by `isGroupCapableNumber`;
-`verify-groups-on-openwa.sql`), at `/groups`. OpenWA goes through
+Groups on a Whapi or any OpenWA number (208 + 388: `whatsapp_groups_guard`
+↔ `canHostGroups`; `whatsapp_group_can_create`, company numbers only, ↔
+`canCreateGroupsOn`; `verify-groups-on-openwa.sql`), at `/groups`. OpenWA goes through
 `openwa-groups.ts` behind the same facade; on whatsapp-web.js the gateway
 cannot create (501 → `create_unsupported`). `docs/whatsapp-groups.md` is
 the contract.
+
+- **Personal-number groups (388, 389).** `whatsapp_groups.personal_owner_id`
+  (NULL = company group) is stamped by the guard on INSERT and frozen.
+  Visibility and send are the 190/191 personal rule (owner, owner's team
+  leader, owner/admin), not creator/manager; `canViewGroup` /
+  `canManageGroup` mirror it. Read + reply only: every management route
+  answers 409 `personal_group_read_only`, the UI hides those controls
+  (`isPersonalGroup`, `readOnlyBlocks` in `group-page.ts`); a manager row
+  is refused by trigger `whatsapp_group_managers_not_personal`. 389 imports
+  text history once (≤2,000 messages a group). `verify-personal-number-groups.sql`.
+- **388 is "apply in order, once":** re-applying 114, 208, 218, 219, 299 or
+  355 reverts parts of it (its header lists what); re-apply 388 after any.
 
 - **Separate tables** (groups, participants, managers, invite link, the
   group's own message log): group traffic never enters `messages`, so the

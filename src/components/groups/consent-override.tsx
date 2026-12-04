@@ -10,6 +10,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { canOverrideGroupConsent } from '@/lib/auth/roles';
 import {
   reasonKey,
+  refusalCode,
   summarizeAddMembers,
   type AddMembersSummary,
 } from '@/lib/groups/group-page';
@@ -55,7 +56,7 @@ export function ConsentOverride({
       });
       const json = (await res.json().catch(() => null)) as unknown;
       if (!res.ok) {
-        const code = (json as { code?: string } | null)?.code;
+        const code = refusalCode(json);
         toast.error(tp(`reasons.${reasonKey(code)}`));
         return;
       }

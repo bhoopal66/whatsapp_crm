@@ -39,9 +39,14 @@ import { cn } from '@/lib/utils';
 import {
   infoSectionFromTab,
   infoSections,
+  isPersonalGroup,
   parseBlocks,
+  readOnlyBlocks,
+  readOnlySections,
   reasonKey,
+  refusalCode,
   visibleTabs,
+  PERSONAL_READ_ONLY,
   type GroupBlocks,
   type GroupTab,
   type InfoSection,
@@ -149,7 +154,14 @@ export function GroupPage({ groupId }: { groupId: string }) {
         if (!res.ok) throw new Error(String(res.status));
         const json = (await res.json()) as GroupDetail;
         if (!mounted.current) return;
-        setDetail({ ...json, blocks: parseBlocks(json.blocks) });
+        // A personal-number group (388) is read + reply only here.
+        setDetail({
+          ...json,
+          blocks: readOnlyBlocks(
+            parseBlocks(json.blocks),
+            isPersonalGroup(json.group)
+          ),
+        });
         setState('ok');
       } catch {
         if (!mounted.current) return;
@@ -181,17 +193,20 @@ export function GroupPage({ groupId }: { groupId: string }) {
   const sections = useMemo(
     () =>
       detail
-        ? infoSections(
-            visibleTabs({
-              settings: parseGroupSettings(detail.group.settings),
-              pendingRequests,
-              requested:
-                searchParams.get('tab') === 'requests' && detail.canManage,
-              canEditManagers:
-                (!!accountRole && canEditSettings(accountRole)) ||
-                detail.group.created_by === user?.id,
-            }),
-            detail.blocks
+        ? readOnlySections(
+            infoSections(
+              visibleTabs({
+                settings: parseGroupSettings(detail.group.settings),
+                pendingRequests,
+                requested:
+                  searchParams.get('tab') === 'requests' && detail.canManage,
+                canEditManagers:
+                  (!!accountRole && canEditSettings(accountRole)) ||
+                  detail.group.created_by === user?.id,
+              }),
+              detail.blocks
+            ),
+            isPersonalGroup(detail.group)
           )
         : [],
     [detail, accountRole, user?.id, pendingRequests, searchParams]
@@ -247,10 +262,8 @@ export function GroupPage({ groupId }: { groupId: string }) {
         method: 'DELETE',
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as {
-          code?: string;
-        } | null;
-        toast.error(t(`reasons.${reasonKey(body?.code)}`));
+        const body = (await res.json().catch(() => null)) as unknown;
+        toast.error(t(`reasons.${reasonKey(refusalCode(body))}`));
         return;
       }
       // Not away from where they have gone meanwhile.
@@ -274,6 +287,10 @@ export function GroupPage({ groupId }: { groupId: string }) {
         error?: string;
       } | null;
       const outcome = parseDeleteOutcome(body);
+      if (refusalCode(body) === PERSONAL_READ_ONLY) {
+        toast.error(t(`reasons.${PERSONAL_READ_ONLY}`));
+        return;
+      }
       if (!res.ok || !outcome.deleted.includes(groupId)) {
         const reason = outcome.refused.includes(groupId)
           ? t('deleteRefused')
@@ -366,7 +383,10 @@ export function GroupPage({ groupId }: { groupId: string }) {
     detail.blocks.leave,
     !!detail.is_submission_group
   );
-  const canDelete = canDeleteGroup(accountRole, !!detail.is_submission_group);
+  const personal = isPersonalGroup(group);
+  // A personal group is deleted on the phone, never from here (388).
+  const canDelete =
+    !personal && canDeleteGroup(accountRole, !!detail.is_submission_group);
   const deleteCopy = deleteCopyKeys(group.our_role);
   const tabProps: GroupTabProps = {
     groupId,
@@ -442,6 +462,14 @@ export function GroupPage({ groupId }: { groupId: string }) {
                 {group.our_role === 'left' && (
                   <Badge className="bg-warning-soft text-warning shrink-0">
                     {t('roleLeft')}
+                  </Badge>
+                )}
+                {personal && (
+                  <Badge
+                    className="bg-info-soft text-info shrink-0"
+                    title={t(`reasons.${PERSONAL_READ_ONLY}`)}
+                  >
+                    {t('personalBadge')}
                   </Badge>
                 )}
               </span>

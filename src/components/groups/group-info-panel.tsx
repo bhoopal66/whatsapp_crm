@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { LogOut, Trash2, X } from 'lucide-react';
+import { Lock, LogOut, Trash2, X } from 'lucide-react';
 
 import { Accordion as AccordionPrimitive } from '@base-ui/react/accordion';
 
@@ -13,7 +13,11 @@ import {
 } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { InfoSection } from '@/lib/groups/group-page';
+import {
+  isPersonalGroup,
+  PERSONAL_READ_ONLY,
+  type InfoSection,
+} from '@/lib/groups/group-page';
 import {
   groupIconUrl,
   iconChanged,
@@ -219,6 +223,12 @@ export function GroupInfoPanel({
               </div>
             ))}
           </dl>
+          {isPersonalGroup(group) && (
+            <p className="bg-info-soft text-info mt-3 flex w-full items-start gap-2 rounded-md px-3 py-2 text-start text-xs">
+              <Lock className="mt-px size-3.5 shrink-0" aria-hidden />
+              {t(`reasons.${PERSONAL_READ_ONLY}`)}
+            </p>
+          )}
         </div>
 
         <Accordion

@@ -9227,6 +9227,8 @@
     "noMatches": "No groups match “{query}”.",
     "members": "{count, plural, =1 {# member} other {# members}}",
     "adminBadge": "Admin",
+    "personalBadge": "Personal",
+    "personalBadgeTitle": "Personal number: {number}",
     "leftBadge": "Left",
     "caseBadge": "Case",
     "unreadBadge": "{count, plural, =1 {# unread message} other {# unread messages}}",
@@ -9351,6 +9353,7 @@
       "roleAdmin": "Admin",
       "roleMember": "Member",
       "roleLeft": "Left",
+      "personalBadge": "Personal",
       "members": "{count, plural, =1 {# member} other {# members}}",
       "refresh": "Refresh from WhatsApp",
       "refreshing": "Refreshing…",
@@ -9419,6 +9422,7 @@
         "saved_failed_run_sync": "The group was created on WhatsApp but couldn't be saved here. An admin can run Sync to bring it in — don't create it again.",
         "send_unconfirmed": "This message may have been sent: check the chat before sending it again.",
         "number_unconfirmed": "The number could not be confirmed as removed: WhatsApp hides some members' numbers. Check the group.",
+        "personal_group_read_only": "Personal number group: manage it on the phone.",
         "no_saved_number": "No number of their own is saved. If their phone is in the group, remove it on the Members tab."
       },
       "membersTab": {

@@ -34,6 +34,11 @@ import {
 import { canCreateGroups, canDeleteGroups } from '@/lib/auth/roles';
 import { GROUP_DELETED_EVENT, parseDeleteOutcome } from '@/lib/groups/delete';
 import {
+  isPersonalGroup,
+  PERSONAL_READ_ONLY,
+  refusalCode,
+} from '@/lib/groups/group-page';
+import {
   applyGroupFilter,
   avatarToneIndex,
   filterGroups,
@@ -287,7 +292,10 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
         });
         const json = await res.json().catch(() => null);
         if (!res.ok) {
-          failure = json?.error ?? String(res.status);
+          failure =
+            refusalCode(json) === PERSONAL_READ_ONLY
+              ? t(`page.reasons.${PERSONAL_READ_ONLY}`)
+              : (json?.error ?? String(res.status));
           break;
         }
         const outcome = parseDeleteOutcome(json);
@@ -349,7 +357,10 @@ export function GroupsList({ selectedId }: { selectedId: string | null }) {
   const leftShown = useMemo(
     () =>
       chip === 'left'
-        ? shown.filter((g) => g.our_role === 'left').map((g) => g.id)
+        ? shown
+            // A personal group is deleted on the phone (388).
+            .filter((g) => g.our_role === 'left' && !isPersonalGroup(g))
+            .map((g) => g.id)
         : [],
     [chip, shown]
   );
@@ -694,6 +705,14 @@ function GroupRow({
             >
               {meta}
             </span>
+            {isPersonalGroup(g) && (
+              <span
+                className="bg-info-soft text-info shrink-0 rounded-full px-1.5 py-px text-[10.5px] font-medium"
+                title={t('personalBadgeTitle', { number })}
+              >
+                {t('personalBadge')}
+              </span>
+            )}
             {g.our_role === 'admin' && (
               <span className="bg-success-soft text-success shrink-0 rounded-full px-1.5 py-px text-[10.5px] font-medium">
                 {t('adminBadge')}

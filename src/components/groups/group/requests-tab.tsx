@@ -6,7 +6,7 @@ import { Check, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
-import { reasonKey } from '@/lib/groups/group-page';
+import { reasonKey, refusalCode } from '@/lib/groups/group-page';
 import { formatWaId } from '@/lib/groups/ui';
 
 import type { GroupTabProps } from '../group-page';
@@ -95,7 +95,7 @@ export function RequestsTab({
         toast.error(
           body?.code === 'request_failed'
             ? r('failed')
-            : t(`reasons.${reasonKey(body?.code)}`)
+            : t(`reasons.${reasonKey(refusalCode(body))}`)
         );
         return;
       }

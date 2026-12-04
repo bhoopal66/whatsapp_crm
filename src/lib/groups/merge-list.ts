@@ -69,6 +69,7 @@ export function mergeGroupList(input: MergeGroupListInput): GroupListItem[] {
       channel: channel(g.channel_id),
       last_message_at: g.last_message_at,
       created_by: g.created_by,
+      personal_owner_id: g.personal_owner_id ?? null,
       can_manage: canManage.has(g.id),
       unread: 0,
     }));
