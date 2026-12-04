@@ -20,6 +20,7 @@ import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { UNPRICED_CALL_MICROS } from '@/lib/ai/model-prices';
 import { refundAiSpend, reserveAiSpend } from '@/lib/ai/spend-cap';
 import { AiError, type AiConfig } from '@/lib/ai/types';
+import { looksLikeOpenRouterKey } from '@/lib/ai/embeddings';
 import { assertAiTransfer } from '@/lib/privacy/ai-transfer';
 import { TRANSLATE_MAX_CHARS } from '@/lib/translate/limits';
 
@@ -79,9 +80,11 @@ export function openAiKeyOf(
   >
 ): string | null {
   if (config.provider === 'openai' && config.apiKey) return config.apiKey;
-  // An OpenRouter embeddings key is never sent to OpenAI.
+  // An OpenRouter embeddings key is never sent to OpenAI: not by its
+  // provider, and not by its shape should the provider column be wrong.
   if ((config.embeddingsProvider ?? 'openai') !== 'openai') return null;
-  return config.embeddingsApiKey || null;
+  const key = config.embeddingsApiKey || null;
+  return key && !looksLikeOpenRouterKey(key) ? key : null;
 }
 
 /**

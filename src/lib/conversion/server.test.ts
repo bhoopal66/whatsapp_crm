@@ -174,6 +174,17 @@ describe('openAiKeyOf with an OpenRouter embeddings key', () => {
       })
     ).toBe('a');
   });
+
+  it('refuses an OpenRouter-shaped key even when the column says openai', () => {
+    expect(
+      openAiKeyOf({
+        provider: 'deepseek',
+        apiKey: 'a',
+        embeddingsApiKey: 'sk-or-v1-abc',
+        embeddingsProvider: 'openai',
+      })
+    ).toBeNull();
+  });
 });
 
 describe('hasOpenAiKey', () => {

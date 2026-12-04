@@ -167,4 +167,16 @@ describe('resolveTtsKey', () => {
       )
     ).toEqual({ ok: true, apiKey: 'sk-main' });
   });
+
+  it('refuses an OpenRouter-shaped key even when the column says openai', () => {
+    expect(
+      resolveTtsKey(
+        cfg({
+          provider: 'deepseek',
+          embeddingsApiKey: 'sk-or-v1-abc',
+          embeddingsProvider: 'openai',
+        })
+      )
+    ).toEqual({ ok: false, reason: 'no_openai_key' });
+  });
 });

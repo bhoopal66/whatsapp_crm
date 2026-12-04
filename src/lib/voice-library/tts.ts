@@ -15,6 +15,7 @@ import {
   type TransferCheck,
 } from '@/lib/privacy/ai-transfer';
 import { AiError, type AiConfig } from '@/lib/ai/types';
+import { looksLikeOpenRouterKey } from '@/lib/ai/embeddings';
 
 import {
   VOICE_LANGUAGE_NAMES,
@@ -46,10 +47,12 @@ export function resolveTtsKey(config: AiConfig | null): TtsKey {
   if (!config) return { ok: false, reason: 'not_configured' };
   if (config.provider === 'openai' && config.apiKey)
     return { ok: true, apiKey: config.apiKey };
-  // An OpenRouter embeddings key is never sent to OpenAI.
+  // An OpenRouter embeddings key is never sent to OpenAI: not by its
+  // provider, and not by its shape should the provider column be wrong.
   if (
     config.embeddingsApiKey &&
-    (config.embeddingsProvider ?? 'openai') === 'openai'
+    (config.embeddingsProvider ?? 'openai') === 'openai' &&
+    !looksLikeOpenRouterKey(config.embeddingsApiKey)
   )
     return { ok: true, apiKey: config.embeddingsApiKey };
   return { ok: false, reason: 'no_openai_key' };
