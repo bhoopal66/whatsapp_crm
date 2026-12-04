@@ -3,6 +3,8 @@
 // PUT — `{ groupId, bankCode, intakeEnabled, repliesEnabled }`; a null
 // bankCode removes the link. Owners, admins and team leaders who can see
 // the group (the SQL decides); replies only with intake on. `{ ok: true }`.
+// A group on a personal number (388) is refused, 409
+// `personal_group_read_only`: no automation runs on a personal number.
 import { NextResponse } from 'next/server';
 
 import { assertSalesAccess, getCurrentAccount } from '@/lib/auth/account';
@@ -14,6 +16,8 @@ import {
   requireText,
   requireUuid,
 } from '@/lib/desk/http';
+import { refusePersonalGroup } from '@/lib/groups/personal';
+import { GroupHttpError, groupErrorResponse } from '@/lib/groups/server';
 import { supabaseAdmin } from '@/lib/submission-groups/server';
 
 export async function GET() {
@@ -48,6 +52,9 @@ export async function PUT(request: Request) {
             intakeEnabled: body.intakeEnabled,
             repliesEnabled: body.repliesEnabled,
           };
+    // Through the caller's client: a group they cannot see is 404, so the
+    // 409 never tells anyone that a group hidden from them is personal.
+    await refusePersonalGroup(ctx.supabase, { id: groupId });
     await new DeskGroupIntakeStore(supabaseAdmin()).setLink(
       ctx.userId,
       ctx.accountId,
@@ -56,6 +63,7 @@ export async function PUT(request: Request) {
     );
     return NextResponse.json({ ok: true });
   } catch (err) {
+    if (err instanceof GroupHttpError) return groupErrorResponse(err);
     return deskErrorResponse(err, 'group link save');
   }
 }

@@ -454,6 +454,34 @@ describe('applyGroupEvents: a join request', () => {
     expect(bells(db).map((n) => n.user_id)).toEqual(['owner']);
   });
 
+  it('a group on a personal number rings only its holder, never managers or admins', async () => {
+    const personal = (holder: string) => [
+      {
+        id: 'g-1',
+        account_id: ACCT,
+        channel_id: 'ch-1',
+        wa_group_id: GROUP,
+        name: 'Deal team',
+        our_role: 'admin',
+        personal_owner_id: holder,
+      },
+    ];
+    const { db, admin } = setup({
+      whatsapp_groups: personal('agent'),
+      // A stray row must not ring anyone either.
+      whatsapp_group_managers: [
+        { group_id: 'g-1', account_id: ACCT, user_id: 'm1' },
+      ],
+    });
+    expect(await applyGroupEvents(admin, channel, [event])).toBe(0);
+    expect(bells(db).map((n) => n.user_id)).toEqual(['agent']);
+
+    // A deactivated holder: no bell at all, and no admin fallback.
+    const gone = setup({ whatsapp_groups: personal('gone') });
+    expect(await applyGroupEvents(gone.admin, channel, [event])).toBe(0);
+    expect(bells(gone.db)).toEqual([]);
+  });
+
   it('skips a manager with an unread bell for the group in the last 10 minutes', async () => {
     const { db, admin } = setup({
       whatsapp_group_managers: [

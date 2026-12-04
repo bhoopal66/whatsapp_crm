@@ -127,7 +127,9 @@ async function knownGroups(
   if (waGroupIds.length === 0) return out;
   const { data, error } = await admin
     .from('whatsapp_groups')
-    .select('id, wa_group_id, name, our_role, participants_count, settings')
+    .select(
+      'id, wa_group_id, name, our_role, participants_count, settings, personal_owner_id'
+    )
     .eq('account_id', channel.accountId)
     .eq('channel_id', channel.id)
     .in('wa_group_id', [...new Set(waGroupIds)]);
@@ -285,6 +287,8 @@ type KnownGroup = {
   our_role: GroupOurRole;
   participants_count?: number;
   settings?: unknown;
+  /** Set on a group of a staff member's personal number (388). */
+  personal_owner_id?: string | null;
 };
 
 /**
@@ -441,8 +445,11 @@ const JOIN_REQUEST_DEDUP_MS = 10 * 60_000;
 
 /**
  * Ring the group's live managers (else the workspace's owners and admins)
- * that someone asked to join. Failure-isolated: a bell that cannot be
- * written is logged, never thrown, so the event still applies.
+ * that someone asked to join. A group on a personal number (388) rings
+ * only its holder, while their profile here is active: it has no manager
+ * rows, and only the holder can approve, on their own phone.
+ * Failure-isolated: a bell that cannot be written is logged, never
+ * thrown, so the event still applies.
  */
 async function notifyJoinRequest(
   admin: SupabaseClient,
@@ -451,15 +458,23 @@ async function notifyJoinRequest(
   waIds: readonly string[]
 ): Promise<void> {
   try {
-    const managers = await admin
-      .from('whatsapp_group_managers')
-      .select('user_id')
-      .eq('group_id', group.id)
-      .eq('account_id', accountId);
-    if (managers.error) throw managers.error;
-    let recipients = ((managers.data ?? []) as Array<{ user_id: string }>).map(
-      (r) => r.user_id
-    );
+    // A personal group's one candidate is its holder; it never has
+    // manager rows, and admins cannot approve on someone's own phone.
+    const holder = group.personal_owner_id ?? null;
+    let recipients: string[];
+    if (holder) {
+      recipients = [holder];
+    } else {
+      const managers = await admin
+        .from('whatsapp_group_managers')
+        .select('user_id')
+        .eq('group_id', group.id)
+        .eq('account_id', accountId);
+      if (managers.error) throw managers.error;
+      recipients = ((managers.data ?? []) as Array<{ user_id: string }>).map(
+        (r) => r.user_id
+      );
+    }
     // A deactivated manager keeps their row: alone, they would get the
     // only bell.
     if (recipients.length > 0) {
@@ -474,7 +489,7 @@ async function notifyJoinRequest(
         (r) => r.user_id
       );
     }
-    if (recipients.length === 0) {
+    if (recipients.length === 0 && !holder) {
       const staff = await admin
         .from('profiles')
         .select('user_id')

@@ -175,6 +175,20 @@ describe('what is looked at', () => {
     expect(desk.whatsappIntake).not.toHaveBeenCalled();
   });
 
+  it('a group on a personal number is never filed from or answered in, even when linked', async () => {
+    db.group = {
+      data: { ...GROUP, personal_owner_id: 'staff-9' },
+      error: null,
+    };
+    await processGroupFile(deps(), REF);
+    expect(groupStore.linkForGroup).not.toHaveBeenCalled();
+    expect(groupStore.record).not.toHaveBeenCalled();
+    expect(desk.whatsappIntake).not.toHaveBeenCalled();
+    expect(groupStore.claimReply).not.toHaveBeenCalled();
+    expect(h.read).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
+  });
+
   it("the copy is read as this account's object (the private bucket's own-account rule)", async () => {
     await processGroupFile(deps(), REF);
     expect(h.read).toHaveBeenCalledTimes(1);

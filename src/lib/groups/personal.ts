@@ -24,8 +24,8 @@ export function personalGroupReadOnly(): GroupHttpError {
 /**
  * Throw the 409 when `group` lives on a personal number. A row read
  * without `personal_owner_id` is asked once (through the caller's
- * client, which could already read the row); a failed read is 503,
- * never a pass.
+ * client, which could already read the row); a failed read is 503 and
+ * no row is 404, never a pass.
  */
 export async function refusePersonalGroup(
   supabase: SupabaseClient,
@@ -42,8 +42,10 @@ export async function refusePersonalGroup(
       console.error('[groups] personal check failed', error.code);
       throw new GroupHttpError(503, 'unavailable', 'Could not load the group');
     }
-    owner = (data as { personal_owner_id?: string | null } | null)
-      ?.personal_owner_id;
+    // No row through the caller's client: a group they cannot see (or
+    // one deleted meanwhile) is not found, never a pass.
+    if (!data) throw new GroupHttpError(404, 'not_found', 'Group not found');
+    owner = (data as { personal_owner_id?: string | null }).personal_owner_id;
   }
   if (owner) throw personalGroupReadOnly();
 }

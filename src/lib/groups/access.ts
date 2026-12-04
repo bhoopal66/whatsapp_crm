@@ -41,7 +41,10 @@ function worksGroup(userId: string, g: GroupAccessFacts): boolean {
  *
  * A group on a personal number (388, `personalOwnerId`) follows the
  * personal-chat rule of 191 (`canViewConversation`): admin, the owner,
- * or `leadsOwner` (the caller leads a team the owner is a member of).
+ * or a team leader with `leadsOwner` (the caller leads a team the owner
+ * is a member of). `leadsOwner` counts only for a team leader, as in
+ * `contact_visibility_people`, which reads led teams only for owner,
+ * admin and team_leader (admins pass by rank already).
  * Creating or managing it grants nothing.
  */
 export function canViewGroup(args: {
@@ -56,7 +59,10 @@ export function canViewGroup(args: {
   if (canViewAllGroups(role)) return true;
   if (!hasMinRole(role, 'viewer')) return false;
   if (group.personalOwnerId) {
-    return group.personalOwnerId === userId || args.leadsOwner === true;
+    return (
+      group.personalOwnerId === userId ||
+      (role === 'team_leader' && args.leadsOwner === true)
+    );
   }
   if (worksGroup(userId, group)) return true;
   if (role !== 'team_leader') return false;
@@ -73,8 +79,8 @@ export function canViewGroup(args: {
  * allocated to (218): appointing a manager is the grant for the group;
  * allocation decides only 1:1 chats and creating groups (canCreateGroup).
  *
- * A group on a personal number (388): the owner or `leadsOwner` (the
- * caller leads the owner), still agent or team leader and while the
+ * A group on a personal number (388): the owner, or a team leader with
+ * `leadsOwner` (the caller leads the owner), still agent or team leader and while the
  * group has a number; creating or managing it grants nothing. In the
  * CRM that set may read and reply only: member, invite, icon, manager
  * and edit actions on a personal group are refused by their routes.
@@ -91,7 +97,10 @@ export function canManageGroup(args: {
   if (role !== 'agent' && role !== 'team_leader') return false;
   if (group.channelId === null) return false;
   if (group.personalOwnerId) {
-    return group.personalOwnerId === userId || args.leadsOwner === true;
+    return (
+      group.personalOwnerId === userId ||
+      (role === 'team_leader' && args.leadsOwner === true)
+    );
   }
   return worksGroup(userId, group);
 }
