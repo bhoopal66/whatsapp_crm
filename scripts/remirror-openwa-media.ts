@@ -63,9 +63,12 @@ async function main() {
   let failed = 0;
   for (const id of ids) {
     const m = (msgs ?? []).find((r) => r.id === id);
-    const label = m
-      ? `${m.id} ${String(m.created_at).slice(0, 16)} ${m.content_type} ${(m.content_text ?? '').slice(0, 50)}`
-      : id;
+    // One log line each: the label carries message text (PR #61).
+    const label = logText(
+      m
+        ? `${m.id} ${String(m.created_at).slice(0, 16)} ${m.content_type} ${(m.content_text ?? '').slice(0, 50)}`
+        : id
+    );
     if (!m) {
       console.log(`  skip ${label}: no such message`);
       failed++;
@@ -151,6 +154,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(e instanceof Error ? e.message : e);
+  console.error(logText(e));
   process.exit(1);
 });
