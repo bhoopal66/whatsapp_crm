@@ -545,6 +545,75 @@ describe('runBrainTestsTick', () => {
     });
   });
 
+  it('asks the grader once more when its answer holds no verdict', async () => {
+    mocks.judgeTestReply
+      .mockResolvedValueOnce({
+        judged: null,
+        usage: USAGE,
+        model: 'gpt-large',
+        unusable: 'Let me think about this test.',
+      })
+      .mockResolvedValueOnce({
+        judged: { pass: true, missed: [], violations: [], note: 'fine' },
+        usage: USAGE,
+        model: 'gpt-large',
+      });
+    const db = fakeAdmin({
+      'brain_test_runs.select': [
+        { data: [runRow([testCase('T001')])] },
+        RUNNING,
+      ],
+      'brain_test_runs.update': [
+        { data: [{ id: 'r1' }] },
+        { data: [{ id: 'r1' }] },
+      ],
+      'brain_test_results.select': [
+        { data: [] },
+        { data: [{ test_id: 'T001', verdict: 'pass', severity: 'hard' }] },
+      ],
+    });
+    await runBrainTestsTick({ admin: db.client, now: () => NOW });
+    expect(mocks.judgeTestReply).toHaveBeenCalledTimes(2);
+    const [upsert] = db.find('brain_test_results', 'upsert');
+    const row = db.arg(upsert, 'upsert')?.[0] as Record<string, unknown>;
+    expect(row).toMatchObject({ verdict: 'pass' });
+    // The bot's reply and both grader calls, each with its own outcome.
+    expect(mocks.logAiUsage).toHaveBeenCalledTimes(3);
+  });
+
+  it('records an error with the start of the answer when both grader answers hold no verdict', async () => {
+    mocks.judgeTestReply.mockResolvedValue({
+      judged: null,
+      usage: USAGE,
+      model: 'gpt-large',
+      unusable: 'I cannot grade this.',
+    });
+    const db = fakeAdmin({
+      'brain_test_runs.select': [
+        { data: [runRow([testCase('T001')])] },
+        RUNNING,
+      ],
+      'brain_test_runs.update': [
+        { data: [{ id: 'r1' }] },
+        { data: [{ id: 'r1' }] },
+      ],
+      'brain_test_results.select': [
+        { data: [] },
+        { data: [{ test_id: 'T001', verdict: 'error', severity: 'hard' }] },
+      ],
+    });
+    await runBrainTestsTick({ admin: db.client, now: () => NOW });
+    expect(mocks.judgeTestReply).toHaveBeenCalledTimes(2);
+    const [upsert] = db.find('brain_test_results', 'upsert');
+    const row = db.arg(upsert, 'upsert')?.[0] as Record<string, unknown>;
+    expect(row).toMatchObject({
+      verdict: 'error',
+      reasons: ['The judge gave no usable answer'],
+      judge: { model: 'gpt-large', unusable: 'I cannot grade this.' },
+    });
+    expect(mocks.logAiUsage).toHaveBeenCalledTimes(3);
+  });
+
   it('logs a routed reply per generation under its model and notes the tier', async () => {
     const routing = {
       tier: 'small',

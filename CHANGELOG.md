@@ -20,6 +20,10 @@ and polish.
 - Who sees whom is the report's own rule: owners, admins and call reviewers everyone, a team leader the teams they lead, everyone else themselves.
 - Apply `supabase/migrations/397_call_work_times.sql`. Until it is applied the section says so and the rest of the report works as before.
 
+### Changed: a chat test is graded again when the judge's answer can't be read
+
+- When the judge model's answer holds no readable verdict, the test is graded once more before it counts as an error. A test that still can't be graded keeps the start of the judge's answer, so you can see what came back. No migration.
+
 ### Added: the knowledge-base embeddings key can be an OpenRouter key (**Migration required: 395**)
 
 - The embeddings key now records whose key it is: OpenAI (as before) or OpenRouter. OpenRouter serves the same OpenAI model (`text-embedding-3-small`, 1536 dimensions), held to OpenAI and Azure, so knowledge already indexed stays searchable without a re-index.

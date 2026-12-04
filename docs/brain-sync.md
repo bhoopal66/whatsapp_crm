@@ -166,6 +166,7 @@ test's flag is one of the bundle's hand-over flags.
 Reading results:
 
 - Results come back per test, with the reply and the judge's reasoning.
+- When the judge's answer holds no readable verdict, it is asked once more (both calls are counted). If the second answer can't be read either, the test is marked as an error and keeps the first 500 characters of that answer, so you can see what came back.
 - The release bar is: every hard test passes.
 - A rate limit is retried. Any other error is recorded on that test only.
 
