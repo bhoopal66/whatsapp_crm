@@ -38,6 +38,7 @@ import { isGroupId } from '@/lib/whatsapp/groups';
 import {
   getChatHistory,
   listChats,
+  OpenWAError,
   type OpenWAChatSummary,
   type OpenWAHistoryMessage,
 } from '@/lib/whatsapp/openwa-api';
@@ -56,7 +57,6 @@ import {
   PENDING_PAGE,
   READ_MARGIN_MS,
   ROW_BATCH,
-  errorText,
   historyText,
   isRetryableRead,
   numberIsDown,
@@ -84,6 +84,29 @@ export interface GroupHistoryRow {
   media: null;
   status: 'sent' | null;
   created_at: string;
+  received_at: string;
+}
+
+/**
+ * What a log line or `last_error` may say about a failure: a status or
+ * code, never the gateway's message (it can name a chat id, which holds
+ * a phone number).
+ */
+function errorCode(err: unknown): string {
+  if (err instanceof StopTick) return err.message;
+  if (err instanceof OpenWAError) return `openwa_${err.status}`;
+  const e = err as { name?: unknown; message?: unknown; code?: unknown };
+  if (e?.name === 'AbortError' || e?.name === 'TimeoutError') return 'timeout';
+  if (/timed? ?out/i.test(String(e?.message ?? ''))) return 'timeout';
+  if (typeof e?.code === 'string' && /^\w{1,20}$/.test(e.code)) {
+    return `error_${e.code}`;
+  }
+  return 'error';
+}
+
+/** A database error as its code only (the message can echo row data). */
+function dbCode(error: { code?: string | null }): string {
+  return `db_${error.code || 'unknown'}`;
 }
 
 function nonEmpty(value: unknown): string | null {
@@ -108,6 +131,7 @@ export function groupHistoryMessageToRow(
   const text = historyText(msg);
   if (!text) return null;
   const fromMe = msg.fromMe === true;
+  const createdAt = new Date(msg.timestamp * 1000).toISOString();
   return {
     account_id: ctx.accountId,
     group_id: ctx.groupId,
@@ -120,7 +144,10 @@ export function groupHistoryMessageToRow(
     body: boundStoredText(text),
     media: null,
     status: fromMe ? 'sent' : null,
-    created_at: new Date(msg.timestamp * 1000).toISOString(),
+    created_at: createdAt,
+    // Not now(): the unread count compares received_at with the reader's
+    // marker, and a history row is old news, not an arrival (146).
+    received_at: createdAt,
   };
 }
 
@@ -212,7 +239,7 @@ async function enqueue(admin: SupabaseClient): Promise<number> {
     .eq('provider', 'openwa')
     .eq('status', 'connected')
     .not('connected_at', 'is', null);
-  if (error) throw new StopTick(`enqueue: ${error.message}`);
+  if (error) throw new StopTick(`enqueue: ${dbCode(error)}`);
   const rows = (
     (data ?? []) as Array<{
       id: string;
@@ -231,7 +258,7 @@ async function enqueue(admin: SupabaseClient): Promise<number> {
   const { error: insertError } = await admin
     .from(JOBS)
     .upsert(rows, { onConflict: 'config_id', ignoreDuplicates: true });
-  if (insertError) throw new StopTick(`enqueue: ${insertError.message}`);
+  if (insertError) throw new StopTick(`enqueue: ${dbCode(insertError)}`);
   return rows.length;
 }
 
@@ -263,7 +290,7 @@ export async function runPersonalGroupImportTick(
     result.enqueued = await enqueue(admin);
   } catch (err) {
     // A failed enqueue still lets an existing job progress.
-    console.error('[group-import] enqueue failed:', errorText(err));
+    console.error('[group-import] enqueue failed:', errorCode(err));
   }
 
   let job: ImportRow;
@@ -271,13 +298,13 @@ export async function runPersonalGroupImportTick(
     const { data, error } = await admin.rpc('claim_personal_group_import', {
       p_lease_seconds: Math.ceil(opts.budgetMs / 1000) + 30,
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new StopTick(`claim: ${dbCode(error)}`);
     const claimed = (Array.isArray(data) ? data[0] : data) as
       ImportRow | null | undefined;
     if (!claimed) return result;
     job = claimed;
   } catch (err) {
-    console.error('[group-import] claim failed:', errorText(err));
+    console.error('[group-import] claim failed:', errorCode(err));
     return result;
   }
 
@@ -294,7 +321,7 @@ export async function runPersonalGroupImportTick(
   try {
     await work(admin, job, state, { now, deadline, sleep, pauseMs, result });
   } catch (err) {
-    state.lastError = errorText(err);
+    state.lastError = errorCode(err);
     console.error(
       '[group-import] job',
       job.config_id,
@@ -343,7 +370,7 @@ async function work(
     .select(`${CHANNEL_COLUMNS}, connected_at`)
     .eq('id', job.config_id)
     .maybeSingle();
-  if (error) throw new StopTick(`config: ${error.message}`);
+  if (error) throw new StopTick(`config: ${dbCode(error)}`);
   // Deleted between claim and now: the cascade takes the job with it.
   if (!row) return;
   const channel = toChannel(row as unknown as ChannelRow);
@@ -365,7 +392,7 @@ async function work(
       channel.personalUserId
     );
   } catch (err) {
-    throw new StopTick(`owner: ${errorText(err)}`);
+    throw new StopTick(`owner: ${errorCode(err)}`);
   }
   if (!ownerLive) {
     state.status = 'paused';
@@ -393,7 +420,7 @@ async function work(
       channel.id
     );
   } catch (err) {
-    throw new StopTick(`submission groups: ${errorText(err)}`);
+    throw new StopTick(`submission groups: ${errorCode(err)}`);
   }
 
   let first = true;
@@ -405,7 +432,7 @@ async function work(
       .eq('status', 'pending')
       .order('chat_ts', { ascending: false, nullsFirst: false })
       .limit(PENDING_PAGE);
-    if (pendingError) throw new StopTick(`groups: ${pendingError.message}`);
+    if (pendingError) throw new StopTick(`groups: ${dbCode(pendingError)}`);
     const groups = (pending ?? []) as ImportGroupRow[];
     if (groups.length === 0) break;
     for (const group of groups) {
@@ -445,7 +472,7 @@ async function listInto(
         offset: page * CHAT_PAGE,
       });
     } catch (err) {
-      throw new StopTick(`list chats: ${errorText(err)}`);
+      throw new StopTick(`list chats: ${errorCode(err)}`);
     }
     const rows = chats.filter(isImportableGroupChat).map((c) => ({
       config_id: job.config_id,
@@ -464,7 +491,7 @@ async function listInto(
           onConflict: 'config_id,chat_id',
           ignoreDuplicates: true,
         });
-      if (error) throw new StopTick(`save groups: ${error.message}`);
+      if (error) throw new StopTick(`save groups: ${dbCode(error)}`);
     }
     total += rows.length;
     if (chats.length < CHAT_PAGE) break;
@@ -483,7 +510,7 @@ async function updateGroup(
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('config_id', configId)
     .eq('chat_id', chatId);
-  if (error) throw new StopTick(`group update: ${error.message}`);
+  if (error) throw new StopTick(`group update: ${dbCode(error)}`);
 }
 
 /**
@@ -512,7 +539,7 @@ async function fileGroup(
   try {
     saved = await persistGroupSnapshot(admin, channel, snapshot);
   } catch (err) {
-    throw new GroupDbError(`file group: ${errorText(err)}`);
+    throw new GroupDbError(`file group: ${errorCode(err)}`);
   }
   if (!saved) return null;
   await updateGroup(admin, job.config_id, group.chat_id, {
@@ -576,7 +603,7 @@ async function importGroup(
           ignoreDuplicates: true,
         })
         .select('id');
-      if (error) throw new GroupDbError(`import rows: ${error.message}`);
+      if (error) throw new GroupDbError(`import rows: ${dbCode(error)}`);
       imported += (data ?? []).length;
     }
 
@@ -597,7 +624,7 @@ async function importGroup(
       await updateGroup(admin, job.config_id, group.chat_id, {
         ...(giveUp ? { status: 'failed' } : {}),
         attempts,
-        last_error: err.message,
+        last_error: errorCode(err),
       });
       if (!giveUp) throw err;
       state.groupsDone++;
@@ -606,7 +633,7 @@ async function importGroup(
     if (err instanceof StopTick || (await numberIsDown(err, channel)))
       throw err;
     const attempts = (group.attempts ?? 0) + 1;
-    const message = errorText(err);
+    const message = errorCode(err);
     const giveUp =
       !isRetryableRead(err) || attempts >= MAX_ATTEMPTS || limit <= MIN_LIMIT;
     await updateGroup(

@@ -65,7 +65,15 @@ describe('groupHistoryMessageToRow', () => {
       media: null,
       status: null,
       created_at: new Date(1700000000 * 1000).toISOString(),
+      received_at: new Date(1700000000 * 1000).toISOString(),
     });
+  });
+
+  // 146: the unread count compares received_at with the reader's marker;
+  // a default of now() would show every imported message as unread.
+  it('dates arrival as the message itself, not as now', () => {
+    const row = groupHistoryMessageToRow(msg({ body: 'old' }), ctx);
+    expect(row?.received_at).toBe(row?.created_at);
   });
 
   it('files an @lid author under its phone, and our own message as sent', () => {
@@ -329,6 +337,21 @@ describe('runPersonalGroupImportTick', () => {
     // Filed once: a retry keeps the row the group was filed as.
     expect(persistMock).toHaveBeenCalledTimes(1);
     expect(db.tables.personal_group_imports[0].status).toBe('done');
+  });
+
+  it('records and logs a failure as a code, never the gateway text', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    listChatsMock.mockRejectedValue(
+      new OpenWAError('chat 120363000000000001@g.us not found', 404)
+    );
+    const db = fakeDb({ whatsapp_config: [configRow()] });
+    await runPersonalGroupImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+    const job = db.tables.personal_group_imports[0];
+    expect(job.last_error).toBe('list chats: openwa_404');
+    expect(JSON.stringify(errSpy.mock.calls)).not.toContain('120363');
   });
 
   it('resumes a group after a stopped tick, once its lease ran out', async () => {

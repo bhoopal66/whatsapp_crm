@@ -620,7 +620,13 @@ export async function listGroupsWithStatus(
     } catch (err) {
       // One unreadable group (a community parent, a group just left)
       // must not hide the rest; the list is then not the whole set.
-      console.error('[groups] OpenWA group read failed', summary.id, err);
+      // Channel id and status only: a group id holds a phone number and the
+      // gateway's message can name it.
+      console.error(
+        '[groups] OpenWA group read failed',
+        args.channel.id,
+        err instanceof OpenWAError ? err.status : 'error'
+      );
       complete = false;
     }
   }

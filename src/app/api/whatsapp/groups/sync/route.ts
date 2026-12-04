@@ -15,7 +15,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, assertSalesAccess } from '@/lib/auth/account';
-import { canHostGroups, canSyncGroups } from '@/lib/groups/access';
+import { canCreateGroupsOn, canSyncGroups } from '@/lib/groups/access';
 import {
   GroupHttpError,
   groupErrorResponse,
@@ -67,8 +67,14 @@ export async function POST() {
     // loadChannels skips a number whose token will not decrypt.
     const channels = (await loadChannels(admin, ctx.accountId)).filter(
       (c) =>
-        // Personal numbers too (388): their owners' groups are listed.
-        canHostGroups({ provider: c.provider }) && c.status !== 'disconnected'
+        // Company numbers only (Whapi, company OpenWA). A personal number's
+        // groups come from the import job (389) and live discovery: its
+        // per-group gateway reads would eat this route's time budget
+        // (OpenWA sorts first) before the Whapi company groups are reached.
+        canCreateGroupsOn({
+          provider: c.provider,
+          is_personal: c.isPersonal,
+        }) && c.status !== 'disconnected'
     );
 
     let synced = 0;

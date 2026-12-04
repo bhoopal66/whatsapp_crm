@@ -199,8 +199,9 @@ describe('POST /api/whatsapp/groups/sync', () => {
     expect(mocks.updates).toEqual([]);
   });
 
-  // 388: personal numbers host their owners' groups, so Sync walks them too.
-  it('walks company and personal OpenWA numbers', async () => {
+  // Personal numbers are left to the import job (389) and live discovery:
+  // their per-group reads would eat Sync's budget before Whapi is reached.
+  it('skips personal numbers and walks the company ones', async () => {
     mocks.loadChannels.mockResolvedValue([
       {
         id: CH,
@@ -222,11 +223,11 @@ describe('POST /api/whatsapp/groups/sync', () => {
         args.channel.id === CH ? [group(1), group(2)] : [group(3)]
     );
     const res = await POST();
-    expect(await res.json()).toMatchObject({ channels: 2, synced: 3 });
-    expect(mocks.listGroups).toHaveBeenCalledTimes(2);
+    expect(await res.json()).toMatchObject({ channels: 1, synced: 2 });
+    expect(mocks.listGroups).toHaveBeenCalledTimes(1);
     expect(
       mocks.listGroups.mock.calls.map((c) => c[0].channel.id).sort()
-    ).toEqual([CH, 'personal-1'].sort());
+    ).toEqual([CH]);
     expect(mocks.listGroups.mock.calls[0][0].deadline).toEqual(
       expect.any(Number)
     );

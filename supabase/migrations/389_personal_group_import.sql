@@ -92,7 +92,9 @@ GRANT ALL ON public.personal_group_imports TO service_role;
 GRANT ALL ON public.personal_group_import_groups TO service_role;
 
 -- 191's claim, on this file's table: the oldest open job whose lease has
--- run out, leased for p_lease_seconds.
+-- run out, leased for p_lease_seconds. A number whose 191 chat-history
+-- import is still open (exists, not done/failed) is left alone: two
+-- imports must not read one gateway session at once.
 CREATE OR REPLACE FUNCTION public.claim_personal_group_import(p_lease_seconds int)
 RETURNS SETOF public.personal_group_imports
 LANGUAGE plpgsql
@@ -112,6 +114,10 @@ BEGIN
      SELECT j.config_id FROM personal_group_imports j
       WHERE j.status IN ('queued', 'listing', 'running', 'paused')
         AND (j.lease_until IS NULL OR j.lease_until < now())
+        AND NOT EXISTS (
+          SELECT 1 FROM personal_history_imports h
+           WHERE h.config_id = j.config_id
+             AND h.status NOT IN ('done', 'failed'))
       ORDER BY j.created_at, j.config_id
       LIMIT 1
       FOR UPDATE SKIP LOCKED)

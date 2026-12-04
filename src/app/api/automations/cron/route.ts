@@ -1129,55 +1129,47 @@ function scheduleAssistHousekeeping() {
  */
 const personalImportDue = everyInterval(60_000);
 
-function schedulePersonalHistoryImport() {
+async function runPersonalHistoryImport() {
   try {
-    if (!personalImportDue()) return;
-    after(async () => {
-      try {
-        await runPersonalHistoryImportTick(supabaseAdmin(), {
-          budgetMs: 40_000,
-        });
-      } catch (err) {
-        console.error(
-          '[automations-cron] personal history import failed:',
-          err instanceof Error ? err.message : err
-        );
-      }
+    await runPersonalHistoryImportTick(supabaseAdmin(), {
+      budgetMs: 40_000,
     });
   } catch (err) {
     console.error(
-      '[automations-cron] could not schedule the personal history import:',
+      '[automations-cron] personal history import failed:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+async function runPersonalGroupImport() {
+  try {
+    await runPersonalGroupImportTick(supabaseAdmin(), {
+      budgetMs: 40_000,
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] personal group import failed:',
       err instanceof Error ? err.message : err
     );
   }
 }
 
 /**
- * The personal-number group import (migration 389: each personal
- * number's groups and their text history, once) runs on the same terms
- * as the history import above: at most once a minute per process, inside
- * after(), a 40 s slice. The tick never throws; a failure is only logged.
+ * Both imports read personal numbers' gateway sessions, so their ticks
+ * run one after the other inside one after() (191 first), and the group
+ * import skips a number whose 191 job is still open (claim, 389).
  */
-const personalGroupImportDue = everyInterval(60_000);
-
-function schedulePersonalGroupImport() {
+function schedulePersonalImports() {
   try {
-    if (!personalGroupImportDue()) return;
+    if (!personalImportDue()) return;
     after(async () => {
-      try {
-        await runPersonalGroupImportTick(supabaseAdmin(), {
-          budgetMs: 40_000,
-        });
-      } catch (err) {
-        console.error(
-          '[automations-cron] personal group import failed:',
-          err instanceof Error ? err.message : err
-        );
-      }
+      await runPersonalHistoryImport();
+      await runPersonalGroupImport();
     });
   } catch (err) {
     console.error(
-      '[automations-cron] could not schedule the personal group import:',
+      '[automations-cron] could not schedule the personal history import:',
       err instanceof Error ? err.message : err
     );
   }
@@ -1468,8 +1460,7 @@ export async function GET(request: Request) {
   schedulePushDispatch();
   scheduleCalendarReminders();
   scheduleAssistHousekeeping();
-  schedulePersonalHistoryImport();
-  schedulePersonalGroupImport();
+  schedulePersonalImports();
   scheduleHrSweep();
   scheduleDeskTrayEscalation();
   scheduleGroupIntakeRetry();

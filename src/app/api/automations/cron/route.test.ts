@@ -38,6 +38,8 @@ const h = vi.hoisted(() => ({
   automsgDrain: vi.fn(),
   notetaker: vi.fn(),
   groupRetry: vi.fn(),
+  personalHistory: vi.fn(),
+  personalGroups: vi.fn(),
   automsgNudges: vi.fn(),
   responseSweep: vi.fn(),
   interrupted: vi.fn(),
@@ -199,6 +201,12 @@ vi.mock('@/lib/notetaker/sessions', () => ({
 vi.mock('@/lib/desk/group-intake-retry', () => ({
   runGroupIntakeRetry: h.groupRetry,
 }));
+vi.mock('@/lib/whatsapp/personal-history-import', () => ({
+  runPersonalHistoryImportTick: h.personalHistory,
+}));
+vi.mock('@/lib/groups/personal-group-import', () => ({
+  runPersonalGroupImportTick: h.personalGroups,
+}));
 
 /** Calls of one RPC: the edge purge, push purge and calendar sweep share `rpc`. */
 const rpcCalls = (name: string) =>
@@ -249,6 +257,8 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ checked: 0, finished: 0, failed: 0 });
   h.automsgNudges.mockReset().mockResolvedValue(0);
+  h.personalHistory.mockReset().mockResolvedValue(undefined);
+  h.personalGroups.mockReset().mockResolvedValue(undefined);
   h.groupRetry
     .mockReset()
     .mockResolvedValue({ claimed: 0, rerun: 0, skipped: 0, failed: 0 });
@@ -285,6 +295,38 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('GET /api/automations/cron — the personal-number imports', () => {
+  it('runs the group import only after the 191 history import has finished', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    const log: string[] = [];
+    h.personalHistory.mockImplementation(async () => {
+      log.push('history:start');
+      await new Promise((r) => setTimeout(r, 1_000));
+      log.push('history:end');
+    });
+    h.personalGroups.mockImplementation(async () => {
+      log.push('groups:start');
+    });
+    await GET(req());
+    // Every after() callback runs side by side, as in production.
+    const all = Promise.all(h.afterCallbacks.splice(0).map((cb) => cb()));
+    await vi.advanceTimersByTimeAsync(2_000);
+    await all;
+    expect(log).toEqual(['history:start', 'history:end', 'groups:start']);
+  });
+
+  it('still runs the group import when the history import throws', async () => {
+    vi.resetModules();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { GET } = await import('./route');
+    h.personalHistory.mockRejectedValue(new Error('boom'));
+    await GET(req());
+    await runAfter();
+    expect(h.personalGroups).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('GET /api/automations/cron — a workspace never holds the others', () => {
