@@ -2,12 +2,22 @@
 
 ### AI (`lib/ai/*`)
 
-Bring-your-own-key: the account stores an OpenAI or Anthropic key
-(encrypted) plus an optional separate embeddings key. `providers/`
-holds the two HTTP clients behind one shape; `generate.ts` drafts,
+Bring-your-own-key: the account stores an OpenAI, Anthropic or
+DeepSeek key (encrypted) plus an optional separate embeddings key
+(always OpenAI: DeepSeek has none). `providers/` holds the HTTP
+clients behind one shape (DeepSeek over `openai-compatible.ts`,
+non-thinking mode); `generate.ts` drafts,
 `auto-reply.ts` is the bot (per-conversation reply cap, `handoff.ts`
 hands the thread to a human and stamps `ai_handoff_summary`),
 `usage.ts` logs token spend.
+
+**The provider list lives twice: change both.** `AI_PROVIDERS`
+(`types.ts`) ↔ the provider CHECKs on `ai_configs`, `ai_usage_log`
+and `message_translations` (029, 033, 154; widened by 390), and
+`AI_DESTINATIONS` (`lib/privacy/ai-transfer.ts`) ↔
+`ai_transfer_log_destination_check` (224, 390). A new provider is a
+new migration restating each CHECK; `provider-parity.test.ts` reads
+the migrations and fails when the newest CHECK and the TS list differ.
 
 **Deterministic gates run before any token is spent** (migration 052,
 `escalation.ts`): an escalation-keyword match on the latest customer

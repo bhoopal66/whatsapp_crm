@@ -8,7 +8,8 @@
 
 /** The chat providers an account can bring a key for. The same list is
  *  every provider CHECK in the database (029, 033, 154; 390 added
- *  'deepseek'): change one, change both. */
+ *  'deepseek'): change one, change both. `provider-parity.test.ts`
+ *  fails when they differ. */
 export const AI_PROVIDERS = ['openai', 'anthropic', 'deepseek'] as const;
 
 export type AiProvider = (typeof AI_PROVIDERS)[number];

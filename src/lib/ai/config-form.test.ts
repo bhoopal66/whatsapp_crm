@@ -4,11 +4,13 @@ import {
   MASKED_KEY,
   aiConfigFormFromResponse,
   aiConfigRequestBody,
+  aiProviderHints,
   applyAiSaveResult,
   applyKeyFieldEvent,
   buildAiSavePlan,
   emptyAiConfigForm,
   isAiConfigFormDirty,
+  switchAiProvider,
   toggleSensitiveReply,
   willHaveEmbeddingsKey,
   type AiConfigFormValues,
@@ -89,6 +91,56 @@ describe('emptyAiConfigForm for DeepSeek', () => {
     expect(blank.model).toBe('deepseek-flash');
     expect(blank.modelSmall).toBe('deepseek-flash');
     expect(blank.modelLarge).toBe('deepseek-v4-pro');
+  });
+});
+
+describe('switchAiProvider', () => {
+  it('OpenAI → DeepSeek → Anthropic swaps every default model', () => {
+    const ds = switchAiProvider(emptyAiConfigForm('openai'), 'deepseek');
+    expect([ds.provider, ds.model, ds.modelSmall, ds.modelLarge]).toEqual([
+      'deepseek',
+      'deepseek-flash',
+      'deepseek-flash',
+      'deepseek-v4-pro',
+    ]);
+    const an = switchAiProvider(ds, 'anthropic');
+    expect([an.model, an.modelSmall, an.modelLarge]).toEqual([
+      'claude-haiku-4-5-20251001',
+      'claude-haiku-5-5',
+      'claude-opus-5-5',
+    ]);
+  });
+
+  it('keeps a model the admin typed, and fills a blank one', () => {
+    const typed = {
+      ...emptyAiConfigForm('deepseek'),
+      model: 'deepseek-custom',
+      modelSmall: '',
+    };
+    const next = switchAiProvider(typed, 'openai');
+    expect(next.model).toBe('deepseek-custom');
+    expect(next.modelSmall).toBe('gpt-5.4-nano');
+    expect(next.modelLarge).toBe('gpt-5.5');
+  });
+});
+
+describe('aiProviderHints', () => {
+  it('warns about China and embeddings for DeepSeek only', () => {
+    expect(aiProviderHints('deepseek')).toEqual({
+      dataInChina: true,
+      needsOpenAiForEmbeddings: true,
+      sameKeyForEmbeddings: false,
+    });
+    expect(aiProviderHints('openai')).toEqual({
+      dataInChina: false,
+      needsOpenAiForEmbeddings: false,
+      sameKeyForEmbeddings: true,
+    });
+    expect(aiProviderHints('anthropic')).toEqual({
+      dataInChina: false,
+      needsOpenAiForEmbeddings: false,
+      sameKeyForEmbeddings: false,
+    });
   });
 });
 

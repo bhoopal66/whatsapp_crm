@@ -165,7 +165,10 @@ sweeps once a day:
 
 These features send customer text to providers outside the UAE:
 
-- the AI reply bot, drafts and translation (OpenAI or Anthropic, your key);
+- the AI reply bot, drafts and translation (OpenAI, Anthropic or
+  DeepSeek, your key). **DeepSeek processes and stores data in China**
+  (its privacy policy); it is its own destination in the transfer
+  register (`deepseek`, migration 390), never logged as OpenAI;
 - HR AI drafts;
 - semantic search of the knowledge base (OpenAI embeddings);
 - the safety checks and insights (Jev / TypeSafe, US);

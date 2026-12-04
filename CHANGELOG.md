@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: DeepSeek as an AI provider (**Migration required: 390**)
+
+- Settings → AI Agents → Assistant → Provider now offers **DeepSeek**, next to OpenAI and Anthropic. It is the cheapest choice: per 1M tokens, `deepseek-flash` (the default Small and Standard model) costs $0.30 in / $1.20 out at peak and half that off-peak, `deepseek-v4-pro` (the default Large model) $1.32 / $3.96 at peak; peak is 01:00–04:00 and 06:00–10:00 UTC, Monday to Friday (DeepSeek's prices, read 2026-12-04). The bot always uses its non-thinking mode.
+- **DeepSeek processes and stores data in China.** The screen says so when it is picked: customer chats sent to the AI go there. The privacy transfer register logs it as its own destination.
+- DeepSeek has no embeddings: knowledge-base meaning search still needs the separate OpenAI embeddings key (without one the bot searches by keywords), and text-to-speech and transcription still use an OpenAI key.
+- Switching provider now also swaps a DeepSeek default model for the new provider's default.
+- Self-hosting: apply `supabase/migrations/390_deepseek_provider.sql` before the new build.
+
 ### Fixed: the AI bot's hand-off message and retrieval threshold
 
 - When the bot hands a chat to a person without writing its own closing line, the customer now gets the configured hand-off message instead of silence (the playground and the chat tests show the same); Settings → AI Agents keeps the retrieval threshold, hand-off message and escalation keywords editable while auto-reply is off, since the playground and the chat tests use them. No migration.

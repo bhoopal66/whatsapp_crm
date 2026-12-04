@@ -18,8 +18,16 @@ import { AiError } from '@/lib/ai/types';
 /** Where customer text goes. Each chat provider is its own destination:
  *  DeepSeek (390) processes and stores data in China, so it is never
  *  logged as 'openai' although it speaks OpenAI's format. The list is
- *  224's `ai_transfer_log_destination_check` (widened by 390). */
-export type AiDestination = 'openai' | 'anthropic' | 'deepseek' | 'typesafe';
+ *  224's `ai_transfer_log_destination_check` (widened by 390): change
+ *  one, change both (`src/lib/ai/provider-parity.test.ts`). */
+export const AI_DESTINATIONS = [
+  'openai',
+  'anthropic',
+  'deepseek',
+  'typesafe',
+] as const;
+
+export type AiDestination = (typeof AI_DESTINATIONS)[number];
 
 const PROVIDER_DESTINATIONS: readonly string[] = [
   'openai',

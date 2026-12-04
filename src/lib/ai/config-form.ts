@@ -1,5 +1,5 @@
 import { AI_PROVIDER_DEFAULT_MODEL, AI_TIER_DEFAULT_MODELS } from './defaults';
-import { isAiProvider, type AiProvider } from './types';
+import { AI_PROVIDERS, isAiProvider, type AiProvider } from './types';
 
 /**
  * The AI Agents screen's config form (GET/POST /api/ai/config) as plain
@@ -237,6 +237,64 @@ export function willHaveEmbeddingsKey(
 ): boolean {
   if (typedKey(values.embeddingsKeyEdited, values.embeddingsKey)) return true;
   return hasStored && !values.embeddingsKeyRemoved;
+}
+
+// A model field holds a provider default (or nothing) unless the admin
+// typed their own model, so only then does a provider switch keep it.
+// Every provider's default counts: DeepSeek → Anthropic must not keep
+// 'deepseek-flash' as an Anthropic model.
+function isDefaultModel(
+  value: string,
+  defaults: (p: AiProvider) => string
+): boolean {
+  return value.trim() === '' || AI_PROVIDERS.some((p) => value === defaults(p));
+}
+
+/** The provider dropdown changed: swap each model field that holds a
+ *  default (or nothing) for the new provider's default. */
+export function switchAiProvider(
+  values: AiConfigFormValues,
+  next: AiProvider
+): AiConfigFormValues {
+  const tier = AI_TIER_DEFAULT_MODELS[next];
+  return {
+    ...values,
+    provider: next,
+    model: isDefaultModel(values.model, (p) => AI_PROVIDER_DEFAULT_MODEL[p])
+      ? AI_PROVIDER_DEFAULT_MODEL[next]
+      : values.model,
+    modelSmall: isDefaultModel(
+      values.modelSmall,
+      (p) => AI_TIER_DEFAULT_MODELS[p].small
+    )
+      ? tier.small
+      : values.modelSmall,
+    modelLarge: isDefaultModel(
+      values.modelLarge,
+      (p) => AI_TIER_DEFAULT_MODELS[p].large
+    )
+      ? tier.large
+      : values.modelLarge,
+  };
+}
+
+/** Which provider notes the Settings screen shows. */
+export interface AiProviderHints {
+  /** The provider processes and stores data in China (DeepSeek, 390). */
+  dataInChina: boolean;
+  /** The provider has no embeddings: meaning search needs a separate
+   *  OpenAI key, else retrieval is keyword-only. */
+  needsOpenAiForEmbeddings: boolean;
+  /** The chat key itself can serve as the embeddings key. */
+  sameKeyForEmbeddings: boolean;
+}
+
+export function aiProviderHints(provider: AiProvider): AiProviderHints {
+  return {
+    dataInChina: provider === 'deepseek',
+    needsOpenAiForEmbeddings: provider === 'deepseek',
+    sameKeyForEmbeddings: provider === 'openai',
+  };
 }
 
 /** The API key to send (POST config / test): undefined = the stored one. */

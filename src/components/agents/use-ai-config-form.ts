@@ -10,16 +10,13 @@ import { invalidateCached } from '@/lib/client-cache';
 import { canEditSettings } from '@/lib/auth/roles';
 import { fetchAccountMembers, staffOnly } from '@/lib/account/members';
 import {
-  AI_PROVIDER_DEFAULT_MODEL,
-  AI_TIER_DEFAULT_MODELS,
-} from '@/lib/ai/defaults';
-import {
   apiKeyPayload,
   applyAiSaveResult,
   applyKeyFieldEvent,
   buildAiSavePlan,
   emptyAiConfigForm,
   readAiConfigResponse,
+  switchAiProvider,
   type AiConfigFormValues,
   type AiSavedState,
   type KeyField,
@@ -33,16 +30,6 @@ export interface ReplyNumber {
   id: string;
   name: string;
   isPrimary: boolean;
-}
-
-// A tier field holds a provider default (or nothing) unless the admin
-// typed their own model, so only then does a provider switch keep it.
-function isDefaultTierModel(value: string, tier: 'small' | 'large'): boolean {
-  return (
-    value.trim() === '' ||
-    value === AI_TIER_DEFAULT_MODELS.openai[tier] ||
-    value === AI_TIER_DEFAULT_MODELS.anthropic[tier]
-  );
 }
 
 /**
@@ -187,23 +174,7 @@ export function useAiConfigForm() {
   // Swap the model defaults when the provider changes, unless the user
   // typed a custom model.
   const changeProvider = (next: AiProvider) =>
-    setValues((v) => {
-      const isDefaultModel =
-        v.model === AI_PROVIDER_DEFAULT_MODEL.openai ||
-        v.model === AI_PROVIDER_DEFAULT_MODEL.anthropic ||
-        v.model.trim() === '';
-      return {
-        ...v,
-        provider: next,
-        model: isDefaultModel ? AI_PROVIDER_DEFAULT_MODEL[next] : v.model,
-        modelSmall: isDefaultTierModel(v.modelSmall, 'small')
-          ? AI_TIER_DEFAULT_MODELS[next].small
-          : v.modelSmall,
-        modelLarge: isDefaultTierModel(v.modelLarge, 'large')
-          ? AI_TIER_DEFAULT_MODELS[next].large
-          : v.modelLarge,
-      };
-    });
+    setValues((v) => switchAiProvider(v, next));
 
   const saved: AiSavedState = {
     configured,
