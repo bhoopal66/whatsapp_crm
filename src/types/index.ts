@@ -401,6 +401,10 @@ export type NotificationType =
   // WhatsApp / came back. Sent to owners and admins, no conversation.
   | 'channel_disconnected'
   | 'channel_reconnected'
+  // Reconnect reminders (391, lib/whatsapp/reconnect-reminders.ts): a
+  // personal number still disconnected, to its holder at 10:00 and 15:00.
+  // meta = {personal: true, config_id, slot}.
+  | 'whatsapp_reconnect_reminder'
   // Durable inbound queue (migration 264): WhatsApp events given up on
   // after every retry. Sent to owners and admins, no conversation.
   | 'inbound_message_failed'

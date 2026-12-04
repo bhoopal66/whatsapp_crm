@@ -1140,6 +1140,9 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'bank_ws_threads',
             'bank_ws_post_retractions',
             'personal_history_imports',
+            // 391: which personal number was reminded to reconnect in
+            // which slot, and its holder. Staff only.
+            'whatsapp_reconnect_reminders',
             'team_activity_alerts',
             'case_file_spec_audit',
             'case_intake_template_audit',

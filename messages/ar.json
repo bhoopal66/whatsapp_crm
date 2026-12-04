@@ -8951,6 +8951,7 @@
       "deal_room_message": "رسائل العملاء والبنوك في غرف الصفقات",
       "channel_disconnected": "انقطاع اتصال رقم WhatsApp",
       "channel_reconnected": "عودة اتصال رقم WhatsApp",
+      "whatsapp_reconnect_reminder": "ما زال رقم WhatsApp الخاص بي غير متصل (تذكير الساعة 10:00 و15:00)",
       "inbound_message_failed": "تعذّر حفظ رسالة WhatsApp",
       "meta_number_alert": "تدهور حالة رقم Meta",
       "retention_failed": "فشل الحذف التلقائي للبيانات (مدة الاحتفاظ)",

@@ -8951,6 +8951,7 @@
       "deal_room_message": "Messages from customers and banks in deal rooms",
       "channel_disconnected": "A WhatsApp number disconnects",
       "channel_reconnected": "A WhatsApp number reconnects",
+      "whatsapp_reconnect_reminder": "My WhatsApp is still disconnected (reminder at 10:00 and 15:00)",
       "inbound_message_failed": "A WhatsApp message could not be saved",
       "meta_number_alert": "The Meta number's health gets worse",
       "retention_failed": "Automatic data removal (retention) fails",

@@ -65,6 +65,7 @@ const TYPE_ICON: Record<Notification['type'], typeof Bell> = {
   response_unassigned: UserX,
   channel_disconnected: WifiOff,
   channel_reconnected: Wifi,
+  whatsapp_reconnect_reminder: WifiOff,
   inbound_message_failed: MailWarning,
   meta_number_alert: ShieldAlert,
   retention_failed: ShieldAlert,
@@ -114,6 +115,7 @@ const TYPE_ICON_CLASS: Partial<Record<Notification['type'], string>> = {
 const FULL_BODY: ReadonlySet<Notification['type']> = new Set([
   'channel_disconnected',
   'channel_reconnected',
+  'whatsapp_reconnect_reminder',
   'inbound_message_failed',
   'work_handed_over',
   'meta_number_alert',
