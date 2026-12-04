@@ -126,6 +126,13 @@ export async function POST(request: Request) {
       });
       throw err;
     });
+    if (result.kind === 'sensitive') {
+      return NextResponse.json({
+        reply: result.reply,
+        handoff: false,
+        handoff_reason: null,
+      });
+    }
     if (result.kind === 'gate') {
       return NextResponse.json({
         reply: result.reply,
@@ -137,14 +144,19 @@ export async function POST(request: Request) {
     // Recorded as a draft (ai_usage_log's mode CHECK knows only
     // auto_reply and draft): playground tokens are real spend on the
     // account's key and used to be invisible in the usage log.
-    void logAiUsage(supabaseAdmin(), {
-      accountId,
-      conversationId: null,
-      mode: 'draft',
-      provider: config.provider,
-      model: config.model,
-      usage: result.usage,
-    });
+    // A routed reply: each generation under the model that ran it.
+    for (const g of result.routing?.generations ?? [
+      { model: config.model, usage: result.usage },
+    ]) {
+      void logAiUsage(supabaseAdmin(), {
+        accountId,
+        conversationId: null,
+        mode: 'draft',
+        provider: config.provider,
+        model: g.model,
+        usage: g.usage,
+      });
+    }
     return NextResponse.json({
       reply: result.reply,
       handoff: result.handoff,

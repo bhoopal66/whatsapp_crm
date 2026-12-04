@@ -44,7 +44,13 @@ import {
   type TriageGateResult,
   type TsRef,
 } from './typesafe-gates';
-import { isGreetingOrThanks, resolveTierModel, routeMessage } from './router';
+import {
+  isGreetingOrThanks,
+  resolveTierModel,
+  routeMessage,
+  type RouteResult,
+  type RouterModelConfig,
+} from './router';
 import { markOptedOut } from './opt-out';
 import { containsSensitiveData } from '@/lib/kb/sensitive';
 import {
@@ -184,6 +190,163 @@ export function retrievalErrored(
   }
   const words = question.trim().split(/\s+/).filter(Boolean).length;
   return words >= RETRIEVAL_GATE_MIN_WORDS;
+}
+
+/**
+ * Gate 2 whole: the search failed (`retrievalErrored`, an `error`
+ * hand-off) or found nothing close enough (`retrievalGateFailure`).
+ * Null when the bot may answer. Shared with `simulateBotReply`.
+ */
+export function knowledgeGateFailure(
+  retrieval: KnowledgeRetrieval,
+  config: Pick<AiConfig, 'retrievalMinScore' | 'strictGrounding'>,
+  question: string
+): RetrievalGateFailure | null {
+  return retrievalErrored(retrieval, config, question)
+    ? {
+        detail: 'Knowledge base search failed',
+        bestScore: null,
+        errored: true,
+      }
+    : retrievalGateFailure(retrieval, config.retrievalMinScore, question);
+}
+
+/**
+ * The sensitive-data warning (migration 081) a customer turn gets instead
+ * of any other answer, or null when it does not apply. Shared with
+ * `simulateBotReply`.
+ */
+export function sensitiveDataReplyFor(
+  config: Pick<AiConfig, 'sensitiveDataReply'>,
+  customerTurn: string
+): string | null {
+  return config.sensitiveDataReply && containsSensitiveData(customerTurn)
+    ? config.sensitiveDataReply
+    : null;
+}
+
+/** The knowledge search for a reply. Shared with `simulateBotReply`. */
+export function retrieveForReply(
+  db: SupabaseClient,
+  accountId: string,
+  config: AiConfig,
+  question: string
+): Promise<KnowledgeRetrieval> {
+  // Arabizi gets the search words for its banking terms.
+  return retrieveKnowledgeScored(
+    db,
+    accountId,
+    config,
+    expandArabiziQuery(question)
+  );
+}
+
+/**
+ * What the customer's open turns ask. `openTurns`: every customer message
+ * since our last one (however old: "Hi" after an unanswered "What are
+ * FAB's charges?" still asks about FAB). When those are only greetings,
+ * the question is an earlier one even if we spoke since: "What are FAB's
+ * charges?", a hand-off farewell, then "Hi" and a person clicking Resume
+ * & reply still asks about FAB. `greetingsOnly` is false when any such
+ * message exists: the small tier and a skipped retrieval are for a true
+ * first "hi". Pure; shared with `simulateBotReply`.
+ */
+export function openQuestionOf(
+  messages: ChatMessage[],
+  inboundText: string | null,
+  question: string
+): {
+  openText: string;
+  openQuestion: string;
+  greetingsOnly: boolean;
+} {
+  const openTurns = openCustomerTurns(messages, inboundText);
+  const openText = openTurns.join('\n') || question;
+  const earlier = earlierCustomerQuestions(messages);
+  const openQuestion =
+    openTurns.length > 0 && openTurns.every(isGreetingOrThanks)
+      ? [...earlier, ...openTurns].join('\n')
+      : openText;
+  const greetingsOnly =
+    openTurns.slice(0, -1).every(isGreetingOrThanks) && earlier.length === 0;
+  return { openText, openQuestion, greetingsOnly };
+}
+
+/**
+ * The tier and model for this reply. A customer triage judged urgent or
+ * ready to apply is worth more than the small model, and the facts: such
+ * a turn is raised to the standard tier, with retrieval. So is an open
+ * question that is not all greetings, or a greeting with an earlier
+ * customer question anywhere in the context: the small tier and a
+ * skipped retrieval are for a true first "hi" / "thanks" alone, and Jev
+ * judges the newest turn, so the earlier ones get the heuristic. Pure;
+ * shared with `simulateBotReply`.
+ */
+export function raiseSmallRoute(
+  routed: RouteResult,
+  config: RouterModelConfig,
+  turn: { urgent: boolean; readyToApply: boolean; greetingsOnly: boolean }
+): RouteResult {
+  return routed.tier === 'small' &&
+    (turn.urgent || turn.readyToApply || !turn.greetingsOnly)
+    ? {
+        ...routed,
+        ...resolveTierModel(config, 'standard'),
+        skipKnowledge: false,
+      }
+    : routed;
+}
+
+/**
+ * The lines the bot's system prompt gets on top of the account's own:
+ * the partner banks (only where the guardrail enforces them), TypeSafe
+ * triage's notes and the Arabizi note. Shared with `simulateBotReply`.
+ */
+export function autoReplyPromptNotes(args: {
+  partners: readonly string[] | null;
+  triageNotes: readonly string[];
+  openQuestion: string;
+}): string[] {
+  return [
+    ...(args.partners ? [partnerBanksPromptLine(args.partners)] : []),
+    ...args.triageNotes,
+    ...(looksArabizi(args.openQuestion) ? [ARABIZI_PROMPT_NOTE] : []),
+  ];
+}
+
+/**
+ * Gate 3's escalation on uncertainty: at most one extra generation,
+ * always on the account's own model (`escalate`), when
+ *   a. the routed tier's model failed and `retriesOnAccountModel` allows
+ *      a retry (the error is rethrown when it does not, or when
+ *      `escalate` reports it could not run);
+ *   b. the small tier, on a model of its own, asked for a person.
+ * `first` is the generation on the routed model. Shared with
+ * `simulateBotReply`.
+ */
+export async function generateOnRoute(args: {
+  route: Pick<RouteResult, 'tier' | 'model'>;
+  accountModel: string;
+  first: () => Promise<{ handoff: boolean }>;
+  /** Ground the turn and regenerate on the account's model; false when
+   *  it could not run (the live dispatch's time budget). */
+  escalate: () => Promise<boolean>;
+  onRetry?: (err: unknown) => void;
+}): Promise<void> {
+  const { route, accountModel } = args;
+  let first: { handoff: boolean };
+  try {
+    first = await args.first();
+  } catch (err) {
+    if (!retriesOnAccountModel(err, route.model, accountModel)) throw err;
+    args.onRetry?.(err);
+    if (!(await args.escalate())) throw err;
+    // That was the one extra generation.
+    return;
+  }
+  if (first.handoff && route.tier === 'small' && route.model !== accountModel) {
+    await args.escalate();
+  }
 }
 
 /**
@@ -773,18 +936,11 @@ export async function dispatchInboundToAiReply(
     // dispatch judges (triage, keywords); retrieval, its gate and the
     // router read the open question, or a "Hi" retrieves nothing and the
     // model answers the earlier question blind.
-    const openTurns = openCustomerTurns(messages, inboundText);
-    const openText = openTurns.join('\n') || question;
-    // When the open turns are only greetings, the question is an earlier
-    // one even if we spoke since: "What are FAB's charges?", a hand-off
-    // farewell, then "Hi" and a person clicking Resume & reply still asks
-    // about FAB. Any such message also rules out the small tier and a
-    // skipped retrieval below — those are for a true first "hi".
-    const earlier = earlierCustomerQuestions(messages);
-    const openQuestion =
-      openTurns.length > 0 && openTurns.every(isGreetingOrThanks)
-        ? [...earlier, ...openTurns].join('\n')
-        : openText;
+    const { openText, openQuestion, greetingsOnly } = openQuestionOf(
+      messages,
+      inboundText,
+      question
+    );
 
     /** Why this contact must not be messaged; throws when unreadable. */
     const contactBlock = async (): Promise<ContactBlock | null> => {
@@ -1116,8 +1272,9 @@ export async function dispatchInboundToAiReply(
     // from this dispatch. The pipeline's opt-out watch
     // (typesafe-watch.ts) still triages the message, but only after
     // redact() has replaced the identifier.
-    if (config.sensitiveDataReply && containsSensitiveData(customerTurn)) {
-      const unsent = await sendReply(config.sensitiveDataReply);
+    const sensitiveReply = sensitiveDataReplyFor(config, customerTurn);
+    if (sensitiveReply) {
+      const unsent = await sendReply(sensitiveReply);
       if (unsent) return unsent;
       await record('replied', 'Sensitive-data warning sent');
       return 'replied';
@@ -1269,12 +1426,7 @@ export async function dispatchInboundToAiReply(
         ? 'campaign_reply'
         : 'open_conversation';
     const triageInput = { messages, question, customerTurn, journeyStage };
-    const recentTurns = turnsBefore(messages, openText)
-      .slice(-ROUTE_TURNS)
-      .map((m) => ({
-        from: m.role === 'user' ? ('customer' as const) : ('business' as const),
-        text: m.content,
-      }));
+    const recentTurns = routeTurns(messages, openText);
     const triageHandOff = async (
       handoff: NonNullable<TriageGateResult['handoff']>
     ) => {
@@ -1315,25 +1467,11 @@ export async function dispatchInboundToAiReply(
         ctx: { inFlow: !!flowContext },
       }),
     ]);
-    // The tier and model for this reply. A customer triage judged urgent
-    // or ready to apply is worth more than the small model, and the
-    // facts: such a turn is raised to the standard tier, with retrieval.
-    // So is an open question that is not all greetings, or a greeting
-    // with an earlier customer question anywhere in the context: the
-    // small tier and a skipped retrieval are for a true first "hi" /
-    // "thanks" alone, and Jev judges the newest turn, so the earlier
-    // ones get the heuristic.
-    const greetingsOnly =
-      openTurns.slice(0, -1).every(isGreetingOrThanks) && earlier.length === 0;
-    const route =
-      routed.tier === 'small' &&
-      (triage.urgent || triage.readyToApply || !greetingsOnly)
-        ? {
-            ...routed,
-            ...resolveTierModel(config, 'standard'),
-            skipKnowledge: false,
-          }
-        : routed;
+    const route = raiseSmallRoute(routed, config, {
+      urgent: triage.urgent,
+      readyToApply: triage.readyToApply,
+      greetingsOnly,
+    });
     routing = {
       tier: route.tier,
       model: null,
@@ -1352,29 +1490,13 @@ export async function dispatchInboundToAiReply(
     const retrieve = async () =>
       runPassageGate(tsRef, {
         query: openQuestion,
-        retrieval: await retrieveKnowledgeScored(
-          dbc,
-          accountId,
-          config,
-          // Arabizi gets the search words for its banking terms.
-          expandArabiziQuery(openQuestion)
-        ),
+        retrieval: await retrieveForReply(dbc, accountId, config, openQuestion),
       });
     // Gate 2 — retrieval threshold. When the knowledge base has nothing
     // close enough, hand off rather than let the model improvise, and
     // record the question so the KB can be extended.
     const gapIn = (p: PassageGateResult): RetrievalGateFailure | null =>
-      retrievalErrored(p.retrieval, config, openQuestion)
-        ? {
-            detail: 'Knowledge base search failed',
-            bestScore: null,
-            errored: true,
-          }
-        : retrievalGateFailure(
-            p.retrieval,
-            config.retrievalMinScore,
-            openQuestion
-          );
+      knowledgeGateFailure(p.retrieval, config, openQuestion);
     const noKnowledge = async (gap: RetrievalGateFailure) => {
       if (gap.errored) {
         return handOff('error', gap.detail, config.handoffMessage);
@@ -1404,11 +1526,11 @@ export async function dispatchInboundToAiReply(
     // list up front rather than finding out through a blocked draft.
     // Only where the guardrail acts — elsewhere nothing enforces it.
     const partners = await enforcedPartnerBanks(accountId);
-    const promptNotes = [
-      ...(partners ? [partnerBanksPromptLine(partners)] : []),
-      ...triage.promptNotes,
-      ...(looksArabizi(openQuestion) ? [ARABIZI_PROMPT_NOTE] : []),
-    ];
+    const promptNotes = autoReplyPromptNotes({
+      partners,
+      triageNotes: triage.promptNotes,
+      openQuestion,
+    });
 
     const promptFor = (p: PassageGateResult) =>
       buildSystemPrompt({
@@ -1524,23 +1646,17 @@ export async function dispatchInboundToAiReply(
       return handOff('error', 'AI ran out of time', config.handoffMessage);
     }
     try {
-      try {
-        generated = await generate(route.model, firstTimeoutMs);
-      } catch (err) {
-        if (!retriesOnAccountModel(err, route.model, config.model)) throw err;
-        console.warn(
-          `[ai auto-reply] ${route.tier} model ${route.model} failed (${errorMessage(err)}); retrying on ${config.model}.`
-        );
-        if (!(await escalateOnAccountModel())) throw err;
-      }
-      if (
-        generated?.handoff &&
-        route.tier === 'small' &&
-        !routing.escalated &&
-        route.model !== config.model
-      ) {
-        await escalateOnAccountModel();
-      }
+      await generateOnRoute({
+        route,
+        accountModel: config.model,
+        first: async () =>
+          (generated = await generate(route.model, firstTimeoutMs)),
+        escalate: escalateOnAccountModel,
+        onRetry: (err) =>
+          console.warn(
+            `[ai auto-reply] ${route.tier} model ${route.model} failed (${errorMessage(err)}); retrying on ${config.model}.`
+          ),
+      });
     } catch (err) {
       console.error('[ai auto-reply] provider call failed:', err);
       return handOff('error', errorMessage(err), config.handoffMessage);
@@ -1699,6 +1815,20 @@ export const MIN_GENERATION_MS = 8_000;
 
 /** Turns before the customer's message the router sees. */
 const ROUTE_TURNS = 6;
+
+/** The turns before the open text, as the router and triage see them.
+ *  Shared with `simulateBotReply`. */
+export function routeTurns(
+  messages: ChatMessage[],
+  openText: string
+): { from: 'customer' | 'business'; text: string }[] {
+  return turnsBefore(messages, openText)
+    .slice(-ROUTE_TURNS)
+    .map((m) => ({
+      from: m.role === 'user' ? ('customer' as const) : ('business' as const),
+      text: m.content,
+    }));
+}
 
 /** An approved-answer judgment given less than this is not started. */
 export const MIN_KB_SELECT_MS = 1_500;
