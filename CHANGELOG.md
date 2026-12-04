@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the knowledge-base embeddings key can be an OpenRouter key (**Migration required: 395**)
+
+- The embeddings key now records whose key it is: OpenAI (as before) or OpenRouter. OpenRouter serves the same OpenAI model (`text-embedding-3-small`, 1536 dimensions), held to OpenAI and Azure, so knowledge already indexed stays searchable without a re-index.
+- Texts embedded through OpenRouter are recorded in the AI transfer register under their own destination, `openrouter`. An OpenRouter key (`sk-or-…`) is never sent to OpenAI, and any other key never to OpenRouter.
+- Apply `supabase/migrations/395_openrouter_embeddings.sql` after 390. It adds `ai_configs.embeddings_provider` (default `openai`, so every existing key keeps working) and widens the transfer register's destination list. Re-runnable.
+
 ### Added: Jev spots re-scans of a case's documents (**Migration required: 394**)
 
 - Jev asks whether a new file is the same document as an earlier version, re-scanned. It checks files filed onto a case, which is where re-scans arrive, and uploads waiting to be sorted that name a case and a document. It compares with up to three earlier PDF versions of the same document, never with a file that has the same bytes.

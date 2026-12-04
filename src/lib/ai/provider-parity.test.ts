@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { AI_PROVIDERS } from './types';
+import { AI_PROVIDERS, EMBEDDINGS_PROVIDERS } from './types';
 import { AI_DESTINATIONS } from '@/lib/privacy/ai-transfer';
 
 // The AI provider list lives twice: `AI_PROVIDERS` / `AiDestination` in
@@ -122,6 +122,12 @@ describe('AI provider lists: TS ↔ SQL', () => {
   it(`the newest ${DESTINATION_CHECK} lists exactly AiDestination`, () => {
     expect(newest(DESTINATION_CHECK).values).toEqual(
       [...AI_DESTINATIONS].sort()
+    );
+  });
+
+  it('the newest ai_configs_embeddings_provider_check lists exactly EMBEDDINGS_PROVIDERS', () => {
+    expect(newest('ai_configs_embeddings_provider_check').values).toEqual(
+      [...EMBEDDINGS_PROVIDERS].sort()
     );
   });
 

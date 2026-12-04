@@ -293,7 +293,7 @@ describe('recomputeKbGapTopics', () => {
       topics: 2,
     });
     expect(h.embedTexts).toHaveBeenCalledWith(
-      'sk-e',
+      { provider: 'openai', apiKey: 'sk-e' },
       GAPS.map((g) => g.question).reverse(),
       { deadlineAt: Number.POSITIVE_INFINITY }
     );
@@ -383,9 +383,13 @@ describe('recomputeKbGapTopics', () => {
     expect(
       await recomputeKbGapTopics(TEST_ACCOUNT, { now: NOW, deadlineAt })
     ).toMatchObject({ ok: true, mode: 'lexical', topics: 3 });
-    expect(h.embedTexts).toHaveBeenCalledWith('sk-e', expect.any(Array), {
-      deadlineAt,
-    });
+    expect(h.embedTexts).toHaveBeenCalledWith(
+      { provider: 'openai', apiKey: 'sk-e' },
+      expect.any(Array),
+      {
+        deadlineAt,
+      }
+    );
     warn.mockRestore();
   });
 

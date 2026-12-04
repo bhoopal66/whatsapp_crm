@@ -312,7 +312,9 @@ export async function POST(request: Request) {
     // embed), same "verify before save" discipline as the chat key.
     if (rawEmbeddingsKey) {
       try {
-        await embedTexts(rawEmbeddingsKey, ['ping']);
+        await embedTexts({ provider: 'openai', apiKey: rawEmbeddingsKey }, [
+          'ping',
+        ]);
       } catch (err) {
         if (err instanceof AiError) {
           return NextResponse.json(

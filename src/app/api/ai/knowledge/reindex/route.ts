@@ -1,10 +1,14 @@
-import { NextResponse } from 'next/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
-import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { loadEmbeddingsKey } from '@/lib/ai/config'
-import { supabaseAdmin } from '@/lib/flows/admin-client'
-import { ingestDocument } from '@/lib/ai/knowledge'
-import { AiError } from '@/lib/ai/types'
+import { NextResponse } from 'next/server';
+import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
+import { loadEmbeddingsKey } from '@/lib/ai/config';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
+import { ingestDocument } from '@/lib/ai/knowledge';
+import { AiError } from '@/lib/ai/types';
 
 /**
  * POST /api/ai/knowledge/reindex  (admin+)
@@ -16,26 +20,30 @@ import { AiError } from '@/lib/ai/types'
  */
 export async function POST() {
   try {
-    const { supabase, accountId, userId } = await requireRole('admin')
-    const limit = checkRateLimit(`ai-kb-reindex:${userId}`, RATE_LIMITS.adminAction)
-    if (!limit.success) return rateLimitResponse(limit)
+    const { supabase, accountId, userId } = await requireRole('admin');
+    const limit = checkRateLimit(
+      `ai-kb-reindex:${userId}`,
+      RATE_LIMITS.adminAction
+    );
+    if (!limit.success) return rateLimitResponse(limit);
 
     const { data: docs, error } = await supabase
       .from('ai_knowledge_documents')
       .select('id, content')
-      .eq('account_id', accountId)
+      .eq('account_id', accountId);
     if (error) {
-      console.error('[ai/knowledge/reindex] fetch error:', error)
+      console.error('[ai/knowledge/reindex] fetch error:', error);
       return NextResponse.json(
         { error: 'Failed to load documents' },
-        { status: 500 },
-      )
+        { status: 500 }
+      );
     }
 
-    const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-      supabaseAdmin(),
-      accountId,
-    )
+    const {
+      key: embeddingsApiKey,
+      provider: embeddingsProvider,
+      corrupt,
+    } = await loadEmbeddingsKey(supabaseAdmin(), accountId);
     // The whole point of Reindex is usually to backfill embeddings — so
     // if a key is configured but can't be decrypted, don't quietly do a
     // lexical-only pass and report success. Stop and tell the admin.
@@ -47,20 +55,26 @@ export async function POST() {
           error:
             'Your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key in AI Agents → Assistant). Nothing was reindexed.',
         },
-        { status: 200 },
-      )
+        { status: 200 }
+      );
     }
 
-    let reindexed = 0
+    let reindexed = 0;
     for (const doc of docs ?? []) {
       try {
-        await ingestDocument(supabase, accountId, { embeddingsApiKey }, doc.id, doc.content)
-        reindexed += 1
+        await ingestDocument(
+          supabase,
+          accountId,
+          { embeddingsApiKey, embeddingsProvider },
+          doc.id,
+          doc.content
+        );
+        reindexed += 1;
       } catch (err) {
         // One bad document (e.g. a mid-run embeddings rate-limit) should
         // not abort the whole batch.
-        const message = err instanceof AiError ? err.message : String(err)
-        console.error(`[ai/knowledge/reindex] doc ${doc.id} failed:`, message)
+        const message = err instanceof AiError ? err.message : String(err);
+        console.error(`[ai/knowledge/reindex] doc ${doc.id} failed:`, message);
         return NextResponse.json(
           {
             success: false,
@@ -68,13 +82,13 @@ export async function POST() {
             total: (docs ?? []).length,
             error: `Reindexed ${reindexed}, then hit an error: ${message}`,
           },
-          { status: 200 },
-        )
+          { status: 200 }
+        );
       }
     }
 
-    return NextResponse.json({ success: true, reindexed })
+    return NextResponse.json({ success: true, reindexed });
   } catch (err) {
-    return toErrorResponse(err)
+    return toErrorResponse(err);
   }
 }

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { loadAiConfig } from '@/lib/ai/config';
+import type { AiConfig } from '@/lib/ai/types';
 import { ingestDocument } from '@/lib/ai/knowledge';
 import type { BrainApplySummary, BrainBundle } from './types';
 
@@ -103,12 +104,20 @@ function indexErrorText(err: unknown): string {
   return text.slice(0, INDEX_ERROR_CHARS);
 }
 
-async function embeddingsKey(accountId: string): Promise<string | null> {
+async function embeddingsKey(
+  accountId: string
+): Promise<Pick<AiConfig, 'embeddingsApiKey' | 'embeddingsProvider'> | null> {
   try {
     const config = await loadAiConfig(supabaseAdmin(), accountId, {
       requireActive: false,
     });
-    return config?.embeddingsApiKey ?? null;
+    // The key travels with its provider (395): OpenAI or OpenRouter.
+    return config?.embeddingsApiKey
+      ? {
+          embeddingsApiKey: config.embeddingsApiKey,
+          embeddingsProvider: config.embeddingsProvider,
+        }
+      : null;
   } catch (err) {
     // A key that cannot be decrypted still lets word search work.
     console.error('[brain-sync/apply] ai config error:', err);
@@ -144,7 +153,7 @@ async function reindex(
         await ingestDocument(
           db,
           accountId,
-          { embeddingsApiKey: key },
+          key ?? { embeddingsApiKey: null },
           doc.id,
           text
         );

@@ -2062,3 +2062,10 @@ jobs:
       # precision. Rolled back.
       - name: Verify desk Jev re-scans (394)
         run: supabase db query --local --file supabase/ci/verify-desk-judge-rescans.sql
+
+      # Migration 395: ai_configs.embeddings_provider (openai default,
+      # openrouter, nothing else; readable by a session, the keys still
+      # not) and 'openrouter' as a transfer register destination. Rolled
+      # back.
+      - name: Verify OpenRouter embeddings (395)
+        run: supabase db query --local --file supabase/ci/verify-openrouter-embeddings.sql

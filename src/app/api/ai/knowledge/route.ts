@@ -81,15 +81,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-      supabaseAdmin(),
-      accountId
-    );
+    const {
+      key: embeddingsApiKey,
+      provider: embeddingsProvider,
+      corrupt,
+    } = await loadEmbeddingsKey(supabaseAdmin(), accountId);
     try {
       await ingestDocument(
         supabase,
         accountId,
-        { embeddingsApiKey },
+        { embeddingsApiKey, embeddingsProvider },
         doc.id,
         content
       );
