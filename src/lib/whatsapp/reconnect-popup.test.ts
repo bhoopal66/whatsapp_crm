@@ -12,6 +12,7 @@ import {
   gateNumberState,
   onMyWhatsAppTab,
   readWanted,
+  reconnectCallBusy,
   reconnectGate,
   reconnectHeldBack,
   reconnectPopup,
@@ -362,5 +363,34 @@ describe('reminderNumberName', () => {
 
   it('is empty for a title of another shape', () => {
     expect(reminderNumberName({ title: 'Something else' })).toBe('');
+  });
+});
+
+describe('reconnectCallBusy', () => {
+  const panel = (endedAt: string | null) => ({ endedAt });
+  it('holds the card in a meeting call', () => {
+    expect(reconnectCallBusy(true, null)).toBe(true);
+  });
+  it('holds it while the phone rings', () => {
+    expect(reconnectCallBusy(false, { ringing: {}, panel: null })).toBe(true);
+  });
+  it('holds it while the call panel is open', () => {
+    expect(
+      reconnectCallBusy(false, { ringing: null, panel: panel(null) })
+    ).toBe(true);
+  });
+  it('holds it through the wrap-up after hang-up, where the notes box has focus', () => {
+    expect(
+      reconnectCallBusy(false, {
+        ringing: null,
+        panel: panel('2026-12-04T10:20:00Z'),
+      })
+    ).toBe(true);
+  });
+  it('lets it show with no call', () => {
+    expect(reconnectCallBusy(false, null)).toBe(false);
+    expect(reconnectCallBusy(false, { ringing: null, panel: null })).toBe(
+      false
+    );
   });
 });

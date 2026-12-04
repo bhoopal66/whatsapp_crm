@@ -40,6 +40,7 @@ import { createClient } from '@/lib/supabase/client';
 import { OPENWA_PERSONAL_BASE } from '@/lib/whatsapp/openwa-connect';
 import { parsePersonalNumberInfo } from '@/lib/whatsapp/my-whatsapp';
 import {
+  clearReconnectReminders,
   RECONNECT_GATE_START,
   RECONNECT_HREF,
   RECONNECT_SEED_LIMIT,
@@ -48,6 +49,7 @@ import {
   pendingReminder,
   readWanted,
   reconnectGate,
+  reconnectCallBusy,
   reconnectHeldBack,
   reconnectPopup,
   reminderNumberName,
@@ -97,6 +99,10 @@ export function ReconnectReminderCardView({
       if (!box) return;
       if (e.key === 'Escape') {
         e.preventDefault();
+        // Heard on window in the capture phase, before any dialog
+        // underneath (base-ui listens on document): one Escape answers
+        // this card and closes nothing behind it.
+        e.stopPropagation();
         onLater();
         return;
       }
@@ -109,8 +115,8 @@ export function ReconnectReminderCardView({
       e.preventDefault();
       if (next >= 0) items[next].focus();
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onLater]);
 
   return (
@@ -196,7 +202,10 @@ function ReconnectReminderPopupInner() {
   const [gate, dispatch] = useReducer(reconnectGate, RECONNECT_GATE_START);
   const active = useActiveCall();
   const calls = useCalls();
-  const callActive = isRingerBusy(active?.call.phase ?? null, calls);
+  const callActive = reconnectCallBusy(
+    isRingerBusy(active?.call.phase ?? null, null),
+    calls
+  );
   const held = reconnectHeldBack({ pathname, tab, callActive });
 
   useEffect(() => dispatch({ type: 'held', held }), [held]);
@@ -255,6 +264,15 @@ function ReconnectReminderPopupInner() {
       stale = true;
     };
   }, [wantId, wantRound]);
+
+  // A read that finds the phone linked again clears the bell as well:
+  // otherwise it keeps "Reconnect your WhatsApp" until Settings → Profile.
+  const linkedFor =
+    gateNumberState(gate, pendingId) === 'linked' ? pendingId : null;
+  useEffect(() => {
+    if (linkedFor === null || !userId || !activeWorkspaceId) return;
+    void clearReconnectReminders(createClient(), userId, activeWorkspaceId);
+  }, [linkedFor, userId, activeWorkspaceId]);
 
   const shown = reconnectPopup(rows, {
     activeWorkspaceId,

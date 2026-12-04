@@ -105,6 +105,20 @@ export function pendingReminder(
  * The card waits: on Settings → Profile (the My WhatsApp card is there)
  * or during a call.
  */
+/**
+ * On a call, as this tab can see it: in a meeting, a phone ringing, or
+ * the call panel open, including its wrap-up after hang-up, where the
+ * notes box has the focus. (The meeting-invite ringer's isRingerBusy
+ * counts the panel only until hang-up; this card would cover the notes.)
+ */
+export function reconnectCallBusy(
+  meetingInCall: boolean,
+  phone: { ringing: unknown; panel: unknown } | null
+): boolean {
+  if (meetingInCall) return true;
+  return !!phone && (!!phone.ringing || !!phone.panel);
+}
+
 export function reconnectHeldBack(
   ctx: Pick<ReconnectPopupContext, 'pathname' | 'tab' | 'callActive'>
 ): boolean {
