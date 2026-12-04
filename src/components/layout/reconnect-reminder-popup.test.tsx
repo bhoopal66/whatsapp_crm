@@ -35,6 +35,12 @@ describe('ReconnectReminderCardView', () => {
     expect(html).toContain('Your WhatsApp is disconnected');
   });
 
+  it('takes focus on the card, never on a button an Enter would press', () => {
+    const html = render();
+    expect(html).toMatch(/role="alertdialog"[^>]*tabindex="-1"/);
+    expect(html.toLowerCase()).not.toContain('autofocus');
+  });
+
   it('names the number, the steps and both answers', () => {
     const html = render();
     expect(html).toContain('Sales (…4567)');

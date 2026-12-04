@@ -32,8 +32,8 @@ and polish.
 
 ### Added: reminders to reconnect your own WhatsApp (**Migration required: 391**)
 
-- Staff who linked their own phone (Settings → Profile → My WhatsApp) and whose number has been disconnected for 30 minutes or more get a reminder at 10:00 and 15:00 workspace time (the team activity time zone, else Asia/Dubai) until it is connected again: a bell notification and, where push is on, a push that opens Settings → Profile. Company numbers and numbers never linked are not reminded.
-- Inside the CRM the reminder also opens a "Your WhatsApp is disconnected" card with the steps to link the phone again (WhatsApp → Settings → Linked devices → Link a device). **Reconnect now** goes to the My WhatsApp card; **Later** closes it. Either marks the reminder read.
+- Staff who linked their own phone (Settings → Profile → My WhatsApp) and whose number has been disconnected for 30 minutes or more get a reminder at 10:00 and 15:00 workspace time (the team activity time zone, else Asia/Dubai) until it is connected again. Each is sent within 2 hours of that time, and only for a number that was already down then and has been down for 30 minutes or more: a bell notification and, where push is on, a push that opens Settings → Profile. Company numbers and numbers never linked are not reminded.
+- Inside the CRM the reminder also opens a "Your WhatsApp is disconnected" card with the steps to link the phone again (WhatsApp → Settings → Linked devices → Link a device). **Reconnect now** goes to the My WhatsApp card; **Later** closes it. Either marks the reminder read, and so does linking the phone again. The card waits while you are on a call, and it never takes the keyboard from what you were typing.
 - Self-hosting: apply `supabase/migrations/391_whatsapp_reconnect_reminders.sql` before the new build. If you re-run 308, re-run 391 after it.
 
 ### Fixed: the AI bot's hand-off message and retrieval threshold

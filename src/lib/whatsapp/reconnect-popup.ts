@@ -12,12 +12,22 @@
 //    Profile and the number's status both answer for the active one);
 //  - one card at a time, the newest; answering it marks every older
 //    unread reminder of that workspace read too;
-//  - never on Settings → Profile, where the My WhatsApp card already is;
+//  - never on Settings → Profile, where the My WhatsApp card already is,
+//    and never during a call (phone or meeting): the card sits above the
+//    in-call panel and would cover hang-up and mute. It waits instead;
 //  - never once the number is linked again: a reminder read late must
 //    not claim a reconnected phone is down. Until that is known, wait;
 //    when it cannot be read, remind (a hint shown in error is cheap, a
-//    missed one leaves the number down).
+//    missed one leaves the number down);
+//  - never on a read from before it was held back. The common path is
+//    the push: it opens Settings → Profile without marking the bell
+//    read, the person scans the QR there, then leaves. A read from
+//    before would show "disconnected" for a number that works, so every
+//    hold starts a new round and only a read of that round counts
+//    (`reconnectGate`).
 // ============================================================
+
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Notification, NotificationType } from '@/types';
 import type { NotificationChange } from '@/lib/notifications/store';
@@ -46,6 +56,8 @@ export interface ReconnectPopupContext {
   pathname: string;
   /** The raw `?tab=` value. */
   tab: string | null;
+  /** On a phone call or in a meeting call, ringing included. */
+  callActive: boolean;
   numberState: NumberState;
 }
 
@@ -89,16 +101,143 @@ export function pendingReminder(
   return unreadReminders(rows, activeWorkspaceId)[0] ?? null;
 }
 
+/**
+ * The card waits: on Settings → Profile (the My WhatsApp card is there)
+ * or during a call.
+ */
+export function reconnectHeldBack(
+  ctx: Pick<ReconnectPopupContext, 'pathname' | 'tab' | 'callActive'>
+): boolean {
+  return ctx.callActive || onMyWhatsAppTab(ctx.pathname, ctx.tab);
+}
+
 /** The reminder to show a card for now, or null for none. */
 export function reconnectPopup(
   rows: readonly Notification[],
   ctx: ReconnectPopupContext
 ): Notification | null {
-  if (onMyWhatsAppTab(ctx.pathname, ctx.tab)) return null;
+  if (reconnectHeldBack(ctx)) return null;
   if (ctx.numberState === 'checking' || ctx.numberState === 'linked') {
     return null;
   }
   return pendingReminder(rows, ctx.activeWorkspaceId);
+}
+
+/**
+ * What the pop-up has read of the number, and when. A hold (Settings →
+ * Profile, a call) starts a new round; a read counts only for the round
+ * and the reminder it was made for. So the card shows again after a hold
+ * only on a read made after it: the person may have relinked meanwhile.
+ */
+export interface ReconnectGate {
+  round: number;
+  held: boolean;
+  read: { reminderId: string; round: number; state: NumberState } | null;
+}
+
+export const RECONNECT_GATE_START: ReconnectGate = {
+  round: 0,
+  held: false,
+  read: null,
+};
+
+export type ReconnectGateEvent =
+  | { type: 'held'; held: boolean }
+  | { type: 'read'; reminderId: string; round: number; state: NumberState };
+
+export function reconnectGate(
+  gate: ReconnectGate,
+  event: ReconnectGateEvent
+): ReconnectGate {
+  if (event.type === 'held') {
+    if (event.held === gate.held) return gate;
+    return event.held
+      ? { ...gate, held: true, round: gate.round + 1 }
+      : { ...gate, held: false };
+  }
+  // A read that started before a hold answers for a moment since gone.
+  if (event.round !== gate.round) return gate;
+  return {
+    ...gate,
+    read: {
+      reminderId: event.reminderId,
+      round: event.round,
+      state: event.state,
+    },
+  };
+}
+
+/**
+ * The number's state for the pending reminder in this round: `checking`
+ * until a read of this round is in.
+ */
+export function gateNumberState(
+  gate: ReconnectGate,
+  reminderId: string | null
+): NumberState {
+  const r = gate.read;
+  return reminderId &&
+    r &&
+    r.reminderId === reminderId &&
+    r.round === gate.round
+    ? r.state
+    : 'checking';
+}
+
+/**
+ * The read to start now, or null: one per reminder per round, and none
+ * while the card is held back (`held` is this render's answer; the gate
+ * hears it a moment later).
+ */
+export function readWanted(
+  gate: ReconnectGate,
+  reminderId: string | null,
+  held: boolean
+): { reminderId: string; round: number } | null {
+  if (!reminderId || held || gate.held) return null;
+  if (gateNumberState(gate, reminderId) !== 'checking') return null;
+  return { reminderId, round: gate.round };
+}
+
+/**
+ * Where Tab (or Shift+Tab, `back`) moves focus among the card's `count`
+ * controls from `current` (-1: the card itself or outside it): round and
+ * round, never out of an `aria-modal` card.
+ */
+export function trappedFocusIndex(
+  count: number,
+  current: number,
+  back: boolean
+): number {
+  if (count <= 0) return -1;
+  if (back) return current <= 0 ? count - 1 : current - 1;
+  return current < 0 || current >= count - 1 ? 0 : current + 1;
+}
+
+/**
+ * Marks the holder's unread reconnect reminders of one workspace read,
+ * as the pop-up's answer does; the bell and the pop-up hear it over
+ * realtime. The My WhatsApp card calls it once it sees the number
+ * linked, so nothing goes on claiming a working phone is down. Best
+ * effort: a failure leaves the pop-up's own re-read to hide the card.
+ */
+export async function clearReconnectReminders(
+  sb: SupabaseClient,
+  userId: string,
+  accountId: string,
+  now: Date = new Date()
+): Promise<void> {
+  try {
+    await sb
+      .from('notifications')
+      .update({ read_at: now.toISOString() })
+      .eq('user_id', userId)
+      .eq('account_id', accountId)
+      .eq('type', RECONNECT_REMINDER_TYPE)
+      .is('read_at', null);
+  } catch {
+    // Best effort, see above.
+  }
 }
 
 /**

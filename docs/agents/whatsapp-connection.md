@@ -418,15 +418,20 @@ conversation and links personal chats apart (`splitConversations`).
 **Reconnect reminders (391).** Only a personal number's holder is
 reminded, never a company number's admins: `reconnect-reminders.ts` on the
 automations cron, at 10:00 and 15:00 workspace time (team activity zone,
-else Asia/Dubai; a slot lasts until the next), while the number has been
-down at least 30 minutes, measured from `whatsapp_config.updated_at`. A
+else Asia/Dubai), sent within 2 hours of that time and only for a number
+already down then (`whatsapp_config.updated_at` at or before the slot's
+start) and down for at least 30 minutes; outside 10:00-12:00 and
+15:00-17:00 nothing is sent. A
 number never linked (`connected_at` NULL) or a deactivated holder is
 skipped. The `whatsapp_reconnect_reminders` (config_id, slot_key) insert is
 the once-per-slot claim; only the winner writes the
 `whatsapp_reconnect_reminder` bell (which pushes). An unread one also opens
 the dashboard pop-up (`lib/whatsapp/reconnect-popup.ts`: active workspace,
-newest only, not on Settings → Profile, not once the number reads
-`connected`). Re-running 308 restores the old `push_bell_url`: re-run 391.
+newest only, not on Settings → Profile, not during a call, and only on a
+read of the number made after its last hold, never once it reads
+`connected`); the My WhatsApp card marks them read once it sees the number
+linked. A bell 'lost' on the network keeps its claim (only a refusal with a
+code gives it back), and the push keeps 6 hours (`ttlFor`). Re-running 308 restores the old `push_bell_url`: re-run 391.
 
 **Credentials (migration 285).** No session reads `access_token`,
 `verify_token` or `app_secret`: the columns are not granted. Never
