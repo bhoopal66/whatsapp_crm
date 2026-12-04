@@ -960,6 +960,15 @@ export interface OpenWAHistoryMessage {
   fromMe?: boolean;
   isGroup?: boolean;
   kind?: string;
+  /**
+   * A group message's sender, as on live traffic (the gateway maps
+   * history with the live mapper): `<phone>@c.us` or `<lid>@lid`.
+   */
+  author?: string;
+  /** MSISDN digits for an `@lid` sender, or null. */
+  senderPhone?: string | null;
+  /** The sender's saved name and push name, when the engine knows them. */
+  contact?: { name?: string; pushName?: string } | null;
   location?: { description?: string; address?: string } | null;
   poll?: { name?: string } | null;
   /**

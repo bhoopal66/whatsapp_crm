@@ -478,7 +478,9 @@ const GROUP_WA_ID = /^[0-9]{5,25}(@lid)?$/;
  * A lid sender with a `senderPhone` is filed under the phone, which is
  * how the group's participant rows are keyed.
  */
-function groupSenderOf(raw: RawOpenWAMessage): string | null {
+export function groupSenderOf(
+  raw: Pick<RawOpenWAMessage, 'author' | 'senderPhone'>
+): string | null {
   const author = raw.author ?? '';
   let id: string | null = null;
   if (author.endsWith('@lid')) {

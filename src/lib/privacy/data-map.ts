@@ -1140,6 +1140,10 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'bank_ws_threads',
             'bank_ws_post_retractions',
             'personal_history_imports',
+            // 389: a personal number's group import progress (group ids
+            // and names, as in whatsapp_groups; no messages).
+            'personal_group_imports',
+            'personal_group_import_groups',
             'team_activity_alerts',
             'case_file_spec_audit',
             'case_intake_template_audit',

@@ -51,6 +51,7 @@ import { runInboundQueueTick } from '@/lib/whatsapp/inbound-drain';
 import { runPbxCron } from '@/lib/pbx/housekeeping';
 import { runChatFileSweep } from '@/lib/chat/file-cleanup';
 import { runPersonalHistoryImportTick } from '@/lib/whatsapp/personal-history-import';
+import { runPersonalGroupImportTick } from '@/lib/groups/personal-group-import';
 import { runStagedMediaSweep } from '@/lib/storage/staged-media-sweep';
 import { retentionRunner } from '@/lib/privacy/retention';
 import { runCaseReviewTick } from '@/lib/case-review/review';
@@ -1152,6 +1153,37 @@ function schedulePersonalHistoryImport() {
 }
 
 /**
+ * The personal-number group import (migration 389: each personal
+ * number's groups and their text history, once) runs on the same terms
+ * as the history import above: at most once a minute per process, inside
+ * after(), a 40 s slice. The tick never throws; a failure is only logged.
+ */
+const personalGroupImportDue = everyInterval(60_000);
+
+function schedulePersonalGroupImport() {
+  try {
+    if (!personalGroupImportDue()) return;
+    after(async () => {
+      try {
+        await runPersonalGroupImportTick(supabaseAdmin(), {
+          budgetMs: 40_000,
+        });
+      } catch (err) {
+        console.error(
+          '[automations-cron] personal group import failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the personal group import:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * The HR rule sweep (migration 200) files reply-overdue and no-activity
  * tasks for every account, and expires stale recruiter-agent drafts
  * (202). At most once per 5 minutes per process,
@@ -1437,6 +1469,7 @@ export async function GET(request: Request) {
   scheduleCalendarReminders();
   scheduleAssistHousekeeping();
   schedulePersonalHistoryImport();
+  schedulePersonalGroupImport();
   scheduleHrSweep();
   scheduleDeskTrayEscalation();
   scheduleGroupIntakeRetry();
