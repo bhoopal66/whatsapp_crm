@@ -378,7 +378,7 @@ export interface GetChannelInfoArgs {
 /**
  * Verify a channel token and read the connected number's identity.
  *
- * This is the Whapi equivalent of Meta's `verifyPhoneNumber` — it's what
+ * This is the Whapi equivalent of Meta's `lookupPhoneNumber` — it's what
  * "Test connection" in Settings calls, and what the config route uses to
  * decide whether a saved token is still good.
  */

@@ -156,7 +156,7 @@ const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
   if (url.pathname.endsWith('/subscribed_apps') && method === 'POST') {
     return json({ success: true });
   }
-  // GET /{phone_number_id} — verifyPhoneNumber.
+  // GET /{phone_number_id} — lookupPhoneNumber.
   const id = url.pathname.split('/').pop();
   return json({
     id,

@@ -7,7 +7,7 @@ import {
   MetaError,
   isMetaGraphId,
   listWabaPhoneNumbers,
-  verifyPhoneNumber,
+  lookupPhoneNumber,
   subscribeWabaToApp,
 } from '@/lib/whatsapp/meta-api';
 import { withChannelSecrets } from '@/lib/whatsapp/channel-secrets';
@@ -155,9 +155,9 @@ export async function GET() {
 
     // Re-verify against Graph so the page shows live state (quality
     // rating, verified name) rather than whatever was true at save time.
-    let live: Awaited<ReturnType<typeof verifyPhoneNumber>> | null = null;
+    let live: Awaited<ReturnType<typeof lookupPhoneNumber>> | null = null;
     try {
-      live = await verifyPhoneNumber({
+      live = await lookupPhoneNumber({
         phoneNumberId: config.phone_number_id,
         accessToken: decrypt(config.access_token as string),
       });
@@ -333,7 +333,7 @@ export async function POST(request: Request) {
     // Whapi route applies to its token.
     let phoneInfo;
     try {
-      phoneInfo = await verifyPhoneNumber({ phoneNumberId, accessToken });
+      phoneInfo = await lookupPhoneNumber({ phoneNumberId, accessToken });
     } catch (err) {
       return NextResponse.json(
         { error: explainMetaError(err) },

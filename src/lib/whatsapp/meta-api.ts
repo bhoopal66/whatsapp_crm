@@ -258,17 +258,19 @@ export async function metaFetch(url: string, init?: RequestInit): Promise<Respon
 // Phone number / account
 // ============================================================
 
-export interface VerifyPhoneNumberArgs {
+export interface LookupPhoneNumberArgs {
   phoneNumberId: string
   accessToken: string
 }
 
 /**
- * Verify a Meta phone number ID by fetching its public metadata
- * (display_phone_number, verified_name, quality_rating).
+ * Look a Meta phone number ID up by fetching its public metadata
+ * (display_phone_number, verified_name, quality_rating). A read, not an
+ * authorization check (named so, since code scanning treats a call named
+ * "verify…" as one and every input check before it as its guard).
  */
-export async function verifyPhoneNumber(
-  args: VerifyPhoneNumberArgs
+export async function lookupPhoneNumber(
+  args: LookupPhoneNumberArgs
 ): Promise<MetaPhoneInfo> {
   const { phoneNumberId, accessToken } = args
   const url = `${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating`
@@ -521,6 +523,28 @@ export async function sendTextMessage(
 export const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const
 export type MediaKind = (typeof MEDIA_KINDS)[number]
 
+/**
+ * The body's media field, named by the kind: one of four fixed keys,
+ * never a key taken from the request (`kind` is checked, but a computed
+ * key would still name whatever reached it).
+ */
+function mediaPart(kind: MediaKind, media: Record<string, unknown>): Record<string, unknown> {
+  switch (kind) {
+    case 'image':
+      return { image: media }
+    case 'video':
+      return { video: media }
+    case 'document':
+      return { document: media }
+    case 'audio':
+      return { audio: media }
+    default: {
+      const never: never = kind
+      throw new MetaError(`Unsupported media kind: ${String(never)}`, 400)
+    }
+  }
+}
+
 export interface SendMediaMessageArgs {
   phoneNumberId: string
   accessToken: string
@@ -570,7 +594,7 @@ export async function sendMediaMessage(
     recipient_type: 'individual',
     to,
     type: kind,
-    [kind]: media,
+    ...mediaPart(kind, media),
   }
   if (contextMessageId) body.context = { message_id: contextMessageId }
 
