@@ -204,6 +204,8 @@ interface JobState {
   messagesImported: number;
   lastError: string | null | undefined;
   finishedAt: string | undefined;
+  /** Paused before reading its phone: the tick moves on to the next job. */
+  idle?: boolean;
 }
 
 interface WorkCtx {
@@ -293,70 +295,78 @@ export async function runPersonalGroupImportTick(
     console.error('[group-import] enqueue failed:', errorCode(err));
   }
 
-  let job: ImportRow;
-  try {
-    const { data, error } = await admin.rpc('claim_personal_group_import', {
-      p_lease_seconds: Math.ceil(opts.budgetMs / 1000) + 30,
-    });
-    if (error) throw new StopTick(`claim: ${dbCode(error)}`);
-    const claimed = (Array.isArray(data) ? data[0] : data) as
-      ImportRow | null | undefined;
-    if (!claimed) return result;
-    job = claimed;
-  } catch (err) {
-    console.error('[group-import] claim failed:', errorCode(err));
-    return result;
+  // A job that pauses before reading its phone (the number is down, or
+  // its holder left) used none of the slice, so the next job in line
+  // gets the rest of it. Otherwise each number that is down takes a
+  // whole tick every PAUSED_RETRY_MS: with three down, the queue ran at
+  // two fifths of its speed (2026-12-04). A paused job is leased, so the
+  // claim never returns it twice in one tick.
+  for (;;) {
+    let job: ImportRow;
+    try {
+      const { data, error } = await admin.rpc('claim_personal_group_import', {
+        p_lease_seconds: Math.ceil(opts.budgetMs / 1000) + 30,
+      });
+      if (error) throw new StopTick(`claim: ${dbCode(error)}`);
+      const claimed = (Array.isArray(data) ? data[0] : data) as
+        ImportRow | null | undefined;
+      if (!claimed) return result;
+      job = claimed;
+    } catch (err) {
+      console.error('[group-import] claim failed:', errorCode(err));
+      return result;
+    }
+
+    result.configId = job.config_id;
+    const state: JobState = {
+      status: job.status,
+      groupsTotal: job.groups_total ?? 0,
+      groupsDone: job.groups_done ?? 0,
+      messagesImported: job.messages_imported ?? 0,
+      lastError: undefined,
+      finishedAt: undefined,
+    };
+
+    try {
+      await work(admin, job, state, { now, deadline, sleep, pauseMs, result });
+    } catch (err) {
+      state.lastError = errorCode(err);
+      console.error(
+        '[group-import] job',
+        job.config_id,
+        'stopped:',
+        state.lastError
+      );
+    }
+
+    const patch: Record<string, unknown> = {
+      status: state.status,
+      groups_total: state.groupsTotal,
+      groups_done: state.groupsDone,
+      messages_imported: state.messagesImported,
+      lease_until:
+        state.status === 'paused' || state.lastError
+          ? new Date(now() + PAUSED_RETRY_MS).toISOString()
+          : null,
+      updated_at: new Date(now()).toISOString(),
+    };
+    if (state.lastError !== undefined) patch.last_error = state.lastError;
+    if (state.finishedAt) patch.finished_at = state.finishedAt;
+    const { error: releaseError } = await admin
+      .from(JOBS)
+      .update(patch)
+      .eq('config_id', job.config_id);
+    if (releaseError) {
+      console.error(
+        '[group-import] release failed:',
+        job.config_id,
+        releaseError.message
+      );
+    }
+
+    result.status = state.status;
+    if (!state.idle || deadline - now() < MIN_READ_MS) return result;
   }
-
-  result.configId = job.config_id;
-  const state: JobState = {
-    status: job.status,
-    groupsTotal: job.groups_total ?? 0,
-    groupsDone: job.groups_done ?? 0,
-    messagesImported: job.messages_imported ?? 0,
-    lastError: undefined,
-    finishedAt: undefined,
-  };
-
-  try {
-    await work(admin, job, state, { now, deadline, sleep, pauseMs, result });
-  } catch (err) {
-    state.lastError = errorCode(err);
-    console.error(
-      '[group-import] job',
-      job.config_id,
-      'stopped:',
-      state.lastError
-    );
-  }
-
-  const patch: Record<string, unknown> = {
-    status: state.status,
-    groups_total: state.groupsTotal,
-    groups_done: state.groupsDone,
-    messages_imported: state.messagesImported,
-    lease_until:
-      state.status === 'paused' || state.lastError
-        ? new Date(now() + PAUSED_RETRY_MS).toISOString()
-        : null,
-    updated_at: new Date(now()).toISOString(),
-  };
-  if (state.lastError !== undefined) patch.last_error = state.lastError;
-  if (state.finishedAt) patch.finished_at = state.finishedAt;
-  const { error: releaseError } = await admin
-    .from(JOBS)
-    .update(patch)
-    .eq('config_id', job.config_id);
-  if (releaseError) {
-    console.error(
-      '[group-import] release failed:',
-      job.config_id,
-      releaseError.message
-    );
-  }
-
-  result.status = state.status;
-  return result;
 }
 
 async function work(
@@ -380,6 +390,7 @@ async function work(
     channel.status !== 'connected'
   ) {
     state.status = 'paused';
+    state.idle = true;
     return;
   }
 
@@ -396,6 +407,7 @@ async function work(
   }
   if (!ownerLive) {
     state.status = 'paused';
+    state.idle = true;
     return;
   }
 

@@ -434,6 +434,38 @@ describe('runPersonalGroupImportTick', () => {
     expect(listChatsMock).not.toHaveBeenCalled();
   });
 
+  it('gives the rest of the tick to the next job when a number is down', async () => {
+    const NEXT = '5b1f0d8e-4f3c-4d8a-9a51-0c6f2b7e9d10';
+    const job = (configId: string) => ({
+      config_id: configId,
+      account_id: ACCOUNT,
+      user_id: OWNER,
+      status: 'queued',
+    });
+    const db = fakeDb({
+      whatsapp_config: [
+        configRow({ status: 'disconnected' }),
+        configRow({ id: NEXT }),
+      ],
+      personal_group_imports: [job(CONFIG), job(NEXT)],
+    });
+    const res = await runPersonalGroupImportTick(db.client, {
+      budgetMs: 60_000,
+      ...noPause,
+    });
+    // The down number waits out its pause; the next one is read now.
+    expect(db.tables.personal_group_imports[0]).toMatchObject({
+      status: 'paused',
+    });
+    expect(db.tables.personal_group_imports[0].lease_until).not.toBeNull();
+    expect(res).toMatchObject({
+      configId: NEXT,
+      status: 'done',
+      groupsDone: 2,
+    });
+    expect(listChatsMock).toHaveBeenCalledTimes(1);
+  });
+
   it('never queues a finished job again', async () => {
     const db = fakeDb({
       whatsapp_config: [configRow()],
