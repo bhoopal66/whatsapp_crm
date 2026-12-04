@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   logAiUsage: vi.fn(),
   logFailedAiUsage: vi.fn(),
   order: [] as string[],
+  adminClient: vi.fn((): unknown => ({})),
 }));
 
 vi.mock('@/lib/ai/translate', () => ({
@@ -21,7 +22,9 @@ vi.mock('@/lib/ai/usage', () => ({
   logAiUsage: mocks.logAiUsage,
   logFailedAiUsage: mocks.logFailedAiUsage,
 }));
-vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: () => ({}) }));
+vi.mock('@/lib/ai/admin-client', () => ({
+  supabaseAdmin: () => mocks.adminClient(),
+}));
 vi.mock('@/lib/ai/spend-cap', () => ({
   reserveAiSpend: mocks.reserveAiSpend,
   refundAiSpend: mocks.refundAiSpend,
@@ -36,6 +39,7 @@ import {
   CONVERSION_PURPOSE,
   ConversionError,
   englishFor,
+  hasOpenAiKey,
   openAiKeyOf,
   runConversionCheck,
 } from './server';
@@ -147,6 +151,89 @@ describe('openAiKeyOf', () => {
         embeddingsApiKey: null,
       })
     ).toBeNull();
+  });
+});
+
+describe('openAiKeyOf with an OpenRouter embeddings key', () => {
+  it('never returns an OpenRouter key', () => {
+    const cfg = {
+      provider: 'deepseek' as const,
+      apiKey: 'a',
+      embeddingsApiKey: 'b',
+    };
+    expect(
+      openAiKeyOf({ ...cfg, embeddingsProvider: 'openrouter' })
+    ).toBeNull();
+    expect(openAiKeyOf({ ...cfg, embeddingsProvider: 'openai' })).toBe('b');
+    expect(openAiKeyOf(cfg)).toBe('b');
+    expect(
+      openAiKeyOf({
+        ...cfg,
+        provider: 'openai',
+        embeddingsProvider: 'openrouter',
+      })
+    ).toBe('a');
+  });
+});
+
+describe('hasOpenAiKey', () => {
+  /** One answer per select call, in order; records the column lists. */
+  function adminReturning(...answers: Result[]) {
+    const selects: string[] = [];
+    mocks.adminClient.mockReturnValue({
+      from: () => ({
+        select: (columns: string) => {
+          selects.push(columns);
+          const answer = answers.shift() as Result;
+          const q = {
+            eq: () => q,
+            maybeSingle: async () => answer,
+          };
+          return q;
+        },
+      }),
+    });
+    return selects;
+  }
+  const row = (over: Record<string, unknown>) => ({
+    provider: 'deepseek',
+    is_active: true,
+    api_key: 'k',
+    embeddings_api_key: 'e',
+    ...over,
+  });
+
+  it('does not count an OpenRouter embeddings key', async () => {
+    adminReturning({
+      data: row({ embeddings_provider: 'openrouter' }),
+      error: null,
+    });
+    expect(await hasOpenAiKey('acc')).toBe(false);
+  });
+
+  it('counts an OpenAI embeddings key', async () => {
+    adminReturning({
+      data: row({ embeddings_provider: 'openai' }),
+      error: null,
+    });
+    expect(await hasOpenAiKey('acc')).toBe(true);
+  });
+
+  it('falls back before 395 and treats the key as OpenAI', async () => {
+    const selects = adminReturning(
+      {
+        data: null,
+        error: {
+          code: '42703',
+          message: 'column ai_configs.embeddings_provider does not exist',
+        },
+      },
+      { data: row({}), error: null }
+    );
+    expect(await hasOpenAiKey('acc')).toBe(true);
+    expect(selects).toHaveLength(2);
+    expect(selects[0]).toContain('embeddings_provider');
+    expect(selects[1]).not.toContain('embeddings_provider');
   });
 });
 

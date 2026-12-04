@@ -7390,7 +7390,7 @@
     "methodAi": "AI voice from a script",
     "ttsUnavailable": {
       "not_configured": "AI voice needs the AI assistant set up and switched on with an OpenAI key (AI Agents → Assistant).",
-      "no_openai_key": "AI voice needs an OpenAI key. This workspace's AI uses Anthropic only; an admin can add an OpenAI key in AI Agents.",
+      "no_openai_key": "AI voice needs an OpenAI key. An admin can add one in AI Agents, as the Assistant's OpenAI key or an OpenAI embeddings key.",
       "key_unreadable": "The workspace's AI key could not be read. An admin should enter it again in AI Agents."
     },
     "startRecording": "Start recording",
