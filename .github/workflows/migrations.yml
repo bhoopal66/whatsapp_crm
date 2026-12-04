@@ -1991,3 +1991,9 @@ jobs:
       # snapshot, grants and RLS. Rolled back.
       - name: Verify brain sync (384)
         run: supabase db query --local --file supabase/ci/verify-brain-sync.sql
+
+      # Migration 391: a personal number that stays down rings its holder
+      # once per 10:00 / 15:00 slot (one row per number per slot), the bell
+      # type is allowed and its push opens Settings -> Profile. Rolled back.
+      - name: Verify reconnect reminders (391)
+        run: supabase db query --local --file supabase/ci/verify-reconnect-reminders.sql

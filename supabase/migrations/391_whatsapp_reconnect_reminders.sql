@@ -24,12 +24,36 @@
 
 SET lock_timeout = '5s';
 
+-- Precondition, before any change. As 130: the check stores the
+-- refusal and makes the session read-only without raising (so it
+-- persists under autocommit), the next statement raises it; a plain
+-- `psql -f` carries on and the read-only session refuses every later
+-- statement.
+DO $$
+DECLARE
+  v_refusal text := '';
+BEGIN
+  -- to_regclass / to_regprocedure, not casts: a cast to a missing object
+  -- throws while the statement is planned, before the refusal is stored.
+  IF to_regprocedure('public.push_bell_url(public.notifications)') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('public.notifications')
+                     AND conname = 'notifications_type_check') THEN
+    v_refusal := '391: notifications_type_check or push_bell_url is not as 308 left it';
+  ELSIF position('WHEN n.type = ''work_handed_over'' THEN' IN
+                 pg_get_functiondef(to_regprocedure('public.push_bell_url(public.notifications)'))) = 0 THEN
+    v_refusal := '391: notifications_type_check or push_bell_url is not as 308 left it';
+  END IF;
+  PERFORM set_config('rr391.refusal', v_refusal, false);
+  IF v_refusal <> '' THEN
+    PERFORM set_config('default_transaction_read_only', 'on', false);
+  END IF;
+END $$;
+
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.notifications'::regclass
-                  AND conname = 'notifications_type_check')
-     OR position('WHEN n.type = ''work_handed_over'' THEN' IN
-                 pg_get_functiondef('public.push_bell_url(public.notifications)'::regprocedure)) = 0 THEN
-    RAISE EXCEPTION '391: notifications_type_check or push_bell_url is not as 308 left it';
+  IF coalesce(current_setting('rr391.refusal', true), '') <> '' THEN
+    RAISE EXCEPTION '391 refused, nothing changed (this session is now read-only; reconnect): %',
+      current_setting('rr391.refusal')
+      USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 END $$;
 
