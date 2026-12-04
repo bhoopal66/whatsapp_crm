@@ -153,7 +153,12 @@ async function knownGroups(
 export async function persistGroupMessages(
   admin: SupabaseClient,
   channel: GroupChannel,
-  messages: GroupInboundMessage[]
+  messages: GroupInboundMessage[],
+  /**
+   * A personal number's (388) way to learn a group it was already in:
+   * `personal-discovery.ts`. Never throws; what it stored is read back.
+   */
+  opts: { discoverUnknown?: (waGroupIds: string[]) => Promise<void> } = {}
 ): Promise<{ stored: number; duplicates: number; unknownGroup: number }> {
   if (messages.length === 0) {
     return { stored: 0, duplicates: 0, unknownGroup: 0 };
@@ -163,6 +168,15 @@ export async function persistGroupMessages(
     channel,
     messages.map((m) => m.waGroupId)
   );
+  const missing = [...new Set(messages.map((m) => m.waGroupId))].filter(
+    (id) => !groups.has(id)
+  );
+  if (opts.discoverUnknown && missing.length > 0) {
+    await opts.discoverUnknown(missing);
+    for (const [id, g] of await knownGroups(admin, channel, missing)) {
+      groups.set(id, g);
+    }
+  }
   // Of this number only: a submission group whose number was removed and
   // added again is recorded by neither module otherwise, and the message
   // is gone. In the (hidden) mirror it is at least kept.

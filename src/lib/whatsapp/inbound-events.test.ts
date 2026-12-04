@@ -356,7 +356,8 @@ describe('status', () => {
   it.each([
     ['whapi', {}, true],
     ['openwa', {}, true],
-    ['openwa', PERSONAL, false],
+    // A personal number's groups get receipts too (388).
+    ['openwa', PERSONAL, true],
     ['meta', {}, false],
   ] as const)('%s %o', async (provider, config, groups) => {
     expect(
@@ -450,9 +451,12 @@ describe('group_message', () => {
     });
     expect(await run('whapi', 'group_message', payload)).toEqual(DONE);
     const channel = { id: 'cfg-1', accountId: 'acct-1', wabaId: null };
-    expect(h.persistGroup).toHaveBeenCalledWith(expect.anything(), channel, [
-      GROUP,
-    ]);
+    expect(h.persistGroup).toHaveBeenCalledWith(
+      expect.anything(),
+      channel,
+      [GROUP],
+      {}
+    );
     expect(h.submission.mock.calls[0][1]).toEqual(channel);
     expect(h.submission.mock.calls[0][3].caseSla).toBe('sla');
     expect(h.order).toEqual([
@@ -484,13 +488,17 @@ describe('group_message', () => {
     ]);
   });
 
-  it('openwa: group messages only, and none on a personal number', async () => {
+  it('openwa: group messages only; a personal number discovers unknown groups', async () => {
     expect(await run('openwa', 'group_message', payload)).toEqual(DONE);
     expect(h.persistGroup).toHaveBeenCalledTimes(1);
+    expect(h.persistGroup.mock.calls[0][3]).toEqual({});
     expect(await run('openwa', 'group_message', payload, PERSONAL)).toEqual(
       DONE
     );
-    expect(h.persistGroup).toHaveBeenCalledTimes(1);
+    expect(h.persistGroup).toHaveBeenCalledTimes(2);
+    expect(typeof h.persistGroup.mock.calls[1][3].discoverUnknown).toBe(
+      'function'
+    );
     expect(h.submission).not.toHaveBeenCalled();
   });
 

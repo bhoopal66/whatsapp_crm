@@ -39,6 +39,7 @@ import {
   loadGroupForCaller,
   supabaseAdmin,
 } from '@/lib/groups/server';
+import { refusePersonalGroup } from '@/lib/groups/personal';
 import { groupDeadline } from '@/lib/whatsapp/groups';
 
 export const maxDuration = 60;
@@ -123,6 +124,7 @@ export async function PUT(request: Request, { params }: Params) {
       await request.json().catch(() => null)
     );
     const group = await loadGroupForCaller(ctx, id);
+    await refusePersonalGroup(ctx.supabase, group);
     // The creator keeps this only while they can still manage the group
     // (an agent whose access lapsed must not edit its managers).
     const allowed = canViewAllGroups(ctx.role)

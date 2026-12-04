@@ -27,6 +27,7 @@ import {
   loadGroupForCaller,
   supabaseAdmin,
 } from '@/lib/groups/server';
+import { refusePersonalGroup } from '@/lib/groups/personal';
 import type { WhatsappGroupRow } from '@/lib/groups/types';
 import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
 import {
@@ -90,6 +91,7 @@ export async function GET(_request: Request, { params }: Params) {
     const ctx = assertSalesAccess(await getCurrentAccount());
     const { id } = await params;
     const group = await loadGroupForCaller(ctx, id, { manage: true });
+    await refusePersonalGroup(ctx.supabase, group);
     requireGroupAdmin(group);
     const invite = await currentInvite(ctx, group, () =>
       channelForGroup(group)
@@ -116,6 +118,7 @@ export async function POST(request: Request, { params }: Params) {
     const { id } = await params;
     const action = parseInviteAction(await request.json().catch(() => null));
     const group = await loadGroupForCaller(ctx, id, { manage: true });
+    await refusePersonalGroup(ctx.supabase, group);
     requireGroupAdmin(group);
     const channel = await channelForGroup(group);
 

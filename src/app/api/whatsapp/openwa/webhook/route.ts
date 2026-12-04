@@ -45,6 +45,7 @@ import {
   type GroupChannel,
   type GroupInboundMessage,
 } from '@/lib/groups/inbound';
+import { personalGroupDiscoverer } from '@/lib/groups/personal-discovery';
 import {
   clientIp,
   confirmAccepted,
@@ -162,13 +163,9 @@ export async function POST(request: Request) {
 
   // Pure and never throws on a well-shaped body; normalised before the
   // response only because screening keys on the message list.
-  const normalized = normalizeOpenWAWebhook(payload);
-  // Groups are company-number-only: a personal number's group traffic
-  // is dropped exactly as before groups came to OpenWA.
-  const event =
-    config.is_personal === true
-      ? { ...normalized, groupMessages: [], groupEvents: [] }
-      : normalized;
+  // A personal number's group traffic flows like a company number's
+  // (388): its groups are read and reply only in the CRM.
+  const event = normalizeOpenWAWebhook(payload);
   if (event.unmappedLidSenders > 0) {
     // Counted, not identified: a lid is a privacy id, and neither it nor
     // the body belongs in a log.
@@ -194,6 +191,9 @@ export async function POST(request: Request) {
     if (event.messages.length > 0) logPersonalDrop(config.id, 'message');
     if (event.statuses.length > 0) logPersonalDrop(config.id, 'status');
     if (event.ownSends.length > 0) logPersonalDrop(config.id, 'own_send');
+    if (event.groupMessages.length > 0) {
+      logPersonalDrop(config.id, 'group_message');
+    }
     return NextResponse.json({ status: 'ignored' }, { status: 200 });
   }
 
@@ -525,7 +525,6 @@ async function processOpenWAGroups(
   events: NormalizedOpenWAWebhook['groupEvents'],
   statuses: NormalizedOpenWAWebhook['statuses']
 ): Promise<boolean> {
-  if (config.is_personal === true) return true;
   if (messages.length === 0 && events.length === 0 && statuses.length === 0) {
     return true;
   }
@@ -539,7 +538,20 @@ async function processOpenWAGroups(
   const admin = supabaseAdmin();
   let ok = true;
   try {
-    await persistGroupMessages(admin, channel, messages);
+    await persistGroupMessages(
+      admin,
+      channel,
+      messages,
+      // A group the person's phone was already in is learnt from OpenWA.
+      config.is_personal === true
+        ? {
+            discoverUnknown: personalGroupDiscoverer(admin, channel, () => {
+              const ch = inboundChannel('openwa', config);
+              return { sessionId: ch.phoneNumberId, apiKey: ch.accessToken };
+            }),
+          }
+        : {}
+    );
   } catch (error) {
     ok = false;
     console.error('[openwa-webhook] group messages failed:', error);
