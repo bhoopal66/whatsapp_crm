@@ -1744,6 +1744,11 @@ jobs:
       - name: Verify the call matrix
         run: supabase db query --local --file supabase/ci/verify-call-matrix.sql
 
+      # Migration 397: the first and last calls per person and day: whose
+      # rows, which calls count for whom, local days. Rolled back.
+      - name: Verify the first and last calls
+        run: supabase db query --local --file supabase/ci/verify-call-work-times.sql
+
       # Migration 341: chat-media (customer attachments) is private, and
       # re-applying 023 or 039 keeps it private.
       - name: Verify chat-media is private (341)
