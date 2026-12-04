@@ -22,6 +22,13 @@ Settings → AI Agents → Brain. User guide: `docs/brain-sync.md`.
   `requireRole('admin')` and `brainSyncAccess(accountId)`.
 - **The runner rides the automations cron.** No new `x-cron-secret`
   endpoint (see `flows-automations.md`).
+- **A run starts only while the bot can search.** `startBrainTestRun`
+  refuses (`search_failing`) when `knowledgeSearchFailing`
+  (`lib/ai/simulate.ts`) says the search fails in the way that hands every
+  chat over: the same search and the same gate as a reply's, so change the
+  gate there, not here. Asked after every other refusal (no embeddings
+  call for a run refused anyway). `BrainTestErrorCode` ↔ `TEST_ERROR_KEYS`
+  ↔ `AiBrainTests.errors.*` in the three catalogues.
 - **AI usage.** `ai_usage_log.mode` `'brain_test'` ↔ 384's CHECK ↔
   `LogAiUsageArgs` ↔ `byMode`. Change all together.
 - **No GitHub credential in the app.** The app reads only `BRAIN_BUNDLE_DIR`;

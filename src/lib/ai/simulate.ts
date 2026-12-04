@@ -291,3 +291,39 @@ export async function simulateBotReply(
     ...(routed ? { routing: routingInfo() } : {}),
   };
 }
+
+/** A plain question, long enough for the retrieval gate to apply. */
+const SEARCH_PROBE =
+  'What documents do I need to open a business bank account?';
+const SEARCH_PROBE_ATTEMPTS = 2;
+
+/**
+ * Whether the knowledge search is down in the way that hands every chat
+ * over: the search fails (a refused embeddings key, a database error)
+ * and the account answers only from knowledge (strict grounding or a
+ * score floor). The same search and the same gate as a reply's.
+ *
+ * Asked before a chat-test run: with the search down every test ends in
+ * the same hand-over, and each of those would still be graded. One more
+ * try after a failure, so a single timeout refuses nothing. A search
+ * that works and finds nothing close is not a failure.
+ */
+export async function knowledgeSearchFailing(args: {
+  db: SupabaseClient;
+  accountId: string;
+  config: AiConfig;
+}): Promise<boolean> {
+  const { db, accountId, config } = args;
+  for (let attempt = 0; attempt < SEARCH_PROBE_ATTEMPTS; attempt++) {
+    const retrieval = await retrieveForReply(
+      db,
+      accountId,
+      config,
+      SEARCH_PROBE
+    );
+    if (!knowledgeGateFailure(retrieval, config, SEARCH_PROBE)?.errored) {
+      return false;
+    }
+  }
+  return true;
+}

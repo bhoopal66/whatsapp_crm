@@ -6190,6 +6190,7 @@
       "dailyCap": "The daily limit of 10 test runs is reached. Try again tomorrow.",
       "noTests": "The applied brain has no chat tests.",
       "noAiConfig": "Set up the AI agent first: the tests use its model and settings.",
+      "searchFailing": "The knowledge search isn't working, so every test would end in a hand-over. Check the Embeddings key in the Knowledge tab (Test key), then run the tests again.",
       "notConfigured": "Brain sync is not set up on this server.",
       "notAllowed": "Brain sync is not available for this workspace.",
       "runNotFound": "That test run no longer exists.",

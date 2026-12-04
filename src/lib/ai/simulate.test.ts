@@ -15,7 +15,11 @@ vi.mock('./knowledge', () => ({
 vi.mock('./generate', () => ({ generateReply: mocks.generateReply }));
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { simulateBotReply, type SimulateArgs } from './simulate';
+import {
+  knowledgeSearchFailing,
+  simulateBotReply,
+  type SimulateArgs,
+} from './simulate';
 import { AiError, type AiConfig } from './types';
 
 const db = {} as SupabaseClient;
@@ -556,5 +560,72 @@ describe('simulateBotReply mirrors the live auto-reply', () => {
       handoff: false,
       routing: { tier: 'small', model: 'deepseek-chat', escalated: true },
     });
+  });
+});
+
+describe('knowledgeSearchFailing', () => {
+  const FAILED = {
+    excerpts: [],
+    passages: [],
+    bestSimilarity: null,
+    hasKnowledgeBase: true,
+    failed: true,
+  };
+  const FOUND = {
+    excerpts: ['Account opening fee: AED 1,500.'],
+    passages: [],
+    bestSimilarity: 0.8,
+    hasKnowledgeBase: true,
+  };
+  const probe = (over: Partial<AiConfig> = {}) =>
+    knowledgeSearchFailing({
+      db: {} as SupabaseClient,
+      accountId: 'a1',
+      config: config(over),
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('is true when the search fails twice and the account answers only from knowledge', async () => {
+    mocks.retrieveKnowledgeScored.mockResolvedValue(FAILED);
+    expect(await probe()).toBe(true);
+    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledTimes(2);
+    // A plain question of its own: no customer text leaves for a probe.
+    const question = mocks.retrieveKnowledgeScored.mock.calls[0][3] as string;
+    expect(question.split(/\s+/).length).toBeGreaterThanOrEqual(5);
+    expect(mocks.generateReply).not.toHaveBeenCalled();
+  });
+
+  it('is false when one failure is followed by a search that works', async () => {
+    mocks.retrieveKnowledgeScored
+      .mockResolvedValueOnce(FAILED)
+      .mockResolvedValueOnce(FOUND);
+    expect(await probe()).toBe(false);
+    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks once when the search works', async () => {
+    mocks.retrieveKnowledgeScored.mockResolvedValue(FOUND);
+    expect(await probe()).toBe(false);
+    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledTimes(1);
+  });
+
+  it('is false for a search that works and finds nothing close: that is an answer', async () => {
+    mocks.retrieveKnowledgeScored.mockResolvedValue({
+      excerpts: [],
+      passages: [],
+      bestSimilarity: 0.1,
+      hasKnowledgeBase: true,
+    });
+    expect(await probe()).toBe(false);
+  });
+
+  it('is false when a failed search hands nothing over: no strict grounding and no score floor', async () => {
+    mocks.retrieveKnowledgeScored.mockResolvedValue(FAILED);
+    expect(
+      await probe({ strictGrounding: false, retrievalMinScore: null })
+    ).toBe(false);
   });
 });

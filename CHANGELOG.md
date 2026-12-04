@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: chat tests are not started while the knowledge search is failing
+
+- **Run chat tests** now tries the knowledge search first. When it is failing (for example the embeddings key is refused or out of credit) and the workspace answers only from its knowledge (strict grounding or a minimum match score), the run is refused with a message that says where to fix it, and nothing is queued or counted against the daily limit. Before, such a run played all its tests, every one ended in the same hand-over, and each was still graded by the large model.
+
 ### Changed: the bot always hands STOP and unsubscribe to a person
 
 - When a customer's message is only an opt-out word (STOP, unsubscribe, إلغاء, إيقاف), a chat the bot answers now always goes to a person, whether or not the model ended its reply with the hand-off marker. Before, a small model that left the marker off kept the chat and would have answered the next message.

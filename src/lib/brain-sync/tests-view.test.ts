@@ -195,6 +195,11 @@ describe('testsActionError', () => {
     });
     expect(testsActionError(400, 'no_tests').key).toBe('errors.noTests');
     expect(testsActionError(400, 'no_ai_config').key).toBe('errors.noAiConfig');
+    // Not a stale screen: nothing to reload, the key is the fix.
+    expect(testsActionError(400, 'search_failing')).toEqual({
+      key: 'errors.searchFailing',
+      reload: false,
+    });
     expect(testsActionError(503, 'not_configured').key).toBe(
       'errors.notConfigured'
     );

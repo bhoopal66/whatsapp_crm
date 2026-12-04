@@ -165,12 +165,24 @@ A judge model (the workspace's large model) then grades each reply against
 the test's must-do and must-never lists. A hand-over is expected when the
 test's flag is one of the bundle's hand-over flags.
 
+Before a run starts, the knowledge search is tried with one plain question
+(a second time when the first try fails). When it is failing and the
+workspace answers only from its knowledge (strict grounding, or a minimum
+match score), the run is refused with a message, and nothing is queued or
+counted against the daily limit: every test would end in the same hand-over,
+and each would still be graded. The usual cause is the embeddings key
+(refused, or out of credit): open the **Knowledge** tab, **Embeddings key**,
+press **Test key**, save, then run the tests again.
+
 Reading results:
 
 - Results come back per test, with the reply and the judge's reasoning.
 - When the judge's answer holds no readable verdict, it is asked once more (both calls are counted). If the second answer can't be read either, the test is marked as an error and keeps the first 500 characters of that answer, so you can see what came back.
 - The release bar is: every hard test passes.
 - A rate limit is retried. Any other error is recorded on that test only.
+- Many results handed over with the reason `error` mean the knowledge search
+  stopped working during the run: those results say nothing about the bot's
+  answers. Fix the search and run again.
 
 Limits and cost:
 
@@ -183,22 +195,23 @@ Limits and cost:
 
 ## Troubleshooting
 
-| You see                         | Meaning and action                                                                                                                                                        |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tab says the feature is off     | `BRAIN_BUNDLE_DIR` or `BRAIN_ACCOUNT_IDS` is missing or empty, or this workspace is not in the list. Fix and restart. (`not_configured`, `not_allowed`)                   |
-| Mirror error shown              | The timer failed and the last good bundle is kept. Read `journalctl -u wacrm-brain-mirror.service`. Usual causes: git credential, network, checksum mismatch in the repo. |
-| Bundle **missing**              | No bundle in the folder. Run the mirror once. (`no_bundle`)                                                                                                               |
-| Bundle **corrupt**              | The file does not match its checksum, or is over 2 MB. The app retries once. Wait for the next timer run; if it stays, re-export in the brain repo.                       |
-| Bundle **invalid**              | The issues are listed. Fix them in the brain repo, export, push. Nothing is applied. (`invalid_bundle`)                                                                   |
-| 409 `stale`                     | Someone applied meanwhile. Reload and review again.                                                                                                                       |
-| 409 `bundle_changed`            | A newer bundle arrived after the preview. Reload and review again.                                                                                                        |
-| `no_ai_config`                  | The AI provider is not set up. Set it in Settings → AI, then retry.                                                                                                       |
-| "word search only" in history   | No embeddings key. Add one, then re-apply to index the documents.                                                                                                         |
-| Tab says the workspace drifted  | Press **Re-apply**.                                                                                                                                                       |
-| Test run refused: `test_active` | A run is already going. Wait or cancel it.                                                                                                                                |
-| Test run refused: `daily_cap`   | 10 runs in 24 hours. Try later.                                                                                                                                           |
-| Test run refused: `no_tests`    | The applied bundle has no tests. Apply one that has.                                                                                                                      |
-| A test shows an error           | Recorded on that test only. Run again if it matters.                                                                                                                      |
+| You see                            | Meaning and action                                                                                                                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tab says the feature is off        | `BRAIN_BUNDLE_DIR` or `BRAIN_ACCOUNT_IDS` is missing or empty, or this workspace is not in the list. Fix and restart. (`not_configured`, `not_allowed`)                   |
+| Mirror error shown                 | The timer failed and the last good bundle is kept. Read `journalctl -u wacrm-brain-mirror.service`. Usual causes: git credential, network, checksum mismatch in the repo. |
+| Bundle **missing**                 | No bundle in the folder. Run the mirror once. (`no_bundle`)                                                                                                               |
+| Bundle **corrupt**                 | The file does not match its checksum, or is over 2 MB. The app retries once. Wait for the next timer run; if it stays, re-export in the brain repo.                       |
+| Bundle **invalid**                 | The issues are listed. Fix them in the brain repo, export, push. Nothing is applied. (`invalid_bundle`)                                                                   |
+| 409 `stale`                        | Someone applied meanwhile. Reload and review again.                                                                                                                       |
+| 409 `bundle_changed`               | A newer bundle arrived after the preview. Reload and review again.                                                                                                        |
+| `no_ai_config`                     | The AI provider is not set up. Set it in Settings → AI, then retry.                                                                                                       |
+| "word search only" in history      | No embeddings key. Add one, then re-apply to index the documents.                                                                                                         |
+| Tab says the workspace drifted     | Press **Re-apply**.                                                                                                                                                       |
+| Test run refused: `test_active`    | A run is already going. Wait or cancel it.                                                                                                                                |
+| Test run refused: `daily_cap`      | 10 runs in 24 hours. Try later.                                                                                                                                           |
+| Test run refused: `no_tests`       | The applied bundle has no tests. Apply one that has.                                                                                                                      |
+| Test run refused: `search_failing` | The knowledge search is failing, so every test would end in a hand-over. Check the Embeddings key in the Knowledge tab (Test key), save, then run again.                  |
+| A test shows an error              | Recorded on that test only. Run again if it matters.                                                                                                                      |
 
 ## Security notes
 
