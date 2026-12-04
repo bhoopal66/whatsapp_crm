@@ -36,6 +36,28 @@ vi.mock('@/lib/ai/validate', async (importOriginal) => ({
     checks.during();
   },
 }));
+const embeds = vi.hoisted(() => ({
+  sent: [] as { provider: string; apiKey: string }[],
+}));
+vi.mock('@/lib/ai/embeddings', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/ai/embeddings')>();
+  return {
+    ...real,
+    // The real key/provider check, without the network.
+    embedTexts: async (c: {
+      provider: 'openai' | 'openrouter';
+      apiKey: string;
+    }) => {
+      const mismatch = real.embeddingsKeyMismatch(c.provider, c.apiKey);
+      if (mismatch) {
+        const { AiError } = await import('@/lib/ai/types');
+        throw new AiError(mismatch, { code: 'embeddings_key_mismatch' });
+      }
+      embeds.sent.push({ provider: c.provider, apiKey: c.apiKey });
+      return [[0]];
+    },
+  };
+});
 const decrypts = vi.hoisted(() => ({ count: 0 }));
 vi.mock('@/lib/whatsapp/encryption', async (importOriginal) => {
   const real =
@@ -75,6 +97,7 @@ const save = (extra: object) =>
 beforeEach(() => {
   checks.during = () => {};
   checks.sent = [];
+  embeds.sent = [];
   decrypts.count = 0;
 });
 
@@ -198,5 +221,123 @@ describe('a provider switch needs the new provider key', () => {
     expect(checks.sent).toEqual([{ provider: 'deepseek', apiKey: 'sk-2' }]);
     expect(decrypts.count).toBe(0);
     expect(table.row?.provider).toBe('deepseek');
+  });
+});
+
+// Migration 395: the embeddings key may be an OpenRouter key, and like the
+// chat key it is only ever sent to the provider it was entered for.
+describe('the embeddings provider', () => {
+  const OR_STORED = {
+    ...STORED,
+    embeddings_api_key: encrypt('sk-or-v1-stored'),
+    embeddings_provider: 'openrouter',
+  };
+  // No model change and no chat key: only the embeddings part is at issue.
+  const send = (extra: object) =>
+    POST(
+      new Request('http://x/api/ai/config', {
+        method: 'POST',
+        body: JSON.stringify({ provider: 'openai', model: 'gpt-x', ...extra }),
+      })
+    );
+
+  it('GET answers the stored provider, read through the session', async () => {
+    const { client } = settingsTable(OR_STORED);
+    // The session's select sees only the columns it names.
+    ctx.client = {
+      from: () => ({
+        select: (columns: string) => {
+          const q = client.from().select();
+          const names = columns.split(',').map((c) => c.trim());
+          return {
+            eq: () => ({
+              maybeSingle: async () => {
+                const { data, error } = await q.maybeSingle();
+                const row = data as Record<string, unknown> | null;
+                return {
+                  data: row
+                    ? Object.fromEntries(names.map((n) => [n, row[n]]))
+                    : null,
+                  error,
+                };
+              },
+            }),
+          };
+        },
+      }),
+    };
+    const body = await (await GET()).json();
+    expect(body.embeddings_provider).toBe('openrouter');
+    expect(body.has_embeddings_key).toBe(true);
+  });
+
+  it('a new OpenRouter key is checked with OpenRouter and the provider written', async () => {
+    const { table, client } = settingsTable(STORED);
+    ctx.client = client;
+    const res = await send({
+      embeddings_provider: 'openrouter',
+      embeddings_api_key: 'sk-or-v1-new',
+    });
+    expect(res.status).toBe(200);
+    expect(embeds.sent).toEqual([
+      { provider: 'openrouter', apiKey: 'sk-or-v1-new' },
+    ]);
+    expect(table.row?.embeddings_provider).toBe('openrouter');
+  });
+
+  it('switching provider without a new key is refused before the stored key is read', async () => {
+    const { table, client } = settingsTable(OR_STORED);
+    ctx.client = client;
+    const res = await send({ embeddings_provider: 'openai' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'Enter an OpenAI embeddings key',
+    });
+    expect(decrypts.count).toBe(0);
+    expect(embeds.sent).toEqual([]);
+    expect(table.writes).toEqual([]);
+  });
+
+  it('a switch that removes the stored key is allowed', async () => {
+    const { table, client } = settingsTable(OR_STORED);
+    ctx.client = client;
+    const res = await send({
+      embeddings_provider: 'openai',
+      embeddings_api_key: null,
+    });
+    expect(res.status).toBe(200);
+    expect(table.row?.embeddings_api_key).toBeNull();
+    expect(table.row?.embeddings_provider).toBe('openai');
+  });
+
+  it('an unknown provider is refused', async () => {
+    const { table, client } = settingsTable(STORED);
+    ctx.client = client;
+    const res = await send({ embeddings_provider: 'cohere' });
+    expect(res.status).toBe(400);
+    expect(table.writes).toEqual([]);
+  });
+
+  it('keeping the stored key holds the provider to the version read', async () => {
+    const { table, client } = settingsTable(OR_STORED);
+    ctx.client = client;
+    // Another admin switches the embeddings key to OpenAI meanwhile; the
+    // chat key is new here, so only the embeddings rule holds the write.
+    const theirs = encrypt('sk-openai-emb');
+    checks.during = () => {
+      table.row = {
+        ...OR_STORED,
+        embeddings_api_key: theirs,
+        embeddings_provider: 'openai',
+        updated_at: 'v3',
+      };
+    };
+    const res = await send({
+      api_key: 'sk-2',
+      embeddings_provider: 'openrouter',
+    });
+    expect(res.status).toBe(409);
+    expect(table.row?.embeddings_provider).toBe('openai');
+    expect(table.row?.embeddings_api_key).toBe(theirs);
   });
 });

@@ -24,6 +24,16 @@ vi.mock('@/lib/ai/validate', async (importOriginal) => ({
     checks.sent.push({ provider: c.provider, apiKey: c.apiKey });
   },
 }));
+const embeds = vi.hoisted(() => ({
+  sent: [] as { provider: string; apiKey: string }[],
+}));
+vi.mock('@/lib/ai/embeddings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai/embeddings')>()),
+  embedTexts: async (c: { provider: string; apiKey: string }) => {
+    embeds.sent.push({ provider: c.provider, apiKey: c.apiKey });
+    return [[0]];
+  },
+}));
 const decrypts = vi.hoisted(() => ({ count: 0 }));
 vi.mock('@/lib/whatsapp/encryption', async (importOriginal) => {
   const real =
@@ -61,7 +71,70 @@ const testKey = (body: object) =>
 beforeEach(() => {
   ctx.client = settingsTable(STORED).client;
   checks.sent = [];
+  embeds.sent = [];
   decrypts.count = 0;
+});
+
+// 395: the embeddings key's Test follows the same rule.
+describe('Test key for the embeddings key', () => {
+  const OR_STORED = {
+    ...STORED,
+    embeddings_api_key: encrypt('sk-or-v1-stored'),
+    embeddings_provider: 'openrouter',
+  };
+
+  it('refuses to send a stored OpenRouter key to OpenAI', async () => {
+    ctx.client = settingsTable(OR_STORED).client;
+    const res = await testKey({
+      kind: 'embeddings',
+      embeddings_provider: 'openai',
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'Enter an OpenAI embeddings key',
+    });
+    expect(decrypts.count).toBe(0);
+    expect(embeds.sent).toEqual([]);
+  });
+
+  it('refuses to send a stored pre-395 (OpenAI) key to OpenRouter', async () => {
+    ctx.client = settingsTable({
+      ...STORED,
+      embeddings_api_key: encrypt('sk-openai-emb'),
+    }).client;
+    const res = await testKey({
+      kind: 'embeddings',
+      embeddings_provider: 'openrouter',
+    });
+    expect(res.status).toBe(400);
+    expect(embeds.sent).toEqual([]);
+  });
+
+  it('re-tests the stored key with its own provider', async () => {
+    ctx.client = settingsTable(OR_STORED).client;
+    const res = await testKey({
+      kind: 'embeddings',
+      embeddings_provider: 'openrouter',
+    });
+    expect(res.status).toBe(200);
+    expect(embeds.sent).toEqual([
+      { provider: 'openrouter', apiKey: 'sk-or-v1-stored' },
+    ]);
+    expect(checks.sent).toEqual([]);
+  });
+
+  it('tests a new key with the chosen provider', async () => {
+    const res = await testKey({
+      kind: 'embeddings',
+      embeddings_provider: 'openrouter',
+      embeddings_api_key: 'sk-or-v1-new',
+    });
+    expect(res.status).toBe(200);
+    expect(embeds.sent).toEqual([
+      { provider: 'openrouter', apiKey: 'sk-or-v1-new' },
+    ]);
+    expect(decrypts.count).toBe(0);
+  });
 });
 
 // A key is only ever sent to the provider it was entered for.

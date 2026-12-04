@@ -18,7 +18,13 @@ import {
   validateAiCredentials,
 } from '@/lib/ai/validate';
 import { embedTexts } from '@/lib/ai/embeddings';
-import { AiError, isAiProvider } from '@/lib/ai/types';
+import {
+  AiError,
+  isAiProvider,
+  isEmbeddingsProvider,
+  type EmbeddingsProvider,
+} from '@/lib/ai/types';
+import { storedEmbeddingsKeyRefusal } from '@/lib/ai/embeddings-provider';
 import { parseEscalationKeywords } from '@/lib/ai/escalation';
 import { isBankGuest } from '@/lib/auth/roles';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
@@ -46,7 +52,7 @@ export async function GET() {
     const { data, error } = await supabase
       .from('ai_configs')
       .select(
-        'provider, model, system_prompt, is_active, auto_reply_enabled, auto_reply_campaign_only, auto_reply_max_per_conversation, handoff_agent_id, escalation_keywords, retrieval_min_score, strict_grounding, handoff_message, model_small, model_large, model_routing, pause_on_agent_reply, auto_resume_minutes, guardrail_retry, reply_on_all_numbers, answer_mode, approved_min_score, sensitive_data_reply, updated_at'
+        'provider, model, system_prompt, is_active, auto_reply_enabled, auto_reply_campaign_only, auto_reply_max_per_conversation, handoff_agent_id, escalation_keywords, retrieval_min_score, strict_grounding, handoff_message, model_small, model_large, model_routing, pause_on_agent_reply, auto_resume_minutes, guardrail_retry, reply_on_all_numbers, answer_mode, approved_min_score, sensitive_data_reply, embeddings_provider, updated_at'
       )
       .eq('account_id', accountId)
       .maybeSingle();
@@ -218,11 +224,21 @@ export async function POST(request: Request) {
         ? body.embeddings_api_key.trim()
         : '';
     const clearEmbeddingsKey = body.embeddings_api_key === null;
+    // Whose embeddings key it is (395). Absent leaves it unchanged.
+    const embeddingsProviderSent = 'embeddings_provider' in body;
+    if (
+      embeddingsProviderSent &&
+      !isEmbeddingsProvider(body.embeddings_provider)
+    ) {
+      return bad('embeddings_provider must be "openai" or "openrouter"');
+    }
 
     // Reuse the stored key when the form didn't send a fresh one.
     const { data: existing, error: existingError } = await supabaseAdmin()
       .from('ai_configs')
-      .select('id, provider, model, api_key, updated_at')
+      .select(
+        'id, provider, model, api_key, embeddings_api_key, embeddings_provider, updated_at'
+      )
       .eq('account_id', accountId)
       .maybeSingle();
     if (existingError) {
@@ -240,6 +256,25 @@ export async function POST(request: Request) {
     // entered for the stored provider and is never sent anywhere else.
     if (!rawKey && existing?.api_key) {
       const refusal = storedKeyProviderRefusal(provider, existing.provider);
+      if (refusal) return bad(refusal);
+    }
+    // The same rule for the embeddings key: it stays with the provider it
+    // was entered for, so a switch brings the new provider's key (or
+    // removes the stored one).
+    const embeddingsProvider: EmbeddingsProvider = embeddingsProviderSent
+      ? (body.embeddings_provider as EmbeddingsProvider)
+      : isEmbeddingsProvider(existing?.embeddings_provider)
+        ? existing.embeddings_provider
+        : 'openai';
+    if (
+      !rawEmbeddingsKey &&
+      !clearEmbeddingsKey &&
+      existing?.embeddings_api_key
+    ) {
+      const refusal = storedEmbeddingsKeyRefusal(
+        embeddingsProvider,
+        existing.embeddings_provider
+      );
       if (refusal) return bad(refusal);
     }
 
@@ -312,9 +347,10 @@ export async function POST(request: Request) {
     // embed), same "verify before save" discipline as the chat key.
     if (rawEmbeddingsKey) {
       try {
-        await embedTexts({ provider: 'openai', apiKey: rawEmbeddingsKey }, [
-          'ping',
-        ]);
+        await embedTexts(
+          { provider: embeddingsProvider, apiKey: rawEmbeddingsKey },
+          ['ping']
+        );
       } catch (err) {
         if (err instanceof AiError) {
           return NextResponse.json(
@@ -347,6 +383,14 @@ export async function POST(request: Request) {
     } else if (clearEmbeddingsKey) {
       shared.embeddings_api_key = null;
     }
+    if (embeddingsProviderSent || rawEmbeddingsKey) {
+      shared.embeddings_provider = embeddingsProvider;
+    }
+    // A provider written without a new embeddings key was checked against
+    // the stored key read above: hold the write to that version, or a save
+    // racing another could pair this provider with the other's key.
+    const holdEmbeddings =
+      shared.embeddings_provider !== undefined && !rawEmbeddingsKey;
 
     let savedAt: string | undefined;
     if (existing) {
@@ -358,7 +402,11 @@ export async function POST(request: Request) {
       // Without a new key the write keeps the stored one, which was checked
       // against the provider read above: hold it then too, or a save racing
       // another could pair this provider with a key entered for another.
-      if (body.expectedUpdatedAt !== undefined || !encryptedKey) {
+      if (
+        body.expectedUpdatedAt !== undefined ||
+        !encryptedKey ||
+        holdEmbeddings
+      ) {
         update = update.eq('updated_at', existing.updated_at);
       }
       const { data: written, error: upErr } = await update.select('updated_at');

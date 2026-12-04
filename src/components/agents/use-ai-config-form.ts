@@ -14,15 +14,18 @@ import {
   applyAiSaveResult,
   applyKeyFieldEvent,
   buildAiSavePlan,
+  embeddingsKeyPayload,
+  embeddingsSwitchNeedsKey,
   emptyAiConfigForm,
   readAiConfigResponse,
   switchAiProvider,
+  switchEmbeddingsProvider,
   type AiConfigFormValues,
   type AiSavedState,
   type KeyField,
   type KeyFieldEvent,
 } from '@/lib/ai/config-form';
-import type { AiProvider } from '@/lib/ai/types';
+import type { AiProvider, EmbeddingsProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 
 /** A connected number, as GET /api/whatsapp/routes lists it. */
@@ -53,6 +56,7 @@ export function useAiConfigForm() {
   const [updatedAt, setUpdatedAt] = useState<string | null | undefined>();
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [testingEmbeddings, setTestingEmbeddings] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [configured, setConfigured] = useState(false);
   const [hasStoredKey, setHasStoredKey] = useState(false);
@@ -80,14 +84,15 @@ export function useAiConfigForm() {
   );
 
   // The masked key inputs' focus/input/blur and "Remove key".
-  // The saved chat key belongs to the saved provider: under another
-  // provider the field has no saved key to fall back to.
+  // A saved key belongs to its saved provider: under another provider
+  // the field has no saved key to fall back to.
   const keyEvent = (field: KeyField, event: KeyFieldEvent) =>
     setValues((v) => {
       const hasStored =
         field === 'apiKey'
           ? hasStoredKey && v.provider === loaded.provider
-          : hasStoredEmbeddingsKey;
+          : hasStoredEmbeddingsKey &&
+            v.embeddingsProvider === loaded.embeddingsProvider;
       return applyKeyFieldEvent(v, field, event, hasStored);
     });
 
@@ -183,6 +188,14 @@ export function useAiConfigForm() {
       switchAiProvider(v, next, hasStoredKey ? loaded.provider : null)
     );
 
+  // The saved embeddings key belongs to the saved embeddings provider.
+  const storedEmbeddingsProvider: EmbeddingsProvider | null =
+    hasStoredEmbeddingsKey ? loaded.embeddingsProvider : null;
+  const changeEmbeddingsProvider = (next: EmbeddingsProvider) =>
+    setValues((v) =>
+      switchEmbeddingsProvider(v, next, storedEmbeddingsProvider)
+    );
+
   const saved: AiSavedState = {
     configured,
     values: loaded,
@@ -219,6 +232,28 @@ export function useAiConfigForm() {
     }
   };
 
+  const testEmbeddings = async () => {
+    setTestingEmbeddings(true);
+    try {
+      const res = await fetch('/api/ai/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'embeddings',
+          embeddings_provider: values.embeddingsProvider,
+          embeddings_api_key: embeddingsKeyPayload(values),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) toast.success(t('testSuccess'));
+      else toast.error(data.error ?? t('testRejected'));
+    } catch {
+      toast.error(t('testNetworkError'));
+    } finally {
+      setTestingEmbeddings(false);
+    }
+  };
+
   const save = async () => {
     if (!accountId || loading || loadError) return;
     if (!values.model.trim()) {
@@ -234,6 +269,10 @@ export function useAiConfigForm() {
     }
     if (!configured && apiKeyPayload(values) === undefined) {
       toast.error(t('missingApiKey'));
+      return;
+    }
+    if (embeddingsSwitchNeedsKey(values, storedEmbeddingsProvider)) {
+      toast.error(t('embeddingsKeyForProvider'));
       return;
     }
     const plan = buildAiSavePlan(saved, current, defaultRouteId);
@@ -349,6 +388,9 @@ export function useAiConfigForm() {
     set,
     keyEvent,
     changeProvider,
+    changeEmbeddingsProvider,
+    testingEmbeddings,
+    testEmbeddings,
     members,
     numbers,
     aiReplyRoute,
