@@ -147,8 +147,14 @@ More rules:
 which 45 are "hard") through the bot's own reply path. Nothing is sent on
 WhatsApp.
 
-What is simulated: the keyword gate, the knowledge retrieval gate, the
-auto-reply system prompt with its knowledge, and the workspace's own model.
+What is simulated: everything the live auto-reply decides from one message,
+through the same code: the sensitive-data warning (ID, card or IBAN numbers
+get the warning and nothing else), the keyword gate, model routing (small,
+standard and large tiers, with the same escalation and retry rules), the
+knowledge search with its gates (no matching knowledge, or a failed search
+under strict grounding, hands over), and the system prompt with its
+knowledge and the partner-banks line. Each result's note says which tier
+answered, and each model call is counted under the model that made it.
 
 What is not simulated: Jev's safety checks, "approved answers only" mode,
 and real chat history. Each test is one message plus its scripted situation.
