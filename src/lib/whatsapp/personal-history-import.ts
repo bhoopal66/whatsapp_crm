@@ -88,7 +88,7 @@ function withCaption(label: string, caption: string): string {
 }
 
 /** The text a history message is stored as, or null to leave it out. */
-function historyText(msg: OpenWAHistoryMessage): string | null {
+export function historyText(msg: OpenWAHistoryMessage): string | null {
   const body = trimmed(msg.body);
   switch (msg.type) {
     case 'text':
@@ -169,14 +169,14 @@ export function isImportableChat(chat: OpenWAChatSummary): boolean {
 // The tick
 // ============================================================
 
-const CHAT_PAGE = 1000;
+export const CHAT_PAGE = 1000;
 /** A phone with more chats than this is listed no further. */
-const MAX_CHAT_PAGES = 20;
-const FIRST_LIMIT = 2000;
+export const MAX_CHAT_PAGES = 20;
+export const FIRST_LIMIT = 2000;
 /** The next `limit` after a failed read of `limit`. */
-const LIMIT_STEPS: Record<number, number> = { 2000: 500, 500: 100 };
-const MIN_LIMIT = 100;
-const MAX_ATTEMPTS = 3;
+export const LIMIT_STEPS: Record<number, number> = { 2000: 500, 500: 100 };
+export const MIN_LIMIT = 100;
+export const MAX_ATTEMPTS = 3;
 /**
  * The media phase's tries per chat, and each try's history window by
  * the attempts already spent. A timed-out read leaves the gateway
@@ -198,12 +198,12 @@ function mediaWindow(attempts: number): number {
     Math.min(Math.max(attempts, 0), MEDIA_WINDOWS.length - 1)
   ];
 }
-const ROW_BATCH = 500;
+export const ROW_BATCH = 500;
 /** No history read is started with less time left than this. */
-const MIN_READ_MS = 10_000;
-const READ_MARGIN_MS = 5_000;
-const MAX_READ_MS = 40_000;
-const PENDING_PAGE = 25;
+export const MIN_READ_MS = 10_000;
+export const READ_MARGIN_MS = 5_000;
+export const MAX_READ_MS = 40_000;
+export const PENDING_PAGE = 25;
 
 export interface PersonalHistoryImportTickOptions {
   /** Wall time this tick may use. */
@@ -285,13 +285,13 @@ function mediaColumnsMissing(media: MediaSwitch): void {
  */
 class ChatDbError extends StopTick {}
 
-function errorText(err: unknown): string {
+export function errorText(err: unknown): string {
   const text = err instanceof Error ? err.message : String(err);
   return text.slice(0, 500);
 }
 
 /** A slow or failing gateway read, worth a smaller retry. */
-function isRetryableRead(err: unknown): boolean {
+export function isRetryableRead(err: unknown): boolean {
   return err instanceof OpenWAError && err.status >= 500;
 }
 
@@ -316,7 +316,7 @@ function isNumberUnavailableSuspect(err: unknown): boolean {
  * refusal, or a failing session probe. Otherwise a 4xx belongs to the
  * one chat that raised it, which must not stall the newest-first queue.
  */
-async function numberIsDown(
+export async function numberIsDown(
   err: unknown,
   channel: WhatsAppChannel
 ): Promise<boolean> {
