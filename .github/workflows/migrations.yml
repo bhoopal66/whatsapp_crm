@@ -2053,3 +2053,12 @@ jobs:
       # type is allowed and its push opens Settings -> Profile. Rolled back.
       - name: Verify reconnect reminders (391)
         run: supabase db query --local --file supabase/ci/verify-reconnect-reminders.sql
+
+      # Migration 394: Jev's J9 (a re-scan of an earlier file?) on waiting
+      # uploads that name a case and on filed case files: earlier versions
+      # newest first, never the file's own bytes; due only while Jev is on
+      # or in shadow for the case's bank; bands from the thresholds; shown
+      # to case readers in mode on; the person's answer counted by 367's
+      # precision. Rolled back.
+      - name: Verify desk Jev re-scans (394)
+        run: supabase db query --local --file supabase/ci/verify-desk-judge-rescans.sql

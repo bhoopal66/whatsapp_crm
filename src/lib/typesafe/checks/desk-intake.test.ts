@@ -116,6 +116,22 @@ describe('buildDeskIntakeQuestions', () => {
     ).filter((k) => k.startsWith('J9'));
     expect(ids).toEqual(['J9a', 'J9b', 'J9c']);
   });
+
+  it('asks a filed file only J9, still sending its text', () => {
+    const input = {
+      pages: ['TRADE LICENCE 123'],
+      previous: [{ label: 'trade_licence v2', text: 'TRADE LICENCE 123' }],
+      rescanOnly: true,
+    };
+    expect(Object.keys(buildDeskIntakeQuestions(input))).toEqual(['J9a']);
+    const state = buildDeskIntakeState(input);
+    expect(state.document?.pages).toEqual(['TRADE LICENCE 123']);
+    expect(Object.keys(state.previous ?? {})).toEqual(['J9a']);
+    // Without the flag the same file is also asked J7.
+    expect(
+      Object.keys(buildDeskIntakeQuestions({ ...input, rescanOnly: false }))
+    ).toEqual(['J7a', 'J7b', 'J9a']);
+  });
 });
 
 describe('masking', () => {

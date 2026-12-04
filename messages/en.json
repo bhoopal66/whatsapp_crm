@@ -13690,7 +13690,22 @@
       "generic": "Something went wrong. Try again."
     },
     "downloadBlocked": "Your browser blocked the new tab. Allow pop-ups for this site and try again.",
-    "buildLoadFailed": "The assembled case file could not be loaded."
+    "buildLoadFailed": "The assembled case file could not be loaded.",
+    "rescan": {
+      "hint": "Jev: v{version} looks like a re-scan of v{earlier}",
+      "hintUnnamed": "Jev: this file looks like a re-scan of an earlier version",
+      "bands": {
+        "strong": "Strong",
+        "possible": "Possible"
+      },
+      "saidYes": "Marked as a re-scan",
+      "saidNo": "Marked as not a re-scan",
+      "yes": "It is a re-scan",
+      "no": "It is not",
+      "saveFailed": "Your answer could not be saved. Try again.",
+      "notAllowed": "You cannot answer on this case.",
+      "gone": "Jev's hint is no longer shown here."
+    }
   },
   "CaseSnooze": {
     "snooze": "Snooze",

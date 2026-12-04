@@ -24,6 +24,7 @@ import { runGroupIntakeRetry } from '@/lib/desk/group-intake-retry';
 import { sendCaseCsat } from '@/lib/cases/csat-send';
 import {
   runDeskJudgeDemotions,
+  runDeskFileRescans,
   runDeskJudgments,
 } from '@/lib/desk/judge-runner';
 import {
@@ -1287,6 +1288,11 @@ function scheduleDeskJudgments() {
       const summary = await runDeskJudgments(supabaseAdmin());
       if (summary && (summary.recorded > 0 || summary.failed > 0)) {
         console.log('[automations-cron] desk judgments:', summary);
+      }
+      // J9 on files filed straight onto a case (394).
+      const rescans = await runDeskFileRescans(supabaseAdmin());
+      if (rescans && (rescans.recorded > 0 || rescans.failed > 0)) {
+        console.log('[automations-cron] desk re-scan checks:', rescans);
       }
       if (deskJudgeDemoteDue()) {
         const demoted = await runDeskJudgeDemotions(supabaseAdmin());

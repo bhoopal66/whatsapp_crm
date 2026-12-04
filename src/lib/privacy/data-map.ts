@@ -696,7 +696,9 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
   },
   // 367: Jev's answers on an upload (option labels, probabilities and a
   // state hash; no document text), with the person's final decision.
-  // Goes with its upload (ON DELETE CASCADE).
+  // Goes with its upload (ON DELETE CASCADE). 394: also J9 on a filed
+  // case file (which earlier file it was compared with), going with
+  // either file.
   desk_judgments: {
     link: 'case',
     class: 'identifier',
@@ -707,6 +709,16 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
   // 367: Jev's tries on an upload that stored nothing (an error code, or
   // nothing to ask), so it is retried at most 3 times. No text.
   desk_judge_attempts: {
+    link: 'case',
+    class: 'identifier',
+    erase: 'retain',
+    reason: AUDIT,
+    exported: false,
+  },
+  // 394: Jev's tries at J9 on a filed case file that stored nothing (an
+  // error code, or nothing to compare), so it is retried at most 3 times.
+  // No text.
+  desk_file_judge_attempts: {
     link: 'case',
     class: 'identifier',
     erase: 'retain',
