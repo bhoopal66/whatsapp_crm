@@ -182,6 +182,7 @@ describe('CallReports: states', () => {
             onSort={() => {}}
             expanded={new Set()}
             onToggle={() => {}}
+            hideEmpty={hideEmpty}
             onShowHidden={() => {}}
             onClear={() => {}}
             onTeam={() => {}}

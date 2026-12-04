@@ -672,6 +672,24 @@ section describes the behaviour once it is on.
   columns. A team leader who is in no team counts in the one they lead.
   Calls with no person are a row of their own for those who see everyone. _Analysis_ is the earlier page: outcomes, talk lengths, top
   customers, longest calls. (`GET /api/pbx/calls/matrix`.)
+- **First and last calls** (a section of the Call report, under the
+  table; migration 397). When each person started and finished, read from
+  their calls: the first call, the last call, when the last one ended, the
+  time from first to finish and how many calls (and how many of them were
+  between colleagues). Over a week, a month or custom days it shows each
+  person's usual first and last call (the middle value of their days with
+  calls), the days with calls, and a cell per day with the first call
+  above and the last below. Unlike the table, every kind of call counts
+  here, calls between colleagues too, and a call counts for everyone who
+  took part: whoever placed it (answered or not), whoever answered it,
+  and both colleagues of an answered internal call. A call that only rang
+  a phone does not count for its owner, so a missed call never reads as
+  somebody being at work. The headings sort; _Export times (CSV)_ saves a
+  line per person and day, with empty times on a day without calls. It
+  follows the report's team filter, search and _hide people without
+  calls_, and the same rule for who sees whom (`pbx_call_work_times`).
+  Until 397 is applied the section says so and the rest of the report
+  works as before.
 - **Team call recordings** (`/calls/recordings`: team leaders, admins
   and owners). Browse and listen only: pick a period (as the Call
   report, in the workspace's time zone), a team, a person, a direction

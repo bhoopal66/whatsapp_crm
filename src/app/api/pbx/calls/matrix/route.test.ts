@@ -39,6 +39,21 @@ type Result = {
 };
 let zone: Result;
 let matrix: Result;
+let times: Result;
+const TIMES = {
+  scope: 'self',
+  days: [
+    [
+      USER,
+      '2026-11-25',
+      '2026-11-25T05:00:00+00:00',
+      '2026-11-25T06:10:00+00:00',
+      '2026-11-25T06:14:00+00:00',
+      4,
+      1,
+    ],
+  ],
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -46,8 +61,13 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   zone = { data: [{ timezone: 'Asia/Dubai' }], error: null };
   matrix = { data: MATRIX, error: null };
+  times = { data: TIMES, error: null };
   mocks.rpc.mockImplementation(async (fn: string) =>
-    fn === 'team_activity_limits' ? zone : matrix
+    fn === 'team_activity_limits'
+      ? zone
+      : fn === 'pbx_call_work_times'
+        ? times
+        : matrix
   );
   mocks.requireRole.mockResolvedValue({
     supabase: { rpc: mocks.rpc },
@@ -95,6 +115,8 @@ describe('GET /api/pbx/calls/matrix', () => {
       'scope',
       'teams',
       'unassigned',
+      'workTimes',
+      'workTimesError',
     ]);
     expect(body.scope).toBe('self');
     expect(body.unassigned).toBeNull();
@@ -238,6 +260,59 @@ describe('GET /api/pbx/calls/matrix', () => {
       matrix = { data, error: null };
       expect((await get()).status).toBe(500);
     }
+    log.mockRestore();
+  });
+
+  it('carries the first and last calls of the same period and zone', async () => {
+    const res = await get('?view=week&date=2026-11-25');
+    const body = await res.json();
+    const asked = matrixArgs();
+    expect(
+      mocks.rpc.mock.calls.find(([fn]) => fn === 'pbx_call_work_times')?.[1]
+    ).toEqual({ p_from: asked.p_from, p_to: asked.p_to, p_tz: 'Asia/Dubai' });
+    expect(body.workTimesError).toBeNull();
+    expect(body.workTimes).toEqual({
+      scope: 'self',
+      days: [
+        {
+          userId: USER,
+          day: '2026-11-25',
+          firstAt: '2026-11-25T05:00:00.000Z',
+          lastAt: '2026-11-25T06:10:00.000Z',
+          lastEnd: '2026-11-25T06:14:00.000Z',
+          calls: 4,
+          internal: 1,
+        },
+      ],
+    });
+  });
+
+  it('still answers the report when the first and last calls cannot be read', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Before migration 397: the section says so, nothing is logged.
+    for (const code of ['PGRST202', '42883']) {
+      times = { data: null, error: { message: 'no function', code } };
+      const res = await get();
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.people).toHaveLength(1);
+      expect(body.workTimes).toBeNull();
+      expect(body.workTimesError).toBe('migration');
+    }
+    expect(log).not.toHaveBeenCalled();
+
+    times = { data: null, error: { message: 'secret detail', code: 'XX000' } };
+    let body = await (await get()).json();
+    expect(body.people).toHaveLength(1);
+    expect([body.workTimes, body.workTimesError]).toEqual([null, 'failed']);
+    expect(log).toHaveBeenCalledWith(
+      '[pbx] call work times failed:',
+      'secret detail'
+    );
+
+    times = { data: 'not an object', error: null };
+    body = await (await get()).json();
+    expect([body.workTimes, body.workTimesError]).toEqual([null, 'failed']);
     log.mockRestore();
   });
 });

@@ -25,6 +25,7 @@ import { CallTrend } from './trend-chart';
 import type { MatrixError } from './use-call-matrix';
 import { useReportFormat } from './use-report-format';
 import { WeekdayHourGrid } from './weekday-hour-grid';
+import { WorkTimes } from './work-times';
 
 /** A line in place of the report, with at most one thing to do. */
 export function ReportNotice({
@@ -87,6 +88,8 @@ export interface ReportBodyProps extends Omit<HeatTableProps, 'params'> {
   params: CallReportParams;
   matrix: CallMatrix;
   view: MatrixView;
+  /** People without calls are left out (the toolbar's box). */
+  hideEmpty: boolean;
   onShowHidden: () => void;
   onClear: () => void;
   /** Show only this team's people (an id, or NO_TEAM). */
@@ -103,6 +106,7 @@ export function ReportBody({
   onSort,
   expanded,
   onToggle,
+  hideEmpty,
   onShowHidden,
   onClear,
   onTeam,
@@ -133,6 +137,16 @@ export function ReportBody({
           ).groups.flatMap((g) => (g.subtotal ? [g.subtotal] : []))
         : [],
     [matrix, params, nowHour]
+  );
+  // First and last calls count internal calls too, so the section takes
+  // everyone the team and the search keep and hides by its own figures:
+  // somebody the table left out may have rung a colleague.
+  const listed = useMemo(
+    () =>
+      view.hidden > 0
+        ? matrixView(matrix, params, { hideEmpty: false, nowHour }).people
+        : view.people,
+    [matrix, params, nowHour, view]
   );
   const onPerson = useCallback(
     (userId: string) =>
@@ -196,6 +210,12 @@ export function ReportBody({
               </button>
             </p>
           )}
+          <WorkTimes
+            matrix={matrix}
+            people={listed}
+            hideEmpty={hideEmpty}
+            onShowHidden={onShowHidden}
+          />
           <CallBoards boards={boards} matrix={matrix} onPerson={onPerson} />
           <div
             className={cn('grid gap-4', teams.length > 1 && 'xl:grid-cols-2')}
