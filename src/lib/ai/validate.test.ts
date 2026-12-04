@@ -102,6 +102,29 @@ describe('parseAiAgentV2Settings', () => {
   });
 });
 
+describe('parseAiAgentV2Settings escalation message (migration 396)', () => {
+  it('saves it trimmed, blank as null, and leaves it out when absent', () => {
+    expect(parseAiAgentV2Settings({ escalation_message: '  Sorry  ' })).toEqual(
+      {
+        ok: true,
+        values: { escalation_message: 'Sorry' },
+      }
+    );
+    expect(parseAiAgentV2Settings({ escalation_message: ' ' })).toEqual({
+      ok: true,
+      values: { escalation_message: null },
+    });
+    expect(parseAiAgentV2Settings({})).toEqual({ ok: true, values: {} });
+  });
+
+  it('refuses a non-string and an over-long line', () => {
+    expect(parseAiAgentV2Settings({ escalation_message: 5 }).ok).toBe(false);
+    expect(
+      parseAiAgentV2Settings({ escalation_message: 'x'.repeat(1001) }).ok
+    ).toBe(false);
+  });
+});
+
 describe('parseAiAgentV2Settings approved answers (migration 081)', () => {
   it('accepts the three fields, trimming the reply', () => {
     expect(

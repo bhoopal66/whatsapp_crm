@@ -24,6 +24,7 @@ export const BUNDLE_LIMITS = {
   systemPromptChars: 20_000,
   handoffMessageChars: 1_000,
   sensitiveReplyChars: 1_000,
+  escalationMessageChars: 1_000,
   escalationKeywords: 100,
   escalationKeywordChars: 100,
   partnerBanks: 30,
@@ -84,6 +85,8 @@ export interface BrainBotSettings {
   handoff_message?: string;
   escalation_keywords?: string[];
   sensitive_data_reply?: string;
+  /** Migration 396: sent instead of handoff_message on a keyword hand-over. */
+  escalation_message?: string;
 }
 export const BOT_FIELDS = [
   'system_prompt',
@@ -91,6 +94,7 @@ export const BOT_FIELDS = [
   'handoff_message',
   'escalation_keywords',
   'sensitive_data_reply',
+  'escalation_message',
 ] as const;
 export type BotField = (typeof BOT_FIELDS)[number];
 
@@ -190,6 +194,7 @@ export interface CrmBrainState {
     handoff_message: string | null;
     escalation_keywords: string[];
     sensitive_data_reply: string | null;
+    escalation_message: string | null;
   } | null;
   /** Codes of ts_account_settings.partner_banks; null = built-in list. */
   partner_banks: string[] | null;

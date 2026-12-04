@@ -295,6 +295,19 @@ replaced the identifier.
 It counts against the reply cap. Empty means off. The outcome is
 recorded as `replied`, "Sensitive-data warning sent".
 
+### Message for complaints and threats (migration 396)
+
+In **both** answer modes, a customer message that contains one of the
+**escalation keywords** (for example complaint, police, lawyer, court,
+newspaper) is handed to a person straight away, before any model call
+(hand-off reason `keyword`). The customer receives the **Message for
+complaints and threats** (`escalation_message`) when it is set, and the
+hand-off message when it is empty. Every other hand-off sends the
+hand-off message. Keep it in step with any complaint hand-over line in
+your system prompt, so the customer hears the same words whether a
+keyword or the bot itself handed the chat over. The chat tests and the
+playground send the same line.
+
 ### Learn from team answers (migrations 290, 318)
 
 Off by default. An owner or admin switches it on under the
@@ -451,7 +464,7 @@ up**. It does five things:
   the last thing we promised, in the person's own app language.
 - **Draft a reply**: the composer's own draft prompt (the chat's
   language, the knowledge base, the campaign the customer answers).
-  *Put in reply box* adds it to what is typed there; the person edits and
+  _Put in reply box_ adds it to what is typed there; the person edits and
   sends it. The panel never sends.
 - **Reply or restart**: reads where the chat stands and suggests the
   message that moves it on (`lib/chat-assist/restart.ts`).
@@ -476,6 +489,7 @@ up**. It does five things:
   are Recycle's) that the person can see. A row opens the chat with
   `?assist=restart`, which opens this panel and asks for the restart
   once; the flag is then dropped from the URL.
+
 - **Ask**: a free question about the chat ("which documents are
   missing?", "did we promise a call back?"), answered from the chat only.
 - **Suggest actions**: up to four cards, at most one of each kind: set a
@@ -573,18 +587,18 @@ did not reply, and how many routings came from Jev versus the rule.
 
 ### Troubleshooting: the AI didn't reply
 
-| Outcome                                  | What to do                                                                                                                                                                     |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `skipped_number`                         | Turn on _Reply on every WhatsApp number_ in Settings → AI Agents → Auto-reply, or set the AI's number under *Reply on* there. A chat pinned to another number stays skipped. |
-| `skipped_automation`                     | A Flow or automation answered first. Check the keyword automations and Flows on that number.                                                                                   |
-| `skipped_assigned`                       | Unassign the chat, or reply yourself.                                                                                                                                          |
-| `skipped_paused`                         | Press **Resume & reply** in the banner, or set an auto-resume time. Hand-offs and Take over need a manual resume.                                                              |
-| `skipped_campaign_only`                  | Turn off _Campaign replies only_ in Settings → AI Agents → Auto-reply, or reply to the customer yourself.                                                                                          |
-| `skipped_rate_limited`                   | The provider is limiting you. Check the provider's quota and billing, then wait.                                                                                               |
-| `skipped_superseded`, `skipped_cap_race` | Normal: another dispatch answered. No action.                                                                                                                                  |
-| `skipped_nothing`                        | The message had no text (a sticker or media only), or AI is off.                                                                                                               |
-| `held_for_review`                        | Open the chat and Send, Edit or Discard the draft.                                                                                                                             |
-| `error`                                  | See the detail in the banner and the server log. The usual cause is a provider error: check the API key, model name and quota.                                                 |
+| Outcome                                  | What to do                                                                                                                                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `skipped_number`                         | Turn on _Reply on every WhatsApp number_ in Settings → AI Agents → Auto-reply, or set the AI's number under _Reply on_ there. A chat pinned to another number stays skipped. |
+| `skipped_automation`                     | A Flow or automation answered first. Check the keyword automations and Flows on that number.                                                                                 |
+| `skipped_assigned`                       | Unassign the chat, or reply yourself.                                                                                                                                        |
+| `skipped_paused`                         | Press **Resume & reply** in the banner, or set an auto-resume time. Hand-offs and Take over need a manual resume.                                                            |
+| `skipped_campaign_only`                  | Turn off _Campaign replies only_ in Settings → AI Agents → Auto-reply, or reply to the customer yourself.                                                                    |
+| `skipped_rate_limited`                   | The provider is limiting you. Check the provider's quota and billing, then wait.                                                                                             |
+| `skipped_superseded`, `skipped_cap_race` | Normal: another dispatch answered. No action.                                                                                                                                |
+| `skipped_nothing`                        | The message had no text (a sticker or media only), or AI is off.                                                                                                             |
+| `held_for_review`                        | Open the chat and Send, Edit or Discard the draft.                                                                                                                           |
+| `error`                                  | See the detail in the banner and the server log. The usual cause is a provider error: check the API key, model name and quota.                                               |
 
 ## Behaviour changes
 

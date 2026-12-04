@@ -44,6 +44,8 @@ export interface AiConfigFormValues {
   /** The warning is on; off saves `sensitive_data_reply` as null. */
   sensitiveReplyOn: boolean;
   sensitiveDataReply: string;
+  /** '' = a keyword hand-over sends the hand-off message (396). */
+  escalationMessage: string;
 }
 
 export const APPROVED_MIN_SCORE_RANGE = { min: 0.5, max: 0.99 } as const;
@@ -105,6 +107,7 @@ export function emptyAiConfigForm(
     approvedMinScore: 0.8,
     sensitiveReplyOn: false,
     sensitiveDataReply: '',
+    escalationMessage: '',
   };
 }
 
@@ -162,6 +165,7 @@ export function aiConfigFormFromResponse(data: Row): AiConfigFormValues {
       typeof data.sensitive_data_reply === 'string' &&
       data.sensitive_data_reply.trim() !== '',
     sensitiveDataReply: str(data.sensitive_data_reply),
+    escalationMessage: str(data.escalation_message),
   };
 }
 
@@ -365,6 +369,7 @@ export function aiConfigRequestBody(values: AiConfigFormValues) {
     sensitive_data_reply: values.sensitiveReplyOn
       ? values.sensitiveDataReply.trim() || null
       : null,
+    escalation_message: values.escalationMessage.trim() || null,
   };
 }
 

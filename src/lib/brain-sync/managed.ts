@@ -6,6 +6,7 @@ const SECTIONS: readonly ManagedSection[] = [
   'handoff_message',
   'escalation_keywords',
   'sensitive_data_reply',
+  'escalation_message',
   'partner_banks',
   'knowledge',
   'answers',

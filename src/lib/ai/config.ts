@@ -27,6 +27,7 @@ interface AiConfigRow {
   answer_mode?: string | null;
   approved_min_score?: number | null;
   sensitive_data_reply?: string | null;
+  escalation_message?: string | null;
 }
 
 /** A tier model id, or null when unset/blank ("use `model`"). */
@@ -37,7 +38,8 @@ function tierModel(value: unknown): string | null {
 const CONFIG_COLUMNS_078 =
   'provider, model, api_key, system_prompt, is_active, auto_reply_enabled, auto_reply_campaign_only, auto_reply_max_per_conversation, handoff_agent_id, embeddings_api_key, escalation_keywords, retrieval_min_score, strict_grounding, handoff_message, model_small, model_large, model_routing, pause_on_agent_reply, auto_resume_minutes, guardrail_retry';
 const CONFIG_COLUMNS_079 = `${CONFIG_COLUMNS_078}, reply_on_all_numbers`;
-const CONFIG_COLUMNS = `${CONFIG_COLUMNS_079}, answer_mode, approved_min_score, sensitive_data_reply`;
+const CONFIG_COLUMNS_081 = `${CONFIG_COLUMNS_079}, answer_mode, approved_min_score, sensitive_data_reply`;
+const CONFIG_COLUMNS = `${CONFIG_COLUMNS_081}, escalation_message`;
 
 /**
  * True when the read failed only because a column from `names` is not
@@ -80,8 +82,11 @@ export async function loadAiConfig(
       .eq('account_id', accountId)
       .maybeSingle();
   let { data, error } = await read(CONFIG_COLUMNS);
-  // Migration 081's columns, then 079's: each step drops to the column
-  // list of the migration before it.
+  // Migration 396's column, then 081's, then 079's: each step drops to
+  // the column list of the migration before it.
+  if (missingColumn(error, ['escalation_message'])) {
+    ({ data, error } = await read(CONFIG_COLUMNS_081));
+  }
   if (
     missingColumn(error, [
       'answer_mode',
@@ -179,6 +184,13 @@ export async function loadAiConfig(
       typeof row.sensitive_data_reply === 'string' &&
       row.sensitive_data_reply.trim()
         ? row.sensitive_data_reply.trim()
+        : null,
+    // Migration 396; absent or blank = a keyword hand-over sends the
+    // hand-off message.
+    escalationMessage:
+      typeof row.escalation_message === 'string' &&
+      row.escalation_message.trim()
+        ? row.escalation_message.trim()
         : null,
   };
 }

@@ -62,6 +62,20 @@ describe('simulateBotReply', () => {
     });
   });
 
+  it('sends the escalation message on a keyword when one is set (396)', async () => {
+    const result = await simulateBotReply(
+      args({
+        config: config({ escalationMessage: 'Sorry to hear that.' }),
+        messages: [{ role: 'user', content: 'I will call my lawyer' }],
+      })
+    );
+    expect(result).toMatchObject({
+      kind: 'gate',
+      reply: 'Sorry to hear that.',
+      handoffReason: 'keyword',
+    });
+  });
+
   it('hands over on an escalation keyword before retrieval or the model', async () => {
     const result = await simulateBotReply(
       args({

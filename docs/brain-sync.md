@@ -99,12 +99,12 @@ Only an owner or admin of an allowed workspace sees it.
 
 Once a section has been applied, the brain manages it.
 
-| Brain manages (once applied)                                                                                                    | CRM keeps                                          |
-| ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| The bot settings the bundle names: system prompt, strict grounding, hand-off message, escalation keywords, sensitive-data reply | Auto-reply on/off                                  |
-| Partner bank codes (the CRM's own custom banks stay)                                                                            | Which numbers answer                               |
-| The knowledge documents the brain added                                                                                         | The answer mode (generate / approved answers only) |
-| The approved answers the brain lists                                                                                            | Jev's safety checks                                |
+| Brain manages (once applied)                                                                                                                                                                                                         | CRM keeps                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| The bot settings the bundle names: system prompt, strict grounding, hand-off message, escalation keywords, sensitive-data reply, message for complaints and threats (`bot.escalation_message`, 1 to 1,000 characters, migration 396) | Auto-reply on/off                                  |
+| Partner bank codes (the CRM's own custom banks stay)                                                                                                                                                                                 | Which numbers answer                               |
+| The knowledge documents the brain added                                                                                                                                                                                              | The answer mode (generate / approved answers only) |
+| The approved answers the brain lists                                                                                                                                                                                                 | Jev's safety checks                                |
 
 A thing the brain manages carries a **From the Brain** badge or a **Managed
 by the brain** notice. A change made there by hand is replaced at the next

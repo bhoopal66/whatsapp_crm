@@ -28,7 +28,9 @@
 -- shows in the snapshot as changed (its hash is the live text's) and
 -- p_force restores it while an untouched one stays; service_role updates only
 -- brain_sync_runs.summary; a test result must share its run's account;
--- no 7-argument brain_apply_bundle is left.
+-- no 7-argument brain_apply_bundle is left. Migration 396: a bundle
+-- naming bot.escalation_message writes it (and the run keeps the old
+-- value), one without the key leaves it, a non-string is refused.
 --
 -- ONE statement on purpose: `supabase db query --file` sends the file
 -- as a single prepared statement and rejects several. The CLI drops
@@ -983,6 +985,83 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'ZT385';
   EXCEPTION WHEN foreign_key_violation THEN NULL;
             WHEN SQLSTATE 'ZT385' THEN NULL;
+  END;
+
+  -- ---------- 396: bot.escalation_message ----------
+  -- The settings screen reads ai_configs through RLS, and 329 grants it
+  -- column by column: the new column must be readable, the keys not.
+  IF NOT has_column_privilege('authenticated', 'public.ai_configs', 'escalation_message', 'SELECT') THEN
+    RAISE EXCEPTION '396: authenticated cannot read ai_configs.escalation_message';
+  END IF;
+  IF has_column_privilege('authenticated', 'public.ai_configs', 'api_key', 'SELECT') THEN
+    RAISE EXCEPTION '396: authenticated can read ai_configs.api_key';
+  END IF;
+  -- Applied hash is v_h4 here (a repair keeps it). Each write is read
+  -- back in its own statement.
+  DECLARE
+    v_h5 TEXT := encode(sha256('vbs396 bundle 5'::bytea), 'hex');
+    v_h6 TEXT := encode(sha256('vbs396 bundle 6'::bytea), 'hex');
+    v_h7 TEXT := encode(sha256('vbs396 bundle 7'::bytea), 'hex');
+    v_hand TEXT;
+  BEGIN
+    UPDATE ai_configs SET escalation_message = 'vbs396 hand set' WHERE account_id = a_acct;
+    SELECT handoff_message INTO v_hand FROM ai_configs WHERE account_id = a_acct;
+    v_r := pg_temp.bs_apply(u_admin, a_acct, v_h4, v_h5, 'c5',
+      '{"format":"taamul-brain-crm-bundle","version":1,"bot":{"escalation_message":"vbs396 brain apology"}}'::jsonb,
+      'apply', NULL);
+    v_res := pg_temp.bs_json(v_r);
+    nchk := nchk + 1;
+    IF v_res ->> 'status' IS DISTINCT FROM 'applied'
+       OR v_res #> '{summary,bot_changed}' IS DISTINCT FROM '["escalation_message"]'::jsonb THEN
+      fails := array_append(fails, format('396: applying bot.escalation_message: %s', left(v_r, 300)));
+    END IF;
+    SELECT escalation_message, handoff_message INTO v_rec FROM ai_configs WHERE account_id = a_acct;
+    nchk := nchk + 1;
+    IF v_rec.escalation_message IS DISTINCT FROM 'vbs396 brain apology'
+       OR v_rec.handoff_message IS DISTINCT FROM v_hand THEN
+      fails := array_append(fails, format('396: the apply did not write escalation_message alone: %s', row_to_json(v_rec)));
+    END IF;
+    SELECT r.previous, s.managed INTO v_rec
+      FROM brain_sync_runs r JOIN brain_sync_state s ON s.account_id = r.account_id
+     WHERE r.account_id = a_acct AND r.bundle_hash = v_h5;
+    nchk := nchk + 1;
+    IF v_rec.previous IS DISTINCT FROM '{"bot":{"escalation_message":"vbs396 hand set"}}'::jsonb
+       OR v_rec.managed IS DISTINCT FROM '["escalation_message"]'::jsonb THEN
+      fails := array_append(fails, format('396: run previous / managed sections: %s', row_to_json(v_rec)));
+    END IF;
+    v_res := pg_temp.bs_json(pg_temp.bs_try(u_admin,
+      format('select public.brain_sync_snapshot(%L::uuid)::text', a_acct)));
+    nchk := nchk + 1;
+    IF v_res #>> '{bot,escalation_message}' IS DISTINCT FROM 'vbs396 brain apology' THEN
+      fails := array_append(fails, format('396: snapshot bot: %s', left((v_res -> 'bot')::text, 300)));
+    END IF;
+    -- A bundle without the key leaves the column as it is.
+    v_r := pg_temp.bs_apply(u_admin, a_acct, v_h5, v_h6, 'c6',
+      '{"format":"taamul-brain-crm-bundle","version":1,"bot":{"handoff_message":"vbs396 hand-off"}}'::jsonb,
+      'apply', NULL);
+    nchk := nchk + 1;
+    IF pg_temp.bs_json(v_r) ->> 'status' IS DISTINCT FROM 'applied' THEN
+      fails := array_append(fails, format('396: applying a bundle without the key: %s', left(v_r, 300)));
+    END IF;
+    SELECT escalation_message, handoff_message INTO v_rec FROM ai_configs WHERE account_id = a_acct;
+    nchk := nchk + 1;
+    IF v_rec.escalation_message IS DISTINCT FROM 'vbs396 brain apology'
+       OR v_rec.handoff_message IS DISTINCT FROM 'vbs396 hand-off' THEN
+      fails := array_append(fails, format('396: a bundle without the key changed escalation_message: %s', row_to_json(v_rec)));
+    END IF;
+    -- A non-string is refused, and nothing is written.
+    v_r := pg_temp.bs_apply(u_admin, a_acct, v_h6, v_h7, 'c7',
+      '{"format":"taamul-brain-crm-bundle","version":1,"bot":{"escalation_message":5}}'::jsonb,
+      'apply', NULL);
+    nchk := nchk + 1;
+    IF v_r NOT LIKE 'ERROR 22023:%' THEN
+      fails := array_append(fails, format('396: a non-string escalation_message: expected 22023, got %s', left(v_r, 200)));
+    END IF;
+    SELECT escalation_message INTO v_r FROM ai_configs WHERE account_id = a_acct;
+    nchk := nchk + 1;
+    IF v_r IS DISTINCT FROM 'vbs396 brain apology' THEN
+      fails := array_append(fails, format('396: a refused bundle changed escalation_message: %s', v_r));
+    END IF;
   END;
 
   -- ---------- ai_usage_log mode ----------

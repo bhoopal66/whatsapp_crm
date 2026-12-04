@@ -22,6 +22,7 @@ const bot = {
   handoff_message: 'H',
   escalation_keywords: ['a', 'b'],
   sensitive_data_reply: 'S',
+  escalation_message: 'E',
 };
 
 const emptyState = (o: Partial<CrmBrainState> = {}): CrmBrainState => ({
@@ -108,6 +109,7 @@ describe('diffBundle: whole bundle', () => {
       'handoff_message',
       'escalation_keywords',
       'sensitive_data_reply',
+      'escalation_message',
     ]);
     expect(p.bot.every((b) => b.from === null)).toBe(true);
     expect(p.partner_banks).toEqual({ from: null, to: ['WIO'] });
@@ -218,6 +220,24 @@ describe('diffBundle: bot', () => {
       emptyState({ bot: { ...bot, handoff_message: null } })
     );
     expect(p.bot).toEqual([{ field: 'handoff_message', from: null, to: 'H' }]);
+  });
+});
+
+describe('diffBundle: escalation_message (396)', () => {
+  it('predicts the write brain_apply_bundle makes, and none when equal', () => {
+    const p = diffBundle(
+      bundleOf({ bot: { escalation_message: 'Sorry' } }),
+      emptyState({ bot })
+    );
+    expect(p.bot).toEqual([
+      { field: 'escalation_message', from: 'E', to: 'Sorry' },
+    ]);
+    expect(
+      diffBundle(
+        bundleOf({ bot: { escalation_message: 'Sorry' } }),
+        emptyState({ bot: { ...bot, escalation_message: 'Sorry' } })
+      ).bot
+    ).toEqual([]);
   });
 });
 

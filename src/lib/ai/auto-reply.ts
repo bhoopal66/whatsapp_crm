@@ -225,6 +225,18 @@ export function sensitiveDataReplyFor(
     : null;
 }
 
+/**
+ * The line an escalation-keyword hand-over sends: the account's
+ * escalation message (migration 396) when set, else the hand-off
+ * message. Every other hand-off reason sends the hand-off message.
+ * Shared with `simulateBotReply`.
+ */
+export function keywordHandoffMessage(
+  config: Pick<AiConfig, 'escalationMessage' | 'handoffMessage'>
+): string | null {
+  return config.escalationMessage ?? config.handoffMessage;
+}
+
 /** The knowledge search for a reply. Shared with `simulateBotReply`. */
 export function retrieveForReply(
   db: SupabaseClient,
@@ -1288,7 +1300,7 @@ export async function dispatchInboundToAiReply(
       config.escalationKeywords
     );
     if (keyword) {
-      return handOff('keyword', keyword, config.handoffMessage);
+      return handOff('keyword', keyword, keywordHandoffMessage(config));
     }
 
     // Account-wide throttle on the shared BYO key. The per-conversation

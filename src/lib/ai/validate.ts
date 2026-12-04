@@ -63,10 +63,15 @@ export interface AiAgentV2Settings {
   approved_min_score?: number;
   /** Null = the sensitive-data check is off. */
   sensitive_data_reply?: string | null;
+  /** Migration 396: null = a keyword hand-over sends the hand-off message. */
+  escalation_message?: string | null;
 }
 
 /** Longest sensitive-data reply accepted (migration 081). */
 export const MAX_SENSITIVE_DATA_REPLY_LENGTH = 1000;
+
+/** Longest escalation message accepted (migration 396; as the hand-off message). */
+export const MAX_ESCALATION_MESSAGE_LENGTH = 1000;
 
 const V2_BOOLEANS = [
   'model_routing',
@@ -175,6 +180,24 @@ export function parseAiAgentV2Settings(
       };
     }
     values.sensitive_data_reply = trimmed || null;
+  }
+
+  if ('escalation_message' in body) {
+    const raw = body.escalation_message;
+    if (raw !== null && typeof raw !== 'string') {
+      return {
+        ok: false,
+        error: 'escalation_message must be a string or null',
+      };
+    }
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (trimmed.length > MAX_ESCALATION_MESSAGE_LENGTH) {
+      return {
+        ok: false,
+        error: `escalation_message must be at most ${MAX_ESCALATION_MESSAGE_LENGTH} characters`,
+      };
+    }
+    values.escalation_message = trimmed || null;
   }
 
   return { ok: true, values };

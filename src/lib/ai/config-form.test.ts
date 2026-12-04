@@ -60,6 +60,7 @@ const other: { [K in keyof AiConfigFormValues]: AiConfigFormValues[K] } = {
   approvedMinScore: 0.9,
   sensitiveReplyOn: true,
   sensitiveDataReply: 'careful',
+  escalationMessage: 'Sorry to hear that.',
 };
 
 describe('aiConfigFormFromResponse', () => {
@@ -504,6 +505,22 @@ describe('answer mode and sensitive-data reply', () => {
       aiConfigFormFromResponse({ sensitive_data_reply: '  ' }).sensitiveReplyOn
     ).toBe(false);
     expect(aiConfigFormFromResponse({}).answerMode).toBe('generate');
+  });
+
+  it('loads and saves the escalation message, blank as null (396)', () => {
+    expect(
+      aiConfigFormFromResponse({ escalation_message: 'Sorry' })
+        .escalationMessage
+    ).toBe('Sorry');
+    expect(aiConfigFormFromResponse({}).escalationMessage).toBe('');
+    expect(
+      aiConfigRequestBody({ ...other, escalationMessage: '  Sorry  ' })
+        .escalation_message
+    ).toBe('Sorry');
+    expect(
+      aiConfigRequestBody({ ...other, escalationMessage: '  ' })
+        .escalation_message
+    ).toBeNull();
   });
 
   it('sends null when the switch is off, even with text', () => {

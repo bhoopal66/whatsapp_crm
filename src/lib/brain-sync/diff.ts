@@ -11,7 +11,7 @@ import {
 /**
  * What applying `bundle` to a CRM in state `state` would change: the
  * preview an admin approves. Pure; it mirrors `brain_apply_bundle`
- * (migration 384), which imports answers through `kb_import`, so a rule
+ * (migration 384, restated by 396), which imports answers through `kb_import`, so a rule
  * changed there changes here too.
  */
 

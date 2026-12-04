@@ -412,6 +412,7 @@ vi.mock('./admin-client', () => ({
 import { guardrailFeedback } from './typesafe-gates';
 import {
   dispatchInboundToAiReply,
+  keywordHandoffMessage,
   notifyHandoff,
   openCustomerTurns,
   earlierCustomerQuestions,
@@ -867,6 +868,37 @@ describe('dispatchInboundToAiReply — campaign replies only (migration 049)', (
   });
 });
 
+describe('keywordHandoffMessage (396)', () => {
+  it('is the escalation message when set, else the hand-off message', () => {
+    expect(
+      keywordHandoffMessage({ escalationMessage: 'Sorry', handoffMessage: 'H' })
+    ).toBe('Sorry');
+    expect(
+      keywordHandoffMessage({ escalationMessage: null, handoffMessage: 'H' })
+    ).toBe('H');
+    expect(keywordHandoffMessage({ handoffMessage: null })).toBeNull();
+  });
+
+  it('leaves every other hand-off reason on the hand-off message', async () => {
+    h.loadAiConfig.mockResolvedValue(
+      aiConfig({
+        escalationKeywords: ['refund'],
+        handoffMessage: 'A colleague will reply.',
+        escalationMessage: 'Sorry to hear that.',
+        autoReplyMaxPerConversation: 0,
+      })
+    );
+    h.buildConversationContext.mockResolvedValue([
+      { role: 'user', content: 'I want a refund' },
+    ]);
+    await dispatchInboundToAiReply(ARGS);
+    expect(h.state.updatePayload).toMatchObject({ ai_handoff_reason: 'cap' });
+    expect(h.engineSendText).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'A colleague will reply.' })
+    );
+  });
+});
+
 describe('dispatchInboundToAiReply — gate 1: escalation keywords', () => {
   beforeEach(() => {
     h.loadAiConfig.mockResolvedValue(
@@ -916,6 +948,41 @@ describe('dispatchInboundToAiReply — gate 1: escalation keywords', () => {
     expect(h.state.updatePayload).toMatchObject({
       ai_handoff_reason: 'keyword',
     });
+  });
+
+  it('sends the escalation message instead when one is set (396)', async () => {
+    h.loadAiConfig.mockResolvedValue(
+      aiConfig({
+        escalationKeywords: ['refund'],
+        handoffMessage: 'A colleague will reply.',
+        escalationMessage:
+          'Sorry to hear that. A senior colleague will call today.',
+      })
+    );
+    await dispatchInboundToAiReply(ARGS);
+    expect(h.engineSendText).toHaveBeenCalledTimes(1);
+    expect(h.engineSendText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: 'Sorry to hear that. A senior colleague will call today.',
+      })
+    );
+    expect(h.state.updatePayload).toMatchObject({
+      ai_handoff_reason: 'keyword',
+    });
+  });
+
+  it('sends the hand-off message when the escalation message is null', async () => {
+    h.loadAiConfig.mockResolvedValue(
+      aiConfig({
+        escalationKeywords: ['refund'],
+        handoffMessage: 'A colleague will reply.',
+        escalationMessage: null,
+      })
+    );
+    await dispatchInboundToAiReply(ARGS);
+    expect(h.engineSendText).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'A colleague will reply.' })
+    );
   });
 
   it('only looks at the latest customer message', async () => {

@@ -110,6 +110,11 @@ export interface AiConfig {
    * data. `null` = the check is off.
    */
   sensitiveDataReply: string | null;
+  /**
+   * Migration 396: what an escalation-keyword hand-over sends instead of
+   * `handoffMessage`. `null` (or absent) = the hand-off message.
+   */
+  escalationMessage?: string | null;
 }
 
 /** A single conversation turn in the shape both providers accept. */
