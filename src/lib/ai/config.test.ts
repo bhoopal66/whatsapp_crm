@@ -270,6 +270,105 @@ describe('loadAiConfig approved answers (migration 081)', () => {
   });
 });
 
+describe('escalation message (396) and the fallback chain', () => {
+  const opts = { requireActive: false };
+
+  /** A database without the columns in `missing`: a select naming one
+   *  fails like PostgREST does, naming the first missing column. */
+  function dbWithout(missing: string[]) {
+    const selects: string[] = [];
+    const chain = {
+      from: () => chain,
+      select: (cols: string) => {
+        selects.push(cols);
+        return chain;
+      },
+      eq: () => chain,
+      maybeSingle: () => {
+        const absent = missing.find((c) => selects.at(-1)!.includes(c));
+        return Promise.resolve(
+          absent
+            ? {
+                data: null,
+                error: {
+                  code: '42703',
+                  message: `column ai_configs.${absent} does not exist`,
+                },
+              }
+            : {
+                // Only what was selected comes back.
+                data: {
+                  ...ROW,
+                  embeddings_api_key: 'enc-emb',
+                  ...(selects.at(-1)!.includes('embeddings_provider')
+                    ? { embeddings_provider: 'openrouter' }
+                    : {}),
+                  ...(selects.at(-1)!.includes('escalation_message')
+                    ? { escalation_message: '  Sorry about this.  ' }
+                    : {}),
+                },
+                error: null,
+              }
+        );
+      },
+    };
+    return { db: chain as unknown as SupabaseClient, selects };
+  }
+
+  it('reads the message trimmed, a blank one as unset', async () => {
+    expect(
+      await loadAiConfig(
+        dbReturning({ ...ROW, escalation_message: '  Sorry.  ' }),
+        'acct',
+        opts
+      )
+    ).toMatchObject({ escalationMessage: 'Sorry.' });
+    expect(
+      await loadAiConfig(
+        dbReturning({ ...ROW, escalation_message: '   ' }),
+        'acct',
+        opts
+      )
+    ).toMatchObject({ escalationMessage: null });
+  });
+
+  it('on a database with 395 but not 396, drops only the 396 column', async () => {
+    const { db, selects } = dbWithout(['escalation_message']);
+    expect(await loadAiConfig(db, 'acct', opts)).toMatchObject({
+      escalationMessage: null,
+      embeddingsProvider: 'openrouter',
+    });
+    expect(selects).toHaveLength(2);
+    expect(selects[1]).toContain('embeddings_provider');
+    expect(selects[1]).not.toContain('escalation_message');
+  });
+
+  it('on a database with neither, cascades to the 081 columns', async () => {
+    const { db, selects } = dbWithout([
+      'escalation_message',
+      'embeddings_provider',
+    ]);
+    expect(await loadAiConfig(db, 'acct', opts)).toMatchObject({
+      escalationMessage: null,
+      embeddingsProvider: 'openai',
+    });
+    expect(selects).toHaveLength(3);
+    expect(selects[2]).toContain('answer_mode');
+    expect(selects[2]).not.toContain('embeddings_provider');
+    expect(selects[2]).not.toContain('escalation_message');
+  });
+
+  it('on a database with 396 but not 395, still loads', async () => {
+    const { db, selects } = dbWithout(['embeddings_provider']);
+    expect(await loadAiConfig(db, 'acct', opts)).toMatchObject({
+      escalationMessage: null,
+      embeddingsProvider: 'openai',
+    });
+    expect(selects).toHaveLength(2);
+    expect(selects[1]).toContain('answer_mode');
+  });
+});
+
 describe('embeddings provider (395)', () => {
   const opts = { requireActive: false };
 
