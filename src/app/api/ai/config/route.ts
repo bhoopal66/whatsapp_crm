@@ -353,7 +353,10 @@ export async function POST(request: Request) {
         .update(encryptedKey ? { ...shared, api_key: encryptedKey } : shared)
         .eq('account_id', accountId);
       // The key checks above take seconds: hold the version to the write.
-      if (body.expectedUpdatedAt !== undefined) {
+      // Without a new key the write keeps the stored one, which was checked
+      // against the provider read above: hold it then too, or a save racing
+      // another could pair this provider with a key entered for another.
+      if (body.expectedUpdatedAt !== undefined || !encryptedKey) {
         update = update.eq('updated_at', existing.updated_at);
       }
       const { data: written, error: upErr } = await update.select('updated_at');

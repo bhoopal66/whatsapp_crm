@@ -119,6 +119,25 @@ describe('the AI configuration save is version-checked', () => {
     expect(table.row?.system_prompt).toBe('newer');
   });
 
+  it('a save that keeps the stored key is held to its version, sent or not', async () => {
+    const { table, client } = settingsTable(STORED);
+    ctx.client = client;
+    // Another admin switches to DeepSeek with its own key meanwhile.
+    const theirs = encrypt('sk-ds');
+    checks.during = () => {
+      table.row = {
+        ...STORED,
+        provider: 'deepseek',
+        api_key: theirs,
+        updated_at: 'v3',
+      };
+    };
+    const res = await save({ api_key: '' });
+    expect(res.status).toBe(409);
+    expect(table.row?.provider).toBe('deepseek');
+    expect(table.row?.api_key).toBe(theirs);
+  });
+
   it('an older client that sends no version still saves', async () => {
     const { table, client } = settingsTable(STORED);
     ctx.client = client;
