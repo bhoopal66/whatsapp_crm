@@ -170,3 +170,219 @@ describe('simulateBotReply', () => {
     await expect(simulateBotReply(args())).rejects.toBe(err);
   });
 });
+
+// ---------------------------------------------------------------------
+// Fidelity with the live auto-reply (auto-reply.ts): the same helpers make
+// the same decisions. Routing is left to the heuristic (no decision
+// layer), as live does when Jev is unavailable.
+
+const live = vi.hoisted(() => ({
+  enforcedPartnerBanks: vi.fn(async (): Promise<string[] | null> => null),
+}));
+
+vi.mock('./typesafe-gates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./typesafe-gates')>()),
+  enforcedPartnerBanks: live.enforcedPartnerBanks,
+}));
+vi.mock('@/lib/typesafe', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/typesafe')>()),
+  getDecisionLayer: () => null,
+}));
+
+function routedConfig(over: Partial<AiConfig> = {}): AiConfig {
+  return config({
+    provider: 'deepseek',
+    model: 'deepseek-chat',
+    modelSmall: 'deepseek-small',
+    modelLarge: 'deepseek-v4-pro',
+    modelRouting: true,
+    ...over,
+  });
+}
+
+const HARD = 'What are the fees? And how long does the account take to open?';
+const USAGE = { promptTokens: 10, completionTokens: 5, totalTokens: 15 };
+
+describe('simulateBotReply mirrors the live auto-reply', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    live.enforcedPartnerBanks.mockResolvedValue(null);
+    mocks.retrieveKnowledgeScored.mockResolvedValue({
+      excerpts: ['Account opening fee: AED 1,500.'],
+      passages: [],
+      bestSimilarity: 0.8,
+      hasKnowledgeBase: true,
+    });
+    mocks.generateReply.mockResolvedValue({
+      text: 'The fee is AED 1,500.',
+      handoff: false,
+      usage: USAGE,
+    });
+  });
+
+  it('sends the sensitive-data warning instead of any answer (081)', async () => {
+    const result = await simulateBotReply(
+      args({
+        config: config({
+          sensitiveDataReply: 'Please do not share card numbers here.',
+        }),
+        messages: [
+          { role: 'user', content: 'My card is 4111 1111 1111 1111, lawyer' },
+        ],
+      })
+    );
+    expect(result).toEqual({
+      kind: 'sensitive',
+      reply: 'Please do not share card numbers here.',
+      handoff: false,
+      handoffReason: null,
+    });
+    expect(mocks.retrieveKnowledgeScored).not.toHaveBeenCalled();
+    expect(mocks.generateReply).not.toHaveBeenCalled();
+  });
+
+  it('answers a hard message on the routed large model (DeepSeek v4 pro)', async () => {
+    const result = await simulateBotReply(
+      args({
+        config: routedConfig(),
+        messages: [{ role: 'user', content: HARD }],
+      })
+    );
+    expect(mocks.generateReply).toHaveBeenCalledTimes(1);
+    expect(mocks.generateReply.mock.calls[0][0].model).toBe('deepseek-v4-pro');
+    expect(result).toMatchObject({
+      kind: 'model',
+      reply: 'The fee is AED 1,500.',
+      routing: {
+        tier: 'large',
+        model: 'deepseek-v4-pro',
+        source: 'heuristic',
+        escalated: false,
+        generations: [{ model: 'deepseek-v4-pro', usage: USAGE }],
+      },
+    });
+  });
+
+  it('answers a first greeting on the small model without retrieval', async () => {
+    const result = await simulateBotReply(
+      args({
+        config: routedConfig(),
+        messages: [{ role: 'user', content: 'Hi' }],
+      })
+    );
+    expect(mocks.retrieveKnowledgeScored).not.toHaveBeenCalled();
+    expect(mocks.generateReply.mock.calls[0][0].model).toBe('deepseek-small');
+    expect(result).toMatchObject({
+      kind: 'model',
+      excerpts: 0,
+      routing: { tier: 'small', model: 'deepseek-small' },
+    });
+  });
+
+  it('hands off as error when the knowledge search failed under a floor or strict grounding', async () => {
+    mocks.retrieveKnowledgeScored.mockResolvedValue({
+      excerpts: ['Account opening fee: AED 1,500.'],
+      passages: [],
+      bestSimilarity: null,
+      hasKnowledgeBase: true,
+      failed: true,
+    });
+    expect(await simulateBotReply(args())).toEqual({
+      kind: 'gate',
+      reply: 'A colleague will take over.',
+      handoff: true,
+      handoffReason: 'error',
+      detail: 'Knowledge base search failed',
+    });
+    expect(mocks.generateReply).not.toHaveBeenCalled();
+
+    // Neither setting: the full-text hit is answered, as live does.
+    const open = await simulateBotReply(
+      args({
+        config: config({ retrievalMinScore: null, strictGrounding: false }),
+      })
+    );
+    expect(open).toMatchObject({ kind: 'model', handoff: false });
+  });
+
+  it("puts the account's partner banks line in the prompt where the guardrail enforces it", async () => {
+    live.enforcedPartnerBanks.mockResolvedValue(['FAB', 'ADCB']);
+    await simulateBotReply(args());
+    expect(live.enforcedPartnerBanks).toHaveBeenCalledWith('account-1');
+    expect(mocks.generateReply.mock.calls[0][0].systemPrompt).toContain(
+      'The business works with these partner banks: FAB, ADCB. Only discuss these banks.'
+    );
+  });
+
+  it("retries once on the account's model when the routed tier's model fails", async () => {
+    const err = new AiError('model not found', {
+      code: 'provider_error',
+      status: 502,
+    });
+    mocks.generateReply.mockRejectedValueOnce(err);
+    const result = await simulateBotReply(
+      args({
+        config: routedConfig(),
+        messages: [{ role: 'user', content: HARD }],
+      })
+    );
+    expect(mocks.generateReply).toHaveBeenCalledTimes(2);
+    expect(mocks.generateReply.mock.calls[0][0].model).toBe('deepseek-v4-pro');
+    // Undefined: the account's own model.
+    expect(mocks.generateReply.mock.calls[1][0].model).toBeUndefined();
+    expect(result).toMatchObject({
+      kind: 'model',
+      reply: 'The fee is AED 1,500.',
+      routing: {
+        tier: 'large',
+        model: 'deepseek-chat',
+        escalated: true,
+        generations: [
+          { model: 'deepseek-v4-pro', usage: null },
+          { model: 'deepseek-chat', usage: USAGE },
+        ],
+      },
+    });
+  });
+
+  it('does not retry a rate-limit failure, which holds for every model on the key', async () => {
+    const err = new AiError('rate limited', {
+      code: 'rate_limited',
+      status: 429,
+    });
+    mocks.generateReply.mockRejectedValue(err);
+    await expect(
+      simulateBotReply(
+        args({
+          config: routedConfig(),
+          messages: [{ role: 'user', content: HARD }],
+        })
+      )
+    ).rejects.toBe(err);
+    expect(mocks.generateReply).toHaveBeenCalledTimes(1);
+  });
+
+  it("escalates a small-tier hand-over to the account's model, grounded first", async () => {
+    mocks.generateReply.mockResolvedValueOnce({
+      text: '',
+      handoff: true,
+      usage: null,
+    });
+    const result = await simulateBotReply(
+      args({
+        config: routedConfig(),
+        messages: [{ role: 'user', content: 'Hi' }],
+      })
+    );
+    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledTimes(1);
+    expect(mocks.generateReply).toHaveBeenCalledTimes(2);
+    expect(mocks.generateReply.mock.calls[1][0].systemPrompt).toContain(
+      'Account opening fee: AED 1,500.'
+    );
+    expect(result).toMatchObject({
+      kind: 'model',
+      handoff: false,
+      routing: { tier: 'small', model: 'deepseek-chat', escalated: true },
+    });
+  });
+});

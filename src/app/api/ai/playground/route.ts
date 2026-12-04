@@ -126,6 +126,36 @@ export async function POST(request: Request) {
       });
       throw err;
     });
+    // Recorded as a draft (ai_usage_log's mode CHECK knows only
+    // auto_reply and draft): playground tokens are real spend on the
+    // account's key and used to be invisible in the usage log. A routed
+    // reply logs each generation under the model that ran it, including
+    // one that a knowledge gate then overruled.
+    const spent =
+      result.kind === 'model'
+        ? (result.routing?.generations ?? [
+            { model: config.model, usage: result.usage },
+          ])
+        : result.kind === 'gate'
+          ? (result.routing?.generations ?? [])
+          : [];
+    for (const g of spent) {
+      void logAiUsage(supabaseAdmin(), {
+        accountId,
+        conversationId: null,
+        mode: 'draft',
+        provider: config.provider,
+        model: g.model,
+        usage: g.usage,
+      });
+    }
+    if (result.kind === 'sensitive') {
+      return NextResponse.json({
+        reply: result.reply,
+        handoff: false,
+        handoff_reason: null,
+      });
+    }
     if (result.kind === 'gate') {
       return NextResponse.json({
         reply: result.reply,
@@ -134,17 +164,6 @@ export async function POST(request: Request) {
         handoff_detail: result.detail,
       });
     }
-    // Recorded as a draft (ai_usage_log's mode CHECK knows only
-    // auto_reply and draft): playground tokens are real spend on the
-    // account's key and used to be invisible in the usage log.
-    void logAiUsage(supabaseAdmin(), {
-      accountId,
-      conversationId: null,
-      mode: 'draft',
-      provider: config.provider,
-      model: config.model,
-      usage: result.usage,
-    });
     return NextResponse.json({
       reply: result.reply,
       handoff: result.handoff,

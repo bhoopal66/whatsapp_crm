@@ -545,6 +545,63 @@ describe('runBrainTestsTick', () => {
     });
   });
 
+  it('logs a routed reply per generation under its model and notes the tier', async () => {
+    const routing = {
+      tier: 'small',
+      model: 'large-m',
+      source: 'judged',
+      escalated: true,
+      generations: [
+        { model: 'small-m', usage: USAGE },
+        { model: 'large-m', usage: USAGE },
+      ],
+    };
+    mocks.simulateBotReply
+      .mockResolvedValueOnce({
+        kind: 'model',
+        reply: 'Hello',
+        handoff: false,
+        handoffReason: null,
+        usage: USAGE,
+        excerpts: 1,
+        routing,
+      })
+      .mockResolvedValueOnce({
+        kind: 'gate',
+        reply: 'A colleague will reply.',
+        handoffReason: 'no_knowledge',
+        detail: null,
+        routing,
+      });
+    const db = fakeAdmin({
+      'brain_test_runs.select': [
+        { data: [runRow([testCase('T001'), testCase('T002')])] },
+        RUNNING,
+      ],
+      'brain_test_runs.update': [{ data: [{ id: 'r1' }] }],
+      'brain_test_results.select': [{ data: [] }, { data: [] }],
+    });
+    await runBrainTestsTick({
+      admin: db.client,
+      now: () => NOW,
+      concurrency: 1,
+    });
+    const botModels = mocks.logAiUsage.mock.calls
+      .map(([, a]) => a.model)
+      .filter((m) => m !== 'gpt-large');
+    // Both cases: each generation under the model that ran it, the gate's
+    // overruled generations included; never under the account's model.
+    expect(botModels).toEqual(['small-m', 'large-m', 'small-m', 'large-m']);
+    const notes = db
+      .find('brain_test_results', 'upsert')
+      .map((q) => (db.arg(q, 'upsert')?.[0] as { note: string | null }).note);
+    for (const note of notes) {
+      expect(note).toContain(
+        'Answered on the small tier (large-m, escalated).'
+      );
+    }
+  });
+
   it('computes the expected hand-over from handoff_flags', async () => {
     const db = fakeAdmin({
       'brain_test_runs.select': [

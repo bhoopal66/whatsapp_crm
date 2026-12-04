@@ -578,13 +578,24 @@ async function runCase(args: {
   }
   // The bot's own reply time, without the judge.
   const latencyMs = now() - t0;
-  if (reply.kind === 'model') {
+  // A routed reply logs each generation under the model that ran it, as
+  // auto-reply does; otherwise the one generation ran on `config.model`.
+  const routing = reply.kind === 'sensitive' ? undefined : reply.routing;
+  if (routing) {
+    for (const g of routing.generations) {
+      await logAiUsage(admin, { ...usageArgs, model: g.model, usage: g.usage });
+    }
+  } else if (reply.kind === 'model') {
     await logAiUsage(admin, {
       ...usageArgs,
       model: config.model,
       usage: reply.usage,
     });
   }
+  // Which tier answered, for the result's note (no column of its own).
+  const routeNote = routing
+    ? `Answered on the ${routing.tier} tier (${routing.model}${routing.escalated ? ', escalated' : ''}).`
+    : null;
   const answered = {
     ...base,
     reply: reply.reply,
@@ -612,7 +623,7 @@ async function runCase(args: {
       ...answered,
       verdict: 'error',
       reasons: [errorReason('The judge failed', err)],
-      note: null,
+      note: routeNote,
       judge: null,
     });
     return 'recorded';
@@ -633,7 +644,7 @@ async function runCase(args: {
     ...answered,
     verdict,
     reasons,
-    note: graded.judged?.note || null,
+    note: [routeNote, graded.judged?.note].filter(Boolean).join('\n') || null,
     judge: graded.judged
       ? {
           model: graded.model,

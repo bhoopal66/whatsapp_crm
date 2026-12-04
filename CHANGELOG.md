@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: chat tests and the playground answer exactly as the live bot
+
+- **Run the chat tests** (Settings → AI Agents → Brain) and the AI playground now make the same decisions as the live auto-reply, through the same code: the sensitive-data warning, model routing across the small, standard and large tiers (with the same escalation and retry rules), the knowledge gates (a failed knowledge search under strict grounding hands over, reason "error") and the partner-banks line in the prompt. Before, they always used the workspace's one model and skipped these steps, so a test could pass or fail differently from a real chat.
+- Each chat-test result's note says which tier answered. Usage is counted under the model that made each call.
+- Still not simulated: Jev's safety checks, "approved answers only" mode and real chat history. No migration.
+
 ### Added: Jev spots re-scans of a case's documents (**Migration required: 394**)
 
 - Jev asks whether a new file is the same document as an earlier version, re-scanned. It checks files filed onto a case, which is where re-scans arrive, and uploads waiting to be sorted that name a case and a document. It compares with up to three earlier PDF versions of the same document, never with a file that has the same bytes.

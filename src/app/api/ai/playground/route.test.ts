@@ -33,7 +33,8 @@ vi.mock('@/lib/ai/usage', () => ({
   logAiUsage: mocks.logAiUsage,
   logFailedAiUsage: mocks.logFailedAiUsage,
 }));
-vi.mock('@/lib/ai/auto-reply', () => ({ retrievalGateFailure: () => null }));
+// No stand-in for '@/lib/ai/auto-reply': simulateBotReply runs the live
+// auto-reply's own steps (sensitive data, routing, gates, prompt notes).
 
 import { AiError } from '@/lib/ai/types';
 import { POST } from './route';
