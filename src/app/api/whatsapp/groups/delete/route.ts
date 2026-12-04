@@ -32,6 +32,7 @@ import {
   assertSalesAccess,
 } from '@/lib/auth/account';
 import { planGroupDelete, type GroupToDelete } from '@/lib/groups/delete';
+import { PERSONAL_GROUP_READ_ONLY } from '@/lib/groups/personal';
 import {
   channelForGroup,
   groupFailure,
@@ -147,10 +148,23 @@ export async function POST(request: Request) {
     const budget = { deadline: groupDeadline() };
     const found = await admin
       .from('whatsapp_groups')
-      .select('id, channel_id, wa_group_id, our_role')
+      .select('id, channel_id, wa_group_id, our_role, personal_owner_id')
       .eq('account_id', ctx.accountId)
       .in('id', ids);
     if (found.error) throw found.error;
+    // A personal number's group (388) is read and reply only: deleting it
+    // would take the person's own phone out of it. One in the list
+    // refuses the whole request, before anything is touched.
+    if (
+      ((found.data ?? []) as Array<{ personal_owner_id?: string | null }>).some(
+        (g) => !!g.personal_owner_id
+      )
+    ) {
+      return NextResponse.json(
+        { error: PERSONAL_GROUP_READ_ONLY },
+        { status: 409 }
+      );
+    }
     const byId = new Map(
       ((found.data ?? []) as GroupToDelete[]).map((g) => [g.id, g])
     );

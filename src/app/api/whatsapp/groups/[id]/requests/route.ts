@@ -18,6 +18,7 @@ import {
   groupErrorResponse,
   loadGroupForCaller,
 } from '@/lib/groups/server';
+import { refusePersonalGroup } from '@/lib/groups/personal';
 import {
   approveJoinRequest,
   listJoinRequests,
@@ -53,6 +54,7 @@ export async function POST(request: Request, { params }: Params) {
       await request.json().catch(() => null)
     );
     const group = await loadGroupForCaller(ctx, id, { manage: true });
+    await refusePersonalGroup(ctx.supabase, group);
     requireGroupAdmin(group);
     const channel = await channelForGroup(group);
     const decide =

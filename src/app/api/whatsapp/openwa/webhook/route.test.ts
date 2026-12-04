@@ -585,19 +585,58 @@ describe('OpenWA webhook: groups (migration 114)', () => {
           senderWaId: '971500000001',
           fromMe: false,
         }),
-      ]
+      ],
+      {}
     );
     expect(h.confirmAccepted).toHaveBeenCalledTimes(1);
   });
 
-  it('drops group traffic on a personal number, as before', async () => {
+  it('stores group traffic on a personal number too, discovering unknown groups (388)', async () => {
     h.state.configs = [{ ...CONFIG, is_personal: true }];
     await post(groupEvent());
     await runAfter();
-    expect(h.screenWebhook.mock.calls[0][1].events).toEqual([]);
-    expect(h.persistGroupMessages).not.toHaveBeenCalled();
-    expect(h.applyGroupEvents).not.toHaveBeenCalled();
+    expect(h.screenWebhook.mock.calls[0][1].events).toEqual([
+      { key: 'openwa:group:cfg-openwa-1:grp-1', kind: 'status' },
+    ]);
+    expect(h.persistGroupMessages).toHaveBeenCalledWith(
+      expect.anything(),
+      { id: 'cfg-openwa-1', accountId: 'acct-1', wabaId: null },
+      [expect.objectContaining({ id: 'grp-1', fromMe: false })],
+      { discoverUnknown: expect.any(Function) }
+    );
     expect(h.processMessage).not.toHaveBeenCalled();
+  });
+
+  it('records a phone-typed send into a group on a personal number as ours', async () => {
+    h.state.configs = [{ ...CONFIG, is_personal: true }];
+    const sent = groupEvent();
+    await post({
+      ...sent,
+      event: 'message.sent',
+      data: { ...sent.data, fromMe: true, to: sent.data.chatId },
+    });
+    await runAfter();
+    expect(h.persistGroupMessages).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ id: 'cfg-openwa-1' }),
+      [expect.objectContaining({ id: 'grp-1', fromMe: true })],
+      { discoverUnknown: expect.any(Function) }
+    );
+  });
+
+  it('applies group events on a personal number', async () => {
+    h.state.configs = [{ ...CONFIG, is_personal: true }];
+    await post({
+      event: 'group.join',
+      sessionId: 'session-1',
+      data: {
+        groupId: '120363000000000001@g.us',
+        participantIds: ['971500000002@c.us'],
+        timestamp: 1_763_366_400,
+      },
+    });
+    await runAfter();
+    expect(h.applyGroupEvents).toHaveBeenCalledTimes(1);
   });
 
   it('applies group.join events on a company number', async () => {

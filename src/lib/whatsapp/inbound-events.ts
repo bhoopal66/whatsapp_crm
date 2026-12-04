@@ -21,6 +21,7 @@ import {
   type GroupChannel,
   type GroupInboundMessage,
 } from '@/lib/groups/inbound';
+import { personalGroupDiscoverer } from '@/lib/groups/personal-discovery';
 import {
   copyGroupMessageMedia,
   hasGroupFile,
@@ -259,7 +260,7 @@ async function runStatus(
   const own = await handleStatusUpdate(status, event.accountId);
   // A 1:1 receipt matches no group row and a group's no `messages` row, so
   // every receipt goes to both.
-  const groupMoved = carriesGroups(event, config)
+  const groupMoved = carriesGroups(event)
     ? await applyGroupStatuses(admin, groupChannel(config), [status])
     : 0;
   if (own.failed) return failed('receipt not applied');
@@ -315,12 +316,13 @@ async function runOwnSend(
 }
 
 /** Meta's groups are deal rooms (their own path); a personal number has none. */
-function carriesGroups(event: InboundEvent, config: InboundConfigRow): boolean {
+function carriesGroups(event: InboundEvent): boolean {
   switch (event.provider) {
     case 'whapi':
       return true;
+    // A personal number's groups too (388): read and reply only.
     case 'openwa':
-      return config.is_personal !== true;
+      return true;
     case 'meta':
       return false;
     default: {
@@ -348,12 +350,25 @@ async function runGroupMessage(
   const message = payload.message as GroupInboundMessage | undefined;
   if (!message?.id) return UNREADABLE;
   if (event.provider === 'meta') return failed('group message on Meta');
-  if (!carriesGroups(event, config)) return DONE;
+  if (!carriesGroups(event)) return DONE;
 
   const channel = groupChannel(config);
   let error: string | null = null;
   try {
-    await persistGroupMessages(admin, channel, [message]);
+    await persistGroupMessages(
+      admin,
+      channel,
+      [message],
+      // A group the person's phone was already in is learnt from OpenWA.
+      event.provider === 'openwa' && config.is_personal === true
+        ? {
+            discoverUnknown: personalGroupDiscoverer(admin, channel, () => {
+              const ch = inboundChannel(event.provider, config);
+              return { sessionId: ch.phoneNumberId, apiKey: ch.accessToken };
+            }),
+          }
+        : {}
+    );
   } catch (e) {
     error = `group message failed: ${errorTag(e)}`;
   }

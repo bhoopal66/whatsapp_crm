@@ -18,6 +18,7 @@ import {
   groupErrorResponse,
   loadGroupForCaller,
 } from '@/lib/groups/server';
+import { refusePersonalGroup } from '@/lib/groups/personal';
 import {
   deleteIcon,
   describeGroupFailure,
@@ -98,6 +99,7 @@ export async function PUT(request: Request, { params }: Params) {
     const { mimeType } = checkIconUpload(form?.get('file') ?? null);
     const file = form!.get('file') as Blob;
     const group = await loadGroupForCaller(ctx, id, { manage: true });
+    await refusePersonalGroup(ctx.supabase, group);
     requireGroupAdmin(group);
     const channel = await channelForGroup(group);
     const base64 = Buffer.from(await file.arrayBuffer()).toString('base64');
@@ -118,6 +120,7 @@ export async function DELETE(_request: Request, { params }: Params) {
     const ctx = assertSalesAccess(await getCurrentAccount());
     const { id } = await params;
     const group = await loadGroupForCaller(ctx, id, { manage: true });
+    await refusePersonalGroup(ctx.supabase, group);
     requireGroupAdmin(group);
     const channel = await channelForGroup(group);
     await deleteIcon({ channel, groupId: group.wa_group_id });

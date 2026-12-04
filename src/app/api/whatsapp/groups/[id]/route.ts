@@ -26,6 +26,7 @@ import {
   persistGroupSnapshot,
   supabaseAdmin,
 } from '@/lib/groups/server';
+import { refusePersonalGroup } from '@/lib/groups/personal';
 import { parsePatch } from '@/lib/groups/requests';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import {
@@ -234,6 +235,7 @@ export async function PATCH(request: Request, { params }: Params) {
     const { id } = await params;
     const patch = parsePatch(await request.json().catch(() => null));
     const group = await loadGroupForCaller(ctx, id, { manage: true });
+    await refusePersonalGroup(ctx.supabase, group);
     requireActive(group);
     const current = parseGroupSettings(group.settings);
     const infoNeedsAdmin = current.edit_group_info !== 'anyone';
@@ -316,6 +318,7 @@ export async function DELETE(_request: Request, { params }: Params) {
     const ctx = assertSalesAccess(await getCurrentAccount());
     const { id } = await params;
     const group = await loadGroupForCaller(ctx, id, { manage: true });
+    await refusePersonalGroup(ctx.supabase, group);
     if (group.our_role === 'left') return NextResponse.json({ group });
     const channel = await channelForGroup(group);
     await leaveGroup({ channel, groupId: group.wa_group_id });

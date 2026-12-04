@@ -36,6 +36,7 @@ import {
   loadGroupForCaller,
   supabaseAdmin,
 } from '@/lib/groups/server';
+import { refusePersonalGroup } from '@/lib/groups/personal';
 import {
   addParticipants,
   demoteAdmins,
@@ -64,6 +65,7 @@ export async function POST(request: Request, { params }: Params) {
     const input = parseAddMembers(await request.json().catch(() => null));
     // Visible through the caller's RLS is enough: no manager check.
     const group = await loadGroupForCaller(ctx, id);
+    await refusePersonalGroup(ctx.supabase, group);
     if (input.overrideConsent) requireConsentOverride(ctx.role);
     if (
       groupAddBlock({
@@ -133,6 +135,7 @@ export async function DELETE(request: Request, { params }: Params) {
     const { id } = await params;
     const { waIds } = parseMemberList(await request.json().catch(() => null));
     const group = await loadGroupForCaller(ctx, id, { manage: true });
+    await refusePersonalGroup(ctx.supabase, group);
     requireActive(group);
     requireGroupAdmin(group);
     const channel = await channelForGroup(group);
@@ -163,6 +166,7 @@ export async function PATCH(request: Request, { params }: Params) {
       await request.json().catch(() => null)
     );
     const group = await loadGroupForCaller(ctx, id, { manage: true });
+    await refusePersonalGroup(ctx.supabase, group);
     requireActive(group);
     requireGroupAdmin(group);
     const channel = await channelForGroup(group);
