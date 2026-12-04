@@ -60,6 +60,11 @@ END $$;
 ALTER TABLE public.ai_configs
   ADD COLUMN IF NOT EXISTS escalation_message text NULL;
 
+-- 329 grants ai_configs to authenticated column by column (the keys stay
+-- unreadable): a new column needs its own SELECT grant, or the settings
+-- screen, which reads the row through the caller's RLS, fails.
+GRANT SELECT (escalation_message) ON TABLE public.ai_configs TO authenticated;
+
 COMMENT ON COLUMN public.ai_configs.escalation_message IS
   'Migration 396: sent to the customer instead of handoff_message when an escalation keyword hands the chat over. NULL = send handoff_message. Brain-managed when a bundle names bot.escalation_message.';
 

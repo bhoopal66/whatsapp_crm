@@ -988,6 +988,14 @@ BEGIN
   END;
 
   -- ---------- 396: bot.escalation_message ----------
+  -- The settings screen reads ai_configs through RLS, and 329 grants it
+  -- column by column: the new column must be readable, the keys not.
+  IF NOT has_column_privilege('authenticated', 'public.ai_configs', 'escalation_message', 'SELECT') THEN
+    RAISE EXCEPTION '396: authenticated cannot read ai_configs.escalation_message';
+  END IF;
+  IF has_column_privilege('authenticated', 'public.ai_configs', 'api_key', 'SELECT') THEN
+    RAISE EXCEPTION '396: authenticated can read ai_configs.api_key';
+  END IF;
   -- Applied hash is v_h4 here (a repair keeps it). Each write is read
   -- back in its own statement.
   DECLARE
