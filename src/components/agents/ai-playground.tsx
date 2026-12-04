@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { Bot, RotateCcw, Send, Loader2, UserCircle2, ArrowRight } from 'lucide-react';
+import {
+  Bot,
+  RotateCcw,
+  Send,
+  Loader2,
+  UserCircle2,
+  ArrowRight,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
@@ -18,7 +25,10 @@ interface Turn {
 }
 
 /** Label for the handoff line under an assistant bubble. */
-function describeHandoff(reason?: string | null, detail?: string | null) {
+export function describeHandoff(
+  reason?: string | null,
+  detail?: string | null
+) {
   switch (reason) {
     case 'keyword':
       return detail
@@ -28,6 +38,12 @@ function describeHandoff(reason?: string | null, detail?: string | null) {
       return detail
         ? `Would hand off to a human here — no knowledge-base match (${detail})`
         : 'Would hand off to a human here — no knowledge-base match';
+    // The search itself failed (often the embeddings key): say so, so a
+    // broken setup doesn't pass for an ordinary hand-off.
+    case 'error':
+      return detail
+        ? `Would hand off to a human here — ${detail}. Check the embeddings key in AI settings.`
+        : 'Would hand off to a human here — something failed. Check the embeddings key in AI settings.';
     default:
       return 'Would hand off to a human here';
   }
@@ -83,9 +99,13 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
               : '',
           handoff: Boolean(data.handoff),
           handoffReason:
-            typeof data.handoff_reason === 'string' ? data.handoff_reason : null,
+            typeof data.handoff_reason === 'string'
+              ? data.handoff_reason
+              : null,
           handoffDetail:
-            typeof data.handoff_detail === 'string' ? data.handoff_detail : null,
+            typeof data.handoff_detail === 'string'
+              ? data.handoff_detail
+              : null,
         },
       ]);
     } catch {
@@ -105,13 +125,15 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
   };
 
   return (
-    <div className="flex h-[60vh] min-h-[420px] flex-col rounded-xl border border-border bg-card">
+    <div className="border-border bg-card flex h-[60vh] min-h-[420px] flex-col rounded-xl border">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+      <div className="border-border flex items-center justify-between border-b px-4 py-3">
         <div className="flex items-center gap-2">
-          <Bot className="h-4 w-4 text-primary" />
-          <span className="text-sm font-medium text-foreground">Playground</span>
-          <span className="text-xs text-muted-foreground">
+          <Bot className="text-primary h-4 w-4" />
+          <span className="text-foreground text-sm font-medium">
+            Playground
+          </span>
+          <span className="text-muted-foreground text-xs">
             — test replies as if you were a customer
           </span>
         </div>
@@ -129,13 +151,13 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       {/* Transcript */}
       <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-4">
         {turns.length === 0 && (
-          <div className="flex h-full flex-col items-center justify-center text-center text-sm text-muted-foreground">
-            <Bot className="mb-2 h-8 w-8 text-muted-foreground/60" />
+          <div className="text-muted-foreground flex h-full flex-col items-center justify-center text-center text-sm">
+            <Bot className="text-muted-foreground/60 mb-2 h-8 w-8" />
             <p>Send a message to see how your agent would reply.</p>
             <p className="mt-1 text-xs">
-              It uses your knowledge base and behaves like the auto-reply
-              bot, including handoff — except that TypeSafe checks (triage,
-              passage filter, guardrail) are not run here.
+              It uses your knowledge base and behaves like the auto-reply bot,
+              including handoff — except that TypeSafe checks (triage, passage
+              filter, guardrail) are not run here.
             </p>
             {onGoToSetup && (
               <Button
@@ -144,7 +166,8 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
                 onClick={onGoToSetup}
                 className="mt-1 h-auto p-0 text-xs"
               >
-                Not set up yet? Go to Setup <ArrowRight className="ms-1 h-3 w-3 rtl:rotate-180" />
+                Not set up yet? Go to Setup{' '}
+                <ArrowRight className="ms-1 h-3 w-3 rtl:rotate-180" />
               </Button>
             )}
           </div>
@@ -155,26 +178,26 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
             key={i}
             className={cn(
               'flex gap-2',
-              t.role === 'user' ? 'justify-end' : 'justify-start',
+              t.role === 'user' ? 'justify-end' : 'justify-start'
             )}
           >
             {t.role === 'assistant' && (
-              <Bot className="mt-1 h-5 w-5 shrink-0 text-primary" />
+              <Bot className="text-primary mt-1 h-5 w-5 shrink-0" />
             )}
             <div
               className={cn(
                 'max-w-[80%] rounded-2xl px-3.5 py-2 text-sm',
                 t.role === 'user'
-                  ? 'rounded-ee-sm bg-primary text-primary-foreground'
-                  : 'rounded-es-sm bg-muted text-foreground',
+                  ? 'bg-primary text-primary-foreground rounded-ee-sm'
+                  : 'bg-muted text-foreground rounded-es-sm'
               )}
             >
               {t.content && <p className="whitespace-pre-wrap">{t.content}</p>}
               {t.role === 'assistant' && t.handoff && (
                 <p
                   className={cn(
-                    'flex items-center gap-1 text-xs text-warning',
-                    t.content && 'mt-1.5 border-t border-border/50 pt-1.5',
+                    'text-warning flex items-center gap-1 text-xs',
+                    t.content && 'border-border/50 mt-1.5 border-t pt-1.5'
                   )}
                 >
                   <UserCircle2 className="h-3.5 w-3.5" />
@@ -183,28 +206,28 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
               )}
             </div>
             {t.role === 'user' && (
-              <UserCircle2 className="mt-1 h-5 w-5 shrink-0 text-muted-foreground" />
+              <UserCircle2 className="text-muted-foreground mt-1 h-5 w-5 shrink-0" />
             )}
           </div>
         ))}
 
         {sending && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Bot className="h-5 w-5 text-primary" />
+          <div className="text-muted-foreground flex items-center gap-2 text-sm">
+            <Bot className="text-primary h-5 w-5" />
             <Loader2 className="h-4 w-4 animate-spin" /> Thinking…
           </div>
         )}
       </div>
 
       {/* Composer */}
-      <div className="flex items-end gap-2 border-t border-border p-3">
+      <div className="border-border flex items-end gap-2 border-t p-3">
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Type a customer message…"
           rows={1}
-          className="flex-1 resize-none rounded-xl border border-border bg-card dark:bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none focus:border-primary/50"
+          className="border-border bg-card dark:bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 flex-1 resize-none rounded-xl border px-4 py-2.5 text-sm outline-none"
         />
         <Button
           size="sm"
