@@ -202,8 +202,10 @@ export function AssistantSection({
                   <SelectItem value="anthropic">
                     {PROVIDER_LABEL.anthropic}
                   </SelectItem>
+                  {/* The China note sits on the choice itself, so it is
+                      read before DeepSeek is picked. */}
                   <SelectItem value="deepseek">
-                    {PROVIDER_LABEL.deepseek}
+                    {t('deepseekOption')}
                   </SelectItem>
                 </SelectContent>
               </Select>

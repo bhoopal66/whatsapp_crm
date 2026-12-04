@@ -80,11 +80,16 @@ export function useAiConfigForm() {
   );
 
   // The masked key inputs' focus/input/blur and "Remove key".
-  const keyEvent = (field: KeyField, event: KeyFieldEvent) => {
-    const hasStored =
-      field === 'apiKey' ? hasStoredKey : hasStoredEmbeddingsKey;
-    setValues((v) => applyKeyFieldEvent(v, field, event, hasStored));
-  };
+  // The saved chat key belongs to the saved provider: under another
+  // provider the field has no saved key to fall back to.
+  const keyEvent = (field: KeyField, event: KeyFieldEvent) =>
+    setValues((v) => {
+      const hasStored =
+        field === 'apiKey'
+          ? hasStoredKey && v.provider === loaded.provider
+          : hasStoredEmbeddingsKey;
+      return applyKeyFieldEvent(v, field, event, hasStored);
+    });
 
   const fetchRoutes = useCallback(async () => {
     // Best-effort: without it "Only on" offers just the default number.
@@ -172,9 +177,11 @@ export function useAiConfigForm() {
   };
 
   // Swap the model defaults when the provider changes, unless the user
-  // typed a custom model.
+  // typed a custom model, and ask for the new provider's key.
   const changeProvider = (next: AiProvider) =>
-    setValues((v) => switchAiProvider(v, next));
+    setValues((v) =>
+      switchAiProvider(v, next, hasStoredKey ? loaded.provider : null)
+    );
 
   const saved: AiSavedState = {
     configured,

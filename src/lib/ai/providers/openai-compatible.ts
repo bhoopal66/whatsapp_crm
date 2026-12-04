@@ -20,6 +20,8 @@ export interface ChatCompletionsEndpoint {
   /** Request fields beyond `model` and `messages`: the output cap
    *  (whose field name differs) and any mode switch. */
   extraBody: (args: ProviderArgs) => Record<string, unknown>;
+  /** A 402 means the account has no balance (see providerHttpError). */
+  noBalanceOn402?: boolean;
 }
 
 interface ChatCompletionsResponse {
@@ -83,7 +85,9 @@ export async function callChatCompletions(
   }
 
   if (!res.ok) {
-    throw await providerHttpError(endpoint.name, res);
+    throw await providerHttpError(endpoint.name, res, {
+      noBalanceOn402: endpoint.noBalanceOn402,
+    });
   }
 
   const data = (await res

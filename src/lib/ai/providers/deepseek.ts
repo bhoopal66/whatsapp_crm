@@ -29,6 +29,8 @@ const DEEPSEEK: ChatCompletionsEndpoint = {
     max_tokens: maxTokens ?? MAX_OUTPUT_TOKENS,
     thinking: { type: 'disabled' },
   }),
+  // DeepSeek answers 402 "Insufficient Balance" when the account is empty.
+  noBalanceOn402: true,
 };
 
 export function generateDeepSeek(args: ProviderArgs): Promise<ProviderResult> {

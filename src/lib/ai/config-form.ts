@@ -251,15 +251,23 @@ function isDefaultModel(
 }
 
 /** The provider dropdown changed: swap each model field that holds a
- *  default (or nothing) for the new provider's default. */
+ *  default (or nothing) for the new provider's default, and empty the
+ *  key field. A key is only ever sent to the provider it was entered
+ *  for, so the new provider needs its own key typed in; going back to
+ *  `storedKeyProvider` (the provider the saved key belongs to, null =
+ *  no saved key) shows the saved key's mask again. */
 export function switchAiProvider(
   values: AiConfigFormValues,
-  next: AiProvider
+  next: AiProvider,
+  storedKeyProvider: AiProvider | null = null
 ): AiConfigFormValues {
+  if (next === values.provider) return values;
   const tier = AI_TIER_DEFAULT_MODELS[next];
   return {
     ...values,
     provider: next,
+    apiKey: next === storedKeyProvider ? MASKED_KEY : '',
+    keyEdited: false,
     model: isDefaultModel(values.model, (p) => AI_PROVIDER_DEFAULT_MODEL[p])
       ? AI_PROVIDER_DEFAULT_MODEL[next]
       : values.model,

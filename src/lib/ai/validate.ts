@@ -1,5 +1,27 @@
 import { generateReply } from './generate';
-import { AiError, type AiConfig } from './types';
+import { AiError, type AiConfig, type AiProvider } from './types';
+
+const KEY_PROMPT: Record<AiProvider, string> = {
+  openai: 'Enter an OpenAI key',
+  anthropic: 'Enter an Anthropic key',
+  deepseek: 'Enter a DeepSeek key',
+};
+
+/**
+ * A stored key is only ever sent to the provider it was entered for:
+ * an OpenAI key must never reach DeepSeek (whose data stays in China),
+ * nor a DeepSeek key OpenAI. So a save or test that names another
+ * provider and brings no new key is refused before the stored key is
+ * decrypted. Returns the refusal, or null when the stored key may be
+ * used (same provider, or nothing stored).
+ */
+export function storedKeyProviderRefusal(
+  requested: AiProvider,
+  storedProvider: string | null | undefined
+): string | null {
+  if (!storedProvider || storedProvider === requested) return null;
+  return KEY_PROMPT[requested];
+}
 
 /**
  * Cheap liveness + auth check: one tiny generation against the

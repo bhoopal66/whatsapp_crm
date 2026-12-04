@@ -3,7 +3,10 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { decrypt } from '@/lib/whatsapp/encryption'
-import { validateAiCredentials } from '@/lib/ai/validate'
+import {
+  storedKeyProviderRefusal,
+  validateAiCredentials,
+} from '@/lib/ai/validate'
 import { AiError, isAiProvider } from '@/lib/ai/types'
 
 /**
@@ -12,7 +15,7 @@ import { AiError, isAiProvider } from '@/lib/ai/types'
  * "Test key" button: validate a candidate provider/model/key against
  * the provider WITHOUT saving. When `api_key` is omitted the stored
  * key is used, so an admin can re-test an existing config (e.g. after
- * changing the model). Returns `{ ok: true }` on success, 400 with the
+ * changing the model), but only against the provider it was saved for. Returns `{ ok: true }` on success, 400 with the
  * provider's message on failure.
  */
 export async function POST(request: Request) {
@@ -44,7 +47,7 @@ export async function POST(request: Request) {
     if (!apiKeyPlain) {
       const { data: existing } = await supabaseAdmin()
         .from('ai_configs')
-        .select('api_key')
+        .select('provider, api_key')
         .eq('account_id', accountId)
         .maybeSingle()
       if (!existing?.api_key) {
@@ -52,6 +55,12 @@ export async function POST(request: Request) {
           { error: 'Enter an API key to test.' },
           { status: 400 },
         )
+      }
+      // The stored key was entered for the stored provider and is never
+      // sent to another one: testing a different provider needs its key.
+      const refusal = storedKeyProviderRefusal(provider, existing.provider)
+      if (refusal) {
+        return NextResponse.json({ error: refusal }, { status: 400 })
       }
       try {
         apiKeyPlain = decrypt(existing.api_key)

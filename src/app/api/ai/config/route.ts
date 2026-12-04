@@ -14,6 +14,7 @@ import { isStaleSave, staleSaveResponse } from '@/lib/settings/stale';
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption';
 import {
   parseAiAgentV2Settings,
+  storedKeyProviderRefusal,
   validateAiCredentials,
 } from '@/lib/ai/validate';
 import { embedTexts } from '@/lib/ai/embeddings';
@@ -235,6 +236,13 @@ export async function POST(request: Request) {
       return staleSaveResponse();
     }
 
+    // A switch of provider needs that provider's key: the stored one was
+    // entered for the stored provider and is never sent anywhere else.
+    if (!rawKey && existing?.api_key) {
+      const refusal = storedKeyProviderRefusal(provider, existing.provider);
+      if (refusal) return bad(refusal);
+    }
+
     let apiKeyPlain: string;
     if (rawKey) {
       apiKeyPlain = rawKey;
@@ -392,9 +400,7 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const { accountId } = assertSalesAccess(
-      await requireRole('admin')
-    );
+    const { accountId } = assertSalesAccess(await requireRole('admin'));
     const { error } = await supabaseAdmin()
       .from('ai_configs')
       .delete()

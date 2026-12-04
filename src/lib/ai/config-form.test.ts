@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   MASKED_KEY,
+  apiKeyPayload,
   aiConfigFormFromResponse,
   aiConfigRequestBody,
   aiProviderHints,
@@ -121,6 +122,43 @@ describe('switchAiProvider', () => {
     expect(next.model).toBe('deepseek-custom');
     expect(next.modelSmall).toBe('gpt-5.4-nano');
     expect(next.modelLarge).toBe('gpt-5.5');
+  });
+
+  // A key is only ever sent to the provider it was entered for: with the
+  // saved OpenAI key still in the form, Test key / Save after picking
+  // DeepSeek would send that key to DeepSeek.
+  it('empties the key on a switch, so the new provider needs its own', () => {
+    const saved = aiConfigFormFromResponse({
+      configured: true,
+      provider: 'openai',
+      model: 'gpt-5.4-mini',
+      has_key: true,
+    });
+    const ds = switchAiProvider(saved, 'deepseek', 'openai');
+    expect([ds.apiKey, ds.keyEdited]).toEqual(['', false]);
+    expect(apiKeyPayload(ds)).toBeUndefined();
+
+    // A key typed for one provider is not carried to the next either.
+    const typed = { ...ds, apiKey: 'sk-ds', keyEdited: true };
+    const an = switchAiProvider(typed, 'anthropic', 'openai');
+    expect([an.apiKey, an.keyEdited]).toEqual(['', false]);
+
+    // Back on the saved provider, the saved key's mask returns.
+    const back = switchAiProvider(an, 'openai', 'openai');
+    expect([back.apiKey, back.keyEdited]).toEqual([MASKED_KEY, false]);
+    expect(isAiConfigFormDirty(saved, back)).toBe(false);
+
+    // With no saved key there is no mask to return to.
+    expect(switchAiProvider(an, 'openai', null).apiKey).toBe('');
+  });
+
+  it('picking the provider already shown changes nothing', () => {
+    const typed = {
+      ...emptyAiConfigForm('openai'),
+      apiKey: 'sk-typed',
+      keyEdited: true,
+    };
+    expect(switchAiProvider(typed, 'openai', 'openai')).toBe(typed);
   });
 });
 
