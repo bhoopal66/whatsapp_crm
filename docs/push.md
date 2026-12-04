@@ -80,6 +80,16 @@ workspaces.
 - The page shows its own alarm card for the same bells; see
   `docs/calendar.md`.
 
+## WhatsApp reconnect reminders
+
+- `whatsapp_reconnect_reminder` (migration 391): while a person's own
+  WhatsApp number (Settings → Profile → My WhatsApp) stays disconnected,
+  its holder gets a bell, and so a push, at 10:00 and 15:00 workspace
+  time. Tapping it opens Settings → Profile. Quiet hours hold it like
+  any other bell. Switch it off per kind in Settings → Notifications.
+- The page also shows a "Your WhatsApp is disconnected" card for an
+  unread one; **Reconnect now** or **Later** marks it read.
+
 ## Quiet hours
 
 A person may set quiet hours (a window in their time zone, which may

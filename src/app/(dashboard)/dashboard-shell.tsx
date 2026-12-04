@@ -16,6 +16,7 @@ import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { isFullBleedPath } from "@/lib/layout/full-bleed";
 import { MeetingInviteCard } from "@/components/meetings/meeting-invite-card";
 import { ReminderAlarm } from "@/components/reminders/reminder-alarm";
+import { ReconnectReminderPopup } from "@/components/layout/reconnect-reminder-popup";
 import { MeetingSessionProvider } from "@/components/meetings/session/meeting-session-provider";
 import { CallProvider } from "@/components/pbx/call-provider";
 import { IncomingCallCard } from "@/components/pbx/incoming-call-card";
@@ -155,6 +156,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       <IncomingCallCard />
       <MeetingInviteCard />
       <ReminderAlarm />
+      {/* A personal number still down: the 10:00 / 15:00 reminder (391). */}
+      <ReconnectReminderPopup />
       <InCallPanel />
       <SoftphoneMount />
       {/* The app's own right-click menu, for every screen of the shell. */}

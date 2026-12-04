@@ -2002,3 +2002,15 @@ jobs:
       # snapshot, grants and RLS. Rolled back.
       - name: Verify brain sync (384)
         run: supabase db query --local --file supabase/ci/verify-brain-sync.sql
+
+      # Migration 390: 'deepseek' is allowed wherever an AI provider or a
+      # transfer destination is checked (ai_configs, ai_usage_log,
+      # message_translations, ai_transfer_log). Rolled back.
+      - name: Verify DeepSeek provider (390)
+        run: supabase db query --local --file supabase/ci/verify-deepseek-provider.sql
+
+      # Migration 391: a personal number that stays down rings its holder
+      # once per 10:00 / 15:00 slot (one row per number per slot), the bell
+      # type is allowed and its push opens Settings -> Profile. Rolled back.
+      - name: Verify reconnect reminders (391)
+        run: supabase db query --local --file supabase/ci/verify-reconnect-reminders.sql

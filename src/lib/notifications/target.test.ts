@@ -177,6 +177,18 @@ describe('notificationTarget', () => {
     }
   );
 
+  it('whatsapp_reconnect_reminder opens the profile tab, for any role (391)', () => {
+    const row = {
+      type: 'whatsapp_reconnect_reminder',
+      meta: { personal: true },
+    };
+    for (const role of ['owner', 'admin', 'team_leader', 'agent', 'viewer']) {
+      expect(notificationTarget(row, role as AccountRole)).toBe(
+        '/settings?tab=profile'
+      );
+    }
+  });
+
   it.each([
     'channel_disconnected',
     'channel_reconnected',

@@ -8313,6 +8313,15 @@
     "join": "Join",
     "notNow": "Not now"
   },
+  "ReconnectReminder": {
+    "title": "Your WhatsApp is disconnected",
+    "body": "Your number {name} is no longer linked to the CRM: customers' messages don't arrive and every reply from it fails.",
+    "bodyGeneric": "Your WhatsApp number is no longer linked to the CRM: customers' messages don't arrive and every reply from it fails.",
+    "stepsTitle": "To link it again",
+    "steps": "On your phone: WhatsApp → Settings → Linked devices → Link a device, then scan the QR code in the CRM.",
+    "reconnect": "Reconnect now",
+    "later": "Later"
+  },
   "Recycle": {
     "intro": "Customers whose case was declined or withdrawn, or whose chat carries a declined-type tag, long enough ago to try again. Customers who opted out, asked not to be contacted, have an open case or wrote back since are never listed. Nothing is sent from here.",
     "searchLabel": "Search",
@@ -8954,6 +8963,7 @@
       "deal_room_message": "Messages from customers and banks in deal rooms",
       "channel_disconnected": "A WhatsApp number disconnects",
       "channel_reconnected": "A WhatsApp number reconnects",
+      "whatsapp_reconnect_reminder": "My WhatsApp is still disconnected (reminder at 10:00 and 15:00)",
       "inbound_message_failed": "A WhatsApp message could not be saved",
       "meta_number_alert": "The Meta number's health gets worse",
       "retention_failed": "Automatic data removal (retention) fails",

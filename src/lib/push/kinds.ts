@@ -34,6 +34,8 @@ export const PUSH_KINDS = [
   'deal_room_message',
   'channel_disconnected',
   'channel_reconnected',
+  // A personal number still down at 10:00 / 15:00 (391).
+  'whatsapp_reconnect_reminder',
   'inbound_message_failed',
   'meta_number_alert',
   'retention_failed',

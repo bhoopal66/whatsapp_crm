@@ -415,6 +415,19 @@ conversation and links personal chats apart (`splitConversations`).
 `verify-personal-numbers.sql`, `verify-personal-chats.sql`,
 `verify-departments.sql`.
 
+**Reconnect reminders (391).** Only a personal number's holder is
+reminded, never a company number's admins: `reconnect-reminders.ts` on the
+automations cron, at 10:00 and 15:00 workspace time (team activity zone,
+else Asia/Dubai; a slot lasts until the next), while the number has been
+down at least 30 minutes, measured from `whatsapp_config.updated_at`. A
+number never linked (`connected_at` NULL) or a deactivated holder is
+skipped. The `whatsapp_reconnect_reminders` (config_id, slot_key) insert is
+the once-per-slot claim; only the winner writes the
+`whatsapp_reconnect_reminder` bell (which pushes). An unread one also opens
+the dashboard pop-up (`lib/whatsapp/reconnect-popup.ts`: active workspace,
+newest only, not on Settings → Profile, not once the number reads
+`connected`). Re-running 308 restores the old `push_bell_url`: re-run 391.
+
 **Credentials (migration 285).** No session reads `access_token`,
 `verify_token` or `app_secret`: the columns are not granted. Never
 `select('*')` from `whatsapp_config` through a session. Read the visible

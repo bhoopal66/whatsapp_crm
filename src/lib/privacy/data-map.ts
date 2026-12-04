@@ -1144,6 +1144,9 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // and names, as in whatsapp_groups; no messages).
             'personal_group_imports',
             'personal_group_import_groups',
+            // 391: which personal number was reminded to reconnect in
+            // which slot, and its holder. Staff only.
+            'whatsapp_reconnect_reminders',
             'team_activity_alerts',
             'case_file_spec_audit',
             'case_intake_template_audit',

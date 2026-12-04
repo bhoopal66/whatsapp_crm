@@ -52,6 +52,7 @@ import { runPbxCron } from '@/lib/pbx/housekeeping';
 import { runChatFileSweep } from '@/lib/chat/file-cleanup';
 import { runPersonalHistoryImportTick } from '@/lib/whatsapp/personal-history-import';
 import { runPersonalGroupImportTick } from '@/lib/groups/personal-group-import';
+import { runReconnectReminders } from '@/lib/whatsapp/reconnect-reminders';
 import { runStagedMediaSweep } from '@/lib/storage/staged-media-sweep';
 import { retentionRunner } from '@/lib/privacy/retention';
 import { runCaseReviewTick } from '@/lib/case-review/review';
@@ -1121,6 +1122,38 @@ function scheduleAssistHousekeeping() {
 }
 
 /**
+ * Reconnect reminders (391): a personal WhatsApp number still down at
+ * 10:00 / 15:00 rings its holder once per slot. Every 5 minutes is plenty:
+ * a slot stays open until the next one, and the claim row (not this gate)
+ * keeps it to one bell per slot. Never throws; a failure is only logged.
+ */
+const reconnectRemindersDue = everyInterval(5 * 60_000);
+
+function scheduleReconnectReminders() {
+  try {
+    if (!reconnectRemindersDue()) return;
+    after(async () => {
+      try {
+        const out = await runReconnectReminders(supabaseAdmin());
+        if (out.sent > 0 || out.failed > 0) {
+          console.log('[automations-cron] reconnect reminders:', out);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] reconnect reminders failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the reconnect reminders:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * The personal-number history import (one slice per tick) rides along at
  * most once a minute per process, inside after(). The slice stops taking
  * chats after 40 s, which fits the 45 s the other long jobs (PBX) allow
@@ -1461,6 +1494,7 @@ export async function GET(request: Request) {
   scheduleCalendarReminders();
   scheduleAssistHousekeeping();
   schedulePersonalImports();
+  scheduleReconnectReminders();
   scheduleHrSweep();
   scheduleDeskTrayEscalation();
   scheduleGroupIntakeRetry();

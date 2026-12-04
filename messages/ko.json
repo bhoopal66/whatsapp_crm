@@ -8313,6 +8313,15 @@
     "join": "참여",
     "notNow": "나중에"
   },
+  "ReconnectReminder": {
+    "title": "WhatsApp 연결이 끊어졌습니다",
+    "body": "내 번호 {name}이(가) 더 이상 CRM에 연결되어 있지 않습니다. 고객 메시지가 도착하지 않으며 이 번호로 보내는 답장은 모두 실패합니다.",
+    "bodyGeneric": "내 WhatsApp 번호가 더 이상 CRM에 연결되어 있지 않습니다. 고객 메시지가 도착하지 않으며 이 번호로 보내는 답장은 모두 실패합니다.",
+    "stepsTitle": "다시 연결하는 방법",
+    "steps": "휴대폰에서: WhatsApp → 설정 → 연결된 기기 → 기기 연결을 누른 다음 CRM에 표시된 QR 코드를 스캔하세요.",
+    "reconnect": "지금 다시 연결",
+    "later": "나중에"
+  },
   "Recycle": {
     "intro": "Customers whose case was declined or withdrawn, or whose chat carries a declined-type tag, long enough ago to try again. Customers who opted out, asked not to be contacted, have an open case or wrote back since are never listed. Nothing is sent from here.",
     "searchLabel": "Search",
@@ -8954,6 +8963,7 @@
       "deal_room_message": "딜룸의 고객 및 은행 메시지",
       "channel_disconnected": "WhatsApp 번호 연결 끊김",
       "channel_reconnected": "WhatsApp 번호 다시 연결됨",
+      "whatsapp_reconnect_reminder": "내 WhatsApp이 아직 연결되지 않음 (10:00와 15:00에 알림)",
       "inbound_message_failed": "WhatsApp 메시지를 저장하지 못함",
       "meta_number_alert": "Meta 번호 상태 악화",
       "retention_failed": "자동 데이터 삭제(보관 기간) 실패",

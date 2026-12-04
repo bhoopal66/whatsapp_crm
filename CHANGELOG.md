@@ -30,6 +30,12 @@ and polish.
 - Switching provider now asks for the new provider's key: Test key and Save refuse to send a key saved for one provider to another (this could already happen between OpenAI and Anthropic).
 - Self-hosting: apply `supabase/migrations/390_deepseek_provider.sql` before the new build.
 
+### Added: reminders to reconnect your own WhatsApp (**Migration required: 391**)
+
+- Staff who linked their own phone (Settings → Profile → My WhatsApp) and whose number has been disconnected for 30 minutes or more get a reminder at 10:00 and 15:00 workspace time (the team activity time zone, else Asia/Dubai) until it is connected again: a bell notification and, where push is on, a push that opens Settings → Profile. Company numbers and numbers never linked are not reminded.
+- Inside the CRM the reminder also opens a "Your WhatsApp is disconnected" card with the steps to link the phone again (WhatsApp → Settings → Linked devices → Link a device). **Reconnect now** goes to the My WhatsApp card; **Later** closes it. Either marks the reminder read.
+- Self-hosting: apply `supabase/migrations/391_whatsapp_reconnect_reminders.sql` before the new build. If you re-run 308, re-run 391 after it.
+
 ### Fixed: the AI bot's hand-off message and retrieval threshold
 
 - When the bot hands a chat to a person without writing its own closing line, the customer now gets the configured hand-off message instead of silence (the playground and the chat tests show the same); Settings → AI Agents keeps the retrieval threshold, hand-off message and escalation keywords editable while auto-reply is off, since the playground and the chat tests use them. No migration.

@@ -211,7 +211,7 @@ type AlertChannel = Pick<
 > & { provider?: WhatsAppProvider; isPersonal?: boolean };
 
 /** `Support (…2504)`. `waba_id` holds the display number on a Whapi row. */
-function shortName(channel: AlertChannel): string {
+export function shortName(channel: AlertChannel): string {
   const digits = (channel.wabaId ?? '').replace(/\D/g, '');
   const tail = digits ? `…${digits.slice(-4)}` : null;
   // The default label is the number itself ("WhatsApp 9715…"), which

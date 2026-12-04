@@ -43,6 +43,7 @@ import {
   parsePersonalNumberInfo,
   type PersonalNumberInfo,
 } from '@/lib/whatsapp/my-whatsapp';
+import { MY_WHATSAPP_ANCHOR } from '@/lib/whatsapp/reconnect-popup';
 import { OpenWAConnectDialog } from './openwa-connect-dialog';
 
 export function MyWhatsAppCard() {
@@ -99,6 +100,20 @@ export function MyWhatsAppCard() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The reconnect reminder's "Reconnect now" lands on #my-whatsapp. The
+  // card renders only once read, too late for the router's own scroll,
+  // so it brings itself into view, once.
+  const read = info !== null;
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (!read || scrolled.current || typeof window === 'undefined') return;
+    if (window.location.hash !== `#${MY_WHATSAPP_ANCHOR}`) return;
+    scrolled.current = true;
+    document
+      .getElementById(MY_WHATSAPP_ANCHOR)
+      ?.scrollIntoView({ block: 'start' });
+  }, [read]);
 
   // Re-read while the history import is moving; stops once it settles.
   const importActive = isImportActive(info?.import ?? null);
@@ -177,7 +192,7 @@ export function MyWhatsAppCard() {
   const line = importLine(info?.import ?? null);
 
   return (
-    <Card>
+    <Card id={MY_WHATSAPP_ANCHOR} className="scroll-mt-4">
       <CardContent className="space-y-4">
         <div className="flex items-start gap-3">
           <Smartphone className="text-muted-foreground mt-0.5 size-5 shrink-0" />
