@@ -31,6 +31,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useAccountNumbers } from '@/hooks/use-whatsapp-numbers';
 import {
   reasonKey,
+  refusalCode,
   removalFailed,
   roleChangeToast,
   summarizeAddMembers,
@@ -95,7 +96,7 @@ export function MembersTab({
     const body = (await res.json().catch(() => null)) as {
       code?: string;
     } | null;
-    toast.error(t(`reasons.${reasonKey(body?.code)}`));
+    toast.error(t(`reasons.${reasonKey(refusalCode(body))}`));
   };
 
   const changeRole = async (p: Participant, role: 'admin' | 'member') => {
@@ -320,7 +321,7 @@ function AddMembersDialog({
       });
       const json = (await res.json().catch(() => null)) as unknown;
       if (!res.ok) {
-        const code = (json as { code?: string } | null)?.code;
+        const code = refusalCode(json);
         toast.error(t(`reasons.${reasonKey(code)}`));
         return;
       }

@@ -10,7 +10,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { infoPatch, reasonKey, type InfoEdits } from '@/lib/groups/group-page';
+import {
+  infoPatch,
+  reasonKey,
+  refusalCode,
+  type InfoEdits,
+} from '@/lib/groups/group-page';
 import { ICON_MAX_BYTES, ICON_TYPES } from '@/lib/groups/limits';
 import {
   GROUP_DESCRIPTION_MAX,
@@ -75,7 +80,7 @@ export function SettingsTab({
     const body = (await res.json().catch(() => null)) as {
       code?: string;
     } | null;
-    toast.error(t(`reasons.${reasonKey(body?.code)}`));
+    toast.error(t(`reasons.${reasonKey(refusalCode(body))}`));
   };
 
   const patch = async (body: unknown) =>

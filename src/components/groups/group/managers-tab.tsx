@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 import { pickableManagers } from '@/lib/groups/ui';
-import { reasonKey } from '@/lib/groups/group-page';
+import { reasonKey, refusalCode } from '@/lib/groups/group-page';
 import {
   baseManagers,
   managerSaveBody,
@@ -92,7 +92,7 @@ export function ManagersTab({ groupId, detail, reload }: GroupTabProps) {
         const body = (await res.json().catch(() => null)) as {
           code?: string;
         } | null;
-        toast.error(t(`reasons.${reasonKey(body?.code)}`));
+        toast.error(t(`reasons.${reasonKey(refusalCode(body))}`));
         return;
       }
       const json = (await res.json().catch(() => null)) as {

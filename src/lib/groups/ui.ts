@@ -43,6 +43,11 @@ export interface GroupListItem {
   channel: { id: string; name: string | null; phone: string | null } | null;
   last_message_at: string | null;
   created_by: string | null;
+  /**
+   * Migration 388: owner of the personal number the group lives on;
+   * null or absent = a company group (`isPersonalGroup`).
+   */
+  personal_owner_id?: string | null;
   can_manage: boolean;
   /** Unread messages; submission groups only (migration 173). */
   unread: number;
@@ -93,6 +98,7 @@ export function parseGroupList(json: unknown): GroupListItem[] {
           : null,
       last_message_at: str(r.last_message_at),
       created_by: str(r.created_by),
+      personal_owner_id: str(r.personal_owner_id),
       can_manage: r.can_manage === true,
       unread: typeof r.unread === 'number' && r.unread > 0 ? r.unread : 0,
     });

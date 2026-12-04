@@ -9227,6 +9227,8 @@
     "noMatches": "لا توجد مجموعات تطابق “{query}”.",
     "members": "{count, plural, =1 {# عضو} other {# أعضاء}}",
     "adminBadge": "مسؤول",
+    "personalBadge": "شخصي",
+    "personalBadgeTitle": "رقم شخصي: {number}",
     "leftBadge": "غادرتها",
     "caseBadge": "ملف",
     "unreadBadge": "{count, plural, =1 {# رسالة غير مقروءة} other {# رسائل غير مقروءة}}",
@@ -9351,6 +9353,7 @@
       "roleAdmin": "مسؤول",
       "roleMember": "عضو",
       "roleLeft": "غادرتها",
+      "personalBadge": "شخصي",
       "members": "{count, plural, =1 {# عضو} other {# أعضاء}}",
       "refresh": "تحديث من WhatsApp",
       "refreshing": "جارٍ التحديث…",
@@ -9419,6 +9422,7 @@
         "saved_failed_run_sync": "أُنشئت المجموعة على WhatsApp لكن تعذر حفظها هنا. يمكن للمسؤول تشغيل المزامنة لجلبها — لا تنشئها مرة أخرى.",
         "send_unconfirmed": "ربما أُرسلت هذه الرسالة: تحقق من المحادثة قبل إرسالها مرة أخرى.",
         "number_unconfirmed": "تعذّر التأكد من إزالة الرقم: تخفي WhatsApp أرقام بعض الأعضاء. تحقق من المجموعة.",
+        "personal_group_read_only": "مجموعة على رقم شخصي: تُدار من الهاتف.",
         "no_saved_number": "لا يوجد رقم محفوظ خاص به. إذا كان هاتفه في المجموعة فأزله من تبويب الأعضاء."
       },
       "membersTab": {

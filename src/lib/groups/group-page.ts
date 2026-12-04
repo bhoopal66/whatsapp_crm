@@ -48,6 +48,7 @@ export const GROUP_REASON_CODES = [
   'send_unconfirmed',
   'no_saved_number',
   'number_unconfirmed',
+  'personal_group_read_only',
   'unknown',
 ] as const;
 export type GroupReasonCode = (typeof GROUP_REASON_CODES)[number];
@@ -194,6 +195,65 @@ export function infoSectionFromTab(
   return (sections as readonly string[]).includes(raw ?? '')
     ? (raw as InfoSection)
     : null;
+}
+
+// ------------------------------------------------------------
+// Groups on a personal number (388)
+// ------------------------------------------------------------
+
+/** The code every management route answers (409) on a personal group. */
+export const PERSONAL_READ_ONLY = 'personal_group_read_only';
+
+/**
+ * A group on a staff member's personal number (388): in the CRM it is
+ * read + reply only. Members, invite link, picture, managers, join
+ * requests, name and description, leave and delete belong to the phone.
+ */
+export function isPersonalGroup(
+  group: { personal_owner_id?: string | null } | null | undefined
+): boolean {
+  return !!group?.personal_owner_id;
+}
+
+/**
+ * The blocks a personal group shows: every action but `send` refused
+ * as read-only (whatever an older server answered), `send` as the
+ * server decided. A company group's blocks come back unchanged.
+ */
+export function readOnlyBlocks(
+  blocks: GroupBlocks,
+  personal: boolean
+): GroupBlocks {
+  if (!personal) return blocks;
+  const out = { ...blocks };
+  for (const action of GROUP_ACTIONS) {
+    if (action !== 'send') out[action] = PERSONAL_READ_ONLY;
+  }
+  return out;
+}
+
+/**
+ * The info-panel sections of a personal group: Members only, shown as
+ * a list (its add/remove controls read the blocks above).
+ */
+export function readOnlySections(
+  sections: readonly InfoSection[],
+  personal: boolean
+): InfoSection[] {
+  return personal ? sections.filter((s) => s === 'members') : [...sections];
+}
+
+/**
+ * The code of a failed group answer. Routes answer `{ error, code }`;
+ * the personal-group refusal is also read when it comes as
+ * `{ error: 'personal_group_read_only' }` alone.
+ */
+export function refusalCode(body: unknown): string | undefined {
+  const b = (body ?? {}) as { code?: unknown; error?: unknown };
+  if (b.code === PERSONAL_READ_ONLY || b.error === PERSONAL_READ_ONLY) {
+    return PERSONAL_READ_ONLY;
+  }
+  return typeof b.code === 'string' ? b.code : undefined;
 }
 
 /**

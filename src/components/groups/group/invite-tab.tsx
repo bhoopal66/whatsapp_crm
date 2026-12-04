@@ -23,6 +23,7 @@ import { useAuth } from '@/hooks/use-auth';
 import {
   inviteMessagePreview,
   reasonKey,
+  refusalCode,
   summarizeInviteSend,
   type InviteSendSummary,
 } from '@/lib/groups/group-page';
@@ -64,7 +65,7 @@ export function InviteTab({ groupId, detail }: GroupTabProps) {
         (Partial<Invite> & { code?: string }) | null;
       if (!res.ok || !json?.link) {
         setLoadError(
-          t(`reasons.${reasonKey(res.ok ? undefined : json?.code)}`)
+          t(`reasons.${reasonKey(res.ok ? undefined : refusalCode(json))}`)
         );
         return;
       }
@@ -107,7 +108,7 @@ export function InviteTab({ groupId, detail }: GroupTabProps) {
       const json = (await res.json().catch(() => null)) as
         (Partial<Invite> & { code?: string }) | null;
       if (!res.ok || !json?.link) {
-        toast.error(t(`reasons.${reasonKey(json?.code)}`));
+        toast.error(t(`reasons.${reasonKey(refusalCode(json))}`));
         return;
       }
       setInvite({ code: json.code ?? '', link: json.link });
@@ -279,7 +280,7 @@ function SendDialog({
       const json = (await res.json().catch(() => null)) as unknown;
       if (!res.ok) {
         toast.error(
-          t(`reasons.${reasonKey((json as { code?: string } | null)?.code)}`)
+          t(`reasons.${reasonKey(refusalCode(json))}`)
         );
         return;
       }
