@@ -138,16 +138,6 @@ export function ReportBody({
         : [],
     [matrix, params, nowHour]
   );
-  // First and last calls count internal calls too, so the section takes
-  // everyone the team and the search keep and hides by its own figures:
-  // somebody the table left out may have rung a colleague.
-  const listed = useMemo(
-    () =>
-      view.hidden > 0
-        ? matrixView(matrix, params, { hideEmpty: false, nowHour }).people
-        : view.people,
-    [matrix, params, nowHour, view]
-  );
   const onPerson = useCallback(
     (userId: string) =>
       onSlot({
@@ -210,9 +200,12 @@ export function ReportBody({
               </button>
             </p>
           )}
+          {/* view.people is everyone the team and the search keep, hidden
+              or not: the section hides by its own figures, where a call
+              between colleagues counts. */}
           <WorkTimes
             matrix={matrix}
-            people={listed}
+            people={view.people}
             hideEmpty={hideEmpty}
             onShowHidden={onShowHidden}
           />

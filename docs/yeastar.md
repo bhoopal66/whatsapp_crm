@@ -674,9 +674,10 @@ section describes the behaviour once it is on.
   customers, longest calls. (`GET /api/pbx/calls/matrix`.)
 - **First and last calls** (a section of the Call report, under the
   table; migration 397). When each person started and finished, read from
-  their calls: the first call, the last call, when the last one ended, the
-  time from first to finish and how many calls (and how many of them were
-  between colleagues). Over a week, a month or custom days it shows each
+  their calls: the first call, the last call, when their calls ended (the
+  latest end of a call that started that day, marked +1 when it ran past
+  midnight), the time from first to finish and how many calls (and how
+  many of them were between colleagues). Over a week, a month or custom days it shows each
   person's usual first and last call (the middle value of their days with
   calls), the days with calls, and a cell per day with the first call
   above and the last below. Unlike the table, every kind of call counts

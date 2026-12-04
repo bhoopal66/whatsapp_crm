@@ -9,6 +9,7 @@ import { buildCsv, csvFileName } from '@/lib/csv/build';
 import type { CallMatrix, CallMatrixPerson } from '@/lib/pbx/call-matrix';
 import { formatMinutes } from '@/lib/pbx/call-matrix-view';
 import {
+  daysAfter,
   nextWorkTimesSort,
   workTimesCsv,
   workTimesRows,
@@ -32,6 +33,8 @@ const NAME = cn(
   NAME_WIDTH
 );
 const LINE = 'border-border border-b';
+/** Over several days: the summary columns stay narrow, the days share the rest. */
+const SUMMARY = 'w-24';
 const TIME = cn(LINE, 'px-2 py-1.5 text-center whitespace-nowrap tabular-nums');
 
 export interface WorkTimesProps {
@@ -148,7 +151,9 @@ export function WorkTimes({
     return (
       <th scope="row" className={cn(NAME, LINE)}>
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-medium">{nameOf(p)}</span>
+          <span title={nameOf(p)} className="truncate font-medium">
+            {nameOf(p)}
+          </span>
           {p.left && (
             <span
               title={t('table.leftHint')}
@@ -178,6 +183,12 @@ export function WorkTimes({
     </>
   );
 
+  /** A call that ran past midnight: how many days later it ended. */
+  const later = (d: CallWorkDay) => {
+    const days = daysAfter(d.day, d.lastEnd, range.timeZone);
+    return days > 0 ? `+${f.nf(days)}` : null;
+  };
+
   /** One day: every time of that day on a line. */
   const dayLine = (row: WorkTimesRow) => {
     const d = row.days.get(range.days[0]);
@@ -194,6 +205,14 @@ export function WorkTimes({
             </td>
             <td dir="ltr" className={TIME}>
               {f.time(d.lastEnd)}
+              {later(d) && (
+                <span
+                  title={t('workTimes.endedLater')}
+                  className="text-muted-foreground ms-0.5 align-top text-[10px]"
+                >
+                  {later(d)}
+                </span>
+              )}
             </td>
             <td dir="ltr" className={TIME}>
               {formatMinutes(
@@ -207,7 +226,7 @@ export function WorkTimes({
             colSpan={5}
             className={cn(
               LINE,
-              'text-muted-foreground px-2 py-1.5 text-center text-xs'
+              'text-muted-foreground px-4 py-1.5 text-start text-xs'
             )}
           >
             {t('workTimes.noCalls')}
@@ -240,7 +259,9 @@ export function WorkTimes({
               day: f.dayLong(day),
               first: f.time(d.firstAt),
               last: f.time(d.lastAt),
-              end: f.time(d.lastEnd),
+              end: later(d)
+                ? `${f.time(d.lastEnd)} (${later(d)})`
+                : f.time(d.lastEnd),
               calls: d.calls,
             })
           : t('workTimes.emptyCell', {
@@ -326,13 +347,13 @@ export function WorkTimes({
                 {sortHead(
                   'first',
                   single ? t('workTimes.first') : t('workTimes.usualFirst'),
-                  HEAD,
+                  single ? HEAD : cn(HEAD, SUMMARY),
                   single ? undefined : t('workTimes.usualHint')
                 )}
                 {sortHead(
                   'last',
                   single ? t('workTimes.last') : t('workTimes.usualLast'),
-                  HEAD,
+                  single ? HEAD : cn(HEAD, SUMMARY),
                   single ? undefined : t('workTimes.usualHint')
                 )}
                 {single ? (
@@ -357,7 +378,7 @@ export function WorkTimes({
                   </>
                 ) : (
                   <>
-                    <th scope="col" className={cn(HEAD, 'border-e')}>
+                    <th scope="col" className={cn(HEAD, SUMMARY, 'border-e')}>
                       {t('workTimes.activeDays')}
                     </th>
                     {range.days.map((day) => {

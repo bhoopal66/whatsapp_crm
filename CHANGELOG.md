@@ -14,7 +14,7 @@ and polish.
 
 ### Added: first and last calls in the Call report (**Migration required: 397**)
 
-- The Call report (Calls → Call report) has a new section, **First and last calls**, which shows when each person starts and finishes work: their first call, their last call, when the last one ended, the time from first to finish and how many calls. Over a week, a month or custom days it shows each person's usual first and last call and a cell for every day.
+- The Call report (Calls → Call report) has a new section, **First and last calls**, which shows when each person starts and finishes work: their first call, their last call, when their calls ended, the time from first to finish and how many calls. Over a week, a month or custom days it shows each person's usual first and last call and a cell for every day.
 - Every kind of call counts, calls between colleagues too. A call counts for whoever placed it and whoever answered it. A call that only rang somebody's phone does not count for them.
 - The headings sort the list, and **Export times (CSV)** saves a line per person and day.
 - Who sees whom is the report's own rule: owners, admins and call reviewers everyone, a team leader the teams they lead, everyone else themselves.

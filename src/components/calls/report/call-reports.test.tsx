@@ -194,6 +194,71 @@ describe('CallReports: states', () => {
     expect(body(false)).not.toContain('without calls hidden');
   });
 
+  it('lists first and last calls for the people the filters keep', () => {
+    const [ahmed, bilal, cara, dan] = M.people;
+    const at = (userId: string, first: string, last: string) => ({
+      userId,
+      day: '2026-11-23',
+      firstAt: `2026-11-23T${first}:00.000Z`,
+      lastAt: `2026-11-23T${last}:00.000Z`,
+      lastEnd: `2026-11-23T${last}:00.000Z`,
+      calls: 1,
+      internal: 1,
+    });
+    // Bilal has no outside call, only one with a colleague.
+    const withTimes: CallMatrix = {
+      ...M,
+      workTimes: {
+        scope: 'workspace',
+        days: [
+          at(ahmed.userId, '05:00', '14:00'),
+          at(bilal.userId, '06:00', '06:00'),
+          at(cara.userId, '05:30', '13:00'),
+        ],
+      },
+      workTimesError: null,
+    };
+    const section = (qs: string, hideEmpty: boolean) => {
+      const q = new URLSearchParams(qs);
+      const params = readCallReportParams((k) => q.get(k));
+      const html = renderToStaticMarkup(
+        <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+          <ReportBody
+            matrix={withTimes}
+            view={matrixView(withTimes, params, { hideEmpty, nowHour: 14 })}
+            params={params}
+            nowHour={14}
+            onSlot={() => {}}
+            onSort={() => {}}
+            expanded={new Set()}
+            onToggle={() => {}}
+            hideEmpty={hideEmpty}
+            onShowHidden={() => {}}
+            onClear={() => {}}
+            onTeam={() => {}}
+          />
+        </NextIntlClientProvider>
+      );
+      const part = html
+        .split('<section')
+        .find((x) => x.includes('First and last calls'));
+      expect(part).toBeDefined();
+      return part!;
+    };
+    const names = (part: string) =>
+      [ahmed, bilal, cara, dan].filter((p) => part.includes(`>${p.name}<`));
+
+    expect(names(section('', false))).toEqual([ahmed, bilal, cara, dan]);
+    // One team: the other team's people are not listed.
+    expect(names(section(`team=${cara.teamId}`, false))).toEqual([cara]);
+    expect(names(section('q=bil', false))).toEqual([bilal]);
+    // The table hides Bilal (no outside call); the section keeps him for
+    // his internal call and hides only Dan.
+    const hidden = section('', true);
+    expect(names(hidden)).toEqual([ahmed, bilal, cara]);
+    expect(hidden).toContain('1 person without calls hidden');
+  });
+
   it('asks for the days of a custom period', () => {
     const html = render('tab=custom', { query: null });
     expect(h.asked).toBeNull();

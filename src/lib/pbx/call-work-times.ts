@@ -13,6 +13,7 @@ import type {
   CallMatrixRange,
   CallMatrixScope,
 } from './call-matrix';
+import { zoneDay } from './call-stats-ui';
 
 /** One person's calls on one local day. */
 export interface CallWorkDay {
@@ -107,6 +108,17 @@ export function clockMinutes(iso: string, timeZone: string): number {
     if (part.type === 'minute') minutes += Number(part.value);
   }
   return minutes;
+}
+
+/**
+ * How many local days after `day` an instant falls, 0 on the day itself:
+ * a call that ran past midnight ended on the next day, and its end read
+ * alone would look like an early morning.
+ */
+export function daysAfter(day: string, iso: string, timeZone: string): number {
+  const from = Date.parse(`${day}T00:00:00Z`);
+  const to = Date.parse(`${zoneDay(iso, timeZone)}T00:00:00Z`);
+  return Math.max(0, Math.round((to - from) / 86_400_000));
 }
 
 /** The middle value; of an even count, the mean of the middle two. */
@@ -225,11 +237,12 @@ export interface WorkTimesCsvLabels {
 /**
  * The section as a sheet: a line per person and day of the period up to
  * `today`, the times left empty on a day without calls, so an absence is
- * a visible line and not a missing one.
+ * a visible line and not a missing one. An end on a later day carries
+ * its day.
  */
 export function workTimesCsv(
   rows: readonly WorkTimesRow[],
-  range: Pick<CallMatrixRange, 'days' | 'today'>,
+  range: Pick<CallMatrixRange, 'days' | 'today' | 'timeZone'>,
   L: WorkTimesCsvLabels
 ): { header: string[]; rows: CsvCell[][] } {
   const header = [
@@ -255,7 +268,11 @@ export function workTimesCsv(
         day,
         d ? L.time(d.firstAt) : '',
         d ? L.time(d.lastAt) : '',
-        d ? L.time(d.lastEnd) : '',
+        !d
+          ? ''
+          : daysAfter(day, d.lastEnd, range.timeZone) > 0
+            ? `${zoneDay(d.lastEnd, range.timeZone)} ${L.time(d.lastEnd)}`
+            : L.time(d.lastEnd),
         d ? d.calls : 0,
         d ? d.internal : 0,
       ]);

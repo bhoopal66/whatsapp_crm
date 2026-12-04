@@ -118,6 +118,21 @@ describe('WorkTimes, one day', () => {
     expect(hidden).toContain('>Show</button>');
   });
 
+  it('marks an end that fell after midnight', () => {
+    const html = render({
+      ...DAY,
+      workTimes: {
+        scope: 'workspace',
+        // The last call started 23:50 in Dubai and ended 00:20.
+        days: [day(ADA.userId, '2026-11-23', '05:02', '19:50', '20:20', 7)],
+      },
+    });
+    expect(row(html, ADA.name!)).toContain('09:02 23:50 00:20 +1 15h 18m 7');
+    expect(html).toContain('Ended on a later day');
+    // An end on the day itself carries no mark.
+    expect(row(render(DAY), ADA.name!)).not.toContain('+1');
+  });
+
   it('says so when nobody called', () => {
     const html = render({
       ...DAY,

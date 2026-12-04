@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CALL_MATRIX_FIXTURE as M } from './call-matrix.fixture';
 import {
   clockMinutes,
+  daysAfter,
   median,
   nextWorkTimesSort,
   parseCallWorkTimes,
@@ -116,6 +117,24 @@ describe('clockMinutes and median', () => {
     expect(clockMinutes('2026-11-23T05:02:00Z', 'UTC')).toBe(5 * 60 + 2);
   });
 
+  it('counts the local days an end falls after its day', () => {
+    // 19:50Z on the 23rd is 23:50 in Dubai; 20:20Z is 00:20 on the 24th.
+    expect(daysAfter('2026-11-23', '2026-11-23T19:50:00Z', 'Asia/Dubai')).toBe(
+      0
+    );
+    expect(daysAfter('2026-11-23', '2026-11-23T20:20:00Z', 'Asia/Dubai')).toBe(
+      1
+    );
+    expect(daysAfter('2026-11-23', '2026-11-23T20:20:00Z', 'UTC')).toBe(0);
+    expect(daysAfter('2026-11-30', '2026-12-01T21:00:00Z', 'Asia/Dubai')).toBe(
+      2
+    );
+    // Never negative, whatever the row says.
+    expect(daysAfter('2026-11-24', '2026-11-23T05:00:00Z', 'Asia/Dubai')).toBe(
+      0
+    );
+  });
+
   it('takes the middle value', () => {
     expect(median([])).toBeNull();
     expect(median([540])).toBe(540);
@@ -214,5 +233,37 @@ describe('workTimesRows', () => {
     ]);
     const none = rows.filter((r) => r[0] === C.name);
     expect(none[0].slice(3)).toEqual(['2026-11-23', '', '', '', 0, 0]);
+  });
+
+  it('writes the day of an end that fell after midnight', () => {
+    const late: CallWorkTimes = {
+      scope: 'workspace',
+      days: [
+        // 23:50 in Dubai, ended 00:20 the next day.
+        day(A.userId, '2026-11-23', '05:00', '19:50', {
+          lastEnd: '2026-11-23T20:20:00.000Z',
+        }),
+      ],
+    };
+    const { rows } = workTimesCsv(workTimesRows([A], late, RANGE), RANGE, {
+      person: 'Employee',
+      extension: 'Extension',
+      team: 'Team',
+      day: 'Day',
+      first: 'First call',
+      last: 'Last call',
+      finished: 'Finished',
+      calls: 'Calls',
+      internal: 'Internal calls',
+      unnamed: 'Unnamed person',
+      teamName: () => '',
+      time: (iso) => iso.slice(11, 16),
+    });
+    expect(rows[0].slice(3, 7)).toEqual([
+      '2026-11-23',
+      '05:00',
+      '19:50',
+      '2026-11-24 20:20',
+    ]);
   });
 });
