@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: a chat test is graded again when the judge's answer can't be read
+
+- When the judge model's answer holds no readable verdict, the test is graded once more before it counts as an error. A test that still can't be graded keeps the start of the judge's answer, so you can see what came back. No migration.
+
 ### Added: the knowledge-base embeddings key can be an OpenRouter key (**Migration required: 395**)
 
 - The embeddings key now records whose key it is: OpenAI (as before) or OpenRouter. OpenRouter serves the same OpenAI model (`text-embedding-3-small`, 1536 dimensions), held to OpenAI and Azure, so knowledge already indexed stays searchable without a re-index.
