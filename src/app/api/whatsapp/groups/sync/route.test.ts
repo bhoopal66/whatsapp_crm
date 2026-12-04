@@ -199,7 +199,8 @@ describe('POST /api/whatsapp/groups/sync', () => {
     expect(mocks.updates).toEqual([]);
   });
 
-  it('walks company OpenWA numbers, not personal ones', async () => {
+  // 388: personal numbers host their owners' groups, so Sync walks them too.
+  it('walks company and personal OpenWA numbers', async () => {
     mocks.loadChannels.mockResolvedValue([
       {
         id: CH,
@@ -216,10 +217,16 @@ describe('POST /api/whatsapp/groups/sync', () => {
         status: 'connected',
       },
     ]);
+    mocks.listGroups.mockImplementation(
+      async (args: { channel: { id: string } }) =>
+        args.channel.id === CH ? [group(1), group(2)] : [group(3)]
+    );
     const res = await POST();
-    expect(await res.json()).toMatchObject({ channels: 1, synced: 2 });
-    expect(mocks.listGroups).toHaveBeenCalledTimes(1);
-    expect(mocks.listGroups.mock.calls[0][0].channel.id).toBe(CH);
+    expect(await res.json()).toMatchObject({ channels: 2, synced: 3 });
+    expect(mocks.listGroups).toHaveBeenCalledTimes(2);
+    expect(
+      mocks.listGroups.mock.calls.map((c) => c[0].channel.id).sort()
+    ).toEqual([CH, 'personal-1'].sort());
     expect(mocks.listGroups.mock.calls[0][0].deadline).toEqual(
       expect.any(Number)
     );

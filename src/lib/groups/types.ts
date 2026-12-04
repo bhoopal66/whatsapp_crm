@@ -31,6 +31,11 @@ export interface WhatsappGroupRow {
   settings: GroupSettings;
   our_role: GroupOurRole;
   created_by: string | null;
+  /**
+   * Migration 388: owner (auth user id) of the personal number the group
+   * lives on, stamped when the row is made and frozen; null = company group.
+   */
+  personal_owner_id: string | null;
   created_at: string;
   synced_at: string | null;
   last_message_at: string | null;

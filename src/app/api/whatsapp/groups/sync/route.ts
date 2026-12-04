@@ -15,7 +15,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, assertSalesAccess } from '@/lib/auth/account';
-import { canSyncGroups, isGroupCapableNumber } from '@/lib/groups/access';
+import { canHostGroups, canSyncGroups } from '@/lib/groups/access';
 import {
   GroupHttpError,
   groupErrorResponse,
@@ -67,10 +67,8 @@ export async function POST() {
     // loadChannels skips a number whose token will not decrypt.
     const channels = (await loadChannels(admin, ctx.accountId)).filter(
       (c) =>
-        isGroupCapableNumber({
-          provider: c.provider,
-          is_personal: c.isPersonal,
-        }) && c.status !== 'disconnected'
+        // Personal numbers too (388): their owners' groups are listed.
+        canHostGroups({ provider: c.provider }) && c.status !== 'disconnected'
     );
 
     let synced = 0;

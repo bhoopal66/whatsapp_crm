@@ -6,8 +6,9 @@ import {
   canSyncGroups,
   canViewGroup,
   groupActionBlock,
+  canCreateGroupsOn,
+  canHostGroups,
   groupAddBlock,
-  isGroupCapableNumber,
 } from './access';
 
 const g = { createdBy: 'u1', managerIds: ['u2'], channelId: 'c1' };
@@ -49,6 +50,71 @@ describe('canViewGroup', () => {
         ledTeamMemberIds: ['u1'],
       })
     ).toBe(false);
+  });
+});
+
+// 388: a group on a personal number follows the personal-chat rule
+// (191): admin, the owner, or the owner's team leader; nobody else.
+describe('canViewGroup on a personal number (388)', () => {
+  const personal = {
+    createdBy: 'u1',
+    managerIds: ['u2'],
+    personalOwnerId: 'P',
+  };
+  it('admin and owner roles see it', () => {
+    for (const role of ['admin', 'owner'] as const) {
+      expect(canViewGroup({ role, userId: 'x', group: personal })).toBe(true);
+    }
+  });
+  it('the number owner sees it at any staff role', () => {
+    for (const role of ['viewer', 'agent', 'team_leader'] as const) {
+      expect(canViewGroup({ role, userId: 'P', group: personal })).toBe(true);
+    }
+  });
+  it("the owner's team leader sees it", () => {
+    expect(
+      canViewGroup({
+        role: 'team_leader',
+        userId: 'L',
+        group: personal,
+        leadsOwner: true,
+      })
+    ).toBe(true);
+  });
+  it('creator and manager rows grant nothing', () => {
+    for (const role of ['viewer', 'agent', 'team_leader'] as const) {
+      expect(canViewGroup({ role, userId: 'u1', group: personal })).toBe(false);
+      expect(canViewGroup({ role, userId: 'u2', group: personal })).toBe(false);
+    }
+  });
+  it('leading the creator or a manager grants nothing', () => {
+    expect(
+      canViewGroup({
+        role: 'team_leader',
+        userId: 'L',
+        group: personal,
+        ledTeamMemberIds: ['u1', 'u2'],
+      })
+    ).toBe(false);
+  });
+  it('a guest never, even flagged as the owner or their leader', () => {
+    expect(
+      canViewGroup({
+        role: 'bank_guest',
+        userId: 'P',
+        group: personal,
+        leadsOwner: true,
+      })
+    ).toBe(false);
+  });
+  it('null personalOwnerId keeps the company rule', () => {
+    expect(
+      canViewGroup({
+        role: 'agent',
+        userId: 'u1',
+        group: { ...personal, personalOwnerId: null },
+      })
+    ).toBe(true);
   });
 });
 
@@ -105,18 +171,86 @@ describe('canManageGroup', () => {
   });
 });
 
-describe('isGroupCapableNumber (208)', () => {
-  it('Whapi and company OpenWA, never personal OpenWA or Meta', () => {
+describe('canManageGroup on a personal number (388)', () => {
+  const personal = {
+    createdBy: 'u1',
+    managerIds: ['u2'],
+    channelId: 'c1',
+    personalOwnerId: 'P',
+  };
+  it('admin and owner roles always', () => {
+    for (const role of ['admin', 'owner'] as const) {
+      expect(canManageGroup({ role, userId: 'x', group: personal })).toBe(true);
+    }
+  });
+  it('the number owner at agent or team leader, while it has a number', () => {
+    for (const role of ['agent', 'team_leader'] as const) {
+      expect(canManageGroup({ role, userId: 'P', group: personal })).toBe(true);
+      expect(
+        canManageGroup({
+          role,
+          userId: 'P',
+          group: { ...personal, channelId: null },
+        })
+      ).toBe(false);
+    }
+  });
+  it("the owner's team leader, while it has a number", () => {
+    const args = {
+      role: 'team_leader' as const,
+      userId: 'L',
+      leadsOwner: true,
+    };
+    expect(canManageGroup({ ...args, group: personal })).toBe(true);
     expect(
-      isGroupCapableNumber({ provider: 'whapi', is_personal: false })
-    ).toBe(true);
-    expect(
-      isGroupCapableNumber({ provider: 'openwa', is_personal: false })
-    ).toBe(true);
-    expect(
-      isGroupCapableNumber({ provider: 'openwa', is_personal: true })
+      canManageGroup({ ...args, group: { ...personal, channelId: null } })
     ).toBe(false);
-    expect(isGroupCapableNumber({ provider: 'meta', is_personal: false })).toBe(
+  });
+  it('a viewer owner and a guest never', () => {
+    expect(
+      canManageGroup({ role: 'viewer', userId: 'P', group: personal })
+    ).toBe(false);
+    expect(
+      canManageGroup({
+        role: 'bank_guest',
+        userId: 'P',
+        group: personal,
+        leadsOwner: true,
+      })
+    ).toBe(false);
+  });
+  it('creator and manager rows grant nothing', () => {
+    for (const role of ['agent', 'team_leader'] as const) {
+      expect(canManageGroup({ role, userId: 'u1', group: personal })).toBe(
+        false
+      );
+      expect(canManageGroup({ role, userId: 'u2', group: personal })).toBe(
+        false
+      );
+    }
+  });
+});
+
+describe('canHostGroups / canCreateGroupsOn (208, 388)', () => {
+  it('hosts on Whapi and any OpenWA number, personal included; never Meta', () => {
+    expect(canHostGroups({ provider: 'whapi', is_personal: false })).toBe(true);
+    expect(canHostGroups({ provider: 'openwa', is_personal: false })).toBe(
+      true
+    );
+    expect(canHostGroups({ provider: 'openwa', is_personal: true })).toBe(true);
+    expect(canHostGroups({ provider: 'meta', is_personal: false })).toBe(false);
+  });
+  it('creates on Whapi and company OpenWA, never personal OpenWA or Meta', () => {
+    expect(canCreateGroupsOn({ provider: 'whapi', is_personal: false })).toBe(
+      true
+    );
+    expect(canCreateGroupsOn({ provider: 'openwa', is_personal: false })).toBe(
+      true
+    );
+    expect(canCreateGroupsOn({ provider: 'openwa', is_personal: true })).toBe(
+      false
+    );
+    expect(canCreateGroupsOn({ provider: 'meta', is_personal: false })).toBe(
       false
     );
   });

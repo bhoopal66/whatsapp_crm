@@ -44,11 +44,14 @@ export {
   isWhapiGroupId as isGroupId,
 } from './whapi-api';
 
-/** The channel cannot host groups: Meta (deal rooms) or a personal number. */
+/**
+ * The channel cannot do this with groups: Meta (deal rooms) hosts none,
+ * and a personal number (388) hosts its owner's groups but never creates one.
+ */
 export class GroupsUnsupportedError extends Error {
   constructor(provider: string) {
     super(
-      `WhatsApp groups need a Whapi or company OpenWA number; this one is ${provider}.`
+      `WhatsApp groups need a Whapi or OpenWA number (a company one to create a group); this one is ${provider}.`
     );
     this.name = 'GroupsUnsupportedError';
   }
@@ -66,16 +69,16 @@ export type GroupGateway =
   | { kind: 'whapi'; token: string }
   | { kind: 'openwa'; creds: OpenWAGroupCreds };
 
-/** Which group gateway serves this number; refuses Meta and personal numbers. */
+/**
+ * Which group gateway serves this number; refuses Meta. A personal OpenWA
+ * number is served (388: read and reply); createGroup refuses it itself.
+ */
 export function gatewayFor(channel: WhatsAppChannel): GroupGateway {
   const provider = channel.provider;
   switch (provider) {
     case 'whapi':
       return { kind: 'whapi', token: channel.accessToken };
     case 'openwa':
-      if (channel.isPersonal) {
-        throw new GroupsUnsupportedError('a personal OpenWA number');
-      }
       return {
         kind: 'openwa',
         creds: {
@@ -379,6 +382,11 @@ export async function createGroup(
       sleep?: (ms: number) => Promise<void>;
     }
 ): Promise<CreateGroupOutcome> {
+  // A personal number hosts its owner's groups (388) but the CRM never
+  // creates one there (whatsapp_group_can_create).
+  if (input.channel.isPersonal) {
+    throw new GroupsUnsupportedError('a personal OpenWA number');
+  }
   const gw = gatewayFor(input.channel);
   const name = input.name.trim();
   if (!name || name.length > GROUP_NAME_MAX) {

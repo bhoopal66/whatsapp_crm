@@ -39,7 +39,7 @@ import { parseGroupSettings, type WhatsappGroupRow } from './types';
 export { submissionGroupIds };
 
 export const GROUP_COLUMNS =
-  'id, account_id, channel_id, wa_group_id, name, description, icon_url, participants_count, settings, our_role, created_by, created_at, synced_at, last_message_at, left_at';
+  'id, account_id, channel_id, wa_group_id, name, description, icon_url, participants_count, settings, our_role, created_by, personal_owner_id, created_at, synced_at, last_message_at, left_at';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -195,7 +195,11 @@ export async function callerCanManage(
   return data === true;
 }
 
-/** The account's group-capable number (Whapi or company OpenWA) by id. */
+/**
+ * The account's group-hosting number (Whapi or OpenWA, company or
+ * personal since 388) by id. Creating on a personal number is refused by
+ * createGroup, not here.
+ */
 export async function loadGroupChannel(
   accountId: string,
   channelId: string | null
@@ -211,7 +215,7 @@ export async function loadGroupChannel(
       "The group's number is no longer connected"
     );
   }
-  gatewayFor(channel); // throws GroupsUnsupportedError for Meta / personal
+  gatewayFor(channel); // throws GroupsUnsupportedError for Meta
   return channel;
 }
 
