@@ -17,6 +17,7 @@ and polish.
 - The embeddings key now records whose key it is: OpenAI (as before) or OpenRouter. OpenRouter serves the same OpenAI model (`text-embedding-3-small`, 1536 dimensions), held to OpenAI and Azure, so knowledge already indexed stays searchable without a re-index.
 - Texts embedded through OpenRouter are recorded in the AI transfer register under their own destination, `openrouter`. An OpenRouter key (`sk-or-…`) is never sent to OpenAI, and any other key never to OpenRouter.
 - To switch: Settings → AI Agents → **Embeddings key**, choose **OpenRouter**, paste an `sk-or-v1-…` key, press **Test key**, then **Save**. Switching provider always needs a newly typed key: a key saved for one provider is never sent to the other. Documents that could not be embedded while the old key failed are kept for keyword search only: press **Reindex** on the knowledge base to embed them.
+- The Arabic and Korean hint under the embeddings key no longer calls it an OpenAI key.
 - AI voice (the voice library) and the conversion score still need an OpenAI key: they never use an OpenRouter embeddings key, and say an OpenAI key is needed.
 - Apply `supabase/migrations/395_openrouter_embeddings.sql` after 390. It adds `ai_configs.embeddings_provider` (default `openai`, so every existing key keeps working) and widens the transfer register's destination list. Re-runnable.
 
@@ -30,6 +31,7 @@ and polish.
 
 - **Run the chat tests** (Settings → AI Agents → Brain) and the AI playground now make the same decisions as the live auto-reply, through the same code: the sensitive-data warning, model routing across the small, standard and large tiers (with the same escalation and retry rules), the knowledge gates (a failed knowledge search under strict grounding hands over, reason "error") and the partner-banks line in the prompt. Before, they always used the workspace's one model and skipped these steps, so a test could pass or fail differently from a real chat.
 - Each chat-test result's note says which tier answered. Usage is counted under the model that made each call.
+- When the knowledge search itself fails (most often a wrong embeddings key), the playground now says so ("Knowledge base search failed. Check the embeddings key in AI settings.") instead of showing an ordinary hand-over.
 - Still not simulated: Jev's safety checks, "approved answers only" mode and real chat history. No migration.
 
 ### Added: Jev spots re-scans of a case's documents (**Migration required: 394**)
