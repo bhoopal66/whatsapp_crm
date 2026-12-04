@@ -319,6 +319,32 @@ your system prompt, so the customer hears the same words whether a
 keyword or the bot itself handed the chat over. The chat tests and the
 playground send the same line.
 
+### STOP and unsubscribe
+
+When a customer's message is only an opt-out word (STOP, unsubscribe,
+إلغاء, إيقاف; any case, with or without punctuation; in a burst of
+messages, one that is only the word), the chat always goes to a person
+(hand-off reason `keyword`), whether or not the model ended its reply
+with the hand-off marker. Small models often leave the marker off.
+
+- **One closing line, or nothing.** With generated answers the customer
+  gets the bot's own closing line, the one your system prompt gives for
+  an opt-out, and no knowledge search runs. When there is no such line
+  (the model wrote none, the provider failed, the reply cap is reached,
+  a safety check held or blocked the line, or the mode is approved
+  answers only), nothing is sent. The hand-off message is never sent in
+  its place: they asked us to stop writing.
+- **The contact is marked opted out** (`contacts.opted_out_at`), after
+  the closing line has gone out, so every broadcast skips them. An admin
+  can clear the mark on the contact. The hand-off note says "marked
+  opted-out" when this message is the one that marked them.
+
+A request written as a sentence ("please stop messaging me") is not
+this rule's: TypeSafe triage reads those (docs/typesafe.md, Opt-outs).
+Where triage acts, it hands a bare STOP over first, in silence, and the
+contact is marked once. The chat tests and the playground make the same
+decision, without the mark.
+
 ### Learn from team answers (migrations 290, 318)
 
 Off by default. An owner or admin switches it on under the

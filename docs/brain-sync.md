@@ -149,7 +149,9 @@ WhatsApp.
 
 What is simulated: everything the live auto-reply decides from one message,
 through the same code: the sensitive-data warning (ID, card or IBAN numbers
-get the warning and nothing else), the keyword gate, model routing (small,
+get the warning and nothing else), the keyword gate, the opt-out word rule
+(a message that is only STOP or unsubscribe gets the bot's closing line and
+is a hand-over whatever the model wrote), model routing (small,
 standard and large tiers, with the same escalation and retry rules), the
 knowledge search with its gates (no matching knowledge, or a failed search
 under strict grounding, hands over), and the system prompt with its

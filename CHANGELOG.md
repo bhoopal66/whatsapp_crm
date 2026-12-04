@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: the bot always hands STOP and unsubscribe to a person
+
+- When a customer's message is only an opt-out word (STOP, unsubscribe, إلغاء, إيقاف), the bot's chat now always goes to a person, whether or not the model ended its reply with the hand-off marker. Before, a small model that left the marker off kept the chat and would have answered the next message.
+- The customer gets the bot's own closing line and nothing else. When there is no such line (the model wrote none, the provider failed, the reply cap is reached, a safety check held it, or the mode is approved answers only) nothing is sent: the hand-off message is no longer sent to someone who asked us to stop.
+- The contact is marked opted out, so every broadcast skips them. Before, only a TypeSafe opt-out decision marked a contact. An admin can clear the mark on the contact.
+- No knowledge search runs for such a message. The chat tests and the playground make the same decision.
+
 ### Added: first and last calls in the Call report (**Migration required: 397**)
 
 - The Call report (Calls → Call report) has a new section, **First and last calls**, which shows when each person starts and finishes work: their first call, their last call, when their calls ended, the time from first to finish and how many calls. Over a week, a month or custom days it shows each person's usual first and last call and a cell for every day.

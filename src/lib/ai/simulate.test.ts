@@ -319,6 +319,122 @@ describe('simulateBotReply mirrors the live auto-reply', () => {
     expect(open).toMatchObject({ kind: 'model', handoff: false });
   });
 
+  describe('an opt-out word (STOP, unsubscribe)', () => {
+    const LINE = "Understood. You won't receive any more messages from us.";
+    const stop = (over: Partial<SimulateArgs> = {}) =>
+      args({ messages: [{ role: 'user', content: 'STOP' }], ...over });
+
+    it("is the model's closing line and a hand-over, though the model left the marker off", async () => {
+      mocks.generateReply.mockResolvedValue({
+        text: LINE,
+        handoff: false,
+        usage: USAGE,
+      });
+      expect(await simulateBotReply(stop())).toEqual({
+        kind: 'model',
+        reply: LINE,
+        handoff: true,
+        handoffReason: 'keyword',
+        usage: USAGE,
+        excerpts: 0,
+      });
+      expect(mocks.generateReply).toHaveBeenCalledTimes(1);
+    });
+
+    it('retrieves nothing, so a failed knowledge search cannot stand in for the closing line', async () => {
+      mocks.retrieveKnowledgeScored.mockResolvedValue({
+        excerpts: [],
+        passages: [],
+        bestSimilarity: null,
+        hasKnowledgeBase: true,
+        failed: true,
+      });
+      mocks.generateReply.mockResolvedValue({
+        text: LINE,
+        handoff: true,
+        usage: USAGE,
+      });
+      // A burst: a question long enough for the knowledge gate, then STOP.
+      const burst = 'What are the fees for a business account?';
+      const result = await simulateBotReply(
+        stop({ messages: [{ role: 'user', content: `${burst}\nSTOP` }] })
+      );
+      expect(mocks.retrieveKnowledgeScored).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        kind: 'model',
+        reply: LINE,
+        handoff: true,
+        handoffReason: 'keyword',
+      });
+      // The same search fails the question alone under strict grounding.
+      expect(
+        await simulateBotReply(
+          args({ messages: [{ role: 'user', content: burst }] })
+        )
+      ).toMatchObject({ kind: 'gate', handoffReason: 'error' });
+    });
+
+    it('is silent, never the handoff message, when the model wrote no closing line', async () => {
+      mocks.generateReply.mockResolvedValue({
+        text: '',
+        handoff: true,
+        usage: USAGE,
+      });
+      expect(await simulateBotReply(stop())).toMatchObject({
+        kind: 'model',
+        reply: '',
+        handoff: true,
+        handoffReason: 'keyword',
+      });
+    });
+
+    it("retries a failed routed model on the account's model, still with nothing retrieved", async () => {
+      mocks.generateReply
+        .mockRejectedValueOnce(
+          new AiError('model not found', {
+            code: 'provider_error',
+            status: 502,
+          })
+        )
+        .mockResolvedValueOnce({ text: LINE, handoff: false, usage: USAGE });
+      // Two questions route to the large model; STOP closes the burst.
+      const result = await simulateBotReply(
+        stop({
+          config: routedConfig(),
+          messages: [{ role: 'user', content: `${HARD}\nSTOP` }],
+        })
+      );
+      expect(mocks.generateReply).toHaveBeenCalledTimes(2);
+      expect(mocks.generateReply.mock.calls[0][0].model).toBe(
+        'deepseek-v4-pro'
+      );
+      expect(mocks.generateReply.mock.calls[1][0].model).toBeUndefined();
+      expect(mocks.retrieveKnowledgeScored).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        reply: LINE,
+        handoff: true,
+        handoffReason: 'keyword',
+        routing: { tier: 'large', escalated: true },
+      });
+    });
+
+    it('reads a sentence with the word in it as any other message', async () => {
+      const result = await simulateBotReply(
+        args({
+          messages: [
+            { role: 'user', content: 'Please stop sending me the same form' },
+          ],
+        })
+      );
+      expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({
+        kind: 'model',
+        handoff: false,
+        handoffReason: null,
+      });
+    });
+  });
+
   it("puts the account's partner banks line in the prompt where the guardrail enforces it", async () => {
     live.enforcedPartnerBanks.mockResolvedValue(['FAB', 'ADCB']);
     await simulateBotReply(args());

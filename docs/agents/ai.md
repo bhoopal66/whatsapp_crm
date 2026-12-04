@@ -169,3 +169,14 @@ becomes a case in `corpus.ts`.
   question stood down for it or may still (`pending`): an ordinary Flow,
   journey or rating answer records nothing. One the Flow's own AI fallback
   took (`ai_outcome` on the flow result) is not looked at again.
+- **An opt-out word is the CRM's rule, not the prompt's**
+  (`lib/ai/opt-out-word.ts`): a customer turn that is only STOP or
+  unsubscribe (one line of a burst is enough) always ends in a hand-over.
+  `optOutWord` is read once from `customerTurn`, and `handOff` itself
+  keeps the two promises for every gate: no farewell but the model's own
+  closing line (`optOutClosing`, set only at the model exit), and the
+  contact stamped AFTER that line went out (stamped earlier,
+  `contactBlock` drops it). Nothing is retrieved for such a turn, on the
+  first generation or the retry. `simulateBotReply` makes the same
+  decision without the stamp; change both. The word list is the one
+  `deal-rooms/webhook.ts` takes (`opt-out-word.test.ts` compares them).

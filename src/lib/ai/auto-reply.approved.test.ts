@@ -428,6 +428,22 @@ describe('dispatchInboundToAiReply — approved answers only', () => {
     expect(lastDetail()).toBe('error: AI ran out of time');
   });
 
+  it('hands an opt-out word to a person in silence, with no answer looked up', async () => {
+    customerSays('STOP');
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(h.shortlist).not.toHaveBeenCalled();
+    expect(h.kbSelect).not.toHaveBeenCalled();
+    expect(h.generateReply).not.toHaveBeenCalled();
+    // Not the hand-off message: they asked us to stop writing.
+    expect(h.engineSendText).not.toHaveBeenCalled();
+    expect(h.state.handoffs[0]?.ai_handoff_reason).toBe('keyword');
+    expect(h.state.handoffs[0]?.ai_handoff_summary).toContain(
+      'the customer wrote “STOP” and asked not to be messaged.'
+    );
+    expect(h.markOptedOut).toHaveBeenCalledTimes(1);
+    expect(lastDetail()).toBe('keyword: STOP; marked opted-out');
+  });
+
   it('still hands off on a triage hand-off, before the shortlist', async () => {
     h.runTriageGate.mockResolvedValue({
       handoff: { detail: 'opt-out', farewell: false, optOut: 'record' },

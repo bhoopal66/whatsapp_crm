@@ -3,6 +3,7 @@ import { generateReply } from './generate';
 import { buildSystemPrompt } from './defaults';
 import { latestUserMessage } from './query';
 import { matchEscalationKeyword } from './escalation';
+import { optOutWordOf } from './opt-out-word';
 import {
   autoReplyPromptNotes,
   generateOnRoute,
@@ -76,7 +77,9 @@ export type SimulatedReply =
       kind: 'model';
       reply: string;
       handoff: boolean;
-      handoffReason: 'model' | null;
+      /** `keyword`: the turn was an opt-out word (`opt-out-word.ts`),
+       *  handed over whatever the model wrote. */
+      handoffReason: 'model' | 'keyword' | null;
       usage: AiUsage | null;
       excerpts: number;
       routing?: SimulatedRouting;
@@ -91,9 +94,12 @@ export type SimulatedReply =
  * `auto_reply` system prompt with the account's prompt lines, and the
  * routed model with live's one escalation onto the account's model. A
  * gate hand-over, and a model hand-over without a closing line, comes
- * back as the configured handoff message (or empty). Nothing is logged
- * here; usage logging and error mapping belong to the caller, and errors
- * from the model call propagate.
+ * back as the configured handoff message (or empty). An opt-out word
+ * (STOP, unsubscribe) is answered by the model's one closing line with
+ * nothing retrieved, and is a hand-over whatever the model wrote, as
+ * live; live also stamps the contact, which a test has none of. Nothing
+ * is logged here; usage logging and error mapping belong to the caller,
+ * and errors from the model call propagate.
  *
  * Not simulated: the TypeSafe decision layer (migration 063: triage, the
  * passage filter, the guardrail), approved-answers mode (081), and the
@@ -128,6 +134,10 @@ export async function simulateBotReply(
       detail: keyword,
     };
   }
+
+  // An opt-out word (`opt-out-word.ts`): no facts to ground, and a
+  // hand-over below whatever the model writes.
+  const optOutWord = optOutWordOf(question);
 
   // The tier for this message. TypeSafe triage is not simulated, so no
   // turn is raised for being urgent or ready to apply.
@@ -176,7 +186,7 @@ export async function simulateBotReply(
     retrieval = await retrieveForReply(db, accountId, config, openQuestion);
     return knowledgeGateFailure(retrieval, config, openQuestion);
   };
-  if (!route.skipKnowledge) {
+  if (!route.skipKnowledge && !optOutWord) {
     const gap = await retrieve();
     if (gap) return gateOut(gap);
   }
@@ -228,8 +238,9 @@ export async function simulateBotReply(
     accountModel: config.model,
     first: () => generate(route.model),
     escalate: async () => {
-      // A turn that skipped knowledge is grounded before a bigger model.
-      if (retrieval === null) {
+      // A turn that skipped knowledge is grounded before a bigger model
+      // (an opt-out word has nothing to ground).
+      if (retrieval === null && !optOutWord) {
         escalationGap = await retrieve();
         if (escalationGap) return true;
         systemPrompt = promptFor();
@@ -241,6 +252,20 @@ export async function simulateBotReply(
   });
   if (escalationGap) return gateOut(escalationGap);
   const { text, handoff, usage } = generated!;
+
+  if (optOutWord) {
+    return {
+      kind: 'model',
+      // The model's closing line or nothing, never the configured
+      // handoff message: they asked us to stop writing.
+      reply: text,
+      handoff: true,
+      handoffReason: 'keyword',
+      usage,
+      excerpts: 0,
+      ...(routed ? { routing: routingInfo() } : {}),
+    };
+  }
 
   return {
     kind: 'model',
