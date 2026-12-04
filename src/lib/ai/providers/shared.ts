@@ -76,11 +76,20 @@ export function toNetworkError(err: unknown): AiError {
   });
 }
 
+export interface ProviderHttpErrorOptions {
+  /** The provider answers 402 when its account has no balance left
+   *  (DeepSeek's "Insufficient Balance"). Only then is a 402 the
+   *  account's quota; for any other provider it stays a provider error,
+   *  so their retry rules are unchanged. */
+  noBalanceOn402?: boolean;
+}
+
 /** Build a typed AiError from a non-2xx provider response, pulling the
  *  provider's own error message out of the JSON body when present. */
 export async function providerHttpError(
   provider: string,
-  res: Response
+  res: Response,
+  options: ProviderHttpErrorOptions = {}
 ): Promise<AiError> {
   let detail = '';
   try {
@@ -96,18 +105,24 @@ export async function providerHttpError(
   }
 
   const { status } = res;
+  // DeepSeek's 402 "Insufficient Balance" takes the code OpenAI's
+  // out-of-quota 429 already gets: the key's account, not the model, so
+  // no other model is tried. Only for a provider that opts in.
+  const noBalance = options.noBalanceOn402 === true && status === 402;
   const code =
     status === 401 || status === 403
       ? 'invalid_key'
-      : status === 429
+      : status === 429 || noBalance
         ? 'rate_limited'
         : 'provider_error';
   const base =
     code === 'invalid_key'
       ? `${provider} rejected the API key`
-      : code === 'rate_limited'
-        ? `${provider} rate limit reached`
-        : `${provider} API error (${status})`;
+      : noBalance
+        ? `${provider} account has no balance left`
+        : code === 'rate_limited'
+          ? `${provider} rate limit reached`
+          : `${provider} API error (${status})`;
 
   return new AiError(base, {
     code,

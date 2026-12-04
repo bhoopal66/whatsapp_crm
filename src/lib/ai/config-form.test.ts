@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   MASKED_KEY,
+  apiKeyPayload,
   aiConfigFormFromResponse,
   aiConfigRequestBody,
+  aiProviderHints,
   applyAiSaveResult,
   applyKeyFieldEvent,
   buildAiSavePlan,
   emptyAiConfigForm,
   isAiConfigFormDirty,
+  switchAiProvider,
   toggleSensitiveReply,
   willHaveEmbeddingsKey,
   type AiConfigFormValues,
@@ -69,6 +72,113 @@ describe('aiConfigFormFromResponse', () => {
     expect(loaded.autoResumeMinutes).toBe(60);
     expect(loaded.guardrailRetry).toBe(true);
     expect(loaded.modelRouting).toBe(true);
+  });
+
+  it('keeps a DeepSeek config DeepSeek, with its tier defaults', () => {
+    const ds = aiConfigFormFromResponse({
+      configured: true,
+      provider: 'deepseek',
+      model: 'deepseek-flash',
+    });
+    expect(ds.provider).toBe('deepseek');
+    expect(ds.modelSmall).toBe('deepseek-flash');
+    expect(ds.modelLarge).toBe('deepseek-v4-pro');
+  });
+});
+
+describe('emptyAiConfigForm for DeepSeek', () => {
+  it('proposes Flash as standard and small, V4 Pro as large', () => {
+    const blank = emptyAiConfigForm('deepseek');
+    expect(blank.model).toBe('deepseek-flash');
+    expect(blank.modelSmall).toBe('deepseek-flash');
+    expect(blank.modelLarge).toBe('deepseek-v4-pro');
+  });
+});
+
+describe('switchAiProvider', () => {
+  it('OpenAI → DeepSeek → Anthropic swaps every default model', () => {
+    const ds = switchAiProvider(emptyAiConfigForm('openai'), 'deepseek');
+    expect([ds.provider, ds.model, ds.modelSmall, ds.modelLarge]).toEqual([
+      'deepseek',
+      'deepseek-flash',
+      'deepseek-flash',
+      'deepseek-v4-pro',
+    ]);
+    const an = switchAiProvider(ds, 'anthropic');
+    expect([an.model, an.modelSmall, an.modelLarge]).toEqual([
+      'claude-haiku-4-5-20251001',
+      'claude-haiku-5-5',
+      'claude-opus-5-5',
+    ]);
+  });
+
+  it('keeps a model the admin typed, and fills a blank one', () => {
+    const typed = {
+      ...emptyAiConfigForm('deepseek'),
+      model: 'deepseek-custom',
+      modelSmall: '',
+    };
+    const next = switchAiProvider(typed, 'openai');
+    expect(next.model).toBe('deepseek-custom');
+    expect(next.modelSmall).toBe('gpt-5.4-nano');
+    expect(next.modelLarge).toBe('gpt-5.5');
+  });
+
+  // A key is only ever sent to the provider it was entered for: with the
+  // saved OpenAI key still in the form, Test key / Save after picking
+  // DeepSeek would send that key to DeepSeek.
+  it('empties the key on a switch, so the new provider needs its own', () => {
+    const saved = aiConfigFormFromResponse({
+      configured: true,
+      provider: 'openai',
+      model: 'gpt-5.4-mini',
+      has_key: true,
+    });
+    const ds = switchAiProvider(saved, 'deepseek', 'openai');
+    expect([ds.apiKey, ds.keyEdited]).toEqual(['', false]);
+    expect(apiKeyPayload(ds)).toBeUndefined();
+
+    // A key typed for one provider is not carried to the next either.
+    const typed = { ...ds, apiKey: 'sk-ds', keyEdited: true };
+    const an = switchAiProvider(typed, 'anthropic', 'openai');
+    expect([an.apiKey, an.keyEdited]).toEqual(['', false]);
+
+    // Back on the saved provider, the saved key's mask returns.
+    const back = switchAiProvider(an, 'openai', 'openai');
+    expect([back.apiKey, back.keyEdited]).toEqual([MASKED_KEY, false]);
+    expect(isAiConfigFormDirty(saved, back)).toBe(false);
+
+    // With no saved key there is no mask to return to.
+    expect(switchAiProvider(an, 'openai', null).apiKey).toBe('');
+  });
+
+  it('picking the provider already shown changes nothing', () => {
+    const typed = {
+      ...emptyAiConfigForm('openai'),
+      apiKey: 'sk-typed',
+      keyEdited: true,
+    };
+    expect(switchAiProvider(typed, 'openai', 'openai')).toBe(typed);
+  });
+});
+
+describe('aiProviderHints', () => {
+  it('warns about China and embeddings for DeepSeek only', () => {
+    expect(aiProviderHints('deepseek')).toEqual({
+      dataInChina: true,
+      needsOpenAiForEmbeddings: true,
+      sameKeyForEmbeddings: false,
+    });
+    expect(aiProviderHints('openai')).toEqual({
+      dataInChina: false,
+      needsOpenAiForEmbeddings: false,
+      sameKeyForEmbeddings: true,
+    });
+    expect(aiProviderHints('anthropic')).toEqual({
+      dataInChina: false,
+      needsOpenAiForEmbeddings: false,
+      sameKeyForEmbeddings: false,
+    });
   });
 });
 

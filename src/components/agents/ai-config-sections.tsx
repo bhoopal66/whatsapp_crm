@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import {
   CheckCircle2,
   ChevronRight,
+  Info,
   Eye,
   EyeOff,
   Loader2,
@@ -49,6 +50,7 @@ import {
 } from '@/lib/ai/defaults';
 import {
   APPROVED_MIN_SCORE_RANGE,
+  aiProviderHints,
   toggleSensitiveReply,
   willHaveEmbeddingsKey,
 } from '@/lib/ai/config-form';
@@ -65,11 +67,13 @@ const RESUME_NEVER = '__never__';
 const PROVIDER_LABEL: Record<AiProvider, string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic (Claude)',
+  deepseek: 'DeepSeek',
 };
 
 const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   openai: 'sk-...',
   anthropic: 'sk-ant-...',
+  deepseek: 'sk-...',
 };
 
 /** One tab's heading: a title and a one-line description. */
@@ -156,6 +160,7 @@ export function AssistantSection({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const { values: v, set } = form;
   const disabled = !form.canEdit || form.saving;
+  const hints = aiProviderHints(v.provider);
 
   return (
     <div className="space-y-6">
@@ -197,6 +202,11 @@ export function AssistantSection({
                   <SelectItem value="anthropic">
                     {PROVIDER_LABEL.anthropic}
                   </SelectItem>
+                  {/* The China note sits on the choice itself, so it is
+                      read before DeepSeek is picked. */}
+                  <SelectItem value="deepseek">
+                    {t('deepseekOption')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -211,6 +221,19 @@ export function AssistantSection({
               />
             </div>
           </div>
+
+          {hints.dataInChina ? (
+            <p className="bg-warning-soft text-warning flex items-start gap-2 rounded-md px-3 py-2 text-xs">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{t('deepseekChinaNote')}</span>
+            </p>
+          ) : null}
+          {hints.needsOpenAiForEmbeddings ? (
+            <p className="text-muted-foreground flex items-start gap-2 text-xs">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{t('embeddingsNeedOpenAi')}</span>
+            </p>
+          ) : null}
 
           <div className="space-y-2">
             <Label htmlFor="ai-key">{t('apiKey')}</Label>
@@ -859,9 +882,16 @@ export function KnowledgeSection({
             )}
             <p className="text-muted-foreground text-xs">
               {t('embeddingsHint', {
-                sameKeyText: v.provider === 'openai' ? t('sameKeyText') : '',
+                sameKeyText: aiProviderHints(v.provider).sameKeyForEmbeddings
+                  ? t('sameKeyText')
+                  : '',
               })}
             </p>
+            {aiProviderHints(v.provider).needsOpenAiForEmbeddings ? (
+              <p className="text-muted-foreground text-xs">
+                {t('embeddingsNeedOpenAi')}
+              </p>
+            ) : null}
             <ConfirmDialog
               open={confirmRemoveKey}
               onOpenChange={setConfirmRemoveKey}

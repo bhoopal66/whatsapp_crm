@@ -9,6 +9,24 @@ Apply `supabase/migrations/077_ai_agent_v2.sql` and
 `078_partner_banks_and_attention.sql` **before** deploying the build
 that includes this behaviour; see the CHANGELOG.
 
+## Providers
+
+Settings → AI Agents → Assistant → Provider takes an OpenAI, Anthropic or
+DeepSeek key (DeepSeek needs migration 390). DeepSeek is the cheapest:
+per 1M tokens, `deepseek-flash` costs $0.30 in / $1.20 out at peak and
+half that off-peak, `deepseek-v4-pro` $1.32 / $3.96 at peak (peak is
+01:00–04:00 and 06:00–10:00 UTC, Monday to Friday; prices read
+2026-12-04 from DeepSeek's pricing page). It always runs in non-thinking
+mode.
+
+- **DeepSeek processes and stores data in China** (its privacy policy):
+  customer chats the bot sends go there. The screen says so when DeepSeek
+  is picked; record the legal basis in Settings → Privacy before
+  switching it on (see [privacy.md](privacy.md)).
+- DeepSeek has **no embeddings**: knowledge-base meaning search needs the
+  separate OpenAI embeddings key, and without it the bot searches by
+  keywords. Text-to-speech and transcription also use an OpenAI key.
+
 ## Model tiers
 
 Settings → AI Agents → Assistant has three models:
@@ -18,6 +36,10 @@ Settings → AI Agents → Assistant has three models:
 | Small    | `gpt-5.4-nano`      | `claude-haiku-5-5`  | greetings, thanks                             |
 | Standard | the account's model | the account's model | ordinary questions                            |
 | Large    | `gpt-5.5`           | `claude-opus-5-5`   | multi-part, sensitive or negotiation messages |
+
+For a DeepSeek account (migration 390) Small and Standard default to
+`deepseek-flash` (DeepSeek has no smaller model) and Large to
+`deepseek-v4-pro`.
 
 Migration 077 fills Small and Large once for existing accounts, from the
 provider. An empty tier falls back to the Standard model. A re-run never

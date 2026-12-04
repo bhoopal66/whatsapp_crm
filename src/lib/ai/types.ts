@@ -3,10 +3,20 @@
 //
 // One small provider-agnostic surface so the inbox draft route and the
 // inbound auto-reply bot both talk to `generateReply` without caring
-// whether the account is on OpenAI or Anthropic.
+// whether the account is on OpenAI, Anthropic or DeepSeek.
 // ============================================================
 
-export type AiProvider = 'openai' | 'anthropic';
+/** The chat providers an account can bring a key for. The same list is
+ *  every provider CHECK in the database (029, 033, 154; 390 added
+ *  'deepseek'): change one, change both. `provider-parity.test.ts`
+ *  fails when they differ. */
+export const AI_PROVIDERS = ['openai', 'anthropic', 'deepseek'] as const;
+
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+
+export function isAiProvider(value: unknown): value is AiProvider {
+  return (AI_PROVIDERS as readonly unknown[]).includes(value);
+}
 
 /**
  * Account AI setup, decrypted and ready to use. Produced by

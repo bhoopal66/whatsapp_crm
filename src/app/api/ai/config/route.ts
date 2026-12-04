@@ -14,10 +14,11 @@ import { isStaleSave, staleSaveResponse } from '@/lib/settings/stale';
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption';
 import {
   parseAiAgentV2Settings,
+  storedKeyProviderRefusal,
   validateAiCredentials,
 } from '@/lib/ai/validate';
 import { embedTexts } from '@/lib/ai/embeddings';
-import { AiError, type AiProvider } from '@/lib/ai/types';
+import { AiError, isAiProvider } from '@/lib/ai/types';
 import { parseEscalationKeywords } from '@/lib/ai/escalation';
 import { isBankGuest } from '@/lib/auth/roles';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
@@ -112,9 +113,9 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') return bad('Invalid request body');
 
-    const provider = body.provider as AiProvider;
-    if (provider !== 'openai' && provider !== 'anthropic') {
-      return bad('provider must be "openai" or "anthropic"');
+    const provider: unknown = body.provider;
+    if (!isAiProvider(provider)) {
+      return bad('provider must be "openai", "anthropic" or "deepseek"');
     }
     const model = typeof body.model === 'string' ? body.model.trim() : '';
     if (!model) return bad('model is required');
@@ -233,6 +234,13 @@ export async function POST(request: Request) {
     }
     if (isStaleSave(body.expectedUpdatedAt, existing?.updated_at ?? null)) {
       return staleSaveResponse();
+    }
+
+    // A switch of provider needs that provider's key: the stored one was
+    // entered for the stored provider and is never sent anywhere else.
+    if (!rawKey && existing?.api_key) {
+      const refusal = storedKeyProviderRefusal(provider, existing.provider);
+      if (refusal) return bad(refusal);
     }
 
     let apiKeyPlain: string;
@@ -392,9 +400,7 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const { accountId } = assertSalesAccess(
-      await requireRole('admin')
-    );
+    const { accountId } = assertSalesAccess(await requireRole('admin'));
     const { error } = await supabaseAdmin()
       .from('ai_configs')
       .delete()

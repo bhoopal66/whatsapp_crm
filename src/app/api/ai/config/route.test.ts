@@ -25,11 +25,29 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: vi.fn(),
   RATE_LIMITS: {},
 }));
-const checks = vi.hoisted(() => ({ during: () => {} }));
+const checks = vi.hoisted(() => ({
+  during: () => {},
+  sent: [] as { provider: string; apiKey: string }[],
+}));
 vi.mock('@/lib/ai/validate', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/ai/validate')>()),
-  validateAiCredentials: async () => checks.during(),
+  validateAiCredentials: async (c: { provider: string; apiKey: string }) => {
+    checks.sent.push({ provider: c.provider, apiKey: c.apiKey });
+    checks.during();
+  },
 }));
+const decrypts = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@/lib/whatsapp/encryption', async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import('@/lib/whatsapp/encryption')>();
+  return {
+    ...real,
+    decrypt: (v: string) => {
+      decrypts.count += 1;
+      return real.decrypt(v);
+    },
+  };
+});
 
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { settingsTable } from '@/test/settings-table';
@@ -56,6 +74,8 @@ const save = (extra: object) =>
 
 beforeEach(() => {
   checks.during = () => {};
+  checks.sent = [];
+  decrypts.count = 0;
 });
 
 describe('the AI configuration save is version-checked', () => {
@@ -111,5 +131,53 @@ describe('the AI configuration save is version-checked', () => {
     ctx.client = client;
     expect((await save({ expectedUpdatedAt: null })).status).toBe(200);
     expect(table.row?.system_prompt).toBe('mine');
+  });
+});
+
+// A key is only ever sent to the provider it was entered for: the stored
+// OpenAI key must never reach DeepSeek (or Anthropic).
+describe('a provider switch needs the new provider key', () => {
+  const noKey = (extra: object) =>
+    POST(
+      new Request('http://x/api/ai/config', {
+        method: 'POST',
+        body: JSON.stringify({ ...BODY, ...extra }),
+      })
+    );
+
+  it.each([
+    ['deepseek', 'Enter a DeepSeek key'],
+    ['anthropic', 'Enter an Anthropic key'],
+  ])(
+    'switching to %s without a key is refused before the stored key is read',
+    async (provider, message) => {
+      const { table, client } = settingsTable(STORED);
+      ctx.client = client;
+      const res = await noKey({ provider, model: 'm-1' });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: message });
+      expect(decrypts.count).toBe(0);
+      expect(checks.sent).toEqual([]);
+      expect(table.writes).toEqual([]);
+    }
+  );
+
+  it('the same provider without a key still checks and saves the stored key', async () => {
+    const { table, client } = settingsTable(STORED);
+    ctx.client = client;
+    const res = await noKey({});
+    expect(res.status).toBe(200);
+    expect(checks.sent).toEqual([{ provider: 'openai', apiKey: 'sk-1' }]);
+    expect(table.row?.system_prompt).toBe('mine');
+  });
+
+  it('switching with a new key checks the new key with the new provider', async () => {
+    const { table, client } = settingsTable(STORED);
+    ctx.client = client;
+    const res = await save({ provider: 'deepseek', model: 'deepseek-flash' });
+    expect(res.status).toBe(200);
+    expect(checks.sent).toEqual([{ provider: 'deepseek', apiKey: 'sk-2' }]);
+    expect(decrypts.count).toBe(0);
+    expect(table.row?.provider).toBe('deepseek');
   });
 });

@@ -5,9 +5,9 @@ import type { AiUsage } from './types';
  * cap (`spend-cap.ts`). Prices are list prices in USD per million
  * tokens, which is the same number as micros per token.
  *
- * Only Anthropic's first-party list prices are here (as published
- * 2026-11-03). A model not in the table (every OpenAI model, an alias,
- * a new release) has no known price: a call to it is counted at
+ * Anthropic's first-party list prices (as published 2026-11-03) and
+ * DeepSeek's (390). A model not in the table (every OpenAI model, an
+ * alias, a new release) has no known price: a call to it is counted at
  * `UNPRICED_CALL_MICROS`, so the cap still counts it, just not by size.
  */
 const PRICES: Record<string, { input: number; output: number }> = {
@@ -26,6 +26,12 @@ const PRICES: Record<string, { input: number; output: number }> = {
   'claude-sonnet-4-6': { input: 3, output: 15 },
   'claude-haiku-5-5': { input: 0.1, output: 0.5 },
   'claude-haiku-4-5': { input: 1, output: 5 },
+  // DeepSeek at its PEAK list price, input as a cache miss
+  // (api-docs.deepseek.com/quick_start/pricing, read 2026-12-04). Off-peak
+  // is half and a cache hit less again, so the cap over-counts rather
+  // than under-counts.
+  'deepseek-flash': { input: 0.3, output: 1.2 },
+  'deepseek-v4-pro': { input: 1.32, output: 3.96 },
 };
 
 /** A call to a model with no known price: $0.001. */
