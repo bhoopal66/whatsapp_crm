@@ -155,7 +155,7 @@ export function stageChangedEvent(
   if (!r.moved) return null;
   return {
     kind: 'timeline',
-    // 388: the move states the case's current stage; the slot time is the
+    // 392: the move states the case's current stage; the slot time is the
     // event id's, so a re-sent event is the same item at the same time.
     ref: { ...ref, subject: stageSubject(ref.caseId, at) },
     eventId: `${ref.caseId}:${r.toStage}:${at.toISOString()}`,

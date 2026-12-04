@@ -133,7 +133,7 @@ describe('pins: second-brain hook', () => {
     );
   });
 
-  it('388: each version states the pin slot; a cleared pin replaces it with (cleared)', async () => {
+  it('392: each version states the pin slot; a cleared pin replaces it with (cleared)', async () => {
     brain.after.length = 0;
     m.list.mockResolvedValue([
       { bankWsId: WS, accountId: 'acct-1', bankCode: 'ADCB' },
@@ -162,7 +162,7 @@ describe('pins: second-brain hook', () => {
       expect(e.ref.subject.at).toBe(versionTimes[i]);
   });
 
-  it('388: no bank code, no subject', async () => {
+  it('392: no bank code, no subject', async () => {
     brain.after.length = 0;
     m.list.mockResolvedValue([
       { bankWsId: WS, accountId: 'acct-1', bankCode: null },

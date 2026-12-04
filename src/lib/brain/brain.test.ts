@@ -425,7 +425,7 @@ describe('022a search scoring and audit (in-memory ports)', () => {
     expect(hits[1]!.replacedAt).toBe(at(2).toISOString());
     expect(hits[1]!.olderVersions).toEqual([]);
   });
-  it('388: one markState call with every replaced id (top-level and folded) sets undoable', async () => {
+  it('392: one markState call with every replaced id (top-level and folded) sets undoable', async () => {
     const m = new MemPorts();
     m.cands = [
       old('o', 0.9, 'n', 1),
@@ -457,7 +457,7 @@ describe('022a search scoring and audit (in-memory ports)', () => {
     expect(byId.get('n')!.undoable).toBe(false);
     expect(byId.get('x')!.undoable).toBe(false);
   });
-  it('388: a failing markState leaves every hit not undoable and search still answers and audits', async () => {
+  it('392: a failing markState leaves every hit not undoable and search still answers and audits', async () => {
     const m = new MemPorts();
     m.cands = [old('o', 0.9, null, 1), cand('x', 0.7, 0)];
     const markState = vi.fn<NonNullable<BrainStore['markState']>>(async () => {
@@ -483,7 +483,7 @@ describe('022a search scoring and audit (in-memory ports)', () => {
       err.mockRestore();
     }
   });
-  it('388: no replaced hit, no markState call', async () => {
+  it('392: no replaced hit, no markState call', async () => {
     const m = new MemPorts();
     m.cands = [cand('x', 0.7, 0)];
     const markState = vi.fn<NonNullable<BrainStore['markState']>>(
@@ -494,7 +494,7 @@ describe('022a search scoring and audit (in-memory ports)', () => {
     expect(hits.map((h) => [h.itemId, h.undoable])).toEqual([['x', false]]);
     expect(markState).not.toHaveBeenCalled();
   });
-  it('388: a store without markState leaves every hit not undoable', async () => {
+  it('392: a store without markState leaves every hit not undoable', async () => {
     const m = new MemPorts();
     m.cands = [old('h', 0.8, null, 1)];
     const hits = await run(m);

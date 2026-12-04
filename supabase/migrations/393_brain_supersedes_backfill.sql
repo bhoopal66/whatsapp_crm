@@ -1,17 +1,17 @@
 -- ============================================================
--- Migration 389: SECOND BRAIN, superseded items backfill. Items stored
--- before 388 get the slot (subject_key / subject_at) the app now sets
+-- Migration 393: SECOND BRAIN, superseded items backfill. Items stored
+-- before 392 get the slot (subject_key / subject_at) the app now sets
 -- when it stores them.
 -- ============================================================
 --
--- Requires 388 (brain_items.subject_key / subject_at and their CHECKs),
+-- Requires 392 (brain_items.subject_key / subject_at and their CHECKs),
 -- on 194 (brain_items), 195 (brain_page_mark_dirty) and 126
 -- (bank_workspaces, bank_ws_pins). Refuses, changing nothing, without
--- 388. No earlier file's objects are changed or re-created: the two
+-- 392. No earlier file's objects are changed or re-created: the two
 -- functions below are new.
 --
--- Since 388 a live item with a later subject_at in the same account and
--- slot replaces older ones, but only items stored after 388 have a slot,
+-- Since 392 a live item with a later subject_at in the same account and
+-- slot replaces older ones, but only items stored after 392 have a slot,
 -- so old pin versions and stage moves still sit side by side.
 -- brain_backfill_subjects() gives them theirs, from how they were
 -- written:
@@ -32,7 +32,7 @@
 --   clearing replaces the old text.
 --
 -- Only live items without a subject are touched (set once; erasure
--- records are left alone). A computed key that fails 388's CHECK pattern
+-- records are left alone). A computed key that fails 392's CHECK pattern
 -- is skipped, never an error, and so is an item an active staff mark
 -- names as the replacement. The pages of every updated item are marked
 -- dirty (195), once per account, so summaries drop replaced items at the
@@ -44,7 +44,7 @@
 -- Re-runnable: the function is set-once, so a second run updates nothing.
 -- ============================================================
 
--- ---------- 0. Refuse without 388 ----------
+-- ---------- 0. Refuse without 392 ----------
 -- A plain psql -f keeps going after an error: record the refusal, make
 -- the session read-only so nothing after it can apply, then raise.
 
@@ -55,19 +55,19 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_attribute a
                   WHERE a.attrelid = to_regclass('public.brain_items')
                     AND a.attname = 'subject_key' AND NOT a.attisdropped) THEN
-    v_msg := 'brain_items.subject_key does not exist: apply 388 first';
+    v_msg := 'brain_items.subject_key does not exist: apply 392 first';
   END IF;
-  PERFORM set_config('wacrm.m389_refused', coalesce(v_msg, ''), false);
+  PERFORM set_config('wacrm.m393_refused', coalesce(v_msg, ''), false);
   IF v_msg IS NOT NULL THEN
     PERFORM set_config('default_transaction_read_only', 'on', false);
   END IF;
 END $$;
 
 DO $$ BEGIN
-  IF current_setting('wacrm.m389_refused', true) <> '' THEN
-    RAISE EXCEPTION '389 refused, nothing changed (this session is now read-only; reconnect): %',
-      current_setting('wacrm.m389_refused')
-      USING ERRCODE = 'object_not_in_prerequisite_state', HINT = 'Apply 388_brain_supersedes.sql first.';
+  IF current_setting('wacrm.m393_refused', true) <> '' THEN
+    RAISE EXCEPTION '393 refused, nothing changed (this session is now read-only; reconnect): %',
+      current_setting('wacrm.m393_refused')
+      USING ERRCODE = 'object_not_in_prerequisite_state', HINT = 'Apply 392_brain_supersedes.sql first.';
   END IF;
 END $$;
 
@@ -96,7 +96,7 @@ END
 $$;
 
 COMMENT ON FUNCTION public.brain_backfill_stage_time(text) IS
-  'Internal to brain_backfill_subjects: the ISO time (YYYY-MM-DDTHH:MM:SS.mmmZ) at the end of a stage move''s source id, or NULL when there is none or it is not a real time. Never raises. Executable by nobody. Migration 389.';
+  'Internal to brain_backfill_subjects: the ISO time (YYYY-MM-DDTHH:MM:SS.mmmZ) at the end of a stage move''s source id, or NULL when there is none or it is not a real time. Never raises. Executable by nobody. Migration 393.';
 
 -- ---------- 2. The backfill ----------
 
@@ -147,11 +147,11 @@ BEGIN
       FROM cand c
      WHERE i.item_id = c.item_id
        AND i.subject_key IS NULL AND i.deleted_at IS NULL
-       -- 388's CHECK pattern: a key it would refuse is skipped.
+       -- 392's CHECK pattern: a key it would refuse is skipped.
        -- An item a staff mark names as the replacement is skipped: once
        -- slotted, an older time could put it behind the very item that
        -- was marked replaced by it, and neither would read as current.
-       -- Possible only when marks were made between 388 and 389.
+       -- Possible only when marks were made between 392 and 393.
        AND NOT EXISTS (SELECT 1 FROM public.brain_item_replacements m
                         WHERE m.new_item_id = i.item_id AND m.undone_at IS NULL)
        AND c.k ~ '^(stage:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|pin:[^:[:space:]]{1,64}:[a-z_]{1,40})$'
@@ -174,7 +174,7 @@ END
 $$;
 
 COMMENT ON FUNCTION public.brain_backfill_subjects() IS
-  'Gives live brain items stored before 388 their slot: stage moves (timeline, ''<case>:<stage>:<ISO time>'', ''Stage changed ...'') stage:<case> at the id''s trailing time, else created_at; pin versions (pinned, source id = a bank_ws_pins id of the item''s account and bank) pin:<bank>:<kind> at the pin''s created_at. Set once; skips keys 388''s CHECK refuses; marks the updated items'' pages dirty once per account. Returns rows updated. Executable by nobody. Migration 389.';
+  'Gives live brain items stored before 392 their slot: stage moves (timeline, ''<case>:<stage>:<ISO time>'', ''Stage changed ...'') stage:<case> at the id''s trailing time, else created_at; pin versions (pinned, source id = a bank_ws_pins id of the item''s account and bank) pin:<bank>:<kind> at the pin''s created_at. Set once; skips keys 392''s CHECK refuses; marks the updated items'' pages dirty once per account. Returns rows updated. Executable by nobody. Migration 393.';
 
 -- ---------- 3. Privileges ----------
 

@@ -340,7 +340,7 @@ export class BankWorkspaceStore extends CaseRpc {
   /**
    * A new version of the kind; a blank body clears it. Returns the version
    * id. `at` is the version's time (its `created_at`), so a caller that
-   * needs that time (388's brain slot) holds the stored value; without it,
+   * needs that time (392's brain slot) holds the stored value; without it,
    * the injected clock.
    */
   async setPin(
