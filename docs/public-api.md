@@ -53,6 +53,8 @@ it. Grant the minimum.
 | `contacts:write`             | Create and update contacts                               |
 | `conversations:read`         | List and read conversations                              |
 | `conversations:assign`       | Assign conversations to team members                     |
+| `calls:read`                 | List and read phone calls (no recordings, no call notes) |
+| `calls:transcripts`          | Read call transcripts (each read is logged against the key's creator) |
 | `conversations:tag`          | Set a conversation's chat tag (runs your chat tag automations) |
 | `broadcasts:send`            | Launch broadcast campaigns                               |
 | `webhooks:manage`            | Register and manage outbound webhooks                    |
@@ -393,6 +395,54 @@ It is an explicit assignment by the caller; automatic round-robin
 assignment stays the app's own. A personal chat answers `404`, as
 everywhere in this API. Sending the same assignee again changes
 nothing.
+
+### `GET /api/v1/calls`
+
+Scope: `calls:read`. The workspace's calls with customers, newest
+first, keyset-paginated. Each call: `{ id, direction (inbound |
+outbound), status, missed, disposition, remote_number, our_number,
+agent: { user_id, name } | null, contact_id, conversation_id, deal_id,
+started_at, answered_at, ended_at, ring_seconds, talk_seconds,
+recording }`.
+- `missed` is an inbound call nobody answered (no answer, busy,
+  voicemail, abandoned).
+- `disposition` is the outcome the agent picked (`interested`,
+  `docs_requested`, `call_back`, `not_eligible`, `wrong_number`) or
+  `null`.
+- `recording` says whether a recording exists (`none`, `pending`,
+  `fetched`, `held`, `failed`); the recording itself is never served.
+
+Filters: `contact_id`, `conversation_id`, `deal_id`, `agent` (a user
+id), `direction`, `status`, `missed` (`true` / `false`), `since` and
+`until` (on `started_at`, ISO 8601 with a time zone).
+
+Left out on purpose: the agent's call note, calls between colleagues,
+and calls erased for privacy or past retention.
+
+### `GET /api/v1/calls/{id}`
+
+Scope: `calls:read`. One call, as above, plus `transcript`: `none`,
+`working`, `done` or `failed`.
+
+### `POST /api/v1/calls/{id}/transcript`
+
+Scope: `calls:transcripts`. The call's transcript:
+`{ status: "done", text, language }`, or `{ status }` (`none`,
+`working`, `failed`) when there is no text to read. It is opened the
+way the app opens it:
+- the read is first written to the **call access log** (action
+  `transcript`), naming the member who created the key and the key
+  itself; owners and admins see that log;
+- it is refused with `409 conflict` when the recording can no longer be
+  opened (held, erased, past retention, a bank's number while those are
+  excluded), and no text is sent;
+- a key reads transcripts on its creator's standing: the creator must
+  still be an active owner, admin or call reviewer, else `403`;
+- the answer is never cached (`Cache-Control: no-store`).
+
+It is a POST because it writes the log. A transcript is the customer's
+own words: give this scope only to a client you would let read your
+call recordings, and only when it needs them.
 
 ### `GET /api/v1/chat-tags`
 
@@ -1194,7 +1244,7 @@ refused at delivery time.
 
 ## Roadmap
 
-The public API covers messaging, contacts, conversations (read, assign and tag),
+The public API covers messaging, contacts, conversations (read, assign and tag), phone calls and their transcripts (read),
 broadcasts, outbound webhooks, pipelines and deals (read, create and
 update), follow-up tasks (read, create, complete and change) and message templates (read).
 Future ideas (flows, a delivery queue for webhooks) are not yet

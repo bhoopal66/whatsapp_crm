@@ -12,6 +12,17 @@ and polish.
 
 ## [Unreleased]
 
+### Added: phone calls and call transcripts through the public API and the MCP server (**Migration required: 398**)
+
+- `GET /api/v1/calls` and `GET /api/v1/calls/{id}` (new scope `calls:read`) list your calls with customers: direction, missed or answered, the agent, the outcome they picked, times, and the customer, chat and deal.
+  - Never the recording, the agent's call note, calls between colleagues or erased calls.
+- `POST /api/v1/calls/{id}/transcript` (new scope `calls:transcripts`) reads a call's transcript, exactly as the app opens one.
+  - Each read is first written to the call access log, naming the member who created the key and the key itself.
+  - It is refused when the recording can no longer be opened (held, erased, past retention).
+  - A key reads transcripts only while its creator is an active owner, admin or call reviewer.
+- The MCP server (0.5.0) gains `list_calls`, `get_call` and `get_call_transcript`. The `taamul-sales` plugin's **call-summary** works from a Taamul phone call: it finds the call and reads that one transcript.
+- Self-hosting: apply `supabase/migrations/398_call_access_api_key.sql` (adds `call_access_log.api_key_id`; re-runnable). Grant the new scopes to a key in Settings → Integrations → API keys.
+
 ### Added: chat tags through the public API and the MCP server
 
 - `GET /api/v1/chat-tags` (scope `conversations:read`) lists the workspace's chat tags with their sub-tags and each tag's "when does this tag apply" hint.

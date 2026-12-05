@@ -329,6 +329,35 @@ export class TaamulClient {
     return this.list('/tasks', query);
   }
 
+  listCalls(query: {
+    limit?: number;
+    cursor?: string;
+    contact_id?: string;
+    conversation_id?: string;
+    deal_id?: string;
+    agent?: string;
+    direction?: string;
+    status?: string;
+    missed?: boolean;
+    since?: string;
+    until?: string;
+  }): Promise<Paginated<unknown>> {
+    const { missed, ...rest } = query;
+    return this.list('/calls', {
+      ...rest,
+      missed: missed === undefined ? undefined : String(missed),
+    });
+  }
+
+  getCall(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/calls/${encodeURIComponent(id)}`);
+  }
+
+  getCallTranscript(id: string): Promise<{ data: unknown }> {
+    // POST: every read is written to the call access log first.
+    return this.request('POST', `/calls/${encodeURIComponent(id)}/transcript`);
+  }
+
   getTask(id: string): Promise<{ data: unknown }> {
     return this.request('GET', `/tasks/${encodeURIComponent(id)}`);
   }

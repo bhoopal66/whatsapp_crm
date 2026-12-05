@@ -41,6 +41,9 @@ Give the key only the scopes you want used:
 - `deals:read` for pipelines and deals (and `deals:write` to change
   them), and `tasks:read` for follow-up tasks;
 - `conversations:assign` so lead routing can hand a chat to its owner;
+- `calls:read` for phone calls, and `calls:transcripts` (only if you
+  want skills to read what was said on a call) for transcripts; a key
+  must be created by an owner, admin or call reviewer to read them;
 - `conversations:tag` so the inbox sweep can tag the chats you pick
   (a tag runs your chat tag automations, which may message the customer);
 - `templates:read` so skills can pick an approved template outside the
@@ -84,9 +87,14 @@ contact. A new deal is shown before it is opened, and a deal change as a
 before and after; both are written only when you agree. If someone
 changed the deal meanwhile, the change is refused and shown again.
 
-It cannot:
-- write notes;
-- read call transcripts;
+With `calls:read` it reads your phone calls (who called, when, missed
+or answered, the outcome), and with `calls:transcripts` a call's
+transcript, so **call-summary** can work from a Taamul phone call.
+Every transcript read is written to Taamul's call access log against the
+member who created the key, and is refused when the recording can no
+longer be opened.
+
+It cannot write notes.
 
 A logged call or meeting gives you its note as paste-ready text for the
 Taamul contact. Inside Taamul Connect itself:
