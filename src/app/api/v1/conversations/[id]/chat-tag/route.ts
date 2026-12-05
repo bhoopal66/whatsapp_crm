@@ -82,6 +82,41 @@ export async function PUT(request: Request, { params }: Params) {
         409
       );
 
+    // Check the pair here, so a sub-tag the caller names is refused
+    // rather than dropped: the 075 guard drops a sub-tag that a write
+    // leaves as it was when the main tag switches (the header's
+    // "Interested → Not interested loses the bank"), which would turn an
+    // explicit but wrong sub-tag into a silent no-op.
+    if (next.chat_tag_id) {
+      const ids = [next.chat_tag_id, next.chat_sub_tag_id].filter(
+        (v): v is string => typeof v === 'string'
+      );
+      const { data: tags, error } = await db
+        .from('chat_tags')
+        .select('id, parent_id')
+        .eq('account_id', ctx.accountId)
+        .in('id', ids);
+      if (error) throw error;
+      const parentOf = new Map(
+        (tags ?? []).map((t) => [t.id as string, t.parent_id as string | null])
+      );
+      if (!parentOf.has(next.chat_tag_id) || parentOf.get(next.chat_tag_id))
+        return fail(
+          'bad_request',
+          "'chat_tag_id' must be a main chat tag of this workspace (list_chat_tags)",
+          400
+        );
+      if (
+        next.chat_sub_tag_id &&
+        parentOf.get(next.chat_sub_tag_id) !== next.chat_tag_id
+      )
+        return fail(
+          'bad_request',
+          "'chat_sub_tag_id' must be a sub-tag of the chat tag given",
+          400
+        );
+    }
+
     const result = await writeConversationChatTags(db, {
       accountId: ctx.accountId,
       conversationId: id,

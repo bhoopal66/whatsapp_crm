@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   dispatch: vi.fn(),
   after: vi.fn(),
   conv: null as Record<string, unknown> | null,
+  tags: [] as { id: string; parent_id: string | null }[],
   calls: [] as [string, unknown[]][],
 }));
 
@@ -40,7 +41,7 @@ function db() {
   return {
     from(table: string) {
       const b: Record<string, unknown> = {};
-      for (const f of ['eq', 'is'])
+      for (const f of ['eq', 'is', 'in'])
         b[f] = (...args: unknown[]) => {
           m.calls.push([`${table}.${f}`, args]);
           return b;
@@ -48,6 +49,11 @@ function db() {
       Object.assign(b, {
         select: () => b,
         maybeSingle: async () => ({ data: m.conv, error: null }),
+        then: (r: (v: unknown) => unknown) =>
+          Promise.resolve({
+            data: table === 'chat_tags' ? m.tags : [],
+            error: null,
+          }).then(r),
       });
       return b;
     },
@@ -76,6 +82,10 @@ beforeEach(() => {
     updated_at: 'x',
     contact: null,
   };
+  m.tags = [
+    { id: TAG, parent_id: null },
+    { id: OTHER, parent_id: TAG },
+  ];
   m.requireApiKey.mockResolvedValue({ accountId: 'acct', supabase: db() });
   m.write.mockResolvedValue({
     ok: true,
@@ -157,6 +167,36 @@ describe('PUT /api/v1/conversations/{id}/chat-tag', () => {
     // Nothing changed: no suggestion cleared, no automations.
     expect(m.clear).not.toHaveBeenCalled();
     expect(m.after).not.toHaveBeenCalled();
+  });
+
+  it('refuses a main tag that is unknown or a sub-tag, without writing', async () => {
+    m.tags = [];
+    expect((await put({ chat_tag_id: TAG })).status).toBe(400);
+    m.tags = [{ id: OTHER, parent_id: TAG }];
+    const res = await put({ chat_tag_id: OTHER });
+    expect(res.status).toBe(400);
+    expect(m.write).not.toHaveBeenCalled();
+    expect(m.calls).toContainEqual(['chat_tags.eq', ['account_id', 'acct']]);
+  });
+
+  it('refuses a sub-tag of another main tag rather than dropping it', async () => {
+    const MAIN2 = '44444444-4444-4444-8444-444444444444';
+    m.tags = [
+      { id: MAIN2, parent_id: null },
+      { id: OTHER, parent_id: TAG },
+    ];
+    const res = await put({ chat_tag_id: MAIN2, chat_sub_tag_id: OTHER });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toBe(
+      "'chat_sub_tag_id' must be a sub-tag of the chat tag given"
+    );
+    expect(m.write).not.toHaveBeenCalled();
+  });
+
+  it('clears without reading tags', async () => {
+    m.tags = [];
+    expect((await put({ chat_tag_id: null })).status).toBe(200);
+    expect(m.write).toHaveBeenCalled();
   });
 
   it("maps the guard's refusal of a tag pair to 400", async () => {
