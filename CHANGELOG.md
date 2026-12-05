@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: record a customer's opt-out through the public API and the MCP server
+
+- `POST /api/v1/contacts/{id}/opt-out` (new scope `contacts:opt_out`) records that the customer asked not to be messaged, as the AI bot does.
+  - From then on broadcasts leave them out, a single send is refused, and the `contact.opted_out` webhook fires.
+  - One way only: no API clears an opt-out. Taking a customer back stays an admin's decision in the app. A repeat is safe.
+- The MCP server (0.6.0) gains `record_opt_out`. The `taamul-sales` plugin's **inbox-sweep** spots a customer who clearly asks to stop, quotes their words, and records the opt-out when you agree. Scheduled runs only report it.
+- No migration. Grant `contacts:opt_out` to the key in Settings → Integrations → API keys.
+
 ### Tooling: rehearse migrations on a copy before applying them
 
 No migration. The "Apply migrations" Action has a new **rehearse** mode,

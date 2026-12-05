@@ -24,7 +24,8 @@ filter, and the public API (conversations carry `chat_tag` /
 - **Opt-out is a column, not a tag (076).** `contacts.opted_out_at` is
   set by the AI bot (TypeSafe triage, or a message that is only an
   opt-out word: `lib/ai/opt-out-word.ts`) and the TypeSafe watch
-  (`markOptedOut`). Every
+  (`markOptedOut`), and by an API key with `contacts:opt_out`
+  (`POST /api/v1/contacts/{id}/opt-out`, one way: no API clears it). Every
   broadcast leaves those customers out — when the wizard plans
   (`resolveAudience` → `finalAudience`), when the API plans
   (`createBroadcast`), and again at send time (`planBroadcastResume`

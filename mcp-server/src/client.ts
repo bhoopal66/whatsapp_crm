@@ -233,6 +233,12 @@ export class TaamulClient {
     return this.request('GET', `/conversations/${encodeURIComponent(id)}`);
   }
 
+  recordOptOut(id: string): Promise<{ data: unknown }> {
+    // One way and idempotent: a contact already opted out is answered
+    // as it is, so the same call made again is safe.
+    return this.request('POST', `/contacts/${encodeURIComponent(id)}/opt-out`);
+  }
+
   listChatTags(): Promise<{ data: unknown }> {
     return this.request('GET', '/chat-tags');
   }

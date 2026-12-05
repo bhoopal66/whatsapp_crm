@@ -18,6 +18,10 @@ export const API_SCOPES = [
   'messages:read',
   'contacts:read',
   'contacts:write',
+  // Record that a customer asked not to be messaged (POST …/{id}/opt-out).
+  // One way: no API clears it. Its own scope, so a key that edits
+  // contacts cannot silence customers, nor the reverse.
+  'contacts:opt_out',
   'conversations:read',
   // Hand a chat to a person or release it (POST …/{id}/assign).
   'conversations:assign',
@@ -59,6 +63,8 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'messages:read': 'Read messages and their delivery status',
   'contacts:read': 'List and read contacts',
   'contacts:write': 'Create and update contacts',
+  'contacts:opt_out':
+    'Record that a customer asked not to be messaged (cannot undo it)',
   'conversations:read': 'List and read conversations',
   'conversations:assign': 'Assign conversations to team members',
   'conversations:tag':

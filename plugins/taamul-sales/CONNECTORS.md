@@ -32,6 +32,7 @@ pipelines, deals and follow-up tasks.
 | `list_calls`, `get_call` | Phone calls: missed or answered, the agent, the outcome, the customer and chat (`calls:read`) |
 | `get_call_transcript` | What was said on a call, for call-summary; each read is logged in Taamul's call access log (`calls:transcripts`) |
 | `list_chat_tags` | The workspace's chat tags and when each applies, to suggest one for a chat |
+| `record_opt_out` | Recording an opt-out when a customer clearly asked to stop, on your go-ahead; only an admin can undo it, in Taamul (writes on, `contacts:opt_out`) |
 | `set_chat_tag` | Tagging the chats you pick after an inbox sweep; runs your chat tag automations (writes on, `conversations:tag`) |
 | `assign_conversation` | Handing a chat to its owner when a lead is routed, after you agree (writes on, `conversations:assign`) |
 | `create_task` | A follow-up task with a due time, assigned to the chat's agent by default (writes on, when you ask) |
