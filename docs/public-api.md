@@ -53,6 +53,9 @@ it. Grant the minimum.
 | `contacts:write`             | Create and update contacts                               |
 | `conversations:read`         | List and read conversations                              |
 | `conversations:assign`       | Assign conversations to team members                     |
+| `calls:read`                 | List and read phone calls (no recordings, no call notes) |
+| `calls:transcripts`          | Read call transcripts (each read is logged against the key's creator) |
+| `conversations:tag`          | Set a conversation's chat tag (runs your chat tag automations) |
 | `broadcasts:send`            | Launch broadcast campaigns                               |
 | `webhooks:manage`            | Register and manage outbound webhooks                    |
 | `compass_contacts:read`      | Read customers synced from Taamul Compass                |
@@ -392,6 +395,83 @@ It is an explicit assignment by the caller; automatic round-robin
 assignment stays the app's own. A personal chat answers `404`, as
 everywhere in this API. Sending the same assignee again changes
 nothing.
+
+### `GET /api/v1/calls`
+
+Scope: `calls:read`. The workspace's calls with customers, newest
+first, keyset-paginated. Each call: `{ id, direction (inbound |
+outbound), status, missed, disposition, remote_number, our_number,
+agent: { user_id, name } | null, contact_id, conversation_id, deal_id,
+started_at, answered_at, ended_at, ring_seconds, talk_seconds,
+recording }`.
+- `missed` is an inbound call nobody answered (no answer, busy,
+  voicemail, abandoned).
+- `disposition` is the outcome the agent picked (`interested`,
+  `docs_requested`, `call_back`, `not_eligible`, `wrong_number`) or
+  `null`.
+- `recording` says whether a recording exists (`none`, `pending`,
+  `fetched`, `held`, `failed`); the recording itself is never served.
+
+Filters: `contact_id`, `conversation_id`, `deal_id`, `agent` (a user
+id), `direction`, `status`, `missed` (`true` / `false`), `since` and
+`until` (on `started_at`, ISO 8601 with a time zone).
+
+Left out on purpose: the agent's call note, calls between colleagues,
+and calls erased for privacy or past retention.
+
+### `GET /api/v1/calls/{id}`
+
+Scope: `calls:read`. One call, as above, plus `transcript`: `none`,
+`working`, `done` or `failed`.
+
+### `POST /api/v1/calls/{id}/transcript`
+
+Scope: `calls:transcripts`. The call's transcript:
+`{ status: "done", text, language }`, or `{ status }` (`none`,
+`working`, `failed`) when there is no text to read. It is opened the
+way the app opens it:
+- the read is first written to the **call access log** (action
+  `transcript`), naming the member who created the key and the key
+  itself; owners and admins see that log;
+- it is refused with `409 conflict` when the recording can no longer be
+  opened (held, erased, past retention, a bank's number while those are
+  excluded), and no text is sent;
+- a key reads transcripts on its creator's standing: the creator must
+  still be an active owner, admin or call reviewer, else `403`;
+- the answer is never cached (`Cache-Control: no-store`).
+
+It is a POST because it writes the log. A transcript is the customer's
+own words: give this scope only to a client you would let read your
+call recordings, and only when it needs them.
+
+### `GET /api/v1/chat-tags`
+
+Scope: `conversations:read`. The workspace's chat tags, the labels the
+team uses to mark where a chat stands. Main tags in display order, each
+`{ id, name, color, hint, sub_tag_title, sub_tags: [{ id, name, color }] }`.
+`hint` is the admin's "when does this tag apply" text (or `null`);
+`sub_tag_title` captions the sub-tags (e.g. "Bank"). Admins define tags
+in **Settings → Chat tags**; the API only reads them.
+
+### `PUT /api/v1/conversations/{id}/chat-tag`
+
+Scope: `conversations:tag`. Sets or clears the chat's tag and sub-tag,
+as an agent does from the chat header, and answers the conversation as
+it is now.
+
+| Field | |
+|---|---|
+| `chat_tag_id` | Required: a main tag id, or `null` to clear the tag and sub-tag |
+| `chat_sub_tag_id` | Optional: a sub-tag of that main tag, or `null` to clear it. Left out, the chat keeps its sub-tag while the main tag is unchanged, and loses it when the main tag changes |
+| `expected_chat_tag_id` | Optional: the chat's main tag id as you read it (`null` if untagged). If the tag has changed since, nothing changes and the answer is `409 conflict`, unless the chat already has `chat_tag_id` |
+
+A tag that is gone, a sub-tag of another tag, or a sub-tag used as a
+main tag is `400 bad_request`. A personal chat answers `404`.
+
+A change works as it does in the app: the workspace's **chat tag
+automations** run (and may message the customer), and Jev's tag
+suggestion on the chat is cleared. Setting the tags the chat already
+has changes nothing and runs no automation.
 
 ### `GET /api/v1/conversations/{id}/messages`
 
@@ -1164,7 +1244,7 @@ refused at delivery time.
 
 ## Roadmap
 
-The public API covers messaging, contacts, conversations,
+The public API covers messaging, contacts, conversations (read, assign and tag), phone calls and their transcripts (read),
 broadcasts, outbound webhooks, pipelines and deals (read, create and
 update), follow-up tasks (read, create, complete and change) and message templates (read).
 Future ideas (flows, a delivery queue for webhooks) are not yet

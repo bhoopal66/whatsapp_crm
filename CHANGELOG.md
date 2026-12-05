@@ -21,6 +21,31 @@ runner, the range (plus any `reapply` numbers) is applied there and the
 chosen verify files run against it; the live database is touched only
 if that passes. `docs/docker.md`.
 
+### Added: missed calls in the sales plugin's daily briefing
+
+- With a key that has `calls:read`, **daily-briefing** shows the calls nobody answered since the previous working day: who called, how often, and whether each was called back, answered on WhatsApp, or is still waiting, with the open missed-call task's holder.
+- It offers a call back or a short WhatsApp message for the ones still waiting, sent only when you ask. It never reads call transcripts.
+
+### Added: phone calls and call transcripts through the public API and the MCP server (**Migration required: 398**)
+
+- `GET /api/v1/calls` and `GET /api/v1/calls/{id}` (new scope `calls:read`) list your calls with customers: direction, missed or answered, the agent, the outcome they picked, times, and the customer, chat and deal.
+  - Never the recording, the agent's call note, calls between colleagues or erased calls.
+- `POST /api/v1/calls/{id}/transcript` (new scope `calls:transcripts`) reads a call's transcript, exactly as the app opens one.
+  - Each read is first written to the call access log, naming the member who created the key and the key itself.
+  - It is refused when the recording can no longer be opened (held, erased, past retention).
+  - A key reads transcripts only while its creator is an active owner, admin or call reviewer.
+- The MCP server (0.5.0) gains `list_calls`, `get_call` and `get_call_transcript`. The `taamul-sales` plugin's **call-summary** works from a Taamul phone call: it finds the call and reads that one transcript.
+- Self-hosting: apply `supabase/migrations/398_call_access_api_key.sql` (adds `call_access_log.api_key_id`; re-runnable). Grant the new scopes to a key in Settings → Integrations → API keys.
+
+### Added: chat tags through the public API and the MCP server
+
+- `GET /api/v1/chat-tags` (scope `conversations:read`) lists the workspace's chat tags with their sub-tags and each tag's "when does this tag apply" hint.
+- `PUT /api/v1/conversations/{id}/chat-tag` (new scope `conversations:tag`) sets or clears a chat's tag and sub-tag, as an agent does from the chat header.
+  - A change runs your chat tag automations, which may message the customer, exactly as in the app.
+  - `expected_chat_tag_id` refuses the change (409) if someone retagged the chat meanwhile.
+- The MCP server (0.4.0) gains `list_chat_tags` and `set_chat_tag`. The `taamul-sales` plugin's **inbox-sweep** suggests a tag where one of your tags clearly fits a chat, and tags the chats you pick.
+- No migration. Grant `conversations:tag` to the key in Settings → Integrations → API keys.
+
 ### Added: complete and change follow-up tasks through the public API and the MCP server
 
 - `GET /api/v1/tasks/{id}` reads one task. `PATCH /api/v1/tasks/{id}` (scope `tasks:write`) marks it done, cancels or reopens it, or changes its title, note, due time or assignee.

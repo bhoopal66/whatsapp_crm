@@ -21,6 +21,10 @@ export const API_SCOPES = [
   'conversations:read',
   // Hand a chat to a person or release it (POST …/{id}/assign).
   'conversations:assign',
+  // Set or clear a chat's tag and sub-tag (PUT …/{id}/chat-tag). It
+  // runs the workspace's chat_tag_set automations, which may message
+  // the customer, so it is a scope of its own.
+  'conversations:tag',
   'broadcasts:send',
   'webhooks:manage',
   // Taamul Compass (the ERP) integration — docs/compass.md. Separate
@@ -41,6 +45,10 @@ export const API_SCOPES = [
   'tasks:write',
   // The message templates a client may send (GET /api/v1/templates).
   'templates:read',
+  // Phone calls: the call log, and separately the transcripts, a logged
+  // read of call content (POST /api/v1/calls/{id}/transcript, 398).
+  'calls:read',
+  'calls:transcripts',
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -53,6 +61,8 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'contacts:write': 'Create and update contacts',
   'conversations:read': 'List and read conversations',
   'conversations:assign': 'Assign conversations to team members',
+  'conversations:tag':
+    "Set a conversation's chat tag (runs your chat tag automations)",
   'broadcasts:send': 'Launch broadcast campaigns',
   'webhooks:manage': 'Register and manage outbound event webhooks',
   'compass_contacts:read': 'Taamul Compass: read synced customer records',
@@ -67,6 +77,9 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'tasks:read': 'List and read tasks',
   'tasks:write': 'Create, complete and change follow-up tasks',
   'templates:read': 'List message templates and whether they can be sent',
+  'calls:read': 'List and read phone calls (no recordings, no call notes)',
+  'calls:transcripts':
+    "Read call transcripts (each read is logged against the key's creator)",
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */

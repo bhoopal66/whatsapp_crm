@@ -233,6 +233,18 @@ export class TaamulClient {
     return this.request('GET', `/conversations/${encodeURIComponent(id)}`);
   }
 
+  listChatTags(): Promise<{ data: unknown }> {
+    return this.request('GET', '/chat-tags');
+  }
+
+  setChatTag(id: string, body: unknown): Promise<{ data: unknown }> {
+    // Setting the same tags again changes nothing and runs no
+    // automation: safe to repeat.
+    return this.request('PUT', `/conversations/${encodeURIComponent(id)}/chat-tag`, {
+      body,
+    });
+  }
+
   assignConversation(id: string, body: unknown): Promise<{ data: unknown }> {
     // Setting the same assignee again changes nothing: safe to repeat.
     return this.request('POST', `/conversations/${encodeURIComponent(id)}/assign`, {
@@ -315,6 +327,35 @@ export class TaamulClient {
     assigned_to?: string;
   }): Promise<Paginated<unknown>> {
     return this.list('/tasks', query);
+  }
+
+  listCalls(query: {
+    limit?: number;
+    cursor?: string;
+    contact_id?: string;
+    conversation_id?: string;
+    deal_id?: string;
+    agent?: string;
+    direction?: string;
+    status?: string;
+    missed?: boolean;
+    since?: string;
+    until?: string;
+  }): Promise<Paginated<unknown>> {
+    const { missed, ...rest } = query;
+    return this.list('/calls', {
+      ...rest,
+      missed: missed === undefined ? undefined : String(missed),
+    });
+  }
+
+  getCall(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/calls/${encodeURIComponent(id)}`);
+  }
+
+  getCallTranscript(id: string): Promise<{ data: unknown }> {
+    // POST: every read is written to the call access log first.
+    return this.request('POST', `/calls/${encodeURIComponent(id)}/transcript`);
   }
 
   getTask(id: string): Promise<{ data: unknown }> {
