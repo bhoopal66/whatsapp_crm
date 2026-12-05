@@ -22,7 +22,17 @@ filter, and the public API (conversations carry `chat_tag` /
 `chat_sub_tag`; contacts keep a deprecated, always-empty `tags`).
 
 - **Opt-out is a column, not a tag (076).** `contacts.opted_out_at` is
-  set by the AI bot and the TypeSafe watch (`markOptedOut`). Every
+  set by the AI bot (TypeSafe triage, or a message that is only an
+  opt-out word: `lib/ai/opt-out-word.ts`) and the TypeSafe watch
+  (`markOptedOut`), and by an API key with `contacts:opt_out`
+  (`POST /api/v1/contacts/{id}/opt-out`, one way: no API clears it). An
+  owner or admin clears it from the customer page
+  (`POST /api/contacts/{id}/opt-out/clear`, the caller's own client, so
+  the guard below still decides; it clears only the stamp the page
+  showed and answers 409 if that changed, and clearing sends no webhook:
+  134's `contact.opted_out` fires only when a stamp is set, while the
+  consent log (280) records it); nothing else clears it except the
+  journey bot's START. Every
   broadcast leaves those customers out — when the wizard plans
   (`resolveAudience` → `finalAudience`), when the API plans
   (`createBroadcast`), and again at send time (`planBroadcastResume`
@@ -35,6 +45,9 @@ filter, and the public API (conversations carry `chat_tag` /
   `PUT /api/conversations/[id]/chat-tags` (the caller's RLS client via
   `writeConversationChatTags`), which dispatches `chat_tag_set` in
   `after()` only when something changed (`dispatchChatTagSet`). The
+  public API (`PUT /api/v1/conversations/{id}/chat-tag`, scope
+  `conversations:tag`, service role scoped to the key's account, never
+  a personal chat) does the same, suggestion clearing included. The
   automation step and the flow node write through the same helper; a
   chain of tag-triggered tag writes stops at depth 3
   (`vars._chat_tag_chain_depth`). `chatTagTriggerMatches` fires on

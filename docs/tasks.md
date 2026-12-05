@@ -76,6 +76,12 @@ people create) never collide.
   link it already carries stays, so an assignee can still complete a
   task an admin set up on a customer they cannot see.
 - **Delete:** admins, or the person who created a task by hand.
+- **The public API** (`PATCH /api/v1/tasks/{id}`, an API key with
+  `tasks:write`) acts for the workspace on the service role: it can
+  change any task of the key's workspace (status, title, note, due
+  time, assignee), never its links or kind, and never delete one. It
+  checks a new assignee the way the guard does, before writing.
+  `completed_by` stays empty for a task completed through it.
 - **For every writer, the service role included:** the linked contact,
   conversation and deal must belong to the task's account; the assignee
   must be an active owner, admin, team leader or agent of it (checked

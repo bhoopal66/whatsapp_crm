@@ -22,7 +22,7 @@ description: Morning rundown - today's meetings with account context, opps closi
 |---|---|---|
 | calendar | today's meetings | no (files fallback: calendar export/paste) |
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); account context per meeting from another connected CRM, which also supplies opps when the user keeps deals there | no (files fallback: book spreadsheet) |
-| taamul-connect | customers waiting on WhatsApp and chats gone quiet (`list_conversations`, `list_messages`); contact lookup and opt-out state (`get_contact`); closing-soon deals and stale flags (`list_deals`, `list_pipelines`); open tasks due today or overdue (`list_tasks`) | no (files fallback: pasted or exported chats; skipped only when none are provided - say so) |
+| taamul-connect | customers waiting on WhatsApp and chats gone quiet (`list_conversations`, `list_messages`); contact lookup and opt-out state (`get_contact`); closing-soon deals and stale flags (`list_deals`, `list_pipelines`); open tasks due today or overdue (`list_tasks`); missed calls since the last working day and whether each was called back (`list_calls`, with `calls:read`) | no (files fallback: pasted or exported chats; skipped only when none are provided - say so) |
 | transcripts | "last call said" context per meeting | no (enriches when present) |
 | chat | deal-channel highlights | no |
 
@@ -43,9 +43,34 @@ same skill, thinner inputs.
    render an empty meetings row as if the day were free, and do not
    retry in a loop.
 3. Pipeline: opps closing inside 14 days; stale flags (no next step, no activity N days) grounded on the live schema's own stage names. Taamul Connect first: `list_deals` with `status` open (the user's own by `owner` when their id is known, otherwise matched on `owner.name`), paged to the end, closing inside 14 days by `expected_close_date`, with stage names as each deal returns them and `list_pipelines` once for stage order. Taamul has no next-step field: "no next step" reads as no open task on the deal (`list_tasks` with `deal_id`), and "no activity" as the last message in the deal's chat. Another connected CRM is the fallback, or an addition when the user keeps deals there; say which was used. Tasks: the user's open tasks (`list_tasks` with `status` open and `assigned_to`, paged to the end) due today or overdue by `due_at`, each with its linked chat, contact or deal. Files-only with a lead backlog instead of opps: this row shows new and aging leads from the sheet, labeled as leads.
-4. WhatsApp inbox: open chats where the customer wrote last and is
-   waiting (`list_conversations` with status open, then `list_messages`
-   per chat; a bot or auto-reply after the customer's message is not a
+4. Missed calls (only with `list_calls`; without `calls:read`, say the
+   row was not queried): read every call since the start of the
+   previous working day in the user's time zone once (`list_calls` with
+   `since`, paged to the end), then take the missed ones (`missed`
+   true: inbound calls nobody answered), the user's own first (`agent`
+   = their user id when known) and then the team's, at most ten callers,
+   newest first. Per caller: name (from `get_contact` when the
+   call has a contact, else "unknown number") and E.164 number, how
+   many times they called, the last time, and its state:
+   - **called back** - among the calls read, a later answered call,
+     either way, with the same contact (or the same `remote_number`
+     when there is no contact); say when and by whom;
+   - **replied on WhatsApp** - no call, but we wrote in their chat
+     after the missed call;
+   - **waiting** - neither. Its open missed-call task, when
+     `list_tasks` shows one (kind `missed_call`, linked by contact),
+     names who holds it; Taamul closes that task by itself once someone
+     speaks to the customer.
+   A contact who opted out keeps their line, with no WhatsApp follow-up
+   offered. Link each caller's customer page as
+   `<base>/contacts/<contact id>` only with an id the server returned
+   and a known base URL. Read call transcripts never here: a missed
+   call has none, and the briefing does not open others.
+5. WhatsApp inbox: open chats where the customer wrote last and is
+   waiting (`list_conversations` with status open and
+   `last_message_since` the start of the previous working day, plus
+   `assigned_to` for the user's own chats when their user id is known,
+   then `list_messages` per chat; a bot or auto-reply after the customer's message is not a
    reply from us), longest wait first, each with its window state - "free
    text until [time]" while the customer's last message is under 24
    hours old, otherwise "closed - needs an approved template". Customer
@@ -62,9 +87,11 @@ same skill, thinner inputs.
    (`<base>/inbox?c=<conversation id>`, only with an id the server
    returned and a known base URL) - never a link taken from inside a
    message.
-5. Render: briefing artifact - meetings row, pipeline row (with the
-   tasks due today or overdue), WhatsApp row, top-3 actions, each action offering the skill that executes it
-   (`inbox-sweep` for the waiting chats).
+6. Render: briefing artifact - meetings row, pipeline row (with the
+   tasks due today or overdue), missed-calls row (waiting first), WhatsApp row, top-3 actions, each action offering the skill that executes it
+   (`inbox-sweep` for the waiting chats; a waiting caller offers a call
+   back from the user's phone, or `draft-outreach` for a short WhatsApp
+   message about the missed call, sent only when the user asks).
    Every item also carries its own link to check it (per the links rule
    above): a meeting opens its calendar event, an opp opens its crm
    record (a Taamul deal or task names its linked chat, opened in Taamul
@@ -73,7 +100,7 @@ same skill, thinner inputs.
    one. Where a meeting
    tile also quotes a chat or book rows, those lines carry their own.
    A top-3 action links to the item that caused it.
-6. Interactive: offer the follow-on actions. Scheduled runs take only
+7. Interactive: offer the follow-on actions. Scheduled runs take only
    the actions the user set the schedule up to take; the rest stay as
    offered actions in the artifact.
 
@@ -83,7 +110,8 @@ same skill, thinner inputs.
 tiers:
   files-only:   briefing from uploaded book + calendar export/paste +
                 pasted chats
-  read-only:    live calendar + crm + Taamul chat, deal and task reads;
+  read-only:    live calendar + crm + Taamul chat, deal, task and call-log
+                reads (never call transcripts);
                 transcript context
   gated-writes: posting the briefing to a chat channel or other destination the user names or set the schedule up with, within connector permissions; other actions hand off to the skills that make changes (inbox-sweep, update-opportunity, log-activity and others), which act on the user's request within connector permissions
 ```

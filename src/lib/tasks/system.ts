@@ -28,7 +28,7 @@ const SOURCE_KEY = 'account_id,source,source_ref';
  * not ranked, so a role added later (a bank guest) never qualifies
  * until it is put here on purpose.
  */
-const TASK_HOLDER_ROLES: readonly AccountRole[] = [
+export const TASK_HOLDER_ROLES: readonly AccountRole[] = [
   'owner',
   'admin',
   'team_leader',

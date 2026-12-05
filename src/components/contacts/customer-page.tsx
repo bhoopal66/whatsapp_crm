@@ -696,6 +696,7 @@ export function CustomerPage({
           canEdit={canEditContact(view)}
           listPath={contactsListPath(fromTeam)}
           onDeleted={forgetDeleted}
+          onOptOutCleared={restart}
         />
       ) : (
         <div className="bg-muted h-24 animate-pulse rounded-xl" aria-hidden />

@@ -27,7 +27,7 @@ logged on [account] recently."
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks) for record resolution; another connected CRM (Salesforce, HubSpot or similar) for the activity write and read mode; or an upload | no (paste-ready entry for the Taamul contact's notes instead) |
-| taamul-connect | the WhatsApp chat being logged (`list_conversations`, `list_messages`); contact resolution (`list_contacts`, `get_contact`); the related deal (`list_deals` by contact_id); open tasks (`list_tasks`); `update_contact` for the contact fields it supports (name, email, company, lead source); `create_task` for a follow-up, when writes are on | no |
+| taamul-connect | the WhatsApp chat being logged (`list_conversations`, `list_messages`); contact resolution (`list_contacts`, `get_contact`); the related deal (`list_deals` by contact_id); open tasks (`list_tasks`); `update_contact` for the contact fields it supports (name, email, company, lead source); `create_task` for a follow-up and `update_task` to mark an answered open task done, when writes are on | no |
 | transcripts | the call content being logged | no (user's description instead) |
 | calendar | the meeting time | no (user states when) |
 
@@ -116,6 +116,17 @@ customer's say-so alone. Without `create_task`, the follow-up stays a
 line in the paste-ready entry. The task carries the follow-up only;
 the note stays paste-ready.
 
+**Open task done.** If the logged call or chat is what an open task
+from Step 2 asked for (a callback that happened, a follow-up that was
+sent), offer to mark it done: name the task (title, due time,
+assignee) and show `open -> done`. With `update_task` available
+(writes on, `tasks:write`), mark it done with `if_updated_at` set to
+the task's `updated_at` as read, only when the user agrees; on a
+conflict, read it again with `get_task` and show what changed. Never
+close a task on a transcript's or customer's say-so, nor one the log
+does not clearly answer. Without `update_task`, say which task to tick
+off in Taamul.
+
 No CRM write: give the entry as paste-ready text for the Taamul
 contact's notes, with a link to the contact as
 `<base>/contacts/<contact id>` ("Open in Taamul") only with the id the
@@ -156,6 +167,7 @@ tiers:
   gated-writes: the activity create the user asks for in a connected
                 CRM, update_contact for supported Taamul fields, and
                 create_task for a follow-up the user asks for or
-                accepts, within connector permissions, verified, with
+                accepts, update_task to mark done an open task the
+                log answers, when the user agrees, within connector permissions, verified, with
                 citations
 ```

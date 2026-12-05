@@ -28,9 +28,15 @@ pipelines, deals and follow-up tasks.
 | `list_deals`, `get_deal` | Deals: value, stage, close date, notes, contact, chat, and owner by name |
 | `create_deal` | Opening a deal, in the first stage by default, after you see what it will be (writes on, `deals:write`) |
 | `update_deal` | Changing a deal's stage, status, value, close date, notes or owner, after you see the before and after (writes on, `deals:write`) |
-| `list_tasks` | Open and done follow-up tasks, by customer, chat, deal or person |
+| `list_tasks`, `get_task` | Open and done follow-up tasks, by customer, chat, deal or person |
+| `list_calls`, `get_call` | Phone calls: missed or answered, the agent, the outcome, the customer and chat (`calls:read`) |
+| `get_call_transcript` | What was said on a call, for call-summary; each read is logged in Taamul's call access log (`calls:transcripts`) |
+| `list_chat_tags` | The workspace's chat tags and when each applies, to suggest one for a chat |
+| `record_opt_out` | Recording an opt-out when a customer clearly asked to stop, on your go-ahead; only an admin can undo it, in Taamul (writes on, `contacts:opt_out`) |
+| `set_chat_tag` | Tagging the chats you pick after an inbox sweep; runs your chat tag automations (writes on, `conversations:tag`) |
 | `assign_conversation` | Handing a chat to its owner when a lead is routed, after you agree (writes on, `conversations:assign`) |
 | `create_task` | A follow-up task with a due time, assigned to the chat's agent by default (writes on, when you ask) |
+| `update_task` | Marking a task done when a logged call or chat answers it, or changing its due time or assignee (writes on, after you agree) |
 
 It needs `TAAMUL_BASE_URL` and `TAAMUL_API_KEY` in the environment;
 `TAAMUL_ENABLE_WRITES=true` turns on the sending, deal, task and contact tools. See

@@ -3,6 +3,7 @@ import { generateReply } from './generate';
 import { buildSystemPrompt } from './defaults';
 import { latestUserMessage } from './query';
 import { matchEscalationKeyword } from './escalation';
+import { optOutWordOf } from './opt-out-word';
 import {
   autoReplyPromptNotes,
   generateOnRoute,
@@ -76,7 +77,9 @@ export type SimulatedReply =
       kind: 'model';
       reply: string;
       handoff: boolean;
-      handoffReason: 'model' | null;
+      /** `keyword`: the turn was an opt-out word (`opt-out-word.ts`),
+       *  handed over whatever the model wrote. */
+      handoffReason: 'model' | 'keyword' | null;
       usage: AiUsage | null;
       excerpts: number;
       routing?: SimulatedRouting;
@@ -91,9 +94,13 @@ export type SimulatedReply =
  * `auto_reply` system prompt with the account's prompt lines, and the
  * routed model with live's one escalation onto the account's model. A
  * gate hand-over, and a model hand-over without a closing line, comes
- * back as the configured handoff message (or empty). Nothing is logged
- * here; usage logging and error mapping belong to the caller, and errors
- * from the model call propagate.
+ * back as the configured handoff message (or empty). An opt-out word
+ * (STOP, unsubscribe) is answered by the model's one closing line with
+ * nothing retrieved, and is a hand-over whatever the model wrote; a gate
+ * that stops such a turn first says nothing. As live, which also stamps
+ * the contact (a test has none). Nothing
+ * is logged here; usage logging and error mapping belong to the caller,
+ * and errors from the model call propagate.
  *
  * Not simulated: the TypeSafe decision layer (migration 063: triage, the
  * passage filter, the guardrail), approved-answers mode (081), and the
@@ -106,9 +113,23 @@ export async function simulateBotReply(
   const { db, accountId, config, messages, purpose, notes } = args;
   // A test has no burst: the newest customer message is the turn.
   const question = latestUserMessage(messages);
+  // An opt-out word (`opt-out-word.ts`): a hand-over at whichever gate
+  // the turn stops, with nothing said but the model's own closing line,
+  // as live.
+  const optOutWord = optOutWordOf(question);
 
   const sensitive = sensitiveDataReplyFor(config, question);
   if (sensitive) {
+    if (optOutWord) {
+      // No warning to someone who asked us to stop, and no model.
+      return {
+        kind: 'gate',
+        reply: '',
+        handoff: true,
+        handoffReason: 'keyword',
+        detail: optOutWord,
+      };
+    }
     return {
       kind: 'sensitive',
       reply: sensitive,
@@ -122,7 +143,8 @@ export async function simulateBotReply(
   if (keyword) {
     return {
       kind: 'gate',
-      reply: keywordHandoffMessage(config) ?? '',
+      // Not to someone who asked us to stop writing.
+      reply: optOutWord ? '' : (keywordHandoffMessage(config) ?? ''),
       handoff: true,
       handoffReason: 'keyword',
       detail: keyword,
@@ -176,7 +198,7 @@ export async function simulateBotReply(
     retrieval = await retrieveForReply(db, accountId, config, openQuestion);
     return knowledgeGateFailure(retrieval, config, openQuestion);
   };
-  if (!route.skipKnowledge) {
+  if (!route.skipKnowledge && !optOutWord) {
     const gap = await retrieve();
     if (gap) return gateOut(gap);
   }
@@ -228,8 +250,9 @@ export async function simulateBotReply(
     accountModel: config.model,
     first: () => generate(route.model),
     escalate: async () => {
-      // A turn that skipped knowledge is grounded before a bigger model.
-      if (retrieval === null) {
+      // A turn that skipped knowledge is grounded before a bigger model
+      // (an opt-out word has nothing to ground).
+      if (retrieval === null && !optOutWord) {
         escalationGap = await retrieve();
         if (escalationGap) return true;
         systemPrompt = promptFor();
@@ -242,6 +265,20 @@ export async function simulateBotReply(
   if (escalationGap) return gateOut(escalationGap);
   const { text, handoff, usage } = generated!;
 
+  if (optOutWord) {
+    return {
+      kind: 'model',
+      // The model's closing line or nothing, never the configured
+      // handoff message: they asked us to stop writing.
+      reply: text,
+      handoff: true,
+      handoffReason: 'keyword',
+      usage,
+      excerpts: 0,
+      ...(routed ? { routing: routingInfo() } : {}),
+    };
+  }
+
   return {
     kind: 'model',
     // A hand-over with no closing line of its own sends the configured
@@ -253,4 +290,40 @@ export async function simulateBotReply(
     excerpts: retrieval?.excerpts.length ?? 0,
     ...(routed ? { routing: routingInfo() } : {}),
   };
+}
+
+/** A plain question, long enough for the retrieval gate to apply. */
+const SEARCH_PROBE =
+  'What documents do I need to open a business bank account?';
+const SEARCH_PROBE_ATTEMPTS = 2;
+
+/**
+ * Whether the knowledge search is down in the way that hands every chat
+ * over: the search fails (a refused embeddings key, a database error)
+ * and the account answers only from knowledge (strict grounding or a
+ * score floor). The same search and the same gate as a reply's.
+ *
+ * Asked before a chat-test run: with the search down every test ends in
+ * the same hand-over, and each of those would still be graded. One more
+ * try after a failure, so a single timeout refuses nothing. A search
+ * that works and finds nothing close is not a failure.
+ */
+export async function knowledgeSearchFailing(args: {
+  db: SupabaseClient;
+  accountId: string;
+  config: AiConfig;
+}): Promise<boolean> {
+  const { db, accountId, config } = args;
+  for (let attempt = 0; attempt < SEARCH_PROBE_ATTEMPTS; attempt++) {
+    const retrieval = await retrieveForReply(
+      db,
+      accountId,
+      config,
+      SEARCH_PROBE
+    );
+    if (!knowledgeGateFailure(retrieval, config, SEARCH_PROBE)?.errored) {
+      return false;
+    }
+  }
+  return true;
 }

@@ -12,6 +12,88 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the public API reads times strictly in the calls list and on tasks
+
+- `GET /api/v1/calls` (`since`, `until`) and a task's `due_at` (`POST /api/v1/tasks`, `PATCH /api/v1/tasks/{id}`) now take only a full ISO 8601 date and time with its zone, as the conversation and contact filters already do.
+- Before, a value such as `x+0400` was read as the year 400: a calls filter then listed everything, and a task was saved due in the year 400. A date that does not exist (30 February) rolled into March. Such values are now a 400 and nothing is saved.
+
+### Added: an admin can clear a customer's opt-out
+
+- Customer page → More (⋯) → **Clear opt-out** takes back a customer whose opt-out was recorded by mistake (by the AI bot, a STOP message or an API key). It shows only while the customer is opted out, to owners and admins only, and asks to confirm first.
+- From then on the customer receives broadcasts and bot replies again, so do it only when the customer asked to be messaged again.
+- No migration.
+
+### Added: filters on the public API's conversation and contact lists
+
+- `GET /api/v1/conversations` filters by `assigned_to` (a user id, or `none` for unassigned), `chat_tag_id` (or `none` for untagged), `chat_sub_tag_id`, `last_message_since` and `unread`.
+- `GET /api/v1/contacts` filters by `opted_out`, `lead_source` and `created_since`.
+- A filter value that is not valid is a 400, never an unfiltered list.
+- The MCP server (0.7.0) takes the same filters on `list_conversations` and `list_contacts`. The `taamul-sales` plugin's **inbox-sweep** and **daily-briefing** ask only for chats with a message inside their lookback (and the user's own, when known) instead of paging through every open chat.
+- No migration, no new scope.
+
+### Added: record a customer's opt-out through the public API and the MCP server
+
+- `POST /api/v1/contacts/{id}/opt-out` (new scope `contacts:opt_out`) records that the customer asked not to be messaged, as the AI bot does.
+  - From then on broadcasts leave them out, a single send is refused, and the `contact.opted_out` webhook fires.
+  - One way only: no API clears an opt-out. Taking a customer back stays an admin's decision in the app. A repeat is safe.
+- The MCP server (0.6.0) gains `record_opt_out`. The `taamul-sales` plugin's **inbox-sweep** spots a customer who clearly asks to stop, quotes their words, and records the opt-out when you agree. Scheduled runs only report it.
+- No migration. Grant `contacts:opt_out` to the key in Settings → Integrations → API keys.
+
+### Tooling: rehearse migrations on a copy before applying them
+
+No migration. The "Apply migrations" Action has a new **rehearse** mode,
+and **apply** now runs it first: the live database's structure (no
+customer rows) is copied into a throwaway Supabase in Docker on the
+runner, the range (plus any `reapply` numbers) is applied there and the
+chosen verify files run against it; the live database is touched only
+if that passes. `docs/docker.md`.
+
+### Added: missed calls in the sales plugin's daily briefing
+
+- With a key that has `calls:read`, **daily-briefing** shows the calls nobody answered since the previous working day: who called, how often, and whether each was called back, answered on WhatsApp, or is still waiting, with the open missed-call task's holder.
+- It offers a call back or a short WhatsApp message for the ones still waiting, sent only when you ask. It never reads call transcripts.
+
+### Added: phone calls and call transcripts through the public API and the MCP server (**Migration required: 398**)
+
+- `GET /api/v1/calls` and `GET /api/v1/calls/{id}` (new scope `calls:read`) list your calls with customers: direction, missed or answered, the agent, the outcome they picked, times, and the customer, chat and deal.
+  - Never the recording, the agent's call note, calls between colleagues or erased calls.
+- `POST /api/v1/calls/{id}/transcript` (new scope `calls:transcripts`) reads a call's transcript, exactly as the app opens one.
+  - Each read is first written to the call access log, naming the member who created the key and the key itself.
+  - It is refused when the recording can no longer be opened (held, erased, past retention).
+  - A key reads transcripts only while its creator is an active owner, admin or call reviewer.
+- The MCP server (0.5.0) gains `list_calls`, `get_call` and `get_call_transcript`. The `taamul-sales` plugin's **call-summary** works from a Taamul phone call: it finds the call and reads that one transcript.
+- Self-hosting: apply `supabase/migrations/398_call_access_api_key.sql` (adds `call_access_log.api_key_id`; re-runnable). Grant the new scopes to a key in Settings → Integrations → API keys.
+
+### Added: chat tags through the public API and the MCP server
+
+- `GET /api/v1/chat-tags` (scope `conversations:read`) lists the workspace's chat tags with their sub-tags and each tag's "when does this tag apply" hint.
+- `PUT /api/v1/conversations/{id}/chat-tag` (new scope `conversations:tag`) sets or clears a chat's tag and sub-tag, as an agent does from the chat header.
+  - A change runs your chat tag automations, which may message the customer, exactly as in the app.
+  - `expected_chat_tag_id` refuses the change (409) if someone retagged the chat meanwhile.
+- The MCP server (0.4.0) gains `list_chat_tags` and `set_chat_tag`. The `taamul-sales` plugin's **inbox-sweep** suggests a tag where one of your tags clearly fits a chat, and tags the chats you pick.
+- No migration. Grant `conversations:tag` to the key in Settings → Integrations → API keys.
+
+### Added: complete and change follow-up tasks through the public API and the MCP server
+
+- `GET /api/v1/tasks/{id}` reads one task. `PATCH /api/v1/tasks/{id}` (scope `tasks:write`) marks it done, cancels or reopens it, or changes its title, note, due time or assignee.
+  - Only the fields given change. A task's contact, chat, deal and kind never change.
+  - `if_updated_at` refuses the change (409) if someone changed the task meanwhile.
+  - A new assignee must be an active agent, team leader, admin or owner, and gets the usual notification.
+- The MCP server (0.3.0) gains `get_task` and `update_task`. The `taamul-sales` plugin's **log-activity** skill offers to mark an open task done when the call or chat you log answers it, on your go-ahead.
+- No migration. Keys that already have `tasks:write` can use it.
+
+### Changed: chat tests are not started while the knowledge search is failing
+
+- **Run chat tests** now tries the knowledge search first. When it is failing (for example the embeddings key is refused or out of credit) and the workspace answers only from its knowledge (strict grounding or a minimum match score), the run is refused with a message that says where to fix it, and nothing is queued or counted against the daily limit. Before, such a run played all its tests, every one ended in the same hand-over, and each was still graded by the large model.
+
+### Changed: the bot always hands STOP and unsubscribe to a person
+
+- When a customer's message is only an opt-out word (STOP, unsubscribe, إلغاء, إيقاف), a chat the bot answers now always goes to a person, whether or not the model ended its reply with the hand-off marker. Before, a small model that left the marker off kept the chat and would have answered the next message.
+- The customer gets the bot's own closing line and nothing else. When there is no such line (the model wrote none, the provider failed, the reply cap or the account-wide rate limit is reached, a safety check held it, an escalation keyword or an ID or card number came in the same message, or the mode is approved answers only) nothing is sent: the hand-off message, the message for complaints and threats and the sensitive-data warning no longer go to someone who asked us to stop.
+- The contact is marked opted out, so every broadcast skips them and the bot does not write to them again. Before, on the bot's chats only a TypeSafe opt-out decision marked a contact, and a STOP that arrived while the account-wide rate limit was spent was left unanswered and unmarked. The app has no control to clear the mark yet.
+- No knowledge search runs for such a message. The chat tests and the playground make the same decision.
+- Deal-room groups and the bot now read one list of opt-out words.
+
 ### Added: first and last calls in the Call report (**Migration required: 397**)
 
 - The Call report (Calls → Call report) has a new section, **First and last calls**, which shows when each person starts and finishes work: their first call, their last call, when their calls ended, the time from first to finish and how many calls. Over a week, a month or custom days it shows each person's usual first and last call and a cell for every day.

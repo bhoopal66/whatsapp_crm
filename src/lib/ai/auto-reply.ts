@@ -52,6 +52,7 @@ import {
   type RouterModelConfig,
 } from './router';
 import { markOptedOut } from './opt-out';
+import { optOutWordOf } from './opt-out-word';
 import { containsSensitiveData } from '@/lib/kb/sensitive';
 import {
   echoesRedaction,
@@ -942,6 +943,19 @@ export async function dispatchInboundToAiReply(
       ? burstTurn(messages, inboundText, newestAt) || latest
       : inboundText?.trim() || latest;
     const question = coalesce ? customerTurn : latest;
+    // An opt-out word (`opt-out-word.ts`): the turn is only STOP or
+    // unsubscribe. Past the checks above (the bot answers this chat),
+    // the dispatch always ends in a hand-over, which stamps the contact,
+    // and the one message they may still get is the bot's own closing
+    // line (`optOutClosing`), never a configured hand-off message or
+    // warning: they asked us to stop writing. A request in free text is
+    // TypeSafe triage's to read (below).
+    const optOutWord = optOutWordOf(customerTurn);
+    let optOutClosing: string | null = null;
+    /** Why a person has the chat, for their note. */
+    const optOutReason = optOutWord
+      ? `the customer wrote “${optOutWord}” and asked not to be messaged.`
+      : null;
     // What the reply is FOR: every customer message since our last one,
     // however old — "Hi" after an unanswered "What are FAB's charges?"
     // still asks about FAB. The burst window above only bounds what this
@@ -1036,6 +1050,8 @@ export async function dispatchInboundToAiReply(
       outcome: 'handed_off' | 'held_for_review' | 'error' = 'handed_off',
       heldDraft: string | null = null
     ): Promise<AiReplyOutcome> => {
+      // An opt-out word: nothing but the bot's own closing line goes out.
+      if (optOutWord && farewell !== optOutClosing) farewell = null;
       // A pin made during generation: skip only the farewell; the
       // hand-off itself proceeds.
       if (farewell && (await pinnedElsewhere())) {
@@ -1084,6 +1100,13 @@ export async function dispatchInboundToAiReply(
             });
           }
         }
+      }
+      // An opt-out word stamps the contact (migration 076), whichever
+      // gate handed the chat over. Only now: stamped earlier, the
+      // closing line above would have been dropped as a message to a
+      // contact who opted out. Best-effort, and an earlier stamp stays.
+      if (optOutWord && (await markOptedOut(dbc, { accountId, contactId }))) {
+        detail = detail ? `${detail}; marked opted-out` : 'marked opted-out';
       }
       const summary = buildHandoffSummary({
         messages,
@@ -1286,6 +1309,10 @@ export async function dispatchInboundToAiReply(
     // redact() has replaced the identifier.
     const sensitiveReply = sensitiveDataReplyFor(config, customerTurn);
     if (sensitiveReply) {
+      // An opt-out word in the same turn wins: no warning to someone who
+      // asked us to stop, and no model for a closing line either (the
+      // turn carries the identifier). A person has the chat.
+      if (optOutWord) return handOff('keyword', optOutWord, null, optOutReason);
       const unsent = await sendReply(sensitiveReply);
       if (unsent) return unsent;
       await record('replied', 'Sensitive-data warning sent');
@@ -1313,6 +1340,10 @@ export async function dispatchInboundToAiReply(
       RATE_LIMITS.aiAutoReplyAccount
     );
     if (!acctLimit.success) {
+      // An opt-out word needs no model to be honoured: the chat goes to
+      // a person now, without a closing line. (After a campaign is when
+      // the limit is spent, and when customers write STOP.)
+      if (optOutWord) return handOff('keyword', optOutWord, null, optOutReason);
       console.warn(
         `[ai auto-reply] account ${accountId} hit the per-account rate limit — skipping this inbound.`
       );
@@ -1444,8 +1475,10 @@ export async function dispatchInboundToAiReply(
     ) => {
       // An acted-on opt-out stamps contacts.opted_out_at (migration
       // 076), which every broadcast skips when planned and when sent.
+      // (An opt-out word is stamped by the hand-over itself, once.)
       const marked =
         handoff.optOut === 'record' &&
+        !optOutWord &&
         (await markOptedOut(dbc, { accountId, contactId }));
       return handOff(
         'triage',
@@ -1465,6 +1498,9 @@ export async function dispatchInboundToAiReply(
         escalated: false,
       };
       if (triage.handoff) return triageHandOff(triage.handoff);
+      // An opt-out word: nothing is generated in this mode, so there is
+      // no closing line, and no approved answer is looked up for it.
+      if (optOutWord) return handOff('keyword', optOutWord, null, optOutReason);
       return answerFromApproved();
     }
 
@@ -1522,7 +1558,8 @@ export async function dispatchInboundToAiReply(
       return handOff('no_knowledge', gap.detail, config.handoffMessage);
     };
 
-    let skippedKnowledge = route.skipKnowledge;
+    // An opt-out word has no facts to ground: no search, no gate.
+    let skippedKnowledge = route.skipKnowledge || !!optOutWord;
     let passages: PassageGateResult = skippedKnowledge
       ? NO_PASSAGES
       : await retrieve();
@@ -1574,7 +1611,7 @@ export async function dispatchInboundToAiReply(
      */
     const groundForEscalation =
       async (): Promise<RetrievalGateFailure | null> => {
-        if (!skippedKnowledge) return null;
+        if (!skippedKnowledge || optOutWord) return null;
         skippedKnowledge = false;
         passages = await retrieve();
         const failed = gapIn(passages);
@@ -1764,11 +1801,23 @@ export async function dispatchInboundToAiReply(
     if (text && echoesRedaction(text)) {
       // The model quoted a mask (redact-input.ts) back; the customer must
       // never read "[EID]", and the bot does not know the real value.
+      // In an opt-out closing line too: dropped, and the hand-over stays
+      // the word's.
+      if (optOutWord) return handOff('keyword', optOutWord, null, optOutReason);
       return handOff(
         'model',
         'The reply needed a masked number',
         config.handoffMessage
       );
+    }
+
+    if (optOutWord) {
+      // The model's one line ("you won't receive any more messages from
+      // us") goes out, or nothing, and a person has the chat. The rule
+      // is the CRM's, not the prompt's: a small model often leaves the
+      // hand-off marker off this line and would go on answering.
+      optOutClosing = text || null;
+      return handOff('keyword', optOutWord, optOutClosing, optOutReason);
     }
 
     if (handoff || !text) {

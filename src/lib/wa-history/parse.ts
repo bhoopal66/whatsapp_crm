@@ -1,5 +1,5 @@
 /**
- * WhatsApp history import (migration 398): the sidecar's `chat.json` into
+ * WhatsApp history import (migration 399): the sidecar's `chat.json` into
  * rows for `wa_history_messages_add`. Pure, no I/O.
  *
  * `chat.json` is `{ "<jid>": ChatStore.to_json() }` from
@@ -30,7 +30,7 @@ export const WA_HISTORY_KINDS = [
 ] as const;
 export type WaHistoryKind = (typeof WA_HISTORY_KINDS)[number];
 
-/** One row for `wa_history_messages_add` (398); media_* filled on upload. */
+/** One row for `wa_history_messages_add` (399); media_* filled on upload. */
 export interface WaHistoryRow {
   wa_key_id: string;
   from_me: boolean;

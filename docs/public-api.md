@@ -50,9 +50,13 @@ it. Grant the minimum.
 | `messages:send`              | Send WhatsApp messages                                   |
 | `messages:read`              | Read messages and delivery status                        |
 | `contacts:read`              | List and read contacts                                   |
+| `contacts:opt_out`           | Record that a customer asked not to be messaged (cannot undo it) |
 | `contacts:write`             | Create and update contacts                               |
 | `conversations:read`         | List and read conversations                              |
 | `conversations:assign`       | Assign conversations to team members                     |
+| `calls:read`                 | List and read phone calls (no recordings, no call notes) |
+| `calls:transcripts`          | Read call transcripts (each read is logged against the key's creator) |
+| `conversations:tag`          | Set a conversation's chat tag (runs your chat tag automations) |
 | `broadcasts:send`            | Launch broadcast campaigns                               |
 | `webhooks:manage`            | Register and manage outbound webhooks                    |
 | `compass_contacts:read`      | Read customers synced from Taamul Compass                |
@@ -63,7 +67,7 @@ it. Grant the minimum.
 | `deals:read`                 | List and read pipelines and deals                        |
 | `deals:write`                | Change deals: stage, status, value, close date, owner    |
 | `tasks:read`                 | List and read tasks                                      |
-| `tasks:write`                | Create follow-up tasks                                   |
+| `tasks:write`                | Create, complete and change follow-up tasks              |
 | `templates:read`             | List message templates and whether they can be sent      |
 
 A key with **no scopes** still authenticates and can call
@@ -244,8 +248,12 @@ the same key.
 ### `GET /api/v1/contacts`
 
 List contacts, newest first. Scope: `contacts:read`. Paginated (see
-[Pagination](#pagination)). Optional filter: `?search=` (matches name
-or phone).
+[Pagination](#pagination)). Optional filters: `?search=` (matches name
+or phone), `?opted_out=true` / `false`, `?lead_source=` (one of the
+values below) and `?created_since=` (ISO 8601 with a time zone, e.g.
+`2026-12-05T08:00:00Z`; write a `+` offset as `%2B`, since a bare `+` in
+a query string is a space). A filter value that is not valid, or a
+filter given twice, is `400 bad_request`.
 
 ```json
 {
@@ -321,9 +329,20 @@ contact in another account returns `404`.
 ### `GET /api/v1/conversations`
 
 List conversations, newest first. Scope: `conversations:read`.
-Paginated. Optional filters: `?status=` (`open` / `pending` / `closed`)
-and `?contact_id=`. Each conversation embeds its contact and names its
-chat tag:
+Paginated. Optional filters:
+- `?status=` (`open` / `pending` / `closed`) and `?contact_id=`;
+- `?assigned_to=`: the assigned agent's user id, or `none` for
+  unassigned chats;
+- `?chat_tag_id=`: a tag id from [`GET /api/v1/chat-tags`](#get-apiv1chat-tags),
+  or `none` for untagged chats; `?chat_sub_tag_id=`;
+- `?last_message_since=`: only chats with a message at or after this
+  time (ISO 8601 with a time zone, e.g. `2026-12-05T08:00:00Z`; write a
+  `+` offset as `%2B`, since a bare `+` in a query string is a space);
+- `?unread=true` (or `false`): chats with (or without) unread customer
+  messages.
+
+A filter value that is not valid is `400 bad_request`, never ignored.
+Each conversation embeds its contact and names its chat tag:
 
 ```json
 {
@@ -368,6 +387,21 @@ Chats on staff members' personal WhatsApp numbers are private: they never
 appear in the conversation endpoints (a personal chat's id answers `404`),
 in its messages, or in webhook deliveries.
 
+### `POST /api/v1/contacts/{id}/opt-out`
+
+Scope: `contacts:opt_out`. Records that the customer asked not to be
+messaged: it sets `opted_out_at` and answers the contact. No body (or
+`{}`); any field is `400 bad_request`.
+
+It works only one way. No API clears an opt-out: taking a customer back
+is an admin's decision in Taamul Connect. A contact already opted out is
+answered unchanged, so a repeat is safe.
+
+From then on, as for an opt-out the AI bot records: every broadcast
+leaves the customer out, a single message to them is refused
+(`customer_opted_out`), and the `contact.opted_out` webhook is sent once.
+A contact of another workspace is `404`.
+
 ### `GET /api/v1/conversations/{id}`
 
 Read one conversation, in the same shape as the list rows. Scope:
@@ -392,6 +426,83 @@ It is an explicit assignment by the caller; automatic round-robin
 assignment stays the app's own. A personal chat answers `404`, as
 everywhere in this API. Sending the same assignee again changes
 nothing.
+
+### `GET /api/v1/calls`
+
+Scope: `calls:read`. The workspace's calls with customers, newest
+first, keyset-paginated. Each call: `{ id, direction (inbound |
+outbound), status, missed, disposition, remote_number, our_number,
+agent: { user_id, name } | null, contact_id, conversation_id, deal_id,
+started_at, answered_at, ended_at, ring_seconds, talk_seconds,
+recording }`.
+- `missed` is an inbound call nobody answered (no answer, busy,
+  voicemail, abandoned).
+- `disposition` is the outcome the agent picked (`interested`,
+  `docs_requested`, `call_back`, `not_eligible`, `wrong_number`) or
+  `null`.
+- `recording` says whether a recording exists (`none`, `pending`,
+  `fetched`, `held`, `failed`); the recording itself is never served.
+
+Filters: `contact_id`, `conversation_id`, `deal_id`, `agent` (a user
+id), `direction`, `status`, `missed` (`true` / `false`), `since` and
+`until` (on `started_at`, ISO 8601 with a time zone).
+
+Left out on purpose: the agent's call note, calls between colleagues,
+and calls erased for privacy or past retention.
+
+### `GET /api/v1/calls/{id}`
+
+Scope: `calls:read`. One call, as above, plus `transcript`: `none`,
+`working`, `done` or `failed`.
+
+### `POST /api/v1/calls/{id}/transcript`
+
+Scope: `calls:transcripts`. The call's transcript:
+`{ status: "done", text, language }`, or `{ status }` (`none`,
+`working`, `failed`) when there is no text to read. It is opened the
+way the app opens it:
+- the read is first written to the **call access log** (action
+  `transcript`), naming the member who created the key and the key
+  itself; owners and admins see that log;
+- it is refused with `409 conflict` when the recording can no longer be
+  opened (held, erased, past retention, a bank's number while those are
+  excluded), and no text is sent;
+- a key reads transcripts on its creator's standing: the creator must
+  still be an active owner, admin or call reviewer, else `403`;
+- the answer is never cached (`Cache-Control: no-store`).
+
+It is a POST because it writes the log. A transcript is the customer's
+own words: give this scope only to a client you would let read your
+call recordings, and only when it needs them.
+
+### `GET /api/v1/chat-tags`
+
+Scope: `conversations:read`. The workspace's chat tags, the labels the
+team uses to mark where a chat stands. Main tags in display order, each
+`{ id, name, color, hint, sub_tag_title, sub_tags: [{ id, name, color }] }`.
+`hint` is the admin's "when does this tag apply" text (or `null`);
+`sub_tag_title` captions the sub-tags (e.g. "Bank"). Admins define tags
+in **Settings → Chat tags**; the API only reads them.
+
+### `PUT /api/v1/conversations/{id}/chat-tag`
+
+Scope: `conversations:tag`. Sets or clears the chat's tag and sub-tag,
+as an agent does from the chat header, and answers the conversation as
+it is now.
+
+| Field | |
+|---|---|
+| `chat_tag_id` | Required: a main tag id, or `null` to clear the tag and sub-tag |
+| `chat_sub_tag_id` | Optional: a sub-tag of that main tag, or `null` to clear it. Left out, the chat keeps its sub-tag while the main tag is unchanged, and loses it when the main tag changes |
+| `expected_chat_tag_id` | Optional: the chat's main tag id as you read it (`null` if untagged). If the tag has changed since, nothing changes and the answer is `409 conflict`, unless the chat already has `chat_tag_id` |
+
+A tag that is gone, a sub-tag of another tag, or a sub-tag used as a
+main tag is `400 bad_request`. A personal chat answers `404`.
+
+A change works as it does in the app: the workspace's **chat tag
+automations** run (and may message the customer), and Jev's tag
+suggestion on the chat is cleared. Setting the tags the chat already
+has changes nothing and runs no automation.
 
 ### `GET /api/v1/conversations/{id}/messages`
 
@@ -961,6 +1072,30 @@ repeated key answers `200` with the task the first request created; a
 new task answers `201`. A link or assignee that is not found is `400
 bad_request` and nothing is created.
 
+### `GET /api/v1/tasks/{id}`
+
+Scope: `tasks:read`. One task, in the shape above. A task of another
+workspace, or a malformed id, is `404 not_found`.
+
+### `PATCH /api/v1/tasks/{id}`
+
+Scope: `tasks:write`. Changes only the fields given and answers the
+task as it now is.
+
+| Field | |
+|---|---|
+| `status` | `done` completes it, `cancelled` drops it, `open` reopens it. `completed_at` is set when it leaves `open` and cleared when it reopens |
+| `title` | At most 300 characters |
+| `note` | At most 4000 characters, or `null` to clear |
+| `due_at` | ISO 8601 time **with a time zone**, or `null` to clear |
+| `assigned_to` | User id of an active owner, admin, team leader or agent (they get a notification), or `null` to unassign |
+| `if_updated_at` | The task's `updated_at` as you read it: the change is refused with `409 conflict` if the task changed since |
+
+A task's contact, conversation, deal and kind never change; any other
+field is `400 bad_request`. This works on every task in the workspace,
+including ones the app or the phone system created (a missed-call
+callback can be completed here).
+
 ### Taamul Compass endpoints
 
 `/api/v1/compass/contacts` (customer sync into a dedicated
@@ -1140,8 +1275,8 @@ refused at delivery time.
 
 ## Roadmap
 
-The public API covers messaging, contacts, conversations,
+The public API covers messaging, contacts (and recording an opt-out), conversations (read, assign and tag), phone calls and their transcripts (read),
 broadcasts, outbound webhooks, pipelines and deals (read, create and
-update), follow-up tasks (read and create) and message templates (read).
+update), follow-up tasks (read, create, complete and change) and message templates (read).
 Future ideas (flows, a delivery queue for webhooks) are not yet
 scheduled.

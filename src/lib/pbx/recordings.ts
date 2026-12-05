@@ -169,7 +169,8 @@ async function download(fetchFn: FetchFn, url: string): Promise<Uint8Array> {
       errmsg: String(body?.errmsg ?? 'not audio'),
     });
   }
-  if (/^text\/|html|xml/.test(type))
+  // A text/* type, or any type that names html or xml.
+  if (type.startsWith('text/') || /html|xml/.test(type))
     throw new Error(`recording download answered ${type.slice(0, 60)}`);
   return bytes;
 }

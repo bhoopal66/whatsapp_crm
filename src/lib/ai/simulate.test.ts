@@ -15,7 +15,11 @@ vi.mock('./knowledge', () => ({
 vi.mock('./generate', () => ({ generateReply: mocks.generateReply }));
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { simulateBotReply, type SimulateArgs } from './simulate';
+import {
+  knowledgeSearchFailing,
+  simulateBotReply,
+  type SimulateArgs,
+} from './simulate';
 import { AiError, type AiConfig } from './types';
 
 const db = {} as SupabaseClient;
@@ -319,6 +323,164 @@ describe('simulateBotReply mirrors the live auto-reply', () => {
     expect(open).toMatchObject({ kind: 'model', handoff: false });
   });
 
+  describe('an opt-out word (STOP, unsubscribe)', () => {
+    const LINE = "Understood. You won't receive any more messages from us.";
+    const stop = (over: Partial<SimulateArgs> = {}) =>
+      args({ messages: [{ role: 'user', content: 'STOP' }], ...over });
+
+    it("is the model's closing line and a hand-over, though the model left the marker off", async () => {
+      mocks.generateReply.mockResolvedValue({
+        text: LINE,
+        handoff: false,
+        usage: USAGE,
+      });
+      expect(await simulateBotReply(stop())).toEqual({
+        kind: 'model',
+        reply: LINE,
+        handoff: true,
+        handoffReason: 'keyword',
+        usage: USAGE,
+        excerpts: 0,
+      });
+      expect(mocks.generateReply).toHaveBeenCalledTimes(1);
+    });
+
+    it('says nothing when an escalation keyword stops the turn first, as live', async () => {
+      const result = await simulateBotReply(
+        args({
+          config: config({
+            escalationKeywords: ['refund'],
+            escalationMessage: 'We are sorry. A manager will call you.',
+            handoffMessage: 'A colleague will be in touch shortly.',
+          }),
+          messages: [{ role: 'user', content: 'I want a refund\nSTOP' }],
+        })
+      );
+      expect(result).toEqual({
+        kind: 'gate',
+        reply: '',
+        handoff: true,
+        handoffReason: 'keyword',
+        detail: 'refund',
+      });
+      expect(mocks.generateReply).not.toHaveBeenCalled();
+    });
+
+    it('wins over the sensitive-data warning: a silent hand-over, no model', async () => {
+      const result = await simulateBotReply(
+        args({
+          config: config({
+            sensitiveDataReply: 'Please do not share ID or card numbers here.',
+          }),
+          messages: [
+            { role: 'user', content: 'card 4111 1111 1111 1111\nSTOP' },
+          ],
+        })
+      );
+      expect(result).toEqual({
+        kind: 'gate',
+        reply: '',
+        handoff: true,
+        handoffReason: 'keyword',
+        detail: 'STOP',
+      });
+      expect(mocks.generateReply).not.toHaveBeenCalled();
+    });
+
+    it('retrieves nothing, so a failed knowledge search cannot stand in for the closing line', async () => {
+      mocks.retrieveKnowledgeScored.mockResolvedValue({
+        excerpts: [],
+        passages: [],
+        bestSimilarity: null,
+        hasKnowledgeBase: true,
+        failed: true,
+      });
+      mocks.generateReply.mockResolvedValue({
+        text: LINE,
+        handoff: true,
+        usage: USAGE,
+      });
+      // A burst: a question long enough for the knowledge gate, then STOP.
+      const burst = 'What are the fees for a business account?';
+      const result = await simulateBotReply(
+        stop({ messages: [{ role: 'user', content: `${burst}\nSTOP` }] })
+      );
+      expect(mocks.retrieveKnowledgeScored).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        kind: 'model',
+        reply: LINE,
+        handoff: true,
+        handoffReason: 'keyword',
+      });
+      // The same search fails the question alone under strict grounding.
+      expect(
+        await simulateBotReply(
+          args({ messages: [{ role: 'user', content: burst }] })
+        )
+      ).toMatchObject({ kind: 'gate', handoffReason: 'error' });
+    });
+
+    it('is silent, never the handoff message, when the model wrote no closing line', async () => {
+      mocks.generateReply.mockResolvedValue({
+        text: '',
+        handoff: true,
+        usage: USAGE,
+      });
+      expect(await simulateBotReply(stop())).toMatchObject({
+        kind: 'model',
+        reply: '',
+        handoff: true,
+        handoffReason: 'keyword',
+      });
+    });
+
+    it("retries a failed routed model on the account's model, still with nothing retrieved", async () => {
+      mocks.generateReply
+        .mockRejectedValueOnce(
+          new AiError('model not found', {
+            code: 'provider_error',
+            status: 502,
+          })
+        )
+        .mockResolvedValueOnce({ text: LINE, handoff: false, usage: USAGE });
+      // Two questions route to the large model; STOP closes the burst.
+      const result = await simulateBotReply(
+        stop({
+          config: routedConfig(),
+          messages: [{ role: 'user', content: `${HARD}\nSTOP` }],
+        })
+      );
+      expect(mocks.generateReply).toHaveBeenCalledTimes(2);
+      expect(mocks.generateReply.mock.calls[0][0].model).toBe(
+        'deepseek-v4-pro'
+      );
+      expect(mocks.generateReply.mock.calls[1][0].model).toBeUndefined();
+      expect(mocks.retrieveKnowledgeScored).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        reply: LINE,
+        handoff: true,
+        handoffReason: 'keyword',
+        routing: { tier: 'large', escalated: true },
+      });
+    });
+
+    it('reads a sentence with the word in it as any other message', async () => {
+      const result = await simulateBotReply(
+        args({
+          messages: [
+            { role: 'user', content: 'Please stop sending me the same form' },
+          ],
+        })
+      );
+      expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({
+        kind: 'model',
+        handoff: false,
+        handoffReason: null,
+      });
+    });
+  });
+
   it("puts the account's partner banks line in the prompt where the guardrail enforces it", async () => {
     live.enforcedPartnerBanks.mockResolvedValue(['FAB', 'ADCB']);
     await simulateBotReply(args());
@@ -398,5 +560,72 @@ describe('simulateBotReply mirrors the live auto-reply', () => {
       handoff: false,
       routing: { tier: 'small', model: 'deepseek-chat', escalated: true },
     });
+  });
+});
+
+describe('knowledgeSearchFailing', () => {
+  const FAILED = {
+    excerpts: [],
+    passages: [],
+    bestSimilarity: null,
+    hasKnowledgeBase: true,
+    failed: true,
+  };
+  const FOUND = {
+    excerpts: ['Account opening fee: AED 1,500.'],
+    passages: [],
+    bestSimilarity: 0.8,
+    hasKnowledgeBase: true,
+  };
+  const probe = (over: Partial<AiConfig> = {}) =>
+    knowledgeSearchFailing({
+      db: {} as SupabaseClient,
+      accountId: 'a1',
+      config: config(over),
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('is true when the search fails twice and the account answers only from knowledge', async () => {
+    mocks.retrieveKnowledgeScored.mockResolvedValue(FAILED);
+    expect(await probe()).toBe(true);
+    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledTimes(2);
+    // A plain question of its own: no customer text leaves for a probe.
+    const question = mocks.retrieveKnowledgeScored.mock.calls[0][3] as string;
+    expect(question.split(/\s+/).length).toBeGreaterThanOrEqual(5);
+    expect(mocks.generateReply).not.toHaveBeenCalled();
+  });
+
+  it('is false when one failure is followed by a search that works', async () => {
+    mocks.retrieveKnowledgeScored
+      .mockResolvedValueOnce(FAILED)
+      .mockResolvedValueOnce(FOUND);
+    expect(await probe()).toBe(false);
+    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks once when the search works', async () => {
+    mocks.retrieveKnowledgeScored.mockResolvedValue(FOUND);
+    expect(await probe()).toBe(false);
+    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledTimes(1);
+  });
+
+  it('is false for a search that works and finds nothing close: that is an answer', async () => {
+    mocks.retrieveKnowledgeScored.mockResolvedValue({
+      excerpts: [],
+      passages: [],
+      bestSimilarity: 0.1,
+      hasKnowledgeBase: true,
+    });
+    expect(await probe()).toBe(false);
+  });
+
+  it('is false when a failed search hands nothing over: no strict grounding and no score floor', async () => {
+    mocks.retrieveKnowledgeScored.mockResolvedValue(FAILED);
+    expect(
+      await probe({ strictGrounding: false, retrievalMinScore: null })
+    ).toBe(false);
   });
 });

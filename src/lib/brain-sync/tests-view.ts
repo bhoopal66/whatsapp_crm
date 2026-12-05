@@ -106,6 +106,7 @@ const TEST_ERROR_KEYS: Record<string, string> = {
   daily_cap: 'errors.dailyCap',
   no_tests: 'errors.noTests',
   no_ai_config: 'errors.noAiConfig',
+  search_failing: 'errors.searchFailing',
   not_configured: 'errors.notConfigured',
   not_allowed: 'errors.notAllowed',
   run_not_found: 'errors.runNotFound',

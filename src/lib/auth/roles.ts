@@ -334,7 +334,7 @@ export function canCheckConversionChance(role: AccountRole): boolean {
 
 /**
  * Owner / admin: import a customer's WhatsApp history from a phone
- * backup (migration 398, wa_history_import_create). The backup's key
+ * backup (migration 399, wa_history_import_create). The backup's key
  * opens every chat on that phone.
  */
 export function canImportWhatsAppHistory(role: AccountRole): boolean {

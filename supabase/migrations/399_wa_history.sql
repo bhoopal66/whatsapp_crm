@@ -1,5 +1,5 @@
 -- ============================================================
--- 398: WhatsApp history import (wa-history)
+-- 399: WhatsApp history import (wa-history)
 -- ============================================================
 -- An owner/admin imports the full WhatsApp history of one customer's
 -- number from a phone backup. The server extracts it (a sidecar) and
@@ -44,8 +44,8 @@
 -- INVALID_SOURCE / INVALID_STATUS / INVALID_ROWS / INVALID_ROW.
 --
 -- APPLY IN ORDER, ONCE (privacy_objects_unreferenced): this file restates
--- 262's privacy_objects_unreferenced. Re-applying 262 after 398 drops
--- wa-history-media from its `used` list; re-apply 398 afterwards.
+-- 262's privacy_objects_unreferenced. Re-applying 262 after 399 drops
+-- wa-history-media from its `used` list; re-apply 399 afterwards.
 -- Otherwise re-runnable: IF NOT EXISTS, CREATE OR REPLACE, DROP POLICY IF
 -- EXISTS, ON CONFLICT. Nothing to scan on existing data: every object
 -- here is new. Asserted by supabase/ci/verify-wa-history.sql.
@@ -60,7 +60,7 @@ DO $$ BEGIN
   IF to_regclass('public.privacy_extensions') IS NULL
      OR to_regprocedure('public.privacy_objects_unreferenced(uuid, jsonb)') IS NULL
      OR to_regprocedure('public.privacy_media_path(text)') IS NULL THEN
-    RAISE EXCEPTION '398: apply 229_desk_customer_contacts.sql and 262_privacy_fixes.sql first';
+    RAISE EXCEPTION '399: apply 229_desk_customer_contacts.sql and 262_privacy_fixes.sql first';
   END IF;
 END $$;
 
@@ -525,7 +525,7 @@ REVOKE ALL ON FUNCTION public.privacy_wa_history_export(uuid, uuid),
 FROM PUBLIC, anon, authenticated, service_role;
 
 INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)
-VALUES ('wa_history', 'privacy_wa_history_export', 'privacy_wa_history_erase', '398')
+VALUES ('wa_history', 'privacy_wa_history_export', 'privacy_wa_history_erase', '399')
 ON CONFLICT (name) DO UPDATE SET export_fn = excluded.export_fn, erase_fn = excluded.erase_fn;
 
 -- ------------------------------------------------------------

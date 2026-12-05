@@ -49,7 +49,9 @@ it.
   change both) and hands it to `handleGroupWebhook` after `processMetaEvent`.
   It never reaches `inbound-pipeline.ts` but is edge-screened. The
   service-role functions it calls take the authenticated account id, or a room
-  id resolved inside that account. A group STOP removes the person at Meta and
+  id resolved inside that account. A group STOP (the words are
+  `OPT_OUT_WORDS` in `lib/ai/opt-out-word.ts`, one list with the AI bot)
+  removes the person at Meta and
   opts the contact out; its database work is tried twice, and a contact left
   unstamped logs `STOP NOT APPLIED`. Nothing redelivers group traffic.
 - **Bells** (274): `group_messages_ring` gives the room's live staff (and an

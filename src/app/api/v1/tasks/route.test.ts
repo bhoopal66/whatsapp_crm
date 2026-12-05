@@ -112,6 +112,10 @@ describe('POST /api/v1/tasks', () => {
     [{}, /title/],
     [{ title: 'x', kind: 'journey' }, /kind/],
     [{ title: 'x', due_at: 'tomorrow' }, /due_at/],
+    // Date.parse read these as the year 400 and as 2 March.
+    [{ title: 'x', due_at: 'x+0400' }, /due_at/],
+    [{ title: 'x', due_at: '2026-02-30T09:00:00Z' }, /due_at/],
+    [{ title: 'x', due_at: 'Dec 5 2026 z' }, /due_at/],
     [{ title: 'x', deal_id: 'nope' }, /deal_id/],
     [{ title: 'x', note: 'n'.repeat(4001) }, /note/],
   ])('refuses %j without writing', async (body, message) => {

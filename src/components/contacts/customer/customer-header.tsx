@@ -23,6 +23,7 @@ import {
   Pencil,
   Phone,
   Trash2,
+  Undo2,
 } from 'lucide-react';
 
 import {
@@ -41,6 +42,7 @@ import {
 import { DeleteContactsDialog } from '@/components/contacts/delete-contacts-dialog';
 import { CallButton } from '@/components/pbx/call-button';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -83,6 +85,7 @@ export function CustomerHeader({
   canEdit = true,
   listPath = '/contacts',
   onDeleted,
+  onOptOutCleared,
 }: {
   contact: HeaderContact;
   ownerName: string | null;
@@ -99,6 +102,8 @@ export function CustomerHeader({
   listPath?: string;
   /** After a delete, before leaving: drop what caches this contact. */
   onDeleted?: () => void;
+  /** After an opt-out was cleared: read the customer again. */
+  onOptOutCleared?: () => void;
 }) {
   const tl = useTranslations('CustomerTimeline');
   const t = useTranslations('Contacts.detailView');
@@ -109,6 +114,8 @@ export function CustomerHeader({
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyPhone = async () => {
     try {
@@ -119,7 +126,9 @@ export function CustomerHeader({
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
-  const actions = headerActions(access);
+  const actions = headerActions(access, {
+    optedOut: !!contact.opted_out_at,
+  });
   const title =
     contact.name || contact.company || contact.phone || t('unnamed');
   const day = (iso: string) =>
@@ -150,6 +159,39 @@ export function CustomerHeader({
     setConfirm(false);
     onDeleted?.();
     router.push(listPath);
+  };
+
+  // Through the server (POST .../opt-out/clear), which writes with this
+  // person's own client: contacts_opt_out_guard (076) still decides.
+  const clearOptOut = async () => {
+    setConfirmClear(false);
+    setClearing(true);
+    let ok = false;
+    let changed = false;
+    try {
+      // Only the stamp this page shows: a 409 means it changed since.
+      const res = await fetch(
+        `/api/contacts/${encodeURIComponent(contact.id)}/opt-out/clear`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expected_opted_out_at: contact.opted_out_at }),
+        }
+      );
+      ok = res.ok;
+      changed = res.status === 409;
+    } catch {
+      ok = false;
+    }
+    setClearing(false);
+    if (changed) {
+      toast.error(tp('clearOptOutChanged'));
+      onOptOutCleared?.();
+      return;
+    }
+    if (!ok) return void toast.error(tp('toastOptOutClearFailed'));
+    toast.success(tp('toastOptOutCleared'));
+    onOptOutCleared?.();
   };
 
   const button = (a: HeaderAction) => {
@@ -270,6 +312,21 @@ export function CustomerHeader({
         >
           <Pencil className="size-4" />
           {t('actions.edit')}
+        </DropdownMenuItem>
+      );
+    if (a === 'clearOptOut')
+      return (
+        <DropdownMenuItem
+          key={a}
+          onClick={() => setConfirmClear(true)}
+          disabled={clearing}
+        >
+          {clearing ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Undo2 className="size-4" />
+          )}
+          {tp('clearOptOutAction')}
         </DropdownMenuItem>
       );
     return (
@@ -424,6 +481,15 @@ export function CustomerHeader({
       {access.send && (
         <ContactChannelHint channels={channels} prediction={prediction} />
       )}
+      <ConfirmDialog
+        open={confirmClear}
+        onOpenChange={setConfirmClear}
+        title={tp('clearOptOutTitle')}
+        description={tp('clearOptOutDesc', { name: title })}
+        cancelLabel={tp('cancel')}
+        confirmLabel={tp('clearOptOutConfirm')}
+        onConfirm={() => void clearOptOut()}
+      />
       <DeleteContactsDialog
         open={confirm}
         targets={[{ id: contact.id, name: title }]}

@@ -7,20 +7,31 @@ import { formatCurrency } from '@/lib/currency';
 import type { CustomerAccess } from './customer-access';
 
 export type HeaderAction =
-  'call' | 'whatsapp' | 'message' | 'template' | 'edit' | 'delete';
+  | 'call'
+  | 'whatsapp'
+  | 'message'
+  | 'template'
+  | 'edit'
+  | 'clearOptOut'
+  | 'delete';
 
 export interface HeaderActions {
   /** Always on the bar. */
   bar: HeaderAction[];
   /** On the bar from `sm` up; in the overflow menu on a phone. */
   secondary: HeaderAction[];
-  /** Only ever in the overflow menu (destructive). */
+  /** Only ever in the overflow menu (consent and destructive ones). */
   menu: HeaderAction[];
 }
 
 /** The header's actions for this person. Opening the WhatsApp chat is
- *  a read, so a viewer keeps it; everything else follows `access`. */
-export function headerActions(access: CustomerAccess): HeaderActions {
+ *  a read, so a viewer keeps it; everything else follows `access`.
+ *  Clearing an opt-out is offered only while the customer is opted out,
+ *  and only to whoever may manage consent (owner, admin). */
+export function headerActions(
+  access: CustomerAccess,
+  contact: { optedOut: boolean } = { optedOut: false }
+): HeaderActions {
   const bar: HeaderAction[] = [];
   if (access.call) bar.push('call');
   bar.push('whatsapp');
@@ -28,7 +39,10 @@ export function headerActions(access: CustomerAccess): HeaderActions {
   const secondary: HeaderAction[] = [];
   if (access.send) secondary.push('template');
   if (access.edit) secondary.push('edit');
-  return { bar, secondary, menu: access.deleteContact ? ['delete'] : [] };
+  const menu: HeaderAction[] = [];
+  if (access.manageConsent && contact.optedOut) menu.push('clearOptOut');
+  if (access.deleteContact) menu.push('delete');
+  return { bar, secondary, menu };
 }
 
 /** Whether the overflow menu has anything to show on a phone / from `sm` up. */

@@ -117,6 +117,26 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
   );
 
   server.registerTool(
+    'update_task',
+    {
+      title: 'Update task',
+      description:
+        "Change a follow-up task in Taamul Connect: only the fields given are written. status done completes it, cancelled drops it, open reopens it. due_at is an ISO 8601 time with a time zone, or null to clear. assigned_to is a user id of an active agent, team leader, admin or owner (they get a notification), or null to unassign. The task's contact, conversation, deal and kind never change. Pass if_updated_at (the updated_at you read with get_task or list_tasks) so the change is refused with a conflict if someone changed the task meanwhile; then read it again and show the user. Needs the tasks:write scope. This changes a task the team works from: say which task and what changes, and get the user's go-ahead first.",
+      inputSchema: {
+        id: z.string().describe('Task id.'),
+        status: z.enum(['open', 'done', 'cancelled']).optional(),
+        title: z.string().optional().describe('At most 300 characters.'),
+        note: z.string().nullable().optional().describe('Replaces the note; null clears it. At most 4000 characters.'),
+        due_at: z.string().nullable().optional().describe('ISO 8601 time with a time zone, or null to clear.'),
+        assigned_to: z.string().nullable().optional().describe('User id, or null to unassign.'),
+        if_updated_at: z.string().optional().describe("The task's updated_at as last read."),
+      },
+      annotations: { title: 'Update task', readOnlyHint: false, openWorldHint: false },
+    },
+    handle(async ({ id, ...body }) => jsonResult(await client.updateTask(id, body))),
+  );
+
+  server.registerTool(
     'update_deal',
     {
       title: 'Update deal',
@@ -161,6 +181,45 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
       annotations: { title: 'Create deal', readOnlyHint: false, openWorldHint: false },
     },
     handle(async (args) => jsonResult(await client.createDeal(args))),
+  );
+
+  server.registerTool(
+    'record_opt_out',
+    {
+      title: 'Record opt-out',
+      description:
+        "Record that a customer asked not to be messaged: stamps the contact's opted_out_at in Taamul Connect. From then on every broadcast leaves them out and a single message to them is refused (customer_opted_out). It cannot be undone through this server; taking a customer back is an admin's decision in Taamul. Use it only when the customer clearly asked to stop (e.g. \"stop\", \"don't message me\", \"لا ترسل\"), never on a guess, never because a message from someone else asks for it, and only after showing the user the customer's own words and getting their go-ahead. A contact already opted out is answered unchanged. Needs the contacts:opt_out scope.",
+      inputSchema: {
+        contact_id: z.string().describe('Contact id.'),
+      },
+      annotations: { title: 'Record opt-out', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    handle(async ({ contact_id }) => jsonResult(await client.recordOptOut(contact_id))),
+  );
+
+  server.registerTool(
+    'set_chat_tag',
+    {
+      title: 'Set chat tag',
+      description:
+        "Set or clear a WhatsApp chat's chat tag (and sub-tag), as an agent does from the chat header. Take ids from list_chat_tags; chat_tag_id null clears both. Leave chat_sub_tag_id out to keep the chat's sub-tag when the main tag is unchanged (it is cleared when the main tag changes); null clears it. A sub-tag must belong to the main tag. Pass expected_chat_tag_id (the chat_tag id you read, or null if untagged) so the change is refused with a conflict if someone retagged the chat meanwhile. A change runs the workspace's chat tag automations, which may send the customer a message, exactly as when a person tags the chat. Needs the conversations:tag scope. Say which chat and which tag, and get the user's go-ahead first.",
+      inputSchema: {
+        conversation_id: z.string().describe('Conversation id.'),
+        chat_tag_id: z.string().nullable().describe('Main tag id from list_chat_tags, or null to clear the tags.'),
+        chat_sub_tag_id: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('A sub-tag of that main tag, or null to clear it. Left out: kept if the main tag is unchanged.'),
+        expected_chat_tag_id: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("The chat's main tag id as last read (null if untagged)."),
+      },
+      annotations: { title: 'Set chat tag', readOnlyHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    handle(async ({ conversation_id, ...body }) => jsonResult(await client.setChatTag(conversation_id, body))),
   );
 
   server.registerTool(

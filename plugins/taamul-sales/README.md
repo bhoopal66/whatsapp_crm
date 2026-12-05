@@ -41,10 +41,17 @@ Give the key only the scopes you want used:
 - `deals:read` for pipelines and deals (and `deals:write` to change
   them), and `tasks:read` for follow-up tasks;
 - `conversations:assign` so lead routing can hand a chat to its owner;
+- `calls:read` for phone calls, and `calls:transcripts` (only if you
+  want skills to read what was said on a call) for transcripts; a key
+  must be created by an owner, admin or call reviewer to read them;
+- `contacts:opt_out` so the inbox sweep can record an opt-out when a
+  customer asks to stop (only an admin can undo it, in Taamul);
+- `conversations:tag` so the inbox sweep can tag the chats you pick
+  (a tag runs your chat tag automations, which may message the customer);
 - `templates:read` so skills can pick an approved template outside the
   24-hour window;
 - add `messages:send` (and `contacts:write`) to send, and `tasks:write`
-  to create follow-up tasks.
+  to create follow-up tasks and mark them done.
 
 A read-only key with writes off cannot send anything; the skills then
 give you the message to paste. Run `/taamul-sales:setup` once to check
@@ -62,7 +69,9 @@ the connection and teach it how you write on WhatsApp.
   none fits, or the key cannot read templates, it asks you, or tells you
   to send one from the inbox's Templates.
 - **Consent.** Contacts who opted out or are marked do not contact are
-  never messaged. Taamul refuses the send anyway.
+  never messaged. Taamul refuses the send anyway. When a customer asks
+  to stop, the inbox sweep shows their words and records the opt-out
+  when you agree.
 - **Short messages.** Two to four sentences with one clear ask, in the
   customer's language: English, Arabic, or Arabizi when they write that
   way. No subject lines or email signatures.
@@ -77,14 +86,20 @@ the connection and teach it how you write on WhatsApp.
 The `taamul-connect` server reads contacts, chats, messages, pipelines,
 deals and follow-up tasks. With writes on, it sends a message, sends a
 broadcast, opens a deal, updates a deal (stage, status, value, close
-date, notes, owner), creates a follow-up task, and creates or updates a
+date, notes, owner), creates a follow-up task or marks one done, and creates or updates a
 contact. A new deal is shown before it is opened, and a deal change as a
 before and after; both are written only when you agree. If someone
 changed the deal meanwhile, the change is refused and shown again.
 
-It cannot:
-- write notes;
-- read call transcripts;
+With `calls:read` it reads your phone calls (who called, when, missed
+or answered, the outcome), and with `calls:transcripts` a call's
+transcript, so **call-summary** can work from a Taamul phone call, and
+**daily-briefing** lists missed calls with whether each was called back.
+Every transcript read is written to Taamul's call access log against the
+member who created the key, and is refused when the recording can no
+longer be opened.
+
+It cannot write notes.
 
 A logged call or meeting gives you its note as paste-ready text for the
 Taamul contact. Inside Taamul Connect itself:

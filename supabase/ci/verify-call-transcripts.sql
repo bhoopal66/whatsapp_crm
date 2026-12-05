@@ -163,6 +163,22 @@ BEGIN
     failed := array_append(failed, 'grants');
   END IF;
 
+  -- 9. 398: a read by an API key names the key, on its creator's
+  -- standing; the guard is unchanged for it.
+  n := n + 1;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'call_access_log'
+       AND column_name = 'api_key_id' AND data_type = 'uuid' AND is_nullable = 'YES'
+  ) THEN
+    failed := array_append(failed, '398 call_access_log.api_key_id missing');
+  END IF;
+  n := n + 1;
+  IF has_table_privilege('authenticated', 'public.call_access_log', 'INSERT')
+     OR has_table_privilege('authenticated', 'public.call_access_log', 'UPDATE') THEN
+    failed := array_append(failed, '398 a client can write the access log');
+  END IF;
+
   RAISE EXCEPTION USING ERRCODE = 'ZT357', MESSAGE = 'verify-call-transcripts rollback';
   EXCEPTION WHEN SQLSTATE 'ZT357' THEN
     NULL;

@@ -160,7 +160,7 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
-  // 398: a customer's WhatsApp history imported from a phone backup (its
+  // 399: a customer's WhatsApp history imported from a phone backup (its
   // runs and messages, media in wa-history-media); exported and erased,
   // media included, through privacy_extensions.
   wa_history_imports: {

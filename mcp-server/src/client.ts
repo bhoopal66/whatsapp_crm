@@ -202,8 +202,15 @@ export class TaamulClient {
     limit?: number;
     cursor?: string;
     search?: string;
+    opted_out?: boolean;
+    lead_source?: string;
+    created_since?: string;
   }): Promise<Paginated<unknown>> {
-    return this.list('/contacts', query);
+    const { opted_out, ...rest } = query;
+    return this.list('/contacts', {
+      ...rest,
+      opted_out: opted_out === undefined ? undefined : String(opted_out),
+    });
   }
 
   getContact(id: string): Promise<{ data: unknown }> {
@@ -225,12 +232,39 @@ export class TaamulClient {
     cursor?: string;
     status?: string;
     contact_id?: string;
+    assigned_to?: string;
+    chat_tag_id?: string;
+    chat_sub_tag_id?: string;
+    last_message_since?: string;
+    unread?: boolean;
   }): Promise<Paginated<unknown>> {
-    return this.list('/conversations', query);
+    const { unread, ...rest } = query;
+    return this.list('/conversations', {
+      ...rest,
+      unread: unread === undefined ? undefined : String(unread),
+    });
   }
 
   getConversation(id: string): Promise<{ data: unknown }> {
     return this.request('GET', `/conversations/${encodeURIComponent(id)}`);
+  }
+
+  recordOptOut(id: string): Promise<{ data: unknown }> {
+    // One way and idempotent: a contact already opted out is answered
+    // as it is, so the same call made again is safe.
+    return this.request('POST', `/contacts/${encodeURIComponent(id)}/opt-out`);
+  }
+
+  listChatTags(): Promise<{ data: unknown }> {
+    return this.request('GET', '/chat-tags');
+  }
+
+  setChatTag(id: string, body: unknown): Promise<{ data: unknown }> {
+    // Setting the same tags again changes nothing and runs no
+    // automation: safe to repeat.
+    return this.request('PUT', `/conversations/${encodeURIComponent(id)}/chat-tag`, {
+      body,
+    });
   }
 
   assignConversation(id: string, body: unknown): Promise<{ data: unknown }> {
@@ -315,6 +349,46 @@ export class TaamulClient {
     assigned_to?: string;
   }): Promise<Paginated<unknown>> {
     return this.list('/tasks', query);
+  }
+
+  listCalls(query: {
+    limit?: number;
+    cursor?: string;
+    contact_id?: string;
+    conversation_id?: string;
+    deal_id?: string;
+    agent?: string;
+    direction?: string;
+    status?: string;
+    missed?: boolean;
+    since?: string;
+    until?: string;
+  }): Promise<Paginated<unknown>> {
+    const { missed, ...rest } = query;
+    return this.list('/calls', {
+      ...rest,
+      missed: missed === undefined ? undefined : String(missed),
+    });
+  }
+
+  getCall(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/calls/${encodeURIComponent(id)}`);
+  }
+
+  getCallTranscript(id: string): Promise<{ data: unknown }> {
+    // POST: every read is written to the call access log first.
+    return this.request('POST', `/calls/${encodeURIComponent(id)}/transcript`);
+  }
+
+  getTask(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/tasks/${encodeURIComponent(id)}`);
+  }
+
+  updateTask(id: string, body: unknown): Promise<{ data: unknown }> {
+    // Only the fields given are written, so the same call made again
+    // writes the same values: safe to repeat after a timeout (unless it
+    // carries if_updated_at, which its own first write has moved on).
+    return this.request('PATCH', `/tasks/${encodeURIComponent(id)}`, { body });
   }
 
   async createTask(body: unknown): Promise<{ data: unknown }> {
