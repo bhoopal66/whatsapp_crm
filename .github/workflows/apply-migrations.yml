@@ -7,10 +7,23 @@
 #                 objects already exist, and the ledger status of FROM..TO
 #                 (scripts/apply-migrations.sh --status: applied / changed
 #                 / not recorded, migration 364). Run this first.
-#   mode = apply  runs scripts/apply-migrations.sh FROM TO: each file in
-#                 order, stopping at the first error, recorded in the
-#                 ledger. Stops before applying anything if a recorded file
-#                 changed since. Needs confirm = APPLY.
+#   mode = rehearse  copies the live database's STRUCTURE (roles, schema,
+#                 the triggers on auth.users, the migration ledger; no
+#                 customer rows) into a throwaway Supabase in Docker on the
+#                 runner, applies FROM..TO and then REAPPLY there, and runs
+#                 the VERIFY files against the copy. Touches live read-only.
+#   mode = apply  runs the rehearsal first; only if it passes, runs
+#                 scripts/apply-migrations.sh FROM TO, then each REAPPLY
+#                 number, against live: each file in order, stopping at the
+#                 first error, recorded in the ledger. Stops before applying
+#                 anything if a recorded file changed since. Needs
+#                 confirm = APPLY.
+#
+#   reapply = migration numbers to run again after the range, in order
+#             (e.g. "286" after 260: 286 patches the live bodies of
+#             functions an older file restates).
+#   verify  = supabase/ci verify files run against the rehearsal copy
+#             (e.g. "verify-review-fixes.sql verify-team-and-row-rules.sql").
 #
 # Needs the secret DATABASE_URL in the GitHub ENVIRONMENT `production-db`
 # (Settings -> Environments: required reviewer, deployment branch `main`
@@ -19,9 +32,11 @@
 # only the steps that use it see it. On supabase.com use the "Session pooler"
 # string (IPv4; GitHub's runners cannot reach the IPv6-only direct host).
 #
-# No pg_dump here: a dump would leave customer data on a runner or in an
-# artifact. Take a backup or snapshot in the Supabase dashboard first; the
-# APPLY confirmation is that promise.
+# No data dump here: customer data would be left on a runner or in an
+# artifact. The rehearsal copies structure only, keeps it in the runner's
+# temp directory, uploads nothing, and stops the copy at the end. Take a
+# backup or snapshot in the Supabase dashboard first; the APPLY
+# confirmation is that promise.
 name: Apply migrations
 
 on:
@@ -32,13 +47,19 @@ on:
         required: true
         default: check
         type: choice
-        options: [check, apply]
+        options: [check, rehearse, apply]
       from:
         description: 'First migration number (e.g. 236)'
         required: true
       to:
         description: 'Last migration number (e.g. 256)'
         required: true
+      reapply:
+        description: 'Migration numbers to run again after the range, in order (e.g. 286)'
+        required: false
+      verify:
+        description: 'Verify files to run on the rehearsal copy (e.g. verify-review-fixes.sql)'
+        required: false
       confirm:
         description: 'For apply: type APPLY to confirm a fresh backup exists'
         required: false
@@ -51,7 +72,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  migrations:
+  # A separate, throwaway database: the live structure, no customer rows.
+  rehearse:
+    if: inputs.mode == 'rehearse' || inputs.mode == 'apply'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production-db
@@ -59,6 +82,107 @@ jobs:
       MODE: ${{ inputs.mode }}
       FROM: ${{ inputs.from }}
       TO: ${{ inputs.to }}
+      REAPPLY: ${{ inputs.reapply }}
+      VERIFY: ${{ inputs.verify }}
+      CONFIRM: ${{ inputs.confirm }}
+      COPY_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+    steps:
+      - name: Check the inputs and the secret
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          [[ "$FROM" =~ ^[0-9]{1,3}$ && "$TO" =~ ^[0-9]{1,3}$ ]] || { echo "from and to must be migration numbers"; exit 1; }
+          (( 10#$FROM <= 10#$TO )) || { echo "from must not be after to"; exit 1; }
+          for n in $REAPPLY; do [[ "$n" =~ ^[0-9]{1,3}$ ]] || { echo "reapply must be migration numbers"; exit 1; }; done
+          for v in $VERIFY; do [[ "$v" =~ ^verify-[a-z0-9-]+\.sql$ ]] || { echo "verify must be supabase/ci verify-*.sql file names"; exit 1; }; done
+          [[ -n "$DATABASE_URL" ]] || { echo "Add the secret DATABASE_URL to the environment production-db first"; exit 1; }
+          if [[ "$MODE" == apply && "$CONFIRM" != APPLY ]]; then
+            echo "apply needs confirm = APPLY (after taking a backup)"; exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the named files exist
+        run: |
+          for v in $VERIFY; do [[ -f "supabase/ci/$v" ]] || { echo "no such verify file: $v"; exit 1; }; done
+          for n in $REAPPLY; do
+            compgen -G "supabase/migrations/$(printf '%03d' "$((10#$n))")_*.sql" >/dev/null || { echo "no migration $n"; exit 1; }
+          done
+
+      # Same pinned CLI as migrations.yml.
+      - name: Install the Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.113.0
+
+      - name: Start the throwaway database
+        run: supabase db start
+
+      # Structure only. `db dump` is schema-only unless --data-only; the
+      # Supabase-managed schemas are left out, so the triggers our
+      # migrations put on auth.users (account provisioning) are read
+      # separately. The ledger is file names and hashes, not customer data.
+      - name: Copy the live structure (read only)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          umask 077
+          supabase db dump --db-url "$DATABASE_URL" --role-only -f "$RUNNER_TEMP/roles.sql"
+          supabase db dump --db-url "$DATABASE_URL" -f "$RUNNER_TEMP/schema.sql"
+          psql "$DATABASE_URL" -X -A -t -q -v ON_ERROR_STOP=1 \
+            -c "select pg_get_triggerdef(t.oid) || ';' from pg_trigger t where t.tgrelid = 'auth.users'::regclass and not t.tgisinternal" \
+            > "$RUNNER_TEMP/auth-triggers.sql"
+          if [[ "$(psql "$DATABASE_URL" -X -A -t -q -c "select to_regclass('public.migration_ledger') is not null")" == t ]]; then
+            psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 \
+              -c "\\copy (select file_name, sha256, applied_at, applied_by from public.migration_ledger) to '$RUNNER_TEMP/ledger.csv' csv"
+          fi
+          echo "roles: $(grep -c . "$RUNNER_TEMP/roles.sql") lines, schema: $(grep -c . "$RUNNER_TEMP/schema.sql") lines, auth.users triggers: $(grep -c . "$RUNNER_TEMP/auth-triggers.sql")"
+
+      # Supabase's documented restore: roles, then schema, in one
+      # transaction, stopping at the first error.
+      - name: Restore it into the throwaway database
+        run: |
+          psql "$COPY_DB_URL" -X -q --single-transaction -v ON_ERROR_STOP=1 \
+            -f "$RUNNER_TEMP/roles.sql" -f "$RUNNER_TEMP/schema.sql" -f "$RUNNER_TEMP/auth-triggers.sql"
+          if [[ -f "$RUNNER_TEMP/ledger.csv" ]]; then
+            psql "$COPY_DB_URL" -X -q -v ON_ERROR_STOP=1 \
+              -c "\\copy public.migration_ledger (file_name, sha256, applied_at, applied_by) from '$RUNNER_TEMP/ledger.csv' csv"
+          fi
+
+      - name: Rehearse the migrations on the copy
+        env:
+          SKIP_BACKUP: '1'
+        run: |
+          DATABASE_URL="$COPY_DB_URL" scripts/apply-migrations.sh "$FROM" "$TO"
+          for n in $REAPPLY; do DATABASE_URL="$COPY_DB_URL" scripts/apply-migrations.sh "$n" "$n"; done
+
+      - name: Run the verify files on the copy
+        if: inputs.verify != ''
+        run: |
+          for v in $VERIFY; do
+            echo "::group::$v"
+            supabase db query --local --file "supabase/ci/$v"
+            echo "::endgroup::"
+          done
+
+      - name: Throw the copy away
+        if: always()
+        run: |
+          supabase stop --no-backup || true
+          rm -f "$RUNNER_TEMP/roles.sql" "$RUNNER_TEMP/schema.sql" "$RUNNER_TEMP/auth-triggers.sql" "$RUNNER_TEMP/ledger.csv"
+
+  migrations:
+    needs: rehearse
+    # check: read only, no rehearsal. apply: only after the rehearsal passed.
+    if: ${{ !cancelled() && (inputs.mode == 'check' || (inputs.mode == 'apply' && needs.rehearse.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production-db
+    env:
+      MODE: ${{ inputs.mode }}
+      FROM: ${{ inputs.from }}
+      TO: ${{ inputs.to }}
+      REAPPLY: ${{ inputs.reapply }}
       CONFIRM: ${{ inputs.confirm }}
     steps:
       - name: Check the inputs and the secret
@@ -183,4 +307,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SKIP_BACKUP: '1'
-        run: scripts/apply-migrations.sh "$FROM" "$TO"
+        run: |
+          for n in $REAPPLY; do [[ "$n" =~ ^[0-9]{1,3}$ ]] || { echo "reapply must be migration numbers"; exit 1; }; done
+          scripts/apply-migrations.sh "$FROM" "$TO"
+          for n in $REAPPLY; do scripts/apply-migrations.sh "$n" "$n"; done
