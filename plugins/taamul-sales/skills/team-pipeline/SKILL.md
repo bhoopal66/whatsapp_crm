@@ -45,10 +45,14 @@ quotas aren't visible anywhere, ask once and remember for the session.
 From the CRM: active users reporting to the leader (manager
 hierarchy, role hierarchy, or the provided list - whichever the org's
 schema actually models). Taamul deals name each rep through
-`owner {user_id, name}`, but Taamul does not expose who reports to
-whom: with Taamul only, take the reps from the leader's list of names
-(ask once when "my team" is not otherwise known) and match each by
-`owner.name`.
+`owner {user_id, name}`. With `list_members` (`members:read`), find the
+leader by name, take the team ids in their `leads`, and the reps are
+`list_members` with each `team_id`; their `user_id` is the deals'
+`owner.user_id`. A leader who leads no team, or two people with the
+leader's name: ask once. Without `list_members` (no `members:read`),
+Taamul does not expose who reports to whom: take the reps from the
+leader's list of names (ask once when "my team" is not otherwise known)
+and match each by `owner.name`.
 
 ## Step 3 - Pull team opportunities
 

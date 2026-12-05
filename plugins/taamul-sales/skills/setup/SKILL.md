@@ -90,7 +90,10 @@ gets a zero-touch first open.
      each what is on and what a missing scope would add: `deals:read`
      unlocks pipelines, stages and deals (`list_pipelines`,
      `list_deals`, `get_deal`); `tasks:read` unlocks open follow-up
-     tasks (`list_tasks`); `tasks:write`, with writes on, unlocks
+     tasks (`list_tasks`); `members:read` unlocks the team roster
+     (`list_members`: names, roles, teams and their leaders), so
+     team-pipeline, rep-context and route-lead find people by name;
+     `tasks:write`, with writes on, unlocks
      creating a follow-up task (`create_task`), which notifies its
      assignee, and only when the user asks or agrees to a task shown to
      them; `deals:write`, with writes on, unlocks changing a deal
