@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Added: missed calls in the sales plugin's daily briefing
+
+- With a key that has `calls:read`, **daily-briefing** shows the calls nobody answered since the previous working day: who called, how often, and whether each was called back, answered on WhatsApp, or is still waiting, with the open missed-call task's holder.
+- It offers a call back or a short WhatsApp message for the ones still waiting, sent only when you ask. It never reads call transcripts.
+
 ### Added: phone calls and call transcripts through the public API and the MCP server (**Migration required: 398**)
 
 - `GET /api/v1/calls` and `GET /api/v1/calls/{id}` (new scope `calls:read`) list your calls with customers: direction, missed or answered, the agent, the outcome they picked, times, and the customer, chat and deal.
