@@ -71,10 +71,16 @@ like the rep.
 ## Step 2 - Find waiting chats
 
 Taamul: `list_conversations` with status open (add pending only when
-the user asks), paging through every page. The list is ordered by when
-each chat was created, not by its last message, so never stop early: a
-chat opened months ago may have a customer message from an hour ago.
-Skip chats whose `last_message_at` is outside the lookback. For each
+the user asks) and `last_message_since` set to the start of the
+lookback, so only chats with a message inside it come back; for "my
+chats", add `assigned_to` with the user's own user id (as they gave
+it, or the `owner.user_id` of deals they confirm are theirs; never
+guessed), and for one stage, `chat_tag_id` from
+`list_chat_tags`. Page through every page of that filtered list. The
+list is ordered by when each chat was created, not by its last message,
+so never stop early. Without `last_message_since` (an older server that
+refuses it), list all open chats and skip those whose `last_message_at`
+is outside the lookback. For each
 remaining chat, `list_messages` and keep the chat when the customer
 wrote last: the newest message is from the customer, or only bot or
 auto-reply messages follow it (a bot answer is not a reply from us; say

@@ -248,8 +248,10 @@ the same key.
 ### `GET /api/v1/contacts`
 
 List contacts, newest first. Scope: `contacts:read`. Paginated (see
-[Pagination](#pagination)). Optional filter: `?search=` (matches name
-or phone).
+[Pagination](#pagination)). Optional filters: `?search=` (matches name
+or phone), `?opted_out=true` / `false`, `?lead_source=` (one of the
+values below) and `?created_since=` (ISO 8601 with a time zone). A
+filter value that is not valid is `400 bad_request`.
 
 ```json
 {
@@ -325,9 +327,19 @@ contact in another account returns `404`.
 ### `GET /api/v1/conversations`
 
 List conversations, newest first. Scope: `conversations:read`.
-Paginated. Optional filters: `?status=` (`open` / `pending` / `closed`)
-and `?contact_id=`. Each conversation embeds its contact and names its
-chat tag:
+Paginated. Optional filters:
+- `?status=` (`open` / `pending` / `closed`) and `?contact_id=`;
+- `?assigned_to=`: the assigned agent's user id, or `none` for
+  unassigned chats;
+- `?chat_tag_id=`: a tag id from [`GET /api/v1/chat-tags`](#get-apiv1chat-tags),
+  or `none` for untagged chats; `?chat_sub_tag_id=`;
+- `?last_message_since=`: only chats with a message at or after this
+  time (ISO 8601 with a time zone);
+- `?unread=true` (or `false`): chats with (or without) unread customer
+  messages.
+
+A filter value that is not valid is `400 bad_request`, never ignored.
+Each conversation embeds its contact and names its chat tag:
 
 ```json
 {

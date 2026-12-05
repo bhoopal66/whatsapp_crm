@@ -202,8 +202,15 @@ export class TaamulClient {
     limit?: number;
     cursor?: string;
     search?: string;
+    opted_out?: boolean;
+    lead_source?: string;
+    created_since?: string;
   }): Promise<Paginated<unknown>> {
-    return this.list('/contacts', query);
+    const { opted_out, ...rest } = query;
+    return this.list('/contacts', {
+      ...rest,
+      opted_out: opted_out === undefined ? undefined : String(opted_out),
+    });
   }
 
   getContact(id: string): Promise<{ data: unknown }> {
@@ -225,8 +232,17 @@ export class TaamulClient {
     cursor?: string;
     status?: string;
     contact_id?: string;
+    assigned_to?: string;
+    chat_tag_id?: string;
+    chat_sub_tag_id?: string;
+    last_message_since?: string;
+    unread?: boolean;
   }): Promise<Paginated<unknown>> {
-    return this.list('/conversations', query);
+    const { unread, ...rest } = query;
+    return this.list('/conversations', {
+      ...rest,
+      unread: unread === undefined ? undefined : String(unread),
+    });
   }
 
   getConversation(id: string): Promise<{ data: unknown }> {
