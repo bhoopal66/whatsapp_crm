@@ -20,6 +20,15 @@ and polish.
 - The MCP server (0.6.0) gains `record_opt_out`. The `taamul-sales` plugin's **inbox-sweep** spots a customer who clearly asks to stop, quotes their words, and records the opt-out when you agree. Scheduled runs only report it.
 - No migration. Grant `contacts:opt_out` to the key in Settings → Integrations → API keys.
 
+### Tooling: rehearse migrations on a copy before applying them
+
+No migration. The "Apply migrations" Action has a new **rehearse** mode,
+and **apply** now runs it first: the live database's structure (no
+customer rows) is copied into a throwaway Supabase in Docker on the
+runner, the range (plus any `reapply` numbers) is applied there and the
+chosen verify files run against it; the live database is touched only
+if that passes. `docs/docker.md`.
+
 ### Added: missed calls in the sales plugin's daily briefing
 
 - With a key that has `calls:read`, **daily-briefing** shows the calls nobody answered since the previous working day: who called, how often, and whether each was called back, answered on WhatsApp, or is still waiting, with the open missed-call task's holder.
