@@ -1260,7 +1260,7 @@ refused at delivery time.
 
 ## Roadmap
 
-The public API covers messaging, contacts, contacts (and recording an opt-out), conversations (read, assign and tag), phone calls and their transcripts (read),
+The public API covers messaging, contacts (and recording an opt-out), conversations (read, assign and tag), phone calls and their transcripts (read),
 broadcasts, outbound webhooks, pipelines and deals (read, create and
 update), follow-up tasks (read, create, complete and change) and message templates (read).
 Future ideas (flows, a delivery queue for webhooks) are not yet
