@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: chat tags through the public API and the MCP server
+
+- `GET /api/v1/chat-tags` (scope `conversations:read`) lists the workspace's chat tags with their sub-tags and each tag's "when does this tag apply" hint.
+- `PUT /api/v1/conversations/{id}/chat-tag` (new scope `conversations:tag`) sets or clears a chat's tag and sub-tag, as an agent does from the chat header.
+  - A change runs your chat tag automations, which may message the customer, exactly as in the app.
+  - `expected_chat_tag_id` refuses the change (409) if someone retagged the chat meanwhile.
+- The MCP server (0.4.0) gains `list_chat_tags` and `set_chat_tag`. The `taamul-sales` plugin's **inbox-sweep** suggests a tag where one of your tags clearly fits a chat, and tags the chats you pick.
+- No migration. Grant `conversations:tag` to the key in Settings → Integrations → API keys.
+
 ### Added: complete and change follow-up tasks through the public API and the MCP server
 
 - `GET /api/v1/tasks/{id}` reads one task. `PATCH /api/v1/tasks/{id}` (scope `tasks:write`) marks it done, cancels or reopens it, or changes its title, note, due time or assignee.

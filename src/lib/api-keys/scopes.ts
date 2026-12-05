@@ -21,6 +21,10 @@ export const API_SCOPES = [
   'conversations:read',
   // Hand a chat to a person or release it (POST …/{id}/assign).
   'conversations:assign',
+  // Set or clear a chat's tag and sub-tag (PUT …/{id}/chat-tag). It
+  // runs the workspace's chat_tag_set automations, which may message
+  // the customer, so it is a scope of its own.
+  'conversations:tag',
   'broadcasts:send',
   'webhooks:manage',
   // Taamul Compass (the ERP) integration — docs/compass.md. Separate
@@ -53,6 +57,8 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'contacts:write': 'Create and update contacts',
   'conversations:read': 'List and read conversations',
   'conversations:assign': 'Assign conversations to team members',
+  'conversations:tag':
+    "Set a conversation's chat tag (runs your chat tag automations)",
   'broadcasts:send': 'Launch broadcast campaigns',
   'webhooks:manage': 'Register and manage outbound event webhooks',
   'compass_contacts:read': 'Taamul Compass: read synced customer records',

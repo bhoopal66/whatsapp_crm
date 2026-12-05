@@ -91,6 +91,7 @@ when their guard is set.
 | `list_deals`         | read      | `deals:read`         | List deals, filter by status/pipeline/stage/contact/owner |
 | `get_deal`           | read      | `deals:read`         | Read one deal, stage and owner named            |
 | `list_templates`     | read      | `templates:read`     | List message templates, sendable ones first, with their variables in send order |
+| `list_chat_tags`     | read      | `conversations:read` | List the chat tags (with hints and sub-tags)    |
 | `list_tasks`         | read      | `tasks:read`         | List follow-up tasks, filter by status/link/assignee |
 | `get_task`           | read      | `tasks:read`         | Read one follow-up task                         |
 | `send_message`       | write     | `messages:send`      | Send a WhatsApp message (text/template/media), once per call |
@@ -98,6 +99,7 @@ when their guard is set.
 | `update_contact`     | write     | `contacts:write`     | Update a contact's name, email or company       |
 | `create_deal`        | write     | `deals:write`        | Open a deal (first stage by default, the chat's contact and agent); the same call after a timeout never creates a second one |
 | `update_deal`        | write     | `deals:write`        | Change a deal's stage, status, value, close date, notes or owner; `if_updated_at` refuses a stale write |
+| `set_chat_tag`       | write     | `conversations:tag`  | Set or clear a chat's tag and sub-tag (runs the chat tag automations); `expected_chat_tag_id` refuses a stale change |
 | `assign_conversation`| write     | `conversations:assign` | Hand a chat to a team member or release it; `expected_assigned_to` refuses a stale change |
 | `create_task`        | write     | `tasks:write`        | Create a follow-up task (notifies its assignee); the same call after a timeout never creates a second one |
 | `update_task`        | write     | `tasks:write`        | Complete, cancel or reopen a task, or change its title, note, due time or assignee; `if_updated_at` refuses a stale change |

@@ -35,6 +35,9 @@ filter, and the public API (conversations carry `chat_tag` /
   `PUT /api/conversations/[id]/chat-tags` (the caller's RLS client via
   `writeConversationChatTags`), which dispatches `chat_tag_set` in
   `after()` only when something changed (`dispatchChatTagSet`). The
+  public API (`PUT /api/v1/conversations/{id}/chat-tag`, scope
+  `conversations:tag`, service role scoped to the key's account, never
+  a personal chat) does the same, suggestion clearing included. The
   automation step and the flow node write through the same helper; a
   chain of tag-triggered tag writes stops at depth 3
   (`vars._chat_tag_chain_depth`). `chatTagTriggerMatches` fires on

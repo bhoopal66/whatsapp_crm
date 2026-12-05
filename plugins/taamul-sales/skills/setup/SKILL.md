@@ -100,12 +100,16 @@ gets a zero-touch first open.
      (after a check for an open deal for the same thing) and created only
      when the user asks or agrees; `conversations:assign`, with writes
      on, unlocks handing a chat to a team member (`assign_conversation`,
-     used by route-lead), only on the user's go-ahead. Without `deals:read`, deals come from
+     used by route-lead), only on the user's go-ahead;
+     `conversations:tag`, with writes on, unlocks tagging the chats the
+     user picks (`set_chat_tag`, used by inbox-sweep), which runs the
+     workspace's chat tag automations. Without `deals:read`, deals come from
      another connected CRM or an upload; without `tasks:write`, a
      follow-up stays a line in the output; without `deals:write`, a deal
      change or a new deal is a checklist for the Taamul pipeline board;
      without `conversations:assign`, a chat handoff is a note to apply in
-     the Taamul inbox.
+     the Taamul inbox; without `conversations:tag`, a suggested tag is a
+     note for the inbox.
    - On Microsoft 365, a Teams meeting carries a transcript link only when
      it was transcribed; in-room and dial-in meetings have none, so say
      "no transcripts for non-Teams meetings", not "no transcripts".

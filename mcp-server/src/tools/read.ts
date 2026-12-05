@@ -171,6 +171,18 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
   );
 
   server.registerTool(
+    'list_chat_tags',
+    {
+      title: 'List chat tags',
+      description:
+        "List the workspace's chat tags, the labels the team uses to mark where a WhatsApp chat stands: each main tag with its id, name, colour, hint (when it applies, as the admin wrote it), its sub-tag caption (e.g. \"Bank\") and its sub-tags. A conversation carries at most one main tag and one of its sub-tags (get_conversation shows them). Needs the conversations:read scope.",
+      inputSchema: {},
+      annotations: { ...READ_ONLY, title: 'List chat tags' },
+    },
+    handle(async () => jsonResult(await client.listChatTags())),
+  );
+
+  server.registerTool(
     'get_task',
     {
       title: 'Get task',

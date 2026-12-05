@@ -184,6 +184,31 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
   );
 
   server.registerTool(
+    'set_chat_tag',
+    {
+      title: 'Set chat tag',
+      description:
+        "Set or clear a WhatsApp chat's chat tag (and sub-tag), as an agent does from the chat header. Take ids from list_chat_tags; chat_tag_id null clears both. Leave chat_sub_tag_id out to keep the chat's sub-tag when the main tag is unchanged (it is cleared when the main tag changes); null clears it. A sub-tag must belong to the main tag. Pass expected_chat_tag_id (the chat_tag id you read, or null if untagged) so the change is refused with a conflict if someone retagged the chat meanwhile. A change runs the workspace's chat tag automations, which may send the customer a message, exactly as when a person tags the chat. Needs the conversations:tag scope. Say which chat and which tag, and get the user's go-ahead first.",
+      inputSchema: {
+        conversation_id: z.string().describe('Conversation id.'),
+        chat_tag_id: z.string().nullable().describe('Main tag id from list_chat_tags, or null to clear the tags.'),
+        chat_sub_tag_id: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('A sub-tag of that main tag, or null to clear it. Left out: kept if the main tag is unchanged.'),
+        expected_chat_tag_id: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("The chat's main tag id as last read (null if untagged)."),
+      },
+      annotations: { title: 'Set chat tag', readOnlyHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    handle(async ({ conversation_id, ...body }) => jsonResult(await client.setChatTag(conversation_id, body))),
+  );
+
+  server.registerTool(
     'assign_conversation',
     {
       title: 'Assign conversation',

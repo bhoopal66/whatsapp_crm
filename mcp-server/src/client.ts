@@ -233,6 +233,18 @@ export class TaamulClient {
     return this.request('GET', `/conversations/${encodeURIComponent(id)}`);
   }
 
+  listChatTags(): Promise<{ data: unknown }> {
+    return this.request('GET', '/chat-tags');
+  }
+
+  setChatTag(id: string, body: unknown): Promise<{ data: unknown }> {
+    // Setting the same tags again changes nothing and runs no
+    // automation: safe to repeat.
+    return this.request('PUT', `/conversations/${encodeURIComponent(id)}/chat-tag`, {
+      body,
+    });
+  }
+
   assignConversation(id: string, body: unknown): Promise<{ data: unknown }> {
     // Setting the same assignee again changes nothing: safe to repeat.
     return this.request('POST', `/conversations/${encodeURIComponent(id)}/assign`, {
