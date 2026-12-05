@@ -89,7 +89,8 @@ changed the deal meanwhile, the change is refused and shown again.
 
 With `calls:read` it reads your phone calls (who called, when, missed
 or answered, the outcome), and with `calls:transcripts` a call's
-transcript, so **call-summary** can work from a Taamul phone call.
+transcript, so **call-summary** can work from a Taamul phone call, and
+**daily-briefing** lists missed calls with whether each was called back.
 Every transcript read is written to Taamul's call access log against the
 member who created the key, and is refused when the recording can no
 longer be opened.
