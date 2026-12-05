@@ -63,7 +63,7 @@ it. Grant the minimum.
 | `deals:read`                 | List and read pipelines and deals                        |
 | `deals:write`                | Change deals: stage, status, value, close date, owner    |
 | `tasks:read`                 | List and read tasks                                      |
-| `tasks:write`                | Create follow-up tasks                                   |
+| `tasks:write`                | Create, complete and change follow-up tasks              |
 | `templates:read`             | List message templates and whether they can be sent      |
 
 A key with **no scopes** still authenticates and can call
@@ -961,6 +961,30 @@ repeated key answers `200` with the task the first request created; a
 new task answers `201`. A link or assignee that is not found is `400
 bad_request` and nothing is created.
 
+### `GET /api/v1/tasks/{id}`
+
+Scope: `tasks:read`. One task, in the shape above. A task of another
+workspace, or a malformed id, is `404 not_found`.
+
+### `PATCH /api/v1/tasks/{id}`
+
+Scope: `tasks:write`. Changes only the fields given and answers the
+task as it now is.
+
+| Field | |
+|---|---|
+| `status` | `done` completes it, `cancelled` drops it, `open` reopens it. `completed_at` is set when it leaves `open` and cleared when it reopens |
+| `title` | At most 300 characters |
+| `note` | At most 4000 characters, or `null` to clear |
+| `due_at` | ISO 8601 time **with a time zone**, or `null` to clear |
+| `assigned_to` | User id of an active owner, admin, team leader or agent (they get a notification), or `null` to unassign |
+| `if_updated_at` | The task's `updated_at` as you read it: the change is refused with `409 conflict` if the task changed since |
+
+A task's contact, conversation, deal and kind never change; any other
+field is `400 bad_request`. This works on every task in the workspace,
+including ones the app or the phone system created (a missed-call
+callback can be completed here).
+
 ### Taamul Compass endpoints
 
 `/api/v1/compass/contacts` (customer sync into a dedicated
@@ -1142,6 +1166,6 @@ refused at delivery time.
 
 The public API covers messaging, contacts, conversations,
 broadcasts, outbound webhooks, pipelines and deals (read, create and
-update), follow-up tasks (read and create) and message templates (read).
+update), follow-up tasks (read, create, complete and change) and message templates (read).
 Future ideas (flows, a delivery queue for webhooks) are not yet
 scheduled.

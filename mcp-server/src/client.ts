@@ -317,6 +317,17 @@ export class TaamulClient {
     return this.list('/tasks', query);
   }
 
+  getTask(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/tasks/${encodeURIComponent(id)}`);
+  }
+
+  updateTask(id: string, body: unknown): Promise<{ data: unknown }> {
+    // Only the fields given are written, so the same call made again
+    // writes the same values: safe to repeat after a timeout (unless it
+    // carries if_updated_at, which its own first write has moved on).
+    return this.request('PATCH', `/tasks/${encodeURIComponent(id)}`, { body });
+  }
+
   async createTask(body: unknown): Promise<{ data: unknown }> {
     // As for broadcasts: the same call made again (after a timeout) takes
     // the same key and is answered with the task it created. Only a

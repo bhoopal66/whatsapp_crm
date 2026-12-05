@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: complete and change follow-up tasks through the public API and the MCP server
+
+- `GET /api/v1/tasks/{id}` reads one task. `PATCH /api/v1/tasks/{id}` (scope `tasks:write`) marks it done, cancels or reopens it, or changes its title, note, due time or assignee.
+  - Only the fields given change. A task's contact, chat, deal and kind never change.
+  - `if_updated_at` refuses the change (409) if someone changed the task meanwhile.
+  - A new assignee must be an active agent, team leader, admin or owner, and gets the usual notification.
+- The MCP server (0.3.0) gains `get_task` and `update_task`. The `taamul-sales` plugin's **log-activity** skill offers to mark an open task done when the call or chat you log answers it, on your go-ahead.
+- No migration. Keys that already have `tasks:write` can use it.
+
 ### Added: first and last calls in the Call report (**Migration required: 397**)
 
 - The Call report (Calls → Call report) has a new section, **First and last calls**, which shows when each person starts and finishes work: their first call, their last call, when their calls ended, the time from first to finish and how many calls. Over a week, a month or custom days it shows each person's usual first and last call and a cell for every day.

@@ -117,6 +117,26 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
   );
 
   server.registerTool(
+    'update_task',
+    {
+      title: 'Update task',
+      description:
+        "Change a follow-up task in Taamul Connect: only the fields given are written. status done completes it, cancelled drops it, open reopens it. due_at is an ISO 8601 time with a time zone, or null to clear. assigned_to is a user id of an active agent, team leader, admin or owner (they get a notification), or null to unassign. The task's contact, conversation, deal and kind never change. Pass if_updated_at (the updated_at you read with get_task or list_tasks) so the change is refused with a conflict if someone changed the task meanwhile; then read it again and show the user. Needs the tasks:write scope. This changes a task the team works from: say which task and what changes, and get the user's go-ahead first.",
+      inputSchema: {
+        id: z.string().describe('Task id.'),
+        status: z.enum(['open', 'done', 'cancelled']).optional(),
+        title: z.string().optional().describe('At most 300 characters.'),
+        note: z.string().nullable().optional().describe('Replaces the note; null clears it. At most 4000 characters.'),
+        due_at: z.string().nullable().optional().describe('ISO 8601 time with a time zone, or null to clear.'),
+        assigned_to: z.string().nullable().optional().describe('User id, or null to unassign.'),
+        if_updated_at: z.string().optional().describe("The task's updated_at as last read."),
+      },
+      annotations: { title: 'Update task', readOnlyHint: false, openWorldHint: false },
+    },
+    handle(async ({ id, ...body }) => jsonResult(await client.updateTask(id, body))),
+  );
+
+  server.registerTool(
     'update_deal',
     {
       title: 'Update deal',
