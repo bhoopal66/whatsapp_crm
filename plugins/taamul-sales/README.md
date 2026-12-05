@@ -41,6 +41,8 @@ Give the key only the scopes you want used:
 - `deals:read` for pipelines and deals (and `deals:write` to change
   them), and `tasks:read` for follow-up tasks;
 - `conversations:assign` so lead routing can hand a chat to its owner;
+- `conversations:tag` so the inbox sweep can tag the chats you pick
+  (a tag runs your chat tag automations, which may message the customer);
 - `templates:read` so skills can pick an approved template outside the
   24-hour window;
 - add `messages:send` (and `contacts:write`) to send, and `tasks:write`

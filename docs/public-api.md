@@ -53,6 +53,7 @@ it. Grant the minimum.
 | `contacts:write`             | Create and update contacts                               |
 | `conversations:read`         | List and read conversations                              |
 | `conversations:assign`       | Assign conversations to team members                     |
+| `conversations:tag`          | Set a conversation's chat tag (runs your chat tag automations) |
 | `broadcasts:send`            | Launch broadcast campaigns                               |
 | `webhooks:manage`            | Register and manage outbound webhooks                    |
 | `compass_contacts:read`      | Read customers synced from Taamul Compass                |
@@ -392,6 +393,35 @@ It is an explicit assignment by the caller; automatic round-robin
 assignment stays the app's own. A personal chat answers `404`, as
 everywhere in this API. Sending the same assignee again changes
 nothing.
+
+### `GET /api/v1/chat-tags`
+
+Scope: `conversations:read`. The workspace's chat tags, the labels the
+team uses to mark where a chat stands. Main tags in display order, each
+`{ id, name, color, hint, sub_tag_title, sub_tags: [{ id, name, color }] }`.
+`hint` is the admin's "when does this tag apply" text (or `null`);
+`sub_tag_title` captions the sub-tags (e.g. "Bank"). Admins define tags
+in **Settings → Chat tags**; the API only reads them.
+
+### `PUT /api/v1/conversations/{id}/chat-tag`
+
+Scope: `conversations:tag`. Sets or clears the chat's tag and sub-tag,
+as an agent does from the chat header, and answers the conversation as
+it is now.
+
+| Field | |
+|---|---|
+| `chat_tag_id` | Required: a main tag id, or `null` to clear the tag and sub-tag |
+| `chat_sub_tag_id` | Optional: a sub-tag of that main tag, or `null` to clear it. Left out, the chat keeps its sub-tag while the main tag is unchanged, and loses it when the main tag changes |
+| `expected_chat_tag_id` | Optional: the chat's main tag id as you read it (`null` if untagged). If the tag has changed since, nothing changes and the answer is `409 conflict`, unless the chat already has `chat_tag_id` |
+
+A tag that is gone, a sub-tag of another tag, or a sub-tag used as a
+main tag is `400 bad_request`. A personal chat answers `404`.
+
+A change works as it does in the app: the workspace's **chat tag
+automations** run (and may message the customer), and Jev's tag
+suggestion on the chat is cleared. Setting the tags the chat already
+has changes nothing and runs no automation.
 
 ### `GET /api/v1/conversations/{id}/messages`
 
@@ -1164,7 +1194,7 @@ refused at delivery time.
 
 ## Roadmap
 
-The public API covers messaging, contacts, conversations,
+The public API covers messaging, contacts, conversations (read, assign and tag),
 broadcasts, outbound webhooks, pipelines and deals (read, create and
 update), follow-up tasks (read, create, complete and change) and message templates (read).
 Future ideas (flows, a delivery queue for webhooks) are not yet
