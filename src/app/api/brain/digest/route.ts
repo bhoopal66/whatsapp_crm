@@ -46,7 +46,7 @@ export async function GET(request: Request) {
           .eq('user_id', named)
           .eq('account_id', ctx.accountId)
           .is('deactivated_at', null)
-          .neq('role', 'bank_guest')
+          .neq('account_role', 'bank_guest')
           .maybeSingle();
         if (error) throw new Error('member read failed');
         if (!data) throw new BrainHttpError(404, 'Not found');
