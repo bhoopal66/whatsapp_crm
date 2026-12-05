@@ -1,0 +1,384 @@
+"""Tests for the WhatsApp extractor sidecar. No real backup, no network:
+the upstream run is stubbed behind create_app(runner=...), or Popen is
+faked to check what the real run_upstream hands the child.
+
+    python3 -m venv .venv && .venv/bin/pip install -r requirements.txt \
+      && .venv/bin/pip install -r requirements-dev.txt
+    .venv/bin/python -m pytest -q
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import logging
+import os
+import stat
+import subprocess
+import sys
+import threading
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import safety  # noqa: E402
+import server  # noqa: E402
+
+TOKEN = "t" * 40
+PHONE = "971501234567"
+KEY = "ab" * 32
+JID = f"{PHONE}@s.whatsapp.net"
+
+
+def chat(name, n=1):
+    return {
+        "name": name,
+        "type": "android",
+        "messages": {
+            str(i): {"key_id": f"K{name}{i}", "data": f"hello {i}", "media": False}
+            for i in range(n)
+        },
+    }
+
+
+def fake_result(media_root=""):
+    return {
+        "chats": {
+            JID: chat("customer", 2),
+            "120363000000000000@g.us": chat("group", 3),
+            f"{PHONE}9@s.whatsapp.net": chat("other", 1),
+            "000000000000000": chat("calls", 1),
+        },
+        "lid_jids": [],
+        "missing": {JID: ["Media/x.jpg"], "120363000000000000@g.us": ["Media/g.jpg"]},
+        "media_root": media_root,
+    }
+
+
+def make_client(tmp_path, runner=None, token=TOKEN, **kw):
+    work = tmp_path / "work"
+    app = server.create_app(
+        token=token, work_root=str(work), runner=runner or (lambda job, d: fake_result()), **kw
+    )
+    return TestClient(app), work
+
+
+def post(client, token=TOKEN, fields=None, files=None):
+    data = {"source": "android_crypt15", "key": KEY, "phone": PHONE}
+    data.update(fields or {})
+    data = {k: v for k, v in data.items() if v is not None}
+    up = {"backup": ("msgstore.db.crypt15", b"x" * 100)}
+    up.update(files or {})
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    return client.post("/extract", data=data, files=up, headers=headers)
+
+
+# --- auth -----------------------------------------------------------------
+
+
+def test_missing_and_wrong_token_401(tmp_path):
+    client, _ = make_client(tmp_path)
+    assert post(client, token=None).status_code == 401
+    r = post(client, token="wrong")
+    assert r.status_code == 401 and r.json() == {"error": "unauthorized"}
+
+
+def test_unset_token_always_401(tmp_path):
+    client, _ = make_client(tmp_path, token=None)
+    assert post(client, token=TOKEN).status_code == 401
+    assert post(client, token="").status_code == 401
+
+
+def test_healthz_no_auth(tmp_path):
+    client, _ = make_client(tmp_path)
+    assert client.get("/healthz").json() == {"ok": True, "upstream": "66e0161"}
+
+
+# --- limits ---------------------------------------------------------------
+
+
+def test_busy_503_at_once(tmp_path):
+    entered, release = threading.Event(), threading.Event()
+
+    def slow(job, deadline):
+        entered.set()
+        release.wait(10)
+        return fake_result()
+
+    client, _ = make_client(tmp_path, runner=slow)
+    out = {}
+    t = threading.Thread(target=lambda: out.setdefault("r", post(client)))
+    t.start()
+    assert entered.wait(10)
+    second = post(client)
+    release.set()
+    t.join(10)
+    assert second.status_code == 503 and second.json() == {"error": "busy"}
+    assert out["r"].status_code == 200
+
+
+def test_too_large_413(tmp_path, monkeypatch):
+    monkeypatch.setitem(server.FILE_LIMITS, "backup", 50)
+    client, work = make_client(tmp_path)
+    r = post(client)
+    assert r.status_code == 413 and r.json() == {"error": "too_large"}
+    assert os.listdir(work) == []
+
+
+def test_too_large_content_length(tmp_path):
+    client, _ = make_client(tmp_path)
+    r = client.post(
+        "/extract",
+        content=b"x",
+        headers={
+            "Authorization": f"Bearer {TOKEN}",
+            "Content-Length": str(server.TOTAL_LIMIT + 1),
+            "Content-Type": "multipart/form-data; boundary=x",
+        },
+    )
+    assert r.status_code == 413
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"phone": "12345"},
+        {"phone": "97150' OR 1=1"},
+        {"source": "ios"},
+        {"key": "zz" * 32},
+        {"key": None},
+        {"source": "android_plain"},  # a key with a plain db
+        {"extra": "1"},
+    ],
+)
+def test_bad_request_400(tmp_path, fields):
+    client, _ = make_client(tmp_path)
+    r = post(client, fields=fields)
+    assert r.status_code == 400 and r.json() == {"error": "bad_request"}
+
+
+# --- the phone filter -----------------------------------------------------
+
+
+def read_zip(resp):
+    return zipfile.ZipFile(io.BytesIO(resp.content))
+
+
+def test_only_the_one_chat_comes_back(tmp_path):
+    client, _ = make_client(tmp_path)
+    r = post(client)
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    z = read_zip(r)
+    chats = json.loads(z.read("chat.json"))
+    assert list(chats) == [JID]
+    manifest = json.loads(z.read("manifest.json"))
+    assert manifest == {
+        "upstream": "66e0161",
+        "jids": [JID],
+        "messages": 2,
+        "media_found": 0,
+        "media_missing": ["Media/x.jpg"],
+    }
+
+
+def test_filter_chats_unit():
+    chats = fake_result()["chats"]
+    chats["abc@lid"] = chat("lid")
+    chats["zzz@lid"] = chat("otherlid")
+    assert list(server.filter_chats(chats, PHONE, [])) == [JID]
+    assert sorted(server.filter_chats(chats, PHONE, ["abc@lid", "120363000000000000@g.us"])) == [
+        JID,
+        "abc@lid",
+    ]
+
+
+def test_no_chat_404(tmp_path):
+    client, _ = make_client(tmp_path, runner=lambda j, d: {"chats": {"1@g.us": chat("g")}})
+    assert post(client).json() == {"error": "no_chat"}
+
+
+def test_media_only_when_referenced(tmp_path):
+    root = tmp_path / "media"
+    (root / "Media" / "Images").mkdir(parents=True)
+    (root / "Media" / "Images" / "mine.jpg").write_bytes(b"MINE")
+    (root / "Media" / "Images" / "group.jpg").write_bytes(b"GROUP")
+    (root / "Media" / "Images" / "loose.jpg").write_bytes(b"LOOSE")
+    os.symlink("/etc/passwd", root / "Media" / "link.jpg")
+    res = fake_result(str(root))
+    res["chats"][JID]["messages"]["0"].update(media=True, data="Media/Images/mine.jpg")
+    res["chats"][JID]["messages"]["1"].update(media=True, data="Media/link.jpg")
+    res["chats"]["120363000000000000@g.us"]["messages"]["0"].update(
+        media=True, data="Media/Images/group.jpg"
+    )
+    client, _ = make_client(tmp_path, runner=lambda j, d: res)
+    z = read_zip(post(client))
+    assert sorted(n for n in z.namelist() if n.startswith("media/")) == [
+        "media/Media/Images/mine.jpg"
+    ]
+    assert z.read("media/Media/Images/mine.jpg") == b"MINE"
+    assert json.loads(z.read("manifest.json"))["media_found"] == 1
+
+
+# --- zip safety -----------------------------------------------------------
+
+
+def zip_with(tmp_path, name, mode=None):
+    path = tmp_path / "m.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        info = zipfile.ZipInfo(name)
+        if mode is not None:
+            info.external_attr = mode << 16
+        z.writestr(info, b"data")
+    return zipfile.ZipFile(path)
+
+
+@pytest.mark.parametrize(
+    "name,mode",
+    [
+        ("../x", None),
+        ("Media/../../x", None),
+        ("/etc/passwd", None),
+        ("C:/x", None),
+        ("link", stat.S_IFLNK | 0o777),
+        ("dev", stat.S_IFCHR | 0o600),
+    ],
+)
+def test_zip_refuses_unsafe_entries(tmp_path, name, mode):
+    with pytest.raises(safety.UnsafeArchive):
+        safety.index_zip(zip_with(tmp_path, name, mode))
+
+
+def test_zip_caps(tmp_path, monkeypatch):
+    monkeypatch.setattr(safety, "MAX_ZIP_ENTRIES", 0)
+    with pytest.raises(safety.UnsafeArchive):
+        safety.index_zip(zip_with(tmp_path, "ok.jpg"))
+    path = tmp_path / "bomb.zip"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("zeros.bin", b"\0" * (8 << 20))
+    monkeypatch.setattr(safety, "MAX_ZIP_ENTRIES", 10)
+    with pytest.raises(safety.UnsafeArchive):
+        safety.index_zip(zipfile.ZipFile(path))
+
+
+def test_zip_ok_entry(tmp_path):
+    idx = safety.index_zip(zip_with(tmp_path, "WhatsApp/Media/a.jpg", stat.S_IFREG | 0o644))
+    assert list(idx) == ["WhatsApp/Media/a.jpg"]
+
+
+# --- the network guard ----------------------------------------------------
+
+
+def test_network_guard_blocks_outbound():
+    code = (
+        "import sys; sys.path.insert(0, %r); import netguard, socket, urllib.request\n"
+        "netguard.install()\n"
+        "for f in (lambda: socket.create_connection(('example.com', 80)),\n"
+        "          lambda: urllib.request.urlopen('http://example.com'),\n"
+        "          lambda: socket.getaddrinfo('example.com', 443)):\n"
+        "    try:\n"
+        "        f(); print('LEAK'); sys.exit(1)\n"
+        "    except netguard.NetworkBlocked:\n"
+        "        pass\n"
+        "socket.getaddrinfo('127.0.0.1', 80)\n"
+        "print('BLOCKED')\n"
+    ) % os.path.dirname(os.path.abspath(server.__file__))
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
+    assert out.stdout.strip() == "BLOCKED", out.stderr
+
+
+# --- the key never on argv or in logs; the work dir always goes -----------
+
+
+class FakeProc:
+    calls = []
+
+    def __init__(self, argv, **kw):
+        self.argv, self.kw, self.returncode = argv, kw, None
+        FakeProc.calls.append(self)
+
+    def communicate(self, data, timeout=None):
+        self.input = data
+        spec = json.loads(data)
+        out = os.path.join(spec["workdir"], "out")
+        os.makedirs(out)
+        with open(os.path.join(out, "result.json"), "w") as f:
+            json.dump(fake_result(), f)
+        self.returncode = FakeProc.exit_code
+        return None, None
+
+    def kill(self):
+        pass
+
+    def wait(self):
+        return self.returncode
+
+
+@pytest.mark.parametrize("exit_code,status", [(0, 200), (10, 422), (11, 422), (3, 500)])
+def test_key_never_on_argv_env_or_logs(tmp_path, monkeypatch, caplog, exit_code, status):
+    FakeProc.calls, FakeProc.exit_code = [], exit_code
+    monkeypatch.setattr(server.subprocess, "Popen", FakeProc)
+    work = tmp_path / "work"
+    client = TestClient(server.create_app(token=TOKEN, work_root=str(work)))
+    with caplog.at_level(logging.DEBUG):
+        r = post(client)
+    assert r.status_code == status
+    (proc,) = FakeProc.calls
+    assert KEY not in " ".join(proc.argv)
+    assert all(KEY not in v and PHONE not in v for v in proc.kw["env"].values())
+    assert proc.kw["stdout"] is subprocess.DEVNULL and proc.kw["stderr"] is subprocess.DEVNULL
+    assert json.loads(proc.input)["key_hex"] == KEY  # over the pipe only
+    for rec in caplog.records:
+        assert KEY not in rec.getMessage() and PHONE not in rec.getMessage()
+    if status != 200:
+        assert set(r.json()) == {"error"}
+    assert os.listdir(work) == []
+
+
+def test_timeout_504(tmp_path):
+    def late(job, deadline):
+        raise server.JobError("timeout", 504)
+
+    client, work = make_client(tmp_path, runner=late)
+    assert post(client).json() == {"error": "timeout"}
+    assert os.listdir(work) == []
+
+
+def test_workdir_gone_after_success_and_failure(tmp_path):
+    seen = []
+
+    def runner(job, deadline):
+        seen.append(job.workdir)
+        assert os.path.isfile(job.files["backup"])
+        assert stat.S_IMODE(os.stat(job.files["backup"]).st_mode) == 0o600
+        if len(seen) == 2:
+            raise RuntimeError("upstream text that must not leak: hello 0")
+        return fake_result()
+
+    client, work = make_client(tmp_path, runner=runner)
+    assert post(client).status_code == 200
+    assert not os.path.exists(seen[0])
+    r = post(client)
+    assert r.status_code == 500 and r.json() == {"error": "internal"}
+    assert not os.path.exists(seen[1])
+    assert os.listdir(work) == []
+
+
+def test_key_file_written_0600(tmp_path):
+    seen = {}
+
+    def runner(job, deadline):
+        seen["mode"] = stat.S_IMODE(os.stat(job.files["key_file"]).st_mode)
+        seen["key_hex"] = job.key_hex
+        return fake_result()
+
+    client, _ = make_client(tmp_path, runner=runner)
+    r = post(
+        client,
+        fields={"source": "android_crypt14", "key": None},
+        files={"key_file": ("key", b"k" * 158)},
+    )
+    assert r.status_code == 200
+    assert seen == {"mode": 0o600, "key_hex": None}
