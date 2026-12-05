@@ -106,6 +106,16 @@ docker run -d --env-file .env.local -e PORT=3000 -p 3000:3000 taamul-connect
   applied / changed / not recorded without applying anything. Files
   applied before 364 show as "not recorded" until they are next applied
   by the script.
+- The Action's **rehearse** mode tries a range on a throwaway copy
+  first: it copies the live database's structure (roles, schema, the
+  triggers on `auth.users`, the migration ledger; no customer rows) into
+  a separate Supabase in Docker on the runner, applies FROM..TO there
+  and then any `reapply` numbers (e.g. 286 after 260, because 286
+  patches the live bodies of functions an older file restates), runs
+  the named `supabase/ci` verify files against the copy, and throws the
+  copy away. **apply** always runs that rehearsal first and touches the
+  live database only if it passed. The `production-db` environment is
+  approved once for the rehearsal and once for the apply.
 - Received attachments are copied into the `chat-media` Supabase
   Storage bucket, because Whapi deletes media roughly 30 days after it
   arrives and the copy is the only thing that outlives that. It grows

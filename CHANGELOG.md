@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Tooling: rehearse migrations on a copy before applying them
+
+No migration. The "Apply migrations" Action has a new **rehearse** mode,
+and **apply** now runs it first: the live database's structure (no
+customer rows) is copied into a throwaway Supabase in Docker on the
+runner, the range (plus any `reapply` numbers) is applied there and the
+chosen verify files run against it; the live database is touched only
+if that passes. `docs/docker.md`.
+
 ### Added: complete and change follow-up tasks through the public API and the MCP server
 
 - `GET /api/v1/tasks/{id}` reads one task. `PATCH /api/v1/tasks/{id}` (scope `tasks:write`) marks it done, cancels or reopens it, or changes its title, note, due time or assignee.
