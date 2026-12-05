@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { markOptedOut } from '@/lib/ai/opt-out';
+import { OPT_OUT_WORDS } from '@/lib/ai/opt-out-word';
 import { safeStoredMime } from '@/lib/storage/safe-mime';
 import { WHATSAPP_MAX_FILE_BYTES } from '@/lib/media/capped-body';
 import { downloadMedia, getMediaUrl } from '@/lib/whatsapp/meta-api';
@@ -119,9 +120,8 @@ function foldKeyword(text: string): string {
     .toLowerCase();
 }
 
-const OPT_OUT_KEYWORDS = new Set(
-  ['STOP', 'UNSUBSCRIBE', 'إلغاء', 'الغاء', 'ايقاف', 'إيقاف'].map(foldKeyword)
-);
+// One list with the AI bot's opt-out word rule (`lib/ai/opt-out-word.ts`).
+const OPT_OUT_KEYWORDS = new Set(OPT_OUT_WORDS.map(foldKeyword));
 
 export function isOptOutText(text: unknown): boolean {
   return typeof text === 'string' && OPT_OUT_KEYWORDS.has(foldKeyword(text));

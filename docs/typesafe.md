@@ -410,6 +410,11 @@ When triage acts on a free-text request to stop messages:
 A *possible* opt-out (the review band) is handed over without marking
 the contact, so a person can decide.
 
+A message that is only STOP or unsubscribe needs no judgment: on a chat
+the bot answers, the bot hands it over and marks the contact whether or
+not TypeSafe is on, and a review-band verdict does not hold the mark
+back (docs/ai-agent.md, STOP and unsubscribe).
+
 **On threads the bot does not answer** — a person owns the thread, a
 flow or an automation consumed the message, the bot is off — the watch
 (Settings → AI Agents → Safety checks → *Watch conversations your team handles*, on by default)

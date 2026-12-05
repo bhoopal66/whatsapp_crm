@@ -63,6 +63,18 @@ if that passes. `docs/docker.md`.
 - The MCP server (0.3.0) gains `get_task` and `update_task`. The `taamul-sales` plugin's **log-activity** skill offers to mark an open task done when the call or chat you log answers it, on your go-ahead.
 - No migration. Keys that already have `tasks:write` can use it.
 
+### Changed: chat tests are not started while the knowledge search is failing
+
+- **Run chat tests** now tries the knowledge search first. When it is failing (for example the embeddings key is refused or out of credit) and the workspace answers only from its knowledge (strict grounding or a minimum match score), the run is refused with a message that says where to fix it, and nothing is queued or counted against the daily limit. Before, such a run played all its tests, every one ended in the same hand-over, and each was still graded by the large model.
+
+### Changed: the bot always hands STOP and unsubscribe to a person
+
+- When a customer's message is only an opt-out word (STOP, unsubscribe, إلغاء, إيقاف), a chat the bot answers now always goes to a person, whether or not the model ended its reply with the hand-off marker. Before, a small model that left the marker off kept the chat and would have answered the next message.
+- The customer gets the bot's own closing line and nothing else. When there is no such line (the model wrote none, the provider failed, the reply cap or the account-wide rate limit is reached, a safety check held it, an escalation keyword or an ID or card number came in the same message, or the mode is approved answers only) nothing is sent: the hand-off message, the message for complaints and threats and the sensitive-data warning no longer go to someone who asked us to stop.
+- The contact is marked opted out, so every broadcast skips them and the bot does not write to them again. Before, on the bot's chats only a TypeSafe opt-out decision marked a contact, and a STOP that arrived while the account-wide rate limit was spent was left unanswered and unmarked. The app has no control to clear the mark yet.
+- No knowledge search runs for such a message. The chat tests and the playground make the same decision.
+- Deal-room groups and the bot now read one list of opt-out words.
+
 ### Added: first and last calls in the Call report (**Migration required: 397**)
 
 - The Call report (Calls → Call report) has a new section, **First and last calls**, which shows when each person starts and finishes work: their first call, their last call, when their calls ended, the time from first to finish and how many calls. Over a week, a month or custom days it shows each person's usual first and last call and a cell for every day.
