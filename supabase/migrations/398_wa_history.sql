@@ -27,6 +27,9 @@
 --    reads an object only while a wa_history_messages row they can see
 --    names it in media_path) and `wa-history-staging` (no client policy:
 --    the server issues signed upload URLs and reads with the service role).
+--    wa_history_orphan_media lists media no row names any more (a deleted
+--    contact's rows cascade away, its objects do not), past 24 hours, for
+--    the automations cron's sweep to remove.
 --  * PDPL: both tables are exported and erased through 229's
 --    privacy_extensions (privacy_wa_history_export / _erase); the erase
 --    returns the media objects and the staging objects of the customer's
@@ -387,17 +390,48 @@ BEGIN
 END;
 $$;
 
+-- The sweep (src/lib/wa-history/housekeeping.ts, from the automations
+-- cron): wa-history-media objects no history row names, past a 24-hour
+-- grace, oldest first, at most p_limit (capped at 1000). A deleted
+-- contact's rows cascade away and leave its media behind; an import that
+-- died between upload and insert does too. The grace is because an
+-- import (or a re-import, which re-uploads the same name and so bumps
+-- updated_at) uploads its media BEFORE inserting the rows that name it.
+-- The same rule as section 6's `used` entry for this bucket: a row
+-- naming the exact path keeps the object (messages_add pins a path to its
+-- own account's folder, so the account filter there changes nothing).
+-- The caller removes the objects through the storage API: deleting the
+-- storage.objects row alone would leave the bytes. Mirrors 093's
+-- pbx_orphan_recordings.
+CREATE OR REPLACE FUNCTION public.wa_history_orphan_media(p_limit integer)
+RETURNS SETOF text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT o.name
+    FROM storage.objects o
+   WHERE o.bucket_id = 'wa-history-media'
+     AND GREATEST(o.created_at, o.updated_at) < now() - interval '24 hours'
+     AND NOT EXISTS (SELECT 1 FROM public.wa_history_messages w WHERE w.media_path = o.name)
+   ORDER BY o.created_at, o.name
+   LIMIT GREATEST(LEAST(p_limit, 1000), 0)
+$$;
+
 REVOKE ALL ON FUNCTION public.wa_history_import_create(uuid, uuid, uuid, text),
   public.wa_history_import_start(uuid),
   public.wa_history_messages_add(uuid, jsonb),
   public.wa_history_import_finish(uuid, text, text, jsonb, text),
-  public.wa_history_import_fail_stale()
+  public.wa_history_import_fail_stale(),
+  public.wa_history_orphan_media(integer)
 FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.wa_history_import_create(uuid, uuid, uuid, text),
   public.wa_history_import_start(uuid),
   public.wa_history_messages_add(uuid, jsonb),
   public.wa_history_import_finish(uuid, text, text, jsonb, text),
-  public.wa_history_import_fail_stale()
+  public.wa_history_import_fail_stale(),
+  public.wa_history_orphan_media(integer)
 TO service_role;
 
 -- ------------------------------------------------------------
@@ -497,7 +531,9 @@ ON CONFLICT (name) DO UPDATE SET export_fn = excluded.export_fn, erase_fn = excl
 -- ------------------------------------------------------------
 -- 6. 262's privacy_objects_unreferenced, restated: wa_history_messages.
 --    media_path joins `used` (bucket wa-history-media). The rest is 262's
---    body unchanged. Apply in order, once (see the header).
+--    body unchanged. Apply in order, once (see the header). Keep the
+--    wa-history-media entry and wa_history_orphan_media (section 3) the
+--    same rule: an exact media_path match keeps an object.
 -- ------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.privacy_objects_unreferenced(p_account uuid, p_objects jsonb)
 RETURNS jsonb

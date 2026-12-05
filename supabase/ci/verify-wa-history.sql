@@ -8,6 +8,8 @@
 -- repeated wa_key_id counts as a duplicate; a second finish is refused;
 -- the wa-history-media object follows its message, staging is never
 -- readable and no permissive storage SELECT policy ignores bucket_id;
+-- wa_history_orphan_media lists an unnamed media object past 24 hours,
+-- not a fresh or a named one, and no client runs it;
 -- 262's privacy_objects_unreferenced (restated) keeps a named object; the
 -- export and the erase.
 --
@@ -203,10 +205,11 @@ BEGIN
 
   -- ---------- (e) storage ----------
   spath := 'account-' || a_acct::text || '/staging/' || imp1::text || '/backup';
-  INSERT INTO storage.objects (bucket_id, name) VALUES
-    ('wa-history-media', mpath),
-    ('wa-history-media', pfx || 'unnamed.jpg'),  -- no row names it
-    ('wa-history-staging', spath);
+  INSERT INTO storage.objects (bucket_id, name, created_at, updated_at) VALUES
+    ('wa-history-media', mpath, now() - interval '2 days', now() - interval '2 days'),
+    ('wa-history-media', pfx || 'unnamed.jpg', now(), now()),  -- no row names it, fresh
+    ('wa-history-media', pfx || 'old-orphan.jpg', now() - interval '2 days', now() - interval '2 days'),
+    ('wa-history-staging', spath, now(), now());
   q := format('SELECT (SELECT count(*) FROM storage.objects WHERE bucket_id = ''wa-history-media'' AND name = %L)::text
                       || ''/'' || (SELECT count(*) FROM storage.objects WHERE bucket_id = ''wa-history-media'')::text
                       || ''/'' || (SELECT count(*) FROM storage.objects WHERE bucket_id = ''wa-history-staging'')::text',
@@ -229,6 +232,32 @@ BEGIN
    WHERE schemaname = 'storage' AND tablename = 'objects' AND permissive = 'PERMISSIVE'
      AND cmd IN ('SELECT', 'ALL') AND coalesce(qual, '') NOT LIKE '%bucket_id%';
   IF v IS NOT NULL THEN failed := failed || ('storage SELECT policies ignore bucket_id: ' || v); END IF;
+  -- The orphan sweep's list: an unnamed object past the 24-hour grace,
+  -- never a fresh one (an import uploads before it inserts) nor a named one.
+  v := pg_temp.wh_try('service_role', NULL, format(
+    'SELECT coalesce(string_agg(x, '',''), ''none'') FROM public.wa_history_orphan_media(1000) x WHERE starts_with(x, %L)',
+    pfx));
+  n := n + 1;
+  IF strpos(v, pfx || 'old-orphan.jpg') = 0 THEN
+    failed := failed || ('an unnamed object past the grace was not listed as an orphan: ' || v);
+  END IF;
+  n := n + 1;
+  IF strpos(v, pfx || 'unnamed.jpg') > 0 THEN
+    failed := failed || ('a fresh unnamed object was listed as an orphan: ' || v);
+  END IF;
+  n := n + 1;
+  IF strpos(v, mpath) > 0 THEN failed := failed || ('an object a history row names was listed as an orphan: ' || v); END IF;
+  n := n + 1;
+  v := pg_temp.wh_try('authenticated', u_admin, 'SELECT count(*)::text FROM public.wa_history_orphan_media(10)');
+  IF v NOT LIKE 'ERROR 42501%' THEN failed := failed || ('a client listed orphaned history media: ' || v); END IF;
+  -- 262's privacy_objects_unreferenced (restated) applies the same rule.
+  n := n + 1;
+  objs := privacy_objects_unreferenced(a_acct, jsonb_build_array(
+            jsonb_build_object('bucket', 'wa-history-media', 'path', mpath),
+            jsonb_build_object('bucket', 'wa-history-media', 'path', pfx || 'old-orphan.jpg')));
+  IF objs <> jsonb_build_array(jsonb_build_object('bucket', 'wa-history-media', 'path', pfx || 'old-orphan.jpg')) THEN
+    failed := failed || ('privacy_objects_unreferenced disagrees with wa_history_orphan_media: ' || objs::text);
+  END IF;
 
   -- ---------- (f) finish ----------
   n := n + 1;
