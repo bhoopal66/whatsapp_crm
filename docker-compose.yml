@@ -33,6 +33,9 @@ services:
     # firewall the port to it.
     ports:
       - '${HOST_BIND:-127.0.0.1}:${HOST_PORT:-3000}:3000'
+    # Also on the internal-only wa-extract network, so it can reach the
+    # wa-extractor sidecar below (and nothing else can).
+    networks: ['default', 'wa-extract']
     restart: unless-stopped
     healthcheck:
       test:
@@ -74,3 +77,35 @@ services:
     depends_on:
       - app
     restart: unless-stopped
+
+  # Optional WhatsApp history extractor (scripts/wa-extractor/README.md):
+  # opens a customer's encrypted phone backup and returns one 1:1 chat.
+  # The decryption key opens every chat on that phone, so the sidecar has
+  # no egress at all: it sits only on `wa-extract`, an internal network
+  # with no route out, and publishes no port. Only the app, which is on
+  # that network too, reaches it, at http://wa-extractor:8091 with
+  # WA_EXTRACTOR_TOKEN. Read-only root, no capabilities, and the job's
+  # files live in tmpfs, so nothing outlives a request on disk.
+  # Start it with
+  # `docker compose --env-file .env.local --profile wa-extractor up -d`.
+  wa-extractor:
+    profiles: ['wa-extractor']
+    build: scripts/wa-extractor
+    read_only: true
+    cap_drop: ['ALL']
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 128
+    mem_limit: 10g
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /work:size=8g,mode=0700,uid=10001,gid=10001
+    environment:
+      WA_EXTRACTOR_TOKEN: ${WA_EXTRACTOR_TOKEN:-}
+    networks: ['wa-extract']
+    restart: unless-stopped
+
+networks:
+  default: {}
+  # internal: no gateway, so nothing on it can reach the internet.
+  wa-extract:
+    internal: true
