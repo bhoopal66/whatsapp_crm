@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { loadAiConfig } from '@/lib/ai/config';
-import { simulateBotReply } from '@/lib/ai/simulate';
+import { knowledgeSearchFailing, simulateBotReply } from '@/lib/ai/simulate';
 import { logAiUsage, logFailedAiUsage } from '@/lib/ai/usage';
 import { AiError, type AiConfig } from '@/lib/ai/types';
 import { brainSyncAccess } from './access';
@@ -49,6 +49,7 @@ export type BrainTestErrorCode =
   | 'no_tests'
   | 'no_ai_config'
   | 'daily_cap'
+  | 'search_failing'
   | 'test_active'
   | 'run_not_found'
   | 'not_active';
@@ -57,6 +58,7 @@ const STATUS_BY_CODE: Record<BrainTestErrorCode, number> = {
   no_tests: 400,
   no_ai_config: 400,
   daily_cap: 429,
+  search_failing: 400,
   test_active: 409,
   run_not_found: 404,
   not_active: 409,
@@ -66,6 +68,8 @@ const MESSAGE_BY_CODE: Record<BrainTestErrorCode, string> = {
   no_tests: 'The applied brain bundle has no chat tests.',
   no_ai_config: 'The AI provider is not set up.',
   daily_cap: `At most ${BRAIN_TEST_DAILY_CAP} test runs can be started in 24 hours.`,
+  search_failing:
+    'The knowledge search is failing: check the embeddings key, then run the tests again.',
   test_active: 'A test run is already queued or running.',
   run_not_found: 'Test run not found.',
   not_active: 'This test run has already ended.',
@@ -126,6 +130,16 @@ export async function startBrainTestRun(args: {
   if (countError) throw countError;
   if ((count ?? 0) >= BRAIN_TEST_DAILY_CAP) {
     throw new BrainTestError('daily_cap');
+  }
+
+  // A run is worth its tokens only while the bot can look things up.
+  // With the search down, strict grounding or a score floor hands every
+  // chat over, and each of those hand-overs would still be graded by the
+  // large model: two runs on 2026-12-04 graded a hundred identical
+  // hand-overs each, on an embeddings key the provider refused. Asked
+  // last, so a refusal above costs no embeddings call.
+  if (await knowledgeSearchFailing({ db: admin, accountId, config })) {
+    throw new BrainTestError('search_failing');
   }
 
   const { data: run, error: insertError } = await admin

@@ -5,6 +5,7 @@ import type { BrainTestCase } from './types';
 const mocks = vi.hoisted(() => ({
   loadAiConfig: vi.fn(),
   simulateBotReply: vi.fn(),
+  knowledgeSearchFailing: vi.fn(),
   judgeTestReply: vi.fn(),
   logAiUsage: vi.fn(),
   logFailedAiUsage: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock('@/lib/ai/admin-client', () => ({
 vi.mock('@/lib/ai/config', () => ({ loadAiConfig: mocks.loadAiConfig }));
 vi.mock('@/lib/ai/simulate', () => ({
   simulateBotReply: mocks.simulateBotReply,
+  knowledgeSearchFailing: mocks.knowledgeSearchFailing,
 }));
 vi.mock('@/lib/ai/usage', () => ({
   logAiUsage: mocks.logAiUsage,
@@ -131,6 +133,7 @@ const USAGE = { promptTokens: 1, completionTokens: 1, totalTokens: 2 };
 beforeEach(() => {
   for (const m of Object.values(mocks)) m.mockReset();
   mocks.loadAiConfig.mockResolvedValue(CONFIG);
+  mocks.knowledgeSearchFailing.mockResolvedValue(false);
   mocks.simulateBotReply.mockResolvedValue({
     kind: 'model',
     reply: 'Hello',
@@ -224,6 +227,25 @@ describe('startBrainTestRun', () => {
       startBrainTestRun({ admin: db.client, accountId: 'a1', userId: 'u1' })
     ).rejects.toMatchObject({ code: 'daily_cap', status: 429 });
     expect(db.find('brain_test_runs', 'insert')).toHaveLength(0);
+    // No embeddings call for a run that is refused anyway.
+    expect(mocks.knowledgeSearchFailing).not.toHaveBeenCalled();
+  });
+
+  it('refuses while the knowledge search is failing: no run is queued', async () => {
+    mocks.knowledgeSearchFailing.mockResolvedValue(true);
+    const db = fakeAdmin({
+      'brain_sync_state.select': [state],
+      'brain_test_runs.select': [{ count: 0 }],
+    });
+    await expect(
+      startBrainTestRun({ admin: db.client, accountId: 'a1', userId: 'u1' })
+    ).rejects.toMatchObject({ code: 'search_failing', status: 400 });
+    expect(db.find('brain_test_runs', 'insert')).toHaveLength(0);
+    expect(mocks.knowledgeSearchFailing).toHaveBeenCalledWith({
+      db: db.client,
+      accountId: 'a1',
+      config: CONFIG,
+    });
   });
 
   it('maps the one-active-run unique index to test_active', async () => {
