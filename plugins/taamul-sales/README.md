@@ -44,6 +44,8 @@ Give the key only the scopes you want used:
 - `calls:read` for phone calls, and `calls:transcripts` (only if you
   want skills to read what was said on a call) for transcripts; a key
   must be created by an owner, admin or call reviewer to read them;
+- `contacts:opt_out` so the inbox sweep can record an opt-out when a
+  customer asks to stop (only an admin can undo it, in Taamul);
 - `conversations:tag` so the inbox sweep can tag the chats you pick
   (a tag runs your chat tag automations, which may message the customer);
 - `templates:read` so skills can pick an approved template outside the
@@ -67,7 +69,9 @@ the connection and teach it how you write on WhatsApp.
   none fits, or the key cannot read templates, it asks you, or tells you
   to send one from the inbox's Templates.
 - **Consent.** Contacts who opted out or are marked do not contact are
-  never messaged. Taamul refuses the send anyway.
+  never messaged. Taamul refuses the send anyway. When a customer asks
+  to stop, the inbox sweep shows their words and records the opt-out
+  when you agree.
 - **Short messages.** Two to four sentences with one clear ask, in the
   customer's language: English, Arabic, or Arabizi when they write that
   way. No subject lines or email signatures.

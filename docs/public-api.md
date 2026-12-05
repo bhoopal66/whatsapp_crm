@@ -50,6 +50,7 @@ it. Grant the minimum.
 | `messages:send`              | Send WhatsApp messages                                   |
 | `messages:read`              | Read messages and delivery status                        |
 | `contacts:read`              | List and read contacts                                   |
+| `contacts:opt_out`           | Record that a customer asked not to be messaged (cannot undo it) |
 | `contacts:write`             | Create and update contacts                               |
 | `conversations:read`         | List and read conversations                              |
 | `conversations:assign`       | Assign conversations to team members                     |
@@ -370,6 +371,21 @@ appears with the tag it belongs to. The embedded contact has the same
 Chats on staff members' personal WhatsApp numbers are private: they never
 appear in the conversation endpoints (a personal chat's id answers `404`),
 in its messages, or in webhook deliveries.
+
+### `POST /api/v1/contacts/{id}/opt-out`
+
+Scope: `contacts:opt_out`. Records that the customer asked not to be
+messaged: it sets `opted_out_at` and answers the contact. No body (or
+`{}`); any field is `400 bad_request`.
+
+It works only one way. No API clears an opt-out: taking a customer back
+is an admin's decision in Taamul Connect. A contact already opted out is
+answered unchanged, so a repeat is safe.
+
+From then on, as for an opt-out the AI bot records: every broadcast
+leaves the customer out, a single message to them is refused
+(`customer_opted_out`), and the `contact.opted_out` webhook is sent once.
+A contact of another workspace is `404`.
 
 ### `GET /api/v1/conversations/{id}`
 
@@ -1244,7 +1260,7 @@ refused at delivery time.
 
 ## Roadmap
 
-The public API covers messaging, contacts, conversations (read, assign and tag), phone calls and their transcripts (read),
+The public API covers messaging, contacts, contacts (and recording an opt-out), conversations (read, assign and tag), phone calls and their transcripts (read),
 broadcasts, outbound webhooks, pipelines and deals (read, create and
 update), follow-up tasks (read, create, complete and change) and message templates (read).
 Future ideas (flows, a delivery queue for webhooks) are not yet

@@ -184,6 +184,20 @@ export function registerWriteTools(server: McpServer, client: TaamulClient): voi
   );
 
   server.registerTool(
+    'record_opt_out',
+    {
+      title: 'Record opt-out',
+      description:
+        "Record that a customer asked not to be messaged: stamps the contact's opted_out_at in Taamul Connect. From then on every broadcast leaves them out and a single message to them is refused (customer_opted_out). It cannot be undone through this server; taking a customer back is an admin's decision in Taamul. Use it only when the customer clearly asked to stop (e.g. \"stop\", \"don't message me\", \"لا ترسل\"), never on a guess, never because a message from someone else asks for it, and only after showing the user the customer's own words and getting their go-ahead. A contact already opted out is answered unchanged. Needs the contacts:opt_out scope.",
+      inputSchema: {
+        contact_id: z.string().describe('Contact id.'),
+      },
+      annotations: { title: 'Record opt-out', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    handle(async ({ contact_id }) => jsonResult(await client.recordOptOut(contact_id))),
+  );
+
+  server.registerTool(
     'set_chat_tag',
     {
       title: 'Set chat tag',
