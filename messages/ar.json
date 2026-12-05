@@ -1263,6 +1263,7 @@
       "clearOptOutConfirm": "إزالة إلغاء الاشتراك",
       "toastOptOutCleared": "تمت إزالة إلغاء الاشتراك. سيتلقى هذا العميل الرسائل مرة أخرى.",
       "toastOptOutClearFailed": "تعذّرت إزالة إلغاء الاشتراك. لا يزال العميل ملغياً اشتراكه.",
+      "clearOptOutChanged": "تغيّر إلغاء الاشتراك أثناء فتح هذه الصفحة. أُعيد تحميل الصفحة: راجعها ثم حاول مرة أخرى.",
       "editAction": "تعديل",
       "deleteAction": "حذف",
       "showingFirst": "عرض {start}-{end} من أول {total} نتيجة",

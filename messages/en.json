@@ -1263,6 +1263,7 @@
       "clearOptOutConfirm": "Clear opt-out",
       "toastOptOutCleared": "Opt-out cleared. This customer will receive messages again.",
       "toastOptOutClearFailed": "Could not clear the opt-out. The customer is still opted out.",
+      "clearOptOutChanged": "The opt-out changed while this page was open. The page was reloaded: check it and try again.",
       "editAction": "Edit",
       "deleteAction": "Delete",
       "showingFirst": "Showing {start}-{end} of the first {total} matches",

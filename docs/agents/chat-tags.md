@@ -28,7 +28,10 @@ filter, and the public API (conversations carry `chat_tag` /
   (`POST /api/v1/contacts/{id}/opt-out`, one way: no API clears it). An
   owner or admin clears it from the customer page
   (`POST /api/contacts/{id}/opt-out/clear`, the caller's own client, so
-  the guard below still decides); nothing else clears it except the
+  the guard below still decides; it clears only the stamp the page
+  showed and answers 409 if that changed, and clearing sends no webhook:
+  134's `contact.opted_out` fires only when a stamp is set, while the
+  consent log (280) records it); nothing else clears it except the
   journey bot's START. Every
   broadcast leaves those customers out — when the wizard plans
   (`resolveAudience` → `finalAudience`), when the API plans

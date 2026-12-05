@@ -13,7 +13,10 @@ const m = vi.hoisted(() => ({
   reads: [] as { data: unknown; error: unknown }[],
   write: { data: null, error: null } as { data: unknown; error: unknown },
   updates: [] as Record<string, unknown>[],
-  filters: [] as [string, unknown[]][],
+  /** Filters per query: reads (select chains) and writes (update chains). */
+  readFilters: [] as [string, unknown[]][],
+  writeFilters: [] as [string, unknown[]][],
+  readCount: 0,
   requireRole: vi.fn(),
   getCurrentAccount: vi.fn(),
 }));
@@ -39,7 +42,8 @@ function db() {
       const b: Record<string, unknown> = {};
       for (const f of ['eq', 'not', 'select'])
         b[f] = (...args: unknown[]) => {
-          m.filters.push([f, args]);
+          if (f !== 'select')
+            (writing ? m.writeFilters : m.readFilters).push([f, args]);
           return b;
         };
       Object.assign(b, {
@@ -48,8 +52,11 @@ function db() {
           m.updates.push(row);
           return b;
         },
-        maybeSingle: async () =>
-          writing ? m.write : (m.reads.shift() ?? { data: null, error: null }),
+        maybeSingle: async () => {
+          if (writing) return m.write;
+          m.readCount++;
+          return m.reads.shift() ?? { data: null, error: null };
+        },
       });
       return b;
     },
@@ -63,10 +70,12 @@ const ctx = () => ({
   role: m.role,
 });
 
-const post = (id = ID) =>
+const post = (id = ID, body: unknown = { expected_opted_out_at: STAMP }) =>
   POST(
     new Request(`http://x/api/contacts/${id}/opt-out/clear`, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
     }),
     { params: Promise.resolve({ id }) }
   );
@@ -77,7 +86,9 @@ beforeEach(() => {
   m.reads = [{ data: { id: ID, opted_out_at: STAMP }, error: null }];
   m.write = { data: { id: ID, opted_out_at: null }, error: null };
   m.updates = [];
-  m.filters = [];
+  m.readFilters = [];
+  m.writeFilters = [];
+  m.readCount = 0;
   // As the real requireRole: the caller's context, below `min` refused.
   m.requireRole.mockImplementation(async (min: AccountRole) => {
     if (!hasMinRole(m.role as AccountRole, min))
@@ -104,9 +115,16 @@ describe('POST /api/contacts/[id]/opt-out/clear', () => {
     expect(res.status).toBe(200);
     expect(m.requireRole).toHaveBeenCalledWith('admin');
     expect(m.updates).toEqual([{ opted_out_at: null }]);
-    expect(m.filters).toContainEqual(['eq', ['id', ID]]);
-    expect(m.filters).toContainEqual(['eq', ['account_id', 'acct-1']]);
-    expect(m.filters).toContainEqual(['not', ['opted_out_at', 'is', null]]);
+    // The write's own filters, not the read's.
+    expect(m.writeFilters).toEqual(
+      expect.arrayContaining([
+        ['eq', ['id', ID]],
+        ['eq', ['account_id', 'acct-1']],
+        ['eq', ['opted_out_at', STAMP]],
+        ['not', ['opted_out_at', 'is', null]],
+      ])
+    );
+    expect(m.writeFilters).toHaveLength(4);
     expect(await res.json()).toEqual({
       contact: { id: ID, opted_out_at: null },
     });
@@ -133,6 +151,7 @@ describe('POST /api/contacts/[id]/opt-out/clear', () => {
     expect((await post()).status).toBe(404);
     const bad = await post('not-a-uuid');
     expect(bad.status).toBe(404);
+    expect(m.readCount).toBe(1); // the first request's read only
     expect(m.updates).toEqual([]);
   });
 
@@ -158,5 +177,69 @@ describe('POST /api/contacts/[id]/opt-out/clear', () => {
     expect(await res.json()).toEqual({
       contact: { id: ID, opted_out_at: null },
     });
+  });
+
+  it('is 404 for a malformed id without any read', async () => {
+    m.readCount = 0;
+    expect((await post('not-a-uuid')).status).toBe(404);
+    expect(m.readCount).toBe(0);
+    expect(m.updates).toEqual([]);
+  });
+
+  it.each([
+    ['missing', {}],
+    ['no body', ''],
+    ['null', null],
+    ['non-string', { expected_opted_out_at: 12345 }],
+    ['empty', { expected_opted_out_at: '' }],
+    ['unparseable', { expected_opted_out_at: 'yesterday-ish' }],
+  ])(
+    'answers 400 for a %s expected stamp, no read, no write',
+    async (_n, b) => {
+      const res = await post(ID, b);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toEqual(expect.any(String));
+      expect(m.readCount).toBe(0);
+      expect(m.updates).toEqual([]);
+    }
+  );
+
+  it('answers 409 with no write when the stamp is a different instant', async () => {
+    const res = await post(ID, {
+      expected_opted_out_at: '2026-12-01T10:00:00.000Z',
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: 'The opt-out changed. Reload and check again.',
+    });
+    expect(m.updates).toEqual([]);
+  });
+
+  it('clears when the expected stamp is the same instant in another format', async () => {
+    m.reads = [
+      {
+        data: { id: ID, opted_out_at: '2026-12-01T10:00:00+00:00' },
+        error: null,
+      },
+    ];
+    const res = await post(ID, {
+      expected_opted_out_at: '2026-12-01T10:00:00.000Z',
+    });
+    expect(res.status).toBe(200);
+    expect(m.updates).toEqual([{ opted_out_at: null }]);
+    // The write pins the stamp as the database returned it.
+    expect(m.writeFilters).toContainEqual([
+      'eq',
+      ['opted_out_at', '2026-12-01T10:00:00+00:00'],
+    ]);
+  });
+
+  it('answers 409 when the update finds no row and the contact is still stamped', async () => {
+    m.reads.push({
+      data: { id: ID, opted_out_at: '2026-12-05T09:00:00.000Z' },
+      error: null,
+    });
+    m.write = { data: null, error: null };
+    expect((await post()).status).toBe(409);
   });
 });

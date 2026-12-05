@@ -167,15 +167,28 @@ export function CustomerHeader({
     setConfirmClear(false);
     setClearing(true);
     let ok = false;
+    let changed = false;
     try {
-      const res = await fetch(`/api/contacts/${contact.id}/opt-out/clear`, {
-        method: 'POST',
-      });
+      // Only the stamp this page shows: a 409 means it changed since.
+      const res = await fetch(
+        `/api/contacts/${encodeURIComponent(contact.id)}/opt-out/clear`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expected_opted_out_at: contact.opted_out_at }),
+        }
+      );
       ok = res.ok;
+      changed = res.status === 409;
     } catch {
       ok = false;
     }
     setClearing(false);
+    if (changed) {
+      toast.error(tp('clearOptOutChanged'));
+      onOptOutCleared?.();
+      return;
+    }
     if (!ok) return void toast.error(tp('toastOptOutClearFailed'));
     toast.success(tp('toastOptOutCleared'));
     onOptOutCleared?.();

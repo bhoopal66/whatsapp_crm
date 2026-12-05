@@ -2,7 +2,11 @@
 // POST /api/contacts/[id]/opt-out/clear — take back a customer whose
 // opt-out was stamped by mistake (the bot, a STOP message, or an API
 // key: POST /api/v1/contacts/{id}/opt-out). Owners and admins only, from
-// the customer page's More menu. Body: none.
+// the customer page's More menu. Body: `{ expected_opted_out_at }`, the
+// stamp the page showed (400 if missing or not a date). Only that stamp is
+// cleared: a different one, or one that changed between the read and the
+// write, answers 409 and nothing is written (the customer may have sent
+// STOP again since another admin cleared it). Sends no webhook.
 //
 // The write goes through the caller's own RLS client, never the
 // service role, so `contacts_opt_out_guard` (migration 076) still
@@ -24,14 +28,34 @@ type Params = { params: Promise<{ id: string }> };
 const COLS = 'id, opted_out_at';
 const notFound = () =>
   NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+const changed = () =>
+  NextResponse.json(
+    { error: 'The opt-out changed. Reload and check again.' },
+    { status: 409 }
+  );
 const failed = () =>
   NextResponse.json({ error: 'Failed to clear the opt-out' }, { status: 500 });
 
-export async function POST(_request: Request, { params }: Params) {
+export async function POST(request: Request, { params }: Params) {
   try {
     const ctx = await requireRole('admin');
     const { id } = await params;
     if (!isUuid(id)) return notFound();
+
+    const body: unknown = await request.json().catch(() => null);
+    const expected =
+      body && typeof body === 'object'
+        ? (body as { expected_opted_out_at?: unknown }).expected_opted_out_at
+        : undefined;
+    if (
+      typeof expected !== 'string' ||
+      expected === '' ||
+      Number.isNaN(Date.parse(expected))
+    )
+      return NextResponse.json(
+        { error: 'expected_opted_out_at must be a date string' },
+        { status: 400 }
+      );
 
     const read = () =>
       ctx.supabase
@@ -49,12 +73,16 @@ export async function POST(_request: Request, { params }: Params) {
     if (!before.data) return notFound();
     if (!before.data.opted_out_at)
       return NextResponse.json({ contact: before.data });
+    const stamp = before.data.opted_out_at as string;
+    if (new Date(stamp).getTime() !== new Date(expected).getTime())
+      return changed();
 
     const { data, error } = await ctx.supabase
       .from('contacts')
       .update({ opted_out_at: null })
       .eq('id', id)
       .eq('account_id', ctx.accountId)
+      .eq('opted_out_at', stamp)
       .not('opted_out_at', 'is', null)
       .select(COLS)
       .maybeSingle();
@@ -79,7 +107,7 @@ export async function POST(_request: Request, { params }: Params) {
     const after = await read();
     if (after.error) return failed();
     if (!after.data) return notFound();
-    if (after.data.opted_out_at) return failed();
+    if (after.data.opted_out_at) return changed();
     return NextResponse.json({ contact: after.data });
   } catch (err) {
     return toErrorResponse(err);
