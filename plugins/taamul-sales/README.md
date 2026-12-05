@@ -44,7 +44,7 @@ Give the key only the scopes you want used:
 - `templates:read` so skills can pick an approved template outside the
   24-hour window;
 - add `messages:send` (and `contacts:write`) to send, and `tasks:write`
-  to create follow-up tasks.
+  to create follow-up tasks and mark them done.
 
 A read-only key with writes off cannot send anything; the skills then
 give you the message to paste. Run `/taamul-sales:setup` once to check
@@ -77,7 +77,7 @@ the connection and teach it how you write on WhatsApp.
 The `taamul-connect` server reads contacts, chats, messages, pipelines,
 deals and follow-up tasks. With writes on, it sends a message, sends a
 broadcast, opens a deal, updates a deal (stage, status, value, close
-date, notes, owner), creates a follow-up task, and creates or updates a
+date, notes, owner), creates a follow-up task or marks one done, and creates or updates a
 contact. A new deal is shown before it is opened, and a deal change as a
 before and after; both are written only when you agree. If someone
 changed the deal meanwhile, the change is refused and shown again.

@@ -55,8 +55,8 @@ data or send messages, add `"TAAMUL_ENABLE_WRITES": "true"` (and
 - **Reads (always on):** `whoami`, contacts (list/get), conversations
   (list/get, each with its chat tag and sub-tag), messages (list),
   broadcast status, pipelines with their stages, deals (list/get),
-  follow-up tasks (list) and message templates (list).
-- **Writes (opt-in):** send a message, assign a chat, create or update a deal, create a follow-up task, create/update a contact (name,
+  follow-up tasks (list/get) and message templates (list).
+- **Writes (opt-in):** send a message, assign a chat, create or update a deal, create, complete or change a follow-up task, create/update a contact (name,
   email, company, and an optional `lead_source` on create). Contact tags are retired, so the contact tools no
   longer take or filter by tags.
 - **Broadcasts (opt-in):** launch a template broadcast — requires an

@@ -171,6 +171,20 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
   );
 
   server.registerTool(
+    'get_task',
+    {
+      title: 'Get task',
+      description:
+        'Read one follow-up task by id: title, note, kind, status, due time, its contact / conversation / deal, its assignee (user id and name) and updated_at. Needs the tasks:read scope.',
+      inputSchema: {
+        id: z.string().describe('Task id.'),
+      },
+      annotations: { ...READ_ONLY, title: 'Get task' },
+    },
+    handle(async ({ id }) => jsonResult(await client.getTask(id))),
+  );
+
+  server.registerTool(
     'list_tasks',
     {
       title: 'List tasks',
