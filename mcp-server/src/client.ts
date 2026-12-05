@@ -295,6 +295,9 @@ export class TaamulClient {
     stage_id?: string;
     contact_id?: string;
     owner?: string;
+    close_from?: string;
+    close_to?: string;
+    updated_since?: string;
   }): Promise<Paginated<unknown>> {
     return this.list('/deals', query);
   }
@@ -347,6 +350,8 @@ export class TaamulClient {
     conversation_id?: string;
     deal_id?: string;
     assigned_to?: string;
+    due_before?: string;
+    due_after?: string;
   }): Promise<Paginated<unknown>> {
     return this.list('/tasks', query);
   }

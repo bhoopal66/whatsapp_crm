@@ -3,7 +3,9 @@
 //
 // GET  (scope tasks:read) — keyset-paginated, newest first. Filters:
 //      `?status=` (open/done/cancelled), `?contact_id=`,
-//      `?conversation_id=`, `?deal_id=`, `?assigned_to=` (auth user id).
+//      `?conversation_id=`, `?deal_id=`, `?assigned_to=` (auth user id),
+//      `?due_before=` / `?due_after=` (ISO times with a zone; a task
+//      with no due time is left out by either).
 // POST (scope tasks:write) — create a follow-up task:
 //      { title, note?, kind?: 'follow_up' | 'callback', due_at?,
 //        contact_id?, conversation_id?, deal_id?, assigned_to? }
@@ -28,7 +30,7 @@ import {
 import { TASK_COLUMNS, loadPeople, serializeTask } from '@/lib/api/v1/deals';
 import { readIdempotencyKey } from '@/lib/api/v1/message-keys';
 import { isUuid } from '@/lib/chat/mentions';
-import { zonedInstant } from '@/lib/api/v1/list-filters';
+import { parseTaskFilters, zonedInstant } from '@/lib/api/v1/list-filters';
 import { createSystemTask } from '@/lib/tasks/system';
 import {
   TASK_NOTE_MAX,
@@ -69,6 +71,12 @@ export async function GET(request: Request) {
         return fail('bad_request', `'${key}' must be a uuid`, 400);
       query = query.eq(key, v);
     }
+    const dates = parseTaskFilters(url.searchParams);
+    if (!dates.ok) return fail('bad_request', dates.message, 400);
+    if (dates.filters.due_before)
+      query = query.lt('due_at', dates.filters.due_before);
+    if (dates.filters.due_after)
+      query = query.gte('due_at', dates.filters.due_after);
     query = query
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })

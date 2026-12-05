@@ -174,3 +174,74 @@ export function parseContactFilters(
   if (since.value) f.created_since = since.value;
   return { ok: true, filters: f };
 }
+
+/** A real calendar date `YYYY-MM-DD` (no rollover), or null. */
+function calendarDay(v: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return null;
+  const [year, month, day] = m.slice(1).map(Number);
+  if (year < 1000 || month < 1 || month > 12) return null;
+  if (day < 1 || day > new Date(Date.UTC(year, month, 0)).getUTCDate())
+    return null;
+  return v;
+}
+
+function day(
+  params: URLSearchParams,
+  key: string
+): { ok: true; value?: string } | Refused {
+  const got = one(params, key);
+  if (!got.ok) return got;
+  if (got.value === null) return { ok: true };
+  const value = calendarDay(got.value);
+  if (value === null)
+    return { ok: false, message: `'${key}' must be a date (YYYY-MM-DD)` };
+  return { ok: true, value };
+}
+
+export interface DealFilters {
+  /** expected_close_date on or after this date. */
+  close_from?: string;
+  /** expected_close_date on or before this date. */
+  close_to?: string;
+  /** updated_at at or after this instant. */
+  updated_since?: string;
+}
+
+/** Date filters for GET /api/v1/deals (the id filters stay in the route). */
+export function parseDealFilters(params: URLSearchParams): Parsed<DealFilters> {
+  const f: DealFilters = {};
+  const from = day(params, 'close_from');
+  if (!from.ok) return from;
+  if (from.value) f.close_from = from.value;
+  const to = day(params, 'close_to');
+  if (!to.ok) return to;
+  if (to.value) f.close_to = to.value;
+  if (f.close_from && f.close_to && f.close_from > f.close_to)
+    return { ok: false, message: "'close_from' must not be after 'close_to'" };
+  const since = instant(params, 'updated_since');
+  if (!since.ok) return since;
+  if (since.value) f.updated_since = since.value;
+  return { ok: true, filters: f };
+}
+
+export interface TaskFilters {
+  /** due_at before this instant (overdue: now). Tasks with no due time are left out. */
+  due_before?: string;
+  /** due_at at or after this instant. */
+  due_after?: string;
+}
+
+/** Date filters for GET /api/v1/tasks (the id filters stay in the route). */
+export function parseTaskFilters(params: URLSearchParams): Parsed<TaskFilters> {
+  const f: TaskFilters = {};
+  const before = instant(params, 'due_before');
+  if (!before.ok) return before;
+  if (before.value) f.due_before = before.value;
+  const after = instant(params, 'due_after');
+  if (!after.ok) return after;
+  if (after.value) f.due_after = after.value;
+  if (f.due_before && f.due_after && f.due_after >= f.due_before)
+    return { ok: false, message: "'due_after' must be before 'due_before'" };
+  return { ok: true, filters: f };
+}
