@@ -67,8 +67,10 @@ same skill, thinner inputs.
    and a known base URL. Read call transcripts never here: a missed
    call has none, and the briefing does not open others.
 5. WhatsApp inbox: open chats where the customer wrote last and is
-   waiting (`list_conversations` with status open, then `list_messages`
-   per chat; a bot or auto-reply after the customer's message is not a
+   waiting (`list_conversations` with status open and
+   `last_message_since` the start of the previous working day, plus
+   `assigned_to` for the user's own chats when their user id is known,
+   then `list_messages` per chat; a bot or auto-reply after the customer's message is not a
    reply from us), longest wait first, each with its window state - "free
    text until [time]" while the customer's last message is under 24
    hours old, otherwise "closed - needs an approved template". Customer

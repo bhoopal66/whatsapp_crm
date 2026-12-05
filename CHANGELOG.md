@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: filters on the public API's conversation and contact lists
+
+- `GET /api/v1/conversations` filters by `assigned_to` (a user id, or `none` for unassigned), `chat_tag_id` (or `none` for untagged), `chat_sub_tag_id`, `last_message_since` and `unread`.
+- `GET /api/v1/contacts` filters by `opted_out`, `lead_source` and `created_since`.
+- A filter value that is not valid is a 400, never an unfiltered list.
+- The MCP server (0.7.0) takes the same filters on `list_conversations` and `list_contacts`. The `taamul-sales` plugin's **inbox-sweep** and **daily-briefing** ask only for chats with a message inside their lookback (and the user's own, when known) instead of paging through every open chat.
+- No migration, no new scope.
+
 ### Added: record a customer's opt-out through the public API and the MCP server
 
 - `POST /api/v1/contacts/{id}/opt-out` (new scope `contacts:opt_out`) records that the customer asked not to be messaged, as the AI bot does.

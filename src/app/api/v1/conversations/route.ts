@@ -2,7 +2,9 @@
 // GET /api/v1/conversations — list conversations (scope: conversations:read)
 //
 // Keyset-paginated (newest first). Filters: `?status=` (open/pending/
-// closed) and `?contact_id=`. Each conversation embeds its contact and
+// closed), `?contact_id=`, `?assigned_to=` (a user id, or `none`),
+// `?chat_tag_id=` (a tag id, or `none`), `?chat_sub_tag_id=`,
+// `?last_message_since=` (an ISO time with a zone) and `?unread=true`. Each conversation embeds its contact and
 // names its chat tag and sub-tag.
 // ============================================================
 
@@ -19,6 +21,7 @@ import {
   serializeConversation,
 } from '@/lib/api/v1/conversations';
 import { isUuid } from '@/lib/chat/mentions';
+import { parseConversationFilters } from '@/lib/api/v1/list-filters';
 import type { Conversation } from '@/types';
 
 export async function GET(request: Request) {
@@ -30,6 +33,9 @@ export async function GET(request: Request) {
     const contactId = url.searchParams.get('contact_id');
     if (contactId && !isUuid(contactId))
       return fail('bad_request', "'contact_id' must be a uuid", 400);
+    const parsed = parseConversationFilters(url.searchParams);
+    if (!parsed.ok) return fail('bad_request', parsed.message, 400);
+    const f = parsed.filters;
 
     let query = ctx.supabase
       .from('conversations')
@@ -40,6 +46,17 @@ export async function GET(request: Request) {
 
     if (status) query = query.eq('status', status);
     if (contactId) query = query.eq('contact_id', contactId);
+    if (f.assigned_to === 'none') query = query.is('assigned_agent_id', null);
+    else if (f.assigned_to)
+      query = query.eq('assigned_agent_id', f.assigned_to);
+    if (f.chat_tag_id === 'none') query = query.is('chat_tag_id', null);
+    else if (f.chat_tag_id) query = query.eq('chat_tag_id', f.chat_tag_id);
+    if (f.chat_sub_tag_id)
+      query = query.eq('chat_sub_tag_id', f.chat_sub_tag_id);
+    if (f.last_message_since)
+      query = query.gte('last_message_at', f.last_message_since);
+    if (f.unread === true) query = query.gt('unread_count', 0);
+    if (f.unread === false) query = query.eq('unread_count', 0);
 
     query = query
       .order('created_at', { ascending: false })

@@ -3,7 +3,8 @@
 // POST /api/v1/contacts  — create a contact  (scope: contacts:write)
 //
 // List is keyset-paginated (see src/lib/api/v1/pagination.ts) and
-// supports a `?search=` (name/phone) filter. Create is find-or-create
+// supports `?search=` (name/phone), `?opted_out=` (true/false),
+// `?lead_source=` and `?created_since=` (an ISO time with a zone). Create is find-or-create
 // by phone: an existing match returns 200 with `created: false`; a new
 // row returns 201 with `created: true`.
 //
@@ -35,6 +36,7 @@ import {
   ContactError,
 } from '@/lib/api/v1/contacts';
 import { withOutwardMedia } from '@/lib/api/v1/media-links';
+import { parseContactFilters } from '@/lib/api/v1/list-filters';
 import { isLeadSource, LEAD_SOURCES } from '@/lib/leads/lead-source';
 import { validateContactPhone } from '@/lib/contacts/phone-validation';
 
@@ -52,6 +54,10 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const search = sanitizeSearch(url.searchParams.get('search') ?? '');
 
+    const parsed = parseContactFilters(url.searchParams);
+    if (!parsed.ok) return fail('bad_request', parsed.message, 400);
+    const f = parsed.filters;
+
     // No contact carries a tag any more, so a tag filter matches none.
     if (url.searchParams.get('tag')) return okList([], null);
 
@@ -63,6 +69,10 @@ export async function GET(request: Request) {
     if (search) {
       query = query.or(`name.ilike.*${search}*,phone.ilike.*${search}*`);
     }
+    if (f.opted_out === true) query = query.not('opted_out_at', 'is', null);
+    if (f.opted_out === false) query = query.is('opted_out_at', null);
+    if (f.lead_source) query = query.eq('lead_source', f.lead_source);
+    if (f.created_since) query = query.gte('created_at', f.created_since);
 
     query = query
       .order('created_at', { ascending: false })

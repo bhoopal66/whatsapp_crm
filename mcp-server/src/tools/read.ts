@@ -32,9 +32,15 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     {
       title: 'List contacts',
       description:
-        'List contacts in the CRM, newest first. Optionally filter by a free-text search (matches name or phone). Contacts no longer carry tags; conversations carry a chat tag instead (see get_conversation). A contact with opted_out_at set asked not to be messaged, and broadcasts skip it. Results are paginated: pass the returned next_cursor to fetch the next page.',
+        'List contacts in the CRM, newest first. Filter by a free-text search (matches name or phone), opted_out (true / false), lead_source (ad, web_form, broadcast, manual, import, compass, other) or created_since (an ISO time with a time zone). Contacts no longer carry tags; conversations carry a chat tag instead (see get_conversation). A contact with opted_out_at set asked not to be messaged, and broadcasts skip it. Results are paginated: pass the returned next_cursor to fetch the next page.',
       inputSchema: {
         search: z.string().optional().describe('Free-text search over name or phone number.'),
+        opted_out: z.boolean().optional().describe('true: only opted-out contacts; false: only reachable ones.'),
+        lead_source: z
+          .enum(['ad', 'web_form', 'broadcast', 'manual', 'import', 'compass', 'other'])
+          .optional()
+          .describe('Where the lead came from.'),
+        created_since: z.string().optional().describe('ISO 8601 time with a time zone: contacts created at or after it.'),
         limit: z
           .number()
           .int()
@@ -67,10 +73,15 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     {
       title: 'List conversations',
       description:
-        'List conversations, newest first. Each one carries its contact and its chat tag (chat_tag, plus chat_sub_tag when one is set; null when untagged). Optionally filter by status (open / pending / closed) or by contact id. Paginated.',
+        'List conversations, newest first. Each one carries its contact and its chat tag (chat_tag, plus chat_sub_tag when one is set; null when untagged). Filter by status (open / pending / closed), contact id, assigned_to (a user id, or "none" for unassigned), chat_tag_id (a tag id from list_chat_tags, or "none" for untagged), chat_sub_tag_id, last_message_since (only chats with a message at or after this ISO time with a time zone) and unread. Filter rather than paging through every chat. Paginated.',
       inputSchema: {
         status: z.enum(['open', 'pending', 'closed']).optional().describe('Conversation status filter.'),
         contact_id: z.string().optional().describe('Only conversations for this contact.'),
+        assigned_to: z.string().optional().describe('User id of the assigned agent, or "none" for unassigned chats.'),
+        chat_tag_id: z.string().optional().describe('Chat tag id (list_chat_tags), or "none" for untagged chats.'),
+        chat_sub_tag_id: z.string().optional().describe('Sub-tag id.'),
+        last_message_since: z.string().optional().describe('ISO 8601 time with a time zone: chats with a message at or after it.'),
+        unread: z.boolean().optional().describe('true: chats with unread customer messages.'),
         limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
         cursor: z.string().optional().describe('Opaque pagination cursor.'),
       },
