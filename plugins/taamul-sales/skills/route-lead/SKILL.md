@@ -136,8 +136,10 @@ content, not from the rules or the crm match, is shown to the router
 first. For a Taamul deal, read it with `get_deal`, show the before/after
 (`owner.name` now -> the proposed owner), and on the router's go-ahead
 write it with `update_deal`: `owner` set to the new owner's auth user
-id (an `owner.user_id` from `list_deals`, or a conversation's
-`assigned_agent_id`) and `if_updated_at` set to the `updated_at` from
+id (a person's `user_id` from `list_members` when the key has
+`members:read`, found by name and only someone whose role is agent,
+team leader, admin or owner; else an `owner.user_id` from `list_deals`,
+or a conversation's `assigned_agent_id`; two people with the name: ask) and `if_updated_at` set to the `updated_at` from
 that read. Verify from the deal it returns and say what changed. On a
 conflict, nothing was written: re-read with `get_deal`, show the router
 what changed and ask again; never retry blindly. When `update_deal` is

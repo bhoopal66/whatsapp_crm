@@ -95,6 +95,7 @@ when their guard is set.
 | `get_call`           | read      | `calls:read`         | Read one call, and whether its transcript is ready |
 | `get_call_transcript`| read*     | `calls:transcripts`  | Read a call's transcript (*each read is written to the call access log) |
 | `list_chat_tags`     | read      | `conversations:read` | List the chat tags (with hints and sub-tags)    |
+| `list_members`       | read      | `members:read`       | List the staff: names, roles, teams and their leaders |
 | `list_tasks`         | read      | `tasks:read`         | List follow-up tasks, filter by status/link/assignee and due time |
 | `get_task`           | read      | `tasks:read`         | Read one follow-up task                         |
 | `send_message`       | write     | `messages:send`      | Send a WhatsApp message (text/template/media), once per call |

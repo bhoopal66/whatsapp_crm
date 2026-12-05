@@ -252,6 +252,21 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
   );
 
   server.registerTool(
+    'list_members',
+    {
+      title: 'List team members',
+      description:
+        "List the workspace's staff: each active person's user_id (the same id as a deal's owner.user_id, a task's assignee and a conversation's assigned_to), name, role (owner / admin / team_leader / agent / viewer), their team with its leader, and the teams they lead. No emails or phone numbers. Use it to find a rep by name, a leader's team (leads, then team_id), or who to hand a chat or task to. Filter by team_id or role. Not paginated. Needs the members:read scope.",
+      inputSchema: {
+        team_id: z.string().optional().describe('Only members of this team (an id from a member\'s team or leads).'),
+        role: z.enum(['owner', 'admin', 'team_leader', 'agent', 'viewer']).optional().describe('Only people with this role.'),
+      },
+      annotations: { ...READ_ONLY, title: 'List team members' },
+    },
+    handle(async (args) => jsonResult(await client.listMembers(args))),
+  );
+
+  server.registerTool(
     'get_task',
     {
       title: 'Get task',

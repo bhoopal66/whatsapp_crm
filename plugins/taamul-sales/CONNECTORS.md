@@ -28,6 +28,7 @@ pipelines, deals and follow-up tasks.
 | `list_deals`, `get_deal` | Deals: value, stage, close date, notes, contact, chat, and owner by name |
 | `create_deal` | Opening a deal, in the first stage by default, after you see what it will be (writes on, `deals:write`) |
 | `update_deal` | Changing a deal's stage, status, value, close date, notes or owner, after you see the before and after (writes on, `deals:write`) |
+| `list_members` | The team roster: each person's user id, name, role, team and its leader, and the teams they lead, to find a rep or a leader's team by name (`members:read`) |
 | `list_tasks`, `get_task` | Open and done follow-up tasks, by customer, chat, deal or person |
 | `list_calls`, `get_call` | Phone calls: missed or answered, the agent, the outcome, the customer and chat (`calls:read`) |
 | `get_call_transcript` | What was said on a call, for call-summary; each read is logged in Taamul's call access log (`calls:transcripts`) |

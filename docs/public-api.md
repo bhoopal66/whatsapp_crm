@@ -69,6 +69,7 @@ it. Grant the minimum.
 | `tasks:read`                 | List and read tasks                                      |
 | `tasks:write`                | Create, complete and change follow-up tasks              |
 | `templates:read`             | List message templates and whether they can be sent      |
+| `members:read`               | List the team: names, roles and teams (no emails or phone numbers) |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -1102,6 +1103,40 @@ field is `400 bad_request`. This works on every task in the workspace,
 including ones the app or the phone system created (a missed-call
 callback can be completed here).
 
+### `GET /api/v1/members`
+
+Scope: `members:read`. The workspace's staff roster: every active owner,
+admin, team leader, agent and viewer, ordered by name. Bank guests and
+deactivated people are left out. Not paginated.
+
+```jsonc
+{
+  "data": [
+    {
+      "user_id": "…",          // the id deals (owner.user_id), tasks (assignee) and conversations (assigned_to) use
+      "name": "Omar",
+      "role": "agent",          // owner | admin | team_leader | agent | viewer
+      "team": {                 // the person's team (one at most), or null
+        "id": "…",
+        "name": "North",
+        "leader": { "user_id": "…", "name": "Huda" } // null when the team has no active leader
+      },
+      "leads": [{ "id": "…", "name": "North" }]      // teams this person leads
+    }
+  ]
+}
+```
+
+| Filter | |
+|---|---|
+| `team_id` | Only members of that team (a team's leader is listed only if they are also a member) |
+| `role` | Only people with that role |
+
+A malformed `team_id`, an unknown role or a repeated filter is
+`400 bad_request`. Only names, roles and teams are returned: never an
+email, a phone number or anything else from a person's profile. This is
+the roster every member already sees in the app.
+
 ### Taamul Compass endpoints
 
 `/api/v1/compass/contacts` (customer sync into a dedicated
@@ -1283,6 +1318,6 @@ refused at delivery time.
 
 The public API covers messaging, contacts (and recording an opt-out), conversations (read, assign and tag), phone calls and their transcripts (read),
 broadcasts, outbound webhooks, pipelines and deals (read, create and
-update), follow-up tasks (read, create, complete and change) and message templates (read).
+update), follow-up tasks (read, create, complete and change), message templates (read) and the team roster (read).
 Future ideas (flows, a delivery queue for webhooks) are not yet
 scheduled.

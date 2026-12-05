@@ -342,6 +342,11 @@ export class TaamulClient {
     });
   }
 
+  listMembers(query: { team_id?: string; role?: string }): Promise<{ data: unknown }> {
+    // Not paginated: the whole staff roster in one answer.
+    return this.request('GET', '/members', { query });
+  }
+
   listTasks(query: {
     limit?: number;
     cursor?: string;
