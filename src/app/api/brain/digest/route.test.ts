@@ -166,7 +166,7 @@ describe('GET /api/brain/digest', () => {
         ['eq', 'user_id', MATE],
         ['eq', 'account_id', 'acct-1'],
         ['is', 'deactivated_at', null],
-        ['neq', 'role', 'bank_guest'],
+        ['neq', 'account_role', 'bank_guest'],
       ])
     );
   });
