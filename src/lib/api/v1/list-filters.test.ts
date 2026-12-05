@@ -2,7 +2,12 @@
 // times are normalised, and a bad value is refused rather than ignored.
 import { describe, expect, it } from 'vitest';
 
-import { parseContactFilters, parseConversationFilters } from './list-filters';
+import {
+  parseContactFilters,
+  parseConversationFilters,
+  parseDealFilters,
+  parseTaskFilters,
+} from './list-filters';
 
 const U = '33333333-3333-4333-8333-333333333333';
 const q = (s: string) => new URLSearchParams(s);
@@ -152,5 +157,73 @@ describe('a filter given twice is refused, not first-wins', () => {
       ok: false,
       message: `'${key}' must be given once`,
     });
+  });
+});
+
+describe('parseDealFilters', () => {
+  it('reads the close-date range and updated_since', () => {
+    expect(
+      parseDealFilters(
+        q(
+          'close_from=2026-12-01&close_to=2026-12-15&updated_since=2026-12-04T00:00:00%2B04:00'
+        )
+      )
+    ).toEqual({
+      ok: true,
+      filters: {
+        close_from: '2026-12-01',
+        close_to: '2026-12-15',
+        updated_since: '2026-12-03T20:00:00.000Z',
+      },
+    });
+  });
+
+  it.each([
+    ['close_from=2026-02-30', "'close_from' must be a date (YYYY-MM-DD)"],
+    ['close_to=15/12/2026', "'close_to' must be a date (YYYY-MM-DD)"],
+    ['close_to=2026-12-15T00:00:00Z', "'close_to' must be a date (YYYY-MM-DD)"],
+    [
+      'close_from=2026-12-15&close_to=2026-12-01',
+      "'close_from' must not be after 'close_to'",
+    ],
+    [
+      'updated_since=x+0400',
+      "'updated_since' must be an ISO 8601 time with a time zone",
+    ],
+    [
+      'close_from=2026-12-01&close_from=2026-12-02',
+      "'close_from' must be given once",
+    ],
+  ])('refuses %s', (s, message) => {
+    expect(parseDealFilters(q(s))).toEqual({ ok: false, message });
+  });
+});
+
+describe('parseTaskFilters', () => {
+  it('reads due_before and due_after', () => {
+    expect(
+      parseTaskFilters(
+        q('due_after=2026-12-05T00:00:00Z&due_before=2026-12-06T00:00:00Z')
+      )
+    ).toEqual({
+      ok: true,
+      filters: {
+        due_after: '2026-12-05T00:00:00.000Z',
+        due_before: '2026-12-06T00:00:00.000Z',
+      },
+    });
+  });
+
+  it.each([
+    [
+      'due_before=tomorrow',
+      "'due_before' must be an ISO 8601 time with a time zone",
+    ],
+    [
+      'due_after=2026-12-06T00:00:00Z&due_before=2026-12-05T00:00:00Z',
+      "'due_after' must be before 'due_before'",
+    ],
+  ])('refuses %s', (s, message) => {
+    expect(parseTaskFilters(q(s))).toEqual({ ok: false, message });
   });
 });
