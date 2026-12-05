@@ -50,6 +50,7 @@ import { drainWebhookOutbox, purgeWebhookOutbox } from '@/lib/webhooks/outbox';
 import { purgeMessageKeys } from '@/lib/api/v1/message-keys';
 import { runInboundQueueTick } from '@/lib/whatsapp/inbound-drain';
 import { runPbxCron } from '@/lib/pbx/housekeeping';
+import { runWaHistoryHousekeeping } from '@/lib/wa-history/housekeeping';
 import { runChatFileSweep } from '@/lib/chat/file-cleanup';
 import { runPersonalHistoryImportTick } from '@/lib/whatsapp/personal-history-import';
 import { runPersonalGroupImportTick } from '@/lib/groups/personal-group-import';
@@ -1157,6 +1158,47 @@ function scheduleAssistHousekeeping() {
 }
 
 /**
+ * WhatsApp history import housekeeping (399): stale imports failed, the
+ * staged phone backups, key files and media zips of ended imports removed,
+ * then customer media no history row names any more (a deleted contact's)
+ * removed. Once an hour per process, inside after(); a failure is only
+ * logged, and the next run picks up what is left.
+ */
+const waHistoryHousekeepingDue = everyInterval(60 * 60_000);
+
+function scheduleWaHistoryHousekeeping() {
+  try {
+    if (!waHistoryHousekeepingDue()) return;
+    after(async () => {
+      try {
+        const out = await runWaHistoryHousekeeping(supabaseAdmin());
+        const left = [
+          ...(out.staging?.failed ?? []),
+          ...(out.orphans?.failed ?? []),
+        ];
+        if (Object.keys(out.errors).length > 0 || left.length > 0) {
+          console.error(
+            '[automations-cron] WhatsApp history housekeeping:',
+            out.errors,
+            `${left.length} object(s) left`
+          );
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] WhatsApp history housekeeping failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the WhatsApp history housekeeping:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * Reconnect reminders (391): a personal WhatsApp number still down at
  * 10:00 / 15:00 rings its holder once per slot. Every 5 minutes is plenty:
  * a slot stays open until the next one, and the claim row (not this gate)
@@ -1536,6 +1578,7 @@ export async function GET(request: Request) {
   scheduleAssistHousekeeping();
   schedulePersonalImports();
   scheduleReconnectReminders();
+  scheduleWaHistoryHousekeeping();
   scheduleHrSweep();
   scheduleDeskTrayEscalation();
   scheduleGroupIntakeRetry();

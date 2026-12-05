@@ -29,7 +29,9 @@
 --    the server issues signed upload URLs and reads with the service role).
 --    wa_history_orphan_media lists media no row names any more (a deleted
 --    contact's rows cascade away, its objects do not), past 24 hours, for
---    the automations cron's sweep to remove.
+--    the automations cron's sweep to remove; wa_history_stale_staging
+--    lists the staged backup, key file and media zip of an import that
+--    has ended, for the same sweep.
 --  * PDPL: both tables are exported and erased through 229's
 --    privacy_extensions (privacy_wa_history_export / _erase); the erase
 --    returns the media objects and the staging objects of the customer's
@@ -419,19 +421,49 @@ AS $$
    LIMIT GREATEST(LEAST(p_limit, 1000), 0)
 $$;
 
+-- The staging sweep (the same caller, after wa_history_import_fail_stale):
+-- wa-history-staging objects of an import that is no longer queued or
+-- running (done, failed, failed as stale, erased) or of no import at all,
+-- past a 1-hour grace for an upload still under way. Staging holds the
+-- whole phone backup, its key file and the media zip, which carry every
+-- chat on the phone, not just this customer's: nothing may keep them
+-- after their import ends. Paths are account-<id>/staging/<import id>/
+-- <part> (section 5's erase builds the same names). The caller removes
+-- the objects through the storage API.
+CREATE OR REPLACE FUNCTION public.wa_history_stale_staging(p_limit integer)
+RETURNS SETOF text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT o.name
+    FROM storage.objects o
+   WHERE o.bucket_id = 'wa-history-staging'
+     AND GREATEST(o.created_at, o.updated_at) < now() - interval '1 hour'
+     AND NOT EXISTS (
+           SELECT 1 FROM public.wa_history_imports i
+            WHERE i.status IN ('queued', 'running')
+              AND starts_with(o.name, 'account-' || i.account_id::text || '/staging/' || i.id::text || '/'))
+   ORDER BY o.created_at, o.name
+   LIMIT GREATEST(LEAST(p_limit, 1000), 0)
+$$;
+
 REVOKE ALL ON FUNCTION public.wa_history_import_create(uuid, uuid, uuid, text),
   public.wa_history_import_start(uuid),
   public.wa_history_messages_add(uuid, jsonb),
   public.wa_history_import_finish(uuid, text, text, jsonb, text),
   public.wa_history_import_fail_stale(),
-  public.wa_history_orphan_media(integer)
+  public.wa_history_orphan_media(integer),
+  public.wa_history_stale_staging(integer)
 FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.wa_history_import_create(uuid, uuid, uuid, text),
   public.wa_history_import_start(uuid),
   public.wa_history_messages_add(uuid, jsonb),
   public.wa_history_import_finish(uuid, text, text, jsonb, text),
   public.wa_history_import_fail_stale(),
-  public.wa_history_orphan_media(integer)
+  public.wa_history_orphan_media(integer),
+  public.wa_history_stale_staging(integer)
 TO service_role;
 
 -- ------------------------------------------------------------

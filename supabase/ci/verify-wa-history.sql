@@ -9,7 +9,9 @@
 -- the wa-history-media object follows its message, staging is never
 -- readable and no permissive storage SELECT policy ignores bucket_id;
 -- wa_history_orphan_media lists an unnamed media object past 24 hours,
--- not a fresh or a named one, and no client runs it;
+-- not a fresh or a named one; wa_history_stale_staging lists an ended or
+-- unknown import's staged upload past an hour, never a running one's nor a
+-- fresh one; no client runs either;
 -- 262's privacy_objects_unreferenced (restated) keeps a named object; the
 -- export and the erase.
 --
@@ -209,7 +211,15 @@ BEGIN
     ('wa-history-media', mpath, now() - interval '2 days', now() - interval '2 days'),
     ('wa-history-media', pfx || 'unnamed.jpg', now(), now()),  -- no row names it, fresh
     ('wa-history-media', pfx || 'old-orphan.jpg', now() - interval '2 days', now() - interval '2 days'),
-    ('wa-history-staging', spath, now(), now());
+    ('wa-history-staging', spath, now(), now()),
+    -- the running import's key file, past the grace: kept while it runs
+    ('wa-history-staging', 'account-' || a_acct::text || '/staging/' || imp1::text || '/key_file',
+       now() - interval '2 hours', now() - interval '2 hours'),
+    -- no import names these: the old one goes, the fresh one waits
+    ('wa-history-staging', 'account-' || a_acct::text || '/staging/00000000-0000-4000-8000-000000399aaa/backup',
+       now() - interval '2 hours', now() - interval '2 hours'),
+    ('wa-history-staging', 'account-' || a_acct::text || '/staging/00000000-0000-4000-8000-000000399bbb/backup',
+       now(), now());
   q := format('SELECT (SELECT count(*) FROM storage.objects WHERE bucket_id = ''wa-history-media'' AND name = %L)::text
                       || ''/'' || (SELECT count(*) FROM storage.objects WHERE bucket_id = ''wa-history-media'')::text
                       || ''/'' || (SELECT count(*) FROM storage.objects WHERE bucket_id = ''wa-history-staging'')::text',
@@ -250,6 +260,26 @@ BEGIN
   n := n + 1;
   v := pg_temp.wh_try('authenticated', u_admin, 'SELECT count(*)::text FROM public.wa_history_orphan_media(10)');
   IF v NOT LIKE 'ERROR 42501%' THEN failed := failed || ('a client listed orphaned history media: ' || v); END IF;
+  -- The staging sweep's list: an ended or unknown import's object past
+  -- the 1-hour grace; never a queued or running import's, nor a fresh one.
+  q := format('SELECT coalesce(string_agg(x, '',''), ''none'') FROM public.wa_history_stale_staging(1000) x
+                WHERE starts_with(x, %L)', 'account-' || a_acct::text || '/staging/');
+  v := pg_temp.wh_try('service_role', NULL, q);
+  n := n + 1;
+  IF strpos(v, '000000399aaa/backup') = 0 THEN
+    failed := failed || ('an old staging object of no import was not listed: ' || v);
+  END IF;
+  n := n + 1;
+  IF strpos(v, '000000399bbb/backup') > 0 THEN
+    failed := failed || ('a fresh staging object was listed: ' || v);
+  END IF;
+  n := n + 1;
+  IF strpos(v, imp1::text) > 0 THEN
+    failed := failed || ('a running import''s staging was listed: ' || v);
+  END IF;
+  n := n + 1;
+  v := pg_temp.wh_try('authenticated', u_admin, 'SELECT count(*)::text FROM public.wa_history_stale_staging(10)');
+  IF v NOT LIKE 'ERROR 42501%' THEN failed := failed || ('a client listed staged history uploads: ' || v); END IF;
   -- 262's privacy_objects_unreferenced (restated) applies the same rule.
   n := n + 1;
   objs := privacy_objects_unreferenced(a_acct, jsonb_build_array(
@@ -269,6 +299,13 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp1 AND status = 'done' AND message_count = 3
                     AND inserted_count = 2 AND duplicate_count = 1 AND media_count = 1 AND finished_at IS NOT NULL) THEN
     failed := failed || 'the finished import''s counts are wrong'::text;
+  END IF;
+  -- Once the import has ended, its staged key file (past the grace) is
+  -- listed for removal; the fresh backup still waits out the grace.
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, q);
+  IF strpos(v, imp1::text || '/key_file') = 0 OR strpos(v, imp1::text || '/backup') > 0 THEN
+    failed := failed || ('a finished import''s staging: ' || v);
   END IF;
   n := n + 1;
   v := pg_temp.wh_try('service_role', NULL,

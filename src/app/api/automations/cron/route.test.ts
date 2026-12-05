@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
   keyPurge: vi.fn(),
   pbx: vi.fn(),
   chatFiles: vi.fn(),
+  waHistory: vi.fn(),
   push: vi.fn(),
   recurring: vi.fn(),
   hrSweep: vi.fn(),
@@ -190,6 +191,9 @@ vi.mock('@/lib/doc-reading/server', () => ({
   })),
 }));
 vi.mock('@/lib/chat/file-cleanup', () => ({ runChatFileSweep: h.chatFiles }));
+vi.mock('@/lib/wa-history/housekeeping', () => ({
+  runWaHistoryHousekeeping: h.waHistory,
+}));
 vi.mock('@/lib/push/dispatch', () => ({ dispatchPush: h.push }));
 vi.mock('@/lib/calendar/reminders', () => ({
   runRecurringReminders: h.recurring,
@@ -296,6 +300,7 @@ beforeEach(() => {
   h.chatFiles
     .mockReset()
     .mockResolvedValue({ found: 0, deleted: 0, failed: [] });
+  h.waHistory.mockReset().mockResolvedValue({ errors: {} });
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-09-29T13:00:00Z'));
 });
@@ -844,6 +849,70 @@ describe('GET /api/automations/cron — chat file sweep', () => {
     expect(res.status).toBe(401);
     await runAfter();
     expect(h.chatFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/automations/cron — WhatsApp history housekeeping', () => {
+  it('runs after the response, at most once an hour', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+
+    await GET(req());
+    expect(h.waHistory).not.toHaveBeenCalled();
+    await runAfter();
+    expect(h.waHistory).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:59:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.waHistory).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T14:00:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.waHistory).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs failed steps and leftover objects, and leaves the other jobs running', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    h.waHistory.mockResolvedValue({
+      staging: { found: 2, deleted: 1, failed: ['s/1'] },
+      orphans: { found: 0, deleted: 0, failed: [] },
+      errors: { staleImports: 'timeout' },
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await GET(req())).status).toBe(200);
+    await expect(runAfter()).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledWith(
+      '[automations-cron] WhatsApp history housekeeping:',
+      { staleImports: 'timeout' },
+      '1 object(s) left'
+    );
+    expect(h.chatFiles).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T14:00:00Z'));
+    h.waHistory.mockRejectedValue(new Error('boom'));
+    await GET(req());
+    await expect(runAfter()).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledWith(
+      '[automations-cron] WhatsApp history housekeeping failed:',
+      'boom'
+    );
+    log.mockRestore();
+  });
+
+  it('does not run for an unauthenticated caller', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    const res = await GET(
+      new Request('http://localhost/api/automations/cron', {
+        headers: { 'x-cron-secret': 'wrong!' },
+      })
+    );
+    expect(res.status).toBe(401);
+    await runAfter();
+    expect(h.waHistory).not.toHaveBeenCalled();
   });
 });
 

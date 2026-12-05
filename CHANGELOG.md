@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added (groundwork, not usable yet): WhatsApp history import from a phone backup
+
+- **Migration required:** apply `399_wa_history.sql` once, after 262 (it restates 262's `privacy_objects_unreferenced`; re-applying 262 later needs 399 re-applied).
+- Adds the tables, access rules, private storage buckets and privacy export/erase for importing a customer's full WhatsApp history from an Android backup, plus the locked-down extractor container in `scripts/wa-extractor/`. There is no screen yet.
+- The automations cron now runs an hourly clean-up: an import stuck for 3 hours is marked failed, the uploaded phone backup, key file and media zip of a finished import are deleted, and the media of a deleted contact's history is removed.
+
 ### Fixed: the public API reads times strictly in the calls list and on tasks
 
 - `GET /api/v1/calls` (`since`, `until`) and a task's `due_at` (`POST /api/v1/tasks`, `PATCH /api/v1/tasks/{id}`) now take only a full ISO 8601 date and time with its zone, as the conversation and contact filters already do.
