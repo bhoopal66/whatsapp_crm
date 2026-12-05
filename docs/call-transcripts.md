@@ -76,6 +76,16 @@ is when the recording is held, erased or past the retention period. No
 one can read the table directly, not even an owner through the database
 API.
 
+Through the public API, an API key with the `calls:transcripts` scope
+can read a transcript (`POST /api/v1/calls/{id}/transcript`, see
+[public-api.md](public-api.md)). A key has no person of its own, so it
+reads on the standing of the member who created it, who must still be
+an active owner, admin or call reviewer. The access log names that
+member and the key, and the same refusals apply. The text then goes to
+whatever the key's holder runs (for example an AI assistant through the
+MCP server), so grant this scope only where you would let that client
+listen to the recordings.
+
 ## Privacy
 
 - A transcript is deleted with its recording: under the retention period,

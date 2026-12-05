@@ -69,6 +69,13 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   one recording a run, only `pbx_recording_playable` ones; a failure is
   a code, never the service's text. Audio to OpenAI passes
   `assertAiTransfer`. `verify-call-transcripts.sql`.
+  The public API (`POST /api/v1/calls/{id}/transcript`, scope
+  `calls:transcripts`) opens one the same way: the `transcript` log row
+  first, with `user_id` = the key's creator and `api_key_id` = the key
+  (398), and only while the creator is an active owner, admin or call
+  reviewer (the guard alone accepts an agent). `GET /api/v1/calls`
+  (`calls:read`) never selects `notes`, `meta` or a recording, and
+  leaves out internal and erased calls.
 - **Erasure.** `pbx_erase_contact_calls` (owner-only, with a reason, refused
   under a legal hold) matches the contact, its phone candidates and
   `pbx_phone_variants` (↔ `phoneVariants` / `contactPhoneCandidates`), but a
