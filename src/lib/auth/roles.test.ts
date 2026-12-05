@@ -32,6 +32,7 @@ import {
   canViewAllCalls,
   canViewAllGroups,
   canViewUnroutedCalls,
+  canImportWhatsAppHistory,
   hasMinRole,
   isBankGuest,
   isAccountRole,
@@ -443,5 +444,14 @@ describe('canEditDetailsOf (167)', () => {
     expect(canEditDetailsOf('admin', 'agent')).toBe(true);
     expect(canEditDetailsOf('admin', 'admin')).toBe(false);
     expect(canEditDetailsOf('owner', 'admin')).toBe(true);
+  });
+});
+
+describe('canImportWhatsAppHistory (398)', () => {
+  it('owner and admin only, as wa_history_import_create', () => {
+    expect(ACCOUNT_ROLES.filter((r) => canImportWhatsAppHistory(r))).toEqual([
+      'admin',
+      'owner',
+    ]);
   });
 });
