@@ -84,6 +84,28 @@ def _lid_jids(db, phone):
     return [r[0] for r in rows if isinstance(r[0], str)]
 
 
+def _media(android_handler, db, data, media_dir, filter_chat):
+    """Upstream media() (android_handler.py:583) minus its stray
+    `content_cursor.fetchone()` at line 604, which reads and throws away the
+    first row before the loop: the customer's first photo, voice note or
+    document would be lost on every import, and not even listed as missing.
+    Same cursors and the same per-row call, with upstream's arguments as
+    run() passed them (filter_empty=True, no date filter, no separate
+    folders, no dot-file fix); the progress bar and count query are left
+    out. Re-check this copy on any bump of the upstream pin."""
+    from mimetypes import MimeTypes
+
+    c = db.cursor()
+    try:
+        cursor = android_handler._get_media_cursor_legacy(c, True, None, filter_chat)
+    except sqlite3.OperationalError:
+        cursor = android_handler._get_media_cursor_new(c, True, None, filter_chat)
+    mime = MimeTypes()
+    os.makedirs(os.path.join(media_dir, "thumbnails"), mode=0o700, exist_ok=True)
+    while (content := android_handler._fetch_row_safely(cursor)) is not None:
+        android_handler._process_single_media(data, content, media_dir, mime, False, False)
+
+
 def run(spec):
     from Whatsapp_Chat_Exporter import android_handler
     from Whatsapp_Chat_Exporter.data_model import ChatCollection, Timing
@@ -185,7 +207,7 @@ def run(spec):
                 data.set_system("transcription_selection", get_transcription_selection(db))
                 timing = Timing(0)
                 android_handler.messages(db, data, media_dir, timing, None, filter_chat, True, False)
-                android_handler.media(db, data, media_dir, None, filter_chat, True, False, False)
+                _media(android_handler, db, data, media_dir, filter_chat)
                 android_handler.vcard(db, data, media_dir, None, filter_chat, True)
             except sqlite3.DatabaseError:
                 return EXIT_BAD_BACKUP

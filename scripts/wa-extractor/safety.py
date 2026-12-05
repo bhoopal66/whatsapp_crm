@@ -46,9 +46,14 @@ def index_zip(zf: zipfile.ZipFile) -> Dict[str, zipfile.ZipInfo]:
         rel = normalise_rel(info.filename)
         if rel is None:
             raise UnsafeArchive("path")
-        mode = info.external_attr >> 16
-        if mode and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
-            raise UnsafeArchive("type")  # symlink, device, fifo, socket
+        # Only a file-type that is set and is neither a file nor a folder is
+        # refused (symlink, device, fifo, socket). Many writers leave the
+        # type bits empty: zipfile.writestr with a bare name stores 0o600,
+        # and DOS/Windows tools store no unix mode at all. Those entries
+        # are plain files, and refusing them refused whole media zips.
+        ftype = stat.S_IFMT(info.external_attr >> 16)
+        if ftype and ftype not in (stat.S_IFREG, stat.S_IFDIR):
+            raise UnsafeArchive("type")
         if info.is_dir():
             continue
         total += info.file_size

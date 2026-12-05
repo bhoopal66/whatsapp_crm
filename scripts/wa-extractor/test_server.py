@@ -273,6 +273,33 @@ def test_zip_ok_entry(tmp_path):
     assert list(idx) == ["WhatsApp/Media/a.jpg"]
 
 
+@pytest.mark.parametrize(
+    "mode",
+    [
+        None,  # DOS/Windows writers: no unix mode at all
+        0o600,  # zipfile.writestr with a bare name: permissions, no type
+        0o644,
+    ],
+)
+def test_zip_accepts_entries_with_no_file_type(tmp_path, mode):
+    path = tmp_path / "plain.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        if mode == 0o600:
+            z.writestr("WhatsApp/Media/a.jpg", b"data")  # stores 0o600 << 16
+        else:
+            info = zipfile.ZipInfo("WhatsApp/Media/a.jpg")
+            if mode is not None:
+                info.external_attr = mode << 16
+            z.writestr(info, b"data")
+    zf = zipfile.ZipFile(path)
+    assert stat.S_IFMT(zf.infolist()[0].external_attr >> 16) == 0
+    idx = safety.index_zip(zf)
+    assert list(idx) == ["WhatsApp/Media/a.jpg"]
+    dest = safety.extract_one(zf, idx["WhatsApp/Media/a.jpg"], str(tmp_path / "out"), "a.jpg")
+    with open(dest, "rb") as f:
+        assert f.read() == b"data"
+
+
 # --- the network guard ----------------------------------------------------
 
 

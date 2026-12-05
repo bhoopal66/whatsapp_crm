@@ -1,8 +1,8 @@
 """End to end: server.py -> worker.py (a real `python -I` child) -> the
 real upstream parser (WhatsApp-Chat-Exporter 66e0161), on the plain
 msgstore.db that e2e_fixture.py builds. Proves the worker's three patches
-(_process_single_media, _process_vcard_row, _process_call_record) still
-fit the upstream code they replace, which test_server.py's stubs cannot.
+(_process_single_media, _process_vcard_row, _process_call_record) and its
+copy of media() still fit the upstream code they replace, which test_server.py's stubs cannot.
 
     WA_EXTRACTOR_E2E_UPSTREAM=/path/to/WhatsApp-Chat-Exporter \
       .venv/bin/python -m pytest -q test_e2e.py
@@ -157,3 +157,43 @@ def test_secret_never_on_argv_or_env(tmp_path):
     for blob in (seen["cmdline"], seen["environ"]):
         assert secret.encode() not in blob
         assert TOKEN.encode() not in blob
+
+
+def test_first_media_row_is_kept(tmp_path):
+    """Upstream media() reads and discards the cursor's first row
+    (android_handler.py:604). With only the customer's media in the backup,
+    that row is the customer's image: it must still come out."""
+    import sqlite3
+
+    data = fx.build(str(tmp_path / "in"))
+    con = sqlite3.connect(data.db)
+    con.execute(
+        "DELETE FROM message_media WHERE message_row_id NOT IN (%s)"
+        % ",".join(str(i) for i in data.customer_ids)
+    )
+    first = con.execute(
+        "SELECT file_path FROM message_media ORDER BY rowid LIMIT 1"
+    ).fetchone()[0]
+    con.commit()
+    con.close()
+    assert first == fx.CUSTOMER_IMAGE
+    app = server.create_app(
+        token=TOKEN, work_root=str(tmp_path / "work"), deadline_seconds=120,
+        upstream_dir=UPSTREAM,
+    )
+    with open(data.db, "rb") as db, open(data.media_zip, "rb") as media:
+        res = TestClient(app).post(
+            "/extract",
+            data={"source": "android_plain", "phone": fx.CUSTOMER},
+            files={"backup": ("msgstore.db", db), "media": ("media.zip", media)},
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+    assert res.status_code == 200, res.text
+    z = zipfile.ZipFile(io.BytesIO(res.content))
+    msgs = _read(z, "chat.json")[fx.CUSTOMER_JID]["messages"]
+    image = msgs[str(data.customer_ids[2])]
+    assert image["media"] is True and image["data"] == fx.CUSTOMER_IMAGE
+    assert z.read("media/" + fx.CUSTOMER_IMAGE) == fx.PNG + bytes([0])
+    manifest = _read(z, "manifest.json")
+    assert manifest["media_found"] == 1
+    assert manifest["media_missing"] == [fx.CUSTOMER_MISSING]

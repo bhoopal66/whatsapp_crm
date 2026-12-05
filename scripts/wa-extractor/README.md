@@ -50,7 +50,12 @@ regenerate `upstream.sha256` (paths relative to the repo root, checked
 with `/upstream` as the working directory), and re-check the three
 internals `worker.py` patches: `android_handler._process_single_media`,
 `_process_vcard_row` and `_process_call_record`. A signature change
-there silently turns a filter off. Update `UPSTREAM` in `server.py` and
+there silently turns a filter off. Also re-check `worker._media`, a copy
+of upstream `media()` without its stray `fetchone()` (at 66e0161,
+`android_handler.py:604` drops the first media row before the loop, so
+the customer's first file was lost); it calls `_get_media_cursor_legacy`,
+`_get_media_cursor_new` and `_fetch_row_safely`. If upstream fixes the
+bug, drop the copy and call `media()` again. Update `UPSTREAM` in `server.py` and
 the tests with it.
 
 ## API
