@@ -2074,3 +2074,9 @@ jobs:
       # back.
       - name: Verify OpenRouter embeddings (395)
         run: supabase db query --local --file supabase/ci/verify-openrouter-embeddings.sql
+
+      # Every column named like a credential (token, secret, password, api
+      # key, *_enc ciphertext) is closed to anon and authenticated, unless
+      # listed in the file with its reason. Catalogue read only.
+      - name: Verify no client reads a credential column
+        run: supabase db query --local --file supabase/ci/verify-client-secret-grants.sql
