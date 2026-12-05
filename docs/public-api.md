@@ -250,8 +250,10 @@ the same key.
 List contacts, newest first. Scope: `contacts:read`. Paginated (see
 [Pagination](#pagination)). Optional filters: `?search=` (matches name
 or phone), `?opted_out=true` / `false`, `?lead_source=` (one of the
-values below) and `?created_since=` (ISO 8601 with a time zone). A
-filter value that is not valid is `400 bad_request`.
+values below) and `?created_since=` (ISO 8601 with a time zone, e.g.
+`2026-12-05T08:00:00Z`; write a `+` offset as `%2B`, since a bare `+` in
+a query string is a space). A filter value that is not valid, or a
+filter given twice, is `400 bad_request`.
 
 ```json
 {
@@ -334,7 +336,8 @@ Paginated. Optional filters:
 - `?chat_tag_id=`: a tag id from [`GET /api/v1/chat-tags`](#get-apiv1chat-tags),
   or `none` for untagged chats; `?chat_sub_tag_id=`;
 - `?last_message_since=`: only chats with a message at or after this
-  time (ISO 8601 with a time zone);
+  time (ISO 8601 with a time zone, e.g. `2026-12-05T08:00:00Z`; write a
+  `+` offset as `%2B`, since a bare `+` in a query string is a space);
 - `?unread=true` (or `false`): chats with (or without) unread customer
   messages.
 

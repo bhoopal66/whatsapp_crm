@@ -84,3 +84,73 @@ describe('parseContactFilters', () => {
     expect(parseContactFilters(q(s))).toEqual({ ok: false, message });
   });
 });
+
+describe('time filters are strict ISO 8601', () => {
+  const BAD = "'last_message_since' must be an ISO 8601 time with a time zone";
+  it.each([
+    // Date.parse reads this as the year 0400: an unfiltered list.
+    'x%2B0400',
+    // Month-first in Date.parse: 5 December, not 12 May.
+    '12/05/2026 10:00 %2B0400',
+    // Would roll over to 2 March.
+    '2026-02-30T00:00:00Z',
+    '2026-13-01T00:00:00Z',
+    '2026-12-05T24:00:00Z',
+    '2026-12-05T10:60:00Z',
+    // Parse here, fail in Postgres.
+    '0000-01-01T00:00:00Z',
+    '-000001-01-01T00:00:00Z',
+    '%2B275760-01-01T00:00:00Z',
+    '2026-12-05T10:00:00%2B15:00',
+    // No zone, or a literal + that arrived as a space.
+    '2026-12-05T10:00:00',
+    '2026-12-05T10:00:00+04:00',
+    '',
+  ])('refuses %s', (v) => {
+    expect(parseConversationFilters(q(`last_message_since=${v}`))).toEqual({
+      ok: false,
+      message: BAD,
+    });
+  });
+
+  it.each([
+    ['2026-12-05T08:00:00Z', '2026-12-05T08:00:00.000Z'],
+    ['2026-12-05T08:00Z', '2026-12-05T08:00:00.000Z'],
+    ['2026-12-05T08:00:00.123456%2B04:00', '2026-12-05T04:00:00.123Z'],
+    ['2026-12-05T08:00:00-0330', '2026-12-05T11:30:00.000Z'],
+    ['2024-02-29T00:00:00Z', '2024-02-29T00:00:00.000Z'],
+  ])('reads %s', (v, iso) => {
+    expect(parseContactFilters(q(`created_since=${v}`))).toEqual({
+      ok: true,
+      filters: { created_since: iso },
+    });
+  });
+});
+
+describe('a filter given twice is refused, not first-wins', () => {
+  it.each([
+    'unread=true&unread=false',
+    `assigned_to=none&assigned_to=${U}`,
+    `chat_tag_id=${U}&chat_tag_id=none`,
+    `chat_sub_tag_id=${U}&chat_sub_tag_id=${U}`,
+    'last_message_since=2026-12-05T08:00:00Z&last_message_since=2026-12-01T08:00:00Z',
+  ])('conversations: %s', (s) => {
+    const key = s.split('=')[0];
+    expect(parseConversationFilters(q(s))).toEqual({
+      ok: false,
+      message: `'${key}' must be given once`,
+    });
+  });
+
+  it.each([
+    'opted_out=true&opted_out=false',
+    'lead_source=ad&lead_source=web_form',
+    'created_since=2026-12-05T08:00:00Z&created_since=2026-12-01T08:00:00Z',
+  ])('contacts: %s', (s) => {
+    const key = s.split('=')[0];
+    expect(parseContactFilters(q(s))).toEqual({
+      ok: false,
+      message: `'${key}' must be given once`,
+    });
+  });
+});

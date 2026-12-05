@@ -8,10 +8,58 @@
 import { isLeadSource, LEAD_SOURCES } from '@/lib/leads/lead-source';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ZONED = /([zZ]|[+-]\d\d:?\d\d)$/;
+// A full ISO 8601 date and time with its zone, and nothing else.
+// `Date.parse` alone is far looser: it reads "x+0400" as the year 0400
+// (an unfiltered list) and "12/05/2026" month-first, and lets
+// 30 February roll over into March.
+const ISO_ZONED =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$/;
 
 export type Parsed<T> =
   { ok: true; filters: T } | { ok: false; message: string };
+
+type Refused = { ok: false; message: string };
+
+/** The parameter's one value, or null when absent. A parameter given
+ *  twice is refused: picking the first would answer a different
+ *  question from the one asked. */
+function one(
+  params: URLSearchParams,
+  key: string
+): { ok: true; value: string | null } | Refused {
+  const all = params.getAll(key);
+  if (all.length > 1)
+    return { ok: false, message: `'${key}' must be given once` };
+  return { ok: true, value: all.length ? all[0] : null };
+}
+
+/** The instant as ISO in UTC, or null when the text is not a real
+ *  date and time with a zone. */
+function zonedInstant(v: string): string | null {
+  const m = ISO_ZONED.exec(v);
+  if (!m) return null;
+  const [year, month, day, hour, minute] = m.slice(1, 6).map(Number);
+  const second = m[6] === undefined ? 0 : Number(m[6]);
+  const zone = m[8];
+  // Postgres takes years 1000-9999 written this way; the rest would
+  // be a 500 from the query rather than a 400 here.
+  if (year < 1000 || month < 1 || month > 12) return null;
+  if (day < 1 || day > new Date(Date.UTC(year, month, 0)).getUTCDate())
+    return null;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  if (zone !== 'Z') {
+    const digits = zone.slice(1).replace(':', '');
+    const zh = Number(digits.slice(0, 2));
+    const zm = Number(digits.slice(2));
+    if (zh > 14 || zm > 59 || (zh === 14 && zm > 0)) return null;
+  }
+  const normalised =
+    `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:` +
+    `${m[6] ?? '00'}${m[7] ?? ''}` +
+    (zone === 'Z' ? 'Z' : `${zone.slice(0, 3)}:${zone.slice(-2)}`);
+  const at = Date.parse(normalised);
+  return Number.isFinite(at) ? new Date(at).toISOString() : null;
+}
 
 /** A uuid, or the word `none` for "not set". */
 type IdOrNone = string | 'none';
@@ -19,8 +67,10 @@ type IdOrNone = string | 'none';
 function idOrNone(
   params: URLSearchParams,
   key: string
-): { ok: true; value?: IdOrNone } | { ok: false; message: string } {
-  const v = params.get(key);
+): { ok: true; value?: IdOrNone } | Refused {
+  const got = one(params, key);
+  if (!got.ok) return got;
+  const v = got.value;
   if (v === null) return { ok: true };
   if (v === 'none' || UUID.test(v)) return { ok: true, value: v };
   return { ok: false, message: `'${key}' must be a uuid or none` };
@@ -29,22 +79,26 @@ function idOrNone(
 function instant(
   params: URLSearchParams,
   key: string
-): { ok: true; value?: string } | { ok: false; message: string } {
-  const v = params.get(key);
-  if (v === null) return { ok: true };
-  if (!ZONED.test(v) || !Number.isFinite(Date.parse(v)))
+): { ok: true; value?: string } | Refused {
+  const got = one(params, key);
+  if (!got.ok) return got;
+  if (got.value === null) return { ok: true };
+  const value = zonedInstant(got.value);
+  if (value === null)
     return {
       ok: false,
       message: `'${key}' must be an ISO 8601 time with a time zone`,
     };
-  return { ok: true, value: new Date(Date.parse(v)).toISOString() };
+  return { ok: true, value };
 }
 
 function bool(
   params: URLSearchParams,
   key: string
-): { ok: true; value?: boolean } | { ok: false; message: string } {
-  const v = params.get(key);
+): { ok: true; value?: boolean } | Refused {
+  const got = one(params, key);
+  if (!got.ok) return got;
+  const v = got.value;
   if (v === null) return { ok: true };
   if (v === 'true' || v === 'false') return { ok: true, value: v === 'true' };
   return { ok: false, message: `'${key}' must be true or false` };
@@ -72,7 +126,9 @@ export function parseConversationFilters(
   const t = idOrNone(params, 'chat_tag_id');
   if (!t.ok) return t;
   if (t.value) f.chat_tag_id = t.value;
-  const sub = params.get('chat_sub_tag_id');
+  const subGot = one(params, 'chat_sub_tag_id');
+  if (!subGot.ok) return subGot;
+  const sub = subGot.value;
   if (sub !== null) {
     if (!UUID.test(sub))
       return { ok: false, message: "'chat_sub_tag_id' must be a uuid" };
@@ -101,7 +157,9 @@ export function parseContactFilters(
   const o = bool(params, 'opted_out');
   if (!o.ok) return o;
   if (o.value !== undefined) f.opted_out = o.value;
-  const ls = params.get('lead_source');
+  const lsGot = one(params, 'lead_source');
+  if (!lsGot.ok) return lsGot;
+  const ls = lsGot.value;
   if (ls !== null) {
     if (!isLeadSource(ls))
       return {
