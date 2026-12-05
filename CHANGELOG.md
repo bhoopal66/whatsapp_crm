@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: an admin can clear a customer's opt-out
+
+- Customer page → More (⋯) → **Clear opt-out** takes back a customer whose opt-out was recorded by mistake (by the AI bot, a STOP message or an API key). It shows only while the customer is opted out, to owners and admins only, and asks to confirm first.
+- From then on the customer receives broadcasts and bot replies again, so do it only when the customer asked to be messaged again.
+- No migration.
+
 ### Added: record a customer's opt-out through the public API and the MCP server
 
 - `POST /api/v1/contacts/{id}/opt-out` (new scope `contacts:opt_out`) records that the customer asked not to be messaged, as the AI bot does.

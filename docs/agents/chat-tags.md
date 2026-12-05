@@ -25,7 +25,11 @@ filter, and the public API (conversations carry `chat_tag` /
   set by the AI bot (TypeSafe triage, or a message that is only an
   opt-out word: `lib/ai/opt-out-word.ts`) and the TypeSafe watch
   (`markOptedOut`), and by an API key with `contacts:opt_out`
-  (`POST /api/v1/contacts/{id}/opt-out`, one way: no API clears it). Every
+  (`POST /api/v1/contacts/{id}/opt-out`, one way: no API clears it). An
+  owner or admin clears it from the customer page
+  (`POST /api/contacts/{id}/opt-out/clear`, the caller's own client, so
+  the guard below still decides); nothing else clears it except the
+  journey bot's START. Every
   broadcast leaves those customers out — when the wizard plans
   (`resolveAudience` → `finalAudience`), when the API plans
   (`createBroadcast`), and again at send time (`planBroadcastResume`

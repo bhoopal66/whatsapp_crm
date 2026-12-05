@@ -28,6 +28,34 @@ describe('headerActions', () => {
     expect(overflowItems(a, true)).toEqual(['template', 'edit', 'delete']);
   });
 
+  it('offers Clear opt-out in the menu, before delete, to an admin or owner of an opted-out customer', () => {
+    for (const role of ['admin', 'owner'] as const) {
+      const a = headerActions(customerAccess(role), { optedOut: true });
+      expect(a.menu).toEqual(['clearOptOut', 'delete']);
+      expect(a.bar).not.toContain('clearOptOut');
+      expect(a.secondary).not.toContain('clearOptOut');
+    }
+  });
+
+  it('never offers Clear opt-out for a customer who is not opted out', () => {
+    const access = customerAccess('admin');
+    expect(headerActions(access, { optedOut: false }).menu).toEqual(['delete']);
+    expect(headerActions(access).menu).toEqual(['delete']);
+  });
+
+  it('never offers Clear opt-out without manageConsent', () => {
+    for (const role of ['agent', 'team_leader', 'viewer', null] as const) {
+      const a = headerActions(customerAccess(role), { optedOut: true });
+      expect([...a.bar, ...a.secondary, ...a.menu]).not.toContain(
+        'clearOptOut'
+      );
+    }
+    const noConsent = { ...customerAccess('admin'), manageConsent: false };
+    expect(headerActions(noConsent, { optedOut: true }).menu).toEqual([
+      'delete',
+    ]);
+  });
+
   it('shows nothing that acts while the role is loading', () => {
     expect(headerActions(customerAccess(null))).toEqual({
       bar: ['whatsapp'],
