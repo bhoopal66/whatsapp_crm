@@ -22,7 +22,9 @@ filter, and the public API (conversations carry `chat_tag` /
 `chat_sub_tag`; contacts keep a deprecated, always-empty `tags`).
 
 - **Opt-out is a column, not a tag (076).** `contacts.opted_out_at` is
-  set by the AI bot and the TypeSafe watch (`markOptedOut`). Every
+  set by the AI bot and the TypeSafe watch (`markOptedOut`), and by an
+  API key with `contacts:opt_out` (`POST /api/v1/contacts/{id}/opt-out`,
+  one way: no API clears it). Every
   broadcast leaves those customers out — when the wizard plans
   (`resolveAudience` → `finalAudience`), when the API plans
   (`createBroadcast`), and again at send time (`planBroadcastResume`
