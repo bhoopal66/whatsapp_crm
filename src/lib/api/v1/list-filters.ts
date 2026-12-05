@@ -34,8 +34,9 @@ function one(
 }
 
 /** The instant as ISO in UTC, or null when the text is not a real
- *  date and time with a zone. */
-function zonedInstant(v: string): string | null {
+ *  date and time with a zone. Every v1 field or filter that takes a
+ *  time uses it (calls, tasks), not `Date.parse`. */
+export function zonedInstant(v: string): string | null {
   const m = ISO_ZONED.exec(v);
   if (!m) return null;
   const [year, month, day, hour, minute] = m.slice(1, 6).map(Number);

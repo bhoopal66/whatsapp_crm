@@ -15,11 +15,9 @@ import {
   TASK_TITLE_MAX,
   type TaskStatus,
 } from '@/lib/tasks/types';
+import { zonedInstant } from './list-filters';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// An instant needs its zone: "09:00" alone is a different time in
-// Dubai and in UTC.
-const ZONED = /([zZ]|[+-]\d\d:?\d\d)$/;
 
 const FIELDS = [
   'status',
@@ -84,13 +82,12 @@ export function parseApiTaskPatch(body: unknown): ParsedTaskPatch {
   }
   if ('due_at' in b) {
     const d = b.due_at;
+    // An instant needs its zone ("09:00" alone is a different time in
+    // Dubai and in UTC), and a real date: `Date.parse` would store
+    // "x+0400" as the year 400 and roll 30 February into March.
+    const at = typeof d === 'string' ? zonedInstant(d) : null;
     if (d === null) patch.due_at = null;
-    else if (
-      typeof d === 'string' &&
-      ZONED.test(d) &&
-      Number.isFinite(Date.parse(d))
-    )
-      patch.due_at = new Date(Date.parse(d)).toISOString();
+    else if (at) patch.due_at = at;
     else
       return {
         ok: false,

@@ -28,6 +28,7 @@ import {
 import { TASK_COLUMNS, loadPeople, serializeTask } from '@/lib/api/v1/deals';
 import { readIdempotencyKey } from '@/lib/api/v1/message-keys';
 import { isUuid } from '@/lib/chat/mentions';
+import { zonedInstant } from '@/lib/api/v1/list-filters';
 import { createSystemTask } from '@/lib/tasks/system';
 import {
   TASK_NOTE_MAX,
@@ -127,17 +128,17 @@ export async function POST(request: Request) {
       return fail('bad_request', "'kind' must be follow_up or callback", 400);
     let dueAt: string | null = null;
     if (body.due_at !== undefined && body.due_at !== null) {
-      const t = typeof body.due_at === 'string' ? Date.parse(body.due_at) : NaN;
-      if (
-        !Number.isFinite(t) ||
-        !/[zZ]|[+-]\d\d:?\d\d$/.test(String(body.due_at))
-      )
+      // Strict (list-filters' zonedInstant): `Date.parse` would store
+      // "x+0400" as the year 400 or roll 30 February into March.
+      const at =
+        typeof body.due_at === 'string' ? zonedInstant(body.due_at) : null;
+      if (!at)
         return fail(
           'bad_request',
           "'due_at' must be an ISO 8601 time with a time zone",
           400
         );
-      dueAt = new Date(t).toISOString();
+      dueAt = at;
     }
     const link: Record<string, string | null> = {};
     for (const key of [

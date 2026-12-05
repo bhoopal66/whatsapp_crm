@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the public API reads times strictly in the calls list and on tasks
+
+- `GET /api/v1/calls` (`since`, `until`) and a task's `due_at` (`POST /api/v1/tasks`, `PATCH /api/v1/tasks/{id}`) now take only a full ISO 8601 date and time with its zone, as the conversation and contact filters already do.
+- Before, a value such as `x+0400` was read as the year 400: a calls filter then listed everything, and a task was saved due in the year 400. A date that does not exist (30 February) rolled into March. Such values are now a 400 and nothing is saved.
+
 ### Added: an admin can clear a customer's opt-out
 
 - Customer page → More (⋯) → **Clear opt-out** takes back a customer whose opt-out was recorded by mistake (by the AI bot, a STOP message or an API key). It shows only while the customer is opted out, to owners and admins only, and asks to confirm first.

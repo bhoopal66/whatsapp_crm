@@ -94,3 +94,15 @@ describe('taskUpdateRow', () => {
     ).toEqual({ status: 'done' });
   });
 });
+
+describe('due_at is strict', () => {
+  it.each(['x+0400', '12/05/2026 Z', '2026-02-30T09:00:00+04:00'])(
+    'refuses %s rather than storing another date',
+    (d) => {
+      expect(parseApiTaskPatch({ due_at: d })).toEqual({
+        ok: false,
+        message: "'due_at' must be an ISO 8601 time with a time zone, or null",
+      });
+    }
+  );
+});

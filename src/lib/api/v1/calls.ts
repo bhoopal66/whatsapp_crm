@@ -14,6 +14,7 @@
 // ============================================================
 
 import type { ApiPerson, People } from './deals';
+import { zonedInstant } from './list-filters';
 
 /** No `notes`, no `meta`, no PBX ids: only what the API answers. */
 export const CALL_COLUMNS =
@@ -102,7 +103,6 @@ export function serializeCall(c: Row, people: People): ApiCall {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ZONED = /([zZ]|[+-]\d\d:?\d\d)$/;
 
 export interface CallFilters {
   contact_id?: string;
@@ -161,12 +161,15 @@ export function parseCallFilters(params: URLSearchParams): ParsedCallFilters {
   for (const key of ['since', 'until'] as const) {
     const v = params.get(key);
     if (v === null) continue;
-    if (!ZONED.test(v) || !Number.isFinite(Date.parse(v)))
+    // Strict: `Date.parse` reads "x+0400" as the year 400, which would
+    // answer an unfiltered list.
+    const at = zonedInstant(v);
+    if (!at)
       return {
         ok: false,
         message: `'${key}' must be an ISO 8601 time with a time zone`,
       };
-    f[key] = new Date(Date.parse(v)).toISOString();
+    f[key] = at;
   }
   return { ok: true, filters: f };
 }

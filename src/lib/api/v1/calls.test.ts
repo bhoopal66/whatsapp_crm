@@ -118,3 +118,15 @@ describe('parseCallFilters', () => {
     expect(p(q)).toEqual({ ok: false, message });
   });
 });
+
+describe('parseCallFilters times are strict', () => {
+  it.each(['x+0400', '12/05/2026 Z', '2026-02-30T00:00:00Z', '2026-12-05'])(
+    'refuses since=%s rather than listing everything',
+    (v) => {
+      expect(parseCallFilters(new URLSearchParams({ since: v }))).toEqual({
+        ok: false,
+        message: "'since' must be an ISO 8601 time with a time zone",
+      });
+    }
+  );
+});
