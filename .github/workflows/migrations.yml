@@ -2074,3 +2074,14 @@ jobs:
       # back.
       - name: Verify OpenRouter embeddings (395)
         run: supabase db query --local --file supabase/ci/verify-openrouter-embeddings.sql
+
+      # Migration 398: WhatsApp history import. Both tables are read only
+      # in the active account by staff who can view the contact (not a
+      # hidden-contact agent, a bank guest or another workspace); clients
+      # write neither table and run no wa_history_* RPC; create, start,
+      # messages_add (scope from the import, media under the contact's
+      # folder, duplicates counted) and finish refusals; media follows its
+      # message, staging is never client-readable; the export and erase.
+      # Rolled back.
+      - name: Verify WhatsApp history import (398)
+        run: supabase db query --local --file supabase/ci/verify-wa-history.sql
