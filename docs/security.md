@@ -52,6 +52,18 @@ branch protection. CI's `npm audit --omit=dev --audit-level=high` and
 GitHub's secret scanning with push protection cover dependencies and
 committed secrets.
 
+## Stored credentials
+
+Gateway tokens, webhook signing secrets, AI and PBX keys are stored
+AES-256-GCM-encrypted (`src/lib/whatsapp/encryption.ts`, keyed by
+`ENCRYPTION_KEY`), and neither `anon` nor `authenticated` may select
+them: the server reads them on the service role. The migrations CI runs
+`supabase/ci/verify-client-secret-grants.sql`, which fails when any
+column named like a credential (`token`, `secret`, `password`, `api_key`,
+`*_enc`, `*encrypted`) is readable by a client role, unless the file
+lists it with a reason. A new credential column is encrypted by the code
+that writes it and left out of the client grants.
+
 ## Cross-site requests (CSRF)
 
 Every dashboard API call is authenticated by the session cookie, which a
