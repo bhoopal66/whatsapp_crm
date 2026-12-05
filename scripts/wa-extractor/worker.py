@@ -33,6 +33,7 @@ EXIT_BAD_REQUEST = 12
 EXIT_INTERNAL = 1
 
 MISSING = "The media is missing"
+CALLS_CHAT = "000000000000000"  # upstream's pseudo-chat for the call log
 
 
 def _decrypt(spec, out_db):
@@ -133,7 +134,36 @@ def run(spec):
         if msg.data == MISSING and rel:
             missing.setdefault(content["key_remote_jid"], []).append(rel)
 
+    want = set()  # filled once the db is open: the phone jid and its LIDs
+    vcard_row = android_handler._process_vcard_row
+
+    def process_vcard(row, path, data):
+        # Only the customer's cards, each in its own folder: upstream names
+        # the file after the card's display name and keeps the first one
+        # written, so two cards called "John" (or a group's card) would
+        # otherwise share one file.
+        if row["key_remote_jid"] not in want:
+            return
+        own = os.path.join(path, str(int(row["message_row_id"])))
+        os.makedirs(own, mode=0o700, exist_ok=True)
+        vcard_row(row, own, data)
+
+    call_record = android_handler._process_call_record
+    call_jids = {}
+
+    def process_call(content, chat, data, timezone_offset):
+        # Upstream files every call under the pseudo-chat 000000000000000
+        # and keeps no jid on the record: keep the customer's calls only and
+        # remember each one's jid so the server can check it again.
+        jid = content["key_remote_jid"]
+        if jid not in want:
+            return
+        call_jids[content["_id"]] = jid
+        call_record(content, chat, data, timezone_offset)
+
     android_handler._process_single_media = process_media
+    android_handler._process_vcard_row = process_vcard
+    android_handler._process_call_record = process_call
     data = ChatCollection()
     filter_chat = ([phone], None)
     try:
@@ -148,6 +178,8 @@ def run(spec):
         with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as db:
             db.row_factory = sqlite3.Row
             db.text_factory = lambda b: b.decode("utf-8", errors="replace")
+            lids = _lid_jids(db, phone)
+            want.update([f"{phone}@s.whatsapp.net", *lids])
             try:
                 data.set_system("jid_map_exists", check_jid_map(db))
                 data.set_system("transcription_selection", get_transcription_selection(db))
@@ -157,15 +189,32 @@ def run(spec):
                 android_handler.vcard(db, data, media_dir, None, filter_chat, True)
             except sqlite3.DatabaseError:
                 return EXIT_BAD_BACKUP
-            lids = _lid_jids(db, phone)
+            try:
+                # Unfiltered on purpose: upstream's call filter is a digit
+                # match; process_call keeps the customer's jids only.
+                android_handler.calls(db, data, timing, (None, None))
+            except sqlite3.OperationalError:
+                pass  # no call_log table in this backup: no calls
     finally:
         android_handler._process_single_media = original
+        android_handler._process_vcard_row = vcard_row
+        android_handler._process_call_record = call_record
         if zf is not None:
             zf.close()
 
     prefix = media_dir + "/"
+    calls = []
+    if CALLS_CHAT in data:
+        for row_id, msg in data.get_chat(CALLS_CHAT).to_json().get("messages", {}).items():
+            jid = call_jids.get(row_id, call_jids.get(str(row_id)))
+            if jid is None and str(row_id).isdigit():
+                jid = call_jids.get(int(row_id))
+            if jid is not None:
+                calls.append({"jid": jid, "call": msg})
     chats = {}
     for jid, chat in data.items():
+        if jid == CALLS_CHAT:
+            continue
         cj = chat.to_json()
         for msg in cj.get("messages", {}).values():
             for field in ("data", "thumb"):
@@ -178,7 +227,10 @@ def run(spec):
     fd = os.open(os.path.join(out, "result.json"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(
-            {"chats": chats, "lid_jids": lids, "missing": missing, "media_root": media_dir},
+            {
+                "chats": chats, "calls": calls, "lid_jids": lids,
+                "missing": missing, "media_root": media_dir,
+            },
             f, ensure_ascii=False,
         )
     return EXIT_OK

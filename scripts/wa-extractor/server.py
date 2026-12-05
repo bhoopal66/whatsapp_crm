@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import html
 import json
 import logging
 import os
@@ -29,9 +30,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from python_multipart.multipart import MultipartParser, parse_options_header
-from starlette.background import BackgroundTask
 
 import netguard
 import safety
@@ -226,15 +226,51 @@ def filter_chats(chats: Dict[str, Any], phone: str, lid_jids: List[str]) -> Dict
     """Only the customer's 1:1 chat: never a group, broadcast or anyone else.
     Upstream's --include filter matches the digits anywhere (groups the
     number posted in, longer numbers), so this is the filter that counts."""
-    want = {f"{phone}@s.whatsapp.net"}
-    want.update(j for j in lid_jids if isinstance(j, str) and j.endswith("@lid"))
+    want = want_jids(phone, lid_jids)
     return {jid: chat for jid, chat in chats.items() if jid in want}
 
 
+def want_jids(phone: str, lid_jids: List[str]) -> set:
+    want = {f"{phone}@s.whatsapp.net"}
+    want.update(j for j in lid_jids if isinstance(j, str) and j.endswith("@lid"))
+    return want
+
+
+def filter_calls(calls: List[Any], phone: str, lid_jids: List[str]) -> List[Dict[str, Any]]:
+    """The customer's call records, verbatim. Upstream keeps no jid on a
+    call record, so the worker pairs each with its call_log jid; anything
+    without one, or with anyone else's, is dropped (second layer)."""
+    want = want_jids(phone, lid_jids)
+    return [
+        c["call"]
+        for c in calls
+        if isinstance(c, dict) and c.get("jid") in want and isinstance(c.get("call"), dict)
+    ]
+
+
+VCARD_HREF = re.compile(r'href="([^"]+)"')
+
+
+def vcard_rel(msg: Dict[str, Any]) -> Optional[str]:
+    """The vCards/... path a contact-card message links to, or None.
+    Upstream sets data to an HTML link to the .vcf it wrote; the worker
+    has already stripped the media root from it."""
+    data = msg.get("data")
+    if msg.get("mime") != "text/x-vcard" or not isinstance(data, str):
+        return None
+    m = VCARD_HREF.search(data)
+    rel = safety.normalise_rel(html.unescape(m.group(1))) if m else None
+    if not rel or not rel.startswith("vCards/") or not rel.endswith(".vcf"):
+        return None
+    return rel
+
+
 def build_bundle(result: Dict[str, Any], job: Job, out_path: str) -> Dict[str, Any]:
-    chats = filter_chats(result.get("chats") or {}, job.phone, result.get("lid_jids") or [])
+    lid_jids = result.get("lid_jids") or []
+    chats = filter_chats(result.get("chats") or {}, job.phone, lid_jids)
     if not chats:
         raise JobError("no_chat", 404)
+    calls = filter_calls(result.get("calls") or [], job.phone, lid_jids)
     media_root = result.get("media_root") or ""
     messages = 0
     found: Dict[str, str] = {}
@@ -242,6 +278,11 @@ def build_bundle(result: Dict[str, Any], job: Job, out_path: str) -> Dict[str, A
     for chat in chats.values():
         for msg in (chat.get("messages") or {}).values():
             messages += 1
+            card = vcard_rel(msg)
+            if card and media_root:
+                path = safety.regular_file_under(media_root, card)
+                if path:
+                    found[card] = path
             for fld in ("data", "thumb"):
                 value = msg.get(fld)
                 if fld == "data" and not msg.get("media"):
@@ -268,16 +309,23 @@ def build_bundle(result: Dict[str, Any], job: Job, out_path: str) -> Dict[str, A
         "messages": messages,
         "media_found": data_found,
         "media_missing": missing,
+        "calls": len(calls),
     }
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
         z.writestr("chat.json", json.dumps(chats, ensure_ascii=False))
+        z.writestr("calls.json", json.dumps(calls, ensure_ascii=False))
         z.writestr("manifest.json", json.dumps(manifest))
         for rel in sorted(found):
             z.write(found[rel], "media/" + rel, compress_type=zipfile.ZIP_STORED)
     return manifest
 
 
-def run_upstream(job: Job, deadline: float, upstream_dir: str) -> Dict[str, Any]:
+def run_upstream(
+    job: Job,
+    deadline: float,
+    upstream_dir: str,
+    on_start: Optional[Callable[[subprocess.Popen], None]] = None,
+) -> Dict[str, Any]:
     """Run worker.py in a child process and read its result.
 
     The key goes over the child's stdin: never argv (visible in /proc),
@@ -313,6 +361,8 @@ def run_upstream(job: Job, deadline: float, upstream_dir: str) -> Dict[str, Any]
         env=env,
         close_fds=True,
     )
+    if on_start is not None:
+        on_start(proc)  # the watchdog kills a child a lost request left behind
     try:
         proc.communicate(payload, timeout=max(1.0, deadline - time.monotonic()))
     except subprocess.TimeoutExpired:
@@ -329,6 +379,25 @@ def run_upstream(job: Job, deadline: float, upstream_dir: str) -> Dict[str, Any]
 
 
 Runner = Callable[[Job, float], Dict[str, Any]]
+CHUNK = 1 << 20
+
+
+class ClosingStream(StreamingResponse):
+    """Closes its body generator however the send ends (done, client gone,
+    cancelled), so the generator's finally (which releases the busy lock
+    and wipes the work dir) always runs. An unstarted async generator
+    skips its finally on aclose(), so on_close runs after it as well."""
+
+    def __init__(self, body, on_close: Callable[[], None], **kw) -> None:
+        super().__init__(body, **kw)
+        self._on_close = on_close
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await self.body_iterator.aclose()
+            self._on_close()
 
 
 def create_app(
@@ -337,10 +406,45 @@ def create_app(
     deadline_seconds: float = 1200.0,
     runner: Optional[Runner] = None,
     upstream_dir: str = "/app/vendor",
+    stale_margin_seconds: float = 120.0,
 ) -> FastAPI:
-    run = runner or (lambda job, deadline: run_upstream(job, deadline, upstream_dir))
     busy = threading.Lock()
+    # The job holding `busy`, as the watchdog sees it; `state` guards it and
+    # the hand-back of `busy`, so a late cleanup and the watchdog never both
+    # release.
+    current: Dict[str, Any] = {}
+    state = threading.Lock()
+
+    def register_proc(job_id: str, proc: subprocess.Popen) -> None:
+        with state:
+            if current.get("id") == job_id:
+                current["proc"] = proc
+
+    run = runner or (
+        lambda job, deadline: run_upstream(
+            job, deadline, upstream_dir, on_start=lambda p: register_proc(job.id, p)
+        )
+    )
     os.makedirs(work_root, mode=0o700, exist_ok=True)
+
+    def release_stale() -> bool:
+        """Watchdog: a lock held past the deadline plus a margin belongs to
+        a request that was lost (a client gone mid-response, a hung
+        thread). Kill its child, wipe its work dir, free the lock."""
+        with state:
+            if not current or time.monotonic() - current["since"] < deadline_seconds + stale_margin_seconds:
+                return False
+            proc = current.get("proc")
+            if proc is not None and proc.poll() is None:
+                proc.kill()
+            safety.remove_tree(current["workdir"])
+            released = current["released"]
+            log.warning("job=%s watchdog released a stale lock", current["id"])
+            current.clear()
+            if not released.is_set():
+                released.set()
+                busy.release()
+            return True
 
     def sweep() -> None:
         # Only ever called while holding `busy`: nothing else is in flight.
@@ -361,19 +465,36 @@ def create_app(
         if length is not None and (not length.isdigit() or int(length) > TOTAL_LIMIT):
             return _error("too_large", 413)
         if not busy.acquire(blocking=False):
-            return _error("busy", 503)
+            if not (release_stale() and busy.acquire(blocking=False)):
+                return _error("busy", 503)
 
         job_id = secrets.token_hex(8)
         workdir = os.path.join(work_root, job_id)
         started = time.monotonic()
         deadline = started + deadline_seconds
         released = threading.Event()
+        with state:
+            current.clear()
+            current.update(id=job_id, workdir=workdir, since=started, released=released, proc=None)
 
         def cleanup() -> None:
+            # Idempotent; a job the watchdog already released leaves the
+            # lock (now another job's) alone.
             safety.remove_tree(workdir)
-            if not released.is_set():
-                released.set()
-                busy.release()
+            with state:
+                if not released.is_set():
+                    released.set()
+                    if current.get("id") == job_id:
+                        current.clear()
+                    busy.release()
+
+        async def send_bundle(path: str):
+            try:
+                with open(path, "rb") as f:
+                    while chunk := await asyncio.to_thread(f.read, CHUNK):
+                        yield chunk
+            finally:
+                cleanup()
 
         handed_off = False
         try:
@@ -394,9 +515,12 @@ def create_app(
                 manifest["media_found"], int((time.monotonic() - started) * 1000),
             )
             handed_off = True
-            return FileResponse(
-                bundle, media_type="application/zip", filename="chat.zip",
-                background=BackgroundTask(cleanup),
+            return ClosingStream(
+                send_bundle(bundle), on_close=cleanup, media_type="application/zip",
+                headers={
+                    "Content-Disposition": 'attachment; filename="chat.zip"',
+                    "Content-Length": str(os.path.getsize(bundle)),
+                },
             )
         except JobError as err:
             log.info("job=%s error=%s ms=%d", job_id, err.code,

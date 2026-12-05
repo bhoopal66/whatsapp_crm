@@ -9,6 +9,7 @@ faked to check what the real run_upstream hands the child.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
@@ -17,8 +18,10 @@ import stat
 import subprocess
 import sys
 import threading
+import time
 import zipfile
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -181,7 +184,9 @@ def test_only_the_one_chat_comes_back(tmp_path):
         "messages": 2,
         "media_found": 0,
         "media_missing": ["Media/x.jpg"],
+        "calls": 0,
     }
+    assert json.loads(z.read("calls.json")) == []
 
 
 def test_filter_chats_unit():
@@ -382,3 +387,150 @@ def test_key_file_written_0600(tmp_path):
     )
     assert r.status_code == 200
     assert seen == {"mode": 0o600, "key_hex": None}
+
+
+# --- the busy lock is always released ---------------------------------------
+
+
+def asgi_post_then_vanish(app, gone_at):
+    """POST /extract straight through ASGI; the client vanishes when the
+    server sends `gone_at` (TestClient always reads to the end)."""
+    req = httpx.Request(
+        "POST", "http://t/extract",
+        data={"source": "android_crypt15", "key": KEY, "phone": PHONE},
+        files={"backup": ("b", b"x" * 100)},
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+    body = req.read()
+    scope = {
+        "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1", "method": "POST", "scheme": "http",
+        "path": "/extract", "raw_path": b"/extract", "query_string": b"",
+        "root_path": "", "client": ("t", 1), "server": ("t", 80),
+        "headers": [(k.lower().encode(), v.encode()) for k, v in req.headers.items()],
+    }
+    pending = [{"type": "http.request", "body": body, "more_body": False}]
+
+    async def receive():
+        return pending.pop() if pending else {"type": "http.disconnect"}
+
+    async def send(message):
+        if message["type"] == gone_at:
+            raise OSError("client gone")
+
+    with pytest.raises(Exception):
+        asyncio.run(app(scope, receive, send))
+
+
+@pytest.mark.parametrize("gone_at", ["http.response.start", "http.response.body"])
+def test_client_disconnect_releases_lock_and_workdir(tmp_path, gone_at):
+    work = tmp_path / "work"
+    app = server.create_app(token=TOKEN, work_root=str(work), runner=lambda j, d: fake_result())
+    asgi_post_then_vanish(app, gone_at)
+    assert os.listdir(work) == []
+    assert post(TestClient(app)).status_code == 200  # not 503 busy
+
+
+class HangProc:
+    """The first child hangs until killed; later ones succeed."""
+
+    calls = []
+
+    def __init__(self, argv, **kw):
+        self.killed, self.returncode = threading.Event(), None
+        self.first = not HangProc.calls
+        HangProc.calls.append(self)
+
+    def communicate(self, data, timeout=None):
+        if self.first:
+            HangProc.entered.set()
+            self.killed.wait(10)
+            self.returncode = -9
+            return None, None
+        out = os.path.join(json.loads(data)["workdir"], "out")
+        os.makedirs(out)
+        with open(os.path.join(out, "result.json"), "w") as f:
+            json.dump(fake_result(), f)
+        self.returncode = 0
+        return None, None
+
+    def poll(self):
+        return self.returncode
+
+    def kill(self):
+        self.killed.set()
+
+    def wait(self):
+        return self.returncode
+
+
+def test_watchdog_frees_a_stale_lock(tmp_path, monkeypatch):
+    HangProc.calls, HangProc.entered = [], threading.Event()
+    monkeypatch.setattr(server.subprocess, "Popen", HangProc)
+    work = tmp_path / "work"
+    app = server.create_app(
+        token=TOKEN, work_root=str(work), deadline_seconds=0.5, stale_margin_seconds=0
+    )
+    client = TestClient(app)
+    out = {}
+    t = threading.Thread(target=lambda: out.setdefault("r", post(client)))
+    t.start()
+    assert HangProc.entered.wait(10)
+    assert post(client).json() == {"error": "busy"}  # not stale yet
+    time.sleep(0.6)
+    assert post(client).status_code == 200  # watchdog: child killed, lock freed
+    assert HangProc.calls[0].killed.is_set()
+    t.join(10)
+    assert out["r"].json() == {"error": "internal"}
+    # The stale job's late cleanup must not release a lock it lost.
+    assert post(client).status_code == 200
+    assert os.listdir(work) == []
+
+
+# --- vCards and calls -------------------------------------------------------
+
+
+def card(rel, name="John Smith"):
+    return {
+        "key_id": "V" + rel, "media": False, "meta": True, "mime": "text/x-vcard",
+        "data": f'This media include the following vCard file(s):<br><a href="{rel}">{name}</a>',
+    }
+
+
+def test_vcards_referenced_by_the_chat_are_bundled(tmp_path):
+    root = tmp_path / "media"
+    for rel, body in [("7/JohnSmith.vcf", "MINE"), ("8/Other.vcf", "GROUP"), ("9/Loose.vcf", "X")]:
+        (root / "vCards" / rel).parent.mkdir(parents=True)
+        (root / "vCards" / rel).write_text(body)
+    res = fake_result(str(root))
+    res["chats"][JID]["messages"]["0"] = card("vCards/7/JohnSmith.vcf")
+    res["chats"][JID]["messages"]["1"] = card("vCards/../../../etc/passwd")
+    res["chats"]["120363000000000000@g.us"]["messages"]["0"] = card("vCards/8/Other.vcf")
+    client, _ = make_client(tmp_path, runner=lambda j, d: res)
+    z = read_zip(post(client))
+    assert [n for n in z.namelist() if n.startswith("media/")] == ["media/vCards/7/JohnSmith.vcf"]
+    assert z.read("media/vCards/7/JohnSmith.vcf") == b"MINE"
+    data = json.loads(z.read("chat.json"))[JID]["messages"]["0"]["data"]
+    assert 'href="vCards/7/JohnSmith.vcf"' in data  # the same path, under media/
+
+
+def call(key):
+    return {"key_id": key, "from_me": True, "meta": True, "data": "A voice call to x was missed."}
+
+
+def test_only_the_customers_calls_come_back(tmp_path):
+    res = fake_result()
+    res["lid_jids"] = ["abc@lid"]
+    res["calls"] = [
+        {"jid": JID, "call": call("c1")},
+        {"jid": "120363000000000000@g.us", "call": call("c2")},
+        {"jid": f"{PHONE}9@s.whatsapp.net", "call": call("c3")},
+        {"call": call("c4")},
+        {"jid": "abc@lid", "call": call("c5")},
+        {"jid": "zzz@lid", "call": call("c6")},
+    ]
+    client, _ = make_client(tmp_path, runner=lambda j, d: res)
+    z = read_zip(post(client))
+    assert json.loads(z.read("calls.json")) == [call("c1"), call("c5")]
+    assert json.loads(z.read("manifest.json"))["calls"] == 2
+    assert "000000000000000" not in json.loads(z.read("chat.json"))
