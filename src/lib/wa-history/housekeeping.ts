@@ -1,5 +1,5 @@
 /**
- * WhatsApp history import housekeeping (migration 399), run hourly by the
+ * WhatsApp history import housekeeping (migration 400), run hourly by the
  * automations cron with the service role:
  *
  * 1. `wa_history_import_fail_stale()` marks an import still queued or

@@ -160,7 +160,7 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
-  // 399: a customer's WhatsApp history imported from a phone backup (its
+  // 400: a customer's WhatsApp history imported from a phone backup (its
   // runs and messages, media in wa-history-media); exported and erased,
   // media included, through privacy_extensions.
   wa_history_imports: {
@@ -1191,7 +1191,7 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'saved_messages',
             'shared_calls',
             'shared_conversations',
-            // 400: Team chat card of a WhatsApp history import (ids only;
+            // 401: Team chat card of a WhatsApp history import (ids only;
             // the history itself is wa_history_messages, PERSONAL).
             'shared_wa_histories',
             'bank_workspaces',

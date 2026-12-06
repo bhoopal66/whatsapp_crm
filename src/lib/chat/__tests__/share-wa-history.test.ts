@@ -27,7 +27,7 @@ describe('shareWaHistory', () => {
     });
   });
 
-  it('makes a uuid when the dialog has none (400 requires one)', async () => {
+  it('makes a uuid when the dialog has none (401 requires one)', async () => {
     const { sb, rpc } = fakeSb();
     await shareWaHistory(sb, {
       channelId: 'c',

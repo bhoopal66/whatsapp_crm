@@ -159,7 +159,7 @@ export function sharedCallCardView(card: SharedCallCard): SharedCallCardView {
   };
 }
 
-/** What a shared WhatsApp history card shows (400). */
+/** What a shared WhatsApp history card shows (401). */
 export type SharedWaHistoryCardView =
   | { access: false }
   | {

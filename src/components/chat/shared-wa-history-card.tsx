@@ -8,7 +8,7 @@ import type { SharedWaHistoryCard } from '@/lib/chat';
 import { sharedWaHistoryCardView } from '@/lib/chat/share';
 
 /**
- * A customer's imported WhatsApp history shared into chat (400), read
+ * A customer's imported WhatsApp history shared into chat (401), read
  * live: the name, counts and date range for someone who may see the
  * customer now, and only "History shared" for anyone else.
  */

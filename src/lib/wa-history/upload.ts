@@ -1,6 +1,6 @@
 /**
  * Resumable (TUS) upload of a WhatsApp history file to the private
- * staging bucket (migration 399).
+ * staging bucket (migration 400).
  *
  * Why TUS: Storage's standard upload is one request capped by the
  * server's global file-size limit (50 MB by default), and a single

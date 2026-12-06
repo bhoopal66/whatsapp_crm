@@ -323,7 +323,7 @@ export const shareCall = (
   );
 
 /**
- * Posts a card of a customer's imported WhatsApp history (400). As for
+ * Posts a card of a customer's imported WhatsApp history (401). As for
  * a call, the body is the sharer's comment and must carry no customer
  * detail: the card's details reach only people who may see the contact.
  * The client id is required: a repeat is answered with the first card.
@@ -338,7 +338,7 @@ export const shareWaHistory = (
     clientId: string | undefined;
   }
 ): Promise<string> =>
-  // Not rpcOnce: 400 has only the signature with the client id, so
+  // Not rpcOnce: 401 has only the signature with the client id, so
   // there is no older one to fall back to.
   rpc(sb, 'chat_share_wa_history', {
     p_channel: i.channelId,

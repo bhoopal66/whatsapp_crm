@@ -1,4 +1,4 @@
--- Migration 400: an imported WhatsApp history as a Team chat card. An
+-- Migration 401: an imported WhatsApp history as a Team chat card. An
 -- agent who can see the contact shares a done import and reads the whole
 -- card; a repeat client id answers the first message; an agent who cannot
 -- see the contact cannot share it and reads only hidden = true (no name,

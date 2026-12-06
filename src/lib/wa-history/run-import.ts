@@ -1,5 +1,5 @@
 /**
- * WhatsApp history import (migration 399), the background half: the
+ * WhatsApp history import (migration 400), the background half: the
  * staged files to the extractor sidecar, its zip into
  * `wa_history_messages`, media into `wa-history-media`. Server-only; the
  * start route calls `wa_history_import_start` first and runs this inside

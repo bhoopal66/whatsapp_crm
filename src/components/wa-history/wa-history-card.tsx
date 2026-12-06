@@ -1,6 +1,6 @@
 'use client';
 
-// The customer page's WhatsApp history card (migration 399): the imports
+// The customer page's WhatsApp history card (migration 400): the imports
 // of this customer's chat from a phone backup, the viewer, and for owners
 // and admins the import dialog and the exports. GET …/wa-history reads
 // with the caller's RLS client, so viewing follows what the API returns;

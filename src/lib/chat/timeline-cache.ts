@@ -50,7 +50,7 @@ export interface TimelineDetails {
   threads: Record<string, ThreadSummary>;
   cards: readonly SharedCard[];
   callCards: readonly SharedCallCard[];
-  /** 400. Optional: a read that leaves it out keeps the cards held. */
+  /** 401. Optional: a read that leaves it out keeps the cards held. */
   waHistoryCards?: readonly SharedWaHistoryCard[];
 }
 export type DetailKind = keyof TimelineDetails;

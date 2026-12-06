@@ -470,7 +470,7 @@ export function toSharedCallCard(r: Row): SharedCallCard {
 }
 
 /**
- * A shared WhatsApp history card (400), read live from the customer's
+ * A shared WhatsApp history card (401), read live from the customer's
  * stored history. Every field but `messageId` and `hidden` is null when
  * `hidden`: the reader may only learn that a card is there.
  */

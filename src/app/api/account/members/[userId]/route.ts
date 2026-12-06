@@ -30,6 +30,7 @@ import {
   toErrorResponse,
   type AccountContext,
 } from "@/lib/auth/account";
+import { endMemberSessions } from "@/lib/account/end-sessions";
 import { isDepartment } from "@/lib/auth/departments";
 import { isAccountRole } from "@/lib/auth/roles";
 import { cutMemberSeats } from "@/lib/meetings/cut";
@@ -359,6 +360,9 @@ async function setActive(
     );
     return revertActive(ctx.supabase, userId, active);
   }
+  // The ban stops a refresh only while it lasts: end the sessions too,
+  // so an unban does not bring them back (migration 399).
+  if (!active) await endMemberSessions(admin, userId, "members route");
 
   return NextResponse.json({
     ok: true,

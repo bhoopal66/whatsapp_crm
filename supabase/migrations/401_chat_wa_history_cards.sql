@@ -1,7 +1,7 @@
 -- ============================================================
--- 400: an imported WhatsApp history as a Team chat card
+-- 401: an imported WhatsApp history as a Team chat card
 -- ============================================================
--- "Share to Team chat" on a customer's imported history (399) posts a
+-- "Share to Team chat" on a customer's imported history (400) posts a
 -- card into a team or private channel, on the pattern of 103's call
 -- cards (chat_share_call, its once-only body in 307): a card row hangs
 -- off an internal message, the sharer must be able to see the customer,
@@ -10,7 +10,7 @@
 --
 --  * shared_wa_histories: ids only (message, import, contact, account).
 --    No snapshot: chat_shared_wa_history_cards reads the history live, so
---    an erasure (399's privacy_wa_history_erase, or the contact's delete)
+--    an erasure (400's privacy_wa_history_erase, or the contact's delete)
 --    leaves nothing behind: the import row cascades and takes the card.
 --  * Sharing: chat_share_wa_history, a separate function so 276's
 --    chat_post_message keeps its signature. 087's write gate
@@ -41,7 +41,7 @@
 -- 42501 HINT DM_NOT_ALLOWED / GUEST_IN_CHANNEL; plus 087/157's write
 -- refusals (CH001 and 42501).
 --
--- Needs 087, 157, 276 (internal_messages.client_id) and 399. Re-runnable:
+-- Needs 087, 157, 276 (internal_messages.client_id) and 400. Re-runnable:
 -- IF NOT EXISTS, CREATE OR REPLACE, DROP ... IF EXISTS. Apply as a
 -- superuser or BYPASSRLS role. Asserted by
 -- supabase/ci/verify-chat-wa-history-cards.sql.
@@ -51,13 +51,13 @@ SET lock_timeout = '5s';
 
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
-    RAISE EXCEPTION '400 must be applied by a superuser or BYPASSRLS role (the chat functions own RLS-forced tables)';
+    RAISE EXCEPTION '401 must be applied by a superuser or BYPASSRLS role (the chat functions own RLS-forced tables)';
   END IF;
   IF to_regclass('public.internal_messages_client_id_key') IS NULL THEN
-    RAISE EXCEPTION '400: apply 276 first (internal_messages.client_id)';
+    RAISE EXCEPTION '401: apply 276 first (internal_messages.client_id)';
   END IF;
   IF to_regclass('public.wa_history_imports') IS NULL THEN
-    RAISE EXCEPTION '400: apply 399_wa_history.sql first';
+    RAISE EXCEPTION '401: apply 400_wa_history.sql first';
   END IF;
 END $$;
 

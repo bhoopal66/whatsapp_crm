@@ -1,4 +1,4 @@
--- Migration 399: WhatsApp history import. Both tables are read only in the
+-- Migration 400: WhatsApp history import. Both tables are read only in the
 -- active account, by staff who can view the contact (an agent who cannot,
 -- a bank guest and another workspace see none); clients write neither
 -- table and run no wa_history_* RPC; create refuses a non-admin requester
@@ -422,8 +422,8 @@ BEGIN
     failed := failed || ('a queued import created 4 hours ago was not failed as stale: ' || v);
   END IF;
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT399', MESSAGE = 'verify-wa-history rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT399' THEN NULL;
+  RAISE EXCEPTION USING ERRCODE = 'ZT400', MESSAGE = 'verify-wa-history rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT400' THEN NULL;
   END;
   IF array_length(failed, 1) > 0 THEN
     RAISE EXCEPTION 'wa-history verification: % of % checks failed: %',

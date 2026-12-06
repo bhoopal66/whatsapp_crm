@@ -2075,7 +2075,7 @@ jobs:
       - name: Verify OpenRouter embeddings (395)
         run: supabase db query --local --file supabase/ci/verify-openrouter-embeddings.sql
 
-      # Migration 399: WhatsApp history import. Both tables are read only
+      # Migration 400: WhatsApp history import. Both tables are read only
       # in the active account by staff who can view the contact (not a
       # hidden-contact agent, a bank guest or another workspace); clients
       # write neither table and run no wa_history_* RPC; create, start,
@@ -2083,7 +2083,7 @@ jobs:
       # folder, duplicates counted) and finish refusals; media follows its
       # message, staging is never client-readable; the export and erase.
       # Rolled back.
-      - name: Verify WhatsApp history import (399)
+      - name: Verify WhatsApp history import (400)
         run: supabase db query --local --file supabase/ci/verify-wa-history.sql
 
       # Every column named like a credential (token, secret, password, api
@@ -2091,10 +2091,16 @@ jobs:
       # listed in the file with its reason. Catalogue read only.
       - name: Verify no client reads a credential column
         run: supabase db query --local --file supabase/ci/verify-client-secret-grants.sql
-      # Migration 400: an imported WhatsApp history shared to Team chat.
+      # Migration 401: an imported WhatsApp history shared to Team chat.
       # Only someone who can see the customer shares it (never into a DM
       # or a channel with a guest, only a done import of the active
       # workspace, once per client id); a reader who cannot see the
       # customer gets a hidden card with no name or counts.
       - name: Verify WhatsApp history chat cards
         run: supabase db query --local --file supabase/ci/verify-chat-wa-history-cards.sql
+
+      # Migration 399: end_member_sessions ends every session (and refresh
+      # token) of one login and no other, for the service role only.
+      # Rolled back.
+      - name: Verify ending a member's sessions (399)
+        run: supabase db query --local --file supabase/ci/verify-end-member-sessions.sql

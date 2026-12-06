@@ -9,11 +9,11 @@ Nothing is ever sent to the customer, and the inbox, flows, automations
 and the AI behave exactly as before. The imported history is a separate
 archive; it never becomes part of the live chat.
 
-**Migration required:** `supabase/migrations/399_wa_history.sql` once,
+**Migration required:** `supabase/migrations/400_wa_history.sql` once,
 after 262 (it restates 262's `privacy_objects_unreferenced`; if you
-re-apply 262 later, re-apply 399 afterwards). Then
-`400_chat_wa_history_cards.sql` for the Team chat card (needs 087, 157,
-276 and 399).
+re-apply 262 later, re-apply 400 afterwards). Then
+`401_chat_wa_history_cards.sql` for the Team chat card (needs 087, 157,
+276 and 400).
 
 ## Who can use it
 

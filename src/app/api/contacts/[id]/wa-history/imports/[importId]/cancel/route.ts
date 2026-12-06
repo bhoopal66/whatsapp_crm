@@ -1,7 +1,7 @@
 // ============================================================
 // /api/contacts/[id]/wa-history/imports/[importId]/cancel — close a
 // queued WhatsApp history import the dialog abandoned (owner/admin,
-// migration 399).
+// migration 400).
 //
 // POST → 200 { status: 'failed' }. The import dialog calls it when an
 // upload fails or the dialog closes after the import was created and

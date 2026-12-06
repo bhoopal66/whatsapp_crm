@@ -1,6 +1,6 @@
 // ============================================================
 // /api/contacts/[id]/wa-history/imports — queue a WhatsApp history
-// import of the customer (owner/admin, migration 399).
+// import of the customer (owner/admin, migration 400).
 //
 // POST { source, files: { backup: {size}, key_file?, wa_db?, media? } }
 //   → 201 { importId, uploads: { <part>: { path, token, signedUrl } } }

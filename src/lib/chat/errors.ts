@@ -73,7 +73,7 @@ export type ChatErrorKey =
   // 172's channel delete
   | 'channelDeleteDenied'
   | 'channelDeleteMismatch'
-  // 400's shared WhatsApp history (keyed on the HINT, not the wording)
+  // 401's shared WhatsApp history (keyed on the HINT, not the wording)
   | 'clientIdRequired'
   | 'clientIdReused'
   | 'historyNotShareable'
@@ -175,7 +175,7 @@ const FINE_KEYS: Partial<Record<ChatErrorCode, [RegExp, ChatErrorKey][]>> = {
 };
 
 /**
- * HINT → code and key, for the functions that raise one (400). A hint is
+ * HINT → code and key, for the functions that raise one (401). A hint is
  * the contract, so it wins over the wording, but only with the SQLSTATE
  * it is raised with: the same word under another code is not ours.
  */

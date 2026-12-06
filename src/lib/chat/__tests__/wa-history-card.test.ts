@@ -96,7 +96,7 @@ describe('sharedWaHistoryCardView', () => {
   });
 });
 
-describe('400 refusal hints → ChatError keys', () => {
+describe('401 refusal hints → ChatError keys', () => {
   it.each([
     ['22023', 'CLIENT_ID_REQUIRED', 'INVALID', 'clientIdRequired'],
     ['22023', 'CLIENT_ID_REUSED', 'INVALID', 'clientIdReused'],

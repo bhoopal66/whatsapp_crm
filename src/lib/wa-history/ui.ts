@@ -1,6 +1,6 @@
 /**
  * Pure logic behind the customer page's WhatsApp history section
- * (migration 399): which source needs which files, the size limits the
+ * (migration 400): which source needs which files, the size limits the
  * extractor enforces (checked here first so a too-big file never starts
  * an upload), the crypt15 key format, the translated line for a failed
  * import's error code, and when the list keeps polling. No I/O, so it

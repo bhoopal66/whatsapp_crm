@@ -1,6 +1,6 @@
 // ============================================================
 // Shared pieces of the /api/contacts/[id]/wa-history routes
-// (migration 399). Server-only.
+// (migration 400). Server-only.
 //
 // Every route reads the contact through the CALLER's RLS client first:
 // one they cannot see, or one outside their ACTIVE account, is 404, and

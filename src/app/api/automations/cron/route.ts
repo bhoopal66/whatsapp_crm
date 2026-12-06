@@ -1158,7 +1158,7 @@ function scheduleAssistHousekeeping() {
 }
 
 /**
- * WhatsApp history import housekeeping (399): stale imports failed, the
+ * WhatsApp history import housekeeping (400): stale imports failed, the
  * staged phone backups, key files and media zips of ended imports removed,
  * then customer media no history row names any more (a deleted contact's)
  * removed. Once an hour per process, inside after(); a failure is only

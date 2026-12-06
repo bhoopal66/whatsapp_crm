@@ -1,6 +1,6 @@
 > Module rules for engineers and agents. Read this file before changing this area. Operator guide: `docs/wa-history.md`.
 
-### WhatsApp history import (`lib/wa-history/*`, `scripts/wa-extractor`, migrations 399, 400)
+### WhatsApp history import (`lib/wa-history/*`, `scripts/wa-extractor`, migrations 400, 401)
 
 An owner or admin imports the full WhatsApp history of one customer's
 number from a phone backup. A sidecar extracts it, the app stores it
@@ -34,8 +34,8 @@ reaches the customer or a WhatsApp chat. No AI is called, so
   `src/components/chat/shared-wa-history-card.tsx`.
 - Role predicate `canImportWhatsAppHistory` in `lib/auth/roles.ts`
   (owner, admin). Never compare role strings inline.
-- Migrations: `399_wa_history.sql` (tables, RPCs, buckets, privacy) and
-  `400_chat_wa_history_cards.sql` (Team chat card). Verify files:
+- Migrations: `400_wa_history.sql` (tables, RPCs, buckets, privacy) and
+  `401_chat_wa_history_cards.sql` (Team chat card). Verify files:
   `supabase/ci/verify-wa-history.sql`,
   `supabase/ci/verify-chat-wa-history-cards.sql`.
 
@@ -105,7 +105,7 @@ contact_id, from_me, wa_key_id)` (unique), so a repeat import counts
   row they can see names the object. Staged objects are removed whatever the
   outcome of the run.
 
-#### Team chat card (400)
+#### Team chat card (401)
 
 `chat_share_wa_history` (authenticated): the sharer must pass
 `can_view_contact` for the import's contact in the ACTIVE account, and the
@@ -122,10 +122,10 @@ leaves nothing behind. Nothing is granted to the service role.
 Both tables are in `lib/privacy/data-map.ts` (personal). Subject export
 includes them; subject erase deletes them and their media and staging
 objects (`privacy_wa_history_export` / `_erase`, via 229's
-`privacy_extensions`). **399 restates 262's `privacy_objects_unreferenced`**
+`privacy_extensions`). **400 restates 262's `privacy_objects_unreferenced`**
 with `wa_history_messages.media_path` in its `used` list: apply in order,
-once. Re-applying 262 after 399 drops the bucket from that list; re-apply
-399 afterwards. `docs/agents/privacy.md`.
+once. Re-applying 262 after 400 drops the bucket from that list; re-apply
+400 afterwards. `docs/agents/privacy.md`.
 
 #### Housekeeping
 
@@ -161,7 +161,7 @@ unknown code.
   `/start` (an upload failed, or the dialog closed mid-upload), so an
   abandoned import never blocks the contact until the stale sweep.
 - SQL refusals: `ZWH01` IMPORT_RUNNING, `ZWH02` NOT_QUEUED, `ZWH03`
-  NOT_RUNNING, `ZWH04` ALREADY_FINISHED (399); 400 adds CLIENT_ID_REQUIRED,
+  NOT_RUNNING, `ZWH04` ALREADY_FINISHED (400); 401 adds CLIENT_ID_REQUIRED,
   CLIENT_ID_REUSED, NOT_ALLOWED, IMPORT_NOT_DONE, DM_NOT_ALLOWED,
   GUEST_IN_CHANNEL.
 

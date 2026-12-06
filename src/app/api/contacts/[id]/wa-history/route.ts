@@ -1,6 +1,6 @@
 // ============================================================
 // /api/contacts/[id]/wa-history — the customer's WhatsApp history
-// imports (migration 399, docs/agents/wa-history).
+// imports (migration 400, docs/agents/wa-history).
 //
 // GET (viewer+) → `{ imports, canImport, extractorConfigured }`: the
 // imports newest first, read through the CALLER's RLS client (staff who
