@@ -197,3 +197,45 @@ def test_first_media_row_is_kept(tmp_path):
     manifest = _read(z, "manifest.json")
     assert manifest["media_found"] == 1
     assert manifest["media_missing"] == [fx.CUSTOMER_MISSING]
+
+
+def test_lid_keyed_chat_comes_back_under_the_phone(tmp_path):
+    """WhatsApp keyed the customer's chat by a LID; jid_map ties the LID
+    to the phone. The bundle still carries one chat, under the phone jid,
+    since the app's parser accepts nothing else. (Upstream 66e0161's
+    message query already COALESCEs a mapped LID to the phone jid, so
+    merged_lids is 0 here; server.merge_lid_chats covers a LID key that
+    reaches it anyway, and test_server.py pins that.)"""
+    import sqlite3
+
+    data = fx.build(str(tmp_path / "in"))
+    lid = "123456789012345@lid"
+    con = sqlite3.connect(data.db)
+    con.execute(
+        "INSERT INTO jid (_id, user, server, type, raw_string) VALUES (4, ?, 'lid', 0, ?)",
+        (lid.split("@")[0], lid),
+    )
+    con.execute("INSERT INTO jid_map (lid_row_id, jid_row_id) VALUES (4, 1)")
+    con.execute("UPDATE chat SET jid_row_id = 4 WHERE _id = 1")
+    con.commit()
+    con.close()
+    app = server.create_app(
+        token=TOKEN, work_root=str(tmp_path / "work"), deadline_seconds=120,
+        upstream_dir=UPSTREAM,
+    )
+    with open(data.db, "rb") as db, open(data.media_zip, "rb") as media:
+        res = TestClient(app).post(
+            "/extract",
+            data={"source": "android_plain", "phone": fx.CUSTOMER},
+            files={"backup": ("msgstore.db", db), "media": ("media.zip", media)},
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+    assert res.status_code == 200, res.text
+    z = zipfile.ZipFile(io.BytesIO(res.content))
+    chats = _read(z, "chat.json")
+    assert list(chats) == [fx.CUSTOMER_JID]
+    assert sorted(int(k) for k in chats[fx.CUSTOMER_JID]["messages"]) == data.customer_ids
+    manifest = _read(z, "manifest.json")
+    assert manifest["jids"] == [fx.CUSTOMER_JID]
+    assert lid not in z.read("chat.json").decode("utf-8")
+    assert lid not in z.read("manifest.json").decode("utf-8")

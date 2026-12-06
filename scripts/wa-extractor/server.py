@@ -6,8 +6,10 @@ POST /extract  Authorization: Bearer <WA_EXTRACTOR_TOKEN>
             -> application/zip {chat.json, manifest.json, media/...}
 GET /healthz   -> {"ok": true, "upstream": "66e0161"}
 
-Returns ONE 1:1 chat: the one whose jid is <phone>@s.whatsapp.net (or the
-LID upstream maps to it). Errors are {"error": "<code>"} and nothing else.
+Returns ONE 1:1 chat, keyed <phone>@s.whatsapp.net: that chat plus any
+@lid chat jid_map ties to the phone, merged under the phone jid (the
+app's parser accepts no other key). Errors are {"error": "<code>"} and
+nothing else.
 README.md has the threat model and where each lock lives.
 """
 
@@ -230,6 +232,32 @@ def filter_chats(chats: Dict[str, Any], phone: str, lid_jids: List[str]) -> Dict
     return {jid: chat for jid, chat in chats.items() if jid in want}
 
 
+def merge_lid_chats(chats: Dict[str, Any], phone: str) -> tuple:
+    """File every kept @lid chat under <phone>@s.whatsapp.net, the only key
+    the app's parser accepts (parse.ts, jidMatchesPhone). Call it after
+    filter_chats: only LIDs jid_map ties to this phone are left by then.
+    Messages are unioned; a LID message whose id the phone chat (or an
+    earlier LID chat) already holds is kept as "lid:<id>", so nothing is
+    dropped. The phone chat's metadata wins; with no phone chat, the first
+    LID chat's (in sorted order, so the result is deterministic).
+    Returns (chats, number of LID chats merged)."""
+    phone_jid = f"{phone}@s.whatsapp.net"
+    lids = sorted(j for j in chats if j != phone_jid)
+    if not lids:
+        return chats, 0
+    base = chats.get(phone_jid) or chats[lids[0]]
+    merged = {k: v for k, v in base.items() if k != "messages"}
+    messages: Dict[str, Any] = dict(chats.get(phone_jid, {}).get("messages") or {})
+    for jid in lids:
+        for mid, msg in (chats[jid].get("messages") or {}).items():
+            key = mid if mid not in messages else f"lid:{mid}"
+            while key in messages:
+                key = f"lid:{key}"
+            messages[key] = msg
+    merged["messages"] = messages
+    return {phone_jid: merged}, len(lids)
+
+
 def want_jids(phone: str, lid_jids: List[str]) -> set:
     want = {f"{phone}@s.whatsapp.net"}
     want.update(j for j in lid_jids if isinstance(j, str) and j.endswith("@lid"))
@@ -270,6 +298,8 @@ def build_bundle(result: Dict[str, Any], job: Job, out_path: str) -> Dict[str, A
     chats = filter_chats(result.get("chats") or {}, job.phone, lid_jids)
     if not chats:
         raise JobError("no_chat", 404)
+    kept_jids = list(chats)
+    chats, merged_lids = merge_lid_chats(chats, job.phone)
     calls = filter_calls(result.get("calls") or [], job.phone, lid_jids)
     media_root = result.get("media_root") or ""
     messages = 0
@@ -298,7 +328,7 @@ def build_bundle(result: Dict[str, Any], job: Job, out_path: str) -> Dict[str, A
     missing = sorted(
         {
             rel
-            for jid in chats
+            for jid in kept_jids
             for rel in (result.get("missing") or {}).get(jid, [])
             if safety.normalise_rel(rel)
         }
@@ -310,6 +340,7 @@ def build_bundle(result: Dict[str, Any], job: Job, out_path: str) -> Dict[str, A
         "media_found": data_found,
         "media_missing": missing,
         "calls": len(calls),
+        "merged_lids": merged_lids,
     }
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
         z.writestr("chat.json", json.dumps(chats, ensure_ascii=False))
