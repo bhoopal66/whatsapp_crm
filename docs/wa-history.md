@@ -77,6 +77,13 @@ when the import ends, and any left behind are swept hourly.
 Importing the same backup again adds nothing twice: it reports the
 messages as duplicates. A newer backup adds only the new messages.
 
+**Cancel** stops an import that is waiting or running; it is shown as
+cancelled and its uploaded files are deleted like any other ended import.
+
+Media thumbnails from the backup are kept, so a photo or video shows a
+preview. A document from a backup downloads when clicked rather than
+opening in the browser.
+
 ## Limits
 
 - Backup up to 1 GiB, key file 1 KiB, `wa.db` 256 MiB, media zip 4 GiB.
@@ -84,6 +91,10 @@ messages as duplicates. A newer backup adds only the new messages.
   One import per customer at a time.
 - An import has 20 minutes (`WA_EXTRACTOR_DEADLINE_SECONDS`). One stuck
   for 3 hours is marked failed.
+- The extractor's scratch space (`/work`, 8 GiB, held in memory) must fit
+  the inputs (up to about 5.25 GiB: 1 GiB backup + 256 MiB `wa.db` + 4 GiB
+  media zip) plus the decrypted database, the unpacked media and the
+  answer. A backup near every limit at once can run out of room and fail.
 
 A failed import shows a line saying why (wrong key, not a valid backup,
 no chat for that number, too large, timed out, extractor not reachable).
