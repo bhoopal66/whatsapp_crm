@@ -176,6 +176,76 @@ describe('media', () => {
   });
 });
 
+describe('contact cards', () => {
+  const card = (href: string) =>
+    message({
+      media: true,
+      meta: true,
+      mime: 'text/x-vcard',
+      message_type: 4,
+      data:
+        'This media include the following vCard file(s):<br>' +
+        `<a href="${href}">John &amp; Sons</a>`,
+    });
+
+  it('takes the .vcf the sidecar bundled as the media entry', () => {
+    const { row, mediaEntry } = one(card('vCards/42/JohnSons.vcf'));
+    expect(mediaEntry).toBe('media/vCards/42/JohnSons.vcf');
+    expect(row.kind).toBe('contact');
+    expect(row.media_mime).toBe('text/x-vcard');
+    expect(row.media_name).toBe('JohnSons.vcf');
+    expect(row.media_missing).toBe(false);
+    expect(row.raw.data).toContain('<a href=');
+  });
+
+  it('normalises like the sidecar and refuses anything outside vCards/', () => {
+    expect(one(card('./vCards//42/A&amp;B.vcf')).mediaEntry).toBe(
+      'media/vCards/42/A&B.vcf'
+    );
+    for (const bad of ['Media/x.vcf', 'vCards/../x.vcf', 'vCards/42/x.txt']) {
+      const { row, mediaEntry } = one(card(bad));
+      expect(mediaEntry).toBeNull();
+      expect(row.media_missing).toBe(true);
+    }
+  });
+});
+
+describe('message identity', () => {
+  it('keeps one key id with both from_me values apart', () => {
+    const [chat] = parseChatJson(
+      chatJson({
+        '1': message({ key_id: 'SAME', from_me: false }),
+        '2': message({ key_id: 'SAME', from_me: true }),
+      }),
+      PHONE
+    );
+    expect(chat!.messages.map((m) => [m.row.wa_key_id, m.row.from_me])).toEqual(
+      [
+        ['SAME', false],
+        ['SAME', true],
+      ]
+    );
+  });
+
+  it('keeps merge_lid_chats\' "lid:" rename on the key id', () => {
+    const [chat] = parseChatJson(
+      chatJson({
+        '7': message({ key_id: 'SAME' }),
+        'lid:7': message({ key_id: 'SAME' }),
+        'lid:lid:7': message({ key_id: 'SAME' }),
+        'lid:8': message({ key_id: null }),
+      }),
+      PHONE
+    );
+    expect(chat!.messages.map((m) => m.row.wa_key_id)).toEqual([
+      'SAME',
+      'lid:SAME',
+      'lid:lid:SAME',
+      'lid:8',
+    ]);
+  });
+});
+
 describe('jid checks', () => {
   it('jidMatchesPhone accepts only the customer 1:1 jid', () => {
     expect(jidMatchesPhone(JID, PHONE)).toBe(true);

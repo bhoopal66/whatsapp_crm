@@ -385,6 +385,63 @@ describe('runImport', () => {
     });
   });
 
+  it('stores a contact card .vcf like any other media', async () => {
+    // As upstream writes it (android_handler.py _process_vcard_row) after
+    // the worker strips the media root.
+    const data =
+      'This media include the following vCard file(s):<br>' +
+      '<a href="vCards/42/JohnSmith.vcf">John Smith</a>';
+    setZip(
+      chatJson([
+        msg('m1', {
+          media: true,
+          meta: true,
+          mime: 'text/x-vcard',
+          message_type: 4,
+          data,
+        }),
+      ]),
+      [{ name: 'media/vCards/42/JohnSmith.vcf', data: 'BEGIN:VCARD' }]
+    );
+    const sha = createHash('sha256').update('BEGIN:VCARD').digest('hex');
+    const path = `account-${ACCOUNT}/wa-history/${CONTACT}/${sha}.vcf`;
+    const m = makeAdmin();
+    const res = await run(m);
+    expect(res).toMatchObject({
+      status: 'done',
+      counts: { media_count: 1, media_missing_count: 0 },
+    });
+    expect(m.uploads.map((u) => [u.bucket, u.path, u.body])).toEqual([
+      ['wa-history-media', path, 'BEGIN:VCARD'],
+    ]);
+    expect(m.uploads[0].opts).toMatchObject({ contentType: 'text/x-vcard' });
+    expect(addedRows(m)[0]).toMatchObject({
+      kind: 'contact',
+      media_path: path,
+      media_name: 'JohnSmith.vcf',
+      media_missing: false,
+      raw: { data },
+    });
+  });
+
+  it('sends one key id with both from_me values as two rows', async () => {
+    setZip(
+      chatJson([
+        msg('1', { key_id: 'SAME', from_me: false }),
+        msg('2', { key_id: 'SAME', from_me: true }),
+        // merge_lid_chats' rename of a LID message whose id was taken.
+        msg('lid:1', { key_id: 'SAME', from_me: false }),
+      ])
+    );
+    const m = makeAdmin();
+    await run(m);
+    expect(addedRows(m).map((r) => [r.wa_key_id, r.from_me, r.body])).toEqual([
+      ['SAME', false, 'hello 1'],
+      ['SAME', true, 'hello 2'],
+      ['lid:SAME', false, 'hello lid:1'],
+    ]);
+  });
+
   it('stores calls as system rows with raw intact', async () => {
     const call = {
       key_id: 'CALLID1',

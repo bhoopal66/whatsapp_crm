@@ -116,6 +116,36 @@ export function mediaEntryFor(data: string): string | null {
   return `media/${parts.join('/')}`;
 }
 
+const VCARD_MIME = 'text/x-vcard';
+const VCARD_HREF = /href="([^"]+)"/;
+
+/** The HTML entities markupsafe's `escape` writes, undone. */
+function unescapeHtml(s: string): string {
+  return s
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&#34;|&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/**
+ * A contact card's zip entry, or null. Upstream (android_handler.py
+ * `_process_vcard_row`) writes the .vcf and sets `data` to an HTML link to
+ * it, with `meta: true` and `mime: "text/x-vcard"`; the sidecar bundles the
+ * file as `media/vCards/...` (server.py `vcard_rel`: the first href,
+ * unescaped and normalised, only under `vCards/` and ending `.vcf`). Same
+ * rule here, so the entry is exactly the one the sidecar wrote.
+ */
+export function vcardEntryFor(data: string): string | null {
+  const href = VCARD_HREF.exec(data);
+  if (!href) return null;
+  const entry = mediaEntryFor(unescapeHtml(href[1]!));
+  if (!entry || !entry.startsWith('media/vCards/') || !entry.endsWith('.vcf'))
+    return null;
+  return entry;
+}
+
 /** The exporter's " <br>" newlines back into "\n" (text messages only). */
 function unformat(text: string): string {
   return text.replace(/ <br>/g, '\n');
@@ -160,14 +190,23 @@ function parseMessage(id: string, value: unknown): ParsedMessage {
   if (!isObject(value)) throw new WaHistoryParseError('bad_message');
   const m = value;
   const at = sentAt(m.timestamp);
-  const keyId = str(m.key_id) ?? str(id);
+  // The sidecar (server.py `merge_lid_chats`) files a LID chat's message
+  // whose id the merged chat already holds as "lid:<id>"; keep that prefix
+  // on the WhatsApp key id too, or the two collide on the unique key.
+  const lidPrefix = /^(?:lid:)+/.exec(id)?.[0] ?? '';
+  const ownKey = str(m.key_id);
+  const keyId = ownKey ? lidPrefix + ownKey : str(id);
   if (!at || !keyId) throw new WaHistoryParseError('bad_message');
   const kind = kindOf(m);
   const data = typeof m.data === 'string' ? m.data : null;
-  const isMedia = m.media === true;
+  // A contact card is media too: its .vcf is in the bundle.
+  const isVcard = m.mime === VCARD_MIME;
+  const isMedia = m.media === true || isVcard;
   const missing = isMedia && m.meta === true && data === MEDIA_MISSING;
-  const mediaEntry =
-    isMedia && !missing && m.meta !== true && data ? mediaEntryFor(data) : null;
+  let mediaEntry: string | null = null;
+  if (isVcard) mediaEntry = data ? vcardEntryFor(data) : null;
+  else if (isMedia && !missing && m.meta !== true && data)
+    mediaEntry = mediaEntryFor(data);
   let body: string | null = null;
   if (!isMedia && data !== null) body = kind === 'text' ? unformat(data) : data;
   const name = mediaEntry ? mediaEntry.split('/').pop()! : null;
