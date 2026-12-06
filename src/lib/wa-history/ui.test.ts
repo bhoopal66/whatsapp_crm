@@ -11,6 +11,7 @@ import {
   messageKind,
   messagesUrl,
   mediaPresentation,
+  mediaUrlOptions,
   reactionList,
   routeErrorKey,
   shouldPoll,
@@ -169,6 +170,28 @@ describe('messages', () => {
     expect(mediaPresentation('voice', null)).toBe('audio');
     expect(mediaPresentation('document', 'image/png')).toBe('image');
     expect(mediaPresentation('document', 'application/pdf')).toBe('file');
+  });
+  it('never presents SVG or a non-media MIME inline, whatever the kind', () => {
+    for (const kind of ['image', 'sticker', 'document', 'video'])
+      for (const mime of ['image/svg+xml', 'IMAGE/SVG+XML', 'image/svg'])
+        expect(mediaPresentation(kind, mime)).toBe('file');
+    expect(mediaPresentation('image', 'text/html')).toBe('file');
+    expect(mediaPresentation('sticker', 'application/octet-stream')).toBe(
+      'file'
+    );
+    expect(mediaPresentation('video', 'application/xml')).toBe('file');
+    expect(mediaPresentation('audio', 'text/plain')).toBe('file');
+    expect(mediaPresentation('image', null)).toBe('image');
+    expect(mediaPresentation('video', 'video/mp4')).toBe('video');
+    expect(mediaPresentation('voice', 'audio/ogg')).toBe('audio');
+  });
+  it('signs a file as a download, named when known; inline media plainly', () => {
+    expect(mediaUrlOptions('file', 'x.svg')).toEqual({ download: 'x.svg' });
+    expect(mediaUrlOptions('file', null)).toEqual({ download: true });
+    expect(mediaUrlOptions('file', '')).toEqual({ download: true });
+    expect(mediaUrlOptions('image', 'a.png')).toBeUndefined();
+    expect(mediaUrlOptions('video', null)).toBeUndefined();
+    expect(mediaUrlOptions('audio', null)).toBeUndefined();
   });
   it('counts reactions from a sender map or a list', () => {
     expect(reactionList({ a: '👍', b: '👍', c: '❤️' })).toEqual([
