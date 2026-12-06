@@ -97,6 +97,30 @@ function setup(
   state.storage.list = { data: staged.map((name) => ({ name })), error: null };
 }
 
+function finishCalls() {
+  return state.calls.filter(
+    (c) => c.op === 'rpc' && c.table === 'wa_history_import_finish'
+  );
+}
+
+/** The queued import was closed as failed with `code`. */
+function expectClosed(code: string) {
+  expect(finishCalls()).toEqual([
+    expect.objectContaining({
+      client: 'admin',
+      args: [
+        {
+          p_import: IMPORT,
+          p_status: 'failed',
+          p_error: code,
+          p_counts: {},
+          p_sha256: null,
+        },
+      ],
+    }),
+  ]);
+}
+
 function startCalls() {
   return state.calls.filter(
     (c) => c.op === 'rpc' && c.table === 'wa_history_import_start'
@@ -233,6 +257,7 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/start', () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'bad_key' });
     expect(startCalls()).toEqual([]);
+    expectClosed('bad_key');
   });
 
   it('refuses a key that is not a string as bad_key', async () => {
@@ -292,6 +317,44 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/start', () => {
     expect(await res.json()).toEqual({ error: code });
     expect(startCalls()).toEqual([]);
     expect(mocks.afterCallbacks).toEqual([]);
+    expectClosed(code);
+  });
+
+  it.each([
+    ['backup', 1024 ** 3 + 1],
+    ['key_file', 1025],
+    ['wa_db', 256 * 1024 ** 2 + 1],
+    ['media', 4 * 1024 ** 3 + 1],
+  ])('refuses a staged %s over its limit as too_large', async (part, size) => {
+    setup('android_crypt14', ['backup', 'key_file']);
+    state.storage.list = {
+      data: [
+        ...['backup', 'key_file', 'wa_db', 'media']
+          .filter((n) => n !== part)
+          .map((name) => ({ name, metadata: { size: 1 } })),
+        { name: part, metadata: { size } },
+      ],
+      error: null,
+    };
+    const res = await call();
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'too_large' });
+    expect(startCalls()).toEqual([]);
+    expectClosed('too_large');
+  });
+
+  it('accepts staged parts exactly at their limits', async () => {
+    setup('android_crypt14', ['backup', 'key_file']);
+    state.storage.list = {
+      data: [
+        { name: 'backup', metadata: { size: 1024 ** 3 } },
+        { name: 'key_file', metadata: { size: 1024 } },
+      ],
+      error: null,
+    };
+    const res = await call();
+    expect(res.status).toBe(202);
+    expect(finishCalls()).toEqual([]);
   });
 
   it('runs a crypt15 import with the staged key file and no typed key', async () => {
@@ -312,6 +375,7 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/start', () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'no_phone' });
     expect(startCalls()).toEqual([]);
+    expectClosed('no_phone');
   });
 
   it('is 409 not_queued for an import already started', async () => {
@@ -320,6 +384,7 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/start', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'not_queued' });
     expect(startCalls()).toEqual([]);
+    expect(finishCalls()).toEqual([]);
   });
 
   it('is 409 not_queued when the start RPC loses the race', async () => {

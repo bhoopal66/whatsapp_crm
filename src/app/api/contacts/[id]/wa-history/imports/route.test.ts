@@ -54,7 +54,9 @@ function rpcCalls(name: string) {
 beforeEach(() => {
   state = fakeState();
   role = 'admin';
-  state.results.contacts = { data: { id: CONTACT, account_id: ACCOUNT } };
+  state.results.contacts = {
+    data: { id: CONTACT, account_id: ACCOUNT, phone: '+971 50 123 4567' },
+  };
   state.rpc.wa_history_import_create = { data: IMPORT, error: null };
   state.storage.createSignedUploadUrl = (path: string) => ({
     data: { path, token: `token:${path}`, signedUrl: `https://s.test/${path}` },
@@ -206,6 +208,27 @@ describe('POST /api/contacts/[id]/wa-history/imports', () => {
     expect(await res.json()).toEqual({ error: 'extractor_not_configured' });
     expect(mocks.supabaseAdmin).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['none', null],
+    ['too few digits', '+1 234'],
+    ['too many digits', '1234567890123456'],
+  ])(
+    'refuses a contact number with %s as no_phone before creating the import',
+    async (_, phone) => {
+      state.results.contacts = {
+        data: { id: CONTACT, account_id: ACCOUNT, phone },
+      };
+      const res = await call({
+        source: 'android_plain',
+        files: { backup: { size: 1 } },
+      });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'no_phone' });
+      expect(mocks.supabaseAdmin).not.toHaveBeenCalled();
+      expect(rpcCalls('wa_history_import_create')).toEqual([]);
+    }
+  );
 
   it('is 409 import_running when another import is open', async () => {
     state.rpc.wa_history_import_create = {
