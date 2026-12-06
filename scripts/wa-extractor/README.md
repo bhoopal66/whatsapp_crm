@@ -22,7 +22,7 @@ the one we want. So the sidecar must:
 | Lock | Where it lives |
 | --- | --- |
 | Upstream pinned to one commit, every file hashed; dependencies hash-locked | `Dockerfile` (`ADD ...#66e0161...`, then `sha256sum -c upstream.sha256`); `requirements.txt` installed with `--require-hashes --only-binary=:all:` |
-| No network, in process | `netguard.py:install` replaces `socket.create_connection`, `urllib.request.urlopen` and `socket.getaddrinfo` for any non-loopback host; called by `server.py:build_from_env` and `worker.py:main` |
+| No network, in process | `netguard.py:install` adds an audit hook (`sys.addaudithook`, cannot be removed) that refuses `socket.connect`/`connect_ex`, `sendto` and `sendmsg` to anything but a loopback IP literal or an AF_UNIX path and every lookup of a non-loopback host (so a raw `socket.socket().connect(...)` is refused; bind/listen/accept are not), and replaces `socket.create_connection`, `urllib.request.urlopen` and `socket.getaddrinfo`; called by `server.py:build_from_env` and `worker.py:main`; `test_netguard.py`. CPython resolves a name passed to `connect` before the hook runs, so that one lookup is left to the internal network |
 | No network, outside the process | `docker-compose.yml`: `wa-extractor` is only on `wa-extract`, an `internal: true` network, and publishes no port |
 | Upstream is a library, never a program | `server.py:run_upstream` runs `worker.py` in a child `python -I`; `worker.py:run` calls `android_crypt` and `android_handler` directly, so upstream's `__main__` is never imported: the update check and HTML output cannot run |
 | The key never touches argv, env or logs | `server.py:run_upstream` sends the job (key included) over the child's stdin; the child's env is a fixed short list and its stdout/stderr are `DEVNULL`; `server.py:create_app` clears `job.key_hex` after the run; `Job.key_hex` is `repr=False`; logs hold ids, sizes and codes only; uvicorn runs `--no-access-log` |
@@ -89,6 +89,11 @@ Errors are `{ "error": "<code>" }` and nothing else:
 `timeout` 504. No error repeats anything from the request.
 
 `GET /healthz` returns `{ ok, upstream }`, no token needed.
+
+Realistic cap: inputs up to ~5.25 GiB (1 GiB backup + 256 MiB `wa.db` +
+4 GiB media) plus the decrypted database, the extracted media and the
+bundle must all fit in `/work` (8 GiB tmpfs, which counts against the
+10 GiB `mem_limit`).
 
 | Env | Default | |
 | --- | --- | --- |

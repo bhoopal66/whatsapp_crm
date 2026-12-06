@@ -95,6 +95,10 @@ services:
     cap_drop: ['ALL']
     security_opt: ['no-new-privileges:true']
     pids_limit: 128
+    # Realistic cap: inputs up to ~5.25 GiB (1 GiB backup + 256 MiB wa.db
+    # + 4 GiB media) plus the decrypted database, the extracted media and
+    # the bundle must all fit in /work, and /work (tmpfs) counts against
+    # mem_limit.
     mem_limit: 10g
     tmpfs:
       - /tmp:size=64m,mode=1777

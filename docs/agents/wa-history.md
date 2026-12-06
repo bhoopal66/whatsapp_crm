@@ -28,7 +28,8 @@ reaches the customer or a WhatsApp chat. No AI is called, so
   line per code, polling); `http.ts`, `test-db.ts`, `test-zip.ts` — shared
   helpers.
 - Routes under `src/app/api/contacts/[id]/wa-history/` (`imports`,
-  `imports/[importId]/start`, list, `messages`, `export`); UI in
+  `imports/[importId]/start`, `imports/[importId]/cancel`, list,
+  `messages`, `export`); UI in
   `src/components/wa-history/` (card, import dialog, viewer) and
   `src/components/chat/shared-wa-history-card.tsx`.
 - Role predicate `canImportWhatsAppHistory` in `lib/auth/roles.ts`
@@ -45,7 +46,15 @@ reaches the customer or a WhatsApp chat. No AI is called, so
   Dockerfile; dependencies hash-locked (`--require-hashes`). Bumping the pin
   is a security review (README, "Bumping the pin").
 - Internal-only compose network (`wa-extract`, `internal: true`), no
-  published port, and `netguard.py` blocks non-loopback sockets in process.
+  published port, and `netguard.py` blocks non-loopback sockets in process
+  (server and worker): an audit hook (`sys.addaudithook`, cannot be
+  removed) refuses `socket.connect`/`connect_ex`, `sendto`, `sendmsg` to
+  anything but a loopback IP literal or an AF_UNIX path, and every lookup
+  of a non-loopback host, so a raw `socket.socket().connect(...)` is
+  refused too; bind/listen/accept are untouched. CPython resolves a name
+  passed to `connect` before the hook runs, so that one DNS query is left
+  to the internal network. Tests: `test_netguard.py` (each case in its own
+  `python -I`).
   Non-root (uid 10001), read-only root, `cap_drop: ALL`, tmpfs work dir.
 - Upstream is a library, never a program: `worker.py` calls
   `android_crypt` / `android_handler` directly, so the update check and the
@@ -77,8 +86,11 @@ file is a staged object like the backup and is removed with it.
   `_import_fail_stale`, plus `wa_history_orphan_media` and
   `wa_history_stale_staging` for the sweep. Clients hold no write grant.
   `account_id`, `contact_id` and the import come from the import row, never
-  from the rows passed in. `(account_id, contact_id, from_me, wa_key_id)` is unique,
-  so a repeat import counts duplicates and never doubles.
+  from the rows passed in. A message's identity is `(account_id,
+  contact_id, from_me, wa_key_id)` (unique), so a repeat import counts
+  duplicates and never doubles.
+- A media message's thumbnail is kept as `thumb_path`, beside
+  `media_path`.
 - **Reads are RLS**: active account, staff only (not `bank_guest`), and
   `can_view_contact`. The service role reads nothing the caller could not.
 - **Routes re-check the contact through the caller's RLS client** (and the
@@ -139,8 +151,12 @@ unknown code.
   `foreign_jid`, `bad_message`, `storage_upload_failed`, `insert_failed`,
   `stale`.
 - Route answers: 503 `extractor_not_configured`; start: 409
-  `import_running` / `not_queued`, 400 `bad_key` / `key_required` /
-  `key_not_allowed`.
+  `import_running` / `not_queued`. The start route's refusals that close
+  the import (it ends failed with that code, so it never sits queued):
+  `no_phone` (also refused at create), `backup_missing`, `too_large`,
+  `key_required`, `bad_key`, `key_not_allowed`.
+- Cancel: `POST …/imports/[importId]/cancel` ends a queued or running
+  import with code `cancelled`.
 - SQL refusals: `ZWH01` IMPORT_RUNNING, `ZWH02` NOT_QUEUED, `ZWH03`
   NOT_RUNNING, `ZWH04` ALREADY_FINISHED (399); 400 adds CLIENT_ID_REQUIRED,
   CLIENT_ID_REUSED, NOT_ALLOWED, IMPORT_NOT_DONE, DM_NOT_ALLOWED,
