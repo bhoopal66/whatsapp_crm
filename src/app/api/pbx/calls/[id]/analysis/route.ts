@@ -31,13 +31,12 @@ import { NextResponse } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { loadAiConfig } from '@/lib/ai/config';
-import { generateReply } from '@/lib/ai/generate';
-import { AiError, type AiConfig, type ChatMessage } from '@/lib/ai/types';
-import { logAiUsage, logFailedAiUsage } from '@/lib/ai/usage';
+import { AiError } from '@/lib/ai/types';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { hasMinRole } from '@/lib/auth/roles';
 import { buildCallAnalysisPrompt } from '@/lib/call-analysis/prompt';
 import { parseCallAnalysis } from '@/lib/call-analysis/report';
+import { runAnalysisModel } from '@/lib/call-analysis/run-model';
 import { readCallAnalysis, saveCallAnalysis } from '@/lib/call-analysis/store';
 import { analysisView } from '@/lib/call-analysis/view';
 import { callAssistHandlers, type CallRead } from '@/lib/call-assist/handlers';
@@ -178,7 +177,7 @@ export async function POST(
     const { facts, transcript } = read.result as CallRead;
 
     const p = buildCallAnalysisPrompt({ facts, transcript, locale });
-    const text = await runModel(
+    const text = await runAnalysisModel(
       config,
       p.systemPrompt,
       p.messages,
@@ -222,34 +221,4 @@ export async function POST(
       );
     return toErrorResponse(err);
   }
-}
-
-async function runModel(
-  config: AiConfig,
-  systemPrompt: string,
-  messages: ChatMessage[],
-  accountId: string
-): Promise<string> {
-  const usageArgs = {
-    accountId,
-    conversationId: null,
-    mode: 'chat_assist' as const,
-    provider: config.provider,
-    model: config.model,
-  };
-  const { text, usage } = await generateReply({
-    config,
-    systemPrompt,
-    messages,
-    purpose: 'chat_assist',
-  }).catch(async (err) => {
-    await logFailedAiUsage(supabaseAdmin, err, usageArgs);
-    throw err;
-  });
-  try {
-    void logAiUsage(supabaseAdmin(), { ...usageArgs, usage });
-  } catch (logErr) {
-    console.error('[call-analysis] usage log skipped:', logErr);
-  }
-  return text;
 }

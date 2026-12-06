@@ -2093,3 +2093,11 @@ jobs:
       # coaching; a customer's erasure takes it. Rolled back.
       - name: Verify call analyses (400)
         run: supabase db query --local --file supabase/ci/verify-call-analyses.sql
+
+      # Migration 401: agent reviews. Only a new agent's team leader
+      # writes, at most three, of that agent's own conversations from
+      # their first 30 days; nobody deletes or changes a review; leader,
+      # HR roles, admins and owners read, the agent does not; an erasure
+      # or a gone transcript clears only the customer's words. Rolled back.
+      - name: Verify agent reviews (401)
+        run: supabase db query --local --file supabase/ci/verify-agent-reviews.sql

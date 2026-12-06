@@ -1,0 +1,239 @@
+-- ============================================================
+-- Migration 401: agent reviews. Only a new agent's team leader writes,
+-- through agent_review_create, at most three, of that agent's own
+-- conversations from their first 30 days; no client writes; nobody
+-- deletes or changes a review, the database owner included; the leader,
+-- HR roles, admins and owners read, the agent and other staff do not;
+-- an erasure or a gone transcript clears only the customer's words.
+-- Leaves nothing behind (one rolled-back block).
+-- ============================================================
+DO $verify$
+DECLARE
+  u_own uuid := gen_random_uuid();   -- owner
+  u_tl  uuid := gen_random_uuid();   -- team leader of the team
+  u_new uuid := gen_random_uuid();   -- new agent, in the team
+  u_old uuid := gen_random_uuid();   -- agent of 60 days, in the team
+  u_hr  uuid := gen_random_uuid();   -- agent with an HR role
+  u_x   uuid := gen_random_uuid();   -- agent outside the team
+  a uuid; tm uuid; c_id uuid; cv uuid;
+  k1 uuid; k2 uuid; k3 uuid; k_old uuid;
+  r1 uuid; v jsonb; r text; n int := 0; failed text[] := '{}';
+  ins CONSTANT jsonb := '{"sentiment":{"overall":"positive","summary":"var401 customer words"}}';
+  coach CONSTANT jsonb := '{"score":7,"strengths":["var401 coaching"],"improvements":[]}';
+BEGIN
+  BEGIN
+  EXECUTE $fn$
+    CREATE FUNCTION pg_temp.var_try(p_uid uuid, p_sql text)
+    RETURNS text LANGUAGE plpgsql AS $body$
+    DECLARE v text; st text;
+    BEGIN
+      BEGIN
+        PERFORM set_config('request.jwt.claim.sub', p_uid::text, true);
+        PERFORM set_config('request.jwt.claims',
+          json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+        SET LOCAL ROLE authenticated;
+        EXECUTE p_sql INTO v;
+        RESET ROLE;
+        PERFORM set_config('request.jwt.claims', '', true);
+        PERFORM set_config('request.jwt.claim.sub', '', true);
+        RETURN coalesce(nullif(v, ''), 'ok');
+      EXCEPTION WHEN OTHERS THEN
+        GET STACKED DIAGNOSTICS st = RETURNED_SQLSTATE;
+        RESET ROLE;
+        PERFORM set_config('request.jwt.claims', '', true);
+        PERFORM set_config('request.jwt.claim.sub', '', true);
+        RETURN st;
+      END;
+    END $body$
+  $fn$;
+  -- The writer's refusal code (its message), or 'ok'.
+  EXECUTE $fn$
+    CREATE FUNCTION pg_temp.var_create(p_actor uuid, p_account uuid, p_agent uuid,
+      p_kind text, p_target uuid, p_ins jsonb DEFAULT NULL, p_coach jsonb DEFAULT NULL,
+      p_ai integer DEFAULT NULL)
+    RETURNS text LANGUAGE plpgsql AS $body$
+    BEGIN
+      PERFORM public.agent_review_create(p_actor, p_account, p_agent, p_kind, p_target,
+        6, 'var401 leader notes', p_ins, p_coach, p_ai, 'm');
+      RETURN 'ok';
+    EXCEPTION WHEN OTHERS THEN
+      RETURN SQLERRM;
+    END $body$
+  $fn$;
+
+  INSERT INTO auth.users (id, email) VALUES
+    (u_own, 'var401-own@example.invalid'), (u_tl, 'var401-tl@example.invalid'),
+    (u_new, 'var401-new@example.invalid'), (u_old, 'var401-old@example.invalid'),
+    (u_hr, 'var401-hr@example.invalid'), (u_x, 'var401-x@example.invalid');
+  SELECT id INTO a FROM accounts WHERE owner_user_id = u_own;
+  IF a IS NULL THEN RAISE EXCEPTION 'fixture: no account provisioned'; END IF;
+  UPDATE profiles SET account_id = a, account_role = 'team_leader' WHERE user_id = u_tl;
+  UPDATE profiles SET account_id = a, account_role = 'agent' WHERE user_id IN (u_new, u_old, u_hr, u_x);
+  UPDATE profiles SET created_at = now() - interval '60 days' WHERE user_id = u_old;
+  UPDATE profiles SET created_at = now() - interval '2 days' WHERE user_id = u_new;
+  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a, 'var401 team', u_tl) RETURNING id INTO tm;
+  INSERT INTO team_members (team_id, user_id, account_id) VALUES (tm, u_new, a), (tm, u_old, a);
+  INSERT INTO hr_team_members (account_id, user_id, inbox, role) VALUES (a, u_hr, 'recruiter', 'member');
+
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a, u_own, '971500000401', 'var401 customer')
+    RETURNING id INTO c_id;
+  INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
+    VALUES (a, 'var401-1', 'inbound', u_new, 'answered', 'fetched', c_id, now() - interval '1 day') RETURNING id INTO k1;
+  INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
+    VALUES (a, 'var401-2', 'outbound', u_new, 'answered', 'fetched', c_id, now() - interval '1 day') RETURNING id INTO k2;
+  INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
+    VALUES (a, 'var401-3', 'outbound', u_new, 'answered', 'fetched', c_id, now() - interval '1 hour') RETURNING id INTO k3;
+  INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
+    VALUES (a, 'var401-4', 'outbound', u_old, 'answered', 'fetched', c_id, now() - interval '1 hour') RETURNING id INTO k_old;
+  INSERT INTO call_recordings (call_id, account_id, storage_path, announcement_played)
+    SELECT k, a, 'account-' || a || '/var401/' || k || '.mp3', true FROM unnest(ARRAY[k1, k2, k3, k_old]) k;
+  INSERT INTO call_transcripts (call_id, account_id, status, body)
+    SELECT k, a, 'done', 'var401 words' FROM unnest(ARRAY[k1, k2, k3, k_old]) k;
+  INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a, u_own, c_id) RETURNING id INTO cv;
+  INSERT INTO messages (conversation_id, sender_type, sender_id, content_text)
+    VALUES (cv, 'agent', u_new, 'var401 hello from the new agent');
+
+  -- 1. No client writes the table, and no client calls the writer.
+  n := n + 1;
+  r := pg_temp.var_try(u_tl, format(
+    'INSERT INTO public.agent_reviews (account_id, agent_id, reviewer_id, kind, call_id, happened_at, reviewer_score) VALUES (%L, %L, %L, ''call'', %L, now(), 9) RETURNING ''ins''',
+    a, u_new, u_tl, k1));
+  IF r <> '42501' THEN failed := failed || ('a client inserts a review: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_try(u_tl, format(
+    'SELECT public.agent_review_create(%L, %L, %L, ''call'', %L, 9, '''', NULL, NULL, NULL, NULL)::text',
+    u_tl, a, u_new, k1));
+  IF r <> '42501' THEN failed := failed || ('a client calls agent_review_create: ' || r); END IF;
+
+  -- 2. The writer's rules.
+  n := n + 1;
+  r := pg_temp.var_create(u_x, a, u_new, 'call', k1);
+  IF r <> 'not_team_leader' THEN failed := failed || ('someone outside the team reviewed: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_create(u_tl, a, u_old, 'call', k_old);
+  IF r <> 'not_new_agent' THEN failed := failed || ('an agent of 60 days was reviewed: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_create(u_tl, a, u_new, 'call', k_old);
+  IF r <> 'not_agents_conversation' THEN failed := failed || ('another agent''s call was reviewed: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_create(u_tl, a, u_new, 'call', k1, ins, coach, 7);
+  IF r <> 'ok' THEN failed := failed || ('the leader could not review a call: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_create(u_tl, a, u_new, 'call', k1);
+  IF r <> 'already_reviewed' THEN failed := failed || ('a call was reviewed twice: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_create(u_tl, a, u_new, 'chat', cv, ins, NULL, NULL);
+  IF r <> 'ok' THEN failed := failed || ('the leader could not review a chat: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_create(u_tl, a, u_new, 'call', k2);
+  IF r <> 'ok' THEN failed := failed || ('the third review was refused: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_create(u_tl, a, u_new, 'call', k3);
+  IF r <> 'quota_reached' THEN failed := failed || ('a fourth review was saved: ' || r); END IF;
+  SELECT id INTO r1 FROM agent_reviews WHERE call_id = k1;
+
+  -- 3. Nobody deletes or changes one: not a client, not the owner of the table.
+  n := n + 1;
+  r := pg_temp.var_try(u_own, format('DELETE FROM public.agent_reviews WHERE id = %L RETURNING ''del''', r1));
+  IF r <> '42501' THEN failed := failed || ('an owner deleted a review: ' || r); END IF;
+  n := n + 1;
+  BEGIN
+    DELETE FROM agent_reviews WHERE id = r1;
+    failed := failed || 'the database owner deleted a review'::text;
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  n := n + 1;
+  BEGIN
+    TRUNCATE agent_reviews;
+    failed := failed || 'the table was truncated'::text;
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  n := n + 1;
+  BEGIN
+    UPDATE agent_reviews SET reviewer_score = 10 WHERE id = r1;
+    failed := failed || 'a score was changed'::text;
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  n := n + 1;
+  BEGIN
+    UPDATE agent_reviews SET insights = '{"sentiment":{"overall":"negative"}}' WHERE id = r1;
+    failed := failed || 'the AI report was rewritten'::text;
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  -- 4. Who reads: leader, HR role, owner yes; the agent and other staff no.
+  n := n + 1;
+  r := pg_temp.var_try(u_tl, 'SELECT count(*)::text FROM public.agent_reviews');
+  IF r <> '3' THEN failed := failed || ('the leader reads ' || r || ' reviews'); END IF;
+  n := n + 1;
+  r := pg_temp.var_try(u_hr, 'SELECT count(*)::text FROM public.agent_reviews');
+  IF r <> '3' THEN failed := failed || ('an HR role reads ' || r || ' reviews'); END IF;
+  n := n + 1;
+  r := pg_temp.var_try(u_own, 'SELECT count(*)::text FROM public.agent_reviews');
+  IF r <> '3' THEN failed := failed || ('the owner reads ' || r || ' reviews'); END IF;
+  n := n + 1;
+  r := pg_temp.var_try(u_new, 'SELECT count(*)::text FROM public.agent_reviews');
+  IF r <> '0' THEN failed := failed || ('the agent reads ' || r || ' of their own reviews'); END IF;
+  n := n + 1;
+  r := pg_temp.var_try(u_x, 'SELECT count(*)::text FROM public.agent_reviews');
+  IF r <> '0' THEN failed := failed || ('another agent reads ' || r || ' reviews'); END IF;
+
+  -- 5. The screen's readers.
+  n := n + 1;
+  r := pg_temp.var_try(u_tl, 'SELECT public.agent_review_new_agents()::text');
+  IF r NOT LIKE '%' || u_new || '%' OR r LIKE '%' || u_old || '%' THEN
+    failed := failed || ('the leader''s new agents are wrong: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_try(u_x, 'SELECT public.agent_review_new_agents()::text');
+  IF r <> '[]' THEN failed := failed || ('an agent sees new agents: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_try(u_tl, format('SELECT public.agent_review_candidates(%L)::text', u_new));
+  IF r NOT LIKE '%' || k3 || '%' OR r LIKE '%' || k1 || '%' OR r LIKE '%' || k_old || '%' THEN
+    failed := failed || ('the candidates are wrong: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_try(u_x, format('SELECT public.agent_review_candidates(%L)::text', u_new));
+  IF r <> '42501' THEN failed := failed || ('someone outside the team lists candidates: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_try(u_hr, 'SELECT public.agent_review_access()::text');
+  IF (r::jsonb ->> 'sees_all')::boolean IS NOT TRUE OR (r::jsonb ->> 'can_review')::boolean THEN
+    failed := failed || ('HR access is wrong: ' || r); END IF;
+
+  -- 6. The customer's words go; the review stays.
+  n := n + 1;
+  v := public.privacy_agent_reviews_export(a, c_id);
+  IF v::text NOT LIKE '%var401 customer words%' OR v::text LIKE '%var401 coaching%'
+     OR v::text LIKE '%leader notes%' THEN
+    failed := failed || ('the export is wrong: ' || v::text); END IF;
+  n := n + 1;
+  DELETE FROM call_transcripts WHERE call_id = k1;
+  IF EXISTS (SELECT 1 FROM agent_reviews WHERE id = r1
+              AND (insights IS NOT NULL OR ai_coaching IS NOT NULL OR words_removed_at IS NULL)) THEN
+    failed := failed || 'a gone transcript left its words in the review'::text; END IF;
+  IF NOT EXISTS (SELECT 1 FROM agent_reviews WHERE id = r1 AND reviewer_score = 6
+                  AND ai_score = 7 AND reviewer_notes = 'var401 leader notes') THEN
+    failed := failed || 'clearing the words lost the review'::text; END IF;
+  n := n + 1;
+  v := public.privacy_agent_reviews_erase(a, c_id);
+  IF (v -> 'counts' ->> 'agent_reviews')::int <> 1
+     OR EXISTS (SELECT 1 FROM agent_reviews WHERE account_id = a AND insights IS NOT NULL) THEN
+    failed := failed || ('the erasure left the words: ' || v::text); END IF;
+  IF (SELECT count(*) FROM agent_reviews WHERE account_id = a) <> 3 THEN
+    failed := failed || 'the erasure removed a review'::text; END IF;
+  n := n + 1;
+  BEGIN
+    UPDATE agent_reviews SET words_removed_at = now() + interval '1 day' WHERE id = r1;
+    failed := failed || 'the words-removed stamp was changed'::text;
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  RAISE EXCEPTION 'VAR401_ROLLBACK';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'VAR401_ROLLBACK' THEN RAISE; END IF;
+  END;
+
+  IF n <> 29 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
+  IF cardinality(failed) > 0 THEN
+    RAISE EXCEPTION 'verify-agent-reviews: % failed: %', cardinality(failed), array_to_string(failed, '; ');
+  END IF;
+  RAISE NOTICE 'verify-agent-reviews: % checks passed', n;
+END $verify$;

@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: agent reviews for new agents
+
+- **Team → Agent reviews**: for their first 30 days, each new agent's team leader reviews up to 3 of their calls or WhatsApp chats from that time. The leader can ask the AI for its report on the conversation (the same report as a call's analysis, with its own score), then gives their own score out of 10 and notes.
+- HR (anyone with an HR role), admins and owners read every review. The agent does not see theirs.
+- A saved review can't be changed or deleted by anyone. A customer's erasure, or the end of a recording's retention period, removes only the AI report made from the customer's words; scores and notes stay. See [docs/agent-reviews.md](docs/agent-reviews.md).
+- **Migration required:** apply `supabase/migrations/401_agent_reviews.sql` (needs 044, 200 and 357).
+
 ### Added: sales call analysis
 
 - Under a call's transcript, **Analyse call** gives a sales report on the call: the customer's mood and engagement, pain points, key phrases, opportunities, other banks or providers they mentioned, and next steps for both sides. It is saved with the call, and **Analyse again** makes a fresh one.

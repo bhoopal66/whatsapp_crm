@@ -51,3 +51,18 @@ describe('buildCallAnalysisPrompt', () => {
     expect(p.messages[0].content).toContain('"competitorMentions"');
   });
 });
+
+describe('buildChatAnalysisPrompt', () => {
+  it('masks the chat and judges only the agent under review', async () => {
+    const { buildChatAnalysisPrompt } = await import('./prompt');
+    const p = buildChatAnalysisPrompt({
+      facts: { day: '2026-12-06', messages: 3 },
+      transcript: 'Customer: call me on +971 50 123 4567\nAgent: Sure',
+      locale: 'en',
+    });
+    const sent = p.messages[0].content;
+    expect(sent).toContain('Channel: WhatsApp');
+    expect(sent).not.toContain('123 4567');
+    expect(p.systemPrompt).toContain('marked "Agent"');
+  });
+});
