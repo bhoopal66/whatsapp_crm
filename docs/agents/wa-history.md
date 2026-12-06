@@ -87,7 +87,7 @@ file is a staged object like the backup and is removed with it.
   `wa_history_stale_staging` for the sweep. Clients hold no write grant.
   `account_id`, `contact_id` and the import come from the import row, never
   from the rows passed in. A message's identity is `(account_id,
-  contact_id, from_me, wa_key_id)` (unique), so a repeat import counts
+contact_id, from_me, wa_key_id)` (unique), so a repeat import counts
   duplicates and never doubles.
 - A media message's thumbnail is kept as `thumb_path`, beside
   `media_path`.
@@ -155,8 +155,11 @@ unknown code.
   the import (it ends failed with that code, so it never sits queued):
   `no_phone` (also refused at create), `backup_missing`, `too_large`,
   `key_required`, `bad_key`, `key_not_allowed`.
-- Cancel: `POST …/imports/[importId]/cancel` ends a queued or running
-  import with code `cancelled`.
+- Cancel: `POST …/imports/[importId]/cancel` (owner/admin) ends a
+  QUEUED import with code `cancelled`; anything else answers 409
+  `not_queued`. The import dialog calls it when it gives up before
+  `/start` (an upload failed, or the dialog closed mid-upload), so an
+  abandoned import never blocks the contact until the stale sweep.
 - SQL refusals: `ZWH01` IMPORT_RUNNING, `ZWH02` NOT_QUEUED, `ZWH03`
   NOT_RUNNING, `ZWH04` ALREADY_FINISHED (399); 400 adds CLIENT_ID_REQUIRED,
   CLIENT_ID_REUSED, NOT_ALLOWED, IMPORT_NOT_DONE, DM_NOT_ALLOWED,

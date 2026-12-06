@@ -77,8 +77,10 @@ when the import ends, and any left behind are swept hourly.
 Importing the same backup again adds nothing twice: it reports the
 messages as duplicates. A newer backup adds only the new messages.
 
-**Cancel** stops an import that is waiting or running; it is shown as
-cancelled and its uploaded files are deleted like any other ended import.
+If an upload fails or the import window is closed before the import
+starts, the import is cancelled at once, so you can try again straight
+away; its uploaded files are deleted like any other ended import. An
+import that has started runs to the end.
 
 Media thumbnails from the backup are kept, so a photo or video shows a
 preview. A document from a backup downloads when clicked rather than
