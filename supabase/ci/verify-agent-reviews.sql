@@ -180,6 +180,12 @@ BEGIN
   n := n + 1;
   r := pg_temp.var_try(u_new, 'SELECT count(*)::text FROM public.agent_reviews');
   IF r <> '0' THEN failed := failed || ('the agent reads ' || r || ' of their own reviews'); END IF;
+  -- An HR role does not let the agent read their own reviews.
+  n := n + 1;
+  INSERT INTO hr_team_members (account_id, user_id, inbox, role) VALUES (a, u_new, 'dept', 'member');
+  r := pg_temp.var_try(u_new, 'SELECT count(*)::text FROM public.agent_reviews');
+  IF r <> '0' THEN failed := failed || ('an agent with an HR role reads ' || r || ' of their own reviews'); END IF;
+  DELETE FROM hr_team_members WHERE account_id = a AND user_id = u_new;
   n := n + 1;
   r := pg_temp.var_try(u_x, 'SELECT count(*)::text FROM public.agent_reviews');
   IF r <> '0' THEN failed := failed || ('another agent reads ' || r || ' reviews'); END IF;
@@ -238,7 +244,7 @@ BEGIN
     IF SQLERRM <> 'VAR401_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 30 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
+  IF n <> 31 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-agent-reviews: % failed: %', cardinality(failed), array_to_string(failed, '; ');
   END IF;

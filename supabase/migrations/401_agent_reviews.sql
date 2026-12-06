@@ -253,8 +253,8 @@ AS $$
        AND lp.account_role::text IN ('owner', 'admin', 'team_leader'))
 $$;
 
--- The RLS rule: the active workspace, and the caller sees all, leads
--- the agent's team, or wrote the review.
+-- The RLS rule: the active workspace, never the agent themselves, and
+-- the caller sees all, leads the agent's team, or wrote the review.
 CREATE OR REPLACE FUNCTION public.agent_review_can_view(p_account uuid, p_agent uuid, p_reviewer uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -263,6 +263,8 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
   SELECT EXISTS (SELECT 1 FROM agent_review_me(auth.uid()) me WHERE me.account_id = p_account)
+     -- Never the agent reviewed, whatever else they are (an HR role).
+     AND p_agent IS DISTINCT FROM auth.uid()
      AND (agent_review_sees_all(p_account, auth.uid())
           OR agent_review_leads(p_account, auth.uid(), p_agent)
           OR p_reviewer = auth.uid())

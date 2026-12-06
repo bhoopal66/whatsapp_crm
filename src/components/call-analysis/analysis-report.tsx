@@ -158,8 +158,8 @@ export function AnalysisReport({
           title={t('nextSteps')}
         >
           <ul className="space-y-0.5">
-            {i.nextSteps.map((s) => (
-              <li key={`${s.owner}:${s.action}`} dir="auto">
+            {i.nextSteps.map((s, n) => (
+              <li key={`${n}:${s.owner}`} dir="auto">
                 <span className="text-muted-foreground text-xs">
                   {t(`owner.${s.owner}`)}
                   {': '}

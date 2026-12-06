@@ -95,6 +95,17 @@ describe('parseCallAnalysis', () => {
     expect(out.insights.competitorMentions[0]).toBe('a b c');
   });
 
+  it('drops a repeated next step', () => {
+    const step = { owner: 'us', action: 'Send the fee schedule', when: null };
+    const out = parseCallAnalysis(
+      JSON.stringify({
+        ...FULL,
+        nextSteps: [step, { ...step, action: 'send the FEE schedule' }, step],
+      })
+    );
+    expect(out?.insights.nextSteps).toHaveLength(1);
+  });
+
   it('ignores non-string items', () => {
     const out = parseCallAnalysis(
       JSON.stringify({ ...FULL, opportunities: [1, { a: 1 }, 'Payroll'] })

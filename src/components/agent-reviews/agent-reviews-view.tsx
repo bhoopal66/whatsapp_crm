@@ -17,7 +17,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { AnalysisReport } from '@/components/call-analysis/analysis-report';
 import { Button } from '@/components/ui/button';
@@ -158,6 +158,8 @@ export function AgentReviewsView() {
 
       {reviewing && (
         <ReviewComposer
+          // A fresh composer per agent: nothing carries over from another.
+          key={reviewing.user_id}
           agent={reviewing}
           onClose={() => setReviewing(null)}
           onSaved={() => {
@@ -283,6 +285,9 @@ function ReviewComposer({
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The conversation an analysis was asked for: a late answer about
+  // another one is dropped, never shown under the current pick.
+  const asked = useRef<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -308,6 +313,8 @@ function ReviewComposer({
   }, [agent.user_id, t]);
 
   const choose = (p: Pick) => {
+    asked.current = null;
+    setAnalysing(false);
     setPick(p);
     setAnalysis(null);
     setError(null);
@@ -315,6 +322,8 @@ function ReviewComposer({
 
   const analyse = async () => {
     if (!pick) return;
+    const key = `${pick.kind}:${pick.id}`;
+    asked.current = key;
     setAnalysing(true);
     setError(null);
     try {
@@ -333,6 +342,7 @@ function ReviewComposer({
         pass?: string;
         code?: string;
       };
+      if (asked.current !== key) return;
       if (!res.ok || !data.analysis || !data.pass) {
         setError(
           data.code === 'chat_assist_off'
@@ -349,9 +359,9 @@ function ReviewComposer({
       }
       setAnalysis({ analysis: data.analysis, pass: data.pass });
     } catch {
-      setError(tc('errors.failed'));
+      if (asked.current === key) setError(tc('errors.failed'));
     } finally {
-      setAnalysing(false);
+      if (asked.current === key) setAnalysing(false);
     }
   };
 
@@ -457,6 +467,7 @@ function ReviewComposer({
                     type="radio"
                     name="agent-review-pick"
                     checked={pick?.id === c.id}
+                    disabled={analysing || saving}
                     onChange={() => choose({ kind: c.kind, id: c.id })}
                   />
                   {c.kind === 'call' ? (

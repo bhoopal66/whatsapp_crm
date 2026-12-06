@@ -118,11 +118,15 @@ export function extractJsonObject(answer: string): unknown {
 function nextSteps(v: unknown): NextStep[] {
   if (!Array.isArray(v)) return [];
   const out: NextStep[] = [];
+  const seen = new Set<string>();
   for (const raw of v) {
     const o = obj(raw);
     const owner = oneOf(o.owner, STEP_OWNERS);
     const action = text(o.action, LIMITS.item);
     if (!owner || !action) continue;
+    const id = `${owner}:${action.toLowerCase()}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
     out.push({ owner, action, when: text(o.when, LIMITS.when) || null });
     if (out.length === LIMITS.nextSteps) break;
   }
