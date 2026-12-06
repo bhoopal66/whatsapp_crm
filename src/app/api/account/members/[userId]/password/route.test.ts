@@ -148,6 +148,34 @@ describe('POST /api/account/members/[userId]/password', () => {
     expect(mocks.adminRpc).not.toHaveBeenCalled();
   });
 
+  it('ends every session of the login after the change (399)', async () => {
+    await POST(request({ password: PASSWORD }), params);
+    expect(mocks.adminRpc).toHaveBeenCalledWith('end_member_sessions', {
+      p_user_id: 'user-2',
+    });
+    const ended = mocks.adminRpc.mock.calls.findIndex(
+      (c) => c[0] === 'end_member_sessions'
+    );
+    expect(mocks.updateUserById.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.adminRpc.mock.invocationCallOrder[ended]
+    );
+  });
+
+  it('still answers ok, and still audits, when the sessions could not be ended', async () => {
+    mocks.adminRpc.mockImplementation(async (fn: string) =>
+      fn === 'end_member_sessions'
+        ? { error: { code: '42501', message: 'permission denied' } }
+        : { error: null }
+    );
+    const res = await POST(request({ password: PASSWORD }), params);
+    expect(res.status).toBe(200);
+    expect(mocks.adminRpc).toHaveBeenCalledWith(
+      'log_member_password_change',
+      expect.anything()
+    );
+    expect(consoleError).toHaveBeenCalled();
+  });
+
   it('answers 502 when GoTrue fails otherwise, and logs no audit row', async () => {
     mocks.updateUserById.mockResolvedValue({
       error: { status: 500, code: 'unexpected_failure', message: 'down' },

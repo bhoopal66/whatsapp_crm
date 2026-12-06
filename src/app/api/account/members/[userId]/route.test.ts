@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   requireRole: vi.fn(),
   rpc: vi.fn(),
+  adminRpc: vi.fn(),
   updateUserById: vi.fn(),
   limit: vi.fn(),
   /** The other workspaces that are not archived. */
@@ -56,6 +57,7 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     auth: { admin: { updateUserById: mocks.updateUserById } },
     from: (table: string) => (table === 'accounts' ? openRows : otherRows),
+    rpc: mocks.adminRpc,
   }),
 }));
 
@@ -97,6 +99,7 @@ describe('PATCH /api/account/members/[userId] { active }', () => {
     mocks.requireRole.mockResolvedValue(ADMIN_CTX);
     mocks.rpc.mockResolvedValue({ error: null });
     mocks.updateUserById.mockResolvedValue({ error: null });
+    mocks.adminRpc.mockResolvedValue({ data: 1, error: null });
     mocks.limit.mockResolvedValue({ data: [], error: null });
     mocks.openWorkspaces.mockResolvedValue({
       data: [{ id: 'account-2' }],
@@ -121,6 +124,37 @@ describe('PATCH /api/account/members/[userId] { active }', () => {
     expect(mocks.updateUserById.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.disconnectPersonal.mock.invocationCallOrder[0]
     );
+  });
+
+  it('ends the sessions of a banned login, after the ban (399)', async () => {
+    await PATCH(request({ active: false }), params);
+    expect(mocks.adminRpc).toHaveBeenCalledWith('end_member_sessions', {
+      p_user_id: 'user-2',
+    });
+    expect(mocks.updateUserById.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.adminRpc.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('leaves the sessions of a login another workspace still opens', async () => {
+    mocks.limit.mockResolvedValue({
+      data: [{ account_id: 'a2' }],
+      error: null,
+    });
+    await PATCH(request({ active: false }), params);
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
+  });
+
+  it('still answers ok when the sessions could not be ended', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.adminRpc.mockResolvedValue({
+      data: null,
+      error: { code: '42501', message: 'permission denied' },
+    });
+    const res = await PATCH(request({ active: false }), params);
+    expect(res.status).toBe(200);
+    expect(quiet).toHaveBeenCalled();
+    quiet.mockRestore();
   });
 
   it('disconnects it when they keep another workspace too', async () => {

@@ -68,6 +68,10 @@
   their `pbx_extensions` in that workspace, then re-runs the number
   sync; direct number allocations stay, and reactivating restores
   nothing. `supabase/ci/verify-member-deactivation.sql` asserts this.
+  When the ban is set, the route also ends the login's sessions
+  (`end_member_sessions`, migration 399, service role) so an unban
+  does not bring them back; a login another workspace still opens is
+  not banned and keeps its sessions.
   Leaving the workspace (a removal) takes the same since 306
   (`profiles_leave_account_teams`); the ban stays, and only adding the
   person back lifts it. `verify-member-leaving.sql`.
@@ -75,7 +79,10 @@
   `/api/account/members/[id]/password`: `authorize_member_password_change`
   decides as the caller, then GoTrue changes it, then
   `log_member_password_change` (service role) writes an audit row in
-  every workspace the person belongs to. The
+  every workspace the person belongs to. Between the two,
+  `end_member_sessions` (399) ends every session of the login: a reset
+  is how a login is taken back. It never fails the request; a token
+  already issued lasts until its expiry. The
   caller must strictly outrank the person in the active workspace **and
   in every other workspace the person belongs to**: one login opens them
   all. `canChangePasswordOf` mirrors only the first half (the roster
