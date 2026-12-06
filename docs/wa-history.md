@@ -1,0 +1,140 @@
+# WhatsApp history import
+
+An owner or admin can bring the full WhatsApp history of one customer's
+number into the CRM from a phone backup: text, captions, replies,
+reactions, media and the original record of every message. It is
+attached to that customer and shows on the customer page.
+
+Nothing is ever sent to the customer, and the inbox, flows, automations
+and the AI behave exactly as before. The imported history is a separate
+archive; it never becomes part of the live chat.
+
+**Migration required:** `supabase/migrations/399_wa_history.sql` once,
+after 262 (it restates 262's `privacy_objects_unreferenced`; if you
+re-apply 262 later, re-apply 399 afterwards). Then
+`400_chat_wa_history_cards.sql` for the Team chat card (needs 087, 157,
+276 and 399).
+
+## Who can use it
+
+| Action                                | Who                                                   |
+| ------------------------------------- | ----------------------------------------------------- |
+| Import a history                      | Owner, admin                                          |
+| Export (JSON, CSV)                    | Owner, admin                                          |
+| View the history on the customer page | Anyone who can see that customer, except a bank guest |
+| Share it to a Team chat channel       | Anyone who can see that customer                      |
+
+A card in Team chat is checked again each time it is read: someone who
+cannot see the customer sees only that a card is there.
+
+## Setting up the extractor
+
+The backup's key opens every chat on the customer's phone, so reading it
+is done by a separate locked-down container, `wa-extractor`, with no
+route to the internet. The import feature answers "not configured"
+until it runs.
+
+1. Make a long random token: `openssl rand -hex 32`.
+2. Put both values in `.env.local`:
+
+   ```
+   WA_EXTRACTOR_URL=http://wa-extractor:8091
+   WA_EXTRACTOR_TOKEN=<paste the output of the command above>
+   ```
+
+3. Start it: `docker compose --env-file .env.local --profile wa-extractor up -d`.
+
+`docker compose --profile wa-extractor up -d` starts it too when the
+variables are already in the environment. The app and the extractor share
+an internal network; the extractor publishes no port. Check it from
+inside that network at `GET /healthz`.
+
+## Supported backups
+
+| Source                          | You provide                                                  |
+| ------------------------------- | ------------------------------------------------------------ |
+| crypt15 (`msgstore.db.crypt15`) | the 64-character hex key, or the `encrypted_backup.key` file |
+| crypt14 / crypt12               | the `key` file from the phone                                |
+| Plain `msgstore.db`             | nothing more                                                 |
+
+Optional for any of them: `wa.db` (so contact names show) and a zip of
+the phone's `WhatsApp/Media` folder (so media shows). Without the zip the
+messages import and each media file is marked missing. Android backups
+only.
+
+## Importing
+
+Customer page, WhatsApp history, **Import**. Pick the source, the files
+and (crypt15) the key, then start. The files go straight to private
+storage, the extractor reads them, and the page shows progress. The
+customer's number is taken from the customer, so only that number's 1:1
+chat is kept. Groups and other numbers on the phone are discarded.
+
+The key is held only in memory for the run. It is not stored, logged or
+put on a command line. The uploaded backup, key file and zip are deleted
+when the import ends, and any left behind are swept hourly.
+
+Importing the same backup again adds nothing twice: it reports the
+messages as duplicates. A newer backup adds only the new messages.
+
+## Limits
+
+- Backup up to 1 GiB, key file 1 KiB, `wa.db` 256 MiB, media zip 4 GiB.
+- One import at a time for the whole server; a second answers "busy".
+  One import per customer at a time.
+- An import has 20 minutes (`WA_EXTRACTOR_DEADLINE_SECONDS`). One stuck
+  for 3 hours is marked failed.
+
+A failed import shows a line saying why (wrong key, not a valid backup,
+no chat for that number, too large, timed out, extractor not reachable).
+Fix it and import again.
+
+## Exports
+
+- **JSON**: lossless. Every message with every column, including the
+  exporter's original record (`raw`), plus the imports.
+- **CSV**: one row per message, for spreadsheets.
+
+Both are owner/admin only and are downloaded, not stored.
+
+## Sharing to Team chat
+
+On a finished import, **Share to Team chat** posts a card into a team or
+private channel. It is refused in a direct message and in any channel with
+a bank guest, and a repeated click posts once. The card holds no copy of
+the chat.
+
+## Privacy
+
+Both tables are in the privacy register: a customer's data export includes
+the imported history, and erasing the customer deletes it with its media.
+Deleting a contact removes its history, and the media is cleaned up by the
+hourly sweep.
+
+## Audit summary
+
+The extraction uses KnugiHK/WhatsApp-Chat-Exporter, pinned at commit
+`66e0161` (v0.13.1, MIT), every file hashed and the dependencies locked.
+
+- No back door was found. Its only network calls are an update check
+  (needs `--check-update`) and a stylesheet download (needs `--offline`),
+  neither reachable here. Its HTML output loads third-party scripts, and we
+  never produce HTML. Keys are used locally only.
+- Two upstream bugs are patched in our wrapper: the first media row of a
+  chat was dropped, and chats stored under a WhatsApp LID were not merged
+  with the phone-number chat.
+- `bhoopal66/whatsapp-chat-exporter` was reviewed and **not used**: it is
+  lossy (500-character cap, 10 messages and 7 days by default) and drives an
+  unofficial WhatsApp Web session.
+
+Container locks (internal-only network, in-process network guard,
+non-root, read-only) are listed in `scripts/wa-extractor/README.md`. The
+module's engineering rules are in `docs/agents/wa-history.md`.
+
+## Known limitations
+
+- **Not yet tested against real encrypted backups.** The extractor is
+  tested with generated fixtures; try a real crypt15 or crypt14 backup of a
+  test number before relying on it.
+- Android only; iPhone backups are not supported.
+- Groups are never imported.

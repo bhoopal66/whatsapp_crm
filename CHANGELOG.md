@@ -12,11 +12,11 @@ and polish.
 
 ## [Unreleased]
 
-### Added (groundwork, not usable yet): WhatsApp history import from a phone backup
+### Added: WhatsApp history import from a phone backup
 
 - **Migration required:** apply `399_wa_history.sql` once, after 262 (it restates 262's `privacy_objects_unreferenced`; re-applying 262 later needs 399 re-applied).
 - **Migration required:** apply `400_chat_wa_history_cards.sql` after 399 (needs 087, 157 and 276). It adds the database side of a Team chat card for an imported history: someone who can see the customer shares a finished import into a team or private channel (never a DM or a channel with a bank guest), once per client id; a reader who cannot see the customer sees only that a card is there.
-- Adds the tables, access rules, private storage buckets and privacy export/erase for importing a customer's full WhatsApp history from an Android backup, plus the locked-down extractor container in `scripts/wa-extractor/`. There is no screen yet.
+- Adds the tables, access rules, private storage buckets and privacy export/erase for importing a customer's full WhatsApp history from an Android backup, plus the locked-down extractor container in `scripts/wa-extractor/`. The customer page has a WhatsApp history card: **Import** takes an Android backup (crypt15, crypt14, crypt12 or plain) with its key, the history shows in a viewer with search and media, owners and admins can export it as JSON (lossless) or CSV, and **Share to Team chat** posts a card (never into a DM or a channel with a bank guest). Owners and admins import and export; anyone who can see the customer can view. Needs the extractor container (`docs/wa-history.md`); not yet tested against real encrypted backups.
 - The automations cron now runs an hourly clean-up: an import stuck for 3 hours is marked failed, the uploaded phone backup, key file and media zip of a finished import are deleted, and the media of a deleted contact's history is removed.
 
 ### Fixed: the public API reads times strictly in the calls list and on tasks
