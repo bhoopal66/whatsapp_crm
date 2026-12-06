@@ -15843,6 +15843,7 @@
       "storage_upload_failed": "Media could not be saved.",
       "insert_failed": "Messages could not be saved.",
       "stale": "The import stopped before it finished.",
+      "cancelled": "The import was cancelled before it started.",
       "generic": "The import failed."
     },
     "routeErrors": {
