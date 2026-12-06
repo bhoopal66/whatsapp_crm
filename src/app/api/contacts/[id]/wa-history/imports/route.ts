@@ -32,6 +32,7 @@ import { WA_HISTORY_STAGING_BUCKET } from '@/lib/wa-history/housekeeping';
 import {
   loadVisibleContact,
   NO_STORE,
+  phoneDigitsOf,
   refuse,
   STAGED_SIZE_MAX,
 } from '@/lib/wa-history/http';
@@ -95,7 +96,14 @@ export async function POST(request: Request, { params }: Params) {
     const sizes = parseFiles(source as WaHistorySource, body.files);
     if (typeof sizes === 'string') return refuse(sizes, 400);
 
-    if (!(await loadVisibleContact(ctx, id))) return refuse('not_found', 404);
+    const contact = await loadVisibleContact<{
+      id: string;
+      account_id: string;
+      phone: string | null;
+    }>(ctx, id, 'id, account_id, phone');
+    if (!contact) return refuse('not_found', 404);
+    // Before the import exists: a queued import blocks the contact.
+    if (!phoneDigitsOf(contact.phone)) return refuse('no_phone', 400);
     if (!extractorConfig(process.env))
       return refuse('extractor_not_configured', 503);
 

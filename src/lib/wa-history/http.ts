@@ -60,6 +60,13 @@ export const STAGED_SIZE_MAX = {
   media: 4 * 1024 ** 3,
 } as const;
 
+/** The contact number's digits when it can name a WhatsApp chat (6–15
+ *  digits), else null: the route answers 400 no_phone. */
+export function phoneDigitsOf(phone: string | null | undefined): string | null {
+  const digits = (phone ?? '').replace(/\D/g, '');
+  return digits.length < 6 || digits.length > 15 ? null : digits;
+}
+
 /**
  * The contact as the caller's RLS shows it, in the active account; null
  * when hidden or another account's (the route answers 404).
