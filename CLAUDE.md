@@ -161,6 +161,7 @@ module gets its own file and one line here; don't grow this file.
 - **Submission groups** (`lib/submission-groups/*`, 115, 136, 141, 173–174) → `submission-groups.md`. Writes are `sg_*` RPCs only; `sg_rule_can_read` ↔ `rules.ts`.
 - **Customer documents** (`lib/customer-docs/*`, 178) → `customer-documents.md`. Recording never throws; the NAS copier never runs in the app.
 - **Document reading** (`lib/doc-reading/*`, 386) → `doc-reading.md`. No Jev, no escalation; text read from an enhanced copy is never trusted until a person confirms it (`needs_check`); the original is never changed.
+- **WhatsApp history import** (`lib/wa-history/*`, `scripts/wa-extractor`, 400–401) → `wa-history.md`. Never writes to `messages`, never sends; extraction only in the locked-down sidecar and the backup key only in memory; writes are service-role `wa_history_*` RPCs, reads RLS + `can_view_contact`.
 - **Conversion chance** (`lib/conversion/*`, `scripts/conversion-server`, 387) → `conversion-chance.md`. On demand only; the DeepMost network is never altered (Taamul adjustments live in `constants.ts`, pinned to the operator doc); chat read through the caller's RLS, signals by one fixed service-role rule, a case-derived score readable only with `case_rls_can_read`; `assertAiTransfer` (`conversion_score`) before the sidecar; never a personal chat; scores hold no text.
 - **Departments** (`lib/auth/departments.ts`, 192) → `departments.md`. Defaults in SQL and `DEPARTMENT_DEFAULTS`; restriction is layout/API, not RLS.
 - **HR workflows** (`lib/hr/*`, 200–203, 212–213, 215, 226) → `hr-workflows.md`. No new visibility (`hr_can_see`); AI drafts never send; restating migrations: apply in order, once.
@@ -335,6 +336,6 @@ after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
   `hr-workflows.md`, `case-desk.md`, `privacy.md`, `monitoring.md`,
   `case-csat.md`, `chat-notes.md`, `voice-library.md`, `web-form.md`,
   `recycle.md`, `funnel-report.md`, `chat-tag-report.md`, `copilot.md`,
-  `call-transcripts.md`, `notetaker.md`, `brain-sync.md`.
+  `call-transcripts.md`, `notetaker.md`, `brain-sync.md`, `wa-history.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.

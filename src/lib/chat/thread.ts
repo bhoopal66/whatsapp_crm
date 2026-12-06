@@ -18,6 +18,7 @@ import {
   reactionsFor,
   sharedCallCards,
   sharedCards,
+  sharedWaHistoryCards,
   threadSummaries,
 } from './api';
 import { toChatError } from './errors';
@@ -96,24 +97,32 @@ export function threadReads(
       const chunks: string[][] = [];
       for (let i = 0; i < ids.length; i += REPLY_LIMIT)
         chunks.push(ids.slice(i, i + REPLY_LIMIT));
-      const [attachments, reactions, threads, cards, callCards] =
-        await Promise.all([
-          asked('attachments')
-            ? Promise.all(chunks.map((c) => attachmentsFor(sb, c)))
-            : [],
-          asked('reactions')
-            ? Promise.all(chunks.map((c) => reactionsFor(sb, c)))
-            : [],
-          threadSummaries(sb, rootIds),
-          sharedCards(sb, rootIds),
-          sharedCallCards(sb, rootIds),
-        ]);
+      const [
+        attachments,
+        reactions,
+        threads,
+        cards,
+        callCards,
+        waHistoryCards,
+      ] = await Promise.all([
+        asked('attachments')
+          ? Promise.all(chunks.map((c) => attachmentsFor(sb, c)))
+          : [],
+        asked('reactions')
+          ? Promise.all(chunks.map((c) => reactionsFor(sb, c)))
+          : [],
+        threadSummaries(sb, rootIds),
+        sharedCards(sb, rootIds),
+        sharedCallCards(sb, rootIds),
+        sharedWaHistoryCards(sb, rootIds),
+      ]);
       return {
         attachments: Object.assign({}, ...attachments),
         reactions: Object.assign({}, ...reactions),
         threads,
         cards,
         callCards,
+        waHistoryCards,
       };
     },
   };
@@ -210,7 +219,7 @@ export function mergeThread(
     ...view,
     root: applyTimelineDetails(
       // The answer is every card the root has.
-      { ...rootEntry, cards: {}, callCards: {} },
+      { ...rootEntry, cards: {}, callCards: {}, waHistoryCards: {} },
       rootRows.map((m) => m.id),
       details,
       marks.details

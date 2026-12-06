@@ -1,0 +1,163 @@
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import { buildZip, type TestZipEntry } from './test-zip';
+import { isSafeEntryName, readExtractorZip, WaHistoryZipError } from './zip';
+
+const dir = mkdtempSync(join(tmpdir(), 'wa-history-zip-test-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+let n = 0;
+function zipFile(entries: TestZipEntry[], opts?: { declaredCount?: number }) {
+  const p = join(dir, `t${n++}.zip`);
+  writeFileSync(p, buildZip(entries, opts));
+  return p;
+}
+
+const CHAT = '{"971500000001@s.whatsapp.net":{"messages":{}}}';
+const MANIFEST = JSON.stringify({
+  upstream: '66e0161',
+  jids: ['971500000001@s.whatsapp.net'],
+  messages: 0,
+  media_found: 1,
+  media_missing: ['Media/x.jpg'],
+});
+const base: TestZipEntry[] = [
+  { name: 'chat.json', data: CHAT, deflate: true },
+  { name: 'manifest.json', data: MANIFEST },
+];
+
+async function codeOf(p: Promise<unknown>) {
+  try {
+    await p;
+  } catch (err) {
+    expect(err).toBeInstanceOf(WaHistoryZipError);
+    return (err as WaHistoryZipError).code;
+  }
+  return 'resolved';
+}
+
+describe('readExtractorZip', () => {
+  it('reads chat.json, the manifest and streams media', async () => {
+    const z = await readExtractorZip(
+      zipFile([
+        ...base,
+        { name: 'media/WhatsApp Images/IMG-1.jpg', data: 'jpegbytes' },
+        { name: 'media/', data: '' },
+      ])
+    );
+    expect(z.chatJson).toBe(CHAT);
+    expect(z.chatSha256).toBe(createHash('sha256').update(CHAT).digest('hex'));
+    expect(z.manifest).toEqual({
+      upstream: '66e0161',
+      jids: ['971500000001@s.whatsapp.net'],
+      messages: 0,
+      mediaFound: 1,
+      mediaMissing: ['Media/x.jpg'],
+    });
+    expect([...z.media.keys()]).toEqual(['media/WhatsApp Images/IMG-1.jpg']);
+    expect(z.media.get('media/WhatsApp Images/IMG-1.jpg')?.size).toBe(9);
+    const chunks: Buffer[] = [];
+    for await (const c of await z.openMedia('media/WhatsApp Images/IMG-1.jpg'))
+      chunks.push(c as Buffer);
+    expect(Buffer.concat(chunks).toString()).toBe('jpegbytes');
+    expect(await codeOf(z.openMedia('chat.json'))).toBe('bad_zip');
+    z.close();
+  });
+
+  it.each([
+    ['absolute', '/etc/passwd'],
+    ['drive letter', 'C:/x'],
+    ['dot-dot', 'media/../../x'],
+    ['backslash', 'media\\x.jpg'],
+    ['NUL byte', 'media/a\0.jpg'],
+  ])('refuses an %s entry name', async (_label, name) => {
+    expect(
+      await codeOf(readExtractorZip(zipFile([...base, { name, data: 'x' }])))
+    ).toBe('unsafe_entry');
+  });
+
+  it('refuses a symlink entry', async () => {
+    const p = zipFile([
+      ...base,
+      { name: 'media/link.jpg', data: '/etc/passwd', mode: 0o120777 },
+    ]);
+    expect(await codeOf(readExtractorZip(p))).toBe('unsafe_entry');
+  });
+
+  it('refuses a duplicate name', async () => {
+    const p = zipFile([...base, { name: 'chat.json', data: '{}' }]);
+    expect(await codeOf(readExtractorZip(p))).toBe('duplicate_entry');
+  });
+
+  it('caps the entry count', async () => {
+    const p = zipFile([...base, { name: 'media/a', data: 'a' }]);
+    expect(await codeOf(readExtractorZip(p, { maxEntries: 2 }))).toBe(
+      'too_many_entries'
+    );
+  });
+
+  it('caps chat.json', async () => {
+    expect(
+      await codeOf(readExtractorZip(zipFile(base), { chatMaxBytes: 10 }))
+    ).toBe('chat_too_large');
+  });
+
+  it('refuses an entry whose bytes do not match its declared size', async () => {
+    const p = zipFile([
+      { name: 'chat.json', data: CHAT, deflate: true, declaredSize: 5 },
+      { name: 'manifest.json', data: MANIFEST },
+    ]);
+    expect(await codeOf(readExtractorZip(p))).toBe('bad_zip');
+  });
+
+  it('needs chat.json and a JSON manifest', async () => {
+    expect(await codeOf(readExtractorZip(zipFile([base[1]])))).toBe(
+      'missing_chat'
+    );
+    expect(await codeOf(readExtractorZip(zipFile([base[0]])))).toBe(
+      'bad_manifest'
+    );
+    expect(
+      await codeOf(
+        readExtractorZip(
+          zipFile([base[0], { name: 'manifest.json', data: 'nope' }])
+        )
+      )
+    ).toBe('bad_manifest');
+  });
+
+  it('reads calls.json when present, capped, and null when absent', async () => {
+    const calls = '[{"key_id":"c1","timestamp":1700000000}]';
+    const z = await readExtractorZip(
+      zipFile([...base, { name: 'calls.json', data: calls, deflate: true }])
+    );
+    expect(z.callsJson).toBe(calls);
+    z.close();
+    const none = await readExtractorZip(zipFile(base));
+    expect(none.callsJson).toBeNull();
+    none.close();
+    expect(
+      await codeOf(
+        readExtractorZip(
+          zipFile([...base, { name: 'calls.json', data: calls }]),
+          { callsMaxBytes: 10 }
+        )
+      )
+    ).toBe('calls_too_large');
+  });
+
+  it('refuses a file that is not a zip', async () => {
+    const p = join(dir, 'not.zip');
+    writeFileSync(p, 'hello');
+    expect(await codeOf(readExtractorZip(p))).toBe('bad_zip');
+  });
+
+  it('isSafeEntryName allows ordinary names with dots', () => {
+    expect(isSafeEntryName('media/Documents/report..final.pdf')).toBe(true);
+    expect(isSafeEntryName('media/..')).toBe(false);
+  });
+});

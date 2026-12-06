@@ -333,6 +333,15 @@ export function canCheckConversionChance(role: AccountRole): boolean {
 }
 
 /**
+ * Owner / admin: import a customer's WhatsApp history from a phone
+ * backup (migration 400, wa_history_import_create). The backup's key
+ * opens every chat on that phone.
+ */
+export function canImportWhatsAppHistory(role: AccountRole): boolean {
+  return hasMinRole(role, 'admin');
+}
+
+/**
  * Viewer: read-only across everything. Provided as a positive
  * predicate so UI gates read naturally (`if (canViewOnly(role))`
  * shows the "Read-only" tooltip without inverting `canSendMessages`).
