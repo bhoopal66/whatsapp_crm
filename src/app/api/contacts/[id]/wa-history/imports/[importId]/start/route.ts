@@ -1,0 +1,162 @@
+// ============================================================
+// /api/contacts/[id]/wa-history/imports/[importId]/start — run a queued
+// WhatsApp history import (owner/admin, migration 399).
+//
+// POST { key?: string } → 202 { status: 'running' }; the work (sidecar
+// extraction, rows, media) runs in `after()` via `runImport`, which
+// never throws and finishes the import done or failed itself.
+//
+// Order: the contact through the CALLER's RLS client (404), the
+// extractor configured (503 extractor_not_configured), the import by
+// id + account + contact with the service role (404; 409 not_queued),
+// the key rules and the contact's number (400), then
+// `wa_history_import_start` (queued → running) BEFORE the response.
+//
+// Key rules:
+//   android_crypt15  the staged key_file (encrypted_backup.key), or else
+//                    a body key of exactly 64 hex (key_required/bad_key);
+//                    never both (key_not_allowed)
+//   android_crypt12/14  the staged key_file only (key_not_allowed)
+//   android_plain    no key (key_not_allowed)
+// The key is held only in memory: it is never logged, stored, put in an
+// error or a response, and the `after()` closure lets go of it as soon
+// as runImport has it (runImport drops it after the sidecar call).
+// ============================================================
+
+import { after, NextResponse } from 'next/server';
+
+import { supabaseAdmin } from '@/lib/ai/admin-client';
+import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { isUuid } from '@/lib/memory/contact-http';
+import {
+  extractorConfig,
+  type WaHistorySource,
+} from '@/lib/wa-history/extractor-client';
+import { WA_HISTORY_STAGING_BUCKET } from '@/lib/wa-history/housekeeping';
+import { loadVisibleContact, NO_STORE, refuse } from '@/lib/wa-history/http';
+import { runImport, stagingPrefix } from '@/lib/wa-history/run-import';
+
+// How long `after()` may run. The extractor call alone is bounded at
+// 30 min (EXTRACTOR_TIMEOUT_MS: the sidecar's 20 min deadline plus the
+// upload), then rows and media are stored: 60 min in all. A platform
+// that reads `maxDuration` (serverless) needs it; self-hosted
+// `next start` (our Docker image) runs `after()` to completion in the
+// server process with no limit, and a shutdown drains pending `after()`
+// callbacks only for the drain period, so an import cut off by a
+// restart stays `running` until the 3 h stale sweep marks it failed.
+export const maxDuration = 3600;
+
+type Params = { params: Promise<{ id: string; importId: string }> };
+
+const HEX_KEY = /^[0-9a-fA-F]{64}$/;
+
+interface ContactRow {
+  id: string;
+  account_id: string;
+  phone: string | null;
+}
+
+export async function POST(request: Request, { params }: Params) {
+  try {
+    const ctx = await requireRole('admin');
+    const { id, importId } = await params;
+    if (!isUuid(id) || !isUuid(importId)) return refuse('invalid_request', 400);
+
+    let body: unknown = {};
+    const text = await request.text();
+    if (text.trim()) {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return refuse('invalid_request', 400);
+      }
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body))
+      return refuse('invalid_request', 400);
+    const rawKey = (body as { key?: unknown }).key;
+    if (rawKey !== undefined && rawKey !== null && typeof rawKey !== 'string')
+      return refuse('bad_key', 400);
+    const bodyKey = typeof rawKey === 'string' && rawKey !== '' ? rawKey : null;
+
+    const contact = await loadVisibleContact<ContactRow>(
+      ctx,
+      id,
+      'id, account_id, phone'
+    );
+    if (!contact) return refuse('not_found', 404);
+
+    const config = extractorConfig(process.env);
+    if (!config) return refuse('extractor_not_configured', 503);
+
+    const admin = supabaseAdmin();
+    const { data: row, error } = await admin
+      .from('wa_history_imports')
+      .select('id, status, source')
+      .eq('id', importId)
+      .eq('account_id', ctx.accountId)
+      .eq('contact_id', id)
+      .maybeSingle();
+    if (error) throw new Error(`wa_history_imports read: ${error.code}`);
+    const imp = row as { status: string; source: WaHistorySource } | null;
+    if (!imp) return refuse('import_not_found', 404);
+    if (imp.status !== 'queued') return refuse('not_queued', 409);
+
+    // Is a key file staged? (crypt15 takes it instead of a typed key.)
+    const { data: staged, error: listError } = await admin.storage
+      .from(WA_HISTORY_STAGING_BUCKET)
+      .list(stagingPrefix(ctx.accountId, importId), { limit: 100 });
+    if (listError) throw new Error('wa-history staging list');
+    const names = new Set((staged ?? []).map((o) => o.name));
+    if (!names.has('backup')) return refuse('backup_missing', 400);
+    const keyFile = names.has('key_file');
+
+    let key: string | null = null;
+    if (imp.source === 'android_crypt15' && !keyFile) {
+      if (bodyKey === null) return refuse('key_required', 400);
+      if (!HEX_KEY.test(bodyKey)) return refuse('bad_key', 400);
+      key = bodyKey.toLowerCase();
+    } else if (bodyKey !== null) {
+      return refuse('key_not_allowed', 400);
+    } else if (imp.source !== 'android_plain' && !keyFile) {
+      return refuse('key_required', 400);
+    }
+
+    const phoneDigits = (contact.phone ?? '').replace(/\D/g, '');
+    if (phoneDigits.length < 6 || phoneDigits.length > 15)
+      return refuse('no_phone', 400);
+
+    const { error: startError } = await admin.rpc('wa_history_import_start', {
+      p_import: importId,
+    });
+    if (startError) {
+      if (startError.code === 'ZWH02') return refuse('not_queued', 409);
+      throw new Error(`wa_history_import_start: ${startError.code}`);
+    }
+
+    const { accountId } = ctx;
+    const source = imp.source;
+    let heldKey = key;
+    after(async () => {
+      const k = heldKey;
+      heldKey = null;
+      const result = await runImport({
+        admin,
+        accountId,
+        contactId: id,
+        importId,
+        source,
+        phoneDigits,
+        key: k,
+        config,
+      });
+      console.info(`[wa-history] import=${importId} ${result.status}`);
+    });
+
+    return NextResponse.json(
+      { status: 'running' },
+      { status: 202, headers: NO_STORE }
+    );
+  } catch (err) {
+    return toErrorResponse(err);
+  }
+}
