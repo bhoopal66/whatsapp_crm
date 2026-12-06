@@ -8,7 +8,7 @@
 // only in this component's state: never logged, never stored, cleared on
 // submit, on close and on unmount.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -62,6 +62,23 @@ interface Upload {
   token: string;
 }
 
+/**
+ * Cancel the import created but not started, once (fire and forget:
+ * the dialog may be gone; `keepalive` lets it outlive the page). A
+ * failure leaves it for the stale sweep.
+ */
+function cancelPending(
+  pending: RefObject<{ contactId: string; importId: string } | null>
+) {
+  const p = pending.current;
+  if (!p) return;
+  pending.current = null;
+  void fetch(waHistoryUrls.cancel(p.contactId, p.importId), {
+    method: 'POST',
+    keepalive: true,
+  }).catch(() => undefined);
+}
+
 const nativeField =
   'border-input bg-card dark:bg-input/30 h-8 w-full rounded-lg border px-2 text-sm';
 
@@ -88,14 +105,19 @@ export function ImportDialog({
   const [shown, setShown] = useState(false);
   const closed = useRef(false);
   const aborter = useRef<AbortController | null>(null);
+  // An import created but not yet handed to /start. Abandoned, it is
+  // cancelled: left queued it would block the contact (import_running)
+  // until the 3 h stale sweep.
+  const pending = useRef<{ contactId: string; importId: string } | null>(null);
 
   // Unmount drops the key with everything else; this marks any upload
   // still running as abandoned (and cuts a resumable one off mid-file)
-  // so it starts nothing after it.
+  // so it starts nothing after it, and cancels its import.
   useEffect(
     () => () => {
       closed.current = true;
       aborter.current?.abort();
+      cancelPending(pending);
     },
     []
   );
@@ -142,6 +164,8 @@ export function ImportDialog({
         error?: string;
       } | null;
       if (!created.ok || !cj?.importId || !cj.uploads) return fail(cj?.error);
+      pending.current = { contactId, importId: cj.importId };
+      const abandon = () => cancelPending(pending);
 
       const slots = slotsFor(source).filter((s) => files[s]);
       const total = slots.reduce((n, s) => n + (files[s]?.size ?? 0), 0);
@@ -149,7 +173,7 @@ export function ImportDialog({
       for (const slot of slots) {
         const file = files[slot] as File;
         const up = cj.uploads[slot];
-        if (closed.current) return;
+        if (closed.current) return abandon();
         if (!up) return fail(null);
         setProgress({ file: slot, percent: uploadPercent(done, total) });
         const before = done;
@@ -185,8 +209,9 @@ export function ImportDialog({
             .uploadToSignedUrl(up.path, up.token, file);
           uploaded = !error;
         }
-        if (closed.current) return;
+        if (closed.current) return abandon();
         if (!uploaded) {
+          abandon();
           toast.error(t('uploadFailed', { file: t(`files.${slot}`) }));
           setBusy(false);
           setProgress(null);
@@ -194,9 +219,11 @@ export function ImportDialog({
         }
         done += file.size;
       }
-      if (closed.current) return;
+      if (closed.current) return abandon();
       setProgress({ file: slots[slots.length - 1], percent: 100 });
 
+      // /start owns the import from here, whatever it answers.
+      pending.current = null;
       const started = await fetch(waHistoryUrls.start(contactId, cj.importId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

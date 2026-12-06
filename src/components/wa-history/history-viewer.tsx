@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils';
 import {
   formatBytes,
   mediaPresentation,
+  mediaUrlOptions,
   messageKind,
   messagesUrl,
   reactionList,
@@ -270,9 +271,11 @@ function MessageMedia({ m }: { m: MessageRow }) {
   const fetchUrl = async () => {
     if (!m.media_path) return;
     setState('loading');
+    // A file (SVG included: it can carry script) is signed as a download
+    // so the storage origin serves it as an attachment, never rendered.
     const { data, error } = await createClient()
       .storage.from('wa-history-media')
-      .createSignedUrl(m.media_path, 300);
+      .createSignedUrl(m.media_path, 300, mediaUrlOptions(how, m.media_name));
     if (error || !data?.signedUrl) return setState('failed');
     setUrl(data.signedUrl);
     setState('idle');
@@ -321,7 +324,7 @@ function MessageMedia({ m }: { m: MessageRow }) {
       return (
         <a
           href={url}
-          target="_blank"
+          download={m.media_name || true}
           rel="noopener noreferrer"
           className="text-primary flex items-center gap-1 text-xs underline"
         >

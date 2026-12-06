@@ -124,11 +124,13 @@ export function keysetCondition(
 }
 
 /**
- * `q` as a quoted PostgREST ilike value: `%`, `_` and `\` are matched
- * literally (LIKE escapes), then `"` and `\` are escaped for the quoting
- * so a comma or parenthesis in the search cannot change the filter.
+ * `q` as a quoted PostgREST ilike value: `%`, `_`, `*` (PostgREST reads
+ * it as `%`) and `\` are matched literally (LIKE escapes), then `"` and
+ * `\` are escaped for the quoting so a comma or parenthesis in the search
+ * cannot change the filter. PostgREST turns every `*` into `%` before
+ * Postgres sees it, so an escaped `*` arrives as `\%`: never a wildcard.
  */
 export function ilikeValue(q: string): string {
-  const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const pattern = `%${q.replace(/[\\%_*]/g, (c) => `\\${c}`)}%`;
   return `"${pattern.replace(/["\\]/g, (c) => `\\${c}`)}"`;
 }

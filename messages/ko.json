@@ -15843,6 +15843,7 @@
       "storage_upload_failed": "미디어를 저장할 수 없습니다.",
       "insert_failed": "메시지를 저장할 수 없습니다.",
       "stale": "가져오기가 끝나기 전에 중단되었습니다.",
+      "cancelled": "가져오기가 시작되기 전에 취소되었습니다.",
       "generic": "가져오기에 실패했습니다."
     },
     "routeErrors": {

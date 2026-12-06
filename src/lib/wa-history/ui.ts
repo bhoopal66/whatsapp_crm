@@ -141,6 +141,7 @@ export const WA_HISTORY_ERROR_CODES = [
   'storage_upload_failed',
   'insert_failed',
   'stale',
+  'cancelled',
 ] as const;
 export type WaHistoryErrorCode = (typeof WA_HISTORY_ERROR_CODES)[number];
 
@@ -240,19 +241,38 @@ export function messageKind(kind: string | null | undefined): WaHistoryKind {
     : 'other';
 }
 
-/** How a message's media is shown inline: by its kind first, then its MIME type. */
+/**
+ * How a message's media is shown: inline only when its MIME type is
+ * image/*, video/* or audio/* (by its kind when no MIME type is stored),
+ * and never SVG, which can carry script. Anything else is a `file`: a
+ * download link, never rendered (`mediaUrlOptions`).
+ */
 export function mediaPresentation(
   kind: string,
   mime: string | null
 ): 'image' | 'video' | 'audio' | 'file' {
-  if (kind === 'image' || kind === 'sticker') return 'image';
-  if (kind === 'video') return 'video';
-  if (kind === 'audio' || kind === 'voice') return 'audio';
-  const m = (mime ?? '').toLowerCase();
+  const m = (mime ?? '').trim().toLowerCase();
+  if (m.startsWith('image/svg')) return 'file';
   if (m.startsWith('image/')) return 'image';
   if (m.startsWith('video/')) return 'video';
   if (m.startsWith('audio/')) return 'audio';
+  if (m) return 'file';
+  if (kind === 'image' || kind === 'sticker') return 'image';
+  if (kind === 'video') return 'video';
+  if (kind === 'audio' || kind === 'voice') return 'audio';
   return 'file';
+}
+
+/**
+ * The `createSignedUrl` options: a `file` is served as an attachment
+ * (Content-Disposition), named after the original when known, so the
+ * browser downloads it instead of rendering it.
+ */
+export function mediaUrlOptions(
+  how: ReturnType<typeof mediaPresentation>,
+  name: string | null
+): { download: string | true } | undefined {
+  return how === 'file' ? { download: name || true } : undefined;
 }
 
 /**
@@ -304,6 +324,8 @@ export const waHistoryUrls = {
   imports: (contactId: string) => `${base(contactId)}/imports`,
   start: (contactId: string, importId: string) =>
     `${base(contactId)}/imports/${encodeURIComponent(importId)}/start`,
+  cancel: (contactId: string, importId: string) =>
+    `${base(contactId)}/imports/${encodeURIComponent(importId)}/cancel`,
   export: (contactId: string, format: 'json' | 'csv') =>
     `${base(contactId)}/export?format=${format}`,
 };
