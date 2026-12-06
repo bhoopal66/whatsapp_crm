@@ -5,7 +5,8 @@
 -- and a second open import of the contact; messages_add takes the scope
 -- from the import (a spoofed account_id/contact_id is ignored), refuses
 -- before start and refuses a media_path outside the contact's folder; a
--- repeated wa_key_id counts as a duplicate; a second finish is refused;
+-- repeated (from_me, wa_key_id) counts as a duplicate, the same key with
+-- the other from_me is a message of its own; a second finish is refused;
 -- the wa-history-media object follows its message, staging is never
 -- readable and no permissive storage SELECT policy ignores bucket_id;
 -- wa_history_orphan_media lists an unnamed media object past 24 hours,
@@ -13,7 +14,8 @@
 -- unknown import's staged upload past an hour, never a running one's nor a
 -- fresh one; no client runs either;
 -- 262's privacy_objects_unreferenced (restated) keeps a named object; the
--- export and the erase.
+-- export and the erase; the stale sweep ages a queued import from
+-- created_at and a running one from started_at.
 --
 -- ONE statement: `supabase db query --file` rejects several. Fixtures
 -- (emails prefixed wahist-) are rolled back by a sentinel exception.
@@ -30,6 +32,7 @@ DECLARE
   c1      uuid;
   c2      uuid;
   imp1    uuid;
+  imp2    uuid;
   pfx     text;
   mpath   text;
   spath   text;
@@ -345,6 +348,51 @@ BEGIN
             jsonb_build_object('bucket', 'wa-history-media', 'path', mpath)));
   IF NOT objs @> jsonb_build_array(jsonb_build_object('bucket', 'wa-history-media', 'path', mpath)) THEN
     failed := failed || ('an erased media object stayed referenced: ' || objs::text);
+  END IF;
+
+  -- ---------- (h) identity includes from_me; the stale sweep ----------
+  v := pg_temp.wh_try('service_role', NULL,
+    format('SELECT public.wa_history_import_create(%L, %L, %L, ''android_plain'')::text', a_acct, c2, u_admin));
+  n := n + 1;
+  IF v LIKE 'ERROR%' THEN failed := failed || ('the second import could not be created: ' || v); ELSE imp2 := v::uuid; END IF;
+  PERFORM pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_start(%L)::text', imp2));
+  q := format('SELECT public.wa_history_messages_add(%L, %L::jsonb)::text', imp2, jsonb_build_array(
+         jsonb_build_object('wa_key_id', 'K5', 'from_me', false, 'sent_at', 1767261600, 'kind', 'text',
+                            'body', 'theirs', 'raw', '{}'::jsonb),
+         jsonb_build_object('wa_key_id', 'K5', 'from_me', true, 'sent_at', 1767261600, 'kind', 'text',
+                            'body', 'mine', 'raw', '{}'::jsonb)));
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, q);
+  IF v IS DISTINCT FROM '{"inserted": 2, "duplicate": 0}' THEN
+    failed := failed || ('one key with both from_me values: ' || v);
+  END IF;
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, q);
+  IF v IS DISTINCT FROM '{"inserted": 0, "duplicate": 2}' THEN
+    failed := failed || ('the same two messages again: ' || v);
+  END IF;
+  -- Created 4 hours ago but started 1 hour ago: still running.
+  UPDATE wa_history_imports SET created_at = now() - interval '4 hours', started_at = now() - interval '1 hour'
+   WHERE id = imp2;
+  PERFORM public.wa_history_import_fail_stale();
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp2 AND status = 'running') THEN
+    failed := failed || 'a running import started an hour ago was failed as stale'::text;
+  END IF;
+  UPDATE wa_history_imports SET started_at = now() - interval '4 hours' WHERE id = imp2;
+  PERFORM public.wa_history_import_fail_stale();
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp2 AND status = 'failed' AND error_code = 'stale') THEN
+    failed := failed || 'a running import started 4 hours ago was not failed as stale'::text;
+  END IF;
+  -- Queued 4 hours ago (never started): stale.
+  v := pg_temp.wh_try('service_role', NULL,
+    format('SELECT public.wa_history_import_create(%L, %L, %L, ''android_plain'')::text', a_acct, c2, u_admin));
+  UPDATE wa_history_imports SET created_at = now() - interval '4 hours' WHERE id::text = v;
+  PERFORM public.wa_history_import_fail_stale();
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id::text = v AND status = 'failed' AND error_code = 'stale') THEN
+    failed := failed || ('a queued import created 4 hours ago was not failed as stale: ' || v);
   END IF;
 
   RAISE EXCEPTION USING ERRCODE = 'ZT399', MESSAGE = 'verify-wa-history rollback';

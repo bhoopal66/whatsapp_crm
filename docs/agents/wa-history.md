@@ -77,7 +77,7 @@ file is a staged object like the backup and is removed with it.
   `_import_fail_stale`, plus `wa_history_orphan_media` and
   `wa_history_stale_staging` for the sweep. Clients hold no write grant.
   `account_id`, `contact_id` and the import come from the import row, never
-  from the rows passed in. `(account_id, contact_id, wa_key_id)` is unique,
+  from the rows passed in. `(account_id, contact_id, from_me, wa_key_id)` is unique,
   so a repeat import counts duplicates and never doubles.
 - **Reads are RLS**: active account, staff only (not `bank_guest`), and
   `can_view_contact`. The service role reads nothing the caller could not.
@@ -119,7 +119,7 @@ once. Re-applying 262 after 399 drops the bucket from that list; re-apply
 
 `housekeeping.ts` runs hourly from the automations cron
 (`/api/automations/cron`; a new background job joins that cron, see
-`flows-automations.md`): fail an import stuck for 3 hours (`stale`), remove
+`flows-automations.md`): fail an import queued for 3 hours (since `created_at`) or running for 3 hours (since `started_at`) (`stale`), remove
 the staged files of an ended import (they carry every chat on the phone),
 remove media no row names any more. Objects go through the storage API,
 never by deleting the `storage.objects` row. Each step runs even if an

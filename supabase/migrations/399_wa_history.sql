@@ -13,8 +13,9 @@
 --    partial unique index, so two concurrent creates cannot both pass).
 --  * wa_history_messages: the imported messages. account_id, contact_id
 --    and import_id always come from the import row (a composite FK pins
---    them to it); (account_id, contact_id, wa_key_id) is unique, so a
---    second import of the same backup counts duplicates, never doubles.
+--    them to it); (account_id, contact_id, from_me, wa_key_id) is unique
+--    (a WhatsApp message's identity includes from_me), so a second import
+--    of the same backup counts duplicates, never doubles.
 --  * Reading: SELECT only, for the caller's ACTIVE account, staff only
 --    (is_account_member(..., 'viewer'): a bank_guest never), and only a
 --    contact the caller may view (can_view_contact, 072/190's
@@ -135,7 +136,7 @@ CREATE TABLE IF NOT EXISTS public.wa_history_messages (
     CHECK (kind IN ('text', 'image', 'video', 'audio', 'voice', 'document', 'sticker',
                     'location', 'contact', 'system', 'deleted', 'other')),
   CONSTRAINT wa_history_messages_key_check CHECK (wa_key_id <> ''),
-  CONSTRAINT wa_history_messages_unique_key UNIQUE (account_id, contact_id, wa_key_id),
+  CONSTRAINT wa_history_messages_unique_key UNIQUE (account_id, contact_id, from_me, wa_key_id),
   CONSTRAINT wa_history_messages_import_fkey FOREIGN KEY (import_id, account_id, contact_id)
     REFERENCES public.wa_history_imports (id, account_id, contact_id) ON DELETE CASCADE
 );
@@ -312,7 +313,7 @@ BEGIN
       v_media, r ->> 'media_mime', (r ->> 'media_size')::bigint, r ->> 'media_name', r ->> 'media_sha256',
       coalesce((r ->> 'media_missing')::boolean, false),
       r ->> 'reply_to_key_id', r ->> 'quoted_text', v_react, r -> 'raw')
-    ON CONFLICT (account_id, contact_id, wa_key_id) DO NOTHING;
+    ON CONFLICT (account_id, contact_id, from_me, wa_key_id) DO NOTHING;
     GET DIAGNOSTICS v_n = ROW_COUNT;
     v_ins := v_ins + v_n;
     i := i + 1;
@@ -372,8 +373,9 @@ BEGIN
 END;
 $$;
 
--- An import queued or running for more than 3 hours (by created_at) has
--- lost its worker: failed, error_code 'stale'. Returns how many.
+-- An import queued for more than 3 hours (by created_at), or running for
+-- more than 3 hours (by started_at: a long queue must not cut a fresh run
+-- short), has lost its worker: failed, error_code 'stale'. Returns how many.
 CREATE OR REPLACE FUNCTION public.wa_history_import_fail_stale()
 RETURNS integer
 LANGUAGE plpgsql
@@ -386,7 +388,9 @@ DECLARE
 BEGIN
   UPDATE public.wa_history_imports x
      SET status = 'failed', error_code = 'stale', finished_at = now()
-   WHERE x.status IN ('queued', 'running') AND x.created_at < now() - interval '3 hours';
+   WHERE (x.status = 'queued' AND x.created_at < now() - interval '3 hours')
+      OR (x.status = 'running'
+          AND coalesce(x.started_at, x.created_at) < now() - interval '3 hours');
   GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN v_n;
 END;
