@@ -27,7 +27,7 @@ the one we want. So the sidecar must:
 | Upstream is a library, never a program | `server.py:run_upstream` runs `worker.py` in a child `python -I`; `worker.py:run` calls `android_crypt` and `android_handler` directly, so upstream's `__main__` is never imported: the update check and HTML output cannot run |
 | The key never touches argv, env or logs | `server.py:run_upstream` sends the job (key included) over the child's stdin; the child's env is a fixed short list and its stdout/stderr are `DEVNULL`; `server.py:create_app` clears `job.key_hex` after the run; `Job.key_hex` is `repr=False`; logs hold ids, sizes and codes only; uvicorn runs `--no-access-log` |
 | Per-job work dir, wiped | `server.py:create_app` (`cleanup`, `sweep`, `release_stale`) and `safety.py:remove_tree`; the dir is a tmpfs, so nothing reaches disk |
-| Phone filter in two layers | Worker: `worker.py:run` passes `([phone], None)` to upstream and refuses a phone that is not 6-15 digits (`PHONE_RE` in `server.py` too). Server: `server.py:filter_chats` / `want_jids` keep only `<phone>@s.whatsapp.net` and the LIDs mapped to it (`worker.py:_lid_jids`); upstream's own filter matches digits anywhere, so groups and longer numbers are dropped here. No match is `no_chat` |
+| Phone filter in two layers | Worker: `worker.py:run` passes `([phone], None)` to upstream and refuses a phone that is not 6-15 digits (`PHONE_RE` in `server.py` too). Server: `server.py:filter_chats` / `want_jids` keep only `<phone>@s.whatsapp.net` and the LIDs `jid_map` maps to it (`worker.py:_lid_jids`); an unmapped `@lid` chat is dropped; upstream's own filter matches digits anywhere, so groups and longer numbers are dropped here. `server.py:merge_lid_chats` then files every kept `@lid` chat under `<phone>@s.whatsapp.net`, the only key the app's parser accepts (`parse.ts` `jidMatchesPhone`, never loosened): messages unioned, a colliding LID message id kept as `lid:<id>`, the phone chat's metadata kept (the LID chat's if there is no phone chat). No match is `no_chat` |
 | vCards and calls filtered to the customer | `worker.py:run` (`process_vcard`, `process_call` wrap `_process_vcard_row` / `_process_call_record`; each vCard gets its own folder), then `server.py:filter_calls` checks each call's jid again |
 | Zip safety | `safety.py:index_zip` (entry count, 4 GiB total, 200x ratio, refuses absolute paths, `..`, symlinks and devices), `safety.py:extract_one` (`O_EXCL`, `O_NOFOLLOW`, never past the declared size), `safety.py:regular_file_under` (no links, inside the root) |
 | Auth and limits | `server.py:token_ok` (`hmac.compare_digest`; no token configured refuses everything); `FILE_LIMITS`, `TEXT_LIMIT`, `TOTAL_LIMIT` enforced while streaming in `server.py:receive_form`; one job at a time (`busy` lock, always released in `cleanup` and `ClosingStream`, and by the `release_stale` watchdog); `WA_EXTRACTOR_DEADLINE_SECONDS` kills the child |
@@ -76,10 +76,12 @@ the tests with it.
 Each field at most once; text fields at most 128 bytes.
 
 200 `application/zip` (`chat.json`, `calls.json`, `manifest.json`,
-`media/...`). `chat.json` is the chat keyed by jid; `calls.json` the
-customer's call records; `media/` holds only files the chat's messages
-name. `manifest.json`: `upstream`, `jids`, `messages`, `media_found`,
-`media_missing`, `calls`.
+`media/...`). `chat.json` has exactly one key, `<phone>@s.whatsapp.net`
+(any mapped LID chat merged into it); `calls.json` the customer's call
+records, verbatim; `media/` holds only files the chat's messages name.
+`manifest.json`: `upstream`, `jids`, `messages`, `media_found`,
+`media_missing`, `calls`, `merged_lids` (how many LID chats were merged;
+never the LIDs themselves).
 
 Errors are `{ "error": "<code>" }` and nothing else:
 `bad_request` 400, `unauthorized` 401, `no_chat` 404, `too_large` 413,

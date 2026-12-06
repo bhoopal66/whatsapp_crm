@@ -185,6 +185,7 @@ def test_only_the_one_chat_comes_back(tmp_path):
         "media_found": 0,
         "media_missing": ["Media/x.jpg"],
         "calls": 0,
+        "merged_lids": 0,
     }
     assert json.loads(z.read("calls.json")) == []
 
@@ -198,6 +199,84 @@ def test_filter_chats_unit():
         JID,
         "abc@lid",
     ]
+
+
+# --- LID chats: filed under the phone jid ----------------------------------
+
+LID = "123456789012345@lid"
+
+
+def lid_chat(name, ids):
+    return {
+        "name": name,
+        "type": "android",
+        "messages": {i: {"key_id": f"K{name}{i}", "data": name, "media": False} for i in ids},
+    }
+
+
+def extract_chats(tmp_path, res):
+    client, _ = make_client(tmp_path, runner=lambda j, d: res)
+    r = post(client)
+    assert r.status_code == 200, r.text
+    z = read_zip(r)
+    chats = json.loads(z.read("chat.json"))
+    assert list(chats) == [JID]  # the one key the app's parser accepts
+    manifest = json.loads(z.read("manifest.json"))
+    assert manifest["jids"] == [JID]
+    assert LID not in z.read("manifest.json").decode("utf-8")
+    return chats[JID], manifest
+
+
+def test_lid_only_customer_is_filed_under_the_phone(tmp_path):
+    res = fake_result()
+    del res["chats"][JID]
+    res["chats"][LID] = lid_chat("lidname", ["7", "8"])
+    res["lid_jids"] = [LID]
+    got, manifest = extract_chats(tmp_path, res)
+    assert got["name"] == "lidname"
+    assert sorted(got["messages"]) == ["7", "8"]
+    assert manifest["merged_lids"] == 1 and manifest["messages"] == 2
+
+
+def test_phone_and_lid_chats_are_unioned(tmp_path):
+    res = fake_result()
+    res["chats"][LID] = lid_chat("lidname", ["7", "8"])
+    res["lid_jids"] = [LID]
+    got, manifest = extract_chats(tmp_path, res)
+    assert got["name"] == "customer"  # the phone chat's metadata wins
+    assert sorted(got["messages"]) == ["0", "1", "7", "8"]
+    assert manifest["merged_lids"] == 1 and manifest["messages"] == 4
+
+
+def test_colliding_lid_message_id_is_kept_rekeyed(tmp_path):
+    res = fake_result()
+    res["chats"][LID] = lid_chat("lidname", ["1", "9"])
+    res["lid_jids"] = [LID]
+    got, manifest = extract_chats(tmp_path, res)
+    assert sorted(got["messages"]) == ["0", "1", "9", "lid:1"]
+    assert got["messages"]["1"]["key_id"] == "Kcustomer1"
+    assert got["messages"]["lid:1"]["key_id"] == "Klidname1"
+    assert manifest["messages"] == 4
+
+
+def test_unmapped_lid_chat_is_dropped(tmp_path):
+    res = fake_result()
+    res["chats"][LID] = lid_chat("lidname", ["7"])
+    res["chats"]["999999999999999@lid"] = lid_chat("stranger", ["5"])
+    res["lid_jids"] = [LID]
+    got, manifest = extract_chats(tmp_path, res)
+    assert sorted(got["messages"]) == ["0", "1", "7"]
+    assert "stranger" not in json.dumps(got)
+    assert manifest["merged_lids"] == 1
+
+
+def test_group_is_dropped_even_if_listed_as_lid(tmp_path):
+    res = fake_result()
+    res["lid_jids"] = ["120363000000000000@g.us"]
+    got, manifest = extract_chats(tmp_path, res)
+    assert sorted(got["messages"]) == ["0", "1"]
+    assert "group" not in json.dumps(got)
+    assert manifest["merged_lids"] == 0 and manifest["messages"] == 2
 
 
 def test_no_chat_404(tmp_path):
