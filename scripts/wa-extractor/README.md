@@ -97,6 +97,36 @@ Errors are `{ "error": "<code>" }` and nothing else:
 | `WA_EXTRACTOR_DEADLINE_SECONDS` | 1200 | per job |
 | `WA_EXTRACTOR_UPSTREAM_DIR` | `/app/vendor` | the folder that contains `Whatsapp_Chat_Exporter/` |
 
+## Supabase settings for uploads
+
+The import dialog uploads the backup (up to 1 GiB) and the media zip (up
+to 4 GiB) straight from the browser to the private `wa-history-staging`
+bucket. Files from 6 MiB up go through Storage's resumable (TUS) endpoint,
+`<NEXT_PUBLIC_SUPABASE_URL>/storage/v1/upload/resumable/sign`, in 6 MiB
+chunks with retries; smaller ones use the standard signed upload
+(`src/lib/wa-history/upload.ts`). Both are authorised only by the
+per-object token the server issues (`createSignedUploadUrl`, sent as
+`x-signature`). The bucket stays private with no client policy; do not add
+one to make uploads work.
+
+- **Global file-size limit.** Storage refuses any object over its global
+  limit, TUS included. Self-hosted: set `FILE_SIZE_LIMIT` on the storage
+  container to at least `4294967296` (4 GiB; the Supabase compose file
+  ships `52428800`, 50 MB), or Studio → Storage → Settings. The bucket
+  sets no per-bucket limit of its own.
+- **Supabase Cloud.** The global limit is a plan setting (Dashboard →
+  Storage → Settings): the Free plan caps it at 50 MB, so imports above
+  that need a paid plan with the limit raised to 4 GiB or more.
+- **Token lifetime.** storage-api re-checks the signed token on every
+  chunk, so a whole file must finish uploading within
+  `UPLOAD_SIGNED_URL_EXPIRATION_TIME` (seconds; storage-api's own default
+  is 60, the Supabase compose file and Cloud use 7200). Self-hosted: keep
+  it at 7200 or more.
+- **Version.** Signed TUS uploads need storage-api v1.2.0 or later.
+- **Proxy.** A reverse proxy in front of Storage must pass `PATCH`/`HEAD`,
+  the `Tus-Resumable`, `Upload-*`, `x-signature` and `apikey` headers, and
+  request bodies of at least 6 MiB.
+
 ## Build, run, test
 
 Start it (see the comment in `docker-compose.yml`):

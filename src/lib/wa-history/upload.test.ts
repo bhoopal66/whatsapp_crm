@@ -1,0 +1,438 @@
+import { describe, expect, it } from 'vitest';
+
+import { contentSecurityPolicy } from '@/lib/csp';
+
+import {
+  TUS_CHUNK_SIZE,
+  TUS_MAX_RETRIES,
+  TusUploadError,
+  chunkRange,
+  isRetryable,
+  parseOffset,
+  resumableUpload,
+  retryDelay,
+  shouldUploadResumably,
+  tusEndpoint,
+  tusHeaders,
+  tusMetadata,
+  uploadUrlFor,
+  type TusRequest,
+  type TusResponse,
+} from './upload';
+
+const MIB = 1024 * 1024;
+const ENDPOINT = 'https://db.example.com/storage/v1/upload/resumable/sign';
+const AUTH = { token: 'signed.upload.token', apiKey: 'anon-key' };
+
+function decodeMetadata(header: string): Record<string, string> {
+  return Object.fromEntries(
+    header.split(',').map((pair) => {
+      const [k, v] = pair.split(' ');
+      return [k, Buffer.from(v, 'base64').toString('utf8')];
+    })
+  );
+}
+
+describe('tusEndpoint', () => {
+  it('hangs the signed TUS route off the public origin', () => {
+    expect(tusEndpoint('https://db.example.com')).toBe(ENDPOINT);
+    expect(tusEndpoint('https://db.example.com/')).toBe(ENDPOINT);
+  });
+
+  it('keeps a self-hosted path prefix', () => {
+    expect(tusEndpoint('https://tunnel.example.com/supabase')).toBe(
+      'https://tunnel.example.com/supabase/storage/v1/upload/resumable/sign'
+    );
+  });
+
+  it('is an origin the CSP already allows in connect-src', () => {
+    for (const supabaseUrl of [
+      'https://tunnel.example.com/supabase',
+      'http://localhost:54321',
+    ]) {
+      const origin = new URL(tusEndpoint(supabaseUrl)).origin;
+      const connect = contentSecurityPolicy({ supabaseUrl })
+        .split(';')
+        .map((d) => d.trim())
+        .find((d) => d.startsWith('connect-src '));
+      expect(connect?.split(' ')).toContain(origin);
+    }
+  });
+});
+
+describe('shouldUploadResumably', () => {
+  it('uses TUS from one full chunk up, the standard upload below', () => {
+    expect(shouldUploadResumably(0)).toBe(false);
+    expect(shouldUploadResumably(TUS_CHUNK_SIZE - 1)).toBe(false);
+    expect(shouldUploadResumably(TUS_CHUNK_SIZE)).toBe(true);
+    expect(shouldUploadResumably(4 * 1024 * MIB)).toBe(true);
+  });
+});
+
+describe('chunkRange', () => {
+  it('cuts exactly 6 MiB chunks except the last', () => {
+    expect(TUS_CHUNK_SIZE).toBe(6 * MIB);
+    const size = 4 * 1024 * MIB; // the media zip limit
+    const lengths: number[] = [];
+    for (let off = 0; off < size;) {
+      const { start, end } = chunkRange(off, size);
+      expect(start).toBe(off);
+      lengths.push(end - start);
+      off = end;
+    }
+    expect(lengths.slice(0, -1).every((n) => n === TUS_CHUNK_SIZE)).toBe(true);
+    expect(lengths.at(-1)).toBe(size % TUS_CHUNK_SIZE || TUS_CHUNK_SIZE);
+    expect(lengths.reduce((a, b) => a + b, 0)).toBe(size);
+  });
+});
+
+describe('tusMetadata', () => {
+  it('names the bucket, object and type, base64-encoded', () => {
+    expect(
+      decodeMetadata(
+        tusMetadata('wa-history-staging', 'account-a/staging/i/backup', '')
+      )
+    ).toEqual({
+      bucketName: 'wa-history-staging',
+      objectName: 'account-a/staging/i/backup',
+      contentType: 'application/octet-stream',
+    });
+  });
+});
+
+describe('tusHeaders', () => {
+  it('carries exactly the TUS headers, the anon key and the upload token', () => {
+    const create = tusHeaders(AUTH, {
+      kind: 'create',
+      length: 10,
+      metadata: 'm',
+    });
+    expect(create).toEqual({
+      'Tus-Resumable': '1.0.0',
+      apikey: 'anon-key',
+      'x-signature': 'signed.upload.token',
+      'Upload-Length': '10',
+      'Upload-Metadata': 'm',
+    });
+    expect(tusHeaders(AUTH, { kind: 'patch', offset: 6 })).toEqual({
+      'Tus-Resumable': '1.0.0',
+      apikey: 'anon-key',
+      'x-signature': 'signed.upload.token',
+      'Upload-Offset': '6',
+      'Content-Type': 'application/offset+octet-stream',
+    });
+    expect(tusHeaders(AUTH, { kind: 'head' })).toEqual({
+      'Tus-Resumable': '1.0.0',
+      apikey: 'anon-key',
+      'x-signature': 'signed.upload.token',
+    });
+  });
+
+  it('takes nothing that could carry the backup key', () => {
+    // Extra fields on the auth object are dropped, not forwarded.
+    const leaky = { ...AUTH, key: 'a'.repeat(64) } as typeof AUTH;
+    const all = [
+      tusHeaders(leaky, { kind: 'create', length: 1, metadata: 'm' }),
+      tusHeaders(leaky, { kind: 'patch', offset: 0 }),
+      tusHeaders(leaky, { kind: 'head' }),
+    ];
+    for (const h of all) {
+      expect(Object.values(h).join('\n')).not.toContain('a'.repeat(64));
+      expect(Object.keys(h).map((k) => k.toLowerCase())).not.toContain(
+        'authorization'
+      );
+    }
+  });
+});
+
+describe('uploadUrlFor', () => {
+  it('pins the upload URL to our endpoint whatever host Location names', () => {
+    expect(
+      uploadUrlFor(
+        ENDPOINT,
+        'http://storage:5000/upload/resumable/sign/d2EtaGlzdG9yeQ'
+      )
+    ).toBe(`${ENDPOINT}/d2EtaGlzdG9yeQ`);
+    expect(uploadUrlFor(ENDPOINT, `${ENDPOINT}/abc_-1/?x=1`)).toBe(
+      `${ENDPOINT}/abc_-1`
+    );
+  });
+
+  it('refuses a missing or odd Location', () => {
+    expect(uploadUrlFor(ENDPOINT, null)).toBeNull();
+    expect(uploadUrlFor(ENDPOINT, '')).toBeNull();
+    expect(uploadUrlFor(ENDPOINT, 'https://x/a%2F..')).toBeNull();
+  });
+});
+
+describe('parseOffset', () => {
+  it('reads a non-negative integer only', () => {
+    expect(parseOffset('0')).toBe(0);
+    expect(parseOffset('6291456')).toBe(6291456);
+    expect(parseOffset(null)).toBeNull();
+    expect(parseOffset('-1')).toBeNull();
+    expect(parseOffset('1e3')).toBeNull();
+  });
+});
+
+describe('retry policy', () => {
+  it('retries transient failures only', () => {
+    for (const s of [0, 409, 423, 429, 500, 502, 503, 504]) {
+      expect(isRetryable(s)).toBe(true);
+    }
+    for (const s of [400, 401, 403, 404, 410, 413]) {
+      expect(isRetryable(s)).toBe(false);
+    }
+  });
+
+  it('backs off exponentially to 30s, then gives up', () => {
+    const delays = Array.from({ length: TUS_MAX_RETRIES + 1 }, (_, i) =>
+      retryDelay(i)
+    );
+    expect(delays).toEqual([
+      1000,
+      2000,
+      4000,
+      8000,
+      16000,
+      30000,
+      30000,
+      30000,
+      null,
+    ]);
+  });
+});
+
+// An in-memory TUS server; `fault` may answer a request instead.
+function fakeServer(
+  fault?: (req: TusRequest, n: number) => TusResponse | null
+) {
+  let held = 0;
+  let length = -1;
+  const requests: TusRequest[] = [];
+  const res = (
+    status: number,
+    h: Record<string, string> = {}
+  ): TusResponse => ({
+    status,
+    header: (name) => h[name] ?? null,
+  });
+  const send = async (req: TusRequest): Promise<TusResponse> => {
+    requests.push(req);
+    const injected = fault?.(req, requests.length);
+    if (injected) return injected;
+    switch (req.method) {
+      case 'POST':
+        length = Number(req.headers['Upload-Length']);
+        return res(201, {
+          Location: 'http://storage:5000/upload/resumable/sign/dXBsb2Fk',
+        });
+      case 'HEAD':
+        return res(200, { 'Upload-Offset': String(held) });
+      case 'PATCH': {
+        if (Number(req.headers['Upload-Offset']) !== held) return res(409);
+        const n = req.body?.size ?? 0;
+        req.onUploadProgress?.(n / 2);
+        req.onUploadProgress?.(n);
+        held += n;
+        if (held > length) return res(400);
+        return res(204, { 'Upload-Offset': String(held) });
+      }
+    }
+  };
+  return { send, requests, held: () => held };
+}
+
+const noSleep = async () => {};
+const fileOf = (size: number) => new Blob([new Uint8Array(size)]);
+
+describe('resumableUpload', () => {
+  const size = 2 * TUS_CHUNK_SIZE + 123;
+
+  it('creates once, then PATCHes 6 MiB chunks to our own origin', async () => {
+    const server = fakeServer();
+    const progress: number[] = [];
+    await resumableUpload({
+      endpoint: ENDPOINT,
+      bucket: 'wa-history-staging',
+      path: 'account-a/staging/i/media',
+      file: fileOf(size),
+      auth: AUTH,
+      send: server.send,
+      sleep: noSleep,
+      onProgress: (n) => progress.push(n),
+    });
+    expect(server.held()).toBe(size);
+    expect(server.requests.map((r) => r.method)).toEqual([
+      'POST',
+      'PATCH',
+      'PATCH',
+      'PATCH',
+    ]);
+    const patches = server.requests.filter((r) => r.method === 'PATCH');
+    expect(patches.map((r) => r.body?.size)).toEqual([
+      TUS_CHUNK_SIZE,
+      TUS_CHUNK_SIZE,
+      123,
+    ]);
+    for (const r of server.requests) {
+      expect(r.url.startsWith(ENDPOINT)).toBe(true);
+      expect(r.headers['x-signature']).toBe(AUTH.token);
+    }
+    expect(
+      decodeMetadata(server.requests[0].headers['Upload-Metadata'])
+    ).toEqual({
+      bucketName: 'wa-history-staging',
+      objectName: 'account-a/staging/i/media',
+      contentType: 'application/octet-stream',
+    });
+    // Per-byte progress, never backwards, ending at the file size.
+    expect(progress.length).toBeGreaterThan(3);
+    expect(progress.every((n, i) => i === 0 || n >= progress[i - 1])).toBe(
+      true
+    );
+    expect(progress.at(-1)).toBe(size);
+  });
+
+  it('after a dropped connection asks the server for its offset and resumes', async () => {
+    const server = fakeServer();
+    let patches = 0;
+    // The second chunk reaches the server but its answer is lost.
+    const send = async (req: TusRequest): Promise<TusResponse> => {
+      const r = await server.send(req);
+      if (req.method === 'PATCH' && ++patches === 2) {
+        return { status: 0, header: () => null };
+      }
+      return r;
+    };
+    const sleeps: number[] = [];
+    await resumableUpload({
+      endpoint: ENDPOINT,
+      bucket: 'b',
+      path: 'p',
+      file: fileOf(size),
+      auth: AUTH,
+      send,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    expect(server.held()).toBe(size);
+    expect(server.requests.map((r) => r.method)).toEqual([
+      'POST',
+      'PATCH',
+      'PATCH',
+      'HEAD',
+      'PATCH',
+    ]);
+    // The resumed PATCH starts where the server said, not where we were.
+    expect(server.requests[4].headers['Upload-Offset']).toBe(
+      String(2 * TUS_CHUNK_SIZE)
+    );
+    expect(sleeps).toEqual([1000]);
+  });
+
+  it('retries a 5xx and a 409 with backoff', async () => {
+    const server = fakeServer((req, n) =>
+      req.method === 'PATCH' && (n === 2 || n === 4)
+        ? { status: n === 2 ? 503 : 409, header: () => null }
+        : null
+    );
+    const sleeps: number[] = [];
+    await resumableUpload({
+      endpoint: ENDPOINT,
+      bucket: 'b',
+      path: 'p',
+      file: fileOf(size),
+      auth: AUTH,
+      send: server.send,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    expect(server.held()).toBe(size);
+    // Two failures in a row on the first chunk: 1s, then 2s.
+    expect(sleeps).toEqual([1000, 2000]);
+  });
+
+  it('does not retry a refused token', async () => {
+    const server = fakeServer((req) =>
+      req.method === 'PATCH' ? { status: 400, header: () => null } : null
+    );
+    await expect(
+      resumableUpload({
+        endpoint: ENDPOINT,
+        bucket: 'b',
+        path: 'p',
+        file: fileOf(size),
+        auth: AUTH,
+        send: server.send,
+        sleep: noSleep,
+      })
+    ).rejects.toEqual(new TusUploadError(400));
+    expect(server.requests.map((r) => r.method)).toEqual(['POST', 'PATCH']);
+  });
+
+  it('gives up after the retry budget', async () => {
+    const server = fakeServer((req) =>
+      req.method === 'PATCH' ? { status: 0, header: () => null } : null
+    );
+    await expect(
+      resumableUpload({
+        endpoint: ENDPOINT,
+        bucket: 'b',
+        path: 'p',
+        file: fileOf(size),
+        auth: AUTH,
+        send: server.send,
+        sleep: noSleep,
+      })
+    ).rejects.toBeInstanceOf(TusUploadError);
+    expect(server.requests.filter((r) => r.method === 'PATCH')).toHaveLength(
+      TUS_MAX_RETRIES + 1
+    );
+  });
+
+  it('retries the create step and fails on a Location it cannot use', async () => {
+    let posts = 0;
+    const server = fakeServer((req) => {
+      if (req.method !== 'POST') return null;
+      posts += 1;
+      if (posts === 1) return { status: 502, header: () => null };
+      return { status: 201, header: () => null };
+    });
+    await expect(
+      resumableUpload({
+        endpoint: ENDPOINT,
+        bucket: 'b',
+        path: 'p',
+        file: fileOf(size),
+        auth: AUTH,
+        send: server.send,
+        sleep: noSleep,
+      })
+    ).rejects.toEqual(new TusUploadError(201));
+    expect(posts).toBe(2);
+  });
+
+  it('stops when aborted', async () => {
+    const ac = new AbortController();
+    const server = fakeServer((req) => {
+      if (req.method === 'PATCH') ac.abort();
+      return null;
+    });
+    await expect(
+      resumableUpload({
+        endpoint: ENDPOINT,
+        bucket: 'b',
+        path: 'p',
+        file: fileOf(size),
+        auth: AUTH,
+        send: server.send,
+        sleep: noSleep,
+        signal: ac.signal,
+      })
+    ).rejects.toThrow();
+    expect(server.requests.filter((r) => r.method === 'PATCH')).toHaveLength(1);
+  });
+});
