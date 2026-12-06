@@ -19,6 +19,8 @@
  * Media is hashed, then uploaded once per file to `wa-history-media` as
  * `account-<a>/wa-history/<contact>/<sha256>.<ext>` (upsert false; an
  * object already there is the same bytes, so "already exists" is success).
+ * A message's thumbnail (`thumb`) is stored the same way into `thumb_path`
+ * (`image/jpeg` only when its bytes are a JPEG); a missing one is no error.
  * `calls.json` records become `system` rows, `raw` verbatim.
  *
  * No AI is called on this path, so `assertAiTransfer` does not apply.
@@ -128,19 +130,24 @@ export function batchRows(
   return batches;
 }
 
+const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff]);
+
 async function hashEntry(
   zip: ExtractorZip,
   entry: string
-): Promise<{ sha256: string; size: number }> {
+): Promise<{ sha256: string; size: number; jpeg: boolean }> {
   const hash = createHash('sha256');
   let size = 0;
+  let head = Buffer.alloc(0);
   for await (const chunk of (await zip.openMedia(
     entry
   )) as AsyncIterable<Buffer>) {
+    if (head.byteLength < JPEG_MAGIC.byteLength)
+      head = Buffer.concat([head, chunk]).subarray(0, JPEG_MAGIC.byteLength);
     size += chunk.byteLength;
     hash.update(chunk);
   }
-  return { sha256: hash.digest('hex'), size };
+  return { sha256: hash.digest('hex'), size, jpeg: head.equals(JPEG_MAGIC) };
 }
 
 interface StoredMedia {
@@ -152,45 +159,64 @@ interface StoredMedia {
 async function storeMedia(
   admin: WaHistoryAdmin,
   zip: ExtractorZip,
-  rows: { row: WaHistoryRow; mediaEntry: string | null }[],
+  rows: {
+    row: WaHistoryRow;
+    mediaEntry: string | null;
+    thumbEntry: string | null;
+  }[],
   folder: string
 ): Promise<void> {
   const stored = new Map<string, StoredMedia>();
   // Two entries with the same bytes are one object: upload it once.
   const uploaded = new Set<string>();
-  for (const { row, mediaEntry } of rows) {
+  /** The entry's object, uploaded once; the content type from `typeOf`. */
+  const store = async (
+    entry: string,
+    typeOf: (jpeg: boolean) => string
+  ): Promise<StoredMedia> => {
+    let media = stored.get(entry);
+    if (media) return media;
+    const { sha256, size, jpeg } = await hashEntry(zip, entry);
+    const path = `${folder}/${sha256}.${mediaExtension(entry)}`;
+    let body: Readable | null = null;
+    if (!uploaded.has(path))
+      try {
+        body = await zip.openMedia(entry);
+        const { error } = await admin.storage
+          .from(WA_HISTORY_MEDIA_BUCKET)
+          .upload(path, body, { upsert: false, contentType: typeOf(jpeg) });
+        if (error && !isAlreadyExists(error))
+          throw new ImportFailure('storage_upload_failed');
+        uploaded.add(path);
+      } catch (err) {
+        if (err instanceof ImportFailure || err instanceof WaHistoryZipError)
+          throw err;
+        throw new ImportFailure('storage_upload_failed');
+      } finally {
+        body?.destroy();
+      }
+    media = { path, size, sha256 };
+    stored.set(entry, media);
+    return media;
+  };
+  for (const { row, mediaEntry, thumbEntry } of rows) {
+    // A thumbnail the bundle lacks is not an error and leaves
+    // media_missing alone: thumb_path just stays null.
+    if (thumbEntry && zip.media.has(thumbEntry))
+      row.thumb_path = (
+        await store(thumbEntry, (jpeg) =>
+          jpeg ? 'image/jpeg' : 'application/octet-stream'
+        )
+      ).path;
     if (!mediaEntry) continue;
     if (!zip.media.has(mediaEntry)) {
       row.media_missing = true;
       continue;
     }
-    let media = stored.get(mediaEntry);
-    if (!media) {
-      const { sha256, size } = await hashEntry(zip, mediaEntry);
-      const path = `${folder}/${sha256}.${mediaExtension(mediaEntry)}`;
-      let body: Readable | null = null;
-      if (!uploaded.has(path))
-        try {
-          body = await zip.openMedia(mediaEntry);
-          const { error } = await admin.storage
-            .from(WA_HISTORY_MEDIA_BUCKET)
-            .upload(path, body, {
-              upsert: false,
-              contentType: row.media_mime ?? 'application/octet-stream',
-            });
-          if (error && !isAlreadyExists(error))
-            throw new ImportFailure('storage_upload_failed');
-          uploaded.add(path);
-        } catch (err) {
-          if (err instanceof ImportFailure || err instanceof WaHistoryZipError)
-            throw err;
-          throw new ImportFailure('storage_upload_failed');
-        } finally {
-          body?.destroy();
-        }
-      media = { path, size, sha256 };
-      stored.set(mediaEntry, media);
-    }
+    const media = await store(
+      mediaEntry,
+      () => row.media_mime ?? 'application/octet-stream'
+    );
     row.media_path = media.path;
     row.media_size = media.size;
     row.media_sha256 = media.sha256;

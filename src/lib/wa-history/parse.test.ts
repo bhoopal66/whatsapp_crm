@@ -174,6 +174,17 @@ describe('media', () => {
     expect(mediaEntryFor('./a\\b.jpg')).toBe('media/a/b.jpg');
     expect(mediaEntryFor('/abs/x.jpg')).toBe('media/abs/x.jpg');
   });
+
+  it('maps thumb to its zip entry like data, and refuses a traversing one', () => {
+    const media = { media: true, mime: 'video/mp4', data: 'Video/V.mp4' };
+    const withThumb = one(message({ ...media, thumb: './thumbnails\\T1.jpg' }));
+    expect(withThumb.thumbEntry).toBe('media/thumbnails/T1.jpg');
+    expect(withThumb.row.thumb_path).toBeNull();
+    expect(withThumb.row.media_missing).toBe(false);
+    expect(one(message({ ...media, thumb: '../x.jpg' })).thumbEntry).toBeNull();
+    expect(one(message(media)).thumbEntry).toBeNull();
+    expect(one(message({ ...media, thumb: '' })).thumbEntry).toBeNull();
+  });
 });
 
 describe('contact cards', () => {
