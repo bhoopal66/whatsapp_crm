@@ -20,13 +20,16 @@
 // judged the workspace active at that moment, and every one of the
 // person's workspaces still gets its row.
 //
-// Whether sessions the person already has survive is GoTrue's business
-// and differs between its versions; to cut someone off at once, an
-// admin deactivates them.
+// After the change every session of the login is ended
+// (end_member_sessions, migration 399): a reset is how an admin takes a
+// login back, and a session someone else holds must not keep
+// refreshing. A token already issued lasts until it expires; to refuse
+// workspace data at once, an admin deactivates the person.
 //
 // Neither the request body nor the password is ever logged.
 // ============================================================
 
+import { endMemberSessions } from '@/lib/account/end-sessions';
 import { forgetPushDevices } from '@/lib/push/forget';
 import { NextResponse } from 'next/server';
 import {
@@ -152,6 +155,7 @@ export async function POST(
       return NextResponse.json({ error: NOT_CHANGED }, { status: 502 });
     }
 
+    await endMemberSessions(admin, userId, 'member password route');
     await forgetPushDevices(admin, userId);
 
     const { error: auditError } = await admin.rpc(

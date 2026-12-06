@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: setting a member's password signs them out everywhere
+
+- When an owner or admin sets a member's password (Settings → Members), every session that login has is ended: each browser and device has to sign in again with the new password. Deactivating a member whose login no other workspace opens ends their sessions too, so reactivating them later does not bring old sessions back.
+- A page already open keeps working until its sign-in token expires (an hour by default); it cannot renew it.
+- **Migration required:** apply `supabase/migrations/399_end_member_sessions.sql`. It needs the role that runs it to be able to delete from `auth.sessions` and `auth.refresh_tokens` (a Supabase project's `postgres` can); where it cannot, it prints a notice, and the reset or deactivation still works without ending the sessions (the server logs it).
+
 ### Fixed: the public API reads times strictly in the calls list and on tasks
 
 - `GET /api/v1/calls` (`since`, `until`) and a task's `due_at` (`POST /api/v1/tasks`, `PATCH /api/v1/tasks/{id}`) now take only a full ISO 8601 date and time with its zone, as the conversation and contact filters already do.

@@ -2080,3 +2080,9 @@ jobs:
       # listed in the file with its reason. Catalogue read only.
       - name: Verify no client reads a credential column
         run: supabase db query --local --file supabase/ci/verify-client-secret-grants.sql
+
+      # Migration 399: end_member_sessions ends every session (and refresh
+      # token) of one login and no other, for the service role only.
+      # Rolled back.
+      - name: Verify ending a member's sessions (399)
+        run: supabase db query --local --file supabase/ci/verify-end-member-sessions.sql
