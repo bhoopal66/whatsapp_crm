@@ -13,6 +13,9 @@
 // and the contact's account) and sign the upload URLs. Declared sizes
 // are the sidecar's limits; the start route's import reads the real ones.
 // 409 import_running while another import of the contact is open.
+// 503 extractor_not_configured when the sidecar is not set up: without
+// it, start can never run, and the queued import would block the contact
+// (ZWH01) until the stale sweep.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -21,6 +24,7 @@ import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { isUuid } from '@/lib/memory/contact-http';
 import {
+  extractorConfig,
   WA_HISTORY_SOURCES,
   type WaHistorySource,
 } from '@/lib/wa-history/extractor-client';
@@ -92,6 +96,8 @@ export async function POST(request: Request, { params }: Params) {
     if (typeof sizes === 'string') return refuse(sizes, 400);
 
     if (!(await loadVisibleContact(ctx, id))) return refuse('not_found', 404);
+    if (!extractorConfig(process.env))
+      return refuse('extractor_not_configured', 503);
 
     const admin = supabaseAdmin();
     const { data: importId, error } = await admin.rpc(
