@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   requireRole: vi.fn(),
   adminRpc: vi.fn(),
   userRpc: vi.fn(),
+  /** The ids the leader's own client (RLS) shows. */
+  visible: new Set<string>(),
 }));
 vi.mock('@/lib/auth/account', () => ({
   requireRole: mocks.requireRole,
@@ -48,7 +50,19 @@ function as(role: AccountRole) {
       accountId: A,
       userId: LEADER,
       role,
-      supabase: { rpc: mocks.userRpc },
+      supabase: {
+        rpc: mocks.userRpc,
+        from: () => ({
+          select: () => ({
+            in: async (_: string, ids: string[]) => ({
+              data: ids
+                .filter((id) => mocks.visible.has(id))
+                .map((id) => ({ id })),
+              error: null,
+            }),
+          }),
+        }),
+      },
     };
   });
 }
@@ -78,6 +92,7 @@ const subject = {
 beforeEach(() => {
   vi.clearAllMocks();
   as('team_leader');
+  mocks.visible = new Set([CALL]);
   mocks.adminRpc.mockResolvedValue({ data: 'review-1', error: null });
 });
 
@@ -140,6 +155,13 @@ describe('POST /api/agent-reviews', () => {
     const res = await post(BASE);
     expect(res.status).toBe(status);
     expect((await res.json()).code).toBe(message);
+  });
+
+  it('is 404 for a conversation the leader cannot open, before any write', async () => {
+    mocks.visible = new Set();
+    const res = await post(BASE);
+    expect(res.status).toBe(404);
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
   });
 
   it('is refused below team leader, before any write', async () => {

@@ -3,11 +3,15 @@
 // A new agent's calls (with a transcript) and chats from their first
 // 30 days that their team leader may pick, not yet reviewed, newest
 // first. agent_review_candidates decides, as the caller: anyone but the
-// agent's team leader is 403. No text, only when and how long.
+// agent's team leader is 403. It runs as definer, so the list is then
+// narrowed to what the leader's own client (RLS) shows: a call or chat
+// they cannot open is not offered. No text, only when and how long.
 // ============================================================
 
 import { NextResponse } from 'next/server';
 
+import { visibleReviewTargets } from '@/lib/agent-reviews/visible';
+import type { Candidates } from '@/lib/agent-reviews/types';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { UUID } from '@/lib/pbx/calls';
 
@@ -42,9 +46,24 @@ export async function GET(request: Request) {
         { status: 503 }
       );
     }
-    return NextResponse.json(data, {
-      headers: { 'Cache-Control': 'no-store' },
+    const all = data as Candidates;
+    const visible = await visibleReviewTargets(ctx.supabase, {
+      calls: all.calls.map((c) => c.id),
+      chats: all.chats.map((c) => c.id),
     });
+    if (!visible)
+      return NextResponse.json(
+        { error: 'The conversations could not be loaded.' },
+        { status: 503 }
+      );
+    return NextResponse.json(
+      {
+        ...all,
+        calls: all.calls.filter((c) => visible.calls.has(c.id)),
+        chats: all.chats.filter((c) => visible.chats.has(c.id)),
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err) {
     return toErrorResponse(err);
   }

@@ -16,7 +16,7 @@ DECLARE
   u_hr  uuid := gen_random_uuid();   -- agent with an HR role
   u_x   uuid := gen_random_uuid();   -- agent outside the team
   a uuid; tm uuid; c_id uuid; cv uuid;
-  k1 uuid; k2 uuid; k3 uuid; k_old uuid;
+  k1 uuid; k2 uuid; k3 uuid; k_old uuid; k_int uuid;
   r1 uuid; v jsonb; r text; n int := 0; failed text[] := '{}';
   ins CONSTANT jsonb := '{"sentiment":{"overall":"positive","summary":"var401 customer words"}}';
   coach CONSTANT jsonb := '{"score":7,"strengths":["var401 coaching"],"improvements":[]}';
@@ -85,10 +85,13 @@ BEGIN
     VALUES (a, 'var401-3', 'outbound', u_new, 'answered', 'fetched', c_id, now() - interval '1 hour') RETURNING id INTO k3;
   INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
     VALUES (a, 'var401-4', 'outbound', u_old, 'answered', 'fetched', c_id, now() - interval '1 hour') RETURNING id INTO k_old;
+  -- A call between staff: not a sales conversation, never offered.
+  INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
+    VALUES (a, 'var401-5', 'internal', u_new, 'answered', 'fetched', NULL, now() - interval '2 hours') RETURNING id INTO k_int;
   INSERT INTO call_recordings (call_id, account_id, storage_path, announcement_played)
-    SELECT k, a, 'account-' || a || '/var401/' || k || '.mp3', true FROM unnest(ARRAY[k1, k2, k3, k_old]) k;
+    SELECT k, a, 'account-' || a || '/var401/' || k || '.mp3', true FROM unnest(ARRAY[k1, k2, k3, k_old, k_int]) k;
   INSERT INTO call_transcripts (call_id, account_id, status, body)
-    SELECT k, a, 'done', 'var401 words' FROM unnest(ARRAY[k1, k2, k3, k_old]) k;
+    SELECT k, a, 'done', 'var401 words' FROM unnest(ARRAY[k1, k2, k3, k_old, k_int]) k;
   INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a, u_own, c_id) RETURNING id INTO cv;
   INSERT INTO messages (conversation_id, sender_type, sender_id, content_text)
     VALUES (cv, 'agent', u_new, 'var401 hello from the new agent');
@@ -115,6 +118,9 @@ BEGIN
   n := n + 1;
   r := pg_temp.var_create(u_tl, a, u_new, 'call', k_old);
   IF r <> 'not_agents_conversation' THEN failed := failed || ('another agent''s call was reviewed: ' || r); END IF;
+  n := n + 1;
+  r := pg_temp.var_create(u_tl, a, u_new, 'call', k_int);
+  IF r <> 'not_agents_conversation' THEN failed := failed || ('an internal call was reviewed: ' || r); END IF;
   n := n + 1;
   r := pg_temp.var_create(u_tl, a, u_new, 'call', k1, ins, coach, 7);
   IF r <> 'ok' THEN failed := failed || ('the leader could not review a call: ' || r); END IF;
@@ -188,7 +194,8 @@ BEGIN
   IF r <> '[]' THEN failed := failed || ('an agent sees new agents: ' || r); END IF;
   n := n + 1;
   r := pg_temp.var_try(u_tl, format('SELECT public.agent_review_candidates(%L)::text', u_new));
-  IF r NOT LIKE '%' || k3 || '%' OR r LIKE '%' || k1 || '%' OR r LIKE '%' || k_old || '%' THEN
+  IF r NOT LIKE '%' || k3 || '%' OR r LIKE '%' || k1 || '%' OR r LIKE '%' || k_old || '%'
+     OR r LIKE '%' || k_int || '%' THEN
     failed := failed || ('the candidates are wrong: ' || r); END IF;
   n := n + 1;
   r := pg_temp.var_try(u_x, format('SELECT public.agent_review_candidates(%L)::text', u_new));
@@ -231,7 +238,7 @@ BEGIN
     IF SQLERRM <> 'VAR401_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 29 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
+  IF n <> 30 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-agent-reviews: % failed: %', cardinality(failed), array_to_string(failed, '; ');
   END IF;

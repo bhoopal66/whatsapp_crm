@@ -13,7 +13,8 @@
 //   agent_review_create (service role, the signed-in person named as
 //   the actor) checks every rule again: the caller leads the agent's
 //   team, the agent is in their first 30 days, fewer than three
-//   reviews, the conversation is theirs from that window. The AI report
+//   reviews, the conversation is theirs from that window; the route first
+//   checks the leader's own client (RLS) can open it. The AI report
 //   is kept only with the pass the analyse route signed for exactly this
 //   person, agent and conversation, so its score is the AI's.
 // ============================================================
@@ -22,6 +23,7 @@ import { NextResponse } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { verifyAnalysis } from '@/lib/agent-reviews/signature';
+import { visibleReviewTargets } from '@/lib/agent-reviews/visible';
 import {
   REVIEW_NOTES_MAX,
   REVIEW_REFUSALS,
@@ -148,6 +150,22 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: `Notes are at most ${REVIEW_NOTES_MAX} characters.` },
         { status: 400 }
+      );
+
+    // A conversation the leader cannot open is not theirs to review.
+    const visible = await visibleReviewTargets(ctx.supabase, {
+      calls: kind === 'call' ? [targetId] : [],
+      chats: kind === 'chat' ? [targetId] : [],
+    });
+    if (!visible)
+      return NextResponse.json(
+        { error: 'The review could not be saved.' },
+        { status: 503 }
+      );
+    if (!(kind === 'call' ? visible.calls : visible.chats).has(targetId))
+      return NextResponse.json(
+        { error: 'not_agents_conversation', code: 'not_agents_conversation' },
+        { status: 404 }
       );
 
     // The AI part only with its pass; a report without one is refused,

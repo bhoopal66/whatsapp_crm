@@ -6,7 +6,8 @@
 -- 30 days in the workspace, counted from their profile's created_at.
 -- Their team leader (teams.leader_user_id over team_members, 044) picks
 -- up to THREE of their conversations from those 30 days, a phone call
--- (calls.user_id) or a WhatsApp chat they wrote in (messages.sender_id),
+-- (calls.user_id; not an internal call between staff) or a WhatsApp chat
+-- they wrote in (messages.sender_id),
 -- and saves a review: the leader's own score out of 10 and notes, plus,
 -- when the leader asked for it, the AI's report on the conversation
 -- (the shape of 400's call analysis).
@@ -355,6 +356,7 @@ BEGIN
         FROM (SELECT c.* FROM calls c
                 JOIN call_transcripts t ON t.call_id = c.id AND t.account_id = c.account_id
                WHERE c.account_id = v_account AND c.user_id = p_agent
+                 AND c.direction <> 'internal'
                  AND t.status = 'done'
                  AND c.started_at >= v_from AND c.started_at < v_from + interval '30 days'
                  AND NOT EXISTS (SELECT 1 FROM agent_reviews r
@@ -432,6 +434,7 @@ BEGIN
     SELECT c.contact_id, c.started_at INTO v_contact, v_happened
       FROM calls c
      WHERE c.id = p_target AND c.account_id = p_account AND c.user_id = p_agent
+       AND c.direction <> 'internal'
        AND c.started_at >= v_from AND c.started_at < v_from + interval '30 days';
   ELSE
     SELECT cv.contact_id, (SELECT max(m.created_at) FROM messages m
