@@ -4,10 +4,12 @@
 -- table and run no wa_history_* RPC; create refuses a non-admin requester
 -- and a second open import of the contact; messages_add takes the scope
 -- from the import (a spoofed account_id/contact_id is ignored), refuses
--- before start and refuses a media_path outside the contact's folder; a
+-- before start and refuses a media_path or thumb_path outside the
+-- contact's folder; a
 -- repeated (from_me, wa_key_id) counts as a duplicate, the same key with
 -- the other from_me is a message of its own; a second finish is refused;
--- the wa-history-media object follows its message, staging is never
+-- the wa-history-media object (media or thumbnail) follows its message,
+-- staging is never
 -- readable and no permissive storage SELECT policy ignores bucket_id;
 -- wa_history_orphan_media lists an unnamed media object past 24 hours,
 -- not a fresh or a named one; wa_history_stale_staging lists an ended or
@@ -35,6 +37,8 @@ DECLARE
   imp2    uuid;
   pfx     text;
   mpath   text;
+  tpath   text;
+  fpath   text;
   spath   text;
   v       text;
   q       text;
@@ -90,6 +94,7 @@ BEGIN
     RETURNING id INTO c2;
   pfx := 'account-' || a_acct::text || '/wa-history/' || c1::text || '/';
   mpath := pfx || repeat('ab', 32) || '.jpg';
+  tpath := pfx || repeat('ef', 32) || '.jpg';  -- K1's thumbnail
 
   -- ---------- (a) create ----------
   n := n + 1;
@@ -112,7 +117,7 @@ BEGIN
   -- ---------- (b) messages_add ----------
   q := format('SELECT public.wa_history_messages_add(%L, %L::jsonb)::text', imp1, jsonb_build_array(jsonb_build_object(
          'wa_key_id', 'K1', 'from_me', false, 'sent_at', '2026-01-01T10:00:00Z', 'kind', 'image',
-         'caption', 'a photo', 'media_path', mpath, 'raw', jsonb_build_object('key_id', 'K1'),
+         'caption', 'a photo', 'media_path', mpath, 'thumb_path', tpath, 'raw', jsonb_build_object('key_id', 'K1'),
          'account_id', b_acct, 'contact_id', c2, 'import_id', gen_random_uuid())));
   n := n + 1;
   v := pg_temp.wh_try('service_role', NULL, q);
@@ -147,6 +152,21 @@ BEGIN
                                                 'kind', 'image', 'media_path', v, 'raw', '{}'::jsonb))));
     IF v NOT LIKE 'ERROR 22023 [INVALID_ROW]%' THEN failed := failed || ('a media_path outside the folder: ' || v); END IF;
   END LOOP;
+  -- The same pin on thumb_path, beside an in-folder media_path.
+  FOREACH fpath IN ARRAY ARRAY['account-' || a_acct::text || '/wa-history/' || c2::text || '/t.jpg',
+                               pfx || '../' || c2::text || '/t.jpg',
+                               'account-' || b_acct::text || '/wa-history/' || c1::text || '/t.jpg'] LOOP
+    n := n + 1;
+    v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_messages_add(%L, %L::jsonb)::text', imp1,
+           jsonb_build_array(jsonb_build_object('wa_key_id', 'K9', 'from_me', false, 'sent_at', 1767261800,
+                                                'kind', 'image', 'media_path', mpath, 'thumb_path', fpath,
+                                                'raw', '{}'::jsonb))));
+    IF v NOT LIKE 'ERROR 22023 [INVALID_ROW]%' THEN failed := failed || ('a thumb_path outside the folder: ' || v); END IF;
+  END LOOP;
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_messages WHERE wa_key_id = 'K1' AND import_id = imp1 AND thumb_path = tpath) THEN
+    failed := failed || 'an in-folder thumb_path was not stored'::text;
+  END IF;
   n := n + 1;
   IF EXISTS (SELECT 1 FROM wa_history_messages WHERE wa_key_id = 'K9') THEN
     failed := failed || 'a refused batch left a row'::text;
@@ -212,6 +232,7 @@ BEGIN
   spath := 'account-' || a_acct::text || '/staging/' || imp1::text || '/backup';
   INSERT INTO storage.objects (bucket_id, name, created_at, updated_at) VALUES
     ('wa-history-media', mpath, now() - interval '2 days', now() - interval '2 days'),
+    ('wa-history-media', tpath, now() - interval '2 days', now() - interval '2 days'),
     ('wa-history-media', pfx || 'unnamed.jpg', now(), now()),  -- no row names it, fresh
     ('wa-history-media', pfx || 'old-orphan.jpg', now() - interval '2 days', now() - interval '2 days'),
     ('wa-history-staging', spath, now(), now()),
@@ -224,19 +245,20 @@ BEGIN
     ('wa-history-staging', 'account-' || a_acct::text || '/staging/00000000-0000-4000-8000-000000399bbb/backup',
        now(), now());
   q := format('SELECT (SELECT count(*) FROM storage.objects WHERE bucket_id = ''wa-history-media'' AND name = %L)::text
+                      || ''/'' || (SELECT count(*) FROM storage.objects WHERE bucket_id = ''wa-history-media'' AND name = %L)::text
                       || ''/'' || (SELECT count(*) FROM storage.objects WHERE bucket_id = ''wa-history-media'')::text
                       || ''/'' || (SELECT count(*) FROM storage.objects WHERE bucket_id = ''wa-history-staging'')::text',
-              mpath);
+              mpath, tpath);
   n := n + 1;
   v := pg_temp.wh_try('authenticated', u_agent, q);
-  IF v <> '1/1/0' THEN failed := failed || ('media/all media/staging for the agent who sees the contact: ' || v); END IF;
+  IF v <> '1/1/2/0' THEN failed := failed || ('media/thumb/all media/staging for the agent who sees the contact: ' || v); END IF;
   n := n + 1;
   v := pg_temp.wh_try('authenticated', u_admin, q);
-  IF v <> '1/1/0' THEN failed := failed || ('media/all media/staging for an admin: ' || v); END IF;
+  IF v <> '1/1/2/0' THEN failed := failed || ('media/thumb/all media/staging for an admin: ' || v); END IF;
   FOREACH v IN ARRAY ARRAY[u_other::text, u_guest::text, u_far::text] LOOP
     n := n + 1;
     v := v || ': ' || pg_temp.wh_try('authenticated', v::uuid, q);
-    IF v NOT LIKE '%: 0/0/0' THEN failed := failed || ('a hidden contact''s media or staging was visible to ' || v); END IF;
+    IF v NOT LIKE '%: 0/0/0/0' THEN failed := failed || ('a hidden contact''s media or staging was visible to ' || v); END IF;
   END LOOP;
   -- Any permissive storage SELECT policy that ignores bucket_id would
   -- expose these buckets by some other rule (an account-<id>/ prefix).
@@ -260,6 +282,8 @@ BEGIN
   END IF;
   n := n + 1;
   IF strpos(v, mpath) > 0 THEN failed := failed || ('an object a history row names was listed as an orphan: ' || v); END IF;
+  n := n + 1;
+  IF strpos(v, tpath) > 0 THEN failed := failed || ('a thumbnail a history row names was listed as an orphan: ' || v); END IF;
   n := n + 1;
   v := pg_temp.wh_try('authenticated', u_admin, 'SELECT count(*)::text FROM public.wa_history_orphan_media(10)');
   IF v NOT LIKE 'ERROR 42501%' THEN failed := failed || ('a client listed orphaned history media: ' || v); END IF;
@@ -287,6 +311,7 @@ BEGIN
   n := n + 1;
   objs := privacy_objects_unreferenced(a_acct, jsonb_build_array(
             jsonb_build_object('bucket', 'wa-history-media', 'path', mpath),
+            jsonb_build_object('bucket', 'wa-history-media', 'path', tpath),
             jsonb_build_object('bucket', 'wa-history-media', 'path', pfx || 'old-orphan.jpg')));
   IF objs <> jsonb_build_array(jsonb_build_object('bucket', 'wa-history-media', 'path', pfx || 'old-orphan.jpg')) THEN
     failed := failed || ('privacy_objects_unreferenced disagrees with wa_history_orphan_media: ' || objs::text);
@@ -324,6 +349,7 @@ BEGIN
   n := n + 1;
   objs := privacy_wa_history_export(a_acct, c1);
   IF jsonb_array_length(objs -> 'imports') <> 1 OR jsonb_array_length(objs -> 'messages') <> 2
+     OR NOT (objs -> 'messages') @> jsonb_build_array(jsonb_build_object('wa_key_id', 'K1', 'thumb_path', tpath))
      OR jsonb_array_length(privacy_wa_history_export(b_acct, c1) -> 'messages') <> 0 THEN
     failed := failed || ('the export: ' || left(objs::text, 200));
   END IF;
@@ -340,6 +366,7 @@ BEGIN
   END IF;
   n := n + 1;
   IF NOT (objs -> 'objects') @> jsonb_build_array(jsonb_build_object('bucket', 'wa-history-media', 'path', mpath))
+     OR NOT (objs -> 'objects') @> jsonb_build_array(jsonb_build_object('bucket', 'wa-history-media', 'path', tpath))
      OR NOT (objs -> 'objects') @> jsonb_build_array(jsonb_build_object('bucket', 'wa-history-staging', 'path', spath)) THEN
     failed := failed || ('the erase did not return the media and staging objects: ' || objs::text);
   END IF;

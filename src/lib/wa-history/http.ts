@@ -46,6 +46,7 @@ export const MESSAGE_CSV_COLUMNS = [
   'media_name',
   'media_sha256',
   'media_missing',
+  'thumb_path',
   'reply_to_key_id',
   'quoted_text',
   'reactions',

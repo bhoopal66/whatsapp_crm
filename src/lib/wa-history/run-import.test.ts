@@ -385,6 +385,76 @@ describe('runImport', () => {
     });
   });
 
+  it('stores the thumbnail and sets thumb_path, jpeg only by its bytes', async () => {
+    const jpeg = '\xff\xd8\xffthumb';
+    const video = { media: true, mime: 'video/mp4', message_type: 3 };
+    setZip(
+      chatJson([
+        msg('m1', { ...video, data: 'v1.mp4', thumb: 'thumbnails/t1.jpg' }),
+        msg('m2', { ...video, data: 'v2.mp4', thumb: 'thumbnails/t2.png' }),
+      ]),
+      [
+        { name: 'media/v1.mp4', data: 'vid1' },
+        { name: 'media/v2.mp4', data: 'vid2' },
+        { name: 'media/thumbnails/t1.jpg', data: Buffer.from(jpeg, 'latin1') },
+        { name: 'media/thumbnails/t2.png', data: 'notjpeg' },
+      ]
+    );
+    const sha = (s: string | Buffer) =>
+      createHash('sha256').update(s).digest('hex');
+    const folder = `account-${ACCOUNT}/wa-history/${CONTACT}`;
+    const t1 = `${folder}/${sha(Buffer.from(jpeg, 'latin1'))}.jpg`;
+    const t2 = `${folder}/${sha('notjpeg')}.png`;
+    const m = makeAdmin();
+    const res = await run(m);
+    expect(res).toMatchObject({
+      status: 'done',
+      counts: { media_count: 2, media_missing_count: 0 },
+    });
+    const thumbs = m.uploads.filter((u) => u.path === t1 || u.path === t2);
+    expect(thumbs.map((u) => [u.bucket, u.path, u.opts])).toEqual([
+      ['wa-history-media', t1, { upsert: false, contentType: 'image/jpeg' }],
+      [
+        'wa-history-media',
+        t2,
+        { upsert: false, contentType: 'application/octet-stream' },
+      ],
+    ]);
+    const rows = addedRows(m);
+    expect(rows[0]).toMatchObject({
+      thumb_path: t1,
+      media_path: `${folder}/${sha('vid1')}.mp4`,
+      media_missing: false,
+      raw: { thumb: 'thumbnails/t1.jpg' },
+    });
+    expect(rows[1]).toMatchObject({ thumb_path: t2, media_missing: false });
+  });
+
+  it('treats a thumbnail absent from the zip as no thumbnail, not missing media', async () => {
+    setZip(
+      chatJson([
+        msg('m1', {
+          media: true,
+          mime: 'image/jpeg',
+          data: 'a.jpg',
+          thumb: 'thumbnails/gone.jpg',
+        }),
+      ]),
+      [{ name: 'media/a.jpg', data: 'a' }]
+    );
+    const m = makeAdmin();
+    const res = await run(m);
+    expect(res).toMatchObject({
+      status: 'done',
+      counts: { media_count: 1, media_missing_count: 0 },
+    });
+    expect(m.uploads).toHaveLength(1);
+    expect(addedRows(m)[0]).toMatchObject({
+      thumb_path: null,
+      media_missing: false,
+    });
+  });
+
   it('stores a contact card .vcf like any other media', async () => {
     // As upstream writes it (android_handler.py _process_vcard_row) after
     // the worker strips the media root.

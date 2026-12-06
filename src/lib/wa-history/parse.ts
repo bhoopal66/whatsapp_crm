@@ -45,16 +45,20 @@ export interface WaHistoryRow {
   media_name: string | null;
   media_sha256: string | null;
   media_missing: boolean;
+  /** The exporter's thumbnail (`thumb`), stored in wa-history-media. */
+  thumb_path: string | null;
   reply_to_key_id: string | null;
   quoted_text: string | null;
   reactions: Record<string, unknown>;
   raw: Record<string, unknown>;
 }
 
-/** A row and, for media, the entry to read from the zip (`media/<path>`). */
+/** A row and the entries to read from the zip (`media/<path>`): the media
+ *  file and the exporter's thumbnail (`thumb`), each null when absent. */
 export interface ParsedMessage {
   row: WaHistoryRow;
   mediaEntry: string | null;
+  thumbEntry: string | null;
 }
 
 export interface ParsedChat {
@@ -210,8 +214,13 @@ function parseMessage(id: string, value: unknown): ParsedMessage {
   let body: string | null = null;
   if (!isMedia && data !== null) body = kind === 'text' ? unformat(data) : data;
   const name = mediaEntry ? mediaEntry.split('/').pop()! : null;
+  // The sidecar bundles `thumb` beside `data` (server.py), relative to the
+  // same media root: the same normalisation.
+  const thumb = str(m.thumb);
+  const thumbEntry = thumb ? mediaEntryFor(thumb) : null;
   return {
     mediaEntry,
+    thumbEntry,
     row: {
       wa_key_id: keyId,
       from_me: m.from_me === true,
@@ -226,6 +235,7 @@ function parseMessage(id: string, value: unknown): ParsedMessage {
       media_name: name,
       media_sha256: null,
       media_missing: missing || (isMedia && !missing && !mediaEntry),
+      thumb_path: null,
       reply_to_key_id: str(m.reply),
       quoted_text: typeof m.quoted_data === 'string' ? m.quoted_data : null,
       reactions: isObject(m.reactions) ? m.reactions : {},
@@ -325,6 +335,7 @@ export function parseCallsJson(text: string): WaHistoryRow[] {
       media_name: null,
       media_sha256: null,
       media_missing: false,
+      thumb_path: null,
       reply_to_key_id: null,
       quoted_text: null,
       reactions: {},

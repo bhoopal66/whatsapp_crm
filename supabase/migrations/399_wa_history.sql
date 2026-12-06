@@ -26,7 +26,7 @@
 --    the RPCs.
 --  * Storage: private buckets `wa-history-media` (a signed-in person
 --    reads an object only while a wa_history_messages row they can see
---    names it in media_path) and `wa-history-staging` (no client policy:
+--    names it in media_path or thumb_path) and `wa-history-staging` (no client policy:
 --    the server issues signed upload URLs and reads with the service role).
 --    wa_history_orphan_media lists media no row names any more (a deleted
 --    contact's rows cascade away, its objects do not), past 24 hours, for
@@ -37,7 +37,7 @@
 --    privacy_extensions (privacy_wa_history_export / _erase); the erase
 --    returns the media objects and the staging objects of the customer's
 --    imports, and 262's privacy_objects_unreferenced is restated with
---    wa_history_messages.media_path in its `used` list.
+--    wa_history_messages.media_path and thumb_path in its `used` list.
 --
 -- Refusals: ZWH01 HINT IMPORT_RUNNING (another import of the contact is
 -- queued or running), ZWH02 HINT NOT_QUEUED (start), ZWH03 HINT
@@ -127,6 +127,7 @@ CREATE TABLE IF NOT EXISTS public.wa_history_messages (
   media_name       text NULL,
   media_sha256     text NULL,
   media_missing    boolean NOT NULL DEFAULT false,
+  thumb_path       text NULL,                  -- the exporter's thumbnail, object in wa-history-media
   reply_to_key_id  text NULL,
   quoted_text      text NULL,
   reactions        jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -148,6 +149,11 @@ CREATE INDEX IF NOT EXISTS wa_history_messages_import
 -- The storage policy looks objects up by path.
 CREATE INDEX IF NOT EXISTS wa_history_messages_media_path
   ON public.wa_history_messages (media_path) WHERE media_path IS NOT NULL;
+-- thumb_path came after the table's first draft: a database that applied
+-- that draft gets it here (a no-op otherwise).
+ALTER TABLE public.wa_history_messages ADD COLUMN IF NOT EXISTS thumb_path text NULL;
+CREATE INDEX IF NOT EXISTS wa_history_messages_thumb_path
+  ON public.wa_history_messages (thumb_path) WHERE thumb_path IS NOT NULL;
 
 -- ------------------------------------------------------------
 -- 2. RLS: SELECT only, active account, staff, a contact the caller sees
@@ -245,8 +251,8 @@ $$;
 -- import_id and id are ignored: the scope is the import row's. A batch
 -- with any row lacking wa_key_id / from_me / sent_at / kind / raw is
 -- refused whole (22023 INVALID_ROW, DETAIL the 0-based index). sent_at is
--- an ISO timestamp or epoch seconds; media_path must sit under the
--- contact's own folder, so a row can never point the storage policy at
+-- an ISO timestamp or epoch seconds; media_path and thumb_path must sit
+-- under the contact's own folder, so a row can never point the storage policy at
 -- another customer's object.
 CREATE OR REPLACE FUNCTION public.wa_history_messages_add(p_import uuid, p_rows jsonb)
 RETURNS jsonb
@@ -265,6 +271,7 @@ DECLARE
   v_n      integer;
   v_sent   timestamptz;
   v_media  text;
+  v_thumb  text;
   v_react  jsonb;
 BEGIN
   SELECT * INTO imp FROM public.wa_history_imports x WHERE x.id = p_import FOR UPDATE;
@@ -301,17 +308,23 @@ BEGIN
       RAISE EXCEPTION 'wa_history_messages_add: row % media_path is outside the contact''s folder', i
         USING ERRCODE = '22023', HINT = 'INVALID_ROW', DETAIL = i::text;
     END IF;
+    v_thumb := nullif(r ->> 'thumb_path', '');
+    IF v_thumb IS NOT NULL AND (NOT starts_with(v_thumb, v_prefix) OR v_thumb ~ '(^|/)[.]{0,2}(/|$)'
+                                OR position('/' IN substr(v_thumb, length(v_prefix) + 1)) > 0) THEN
+      RAISE EXCEPTION 'wa_history_messages_add: row % thumb_path is outside the contact''s folder', i
+        USING ERRCODE = '22023', HINT = 'INVALID_ROW', DETAIL = i::text;
+    END IF;
     v_react := CASE WHEN jsonb_typeof(r -> 'reactions') = 'object' THEN r -> 'reactions' ELSE '{}'::jsonb END;
 
     INSERT INTO public.wa_history_messages (
       import_id, account_id, contact_id, wa_key_id, from_me, sent_at, sender, kind, body, caption,
-      media_path, media_mime, media_size, media_name, media_sha256, media_missing,
+      media_path, media_mime, media_size, media_name, media_sha256, media_missing, thumb_path,
       reply_to_key_id, quoted_text, reactions, raw)
     VALUES (
       imp.id, imp.account_id, imp.contact_id, r ->> 'wa_key_id', (r ->> 'from_me')::boolean, v_sent,
       r ->> 'sender', r ->> 'kind', r ->> 'body', r ->> 'caption',
       v_media, r ->> 'media_mime', (r ->> 'media_size')::bigint, r ->> 'media_name', r ->> 'media_sha256',
-      coalesce((r ->> 'media_missing')::boolean, false),
+      coalesce((r ->> 'media_missing')::boolean, false), v_thumb,
       r ->> 'reply_to_key_id', r ->> 'quoted_text', v_react, r -> 'raw')
     ON CONFLICT (account_id, contact_id, from_me, wa_key_id) DO NOTHING;
     GET DIAGNOSTICS v_n = ROW_COUNT;
@@ -403,8 +416,8 @@ $$;
 -- died between upload and insert does too. The grace is because an
 -- import (or a re-import, which re-uploads the same name and so bumps
 -- updated_at) uploads its media BEFORE inserting the rows that name it.
--- The same rule as section 6's `used` entry for this bucket: a row
--- naming the exact path keeps the object (messages_add pins a path to its
+-- The same rule as section 6's `used` entries for this bucket: a row
+-- naming the exact path (media_path or thumb_path) keeps the object (messages_add pins a path to its
 -- own account's folder, so the account filter there changes nothing).
 -- The caller removes the objects through the storage API: deleting the
 -- storage.objects row alone would leave the bytes. Mirrors 093's
@@ -420,7 +433,8 @@ AS $$
     FROM storage.objects o
    WHERE o.bucket_id = 'wa-history-media'
      AND GREATEST(o.created_at, o.updated_at) < now() - interval '24 hours'
-     AND NOT EXISTS (SELECT 1 FROM public.wa_history_messages w WHERE w.media_path = o.name)
+     AND NOT EXISTS (SELECT 1 FROM public.wa_history_messages w
+                      WHERE w.media_path = o.name OR w.thumb_path = o.name)
    ORDER BY o.created_at, o.name
    LIMIT GREATEST(LEAST(p_limit, 1000), 0)
 $$;
@@ -480,14 +494,14 @@ ON CONFLICT (id) DO UPDATE SET public = false;
 
 -- An object of wa-history-media is readable exactly while a history row
 -- the caller can see (the subquery runs under wa_history_messages_select)
--- names it. No INSERT/UPDATE/DELETE policy: the server writes with the
+-- names it in media_path or thumb_path. No INSERT/UPDATE/DELETE policy: the server writes with the
 -- service role. wa-history-staging has no client policy at all.
 DROP POLICY IF EXISTS "WhatsApp history media follows its message (select)" ON storage.objects;
 CREATE POLICY "WhatsApp history media follows its message (select)"
   ON storage.objects FOR SELECT TO authenticated
   USING (bucket_id = 'wa-history-media'
          AND EXISTS (SELECT 1 FROM public.wa_history_messages w
-                      WHERE w.media_path = objects.name));
+                      WHERE w.media_path = objects.name OR w.thumb_path = objects.name));
 
 -- ------------------------------------------------------------
 -- 5. PDPL: export and erase through privacy_extensions
@@ -514,7 +528,8 @@ AS $$
                   'sent_at', m.sent_at, 'sender', m.sender, 'kind', m.kind, 'body', m.body,
                   'caption', m.caption, 'media_path', m.media_path, 'media_mime', m.media_mime,
                   'media_size', m.media_size, 'media_name', m.media_name, 'media_sha256', m.media_sha256,
-                  'media_missing', m.media_missing, 'reply_to_key_id', m.reply_to_key_id,
+                  'media_missing', m.media_missing, 'thumb_path', m.thumb_path,
+                  'reply_to_key_id', m.reply_to_key_id,
                   'quoted_text', m.quoted_text, 'reactions', m.reactions, 'raw', m.raw)
                   ORDER BY m.sent_at, m.wa_key_id), '[]'::jsonb)
                   FROM public.wa_history_messages m
@@ -538,9 +553,10 @@ DECLARE
   v_i   integer;
 BEGIN
   SELECT coalesce(jsonb_agg(o), '[]'::jsonb) INTO v_obj FROM (
-    SELECT DISTINCT jsonb_build_object('bucket', 'wa-history-media', 'path', m.media_path) AS o
+    SELECT DISTINCT jsonb_build_object('bucket', 'wa-history-media', 'path', x.path) AS o
       FROM public.wa_history_messages m
-     WHERE m.account_id = p_account AND m.contact_id = p_contact AND m.media_path IS NOT NULL
+     CROSS JOIN LATERAL (VALUES (m.media_path), (m.thumb_path)) AS x(path)
+     WHERE m.account_id = p_account AND m.contact_id = p_contact AND x.path IS NOT NULL
     UNION ALL
     SELECT jsonb_build_object('bucket', 'wa-history-staging',
              'path', 'account-' || p_account::text || '/staging/' || i.id::text || '/' || p.part)
@@ -566,10 +582,11 @@ ON CONFLICT (name) DO UPDATE SET export_fn = excluded.export_fn, erase_fn = excl
 
 -- ------------------------------------------------------------
 -- 6. 262's privacy_objects_unreferenced, restated: wa_history_messages.
---    media_path joins `used` (bucket wa-history-media). The rest is 262's
---    body unchanged. Apply in order, once (see the header). Keep the
---    wa-history-media entry and wa_history_orphan_media (section 3) the
---    same rule: an exact media_path match keeps an object.
+--    media_path and thumb_path join `used` (bucket wa-history-media). The
+--    rest is 262's body unchanged. Apply in order, once (see the header).
+--    Keep the wa-history-media entries and wa_history_orphan_media
+--    (section 3) the same rule: an exact media_path or thumb_path match
+--    keeps an object.
 -- ------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.privacy_objects_unreferenced(p_account uuid, p_objects jsonb)
 RETURNS jsonb
@@ -626,7 +643,9 @@ BEGIN
     UNION ALL SELECT d.storage_bucket, d.storage_path FROM public.customer_documents d WHERE d.storage_path IS NOT NULL
     UNION ALL SELECT 'case-files', i.storage_path FROM public.intake_items i
     UNION ALL SELECT 'wa-history-media', w.media_path FROM public.wa_history_messages w
-              WHERE w.media_path IS NOT NULL AND w.account_id = p_account)
+              WHERE w.media_path IS NOT NULL AND w.account_id = p_account
+    UNION ALL SELECT 'wa-history-media', w.thumb_path FROM public.wa_history_messages w
+              WHERE w.thumb_path IS NOT NULL AND w.account_id = p_account)
   SELECT jsonb_agg(jsonb_build_object('bucket', c.bucket, 'path', c.path) ORDER BY c.bucket, c.path) INTO v_out
     FROM cand c
    WHERE NOT EXISTS (SELECT 1 FROM used u WHERE u.bucket = c.bucket AND u.path = c.path);
