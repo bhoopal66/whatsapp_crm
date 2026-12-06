@@ -38,6 +38,8 @@ const ALLOWED: Record<string, string> = {
   'src/components/chat/attachment-views.tsx url':
     'team chat: a signed link to a bucket of its own',
   'src/components/chat/composer.tsx chip.preview': LOCAL,
+  'src/components/wa-history/history-viewer.tsx url':
+    'WhatsApp history: a signed link to a bucket of its own (399), made on render',
   'src/components/chat/image-lightbox.tsx url':
     'team chat: a signed link to a bucket of its own',
   'src/components/context-menu/app-context-menu.tsx link.url':

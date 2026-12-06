@@ -1191,6 +1191,9 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'saved_messages',
             'shared_calls',
             'shared_conversations',
+            // 400: Team chat card of a WhatsApp history import (ids only;
+            // the history itself is wa_history_messages, PERSONAL).
+            'shared_wa_histories',
             'bank_workspaces',
             'bank_ws_pins',
             'bank_ws_threads',

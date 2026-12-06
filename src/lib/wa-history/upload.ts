@@ -131,7 +131,9 @@ export function uploadUrlFor(
 ): string | null {
   if (!location) return null;
   const id = location.split('?')[0].replace(/\/+$/, '').split('/').pop();
-  return id && /^[A-Za-z0-9_-]+$/.test(id) ? `${endpoint}/${id}` : null;
+  return id && /^[A-Za-z0-9_-]+$/.test(id)
+    ? `${endpoint}/${encodeURIComponent(id)}`
+    : null;
 }
 
 export function parseOffset(header: string | null): number | null {
