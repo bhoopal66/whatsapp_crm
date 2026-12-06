@@ -7953,6 +7953,40 @@
       "unavailable": "이 제안은 지금 사용할 수 없습니다.",
       "notForRole": "어시스턴트는 상담원 이상만 사용할 수 있습니다.",
       "footnote": "자동 생성 녹취록에서 숫자와 ID를 가린 채 만들었습니다. 확인하기 전에는 아무것도 만들어지지 않으며, 고객에게 아무것도 보내지 않습니다."
+    },
+    "callAnalysis": {
+      "analyse": "통화 분석",
+      "again": "다시 분석",
+      "notForRole": "통화 분석은 상담원 이상만 사용할 수 있습니다.",
+      "refused": "지금은 이 통화의 녹취록을 읽을 수 없어 분석할 수 없습니다.",
+      "sentimentLabel": "고객 분위기: {value}",
+      "sentiment": {
+        "positive": "긍정적",
+        "neutral": "중립",
+        "negative": "부정적",
+        "mixed": "혼합"
+      },
+      "engagementLabel": "참여도: {value}",
+      "engagement": {
+        "high": "높음",
+        "medium": "보통",
+        "low": "낮음"
+      },
+      "painPoints": "고충",
+      "keyPhrases": "핵심 문구",
+      "opportunities": "기회",
+      "competitors": "언급된 다른 은행 및 업체",
+      "nextSteps": "다음 단계",
+      "owner": {
+        "us": "우리",
+        "customer": "고객"
+      },
+      "coachingTitle": "코칭",
+      "score": "{score}/10",
+      "strengths": "잘한 점",
+      "improvements": "개선할 점",
+      "coachingNote": "팀 리더 이상과 통화 검토자만 볼 수 있습니다. 한 통화에 대한 기계의 견해이므로 함께 이야기해 보고 이것만으로 판단하지 마세요.",
+      "footnote": "{when}에 기계 녹취록으로 분석했으며 번호와 ID는 가려져 있습니다. 녹음과 대조한 뒤 활용하세요."
     }
   },
   "CallsPage": {

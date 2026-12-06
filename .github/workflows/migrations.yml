@@ -2086,3 +2086,10 @@ jobs:
       # Rolled back.
       - name: Verify ending a member's sessions (399)
         run: supabase db query --local --file supabase/ci/verify-end-member-sessions.sql
+
+      # Migration 400: a call's analysis. No client reads or writes it;
+      # it goes with its transcript (deleted, transcribed again, the
+      # recording erased); the export holds the insights, never the
+      # coaching; a customer's erasure takes it. Rolled back.
+      - name: Verify call analyses (400)
+        run: supabase db query --local --file supabase/ci/verify-call-analyses.sql

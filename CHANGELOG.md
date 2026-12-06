@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: sales call analysis
+
+- Under a call's transcript, **Analyse call** gives a sales report on the call: the customer's mood and engagement, pain points, key phrases, opportunities, other banks or providers they mentioned, and next steps for both sides. It is saved with the call, and **Analyse again** makes a fresh one.
+- Team leaders and up and call reviewers also see **coaching**: a score out of 10 for how the call was handled, what went well and what to change. Agents see the rest of the report, not their own score.
+- It uses the Assistant (the same switch and AI key as **Summarise**, agents and up). The model sees the transcript with numbers and IDs masked and no customer name or number. A report is removed with its transcript (retention, erasure, a deleted call), and a customer's data export includes it without the coaching. See [docs/call-transcripts.md](docs/call-transcripts.md).
+- **Migration required:** apply `supabase/migrations/400_call_analyses.sql` (needs 357).
+
 ### Changed: setting a member's password signs them out everywhere
 
 - When an owner or admin sets a member's password (Settings → Members), every session that login has is ended: each browser and device has to sign in again with the new password. Deactivating a member whose login no other workspace opens ends their sessions too, so reactivating them later does not bring old sessions back.

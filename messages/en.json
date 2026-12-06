@@ -7953,6 +7953,40 @@
       "unavailable": "This suggestion can't be used now.",
       "notForRole": "The Assistant is for agents and up.",
       "footnote": "From the machine transcript, with numbers and IDs masked. Nothing is created until you confirm, and nothing is sent to the customer."
+    },
+    "callAnalysis": {
+      "analyse": "Analyse call",
+      "again": "Analyse again",
+      "notForRole": "Call analysis is for agents and up.",
+      "refused": "This call's transcript can't be read now, so it can't be analysed.",
+      "sentimentLabel": "Customer mood: {value}",
+      "sentiment": {
+        "positive": "positive",
+        "neutral": "neutral",
+        "negative": "negative",
+        "mixed": "mixed"
+      },
+      "engagementLabel": "Engagement: {value}",
+      "engagement": {
+        "high": "high",
+        "medium": "medium",
+        "low": "low"
+      },
+      "painPoints": "Pain points",
+      "keyPhrases": "Key phrases",
+      "opportunities": "Opportunities",
+      "competitors": "Other banks and providers mentioned",
+      "nextSteps": "Next steps",
+      "owner": {
+        "us": "Us",
+        "customer": "Customer"
+      },
+      "coachingTitle": "Coaching",
+      "score": "{score}/10",
+      "strengths": "What went well",
+      "improvements": "What to change",
+      "coachingNote": "Seen only by team leaders and up and call reviewers. A machine's view of one call: talk it through, don't rely on it alone.",
+      "footnote": "Analysed {when} from the machine transcript, with numbers and IDs masked. Check it against the recording before relying on it."
     }
   },
   "CallsPage": {
