@@ -52,6 +52,7 @@ const ROUTE_TITLES: ReadonlyArray<readonly [string, string]> = [
   ['/pipelines', 'pipelines'],
   ['/journeys', 'journeys'],
   ['/live', 'liveView'],
+  ['/agent-reviews', 'agentReviews'],
   ['/team-activity', 'teamActivity'],
   ['/my-activity', 'myActivity'],
   // Reports (migrations 254-255): the landing and each report.

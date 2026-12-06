@@ -54,7 +54,7 @@ const LEADER = {
 };
 
 /** Team leader and up: the team group (the Mine / Team views are no rows). */
-const TEAM = ['/live', '/team-activity'];
+const TEAM = ['/live', '/agent-reviews', '/team-activity'];
 
 /** The HR area is one row; its screens are tabs (lib/hr/tabs.ts). */
 const HR_ROW = ['/hr'];
@@ -374,9 +374,14 @@ describe('visibleNavGroups', () => {
         ).toEqual([]);
     });
 
-    it('opens nothing else for an HR-only agent', () => {
+    // Agent reviews (migration 401): HR reads them, so an HR role opens
+    // that row too, and nothing else of the team group.
+    it('opens Agent reviews and nothing else for an HR-only agent', () => {
       const all = visibleNavGroups('agent', { hrRoles: roles('lead', 'lead') });
-      expect(layout(all)).toEqual({ ...AGENT, team: HR_ROW });
+      expect(layout(all)).toEqual({
+        ...AGENT,
+        team: ['/agent-reviews', ...HR_ROW],
+      });
     });
   });
 
@@ -528,8 +533,12 @@ describe('nav model', () => {
       // (migration 200): an `hr` row, gated by hrGateOpen, not minRole.
       const hrGuard = source.includes('HrAccessLayout');
       expect(!!item.hr, item.href).toBe(hrGuard);
+      // AgentReviewsLayout is team leader and up, plus anyone with an HR
+      // role (migration 401), whom `hrAlsoVisible` lets past minRole.
+      const reviewsGuard = source.includes('AgentReviewsLayout');
+      expect(!!item.hrAlsoVisible, item.href).toBe(reviewsGuard);
       const guard: AccountRole | undefined =
-        source.includes('TeamLeaderOnlyLayout') || reviewerGuard
+        source.includes('TeamLeaderOnlyLayout') || reviewerGuard || reviewsGuard
           ? 'team_leader'
           : source.includes('AdminOnlyLayout')
             ? 'admin'
@@ -551,7 +560,9 @@ describe('nav model', () => {
       const source = routeLayout(appDir, item.href);
       const guarded =
         /\b(Admin|TeamLeader|Agent|Staff)OnlyLayout\b/.test(source) ||
-        /\b(CallReviewer|HrAccess|ReportAccess)Layout\b/.test(source);
+        /\b(CallReviewer|HrAccess|ReportAccess|AgentReviews)Layout\b/.test(
+          source
+        );
       expect(!!item.guarded, item.href).toBe(guarded);
     }
   });

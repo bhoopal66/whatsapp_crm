@@ -76,6 +76,18 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   reviewer (the guard alone accepts an agent). `GET /api/v1/calls`
   (`calls:read`) never selects `notes`, `meta` or a recording, and
   leaves out internal and erased calls.
+- **Call analysis (400, `lib/call-analysis/*`).** `call_analyses`, one row
+  per call, made on demand only (never a cron): no client access, read on
+  the service role after the same `transcript` log row. It references
+  `call_transcripts` ON DELETE CASCADE and a trigger drops it when the
+  transcript's body changes, so it never outlives the words it describes.
+  `insights` go to whoever may read the transcript; `coaching` (and
+  `agent_score`) only to a team leader and up or a call reviewer, decided
+  in `analysisView` (the route never sends it otherwise). Running it is
+  the Assistant: `chatAssistGate`, the call read through `call_read` on
+  019a's router, the transcript masked (`transcriptForModel`), purpose
+  and usage mode `chat_assist`. The export carries `insights` only.
+  `verify-call-analyses.sql`.
 - **Erasure.** `pbx_erase_contact_calls` (owner-only, with a reason, refused
   under a legal hold) matches the contact, its phone candidates and
   `pbx_phone_variants` (↔ `phoneVariants` / `contactPhoneCandidates`), but a
