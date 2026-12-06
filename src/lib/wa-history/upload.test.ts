@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { contentSecurityPolicy } from '@/lib/csp';
 
@@ -16,6 +16,7 @@ import {
   tusHeaders,
   tusMetadata,
   uploadUrlFor,
+  xhrSend,
   type TusRequest,
   type TusResponse,
 } from './upload';
@@ -435,4 +436,83 @@ describe('resumableUpload', () => {
     ).rejects.toThrow();
     expect(server.requests.filter((r) => r.method === 'PATCH')).toHaveLength(1);
   });
+});
+
+describe('xhrSend', () => {
+  /** A fake XHR: the first PATCH never answers (it ends only by timing
+   *  out, and only if a timeout is set); everything else answers at once. */
+  function fakeXhrClass() {
+    const seen: { method: string; timeout: number }[] = [];
+    let patches = 0;
+    class FakeXhr {
+      method = '';
+      timeout = 0;
+      status = 0;
+      headers: Record<string, string> = {};
+      upload: { onprogress: ((e: { loaded: number }) => void) | null } = {
+        onprogress: null,
+      };
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      ontimeout: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      open(method: string) {
+        this.method = method;
+      }
+      setRequestHeader() {}
+      getResponseHeader(name: string) {
+        return this.headers[name.toLowerCase()] ?? null;
+      }
+      abort() {
+        this.onabort?.();
+      }
+      send(body: Blob | null) {
+        seen.push({ method: this.method, timeout: this.timeout });
+        if (this.method === 'PATCH' && ++patches === 1) {
+          if (this.timeout > 0) setTimeout(() => this.ontimeout?.(), 0);
+          return;
+        }
+        setTimeout(() => {
+          if (this.method === 'POST') {
+            this.status = 201;
+            this.headers.location = `${ENDPOINT}/upload-1`;
+          } else if (this.method === 'HEAD') {
+            this.status = 200;
+            this.headers['upload-offset'] = '0';
+          } else {
+            this.status = 204;
+            this.headers['upload-offset'] = String(body?.size ?? 0);
+          }
+          this.onload?.();
+        }, 0);
+      }
+    }
+    return { FakeXhr, seen };
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('times a stalled request out after 2 min, then resyncs and finishes', async () => {
+    const { FakeXhr, seen } = fakeXhrClass();
+    vi.stubGlobal('XMLHttpRequest', FakeXhr);
+
+    await resumableUpload({
+      endpoint: ENDPOINT,
+      bucket: 'b',
+      path: 'p',
+      file: new Blob([new Uint8Array(10)]),
+      auth: AUTH,
+      send: xhrSend,
+      sleep: async () => {},
+    });
+
+    expect(seen).toEqual([
+      { method: 'POST', timeout: 120_000 },
+      { method: 'PATCH', timeout: 120_000 },
+      { method: 'HEAD', timeout: 120_000 },
+      { method: 'PATCH', timeout: 120_000 },
+    ]);
+  }, 2000);
 });

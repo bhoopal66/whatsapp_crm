@@ -289,11 +289,18 @@ export async function resumableUpload(
   }
 }
 
+/** Per request: no answer in this long reads as no response (status 0). */
+export const XHR_TIMEOUT_MS = 120_000;
+
 /** The browser transport: XHR, for upload progress events. */
 export const xhrSend: TusSend = (req) =>
   new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(req.method, req.url);
+    // A stalled request (a dead connection the browser never notices)
+    // would hang the upload for good. 2 min covers a 6 MiB chunk on a
+    // slow link; a timeout is status 0, retried after a HEAD resync.
+    xhr.timeout = XHR_TIMEOUT_MS;
     for (const [k, v] of Object.entries(req.headers))
       xhr.setRequestHeader(k, v);
     if (req.onUploadProgress) {
