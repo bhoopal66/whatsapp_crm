@@ -15802,5 +15802,118 @@
     "unknownCustomer": "고객",
     "unknownPerson": "알 수 없는 사용자",
     "unassigned": "미배정"
+  },
+  "WaHistory": {
+    "title": "WhatsApp 기록",
+    "view": "보기",
+    "empty": "아직 가져온 WhatsApp 기록이 없습니다.",
+    "status": {
+      "queued": "대기 중",
+      "running": "가져오는 중…",
+      "done": "가져옴",
+      "failed": "실패"
+    },
+    "counts": "{messages, plural, other {메시지 #개}} (새 메시지 {inserted}개, 이미 있음 {duplicates}개)",
+    "mediaCounts": "미디어 {media}개, 누락 {missing}개",
+    "notConfigured": "가져오기가 꺼져 있습니다: 이 서버에 백업 리더가 설정되지 않았습니다.",
+    "exportJson": "JSON 내보내기",
+    "exportCsv": "CSV 내보내기",
+    "share": "팀 채팅에 공유",
+    "shareTitle": "WhatsApp 기록을 팀 채팅에 공유",
+    "shareDescription": "이 가져오기의 카드를 채널에 게시합니다. 이 고객을 볼 수 있는 동료만 세부 정보를 봅니다. 고객에게는 아무것도 전송되지 않습니다.",
+    "shareDefaultBody": "WhatsApp 기록을 공유했습니다.",
+    "errors": {
+      "unauthorized": "백업 리더가 서버의 자격 증명을 거부했습니다.",
+      "too_large": "파일이 리더가 허용하는 크기보다 큽니다.",
+      "busy": "백업 리더가 다른 가져오기를 처리 중입니다. 몇 분 후 다시 시도하세요.",
+      "bad_request": "리더가 요청을 이해하지 못했습니다.",
+      "bad_key": "키로 이 백업을 열 수 없습니다.",
+      "bad_backup": "백업 파일을 읽을 수 없습니다.",
+      "no_chat": "백업에서 이 고객의 채팅을 찾을 수 없습니다.",
+      "timeout": "백업을 읽는 데 시간이 너무 오래 걸렸습니다.",
+      "internal": "백업 리더에 오류가 발생했습니다.",
+      "unreachable": "백업 리더에 연결할 수 없습니다.",
+      "bad_response": "백업 리더가 읽을 수 없는 응답을 보냈습니다.",
+      "key_required": "이 백업에는 키가 필요합니다.",
+      "staged_size_mismatch": "업로드한 파일이 신고한 크기와 다릅니다.",
+      "staging_download_failed": "업로드한 파일을 가져올 수 없습니다.",
+      "bad_chat_json": "백업의 채팅을 읽을 수 없습니다.",
+      "foreign_jid": "백업에 이 고객의 것이 아닌 채팅이 있습니다.",
+      "bad_message": "백업의 메시지를 읽을 수 없습니다.",
+      "storage_upload_failed": "미디어를 저장할 수 없습니다.",
+      "insert_failed": "메시지를 저장할 수 없습니다.",
+      "stale": "가져오기가 끝나기 전에 중단되었습니다.",
+      "generic": "가져오기에 실패했습니다."
+    },
+    "routeErrors": {
+      "import_running": "이 고객의 가져오기가 이미 진행 중입니다.",
+      "not_queued": "이 가져오기는 이미 시작되었습니다.",
+      "extractor_not_configured": "가져오기가 꺼져 있습니다: 이 서버에 백업 리더가 설정되지 않았습니다.",
+      "bad_key": "키는 16진수 64자여야 합니다.",
+      "key_required": "이 백업에는 키가 필요합니다.",
+      "key_not_allowed": "이 백업 유형은 입력한 키를 받지 않습니다.",
+      "generic": "가져오기를 시작할 수 없습니다."
+    },
+    "importDialog": {
+      "title": "WhatsApp 기록 가져오기",
+      "description": "이 고객의 휴대폰에서 만든 WhatsApp 백업을 업로드하세요. 이 고객 번호와의 채팅이 고객 페이지에 추가됩니다.",
+      "warning": "키는 그 휴대폰의 모든 채팅을 엽니다. 이 고객의 채팅만 보관되고 나머지 채팅은 모두 버려지며, 키는 저장되지 않습니다.",
+      "source": "백업 유형",
+      "sources": {
+        "android_crypt15": "Android, 암호화됨 (crypt15)",
+        "android_crypt14": "Android, 암호화됨 (crypt14)",
+        "android_crypt12": "Android, 암호화됨 (crypt12)",
+        "android_plain": "Android, 암호화되지 않은 msgstore.db"
+      },
+      "files": {
+        "backup": "백업 파일 (msgstore.db)",
+        "key_file": "키 파일",
+        "wa_db": "연락처 데이터베이스 (wa.db)",
+        "media": "미디어 (WhatsApp Media 폴더의 zip)"
+      },
+      "optional": "(선택)",
+      "limit": "최대 {limit}.",
+      "problems": {
+        "missing": "파일을 선택하세요.",
+        "empty": "빈 파일입니다.",
+        "too_large": "이 파일은 {limit}보다 큽니다."
+      },
+      "key": "키 (16진수 64자)",
+      "keyHint": "휴대폰의 종단 간 암호화 백업 설정에 있는 64자 키입니다.",
+      "uploading": "{file} 업로드 중… {percent}%",
+      "uploadFailed": "{file}을(를) 업로드할 수 없습니다.",
+      "started": "가져오기를 시작했습니다. 몇 분 정도 걸릴 수 있습니다.",
+      "cancel": "취소",
+      "submit": "가져오기"
+    },
+    "viewer": {
+      "title": "WhatsApp 기록",
+      "search": "기록 검색",
+      "searchAction": "검색",
+      "empty": "이 기록에 메시지가 없습니다.",
+      "noMatches": "일치하는 메시지가 없습니다.",
+      "loadOlder": "이전 메시지 불러오기",
+      "us": "우리",
+      "customer": "고객",
+      "mediaMissing": "백업에 미디어가 없음",
+      "showMedia": "미디어 보기",
+      "mediaFailed": "미디어를 열 수 없습니다.",
+      "reaction": "{emoji} × {count}",
+      "kinds": {
+        "text": "텍스트",
+        "image": "사진",
+        "video": "동영상",
+        "audio": "오디오",
+        "voice": "음성 메시지",
+        "document": "문서",
+        "sticker": "스티커",
+        "location": "위치",
+        "contact": "연락처",
+        "system": "시스템",
+        "deleted": "삭제됨",
+        "other": "기타"
+      }
+    },
+    "import": "가져오기"
   }
 }

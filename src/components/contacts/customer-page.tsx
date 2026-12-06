@@ -119,6 +119,7 @@ import { DocumentsCard } from './customer/documents-card';
 import { CustomerHeader } from './customer/customer-header';
 import { FailedLine } from './customer/failed-line';
 import { RecordingPlayer } from './recording-player';
+import { WaHistoryCard } from '@/components/wa-history/wa-history-card';
 
 /** The view on screen, tagged with the contact it belongs to. */
 interface Held {
@@ -785,6 +786,10 @@ export function CustomerPage({
           <DealsCard key={`deals:${contactId}`} contactId={contactId} />
           {canSeeCases && <CasesCard contactId={contactId} />}
           <DocumentsCard key={`docs:${contactId}`} contactId={contactId} />
+          <WaHistoryCard
+            key={`wa-history:${contactId}`}
+            contactId={contactId}
+          />
           <Card title={tl('openTasks')}>
             {sections.tasks === 'loading' ? (
               <div

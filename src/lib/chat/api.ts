@@ -330,7 +330,13 @@ export const shareCall = (
  */
 export const shareWaHistory = (
   sb: SupabaseClient,
-  i: { channelId: string; importId: string; body: string; clientId: string }
+  i: {
+    channelId: string;
+    importId: string;
+    body: string;
+    /** Missing outside a secure context (see `newPostId`): one is made here. */
+    clientId: string | undefined;
+  }
 ): Promise<string> =>
   // Not rpcOnce: 400 has only the signature with the client id, so
   // there is no older one to fall back to.
@@ -338,8 +344,23 @@ export const shareWaHistory = (
     p_channel: i.channelId,
     p_import: i.importId,
     p_body: i.body,
-    p_client_id: i.clientId,
+    p_client_id: i.clientId ?? randomUuidV4(),
   });
+
+/**
+ * A v4 uuid from `getRandomValues`, which (unlike `randomUUID`) exists on
+ * plain http. Only names a share for once-only posting; not a secret.
+ */
+export function randomUuidV4(
+  fill: (b: Uint8Array) => Uint8Array = (b) =>
+    globalThis.crypto.getRandomValues(b)
+): string {
+  const b = fill(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 
 export const editMessage = (
   sb: SupabaseClient,
