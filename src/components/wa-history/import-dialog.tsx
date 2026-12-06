@@ -2,7 +2,9 @@
 
 // Import a customer's WhatsApp history from a phone backup (migration
 // 399): POST …/imports for signed upload slots, upload each file to the
-// private staging bucket, then POST …/start with the key. The key lives
+// private staging bucket (resumable TUS from 6 MiB up, authorised by the
+// slot's signed token: lib/wa-history/upload.ts), then POST …/start with
+// the key. The key lives
 // only in this component's state: never logged, never stored, cleared on
 // submit, on close and on unmount.
 
@@ -23,6 +25,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { createClient } from '@/lib/supabase/client';
+import { publicSupabaseUrl } from '@/lib/supabase/urls';
 import {
   WA_HISTORY_LIMITS,
   WA_HISTORY_SOURCES,
@@ -39,6 +42,12 @@ import {
   type WaHistoryFileSlot,
   type WaHistorySourceUi,
 } from '@/lib/wa-history/ui';
+import {
+  resumableUpload,
+  shouldUploadResumably,
+  tusEndpoint,
+  xhrSend,
+} from '@/lib/wa-history/upload';
 
 type Files = Record<WaHistoryFileSlot, File | null>;
 const NO_FILES: Files = {
@@ -78,12 +87,15 @@ export function ImportDialog({
   } | null>(null);
   const [shown, setShown] = useState(false);
   const closed = useRef(false);
+  const aborter = useRef<AbortController | null>(null);
 
   // Unmount drops the key with everything else; this marks any upload
-  // still running as abandoned so it starts nothing after it.
+  // still running as abandoned (and cuts a resumable one off mid-file)
+  // so it starts nothing after it.
   useEffect(
     () => () => {
       closed.current = true;
+      aborter.current?.abort();
     },
     []
   );
@@ -140,10 +152,41 @@ export function ImportDialog({
         if (closed.current) return;
         if (!up) return fail(null);
         setProgress({ file: slot, percent: uploadPercent(done, total) });
-        const { error } = await sb.storage
-          .from('wa-history-staging')
-          .uploadToSignedUrl(up.path, up.token, file);
-        if (error) {
+        const before = done;
+        let uploaded: boolean;
+        if (shouldUploadResumably(file.size)) {
+          aborter.current = new AbortController();
+          uploaded = await resumableUpload({
+            endpoint: tusEndpoint(publicSupabaseUrl()),
+            bucket: 'wa-history-staging',
+            path: up.path,
+            file,
+            auth: {
+              token: up.token,
+              apiKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+            },
+            send: xhrSend,
+            signal: aborter.current.signal,
+            onProgress: (sent) => {
+              const percent = uploadPercent(before + sent, total);
+              setProgress((p) =>
+                p?.file === slot && p.percent === percent
+                  ? p
+                  : { file: slot, percent }
+              );
+            },
+          }).then(
+            () => true,
+            () => false
+          );
+        } else {
+          const { error } = await sb.storage
+            .from('wa-history-staging')
+            .uploadToSignedUrl(up.path, up.token, file);
+          uploaded = !error;
+        }
+        if (closed.current) return;
+        if (!uploaded) {
           toast.error(t('uploadFailed', { file: t(`files.${slot}`) }));
           setBusy(false);
           setProgress(null);

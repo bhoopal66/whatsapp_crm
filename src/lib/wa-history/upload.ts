@@ -1,0 +1,317 @@
+/**
+ * Resumable (TUS) upload of a WhatsApp history file to the private
+ * staging bucket (migration 399).
+ *
+ * Why TUS: Storage's standard upload is one request capped by the
+ * server's global file-size limit (50 MB by default), and a single
+ * multi-GB request dies with the first network blip. A backup can be
+ * 1 GiB and a media zip 4 GiB.
+ *
+ * Why the signed route: storage-api >= v1.2.0 serves TUS at
+ * `/upload/resumable/sign` and authorises every request with the
+ * `createSignedUploadUrl` token in `x-signature` (lifecycle.ts,
+ * `verifySignedUploadRequest`): the token is bound to `bucket/path`,
+ * carries the upsert flag and its expiry, and needs no user JWT. So
+ * staging keeps "no client policy at all" — the browser never gets an
+ * INSERT grant on `wa-history-staging`.
+ *
+ * Every request re-checks the token, so the whole upload has to finish
+ * within its lifetime (`UPLOAD_SIGNED_URL_EXPIRATION_TIME`; 2 hours on
+ * Supabase Cloud and in the self-host compose file). See
+ * scripts/wa-extractor/README.md ("Supabase settings for uploads").
+ *
+ * Nothing secret but the upload token travels: the backup KEY is never
+ * an input here (it goes only in the /start body, after the uploads).
+ *
+ * The loop takes its transport (`send`) and clock (`sleep`) as
+ * arguments so it runs in node tests; `xhrSend` is the browser one
+ * (XHR, because fetch reports no upload progress).
+ */
+
+/** Supabase requires exactly 6 MiB per PATCH, except the last. */
+export const TUS_CHUNK_SIZE = 6 * 1024 * 1024;
+export const TUS_VERSION = '1.0.0';
+
+/** Signed-token TUS endpoint under the browser-facing Supabase origin. */
+export function tusEndpoint(publicUrl: string): string {
+  return `${publicUrl.replace(/\/+$/, '')}/storage/v1/upload/resumable/sign`;
+}
+
+/** Below one chunk the standard signed upload is one request anyway. */
+export function shouldUploadResumably(size: number): boolean {
+  return size >= TUS_CHUNK_SIZE;
+}
+
+/** The byte range of the PATCH starting at `offset`. */
+export function chunkRange(
+  offset: number,
+  size: number
+): { start: number; end: number } {
+  return { start: offset, end: Math.min(offset + TUS_CHUNK_SIZE, size) };
+}
+
+function base64Utf8(value: string): string {
+  let bin = '';
+  for (const b of new TextEncoder().encode(value))
+    bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+/** `Upload-Metadata`: what storage-api reads to name the object. */
+export function tusMetadata(
+  bucket: string,
+  path: string,
+  contentType: string
+): string {
+  return [
+    ['bucketName', bucket],
+    ['objectName', path],
+    ['contentType', contentType || 'application/octet-stream'],
+  ]
+    .map(([k, v]) => `${k} ${base64Utf8(v)}`)
+    .join(',');
+}
+
+export interface TusAuth {
+  /** The `createSignedUploadUrl` token for this one object. */
+  token: string;
+  /** The public anon key: the API gateway wants one on every request. */
+  apiKey: string;
+}
+
+type TusStep =
+  | { kind: 'create'; length: number; metadata: string }
+  | { kind: 'patch'; offset: number }
+  | { kind: 'head' };
+
+/**
+ * Headers for one TUS request. The only credential is the per-object
+ * upload token; no user JWT, and no way to pass anything else in.
+ */
+export function tusHeaders(
+  auth: TusAuth,
+  step: TusStep
+): Record<string, string> {
+  const base = {
+    'Tus-Resumable': TUS_VERSION,
+    apikey: auth.apiKey,
+    'x-signature': auth.token,
+  };
+  switch (step.kind) {
+    case 'create':
+      return {
+        ...base,
+        'Upload-Length': String(step.length),
+        'Upload-Metadata': step.metadata,
+      };
+    case 'patch':
+      return {
+        ...base,
+        'Upload-Offset': String(step.offset),
+        'Content-Type': 'application/offset+octet-stream',
+      };
+    case 'head':
+      return base;
+    default: {
+      const never: never = step;
+      return never;
+    }
+  }
+}
+
+/**
+ * The upload's own URL: the last segment of `Location` under OUR
+ * endpoint. storage-api builds `Location` from forwarded headers, which a
+ * self-hosted proxy may set to an internal host; and the token must never
+ * be sent to any origin but the Supabase one.
+ */
+export function uploadUrlFor(
+  endpoint: string,
+  location: string | null
+): string | null {
+  if (!location) return null;
+  const id = location.split('?')[0].replace(/\/+$/, '').split('/').pop();
+  return id && /^[A-Za-z0-9_-]+$/.test(id) ? `${endpoint}/${id}` : null;
+}
+
+export function parseOffset(header: string | null): number | null {
+  if (header === null || !/^\d+$/.test(header)) return null;
+  return Number(header);
+}
+
+/**
+ * Worth retrying: no response (0), offset conflict (409, resync first),
+ * locked by a dying request (423), rate limited (429), server error. Any
+ * other 4xx (a bad or expired token, a size limit) won't get better.
+ */
+export function isRetryable(status: number): boolean {
+  return (
+    status === 0 ||
+    status === 409 ||
+    status === 423 ||
+    status === 429 ||
+    status >= 500
+  );
+}
+
+export const TUS_MAX_RETRIES = 8;
+
+/** Backoff before retry `attempt` (0-based): 1s doubling to 30s; null = give up. */
+export function retryDelay(attempt: number): number | null {
+  if (attempt >= TUS_MAX_RETRIES) return null;
+  return Math.min(1000 * 2 ** attempt, 30_000);
+}
+
+export interface TusRequest {
+  method: 'POST' | 'PATCH' | 'HEAD';
+  url: string;
+  headers: Record<string, string>;
+  body?: Blob;
+  onUploadProgress?: (loaded: number) => void;
+  signal?: AbortSignal;
+}
+
+/** status 0 means no response (network error). Aborting rejects. */
+export interface TusResponse {
+  status: number;
+  header: (name: string) => string | null;
+}
+
+export type TusSend = (req: TusRequest) => Promise<TusResponse>;
+
+export class TusUploadError extends Error {
+  constructor(readonly status: number) {
+    super(`resumable upload failed (${status})`);
+    this.name = 'TusUploadError';
+  }
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export interface ResumableUploadOptions {
+  endpoint: string;
+  bucket: string;
+  path: string;
+  file: Blob;
+  auth: TusAuth;
+  send: TusSend;
+  /** Bytes of this file the server holds or is receiving. */
+  onProgress?: (sentBytes: number) => void;
+  signal?: AbortSignal;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+}
+
+export async function resumableUpload(
+  o: ResumableUploadOptions
+): Promise<void> {
+  const sleep = o.sleep ?? abortableSleep;
+  const size = o.file.size;
+  let attempt = 0;
+  // Throws once the failures run out; otherwise waits out the backoff.
+  const backoff = async (status: number) => {
+    if (!isRetryable(status)) throw new TusUploadError(status);
+    const delay = retryDelay(attempt++);
+    if (delay === null) throw new TusUploadError(status);
+    await sleep(delay, o.signal);
+  };
+
+  let url: string | null = null;
+  while (!url) {
+    o.signal?.throwIfAborted();
+    const res = await o.send({
+      method: 'POST',
+      url: o.endpoint,
+      headers: tusHeaders(o.auth, {
+        kind: 'create',
+        length: size,
+        metadata: tusMetadata(o.bucket, o.path, o.file.type),
+      }),
+      signal: o.signal,
+    });
+    if (res.status === 201) {
+      url = uploadUrlFor(o.endpoint, res.header('Location'));
+      if (!url) throw new TusUploadError(res.status);
+    } else {
+      await backoff(res.status);
+    }
+  }
+
+  let offset = 0;
+  attempt = 0;
+  while (offset < size) {
+    o.signal?.throwIfAborted();
+    const { start, end } = chunkRange(offset, size);
+    const res = await o.send({
+      method: 'PATCH',
+      url,
+      headers: tusHeaders(o.auth, { kind: 'patch', offset: start }),
+      body: o.file.slice(start, end),
+      onUploadProgress: (n) => o.onProgress?.(start + Math.min(n, end - start)),
+      signal: o.signal,
+    });
+    const next =
+      res.status === 204 ? parseOffset(res.header('Upload-Offset')) : null;
+    if (next !== null && next > offset && next <= size) {
+      offset = next;
+      attempt = 0;
+      o.onProgress?.(offset);
+      continue;
+    }
+    // A 204 that didn't move the offset is a failure like any other.
+    await backoff(res.status === 204 ? 0 : res.status);
+    // Ask the server where it stands before sending again.
+    const head = await o.send({
+      method: 'HEAD',
+      url,
+      headers: tusHeaders(o.auth, { kind: 'head' }),
+      signal: o.signal,
+    });
+    const held =
+      head.status === 200 ? parseOffset(head.header('Upload-Offset')) : null;
+    if (held !== null && held <= size) offset = held;
+    else if (!isRetryable(head.status) && head.status !== 200)
+      throw new TusUploadError(head.status);
+  }
+}
+
+/** The browser transport: XHR, for upload progress events. */
+export const xhrSend: TusSend = (req) =>
+  new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(req.method, req.url);
+    for (const [k, v] of Object.entries(req.headers))
+      xhr.setRequestHeader(k, v);
+    if (req.onUploadProgress) {
+      const report = req.onUploadProgress;
+      xhr.upload.onprogress = (e) => report(e.loaded);
+    }
+    const onAbort = () => xhr.abort();
+    req.signal?.addEventListener('abort', onAbort, { once: true });
+    const settle = () => req.signal?.removeEventListener('abort', onAbort);
+    xhr.onload = () => {
+      settle();
+      resolve({ status: xhr.status, header: (n) => xhr.getResponseHeader(n) });
+    };
+    xhr.onerror = xhr.ontimeout = () => {
+      settle();
+      resolve({ status: 0, header: () => null });
+    };
+    xhr.onabort = () => {
+      settle();
+      reject(req.signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    xhr.send(req.body ?? null);
+  });

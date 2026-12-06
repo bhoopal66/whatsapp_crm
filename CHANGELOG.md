@@ -17,6 +17,7 @@ and polish.
 - **Migration required:** apply `399_wa_history.sql` once, after 262 (it restates 262's `privacy_objects_unreferenced`; re-applying 262 later needs 399 re-applied).
 - Adds the tables, access rules, private storage buckets and privacy export/erase for importing a customer's full WhatsApp history from an Android backup, plus the locked-down extractor container in `scripts/wa-extractor/`. There is no screen yet.
 - The automations cron now runs an hourly clean-up: an import stuck for 3 hours is marked failed, the uploaded phone backup, key file and media zip of a finished import are deleted, and the media of a deleted contact's history is removed.
+- The import dialog uploads a phone backup or media zip of 6 MB or more in resumable 6 MB pieces, with a live progress bar and automatic retries, so multi-GB files survive a dropped connection. Self-hosters: raise Storage's global file-size limit (`FILE_SIZE_LIMIT`) to at least 4 GiB; see `scripts/wa-extractor/README.md`.
 
 ### Fixed: the public API reads times strictly in the calls list and on tasks
 
