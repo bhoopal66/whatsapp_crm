@@ -320,6 +320,28 @@ export const shareCall = (
     i.clientId
   );
 
+/**
+ * Posts a card of a WhatsApp history import (400). As for a call, the
+ * body is the sharer's comment and carries no customer detail; the card's
+ * details reach only people who may view the contact when they read it.
+ */
+export const shareWaHistory = (
+  sb: SupabaseClient,
+  i: {
+    channelId: string;
+    importId: string;
+    body: string;
+    /** Names this share; a repeat of it is answered with the first card. */
+    clientId?: string;
+  }
+): Promise<string> =>
+  rpcOnce(
+    sb,
+    'chat_share_wa_history',
+    { p_channel: i.channelId, p_import: i.importId, p_body: i.body },
+    i.clientId
+  );
+
 export const editMessage = (
   sb: SupabaseClient,
   i: { messageId: string; body: string }

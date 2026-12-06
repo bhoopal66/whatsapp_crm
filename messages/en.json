@@ -15787,5 +15787,118 @@
     "unknownCustomer": "Customer",
     "unknownPerson": "Unknown person",
     "unassigned": "Unassigned"
+  },
+  "WaHistory": {
+    "title": "WhatsApp history",
+    "view": "View",
+    "empty": "No WhatsApp history imported yet.",
+    "status": {
+      "queued": "Queued",
+      "running": "Importing…",
+      "done": "Imported",
+      "failed": "Failed"
+    },
+    "counts": "{messages, plural, one {# message} other {# messages}} ({inserted} new, {duplicates} already here)",
+    "mediaCounts": "{media} media, {missing} missing",
+    "notConfigured": "Importing is off: the backup reader is not set up on this server.",
+    "exportJson": "Export JSON",
+    "exportCsv": "Export CSV",
+    "share": "Share to team chat",
+    "shareTitle": "Share WhatsApp history to team chat",
+    "shareDescription": "Posts a card of this import to a channel. Only colleagues who may see this customer see its details. Nothing is sent to the customer.",
+    "shareDefaultBody": "Shared a WhatsApp history.",
+    "errors": {
+      "unauthorized": "The backup reader refused the server's credentials.",
+      "too_large": "A file is larger than the reader accepts.",
+      "busy": "The backup reader is busy with another import. Try again in a few minutes.",
+      "bad_request": "The reader could not understand the request.",
+      "bad_key": "The key does not open this backup.",
+      "bad_backup": "The backup file could not be read.",
+      "no_chat": "This customer's chat was not found in the backup.",
+      "timeout": "Reading the backup took too long.",
+      "internal": "The backup reader failed.",
+      "unreachable": "The backup reader could not be reached.",
+      "bad_response": "The backup reader sent an answer that could not be read.",
+      "key_required": "This backup needs a key.",
+      "staged_size_mismatch": "An uploaded file does not match its declared size.",
+      "staging_download_failed": "The uploaded files could not be fetched.",
+      "bad_chat_json": "The chat in the backup could not be read.",
+      "foreign_jid": "The backup held a chat that is not this customer's.",
+      "bad_message": "A message in the backup could not be read.",
+      "storage_upload_failed": "Media could not be saved.",
+      "insert_failed": "Messages could not be saved.",
+      "stale": "The import stopped before it finished.",
+      "generic": "The import failed."
+    },
+    "routeErrors": {
+      "import_running": "An import for this customer is already running.",
+      "not_queued": "This import has already started.",
+      "extractor_not_configured": "Importing is off: the backup reader is not set up on this server.",
+      "bad_key": "The key must be 64 hexadecimal characters.",
+      "key_required": "This backup needs a key.",
+      "key_not_allowed": "This backup type takes no typed key.",
+      "generic": "The import could not be started."
+    },
+    "importDialog": {
+      "title": "Import WhatsApp history",
+      "description": "Upload a WhatsApp backup from this customer's phone. The chat with this customer's number is added to the customer page.",
+      "warning": "The key opens every chat on that phone. Only this customer's chat is kept; every other chat is discarded, and the key is not stored.",
+      "source": "Backup type",
+      "sources": {
+        "android_crypt15": "Android, encrypted (crypt15)",
+        "android_crypt14": "Android, encrypted (crypt14)",
+        "android_crypt12": "Android, encrypted (crypt12)",
+        "android_plain": "Android, unencrypted msgstore.db"
+      },
+      "files": {
+        "backup": "Backup file (msgstore.db)",
+        "key_file": "Key file",
+        "wa_db": "Contacts database (wa.db)",
+        "media": "Media (zip of the WhatsApp Media folder)"
+      },
+      "optional": "(optional)",
+      "limit": "Up to {limit}.",
+      "problems": {
+        "missing": "Choose a file.",
+        "empty": "This file is empty.",
+        "too_large": "This file is larger than {limit}."
+      },
+      "key": "Key (64 hexadecimal characters)",
+      "keyHint": "The 64-character key from the phone's end-to-end encrypted backup settings.",
+      "uploading": "Uploading {file}… {percent}%",
+      "uploadFailed": "Couldn't upload {file}.",
+      "started": "Import started. It may take several minutes.",
+      "cancel": "Cancel",
+      "submit": "Import"
+    },
+    "viewer": {
+      "title": "WhatsApp history",
+      "search": "Search the history",
+      "searchAction": "Search",
+      "empty": "No messages in this history.",
+      "noMatches": "No messages match.",
+      "loadOlder": "Load older",
+      "us": "Us",
+      "customer": "Customer",
+      "mediaMissing": "Media not in the backup",
+      "showMedia": "Show media",
+      "mediaFailed": "Couldn't open the media.",
+      "reaction": "{emoji} × {count}",
+      "kinds": {
+        "text": "Text",
+        "image": "Photo",
+        "video": "Video",
+        "audio": "Audio",
+        "voice": "Voice message",
+        "document": "Document",
+        "sticker": "Sticker",
+        "location": "Location",
+        "contact": "Contact",
+        "system": "System",
+        "deleted": "Deleted",
+        "other": "Other"
+      }
+    },
+    "import": "Import"
   }
 }
