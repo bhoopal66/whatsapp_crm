@@ -1,0 +1,374 @@
+/**
+ * WhatsApp history import (migration 399), the background half: the
+ * staged files to the extractor sidecar, its zip into
+ * `wa_history_messages`, media into `wa-history-media`. Server-only; the
+ * start route calls `wa_history_import_start` first and runs this inside
+ * `after()`, so the import is already `running`.
+ *
+ * Never throws: every failure finishes the import `failed` with a code
+ * (`^[a-z_]{1,40}$`, never free text). Whatever happens, the zip is
+ * closed, all four staged objects are removed and the temp dir deleted.
+ * Logs carry ids, counts, durations and codes only: never the phone
+ * number, message text or the backup's key. The key is passed to the
+ * extractor and dropped right after; no rpc or storage call, log, error
+ * or returned value ever carries it.
+ *
+ * Staged objects (`wa-history-staging`, `account-<a>/staging/<import>/
+ * {backup,key_file,wa_db,media}`) are listed for their exact sizes,
+ * because the extractor client sends each part with a fixed length.
+ * Media is hashed, then uploaded once per file to `wa-history-media` as
+ * `account-<a>/wa-history/<contact>/<sha256>.<ext>` (upsert false; an
+ * object already there is the same bytes, so "already exists" is success).
+ * `calls.json` records become `system` rows, `raw` verbatim.
+ *
+ * No AI is called on this path, so `assertAiTransfer` does not apply.
+ */
+import { createHash } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import type { Readable } from 'node:stream';
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+import {
+  extractHistory,
+  ExtractorPartError,
+  type ExtractorConfig,
+  type ExtractorFilePart,
+  type WaHistorySource,
+} from './extractor-client';
+import {
+  parseCallsJson,
+  parseChatJson,
+  WaHistoryParseError,
+  type WaHistoryRow,
+} from './parse';
+import {
+  WA_HISTORY_MEDIA_BUCKET,
+  WA_HISTORY_STAGING_BUCKET,
+} from './housekeeping';
+import { readExtractorZip, WaHistoryZipError, type ExtractorZip } from './zip';
+
+export type WaHistoryAdmin = Pick<SupabaseClient, 'rpc'> & {
+  storage: SupabaseClient['storage'];
+};
+
+export interface WaHistoryCounts {
+  message_count: number;
+  inserted_count: number;
+  duplicate_count: number;
+  media_count: number;
+  media_missing_count: number;
+  chat_name: string | null;
+}
+
+export const STAGED_PARTS = ['backup', 'key_file', 'wa_db', 'media'] as const;
+type StagedPart = (typeof STAGED_PARTS)[number];
+
+/** One `wa_history_messages_add` call: at most this many rows ... */
+export const INSERT_BATCH_ROWS = 500;
+/** ... and about this many bytes of JSON (a larger row goes alone). */
+export const INSERT_BATCH_JSON_BYTES = 5 * 1024 * 1024;
+
+const CODE_RE = /^[a-z_]{1,40}$/;
+
+/** A failure that finishes the import with `code`. */
+class ImportFailure extends Error {
+  constructor(readonly code: string) {
+    super(code);
+    this.name = 'ImportFailure';
+  }
+}
+
+export function stagingPrefix(accountId: string, importId: string): string {
+  return `account-${accountId}/staging/${importId}`;
+}
+
+/** The object's extension: lowercase alphanumerics, else `bin`. */
+export function mediaExtension(entry: string): string {
+  const base = entry.split('/').pop() ?? '';
+  const dot = base.lastIndexOf('.');
+  const ext = dot > 0 ? base.slice(dot + 1).toLowerCase() : '';
+  return /^[a-z0-9]{1,10}$/.test(ext) ? ext : 'bin';
+}
+
+function isAlreadyExists(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as {
+    status?: unknown;
+    statusCode?: unknown;
+    message?: unknown;
+  };
+  return (
+    e.status === 409 ||
+    e.statusCode === '409' ||
+    (typeof e.message === 'string' && /already exists/i.test(e.message))
+  );
+}
+
+/** Rows into `messages_add` batches: ≤ 500 rows and ≈ 5 MB of JSON. */
+export function batchRows(
+  rows: WaHistoryRow[],
+  maxRows = INSERT_BATCH_ROWS,
+  maxBytes = INSERT_BATCH_JSON_BYTES
+): WaHistoryRow[][] {
+  const batches: WaHistoryRow[][] = [];
+  let cur: WaHistoryRow[] = [];
+  let bytes = 2; // "[]"
+  for (const row of rows) {
+    const len = Buffer.byteLength(JSON.stringify(row)) + 1; // and a comma
+    if (cur.length > 0 && (cur.length >= maxRows || bytes + len > maxBytes)) {
+      batches.push(cur);
+      cur = [];
+      bytes = 2;
+    }
+    cur.push(row);
+    bytes += len;
+  }
+  if (cur.length > 0) batches.push(cur);
+  return batches;
+}
+
+async function hashEntry(
+  zip: ExtractorZip,
+  entry: string
+): Promise<{ sha256: string; size: number }> {
+  const hash = createHash('sha256');
+  let size = 0;
+  for await (const chunk of (await zip.openMedia(
+    entry
+  )) as AsyncIterable<Buffer>) {
+    size += chunk.byteLength;
+    hash.update(chunk);
+  }
+  return { sha256: hash.digest('hex'), size };
+}
+
+interface StoredMedia {
+  path: string;
+  size: number;
+  sha256: string;
+}
+
+async function storeMedia(
+  admin: WaHistoryAdmin,
+  zip: ExtractorZip,
+  rows: { row: WaHistoryRow; mediaEntry: string | null }[],
+  folder: string
+): Promise<void> {
+  const stored = new Map<string, StoredMedia>();
+  // Two entries with the same bytes are one object: upload it once.
+  const uploaded = new Set<string>();
+  for (const { row, mediaEntry } of rows) {
+    if (!mediaEntry) continue;
+    if (!zip.media.has(mediaEntry)) {
+      row.media_missing = true;
+      continue;
+    }
+    let media = stored.get(mediaEntry);
+    if (!media) {
+      const { sha256, size } = await hashEntry(zip, mediaEntry);
+      const path = `${folder}/${sha256}.${mediaExtension(mediaEntry)}`;
+      let body: Readable | null = null;
+      if (!uploaded.has(path))
+        try {
+          body = await zip.openMedia(mediaEntry);
+          const { error } = await admin.storage
+            .from(WA_HISTORY_MEDIA_BUCKET)
+            .upload(path, body, {
+              upsert: false,
+              contentType: row.media_mime ?? 'application/octet-stream',
+            });
+          if (error && !isAlreadyExists(error))
+            throw new ImportFailure('storage_upload_failed');
+          uploaded.add(path);
+        } catch (err) {
+          if (err instanceof ImportFailure || err instanceof WaHistoryZipError)
+            throw err;
+          throw new ImportFailure('storage_upload_failed');
+        } finally {
+          body?.destroy();
+        }
+      media = { path, size, sha256 };
+      stored.set(mediaEntry, media);
+    }
+    row.media_path = media.path;
+    row.media_size = media.size;
+    row.media_sha256 = media.sha256;
+    row.media_missing = false;
+  }
+}
+
+function codeOf(err: unknown): string {
+  let code = 'internal';
+  if (
+    err instanceof ImportFailure ||
+    err instanceof WaHistoryParseError ||
+    err instanceof WaHistoryZipError ||
+    err instanceof ExtractorPartError
+  )
+    code = err.code;
+  return CODE_RE.test(code) ? code : 'internal';
+}
+
+export async function runImport(args: {
+  admin: WaHistoryAdmin;
+  accountId: string;
+  contactId: string;
+  importId: string;
+  source: WaHistorySource;
+  phoneDigits: string;
+  key: string | null;
+  config: ExtractorConfig;
+  fetchImpl?: typeof fetch;
+}): Promise<
+  | { status: 'done'; counts: WaHistoryCounts }
+  | { status: 'failed'; code: string }
+> {
+  // Nothing below reads `args` again: the key lives only in `key`.
+  const { admin, accountId, contactId, importId, source, phoneDigits } = args;
+  const { config, fetchImpl } = args;
+  let key = args.key;
+  const started = Date.now();
+  const tag = `[wa-history] import=${importId}`;
+  const staging = () => admin.storage.from(WA_HISTORY_STAGING_BUCKET);
+  const prefix = stagingPrefix(accountId, importId);
+  let zip: ExtractorZip | null = null;
+  let dir: string | null = null;
+  let result:
+    | { status: 'done'; counts: WaHistoryCounts }
+    | { status: 'failed'; code: string };
+
+  try {
+    // Exact sizes: the extractor sends each part with a fixed length.
+    const { data: listed, error: listError } = await staging().list(prefix, {
+      limit: 100,
+    });
+    if (listError || !listed)
+      throw new ImportFailure('staging_download_failed');
+    const sizes = new Map<string, number>();
+    for (const o of listed) {
+      const size = o.metadata?.size;
+      if (typeof size === 'number' && size >= 0) sizes.set(o.name, size);
+    }
+    const part = (name: StagedPart): ExtractorFilePart | null => {
+      const size = sizes.get(name);
+      if (size === undefined) return null;
+      return {
+        size,
+        open: async () => {
+          const { data, error } = await staging()
+            .download(`${prefix}/${name}`)
+            .asStream();
+          if (error || !data)
+            throw new ExtractorPartError('staging_download_failed');
+          return data as ReadableStream<Uint8Array>;
+        },
+      };
+    };
+    const backup = part('backup');
+    if (!backup) throw new ImportFailure('staging_download_failed');
+
+    const extracted = await extractHistory(
+      {
+        source,
+        phone: phoneDigits,
+        key,
+        backup,
+        keyFile: part('key_file'),
+        waDb: part('wa_db'),
+        media: part('media'),
+      },
+      { config, fetchImpl }
+    );
+    key = null; // dropped: nothing after this needs it
+    if (!extracted.ok) throw new ImportFailure(extracted.code);
+    dir = extracted.dir;
+    console.info(`${tag} extracted ms=${Date.now() - started}`);
+
+    zip = await readExtractorZip(extracted.zipPath);
+    const chats = parseChatJson(zip.chatJson, phoneDigits);
+    const calls = zip.callsJson === null ? [] : parseCallsJson(zip.callsJson);
+    const messages = chats.flatMap((c) => c.messages);
+
+    await storeMedia(
+      admin,
+      zip,
+      messages,
+      `account-${accountId}/wa-history/${contactId}`
+    );
+    const rows = [...messages.map((m) => m.row), ...calls];
+
+    let inserted = 0;
+    let duplicate = 0;
+    for (const batch of batchRows(rows)) {
+      const { data, error } = await admin.rpc('wa_history_messages_add', {
+        p_import: importId,
+        p_rows: batch,
+      });
+      if (error) throw new ImportFailure('insert_failed');
+      const r = (data ?? {}) as { inserted?: unknown; duplicate?: unknown };
+      inserted += typeof r.inserted === 'number' ? r.inserted : 0;
+      duplicate += typeof r.duplicate === 'number' ? r.duplicate : 0;
+    }
+
+    const counts: WaHistoryCounts = {
+      message_count: rows.length,
+      inserted_count: inserted,
+      duplicate_count: duplicate,
+      media_count: rows.filter((r) => r.media_path !== null).length,
+      media_missing_count: rows.filter((r) => r.media_missing).length,
+      chat_name: chats.find((c) => c.chatName)?.chatName ?? null,
+    };
+    const { error: finishError } = await admin.rpc('wa_history_import_finish', {
+      p_import: importId,
+      p_status: 'done',
+      p_error: null,
+      p_counts: counts,
+      p_sha256: zip.chatSha256,
+    });
+    if (finishError) throw new ImportFailure('internal');
+    console.info(
+      `${tag} done rows=${counts.message_count} inserted=${inserted} duplicate=${duplicate} media=${counts.media_count} media_missing=${counts.media_missing_count} ms=${Date.now() - started}`
+    );
+    result = { status: 'done', counts };
+  } catch (err) {
+    key = null;
+    const code = codeOf(err);
+    console.error(`${tag} failed code=${code} ms=${Date.now() - started}`);
+    try {
+      const { error } = await admin.rpc('wa_history_import_finish', {
+        p_import: importId,
+        p_status: 'failed',
+        p_error: code,
+        p_counts: {},
+        p_sha256: null,
+      });
+      if (error) console.error(`${tag} finish failed code=finish_failed`);
+    } catch {
+      console.error(`${tag} finish failed code=finish_threw`);
+    }
+    result = { status: 'failed', code };
+  } finally {
+    try {
+      zip?.close();
+    } catch {
+      console.error(`${tag} cleanup code=zip_close_failed`);
+    }
+    try {
+      const { error } = await staging().remove(
+        STAGED_PARTS.map((p) => `${prefix}/${p}`)
+      );
+      if (error) console.error(`${tag} cleanup code=staging_remove_failed`);
+    } catch {
+      console.error(`${tag} cleanup code=staging_remove_failed`);
+    }
+    if (dir) {
+      try {
+        await rm(dir, { recursive: true, force: true });
+      } catch {
+        console.error(`${tag} cleanup code=temp_remove_failed`);
+      }
+    }
+  }
+  return result;
+}

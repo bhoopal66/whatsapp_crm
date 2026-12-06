@@ -64,7 +64,7 @@ export interface ParsedChat {
 }
 
 export type WaHistoryParseCode =
-  'bad_chat_json' | 'foreign_jid' | 'bad_message';
+  'bad_chat_json' | 'foreign_jid' | 'bad_message' | 'bad_calls_json';
 
 export class WaHistoryParseError extends Error {
   constructor(readonly code: WaHistoryParseCode) {
@@ -221,6 +221,75 @@ export function parseChatJson(text: string, phoneDigits: string): ParsedChat[] {
       messages: Object.entries(chat.messages).map(([id, msg]) =>
         parseMessage(id, msg)
       ),
+    };
+  });
+}
+
+/**
+ * A neutral summary of a call record: kind and outcome only, never the
+ * name or number. The exporter (android_handler.py
+ * `_construct_call_description`) writes `data` as "A voice|video call
+ * to|from <who> was <outcome>"; anything else is just "Call".
+ */
+export function callSummary(call: Record<string, unknown>): string {
+  const data = typeof call.data === 'string' ? call.data : '';
+  const m = /^A (voice|video) call (?:to|from) [\s\S]* was ([\s\S]+?)\.?$/.exec(
+    data
+  );
+  if (!m) return 'Call';
+  const what = m[1] === 'video' ? 'Video call' : 'Voice call';
+  const rest = m[2];
+  const lasted = /^initiated and lasted for (.+?) with /.exec(rest);
+  const outcome = lasted
+    ? `answered, ${lasted[1]}`
+    : /^(cancelled|not answered|missed|unavailable)$/.test(rest)
+      ? rest
+      : 'unknown';
+  return `${what} (${outcome})`;
+}
+
+/**
+ * Parses calls.json: the sidecar's list of this customer's call records,
+ * each the exporter's Message object for a call_log row. Each becomes a
+ * `system` row: `raw` the record verbatim, `wa_key_id` `call:<key_id>`
+ * (the call_id; the prefix keeps it apart from message key ids). Throws
+ * `bad_calls_json` for a shape that is not a list of records with a key
+ * and a time.
+ */
+export function parseCallsJson(text: string): WaHistoryRow[] {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    throw new WaHistoryParseError('bad_calls_json');
+  }
+  if (!Array.isArray(doc)) throw new WaHistoryParseError('bad_calls_json');
+  return doc.map((c: unknown): WaHistoryRow => {
+    if (!isObject(c)) throw new WaHistoryParseError('bad_calls_json');
+    const id =
+      typeof c.key_id === 'number' && Number.isFinite(c.key_id)
+        ? String(c.key_id)
+        : str(c.key_id);
+    const at = sentAt(c.timestamp);
+    if (!id || !at) throw new WaHistoryParseError('bad_calls_json');
+    return {
+      wa_key_id: `call:${id}`,
+      from_me: c.from_me === true,
+      sent_at: at,
+      sender: str(c.sender),
+      kind: 'system',
+      body: callSummary(c),
+      caption: null,
+      media_path: null,
+      media_mime: null,
+      media_size: null,
+      media_name: null,
+      media_sha256: null,
+      media_missing: false,
+      reply_to_key_id: null,
+      quoted_text: null,
+      reactions: {},
+      raw: c,
     };
   });
 }

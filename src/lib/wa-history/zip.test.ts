@@ -130,6 +130,26 @@ describe('readExtractorZip', () => {
     ).toBe('bad_manifest');
   });
 
+  it('reads calls.json when present, capped, and null when absent', async () => {
+    const calls = '[{"key_id":"c1","timestamp":1700000000}]';
+    const z = await readExtractorZip(
+      zipFile([...base, { name: 'calls.json', data: calls, deflate: true }])
+    );
+    expect(z.callsJson).toBe(calls);
+    z.close();
+    const none = await readExtractorZip(zipFile(base));
+    expect(none.callsJson).toBeNull();
+    none.close();
+    expect(
+      await codeOf(
+        readExtractorZip(
+          zipFile([...base, { name: 'calls.json', data: calls }]),
+          { callsMaxBytes: 10 }
+        )
+      )
+    ).toBe('calls_too_large');
+  });
+
   it('refuses a file that is not a zip', async () => {
     const p = join(dir, 'not.zip');
     writeFileSync(p, 'hello');

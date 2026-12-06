@@ -1,10 +1,10 @@
 /**
  * Reads the extractor sidecar's answer zip (`chat.json`, `manifest.json`,
- * `media/<path>`), refusing anything that could escape or exhaust: an
+ * `calls.json`, `media/<path>`), refusing anything that could escape or exhaust: an
  * absolute name, a `..` segment, a backslash or NUL in a name, a symlink
  * (unix mode in the external attributes), a duplicate name, an encrypted
  * entry, more than ZIP_MAX_ENTRIES entries, a chat.json over
- * CHAT_JSON_MAX_BYTES. yauzl checks every entry's bytes against its
+ * CHAT_JSON_MAX_BYTES or a calls.json over CALLS_JSON_MAX_BYTES. yauzl checks every entry's bytes against its
  * declared size (`validateEntrySizes`). Nothing is ever extracted to
  * disk: media is streamed entry by entry. Every refusal is a code.
  */
@@ -16,6 +16,7 @@ import yauzl from 'yauzl';
 export const ZIP_MAX_ENTRIES = 200_000;
 export const CHAT_JSON_MAX_BYTES = 512 * 1024 ** 2;
 export const MANIFEST_MAX_BYTES = 64 * 1024 ** 2;
+export const CALLS_JSON_MAX_BYTES = 64 * 1024 ** 2;
 
 export type WaHistoryZipCode =
   | 'bad_zip'
@@ -23,6 +24,7 @@ export type WaHistoryZipCode =
   | 'duplicate_entry'
   | 'too_many_entries'
   | 'chat_too_large'
+  | 'calls_too_large'
   | 'missing_chat'
   | 'bad_manifest';
 
@@ -52,6 +54,8 @@ export interface ExtractorZip {
   chatJson: string;
   /** sha256 (hex) of chat.json's bytes. */
   chatSha256: string;
+  /** calls.json as sent (a JSON list of call objects); null when absent. */
+  callsJson: string | null;
   manifest: ExtractorManifest;
   /** Keyed by entry name, `media/<path>`. */
   media: Map<string, ZipMediaInfo>;
@@ -125,10 +129,15 @@ function parseManifest(text: string): ExtractorManifest {
 
 export async function readExtractorZip(
   path: string,
-  limits: { maxEntries?: number; chatMaxBytes?: number } = {}
+  limits: {
+    maxEntries?: number;
+    chatMaxBytes?: number;
+    callsMaxBytes?: number;
+  } = {}
 ): Promise<ExtractorZip> {
   const maxEntries = limits.maxEntries ?? ZIP_MAX_ENTRIES;
   const chatMax = limits.chatMaxBytes ?? CHAT_JSON_MAX_BYTES;
+  const callsMax = limits.callsMaxBytes ?? CALLS_JSON_MAX_BYTES;
   let zip: yauzl.ZipFile;
   try {
     zip = await yauzl.openPromise(path, {
@@ -202,6 +211,15 @@ export async function readExtractorZip(
       'bad_manifest',
       'bad_manifest'
     );
+    // A sidecar older than its calls support sends no calls.json.
+    const calls = entries.has('calls.json')
+      ? await readEntry(
+          'calls.json',
+          callsMax,
+          'calls_too_large',
+          'calls_too_large'
+        )
+      : null;
     const media = new Map<string, ZipMediaInfo>();
     for (const [name, entry] of entries)
       if (name.startsWith('media/') && !name.endsWith('/'))
@@ -210,6 +228,7 @@ export async function readExtractorZip(
     return {
       chatJson: chat.buf.toString('utf8'),
       chatSha256: chat.sha256,
+      callsJson: calls ? calls.buf.toString('utf8') : null,
       manifest: parseManifest(manifestRaw.buf.toString('utf8')),
       media,
       openMedia: async (name) => {
