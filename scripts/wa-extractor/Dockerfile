@@ -1,8 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # WhatsApp history extractor sidecar (WhatsApp-Chat-Exporter 66e0161).
-# UNVERIFIED: this image has not been built where it was written (no
-# Docker there). Build and run it once and check /healthz before relying
-# on it.
+# Built and smoke-tested on 2026-12-06 with the compose service's locks
+# (README.md, "What has been checked"); not yet run on a real backup.
 #   docker build -t taamul-wa-extractor scripts/wa-extractor
 #   docker run -d --name wa-extractor --network <an internal-only network> \
 #     --read-only --cap-drop ALL --security-opt no-new-privileges:true \

@@ -153,8 +153,20 @@ python3.12 -m venv .venv && .venv/bin/pip install --require-hashes --only-binary
   && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest -q
 ```
 
-## UNVERIFIED
+## What has been checked, and what has not
 
-The Docker image and the compose service have not been built or run
-(no Docker where they were written), and the real upstream has not been
-run against a real backup here.
+The image was built and run on 2026-12-06 (Docker 29.9, `python:3.12-slim`)
+with the compose service's locks applied by hand (an `--internal`
+network, `--read-only`, `--cap-drop ALL`, `no-new-privileges`, a pids and
+memory limit, `/tmp` and `/work` as tmpfs): every upstream file passed
+`upstream.sha256`, the hash-locked install passed, `/healthz` answered
+200, `/extract` on the `e2e_fixture.py` backup returned only the
+customer's chat, image and contact card, a wrong token got 401, the
+process ran as uid 10001 on a read-only root, a connection to an outside
+address failed (no route, no DNS), the log line held counts only, and
+`/work` was empty after the job. `docker compose --profile wa-extractor`
+itself was not run.
+
+Not yet checked: a real encrypted backup (crypt12, crypt14, crypt15), a
+customer WhatsApp identifies by an `@lid` id, `wa.db` names, and old
+backups without `jid_map`. Those need a test phone's backup and key.
