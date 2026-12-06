@@ -42,15 +42,16 @@ import {
 } from '@/lib/wa-history/http';
 import { runImport, stagingPrefix } from '@/lib/wa-history/run-import';
 
-// How long `after()` may run. The extractor call alone is bounded at
-// 30 min (EXTRACTOR_TIMEOUT_MS: the sidecar's 20 min deadline plus the
-// upload), then rows and media are stored: 60 min in all. A platform
-// that reads `maxDuration` (serverless) needs it; self-hosted
-// `next start` (our Docker image) runs `after()` to completion in the
-// server process with no limit, and a shutdown drains pending `after()`
-// callbacks only for the drain period, so an import cut off by a
-// restart stays `running` until the 3 h stale sweep marks it failed.
-export const maxDuration = 3600;
+// How long `after()` may run. An import (extractor call bounded at 30
+// min, then rows and media) runs only where the extractor sidecar is
+// reachable: our self-hosted Docker image, whose `next start` runs
+// `after()` to completion in the server process and ignores this value.
+// A shutdown drains pending `after()` callbacks only for the drain
+// period, so an import cut off by a restart stays `running` until the
+// stale sweep marks it failed. Serverless hosts (Vercel) reject a value
+// over their plan's limit at deploy, and have no sidecar to reach, so
+// this stays at the repository's usual ceiling.
+export const maxDuration = 300;
 
 type Params = { params: Promise<{ id: string; importId: string }> };
 
