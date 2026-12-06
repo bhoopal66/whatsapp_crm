@@ -88,6 +88,7 @@ export function ThreadPanel({ channelId, rootId, onClose }: ThreadPanelProps) {
   const lostFiles = missingFiles(view.replies);
   const card = view.root.cards[rootId] ?? null;
   const callCard = view.root.callCards[rootId] ?? null;
+  const waHistoryCard = view.root.waHistoryCards[rootId] ?? null;
 
   /** Not optimistic: the realtime echo applies the change. */
   const toggle = useCallback(
@@ -254,6 +255,7 @@ export function ThreadPanel({ channelId, rootId, onClose }: ThreadPanelProps) {
                     grouped={false}
                     card={card ?? undefined}
                     callCard={callCard ?? undefined}
+                    waHistoryCard={waHistoryCard ?? undefined}
                     actions={actions}
                     onToggleReaction={toggle}
                     highlighted={rootMsg.id === highlightId}

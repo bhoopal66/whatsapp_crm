@@ -469,6 +469,43 @@ export function toSharedCallCard(r: Row): SharedCallCard {
   };
 }
 
+/**
+ * A shared WhatsApp history card (400), read live from the customer's
+ * stored history. Every field but `messageId` and `hidden` is null when
+ * `hidden`: the reader may only learn that a card is there.
+ */
+export interface SharedWaHistoryCard {
+  messageId: string;
+  hidden: boolean;
+  importId: string | null;
+  contactId: string | null;
+  contactName: string | null;
+  messageCount: number | null;
+  mediaCount: number | null;
+  firstSentAt: string | null;
+  lastSentAt: string | null;
+  importedAt: string | null;
+}
+
+const count = (v: unknown): number | null =>
+  typeof v === 'number' ? v : typeof v === 'string' && v ? Number(v) : null;
+
+export function toSharedWaHistoryCard(r: Row): SharedWaHistoryCard {
+  return {
+    messageId: str(r.message_id),
+    // Anything but an explicit false is hidden: fail closed.
+    hidden: r.hidden !== false,
+    importId: opt(r.import_id),
+    contactId: opt(r.contact_id),
+    contactName: opt(r.contact_name),
+    messageCount: count(r.message_count),
+    mediaCount: count(r.media_count),
+    firstSentAt: opt(r.first_sent_at),
+    lastSentAt: opt(r.last_sent_at),
+    importedAt: opt(r.imported_at),
+  };
+}
+
 function toTagRef(v: unknown): ChatTagRef | null {
   const t = obj(v);
   return typeof t.name === 'string'

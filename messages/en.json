@@ -6616,7 +6616,13 @@
       "sensitiveData": "This message contains sensitive data (a card number, Emirates ID or IBAN), which this workspace blocks here.",
       "restrictedPosting": "You've been restricted from posting here.",
       "audienceHidesYou": "That change would hide this channel from you.",
-      "outsideAudience": "You're outside this channel's audience, so you can't post or join here."
+      "outsideAudience": "You're outside this channel's audience, so you can't post or join here.",
+      "clientIdRequired": "This share is missing its id. Reload the page and try again.",
+      "clientIdReused": "This share was already used for another message. Reload the page and try again.",
+      "historyNotShareable": "You can't share this customer's WhatsApp history.",
+      "historyNotReady": "This WhatsApp history hasn't finished importing yet.",
+      "historyNoDm": "A WhatsApp history can't be shared into a direct message.",
+      "historyGuestInChannel": "A WhatsApp history can't be shared into a channel with a bank guest."
     },
     "composer": {
       "dropsPaused": "Finish or discard the voice note before adding files.",
@@ -7261,6 +7267,15 @@
       "unknownCaller": "Unknown caller",
       "agent": "Agent: {name}",
       "openCustomer": "Open customer page"
+    },
+    "waHistoryCard": {
+      "header": "WhatsApp history",
+      "noAccess": "History shared, you don't have access to this customer.",
+      "unnamed": "Unnamed customer",
+      "messages": "{count, plural, one {# message} other {# messages}}",
+      "media": "{count, plural, one {# media file} other {# media files}}",
+      "range": "{from} to {to}",
+      "openHistory": "Open history on the customer page"
     },
     "forward": {
       "title": "Forward message",

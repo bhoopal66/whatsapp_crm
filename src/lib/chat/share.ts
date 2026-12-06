@@ -12,6 +12,7 @@ import type {
   SharedCallCard,
   SharedCard,
   SharedSnapshot,
+  SharedWaHistoryCard,
 } from './types';
 
 /**
@@ -155,5 +156,43 @@ export function sharedCallCardView(card: SharedCallCard): SharedCallCardView {
     agentName: card.agentName,
     contactId: card.contactId,
     who: card.contactName?.trim() || card.phone || null,
+  };
+}
+
+/** What a shared WhatsApp history card shows (400). */
+export type SharedWaHistoryCardView =
+  | { access: false }
+  | {
+      access: true;
+      contactId: string;
+      /** The customer page; its history section reads the same import. */
+      href: string;
+      /** Null: "Unnamed customer". */
+      name: string | null;
+      messageCount: number;
+      mediaCount: number;
+      /** The first and last stored message; null when none is left. */
+      from: string | null;
+      to: string | null;
+    };
+
+/**
+ * Keys off `hidden` alone (and a contact to link to), so a reader who
+ * may not see the customer never gets a name, count or date, whatever
+ * the row carried: only "History shared, no access".
+ */
+export function sharedWaHistoryCardView(
+  card: SharedWaHistoryCard
+): SharedWaHistoryCardView {
+  if (card.hidden || !card.contactId) return { access: false };
+  return {
+    access: true,
+    contactId: card.contactId,
+    href: `/contacts/${card.contactId}`,
+    name: card.contactName?.trim() || null,
+    messageCount: card.messageCount ?? 0,
+    mediaCount: card.mediaCount ?? 0,
+    from: card.firstSentAt,
+    to: card.lastSentAt,
   };
 }
