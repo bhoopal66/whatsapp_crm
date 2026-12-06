@@ -17,10 +17,12 @@ import {
   reactionsFor,
   sharedCallCards,
   sharedCards,
+  sharedWaHistoryCards,
   threadSummaries,
   toggleReaction,
   type SharedCallCard,
   type SharedCard,
+  type SharedWaHistoryCard,
 } from '@/lib/chat';
 import {
   applyOlderPage,
@@ -134,11 +136,13 @@ const DETAIL_READS = {
   threads: threadSummaries,
   cards: sharedCards,
   callCards: sharedCallCards,
+  waHistoryCards: sharedWaHistoryCards,
 };
 
 const noopUnsubscribe = () => {};
 const NO_CARDS: Record<string, SharedCard> = {};
 const NO_CALL_CARDS: Record<string, SharedCallCard> = {};
+const NO_WA_HISTORY_CARDS: Record<string, SharedWaHistoryCard> = {};
 const NO_IDS: ReadonlySet<string> = new Set();
 
 /**
@@ -350,6 +354,7 @@ export function useChannelTimeline(ws: ChatWorkspace, channelId: string) {
     retryFiles: details.retry,
     cards: shown?.cards ?? NO_CARDS,
     callCards: shown?.callCards ?? NO_CALL_CARDS,
+    waHistoryCards: shown?.waHistoryCards ?? NO_WA_HISTORY_CARDS,
     // Until there are rows to show: a failed read is no empty channel,
     // and must not count as one seen (the read mark, the divider). A
     // cached timeline shows at once; the read mark also asks isFresh.

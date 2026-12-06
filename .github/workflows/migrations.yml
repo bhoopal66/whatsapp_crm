@@ -2091,3 +2091,10 @@ jobs:
       # listed in the file with its reason. Catalogue read only.
       - name: Verify no client reads a credential column
         run: supabase db query --local --file supabase/ci/verify-client-secret-grants.sql
+      # Migration 400: an imported WhatsApp history shared to Team chat.
+      # Only someone who can see the customer shares it (never into a DM
+      # or a channel with a guest, only a done import of the active
+      # workspace, once per client id); a reader who cannot see the
+      # customer gets a hidden card with no name or counts.
+      - name: Verify WhatsApp history chat cards
+        run: supabase db query --local --file supabase/ci/verify-chat-wa-history-cards.sql

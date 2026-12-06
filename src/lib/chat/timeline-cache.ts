@@ -29,6 +29,7 @@ import type {
   ReactionSummary,
   SharedCallCard,
   SharedCard,
+  SharedWaHistoryCard,
   ThreadSummary,
 } from './types';
 
@@ -49,6 +50,8 @@ export interface TimelineDetails {
   threads: Record<string, ThreadSummary>;
   cards: readonly SharedCard[];
   callCards: readonly SharedCallCard[];
+  /** 400. Optional: a read that leaves it out keeps the cards held. */
+  waHistoryCards?: readonly SharedWaHistoryCard[];
 }
 export type DetailKind = keyof TimelineDetails;
 
@@ -58,12 +61,14 @@ export const DETAIL_KINDS: readonly DetailKind[] = [
   'threads',
   'cards',
   'callCards',
+  'waHistoryCards',
 ];
 
 export interface CachedTimeline {
   timeline: TimelineState;
   cards: Record<string, SharedCard>;
   callCards: Record<string, SharedCallCard>;
+  waHistoryCards: Record<string, SharedWaHistoryCard>;
   /** False for the placeholder held until the first page lands. */
   loaded: boolean;
   /** Epoch ms the newest page was last fetched; null before that. */
@@ -123,6 +128,7 @@ export function placeholderTimeline(
     timeline: createTimeline(channelId, threadRootId),
     cards: {},
     callCards: {},
+    waHistoryCards: {},
     loaded: false,
     fetchedAt: null,
     pageMark: null,
@@ -397,11 +403,14 @@ export function applyTimelineDetails(
   for (const c of details.cards ?? []) cards[c.messageId] = c;
   const callCards = { ...entry.callCards };
   for (const c of details.callCards ?? []) callCards[c.messageId] = c;
+  const waHistoryCards = { ...entry.waHistoryCards };
+  for (const c of details.waHistoryCards ?? []) waHistoryCards[c.messageId] = c;
   return {
     ...endTimelineFetch(entry, mark),
     timeline: replaySince({ ...entry.timeline, messages }, entry.journal, mark),
     cards,
     callCards,
+    waHistoryCards,
     missing,
     filesRead,
   };

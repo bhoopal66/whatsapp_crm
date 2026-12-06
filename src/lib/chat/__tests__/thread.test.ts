@@ -52,6 +52,7 @@ const NO_DETAILS: ThreadDetails = {
   threads: {},
   cards: [],
   callCards: [],
+  waHistoryCards: [],
 };
 const file = { id: 'f1' } as unknown as ChatMessage['attachments'][number];
 
