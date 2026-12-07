@@ -65,7 +65,8 @@ What erase does:
   drafts, the texts of HR automated messages, CRM memory, second-brain
   items, vault entries, Compass and sales-app copies of their details,
   and the copy a Team chat card keeps of their chat (405: the card stays
-  and says the details were erased).
+  and says the details were erased; the copy is also emptied when the
+  chat is deleted, and deleting the customer deletes the chat).
 - **Kept, by your decision (KYC/AML):** bank cases and everything filed
   to them (stage history, notes, documents, files, tasks), the case's
   WhatsApp group and its messages, desk uploads and company records.

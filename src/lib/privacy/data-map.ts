@@ -138,7 +138,8 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
   },
   // A chat shared into Team chat as a card (087): its frozen copy holds
   // the customer's name, masked number, company and two message excerpts.
-  // 405's privacy_extensions hooks export it and empty it (the card stays).
+  // 405's privacy_extensions hooks export it and empty it (the card stays);
+  // 405's trigger empties it too when its conversation is deleted.
   shared_conversations: {
     link: 'conversation',
     class: 'content',
