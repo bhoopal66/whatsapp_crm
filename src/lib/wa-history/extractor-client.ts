@@ -16,10 +16,16 @@
  * Disk: the client writes only under WA_HISTORY_WORK_DIR (default
  * `os.tmpdir()`, which on a self-host is the root disk that also holds
  * Postgres and Storage). Before the sidecar is contacted it checks the
- * directory is usable and that its volume has room for the largest answer
- * this request can produce plus WA_HISTORY_DISK_RESERVE_BYTES, else
- * `no_disk_space`; the answer is cut off at that same bound. Temp
- * directories a restart left behind are swept here and by housekeeping.
+ * directory is usable and that its volume has room for an estimate of the
+ * answer (`extractorAnswerBound`) plus WA_HISTORY_DISK_RESERVE_BYTES, else
+ * `no_disk_space`: an early refusal only, since the sidecar stores media
+ * uncompressed and the answer can outgrow the staged media zip. The
+ * answer's declared Content-Length decides: above
+ * EXTRACTOR_RESPONSE_MAX_BYTES it is `bad_response`, without room for it
+ * plus the reserve `no_disk_space` (both before anything is written), and
+ * the stream is cut off at it. An answer without one is cut off at the
+ * estimate. Temp directories a restart left behind are swept here and by
+ * housekeeping.
  */
 import { randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
@@ -79,9 +85,12 @@ export function waHistoryDiskReserveBytes(env: Env = process.env): number {
 }
 
 /**
- * The largest answer this request can produce: one chat's media is taken
- * out of the staged media zip, so it is no larger than that part, plus the
- * JSON files. Capped at EXTRACTOR_RESPONSE_MAX_BYTES.
+ * An estimate of the answer, for the check before the sidecar is called:
+ * the staged media part plus the JSON files, capped at
+ * EXTRACTOR_RESPONSE_MAX_BYTES. Not an upper bound: the sidecar stores
+ * media uncompressed (ZIP_STORED) and accepts a media zip of up to 4 GiB
+ * uncompressed, so a well-compressed staged zip yields a larger answer.
+ * The answer's own Content-Length replaces it once the sidecar answers.
  */
 export function extractorAnswerBound(
   req: Pick<ExtractRequest, 'media'>,
@@ -148,6 +157,29 @@ export type StatfsImpl = (path: string) => Promise<{
   bavail: number;
   bsize: number;
 }>;
+
+/** Whether `dir`'s volume has `bytes` plus the reserve free; false if unknown. */
+async function hasRoom(
+  dir: string,
+  bytes: number,
+  statfsImpl: StatfsImpl = statfs
+): Promise<boolean> {
+  try {
+    const fsStats = await statfsImpl(dir);
+    const available = Number(fsStats.bavail) * Number(fsStats.bsize);
+    return available >= bytes + waHistoryDiskReserveBytes();
+  } catch {
+    return false;
+  }
+}
+
+/** A Content-Length header's value: digits only, a safe integer; else null. */
+function declaredLength(header: string | null): number | null {
+  const raw = header?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) ? n : null;
+}
 
 export const WA_HISTORY_SOURCES = [
   'android_crypt15',
@@ -378,6 +410,8 @@ export async function extractHistory(
     config: ExtractorConfig;
     fetchImpl?: typeof fetch;
     timeoutMs?: number;
+    /** Ends the call (the upload or the answer's download) when aborted. */
+    signal?: AbortSignal;
     /** Tests only: a simulated volume, and a smaller answer allowance. */
     statfsImpl?: StatfsImpl;
     answerAllowanceBytes?: number;
@@ -400,20 +434,15 @@ export async function extractHistory(
   }
 
   // Disk, before the sidecar is contacted: a usable work directory, then
-  // room for the largest answer this request can produce plus the reserve.
+  // room for the estimated answer plus the reserve (an early refusal; the
+  // answer's declared size is checked again below).
   const workDir = waHistoryWorkDir();
   if (!workDir || !(await usableDir(workDir)))
     return { ok: false, code: 'no_disk_space' };
   await sweepStaleWaHistoryTempDirs();
-  const bound = extractorAnswerBound(req, opts.answerAllowanceBytes);
-  try {
-    const fsStats = await (opts.statfsImpl ?? statfs)(workDir);
-    const available = Number(fsStats.bavail) * Number(fsStats.bsize);
-    if (!(available >= bound + waHistoryDiskReserveBytes()))
-      return { ok: false, code: 'no_disk_space' };
-  } catch {
+  const estimate = extractorAnswerBound(req, opts.answerAllowanceBytes);
+  if (!(await hasRoom(workDir, estimate, opts.statfsImpl)))
     return { ok: false, code: 'no_disk_space' };
-  }
 
   const fields: [string, string][] = [
     ['source', req.source],
@@ -428,7 +457,10 @@ export async function extractHistory(
   const { pieces, length } = multipart(boundary, fields, files);
 
   const doFetch = opts.fetchImpl ?? fetch;
-  const signal = AbortSignal.timeout(opts.timeoutMs ?? EXTRACTOR_TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? EXTRACTOR_TIMEOUT_MS);
+  const signal = opts.signal
+    ? AbortSignal.any([timeout, opts.signal])
+    : timeout;
   let res: Response;
   try {
     res = await doFetch(`${opts.config.url}/extract`, {
@@ -457,6 +489,22 @@ export async function extractHistory(
     return { ok: false, code: 'bad_response' };
   }
 
+  // The declared size decides, before anything is written: the sidecar
+  // always sends it with its zip. Without one, the estimate stays the cap.
+  let cutoff = estimate;
+  const declared = declaredLength(res.headers.get('content-length'));
+  if (declared !== null) {
+    let refusal: string | null = null;
+    if (declared > EXTRACTOR_RESPONSE_MAX_BYTES) refusal = 'bad_response';
+    else if (!(await hasRoom(workDir, declared, opts.statfsImpl)))
+      refusal = 'no_disk_space';
+    if (refusal) {
+      await res.body?.cancel().catch(() => {});
+      return { ok: false, code: refusal };
+    }
+    cutoff = declared;
+  }
+
   let dir: string | null = null;
   try {
     dir = await mkdtemp(join(workDir, WA_HISTORY_TEMP_PREFIX));
@@ -466,7 +514,7 @@ export async function extractHistory(
     const cap = new Transform({
       transform(chunk: Buffer, _enc, cb) {
         size += chunk.byteLength;
-        if (size > bound) cb(new ExtractorPartError('bad_response'));
+        if (size > cutoff) cb(new ExtractorPartError('bad_response'));
         else cb(null, chunk);
       },
     });

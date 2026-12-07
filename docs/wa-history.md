@@ -140,7 +140,9 @@ opening in the browser.
   (`WA_EXTRACTOR_DEADLINE_SECONDS`). One that stops reporting progress for
   10 minutes (for example, the app restarted mid-run), runs for more than
   6 hours, or waits to start for 3 hours is marked failed, so the customer
-  can be imported again.
+  can be imported again. The app stops such a run at its next heartbeat
+  (and any run after 6 hours), so it does not keep the next import waiting
+  as "busy".
 - Decrypting has 2 minutes of the processing time
   (`WA_EXTRACTOR_DECRYPT_SECONDS`). A wrong key fails at once; running out
   means the key matched but the backup's layout is one the reader does not
@@ -163,11 +165,17 @@ system temp directory, usually `/tmp`), and nowhere else; the folder is
 removed when the import ends.
 
 Before it sends anything to the extractor, the app checks that folder's
-volume: free space must be at least the staged media zip + 768 MiB +
-`WA_HISTORY_DISK_RESERVE_BYTES` (default 2 GiB). Otherwise the import
-fails with `no_disk_space`, and it fails the same way if
-`WA_HISTORY_WORK_DIR` is set but missing or not writable. An answer
-larger than staged media + 768 MiB is cut off and the import fails.
+volume against an estimate: free space must be at least the staged media
+zip + 768 MiB + `WA_HISTORY_DISK_RESERVE_BYTES` (default 2 GiB).
+Otherwise the import fails with `no_disk_space`, and it fails the same
+way if `WA_HISTORY_WORK_DIR` is set but missing or not writable. The
+answer can be larger than that estimate (the extractor stores media
+uncompressed), so once the extractor answers, the answer's declared size
+decides: before anything is written, free space must be at least that
+size + the reserve (else `no_disk_space`), and an answer declared over
+6 GiB fails the import. An answer longer than its declared size (or,
+with no declared size, than the estimate) is cut off and the import
+fails.
 
 On a host whose root disk is small (`/tmp` there shares the disk with
 Postgres and Storage), set `WA_HISTORY_WORK_DIR` to a folder on a volume

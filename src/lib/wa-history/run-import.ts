@@ -10,7 +10,13 @@
  * process (parsing chat.json is heavy): a second ends `busy` before it
  * reads anything. While a run is alive it beats
  * `wa_history_import_heartbeat` every minute, so the database can tell a
- * run cut off by a restart (stale after 10 minutes without a beat). After
+ * run cut off by a restart (stale after 10 minutes without a beat). A run
+ * stops when its import has ended: a beat answering `false` (the database
+ * failed it as stale, it was cancelled, or its row is gone) ends it
+ * `stale`, and RUN_MAX_MS after it started it ends `timeout` (the
+ * database's own ceiling). Either aborts the extractor call in flight and
+ * is checked before every media entry, every insert batch and the final
+ * finish, so a slow run never holds the one-at-a-time slot for days. After
  * extraction nothing can hang it: every RPC and Storage call has its own
  * deadline (RPC_TIMEOUT_MS: ends the run `timeout`; one upload
  * UPLOAD_TIMEOUT_MS: that upload failed, see below). Whatever happens, the zip is
@@ -91,6 +97,8 @@ export const RPC_TIMEOUT_MS = 60_000;
 export const UPLOAD_TIMEOUT_MS = 120_000;
 /** ... and a live run beats this often (stale after 10 minutes). */
 export const HEARTBEAT_MS = 60_000;
+/** A run stops `timeout` after this, the database's own 6-hour ceiling. */
+export const RUN_MAX_MS = 6 * 60 * 60_000;
 
 /** Whether this process is running an import (one at a time). */
 let importActive = false;
@@ -248,7 +256,9 @@ export const MAX_UPLOAD_FAILURES_IN_A_ROW = 5;
  * with no success between them end the import `storage_upload_failed`;
  * a zip error reading an entry always does (`WaHistoryZipError`). The
  * stored type is `safeStoredMime` of the backup's own claim, never the
- * claim itself. Returns how many uploads failed.
+ * claim itself. `check` runs before each entry is hashed and uploaded
+ * (it throws once the run has been stopped). Returns how many uploads
+ * failed.
  */
 async function storeMedia(
   admin: WaHistoryAdmin,
@@ -258,7 +268,8 @@ async function storeMedia(
     mediaEntry: string | null;
     thumbEntry: string | null;
   }[],
-  folder: string
+  folder: string,
+  check: () => void
 ): Promise<number> {
   const stored = new Map<string, StoredMedia>();
   // An entry whose upload failed: skipped for every later row too.
@@ -275,6 +286,7 @@ async function storeMedia(
     let media = stored.get(entry);
     if (media) return media;
     if (failed.has(entry)) return null;
+    check();
     const { sha256, size, jpeg } = await hashEntry(zip, entry);
     const path = `${folder}/${sha256}.${mediaExtension(entry)}`;
     if (!uploaded.has(path)) {
@@ -377,10 +389,21 @@ export async function runImport(args: {
     withDeadline(RPC_TIMEOUT_MS, (signal) =>
       admin.rpc(fn, params).abortSignal(signal)
     );
+  // Aborted with the ImportFailure that ends the run: `stale` once a beat
+  // says the import is no longer running, `timeout` after RUN_MAX_MS.
+  const stop = new AbortController();
+  const check = () => {
+    if (stop.signal.aborted) throw stop.signal.reason;
+  };
   const beat = () => {
     rpc('wa_history_import_heartbeat', { p_import: importId }).then(
-      ({ error }) => {
+      ({ data, error }) => {
         if (error) console.error(`${tag} heartbeat code=heartbeat_failed`);
+        // Only an exact false: null (an older function) means running.
+        else if (data === false && !stop.signal.aborted) {
+          console.error(`${tag} stopped code=stale`);
+          stop.abort(new ImportFailure('stale'));
+        }
       },
       (err: unknown) => console.error(`${tag} heartbeat code=${codeOf(err)}`)
     );
@@ -389,18 +412,26 @@ export async function runImport(args: {
   const owner = !importActive;
   if (owner) importActive = true;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
 
   try {
     if (!owner) throw new ImportFailure('busy');
     beat();
     heartbeat = setInterval(beat, HEARTBEAT_MS);
     heartbeat.unref();
+    deadline = setTimeout(() => {
+      if (stop.signal.aborted) return;
+      console.error(`${tag} stopped code=timeout`);
+      stop.abort(new ImportFailure('timeout'));
+    }, RUN_MAX_MS);
+    deadline.unref();
 
     // Exact sizes: the extractor sends each part with a fixed length.
     const { data: listed, error: listError } = await withDeadline(
       RPC_TIMEOUT_MS,
       (signal) => staging().list(prefix, { limit: 100 }, { signal })
     );
+    check();
     if (listError || !listed)
       throw new ImportFailure('staging_download_failed');
     const sizes = new Map<string, number>();
@@ -431,6 +462,7 @@ export async function runImport(args: {
     const backup = part('backup');
     if (!backup) throw new ImportFailure('staging_download_failed');
 
+    check();
     const extracted = await extractHistory(
       {
         source,
@@ -441,11 +473,14 @@ export async function runImport(args: {
         waDb: part('wa_db'),
         media: part('media'),
       },
-      { config, fetchImpl }
+      { config, fetchImpl, signal: stop.signal }
     );
     key = null; // dropped: nothing after this needs it
+    // Ours first (so `finally` removes it), then a stop wins over the
+    // extractor's own code (an abort reads as unreachable/bad_response).
+    if (extracted.ok) dir = extracted.dir;
+    check();
     if (!extracted.ok) throw new ImportFailure(extracted.code);
-    dir = extracted.dir;
     console.info(`${tag} extracted ms=${Date.now() - started}`);
 
     zip = await readExtractorZip(extracted.zipPath);
@@ -456,13 +491,15 @@ export async function runImport(args: {
       withUploadDeadline(admin),
       zip,
       messages,
-      `account-${accountId}/wa-history/${contactId}`
+      `account-${accountId}/wa-history/${contactId}`,
+      check
     );
     const rows = [...messages.map((m) => m.row), ...calls];
 
     let inserted = 0;
     let duplicate = 0;
     for (const batch of batchRows(rows)) {
+      check();
       const { data, error } = await rpc('wa_history_messages_add', {
         p_import: importId,
         p_rows: batch,
@@ -481,6 +518,7 @@ export async function runImport(args: {
       media_missing_count: rows.filter((r) => r.media_missing).length,
       chat_name: chats.find((c) => c.chatName)?.chatName ?? null,
     };
+    check();
     const { error: finishError } = await rpc('wa_history_import_finish', {
       p_import: importId,
       p_status: 'done',
@@ -512,6 +550,7 @@ export async function runImport(args: {
     result = { status: 'failed', code };
   } finally {
     clearInterval(heartbeat);
+    clearTimeout(deadline);
     try {
       zip?.close();
     } catch {

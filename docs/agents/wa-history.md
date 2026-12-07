@@ -24,9 +24,13 @@ reaches the customer or a WhatsApp chat. No AI is called, so
   (`WA_EXTRACTOR_URL` / `WA_EXTRACTOR_TOKEN`, read at call time).
 - `run-import.ts` — the background half: one import at a time per app
   process (a second ends `busy` before it touches the extractor), a
-  `wa_history_import_heartbeat` every 60 s while alive, and a deadline on
-  every RPC and Storage call (60 s, one upload 120 s; past it the run ends
-  `timeout`); `parse.ts` — `chat.json` into rows (pure); `zip.ts` — reads
+  `wa_history_import_heartbeat` every 60 s while alive (an answer of
+  exactly `false` stops the run `stale`; `null` from an older function
+  means running), a stop after `RUN_MAX_MS` (6 h, `timeout`), checked
+  before every media entry, insert batch and the final finish and passed
+  to `extractHistory` as `signal`, and a deadline on every RPC and Storage
+  call (60 s, one upload 120 s; past it the run ends `timeout`);
+  `parse.ts` — `chat.json` into rows (pure); `zip.ts` — reads
   the sidecar's answer zip (`chat.json` at most 64 MiB, else
   `chat_too_large`; its text is handed over once and dropped after the
   parse); `housekeeping.ts`
@@ -178,11 +182,17 @@ never by deleting the `storage.objects` row. Each step runs even if an
 earlier one failed.
 
 The extractor client writes only under `WA_HISTORY_WORK_DIR`, checks free
-space (staged media + 768 MiB + `WA_HISTORY_DISK_RESERVE_BYTES`) before
-contacting the sidecar (`no_disk_space`) and cuts the answer off at that
-bound, and sweeps its own stale `wa-history-*` directories (over 6 hours,
-directories only, never through a symlink) at every extraction and from
-housekeeping, which reports counts only.
+space against an estimate (staged media + 768 MiB +
+`WA_HISTORY_DISK_RESERVE_BYTES`) before contacting the sidecar
+(`no_disk_space`); the estimate is not a bound (the sidecar stores media
+`ZIP_STORED`, from a media zip of up to 4 GiB uncompressed), so the
+answer's `Content-Length` decides before the temp dir is made: over
+`EXTRACTOR_RESPONSE_MAX_BYTES` is `bad_response`, no room for it plus the
+reserve is `no_disk_space`, and the stream is cut off at it (at the
+estimate when the header is absent or malformed). It sweeps its own stale
+`wa-history-*` directories (over 6 hours, directories only, never through
+a symlink) at every extraction and from housekeeping, which reports
+counts only.
 
 #### Error codes
 

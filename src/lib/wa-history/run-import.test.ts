@@ -6,7 +6,12 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ExtractOutcome, ExtractRequest } from './extractor-client';
-import { batchRows, runImport, type WaHistoryAdmin } from './run-import';
+import {
+  batchRows,
+  RUN_MAX_MS,
+  runImport,
+  type WaHistoryAdmin,
+} from './run-import';
 import { buildZip, type TestZipEntry } from './test-zip';
 
 vi.mock('./extractor-client', async (orig) => ({
@@ -953,6 +958,131 @@ describe('runImport: one at a time, heartbeat, deadlines', () => {
       expect.objectContaining({ p_status: 'failed', p_error: 'timeout' }),
     ]);
     expectCleanedUp(m);
+  });
+
+  /**
+   * The next extractor call: `called` once it is made (no fake time
+   * passes, unlike `vi.waitFor`), its signal, held until `release`.
+   */
+  function holdExtractorSignal(answer: () => ExtractOutcome) {
+    const seen: { signal?: AbortSignal } = {};
+    let release!: () => void;
+    let reached!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const called = new Promise<void>((r) => (reached = r));
+    extract.mockImplementationOnce(async (req, opts) => {
+      requests.push(req);
+      seen.signal = opts.signal;
+      reached();
+      await held;
+      return answer();
+    });
+    return { seen, release, called };
+  }
+  /** Like the default extractor: the zip in a fresh temp dir. */
+  function zipOutcome(): ExtractOutcome {
+    const dir = mkdtempSync(join(tmpdir(), 'wa-history-run-test-'));
+    dirs.push(dir);
+    const zipPath = join(dir, 'extract.zip');
+    writeFileSync(zipPath, buildZip(zipEntries));
+    return { ok: true, dir, zipPath };
+  }
+
+  it('stops stale once a beat says the import ended: no upload or insert after, everything released', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    const media = { media: true, mime: 'image/jpeg' };
+    setZip(
+      chatJson([
+        msg('m1', { ...media, data: 'a.jpg' }),
+        msg('m2', { ...media, data: 'b.jpg' }),
+      ]),
+      [
+        { name: 'media/a.jpg', data: 'a' },
+        { name: 'media/b.jpg', data: 'b' },
+      ]
+    );
+    let running = true;
+    let reached!: () => void;
+    const hit = new Promise<void>((r) => (reached = r));
+    const m = makeAdmin({
+      beat: () => ({ data: running, error: null }),
+      // The first upload is slow (it hangs to its deadline), the rest fine.
+      upload: () => {
+        if (m.attempts.length !== 1) return { data: {}, error: null };
+        reached();
+        return HANG;
+      },
+    });
+    const p = run(m);
+    await hit;
+    running = false;
+    // The beat at 60 s answers false; the slow upload ends at 120 s.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(await p).toEqual({ status: 'failed', code: 'stale' });
+    expect(m.attempts).toHaveLength(1);
+    expect(m.uploads).toEqual([]);
+    expect(adds(m)).toEqual([]);
+    expect(finishes(m).map((c) => c[1])).toEqual([
+      expect.objectContaining({ p_status: 'failed', p_error: 'stale' }),
+    ]);
+    expectCleanedUp(m);
+    expect((await run(makeAdmin())).status).toBe('done');
+  });
+
+  it('aborts the extractor call in flight on a stop, and removes the dir it returns', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    const { seen, release, called } = holdExtractorSignal(zipOutcome);
+    let running = true;
+    const m = makeAdmin({ beat: () => ({ data: running, error: null }) });
+    const p = run(m);
+    await called;
+    // true, then null (an older function): still running.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(seen.signal?.aborted).toBe(false);
+    running = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(seen.signal?.aborted).toBe(true);
+    release();
+    expect(await p).toEqual({ status: 'failed', code: 'stale' });
+    expect(adds(m)).toEqual([]);
+    expect(m.attempts).toEqual([]);
+    expect(m.removed).toEqual([
+      { bucket: 'wa-history-staging', paths: STAGED },
+    ]);
+    expect(dirs).toHaveLength(1);
+    expect(existsSync(dirs[0])).toBe(false);
+    expect((await run(makeAdmin())).status).toBe('done');
+  });
+
+  it('ends timeout after RUN_MAX_MS, beats answering null meanwhile', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    // The abort surfaces from the extractor as its own code.
+    const { seen, release, called } = holdExtractorSignal(() => ({
+      ok: false,
+      code: 'unreachable',
+    }));
+    const m = makeAdmin();
+    const p = run(m);
+    await called;
+    await vi.advanceTimersByTimeAsync(RUN_MAX_MS - 1);
+    expect(seen.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen.signal?.aborted).toBe(true);
+    release();
+    expect(await p).toEqual({ status: 'failed', code: 'timeout' });
+    expect(finishes(m).map((c) => c[1])).toEqual([
+      expect.objectContaining({ p_status: 'failed', p_error: 'timeout' }),
+    ]);
+    expect(m.removed).toEqual([
+      { bucket: 'wa-history-staging', paths: STAGED },
+    ]);
+    expect((await run(makeAdmin())).status).toBe('done');
   });
 
   it('skips a media upload that never settles and finishes', async () => {

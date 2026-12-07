@@ -331,6 +331,28 @@ describe('extractHistory', () => {
     }
   });
 
+  it("ends the call in flight when the caller's signal aborts", async () => {
+    const ctl = new AbortController();
+    let seen: AbortSignal | null | undefined;
+    const fetchImpl = vi.fn(
+      (_u: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          seen = init?.signal;
+          seen?.addEventListener('abort', () => reject(seen?.reason));
+        })
+    );
+    const out = extractHistory(req(), {
+      ...BASE,
+      fetchImpl,
+      signal: ctl.signal,
+    });
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+    expect(seen?.aborted).toBe(false);
+    ctl.abort(new Error('stopped'));
+    expect(seen?.aborted).toBe(true);
+    expect(await out).toEqual({ ok: false, code: 'unreachable' });
+  });
+
   it('leaves no temp dir behind when the answer stream fails', async () => {
     const broken = fetchAnswering(() => {
       const body = new ReadableStream<Uint8Array>({
@@ -435,23 +457,37 @@ describe('disk space', () => {
     if (out.ok) expect(dirname(out.dir)).toBe(workDir);
   });
 
-  it('cuts off an answer longer than the computed bound and leaves no file', async () => {
-    // Bound = 1 KiB media part + 1 KiB allowance; the answer is 64 KiB,
+  it('cuts off an answer longer than the estimate when it declares no valid size, and leaves no file', async () => {
+    // Estimate = 1 KiB media part + 1 KiB allowance; the answer is 64 KiB,
     // far under EXTRACTOR_RESPONSE_MAX_BYTES.
-    const fetchImpl = fetchAnswering(
-      () =>
-        new Response(new Uint8Array(64 * 1024), {
-          headers: { 'content-type': 'application/zip' },
-        })
-    );
+    const answer = (length?: string) =>
+      fetchAnswering(() => {
+        const res = new Response(new Uint8Array(64 * 1024), {
+          headers: {
+            'content-type': 'application/zip',
+            ...(length === undefined ? {} : { 'content-length': length }),
+          },
+        });
+        expect(res.headers.get('content-length')).toBe(length ?? null);
+        return res;
+      });
     const media = part(Buffer.alloc(1024, 1), 256);
-    const out = await extractHistory(req({ media }), {
-      ...BASE,
-      fetchImpl,
-      answerAllowanceBytes: 1024,
-    });
-    expect(out).toEqual({ ok: false, code: 'bad_response' });
-    expect(readdirSync(workDir)).toEqual([]);
+    for (const length of [
+      undefined,
+      '64k',
+      '6.5e4',
+      '-65536',
+      '9'.repeat(20),
+    ]) {
+      const out = await extractHistory(req({ media }), {
+        ...BASE,
+        fetchImpl: answer(length),
+        answerAllowanceBytes: 1024,
+      });
+      expect(out, length).toEqual({ ok: false, code: 'bad_response' });
+      expect(readdirSync(workDir)).toEqual([]);
+    }
+    const fetchImpl = answer();
     // The same answer within the bound is kept.
     const ok = await extractHistory(req({ media }), {
       ...BASE,
@@ -459,6 +495,82 @@ describe('disk space', () => {
       answerAllowanceBytes: 64 * 1024,
     });
     expect(ok.ok).toBe(true);
+  });
+
+  /** A zip answer declaring `length`; `cancelled` once its body is cancelled. */
+  function declaring(length: number, data = new Uint8Array(0)) {
+    const state = { cancelled: false };
+    const fetchImpl = fetchAnswering(() => {
+      let sent = false;
+      const body = new ReadableStream<Uint8Array>({
+        pull(c) {
+          if (sent) return c.close();
+          sent = true;
+          c.enqueue(data);
+        },
+        cancel() {
+          state.cancelled = true;
+        },
+      });
+      return new Response(body, {
+        headers: {
+          'content-type': 'application/zip',
+          'content-length': String(length),
+        },
+      });
+    });
+    return { fetchImpl, state };
+  }
+  const media = () => part(Buffer.alloc(1024, 1), 256);
+
+  it('stores the whole answer its declared size allows, though larger than the estimate', async () => {
+    // Estimate 2 KiB; the sidecar stores media uncompressed, so 64 KiB.
+    const data = new Uint8Array(64 * 1024).fill(7);
+    const { fetchImpl } = declaring(data.byteLength, data);
+    const out = await extractHistory(req({ media: media() }), {
+      ...BASE,
+      fetchImpl,
+      answerAllowanceBytes: 1024,
+    });
+    expect(out.ok).toBe(true);
+    if (out.ok) expect(readFileSync(out.zipPath)).toEqual(Buffer.from(data));
+    // Past the declared size it is still cut off.
+    const longer = declaring(1024, data);
+    expect(
+      await extractHistory(req({ media: media() }), {
+        ...BASE,
+        fetchImpl: longer.fetchImpl,
+        answerAllowanceBytes: 1024 * 1024,
+      })
+    ).toEqual({ ok: false, code: 'bad_response' });
+  });
+
+  it('refuses with no_disk_space when the declared size plus the reserve does not fit, writing nothing', async () => {
+    // 4 GiB free: the 2 KiB estimate + 2 GiB reserve fits, 3 GiB does not.
+    const statfsImpl = vi.fn(volume(4 * GiB));
+    const { fetchImpl, state } = declaring(3 * GiB);
+    expect(
+      await extractHistory(req({ media: media() }), {
+        ...BASE,
+        fetchImpl,
+        statfsImpl,
+        answerAllowanceBytes: 1024,
+      })
+    ).toEqual({ ok: false, code: 'no_disk_space' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(statfsImpl).toHaveBeenCalledTimes(2);
+    expect(statfsImpl).toHaveBeenLastCalledWith(workDir);
+    expect(state.cancelled).toBe(true);
+    expect(readdirSync(workDir)).toEqual([]);
+  });
+
+  it('answers bad_response for a declared size above the maximum, writing nothing', async () => {
+    const { fetchImpl, state } = declaring(EXTRACTOR_RESPONSE_MAX_BYTES + 1);
+    expect(
+      await extractHistory(req({ media: media() }), { ...BASE, fetchImpl })
+    ).toEqual({ ok: false, code: 'bad_response' });
+    expect(state.cancelled).toBe(true);
+    expect(readdirSync(workDir)).toEqual([]);
   });
 });
 
