@@ -91,7 +91,8 @@ export function AgentReviewsView() {
         if (
           body.status === 'ok' ||
           body.status === 'none' ||
-          body.status === 'hidden'
+          body.status === 'hidden' ||
+          body.status === 'unavailable'
         )
           next = body;
       }
@@ -308,6 +309,12 @@ function ReviewReport({
     return (
       <p className="text-muted-foreground text-xs italic">
         {t('reportHidden')}
+      </p>
+    );
+  if (report.status === 'unavailable')
+    return (
+      <p className="text-muted-foreground text-xs italic">
+        {t('reportUnavailable')}
       </p>
     );
   if (report.status === 'ok')

@@ -15,6 +15,10 @@
   also open the reviewed call (`pbx_can_view_call`) or chat
   (`agent_review_can_open_chat`, a restatement of the 217
   `conversations_select` policy: change one, change both), else NULL.
+  The report route asks that same function for a chat (not an RLS read of
+  `conversations`), so a reader who sees a chat only through the
+  coordinator policy (migration 133) does not get its AI report:
+  `agent_review_can_open_chat` restates `conversations_select` only.
 - **Never deleted, never changed.** No client role holds a write grant;
   `agent_reviews_no_delete` / `_no_truncate` refuse every role, the
   table owner and the service role included; `agent_reviews_guard_update`

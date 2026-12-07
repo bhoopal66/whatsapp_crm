@@ -650,7 +650,7 @@ DO $$ BEGIN
     RAISE EXCEPTION '403: messages_sender_created_idx is INVALID (an interrupted build): DROP INDEX CONCURRENTLY IF EXISTS public.messages_sender_created_idx; (never a plain DROP: it locks messages) then apply 403 again';
   END IF;
 END $$;
-RESET lock_timeout;
+SET lock_timeout = '5s';
 
 -- ---------- 7. Privileges ----------
 

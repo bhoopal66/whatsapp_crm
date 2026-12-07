@@ -653,6 +653,21 @@ export async function visibleCall(
 }
 
 /**
+ * The log write failed for a reason other than a refused recording. It
+ * is an ordinary Error to every caller; `code` is the SQLSTATE, for the
+ * one that tells a refusal by role (42501) from a fault.
+ */
+export class RecordingLogError extends Error {
+  constructor(
+    message: string,
+    readonly code: string | undefined
+  ) {
+    super(message);
+    this.name = 'RecordingLogError';
+  }
+}
+
+/**
  * Writes a recording access to call_access_log on the service role
  * (`authenticated` has no INSERT), before anything about the audio is
  * read or signed. The log's guard refuses the row unless
@@ -676,7 +691,10 @@ export async function logRecordingAccess(
   });
   if (!error) return null;
   if (error.code !== '55000')
-    throw new Error(`call_access_log insert failed: ${error.message}`);
+    throw new RecordingLogError(
+      `call_access_log insert failed: ${error.message}`,
+      error.code
+    );
   // Only the wording depends on this read: unread, the state words it.
   const rec = await service
     .from('call_recordings')

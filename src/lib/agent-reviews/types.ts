@@ -56,12 +56,15 @@ export interface AgentReview {
 /**
  * GET /api/agent-reviews/{id}/report: a review's AI report, opened only
  * for someone who can open the reviewed call or chat. 'hidden' when they
- * can't; 'none' when nothing is stored (never saved, or removed).
+ * can't; 'none' when nothing is stored (never saved, or removed);
+ * 'unavailable' when a call's recording is no longer playable, so the
+ * access log refuses the read.
  */
 export type AgentReviewReport =
   | { status: 'ok'; insights: CallInsights; ai_coaching: CallCoaching | null }
   | { status: 'none' }
-  | { status: 'hidden' };
+  | { status: 'hidden' }
+  | { status: 'unavailable' };
 
 export interface ReviewAccess {
   can_review: boolean;

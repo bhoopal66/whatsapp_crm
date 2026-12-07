@@ -1,7 +1,9 @@
 // A review's AI report: refused to whoever the list refuses, 404 for a
-// review RLS hides, 'hidden' (nothing logged, nothing read) for a call or
-// chat the caller cannot open, and for a call the access-log row is
-// written before the report is read.
+// review RLS hides, 'none' at once for a review whose words were removed,
+// 'hidden' (nothing logged, nothing read) for a call or chat the caller
+// cannot open, and for a call the access-log row is written before the
+// report is read: refused as not playable it is 'unavailable', refused
+// by role it is 'hidden'.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
@@ -9,6 +11,8 @@ import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 const mocks = vi.hoisted(() => ({
   requireRole: vi.fn(),
   rpc: vi.fn(),
+  /** agent_review_can_open_chat's answer. */
+  canOpenChat: vi.fn(),
   insert: vi.fn(),
   /** What happened, in order: 'log' and 'rpc:<fn>'. */
   steps: [] as string[],
@@ -60,6 +64,7 @@ function rls() {
       mocks.steps.push(`rpc:${fn}`);
       if (fn === 'agent_review_access')
         return { data: mocks.access, error: null };
+      if (fn === 'agent_review_can_open_chat') return mocks.canOpenChat(args);
       return mocks.rpc(fn, args);
     },
     from: (table: string) => ({
@@ -137,6 +142,7 @@ beforeEach(() => {
   };
   mocks.visible = new Set([CALL, CHAT]);
   mocks.insert.mockResolvedValue({ error: null });
+  mocks.canOpenChat.mockResolvedValue({ data: true, error: null });
   mocks.rpc.mockResolvedValue({
     data: { insights: INSIGHTS, ai_coaching: COACHING },
     error: null,
@@ -174,6 +180,7 @@ describe('GET /api/agent-reviews/{id}/report', () => {
     async (_, review, target) => {
       mocks.review = { id: REVIEW, ...review };
       mocks.visible.delete(target);
+      mocks.canOpenChat.mockResolvedValue({ data: false, error: null });
       const res = await get();
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ status: 'hidden' });
@@ -201,13 +208,88 @@ describe('GET /api/agent-reviews/{id}/report', () => {
     });
   });
 
-  it('does not read the report when the log refuses the row', async () => {
+  it("answers 'unavailable' when the log refuses a recording that is not playable", async () => {
     mocks.insert.mockResolvedValue({
       error: { code: '55000', message: 'recording not playable' },
     });
     const res = await get();
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.json()).toEqual({ status: 'unavailable' });
     expect(reportCalls()).toHaveLength(0);
+  });
+
+  it("answers 'hidden' when the log refuses the caller's role (42501)", async () => {
+    mocks.insert.mockResolvedValue({
+      error: { code: '42501', message: 'role below agent' },
+    });
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'hidden' });
+    expect(reportCalls()).toHaveLength(0);
+  });
+
+  it('still fails on any other log error', async () => {
+    mocks.insert.mockResolvedValue({
+      error: { code: 'XX000', message: 'boom' },
+    });
+    const res = await get();
+    expect(res.status).toBe(403); // the mocked toErrorResponse
+    expect(reportCalls()).toHaveLength(0);
+  });
+
+  it("answers 'none' for words removed: no visibility read, no log row, no rpc", async () => {
+    mocks.review = {
+      id: REVIEW,
+      kind: 'call',
+      call_id: CALL,
+      conversation_id: null,
+      words_removed_at: '2026-12-05T10:00:00Z',
+    };
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'none' });
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(reportCalls()).toHaveLength(0);
+    expect(mocks.steps).toEqual(['rpc:agent_review_access']);
+  });
+
+  describe('a chat review', () => {
+    beforeEach(() => {
+      mocks.review = {
+        id: REVIEW,
+        kind: 'chat',
+        call_id: null,
+        conversation_id: CHAT,
+      };
+    });
+
+    it("asks agent_review_can_open_chat and is 'hidden' on false, no report rpc", async () => {
+      mocks.canOpenChat.mockResolvedValue({ data: false, error: null });
+      const res = await get();
+      expect(await res.json()).toEqual({ status: 'hidden' });
+      expect(mocks.canOpenChat).toHaveBeenCalledWith({ p_conversation: CHAT });
+      expect(reportCalls()).toHaveLength(0);
+    });
+
+    it('reads the report on true, whatever a plain read of the chat shows', async () => {
+      mocks.visible.delete(CHAT);
+      const res = await get();
+      expect(await res.json()).toMatchObject({ status: 'ok' });
+      expect(mocks.canOpenChat).toHaveBeenCalledWith({ p_conversation: CHAT });
+      expect(reportCalls()).toHaveLength(1);
+    });
+
+    it("answers 503 on a check error, without the database's text", async () => {
+      mocks.canOpenChat.mockResolvedValue({
+        data: null,
+        error: { code: 'XX000', message: 'secret database words' },
+      });
+      const res = await get();
+      expect(res.status).toBe(503);
+      expect(JSON.stringify(await res.json())).not.toContain('secret');
+      expect(reportCalls()).toHaveLength(0);
+    });
   });
 
   it('writes no log row for a chat review', async () => {

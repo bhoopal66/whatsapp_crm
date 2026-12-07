@@ -15869,6 +15869,7 @@
     "reportLoading": "Loading the AI report…",
     "reportFailed": "Couldn't load the AI report. Close and open the review to try again.",
     "reportHidden": "The AI report opens only for people who can open this call or chat.",
+    "reportUnavailable": "The AI report can't be opened because this call's recording isn't available.",
     "refusals": {
       "quota_reached": "This agent already has 3 reviews.",
       "already_reviewed": "This conversation has already been reviewed.",

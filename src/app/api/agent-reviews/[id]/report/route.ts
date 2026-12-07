@@ -9,11 +9,14 @@
 //  1. the list's access: someone the list refuses (the reviewed agent,
 //     anyone without review or view access) is refused the same way;
 //  2. the review is read on the caller's client: one RLS hides is 404;
-//  3. the call or chat is read on the caller's client: one they cannot
-//     open is { status: 'hidden' } and nothing below runs;
+//     one whose words were removed is { status: 'none' } at once;
+//  3. a call is read on the caller's client, a chat is asked of
+//     agent_review_can_open_chat (the rule the report rpc applies): one
+//     they cannot open is { status: 'hidden' } and nothing below runs;
 //  4. a call review writes a 'transcript' row to call_access_log first,
-//     as reading the call's saved analysis does (its guard refuses a
-//     recording that is not playable: 409, nothing read);
+//     as reading the call's saved analysis does. Its guard refuses a
+//     recording that is not playable (55000) → { status: 'unavailable' },
+//     and a role below agent (42501) → { status: 'hidden' }; no rpc;
 //  5. agent_review_report, on the caller's client, answers the report
 //     → { status: 'ok', … }, or null → { status: 'none' }.
 // ============================================================
@@ -24,7 +27,12 @@ import { visibleReviewTargets } from '@/lib/agent-reviews/visible';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import type { CallCoaching, CallInsights } from '@/lib/call-analysis/report';
 import { pbxServiceDb } from '@/lib/pbx/admin';
-import { UUID, logRecordingAccess, visibleCall } from '@/lib/pbx/calls';
+import {
+  RecordingLogError,
+  UUID,
+  logRecordingAccess,
+  visibleCall,
+} from '@/lib/pbx/calls';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -53,7 +61,7 @@ export async function GET(
 
     const { data: review, error: readError } = await ctx.supabase
       .from('agent_reviews')
-      .select('id, kind, call_id, conversation_id')
+      .select('id, kind, call_id, conversation_id, words_removed_at')
       .eq('id', id)
       .eq('account_id', ctx.accountId)
       .maybeSingle();
@@ -64,40 +72,56 @@ export async function GET(
       kind: 'call' | 'chat';
       call_id: string | null;
       conversation_id: string | null;
+      words_removed_at: string | null;
     } | null;
     if (!r) return answer({ error: 'Review not found' }, 404);
+    // The words were removed: nothing to open, read or log (the list row
+    // already says so).
+    if (r.words_removed_at) return answer({ status: 'none' });
 
     // The report is the conversation in other words: only for someone
-    // who can open that conversation, through their own RLS.
+    // who can open it. A chat is decided by the rule the report rpc
+    // applies; a call through the caller's own RLS.
     const target = r.kind === 'call' ? r.call_id : r.conversation_id;
-    const visible = target
-      ? await visibleReviewTargets(ctx.supabase, {
-          calls: r.kind === 'call' ? [target] : [],
-          chats: r.kind === 'chat' ? [target] : [],
-        })
-      : { calls: new Set<string>(), chats: new Set<string>() };
-    if (!visible)
-      return answer({ error: 'The report could not be loaded.' }, 503);
-    if (
-      !target ||
-      !(r.kind === 'call' ? visible.calls : visible.chats).has(target)
-    )
-      return answer({ status: 'hidden' });
+    if (!target) return answer({ status: 'hidden' });
+    if (r.kind === 'chat') {
+      const open = await ctx.supabase.rpc('agent_review_can_open_chat', {
+        p_conversation: target,
+      });
+      if (open.error) {
+        console.error('[agent-reviews] chat check failed:', open.error.code);
+        return answer({ error: 'The report could not be loaded.' }, 503);
+      }
+      if (open.data !== true) return answer({ status: 'hidden' });
+    } else {
+      const visible = await visibleReviewTargets(ctx.supabase, {
+        calls: [target],
+        chats: [],
+      });
+      if (!visible)
+        return answer({ error: 'The report could not be loaded.' }, 503);
+      if (!visible.calls.has(target)) return answer({ status: 'hidden' });
 
-    if (r.kind === 'call') {
       // Recorded as reading the call's saved analysis is: the row first.
       const call = await visibleCall(ctx.supabase, target);
       if (!call || call.account_id !== ctx.accountId)
         return answer({ status: 'hidden' });
-      const refused = await logRecordingAccess(
-        pbxServiceDb(),
-        call,
-        ctx.userId,
-        'transcript'
-      );
-      if (refused) {
-        refused.headers.set('Cache-Control', 'no-store');
-        return refused;
+      try {
+        const refused = await logRecordingAccess(
+          pbxServiceDb(),
+          call,
+          ctx.userId,
+          'transcript'
+        );
+        // The log's only response is its 409: the recording is not
+        // playable (erased, held, not fetched), so there is nothing to
+        // report on. Not an error the reader can retry.
+        if (refused) return answer({ status: 'unavailable' });
+      } catch (err) {
+        // 42501: the guard refuses a role below agent (an HR viewer).
+        if (err instanceof RecordingLogError && err.code === '42501')
+          return answer({ status: 'hidden' });
+        throw err;
       }
     }
 
