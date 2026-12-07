@@ -29,7 +29,7 @@
  * before. A renewed token goes where the first one did (our endpoint,
  * `x-signature`) and lives only in this call's memory.
  *
- * The token route is also the import's heartbeat (migration 404: it
+ * The token route is also the import's heartbeat (migration 405: it
  * stamps `touched_at`, and a queued import is stale 3 h after its last
  * touch, 24 h after creation at most). So an upload that has gone
  * `heartbeatMs` (60 min) without a token call asks for one anyway, before

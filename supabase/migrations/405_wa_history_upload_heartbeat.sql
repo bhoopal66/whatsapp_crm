@@ -1,5 +1,5 @@
 -- ============================================================
--- 404: WhatsApp history import — upload heartbeat (wa-history)
+-- 405: WhatsApp history import — upload heartbeat (wa-history)
 -- ============================================================
 -- 400's stale sweep fails a QUEUED import 3 hours after created_at. The
 -- browser uploads the staged files while the import is queued, and its
@@ -21,9 +21,9 @@
 --    rule is 400's, unchanged.
 --
 -- APPLY IN ORDER, ONCE (wa_history_import_fail_stale): this file restates
--- 400's wa_history_import_fail_stale. Re-applying 400 after 404 puts the
+-- 400's wa_history_import_fail_stale. Re-applying 400 after 405 puts the
 -- 3-hours-since-created_at rule back (uploads over 3 hours fail again);
--- re-apply 404 afterwards. Otherwise re-runnable: ADD COLUMN IF NOT
+-- re-apply 405 afterwards. Otherwise re-runnable: ADD COLUMN IF NOT
 -- EXISTS, CREATE OR REPLACE. Nothing to scan on existing data: the column
 -- is new and NULL means "never touched", which is 400's rule. Asserted by
 -- supabase/ci/verify-wa-history-heartbeat.sql. docs/agents/wa-history.md.
@@ -34,7 +34,7 @@ SET lock_timeout = '5s';
 DO $$ BEGIN
   IF to_regclass('public.wa_history_imports') IS NULL
      OR to_regprocedure('public.wa_history_import_fail_stale()') IS NULL THEN
-    RAISE EXCEPTION '404: apply 400_wa_history.sql first';
+    RAISE EXCEPTION '405: apply 400_wa_history.sql first';
   END IF;
 END $$;
 

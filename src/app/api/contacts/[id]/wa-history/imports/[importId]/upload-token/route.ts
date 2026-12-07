@@ -20,7 +20,7 @@
 // invalid_part). The token is signed with the create route's options (no
 // upsert), so it grants nothing the first one did not.
 // Each call is also the upload's heartbeat: `wa_history_import_touch`
-// (migration 404, service role) stamps `touched_at` after the checks and
+// (migration 405, service role) stamps `touched_at` after the checks and
 // before signing, and refuses (409 not_queued) once /start or a cancel
 // has moved the import on. A queued import is stale 3 h after its last
 // touch and 24 h after creation at most, so no rate limit beyond

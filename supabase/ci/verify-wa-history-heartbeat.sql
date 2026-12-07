@@ -1,4 +1,4 @@
--- Migration 404: WhatsApp history import upload heartbeat.
+-- Migration 405: WhatsApp history import upload heartbeat.
 -- wa_history_import_touch stamps touched_at on a QUEUED import only and
 -- refuses ZWH02 NOT_QUEUED a running or unknown one (leaving it as it
 -- was); no client (authenticated, anon) runs it; the restated stale sweep
@@ -12,7 +12,7 @@
 -- (emails prefixed wahb-) are rolled back by a sentinel exception.
 DO $verify$
 DECLARE
-  u_owner uuid := '00000000-0000-4000-8000-000000404001';
+  u_owner uuid := '00000000-0000-4000-8000-000000405001';
   a_acct  uuid;
   c1      uuid;
   c2      uuid;
@@ -62,13 +62,13 @@ BEGIN
   IF a_acct IS NULL THEN
     RAISE EXCEPTION 'fixture: auth.users trigger did not provision an account';
   END IF;
-  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500404001', 'WHB one')
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500405001', 'WHB one')
     RETURNING id INTO c1;
-  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500404002', 'WHB two')
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500405002', 'WHB two')
     RETURNING id INTO c2;
-  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500404003', 'WHB three')
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500405003', 'WHB three')
     RETURNING id INTO c3;
-  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500404004', 'WHB four')
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500405004', 'WHB four')
     RETURNING id INTO c4;
   INSERT INTO wa_history_imports (account_id, contact_id, source, requested_by)
     VALUES (a_acct, c1, 'android_crypt15', u_owner) RETURNING id INTO imp1;
@@ -157,8 +157,8 @@ BEGIN
     failed := failed || 'a queued import last touched 3 h 10 min ago was not failed as stale'::text;
   END IF;
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT404', MESSAGE = 'verify-wa-history-heartbeat rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT404' THEN NULL;
+  RAISE EXCEPTION USING ERRCODE = 'ZT405', MESSAGE = 'verify-wa-history-heartbeat rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT405' THEN NULL;
   END;
   IF array_length(failed, 1) > 0 THEN
     RAISE EXCEPTION 'wa-history heartbeat verification: % of % checks failed: %',

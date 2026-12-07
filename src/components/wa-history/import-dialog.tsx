@@ -75,7 +75,7 @@ const UPLOAD_TOKEN_TIMEOUT_MS = 30_000;
 /**
  * A new upload token for one part of a queued import, for an upload that
  * outlives the first one (lib/wa-history/upload.ts); each call is also the
- * import's heartbeat (migration 404). Any failure rejects, a stalled
+ * import's heartbeat (migration 405). Any failure rejects, a stalled
  * request after UPLOAD_TOKEN_TIMEOUT_MS: the upload then goes on, or
  * fails, as it would have without a renewal.
  */
