@@ -37,7 +37,11 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { buildCallAnalysisPrompt } from '@/lib/call-analysis/prompt';
 import { parseCallAnalysis } from '@/lib/call-analysis/report';
 import { runAnalysisModel } from '@/lib/call-analysis/run-model';
-import { readCallAnalysis, saveCallAnalysis } from '@/lib/call-analysis/store';
+import {
+  hasCallAnalysis,
+  readCallAnalysis,
+  saveCallAnalysis,
+} from '@/lib/call-analysis/store';
 import { analysisView } from '@/lib/call-analysis/view';
 import { callAssistHandlers, type CallRead } from '@/lib/call-assist/handlers';
 import {
@@ -92,8 +96,9 @@ export async function POST(
     const service = pbxServiceDb();
 
     if (body?.run !== true) {
-      // Nothing saved logs no read.
-      if (!(await readCallAnalysis(service, call)))
+      // Nothing saved logs no read. Asked without loading the analysis:
+      // its content is read only after the log row.
+      if (!(await hasCallAnalysis(service, call)))
         return NextResponse.json({ status: 'none' }, { headers: NO_STORE });
       const refused = await logRecordingAccess(
         service,

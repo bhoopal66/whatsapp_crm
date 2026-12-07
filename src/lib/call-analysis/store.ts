@@ -11,7 +11,34 @@ import type { StoredCallAnalysis } from './view';
 
 const COLUMNS = 'insights, coaching, locale, created_at';
 
-/** The saved analysis, or null (none yet, or 402 not applied). */
+/**
+ * Whether the call has a saved analysis. The analysis itself is not
+ * loaded: it is the transcript in other words, so its content is read
+ * only after the `transcript` access-log row, like the text
+ * (lib/pbx/transcript-state.ts). A route asks this first because
+ * "nothing saved" logs no read. A failed check is "none", never content.
+ */
+export async function hasCallAnalysis(
+  service: SupabaseClient,
+  call: { id: string; account_id: string }
+): Promise<boolean> {
+  const { data, error } = await service
+    .from('call_analyses')
+    .select('call_id')
+    .eq('call_id', call.id)
+    .eq('account_id', call.account_id)
+    .maybeSingle();
+  if (error) {
+    console.error('[call-analysis] exists check failed:', error.code);
+    return false;
+  }
+  return Boolean(data);
+}
+
+/**
+ * The saved analysis, or null (none yet, or 402 not applied). Call this
+ * only AFTER the `transcript` access-log row is written.
+ */
 export async function readCallAnalysis(
   service: SupabaseClient,
   call: { id: string; account_id: string }
