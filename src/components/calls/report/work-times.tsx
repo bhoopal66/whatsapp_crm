@@ -157,7 +157,7 @@ export function WorkTimes({
           {p.left && (
             <span
               title={t('table.leftHint')}
-              className="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[10px] font-normal"
+              className="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[11px] font-normal"
             >
               {t('table.left')}
             </span>
@@ -208,7 +208,7 @@ export function WorkTimes({
               {later(d) && (
                 <span
                   title={t('workTimes.endedLater')}
-                  className="text-muted-foreground ms-0.5 align-top text-[10px]"
+                  className="text-muted-foreground ms-0.5 align-top text-[11px]"
                 >
                   {later(d)}
                 </span>
@@ -394,7 +394,7 @@ export function WorkTimes({
                             day === range.today && 'text-foreground'
                           )}
                         >
-                          <span className="block text-[10px]">{weekday}</span>
+                          <span className="block text-[11px]">{weekday}</span>
                           <span className="block tabular-nums">{number}</span>
                         </th>
                       );
