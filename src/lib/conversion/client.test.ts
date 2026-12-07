@@ -102,7 +102,7 @@ describe('scoreWithSidecar', () => {
     ).toEqual({
       ok: false,
       code: 'unreachable',
-      mayHaveSpent: false,
+      mayHaveSpent: true,
     });
     const slow = vi.fn(async () => {
       throw new DOMException('timed out', 'TimeoutError');
@@ -112,6 +112,38 @@ describe('scoreWithSidecar', () => {
     ).toEqual({
       ok: false,
       code: 'timeout',
+      mayHaveSpent: true,
+    });
+  });
+
+  it('refunds only when the request provably never reached the sidecar', async () => {
+    const fail = (err: unknown) =>
+      scoreWithSidecar(ARGS, {
+        config: CONFIG,
+        fetchImpl: vi.fn(async () => {
+          throw err;
+        }),
+      });
+    for (const code of [
+      'ECONNREFUSED',
+      'ENOTFOUND',
+      'EAI_AGAIN',
+      'EHOSTUNREACH',
+      'ENETUNREACH',
+      'UND_ERR_CONNECT_TIMEOUT',
+    ])
+      expect(
+        await fail(new TypeError('fetch failed', { cause: { code } }))
+      ).toEqual({ ok: false, code: 'unreachable', mayHaveSpent: false });
+    // Connected, then reset: the paid provider may already have been called.
+    expect(
+      await fail(
+        new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } })
+      )
+    ).toEqual({ ok: false, code: 'unreachable', mayHaveSpent: true });
+    expect(await fail(new TypeError('fetch failed'))).toEqual({
+      ok: false,
+      code: 'unreachable',
       mayHaveSpent: true,
     });
   });

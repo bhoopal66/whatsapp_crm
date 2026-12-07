@@ -17,6 +17,10 @@ and polish.
 - The inbox **Assistant** panel is no longer offered in a personal WhatsApp chat, and the server refuses it there too (summary, ask, draft, restart, suggest, and confirming or editing a suggested action), so nothing from a personal chat is sent to the AI provider. Company chats are unchanged.
 - A tag the Assistant suggests now says, on its card, that the automations set for that tag will run when you confirm (as when you set the tag yourself) and that they may message the customer.
 
+### Fixed: conversion chance
+
+- A chat whose messages came in on an HR line is never scored (409 `not_sales_chat`), even without an HR chat record, and the card's state agrees. A connection to the model server that dropped after it was made is no longer refunded against the daily AI spend limit; only a request that provably never reached the server is.
+
 ### Added: WhatsApp history import from a phone backup
 
 - **Migration required:** apply `400_wa_history.sql` once, after 262 (it restates 262's `privacy_objects_unreferenced`; re-applying 262 later needs 400 re-applied).

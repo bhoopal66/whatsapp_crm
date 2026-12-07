@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   logFailedAiUsage: vi.fn(),
   order: [] as string[],
   adminClient: vi.fn((): unknown => ({})),
+  notSalesChat: vi.fn(),
 }));
 
 vi.mock('@/lib/ai/translate', () => ({
@@ -31,6 +32,9 @@ vi.mock('@/lib/ai/spend-cap', () => ({
 }));
 vi.mock('@/lib/privacy/ai-transfer', () => ({
   assertAiTransfer: mocks.assertAiTransfer,
+}));
+vi.mock('@/lib/ai/not-sales-chat', () => ({
+  notSalesChat: mocks.notSalesChat,
 }));
 vi.mock('./client', () => ({ scoreWithSidecar: mocks.scoreWithSidecar }));
 
@@ -106,6 +110,7 @@ function m(
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.order = [];
+  mocks.notSalesChat.mockResolvedValue(null);
   mocks.translateText.mockImplementation(
     async ({ text }: { text: string }) => ({
       text: `EN(${text.length})`,
@@ -578,6 +583,75 @@ describe('runConversionCheck', () => {
       })
     ).rejects.toMatchObject({ code: 'transfer_basis_required' });
     expect(mocks.scoreWithSidecar).not.toHaveBeenCalled();
+  });
+
+  describe('HR lines', () => {
+    const withChannels = (channels: (string | null)[]) => {
+      const { admin } = dbs();
+      const db = fakeDb({
+        messages: {
+          data: channels.map((c, i) => ({
+            ...m('a'.repeat(i + 1), `hello ${i}`),
+            channel_id: c,
+          })),
+          error: null,
+        },
+        conversation_conversion_scores: { data: ROW, error: null },
+        profiles: { data: [], error: null },
+      });
+      return { db, admin };
+    };
+
+    it('refuses a chat that came in on an HR line before anything is spent', async () => {
+      mocks.notSalesChat.mockImplementation(
+        async (_db: unknown, a: { inboundChannelId: string }) =>
+          a.inboundChannelId === 'hr-line'
+            ? 'The message came in on an HR line.'
+            : null
+      );
+      const { db, admin } = withChannels(['sales-line', 'hr-line', 'hr-line']);
+      await expect(run(db, admin)).rejects.toEqual(
+        new ConversionError('not_sales_chat', 409)
+      );
+      expect(mocks.notSalesChat).toHaveBeenCalledWith(admin, {
+        conversationId: 'conv',
+        inboxDepartment: null,
+        inboundChannelId: 'hr-line',
+        readOnly: true,
+      });
+      expect(mocks.translateText).not.toHaveBeenCalled();
+      expect(mocks.assertAiTransfer).not.toHaveBeenCalled();
+      expect(mocks.reserveAiSpend).not.toHaveBeenCalled();
+      expect(mocks.scoreWithSidecar).not.toHaveBeenCalled();
+      expect(admin.calls.filter((c) => c.method === 'insert')).toEqual([]);
+    });
+
+    it('still runs when no channel is an HR line, asking once per distinct channel', async () => {
+      const { db, admin } = withChannels(['a-line', 'a-line', 'b-line']);
+      await run(db, admin);
+      expect(
+        mocks.notSalesChat.mock.calls.map((c) => c[1].inboundChannelId)
+      ).toEqual(['a-line', 'b-line']);
+      expect(mocks.scoreWithSidecar).toHaveBeenCalledTimes(1);
+      expect(
+        JSON.stringify(mocks.scoreWithSidecar.mock.calls[0])
+      ).not.toContain('a-line');
+    });
+
+    it('asks nothing for messages without a channel', async () => {
+      const { db, admin } = withChannels([null, null]);
+      await run(db, admin);
+      expect(mocks.notSalesChat).not.toHaveBeenCalled();
+      expect(mocks.scoreWithSidecar).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails closed when the check cannot be read', async () => {
+      mocks.notSalesChat.mockRejectedValue(new Error('HR line lookup: down'));
+      const { db, admin } = withChannels(['a-line']);
+      await expect(run(db, admin)).rejects.toThrow('HR line lookup');
+      expect(mocks.scoreWithSidecar).not.toHaveBeenCalled();
+      expect(mocks.reserveAiSpend).not.toHaveBeenCalled();
+    });
   });
 
   it('refuses a chat with nothing to score', async () => {

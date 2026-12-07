@@ -69,12 +69,16 @@ function rlsClient(results: Record<string, Result>) {
   const reads: string[] = [];
   return {
     reads,
+    results,
     from(table: string) {
       reads.push(table);
       const b: Record<string, unknown> = {};
       for (const m of ['select', 'eq', 'order', 'limit', 'in']) b[m] = () => b;
-      b.maybeSingle = () =>
+      const take = () =>
         Promise.resolve(results[table] ?? { data: null, error: null });
+      b.maybeSingle = take;
+      b.then = (res: (r: Result) => unknown, rej: (e: unknown) => unknown) =>
+        take().then(res, rej);
       return b;
     },
   };
@@ -199,6 +203,16 @@ describe('POST /api/conversations/[id]/conversion', () => {
     expect((await res.json()).code).toBe('not_sales_chat');
   });
 
+  it('maps the run’s own not_sales_chat refusal (an HR line) to 409', async () => {
+    setup();
+    mocks.runConversionCheck.mockRejectedValue(
+      new ConversionError('not_sales_chat', 409)
+    );
+    const res = await post();
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('not_sales_chat');
+  });
+
   it('answers 403 conversion_disabled while the switch is off', async () => {
     setup({ enabled: false });
     const res = await post();
@@ -287,6 +301,21 @@ describe('GET /api/conversations/[id]/conversion', () => {
       latest: SCORE,
       history: [SCORE],
     });
+  });
+
+  it('reports a chat whose messages came in on an HR line as not a sales chat', async () => {
+    const db = setup();
+    db.results.messages = {
+      data: [{ channel_id: null }, { channel_id: 'hr-line' }],
+      error: null,
+    };
+    mocks.notSalesChat.mockImplementation(
+      async (_db: unknown, a: { inboundChannelId: string | null }) =>
+        a.inboundChannelId === 'hr-line' ? 'on an HR line' : null
+    );
+    const body = await (await GET(new Request('http://x'), ctx())).json();
+    expect(body.status.notSales).toBe(true);
+    expect(mocks.notSalesChat).toHaveBeenCalledTimes(2);
   });
 
   it('says a personal chat is personal and reads no scores', async () => {

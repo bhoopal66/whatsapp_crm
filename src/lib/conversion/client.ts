@@ -158,6 +158,22 @@ export function parseSidecarResult(raw: unknown): SidecarResult | null {
   return { turns, finalProbability: final, model: r.model };
 }
 
+// Socket errors that prove the request never reached the sidecar.
+const NEVER_CONNECTED: ReadonlySet<string> = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+/** Node's fetch puts the socket error on `err.cause`. */
+function causeCode(err: unknown): string {
+  const cause = (err as { cause?: { code?: unknown } } | null)?.cause;
+  return typeof cause?.code === 'string' ? cause.code : '';
+}
+
 export async function scoreWithSidecar(
   args: { conversation: TranscriptTurn[]; openAiApiKey: string },
   opts: {
@@ -191,7 +207,11 @@ export async function scoreWithSidecar(
     const name = err instanceof Error ? err.name : '';
     return name === 'TimeoutError' || name === 'AbortError'
       ? { ok: false, code: 'timeout', mayHaveSpent: true }
-      : { ok: false, code: 'unreachable', mayHaveSpent: false };
+      : {
+          ok: false,
+          code: 'unreachable',
+          mayHaveSpent: !NEVER_CONNECTED.has(causeCode(err)),
+        };
   }
   let text: string | null;
   try {
