@@ -1,21 +1,44 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  EXTRACTOR_ANSWER_ALLOWANCE_BYTES,
+  EXTRACTOR_RESPONSE_MAX_BYTES,
   extractHistory,
+  extractorAnswerBound,
   extractorConfig,
   ExtractorPartError,
+  sweepStaleWaHistoryTempDirs,
+  WA_HISTORY_DISK_RESERVE_DEFAULT_BYTES,
+  waHistoryDiskReserveBytes,
   type ExtractorFilePart,
   type ExtractRequest,
+  type StatfsImpl,
 } from './extractor-client';
 
 const CONFIG = { url: 'http://wa-extractor:8091', token: 'tok-123' };
 const KEY = 'ab'.repeat(32);
+const GiB = 1024 ** 3;
+
+/** A volume with `free` bytes available. */
+const volume =
+  (free: number): StatfsImpl =>
+  async () => ({ bavail: free / 4096, bsize: 4096 });
+const BASE = { config: CONFIG, statfsImpl: volume(1024 * GiB) };
 
 function part(data: Buffer | string, chunk = 4): ExtractorFilePart {
   const buf = Buffer.from(data);
@@ -55,7 +78,16 @@ function fetchAnswering(res: () => Response) {
 }
 
 const cleanup: string[] = [];
+/** Each test's own work directory: nothing here touches the real tmpdir. */
+let workDir = '';
+beforeEach(() => {
+  workDir = mkdtempSync(join(tmpdir(), 'wa-xt-test-'));
+  cleanup.push(workDir);
+  vi.stubEnv('WA_HISTORY_WORK_DIR', workDir);
+  vi.stubEnv('WA_HISTORY_DISK_RESERVE_BYTES', '');
+});
 afterEach(async () => {
+  vi.unstubAllEnvs();
   const { rm } = await import('node:fs/promises');
   for (const d of cleanup.splice(0))
     await rm(d, { recursive: true, force: true });
@@ -107,7 +139,10 @@ describe('extractHistory', () => {
     try {
       const out = await extractHistory(
         req({ backup: part(big, 65536), waDb: part('wadb'), media: part('m') }),
-        { config: { url: `http://127.0.0.1:${port}`, token: 'tok-123' } }
+        {
+          ...BASE,
+          config: { url: `http://127.0.0.1:${port}`, token: 'tok-123' },
+        }
       );
       expect(out.ok).toBe(true);
       if (!out.ok) return;
@@ -138,7 +173,7 @@ describe('extractHistory', () => {
           headers: { 'content-type': 'application/zip' },
         })
     );
-    const out = await extractHistory(req(), { config: CONFIG, fetchImpl });
+    const out = await extractHistory(req(), { ...BASE, fetchImpl });
     expect(out.ok).toBe(true);
     if (out.ok) cleanup.push(out.dir);
     const [url, init] = fetchImpl.mock.calls[0];
@@ -150,7 +185,7 @@ describe('extractHistory', () => {
   it('validates before calling anything', async () => {
     const fetchImpl = vi.fn();
     const run = (r: ExtractRequest) =>
-      extractHistory(r, { config: CONFIG, fetchImpl });
+      extractHistory(r, { ...BASE, fetchImpl });
     expect(await run(req({ key: 'short' }))).toEqual({
       ok: false,
       code: 'bad_key',
@@ -188,7 +223,7 @@ describe('extractHistory', () => {
     const fetchImpl = fetchAnswering(
       () => new Response(JSON.stringify({ error: code }), { status: 422 })
     );
-    expect(await extractHistory(req(), { config: CONFIG, fetchImpl })).toEqual({
+    expect(await extractHistory(req(), { ...BASE, fetchImpl })).toEqual({
       ok: false,
       code,
     });
@@ -198,9 +233,7 @@ describe('extractHistory', () => {
     const odd = fetchAnswering(
       () => new Response('{"error":"Traceback (most recent"}', { status: 500 })
     );
-    expect(
-      await extractHistory(req(), { config: CONFIG, fetchImpl: odd })
-    ).toEqual({
+    expect(await extractHistory(req(), { ...BASE, fetchImpl: odd })).toEqual({
       ok: false,
       code: 'bad_response',
     });
@@ -211,27 +244,21 @@ describe('extractHistory', () => {
           headers: { 'content-type': 'text/html' },
         })
     );
-    expect(
-      await extractHistory(req(), { config: CONFIG, fetchImpl: html })
-    ).toEqual({
+    expect(await extractHistory(req(), { ...BASE, fetchImpl: html })).toEqual({
       ok: false,
       code: 'bad_response',
     });
     const down = vi.fn(async () => {
       throw new TypeError('fetch failed');
     });
-    expect(
-      await extractHistory(req(), { config: CONFIG, fetchImpl: down })
-    ).toEqual({
+    expect(await extractHistory(req(), { ...BASE, fetchImpl: down })).toEqual({
       ok: false,
       code: 'unreachable',
     });
     const slow = vi.fn(async () => {
       throw new DOMException('timed out', 'TimeoutError');
     });
-    expect(
-      await extractHistory(req(), { config: CONFIG, fetchImpl: slow })
-    ).toEqual({
+    expect(await extractHistory(req(), { ...BASE, fetchImpl: slow })).toEqual({
       ok: false,
       code: 'timeout',
     });
@@ -254,13 +281,13 @@ describe('extractHistory', () => {
     });
     expect(
       await extractHistory(req({ backup: failing }), {
-        config: CONFIG,
+        ...BASE,
         fetchImpl: wrap,
       })
     ).toEqual({ ok: false, code: 'staging_download_failed' });
     expect(
       await extractHistory(req({ backup: { ...part('12345'), size: 4 } }), {
-        config: CONFIG,
+        ...BASE,
         fetchImpl: wrap,
       })
     ).toEqual({ ok: false, code: 'staged_size_mismatch' });
@@ -289,10 +316,10 @@ describe('extractHistory', () => {
       () => new Response(JSON.stringify({ error: KEY }), { status: 400 })
     );
     const outcomes = [
-      await extractHistory(req(), { config: CONFIG, fetchImpl: hostile }),
-      await extractHistory(req(), { config: CONFIG, fetchImpl: echo }),
+      await extractHistory(req(), { ...BASE, fetchImpl: hostile }),
+      await extractHistory(req(), { ...BASE, fetchImpl: echo }),
       await extractHistory(req({ key: KEY.slice(1) }), {
-        config: CONFIG,
+        ...BASE,
         fetchImpl: echo,
       }),
     ];
@@ -317,13 +344,178 @@ describe('extractHistory', () => {
       });
     });
     const ours = () =>
-      new Set(readdirSync(tmpdir()).filter((d) => d.startsWith('wa-history-')));
+      new Set(readdirSync(workDir).filter((d) => d.startsWith('wa-history-')));
     const before = ours();
     const out = await extractHistory(req(), {
-      config: CONFIG,
+      ...BASE,
       fetchImpl: broken,
     });
     expect(out).toEqual({ ok: false, code: 'bad_response' });
     expect([...ours()].filter((d) => !before.has(d))).toEqual([]);
+  });
+});
+
+describe('disk space', () => {
+  const zipAnswer = () =>
+    fetchAnswering(
+      () =>
+        new Response('PK', {
+          status: 200,
+          headers: { 'content-type': 'application/zip' },
+        })
+    );
+
+  it('bounds the answer by the staged media part plus an allowance, capped', () => {
+    expect(extractorAnswerBound({})).toBe(EXTRACTOR_ANSWER_ALLOWANCE_BYTES);
+    expect(extractorAnswerBound({ media: { ...part('x'), size: GiB } })).toBe(
+      GiB + EXTRACTOR_ANSWER_ALLOWANCE_BYTES
+    );
+    expect(
+      extractorAnswerBound({ media: { ...part('x'), size: 10 * GiB } })
+    ).toBe(EXTRACTOR_RESPONSE_MAX_BYTES);
+    expect(waHistoryDiskReserveBytes({})).toBe(
+      WA_HISTORY_DISK_RESERVE_DEFAULT_BYTES
+    );
+    for (const bad of ['-1', 'abc', '1.5', '1e9'])
+      expect(
+        waHistoryDiskReserveBytes({ WA_HISTORY_DISK_RESERVE_BYTES: bad })
+      ).toBe(WA_HISTORY_DISK_RESERVE_DEFAULT_BYTES);
+    expect(
+      waHistoryDiskReserveBytes({ WA_HISTORY_DISK_RESERVE_BYTES: '0' })
+    ).toBe(0);
+  });
+
+  it('refuses with no_disk_space, before the sidecar, when free space is below the bound plus the reserve', async () => {
+    const fetchImpl = zipAnswer();
+    const media = { ...part('m'), size: GiB };
+    // 1 GiB media + 768 MiB + 2 GiB reserve; one byte short.
+    const need = GiB + EXTRACTOR_ANSWER_ALLOWANCE_BYTES + 2 * GiB;
+    const short = vi.fn(async () => ({ bavail: need - 1, bsize: 1 }));
+    expect(
+      await extractHistory(req({ media }), {
+        ...BASE,
+        fetchImpl,
+        statfsImpl: short,
+      })
+    ).toEqual({ ok: false, code: 'no_disk_space' });
+    expect(short).toHaveBeenCalledWith(workDir);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    // Exactly enough goes ahead to the sidecar (the fake part then fails
+    // on its size, which is beside the point here).
+    const out = await extractHistory(req({ media }), {
+      ...BASE,
+      fetchImpl,
+      statfsImpl: async () => ({ bavail: need, bsize: 1 }),
+    });
+    expect(out).not.toEqual({ ok: false, code: 'no_disk_space' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a work directory that is missing, relative or a file, before the sidecar', async () => {
+    const fetchImpl = zipAnswer();
+    const file = join(workDir, 'plain-file');
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(file, 'x');
+    for (const dir of [join(workDir, 'missing'), 'relative/dir', file]) {
+      vi.stubEnv('WA_HISTORY_WORK_DIR', dir);
+      expect(await extractHistory(req(), { ...BASE, fetchImpl })).toEqual({
+        ok: false,
+        code: 'no_disk_space',
+      });
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('writes only under the work directory', async () => {
+    const out = await extractHistory(req(), {
+      ...BASE,
+      fetchImpl: zipAnswer(),
+    });
+    expect(out.ok).toBe(true);
+    if (out.ok) expect(dirname(out.dir)).toBe(workDir);
+  });
+
+  it('cuts off an answer longer than the computed bound and leaves no file', async () => {
+    // Bound = 1 KiB media part + 1 KiB allowance; the answer is 64 KiB,
+    // far under EXTRACTOR_RESPONSE_MAX_BYTES.
+    const fetchImpl = fetchAnswering(
+      () =>
+        new Response(new Uint8Array(64 * 1024), {
+          headers: { 'content-type': 'application/zip' },
+        })
+    );
+    const media = part(Buffer.alloc(1024, 1), 256);
+    const out = await extractHistory(req({ media }), {
+      ...BASE,
+      fetchImpl,
+      answerAllowanceBytes: 1024,
+    });
+    expect(out).toEqual({ ok: false, code: 'bad_response' });
+    expect(readdirSync(workDir)).toEqual([]);
+    // The same answer within the bound is kept.
+    const ok = await extractHistory(req({ media }), {
+      ...BASE,
+      fetchImpl,
+      answerAllowanceBytes: 64 * 1024,
+    });
+    expect(ok.ok).toBe(true);
+  });
+});
+
+describe('sweepStaleWaHistoryTempDirs', () => {
+  it('removes only old wa-history-* directories and never follows a symlink', async () => {
+    const now = Date.now();
+    const old = new Date(now - 7 * 60 * 60_000);
+    const make = (name: string, when?: Date) => {
+      const p = join(workDir, name);
+      mkdirSync(p);
+      mkdirSync(join(p, 'inner'));
+      if (when) utimesSync(p, when, when);
+      return p;
+    };
+    const stale = make('wa-history-old', old);
+    const fresh = make('wa-history-new');
+    const other = make('other-old', old);
+    // Outside the work directory, reached only through a symlink.
+    const outside = mkdtempSync(join(tmpdir(), 'wa-xt-outside-'));
+    cleanup.push(outside);
+    mkdirSync(join(outside, 'keep'));
+    const link = join(workDir, 'wa-history-link');
+    symlinkSync(outside, link);
+    const { lutimes } = await import('node:fs/promises');
+    await lutimes(link, old, old);
+
+    expect(await sweepStaleWaHistoryTempDirs({ now })).toEqual({
+      removed: 1,
+      failed: 0,
+    });
+    expect(existsSync(stale)).toBe(false);
+    expect(existsSync(fresh)).toBe(true);
+    expect(existsSync(other)).toBe(true);
+    expect(existsSync(join(outside, 'keep'))).toBe(true);
+    expect(existsSync(link)).toBe(true);
+  });
+
+  it('reports a missing work directory as a failure instead of throwing', async () => {
+    expect(
+      await sweepStaleWaHistoryTempDirs({
+        env: { WA_HISTORY_WORK_DIR: join(workDir, 'missing') },
+      })
+    ).toEqual({ removed: 0, failed: 1 });
+  });
+
+  it('runs at the start of every extraction', async () => {
+    const p = join(workDir, 'wa-history-left-by-a-restart');
+    mkdirSync(p);
+    const old = new Date(Date.now() - 7 * 60 * 60_000);
+    utimesSync(p, old, old);
+    await extractHistory(req({ key: 'short' }), BASE); // refused: no sweep
+    expect(existsSync(p)).toBe(true);
+    await extractHistory(req(), {
+      ...BASE,
+      statfsImpl: volume(0),
+      fetchImpl: vi.fn(),
+    });
+    expect(existsSync(p)).toBe(false);
   });
 });

@@ -1,4 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   runWaHistoryHousekeeping,
@@ -42,6 +52,17 @@ function fakeAdmin(opts: {
   return { admin: { rpc, storage } as never, calls, removed };
 }
 
+/** Each test's own work directory: the real tmpdir is never swept. */
+let workDir = '';
+beforeEach(() => {
+  workDir = mkdtempSync(join(tmpdir(), 'wa-hk-test-'));
+  vi.stubEnv('WA_HISTORY_WORK_DIR', workDir);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(workDir, { recursive: true, force: true });
+});
+
 describe('runWaHistoryHousekeeping', () => {
   it('fails stale imports first, then removes their staging and orphaned media', async () => {
     const staged = [
@@ -68,7 +89,41 @@ describe('runWaHistoryHousekeeping', () => {
       staleImports: 2,
       staging: { found: 2, deleted: 2, failed: [] },
       orphans: { found: 1, deleted: 1, failed: [] },
+      tempDirs: { removed: 0, failed: 0 },
       errors: {},
+    });
+  });
+
+  it("sweeps the extractor client's stale temp directories, as counts", async () => {
+    const stale = join(workDir, 'wa-history-abc');
+    mkdirSync(stale);
+    const old = new Date(Date.now() - 7 * 60 * 60_000);
+    utimesSync(stale, old, old);
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const out = await runWaHistoryHousekeeping(fakeAdmin({}).admin);
+    expect(out.tempDirs).toEqual({ removed: 1, failed: 0 });
+    expect(existsSync(stale)).toBe(false);
+    expect(JSON.stringify(info.mock.calls)).not.toContain(workDir);
+    info.mockRestore();
+  });
+
+  it('survives a failed temp-directory sweep and records it', async () => {
+    const { admin } = fakeAdmin({
+      rpc: { wa_history_orphan_media: { data: ['m/1'], error: null } },
+    });
+    const thrown = await runWaHistoryHousekeeping(admin, {
+      sweepTempDirs: async () => {
+        throw new Error(`EACCES ${workDir}/wa-history-x`);
+      },
+    });
+    expect(thrown.errors).toEqual({ tempDirs: 'temp dir sweep failed' });
+    expect(thrown.orphans).toEqual({ found: 1, deleted: 1, failed: [] });
+    const partial = await runWaHistoryHousekeeping(admin, {
+      sweepTempDirs: async () => ({ removed: 2, failed: 1 }),
+    });
+    expect(partial.tempDirs).toEqual({ removed: 2, failed: 1 });
+    expect(partial.errors).toEqual({
+      tempDirs: '1 stale temp dir(s) not removed',
     });
   });
 

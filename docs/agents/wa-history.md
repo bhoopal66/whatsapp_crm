@@ -154,6 +154,13 @@ existing upload as done without bumping its `updated_at`, then names it). Object
 never by deleting the `storage.objects` row. Each step runs even if an
 earlier one failed.
 
+The extractor client writes only under `WA_HISTORY_WORK_DIR`, checks free
+space (staged media + 768 MiB + `WA_HISTORY_DISK_RESERVE_BYTES`) before
+contacting the sidecar (`no_disk_space`) and cuts the answer off at that
+bound, and sweeps its own stale `wa-history-*` directories (over 6 hours,
+directories only, never through a symlink) at every extraction and from
+housekeeping, which reports counts only.
+
 #### Error codes
 
 Stored on a failed import in `error_code` (`^[a-z_]{1,40}$`, never free
@@ -166,7 +173,7 @@ unknown code.
 - From the app: `unreachable`, `bad_response`, `key_required`,
   `staged_size_mismatch`, `staging_download_failed`, `bad_chat_json`,
   `foreign_jid`, `bad_message`, `storage_upload_failed`, `insert_failed`,
-  `stale`.
+  `stale`, `no_disk_space`.
 - Route answers: 503 `extractor_not_configured`; start: 409
   `import_running` / `not_queued`. The start route's refusals that close
   the import (it ends failed with that code, so it never sits queued):

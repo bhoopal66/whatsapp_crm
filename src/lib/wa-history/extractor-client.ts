@@ -12,12 +12,30 @@
  * when the body reaches it, with an exact Content-Length (Node 22's fetch
  * sends a stream with a declared length as-is, not chunked, and refuses a
  * length mismatch). The zip answer streams to a 0700 temp directory.
+ *
+ * Disk: the client writes only under WA_HISTORY_WORK_DIR (default
+ * `os.tmpdir()`, which on a self-host is the root disk that also holds
+ * Postgres and Storage). Before the sidecar is contacted it checks the
+ * directory is usable and that its volume has room for the largest answer
+ * this request can produce plus WA_HISTORY_DISK_RESERVE_BYTES, else
+ * `no_disk_space`; the answer is cut off at that same bound. Temp
+ * directories a restart left behind are swept here and by housekeeping.
  */
 import { randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { chmod, mkdtemp, rm } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import {
+  access,
+  chmod,
+  lstat,
+  mkdtemp,
+  readdir,
+  rm,
+  stat,
+  statfs,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
@@ -29,6 +47,102 @@ export const EXTRACTOR_TIMEOUT_MS = 30 * 60_000;
 /** The answer zip: media (4 GiB) + chat.json (512 MiB) + slack. */
 export const EXTRACTOR_RESPONSE_MAX_BYTES = 6 * 1024 ** 3;
 const ERROR_BODY_MAX_BYTES = 4 * 1024;
+/** Over the media part: chat.json (512 MiB), calls.json, zip overhead. */
+export const EXTRACTOR_ANSWER_ALLOWANCE_BYTES = 768 * 1024 ** 2;
+/** Free space left on the work volume after the largest possible answer. */
+export const WA_HISTORY_DISK_RESERVE_DEFAULT_BYTES = 2 * 1024 ** 3;
+/** The client's own temp directories under the work directory. */
+export const WA_HISTORY_TEMP_PREFIX = 'wa-history-';
+/** Older than any import can run (one is failed as stale after 3 hours). */
+export const WA_HISTORY_TEMP_MAX_AGE_MS = 6 * 60 * 60_000;
+
+type Env = Record<string, string | undefined>;
+
+/** WA_HISTORY_WORK_DIR, else `os.tmpdir()`; null when set but not absolute. */
+export function waHistoryWorkDir(env: Env = process.env): string | null {
+  const dir = env.WA_HISTORY_WORK_DIR?.trim();
+  if (!dir) return tmpdir();
+  return isAbsolute(dir) ? dir : null;
+}
+
+/** WA_HISTORY_DISK_RESERVE_BYTES; malformed or negative = the default. */
+export function waHistoryDiskReserveBytes(env: Env = process.env): number {
+  const raw = env.WA_HISTORY_DISK_RESERVE_BYTES?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return WA_HISTORY_DISK_RESERVE_DEFAULT_BYTES;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) ? n : WA_HISTORY_DISK_RESERVE_DEFAULT_BYTES;
+}
+
+/**
+ * The largest answer this request can produce: one chat's media is taken
+ * out of the staged media zip, so it is no larger than that part, plus the
+ * JSON files. Capped at EXTRACTOR_RESPONSE_MAX_BYTES.
+ */
+export function extractorAnswerBound(
+  req: Pick<ExtractRequest, 'media'>,
+  allowance = EXTRACTOR_ANSWER_ALLOWANCE_BYTES
+): number {
+  return Math.min(
+    (req.media?.size ?? 0) + allowance,
+    EXTRACTOR_RESPONSE_MAX_BYTES
+  );
+}
+
+export interface WaHistoryTempSweep {
+  removed: number;
+  /** Entries that could not be checked or removed (a failed listing is 1). */
+  failed: number;
+}
+
+/**
+ * Removes this client's temp directories (`wa-history-*`) directly under
+ * the work directory whose mtime is older than six hours: what a restart
+ * mid-import left behind. Directories only, by `lstat` (a symlink is never
+ * followed); any other name is never touched. Never throws.
+ */
+export async function sweepStaleWaHistoryTempDirs(
+  opts: { env?: Env; now?: number } = {}
+): Promise<WaHistoryTempSweep> {
+  const out: WaHistoryTempSweep = { removed: 0, failed: 0 };
+  const dir = waHistoryWorkDir(opts.env);
+  if (!dir) return { removed: 0, failed: 1 };
+  const cutoff = (opts.now ?? Date.now()) - WA_HISTORY_TEMP_MAX_AGE_MS;
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return { removed: 0, failed: 1 };
+  }
+  for (const name of names) {
+    if (!name.startsWith(WA_HISTORY_TEMP_PREFIX)) continue;
+    const path = join(dir, name);
+    try {
+      const st = await lstat(path);
+      if (!st.isDirectory() || st.mtimeMs >= cutoff) continue;
+      await rm(path, { recursive: true, force: true });
+      out.removed++;
+    } catch {
+      out.failed++;
+    }
+  }
+  return out;
+}
+
+/** An existing, writable directory (checked before the sidecar is called). */
+async function usableDir(dir: string): Promise<boolean> {
+  try {
+    if (!(await stat(dir)).isDirectory()) return false;
+    await access(dir, fsConstants.W_OK | fsConstants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type StatfsImpl = (path: string) => Promise<{
+  bavail: number;
+  bsize: number;
+}>;
 
 export const WA_HISTORY_SOURCES = [
   'android_crypt15',
@@ -104,7 +218,7 @@ export type ExtractOutcome =
       ok: false;
       /** A sidecar code, a part's code (thrown by `open`), or ours:
        *  key_required, unreachable, timeout, bad_response,
-       *  staged_size_mismatch. Always `^[a-z_]{1,40}$`. */
+       *  staged_size_mismatch, no_disk_space. Always `^[a-z_]{1,40}$`. */
       code: string;
     };
 
@@ -250,7 +364,7 @@ async function readErrorCode(res: Response): Promise<string> {
 
 /**
  * Sends the staged files to the sidecar and streams its zip to
- * `<tmpdir>/wa-history-<random>/extract.zip`. Never throws. On success
+ * `<work dir>/wa-history-<random>/extract.zip`. Never throws. On success
  * the caller owns `dir` and must remove it; on failure it is gone.
  */
 export async function extractHistory(
@@ -259,6 +373,9 @@ export async function extractHistory(
     config: ExtractorConfig;
     fetchImpl?: typeof fetch;
     timeoutMs?: number;
+    /** Tests only: a simulated volume, and a smaller answer allowance. */
+    statfsImpl?: StatfsImpl;
+    answerAllowanceBytes?: number;
   }
 ): Promise<ExtractOutcome> {
   if (
@@ -275,6 +392,22 @@ export async function extractHistory(
     if (key === null && !keyFile) return { ok: false, code: 'key_required' };
     if (key !== null && !/^[0-9a-fA-F]{64}$/.test(key))
       return { ok: false, code: 'bad_key' };
+  }
+
+  // Disk, before the sidecar is contacted: a usable work directory, then
+  // room for the largest answer this request can produce plus the reserve.
+  const workDir = waHistoryWorkDir();
+  if (!workDir || !(await usableDir(workDir)))
+    return { ok: false, code: 'no_disk_space' };
+  await sweepStaleWaHistoryTempDirs();
+  const bound = extractorAnswerBound(req, opts.answerAllowanceBytes);
+  try {
+    const fsStats = await (opts.statfsImpl ?? statfs)(workDir);
+    const available = Number(fsStats.bavail) * Number(fsStats.bsize);
+    if (!(available >= bound + waHistoryDiskReserveBytes()))
+      return { ok: false, code: 'no_disk_space' };
+  } catch {
+    return { ok: false, code: 'no_disk_space' };
   }
 
   const fields: [string, string][] = [
@@ -321,15 +454,14 @@ export async function extractHistory(
 
   let dir: string | null = null;
   try {
-    dir = await mkdtemp(join(tmpdir(), 'wa-history-'));
+    dir = await mkdtemp(join(workDir, WA_HISTORY_TEMP_PREFIX));
     await chmod(dir, 0o700);
     const zipPath = join(dir, 'extract.zip');
     let size = 0;
     const cap = new Transform({
       transform(chunk: Buffer, _enc, cb) {
         size += chunk.byteLength;
-        if (size > EXTRACTOR_RESPONSE_MAX_BYTES)
-          cb(new ExtractorPartError('bad_response'));
+        if (size > bound) cb(new ExtractorPartError('bad_response'));
         else cb(null, chunk);
       },
     });

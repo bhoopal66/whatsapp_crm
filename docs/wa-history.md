@@ -104,6 +104,26 @@ A failed import shows a line saying why (wrong key, not a valid backup,
 no chat for that number, too large, timed out, extractor not reachable).
 Fix it and import again.
 
+### Disk space
+
+The app saves the extractor's answer (a zip of the customer's chat and
+its media) in a temporary folder under `WA_HISTORY_WORK_DIR` (default: the
+system temp directory, usually `/tmp`), and nowhere else; the folder is
+removed when the import ends.
+
+Before it sends anything to the extractor, the app checks that folder's
+volume: free space must be at least the staged media zip + 768 MiB +
+`WA_HISTORY_DISK_RESERVE_BYTES` (default 2 GiB). Otherwise the import
+fails with `no_disk_space`, and it fails the same way if
+`WA_HISTORY_WORK_DIR` is set but missing or not writable. An answer
+larger than staged media + 768 MiB is cut off and the import fails.
+
+On a host whose root disk is small (`/tmp` there shares the disk with
+Postgres and Storage), set `WA_HISTORY_WORK_DIR` to a folder on a volume
+with room. Temporary folders left behind by a restart mid-import
+(`wa-history-*`, older than 6 hours) are removed at the next import and
+by the hourly housekeeping.
+
 ## Exports
 
 - **JSON**: lossless. Every message with every column, including the

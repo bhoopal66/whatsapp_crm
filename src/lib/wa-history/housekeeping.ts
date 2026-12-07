@@ -11,6 +11,9 @@
  * 3. `wa_history_orphan_media()` lists customer media no history row
  *    names any more (a deleted contact's rows cascade away, its objects
  *    do not), and they are removed.
+ * 4. The extractor client's own temp directories under
+ *    WA_HISTORY_WORK_DIR older than six hours (a restart mid-import leaves
+ *    them) are removed; only counts are reported.
  *
  * Objects are removed through the storage API: deleting the
  * storage.objects row alone would leave the bytes. Each step runs even if
@@ -18,6 +21,11 @@
  * next run picks up what is left.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+
+import {
+  sweepStaleWaHistoryTempDirs,
+  type WaHistoryTempSweep,
+} from './extractor-client';
 
 export const WA_HISTORY_MEDIA_BUCKET = 'wa-history-media';
 export const WA_HISTORY_STAGING_BUCKET = 'wa-history-staging';
@@ -39,6 +47,8 @@ export interface WaHistoryHousekeepingSummary {
   staleImports?: number;
   staging?: WaHistorySweepSummary;
   orphans?: WaHistorySweepSummary;
+  /** Stale temp directories of the extractor client, as counts. */
+  tempDirs?: WaHistoryTempSweep;
   /** Step name to error message. */
   errors: Record<string, string>;
 }
@@ -81,9 +91,10 @@ async function sweep(
 const message = (err: unknown) =>
   err instanceof Error ? err.message : String(err);
 
-/** One pass of all three steps, in order. Never throws. */
+/** One pass of all four steps, in order. Never throws. */
 export async function runWaHistoryHousekeeping(
-  admin: Admin
+  admin: Admin,
+  opts: { sweepTempDirs?: () => Promise<WaHistoryTempSweep> } = {}
 ): Promise<WaHistoryHousekeepingSummary> {
   const summary: WaHistoryHousekeepingSummary = { errors: {} };
   // First: an import it fails releases its staging to the step after.
@@ -111,6 +122,19 @@ export async function runWaHistoryHousekeeping(
     );
   } catch (err) {
     summary.errors.orphans = message(err);
+  }
+  // Counts only, never a path.
+  try {
+    const temp = await (opts.sweepTempDirs ?? sweepStaleWaHistoryTempDirs)();
+    summary.tempDirs = temp;
+    if (temp.removed > 0)
+      console.info(
+        `[wa-history] housekeeping: stale temp dirs removed=${temp.removed}`
+      );
+    if (temp.failed > 0)
+      summary.errors.tempDirs = `${temp.failed} stale temp dir(s) not removed`;
+  } catch {
+    summary.errors.tempDirs = 'temp dir sweep failed';
   }
   return summary;
 }
