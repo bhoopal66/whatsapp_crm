@@ -147,10 +147,29 @@ describe('PUT /api/v1/conversations/{id}/chat-tag', () => {
   });
 
   it('refuses a stale expected tag (409) without writing', async () => {
+    // The writer judges `expected` on the read its compare-and-set uses
+    // and reports a conflict instead of writing.
     m.conv!.chat_tag_id = OTHER;
+    m.write.mockResolvedValue({ ok: false, reason: 'conflict' });
     const res = await put({ chat_tag_id: TAG, expected_chat_tag_id: null });
     expect(res.status).toBe(409);
-    expect(m.write).not.toHaveBeenCalled();
+    expect((await res.json()).error.code).toBe('conflict');
+    expect(m.write).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ expectedChatTagId: null })
+    );
+    expect(m.clear).not.toHaveBeenCalled();
+    expect(m.after).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 for a tag changed after the route's own read", async () => {
+    // The route still reads the chat untagged, as the caller expects;
+    // the tag moves before the writer reads it.
+    m.write.mockResolvedValue({ ok: false, reason: 'conflict' });
+    const res = await put({ chat_tag_id: TAG, expected_chat_tag_id: null });
+    expect(res.status).toBe(409);
+    expect(m.clear).not.toHaveBeenCalled();
+    expect(m.after).not.toHaveBeenCalled();
   });
 
   it('lets a write through when someone already set the same tag', async () => {
