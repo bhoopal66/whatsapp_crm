@@ -112,18 +112,17 @@ export async function POST(request: Request, { params }: Params) {
 
     // From here every refusal, and every failure, closes the queued
     // import (failed, with its code): left queued, it would block the
-    // contact (ZWH01) until the 3 h stale sweep. Best effort: the answer
-    // stands either way.
+    // contact (ZWH01) until the 3 h stale sweep. Through
+    // `wa_history_import_cancel`, which ends only a still-queued import:
+    // if a duplicate /start has made it `running` meanwhile, that run is
+    // left alone. Best effort: the answer stands either way.
     let closed = false;
     const finish = async (code: string) => {
       closed = true;
       await admin
-        .rpc('wa_history_import_finish', {
+        .rpc('wa_history_import_cancel', {
           p_import: importId,
-          p_status: 'failed',
           p_error: code,
-          p_counts: {},
-          p_sha256: null,
         })
         .then(
           () => undefined,

@@ -89,7 +89,7 @@ file is a staged object like the backup and is removed with it.
 
 - **Writes go only through service-role `wa_history_*` RPCs**:
   `_import_create`, `_import_start`, `_messages_add`, `_import_finish`,
-  `_import_heartbeat`, `_import_fail_stale`, plus `wa_history_orphan_media` and
+  `_import_cancel`, `_import_heartbeat`, `_import_fail_stale`, plus `wa_history_orphan_media` and
   `wa_history_stale_staging` for the sweep. Clients hold no write grant.
   `account_id`, `contact_id` and the import come from the import row, never
   from the rows passed in. A message's identity is `(account_id,
@@ -113,8 +113,10 @@ contact_id, from_me, wa_key_id)` (unique), so a repeat import counts
 - **Reads are RLS**: active account, staff only (not `bank_guest`), and
   `can_view_contact`. The service role reads nothing the caller could not.
   The two SELECT policies restate `can_view_contact` as set membership
-  (`contact_id IN (SELECT contact_visibility_contact_ids())`, computed once
-  per statement, as 177 and 217 do); never put a per-row
+  (`current_role_rank() >= 4 OR contact_id IN (SELECT
+  contact_visibility_contact_ids())`, computed once per statement, as 177
+  and 217 do; the rank test spares an admin hashing every contact of the
+  workspace in each page and media check); never put a per-row
   `can_view_contact` back (a 1,000-message history page took ~0.9 s with
   5,000 contacts). Change one, change both:
   `verify-wa-history.sql` compares them per person and pins the policy text.
@@ -165,7 +167,8 @@ once. Re-applying 262 after 400 drops the bucket from that list; re-apply
 (since `created_at`), or running with no heartbeat for 10 minutes
 (`heartbeat_at`, stamped by start, every `messages_add` batch and
 `wa_history_import_heartbeat`, which the app calls every 60 seconds while
-a run is alive; `started_at` stands in for none) or for 6 hours in all (a
+a run is alive and which answers `false` once the import is no longer
+running, so the app stops that run; `started_at` stands in for none) or for 6 hours in all (a
 hard ceiling for a run whose timer beats while its work is hung); remove
 the staged files of an ended import (they carry every chat on the phone),
 remove media no row names any more, past 24 hours, but never under the
@@ -201,7 +204,11 @@ unknown code.
   `key_required`, `bad_key`, `key_not_allowed`.
 - Cancel: `POST …/imports/[importId]/cancel` (owner/admin) ends a
   QUEUED import with code `cancelled`; anything else answers 409
-  `not_queued`. The import dialog calls it when it gives up before
+  `not_queued`. It goes through `wa_history_import_cancel`, whose one
+  UPDATE ends only a still-queued import (else ZWH02): a cancel racing
+  `/start` never ends a run under way. The start route closes an import it
+  refuses through the same RPC; neither route calls
+  `wa_history_import_finish` (which also fails a running import). The import dialog calls it when it gives up before
   `/start` (an upload failed, or the dialog closed mid-upload), so an
   abandoned import never blocks the contact until the stale sweep.
 - SQL refusals: `ZWH01` IMPORT_RUNNING, `ZWH02` NOT_QUEUED, `ZWH03`

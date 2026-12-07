@@ -20,14 +20,18 @@
 -- fresh one; no client runs either;
 -- 262's privacy_objects_unreferenced (restated) keeps a named object; the
 -- export and the erase; start and messages_add stamp heartbeat_at and
--- wa_history_import_heartbeat moves it for a running import only (never
--- an error, never a client); the stale sweep ages a queued import from
+-- wa_history_import_heartbeat moves it for a running import only and
+-- answers true then, false otherwise (never an error, never a client);
+-- wa_history_import_cancel ends only a QUEUED import (failed, its code or
+-- 'cancelled') and refuses ZWH02 a running, done, failed or unknown one,
+-- leaving it as it was; the stale sweep ages a queued import from
 -- created_at (3 hours) and fails a running one after 10 minutes without
 -- a heartbeat (started_at standing in for none) or 6 hours in all.
 -- (c2) For an owner, an admin, two agents, a team leader, a viewer, a bank
 -- guest, a deactivated agent and another workspace, the history rows each
 -- reads under RLS equal what can_view_contact allows and a hand-written
--- set; the two SELECT policies are pinned to their set-based text.
+-- set; the two SELECT policies are pinned to their set-based text (an
+-- admin short-circuits before the contact list).
 --
 -- ONE statement: `supabase db query --file` rejects several. Fixtures
 -- (emails prefixed wahist-) are rolled back by a sentinel exception.
@@ -144,7 +148,7 @@ BEGIN
   -- one is left alone, without an error.
   n := n + 1;
   v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_heartbeat(%L)::text', imp1));
-  IF v LIKE 'ERROR%' OR EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp1 AND heartbeat_at IS NOT NULL) THEN
+  IF v IS DISTINCT FROM 'false' OR EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp1 AND heartbeat_at IS NOT NULL) THEN
     failed := failed || ('the heartbeat of a queued import: ' || v);
   END IF;
   n := n + 1;
@@ -157,13 +161,13 @@ BEGIN
   UPDATE wa_history_imports SET heartbeat_at = now() - interval '1 hour' WHERE id = imp1;
   n := n + 1;
   v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_heartbeat(%L)::text', imp1));
-  IF v LIKE 'ERROR%' OR NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp1 AND heartbeat_at = now()) THEN
+  IF v IS DISTINCT FROM 'true' OR NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp1 AND heartbeat_at = now()) THEN
     failed := failed || ('the heartbeat did not move a running import''s heartbeat_at: ' || v);
   END IF;
   n := n + 1;
   v := pg_temp.wh_try('service_role', NULL,
     format('SELECT public.wa_history_import_heartbeat(%L)::text', gen_random_uuid()));
-  IF v LIKE 'ERROR%' THEN failed := failed || ('the heartbeat of an unknown import raised: ' || v); END IF;
+  IF v IS DISTINCT FROM 'false' THEN failed := failed || ('the heartbeat of an unknown import: ' || v); END IF;
   FOREACH fpath IN ARRAY ARRAY['anon', 'authenticated'] LOOP  -- fpath: a role name here
     n := n + 1;
     v := pg_temp.wh_try(fpath, CASE WHEN fpath = 'anon' THEN NULL ELSE u_admin END,
@@ -365,7 +369,7 @@ BEGIN
   n := n + 1;
   SELECT string_agg(policyname, ', ') INTO v FROM pg_policies
    WHERE schemaname = 'public' AND policyname IN ('wa_history_imports_select', 'wa_history_messages_select')
-     AND qual IS DISTINCT FROM '((account_id = ( SELECT current_account_id() AS current_account_id)) AND ( SELECT is_account_member(current_account_id(), ''viewer''::account_role_enum) AS is_account_member) AND (contact_id IN ( SELECT contact_visibility_contact_ids() AS contact_visibility_contact_ids)))';
+     AND qual IS DISTINCT FROM '((account_id = ( SELECT current_account_id() AS current_account_id)) AND ( SELECT is_account_member(current_account_id(), ''viewer''::account_role_enum) AS is_account_member) AND ((( SELECT current_role_rank() AS current_role_rank) >= 4) OR (contact_id IN ( SELECT contact_visibility_contact_ids() AS contact_visibility_contact_ids))))';
   IF v IS NOT NULL OR (SELECT count(*) FROM pg_policies WHERE schemaname = 'public'
                          AND tablename IN ('wa_history_imports', 'wa_history_messages')) <> 2 THEN
     failed := failed || ('shape: a history SELECT policy is not the set-based form: ' || coalesce(v, 'policy count'));
@@ -391,6 +395,7 @@ BEGIN
     format('SELECT public.wa_history_import_start(%L)::text', imp1),
     format('SELECT public.wa_history_messages_add(%L, ''[]'')::text', imp1),
     format('SELECT public.wa_history_import_finish(%L, ''failed'', ''x'', NULL, NULL)::text', imp1),
+    format('SELECT public.wa_history_import_cancel(%L, ''x'')::text', imp1),
     'SELECT public.wa_history_import_fail_stale()::text',
     format('SELECT public.privacy_wa_history_export(%L, %L)::text', a_acct, c1),
     format('SELECT public.privacy_wa_history_erase(%L, %L)::text', a_acct, c1)] LOOP
@@ -549,7 +554,7 @@ BEGIN
   UPDATE wa_history_imports SET heartbeat_at = now() - interval '1 hour' WHERE id = imp1;
   n := n + 1;
   v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_heartbeat(%L)::text', imp1));
-  IF v LIKE 'ERROR%' OR NOT EXISTS (SELECT 1 FROM wa_history_imports
+  IF v IS DISTINCT FROM 'false' OR NOT EXISTS (SELECT 1 FROM wa_history_imports
                                      WHERE id = imp1 AND heartbeat_at = now() - interval '1 hour') THEN
     failed := failed || ('the heartbeat of a finished import: ' || v);
   END IF;
@@ -564,6 +569,71 @@ BEGIN
   v := pg_temp.wh_try('service_role', NULL,
     format('SELECT public.wa_history_import_finish(%L, ''failed'', ''late'', NULL, NULL)::text', imp1));
   IF v NOT LIKE 'ERROR ZWH04 [ALREADY_FINISHED]%' THEN failed := failed || ('a second finish: ' || v); END IF;
+
+  -- ---------- (f2) cancel ends only a queued import ----------
+  -- c2 has no open import here (imp3 ended in (e)). Each write is read
+  -- back in a statement of its own.
+  FOREACH q IN ARRAY ARRAY['too_large', NULL, ''] LOOP
+    v := pg_temp.wh_try('service_role', NULL,
+      format('SELECT public.wa_history_import_create(%L, %L, %L, ''android_plain'')::text', a_acct, c2, u_admin));
+    n := n + 1;
+    IF v LIKE 'ERROR%' THEN failed := failed || ('cancel: the queued import could not be created: ' || v); CONTINUE; END IF;
+    imp2 := v::uuid;
+    v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_cancel(%L, %L)::text', imp2, q));
+    n := n + 1;
+    IF v LIKE 'ERROR%' THEN failed := failed || ('cancel of a queued import (' || coalesce(q, 'NULL') || '): ' || v); END IF;
+    n := n + 1;
+    IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp2 AND status = 'failed'
+                      AND error_code = coalesce(nullif(q, ''), 'cancelled') AND finished_at IS NOT NULL) THEN
+      failed := failed || ('a cancelled queued import (' || coalesce(q, 'NULL') || ') is not failed with its code'::text);
+    END IF;
+  END LOOP;
+  -- imp2 is the last one: failed 'cancelled'. Its heartbeat answers false
+  -- and moves nothing; a second cancel is refused and changes nothing.
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_heartbeat(%L)::text', imp2));
+  IF v IS DISTINCT FROM 'false' OR EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp2 AND heartbeat_at IS NOT NULL) THEN
+    failed := failed || ('the heartbeat of a failed import: ' || v);
+  END IF;
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_cancel(%L, ''late'')::text', imp2));
+  IF v NOT LIKE 'ERROR ZWH02 [NOT_QUEUED]%' THEN failed := failed || ('cancel of a failed import: ' || v); END IF;
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp2 AND status = 'failed' AND error_code = 'cancelled') THEN
+    failed := failed || 'cancel changed a failed import'::text;
+  END IF;
+  -- A done import (imp1).
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_cancel(%L, ''late'')::text', imp1));
+  IF v NOT LIKE 'ERROR ZWH02 [NOT_QUEUED]%' THEN failed := failed || ('cancel of a done import: ' || v); END IF;
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp1 AND status = 'done' AND error_code IS NULL) THEN
+    failed := failed || 'cancel changed a done import'::text;
+  END IF;
+  -- An unknown id.
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL,
+    format('SELECT public.wa_history_import_cancel(%L, ''late'')::text', gen_random_uuid()));
+  IF v NOT LIKE 'ERROR ZWH02 [NOT_QUEUED]%' THEN failed := failed || ('cancel of an unknown import: ' || v); END IF;
+  -- A running import (a cancel that lost the race with /start): refused,
+  -- and the run goes on.
+  v := pg_temp.wh_try('service_role', NULL,
+    format('SELECT public.wa_history_import_create(%L, %L, %L, ''android_plain'')::text', a_acct, c2, u_admin));
+  n := n + 1;
+  IF v LIKE 'ERROR%' THEN failed := failed || ('cancel: the running import could not be created: ' || v); ELSE imp2 := v::uuid; END IF;
+  PERFORM pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_start(%L)::text', imp2));
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_cancel(%L, ''cancelled'')::text', imp2));
+  IF v NOT LIKE 'ERROR ZWH02 [NOT_QUEUED]%' THEN failed := failed || ('cancel of a running import: ' || v); END IF;
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp2 AND status = 'running'
+                    AND error_code IS NULL AND finished_at IS NULL) THEN
+    failed := failed || 'cancel ended a running import'::text;
+  END IF;
+  -- End it, so (h) can open imports of c2.
+  PERFORM pg_temp.wh_try('service_role', NULL,
+    format('SELECT public.wa_history_import_finish(%L, ''failed'', ''x'', NULL, NULL)::text', imp2));
+  imp2 := NULL;
 
   -- ---------- (g) export and erase ----------
   n := n + 1;

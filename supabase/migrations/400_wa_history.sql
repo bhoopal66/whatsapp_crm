@@ -40,7 +40,7 @@
 --    wa_history_messages.media_path and thumb_path in its `used` list.
 --
 -- Refusals: ZWH01 HINT IMPORT_RUNNING (another import of the contact is
--- queued or running), ZWH02 HINT NOT_QUEUED (start), ZWH03 HINT
+-- queued or running), ZWH02 HINT NOT_QUEUED (start, cancel), ZWH03 HINT
 -- NOT_RUNNING (messages_add, or finish 'done' of an import never
 -- started), ZWH04 HINT ALREADY_FINISHED (finish), 42501 HINT NOT_ALLOWED,
 -- P0002 HINT CONTACT_NOT_FOUND / IMPORT_NOT_FOUND, 22023 HINT
@@ -183,7 +183,13 @@ GRANT SELECT ON public.wa_history_imports, public.wa_history_messages TO authent
 -- contact_visibility_people(), or the contact is in
 -- contact_visibility_chat_contact_ids() (190's form, with the personal-
 -- number branch). The coordinator policy of contacts (133) is not part of
--- it, on purpose. If can_view_contact changes, change this helper with it;
+-- it, on purpose. The policies test rank >= 4 themselves before reaching
+-- this helper (as 177's contacts_select does): for an admin the helper is
+-- every contact of the workspace, and hashing that whole list in every
+-- statement (each page, each media check through the Storage policy) is
+-- the cost this form exists to avoid. The helper keeps its own rank
+-- branch, so it stays exactly can_view_contact for any caller. If
+-- can_view_contact changes, change this helper with it;
 -- supabase/ci/verify-wa-history.sql compares them per person and pins the
 -- policies' text.
 CREATE OR REPLACE FUNCTION public.contact_visibility_contact_ids()
@@ -218,7 +224,8 @@ CREATE POLICY wa_history_imports_select ON public.wa_history_imports
   FOR SELECT TO authenticated
   USING (account_id = (SELECT public.current_account_id())
          AND (SELECT public.is_account_member(public.current_account_id(), 'viewer'))
-         AND contact_id IN (SELECT public.contact_visibility_contact_ids()));
+         AND ((SELECT public.current_role_rank()) >= 4
+              OR contact_id IN (SELECT public.contact_visibility_contact_ids())));
 END
 $swap$;
 
@@ -229,7 +236,8 @@ CREATE POLICY wa_history_messages_select ON public.wa_history_messages
   FOR SELECT TO authenticated
   USING (account_id = (SELECT public.current_account_id())
          AND (SELECT public.is_account_member(public.current_account_id(), 'viewer'))
-         AND contact_id IN (SELECT public.contact_visibility_contact_ids()));
+         AND ((SELECT public.current_role_rank()) >= 4
+              OR contact_id IN (SELECT public.contact_visibility_contact_ids())));
 END
 $swap$;
 
@@ -465,21 +473,51 @@ BEGIN
 END;
 $$;
 
+-- Ends an import that is still QUEUED (failed, error_code p_error, else
+-- 'cancelled'); anything else is refused ZWH02 NOT_QUEUED, as start
+-- refuses. The cancel route and the start route's refusals use it, never
+-- wa_history_import_finish (which also fails a RUNNING import, for the
+-- run itself): a cancel that races /start must not end a run under way.
+-- One UPDATE decides, so the check and the write cannot be split.
+CREATE OR REPLACE FUNCTION public.wa_history_import_cancel(p_import uuid, p_error text)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE public.wa_history_imports i
+     SET status = 'failed', error_code = coalesce(nullif(p_error, ''), 'cancelled'), finished_at = now()
+   WHERE i.id = p_import AND i.status = 'queued';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'wa_history_import_cancel: import is not queued'
+      USING ERRCODE = 'ZWH02', HINT = 'NOT_QUEUED';
+  END IF;
+END;
+$$;
+
 -- The app calls this every 60 seconds while a run is alive (start and
 -- every messages_add batch stamp heartbeat_at too), so the stale sweep can
 -- tell a run cut off by an app restart from a long one. Only a running
--- import's heartbeat moves; any other import, or an unknown id, is left
--- alone without an error (the run may have just been finished or failed).
+-- import's heartbeat moves, and the answer says so: true when the import
+-- is running (heartbeat_at moved), false for any other import or an
+-- unknown id, never an error. The app stops a run whose heartbeat answers
+-- false (the import was failed meanwhile, by the stale sweep or an erase).
 CREATE OR REPLACE FUNCTION public.wa_history_import_heartbeat(p_import uuid)
-RETURNS void
+RETURNS boolean
 LANGUAGE sql
 VOLATILE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  UPDATE public.wa_history_imports i
-     SET heartbeat_at = now()
-   WHERE i.id = p_import AND i.status = 'running';
+  WITH beat AS (
+    UPDATE public.wa_history_imports i
+       SET heartbeat_at = now()
+     WHERE i.id = p_import AND i.status = 'running'
+    RETURNING 1
+  )
+  SELECT EXISTS (SELECT 1 FROM beat);
 $$;
 
 -- An import has lost its worker (failed, error_code 'stale'; returns how
@@ -582,6 +620,7 @@ REVOKE ALL ON FUNCTION public.wa_history_import_create(uuid, uuid, uuid, text),
   public.wa_history_import_start(uuid),
   public.wa_history_messages_add(uuid, jsonb),
   public.wa_history_import_finish(uuid, text, text, jsonb, text),
+  public.wa_history_import_cancel(uuid, text),
   public.wa_history_import_heartbeat(uuid),
   public.wa_history_import_fail_stale(),
   public.wa_history_orphan_media(integer),
@@ -591,6 +630,7 @@ GRANT EXECUTE ON FUNCTION public.wa_history_import_create(uuid, uuid, uuid, text
   public.wa_history_import_start(uuid),
   public.wa_history_messages_add(uuid, jsonb),
   public.wa_history_import_finish(uuid, text, text, jsonb, text),
+  public.wa_history_import_cancel(uuid, text),
   public.wa_history_import_heartbeat(uuid),
   public.wa_history_import_fail_stale(),
   public.wa_history_orphan_media(integer),

@@ -10,10 +10,13 @@
 //
 // Order, as in /start: the contact through the CALLER's RLS client
 // (404) before any service-role call, then the import by id + account +
-// contact (404 import_not_found), then only a `queued` one is closed via
-// `wa_history_import_finish` (queued → failed, error `cancelled`);
-// anything else is 409 not_queued. Its staged files are removed by the
-// hourly sweep, as for any ended import.
+// contact (404 import_not_found; a fast 409 not_queued when it is not
+// `queued`), then `wa_history_import_cancel` (queued → failed, error
+// `cancelled`), whose one UPDATE is what decides: an import /start has
+// turned `running` since the read is refused ZWH02 and answers 409
+// not_queued, so a cancel that races /start never ends a run under way
+// (`wa_history_import_finish` would fail a running import). Its staged
+// files are removed by the hourly sweep, as for any ended import.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -49,17 +52,14 @@ export async function POST(_request: Request, { params }: Params) {
     if (!imp) return refuse('import_not_found', 404);
     if (imp.status !== 'queued') return refuse('not_queued', 409);
 
-    const { error: finishError } = await admin.rpc('wa_history_import_finish', {
+    const { error: cancelError } = await admin.rpc('wa_history_import_cancel', {
       p_import: importId,
-      p_status: 'failed',
       p_error: 'cancelled',
-      p_counts: {},
-      p_sha256: null,
     });
-    if (finishError) {
-      // Ended meanwhile (ZWH04 already finished, or another ZWH refusal).
-      if (finishError.code?.startsWith('ZWH')) return refuse('not_queued', 409);
-      throw new Error(`wa_history_import_finish: ${finishError.code}`);
+    if (cancelError) {
+      // Started or ended meanwhile (ZWH02 not queued).
+      if (cancelError.code?.startsWith('ZWH')) return refuse('not_queued', 409);
+      throw new Error(`wa_history_import_cancel: ${cancelError.code}`);
     }
 
     return NextResponse.json(

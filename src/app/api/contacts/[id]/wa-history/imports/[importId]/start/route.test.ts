@@ -97,28 +97,27 @@ function setup(
   state.storage.list = { data: staged.map((name) => ({ name })), error: null };
 }
 
-function finishCalls() {
+function closeCalls() {
   return state.calls.filter(
-    (c) => c.op === 'rpc' && c.table === 'wa_history_import_finish'
+    (c) => c.op === 'rpc' && c.table === 'wa_history_import_cancel'
   );
 }
 
-/** The queued import was closed as failed with `code`. */
+/** The queued import was closed as failed with `code`, through the RPC
+ *  that ends only a still-queued import (never wa_history_import_finish,
+ *  which would also fail a run a duplicate /start began). */
 function expectClosed(code: string) {
-  expect(finishCalls()).toEqual([
+  expect(closeCalls()).toEqual([
     expect.objectContaining({
       client: 'admin',
-      args: [
-        {
-          p_import: IMPORT,
-          p_status: 'failed',
-          p_error: code,
-          p_counts: {},
-          p_sha256: null,
-        },
-      ],
+      args: [{ p_import: IMPORT, p_error: code }],
     }),
   ]);
+  expect(
+    state.calls.filter(
+      (c) => c.op === 'rpc' && c.table === 'wa_history_import_finish'
+    )
+  ).toEqual([]);
 }
 
 function startCalls() {
@@ -354,7 +353,7 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/start', () => {
     };
     const res = await call();
     expect(res.status).toBe(202);
-    expect(finishCalls()).toEqual([]);
+    expect(closeCalls()).toEqual([]);
   });
 
   it('runs a crypt15 import with the staged key file and no typed key', async () => {
@@ -384,7 +383,7 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/start', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'not_queued' });
     expect(startCalls()).toEqual([]);
-    expect(finishCalls()).toEqual([]);
+    expect(closeCalls()).toEqual([]);
   });
 
   it('is 409 not_queued when the start RPC loses the race', async () => {
@@ -397,7 +396,19 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/start', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'not_queued' });
     expect(mocks.afterCallbacks).toEqual([]);
-    expect(finishCalls()).toEqual([]);
+    expect(closeCalls()).toEqual([]);
+  });
+
+  it('keeps its refusal when the close is refused (a duplicate /start began the run)', async () => {
+    setup('android_plain', []);
+    state.rpc.wa_history_import_cancel = {
+      data: null,
+      error: { code: 'ZWH02', hint: 'NOT_QUEUED', message: 'x' },
+    };
+    const res = await call();
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'backup_missing' });
+    expectClosed('backup_missing');
   });
 
   it('closes the import as staging_download_failed and answers 500 when the staging list fails', async () => {

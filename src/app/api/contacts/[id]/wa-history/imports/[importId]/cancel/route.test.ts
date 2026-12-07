@@ -56,6 +56,13 @@ function setup(status: string | null = 'queued') {
   };
 }
 
+function cancelCalls() {
+  return state.calls.filter(
+    (c) => c.op === 'rpc' && c.table === 'wa_history_import_cancel'
+  );
+}
+
+/** finish also fails a RUNNING import: the cancel route must never call it. */
 function finishCalls() {
   return state.calls.filter(
     (c) => c.op === 'rpc' && c.table === 'wa_history_import_finish'
@@ -100,20 +107,13 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/cancel', () => {
         ['eq', 'contact_id', CONTACT],
       ])
     );
-    expect(finishCalls()).toEqual([
+    expect(cancelCalls()).toEqual([
       expect.objectContaining({
         client: 'admin',
-        args: [
-          {
-            p_import: IMPORT,
-            p_status: 'failed',
-            p_error: 'cancelled',
-            p_counts: {},
-            p_sha256: null,
-          },
-        ],
+        args: [{ p_import: IMPORT, p_error: 'cancelled' }],
       }),
     ]);
+    expect(finishCalls()).toEqual([]);
   });
 
   it.each(['running', 'done', 'failed'])(
@@ -123,19 +123,35 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/cancel', () => {
       const res = await call();
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({ error: 'not_queued' });
+      expect(cancelCalls()).toEqual([]);
       expect(finishCalls()).toEqual([]);
     }
   );
 
-  it('is 409 not_queued when the finish RPC refuses (started meanwhile)', async () => {
+  it('is 409 not_queued when the cancel RPC refuses (started meanwhile)', async () => {
+    // Read as queued, then /start made it running before the cancel: the
+    // RPC's own UPDATE refuses, and the run is left alone.
     setup('queued');
-    state.rpc.wa_history_import_finish = {
+    state.rpc.wa_history_import_cancel = {
       data: null,
-      error: { code: 'ZWH04', message: 'x' },
+      error: { code: 'ZWH02', hint: 'NOT_QUEUED', message: 'x' },
     };
     const res = await call();
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'not_queued' });
+    expect(cancelCalls()).toHaveLength(1);
+    expect(finishCalls()).toEqual([]);
+  });
+
+  it('answers 500 when the cancel RPC fails otherwise', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    setup('queued');
+    state.rpc.wa_history_import_cancel = {
+      data: null,
+      error: { code: 'XX000', message: 'x' },
+    };
+    const res = await call();
+    expect(res.status).toBe(500);
   });
 
   it('is 404 import_not_found for an import of another contact or account', async () => {
@@ -143,7 +159,7 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/cancel', () => {
     const res = await call();
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'import_not_found' });
-    expect(finishCalls()).toEqual([]);
+    expect(cancelCalls()).toEqual([]);
   });
 
   it.each(['team_leader', 'agent', 'viewer', 'bank_guest'] as const)(
@@ -164,7 +180,7 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/cancel', () => {
     const res = await call();
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'forbidden' });
-    expect(finishCalls()).toEqual([]);
+    expect(cancelCalls()).toEqual([]);
   });
 
   it.each(['owner', 'admin'] as const)('lets an %s through', async (r) => {
