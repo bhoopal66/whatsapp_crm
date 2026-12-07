@@ -12,12 +12,16 @@
 -- staging is never
 -- readable and no permissive storage SELECT policy ignores bucket_id;
 -- wa_history_orphan_media lists an unnamed media object past 24 hours,
--- not a fresh or a named one; wa_history_stale_staging lists an ended or
+-- not a fresh or a named one, nor any object of a contact with a queued
+-- or running import (listed again once it ends); wa_history_stale_staging lists an ended or
 -- unknown import's staged upload past an hour, never a running one's nor a
 -- fresh one; no client runs either;
 -- 262's privacy_objects_unreferenced (restated) keeps a named object; the
--- export and the erase; the stale sweep ages a queued import from
--- created_at and a running one from started_at.
+-- export and the erase; start and messages_add stamp heartbeat_at and
+-- wa_history_import_heartbeat moves it for a running import only (never
+-- an error, never a client); the stale sweep ages a queued import from
+-- created_at (3 hours) and fails a running one after 10 minutes without
+-- a heartbeat (started_at standing in for none) or 6 hours in all.
 -- (c2) For an owner, an admin, two agents, a team leader, a viewer, a bank
 -- guest, a deactivated agent and another workspace, the history rows each
 -- reads under RLS equal what can_view_contact allows and a hand-written
@@ -46,6 +50,7 @@ DECLARE
   c2      uuid;
   imp1    uuid;
   imp2    uuid;
+  imp3    uuid;
   pfx     text;
   mpath   text;
   tpath   text;
@@ -133,12 +138,45 @@ BEGIN
   n := n + 1;
   v := pg_temp.wh_try('service_role', NULL, q);
   IF v NOT LIKE 'ERROR ZWH03 [NOT_RUNNING]%' THEN failed := failed || ('rows were added before start: ' || v); END IF;
+  -- The heartbeat moves only a running import's heartbeat_at; a queued
+  -- one is left alone, without an error.
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_heartbeat(%L)::text', imp1));
+  IF v LIKE 'ERROR%' OR EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp1 AND heartbeat_at IS NOT NULL) THEN
+    failed := failed || ('the heartbeat of a queued import: ' || v);
+  END IF;
   n := n + 1;
   v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_start(%L)::text', imp1));
   IF v LIKE 'ERROR%' THEN failed := failed || ('start failed: ' || v); END IF;
   n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp1 AND heartbeat_at = now()) THEN
+    failed := failed || 'start did not stamp heartbeat_at'::text;
+  END IF;
+  UPDATE wa_history_imports SET heartbeat_at = now() - interval '1 hour' WHERE id = imp1;
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_heartbeat(%L)::text', imp1));
+  IF v LIKE 'ERROR%' OR NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp1 AND heartbeat_at = now()) THEN
+    failed := failed || ('the heartbeat did not move a running import''s heartbeat_at: ' || v);
+  END IF;
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL,
+    format('SELECT public.wa_history_import_heartbeat(%L)::text', gen_random_uuid()));
+  IF v LIKE 'ERROR%' THEN failed := failed || ('the heartbeat of an unknown import raised: ' || v); END IF;
+  FOREACH fpath IN ARRAY ARRAY['anon', 'authenticated'] LOOP  -- fpath: a role name here
+    n := n + 1;
+    v := pg_temp.wh_try(fpath, CASE WHEN fpath = 'anon' THEN NULL ELSE u_admin END,
+           format('SELECT public.wa_history_import_heartbeat(%L)::text', imp1));
+    IF v NOT LIKE 'ERROR 42501%' THEN failed := failed || (fpath || ' ran the heartbeat: ' || v); END IF;
+  END LOOP;
+  -- Every batch is a sign of life too.
+  UPDATE wa_history_imports SET heartbeat_at = now() - interval '1 hour' WHERE id = imp1;
+  n := n + 1;
   v := pg_temp.wh_try('service_role', NULL, q);
   IF v IS DISTINCT FROM '{"inserted": 1, "duplicate": 0}' THEN failed := failed || ('the first batch: ' || v); END IF;
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp1 AND heartbeat_at = now()) THEN
+    failed := failed || 'messages_add did not stamp heartbeat_at'::text;
+  END IF;
   n := n + 1;
   IF NOT EXISTS (SELECT 1 FROM wa_history_messages
                   WHERE wa_key_id = 'K1' AND import_id = imp1 AND account_id = a_acct AND contact_id = c1)
@@ -388,23 +426,39 @@ BEGIN
    WHERE schemaname = 'storage' AND tablename = 'objects' AND permissive = 'PERMISSIVE'
      AND cmd IN ('SELECT', 'ALL') AND coalesce(qual, '') NOT LIKE '%bucket_id%';
   IF v IS NOT NULL THEN failed := failed || ('storage SELECT policies ignore bucket_id: ' || v); END IF;
-  -- The orphan sweep's list: an unnamed object past the 24-hour grace,
-  -- never a fresh one (an import uploads before it inserts) nor a named one.
+  -- The orphan sweep skips every object of a contact with a queued or
+  -- running import (a re-import counts an existing upload as done without
+  -- bumping updated_at, then names it): imp1 (c1) is running, so even the
+  -- old unnamed object waits. (f) lists it once imp1 has ended.
   v := pg_temp.wh_try('service_role', NULL, format(
     'SELECT coalesce(string_agg(x, '',''), ''none'') FROM public.wa_history_orphan_media(1000) x WHERE starts_with(x, %L)',
     pfx));
   n := n + 1;
-  IF strpos(v, pfx || 'old-orphan.jpg') = 0 THEN
-    failed := failed || ('an unnamed object past the grace was not listed as an orphan: ' || v);
+  IF v IS DISTINCT FROM 'none' THEN
+    failed := failed || ('media of a contact with a running import was listed as an orphan: ' || v);
   END IF;
+  -- The same for a queued import (c2), until it ends.
+  v := pg_temp.wh_try('service_role', NULL,
+    format('SELECT public.wa_history_import_create(%L, %L, %L, ''android_plain'')::text', a_acct, c2, u_admin));
   n := n + 1;
-  IF strpos(v, pfx || 'unnamed.jpg') > 0 THEN
-    failed := failed || ('a fresh unnamed object was listed as an orphan: ' || v);
+  IF v LIKE 'ERROR%' THEN failed := failed || ('the queued import could not be created: ' || v); ELSE imp3 := v::uuid; END IF;
+  fpath := 'account-' || a_acct::text || '/wa-history/' || c2::text || '/old-orphan.jpg';
+  INSERT INTO storage.objects (bucket_id, name, created_at, updated_at) VALUES
+    ('wa-history-media', fpath, now() - interval '2 days', now() - interval '2 days');
+  q := format('SELECT coalesce(string_agg(x, '',''), ''none'') FROM public.wa_history_orphan_media(1000) x WHERE x = %L',
+              fpath);
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, q);
+  IF v IS DISTINCT FROM 'none' THEN
+    failed := failed || ('media of a contact with a queued import was listed as an orphan: ' || v);
   END IF;
+  PERFORM pg_temp.wh_try('service_role', NULL,
+    format('SELECT public.wa_history_import_finish(%L, ''failed'', ''cancelled'', NULL, NULL)::text', imp3));
   n := n + 1;
-  IF strpos(v, mpath) > 0 THEN failed := failed || ('an object a history row names was listed as an orphan: ' || v); END IF;
-  n := n + 1;
-  IF strpos(v, tpath) > 0 THEN failed := failed || ('a thumbnail a history row names was listed as an orphan: ' || v); END IF;
+  v := pg_temp.wh_try('service_role', NULL, q);
+  IF v IS DISTINCT FROM fpath THEN
+    failed := failed || ('once the queued import ended, its contact''s old unnamed media was not listed: ' || v);
+  END IF;
   n := n + 1;
   v := pg_temp.wh_try('authenticated', u_admin, 'SELECT count(*)::text FROM public.wa_history_orphan_media(10)');
   IF v NOT LIKE 'ERROR 42501%' THEN failed := failed || ('a client listed orphaned history media: ' || v); END IF;
@@ -448,6 +502,32 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp1 AND status = 'done' AND message_count = 3
                     AND inserted_count = 2 AND duplicate_count = 1 AND media_count = 1 AND finished_at IS NOT NULL) THEN
     failed := failed || 'the finished import''s counts are wrong'::text;
+  END IF;
+  -- With imp1 ended, the orphan sweep lists c1's unnamed object past the
+  -- 24-hour grace, never a fresh one (an import uploads before it
+  -- inserts) nor a named one.
+  v := pg_temp.wh_try('service_role', NULL, format(
+    'SELECT coalesce(string_agg(x, '',''), ''none'') FROM public.wa_history_orphan_media(1000) x WHERE starts_with(x, %L)',
+    pfx));
+  n := n + 1;
+  IF strpos(v, pfx || 'old-orphan.jpg') = 0 THEN
+    failed := failed || ('an unnamed object past the grace was not listed as an orphan: ' || v);
+  END IF;
+  n := n + 1;
+  IF strpos(v, pfx || 'unnamed.jpg') > 0 THEN
+    failed := failed || ('a fresh unnamed object was listed as an orphan: ' || v);
+  END IF;
+  n := n + 1;
+  IF strpos(v, mpath) > 0 THEN failed := failed || ('an object a history row names was listed as an orphan: ' || v); END IF;
+  n := n + 1;
+  IF strpos(v, tpath) > 0 THEN failed := failed || ('a thumbnail a history row names was listed as an orphan: ' || v); END IF;
+  -- A finished import's heartbeat_at stays put.
+  UPDATE wa_history_imports SET heartbeat_at = now() - interval '1 hour' WHERE id = imp1;
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_heartbeat(%L)::text', imp1));
+  IF v LIKE 'ERROR%' OR NOT EXISTS (SELECT 1 FROM wa_history_imports
+                                     WHERE id = imp1 AND heartbeat_at = now() - interval '1 hour') THEN
+    failed := failed || ('the heartbeat of a finished import: ' || v);
   END IF;
   -- Once the import has ended, its staged key file (past the grace) is
   -- listed for removal; the fresh backup still waits out the grace.
@@ -527,11 +607,57 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp2 AND status = 'running') THEN
     failed := failed || 'a running import started an hour ago was failed as stale'::text;
   END IF;
-  UPDATE wa_history_imports SET started_at = now() - interval '4 hours' WHERE id = imp2;
+  -- A long run (started 2 hours ago) with a fresh heartbeat: still running.
+  UPDATE wa_history_imports SET started_at = now() - interval '2 hours' WHERE id = imp2;
+  PERFORM public.wa_history_import_fail_stale();
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp2 AND status = 'running') THEN
+    failed := failed || 'a run started 2 hours ago with a fresh heartbeat was failed as stale'::text;
+  END IF;
+  UPDATE wa_history_imports SET heartbeat_at = now() - interval '9 minutes' WHERE id = imp2;
+  PERFORM public.wa_history_import_fail_stale();
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp2 AND status = 'running') THEN
+    failed := failed || 'a running import with a 9-minute-old heartbeat was failed as stale'::text;
+  END IF;
+  -- 11 minutes without a heartbeat: its worker is gone.
+  UPDATE wa_history_imports SET heartbeat_at = now() - interval '11 minutes' WHERE id = imp2;
   PERFORM public.wa_history_import_fail_stale();
   n := n + 1;
   IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id = imp2 AND status = 'failed' AND error_code = 'stale') THEN
-    failed := failed || 'a running import started 4 hours ago was not failed as stale'::text;
+    failed := failed || 'a running import with an 11-minute-old heartbeat was not failed as stale'::text;
+  END IF;
+  -- Started 7 hours ago, heartbeat fresh: past the 6-hour ceiling.
+  v := pg_temp.wh_try('service_role', NULL,
+    format('SELECT public.wa_history_import_create(%L, %L, %L, ''android_plain'')::text', a_acct, c2, u_admin));
+  PERFORM pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_start(%L)::text', v));
+  n := n + 1;
+  UPDATE wa_history_imports SET created_at = now() - interval '8 hours', started_at = now() - interval '7 hours'
+   WHERE id::text = v AND status = 'running' AND heartbeat_at = now();
+  IF NOT FOUND THEN failed := failed || ('the 7-hour run could not be set up: ' || v); END IF;
+  PERFORM public.wa_history_import_fail_stale();
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id::text = v AND status = 'failed' AND error_code = 'stale') THEN
+    failed := failed || ('a run started 7 hours ago with a fresh heartbeat was not failed as stale: ' || v);
+  END IF;
+  -- No heartbeat at all: started_at stands in.
+  v := pg_temp.wh_try('service_role', NULL,
+    format('SELECT public.wa_history_import_create(%L, %L, %L, ''android_plain'')::text', a_acct, c2, u_admin));
+  PERFORM pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_import_start(%L)::text', v));
+  n := n + 1;
+  UPDATE wa_history_imports SET heartbeat_at = NULL, started_at = now() - interval '5 minutes'
+   WHERE id::text = v AND status = 'running';
+  IF NOT FOUND THEN failed := failed || ('the heartbeat-less run could not be set up: ' || v); END IF;
+  PERFORM public.wa_history_import_fail_stale();
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id::text = v AND status = 'running') THEN
+    failed := failed || ('a run started 5 minutes ago with no heartbeat was failed as stale: ' || v);
+  END IF;
+  UPDATE wa_history_imports SET started_at = now() - interval '11 minutes' WHERE id::text = v;
+  PERFORM public.wa_history_import_fail_stale();
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM wa_history_imports WHERE id::text = v AND status = 'failed' AND error_code = 'stale') THEN
+    failed := failed || ('a run started 11 minutes ago with no heartbeat was not failed as stale: ' || v);
   END IF;
   -- Queued 4 hours ago (never started): stale.
   v := pg_temp.wh_try('service_role', NULL,

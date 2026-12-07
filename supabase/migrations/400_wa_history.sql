@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS public.wa_history_imports (
   team_chat_channel_id uuid NULL,
   created_at           timestamptz NOT NULL DEFAULT now(),
   started_at           timestamptz NULL,
+  heartbeat_at         timestamptz NULL,     -- last sign of life of a running import (stale sweep)
   finished_at          timestamptz NULL,
   CONSTRAINT wa_history_imports_status_check
     CHECK (status IN ('queued', 'running', 'done', 'failed')),
@@ -108,6 +109,9 @@ CREATE INDEX IF NOT EXISTS wa_history_imports_contact
   ON public.wa_history_imports (contact_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS wa_history_imports_open
   ON public.wa_history_imports (created_at) WHERE status IN ('queued', 'running');
+-- heartbeat_at came after the table's first draft: a database that applied
+-- that draft gets it here (a no-op otherwise).
+ALTER TABLE public.wa_history_imports ADD COLUMN IF NOT EXISTS heartbeat_at timestamptz NULL;
 
 CREATE TABLE IF NOT EXISTS public.wa_history_messages (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -280,7 +284,7 @@ SET search_path = public
 AS $$
 BEGIN
   UPDATE public.wa_history_imports i
-     SET status = 'running', started_at = now()
+     SET status = 'running', started_at = now(), heartbeat_at = now()
    WHERE i.id = p_import AND i.status = 'queued';
   IF NOT FOUND THEN
     RAISE EXCEPTION 'wa_history_import_start: import is not queued'
@@ -376,7 +380,8 @@ BEGIN
 
   UPDATE public.wa_history_imports x
      SET inserted_count = x.inserted_count + v_ins,
-         duplicate_count = x.duplicate_count + (v_total - v_ins)
+         duplicate_count = x.duplicate_count + (v_total - v_ins),
+         heartbeat_at = now()
    WHERE x.id = imp.id;
   RETURN jsonb_build_object('inserted', v_ins, 'duplicate', v_total - v_ins);
 END;
@@ -428,9 +433,29 @@ BEGIN
 END;
 $$;
 
--- An import queued for more than 3 hours (by created_at), or running for
--- more than 3 hours (by started_at: a long queue must not cut a fresh run
--- short), has lost its worker: failed, error_code 'stale'. Returns how many.
+-- The app calls this every 60 seconds while a run is alive (start and
+-- every messages_add batch stamp heartbeat_at too), so the stale sweep can
+-- tell a run cut off by an app restart from a long one. Only a running
+-- import's heartbeat moves; any other import, or an unknown id, is left
+-- alone without an error (the run may have just been finished or failed).
+CREATE OR REPLACE FUNCTION public.wa_history_import_heartbeat(p_import uuid)
+RETURNS void
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  UPDATE public.wa_history_imports i
+     SET heartbeat_at = now()
+   WHERE i.id = p_import AND i.status = 'running';
+$$;
+
+-- An import has lost its worker (failed, error_code 'stale'; returns how
+-- many) when it is queued for more than 3 hours (by created_at), or
+-- running with no sign of life for 10 minutes (heartbeat_at, else
+-- started_at: a long queue must not cut a fresh run short), or running for
+-- more than 6 hours in all (a hard ceiling: a run whose heartbeat timer
+-- still beats while its work is hung must not live for ever).
 CREATE OR REPLACE FUNCTION public.wa_history_import_fail_stale()
 RETURNS integer
 LANGUAGE plpgsql
@@ -445,7 +470,8 @@ BEGIN
      SET status = 'failed', error_code = 'stale', finished_at = now()
    WHERE (x.status = 'queued' AND x.created_at < now() - interval '3 hours')
       OR (x.status = 'running'
-          AND coalesce(x.started_at, x.created_at) < now() - interval '3 hours');
+          AND (coalesce(x.heartbeat_at, x.started_at, x.created_at) < now() - interval '10 minutes'
+               OR coalesce(x.started_at, x.created_at) < now() - interval '6 hours'));
   GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN v_n;
 END;
@@ -456,11 +482,18 @@ $$;
 -- grace, oldest first, at most p_limit (capped at 1000). A deleted
 -- contact's rows cascade away and leave its media behind; an import that
 -- died between upload and insert does too. The grace is because an
--- import (or a re-import, which re-uploads the same name and so bumps
--- updated_at) uploads its media BEFORE inserting the rows that name it.
--- The same rule as section 6's `used` entries for this bucket: a row
--- naming the exact path (media_path or thumb_path) keeps the object (messages_add pins a path to its
--- own account's folder, so the account filter there changes nothing).
+-- import uploads its media BEFORE inserting the rows that name it.
+-- Nothing under the folder of a contact with a queued or running import
+-- is listed (account-<id>/wa-history/<contact id>/, the prefix
+-- messages_add pins every path to): a re-import uploads with upsert off
+-- and counts "already exists" as done, which leaves an object's
+-- updated_at old, so an object it is about to name again would look like
+-- an orphan past the grace until its rows are in.
+-- Otherwise the same rule as section 6's `used` entries for this bucket:
+-- a row naming the exact path (media_path or thumb_path) keeps the object
+-- (messages_add pins a path to its own account's folder, so the account
+-- filter there changes nothing). The open-import guard is the sweep's
+-- alone: the erase removes the contact's imports with its rows.
 -- The caller removes the objects through the storage API: deleting the
 -- storage.objects row alone would leave the bytes. Mirrors 093's
 -- pbx_orphan_recordings.
@@ -477,6 +510,10 @@ AS $$
      AND GREATEST(o.created_at, o.updated_at) < now() - interval '24 hours'
      AND NOT EXISTS (SELECT 1 FROM public.wa_history_messages w
                       WHERE w.media_path = o.name OR w.thumb_path = o.name)
+     AND NOT EXISTS (
+           SELECT 1 FROM public.wa_history_imports i
+            WHERE i.status IN ('queued', 'running')
+              AND starts_with(o.name, 'account-' || i.account_id::text || '/wa-history/' || i.contact_id::text || '/'))
    ORDER BY o.created_at, o.name
    LIMIT GREATEST(LEAST(p_limit, 1000), 0)
 $$;
@@ -513,6 +550,7 @@ REVOKE ALL ON FUNCTION public.wa_history_import_create(uuid, uuid, uuid, text),
   public.wa_history_import_start(uuid),
   public.wa_history_messages_add(uuid, jsonb),
   public.wa_history_import_finish(uuid, text, text, jsonb, text),
+  public.wa_history_import_heartbeat(uuid),
   public.wa_history_import_fail_stale(),
   public.wa_history_orphan_media(integer),
   public.wa_history_stale_staging(integer)
@@ -521,6 +559,7 @@ GRANT EXECUTE ON FUNCTION public.wa_history_import_create(uuid, uuid, uuid, text
   public.wa_history_import_start(uuid),
   public.wa_history_messages_add(uuid, jsonb),
   public.wa_history_import_finish(uuid, text, text, jsonb, text),
+  public.wa_history_import_heartbeat(uuid),
   public.wa_history_import_fail_stale(),
   public.wa_history_orphan_media(integer),
   public.wa_history_stale_staging(integer)

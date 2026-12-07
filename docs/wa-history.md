@@ -91,8 +91,10 @@ opening in the browser.
 - Backup up to 1 GiB, key file 1 KiB, `wa.db` 256 MiB, media zip 4 GiB.
 - One import at a time for the whole server; a second answers "busy".
   One import per customer at a time.
-- An import has 20 minutes (`WA_EXTRACTOR_DEADLINE_SECONDS`). One stuck
-  for 3 hours is marked failed.
+- An import has 20 minutes (`WA_EXTRACTOR_DEADLINE_SECONDS`). One that
+  stops reporting progress for 10 minutes (for example, the app restarted
+  mid-run), runs for more than 6 hours, or waits to start for 3 hours is
+  marked failed, so the customer can be imported again.
 - The extractor's scratch space (`/work`, 8 GiB, held in memory) must fit
   the inputs (up to about 5.25 GiB: 1 GiB backup + 256 MiB `wa.db` + 4 GiB
   media zip) plus the decrypted database, the unpacked media and the

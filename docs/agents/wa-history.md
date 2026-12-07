@@ -83,7 +83,7 @@ file is a staged object like the backup and is removed with it.
 
 - **Writes go only through service-role `wa_history_*` RPCs**:
   `_import_create`, `_import_start`, `_messages_add`, `_import_finish`,
-  `_import_fail_stale`, plus `wa_history_orphan_media` and
+  `_import_heartbeat`, `_import_fail_stale`, plus `wa_history_orphan_media` and
   `wa_history_stale_staging` for the sweep. Clients hold no write grant.
   `account_id`, `contact_id` and the import come from the import row, never
   from the rows passed in. A message's identity is `(account_id,
@@ -137,9 +137,16 @@ once. Re-applying 262 after 400 drops the bucket from that list; re-apply
 
 `housekeeping.ts` runs hourly from the automations cron
 (`/api/automations/cron`; a new background job joins that cron, see
-`flows-automations.md`): fail an import queued for 3 hours (since `created_at`) or running for 3 hours (since `started_at`) (`stale`), remove
+`flows-automations.md`): fail (`stale`) an import queued for 3 hours
+(since `created_at`), or running with no heartbeat for 10 minutes
+(`heartbeat_at`, stamped by start, every `messages_add` batch and
+`wa_history_import_heartbeat`, which the app calls every 60 seconds while
+a run is alive; `started_at` stands in for none) or for 6 hours in all (a
+hard ceiling for a run whose timer beats while its work is hung); remove
 the staged files of an ended import (they carry every chat on the phone),
-remove media no row names any more. Objects go through the storage API,
+remove media no row names any more, past 24 hours, but never under the
+folder of a contact with a queued or running import (a re-import counts an
+existing upload as done without bumping its `updated_at`, then names it). Objects go through the storage API,
 never by deleting the `storage.objects` row. Each step runs even if an
 earlier one failed.
 
