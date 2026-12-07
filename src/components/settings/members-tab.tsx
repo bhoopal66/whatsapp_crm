@@ -28,7 +28,7 @@
 //   enforcement point.
 // ============================================================
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { staffAvatarUrl } from '@/lib/media/staff-avatar';
 import { MEMBERS_CACHE_KEY, invalidateCached } from '@/lib/client-cache';
@@ -41,6 +41,7 @@ import {
   Loader2,
   Mail,
   MailX,
+  MoreHorizontal,
   Plus,
   Search,
   Smartphone,
@@ -50,6 +51,7 @@ import {
   UserX,
   UsersRound,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 
 import {
@@ -76,6 +78,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -101,28 +111,23 @@ import { useAuth } from '@/hooks/use-auth';
 import { usePresence } from '@/hooks/use-presence';
 import {
   ASSIGNABLE_ROLES,
-  canChangePasswordOf,
-  canRemoveMember,
-  canEditDetailsOf,
-  canHavePersonalWhatsapp,
   canManageMembers,
-  canViewAllCalls,
   hasMinRole,
-  isBankGuest,
   type AccountRole,
   type AssignableRole,
 } from '@/lib/auth/roles';
+import {
+  memberActions,
+  separatorBefore,
+  type MemberActionKey,
+} from '@/lib/settings/member-actions';
 import { presenceText } from '@/components/chat/presence-text';
 import { presenceTooltip, summarize } from '@/lib/presence';
 import {
   PRESENCE_DOT_CLASS,
   PresenceDot,
 } from '@/components/presence/presence-dot';
-import {
-  canHoldCoordinatorBanks,
-  banksByUser,
-  phonesByUser,
-} from '@/lib/coordinators/ui';
+import { banksByUser, phonesByUser } from '@/lib/coordinators/ui';
 import { CoordinatorBanksDialog } from './coordinator-banks-dialog';
 import { CreateMemberDialog } from './create-member-dialog';
 import { InviteMemberDialog } from './invite-member-dialog';
@@ -200,6 +205,19 @@ function fmtExpiresIn(
   return t('expiresInHours', { hours });
 }
 
+// The icon each row-menu item keeps from the button it replaced.
+const ACTION_ICON: Record<MemberActionKey, LucideIcon> = {
+  coordinatorBanks: Landmark,
+  personalWhatsapp: Smartphone,
+  reviewAllCalls: Headphones,
+  editDetails: UserPen,
+  setPassword: KeyRound,
+  handover: ArrowRightLeft,
+  deactivate: UserX,
+  reactivate: UserCheck,
+  remove: Trash2,
+};
+
 type LoadState = 'loading' | 'ready' | 'failed';
 
 export function MembersTab() {
@@ -207,7 +225,6 @@ export function MembersTab() {
   const tRoles = useTranslations('Settings.roles');
   const tCoord = useTranslations('Coordinators.members');
   const tDept = useTranslations('Settings.departments');
-  const tPeople = useTranslations('Groups.create');
   const tHandover = useTranslations('Settings.members.handover');
   const tPresence = useTranslations('Presence');
   const workText = useWorkText();
@@ -673,6 +690,77 @@ export function MembersTab() {
     }
   }
 
+  // A row-menu item's label: the text its icon button carried. A switch
+  // keeps its "Allow …" wording, the check mark showing whether it is on.
+  function actionLabel(key: MemberActionKey): string {
+    switch (key) {
+      case 'coordinatorBanks':
+        return tCoord('manage');
+      case 'personalWhatsapp':
+        return t('personal.allow');
+      case 'reviewAllCalls':
+        return t('reviewCalls.allow');
+      case 'editDetails':
+        return t('details.button');
+      case 'setPassword':
+        return t('password.button');
+      case 'handover':
+        return tHandover('button');
+      case 'deactivate':
+        return t('deactivate');
+      case 'reactivate':
+        return t('reactivate');
+      case 'remove':
+        return t('remove');
+      default: {
+        const never: never = key;
+        return never;
+      }
+    }
+  }
+
+  // What a row-menu item does: exactly what its icon button did. A dialog
+  // opens from state, as the teams screen's row menu does; the menu closes
+  // on the click and leaves focus to the dialog.
+  function runAction(member: Member, key: MemberActionKey) {
+    switch (key) {
+      case 'coordinatorBanks':
+        setEditingBanks(member);
+        return;
+      case 'personalWhatsapp':
+        void handleSetPersonalWhatsapp(
+          member,
+          !member.may_connect_personal_whatsapp
+        );
+        return;
+      case 'reviewAllCalls':
+        void handleSetReviewAllCalls(member, !member.may_review_all_calls);
+        return;
+      case 'editDetails':
+        setDetailsMember(member);
+        return;
+      case 'setPassword':
+        setPasswordMember(member);
+        return;
+      case 'handover':
+        setHandoverMember(member);
+        return;
+      case 'deactivate':
+        setDeactivatingMember(member);
+        return;
+      case 'reactivate':
+        void handleSetActive(member, true);
+        return;
+      case 'remove':
+        setRemovingMember(member);
+        return;
+      default: {
+        const never: never = key;
+        return never;
+      }
+    }
+  }
+
   async function handleRevoke(invite: Invitation) {
     try {
       const res = await fetch(`/api/account/invitations/${encodeURIComponent(invite.id)}`, {
@@ -820,6 +908,15 @@ export function MembersTab() {
                 const isOwnerRow = member.role === 'owner';
                 const isBusy = pendingMemberAction === member.user_id;
                 const isInactive = !!member.deactivated_at;
+                const memberName = member.full_name || t('unnamed');
+                const actions = memberActions({
+                  viewerRole: accountRole,
+                  viewerId: user?.id,
+                  member,
+                  holdsLeftWork: leftWork.has(member.user_id),
+                  holdsKeys: keysByMaker.has(member.user_id),
+                  busy: isBusy,
+                });
                 const presence = getPresence(member.user_id);
                 const presenceRow = getRow(member.user_id);
                 const presenceLabel = presenceText(
@@ -878,11 +975,18 @@ export function MembersTab() {
                         <TooltipContent>{presenceLabel}</TooltipContent>
                       </Tooltip>
 
+                      {/* Name, then the badges on a line of their own
+                        that wraps, then the email: five badges in the
+                        name's line squeezed the name to nothing and ran
+                        over the Joined column. */}
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-foreground truncate text-sm font-medium">
-                            {member.full_name || t('unnamed')}
-                          </span>
+                        <p
+                          className="text-foreground truncate text-sm font-medium"
+                          title={memberName}
+                        >
+                          {memberName}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 py-0.5 empty:hidden">
                           {isSelf && (
                             <Badge className="bg-muted text-muted-foreground border-border text-xs tracking-wide uppercase">
                               {t('you')}
@@ -890,9 +994,14 @@ export function MembersTab() {
                           )}
                           {(coordBanks.get(member.user_id)?.length ?? 0) >
                             0 && (
-                            <Badge className="bg-primary/10 text-primary border-primary/30 text-xs tracking-wide uppercase">
-                              {tCoord('badge')} ·{' '}
-                              {coordBanks.get(member.user_id)!.join(', ')}
+                            <Badge
+                              className="bg-primary/10 text-primary border-primary/30 max-w-full text-xs tracking-wide uppercase"
+                              title={coordBanks.get(member.user_id)!.join(', ')}
+                            >
+                              <span className="truncate">
+                                {tCoord('badge')} ·{' '}
+                                {coordBanks.get(member.user_id)!.join(', ')}
+                              </span>
                             </Badge>
                           )}
                           {member.may_connect_personal_whatsapp && (
@@ -979,6 +1088,7 @@ export function MembersTab() {
                           <SelectTrigger
                             className="border-border text-foreground w-32"
                             disabled={isBusy}
+                            aria-label={t('roleOf', { name: memberName })}
                           >
                             <SelectValue>{tRoles(member.role)}</SelectValue>
                           </SelectTrigger>
@@ -1018,7 +1128,9 @@ export function MembersTab() {
                             <SelectTrigger
                               className="border-border text-foreground w-28"
                               disabled={isBusy}
-                              aria-label={tDept('memberLabel')}
+                              aria-label={tDept('memberLabelFor', {
+                                name: memberName,
+                              })}
                             >
                               <SelectValue>
                                 {tDept(
@@ -1036,229 +1148,75 @@ export function MembersTab() {
                           </Select>
                         )}
 
-                      {canHoldCoordinatorBanks(member.role) && !isInactive && (
-                        <Tooltip>
-                          <TooltipTrigger
+                      {/* Every other action, in one labelled menu. Which
+                        ones a row offers, and when they are disabled,
+                        is decided in lib/settings/member-actions.ts,
+                        transcribed from the icon buttons it replaced. */}
+                      {actions.length > 0 && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
                             render={
                               <Button
-                                variant="outline"
-                                size="sm"
-                                aria-label={tCoord('manage')}
-                                onClick={() => setEditingBanks(member)}
-                                disabled={isBusy}
-                              >
-                                <Landmark className="size-4" />
-                              </Button>
+                                variant="ghost"
+                                size="icon"
+                                aria-label={t('actionsFor', {
+                                  name: memberName,
+                                })}
+                              />
                             }
-                          />
-                          <TooltipContent>{tCoord('manage')}</TooltipContent>
-                        </Tooltip>
-                      )}
-
-                      {!!accountRole &&
-                        canManageMembers(accountRole) &&
-                        canHavePersonalWhatsapp(member.role) &&
-                        !isInactive && (
-                          <Tooltip>
-                            <TooltipTrigger
-                              render={
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  aria-label={
-                                    member.may_connect_personal_whatsapp
-                                      ? t('personal.remove')
-                                      : t('personal.allow')
-                                  }
-                                  onClick={() =>
-                                    handleSetPersonalWhatsapp(
-                                      member,
-                                      !member.may_connect_personal_whatsapp
-                                    )
-                                  }
-                                  disabled={isBusy}
-                                >
-                                  <Smartphone className="size-4" />
-                                </Button>
-                              }
-                            />
-                            <TooltipContent>
-                              {member.may_connect_personal_whatsapp
-                                ? t('personal.remove')
-                                : t('personal.allow')}
-                            </TooltipContent>
-                          </Tooltip>
-                        )}
-
-                      {/* Review every call (migration 198): staff below
-                        admin only, since admins already see every call. */}
-                      {!!accountRole &&
-                        canManageMembers(accountRole) &&
-                        !isBankGuest(member.role) &&
-                        !canViewAllCalls(member.role) &&
-                        !isInactive && (
-                          <Tooltip>
-                            <TooltipTrigger
-                              render={
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  aria-label={
-                                    member.may_review_all_calls
-                                      ? t('reviewCalls.remove')
-                                      : t('reviewCalls.allow')
-                                  }
-                                  onClick={() =>
-                                    handleSetReviewAllCalls(
-                                      member,
-                                      !member.may_review_all_calls
-                                    )
-                                  }
-                                  disabled={isBusy}
-                                >
-                                  <Headphones className="size-4" />
-                                </Button>
-                              }
-                            />
-                            <TooltipContent>
-                              {member.may_review_all_calls
-                                ? t('reviewCalls.remove')
-                                : t('reviewCalls.allow')}
-                            </TooltipContent>
-                          </Tooltip>
-                        )}
-
-                      {/* Edit their name and login email: the same people
-                        as the password below (migration 167). */}
-                      {!isSelf &&
-                        !!accountRole &&
-                        canEditDetailsOf(accountRole, member.role) && (
-                          <Tooltip>
-                            <TooltipTrigger
-                              render={
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  aria-label={t('details.button')}
-                                  onClick={() => setDetailsMember(member)}
-                                  disabled={isBusy}
-                                >
-                                  <UserPen className="size-4" />
-                                </Button>
-                              }
-                            />
-                            <TooltipContent>
-                              {t('details.button')}
-                            </TooltipContent>
-                          </Tooltip>
-                        )}
-
-                      {/* Set their password: someone below you in this
-                        workspace. The database also checks every other
-                        workspace their login opens (migration 140). */}
-                      {!isSelf &&
-                        !!accountRole &&
-                        canChangePasswordOf(accountRole, member.role) && (
-                          <Tooltip>
-                            <TooltipTrigger
-                              render={
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  aria-label={t('password.button')}
-                                  onClick={() => setPasswordMember(member)}
-                                  disabled={isBusy}
-                                >
-                                  <KeyRound className="size-4" />
-                                </Button>
-                              }
-                            />
-                            <TooltipContent>
-                              {t('password.button')}
-                            </TooltipContent>
-                          </Tooltip>
-                        )}
-
-                      {/* What someone who left still holds, to a colleague. */}
-                      {((isInactive && leftWork.has(member.user_id)) ||
-                        keysByMaker.has(member.user_id)) && (
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                aria-label={tHandover('button')}
-                                onClick={() => setHandoverMember(member)}
-                                disabled={isBusy}
-                              >
-                                <ArrowRightLeft className="size-4" />
-                              </Button>
-                            }
-                          />
-                          <TooltipContent>{tHandover('button')}</TooltipContent>
-                        </Tooltip>
-                      )}
-
-                      {/* Deactivate / reactivate. Same gate as Remove: the
-                        owner can't be deactivated (someone must be able
-                        to turn people back on) and neither can you. */}
-                      {!isOwnerRow && !isSelf && (
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                aria-label={
-                                  isInactive ? t('reactivate') : t('deactivate')
-                                }
-                                onClick={() =>
-                                  isInactive
-                                    ? handleSetActive(member, true)
-                                    : setDeactivatingMember(member)
-                                }
-                                disabled={isBusy}
-                              >
-                                {isBusy && !deactivatingMember ? (
-                                  <Loader2 className="size-4 animate-spin" />
-                                ) : isInactive ? (
-                                  <UserCheck className="size-4" />
-                                ) : (
-                                  <UserX className="size-4" />
-                                )}
-                              </Button>
-                            }
-                          />
-                          <TooltipContent>
-                            {isInactive ? t('reactivate') : t('deactivate')}
-                          </TooltipContent>
-                        </Tooltip>
-                      )}
-
-                      {/* Remove. Admin+ only; never on the owner row;
-                        never on yourself. Pre-polish styling was
-                        neutral-default + red-on-hover — the
-                        destructive intent was invisible until the
-                        user moused over. Now red is the default
-                        state with a darker shade on hover so the
-                        affordance reads at-a-glance. */}
-                      {!isSelf &&
-                        !!accountRole &&
-                        canRemoveMember(accountRole, member.role) && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setRemovingMember(member)}
-                            disabled={isBusy}
-                            aria-label={tPeople('removeMember', {
-                              name: member.full_name || t('unnamed'),
-                            })}
-                            className="border-destructive/30 bg-destructive-soft text-destructive hover:border-destructive/50 hover:bg-destructive/15 hover:text-destructive"
                           >
-                            <Trash2 className="size-4" />
-                          </Button>
-                        )}
+                            {isBusy && !deactivatingMember ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                              <MoreHorizontal className="size-4" />
+                            )}
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="w-auto min-w-48"
+                          >
+                            {actions.map((action, i) => {
+                              const Icon = ACTION_ICON[action.key];
+                              const label = actionLabel(action.key);
+                              return (
+                                <Fragment key={action.key}>
+                                  {separatorBefore(actions, i) && (
+                                    <DropdownMenuSeparator />
+                                  )}
+                                  {action.kind === 'toggle' ? (
+                                    <DropdownMenuCheckboxItem
+                                      checked={action.checked}
+                                      disabled={action.disabled}
+                                      closeOnClick
+                                      onCheckedChange={() =>
+                                        runAction(member, action.key)
+                                      }
+                                    >
+                                      <Icon />
+                                      {label}
+                                    </DropdownMenuCheckboxItem>
+                                  ) : (
+                                    <DropdownMenuItem
+                                      variant={
+                                        action.kind === 'danger'
+                                          ? 'destructive'
+                                          : 'default'
+                                      }
+                                      disabled={action.disabled}
+                                      onClick={() =>
+                                        runAction(member, action.key)
+                                      }
+                                    >
+                                      <Icon />
+                                      {label}
+                                    </DropdownMenuItem>
+                                  )}
+                                </Fragment>
+                              );
+                            })}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                     </div>
                   </li>
                 );

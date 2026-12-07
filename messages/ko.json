@@ -2711,6 +2711,7 @@
       "rereadFailed": "현재 설정을 확인하지 못해 아무것도 변경하지 않았습니다. 다시 시도하세요.",
       "loadFailed": "부서 설정을 불러오지 못했습니다",
       "memberLabel": "부서",
+      "memberLabelFor": "{name}님의 부서",
       "memberChanged": "{name}님이 {department} 부서로 이동했습니다",
       "memberFailed": "부서를 변경하지 못했습니다"
     },
@@ -2790,6 +2791,8 @@
       "deactivating": "비활성화 중...",
       "deactivateBtn": "비활성화",
       "bankCode": "은행: {code}",
+      "actionsFor": "{name}님 작업",
+      "roleOf": "{name}님의 역할",
       "details": {
         "button": "정보 편집",
         "title": "{name}님의 정보 편집",

@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: Settings → Members
+
+- Each person's actions (coordinator banks, own WhatsApp, reviewing all calls, edit details, change password, hand over work, deactivate or reactivate, remove) are now in one **Actions** menu at the end of the row, each with its icon and a name; the two switches show a check mark when they are on. Who is offered which action is unchanged.
+- A person's name now has its own line, with their badges on the line below it, so long names and several badges no longer squeeze the name away or run over the Joined date. The role and department pickers are now announced with the person's name.
+
 ### Fixed: public API
 
 - A task set on a staff member's **personal WhatsApp chat** is no longer readable through the API: `GET /api/v1/tasks` never lists it, and its id answers `404` to a read or a change, as the chat itself does. Its title and note carry the chat's subject.
