@@ -22,6 +22,7 @@ import { NextResponse } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { canImportWhatsAppHistory } from '@/lib/auth/roles';
 import { isUuid } from '@/lib/memory/contact-http';
 import {
   extractorConfig,
@@ -78,7 +79,8 @@ function parseFiles(
 
 export async function POST(request: Request, { params }: Params) {
   try {
-    const ctx = await requireRole('admin');
+    const ctx = await requireRole('viewer');
+    if (!canImportWhatsAppHistory(ctx.role)) return refuse('forbidden', 403);
     const { id } = await params;
     if (!isUuid(id)) return refuse('invalid_request', 400);
 
@@ -108,15 +110,23 @@ export async function POST(request: Request, { params }: Params) {
       return refuse('extractor_not_configured', 503);
 
     const admin = supabaseAdmin();
-    const { data: importId, error } = await admin.rpc(
-      'wa_history_import_create',
-      {
+    const create = () =>
+      admin.rpc('wa_history_import_create', {
         p_account: ctx.accountId,
         p_contact: id,
         p_user: ctx.userId,
         p_source: source,
-      }
-    );
+      });
+    let { data: importId, error } = await create();
+    if (error?.code === 'ZWH01') {
+      // A dead import (a restart cut it off) blocks the contact until the
+      // cron sweep: close the stale ones now and try once more. A failing
+      // sweep is ignored: the original 409 stands.
+      const { error: sweepError } = await admin.rpc(
+        'wa_history_import_fail_stale'
+      );
+      if (!sweepError) ({ data: importId, error } = await create());
+    }
     if (error) {
       const refusal = CREATE_REFUSALS[error.code ?? ''];
       if (refusal) return refuse(refusal[0], refusal[1]);

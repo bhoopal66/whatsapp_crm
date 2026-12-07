@@ -89,7 +89,7 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/cancel', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(await res.json()).toEqual({ status: 'failed' });
-    expect(mocks.requireRole).toHaveBeenCalledWith('admin');
+    expect(mocks.requireRole).toHaveBeenCalledWith('viewer');
     expect(state.calls[0]).toMatchObject({ client: 'rls', table: 'contacts' });
     const reads = state.calls.filter((c) => c.table === 'wa_history_imports');
     expect(reads.every((c) => c.client === 'admin')).toBe(true);
@@ -157,6 +157,21 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/cancel', () => {
       expect(state.calls).toEqual([]);
     }
   );
+
+  it('refuses a team leader with forbidden and calls no RPC', async () => {
+    role = 'team_leader';
+    setup('queued');
+    const res = await call();
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'forbidden' });
+    expect(finishCalls()).toEqual([]);
+  });
+
+  it.each(['owner', 'admin'] as const)('lets an %s through', async (r) => {
+    role = r;
+    setup('queued');
+    expect((await call()).status).toBe(200);
+  });
 
   it.each([
     ['hidden by RLS', null],

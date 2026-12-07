@@ -102,7 +102,7 @@ describe('POST /api/contacts/[id]/wa-history/imports', () => {
       importId: IMPORT,
       uploads: { backup: upload('backup'), key_file: upload('key_file') },
     });
-    expect(mocks.requireRole).toHaveBeenCalledWith('admin');
+    expect(mocks.requireRole).toHaveBeenCalledWith('viewer');
     expect(state.calls[0]).toMatchObject({ client: 'rls', table: 'contacts' });
     expect(rpcCalls('wa_history_import_create')).toEqual([
       expect.objectContaining({
@@ -287,10 +287,98 @@ describe('POST /api/contacts/[id]/wa-history/imports', () => {
         files: { backup: { size: 1 } },
       });
       expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'forbidden' });
       expect(state.calls).toEqual([]);
       expect(mocks.supabaseAdmin).not.toHaveBeenCalled();
     }
   );
+
+  it.each(['owner', 'admin'] as const)('lets an %s through', async (r) => {
+    role = r;
+    const res = await call({
+      source: 'android_plain',
+      files: { backup: { size: 1 } },
+    });
+    expect(res.status).toBe(201);
+  });
+
+  it('never calls the stale sweep on the normal path', async () => {
+    const res = await call({
+      source: 'android_plain',
+      files: { backup: { size: 1 } },
+    });
+    expect(res.status).toBe(201);
+    expect(rpcCalls('wa_history_import_fail_stale')).toEqual([]);
+    expect(rpcCalls('wa_history_import_create')).toHaveLength(1);
+  });
+
+  describe('a blocked create (ZWH01)', () => {
+    const busy = {
+      data: null,
+      error: { code: 'ZWH01', hint: 'IMPORT_RUNNING', message: 'busy' },
+    };
+    const ok = { data: IMPORT, error: null };
+    const body = { source: 'android_plain', files: { backup: { size: 1 } } };
+
+    /** wa_history_import_create answers these in turn, the last repeating. */
+    function createAnswers(...answers: unknown[]) {
+      let i = 0;
+      Object.defineProperty(state.rpc, 'wa_history_import_create', {
+        get: () => answers[Math.min(i++, answers.length - 1)],
+        configurable: true,
+      });
+    }
+
+    it('sweeps the stale imports once, retries, and creates', async () => {
+      createAnswers(busy, ok);
+      const res = await call(body);
+      expect(res.status).toBe(201);
+      expect((await res.json()).importId).toBe(IMPORT);
+      expect(rpcCalls('wa_history_import_fail_stale')).toHaveLength(1);
+      expect(rpcCalls('wa_history_import_create')).toHaveLength(2);
+      // sweep sits between the two attempts
+      const order = state.calls
+        .filter((c) => c.op === 'rpc')
+        .map((c) => c.table);
+      expect(order.slice(0, 3)).toEqual([
+        'wa_history_import_create',
+        'wa_history_import_fail_stale',
+        'wa_history_import_create',
+      ]);
+    });
+
+    it('is 409 import_running when the retry is blocked too, after one sweep', async () => {
+      createAnswers(busy);
+      const res = await call(body);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'import_running' });
+      expect(rpcCalls('wa_history_import_fail_stale')).toHaveLength(1);
+      expect(rpcCalls('wa_history_import_create')).toHaveLength(2);
+    });
+
+    it('answers the original 409 when the sweep fails, without a retry', async () => {
+      createAnswers(busy, ok);
+      state.rpc.wa_history_import_fail_stale = {
+        data: null,
+        error: { code: 'XX000', message: 'x' },
+      };
+      const res = await call(body);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'import_running' });
+      expect(rpcCalls('wa_history_import_fail_stale')).toHaveLength(1);
+      expect(rpcCalls('wa_history_import_create')).toHaveLength(1);
+    });
+
+    it('handles another refusal on the retry as it would the first', async () => {
+      createAnswers(busy, {
+        data: null,
+        error: { code: '42501', message: 'no' },
+      });
+      const res = await call(body);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'forbidden' });
+    });
+  });
 
   it.each([
     ['hidden by RLS', null],

@@ -20,6 +20,7 @@ import { NextResponse } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { canImportWhatsAppHistory } from '@/lib/auth/roles';
 import { isUuid } from '@/lib/memory/contact-http';
 import { loadVisibleContact, NO_STORE, refuse } from '@/lib/wa-history/http';
 
@@ -27,7 +28,8 @@ type Params = { params: Promise<{ id: string; importId: string }> };
 
 export async function POST(_request: Request, { params }: Params) {
   try {
-    const ctx = await requireRole('admin');
+    const ctx = await requireRole('viewer');
+    if (!canImportWhatsAppHistory(ctx.role)) return refuse('forbidden', 403);
     const { id, importId } = await params;
     if (!isUuid(id) || !isUuid(importId)) return refuse('invalid_request', 400);
 

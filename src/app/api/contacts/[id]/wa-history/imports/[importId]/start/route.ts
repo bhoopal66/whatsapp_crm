@@ -27,6 +27,7 @@ import { after, NextResponse } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { canImportWhatsAppHistory } from '@/lib/auth/roles';
 import { isUuid } from '@/lib/memory/contact-http';
 import {
   extractorConfig,
@@ -65,7 +66,8 @@ interface ContactRow {
 
 export async function POST(request: Request, { params }: Params) {
   try {
-    const ctx = await requireRole('admin');
+    const ctx = await requireRole('viewer');
+    if (!canImportWhatsAppHistory(ctx.role)) return refuse('forbidden', 403);
     const { id, importId } = await params;
     if (!isUuid(id) || !isUuid(importId)) return refuse('invalid_request', 400);
 
@@ -108,10 +110,13 @@ export async function POST(request: Request, { params }: Params) {
     if (!imp) return refuse('import_not_found', 404);
     if (imp.status !== 'queued') return refuse('not_queued', 409);
 
-    // From here every refusal closes the queued import (failed, with the
-    // refusal's code): left queued, it would block the contact (ZWH01)
-    // until the 3 h stale sweep. Best effort: the answer stands either way.
-    const close = async (code: string, status: number) => {
+    // From here every refusal, and every failure, closes the queued
+    // import (failed, with its code): left queued, it would block the
+    // contact (ZWH01) until the 3 h stale sweep. Best effort: the answer
+    // stands either way.
+    let closed = false;
+    const finish = async (code: string) => {
+      closed = true;
       await admin
         .rpc('wa_history_import_finish', {
           p_import: importId,
@@ -124,47 +129,61 @@ export async function POST(request: Request, { params }: Params) {
           () => undefined,
           () => undefined
         );
+    };
+    const close = async (code: string, status: number) => {
+      await finish(code);
       return refuse(code, status);
     };
 
-    // Is a key file staged? (crypt15 takes it instead of a typed key.)
-    const { data: staged, error: listError } = await admin.storage
-      .from(WA_HISTORY_STAGING_BUCKET)
-      .list(stagingPrefix(ctx.accountId, importId), { limit: 100 });
-    if (listError) throw new Error('wa-history staging list');
-    // The signed upload URLs cannot bound a size, so the staged objects
-    // are held to the sidecar's limits here. The sizes declared at create
-    // are not stored, so only the maximum is enforced.
-    for (const o of staged ?? []) {
-      const max = STAGED_SIZE_MAX[o.name as keyof typeof STAGED_SIZE_MAX];
-      const size = (o.metadata as { size?: unknown } | null)?.size;
-      if (max !== undefined && typeof size === 'number' && size > max)
-        return close('too_large', 400);
-    }
-    const names = new Set((staged ?? []).map((o) => o.name));
-    if (!names.has('backup')) return close('backup_missing', 400);
-    const keyFile = names.has('key_file');
-
     let key: string | null = null;
-    if (imp.source === 'android_crypt15' && !keyFile) {
-      if (bodyKey === null) return close('key_required', 400);
-      if (!HEX_KEY.test(bodyKey)) return close('bad_key', 400);
-      key = bodyKey.toLowerCase();
-    } else if (bodyKey !== null) {
-      return close('key_not_allowed', 400);
-    } else if (imp.source !== 'android_plain' && !keyFile) {
-      return close('key_required', 400);
-    }
-
     const phoneDigits = phoneDigitsOf(contact.phone);
-    if (!phoneDigits) return close('no_phone', 400);
+    try {
+      // Is a key file staged? (crypt15 takes it instead of a typed key.)
+      const { data: staged, error: listError } = await admin.storage
+        .from(WA_HISTORY_STAGING_BUCKET)
+        .list(stagingPrefix(ctx.accountId, importId), { limit: 100 });
+      if (listError) {
+        await finish('staging_download_failed');
+        throw new Error('wa-history staging list');
+      }
+      // The signed upload URLs cannot bound a size, so the staged objects
+      // are held to the sidecar's limits here. The sizes declared at
+      // create are not stored, so only the maximum is enforced.
+      for (const o of staged ?? []) {
+        const max = STAGED_SIZE_MAX[o.name as keyof typeof STAGED_SIZE_MAX];
+        const size = (o.metadata as { size?: unknown } | null)?.size;
+        if (max !== undefined && typeof size === 'number' && size > max)
+          return await close('too_large', 400);
+      }
+      const names = new Set((staged ?? []).map((o) => o.name));
+      if (!names.has('backup')) return await close('backup_missing', 400);
+      const keyFile = names.has('key_file');
 
-    const { error: startError } = await admin.rpc('wa_history_import_start', {
-      p_import: importId,
-    });
-    if (startError) {
-      if (startError.code === 'ZWH02') return refuse('not_queued', 409);
-      throw new Error(`wa_history_import_start: ${startError.code}`);
+      if (imp.source === 'android_crypt15' && !keyFile) {
+        if (bodyKey === null) return await close('key_required', 400);
+        if (!HEX_KEY.test(bodyKey)) return await close('bad_key', 400);
+        key = bodyKey.toLowerCase();
+      } else if (bodyKey !== null) {
+        return await close('key_not_allowed', 400);
+      } else if (imp.source !== 'android_plain' && !keyFile) {
+        return await close('key_required', 400);
+      }
+
+      if (!phoneDigits) return await close('no_phone', 400);
+
+      const { error: startError } = await admin.rpc('wa_history_import_start', {
+        p_import: importId,
+      });
+      if (startError) {
+        // Another request started it: that import is running, leave it.
+        if (startError.code === 'ZWH02') return refuse('not_queued', 409);
+        await finish('internal');
+        throw new Error(`wa_history_import_start: ${startError.code}`);
+      }
+    } catch (err) {
+      // Anything thrown before the import is running closes it too.
+      if (!closed) await finish('internal');
+      throw err;
     }
 
     const { accountId } = ctx;

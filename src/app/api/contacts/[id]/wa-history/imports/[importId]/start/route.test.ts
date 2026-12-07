@@ -170,7 +170,7 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/start', () => {
     expect(res.status).toBe(202);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(await res.json()).toEqual({ status: 'running' });
-    expect(mocks.requireRole).toHaveBeenCalledWith('admin');
+    expect(mocks.requireRole).toHaveBeenCalledWith('viewer');
     expect(state.calls[0]).toMatchObject({ client: 'rls', table: 'contacts' });
     expect(startCalls()).toEqual([
       expect.objectContaining({
@@ -397,6 +397,43 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/start', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'not_queued' });
     expect(mocks.afterCallbacks).toEqual([]);
+    expect(finishCalls()).toEqual([]);
+  });
+
+  it('closes the import as staging_download_failed and answers 500 when the staging list fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    setup('android_plain', ['backup']);
+    state.storage.list = { data: null, error: { message: 'down' } };
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(startCalls()).toEqual([]);
+    expect(mocks.afterCallbacks).toEqual([]);
+    expectClosed('staging_download_failed');
+  });
+
+  it('closes the import as internal and answers 500 when the start RPC fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    setup('android_plain', ['backup']);
+    state.rpc.wa_history_import_start = {
+      data: null,
+      error: { code: 'XX000', message: 'x' },
+    };
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(mocks.afterCallbacks).toEqual([]);
+    expectClosed('internal');
+  });
+
+  it('closes the import as internal when something throws before the start', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    setup('android_plain', ['backup']);
+    state.storage.list = () => {
+      throw new Error('boom');
+    };
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(startCalls()).toEqual([]);
+    expectClosed('internal');
   });
 
   it('is 404 import_not_found for an import of another contact or account', async () => {
@@ -431,9 +468,17 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/start', () => {
       setup('android_plain', ['backup']);
       const res = await call();
       expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'forbidden' });
       expect(mocks.supabaseAdmin).not.toHaveBeenCalled();
+      expect(state.calls).toEqual([]);
     }
   );
+
+  it.each(['owner', 'admin'] as const)('lets an %s through', async (r) => {
+    role = r;
+    setup('android_plain', ['backup']);
+    expect((await call()).status).toBe(202);
+  });
 
   it.each([
     ['hidden by RLS', null],
