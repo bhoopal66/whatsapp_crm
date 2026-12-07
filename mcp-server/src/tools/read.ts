@@ -14,10 +14,7 @@ import { handle, jsonResult } from './shared.js';
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: true } as const;
 
-export function registerReadTools(
-  server: McpServer,
-  client: TaamulClient
-): void {
+export function registerReadTools(server: McpServer, client: TaamulClient): void {
   server.registerTool(
     'whoami',
     {
@@ -27,7 +24,7 @@ export function registerReadTools(
       inputSchema: {},
       annotations: { ...READ_ONLY, title: 'Who am I' },
     },
-    handle(async () => jsonResult(await client.me()))
+    handle(async () => jsonResult(await client.me())),
   );
 
   server.registerTool(
@@ -37,34 +34,13 @@ export function registerReadTools(
       description:
         'List contacts in the CRM, newest first. Filter by a free-text search (matches name or phone), opted_out (true / false), lead_source (ad, web_form, broadcast, manual, import, compass, other) or created_since (an ISO time with a time zone). Contacts no longer carry tags; conversations carry a chat tag instead (see get_conversation). A contact with opted_out_at set asked not to be messaged, and broadcasts skip it. Results are paginated: pass the returned next_cursor to fetch the next page.',
       inputSchema: {
-        search: z
-          .string()
-          .optional()
-          .describe('Free-text search over name or phone number.'),
-        opted_out: z
-          .boolean()
-          .optional()
-          .describe(
-            'true: only opted-out contacts; false: only reachable ones.'
-          ),
+        search: z.string().optional().describe('Free-text search over name or phone number.'),
+        opted_out: z.boolean().optional().describe('true: only opted-out contacts; false: only reachable ones.'),
         lead_source: z
-          .enum([
-            'ad',
-            'web_form',
-            'broadcast',
-            'manual',
-            'import',
-            'compass',
-            'other',
-          ])
+          .enum(['ad', 'web_form', 'broadcast', 'manual', 'import', 'compass', 'other'])
           .optional()
           .describe('Where the lead came from.'),
-        created_since: z
-          .string()
-          .optional()
-          .describe(
-            'ISO 8601 time with a time zone: contacts created at or after it.'
-          ),
+        created_since: z.string().optional().describe('ISO 8601 time with a time zone: contacts created at or after it.'),
         limit: z
           .number()
           .int()
@@ -72,14 +48,11 @@ export function registerReadTools(
           .max(100)
           .optional()
           .describe('Page size, 1–100 (default 50).'),
-        cursor: z
-          .string()
-          .optional()
-          .describe('Opaque pagination cursor from a previous response.'),
+        cursor: z.string().optional().describe('Opaque pagination cursor from a previous response.'),
       },
       annotations: { ...READ_ONLY, title: 'List contacts' },
     },
-    handle(async (args) => jsonResult(await client.listContacts(args)))
+    handle(async (args) => jsonResult(await client.listContacts(args))),
   );
 
   server.registerTool(
@@ -92,7 +65,7 @@ export function registerReadTools(
       },
       annotations: { ...READ_ONLY, title: 'Get contact' },
     },
-    handle(async ({ id }) => jsonResult(await client.getContact(id)))
+    handle(async ({ id }) => jsonResult(await client.getContact(id))),
   );
 
   server.registerTool(
@@ -102,49 +75,19 @@ export function registerReadTools(
       description:
         'List conversations, newest first. Each one carries its contact and its chat tag (chat_tag, plus chat_sub_tag when one is set; null when untagged). Filter by status (open / pending / closed), contact id, assigned_to (a user id, or "none" for unassigned), chat_tag_id (a tag id from list_chat_tags, or "none" for untagged), chat_sub_tag_id, last_message_since (only chats with a message at or after this ISO time with a time zone) and unread. Filter rather than paging through every chat. Paginated.',
       inputSchema: {
-        status: z
-          .enum(['open', 'pending', 'closed'])
-          .optional()
-          .describe('Conversation status filter.'),
-        contact_id: z
-          .string()
-          .optional()
-          .describe('Only conversations for this contact.'),
-        assigned_to: z
-          .string()
-          .optional()
-          .describe(
-            'User id of the assigned agent, or "none" for unassigned chats.'
-          ),
-        chat_tag_id: z
-          .string()
-          .optional()
-          .describe(
-            'Chat tag id (list_chat_tags), or "none" for untagged chats.'
-          ),
+        status: z.enum(['open', 'pending', 'closed']).optional().describe('Conversation status filter.'),
+        contact_id: z.string().optional().describe('Only conversations for this contact.'),
+        assigned_to: z.string().optional().describe('User id of the assigned agent, or "none" for unassigned chats.'),
+        chat_tag_id: z.string().optional().describe('Chat tag id (list_chat_tags), or "none" for untagged chats.'),
         chat_sub_tag_id: z.string().optional().describe('Sub-tag id.'),
-        last_message_since: z
-          .string()
-          .optional()
-          .describe(
-            'ISO 8601 time with a time zone: chats with a message at or after it.'
-          ),
-        unread: z
-          .boolean()
-          .optional()
-          .describe('true: chats with unread customer messages.'),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(100)
-          .optional()
-          .describe('Page size, 1–100 (default 50).'),
+        last_message_since: z.string().optional().describe('ISO 8601 time with a time zone: chats with a message at or after it.'),
+        unread: z.boolean().optional().describe('true: chats with unread customer messages.'),
+        limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
         cursor: z.string().optional().describe('Opaque pagination cursor.'),
       },
       annotations: { ...READ_ONLY, title: 'List conversations' },
     },
-    handle(async (args) => jsonResult(await client.listConversations(args)))
+    handle(async (args) => jsonResult(await client.listConversations(args))),
   );
 
   server.registerTool(
@@ -158,7 +101,7 @@ export function registerReadTools(
       },
       annotations: { ...READ_ONLY, title: 'Get conversation' },
     },
-    handle(async ({ id }) => jsonResult(await client.getConversation(id)))
+    handle(async ({ id }) => jsonResult(await client.getConversation(id))),
   );
 
   server.registerTool(
@@ -168,28 +111,15 @@ export function registerReadTools(
       description:
         'List the messages in a conversation, newest first. Each message includes its direction (inbound/outbound), delivery status, and content. Paginated.',
       inputSchema: {
-        conversation_id: z
-          .string()
-          .describe('The conversation to read messages from.'),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(100)
-          .optional()
-          .describe('Page size, 1–100 (default 50).'),
+        conversation_id: z.string().describe('The conversation to read messages from.'),
+        limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
         cursor: z.string().optional().describe('Opaque pagination cursor.'),
       },
       annotations: { ...READ_ONLY, title: 'List messages' },
     },
     handle(async ({ conversation_id, limit, cursor }) =>
-      jsonResult(
-        await client.listConversationMessages(conversation_id, {
-          limit,
-          cursor,
-        })
-      )
-    )
+      jsonResult(await client.listConversationMessages(conversation_id, { limit, cursor })),
+    ),
   );
 
   server.registerTool(
@@ -203,7 +133,7 @@ export function registerReadTools(
       },
       annotations: { ...READ_ONLY, title: 'Get broadcast status' },
     },
-    handle(async ({ id }) => jsonResult(await client.getBroadcast(id)))
+    handle(async ({ id }) => jsonResult(await client.getBroadcast(id))),
   );
 
   server.registerTool(
@@ -215,7 +145,7 @@ export function registerReadTools(
       inputSchema: {},
       annotations: { ...READ_ONLY, title: 'List pipelines' },
     },
-    handle(async () => jsonResult(await client.listPipelines()))
+    handle(async () => jsonResult(await client.listPipelines())),
   );
 
   server.registerTool(
@@ -225,61 +155,33 @@ export function registerReadTools(
       description:
         "List deals, newest first. Each deal has its title, value and currency, status (open/won/lost), expected close date, notes, pipeline, stage (id and name), contact, conversation and owner (the assignee, else the creator: user id and name). Filter by status, pipeline_id, stage_id, contact_id, owner (a user id, e.g. a conversation's assigned_agent_id), close_from / close_to (expected close date range, YYYY-MM-DD, inclusive) and updated_since (an ISO time with a time zone). Filter rather than paging through every deal. Paginated. Needs the deals:read scope.",
       inputSchema: {
-        status: z
-          .enum(['open', 'won', 'lost'])
-          .optional()
-          .describe('Deal status filter.'),
-        pipeline_id: z
-          .string()
-          .optional()
-          .describe('Only deals in this pipeline.'),
+        status: z.enum(['open', 'won', 'lost']).optional().describe('Deal status filter.'),
+        pipeline_id: z.string().optional().describe('Only deals in this pipeline.'),
         stage_id: z.string().optional().describe('Only deals in this stage.'),
-        contact_id: z
-          .string()
-          .optional()
-          .describe("Only this contact's deals."),
-        owner: z
-          .string()
-          .optional()
-          .describe("Only this person's deals (auth user id)."),
-        close_from: z
-          .string()
-          .optional()
-          .describe('Expected close date on or after, YYYY-MM-DD.'),
-        close_to: z
-          .string()
-          .optional()
-          .describe('Expected close date on or before, YYYY-MM-DD.'),
-        updated_since: z
-          .string()
-          .optional()
-          .describe('Changed at or after this ISO 8601 time with a time zone.'),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(100)
-          .optional()
-          .describe('Page size, 1–100 (default 50).'),
+        contact_id: z.string().optional().describe("Only this contact's deals."),
+        owner: z.string().optional().describe("Only this person's deals (auth user id)."),
+        close_from: z.string().optional().describe('Expected close date on or after, YYYY-MM-DD.'),
+        close_to: z.string().optional().describe('Expected close date on or before, YYYY-MM-DD.'),
+        updated_since: z.string().optional().describe('Changed at or after this ISO 8601 time with a time zone.'),
+        limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
         cursor: z.string().optional().describe('Opaque pagination cursor.'),
       },
       annotations: { ...READ_ONLY, title: 'List deals' },
     },
-    handle(async (args) => jsonResult(await client.listDeals(args)))
+    handle(async (args) => jsonResult(await client.listDeals(args))),
   );
 
   server.registerTool(
     'get_deal',
     {
       title: 'Get deal',
-      description:
-        'Read one deal by id, with its stage and owner named. Needs the deals:read scope.',
+      description: 'Read one deal by id, with its stage and owner named. Needs the deals:read scope.',
       inputSchema: {
         id: z.string().describe('Deal id.'),
       },
       annotations: { ...READ_ONLY, title: 'Get deal' },
     },
-    handle(async ({ id }) => jsonResult(await client.getDeal(id)))
+    handle(async ({ id }) => jsonResult(await client.getDeal(id))),
   );
 
   server.registerTool(
@@ -292,41 +194,20 @@ export function registerReadTools(
         contact_id: z.string().optional(),
         conversation_id: z.string().optional(),
         deal_id: z.string().optional(),
-        agent: z
-          .string()
-          .optional()
-          .describe('User id of the agent on the call.'),
+        agent: z.string().optional().describe("User id of the agent on the call."),
         direction: z.enum(['inbound', 'outbound']).optional(),
         status: z
-          .enum([
-            'ringing',
-            'in_progress',
-            'answered',
-            'no_answer',
-            'busy',
-            'voicemail',
-            'abandoned',
-            'failed',
-          ])
+          .enum(['ringing', 'in_progress', 'answered', 'no_answer', 'busy', 'voicemail', 'abandoned', 'failed'])
           .optional(),
-        missed: z
-          .boolean()
-          .optional()
-          .describe('true: inbound calls nobody answered.'),
-        since: z
-          .string()
-          .optional()
-          .describe('Started at or after, ISO 8601 with a time zone.'),
-        until: z
-          .string()
-          .optional()
-          .describe('Started before, ISO 8601 with a time zone.'),
+        missed: z.boolean().optional().describe('true: inbound calls nobody answered.'),
+        since: z.string().optional().describe('Started at or after, ISO 8601 with a time zone.'),
+        until: z.string().optional().describe('Started before, ISO 8601 with a time zone.'),
         limit: z.number().int().min(1).max(100).optional(),
         cursor: z.string().optional(),
       },
       annotations: { ...READ_ONLY, title: 'List calls' },
     },
-    handle(async (args) => jsonResult(await client.listCalls(args)))
+    handle(async (args) => jsonResult(await client.listCalls(args))),
   );
 
   server.registerTool(
@@ -334,13 +215,13 @@ export function registerReadTools(
     {
       title: 'Get call',
       description:
-        'Read one call by id, as list_calls shows it, plus transcript (none, working, done or failed) and analysis (none or done). Read the text with get_call_transcript, or the saved analysis with get_call_analysis, only when it is done. Needs the calls:read scope.',
+        "Read one call by id, as list_calls shows it, plus transcript (none, working, done or failed) and analysis (none or done). Read the text with get_call_transcript, or the saved analysis with get_call_analysis, only when it is done. Needs the calls:read scope.",
       inputSchema: {
         id: z.string().describe('Call id.'),
       },
       annotations: { ...READ_ONLY, title: 'Get call' },
     },
-    handle(async ({ id }) => jsonResult(await client.getCall(id)))
+    handle(async ({ id }) => jsonResult(await client.getCall(id))),
   );
 
   server.registerTool(
@@ -353,15 +234,9 @@ export function registerReadTools(
         id: z.string().describe('Call id.'),
       },
       // Not read-only: every read writes the access log.
-      annotations: {
-        title: 'Get call transcript',
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
+      annotations: { title: 'Get call transcript', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    handle(async ({ id }) => jsonResult(await client.getCallTranscript(id)))
+    handle(async ({ id }) => jsonResult(await client.getCallTranscript(id))),
   );
 
   server.registerTool(
@@ -374,15 +249,9 @@ export function registerReadTools(
         id: z.string().describe('Call id.'),
       },
       // Not read-only: every read writes the access log.
-      annotations: {
-        title: 'Get call analysis',
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
+      annotations: { title: 'Get call analysis', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    handle(async ({ id }) => jsonResult(await client.getCallAnalysis(id)))
+    handle(async ({ id }) => jsonResult(await client.getCallAnalysis(id))),
   );
 
   server.registerTool(
@@ -390,11 +259,11 @@ export function registerReadTools(
     {
       title: 'List chat tags',
       description:
-        'List the workspace\'s chat tags, the labels the team uses to mark where a WhatsApp chat stands: each main tag with its id, name, colour, hint (when it applies, as the admin wrote it), its sub-tag caption (e.g. "Bank") and its sub-tags. A conversation carries at most one main tag and one of its sub-tags (get_conversation shows them). Needs the conversations:read scope.',
+        "List the workspace's chat tags, the labels the team uses to mark where a WhatsApp chat stands: each main tag with its id, name, colour, hint (when it applies, as the admin wrote it), its sub-tag caption (e.g. \"Bank\") and its sub-tags. A conversation carries at most one main tag and one of its sub-tags (get_conversation shows them). Needs the conversations:read scope.",
       inputSchema: {},
       annotations: { ...READ_ONLY, title: 'List chat tags' },
     },
-    handle(async () => jsonResult(await client.listChatTags()))
+    handle(async () => jsonResult(await client.listChatTags())),
   );
 
   server.registerTool(
@@ -404,20 +273,12 @@ export function registerReadTools(
       description:
         "List the workspace's staff: each active person's user_id (the same id as a deal's owner.user_id, a task's assignee and a conversation's assigned_to), name, role (owner / admin / team_leader / agent / viewer), their team with its leader, and the teams they lead. No emails or phone numbers. Use it to find a rep by name, a leader's team (leads, then team_id), or who to hand a chat or task to. Filter by team_id or role. Not paginated. Needs the members:read scope.",
       inputSchema: {
-        team_id: z
-          .string()
-          .optional()
-          .describe(
-            "Only members of this team (an id from a member's team or leads)."
-          ),
-        role: z
-          .enum(['owner', 'admin', 'team_leader', 'agent', 'viewer'])
-          .optional()
-          .describe('Only people with this role.'),
+        team_id: z.string().optional().describe('Only members of this team (an id from a member\'s team or leads).'),
+        role: z.enum(['owner', 'admin', 'team_leader', 'agent', 'viewer']).optional().describe('Only people with this role.'),
       },
       annotations: { ...READ_ONLY, title: 'List team members' },
     },
-    handle(async (args) => jsonResult(await client.listMembers(args)))
+    handle(async (args) => jsonResult(await client.listMembers(args))),
   );
 
   server.registerTool(
@@ -431,7 +292,7 @@ export function registerReadTools(
       },
       annotations: { ...READ_ONLY, title: 'Get task' },
     },
-    handle(async ({ id }) => jsonResult(await client.getTask(id)))
+    handle(async ({ id }) => jsonResult(await client.getTask(id))),
   );
 
   server.registerTool(
@@ -439,39 +300,21 @@ export function registerReadTools(
     {
       title: 'List tasks',
       description:
-        'List follow-up tasks, newest first: title, note, kind, status (open/done/cancelled), due time, the contact / conversation / deal it is about, and its assignee (user id and name). Filter by status, contact_id, conversation_id, deal_id, assigned_to, and due_before / due_after (ISO times with a time zone; due_before now finds the overdue ones; a task with no due time is left out by either). Paginated. Needs the tasks:read scope.',
+        "List follow-up tasks, newest first: title, note, kind, status (open/done/cancelled), due time, the contact / conversation / deal it is about, and its assignee (user id and name). Filter by status, contact_id, conversation_id, deal_id, assigned_to, and due_before / due_after (ISO times with a time zone; due_before now finds the overdue ones; a task with no due time is left out by either). Paginated. Needs the tasks:read scope.",
       inputSchema: {
-        status: z
-          .enum(['open', 'done', 'cancelled'])
-          .optional()
-          .describe('Task status filter.'),
+        status: z.enum(['open', 'done', 'cancelled']).optional().describe('Task status filter.'),
         contact_id: z.string().optional(),
         conversation_id: z.string().optional(),
         deal_id: z.string().optional(),
-        assigned_to: z
-          .string()
-          .optional()
-          .describe('Only tasks assigned to this user id.'),
-        due_before: z
-          .string()
-          .optional()
-          .describe('Due before this ISO 8601 time with a time zone.'),
-        due_after: z
-          .string()
-          .optional()
-          .describe('Due at or after this ISO 8601 time with a time zone.'),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(100)
-          .optional()
-          .describe('Page size, 1–100 (default 50).'),
+        assigned_to: z.string().optional().describe('Only tasks assigned to this user id.'),
+        due_before: z.string().optional().describe('Due before this ISO 8601 time with a time zone.'),
+        due_after: z.string().optional().describe('Due at or after this ISO 8601 time with a time zone.'),
+        limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
         cursor: z.string().optional().describe('Opaque pagination cursor.'),
       },
       annotations: { ...READ_ONLY, title: 'List tasks' },
     },
-    handle(async (args) => jsonResult(await client.listTasks(args)))
+    handle(async (args) => jsonResult(await client.listTasks(args))),
   );
 
   server.registerTool(
@@ -481,18 +324,12 @@ export function registerReadTools(
       description:
         "List the workspace's WhatsApp message templates: name, language, category, body, header, footer and buttons. 'variables' are the body's variables in the order send_message's template.params must fill them (positional \"1\",\"2\"…, or a NAMED template's names in sorted order, which may differ from their order in the text). By default only templates the Meta number can send now; all=true adds the others with 'blocked' (waiting = in review, paused, not_approved). Outside the 24-hour window only a sendable template reaches the customer. Needs the templates:read scope.",
       inputSchema: {
-        language: z
-          .string()
-          .optional()
-          .describe('Language code, e.g. en_US or ar.'),
+        language: z.string().optional().describe('Language code, e.g. en_US or ar.'),
         name: z.string().optional().describe('Exact template name.'),
-        all: z
-          .boolean()
-          .optional()
-          .describe('Also list templates that cannot be sent now.'),
+        all: z.boolean().optional().describe('Also list templates that cannot be sent now.'),
       },
       annotations: { ...READ_ONLY, title: 'List message templates' },
     },
-    handle(async (args) => jsonResult(await client.listTemplates(args)))
+    handle(async (args) => jsonResult(await client.listTemplates(args))),
   );
 }
