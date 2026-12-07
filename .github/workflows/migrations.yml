@@ -2126,3 +2126,11 @@ jobs:
       # or a gone transcript clears only the customer's words. Rolled back.
       - name: Verify agent reviews (403)
         run: supabase db query --local --file supabase/ci/verify-agent-reviews.sql
+
+      # Migration 404: a broadcast names the person its first replies go
+      # to. Only live staff of the broadcast's account can be named (row
+      # rule, through RLS); the first reply gives an unassigned company
+      # chat to that person, engaged or not, never a held or personal
+      # one, and not once they are deactivated. Rolled back.
+      - name: Verify broadcast reply assignee (404)
+        run: supabase db query --local --file supabase/ci/verify-broadcast-reply-assignee.sql

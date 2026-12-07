@@ -152,3 +152,9 @@ the report on their calls, without the coaching. Like the transcript, a
 report is machine-made: check it against the recording before relying
 on it, and treat the score as a starting point for a conversation, not
 a verdict.
+
+Through the public API, a key with `calls:transcripts` can read a saved
+report (`POST /api/v1/calls/{id}/analysis`), opened and logged as a
+transcript is. The coaching and score go out only to a key that also
+holds `calls:coaching`, and never for a call taken by the member who
+created the key. The API cannot run an analysis.

@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
   ASSIGNMENT_SETTINGS_DEFAULTS,
+  assignBroadcastReply,
   automationPoolKey,
   compassAssign,
   loadAssignmentSettings,
@@ -105,6 +106,69 @@ describe('rotateAssign', () => {
       poolKey: 'p',
     });
     expect(out.reason).toBe('error');
+  });
+});
+
+describe('assignBroadcastReply', () => {
+  const input = { accountId: 'a1', conversationId: 'c1', broadcastId: 'b1' };
+
+  it('passes the broadcast and reads the person it named', async () => {
+    const { db, rpc } = rpcClient({
+      data: { assigned_to: 'u7', reason: 'assigned' },
+      error: null,
+    });
+    expect(await assignBroadcastReply(db, input)).toEqual({
+      assignedTo: 'u7',
+      reason: 'assigned',
+    });
+    expect(rpc).toHaveBeenCalledWith('assignment_broadcast_reply_assign', {
+      p_account_id: 'a1',
+      p_conversation_id: 'c1',
+      p_broadcast_id: 'b1',
+    });
+  });
+
+  it.each([
+    'no_assignee',
+    'already_assigned',
+    'personal',
+    'not_found',
+    'assignee_not_eligible',
+  ])('reads a refusal (%s)', async (reason) => {
+    const { db } = rpcClient({
+      data: { assigned_to: null, reason },
+      error: null,
+    });
+    expect(await assignBroadcastReply(db, input)).toEqual({
+      assignedTo: null,
+      reason,
+    });
+  });
+
+  it('turns an RPC error into reason error', async () => {
+    const { db } = rpcClient({ data: null, error: { message: 'boom' } });
+    expect(await assignBroadcastReply(db, input)).toEqual({
+      assignedTo: null,
+      reason: 'error',
+      error: 'boom',
+    });
+  });
+
+  it('never throws, even when the client does', async () => {
+    const { db } = rpcClient(() => {
+      throw new Error('network');
+    });
+    const out = await assignBroadcastReply(db, input);
+    expect(out).toEqual({
+      assignedTo: null,
+      reason: 'error',
+      error: 'network',
+    });
+  });
+
+  it('rejects an answer it does not recognise', async () => {
+    const { db } = rpcClient({ data: { reason: 'engaged' }, error: null });
+    expect((await assignBroadcastReply(db, input)).reason).toBe('error');
   });
 });
 

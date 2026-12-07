@@ -55,6 +55,7 @@ it. Grant the minimum.
 | `conversations:read`         | List and read conversations                              |
 | `conversations:assign`       | Assign conversations to team members                     |
 | `calls:read`                 | List and read phone calls (no recordings, no call notes) |
+| `calls:coaching`             | With `calls:transcripts`: include our agent's coaching in call analyses |
 | `calls:transcripts`          | Read call transcripts (each read is logged against the key's creator) |
 | `conversations:tag`          | Set a conversation's chat tag (runs your chat tag automations) |
 | `broadcasts:send`            | Launch broadcast campaigns                               |
@@ -475,6 +476,44 @@ way the app opens it:
 It is a POST because it writes the log. A transcript is the customer's
 own words: give this scope only to a client you would let read your
 call recordings, and only when it needs them.
+
+### `POST /api/v1/calls/{id}/analysis`
+
+Scope: `calls:transcripts`. The call's saved sales analysis, made in
+Taamul Connect from its transcript (**Analyse call** under the
+transcript; the API does not run one). `{ status: "none" }` when the
+call has not been analysed (`GET /api/v1/calls/{id}` shows `analysis`:
+`none` or `done`), otherwise `{ status: "done", analysis }`:
+
+```json
+{
+  "insights": {
+    "sentiment": { "overall": "positive", "summary": "…" },
+    "key_phrases": ["…"],
+    "pain_points": ["…"],
+    "opportunities": ["…"],
+    "competitor_mentions": ["…"],
+    "engagement": { "level": "high", "summary": "…" },
+    "next_steps": [{ "owner": "us", "action": "…", "when": "by Thursday" }]
+  },
+  "coaching": null,
+  "coaching_included": false,
+  "locale": "en",
+  "analysed_at": "…"
+}
+```
+
+It is opened exactly as the transcript is: the read is first written to
+the call access log against the key's creator and the key, it is
+refused with `409` when the recording can no longer be opened, the
+creator must still be an active owner, admin or call reviewer (`403`),
+and the answer is never cached.
+
+`coaching` (`{ score, strengths, improvements }`, the score out of 10)
+is about our team member, not the customer. It is included only when
+the key also holds **`calls:coaching`**, and never for a call taken by
+the member who created the key (in the app, an agent never sees their
+own score). `coaching_included` says whether it was considered.
 
 ### `GET /api/v1/chat-tags`
 

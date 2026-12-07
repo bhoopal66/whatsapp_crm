@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useAuth } from '@/hooks/use-auth';
-import { isBankGuest } from '@/lib/auth/roles';
 import {
   cachedQuery,
+  invalidateCached,
   membersCacheKey,
   REFERENCE_CACHE_TTL_MS,
 } from '@/lib/client-cache';
+import { fetchWorkspaceMembers } from '@/lib/members/fetch-workspace-members';
 import { resolveMeetingTimeZone } from '@/lib/meetings/schedule';
 import { staffAvatarUrl } from '@/lib/media/staff-avatar';
 import { createClient } from '@/lib/supabase/client';
@@ -22,6 +23,14 @@ import type { Profile } from '@/types';
  */
 export function useWorkspaceMembers(): {
   members: Profile[];
+  /** The last read failed: `members` is empty because nobody could be
+   *  listed, not because nobody is there. */
+  failed: boolean;
+  /** Ask again now, past the cache: the caller has learned the list is
+   *  out of date (the database refused someone it still listed). The
+   *  list on screen stays until the answer is in; a re-read that fails
+   *  empties it and sets `failed`. Only this hook instance re-reads. */
+  refresh: () => void;
   /** auth user id → display name. */
   nameOf: (userId: string) => string | null;
   /** auth user id → avatar picture, when they set one. */
@@ -29,34 +38,38 @@ export function useWorkspaceMembers(): {
 } {
   const { accountId } = useAuth();
   const [members, setMembers] = useState<Profile[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     if (!accountId) return;
     let cancelled = false;
     (async () => {
-      const data = await cachedQuery(
-        membersCacheKey(accountId),
-        REFERENCE_CACHE_TTL_MS,
-        async () => {
-          const { data, error } = await createClient()
-            .from('profiles')
-            .select('*')
-            .eq('account_id', accountId)
-            .order('full_name');
-          if (error) {
-            console.error('Failed to fetch profiles:', error);
-            return [] as Profile[];
-          }
-          return ((data as Profile[] | null) ?? []).filter(
-            (p) => !isBankGuest(p.account_role)
-          );
-        }
-      ).catch(() => [] as Profile[]);
-      if (!cancelled) setMembers(data);
+      let data: Profile[] = [];
+      let ok = true;
+      try {
+        data = await cachedQuery(
+          membersCacheKey(accountId),
+          REFERENCE_CACHE_TTL_MS,
+          // Throws on a failed read, so the cache drops it and the next
+          // screen asks again.
+          () => fetchWorkspaceMembers(createClient(), accountId)
+        );
+      } catch {
+        ok = false;
+      }
+      if (cancelled) return;
+      setMembers(data);
+      setFailed(!ok);
     })();
     return () => {
       cancelled = true;
     };
+  }, [accountId, round]);
+
+  const refresh = useCallback(() => {
+    if (accountId) invalidateCached(membersCacheKey(accountId));
+    setRound((n) => n + 1);
   }, [accountId]);
 
   const nameOf = useMemo(() => {
@@ -71,7 +84,7 @@ export function useWorkspaceMembers(): {
     return (userId: string) => staffAvatarUrl(byUser.get(userId));
   }, [members]);
 
-  return { members, nameOf, avatarOf };
+  return { members, failed, refresh, nameOf, avatarOf };
 }
 
 const viewerZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;

@@ -8,7 +8,8 @@
 // automation step, a Compass send that already reached the customer).
 //
 // The rules live in SQL (`assignment_rotate_assign`,
-// `assignment_compass_assign`): who is eligible, the order, the limits,
+// `assignment_compass_assign`, `assignment_broadcast_reply_assign`
+// of 404): who is eligible, the order, the limits,
 // the locks. Nothing here decides.
 // ============================================================
 
@@ -17,6 +18,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   ASSIGNMENT_SETTINGS_DEFAULTS,
   type AssignmentSettings,
+  type BroadcastReplyAssignReason,
+  type BroadcastReplyAssignResult,
   type CompassAssignReason,
   type CompassAssignResult,
   type MemberLoad,
@@ -44,6 +47,16 @@ const COMPASS_REASONS: ReadonlySet<string> = new Set<CompassAssignReason>([
   'personal',
   'not_found',
 ]);
+
+const BROADCAST_REPLY_REASONS: ReadonlySet<string> =
+  new Set<BroadcastReplyAssignReason>([
+    'assigned',
+    'no_assignee',
+    'already_assigned',
+    'personal',
+    'not_found',
+    'assignee_not_eligible',
+  ]);
 
 function errorText(err: unknown): string {
   if (err && typeof err === 'object' && 'message' in err) {
@@ -94,6 +107,46 @@ export async function rotateAssign(
     return {
       assignedTo: asString(row.assigned_to),
       reason: reason as RotateReason,
+    };
+  } catch (err) {
+    return { assignedTo: null, reason: 'error', error: errorText(err) };
+  }
+}
+
+/**
+ * A broadcast that names a person (broadcasts.reply_assignee_id, 404):
+ * hand the chat its first reply came in on to that person
+ * (assignment_broadcast_reply_assign). Service-role client only.
+ */
+export async function assignBroadcastReply(
+  db: SupabaseClient,
+  input: {
+    accountId: string;
+    conversationId: string;
+    broadcastId: string;
+  }
+): Promise<BroadcastReplyAssignResult> {
+  try {
+    const { data, error } = await db.rpc('assignment_broadcast_reply_assign', {
+      p_account_id: input.accountId,
+      p_conversation_id: input.conversationId,
+      p_broadcast_id: input.broadcastId,
+    });
+    if (error) {
+      return { assignedTo: null, reason: 'error', error: errorText(error) };
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    const reason = asString(row.reason);
+    if (!reason || !BROADCAST_REPLY_REASONS.has(reason)) {
+      return {
+        assignedTo: null,
+        reason: 'error',
+        error: `unexpected answer: ${JSON.stringify(data)}`,
+      };
+    }
+    return {
+      assignedTo: asString(row.assigned_to),
+      reason: reason as BroadcastReplyAssignReason,
     };
   } catch (err) {
     return { assignedTo: null, reason: 'error', error: errorText(err) };
