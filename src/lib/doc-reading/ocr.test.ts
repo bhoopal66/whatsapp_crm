@@ -1,7 +1,8 @@
 import { existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   bundledLangDir,
@@ -118,6 +119,20 @@ describe('ensureLangData under the size cap', () => {
     expect(state.cancelled).toBe(true);
     // 40 MB cap, 16 MB chunks: three pulls, plus the stream's own read-ahead.
     expect(state.pulled).toBeLessThanOrEqual(4);
+  });
+
+  it('refuses data that unzips past its own cap, and keeps none of it', async () => {
+    // 129 MiB of zeros is a download of about 130 KB.
+    const bomb = gzipSync(Buffer.alloc(129 * 1024 * 1024));
+    expect(bomb.byteLength).toBeLessThan(1024 * 1024);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(new Uint8Array(bomb)))
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const p = paths();
+    expect(await ensureLangData(p)).toBeNull();
+    expect(readdirSync(p.cachePath)).toEqual([]);
   });
 
   it('reads nothing when Content-Length is already over the cap', async () => {

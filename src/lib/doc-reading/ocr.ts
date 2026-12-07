@@ -69,6 +69,8 @@ export const DEFAULT_LANG_URL = (lang: string) =>
   `https://cdn.jsdelivr.net/npm/@tesseract.js-data/${lang}/4.0.0_best_int`;
 const LANG_FETCH_MS = 60_000;
 const LANG_MAX_BYTES = 40 * 1024 * 1024;
+/** The most one language's data may be once unzipped. */
+const LANG_UNZIPPED_MAX_BYTES = 128 * 1024 * 1024;
 export const OCR_TIMEOUT_MS = 30_000;
 export const OCR_MAX_INPUT_PIXELS = 40_000_000;
 export const OCR_MAX_SIDE = 3000;
@@ -136,8 +138,14 @@ function privateCacheDir(): Promise<string> {
 
 const ready = new Set<string>();
 
+// Bounded: a small download must not unpack into all the memory there is
+// (gunzipSync throws past the limit, and no data is kept).
 const unzip = (b: Uint8Array): Uint8Array =>
-  b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(gunzipSync(b)) : b;
+  b[0] === 0x1f && b[1] === 0x8b
+    ? new Uint8Array(
+        gunzipSync(b, { maxOutputLength: LANG_UNZIPPED_MAX_BYTES })
+      )
+    : b;
 
 async function fetchLang(base: string, lang: string): Promise<Uint8Array> {
   const res = await fetch(
