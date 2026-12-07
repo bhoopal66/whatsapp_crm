@@ -15,10 +15,26 @@
  * staging keeps "no client policy at all" — the browser never gets an
  * INSERT grant on `wa-history-staging`.
  *
- * Every request re-checks the token, so the whole upload has to finish
- * within its lifetime (`UPLOAD_SIGNED_URL_EXPIRATION_TIME`; 2 hours on
- * Supabase Cloud and in the self-host compose file). See
- * scripts/wa-extractor/README.md ("Supabase settings for uploads").
+ * Every request re-checks the token, and it lives
+ * `UPLOAD_SIGNED_URL_EXPIRATION_TIME` (2 hours on Supabase Cloud and in
+ * the self-host compose file; scripts/wa-extractor/README.md, "Supabase
+ * settings for uploads"), so a long upload on a slow line outlives it.
+ * The caller passes `refreshToken` (the import's `upload-token` route,
+ * which signs the same path again with the same options): an answer that
+ * reads as a refused token (`isTokenRejected`) swaps in a new token, then
+ * the offset is re-read with HEAD and the upload goes on; and a token
+ * whose own `exp` claim (read, never verified: the server decides) is
+ * under `TOKEN_REFRESH_MARGIN_MS` away is renewed before the next
+ * request. At most `TUS_MAX_TOKEN_REFRESHES` per file, then it fails as
+ * before. A renewed token goes where the first one did (our endpoint,
+ * `x-signature`) and lives only in this call's memory.
+ *
+ * The token route is also the import's heartbeat (migration 405: it
+ * stamps `touched_at`, and a queued import is stale 3 h after its last
+ * touch, 24 h after creation at most). So an upload that has gone
+ * `heartbeatMs` (60 min) without a token call asks for one anyway, before
+ * its next request: outside the renewal cap, at most
+ * `TUS_MAX_HEARTBEATS` per file, and a failed one changes nothing.
  *
  * Nothing secret but the upload token travels: the backup KEY is never
  * an input here (it goes only in the /start body, after the uploads).
@@ -177,6 +193,8 @@ export interface TusRequest {
 export interface TusResponse {
   status: number;
   header: (name: string) => string | null;
+  /** The answer's text, when the transport has one (an error message). */
+  body?: () => string | null;
 }
 
 export type TusSend = (req: TusRequest) => Promise<TusResponse>;
@@ -203,6 +221,40 @@ function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/**
+ * An answer meaning the upload token is no longer good: storage-api
+ * answers a bad or expired `x-signature` with 401/403, or with a 400 whose
+ * message names the JWT or signature ("jwt expired", "invalid
+ * signature"). Any other 400 (a size limit, a bad offset) is not.
+ */
+export function isTokenRejected(res: TusResponse): boolean {
+  if (res.status === 401 || res.status === 403) return true;
+  if (res.status !== 400) return false;
+  return /expir|signature|jwt/i.test(res.body?.() ?? '');
+}
+
+/** When the token's `exp` claim says it expires (ms), unverified; null if unknown. */
+export function tokenExpiresAt(token: string): number | null {
+  const payload = token.split('.')[1];
+  if (!payload) return null;
+  try {
+    const b64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const exp = (JSON.parse(atob(b64)) as { exp?: unknown } | null)?.exp;
+    return typeof exp === 'number' && Number.isFinite(exp) ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Renew a token with less than this left before the next request. */
+export const TOKEN_REFRESH_MARGIN_MS = 5 * 60_000;
+/** Token renewals per file, proactive and after a refusal together. */
+export const TUS_MAX_TOKEN_REFRESHES = 3;
+/** A token call at least this often keeps the queued import alive (404). */
+export const TUS_HEARTBEAT_MS = 60 * 60_000;
+/** Heartbeat token calls per file, outside `TUS_MAX_TOKEN_REFRESHES`. */
+export const TUS_MAX_HEARTBEATS = 30;
+
 export interface ResumableUploadOptions {
   endpoint: string;
   bucket: string;
@@ -214,12 +266,18 @@ export interface ResumableUploadOptions {
   onProgress?: (sentBytes: number) => void;
   signal?: AbortSignal;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** A new upload token for the same object; without it a refused token fails. */
+  refreshToken?: () => Promise<string>;
+  now?: () => number;
+  /** Call `refreshToken` when this long has passed since the last call. */
+  heartbeatMs?: number;
 }
 
 export async function resumableUpload(
   o: ResumableUploadOptions
 ): Promise<void> {
   const sleep = o.sleep ?? abortableSleep;
+  const now = o.now ?? Date.now;
   const size = o.file.size;
   let attempt = 0;
   // Throws once the failures run out; otherwise waits out the backoff.
@@ -230,13 +288,71 @@ export async function resumableUpload(
     await sleep(delay, o.signal);
   };
 
+  let auth = o.auth;
+  let refreshes = 0;
+  // A token issued with under the margin left is never renewed ahead:
+  // renewing would only bring another like it.
+  const renewsAhead = (token: string) => {
+    const exp = tokenExpiresAt(token);
+    return exp !== null && exp - now() >= TOKEN_REFRESH_MARGIN_MS;
+  };
+  let aheadOk = renewsAhead(auth.token);
+  const heartbeatMs = o.heartbeatMs ?? TUS_HEARTBEAT_MS;
+  let lastTokenCall = now();
+  let heartbeats = 0;
+  // One token call: the new token, or null (and the old one stays).
+  const callRefresh = async (): Promise<string | null> => {
+    if (!o.refreshToken) return null;
+    lastTokenCall = now();
+    let token: unknown;
+    try {
+      token = await o.refreshToken();
+    } catch {
+      o.signal?.throwIfAborted();
+      return null;
+    }
+    if (typeof token !== 'string' || !token) return null;
+    auth = { ...auth, token };
+    aheadOk = renewsAhead(token);
+    return token;
+  };
+  const takeToken = async (): Promise<boolean> => {
+    if (!o.refreshToken || refreshes >= TUS_MAX_TOKEN_REFRESHES) return false;
+    refreshes++;
+    return (await callRefresh()) !== null;
+  };
+  // After a refusal: a new token, or the refusal stands.
+  const renew = async (status: number) => {
+    if (!(await takeToken())) throw new TusUploadError(status);
+  };
+  // Before a request: renew a token about to expire; on failure carry on
+  // with the old one (still good, and a refusal renews again). Then the
+  // heartbeat: a token call when the last one is `heartbeatMs` old, so a
+  // long upload keeps its queued import from the stale sweep (404).
+  const renewAhead = async () => {
+    if (!o.refreshToken) return;
+    const exp = tokenExpiresAt(auth.token);
+    if (aheadOk && exp !== null && exp - now() < TOKEN_REFRESH_MARGIN_MS) {
+      aheadOk = false;
+      await takeToken();
+    }
+    if (
+      heartbeats < TUS_MAX_HEARTBEATS &&
+      now() - lastTokenCall >= heartbeatMs
+    ) {
+      heartbeats++;
+      await callRefresh();
+    }
+  };
+
   let url: string | null = null;
   while (!url) {
     o.signal?.throwIfAborted();
+    await renewAhead();
     const res = await o.send({
       method: 'POST',
       url: o.endpoint,
-      headers: tusHeaders(o.auth, {
+      headers: tusHeaders(auth, {
         kind: 'create',
         length: size,
         metadata: tusMetadata(o.bucket, o.path, o.file.type),
@@ -246,20 +362,54 @@ export async function resumableUpload(
     if (res.status === 201) {
       url = uploadUrlFor(o.endpoint, res.header('Location'));
       if (!url) throw new TusUploadError(res.status);
+    } else if (isTokenRejected(res)) {
+      await renew(res.status);
     } else {
       await backoff(res.status);
     }
   }
 
   let offset = 0;
+  // Ask the server where it stands, renewing a refused token on the way.
+  // A HEAD answer has no body, so a 400 cannot say it is about the token:
+  // it is renewed once (within the cap) and asked again.
+  const resync = async (target: string) => {
+    let renewedOn400 = false;
+    for (;;) {
+      await renewAhead();
+      const head = await o.send({
+        method: 'HEAD',
+        url: target,
+        headers: tusHeaders(auth, { kind: 'head' }),
+        signal: o.signal,
+      });
+      if (isTokenRejected(head)) {
+        await renew(head.status);
+        continue;
+      }
+      if (head.status === 400 && !renewedOn400) {
+        renewedOn400 = true;
+        await renew(head.status);
+        continue;
+      }
+      const held =
+        head.status === 200 ? parseOffset(head.header('Upload-Offset')) : null;
+      if (held !== null && held <= size) offset = held;
+      else if (!isRetryable(head.status) && head.status !== 200)
+        throw new TusUploadError(head.status);
+      return;
+    }
+  };
+
   attempt = 0;
   while (offset < size) {
     o.signal?.throwIfAborted();
+    await renewAhead();
     const { start, end } = chunkRange(offset, size);
     const res = await o.send({
       method: 'PATCH',
       url,
-      headers: tusHeaders(o.auth, { kind: 'patch', offset: start }),
+      headers: tusHeaders(auth, { kind: 'patch', offset: start }),
       body: o.file.slice(start, end),
       onUploadProgress: (n) => o.onProgress?.(start + Math.min(n, end - start)),
       signal: o.signal,
@@ -272,20 +422,11 @@ export async function resumableUpload(
       o.onProgress?.(offset);
       continue;
     }
+    if (isTokenRejected(res)) await renew(res.status);
     // A 204 that didn't move the offset is a failure like any other.
-    await backoff(res.status === 204 ? 0 : res.status);
+    else await backoff(res.status === 204 ? 0 : res.status);
     // Ask the server where it stands before sending again.
-    const head = await o.send({
-      method: 'HEAD',
-      url,
-      headers: tusHeaders(o.auth, { kind: 'head' }),
-      signal: o.signal,
-    });
-    const held =
-      head.status === 200 ? parseOffset(head.header('Upload-Offset')) : null;
-    if (held !== null && held <= size) offset = held;
-    else if (!isRetryable(head.status) && head.status !== 200)
-      throw new TusUploadError(head.status);
+    await resync(url);
   }
 }
 
@@ -386,7 +527,11 @@ export const xhrSend: TusSend = (req) =>
     const settle = () => req.signal?.removeEventListener('abort', onAbort);
     xhr.onload = () => {
       settle();
-      resolve({ status: xhr.status, header: (n) => xhr.getResponseHeader(n) });
+      resolve({
+        status: xhr.status,
+        header: (n) => xhr.getResponseHeader(n),
+        body: () => xhr.responseText,
+      });
     };
     xhr.onerror = xhr.ontimeout = () => {
       settle();

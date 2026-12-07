@@ -211,3 +211,103 @@ def test_unix_sockets_still_work():
             print(conn.recv(4).decode())
     """)
     assert out.split() == ["pair", "unix"]
+
+
+def test_named_connect_is_refused_before_any_lookup():
+    # CPython resolves a name inside connect/sendto before it raises the
+    # socket.connect / sendto audit event, and that lookup is not audited.
+    # A recorder added ahead of netguard's hook sees every socket event:
+    # had the C connect run, its event would show here (after the
+    # lookup). None may: the wrapper refuses the name first.
+    code = f"""
+import sys
+sys.path.insert(0, {HERE!r})
+seen = []
+def record(event, args):
+    if event.startswith("socket.") and event != "socket.__new__":
+        seen.append(event)
+sys.addaudithook(record)
+import asyncio, socket
+import netguard
+netguard.install()
+def refused(fn, *args):
+    try:
+        fn(*args)
+    except netguard.NetworkBlocked:
+        return "refused"
+    except Exception as err:
+        return "other:" + type(err).__name__
+    return "allowed"
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.settimeout(2)
+print(refused(s.connect, ("example.com", 80)))
+print(refused(s.connect_ex, ("example.com", 80)))
+u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+print(refused(u.sendto, b"x", ("example.com", 53)))
+print(refused(u.sendto, b"x", 0, ("example.com", 53)))
+print(refused(u.sendmsg, [b"x"], [], 0, ("example.com", 53)))
+async def main():
+    try:
+        await asyncio.wait_for(asyncio.open_connection("example.com", 80), 2)
+    except netguard.NetworkBlocked:
+        return "refused"
+    except Exception as err:
+        return "other:" + type(err).__name__
+    return "allowed"
+print(asyncio.run(main()))
+print("seen=" + ",".join(seen))
+"""
+    proc = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    *verdicts, seen = proc.stdout.split()
+    assert verdicts == ["refused"] * 6
+    assert seen == "seen="  # no connect, sendto, sendmsg or getaddrinfo ran
+
+
+def test_sub_interpreter_modules_cannot_be_imported():
+    # Audit hooks are per interpreter: code run in a sub-interpreter
+    # never meets this hook, so the modules that create one are refused
+    # however they are imported.
+    out = run_guarded("""
+        import importlib, importlib.util
+        for name in ["_xxsubinterpreters", "_xxinterpchannels",
+                     "_xxinterpqueues", "_interpreters", "_interpchannels",
+                     "_interpqueues", "interpreters"]:
+            print(refused(__import__, name))
+        print(refused(importlib.import_module, "_xxsubinterpreters"))
+        print(refused(exec, "import _xxsubinterpreters"))
+        spec = importlib.util.find_spec("_xxsubinterpreters")
+        print(refused(importlib.util.module_from_spec, spec))
+        print(any(m.startswith("_xx") for m in sys.modules))
+    """)
+    assert out.split() == ["refused"] * 10 + ["False"]
+
+
+def test_install_refuses_when_a_sub_interpreter_module_is_loaded():
+    # The hook never sees a module that is already imported, so install
+    # fails loudly rather than guard a process it cannot cover.
+    code = f"""
+import sys
+sys.path.insert(0, {HERE!r})
+import _xxsubinterpreters
+import netguard
+try:
+    netguard.install()
+except netguard.NetworkBlocked:
+    print("refused")
+else:
+    print("allowed")
+"""
+    proc = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == "refused"

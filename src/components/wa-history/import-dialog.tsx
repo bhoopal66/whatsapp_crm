@@ -69,6 +69,56 @@ interface Upload {
   token: string;
 }
 
+/** One token request may take this long before it counts as failed. */
+const UPLOAD_TOKEN_TIMEOUT_MS = 30_000;
+
+/**
+ * A new upload token for one part of a queued import, for an upload that
+ * outlives the first one (lib/wa-history/upload.ts); each call is also the
+ * import's heartbeat (migration 405). Any failure rejects, a stalled
+ * request after UPLOAD_TOKEN_TIMEOUT_MS: the upload then goes on, or
+ * fails, as it would have without a renewal.
+ */
+/**
+ * `signal`, also aborted after `ms`. `AbortSignal.any` is newer than the
+ * browsers Next supports (Safari 17.4, Firefox 124), and without it every
+ * renewal would throw and fail quietly, so combine the two by hand there.
+ */
+function withTimeout(signal: AbortSignal, ms: number): AbortSignal {
+  if (typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  const stop = () => {
+    clearTimeout(timer);
+    ctrl.abort();
+  };
+  if (signal.aborted) stop();
+  else signal.addEventListener('abort', stop, { once: true });
+  return ctrl.signal;
+}
+
+async function requestUploadToken(
+  contactId: string,
+  importId: string,
+  part: WaHistoryFileSlot,
+  signal: AbortSignal
+): Promise<string> {
+  const res = await fetch(waHistoryUrls.uploadToken(contactId, importId), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ part }),
+    signal: withTimeout(signal, UPLOAD_TOKEN_TIMEOUT_MS),
+  });
+  const body = (await res.json().catch(() => null)) as {
+    token?: unknown;
+  } | null;
+  if (!res.ok || typeof body?.token !== 'string' || !body.token)
+    throw new Error(`upload token: ${res.status}`);
+  return body.token;
+}
+
 /**
  * Cancel an import created but not started (fire and forget: the dialog
  * may be gone; `keepalive` lets it outlive the page). A failure leaves it
@@ -218,6 +268,8 @@ export function ImportDialog({
                 send: xhrSend,
                 signal,
                 onProgress,
+                refreshToken: () =>
+                  requestUploadToken(contactId, importId, slot, signal),
               })
             : signedUpload({
                 url: signedUploadUrl(

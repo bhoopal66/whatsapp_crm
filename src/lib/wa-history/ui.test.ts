@@ -21,6 +21,7 @@ import {
   startRequestBody,
   uploadPercent,
   validateImportForm,
+  waHistoryUrls,
   type PickedFiles,
 } from './ui';
 
@@ -243,5 +244,13 @@ describe('messages', () => {
     expect(uploadPercent(0, 0)).toBe(0);
     expect(uploadPercent(50, 200)).toBe(25);
     expect(uploadPercent(300, 200)).toBe(100);
+  });
+});
+
+describe('waHistoryUrls.uploadToken', () => {
+  it('names the import route, each id encoded', () => {
+    expect(waHistoryUrls.uploadToken('c/1', 'i?2')).toBe(
+      '/api/contacts/c%2F1/wa-history/imports/i%3F2/upload-token'
+    );
   });
 });

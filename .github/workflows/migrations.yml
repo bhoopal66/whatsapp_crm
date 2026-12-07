@@ -2086,6 +2086,13 @@ jobs:
       - name: Verify WhatsApp history import (400)
         run: supabase db query --local --file supabase/ci/verify-wa-history.sql
 
+      # 405: wa_history_import_touch stamps a queued import only (ZWH02
+      # otherwise, no client runs it); the stale sweep ages a queued import
+      # from its last touch (3 hours), 24 hours from creation at most.
+      # Rolled back.
+      - name: Verify WhatsApp history upload heartbeat (405)
+        run: supabase db query --local --file supabase/ci/verify-wa-history-heartbeat.sql
+
       # Every column named like a credential (token, secret, password, api
       # key, *_enc ciphertext) is closed to anon and authenticated, unless
       # listed in the file with its reason. Catalogue read only.
