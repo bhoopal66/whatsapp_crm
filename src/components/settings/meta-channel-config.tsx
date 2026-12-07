@@ -338,9 +338,14 @@ export function MetaChannelConfig() {
         {/* Meta's webhook is configured by hand in the App dashboard,
             so the URL to paste there is surfaced here. */}
         <div className="space-y-2">
-          <Label>{t('webhookUrl')}</Label>
+          <Label htmlFor="meta-webhook-url">{t('webhookUrl')}</Label>
           <div className="flex gap-2">
-            <Input readOnly value={webhookUrl} className="font-mono text-xs" />
+            <Input
+              id="meta-webhook-url"
+              readOnly
+              value={webhookUrl}
+              className="font-mono text-xs"
+            />
             <Button
               type="button"
               variant="outline"

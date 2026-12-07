@@ -23,6 +23,9 @@ and polish.
 - **A broadcast's funnel.** Each step's count and percentage now stand beside its bar instead of on it, where they were hard to read on the coloured fill.
 - **Assign and Handled in the chat list.** The two small buttons on a chat's row are now 24 pixels tall (they were 20 and 22), so they are easier to hit on a touch screen without opening the chat by mistake.
 - **Today's agenda on the dashboard.** A meeting that is over is shown in grey instead of faded, so its time stays readable.
+- **Numbers on a selected filter.** On the case desk's "My cases" filters and on the HR lists' tabs, the number on the selected (filled) button is no longer faded; in light mode it was hard to read.
+- **Red banner in a submission group.** When a WhatsApp group could not be created or closed, the reason under the message is shown at full strength instead of faded.
+- **Meta webhook address.** The read-only address in Settings → WhatsApp is tied to its label, so a screen reader announces what the field is.
 
 ### Changed: Settings → Members
 
