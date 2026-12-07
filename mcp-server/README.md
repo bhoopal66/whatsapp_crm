@@ -109,7 +109,7 @@ when their guard is set.
 | `assign_conversation`| write     | `conversations:assign` | Hand a chat to a team member or release it; `expected_assigned_to` refuses a stale change |
 | `create_task`        | write     | `tasks:write`        | Create a follow-up task (notifies its assignee); the same call after a timeout never creates a second one |
 | `update_task`        | write     | `tasks:write`        | Complete, cancel or reopen a task, or change its title, note, due time or assignee; `if_updated_at` refuses a stale change |
-| `send_broadcast`     | broadcast | `broadcasts:send`    | Launch a template broadcast (requires `confirm`); the same call after a timeout never creates a second one |
+| `send_broadcast`     | broadcast | `broadcasts:send`    | Launch a template broadcast (requires `confirm`), optionally naming who gets the first replies (`reply_assignee_id`); the same call after a timeout never creates a second one |
 
 ## Safety model
 

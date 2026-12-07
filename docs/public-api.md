@@ -573,7 +573,8 @@ curl -X POST https://your-crm.example.com/api/v1/broadcasts \
           { "to": "+14155550123", "params": ["Jane"] },
           { "to": "+14155550124" }
         ],
-        "flow_id": "3f2c…"
+        "flow_id": "3f2c…",
+        "reply_assignee_id": "9b1e…"
       }'
 ```
 
@@ -608,6 +609,20 @@ flow that does not belong to the account is `404 flow_not_found`; a
 draft or archived one is `400 flow_not_active`. Nothing is persisted
 in either case.
 
+`reply_assignee_id` (optional, an auth user id as in `GET
+/api/v1/members`, or `null`) names the staff member each recipient's
+**first reply** to this campaign is assigned to, as **Who gets the
+replies** does in the broadcast wizard (migration 404). It must be an
+active agent, team leader, admin or owner of the workspace; anyone else
+(a viewer, someone deactivated, someone outside the workspace, or not a
+uuid) is `400 bad_request` and nothing is persisted. A chat that an
+active colleague already holds stays with them; if the person is
+deactivated or made a viewer before a reply comes, that reply follows
+the usual assignment rules. The person cannot be changed once the
+campaign exists. The answer's `reply_assignee_id` says who was set:
+`null` when nobody was named, and also in the rare case that the person
+could not be recorded, when the replies follow the usual rules.
+
 A template with an image, video or document header and no stored media
 is `400 template_media_missing` when the account's broadcasts go to its
 Meta number (Meta rejects every such send). Nothing is persisted. Add the
@@ -622,7 +637,8 @@ Response (202):
     "status": "sending",
     "total_recipients": 2,
     "accepted": 2,
-    "rejected": 0
+    "rejected": 0,
+    "reply_assignee_id": "9b1e…"
   }
 }
 ```
@@ -666,7 +682,8 @@ time, which is the only way after the 7 days; the API has no resume.
 failed later, and a campaign in which every recipient failed that way
 moves to `failed`. `sent` and `failed` are final unless someone resumes
 or retries the campaign from the dashboard, which moves it back to
-`sending`. `404` for another account's broadcast.
+`sending`. `reply_assignee_id` is the person its first replies go to,
+or `null`. `404` for another account's broadcast.
 
 ### `POST /api/v1/submission-groups`
 
