@@ -21,6 +21,8 @@ and polish.
 - **Notifications you can read.** A notification's title and text wrap onto a second line instead of ending in "…", in the bell and on the Notifications page.
 - **Pickers say what is chosen.** Thirteen pickers showed an internal value until they were opened: `__none__` under "Start a flow" in the broadcast wizard; `keyword`, `handoff`, `QUICK_REPLY` and the like in the flow builder and the template form; a bare number for the period in AI usage and WhatsApp costs and for how long an invitation lasts. They now show the same words as their list.
 - **A broadcast's funnel.** Each step's count and percentage now stand beside its bar instead of on it, where they were hard to read on the coloured fill.
+- **Assign and Handled in the chat list.** The two small buttons on a chat's row are now 24 pixels tall (they were 20 and 22), so they are easier to hit on a touch screen without opening the chat by mistake.
+- **Today's agenda on the dashboard.** A meeting that is over is shown in grey instead of faded, so its time stays readable.
 
 ### Changed: Settings → Members
 
