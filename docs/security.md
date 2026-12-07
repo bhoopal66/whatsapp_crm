@@ -74,9 +74,10 @@ scanning → the alert → Dismiss alert) with its reason:
   positive.
 - `js/http-to-file-access` on `ensureLangData`
   (`lib/doc-reading/ocr.ts`): the OCR language data is downloaded only
-  when no copy is shipped with the app, from `TESSERACT_LANG_PATH` or the
-  library's CDN, capped in size, under fixed names in a private
-  directory. By design: won't fix.
+  when the operator points `TESSERACT_LANG_PATH` at a URL, or when no
+  copy is shipped with the app (then from the library's CDN). It is
+  capped in size and written under fixed names in a private directory.
+  By design: won't fix.
 
 Do not close one by renaming what it matches, by switching to a call the
 scanner does not model, or by excluding the rule: that hides the next
