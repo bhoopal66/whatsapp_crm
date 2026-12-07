@@ -10,7 +10,7 @@ import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { readApiCall, transcriptStatus } from '@/lib/api/v1/call-read';
 import { loadPeople } from '@/lib/api/v1/deals';
-import { serializeCall } from '@/lib/api/v1/calls';
+import { personalConversationIds, serializeCall } from '@/lib/api/v1/calls';
 import { isUuid } from '@/lib/chat/mentions';
 
 type Params = { params: Promise<{ id: string }> };
@@ -25,8 +25,13 @@ export async function GET(request: Request, { params }: Params) {
     const people = await loadPeople(ctx.supabase, ctx.accountId, {
       userIds: row.user_id ? [row.user_id as string] : [],
     });
+    const personal = await personalConversationIds(
+      ctx.supabase,
+      ctx.accountId,
+      [row.conversation_id as string | null]
+    );
     const status = await transcriptStatus(ctx.supabase, ctx.accountId, id);
-    return ok({ ...serializeCall(row, people), transcript: status });
+    return ok({ ...serializeCall(row, people, personal), transcript: status });
   } catch (err) {
     return toApiErrorResponse(err);
   }

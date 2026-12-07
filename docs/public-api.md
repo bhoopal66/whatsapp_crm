@@ -331,7 +331,8 @@ contact in another account returns `404`.
 
 List conversations, newest first. Scope: `conversations:read`.
 Paginated. Optional filters:
-- `?status=` (`open` / `pending` / `closed`) and `?contact_id=`;
+- `?status=` (`open` / `pending` / `closed`; any other value is a
+  `400`, as is a filter given twice) and `?contact_id=`;
 - `?assigned_to=`: the assigned agent's user id, or `none` for
   unassigned chats;
 - `?chat_tag_id=`: a tag id from [`GET /api/v1/chat-tags`](#get-apiv1chat-tags),
@@ -452,6 +453,9 @@ recording }`.
   `null`.
 - `recording` says whether a recording exists (`none`, `pending`,
   `fetched`, `held`, `failed`); the recording itself is never served.
+- `conversation_id` is `null` when the call has no chat, and also when
+  its chat is on a staff member's personal number: the API never names
+  one, and filtering by such a chat's id answers an empty list.
 
 Filters: `contact_id`, `conversation_id`, `deal_id`, `agent` (a user
 id), `direction`, `status`, `missed` (`true` / `false`), `since` and
@@ -522,7 +526,8 @@ Paginated. Each message includes its `direction` (`inbound` /
 `content_*`. The conversation is verified to belong to your account
 first (`404` otherwise). A file's `media_url` is a link that works for
 24 hours: download the file rather than storing the link, and read the
-message again for a new one. It is `null` when no link could be made.
+message again for a new one. It is `null` when no link could be made,
+and for a stored link that is not a public `https` address.
 
 ### `POST /api/v1/broadcasts`
 

@@ -32,6 +32,20 @@ describe('file links in API answers', () => {
       'https://elsewhere.test/a.png'
     );
     expect(await outwardMediaUrl(null, A)).toBeNull();
+    // Not ours and not a public https address: never handed out.
+    for (const inside of [
+      'http://elsewhere.test/a.png',
+      'https://127.0.0.1:2785/media/a.png',
+      'https://10.0.0.5/a.png',
+      'https://[::1]/a.png',
+      'https://openwa/media/a.png',
+      'https://storage.internal/a.png',
+      'https://localhost/a.png',
+      'file:///etc/passwd',
+      'not a url',
+    ]) {
+      expect(await outwardMediaUrl(inside, A)).toBeNull();
+    }
     expect(h.sign).not.toHaveBeenCalled();
     h.sign.mockRejectedValue(new Error('down'));
     expect(await outwardMediaUrl(own, A)).toBeNull();

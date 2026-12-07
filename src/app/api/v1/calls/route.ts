@@ -22,6 +22,7 @@ import {
   CALL_COLUMNS,
   MISSED_STATUSES,
   parseCallFilters,
+  personalConversationIds,
   serializeCall,
 } from '@/lib/api/v1/calls';
 import { loadPeople } from '@/lib/api/v1/deals';
@@ -35,6 +36,14 @@ export async function GET(request: Request) {
     const parsed = parseCallFilters(new URL(request.url).searchParams);
     if (!parsed.ok) return fail('bad_request', parsed.message, 400);
     const f = parsed.filters;
+    // Asking by a personal chat's id answers what any other unknown
+    // chat answers: nothing.
+    if (f.conversation_id) {
+      const asked = await personalConversationIds(ctx.supabase, ctx.accountId, [
+        f.conversation_id,
+      ]);
+      if (asked.has(f.conversation_id)) return okList([], null);
+    }
 
     let query = ctx.supabase
       .from('calls')
@@ -70,11 +79,18 @@ export async function GET(request: Request) {
       return fail('internal', 'Failed to list calls', 500);
     }
     const { items, nextCursor } = buildPage((data ?? []) as Row[], limit);
-    const people = await loadPeople(ctx.supabase, ctx.accountId, {
-      userIds: items.map((c) => c.user_id as string).filter(Boolean),
-    });
+    const [people, personal] = await Promise.all([
+      loadPeople(ctx.supabase, ctx.accountId, {
+        userIds: items.map((c) => c.user_id as string).filter(Boolean),
+      }),
+      personalConversationIds(
+        ctx.supabase,
+        ctx.accountId,
+        items.map((c) => c.conversation_id as string | null)
+      ),
+    ]);
     return okList(
-      items.map((c) => serializeCall(c, people)),
+      items.map((c) => serializeCall(c, people, personal)),
       nextCursor
     );
   } catch (err) {

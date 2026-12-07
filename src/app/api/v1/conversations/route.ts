@@ -20,7 +20,6 @@ import {
   loadChatTagLookup,
   serializeConversation,
 } from '@/lib/api/v1/conversations';
-import { isUuid } from '@/lib/chat/mentions';
 import { parseConversationFilters } from '@/lib/api/v1/list-filters';
 import type { Conversation } from '@/types';
 
@@ -29,10 +28,6 @@ export async function GET(request: Request) {
     const ctx = await requireApiKey(request, 'conversations:read');
     const { limit, cursor } = parseListParams(request);
     const url = new URL(request.url);
-    const status = url.searchParams.get('status');
-    const contactId = url.searchParams.get('contact_id');
-    if (contactId && !isUuid(contactId))
-      return fail('bad_request', "'contact_id' must be a uuid", 400);
     const parsed = parseConversationFilters(url.searchParams);
     if (!parsed.ok) return fail('bad_request', parsed.message, 400);
     const f = parsed.filters;
@@ -44,8 +39,8 @@ export async function GET(request: Request) {
       // Chats on staff members' personal numbers are never public.
       .is('personal_owner_id', null);
 
-    if (status) query = query.eq('status', status);
-    if (contactId) query = query.eq('contact_id', contactId);
+    if (f.status) query = query.eq('status', f.status);
+    if (f.contact_id) query = query.eq('contact_id', f.contact_id);
     if (f.assigned_to === 'none') query = query.is('assigned_agent_id', null);
     else if (f.assigned_to)
       query = query.eq('assigned_agent_id', f.assigned_to);

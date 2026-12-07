@@ -30,6 +30,9 @@ and polish.
 - A task set on a staff member's **personal WhatsApp chat** is no longer readable through the API: `GET /api/v1/tasks` never lists it, and its id answers `404` to a read or a change, as the chat itself does. Its title and note carry the chat's subject.
 - Creating a deal or a task with links that name **different customers** (a `contact_id` that is not the chat's or the deal's contact, or a chat and a deal of different contacts) is now refused with `400 bad_request` instead of saving a record that mixes two customers.
 - `expected_chat_tag_id` on `PUT /api/v1/conversations/{id}/chat-tag` is now judged inside the write itself, so a tag someone changed between your read and your write is never overwritten (the answer is `409 conflict`, as documented).
+- `GET /api/v1/conversations?status=` with a value other than `open`, `pending` or `closed` now answers `400` naming the three. It used to answer an empty page, so a typing mistake looked like "no chats"; `status` or `contact_id` given twice is refused too, like every other filter.
+- A call that an older version linked to a chat on a **personal WhatsApp number** no longer names that chat: `conversation_id` is `null` in `GET /api/v1/calls` and `GET /api/v1/calls/{id}`, and filtering calls by such a chat's id answers an empty list.
+- A message's `media_url` or a contact's `avatar_url` that is neither one of the workspace's own files nor a public `https` address is now `null` instead of being passed through as stored.
 
 ### Fixed: the inbox Assistant stays out of personal chats
 

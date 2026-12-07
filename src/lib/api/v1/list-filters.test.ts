@@ -36,6 +36,12 @@ describe('parseConversationFilters', () => {
     });
   });
 
+  it('reads a status and a contact', () => {
+    expect(
+      parseConversationFilters(q(`status=pending&contact_id=${U}`))
+    ).toEqual({ ok: true, filters: { status: 'pending', contact_id: U } });
+  });
+
   it('takes none for unassigned', () => {
     expect(parseConversationFilters(q('assigned_to=none'))).toEqual({
       ok: true,
@@ -44,6 +50,12 @@ describe('parseConversationFilters', () => {
   });
 
   it.each([
+    // A misspelt status used to answer an empty page, not an error.
+    ['status=opne', "'status' must be one of open, pending, closed"],
+    ['status=', "'status' must be one of open, pending, closed"],
+    ['status=open&status=closed', "'status' must be given once"],
+    ['contact_id=sara', "'contact_id' must be a uuid"],
+    [`contact_id=${U}&contact_id=${U}`, "'contact_id' must be given once"],
     ['assigned_to=sara', "'assigned_to' must be a uuid or none"],
     ['chat_tag_id=Interested', "'chat_tag_id' must be a uuid or none"],
     ['chat_sub_tag_id=none', "'chat_sub_tag_id' must be a uuid"],

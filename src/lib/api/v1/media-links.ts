@@ -3,10 +3,12 @@
 //
 // A row stores the canonical name of a file (`own-object.ts`), which the
 // private bucket opens for nobody. An API client gets a signed link for
-// its own account's file, good for a day; any other link as it is; null
-// when a link cannot be made, so one file never fails a whole list.
+// its own account's file, good for a day; any other link as it is when
+// it is a public https address; null when a link cannot be made, so one
+// file never fails a whole list.
 // ============================================================
 
+import { isPrivateHost } from '@/lib/conversion/client';
 import { parseOwnObjectUrl } from '@/lib/media/own-object';
 import { signedObjectUrl } from '@/lib/media/own-object-server';
 
@@ -20,7 +22,7 @@ export async function outwardMediaUrl(
 ): Promise<string | null> {
   if (!url) return null;
   const ref = parseOwnObjectUrl(url);
-  if (!ref) return url;
+  if (!ref) return publicLink(url);
   try {
     return await signedObjectUrl(ref, {
       accountId,
@@ -33,6 +35,28 @@ export async function outwardMediaUrl(
     );
     return null;
   }
+}
+
+/**
+ * A link that is not one of our own files, as it is, when it is a public
+ * https address; otherwise null. A row is not meant to hold a gateway's
+ * or the storage service's inside address (plain http, a loopback or
+ * private host, a Compose service name), and if one ever does, an API
+ * client is not told it. A send accepts only https links, so nothing a
+ * client stored through the API is lost by this.
+ */
+function publicLink(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:') return null;
+  const host = parsed.hostname.toLowerCase();
+  if (isPrivateHost(host)) return null;
+  if (host.endsWith('.internal') || host.endsWith('.local')) return null;
+  return url;
 }
 
 /** The rows with `key` made outward, in order. */
