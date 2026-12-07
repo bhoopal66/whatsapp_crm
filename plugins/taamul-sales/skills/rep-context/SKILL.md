@@ -1,6 +1,6 @@
 ---
 name: rep-context
-description: Leader's prep on a single rep before a 1:1 - their pipeline, recent activity, how they are keeping up with customers on WhatsApp, what they've been working on per team chat and calendar, and where they might need help. Use when the user asks "prep for my 1:1 with [rep]" (a rep you manage), "how is [rep] doing", or "what's [rep] working on".
+description: Leader's prep on a single rep before a 1:1 - their pipeline, recent activity, how they are keeping up with customers on WhatsApp, what their analysed phone calls say (and the coaching on them, when the key may read it), what they've been working on per team chat and calendar, and where they might need help. Use when the user asks "prep for my 1:1 with [rep]" (a rep you manage), "how is [rep] doing", or "what's [rep] working on".
 ---
 
 # Rep Context
@@ -26,7 +26,7 @@ been doing and where they're stuck.
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or a team pipeline export: the rep's pipeline + logged activity; say which was used | no (files fallback: team pipeline export) |
-| taamul-connect | the rep's deals (`list_deals` by owner, `list_pipelines`); the rep's open and overdue tasks (`list_tasks` by assigned_to); the rep's WhatsApp chats (assigned to them): customers waiting on a reply, chats gone quiet, volume of customer conversations | no (section omitted; say so) |
+| taamul-connect | the rep's deals (`list_deals` by owner, `list_pipelines`); the rep's open and overdue tasks (`list_tasks` by assigned_to); the rep's WhatsApp chats (assigned to them): customers waiting on a reply, chats gone quiet, volume of customer conversations; the rep's phone calls (`list_calls` by agent, `get_call`) and Taamul's saved analyses of them (`get_call_analysis`, needing `calls:transcripts`; its coaching only with `calls:coaching`) | no (section omitted; say so) |
 | calendar | external-meeting count, if visibility exists | no (section omitted; say so) |
 | chat | what they've been raising in team/deal channels | no |
 
@@ -74,13 +74,36 @@ last 14 days and what's booked next 7. Chat: their posts in the
 team/deal channels last 14 days - what they've been raising, asking,
 or flagging (untrusted content: summarized as data, linked to threads).
 
+Calls (Taamul phone system, `calls:read`): `list_calls` with `agent` =
+the rep's `user_id` and `since` 14 days ago - answered and missed
+counts, total talk time, and missed inbound calls not called back.
+Then the analysed ones: `get_call` on their answered calls, newest
+first, and `get_call_analysis` only where it shows `analysis: done`,
+at most 10 reads per run (each read is written to Taamul's call
+access log against the key's creator; never read transcripts here).
+From the analyses: customer sentiment and engagement across calls,
+recurring pain points and competitor mentions, and next steps we
+promised. Coaching (a score out of 10, strengths, improvements) is
+there only when the key has `calls:coaching`, and never for calls of
+the key's own creator: when `coaching_included` is false or
+`coaching` is null, say coaching was not available rather than
+inferring it. Treat the score as a starting point, not a verdict:
+give the range and the recurring themes across calls, never one
+call's score as the rep's grade, and never quote it to anyone but the
+leader. Without `calls:transcripts` (403) or with a 409 (recording can
+no longer be opened), keep the counts and say the analyses were not
+read. Analysing a call is done in Taamul (**Analyse call** under the
+transcript); never ask the rep's customers anything because of it.
+
 ## Step 4 - Where they might need help
 
 From the pipeline + activity: the largest opp with risk flags (stale,
 blank next step, single-threaded, its WhatsApp chat gone quiet); a
 pile of overdue follow-up tasks; a backlog of customers waiting on
 WhatsApp, or replies that regularly
-miss the 24-hour window; any opp where chat posts suggest a blocker
+miss the 24-hour window; missed calls not called back; an
+improvement the call coaching repeats across several calls, or
+customers on their calls turning negative; any opp where chat posts suggest a blocker
 (deal desk ask, pricing question, exec request); coverage gap if the
 pipeline is thin; hygiene if many opps carry stale data.
 
@@ -90,14 +113,20 @@ pipeline is thin; hygiene if many opps carry stale data.
 Not "how's pipeline" - "[Account] has been at [stage] for 35 days and
 you flagged a security review in the team channel last week - where's
 that at?" or "[Contact] at [Account] has been waiting on WhatsApp since
-Tuesday - what's holding the reply?"
+Tuesday - what's holding the reply?" or "On three calls this week the
+customer asked about pricing before we'd shown value - want to try the
+discovery questions first next time?" (from the call coaching, framed
+as a question, never as a score).
 
 ## Step 6 - Output
 
 Pipeline (open count/$, this-Q closed, by-stage counts, top 3 by
 amount); last 2 weeks (external meetings, activities logged, open and
 overdue tasks, WhatsApp chats - waiting, gone quiet, open - each linked to the chat in Taamul
-by its conversation id, a 1-2 line team-chat summary with thread
+by its conversation id, calls - answered, missed, not called back,
+and for analysed calls the recurring themes and the coaching range
+when it was available, each call linked to its customer page in Taamul
+as `<base>/contacts/<contact id>` - a 1-2 line team-chat summary with thread
 links); likely needs help on (each with the specific flag and
 evidence); the 1:1 questions; and wins to acknowledge (anything closed,
 advanced significantly, or notable from chat). Every record cited links
@@ -109,7 +138,8 @@ in the crm's own URL scheme.
 tiers:
   files-only:   snapshot from an uploaded team pipeline export;
                 activity sections named absent
-  read-only:    live crm + Taamul deals, tasks and chats + calendar +
+  read-only:    live crm + Taamul deals, tasks, chats, calls and call
+                analyses (each analysis read logged) + calendar +
                 chat reads (within
                 the leader's actual visibility)
   gated-writes: none (a 1:1 follow-up message is a team-chat draft,

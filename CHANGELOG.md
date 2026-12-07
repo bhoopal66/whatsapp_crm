@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: the rep 1:1 prep reads the rep's calls and their coaching
+
+- In the `taamul-sales` plugin, **rep-context** (a leader's prep for a 1:1) now adds the rep's last 14 days of phone calls: answered and missed, talk time, missed calls not called back.
+- It reads up to 10 of their analysed calls for recurring themes (customer sentiment, pain points, competitors, our promised next steps). With a `calls:coaching` key it adds the coaching range and the improvements that repeat across calls, offered as 1:1 questions, never as one call's score. Each analysis read is written to the call access log, as before.
+- No API or migration change.
+
 ### Added: read call analyses through the public API and the MCP server
 
 - `POST /api/v1/calls/{id}/analysis` (scope `calls:transcripts`) reads a call's saved sales analysis: sentiment, engagement, key phrases, pain points, opportunities, competitor mentions and next steps.
