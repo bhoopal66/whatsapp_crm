@@ -167,7 +167,7 @@ export function WhatsAppCosts() {
             value={String(months)}
             onValueChange={(v) => setMonths(Number(v))}
           >
-            <SelectTrigger className="w-40">
+            <SelectTrigger className="w-40" aria-label={t('period')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

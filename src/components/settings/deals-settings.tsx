@@ -86,8 +86,14 @@ export function DealsSettings() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-2 sm:max-w-xs">
-            <Label className="text-muted-foreground">{t("currencyLabel")}</Label>
+            <Label
+              id="deals-currency-label"
+              className="text-muted-foreground"
+            >
+              {t("currencyLabel")}
+            </Label>
             <select
+              aria-labelledby="deals-currency-label"
               value={selected}
               onChange={(e) => setSelected(e.target.value)}
               disabled={profileLoading}
