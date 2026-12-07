@@ -1776,6 +1776,7 @@
       "toastResumeStartedCapped": "{count}명에게 백그라운드로 발송 중입니다. 나머지 {remaining}명은 한 번 더 실행해야 합니다.",
       "toastResumeFailed": "이어서 발송할 수 없습니다: {error}",
       "followUpFlow": "답장이 오면 <link>{name}</link> 플로우가 시작됩니다.",
+      "replyAssignee": "이 브로드캐스트의 답장은 {name}님에게 배정됩니다.",
       "stop": "중지",
       "stopPrompt": "지금 보내는 메시지까지만 보내고 중지합니다. 이미 받은 사람에게는 그대로 남습니다. 나중에 다시 시작할 수 있습니다.",
       "toastStopped": "캠페인이 중지되었습니다: {sent}건 발송, {remaining}건 미발송",
@@ -1805,6 +1806,7 @@
       "toastDraftClaimFailed": "발송을 시작하지 못했으며 아무것도 발송되지 않았습니다. 다시 시도하세요. ({error})",
       "toastDraftRestored": "아무것도 발송되지 않았습니다. 초안을 다시 저장했습니다.",
       "toastDraftNotRestored": "아무것도 발송되지 않았지만 초안을 다시 저장하지 못했습니다. 이 페이지를 열어 두고 초안으로 저장을 사용하세요.",
+      "toastReplyAssigneeGone": "브로드캐스트가 만들어지지 않았습니다. 답장을 받을 사람으로 선택한 사람이 더 이상 채팅을 맡을 수 없습니다. 다른 사람을 선택하세요.",
       "toastDraftCampaignExists": "캠페인이 이미 생성되었습니다. 이 페이지에서 계속하세요.",
       "toastDraftSchedulePast": "저장된 예약 시간({when})이 지나 제거되었습니다. 새 시간을 선택하지 않으면 발송 즉시 전송됩니다."
     },
@@ -1986,11 +1988,19 @@
         "confirmScheduleBodyUnknown": "{template} 템플릿으로 {when}에 브로드캐스트를 보냅니다. 수신자 수를 집계하지 못했습니다. 그때까지 캠페인 페이지에서 취소할 수 있습니다.",
         "reachUnknown": "집계할 수 없음",
         "followUpTitle": "답장이 오면",
+        "followUpPickerTitle": "플로우 시작",
         "followUpDesc": "수신자가 처음 답장(템플릿 버튼 탭 또는 입력한 메시지)하면 플로우를 시작해, 캠페인이 발송으로 끝나지 않고 안내형 대화로 이어지게 합니다. 답장은 {{vars.campaign_reply}} 와 {{vars.campaign_reply_id}} 로 플로우에 전달됩니다.",
         "followUpNone": "플로우 없음 — 답장은 AI 에이전트/자동화가 처리",
         "followUpNoFlows": "활성화된 플로우가 없습니다. 플로우에서 만들고 활성화하면 여기서 선택할 수 있습니다.",
         "followUpAiOn": "AI 에이전트가 켜져 있습니다: 플로우 진행 중 예상 밖의 답장에 응답하고(플로우 폴백이 AI로 설정된 경우), 플로우가 끝나거나 중단되면 대화를 이어받으며, 도울 수 없을 때는 담당자에게 넘깁니다.",
-        "followUpAiOff": "AI 에이전트가 꺼져 있습니다(AI 에이전트 → 자동 답장). 이 경우 플로우가 예상하지 못한 답장은 다시 안내한 뒤 담당자에게 넘겨지며, 플로우가 끝난 뒤에는 아무도 응답하지 않습니다."
+        "followUpAiOff": "AI 에이전트가 꺼져 있습니다(AI 에이전트 → 자동 답장). 이 경우 플로우가 예상하지 못한 답장은 다시 안내한 뒤 담당자에게 넘겨지며, 플로우가 끝난 뒤에는 아무도 응답하지 않습니다.",
+        "replyAssigneeTitle": "답장을 받을 사람",
+        "replyAssigneeDesc": "사람을 선택하면 각 수신자가 이 브로드캐스트에 보낸 첫 답장이 그 사람에게 배정됩니다. 다른 활성 담당자가 맡고 있는 채팅은 그대로 유지됩니다.",
+        "replyAssigneeNone": "특정인 없음",
+        "replyAssigneeAiHint": "담당자가 배정된 채팅에는 AI 에이전트가 답하지 않습니다.",
+        "replyAssigneeDropped": "이전에 선택한 사람은 더 이상 채팅을 맡을 수 없습니다. 다른 사람을 선택하세요.",
+        "replyAssigneeListFailed": "팀 목록을 불러오지 못해 사람을 선택할 수 없습니다. 페이지를 새로고침해 다시 시도하세요.",
+        "replyAssigneeConfirm": "답장은 {name}님에게 배정됩니다"
       }
     },
     "tabs": {

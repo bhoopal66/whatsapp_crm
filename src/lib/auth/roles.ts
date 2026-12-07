@@ -494,3 +494,13 @@ export function canHavePersonalWhatsapp(role: AccountRole): boolean {
 export function canSetHrLines(role: AccountRole): boolean {
   return hasMinRole(role, 'admin');
 }
+
+/**
+ * Whom a broadcast's replies may be sent to (`broadcasts.reply_assignee_id`,
+ * migration 404): a live owner, admin, team leader or agent. Viewers and
+ * bank guests are refused by the database; deactivation is checked by
+ * the caller, which has the profile.
+ */
+export function canReceiveBroadcastReplies(role: AccountRole): boolean {
+  return hasMinRole(role, 'agent');
+}

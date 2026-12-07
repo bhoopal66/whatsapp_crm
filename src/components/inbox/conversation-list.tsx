@@ -39,7 +39,7 @@ import {
   type InboxListSnapshot,
 } from '@/lib/inbox/list-cache';
 import { useCan } from '@/hooks/use-can';
-import { isBankGuest } from '@/lib/auth/roles';
+import { fetchWorkspaceMembers } from '@/lib/members/fetch-workspace-members';
 import {
   CONVERSATION_LIST_SELECT,
   UNASSIGNED,
@@ -1527,21 +1527,9 @@ export function ConversationList({
       const data = await cachedQuery(
         membersCacheKey(accountId),
         REFERENCE_CACHE_TTL_MS,
-        async () => {
-          const supabase = createClient();
-          const { data, error } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('account_id', accountId)
-            .order('full_name');
-          if (error) {
-            console.error('Failed to fetch profiles:', error);
-            return [] as Profile[];
-          }
-          return ((data as Profile[] | null) ?? []).filter(
-            (p) => !isBankGuest(p.account_role)
-          );
-        }
+        // Throws on a failed read, so the cache drops it and the next
+        // screen asks again (the members entry is shared).
+        () => fetchWorkspaceMembers(createClient(), accountId)
       ).catch(() => [] as Profile[]);
       if (!cancelled) setMembers(data);
     })();

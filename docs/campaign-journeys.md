@@ -112,6 +112,35 @@ campaign reply arrives, that run keeps the message — one active run per
 contact is a database invariant, and interrupting a conversation in
 progress is worse than answering a campaign reply late.
 
+#### Who gets the replies
+
+The same card has **Who gets the replies** above the Flow picker. Pick
+one person and each recipient's **first** reply to that campaign is
+assigned to them (migration 404); the campaign page names them. Only
+live staff are offered: an agent, team leader, admin or the owner who
+is not deactivated. Viewers and bank guests are never offered, and the
+database refuses them. The person is fixed once the broadcast is sent or
+scheduled. A saved draft that names someone who has since left reopens
+with nobody chosen and says so; if the person leaves while the wizard is
+open, the send is refused with a message and nothing is created.
+
+A chat that an active colleague already holds stays with them, and so
+does a chat the customer's last caller gets through the call rule
+("chat follows the caller", migration 171). A chat still assigned to
+someone who has left the company (deactivated, or made a viewer) goes to
+the chosen person, because nobody would see the reply otherwise. An
+unassigned chat goes to them even when someone replied in it before.
+As with every assignment, the customer's contact moves to the person
+with the chat. The AI agent does not answer a chat that is assigned to
+a person, so with someone chosen the replies wait for them rather than
+for the bot.
+
+The chosen person does not depend on Settings → Chat assignment →
+**Assign the first reply to a broadcast** (people taking turns), and
+comes ahead of it. If the person has left by the time a reply arrives,
+that reply follows the usual rules: the turn-taking when it is on, and
+otherwise the chat stays as it was (unassigned, or with whoever held it).
+
 ### 4. Turn the AI agent on
 
 Settings → AI Agents → Auto-reply. Everything on this page that is not the
