@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: date filters on the public API's deal and task lists
+
+- `GET /api/v1/deals` filters by expected close date (`close_from`, `close_to`, inclusive) and `updated_since`.
+- `GET /api/v1/tasks` filters by `due_before` and `due_after`. `due_before` set to now lists the overdue ones.
+- Dates are read strictly: a date that does not exist, or a range the wrong way round, is a 400.
+- The MCP server (0.8.0) takes the same filters on `list_deals` and `list_tasks`. The `taamul-sales` plugin's **daily-briefing** asks only for the deals closing in its window and the tasks due by the end of today, instead of paging through all of them.
+- No migration, no new scope.
+
 ### Changed: setting a member's password signs them out everywhere
 
 - When an owner or admin sets a member's password (Settings → Members), every session that login has is ended: each browser and device has to sign in again with the new password. Deactivating a member whose login no other workspace opens ends their sessions too, so reactivating them later does not bring old sessions back.

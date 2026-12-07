@@ -153,13 +153,16 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     {
       title: 'List deals',
       description:
-        "List deals, newest first. Each deal has its title, value and currency, status (open/won/lost), expected close date, notes, pipeline, stage (id and name), contact, conversation and owner (the assignee, else the creator: user id and name). Filter by status, pipeline_id, stage_id, contact_id, or owner (a user id, e.g. a conversation's assigned_agent_id). Paginated. Needs the deals:read scope.",
+        "List deals, newest first. Each deal has its title, value and currency, status (open/won/lost), expected close date, notes, pipeline, stage (id and name), contact, conversation and owner (the assignee, else the creator: user id and name). Filter by status, pipeline_id, stage_id, contact_id, owner (a user id, e.g. a conversation's assigned_agent_id), close_from / close_to (expected close date range, YYYY-MM-DD, inclusive) and updated_since (an ISO time with a time zone). Filter rather than paging through every deal. Paginated. Needs the deals:read scope.",
       inputSchema: {
         status: z.enum(['open', 'won', 'lost']).optional().describe('Deal status filter.'),
         pipeline_id: z.string().optional().describe('Only deals in this pipeline.'),
         stage_id: z.string().optional().describe('Only deals in this stage.'),
         contact_id: z.string().optional().describe("Only this contact's deals."),
         owner: z.string().optional().describe("Only this person's deals (auth user id)."),
+        close_from: z.string().optional().describe('Expected close date on or after, YYYY-MM-DD.'),
+        close_to: z.string().optional().describe('Expected close date on or before, YYYY-MM-DD.'),
+        updated_since: z.string().optional().describe('Changed at or after this ISO 8601 time with a time zone.'),
         limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
         cursor: z.string().optional().describe('Opaque pagination cursor.'),
       },
@@ -267,13 +270,15 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     {
       title: 'List tasks',
       description:
-        "List follow-up tasks, newest first: title, note, kind, status (open/done/cancelled), due time, the contact / conversation / deal it is about, and its assignee (user id and name). Filter by status, contact_id, conversation_id, deal_id or assigned_to. Paginated. Needs the tasks:read scope.",
+        "List follow-up tasks, newest first: title, note, kind, status (open/done/cancelled), due time, the contact / conversation / deal it is about, and its assignee (user id and name). Filter by status, contact_id, conversation_id, deal_id, assigned_to, and due_before / due_after (ISO times with a time zone; due_before now finds the overdue ones; a task with no due time is left out by either). Paginated. Needs the tasks:read scope.",
       inputSchema: {
         status: z.enum(['open', 'done', 'cancelled']).optional().describe('Task status filter.'),
         contact_id: z.string().optional(),
         conversation_id: z.string().optional(),
         deal_id: z.string().optional(),
         assigned_to: z.string().optional().describe('Only tasks assigned to this user id.'),
+        due_before: z.string().optional().describe('Due before this ISO 8601 time with a time zone.'),
+        due_after: z.string().optional().describe('Due at or after this ISO 8601 time with a time zone.'),
         limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
         cursor: z.string().optional().describe('Opaque pagination cursor.'),
       },

@@ -935,8 +935,12 @@ order. Not paginated.
 
 Scope: `deals:read`. Keyset-paginated, newest first. Filters:
 `status` (`open` | `won` | `lost`), `pipeline_id`, `stage_id`,
-`contact_id`, and `owner` (a user id: deals assigned to that person, or
-created by them and assigned to nobody). Each deal:
+`contact_id`, `owner` (a user id: deals assigned to that person, or
+created by them and assigned to nobody), `close_from` and `close_to`
+(the expected close date, inclusive, `YYYY-MM-DD`; a deal with no close
+date is left out by either) and `updated_since` (ISO 8601 with a time
+zone). A date that does not exist, or `close_from` after `close_to`, is
+`400 bad_request`. Each deal:
 
 ```json
 {
@@ -1043,7 +1047,9 @@ name and language, sendable ones first. Not paginated.
 
 Scope: `tasks:read`. Keyset-paginated, newest first. Filters: `status`
 (`open` | `done` | `cancelled`), `contact_id`, `conversation_id`,
-`deal_id`, `assigned_to` (a user id). Each task: `{ id, kind, title,
+`deal_id`, `assigned_to` (a user id), `due_before` and `due_after`
+(ISO 8601 with a time zone; `due_before` set to now lists the overdue
+ones; a task with no due time is left out by either). Each task: `{ id, kind, title,
 note, status, due_at, contact_id, conversation_id, deal_id, assignee:
 { user_id, name } | null, source, created_at, updated_at, completed_at }`.
 `source` is `api` for a task this API created.

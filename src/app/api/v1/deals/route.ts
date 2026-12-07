@@ -5,7 +5,9 @@
 // Keyset-paginated, newest first. Filters: `?status=` (open/won/lost),
 // `?pipeline_id=`, `?stage_id=`, `?contact_id=`, and `?owner=` (an auth
 // user id: deals assigned to them, or created by them and assigned to
-// nobody, as the app's `deal_owner()` decides). Each deal names its
+// nobody, as the app's `deal_owner()` decides), `?close_from=` and
+// `?close_to=` (expected close date, inclusive, YYYY-MM-DD) and
+// `?updated_since=` (an ISO time with a zone). Each deal names its
 // stage and its owner.
 // ============================================================
 
@@ -29,6 +31,7 @@ import { parseDealCreate } from '@/lib/api/v1/deal-patch';
 import { readIdempotencyKey } from '@/lib/api/v1/message-keys';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { STAFF_ROLES } from '@/lib/auth/roles';
+import { parseDealFilters } from '@/lib/api/v1/list-filters';
 
 type Row = { id: string; created_at: string } & Record<string, unknown>;
 
@@ -47,6 +50,9 @@ export async function GET(request: Request) {
         return fail('bad_request', `'${key}' must be a uuid`, 400);
       ids[key] = v;
     }
+    const dates = parseDealFilters(url.searchParams);
+    if (!dates.ok) return fail('bad_request', dates.message, 400);
+    const d = dates.filters;
 
     let query = ctx.supabase
       .from('deals')
@@ -56,6 +62,9 @@ export async function GET(request: Request) {
     if (ids.pipeline_id) query = query.eq('pipeline_id', ids.pipeline_id);
     if (ids.stage_id) query = query.eq('stage_id', ids.stage_id);
     if (ids.contact_id) query = query.eq('contact_id', ids.contact_id);
+    if (d.close_from) query = query.gte('expected_close_date', d.close_from);
+    if (d.close_to) query = query.lte('expected_close_date', d.close_to);
+    if (d.updated_since) query = query.gte('updated_at', d.updated_since);
     if (ids.owner) {
       const { data: profile, error } = await ctx.supabase
         .from('profiles')
