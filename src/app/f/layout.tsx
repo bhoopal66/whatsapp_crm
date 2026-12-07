@@ -20,8 +20,8 @@ export const metadata: Metadata = {
 
 export default function WebFormLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="bg-background min-h-app flex items-start justify-center px-4 py-10 sm:items-center">
+    <main className="bg-background min-h-app flex items-start justify-center px-4 py-10 sm:items-center">
       {children}
-    </div>
+    </main>
   );
 }

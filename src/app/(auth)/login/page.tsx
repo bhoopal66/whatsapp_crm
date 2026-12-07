@@ -123,7 +123,7 @@ function LoginPageInner() {
             </p>
           )}
           <CardTitle className="text-foreground text-xl">
-            {inviteToken ? t('titleAccept') : t('titleWelcome')}
+            <h1>{inviteToken ? t('titleAccept') : t('titleWelcome')}</h1>
           </CardTitle>
           <CardDescription className="text-muted-foreground">
             {inviteToken ? t('descAccept') : t('descWelcome')}

@@ -125,7 +125,7 @@ function FunnelChart({ steps }: { steps: FunnelStep[] }) {
                 />
                 <span className="text-foreground absolute inset-0 flex items-center px-3 text-xs font-medium">
                   {step.value.toLocaleString()}
-                  <span className="text-muted-foreground/80 ms-2">
+                  <span className="ms-2">
                     ({pctOfSent}%)
                   </span>
                 </span>
