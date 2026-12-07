@@ -267,3 +267,47 @@ print("seen=" + ",".join(seen))
     *verdicts, seen = proc.stdout.split()
     assert verdicts == ["refused"] * 6
     assert seen == "seen="  # no connect, sendto, sendmsg or getaddrinfo ran
+
+
+def test_sub_interpreter_modules_cannot_be_imported():
+    # Audit hooks are per interpreter: code run in a sub-interpreter
+    # never meets this hook, so the modules that create one are refused
+    # however they are imported.
+    out = run_guarded("""
+        import importlib, importlib.util
+        for name in ["_xxsubinterpreters", "_xxinterpchannels",
+                     "_xxinterpqueues", "_interpreters", "_interpchannels",
+                     "_interpqueues", "interpreters"]:
+            print(refused(__import__, name))
+        print(refused(importlib.import_module, "_xxsubinterpreters"))
+        print(refused(exec, "import _xxsubinterpreters"))
+        spec = importlib.util.find_spec("_xxsubinterpreters")
+        print(refused(importlib.util.module_from_spec, spec))
+        print(any(m.startswith("_xx") for m in sys.modules))
+    """)
+    assert out.split() == ["refused"] * 10 + ["False"]
+
+
+def test_install_refuses_when_a_sub_interpreter_module_is_loaded():
+    # The hook never sees a module that is already imported, so install
+    # fails loudly rather than guard a process it cannot cover.
+    code = f"""
+import sys
+sys.path.insert(0, {HERE!r})
+import _xxsubinterpreters
+import netguard
+try:
+    netguard.install()
+except netguard.NetworkBlocked:
+    print("refused")
+else:
+    print("allowed")
+"""
+    proc = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == "refused"

@@ -18,6 +18,14 @@ must start the worker.
    it directly, so it is replaced on the module and in subprocess; and
    reloading _posixsubprocess to get the real one back is refused.
 
+3. Audit hooks are per interpreter, so a program started from a
+   sub-interpreter would not meet this hook. Importing a module that
+   creates one (any name starting _xxsubinterp, _xxinterp or _interp, or
+   equal to interpreters) is refused, and install() raises if one is
+   already imported, since the hook never sees a module already loaded.
+   The C-level cpython.PyInterpreterState_New event is deliberately not
+   refused: raising there crashed 3.12.
+
 ProcessBlocked is an OSError, like a missing program: stdlib code that
 tolerates a failed start (platform.architecture(), which pycryptodome
 calls once) carries on without it.
@@ -51,8 +59,18 @@ _PROCESS_EVENTS = frozenset({
 })
 
 
+# Modules that create a sub-interpreter (step 3 above).
+_INTERP_PREFIXES = ("_xxsubinterp", "_xxinterp", "_interp")
+
+
 class ProcessBlocked(OSError):
     pass
+
+
+def _is_interp_module(name: object) -> bool:
+    return isinstance(name, str) and (
+        name == "interpreters" or name.startswith(_INTERP_PREFIXES)
+    )
 
 
 def _refuse(*_a, **_k):
@@ -63,15 +81,26 @@ def _audit(event: str, args: tuple) -> None:
     # Runs on every audit event in the process: return fast.
     if event in _PROCESS_EVENTS:
         _refuse()
-    if event == "import" and args and args[0] == "_posixsubprocess":
-        # A reload would hand back the real fork_exec (step 2 above).
-        _refuse()
+    if event == "import" and args:
+        if args[0] == "_posixsubprocess":
+            # A reload would hand back the real fork_exec (step 2 above).
+            _refuse()
+        if _is_interp_module(args[0]):
+            raise ProcessBlocked(
+                "sub-interpreters are disabled in wa-extractor"
+            )
 
 
 def install() -> None:
     """Add the audit hook and replace fork_exec. Idempotent."""
     if getattr(sys, "_wa_procguard", False):
         return
+    loaded = sorted(m for m in sys.modules if _is_interp_module(m))
+    if loaded:
+        # The hook only sees an import, never a module already loaded.
+        raise ProcessBlocked(
+            f"sub-interpreter module already imported: {loaded}"
+        )
     import _posixsubprocess
     import subprocess
 

@@ -91,3 +91,82 @@ def test_platform_probe_degrades_instead_of_failing():
         print(platform.architecture()[0])
     """)
     assert out.endswith("bit")
+
+
+def test_no_sub_interpreter_can_run_a_program(tmp_path):
+    # Audit hooks are per interpreter, so a sub-interpreter would run
+    # os.system unguarded. Creating one is refused however the module is
+    # imported; the worker's netguard hook (added first) refuses first.
+    marker = tmp_path / "ran"
+    cmd = f"touch {marker}"
+    out = run_guarded(f"""
+        import importlib, os
+        def attempt(load):
+            try:
+                mod = load()
+                interp = mod.create()
+                mod.run_string(interp, "import os; os.system({cmd!r})")
+            except OSError:
+                return "blocked"
+            return "ran"
+        def stmt():
+            import _xxsubinterpreters
+            return _xxsubinterpreters
+        print(attempt(stmt))
+        print(attempt(lambda: __import__("_xxsubinterpreters")))
+        print(attempt(lambda: importlib.import_module("_xxsubinterpreters")))
+    """)
+    assert out.split() == ["blocked"] * 3
+    assert not marker.exists()
+
+
+PROCGUARD_ONLY = f"""
+import sys
+sys.path.insert(0, {HERE!r})
+import procguard
+"""
+
+
+def run_isolated(code: str) -> str:
+    proc = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    return proc.stdout.strip()
+
+
+def test_procguard_alone_refuses_sub_interpreter_modules():
+    # procguard's own hook refuses too, not only netguard's.
+    out = run_isolated(PROCGUARD_ONLY + textwrap.dedent("""
+        import importlib
+        procguard.install()
+        for load in [lambda: __import__("_xxsubinterpreters"),
+                     lambda: importlib.import_module("_xxinterpchannels"),
+                     lambda: __import__("_interpreters"),
+                     lambda: __import__("interpreters")]:
+            try:
+                load()
+            except procguard.ProcessBlocked:
+                print("refused")
+            except Exception as err:
+                print("other:" + type(err).__name__)
+            else:
+                print("allowed")
+    """))
+    assert out.split() == ["refused"] * 4
+
+
+def test_procguard_install_refuses_when_a_sub_interpreter_module_is_loaded():
+    out = run_isolated(PROCGUARD_ONLY + textwrap.dedent("""
+        import _xxsubinterpreters
+        try:
+            procguard.install()
+        except procguard.ProcessBlocked:
+            print("refused")
+        else:
+            print("allowed")
+    """))
+    assert out == "refused"

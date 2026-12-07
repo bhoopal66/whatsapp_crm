@@ -3,7 +3,7 @@
 The extractor holds the key that opens every chat on a customer's phone,
 so nothing it runs may reach the network. Compose puts it on an
 internal-only network; this is the second lock, inside the process.
-install() does three things:
+install() does four things:
 
 1. An audit hook (sys.addaudithook; it cannot be removed once added)
    refuses, with NetworkBlocked, every socket.connect / connect_ex,
@@ -24,6 +24,19 @@ install() does three things:
 3. socket.create_connection, urllib.request.urlopen and
    socket.getaddrinfo are replaced, so the common paths fail early with
    the same error.
+
+4. Sub-interpreters: audit hooks are per interpreter, so code run in a
+   sub-interpreter (os.system, a lookup) would not meet this hook at
+   all. The hook refuses importing the modules that create one
+   (3.12's _xxsubinterpreters, _xxinterpchannels, _xxinterpqueues, their
+   later names _interpreters, _interpchannels, _interpqueues, and
+   interpreters: any name starting _xxsubinterp, _xxinterp or _interp,
+   or equal to interpreters). The import event is raised for the import
+   statement, __import__, importlib.import_module and loading from a
+   spec alike. install() raises if one is already imported, since the
+   hook never sees a module that is already loaded. The C-level
+   cpython.PyInterpreterState_New event is deliberately not refused:
+   raising there crashed 3.12.
 
 What this cannot stop: a send or connect on a _socket.socket (the C
 type, which socket.socket wraps) still resolves a name before the audit
@@ -60,8 +73,19 @@ _LOOKUP_EVENTS = {
 }
 
 
+# Modules that create a sub-interpreter, which our audit hook would not
+# follow into (step 4 above).
+_INTERP_PREFIXES = ("_xxsubinterp", "_xxinterp", "_interp")
+
+
 class NetworkBlocked(OSError):
     pass
+
+
+def _is_interp_module(name: object) -> bool:
+    return isinstance(name, str) and (
+        name == "interpreters" or name.startswith(_INTERP_PREFIXES)
+    )
 
 
 def _is_local(host: object) -> bool:
@@ -106,6 +130,12 @@ def _send_allowed(sock: object, address: object) -> bool:
 
 def _audit(event: str, args: tuple) -> None:
     # Runs on every audit event in the process: return fast.
+    if event == "import":
+        if args and _is_interp_module(args[0]):
+            raise NetworkBlocked(
+                "sub-interpreters are disabled in wa-extractor"
+            )
+        return
     if not event.startswith("socket."):
         return
     if event in _SEND_EVENTS:
@@ -173,6 +203,12 @@ def install() -> None:
     Idempotent. The audit hook stays even if the rest is undone."""
     if getattr(socket, "_wa_netguard", False):
         return
+    loaded = sorted(m for m in sys.modules if _is_interp_module(m))
+    if loaded:
+        # The hook only sees an import, never a module already loaded.
+        raise NetworkBlocked(
+            f"sub-interpreter module already imported: {loaded}"
+        )
     sys.addaudithook(_audit)
     _wrap_socket_class()
     real_getaddrinfo = socket.getaddrinfo
