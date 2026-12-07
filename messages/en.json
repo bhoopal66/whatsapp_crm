@@ -3051,6 +3051,7 @@
       "btnUrl": "URL",
       "btnPhone": "Phone",
       "btnCopyCode": "Copy Code",
+      "buttonType": "Button type",
       "btnLabelPlaceholder": "Button label",
       "urlPlaceholder": "https://example.com/path or with {{1}} suffix",
       "urlSamplePlaceholder": "Example value for {{1}} (required when URL has a variable)",

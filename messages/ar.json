@@ -3051,6 +3051,7 @@
       "btnUrl": "URL",
       "btnPhone": "هاتف",
       "btnCopyCode": "نسخ الرمز",
+      "buttonType": "نوع الزر",
       "btnLabelPlaceholder": "تسمية الزر",
       "urlPlaceholder": "https://example.com/path أو مع لاحقة {{1}}",
       "urlSamplePlaceholder": "قيمة مثال لـ {{1}} (مطلوبة عندما يحتوي URL على متغير)",

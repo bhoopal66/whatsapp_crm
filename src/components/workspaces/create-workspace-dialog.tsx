@@ -473,12 +473,15 @@ export function CreateWorkspaceDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label>{t('numberLabel')}</Label>
+              <Label id={`${fieldId}-number-label`}>{t('numberLabel')}</Label>
               <Select
                 value={number}
                 onValueChange={(v) => v && setNumber(v as NumberChoice)}
               >
-                <SelectTrigger className="border-border w-full">
+                <SelectTrigger
+                  className="border-border w-full"
+                  aria-labelledby={`${fieldId}-number-label`}
+                >
                   <SelectValue>{t(NUMBER_LABEL_KEY[number])}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>

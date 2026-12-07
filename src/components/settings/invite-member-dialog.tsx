@@ -302,14 +302,20 @@ export function InviteMemberDialog({
 
             <div className="space-y-4 py-2">
               <div className="space-y-2">
-                <Label className="text-muted-foreground">
+                <Label
+                  id="invite-member-role-label"
+                  className="text-muted-foreground"
+                >
                   {t('roleLabel')}
                 </Label>
                 <Select
                   value={role}
                   onValueChange={(v) => v && setRole(v as InviteRole)}
                 >
-                  <SelectTrigger className="border-border text-foreground w-full">
+                  <SelectTrigger
+                    className="border-border text-foreground w-full"
+                    aria-labelledby="invite-member-role-label"
+                  >
                     <SelectValue>{tRoles(role)}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -331,7 +337,10 @@ export function InviteMemberDialog({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-muted-foreground">
+                <Label
+                  id="invite-member-expiry-label"
+                  className="text-muted-foreground"
+                >
                   {t('validForLabel')}
                 </Label>
                 <Select
@@ -342,7 +351,10 @@ export function InviteMemberDialog({
                     label: t(opt.labelKey as Parameters<typeof t>[0]),
                   }))}
                 >
-                  <SelectTrigger className="border-border text-foreground w-full">
+                  <SelectTrigger
+                    className="border-border text-foreground w-full"
+                    aria-labelledby="invite-member-expiry-label"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

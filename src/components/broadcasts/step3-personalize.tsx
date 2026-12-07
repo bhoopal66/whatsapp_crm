@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { uploadAccountMedia } from '@/lib/storage/upload-media';
@@ -108,6 +108,7 @@ export function Step3Personalize({
   onBack,
 }: Step3Props) {
   const t = useTranslations('Broadcasts.wizard');
+  const idBase = useId();
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingFields, setLoadingFields] = useState(true);
   const [firstContact, setFirstContact] = useState<Contact | null>(null);
@@ -522,7 +523,10 @@ export function Step3Personalize({
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="text-muted-foreground mb-1.5 block text-xs font-medium">
+                    <label
+                      id={`${idBase}-type-${key}`}
+                      className="text-muted-foreground mb-1.5 block text-xs font-medium"
+                    >
                       {t('personalize.type')}
                     </label>
                     <Select
@@ -534,7 +538,10 @@ export function Step3Personalize({
                         })
                       }
                     >
-                      <SelectTrigger className="border-border text-foreground w-full">
+                      <SelectTrigger
+                        className="border-border text-foreground w-full"
+                        aria-labelledby={`${idBase}-type-${key}`}
+                      >
                         {/* Base UI renders the raw value ("csv_column")
                             unless told the label. */}
                         <SelectValue>
@@ -561,7 +568,10 @@ export function Step3Personalize({
                   </div>
 
                   <div>
-                    <label className="text-muted-foreground mb-1.5 block text-xs font-medium">
+                    <label
+                      id={`${idBase}-value-${key}`}
+                      className="text-muted-foreground mb-1.5 block text-xs font-medium"
+                    >
                       {mapping.type === 'static'
                         ? t('personalize.staticValue')
                         : mapping.type === 'csv_column'
@@ -582,7 +592,10 @@ export function Step3Personalize({
                             updateVariable(key, { value: val || '' })
                           }
                         >
-                          <SelectTrigger className="border-border text-foreground w-full">
+                          <SelectTrigger
+                            className="border-border text-foreground w-full"
+                            aria-labelledby={`${idBase}-value-${key}`}
+                          >
                             <SelectValue
                               placeholder={
                                 csvAvailable
@@ -640,7 +653,10 @@ export function Step3Personalize({
                           updateVariable(key, { value: val || '' })
                         }
                       >
-                        <SelectTrigger className="border-border text-foreground w-full">
+                        <SelectTrigger
+                          className="border-border text-foreground w-full"
+                          aria-labelledby={`${idBase}-value-${key}`}
+                        >
                           <SelectValue
                             placeholder={t('personalize.selectContactField')}
                           />
@@ -660,7 +676,10 @@ export function Step3Personalize({
                           updateVariable(key, { value: val || '' })
                         }
                       >
-                        <SelectTrigger className="border-border text-foreground w-full">
+                        <SelectTrigger
+                          className="border-border text-foreground w-full"
+                          aria-labelledby={`${idBase}-value-${key}`}
+                        >
                           <SelectValue
                             placeholder={
                               loadingFields

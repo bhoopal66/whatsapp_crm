@@ -84,6 +84,7 @@ export function NextNodeRow({
         excludeKey={currentKey}
         onChange={(v) => onChange(v ?? "")}
         placeholder={useTranslations("Flows.builder.form")("pickNextNode")}
+        label={label}
       />
     </div>
   );
@@ -95,6 +96,7 @@ export function NodeKeySelect({
   excludeKey,
   onChange,
   placeholder,
+  label,
   className,
 }: {
   value: string | null;
@@ -102,6 +104,8 @@ export function NodeKeySelect({
   excludeKey?: string;
   onChange: (v: string | null) => void;
   placeholder?: string;
+  /** What this picker chooses: its accessible name. */
+  label: string;
   className?: string;
 }) {
   const t = useTranslations("Flows.builder.form");
@@ -112,7 +116,7 @@ export function NodeKeySelect({
       value={value ?? "__none__"}
       onValueChange={(v) => onChange(v === "__none__" ? null : v)}
     >
-      <SelectTrigger className={cn(className)}>
+      <SelectTrigger className={cn(className)} aria-label={label}>
         <SelectValue placeholder={placeholder ?? "—"}>
           {(v: string | null) =>
             !v || v === "__none__" ? t("none") : stepName(v) || v
