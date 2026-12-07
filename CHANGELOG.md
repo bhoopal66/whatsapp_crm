@@ -29,6 +29,12 @@ and polish.
 ### Fixed: the meeting note taker keeps a meeting's notes with the person who sent it
 
 - Sending the note taker to a meeting where one is already taking notes now says "A note taker is already in this meeting. The person who sent it, or an admin, has the notes." instead of giving the second person the first person's transcript; only the person who sent it (retrying after a timeout) picks it up again. Freeing an interrupted notes run can no longer write the notes twice, and Refresh on Meeting notes is limited to 6 a minute per person.
+### Fixed: MCP server
+
+- The MCP server now refuses a plain `http://` base URL (the API key would travel unencrypted) unless it points at this machine or `TAAMUL_ALLOW_INSECURE_HTTP=true` is set for a private network you trust. A base URL with a password, query or fragment is refused too.
+- An id given to a tool is always one path segment: `.`, `..` and an empty id are refused before any request, so they can no longer reach a different endpoint.
+- An error page from a proxy is no longer passed to the assistant: it sees only the HTTP status. Answers over 5 MiB are cut off with a "response too large" error.
+- Text arguments have length limits (matching the API's own where it has one), and `record_opt_out` is now marked destructive so assistants ask before running it.
 
 ### Added: WhatsApp history import from a phone backup
 

@@ -9,8 +9,12 @@
 // stack trace.
 // ============================================================
 
+import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { TaamulApiError } from '../client.js';
+
+/** An id-like argument: never empty, never longer than any real id. */
+export const idArg = () => z.string().min(1).max(200);
 
 export function jsonResult(payload: unknown): CallToolResult {
   return {

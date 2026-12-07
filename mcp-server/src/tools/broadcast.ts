@@ -12,7 +12,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { TaamulClient } from '../client.js';
-import { errorResult, handle, jsonResult } from './shared.js';
+import { errorResult, handle, idArg, jsonResult } from './shared.js';
 
 export function registerBroadcastTools(
   server: McpServer,
@@ -27,21 +27,28 @@ export function registerBroadcastTools(
       inputSchema: {
         name: z
           .string()
+          .min(1)
+          .max(200)
           .describe(
             'A name for this broadcast campaign (for your own reference).'
           ),
-        template_name: z.string().describe('Meta-approved template name.'),
+        template_name: idArg().describe('Meta-approved template name.'),
         template_language: z
           .string()
+          .min(1)
+          .max(50)
           .describe('Template language code, e.g. "en_US".'),
         recipients: z
           .array(
             z.object({
               to: z
                 .string()
+                .min(1)
+                .max(32)
                 .describe('Recipient phone number in E.164 format.'),
               params: z
-                .array(z.string())
+                .array(z.string().max(1024))
+                .max(100)
                 .optional()
                 .describe(
                   'Positional template body variables for this recipient.'
@@ -53,8 +60,7 @@ export function registerBroadcastTools(
           .describe(
             'Recipients (1–1000). Invalid numbers are dropped and counted as rejected.'
           ),
-        flow_id: z
-          .string()
+        flow_id: idArg()
           .optional()
           .describe(
             'Optional id of an active Flow to start for each recipient on their first reply, so the campaign continues as a guided conversation. The id is shown on the flow in the dashboard (Flows → open the flow → the URL).'

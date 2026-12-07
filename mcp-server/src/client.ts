@@ -27,6 +27,59 @@ export class TaamulApiError extends Error {
 /** Longest wait for an answer, its body included. */
 const TIMEOUT_MS = 30_000;
 
+/** Largest answer body read, in bytes. */
+const MAX_BODY_BYTES = 5 * 1024 * 1024;
+
+/**
+ * One argument as one path segment. encodeURIComponent leaves `.` and `..`
+ * alone and the URL parser then resolves them (`..` reaches the parent
+ * collection), so those and the empty string are refused here, before any
+ * request. Not a uuid rule: some ids (submission ids, template names) are not.
+ */
+function segment(value: string): string {
+  if (value === '' || value === '.' || value === '..') {
+    throw new TaamulApiError(
+      0,
+      'invalid_argument',
+      'An id must be a non-empty value other than "." or "..".',
+    );
+  }
+  return encodeURIComponent(value);
+}
+
+function tooLarge(): TaamulApiError {
+  return new TaamulApiError(
+    0,
+    'response_too_large',
+    `Taamul Connect's answer was too large (response too large: over ${MAX_BODY_BYTES / 1024 / 1024} MiB), so it was not read.`,
+  );
+}
+
+/** The body as text, refusing early or stopping once it passes the cap. */
+async function readCapped(res: Response): Promise<string> {
+  const declared = Number(res.headers?.get('Content-Length'));
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    await res.body?.cancel().catch(() => undefined);
+    throw tooLarge();
+  }
+  // No stream to read (an empty body): text() is the same answer, and capped.
+  if (!res.body) return res.text();
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 /** No usable answer: whether a write took effect is unknown. */
 function unanswered(
   method: string,
@@ -100,8 +153,12 @@ export class TaamulClient {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       // The timeout can also fire while the body is read.
-      text = await res.text();
+      text = await readCapped(res);
     } catch (err) {
+      if (err instanceof TaamulApiError) {
+        // Too large: the answer is unread, so a write's outcome is unknown.
+        throw unanswered(method, 0, err.code, err.message.replace(/\.$/, ''));
+      }
       if ((err as Error).name === 'TimeoutError') {
         throw unanswered(
           method,
@@ -137,7 +194,12 @@ export class TaamulClient {
       } catch {
         // Non-JSON body (e.g. an upstream proxy error page).
         if (!res.ok && !proxyFailed) {
-          throw new TaamulApiError(res.status, 'internal', text.slice(0, 500));
+          // Never the body's text: it is not the API's and goes to the model.
+          throw new TaamulApiError(
+            res.status,
+            'internal',
+            `The server answered ${res.status} without a JSON body`,
+          );
         }
       }
     }
@@ -147,7 +209,7 @@ export class TaamulClient {
       const code = envelope?.error?.code ?? 'internal';
       let message =
         envelope?.error?.message ??
-        `Request failed with status ${res.status}${proxyFailed && text ? `: ${text.slice(0, 500)}` : ''}`;
+        `The server answered ${res.status} without a JSON body`;
       // Both carry a Retry-After we surface to the model.
       if (res.status === 429 || res.status === 503) {
         const retryAfter = res.headers.get('Retry-After');
@@ -214,7 +276,7 @@ export class TaamulClient {
   }
 
   getContact(id: string): Promise<{ data: unknown }> {
-    return this.request('GET', `/contacts/${encodeURIComponent(id)}`);
+    return this.request('GET', `/contacts/${segment(id)}`);
   }
 
   createContact(body: unknown): Promise<{ data: unknown }> {
@@ -222,7 +284,7 @@ export class TaamulClient {
   }
 
   updateContact(id: string, body: unknown): Promise<{ data: unknown }> {
-    return this.request('PATCH', `/contacts/${encodeURIComponent(id)}`, { body });
+    return this.request('PATCH', `/contacts/${segment(id)}`, { body });
   }
 
   // --- Conversations ------------------------------------------------
@@ -246,13 +308,13 @@ export class TaamulClient {
   }
 
   getConversation(id: string): Promise<{ data: unknown }> {
-    return this.request('GET', `/conversations/${encodeURIComponent(id)}`);
+    return this.request('GET', `/conversations/${segment(id)}`);
   }
 
   recordOptOut(id: string): Promise<{ data: unknown }> {
     // One way and idempotent: a contact already opted out is answered
     // as it is, so the same call made again is safe.
-    return this.request('POST', `/contacts/${encodeURIComponent(id)}/opt-out`);
+    return this.request('POST', `/contacts/${segment(id)}/opt-out`);
   }
 
   listChatTags(): Promise<{ data: unknown }> {
@@ -262,14 +324,14 @@ export class TaamulClient {
   setChatTag(id: string, body: unknown): Promise<{ data: unknown }> {
     // Setting the same tags again changes nothing and runs no
     // automation: safe to repeat.
-    return this.request('PUT', `/conversations/${encodeURIComponent(id)}/chat-tag`, {
+    return this.request('PUT', `/conversations/${segment(id)}/chat-tag`, {
       body,
     });
   }
 
   assignConversation(id: string, body: unknown): Promise<{ data: unknown }> {
     // Setting the same assignee again changes nothing: safe to repeat.
-    return this.request('POST', `/conversations/${encodeURIComponent(id)}/assign`, {
+    return this.request('POST', `/conversations/${segment(id)}/assign`, {
       body,
     });
   }
@@ -278,7 +340,7 @@ export class TaamulClient {
     id: string,
     query: { limit?: number; cursor?: string },
   ): Promise<Paginated<unknown>> {
-    return this.list(`/conversations/${encodeURIComponent(id)}/messages`, query);
+    return this.list(`/conversations/${segment(id)}/messages`, query);
   }
 
   // --- Pipelines, deals and tasks -----------------------------------
@@ -303,7 +365,7 @@ export class TaamulClient {
   }
 
   getDeal(id: string): Promise<{ data: unknown }> {
-    return this.request('GET', `/deals/${encodeURIComponent(id)}`);
+    return this.request('GET', `/deals/${segment(id)}`);
   }
 
   async createDeal(body: unknown): Promise<{ data: unknown }> {
@@ -325,7 +387,7 @@ export class TaamulClient {
   updateDeal(id: string, body: unknown): Promise<{ data: unknown }> {
     // Only the fields given are written, so the same call made again
     // writes the same values: safe to repeat after a timeout.
-    return this.request('PATCH', `/deals/${encodeURIComponent(id)}`, { body });
+    return this.request('PATCH', `/deals/${segment(id)}`, { body });
   }
 
   listTemplates(query: {
@@ -382,23 +444,23 @@ export class TaamulClient {
   }
 
   getCall(id: string): Promise<{ data: unknown }> {
-    return this.request('GET', `/calls/${encodeURIComponent(id)}`);
+    return this.request('GET', `/calls/${segment(id)}`);
   }
 
   getCallTranscript(id: string): Promise<{ data: unknown }> {
     // POST: every read is written to the call access log first.
-    return this.request('POST', `/calls/${encodeURIComponent(id)}/transcript`);
+    return this.request('POST', `/calls/${segment(id)}/transcript`);
   }
 
   getTask(id: string): Promise<{ data: unknown }> {
-    return this.request('GET', `/tasks/${encodeURIComponent(id)}`);
+    return this.request('GET', `/tasks/${segment(id)}`);
   }
 
   updateTask(id: string, body: unknown): Promise<{ data: unknown }> {
     // Only the fields given are written, so the same call made again
     // writes the same values: safe to repeat after a timeout (unless it
     // carries if_updated_at, which its own first write has moved on).
-    return this.request('PATCH', `/tasks/${encodeURIComponent(id)}`, { body });
+    return this.request('PATCH', `/tasks/${segment(id)}`, { body });
   }
 
   async createTask(body: unknown): Promise<{ data: unknown }> {
@@ -439,6 +501,6 @@ export class TaamulClient {
   }
 
   getBroadcast(id: string): Promise<{ data: unknown }> {
-    return this.request('GET', `/broadcasts/${encodeURIComponent(id)}`);
+    return this.request('GET', `/broadcasts/${segment(id)}`);
   }
 }

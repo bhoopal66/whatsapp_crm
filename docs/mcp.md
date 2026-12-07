@@ -50,6 +50,12 @@ That's **read-only** — the safe default. To let the assistant change
 data or send messages, add `"TAAMUL_ENABLE_WRITES": "true"` (and
 `"TAAMUL_ENABLE_BROADCASTS": "true"` for mass sends) to `env`.
 
+`TAAMUL_BASE_URL` must be `https://` (the API key travels in every
+request). Plain `http://` is accepted only for `localhost`, `127.0.0.1`
+and `[::1]`, or with `"TAAMUL_ALLOW_INSECURE_HTTP": "true"` for a
+private network you trust. A URL with a username, password, query or
+fragment is refused.
+
 ## What it exposes
 
 - **Reads (always on):** `whoami`, contacts (list/get), conversations
