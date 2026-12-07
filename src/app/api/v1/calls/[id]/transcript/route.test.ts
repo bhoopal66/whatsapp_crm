@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   inserts: [] as Record<string, unknown>[],
   insertError: null as { code: string } | null,
   calls: [] as [string, string, unknown[]][],
+  order: [] as string[],
 }));
 
 vi.mock('@/lib/auth/api-context', () => ({ requireApiKey: m.requireApiKey }));
@@ -30,17 +31,45 @@ function db() {
           m.calls.push([table, f, args]);
           return b;
         };
+      let cols = '';
       Object.assign(b, {
-        select: () => b,
+        select: (c?: string) => {
+          cols = c ?? '';
+          return b;
+        },
+        not: () => b,
         insert: async (row: Record<string, unknown>) => {
+          m.order.push(`${table}:insert`);
           m.inserts.push(row);
           return { error: m.insertError };
         },
         maybeSingle: async () => {
           if (table === 'calls') return { data: m.call, error: null };
           if (table === 'profiles') return { data: m.profile, error: null };
-          if (table === 'call_transcripts')
-            return { data: m.transcripts.shift() ?? null, error: null };
+          if (table === 'call_transcripts') {
+            m.order.push(`${table}:select(${cols})`);
+            // transcripts[0] is what is there before the log row, [1] what
+            // is there after it: only a select that names `body` gets [1],
+            // and a before-the-log select never sees a body.
+            if (cols.split(/,\s*/).includes('body'))
+              return { data: m.transcripts[1] ?? null, error: null };
+            const row = m.transcripts[0];
+            if (!row) return { data: null, error: null };
+            if (cols === 'call_id')
+              return {
+                data:
+                  row.status === 'done' && row.body ? { call_id: CALL } : null,
+                error: null,
+              };
+            return {
+              data: {
+                status: row.status,
+                language: row.language,
+                error: row.error,
+              },
+              error: null,
+            };
+          }
           return { data: null, error: null };
         },
       });
@@ -76,6 +105,7 @@ beforeEach(() => {
   m.inserts = [];
   m.insertError = null;
   m.calls = [];
+  m.order = [];
   m.requireApiKey.mockResolvedValue({
     accountId: 'acct',
     keyId: 'key-1',
@@ -183,6 +213,20 @@ describe('POST /api/v1/calls/{id}/transcript', () => {
     const r = await json(await post());
     expect(r.status).toBe(403);
     expect(JSON.stringify(r.body)).not.toContain('loan');
+  });
+
+  it('loads no text before the access-log row exists', async () => {
+    await post();
+    const log = m.order.indexOf('call_access_log:insert');
+    expect(log).toBeGreaterThan(-1);
+    const bodyReads = m.order.flatMap((o, i) =>
+      o.startsWith('call_transcripts:select') &&
+      o.split(/[(),\s]+/).includes('body')
+        ? [i]
+        : []
+    );
+    expect(bodyReads).toHaveLength(1);
+    expect(bodyReads[0]).toBeGreaterThan(log);
   });
 
   it('answers none when the text was erased between the log and the read', async () => {

@@ -102,6 +102,32 @@ describe('POST /api/pbx/calls/[id]/transcript', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
+  it('loads no text before the access-log row exists', async () => {
+    const res = await post();
+    expect((await res.json()).text).toBe(DONE.body);
+    const at = service.log.findIndex((l) => l.table === 'call_access_log');
+    expect(at).toBeGreaterThan(-1);
+    const names = (l: { cols?: string }) => (l.cols ?? '').split(/,\s*/);
+    const transcriptReads = service.log
+      .map((l, i) => ({ ...l, i }))
+      .filter((l) => l.table === 'call_transcripts' && l.op === 'select');
+    expect(
+      transcriptReads.filter((l) => names(l).includes('body')).map((l) => l.i)
+    ).toEqual([expect.any(Number)]);
+    for (const l of transcriptReads.filter((l) => l.i < at))
+      expect(names(l)).not.toContain('body');
+    // The text is read once, after the log.
+    expect(transcriptReads.filter((l) => l.i > at)).toHaveLength(1);
+  });
+
+  it('answers done-without-text as its state, never reading the body', async () => {
+    setup({ status: 'done', body: '', language: 'en' });
+    expect(await (await post()).json()).toEqual({ status: 'done' });
+    expect(service.tables.call_access_log).toEqual([]);
+    for (const l of service.log.filter((l) => l.table === 'call_transcripts'))
+      expect((l.cols ?? '').split(/,\s*/)).not.toContain('body');
+  });
+
   it('is 404 for a call the caller cannot see, with nothing logged', async () => {
     const res = await post(HIDDEN);
     expect(res.status).toBe(404);

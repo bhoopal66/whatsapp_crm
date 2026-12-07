@@ -24,13 +24,13 @@
 
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
-import {
-  creatorSeesAllCalls,
-  readApiCall,
-  readTranscript,
-  statusOf,
-} from '@/lib/api/v1/call-read';
+import { creatorSeesAllCalls, readApiCall } from '@/lib/api/v1/call-read';
 import { isUuid } from '@/lib/chat/mentions';
+import {
+  readTranscriptState,
+  readTranscriptText,
+  transcriptHasBody,
+} from '@/lib/pbx/transcript-state';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -55,9 +55,13 @@ export async function POST(request: Request, { params }: Params) {
         403
       );
 
-    const row = await readTranscript(db, ctx.accountId, id);
-    const status = statusOf(row);
-    if (status !== 'done') return noStore(ok({ status }));
+    // Before the log row only the state is read, never the text.
+    const state = await readTranscriptState(db, ctx.accountId, id);
+    if (!state || (state.status === 'failed' && state.error === 'unplayable'))
+      return noStore(ok({ status: 'none' }));
+    if (state.status !== 'done') return noStore(ok({ status: state.status }));
+    if (!(await transcriptHasBody(db, ctx.accountId, id)))
+      return noStore(ok({ status: 'none' }));
 
     const { error } = await db.from('call_access_log').insert({
       call_id: id,
@@ -81,9 +85,8 @@ export async function POST(request: Request, { params }: Params) {
         );
       throw error;
     }
-    const now = await readTranscript(db, ctx.accountId, id);
-    if (statusOf(now) !== 'done' || !now?.body)
-      return noStore(ok({ status: 'none' }));
+    const now = await readTranscriptText(db, ctx.accountId, id);
+    if (!now) return noStore(ok({ status: 'none' }));
     return noStore(
       ok({ status: 'done', text: now.body, language: now.language })
     );
