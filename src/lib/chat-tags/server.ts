@@ -72,7 +72,11 @@ export type WriteChatTagsResult =
       previous: ChatTagsPatch;
       saved: ChatTagsPatch;
     }
-  | { ok: false; reason: 'not_found' | 'invalid' | 'error'; message?: string };
+  | {
+      ok: false;
+      reason: 'not_found' | 'invalid' | 'error' | 'conflict';
+      message?: string;
+    };
 
 const COLUMNS = 'id, contact_id, chat_tag_id, chat_sub_tag_id';
 const DISMISSED_COLUMN = 'tag_suggestion_dismissed_id';
@@ -145,6 +149,15 @@ export async function writeConversationChatTags(
      * changed.
      */
     requireBasisAtMost?: string;
+    /**
+     * Write only while the chat's main tag is still this one (null =
+     * untagged), or already the one asked for (the public API's
+     * `expected_chat_tag_id`). Judged on the read the compare-and-set
+     * uses, and again on the fresh read before a retry, so a tag changed
+     * meanwhile is never overwritten. A mismatch is `conflict`, nothing
+     * written. Undefined: no precondition.
+     */
+    expectedChatTagId?: string | null;
   }
 ): Promise<WriteChatTagsResult> {
   try {
@@ -197,6 +210,13 @@ export async function writeConversationChatTags(
     // fresh read if another writer moved the tags in between.
     for (let attempt = 0; attempt < 2; attempt++) {
       const previous = toPatch(row);
+      if (
+        args.expectedChatTagId !== undefined &&
+        previous.chat_tag_id !== args.expectedChatTagId &&
+        previous.chat_tag_id !== args.next.chat_tag_id
+      ) {
+        return { ok: false, reason: 'conflict' };
+      }
       // The compare-and-set below then requires chat_tag_id IS NULL (and
       // the dismissal and the basis still as required).
       if (

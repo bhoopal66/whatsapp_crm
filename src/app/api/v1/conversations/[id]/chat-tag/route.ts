@@ -71,16 +71,8 @@ export async function PUT(request: Request, { params }: Params) {
 
     const current = await read();
     if (!current) return fail('not_found', 'Conversation not found', 404);
-    if (
-      expected !== undefined &&
-      (current.chat_tag_id ?? null) !== expected &&
-      (current.chat_tag_id ?? null) !== next.chat_tag_id
-    )
-      return fail(
-        'conflict',
-        "The chat's tag changed since it was read; read it again",
-        409
-      );
+    // `expected` is judged by the writer, on the read its compare-and-set
+    // uses: a check here would read the tag once more and race it.
 
     // Check the pair here, so a sub-tag the caller names is refused
     // rather than dropped: the 075 guard drops a sub-tag that a write
@@ -121,10 +113,17 @@ export async function PUT(request: Request, { params }: Params) {
       accountId: ctx.accountId,
       conversationId: id,
       next,
+      expectedChatTagId: expected,
     });
     if (!result.ok) {
       if (result.reason === 'not_found')
         return fail('not_found', 'Conversation not found', 404);
+      if (result.reason === 'conflict')
+        return fail(
+          'conflict',
+          "The chat's tag changed since it was read; read it again",
+          409
+        );
       if (result.reason === 'invalid')
         return fail(
           'bad_request',

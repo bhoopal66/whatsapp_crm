@@ -151,6 +151,32 @@ describe('POST /api/v1/deals', () => {
     });
   });
 
+  it("refuses a contact that is not the chat's, creating nothing", async () => {
+    const OTHER = '77777777-7777-4777-8777-777777777777';
+    const res = await post({
+      title: 'x',
+      conversation_id: CHAT,
+      contact_id: OTHER,
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toEqual({
+      code: 'bad_request',
+      message: "'contact_id' is not the contact of 'conversation_id'",
+    });
+    expect(m.inserts).toEqual([]);
+    // The chat's own contact, named too, is fine.
+    const same = await post({
+      title: 'x',
+      conversation_id: CHAT,
+      contact_id: CONTACT,
+    });
+    expect(same.status).toBe(201);
+    expect(m.inserts[0]).toMatchObject({
+      contact_id: CONTACT,
+      conversation_id: CHAT,
+    });
+  });
+
   it('needs a pipeline when there are several, and refuses unknown links', async () => {
     m.lists.pipelines = [{ id: 'a' }, { id: 'b' }];
     const res = await post({ title: 'Acme' });

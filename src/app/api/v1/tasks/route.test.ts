@@ -12,7 +12,7 @@ const m = vi.hoisted(() => ({
 vi.mock('@/lib/auth/api-context', () => ({ requireApiKey: m.requireApiKey }));
 vi.mock('@/lib/tasks/system', () => ({ createSystemTask: m.createSystemTask }));
 
-import { POST } from './route';
+import { GET, POST } from './route';
 
 const CHAT = '44444444-4444-4444-8444-444444444444';
 const CONTACT = '55555555-5555-4555-8555-555555555555';
@@ -133,5 +133,105 @@ describe('POST /api/v1/tasks', () => {
     m.rows.profiles = null;
     expect((await post({ title: 'x', assigned_to: AGENT })).status).toBe(400);
     expect(m.createSystemTask).not.toHaveBeenCalled();
+  });
+
+  describe('links that name different customers', () => {
+    const OTHER = '77777777-7777-4777-8777-777777777777';
+    const DEAL = '88888888-8888-4888-8888-888888888888';
+
+    it.each([
+      [
+        { conversation_id: CHAT, contact_id: OTHER },
+        { conversations: CONTACT },
+        "'contact_id' is not the contact of 'conversation_id'",
+      ],
+      [
+        { deal_id: DEAL, contact_id: OTHER },
+        { deals: CONTACT },
+        "'contact_id' is not the contact of 'deal_id'",
+      ],
+      [
+        { conversation_id: CHAT, deal_id: DEAL },
+        { conversations: CONTACT, deals: OTHER },
+        "'conversation_id' and 'deal_id' belong to different contacts",
+      ],
+    ] as [object, { conversations?: string; deals?: string }, string][])(
+      'refuses %j with 400, creating nothing',
+      async (links, owners, msg) => {
+        m.rows.conversations = {
+          contact_id: owners.conversations ?? null,
+          assigned_agent_id: AGENT,
+        };
+        m.rows.deals = { contact_id: owners.deals ?? null };
+        const res = await post({ title: 'x', ...links });
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toEqual({
+          code: 'bad_request',
+          message: msg,
+        });
+        expect(m.createSystemTask).not.toHaveBeenCalled();
+      }
+    );
+
+    it('accepts links that agree, and a deal with no contact', async () => {
+      m.rows.deals = { contact_id: CONTACT };
+      const res = await post({
+        title: 'x',
+        contact_id: CONTACT,
+        conversation_id: CHAT,
+        deal_id: DEAL,
+      });
+      expect(res.status).toBe(201);
+      m.rows.deals = { contact_id: null };
+      const res2 = await post({
+        title: 'x',
+        conversation_id: CHAT,
+        deal_id: DEAL,
+      });
+      expect(res2.status).toBe(201);
+      expect(m.createSystemTask).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ contactId: CONTACT, dealId: DEAL })
+      );
+    });
+  });
+});
+
+describe('GET /api/v1/tasks', () => {
+  it('leaves tasks on personal chats out in the query, beside the cursor', async () => {
+    const calls: [string, unknown[]][] = [];
+    const tasks: Record<string, unknown> = {};
+    for (const f of ['select', 'eq', 'is', 'or', 'lt', 'gte', 'order', 'limit'])
+      tasks[f] = (...args: unknown[]) => {
+        calls.push([f, args]);
+        return tasks;
+      };
+    tasks.then = (r: (v: unknown) => unknown) =>
+      Promise.resolve({ data: [], error: null }).then(r);
+    m.requireApiKey.mockResolvedValue({
+      accountId: 'acct',
+      supabase: { from: () => tasks },
+    });
+    const cursor = Buffer.from(`2026-12-01T00:00:00Z|${CHAT}`).toString(
+      'base64url'
+    );
+    const res = await GET(
+      new Request(
+        `http://x/api/v1/tasks?conversation_id=${CHAT}&cursor=${cursor}`
+      )
+    );
+    expect(res.status).toBe(200);
+    expect(calls[0][1][0]).toMatch(
+      /conversation:conversations!left\(personal_owner_id\)/
+    );
+    expect(calls).toContainEqual([
+      'is',
+      ['conversation.personal_owner_id', null],
+    ]);
+    expect(calls).toContainEqual([
+      'or',
+      ['conversation_id.is.null,conversation.not.is.null'],
+    ]);
+    expect(calls).toContainEqual(['eq', ['conversation_id', CHAT]]);
   });
 });

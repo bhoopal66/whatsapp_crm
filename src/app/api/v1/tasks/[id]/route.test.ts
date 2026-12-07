@@ -22,6 +22,8 @@ import { GET, PATCH } from './route';
 const TASK = '11111111-1111-4111-8111-111111111111';
 const USER = '33333333-3333-4333-8333-333333333333';
 const UPDATED = '2026-12-05T10:00:00+00:00';
+const CHAT = '44444444-4444-4444-8444-444444444444';
+const KEEP_NOT_PERSONAL = 'conversation_id.is.null,conversation.not.is.null';
 
 const TASK_ROW = {
   id: TASK,
@@ -46,9 +48,14 @@ function db() {
     from(table: string) {
       const b: Record<string, unknown> = {};
       const chain = () => b;
-      for (const f of ['eq', 'in', 'is'])
+      // PostgREST's answer to the personal-chat filter: a task whose chat
+      // embed came back null (a personal chat) is left out.
+      let personalHidden = false;
+      for (const f of ['eq', 'in', 'is', 'or'])
         b[f] = (...args: unknown[]) => {
           m.calls.push([table, f, args]);
+          if (f === 'or' && args[0] === KEEP_NOT_PERSONAL)
+            personalHidden = true;
           return b;
         };
       Object.assign(b, {
@@ -59,6 +66,14 @@ function db() {
         },
         maybeSingle: async () => {
           if (table === 'tasks' && m.deleted && m.taskReads++ > 0)
+            return { data: null, error: null };
+          const row = m.rows[table] as Record<string, unknown> | null;
+          if (
+            table === 'tasks' &&
+            personalHidden &&
+            row?.conversation_id &&
+            row.conversation === null
+          )
             return { data: null, error: null };
           return { data: m.rows[table] ?? null, error: null };
         },
@@ -122,6 +137,43 @@ describe('GET /api/v1/tasks/{id}', () => {
     m.rows.tasks = null;
     const missing = await GET(new Request('http://x'), ctx);
     expect(missing.status).toBe(404);
+  });
+
+  it('answers a task on a personal chat like an unknown id', async () => {
+    m.rows.tasks = { ...TASK_ROW, conversation_id: CHAT, conversation: null };
+    const r = await json(await GET(new Request('http://x'), ctx));
+    expect(r.status).toBe(404);
+    expect(r.body.error).toEqual({
+      code: 'not_found',
+      message: 'Task not found',
+    });
+    expect(m.calls).toContainEqual([
+      'tasks',
+      'is',
+      ['conversation.personal_owner_id', null],
+    ]);
+  });
+
+  it('still reads a task on a company chat', async () => {
+    m.rows.tasks = {
+      ...TASK_ROW,
+      conversation_id: CHAT,
+      conversation: { personal_owner_id: null },
+    };
+    const r = await json(await GET(new Request('http://x'), ctx));
+    expect(r.status).toBe(200);
+    expect(r.body.data.conversation_id).toBe(CHAT);
+    expect(r.body.data).not.toHaveProperty('conversation');
+  });
+});
+
+describe('PATCH /api/v1/tasks/{id} on a personal-chat task', () => {
+  it('answers 404 and writes nothing', async () => {
+    m.rows.tasks = { ...TASK_ROW, conversation_id: CHAT, conversation: null };
+    const r = await json(await patch({ status: 'done' }));
+    expect(r.status).toBe(404);
+    expect(r.body.error.message).toBe('Task not found');
+    expect(m.updates).toEqual([]);
   });
 });
 

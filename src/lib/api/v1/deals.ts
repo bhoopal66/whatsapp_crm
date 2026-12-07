@@ -20,6 +20,20 @@ export const DEAL_COLUMNS =
 export const TASK_COLUMNS =
   'id, kind, title, note, status, due_at, contact_id, conversation_id, deal_id, assigned_to, source, created_by, created_at, updated_at, completed_at';
 
+/**
+ * A task on a personal chat is as private as the chat (its title and
+ * note carry the chat's subject): the API reads tasks with this select
+ * and the filters of `PERSONAL_CHAT_TASK_FILTERS`. The embed comes back
+ * null for a personal chat, and the `or` keeps a task only when it has
+ * no chat or its chat survived. Filtered in the query, so a page stays
+ * full and the cursor stays right. serializeTask never shows the embed.
+ */
+export const TASK_READ_SELECT = `${TASK_COLUMNS}, conversation:conversations!left(personal_owner_id)`;
+export const PERSONAL_CHAT_TASK_FILTERS = {
+  embedIsNull: 'conversation.personal_owner_id',
+  keep: 'conversation_id.is.null,conversation.not.is.null',
+} as const;
+
 export interface ApiPerson {
   user_id: string;
   name: string | null;

@@ -303,6 +303,61 @@ describe('writeConversationChatTags', () => {
     });
   });
 
+  describe('expectedChatTagId', () => {
+    const UNTAGGED = { ...ROW, chat_tag_id: null, chat_sub_tag_id: null };
+
+    it('is conflict, writing nothing, when the tag read is not the one expected', async () => {
+      const { db, queries } = fakeDb({ read: { data: ROW, error: null } });
+      const res = await writeConversationChatTags(db, {
+        accountId: 'acc-1',
+        conversationId: 'conv-1',
+        next: NEXT,
+        expectedChatTagId: null,
+      });
+      expect(res).toEqual({ ok: false, reason: 'conflict' });
+      expect(queries).toHaveLength(1);
+    });
+
+    it('writes when the tag read is the one expected, or already the one asked for', async () => {
+      for (const [read, expected] of [
+        [ROW, 'new'],
+        [{ ...ROW, chat_tag_id: 'interested' }, 'cold'],
+      ] as const) {
+        const { db, queries } = fakeDb({
+          read: { data: read, error: null },
+          write: { data: { ...ROW, ...NEXT }, error: null },
+        });
+        const res = await writeConversationChatTags(db, {
+          accountId: 'acc-1',
+          conversationId: 'conv-1',
+          next: NEXT,
+          expectedChatTagId: expected,
+        });
+        expect(res.ok).toBe(true);
+        expect(queries[1]).toContainEqual(['update', NEXT]);
+      }
+    });
+
+    it('does not retry over a tag another writer set after the read', async () => {
+      const { db, queries } = fakeDb({
+        reads: [
+          { data: UNTAGGED, error: null },
+          { data: { ...ROW, chat_tag_id: 'lead' }, error: null },
+        ],
+        writes: [{ data: null, error: null }],
+      });
+      const res = await writeConversationChatTags(db, {
+        accountId: 'acc-1',
+        conversationId: 'conv-1',
+        next: NEXT,
+        expectedChatTagId: null,
+      });
+      expect(res).toEqual({ ok: false, reason: 'conflict' });
+      // read, the lost compare-and-set, the fresh read: no second write.
+      expect(queries).toHaveLength(3);
+    });
+  });
+
   describe('onlyIfUntagged', () => {
     const UNTAGGED = { ...ROW, chat_tag_id: null, chat_sub_tag_id: null };
 

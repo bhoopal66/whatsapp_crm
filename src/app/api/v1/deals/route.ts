@@ -177,7 +177,15 @@ export async function POST(request: Request) {
       if (error) throw error;
       if (!data)
         return fail('bad_request', 'conversation_id was not found', 400);
-      contactId ??= (data.contact_id as string | null) ?? null;
+      // A contact given must be the chat's own: one customer per deal.
+      const chatContact = (data.contact_id as string | null) ?? null;
+      if (contactId && chatContact && chatContact !== contactId)
+        return fail(
+          'bad_request',
+          "'contact_id' is not the contact of 'conversation_id'",
+          400
+        );
+      contactId ??= chatContact;
       if (ownerUserId === undefined)
         ownerUserId = (data.assigned_agent_id as string | null) ?? null;
     }

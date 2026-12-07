@@ -27,7 +27,13 @@ import {
   keysetFilter,
   buildPage,
 } from '@/lib/api/v1/pagination';
-import { TASK_COLUMNS, loadPeople, serializeTask } from '@/lib/api/v1/deals';
+import {
+  PERSONAL_CHAT_TASK_FILTERS,
+  TASK_COLUMNS,
+  TASK_READ_SELECT,
+  loadPeople,
+  serializeTask,
+} from '@/lib/api/v1/deals';
 import { readIdempotencyKey } from '@/lib/api/v1/message-keys';
 import { isUuid } from '@/lib/chat/mentions';
 import { parseTaskFilters, zonedInstant } from '@/lib/api/v1/list-filters';
@@ -54,10 +60,13 @@ export async function GET(request: Request) {
         "'status' must be open, done or cancelled",
         400
       );
+    // A task on a personal chat is never listed (TASK_READ_SELECT).
     let query = ctx.supabase
       .from('tasks')
-      .select(TASK_COLUMNS)
-      .eq('account_id', ctx.accountId);
+      .select(TASK_READ_SELECT)
+      .eq('account_id', ctx.accountId)
+      .is(PERSONAL_CHAT_TASK_FILTERS.embedIsNull, null)
+      .or(PERSONAL_CHAT_TASK_FILTERS.keep);
     if (status) query = query.eq('status', status);
     for (const key of [
       'contact_id',
@@ -167,7 +176,11 @@ export async function POST(request: Request) {
     );
 
     // Each link must be this account's; a personal chat is not public.
+    // The links must also name one customer: a contact given, the chat's
+    // and the deal's (where they have one) must agree.
     const db = ctx.supabase;
+    const contactGiven = link.contact_id;
+    let chatContact: string | null = null;
     if (link.conversation_id) {
       const { data, error } = await db
         .from('conversations')
@@ -179,7 +192,14 @@ export async function POST(request: Request) {
       if (error) throw error;
       if (!data)
         return fail('bad_request', 'conversation_id was not found', 400);
-      link.contact_id ??= (data.contact_id as string | null) ?? null;
+      chatContact = (data.contact_id as string | null) ?? null;
+      if (contactGiven && chatContact && chatContact !== contactGiven)
+        return fail(
+          'bad_request',
+          "'contact_id' is not the contact of 'conversation_id'",
+          400
+        );
+      link.contact_id ??= chatContact;
       link.assigned_to ??= (data.assigned_agent_id as string | null) ?? null;
     }
     if (link.deal_id) {
@@ -191,7 +211,20 @@ export async function POST(request: Request) {
         .maybeSingle();
       if (error) throw error;
       if (!data) return fail('bad_request', 'deal_id was not found', 400);
-      link.contact_id ??= (data.contact_id as string | null) ?? null;
+      const dealContact = (data.contact_id as string | null) ?? null;
+      if (contactGiven && dealContact && dealContact !== contactGiven)
+        return fail(
+          'bad_request',
+          "'contact_id' is not the contact of 'deal_id'",
+          400
+        );
+      if (chatContact && dealContact && dealContact !== chatContact)
+        return fail(
+          'bad_request',
+          "'conversation_id' and 'deal_id' belong to different contacts",
+          400
+        );
+      link.contact_id ??= dealContact;
     }
     if (link.contact_id) {
       const { data, error } = await db
