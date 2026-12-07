@@ -85,6 +85,7 @@ import { enqueueInboundPush, shouldPushInbound } from '@/lib/push/inbound';
 import { assignChatFromCallHistory } from '@/lib/pbx/assign-from-calls';
 import {
   BROADCAST_POOL_KEY,
+  assignBroadcastReply,
   loadAssignmentSettings,
   rotateAssign,
 } from '@/lib/assignment/rotation';
@@ -548,6 +549,7 @@ async function flagBroadcastReplyIfAny(
   recipientId: string;
   broadcastId: string;
   followUpFlowId: string | null;
+  replyAssigneeId: string | null;
 } | null> {
   try {
     // Most recent outbound broadcast in this account that hasn't
@@ -557,7 +559,7 @@ async function flagBroadcastReplyIfAny(
     const { data: recs, error } = await supabaseAdmin()
       .from('broadcast_recipients')
       .select(
-        'id, status, broadcast_id, broadcasts!inner(account_id, follow_up_flow_id)'
+        'id, status, broadcast_id, broadcasts!inner(account_id, follow_up_flow_id, reply_assignee_id)'
       )
       .eq('contact_id', contactId)
       .eq('broadcasts.account_id', accountId)
@@ -591,19 +593,61 @@ async function flagBroadcastReplyIfAny(
 
     // PostgREST types an embedded to-one relation as an object or an
     // array depending on how it inferred the FK; read it either way.
-    const parent = Array.isArray(row.broadcasts)
-      ? row.broadcasts[0]
-      : row.broadcasts;
+    const parent = (
+      Array.isArray(row.broadcasts) ? row.broadcasts[0] : row.broadcasts
+    ) as
+      | {
+          follow_up_flow_id?: string | null;
+          reply_assignee_id?: string | null;
+        }
+      | null
+      | undefined;
     return {
       recipientId: row.id,
       broadcastId: row.broadcast_id,
-      followUpFlowId:
-        (parent as { follow_up_flow_id?: string | null } | null | undefined)
-          ?.follow_up_flow_id ?? null,
+      followUpFlowId: parent?.follow_up_flow_id ?? null,
+      replyAssigneeId: parent?.reply_assignee_id ?? null,
     };
   } catch (err) {
     console.error('flagBroadcastReplyIfAny failed:', err);
     return null;
+  }
+}
+
+/**
+ * A campaign that names a person (broadcasts.reply_assignee_id, migration
+ * 404): its FIRST reply hands a chat nobody holds to that person. Unlike
+ * the rotation below, an engaged chat (human_engaged_at) is NOT skipped:
+ * the admin chose this person for this campaign. The SQL re-checks under
+ * the row lock that the chat is unassigned, a company chat, and the
+ * person still live staff. True only when the chat went to them; false
+ * (nobody named, already held, refused, failed) lets the pool run.
+ * Awaited inside the route's after(); never throws.
+ */
+export async function assignBroadcastReplyToNamed(
+  accountId: string,
+  conversation: { id: string; assigned_agent_id?: string | null },
+  campaign: { broadcastId: string; replyAssigneeId: string | null }
+): Promise<boolean> {
+  if (!campaign.replyAssigneeId || conversation.assigned_agent_id) {
+    return false;
+  }
+  try {
+    const result = await assignBroadcastReply(supabaseAdmin(), {
+      accountId,
+      conversationId: conversation.id,
+      broadcastId: campaign.broadcastId,
+    });
+    if (result.reason === 'error') {
+      console.error(
+        '[webhook] broadcast reply assignment failed:',
+        result.error
+      );
+    }
+    return result.reason === 'assigned';
+  } catch (err) {
+    console.error('[webhook] broadcast reply assignment failed:', err);
+    return false;
   }
 }
 
@@ -1333,7 +1377,14 @@ async function runInboundMessage(
     inboundChannelId: channel.id,
   });
   if (campaignReply && !(await salesAnswersOff(salesChat))) {
-    await rotateBroadcastReply(accountId, conversation);
+    // A person the campaign names (404) wins over the pool; when they
+    // cannot take the chat (left, or no longer staff) the pool still runs.
+    const given = await assignBroadcastReplyToNamed(
+      accountId,
+      conversation,
+      campaignReply
+    );
+    if (!given) await rotateBroadcastReply(accountId, conversation);
   }
 
   // Campaign reply sorting (migration 148, docs/jev-insights.md): Jev
