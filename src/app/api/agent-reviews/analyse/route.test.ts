@@ -177,6 +177,26 @@ describe('POST /api/agent-reviews/analyse', () => {
     expect(mocks.generateReply).not.toHaveBeenCalled();
   });
 
+  it('answers a failing candidates RPC as 503, never with the database wording', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'canceling statement due to statement timeout' },
+    });
+    const res = await post({ agentId: AGENT, kind: 'call', targetId: CALL });
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(await res.json())).not.toContain('statement');
+    expect(mocks.generateReply).not.toHaveBeenCalled();
+  });
+
+  it('answers not_new_agent as 409', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'not_new_agent' },
+    });
+    const res = await post({ agentId: AGENT, kind: 'call', targetId: CALL });
+    expect(res.status).toBe(409);
+  });
+
   it('never reaches the model with the Assistant off', async () => {
     mocks.enabled.mockResolvedValue(false);
     const res = await post({ agentId: AGENT, kind: 'call', targetId: CALL });

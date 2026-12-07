@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 
 import { AnalysisReport } from '@/components/call-analysis/analysis-report';
 import { Button } from '@/components/ui/button';
+import { savedAnalysisFrom } from '@/lib/call-analysis/saved-answer';
 import type { CallAnalysisView } from '@/lib/call-analysis/view';
 
 export function CallAnalysisPanel({ callId }: { callId: string }) {
@@ -43,11 +44,14 @@ export function CallAnalysisPanel({ callId }: { callId: string }) {
 
   useEffect(() => {
     let live = true;
+    // A new call must not show the previous call's report or error.
+    setAnalysis(null);
+    setError(null);
+    setLoading(true);
     void (async () => {
       try {
         const { res, data } = await call(false);
-        if (live && res.ok && data.status === 'done' && data.analysis)
-          setAnalysis(data.analysis);
+        if (live) setAnalysis(savedAnalysisFrom(res.ok, data));
       } catch {
         // No saved report shown; the button still works.
       } finally {

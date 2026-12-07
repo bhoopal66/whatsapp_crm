@@ -90,9 +90,12 @@ function as(role: AccountRole) {
   });
 }
 
-function setup(saved: Record<string, unknown> | null) {
+function setup(
+  saved: Record<string, unknown> | null,
+  callExtra: Record<string, unknown> = {}
+) {
   rls = createFakeDb(
-    { calls: [call(CALL)] },
+    { calls: [{ ...call(CALL), ...callExtra }] },
     { pbx_sees_all_calls: async () => ({ data: reviewer, error: null }) }
   );
   service = createFakeDb({
@@ -156,6 +159,32 @@ describe('reading a saved analysis', () => {
     reviewer = true;
     setup(SAVED);
     as('viewer');
+    const body = await (await post()).json();
+    expect(body.analysis.coaching.score).toBe(6);
+  });
+
+  it('keeps the coaching from a reviewer on their own call', async () => {
+    reviewer = true;
+    setup(SAVED, { user_id: 'user-1' });
+    as('agent');
+    const res = await post();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.analysis.coaching).toBeNull();
+    expect(JSON.stringify(body)).not.toContain('volumes');
+  });
+
+  it("sends the coaching to a reviewer on someone else's call", async () => {
+    reviewer = true;
+    setup(SAVED, { user_id: 'user-2' });
+    as('agent');
+    const body = await (await post()).json();
+    expect(body.analysis.coaching.score).toBe(6);
+  });
+
+  it('sends the coaching to a team leader on their own call', async () => {
+    setup(SAVED, { user_id: 'user-1' });
+    as('team_leader');
     const body = await (await post()).json();
     expect(body.analysis.coaching.score).toBe(6);
   });

@@ -32,6 +32,7 @@ import {
   type ChatRow,
   chatTranscript,
 } from '@/lib/agent-reviews/chat-transcript';
+import { candidatesErrorResponse } from '@/lib/agent-reviews/candidates-error';
 import { signAnalysis } from '@/lib/agent-reviews/signature';
 import type { Candidates } from '@/lib/agent-reviews/types';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
@@ -100,11 +101,10 @@ export async function POST(request: Request) {
     const cand = await ctx.supabase.rpc('agent_review_candidates', {
       p_agent: agentId,
     });
-    if (cand.error)
-      return NextResponse.json(
-        { error: cand.error.message, code: cand.error.message },
-        { status: cand.error.message === 'not_new_agent' ? 409 : 403 }
-      );
+    if (cand.error) {
+      const refused = candidatesErrorResponse(cand.error.message);
+      return NextResponse.json(refused.body, { status: refused.status });
+    }
     const candidates = cand.data as Candidates;
     const listed =
       kind === 'call'

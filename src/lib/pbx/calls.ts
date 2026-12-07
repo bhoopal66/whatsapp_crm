@@ -586,7 +586,8 @@ export async function jsonObject(
 }
 
 /** The PBX's address for the Linkus SDK, without a trailing slash. */
-export const pbxUrl = (baseUrl: string) => baseUrl.trim().replace(/(?<!\/)\/+$/, '');
+export const pbxUrl = (baseUrl: string) =>
+  baseUrl.trim().replace(/(?<!\/)\/+$/, '');
 
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -631,6 +632,8 @@ export interface VisibleCall {
   created_at?: string;
   contact_id: string | null;
   remote_number: string | null;
+  /** The profile's auth id the call belongs to, when it has one. */
+  user_id?: string | null;
 }
 
 /** The call as the caller's client shows it (pbx_can_view_call), or null. */
@@ -641,7 +644,7 @@ export async function visibleCall(
   const { data, error } = await rls
     .from('calls')
     .select(
-      'id, account_id, recording_state, started_at, created_at, contact_id, remote_number'
+      'id, account_id, recording_state, started_at, created_at, contact_id, remote_number, user_id'
     )
     .eq('id', id)
     .maybeSingle();

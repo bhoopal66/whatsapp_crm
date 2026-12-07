@@ -10,6 +10,7 @@
 
 import { NextResponse } from 'next/server';
 
+import { candidatesErrorResponse } from '@/lib/agent-reviews/candidates-error';
 import { visibleReviewTargets } from '@/lib/agent-reviews/visible';
 import type { Candidates } from '@/lib/agent-reviews/types';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
@@ -25,26 +26,8 @@ export async function GET(request: Request) {
       p_agent: agentId,
     });
     if (error) {
-      if (error.message === 'not_team_leader')
-        return NextResponse.json(
-          {
-            error: 'Only the agent’s team leader picks conversations.',
-            code: 'not_team_leader',
-          },
-          { status: 403 }
-        );
-      if (error.message === 'not_new_agent')
-        return NextResponse.json(
-          {
-            error: 'This agent is past their first 30 days.',
-            code: 'not_new_agent',
-          },
-          { status: 409 }
-        );
-      return NextResponse.json(
-        { error: 'The conversations could not be loaded.' },
-        { status: 503 }
-      );
+      const refused = candidatesErrorResponse(error.message);
+      return NextResponse.json(refused.body, { status: refused.status });
     }
     const all = data as Candidates;
     const visible = await visibleReviewTargets(ctx.supabase, {

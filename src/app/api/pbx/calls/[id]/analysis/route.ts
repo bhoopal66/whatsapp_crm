@@ -80,7 +80,10 @@ export async function POST(
     const reviewer = await seesAllCalls(ctx);
     if (!hasMinRole(ctx.role, 'agent') && !reviewer)
       return fail('Only an agent or above can read a call analysis', 403);
-    const seesCoaching = reviewer || hasMinRole(ctx.role, 'team_leader');
+    // The agent on the call never sees their own score, switch or not.
+    const seesCoaching =
+      hasMinRole(ctx.role, 'team_leader') ||
+      (reviewer && call.user_id !== ctx.userId);
 
     const body = (await request.json().catch(() => null)) as {
       run?: unknown;
