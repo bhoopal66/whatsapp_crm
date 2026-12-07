@@ -85,6 +85,7 @@ function setZip(chat: string, more: TestZipEntry[] = []) {
 }
 
 type Result = { data?: unknown; error: unknown };
+const HANG = Symbol('hang');
 interface Mock {
   admin: WaHistoryAdmin;
   rpc: ReturnType<typeof vi.fn>;
@@ -96,16 +97,17 @@ interface Mock {
 function makeAdmin(
   opts: {
     list?: () => Result;
-    upload?: (path: string) => Result;
+    upload?: (path: string) => Result | typeof HANG;
     finish?: (status: string) => Result | Promise<Result>;
-    add?: () => Result;
+    beat?: () => Result | Promise<Result>;
+    add?: () => Result | Promise<Result>;
   } = {}
 ): Mock {
   const calls: unknown[][] = [];
   const uploads: Mock['uploads'] = [];
   const removed: Mock['removed'] = [];
-  const rpc = vi.fn(async (name: string, params: Record<string, unknown>) => {
-    calls.push(['rpc', name, params]);
+  // Like supabase-js: the call is a thenable with `abortSignal`.
+  const answer = async (name: string, params: Record<string, unknown>) => {
     if (name === 'wa_history_messages_add') {
       if (opts.add) return opts.add();
       const rows = params.p_rows as unknown[];
@@ -113,7 +115,13 @@ function makeAdmin(
     }
     if (name === 'wa_history_import_finish' && opts.finish)
       return opts.finish(params.p_status as string);
+    if (name === 'wa_history_import_heartbeat' && opts.beat) return opts.beat();
     return { data: null, error: null };
+  };
+  const rpc = vi.fn((name: string, params: Record<string, unknown>) => {
+    calls.push(['rpc', name, params]);
+    const p = answer(name, params);
+    return Object.assign(p, { abortSignal: () => p });
   });
   const from = (bucket: string) => ({
     list: async (...a: unknown[]) => {
@@ -140,6 +148,7 @@ function makeAdmin(
       };
     },
     upload: async (path: string, body: AsyncIterable<Buffer>, o: unknown) => {
+      if (opts.upload?.(path) === HANG) return new Promise(() => {});
       const chunks: Buffer[] = [];
       for await (const c of body) chunks.push(c);
       calls.push(['upload', bucket, path, o]);
@@ -149,7 +158,12 @@ function makeAdmin(
         body: Buffer.concat(chunks).toString(),
         opts: o,
       });
-      return opts.upload?.(path) ?? { data: { path }, error: null };
+      return (
+        (opts.upload?.(path) as Result | undefined) ?? {
+          data: { path },
+          error: null,
+        }
+      );
     },
     remove: async (paths: string[]) => {
       calls.push(['remove', bucket, paths]);
@@ -232,11 +246,12 @@ describe('runImport', () => {
       chat_name: 'Customer',
     };
     expect(res).toEqual({ status: 'done', counts });
-    expect(m.calls[0]).toEqual([
+    expect(m.calls.find((c) => c[0] === 'list')).toEqual([
       'list',
       'wa-history-staging',
       PREFIX,
       { limit: 100 },
+      { signal: expect.any(AbortSignal) },
     ]);
     expect(requests[0]).toMatchObject({
       source: 'android_crypt15',
@@ -673,6 +688,126 @@ describe('runImport', () => {
     expect(text).not.toContain(PHONE);
     // The key went to the extractor, and only there.
     expect(requests.map((r) => r.key)).toEqual([KEY, KEY, KEY]);
+  });
+});
+
+describe('runImport: one at a time, heartbeat, deadlines', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const beats = (m: Mock) =>
+    m.rpc.mock.calls.filter((c) => c[0] === 'wa_history_import_heartbeat');
+  /** The next extractor call waits until `release` is called. */
+  function holdExtractor() {
+    let release!: (o: ExtractOutcome) => void;
+    const held = new Promise<ExtractOutcome>((r) => (release = r));
+    extract.mockImplementationOnce(async (req) => {
+      requests.push(req);
+      return held;
+    });
+    return (o: ExtractOutcome = { ok: false, code: 'bad_key' }) => release(o);
+  }
+
+  it('ends a second run busy without the extractor, then accepts a third', async () => {
+    const release = holdExtractor();
+    const m1 = makeAdmin();
+    const first = run(m1);
+    await vi.waitFor(() => expect(extract).toHaveBeenCalledTimes(1));
+    const m2 = makeAdmin();
+    expect(await run(m2)).toEqual({ status: 'failed', code: 'busy' });
+    expect(extract).toHaveBeenCalledTimes(1);
+    expect(m2.calls.filter((c) => c[0] !== 'rpc' && c[0] !== 'remove')).toEqual(
+      []
+    );
+    expect(beats(m2)).toEqual([]);
+    expect(finishes(m2).map((c) => c[1])).toEqual([
+      expect.objectContaining({ p_status: 'failed', p_error: 'busy' }),
+    ]);
+    release();
+    expect(await first).toEqual({ status: 'failed', code: 'bad_key' });
+    expect((await run(makeAdmin())).status).toBe('done');
+    expect(extract).toHaveBeenCalledTimes(2);
+  });
+
+  it('releases the guard when the run throws', async () => {
+    extract.mockRejectedValueOnce(new Error('unexpected'));
+    expect(await run(makeAdmin())).toEqual({
+      status: 'failed',
+      code: 'internal',
+    });
+    expect((await run(makeAdmin())).status).toBe('done');
+  });
+
+  it('beats at start and every minute, never after the run ends', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    const release = holdExtractor();
+    let refused = 0;
+    const m = makeAdmin({
+      beat: () => {
+        refused++;
+        return Promise.reject(new Error('down'));
+      },
+    });
+    const p = run(m);
+    await vi.waitFor(() => expect(extract).toHaveBeenCalledTimes(1));
+    expect(beats(m)).toEqual([
+      ['wa_history_import_heartbeat', { p_import: IMPORT }],
+    ]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(beats(m)).toHaveLength(2);
+    release();
+    // A refused beat does not fail the run.
+    expect(await p).toEqual({ status: 'failed', code: 'bad_key' });
+    expect(refused).toBe(2);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(beats(m)).toHaveLength(2);
+  });
+
+  it('ends the run timeout when an RPC never settles', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    let reached!: () => void;
+    const hit = new Promise<void>((r) => (reached = r));
+    const m = makeAdmin({
+      add: () => {
+        reached();
+        return new Promise(() => {});
+      },
+    });
+    const p = run(m);
+    await hit;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await p).toEqual({ status: 'failed', code: 'timeout' });
+    expect(finishes(m).map((c) => c[1])).toEqual([
+      expect.objectContaining({ p_status: 'failed', p_error: 'timeout' }),
+    ]);
+    expectCleanedUp(m);
+  });
+
+  it('ends the run timeout when a media upload never settles', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    setZip(
+      chatJson([msg('m1', { media: true, mime: 'image/jpeg', data: 'a.jpg' })]),
+      [{ name: 'media/a.jpg', data: 'a' }]
+    );
+    let reached!: () => void;
+    const hit = new Promise<void>((r) => (reached = r));
+    const m = makeAdmin({
+      upload: () => {
+        reached();
+        return HANG;
+      },
+    });
+    const p = run(m);
+    await hit;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(await p).toEqual({ status: 'failed', code: 'timeout' });
+    expect(adds(m)).toHaveLength(0);
   });
 });
 

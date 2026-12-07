@@ -14,7 +14,12 @@ import type { Readable } from 'node:stream';
 import yauzl from 'yauzl';
 
 export const ZIP_MAX_ENTRIES = 200_000;
-export const CHAT_JSON_MAX_BYTES = 512 * 1024 ** 2;
+/**
+ * About 150,000 messages of one chat. chat.json is parsed whole inside the
+ * shared app process (heap ≈ 2.7× the text, the event loop blocked while
+ * it parses), so this stays well under what one request may cost.
+ */
+export const CHAT_JSON_MAX_BYTES = 64 * 1024 ** 2;
 export const MANIFEST_MAX_BYTES = 64 * 1024 ** 2;
 export const CALLS_JSON_MAX_BYTES = 64 * 1024 ** 2;
 
@@ -51,11 +56,15 @@ export interface ZipMediaInfo {
 }
 
 export interface ExtractorZip {
-  chatJson: string;
+  /**
+   * chat.json and calls.json (as sent, a JSON list of call objects; null
+   * when absent) as text, handed over once: the zip drops its references,
+   * so the text dies with the caller's parse instead of living as long as
+   * the zip. A second call throws `bad_zip`.
+   */
+  takeJson(): { chatJson: string; callsJson: string | null };
   /** sha256 (hex) of chat.json's bytes. */
   chatSha256: string;
-  /** calls.json as sent (a JSON list of call objects); null when absent. */
-  callsJson: string | null;
   manifest: ExtractorManifest;
   /** Keyed by entry name, `media/<path>`. */
   media: Map<string, ZipMediaInfo>;
@@ -225,10 +234,18 @@ export async function readExtractorZip(
       if (name.startsWith('media/') && !name.endsWith('/'))
         media.set(name, { name, size: entry.uncompressedSize });
 
-    return {
+    let json: { chatJson: string; callsJson: string | null } | null = {
       chatJson: chat.buf.toString('utf8'),
-      chatSha256: chat.sha256,
       callsJson: calls ? calls.buf.toString('utf8') : null,
+    };
+    return {
+      takeJson: () => {
+        const taken = json;
+        if (!taken) throw new WaHistoryZipError('bad_zip');
+        json = null;
+        return taken;
+      },
+      chatSha256: chat.sha256,
       manifest: parseManifest(manifestRaw.buf.toString('utf8')),
       media,
       openMedia: async (name) => {

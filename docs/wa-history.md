@@ -90,6 +90,8 @@ opening in the browser.
 
 - Backup up to 1 GiB, key file 1 KiB, `wa.db` 256 MiB, media zip 4 GiB.
 - One import at a time for the whole server; a second answers "busy".
+- One chat of up to 64 MiB of messages (about 150,000); a larger one fails
+  as too large.
   One import per customer at a time.
 - An import has 20 minutes (`WA_EXTRACTOR_DEADLINE_SECONDS`). One that
   stops reporting progress for 10 minutes (for example, the app restarted

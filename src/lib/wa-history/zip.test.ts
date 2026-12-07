@@ -6,7 +6,12 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { buildZip, type TestZipEntry } from './test-zip';
-import { isSafeEntryName, readExtractorZip, WaHistoryZipError } from './zip';
+import {
+  CHAT_JSON_MAX_BYTES,
+  isSafeEntryName,
+  readExtractorZip,
+  WaHistoryZipError,
+} from './zip';
 
 const dir = mkdtempSync(join(tmpdir(), 'wa-history-zip-test-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -49,7 +54,9 @@ describe('readExtractorZip', () => {
         { name: 'media/', data: '' },
       ])
     );
-    expect(z.chatJson).toBe(CHAT);
+    expect(z.takeJson()).toEqual({ chatJson: CHAT, callsJson: null });
+    // Handed over once: the zip keeps no copy of the text.
+    expect(() => z.takeJson()).toThrow(WaHistoryZipError);
     expect(z.chatSha256).toBe(createHash('sha256').update(CHAT).digest('hex'));
     expect(z.manifest).toEqual({
       upstream: '66e0161',
@@ -106,6 +113,21 @@ describe('readExtractorZip', () => {
     ).toBe('chat_too_large');
   });
 
+  it('refuses a chat.json just over 64 MiB by default', async () => {
+    expect(CHAT_JSON_MAX_BYTES).toBe(64 * 1024 ** 2);
+    // Only the declared size is large: refused before a byte is read.
+    const sized = (declaredSize: number) =>
+      readExtractorZip(
+        zipFile([
+          { name: 'chat.json', data: CHAT, deflate: true, declaredSize },
+          { name: 'manifest.json', data: MANIFEST },
+        ])
+      );
+    expect(await codeOf(sized(CHAT_JSON_MAX_BYTES + 1))).toBe('chat_too_large');
+    // At the cap it is read (and then caught lying about its size).
+    expect(await codeOf(sized(CHAT_JSON_MAX_BYTES))).toBe('bad_zip');
+  });
+
   it('refuses an entry whose bytes do not match its declared size', async () => {
     const p = zipFile([
       { name: 'chat.json', data: CHAT, deflate: true, declaredSize: 5 },
@@ -135,10 +157,10 @@ describe('readExtractorZip', () => {
     const z = await readExtractorZip(
       zipFile([...base, { name: 'calls.json', data: calls, deflate: true }])
     );
-    expect(z.callsJson).toBe(calls);
+    expect(z.takeJson().callsJson).toBe(calls);
     z.close();
     const none = await readExtractorZip(zipFile(base));
-    expect(none.callsJson).toBeNull();
+    expect(none.takeJson().callsJson).toBeNull();
     none.close();
     expect(
       await codeOf(

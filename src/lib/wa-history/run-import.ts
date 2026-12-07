@@ -6,7 +6,14 @@
  * `after()`, so the import is already `running`.
  *
  * Never throws: every failure finishes the import `failed` with a code
- * (`^[a-z_]{1,40}$`, never free text). Whatever happens, the zip is
+ * (`^[a-z_]{1,40}$`, never free text). One import at a time in this
+ * process (parsing chat.json is heavy): a second ends `busy` before it
+ * reads anything. While a run is alive it beats
+ * `wa_history_import_heartbeat` every minute, so the database can tell a
+ * run cut off by a restart (stale after 10 minutes without a beat). After
+ * extraction nothing can hang it: every RPC and Storage call has its own
+ * deadline (RPC_TIMEOUT_MS, one upload UPLOAD_TIMEOUT_MS) and ends the
+ * run `timeout`. Whatever happens, the zip is
  * closed, all four staged objects are removed and the temp dir deleted.
  * Logs carry ids, counts, durations and codes only: never the phone
  * number, message text or the backup's key. The key is passed to the
@@ -73,12 +80,78 @@ export const INSERT_BATCH_JSON_BYTES = 5 * 1024 * 1024;
 
 const CODE_RE = /^[a-z_]{1,40}$/;
 
+/** Each RPC and Storage call (but an upload) ends within this ... */
+export const RPC_TIMEOUT_MS = 60_000;
+/** ... one media upload within this ... */
+export const UPLOAD_TIMEOUT_MS = 120_000;
+/** ... and a live run beats this often (stale after 10 minutes). */
+export const HEARTBEAT_MS = 60_000;
+
+/** Whether this process is running an import (one at a time). */
+let importActive = false;
+
 /** A failure that finishes the import with `code`. */
 class ImportFailure extends Error {
   constructor(readonly code: string) {
     super(code);
     this.name = 'ImportFailure';
   }
+}
+
+/**
+ * `call`'s answer, or `timedOut()` once `ms` have passed: then `call`'s
+ * signal is aborted too, for a client that takes one.
+ */
+function withDeadline<T>(
+  ms: number,
+  call: (signal: AbortSignal) => PromiseLike<T>,
+  timedOut: () => Error = () => new ImportFailure('timeout')
+): Promise<T> {
+  const ctl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return new Promise<T>((resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(timedOut());
+      ctl.abort();
+    }, ms);
+    Promise.resolve(call(ctl.signal)).then(resolve, reject);
+  }).finally(() => clearTimeout(timer));
+}
+
+/**
+ * `admin` for `storeMedia`, each upload raced against UPLOAD_TIMEOUT_MS
+ * (storage-js takes no signal on upload). Only `storage.from(b).upload`
+ * is wrapped; everything else reaches the real client.
+ */
+function withUploadDeadline(admin: WaHistoryAdmin): WaHistoryAdmin {
+  const from = (bucket: string) => {
+    const api = admin.storage.from(bucket);
+    const upload: typeof api.upload = (...a) =>
+      withDeadline(UPLOAD_TIMEOUT_MS, () => api.upload(...a));
+    return Object.assign(Object.create(api) as typeof api, { upload });
+  };
+  return {
+    rpc: admin.rpc.bind(admin),
+    storage: Object.assign(
+      Object.create(admin.storage) as WaHistoryAdmin['storage'],
+      { from }
+    ),
+  };
+}
+
+/**
+ * chat.json and calls.json parsed. Synchronous, and the only holder of the
+ * text: it is garbage once this returns, before any row or media is stored.
+ */
+function parseExtracted(
+  zip: ExtractorZip,
+  phoneDigits: string
+): { chats: ReturnType<typeof parseChatJson>; calls: WaHistoryRow[] } {
+  const { chatJson, callsJson } = zip.takeJson();
+  return {
+    chats: parseChatJson(chatJson, phoneDigits),
+    calls: callsJson === null ? [] : parseCallsJson(callsJson),
+  };
 }
 
 export function stagingPrefix(accountId: string, importId: string): string {
@@ -263,12 +336,34 @@ export async function runImport(args: {
   let result:
     | { status: 'done'; counts: WaHistoryCounts }
     | { status: 'failed'; code: string };
+  const rpc = (fn: string, params: Record<string, unknown>) =>
+    withDeadline(RPC_TIMEOUT_MS, (signal) =>
+      admin.rpc(fn, params).abortSignal(signal)
+    );
+  const beat = () => {
+    rpc('wa_history_import_heartbeat', { p_import: importId }).then(
+      ({ error }) => {
+        if (error) console.error(`${tag} heartbeat code=heartbeat_failed`);
+      },
+      (err: unknown) => console.error(`${tag} heartbeat code=${codeOf(err)}`)
+    );
+  };
+  // Taken here, released last in `finally`: only by the run that took it.
+  const owner = !importActive;
+  if (owner) importActive = true;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
 
   try {
+    if (!owner) throw new ImportFailure('busy');
+    beat();
+    heartbeat = setInterval(beat, HEARTBEAT_MS);
+    heartbeat.unref();
+
     // Exact sizes: the extractor sends each part with a fixed length.
-    const { data: listed, error: listError } = await staging().list(prefix, {
-      limit: 100,
-    });
+    const { data: listed, error: listError } = await withDeadline(
+      RPC_TIMEOUT_MS,
+      (signal) => staging().list(prefix, { limit: 100 }, { signal })
+    );
     if (listError || !listed)
       throw new ImportFailure('staging_download_failed');
     const sizes = new Map<string, number>();
@@ -282,9 +377,14 @@ export async function runImport(args: {
       return {
         size,
         open: async () => {
-          const { data, error } = await staging()
-            .download(`${prefix}/${name}`)
-            .asStream();
+          const { data, error } = await withDeadline(
+            RPC_TIMEOUT_MS,
+            (signal) =>
+              staging()
+                .download(`${prefix}/${name}`, {}, { signal })
+                .asStream(),
+            () => new ExtractorPartError('timeout')
+          );
           if (error || !data)
             throw new ExtractorPartError('staging_download_failed');
           return data as ReadableStream<Uint8Array>;
@@ -312,12 +412,11 @@ export async function runImport(args: {
     console.info(`${tag} extracted ms=${Date.now() - started}`);
 
     zip = await readExtractorZip(extracted.zipPath);
-    const chats = parseChatJson(zip.chatJson, phoneDigits);
-    const calls = zip.callsJson === null ? [] : parseCallsJson(zip.callsJson);
+    const { chats, calls } = parseExtracted(zip, phoneDigits);
     const messages = chats.flatMap((c) => c.messages);
 
     await storeMedia(
-      admin,
+      withUploadDeadline(admin),
       zip,
       messages,
       `account-${accountId}/wa-history/${contactId}`
@@ -327,7 +426,7 @@ export async function runImport(args: {
     let inserted = 0;
     let duplicate = 0;
     for (const batch of batchRows(rows)) {
-      const { data, error } = await admin.rpc('wa_history_messages_add', {
+      const { data, error } = await rpc('wa_history_messages_add', {
         p_import: importId,
         p_rows: batch,
       });
@@ -345,7 +444,7 @@ export async function runImport(args: {
       media_missing_count: rows.filter((r) => r.media_missing).length,
       chat_name: chats.find((c) => c.chatName)?.chatName ?? null,
     };
-    const { error: finishError } = await admin.rpc('wa_history_import_finish', {
+    const { error: finishError } = await rpc('wa_history_import_finish', {
       p_import: importId,
       p_status: 'done',
       p_error: null,
@@ -362,7 +461,7 @@ export async function runImport(args: {
     const code = codeOf(err);
     console.error(`${tag} failed code=${code} ms=${Date.now() - started}`);
     try {
-      const { error } = await admin.rpc('wa_history_import_finish', {
+      const { error } = await rpc('wa_history_import_finish', {
         p_import: importId,
         p_status: 'failed',
         p_error: code,
@@ -375,14 +474,15 @@ export async function runImport(args: {
     }
     result = { status: 'failed', code };
   } finally {
+    clearInterval(heartbeat);
     try {
       zip?.close();
     } catch {
       console.error(`${tag} cleanup code=zip_close_failed`);
     }
     try {
-      const { error } = await staging().remove(
-        STAGED_PARTS.map((p) => `${prefix}/${p}`)
+      const { error } = await withDeadline(RPC_TIMEOUT_MS, () =>
+        staging().remove(STAGED_PARTS.map((p) => `${prefix}/${p}`))
       );
       if (error) console.error(`${tag} cleanup code=staging_remove_failed`);
     } catch {
@@ -395,6 +495,7 @@ export async function runImport(args: {
         console.error(`${tag} cleanup code=temp_remove_failed`);
       }
     }
+    if (owner) importActive = false;
   }
   return result;
 }

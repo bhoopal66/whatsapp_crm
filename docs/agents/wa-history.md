@@ -22,8 +22,14 @@ reaches the customer or a WhatsApp chat. No AI is called, so
   lock table and the API; keep it and this file in step.
 - `src/lib/wa-history/extractor-client.ts` — the app's client
   (`WA_EXTRACTOR_URL` / `WA_EXTRACTOR_TOKEN`, read at call time).
-- `run-import.ts` — the background half; `parse.ts` — `chat.json` into
-  rows (pure); `zip.ts` — reads the sidecar's answer zip; `housekeeping.ts`
+- `run-import.ts` — the background half: one import at a time per app
+  process (a second ends `busy` before it touches the extractor), a
+  `wa_history_import_heartbeat` every 60 s while alive, and a deadline on
+  every RPC and Storage call (60 s, one upload 120 s; past it the run ends
+  `timeout`); `parse.ts` — `chat.json` into rows (pure); `zip.ts` — reads
+  the sidecar's answer zip (`chat.json` at most 64 MiB, else
+  `chat_too_large`; its text is handed over once and dropped after the
+  parse); `housekeeping.ts`
   — the hourly sweep; `ui.ts` — pure logic for the dialog (limits, error
   line per code, polling); `http.ts`, `test-db.ts`, `test-zip.ts` — shared
   helpers.
