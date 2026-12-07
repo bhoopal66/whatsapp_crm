@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -29,6 +29,11 @@ import {
   sendReopenedDraft,
   type SaveDraftResult,
 } from '@/lib/broadcasts/draft-send';
+import {
+  keepReplyAssignee,
+  replyAssigneeOptions,
+} from '@/lib/broadcasts/reply-assignee';
+import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { readContactsAudience } from '@/lib/broadcasts/audience-handoff';
 import { readRecycleAudience } from '@/lib/recycle/handoff';
 import { Check } from 'lucide-react';
@@ -72,6 +77,20 @@ function NewBroadcastWizard() {
   const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
   const [quietHours, setQuietHours] = useState<QuietHours | null>(null);
   const [followUpFlowId, setFollowUpFlowId] = useState<string | null>(null);
+  const [chosenReplyAssignee, setReplyAssigneeId] = useState<string | null>(
+    null
+  );
+  // A draft may name someone who has since left or become a viewer:
+  // once the members list is in (never empty for a signed-in admin),
+  // a person no longer on offer reads as nobody, everywhere below.
+  const { members } = useWorkspaceMembers();
+  const replyAssigneeId = useMemo(
+    () =>
+      members.length
+        ? keepReplyAssignee(chosenReplyAssignee, replyAssigneeOptions(members))
+        : chosenReplyAssignee,
+    [members, chosenReplyAssignee]
+  );
   // Track D U14: the draft row this wizard continues, so "Save draft"
   // updates it and a send claims (deletes) it first.
   const [draftId, setDraftId] = useState<string | null>(draftParam);
@@ -138,6 +157,7 @@ function NewBroadcastWizard() {
       }
       setQuietHours(state.quietHours);
       setFollowUpFlowId(state.followUpFlowId);
+      setReplyAssigneeId(state.replyAssigneeId);
       if (state.csvDropped) toast.message(t('toastDraftCsvDropped'));
       setCurrentStep(draftResumeStep(state, found !== null));
     })();
@@ -194,6 +214,7 @@ function NewBroadcastWizard() {
           scheduledAt,
           quietHours,
           followUpFlowId,
+          replyAssigneeId,
           onCampaignCreated,
           fromDraft: !!draftId,
         }),
@@ -271,6 +292,7 @@ function NewBroadcastWizard() {
       scheduledAt,
       quietHours,
       followUpFlowId,
+      replyAssigneeId,
     });
     const fields = {
       name: name.trim(),
@@ -290,6 +312,7 @@ function NewBroadcastWizard() {
       header_media_url: headerMediaUrl.trim() || null,
       quiet_hours: quietHours,
       follow_up_flow_id: followUpFlowId,
+      reply_assignee_id: replyAssigneeId,
     };
     return saveDraft({
       draftId: id,
@@ -452,6 +475,8 @@ function NewBroadcastWizard() {
               onQuietHoursChange={setQuietHours}
               followUpFlowId={followUpFlowId}
               onFollowUpFlowIdChange={setFollowUpFlowId}
+              replyAssigneeId={replyAssigneeId}
+              onReplyAssigneeIdChange={setReplyAssigneeId}
               onSend={handleSend}
               onSaveDraft={handleSaveDraft}
               onBack={() => setCurrentStep(2)}

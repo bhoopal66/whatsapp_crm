@@ -112,6 +112,22 @@ campaign reply arrives, that run keeps the message — one active run per
 contact is a database invariant, and interrupting a conversation in
 progress is worse than answering a campaign reply late.
 
+#### Who gets the replies
+
+The same card has **Who gets the replies** above the Flow picker. Pick
+one person and each recipient's **first** reply to that campaign is
+assigned to them (migration 404); the campaign page names them. Only
+live staff are offered: an agent, team leader, admin or the owner who
+is not deactivated. Viewers and bank guests are never offered, and the
+database refuses them. A saved draft that names someone who has since
+left reopens with nobody chosen.
+
+A chat that already belongs to someone stays with that person, and so
+does a chat the customer's last caller gets through the call rule
+("chat follows the caller", migration 171). The AI agent does not
+answer a chat that is assigned to a person, so with someone chosen the
+replies wait for them rather than for the bot.
+
 ### 4. Turn the AI agent on
 
 Settings → AI Agents → Auto-reply. Everything on this page that is not the

@@ -21,6 +21,7 @@ const base = (audience: AudienceConfig): DraftInput => ({
   scheduledAt: new Date('2030-01-01T10:00:00Z'),
   quietHours: { start: '21:00', end: '08:00', tz: 'Asia/Dubai' },
   followUpFlowId: 'flow-1',
+  replyAssigneeId: 'user-7',
 });
 
 describe('draft round trip', () => {
@@ -88,6 +89,35 @@ describe('deserializeDraft', () => {
     expect(d.audience.chatTagMatch).toBe('any');
     expect(d.template).toBeNull();
     expect(d.variables).toEqual({});
+  });
+});
+
+describe('reply assignee in a draft', () => {
+  it('keeps the chosen person through JSON', () => {
+    const back = deserializeDraft(
+      JSON.parse(JSON.stringify(serializeDraft(base({ type: 'all' }))))
+    )!;
+    expect(back.replyAssigneeId).toBe('user-7');
+  });
+
+  it('reads an older draft without the field as nobody', () => {
+    const { replyAssigneeId: _r, ...old } = serializeDraft(
+      base({ type: 'all' })
+    );
+    void _r;
+    const back = deserializeDraft(JSON.parse(JSON.stringify(old)))!;
+    expect(back.replyAssigneeId).toBeNull();
+    expect(back.followUpFlowId).toBe('flow-1');
+  });
+
+  it('reads a non-string as nobody', () => {
+    for (const bad of [42, true, { id: 'user-7' }, ['user-7'], null]) {
+      const stored = {
+        ...JSON.parse(JSON.stringify(serializeDraft(base({ type: 'all' })))),
+        replyAssigneeId: bad,
+      };
+      expect(deserializeDraft(stored)!.replyAssigneeId).toBeNull();
+    }
   });
 });
 

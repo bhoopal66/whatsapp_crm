@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a broadcast can send its replies to one person (**Migration required: 404**)
+
+- The broadcast wizard's last step has **Who gets the replies** in the "When they reply" card. An admin picks one staff member (an agent, team leader, admin or the owner who is not deactivated), or leaves it on "No one in particular". The confirm dialog and the broadcast's page name the person.
+- Each recipient's first reply to that broadcast is assigned to the chosen person, so it shows in their Inbox. The AI assistant does not answer a chat that is assigned to a person.
+- A chat that someone already holds stays with them, and a chat the customer's last caller gets through the call rule stays with that caller.
+- **Migration required:** apply `supabase/migrations/404_broadcast_reply_assignee.sql` before the new build (needs 236, 256, 286 and 331).
+
 ### Added: WhatsApp history import from a phone backup
 
 - **Migration required:** apply `400_wa_history.sql` once, after 262 (it restates 262's `privacy_objects_unreferenced`; re-applying 262 later needs 400 re-applied).
