@@ -335,6 +335,8 @@ export const waHistoryUrls = {
     `${base(contactId)}/imports/${encodeURIComponent(importId)}/start`,
   cancel: (contactId: string, importId: string) =>
     `${base(contactId)}/imports/${encodeURIComponent(importId)}/cancel`,
+  uploadToken: (contactId: string, importId: string) =>
+    `${base(contactId)}/imports/${encodeURIComponent(importId)}/upload-token`,
   export: (contactId: string, format: 'json' | 'csv') =>
     `${base(contactId)}/export?format=${format}`,
 };
