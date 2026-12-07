@@ -90,6 +90,8 @@ interface Mock {
   admin: WaHistoryAdmin;
   rpc: ReturnType<typeof vi.fn>;
   uploads: { bucket: string; path: string; body: string; opts: unknown }[];
+  /** Every upload call, answered or not: its path. */
+  attempts: string[];
   removed: { bucket: string; paths: string[] }[];
   calls: unknown[][];
 }
@@ -105,6 +107,7 @@ function makeAdmin(
 ): Mock {
   const calls: unknown[][] = [];
   const uploads: Mock['uploads'] = [];
+  const attempts: string[] = [];
   const removed: Mock['removed'] = [];
   // Like supabase-js: the call is a thenable with `abortSignal`.
   const answer = async (name: string, params: Record<string, unknown>) => {
@@ -148,6 +151,7 @@ function makeAdmin(
       };
     },
     upload: async (path: string, body: AsyncIterable<Buffer>, o: unknown) => {
+      attempts.push(path);
       if (opts.upload?.(path) === HANG) return new Promise(() => {});
       const chunks: Buffer[] = [];
       for await (const c of body) chunks.push(c);
@@ -172,7 +176,7 @@ function makeAdmin(
     },
   });
   const admin = { rpc, storage: { from } } as unknown as WaHistoryAdmin;
-  return { admin, rpc, uploads, removed, calls };
+  return { admin, rpc, uploads, attempts, removed, calls };
 }
 
 function run(m: Mock, key: string | null = KEY) {
@@ -365,20 +369,144 @@ describe('runImport', () => {
     expect(rows[3].media_path).toBe(rows[0].media_path);
   });
 
-  it('fails with storage_upload_failed on another upload error', async () => {
+  it('skips one media file that fails to upload and finishes', async () => {
+    const media = { media: true, mime: 'image/jpeg', message_type: 1 };
+    setZip(
+      chatJson([
+        msg('m1', { ...media, data: 'a.jpg' }),
+        msg('m2', { ...media, data: 'bad.jpg' }),
+        msg('m3', { ...media, data: 'c.jpg' }),
+        msg('m4', { ...media, data: 'bad.jpg' }),
+      ]),
+      [
+        { name: 'media/a.jpg', data: 'a' },
+        { name: 'media/bad.jpg', data: 'bad' },
+        { name: 'media/c.jpg', data: 'c' },
+      ]
+    );
+    const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+    const folder = `account-${ACCOUNT}/wa-history/${CONTACT}`;
+    const m = makeAdmin({
+      upload: (path) =>
+        path.includes(sha('bad'))
+          ? { data: null, error: { message: 'boom', status: 500 } }
+          : { data: { path }, error: null },
+    });
+    const res = await run(m);
+    expect(res).toMatchObject({
+      status: 'done',
+      counts: { media_count: 2, media_missing_count: 2 },
+    });
+    // The failed entry is tried once, not again for m4.
+    expect(m.attempts).toEqual([
+      `${folder}/${sha('a')}.jpg`,
+      `${folder}/${sha('bad')}.jpg`,
+      `${folder}/${sha('c')}.jpg`,
+    ]);
+    const rows = addedRows(m);
+    expect(rows.map((r) => r.media_path)).toEqual([
+      `${folder}/${sha('a')}.jpg`,
+      null,
+      `${folder}/${sha('c')}.jpg`,
+      null,
+    ]);
+    for (const r of [rows[1], rows[3]])
+      expect(r).toMatchObject({
+        media_missing: true,
+        media_size: null,
+        media_sha256: null,
+      });
+    expect(rows[2]).toMatchObject({ media_missing: false, media_size: 1 });
+    // The count is logged; never a path, a name or a hash.
+    const logged = JSON.stringify(logs.flatMap((l) => l.mock.calls));
+    expect(logged).toContain('upload_failed=1');
+    expect(logged).not.toContain('bad.jpg');
+    expect(logged).not.toContain(sha('bad'));
+  });
+
+  it('skips a thrown upload too', async () => {
     setZip(
       chatJson([msg('m1', { media: true, mime: 'image/jpeg', data: 'a.jpg' })]),
       [{ name: 'media/a.jpg', data: 'a' }]
     );
     const m = makeAdmin({
-      upload: () => ({ data: null, error: { message: 'boom', status: 500 } }),
+      upload: () => {
+        throw new Error('socket hang up');
+      },
     });
+    expect(await run(m)).toMatchObject({
+      status: 'done',
+      counts: { media_count: 0, media_missing_count: 1 },
+    });
+    expect(addedRows(m)[0]).toMatchObject({
+      media_path: null,
+      media_missing: true,
+    });
+  });
+
+  /** n media messages, each its own entry `f<i>.jpg` with bytes `b<i>`. */
+  function manyMedia(n: number) {
+    const ids = Array.from({ length: n }, (_, i) => i);
+    setZip(
+      chatJson(
+        ids.map((i) =>
+          msg(`m${i}`, { media: true, mime: 'image/jpeg', data: `f${i}.jpg` })
+        )
+      ),
+      ids.map((i) => ({ name: `media/f${i}.jpg`, data: `b${i}` }))
+    );
+    const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+    return (ok: number[]) =>
+      makeAdmin({
+        upload: (path) =>
+          ok.some((i) => path.includes(sha(`b${i}`)))
+            ? { data: { path }, error: null }
+            : { data: null, error: { message: 'down', status: 503 } },
+      });
+  }
+
+  it('fails with storage_upload_failed after five failures in a row', async () => {
+    const m = manyMedia(6)([]);
     expect(await run(m)).toEqual({
       status: 'failed',
       code: 'storage_upload_failed',
     });
+    expect(m.attempts).toHaveLength(5);
     expect(adds(m)).toHaveLength(0);
     expectCleanedUp(m);
+  });
+
+  it('a success resets the count of failures in a row', async () => {
+    // Four fail, one succeeds, four more fail: never five in a row.
+    const m = manyMedia(9)([4]);
+    expect(await run(m)).toMatchObject({
+      status: 'done',
+      counts: { media_count: 1, media_missing_count: 8 },
+    });
+    expect(m.attempts).toHaveLength(9);
+    expect(JSON.stringify(logs.flatMap((l) => l.mock.calls))).toContain(
+      'upload_failed=8'
+    );
+  });
+
+  it.each([
+    ['text/html', 'application/octet-stream'],
+    ['image/svg+xml', 'application/octet-stream'],
+    ['image/png; charset=x', 'image/png'],
+    ['IMAGE/JPEG', 'image/jpeg'],
+    ['image/png, text/html', 'application/octet-stream'],
+    [null, 'application/octet-stream'],
+  ])('stores media claimed as %s as %s', async (mime, stored) => {
+    setZip(chatJson([msg('m1', { media: true, mime, data: 'a.bin' })]), [
+      { name: 'media/a.bin', data: 'a' },
+    ]);
+    const m = makeAdmin();
+    expect((await run(m)).status).toBe('done');
+    expect(m.uploads.map((u) => u.opts)).toEqual([
+      { upsert: false, contentType: stored },
+    ]);
+    // The row keeps what the backup said.
+    expect(addedRows(m)[0].media_mime).toBe(mime);
   });
 
   it('marks a media entry absent from the zip as missing', async () => {
@@ -470,6 +598,43 @@ describe('runImport', () => {
     });
   });
 
+  it('leaves thumb_path null when the thumbnail fails to upload', async () => {
+    setZip(
+      chatJson([
+        msg('m1', {
+          media: true,
+          mime: 'video/mp4',
+          message_type: 3,
+          data: 'v.mp4',
+          thumb: 'thumbnails/t.jpg',
+        }),
+      ]),
+      [
+        { name: 'media/v.mp4', data: 'vid' },
+        { name: 'media/thumbnails/t.jpg', data: 'thumb' },
+      ]
+    );
+    const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+    const folder = `account-${ACCOUNT}/wa-history/${CONTACT}`;
+    const m = makeAdmin({
+      upload: (path) =>
+        path.includes(sha('thumb'))
+          ? { data: null, error: { message: 'boom', status: 500 } }
+          : { data: { path }, error: null },
+    });
+    expect(await run(m)).toMatchObject({
+      status: 'done',
+      counts: { media_count: 1, media_missing_count: 0 },
+    });
+    expect(addedRows(m)[0]).toMatchObject({
+      thumb_path: null,
+      media_path: `${folder}/${sha('vid')}.mp4`,
+      media_size: 3,
+      media_sha256: sha('vid'),
+      media_missing: false,
+    });
+  });
+
   it('stores a contact card .vcf like any other media', async () => {
     // As upstream writes it (android_handler.py _process_vcard_row) after
     // the worker strips the media root.
@@ -499,7 +664,10 @@ describe('runImport', () => {
     expect(m.uploads.map((u) => [u.bucket, u.path, u.body])).toEqual([
       ['wa-history-media', path, 'BEGIN:VCARD'],
     ]);
-    expect(m.uploads[0].opts).toMatchObject({ contentType: 'text/x-vcard' });
+    // text/x-vcard is not on safeStoredMime's list: stored as a download.
+    expect(m.uploads[0].opts).toMatchObject({
+      contentType: 'application/octet-stream',
+    });
     expect(addedRows(m)[0]).toMatchObject({
       kind: 'contact',
       media_path: path,
@@ -787,7 +955,7 @@ describe('runImport: one at a time, heartbeat, deadlines', () => {
     expectCleanedUp(m);
   });
 
-  it('ends the run timeout when a media upload never settles', async () => {
+  it('skips a media upload that never settles and finishes', async () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
     });
@@ -806,8 +974,14 @@ describe('runImport: one at a time, heartbeat, deadlines', () => {
     const p = run(m);
     await hit;
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(await p).toEqual({ status: 'failed', code: 'timeout' });
-    expect(adds(m)).toHaveLength(0);
+    expect(await p).toMatchObject({
+      status: 'done',
+      counts: { media_count: 0, media_missing_count: 1 },
+    });
+    expect(addedRows(m)[0]).toMatchObject({
+      media_path: null,
+      media_missing: true,
+    });
   });
 });
 

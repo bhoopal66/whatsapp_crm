@@ -4,7 +4,9 @@
  * absolute name, a `..` segment, a backslash or NUL in a name, a symlink
  * (unix mode in the external attributes), a duplicate name, an encrypted
  * entry, more than ZIP_MAX_ENTRIES entries, a chat.json over
- * CHAT_JSON_MAX_BYTES or a calls.json over CALLS_JSON_MAX_BYTES. yauzl checks every entry's bytes against its
+ * CHAT_JSON_MAX_BYTES or a calls.json over CALLS_JSON_MAX_BYTES, and media
+ * that would expand past MEDIA_ENTRY_MAX_BYTES for one entry or
+ * MEDIA_TOTAL_MAX_BYTES for all (`too_large`). yauzl checks every entry's bytes against its
  * declared size (`validateEntrySizes`). Nothing is ever extracted to
  * disk: media is streamed entry by entry. Every refusal is a code.
  */
@@ -22,6 +24,14 @@ export const ZIP_MAX_ENTRIES = 200_000;
 export const CHAT_JSON_MAX_BYTES = 64 * 1024 ** 2;
 export const MANIFEST_MAX_BYTES = 64 * 1024 ** 2;
 export const CALLS_JSON_MAX_BYTES = 64 * 1024 ** 2;
+/**
+ * One `media/` entry (WhatsApp's own file limit) and all of them together
+ * (what the sidecar's work area can hold): each entry is streamed to
+ * Storage, so these bound what one bundle can write there. Checked on the
+ * declared size, which yauzl holds the real bytes to.
+ */
+export const MEDIA_ENTRY_MAX_BYTES = 2 * 1024 ** 3;
+export const MEDIA_TOTAL_MAX_BYTES = 8 * 1024 ** 3;
 
 export type WaHistoryZipCode =
   | 'bad_zip'
@@ -30,6 +40,7 @@ export type WaHistoryZipCode =
   | 'too_many_entries'
   | 'chat_too_large'
   | 'calls_too_large'
+  | 'too_large'
   | 'missing_chat'
   | 'bad_manifest';
 
@@ -142,11 +153,15 @@ export async function readExtractorZip(
     maxEntries?: number;
     chatMaxBytes?: number;
     callsMaxBytes?: number;
+    mediaEntryMaxBytes?: number;
+    mediaTotalMaxBytes?: number;
   } = {}
 ): Promise<ExtractorZip> {
   const maxEntries = limits.maxEntries ?? ZIP_MAX_ENTRIES;
   const chatMax = limits.chatMaxBytes ?? CHAT_JSON_MAX_BYTES;
   const callsMax = limits.callsMaxBytes ?? CALLS_JSON_MAX_BYTES;
+  const mediaEntryMax = limits.mediaEntryMaxBytes ?? MEDIA_ENTRY_MAX_BYTES;
+  const mediaTotalMax = limits.mediaTotalMaxBytes ?? MEDIA_TOTAL_MAX_BYTES;
   let zip: yauzl.ZipFile;
   try {
     zip = await yauzl.openPromise(path, {
@@ -230,9 +245,15 @@ export async function readExtractorZip(
         )
       : null;
     const media = new Map<string, ZipMediaInfo>();
+    let mediaTotal = 0;
     for (const [name, entry] of entries)
-      if (name.startsWith('media/') && !name.endsWith('/'))
-        media.set(name, { name, size: entry.uncompressedSize });
+      if (name.startsWith('media/') && !name.endsWith('/')) {
+        const size = entry.uncompressedSize;
+        mediaTotal += size;
+        if (size > mediaEntryMax || mediaTotal > mediaTotalMax)
+          throw new WaHistoryZipError('too_large');
+        media.set(name, { name, size });
+      }
 
     let json: { chatJson: string; callsJson: string | null } | null = {
       chatJson: chat.buf.toString('utf8'),

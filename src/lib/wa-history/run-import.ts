@@ -12,8 +12,8 @@
  * `wa_history_import_heartbeat` every minute, so the database can tell a
  * run cut off by a restart (stale after 10 minutes without a beat). After
  * extraction nothing can hang it: every RPC and Storage call has its own
- * deadline (RPC_TIMEOUT_MS, one upload UPLOAD_TIMEOUT_MS) and ends the
- * run `timeout`. Whatever happens, the zip is
+ * deadline (RPC_TIMEOUT_MS: ends the run `timeout`; one upload
+ * UPLOAD_TIMEOUT_MS: that upload failed, see below). Whatever happens, the zip is
  * closed, all four staged objects are removed and the temp dir deleted.
  * Logs carry ids, counts, durations and codes only: never the phone
  * number, message text or the backup's key. The key is passed to the
@@ -25,7 +25,10 @@
  * because the extractor client sends each part with a fixed length.
  * Media is hashed, then uploaded once per file to `wa-history-media` as
  * `account-<a>/wa-history/<contact>/<sha256>.<ext>` (upsert false; an
- * object already there is the same bytes, so "already exists" is success).
+ * object already there is the same bytes, so "already exists" is success),
+ * with the Content-Type `safeStoredMime` allows (never the backup's own
+ * claim). An upload that fails skips that file (the row stays
+ * `media_missing`); five failures in a row fail the import.
  * A message's thumbnail (`thumb`) is stored the same way into `thumb_path`
  * (`image/jpeg` only when its bytes are a JPEG); a missing one is no error.
  * `calls.json` records become `system` rows, `raw` verbatim.
@@ -37,6 +40,8 @@ import { rm } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+
+import { safeStoredMime } from '@/lib/storage/safe-mime';
 
 import {
   extractHistory,
@@ -229,6 +234,22 @@ interface StoredMedia {
   sha256: string;
 }
 
+/**
+ * This many uploads failing in a row means Storage itself is down: the
+ * import fails instead of finishing as a history with no media.
+ */
+export const MAX_UPLOAD_FAILURES_IN_A_ROW = 5;
+
+/**
+ * Uploads each entry's object and sets the rows' paths. An upload that
+ * fails (an error answer, a throw, its deadline) skips that entry: its
+ * rows keep `media_missing` (a thumbnail: `thumb_path` null) and it is
+ * never retried for another row. MAX_UPLOAD_FAILURES_IN_A_ROW failures
+ * with no success between them end the import `storage_upload_failed`;
+ * a zip error reading an entry always does (`WaHistoryZipError`). The
+ * stored type is `safeStoredMime` of the backup's own claim, never the
+ * claim itself. Returns how many uploads failed.
+ */
 async function storeMedia(
   admin: WaHistoryAdmin,
   zip: ExtractorZip,
@@ -238,63 +259,79 @@ async function storeMedia(
     thumbEntry: string | null;
   }[],
   folder: string
-): Promise<void> {
+): Promise<number> {
   const stored = new Map<string, StoredMedia>();
+  // An entry whose upload failed: skipped for every later row too.
+  const failed = new Set<string>();
   // Two entries with the same bytes are one object: upload it once.
   const uploaded = new Set<string>();
-  /** The entry's object, uploaded once; the content type from `typeOf`. */
+  let failures = 0;
+  let inARow = 0;
+  /** The entry's object, uploaded once (null: it failed); type from `typeOf`. */
   const store = async (
     entry: string,
     typeOf: (jpeg: boolean) => string
-  ): Promise<StoredMedia> => {
+  ): Promise<StoredMedia | null> => {
     let media = stored.get(entry);
     if (media) return media;
+    if (failed.has(entry)) return null;
     const { sha256, size, jpeg } = await hashEntry(zip, entry);
     const path = `${folder}/${sha256}.${mediaExtension(entry)}`;
-    let body: Readable | null = null;
-    if (!uploaded.has(path))
+    if (!uploaded.has(path)) {
+      let ok = false;
+      let body: Readable | null = null;
       try {
         body = await zip.openMedia(entry);
         const { error } = await admin.storage
           .from(WA_HISTORY_MEDIA_BUCKET)
           .upload(path, body, { upsert: false, contentType: typeOf(jpeg) });
-        if (error && !isAlreadyExists(error))
-          throw new ImportFailure('storage_upload_failed');
-        uploaded.add(path);
+        ok = !error || isAlreadyExists(error);
       } catch (err) {
-        if (err instanceof ImportFailure || err instanceof WaHistoryZipError)
-          throw err;
-        throw new ImportFailure('storage_upload_failed');
+        // A broken bundle, not Storage: the import fails.
+        if (err instanceof WaHistoryZipError) throw err;
       } finally {
         body?.destroy();
       }
+      if (!ok) {
+        failed.add(entry);
+        failures++;
+        if (++inARow >= MAX_UPLOAD_FAILURES_IN_A_ROW)
+          throw new ImportFailure('storage_upload_failed');
+        return null;
+      }
+      inARow = 0;
+      uploaded.add(path);
+    }
     media = { path, size, sha256 };
     stored.set(entry, media);
     return media;
   };
   for (const { row, mediaEntry, thumbEntry } of rows) {
-    // A thumbnail the bundle lacks is not an error and leaves
-    // media_missing alone: thumb_path just stays null.
+    // A thumbnail the bundle lacks, or one that failed to upload, is not
+    // an error and leaves media_missing alone: thumb_path just stays null.
     if (thumbEntry && zip.media.has(thumbEntry))
-      row.thumb_path = (
-        await store(thumbEntry, (jpeg) =>
-          jpeg ? 'image/jpeg' : 'application/octet-stream'
-        )
-      ).path;
+      row.thumb_path =
+        (
+          await store(thumbEntry, (jpeg) =>
+            jpeg ? 'image/jpeg' : 'application/octet-stream'
+          )
+        )?.path ?? null;
     if (!mediaEntry) continue;
     if (!zip.media.has(mediaEntry)) {
       row.media_missing = true;
       continue;
     }
-    const media = await store(
-      mediaEntry,
-      () => row.media_mime ?? 'application/octet-stream'
-    );
+    const media = await store(mediaEntry, () => safeStoredMime(row.media_mime));
+    if (!media) {
+      row.media_missing = true;
+      continue;
+    }
     row.media_path = media.path;
     row.media_size = media.size;
     row.media_sha256 = media.sha256;
     row.media_missing = false;
   }
+  return failures;
 }
 
 function codeOf(err: unknown): string {
@@ -415,7 +452,7 @@ export async function runImport(args: {
     const { chats, calls } = parseExtracted(zip, phoneDigits);
     const messages = chats.flatMap((c) => c.messages);
 
-    await storeMedia(
+    const uploadFailed = await storeMedia(
       withUploadDeadline(admin),
       zip,
       messages,
@@ -453,7 +490,7 @@ export async function runImport(args: {
     });
     if (finishError) throw new ImportFailure('internal');
     console.info(
-      `${tag} done rows=${counts.message_count} inserted=${inserted} duplicate=${duplicate} media=${counts.media_count} media_missing=${counts.media_missing_count} ms=${Date.now() - started}`
+      `${tag} done rows=${counts.message_count} inserted=${inserted} duplicate=${duplicate} media=${counts.media_count} media_missing=${counts.media_missing_count} upload_failed=${uploadFailed} ms=${Date.now() - started}`
     );
     result = { status: 'done', counts };
   } catch (err) {

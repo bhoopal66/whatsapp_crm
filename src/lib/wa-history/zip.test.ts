@@ -9,6 +9,8 @@ import { buildZip, type TestZipEntry } from './test-zip';
 import {
   CHAT_JSON_MAX_BYTES,
   isSafeEntryName,
+  MEDIA_ENTRY_MAX_BYTES,
+  MEDIA_TOTAL_MAX_BYTES,
   readExtractorZip,
   WaHistoryZipError,
 } from './zip';
@@ -170,6 +172,39 @@ describe('readExtractorZip', () => {
         )
       )
     ).toBe('calls_too_large');
+  });
+
+  it('caps one media entry and all media together', async () => {
+    const media = (sizes: number[]) =>
+      zipFile([
+        ...base,
+        ...sizes.map((n, i) => ({
+          name: `media/f${i}.bin`,
+          data: 'x'.repeat(n),
+        })),
+      ]);
+    const limits = { mediaEntryMaxBytes: 10, mediaTotalMaxBytes: 25 };
+    expect(await codeOf(readExtractorZip(media([11]), limits))).toBe(
+      'too_large'
+    );
+    expect(await codeOf(readExtractorZip(media([10, 10, 6]), limits))).toBe(
+      'too_large'
+    );
+    // At both caps it is read.
+    const z = await readExtractorZip(media([10, 10, 5]), limits);
+    expect(z.media.size).toBe(3);
+    z.close();
+    // Only the declared size is large: refused before a byte is read.
+    expect(MEDIA_ENTRY_MAX_BYTES).toBe(2 * 1024 ** 3);
+    expect(MEDIA_TOTAL_MAX_BYTES).toBe(8 * 1024 ** 3);
+    const declared = (declaredSize: number) =>
+      zipFile([
+        ...base,
+        { name: 'media/v.mp4', data: 'x', deflate: true, declaredSize },
+      ]);
+    expect(
+      await codeOf(readExtractorZip(declared(MEDIA_ENTRY_MAX_BYTES + 1)))
+    ).toBe('too_large');
   });
 
   it('refuses a file that is not a zip', async () => {

@@ -97,6 +97,19 @@ contact_id, from_me, wa_key_id)` (unique), so a repeat import counts
   duplicates and never doubles.
 - A media message's thumbnail is kept as `thumb_path`, beside
   `media_path`.
+- **Media storage rules** (`run-import.ts` `storeMedia`, `zip.ts`): an
+  object is stored with `safeStoredMime(media_mime)` as its Content-Type,
+  never the backup's own claim (Storage serves it on the app's origin);
+  the row's `media_mime` keeps what the backup said. A media upload that
+  fails (error answer, throw, or its 120 s deadline) skips that file: the
+  row stays `media_missing` with no path, a failed thumbnail leaves
+  `thumb_path` null, the entry is not retried for another row, and the
+  run's last log line counts `upload_failed` (a count only). Five failures
+  in a row (a success resets it) mean Storage is down and end the import
+  `storage_upload_failed`; a zip error reading an entry always fails it.
+  The zip reader refuses a bundle whose `media/` entries declare more than
+  2 GiB for one entry (`MEDIA_ENTRY_MAX_BYTES`) or 8 GiB in all
+  (`MEDIA_TOTAL_MAX_BYTES`) with `too_large`.
 - **Reads are RLS**: active account, staff only (not `bank_guest`), and
   `can_view_contact`. The service role reads nothing the caller could not.
   The two SELECT policies restate `can_view_contact` as set membership
