@@ -164,7 +164,11 @@ def test_loopback_listen_accept_and_connect_still_work():
         u.sendto(b"pong", u.getsockname())
         print(u.recv(4).decode())
     """)
-    assert out.split() == ["ping", "AF_INET", "pong"]
+    # `localhost` is ::1 first where /etc/hosts lists it so (a plain
+    # container): either loopback family shows name lookups still work.
+    ping, family, pong = out.split()
+    assert (ping, pong) == ("ping", "pong")
+    assert family in ("AF_INET", "AF_INET6")
 
 
 def test_asyncio_server_on_wildcard_like_uvicorn_still_works():

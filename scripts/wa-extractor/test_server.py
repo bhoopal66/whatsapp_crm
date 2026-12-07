@@ -749,9 +749,13 @@ async def stalled(body):
 
 
 async def trickle(body):
-    while True:  # never finishes: one byte at a time, forever
+    # The real body, one byte at a time: bytes keep arriving (so no
+    # per-read timeout would fire) and it stays valid multipart, but at
+    # this pace it cannot finish inside the upload limit.
+    for i in range(len(body) - 1):
         await asyncio.sleep(0.05)
-        yield body[:1]
+        yield body[i:i + 1]
+    await asyncio.sleep(3600)
 
 
 @pytest.mark.parametrize("pace", [stalled, trickle])
