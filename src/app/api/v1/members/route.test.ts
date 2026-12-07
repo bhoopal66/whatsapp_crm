@@ -6,6 +6,7 @@ const m = vi.hoisted(() => ({
   requireApiKey: vi.fn(),
   calls: [] as [string, string, unknown[]][],
   lists: {} as Record<string, unknown[]>,
+  counts: {} as Record<string, number>,
 }));
 
 vi.mock('@/lib/auth/api-context', () => ({ requireApiKey: m.requireApiKey }));
@@ -20,13 +21,17 @@ function db() {
   return {
     from(table: string) {
       const b: Record<string, unknown> = {};
-      for (const f of ['select', 'eq', 'in', 'is', 'limit'])
+      for (const f of ['select', 'eq', 'in', 'is', 'limit', 'order'])
         b[f] = (...args: unknown[]) => {
           m.calls.push([table, f, args]);
           return b;
         };
       b.then = (r: (v: unknown) => unknown) =>
-        Promise.resolve({ data: m.lists[table] ?? [], error: null }).then(r);
+        Promise.resolve({
+          data: m.lists[table] ?? [],
+          count: m.counts[table] ?? (m.lists[table] ?? []).length,
+          error: null,
+        }).then(r);
       return b;
     },
   };
@@ -40,6 +45,7 @@ const get = (q = '') => GET(new Request(`http://x/api/v1/members${q}`));
 
 beforeEach(() => {
   m.calls = [];
+  m.counts = {};
   m.lists = {
     profiles: [
       { user_id: A, full_name: 'Omar', account_role: 'agent' },
@@ -64,7 +70,10 @@ describe('GET /api/v1/members', () => {
     const res = await get();
     expect(res.status).toBe(200);
     expect(
-      has('profiles', 'select', ['user_id, full_name, account_role'])
+      has('profiles', 'select', [
+        'user_id, full_name, account_role',
+        { count: 'exact' },
+      ])
     ).toBe(true);
     expect(has('profiles', 'eq', ['account_id', 'acct'])).toBe(true);
     expect(has('profiles', 'is', ['deactivated_at', null])).toBe(true);
@@ -96,6 +105,34 @@ describe('GET /api/v1/members', () => {
     const res = await get(q);
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toContain(message);
+  });
+
+  it.each(['profiles', 'teams', 'team_members'])(
+    'a %s read cut short by the row cap is a 500, not a partial roster',
+    async (table) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      m.counts[table] = (m.lists[table] ?? []).length + 1;
+      const res = await get();
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.error.code).toBe('internal');
+      expect(body.error.message).toBe('Failed to list members');
+      expect(body.data).toBeUndefined();
+    }
+  );
+
+  it('asks for exact counts and a stable profile order', async () => {
+    await get();
+    for (const t of ['profiles', 'teams', 'team_members'])
+      expect(
+        m.calls.some(
+          ([tt, f, a]) =>
+            tt === t &&
+            f === 'select' &&
+            (a[1] as { count?: string })?.count === 'exact'
+        )
+      ).toBe(true);
+    expect(has('profiles', 'order', ['user_id'])).toBe(true);
   });
 
   it('a read error is a 500 without detail', async () => {

@@ -54,7 +54,7 @@ export function buildRoster(
   const nameOf = new Map<string, string | null>();
   for (const p of profiles) {
     const user = str(p.user_id);
-    if (user) nameOf.set(user, str(p.full_name));
+    if (user && isStaffRole(p.account_role)) nameOf.set(user, str(p.full_name));
   }
   const teamById = new Map<string, Row>();
   for (const t of teams) {

@@ -72,6 +72,8 @@ describe('buildRoster', () => {
       memberships
     );
     expect(out.map((m) => m.name)).toEqual(['Huda', 'Omar', 'Sara', null]);
+    // GONE (a guest) leads T2, and Sara is in T2: never named as her leader.
+    expect(out.find((m) => m.user_id === B)?.team?.leader).toBeNull();
     for (const m of out)
       expect(Object.keys(m).sort()).toEqual([
         'leads',

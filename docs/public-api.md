@@ -940,8 +940,8 @@ Scope: `deals:read`. Keyset-paginated, newest first. Filters:
 created by them and assigned to nobody), `close_from` and `close_to`
 (the expected close date, inclusive, `YYYY-MM-DD`; a deal with no close
 date is left out by either) and `updated_since` (ISO 8601 with a time
-zone). A date that does not exist, or `close_from` after `close_to`, is
-`400 bad_request`. Each deal:
+zone). A date that does not exist, `close_from` after `close_to`, or a
+repeated parameter is `400 bad_request`. Each deal:
 
 ```json
 {
@@ -1050,7 +1050,11 @@ Scope: `tasks:read`. Keyset-paginated, newest first. Filters: `status`
 (`open` | `done` | `cancelled`), `contact_id`, `conversation_id`,
 `deal_id`, `assigned_to` (a user id), `due_before` and `due_after`
 (ISO 8601 with a time zone; `due_before` set to now lists the overdue
-ones; a task with no due time is left out by either). Each task: `{ id, kind, title,
+ones; a task with no due time is left out by either). `due_before` is
+exclusive (a task due exactly at that instant is left out) and
+`due_after` is inclusive. A malformed time, a repeated parameter, or a
+`due_after` that is not earlier than `due_before` (an equal pair
+included) is `400 bad_request`. Each task: `{ id, kind, title,
 note, status, due_at, contact_id, conversation_id, deal_id, assignee:
 { user_id, name } | null, source, created_at, updated_at, completed_at }`.
 `source` is `api` for a task this API created.
