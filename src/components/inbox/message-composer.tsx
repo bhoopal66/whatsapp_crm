@@ -926,11 +926,9 @@ export function MessageComposer({
       }
       if (!res.ok) {
         if (data.code === 'ai_not_configured') {
-          toast.error(
-            "AI isn't set up yet — enable it in AI Agents → Assistant."
-          );
+          toast.error(t('draftNotConfigured'));
         } else {
-          toast.error(data.error ?? "Couldn't draft a reply.");
+          toast.error(data.error ?? t('draftFailed'));
         }
         return;
       }

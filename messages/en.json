@@ -928,7 +928,9 @@
       "attachmentExpired": "This attachment was added too long ago to send and has been removed. Attach the file again.",
       "draftSources": "Based on: {titles}",
       "draftNoReply": "The assistant didn't return a reply.",
-      "draftReachFailed": "Couldn't reach the AI assistant."
+      "draftReachFailed": "Couldn't reach the AI assistant.",
+      "draftNotConfigured": "AI isn't set up yet — enable it in AI Agents → Assistant.",
+      "draftFailed": "Couldn't draft a reply."
     },
     "bubble": {
       "notDelivered": "Not delivered.",
