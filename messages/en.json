@@ -15400,6 +15400,7 @@
       "off": "The assistant is off for this workspace.",
       "noAi": "AI isn't set up yet. An admin can add a key in AI Agents → Assistant.",
       "noMessages": "There are no messages to work from yet.",
+      "personal": "The assistant isn't available in a personal chat.",
       "busy": "Too many requests. Wait a moment and try again.",
       "failed": "The assistant couldn't answer. Try again.",
       "toggle": "Couldn't change the setting."

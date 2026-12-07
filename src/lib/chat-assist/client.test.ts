@@ -141,6 +141,7 @@ describe('the card confirmation flow', () => {
     expect(cardErrorKey('EXPIRED')).toBe('expired');
     expect(cardErrorKey('HASH_MISMATCH')).toBe('changed');
     expect(cardErrorKey('PENDING_CAP')).toBe('busy');
+    expect(cardErrorKey('personal_chat')).toBe('refused');
     expect(cardErrorKey('whatever')).toBe('failed');
   });
 });

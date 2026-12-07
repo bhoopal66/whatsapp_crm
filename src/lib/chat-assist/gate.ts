@@ -45,6 +45,16 @@ export function canToggleChatAssist(role: AccountRole): boolean {
   return canEditSettings(role);
 }
 
+/**
+ * The HTTP 409 body for a personal chat (`personal_owner_id` set): the
+ * three chat routes refuse it before any model call, pending-action
+ * consume or tool handler, as the conversion score does.
+ */
+export const CHAT_ASSIST_PERSONAL_CHAT = {
+  error: 'The Assistant is not available in a personal chat.',
+  code: 'personal_chat',
+} as const;
+
 /** The HTTP answer for a refusal: 403 either way, with a code the panel words. */
 export function chatAssistRefusalBody(reason: ChatAssistRefusal): {
   error: string;

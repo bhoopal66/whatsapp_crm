@@ -19,7 +19,11 @@ import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { loadAiConfig } from '@/lib/ai/config';
 import { chatAssistBrainPort } from '@/lib/chat-assist/brain-server';
-import { chatAssistGate, chatAssistRefusalBody } from '@/lib/chat-assist/gate';
+import {
+  CHAT_ASSIST_PERSONAL_CHAT,
+  chatAssistGate,
+  chatAssistRefusalBody,
+} from '@/lib/chat-assist/gate';
 import { chatAssistHandlers } from '@/lib/chat-assist/handlers';
 import {
   chatAssistContext,
@@ -75,6 +79,31 @@ export async function POST(request: Request, { params }: Params) {
     const args = parseToolArgs(tool, body?.args);
     if (!args || args.conversationId !== conversationId)
       return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+
+    // RLS: a chat the caller cannot see is not found; a personal chat is
+    // refused before the pending action is consumed or a handler runs.
+    const { data: conversation, error: convErr } = await supabase
+      .from('conversations')
+      .select('id, personal_owner_id')
+      .eq('id', conversationId)
+      .maybeSingle();
+    if (convErr) {
+      console.error(
+        '[assist/chat/run] conversation lookup failed:',
+        convErr.code
+      );
+      return NextResponse.json(
+        { error: 'Failed to load the chat' },
+        { status: 500 }
+      );
+    }
+    if (!conversation)
+      return NextResponse.json({ error: 'Chat not found' }, { status: 404 });
+    if (
+      (conversation as { personal_owner_id: string | null })
+        .personal_owner_id !== null
+    )
+      return NextResponse.json(CHAT_ASSIST_PERSONAL_CHAT, { status: 409 });
 
     // brain_remember re-checks the brain (on, access, AI transfer for the
     // workspace's provider) in its handler; no config: it refuses.

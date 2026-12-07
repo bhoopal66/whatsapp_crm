@@ -174,6 +174,7 @@ export function cardErrorKey(
       return 'notFound';
     case 'refused':
     case 'WRONG_USER':
+    case 'personal_chat':
       return 'refused';
     case 'changed':
     case 'NOT_PENDING':
