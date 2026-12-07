@@ -147,6 +147,7 @@ describe('POST /api/agent-reviews', () => {
     ['not_team_leader', 403],
     ['not_agents_conversation', 404],
     ['already_reviewed', 409],
+    ['transcript_gone', 409],
   ])('passes on the refusal %s', async (message, status) => {
     mocks.adminRpc.mockResolvedValue({
       data: null,
@@ -194,5 +195,35 @@ describe('GET /api/agent-reviews', () => {
       },
     });
     expect((await GET()).status).toBe(403);
+  });
+
+  it('lists scores and notes, never the AI report columns', async () => {
+    const selected: string[] = [];
+    mocks.requireRole.mockResolvedValue({
+      accountId: A,
+      userId: LEADER,
+      role: 'team_leader',
+      supabase: {
+        rpc: async (fn: string) =>
+          fn === 'agent_review_access'
+            ? { data: { can_review: true, sees_all: false }, error: null }
+            : { data: [], error: null },
+        from: () => ({
+          select: (cols: string) => {
+            selected.push(cols);
+            return {
+              eq: () => ({
+                order: () => ({
+                  limit: async () => ({ data: [], error: null }),
+                }),
+              }),
+            };
+          },
+        }),
+      },
+    });
+    expect((await GET()).status).toBe(200);
+    expect(selected[0]).toContain('reviewer_score');
+    expect(selected[0]).not.toMatch(/insights|ai_coaching/);
   });
 });

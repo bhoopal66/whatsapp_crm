@@ -15866,11 +15866,15 @@
     "save": "Save review",
     "confirmSave": "Save this review? It can't be changed or deleted afterwards.",
     "saveFailed": "The review couldn't be saved. Try again.",
+    "reportLoading": "Loading the AI report…",
+    "reportFailed": "Couldn't load the AI report. Close and open the review to try again.",
+    "reportHidden": "The AI report opens only for people who can open this call or chat.",
     "refusals": {
       "quota_reached": "This agent already has 3 reviews.",
       "already_reviewed": "This conversation has already been reviewed.",
       "not_new_agent": "This agent is past their first 30 days.",
-      "bad_analysis": "The AI report has expired. Analyse again, or save without it."
+      "bad_analysis": "The AI report has expired. Analyse again, or save without it.",
+      "transcript_gone": "This call's transcript is no longer available, so it can't be reviewed."
     }
   }
 }

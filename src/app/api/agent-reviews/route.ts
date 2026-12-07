@@ -5,7 +5,10 @@
 //   → { access, newAgents, reviews }  what the screen shows this person:
 //   their access (can_review / sees_all), the new agents they may see,
 //   and the reviews RLS hands them (agent_review_can_view: the agent's
-//   team leader, the reviewer, HR roles, admins and owners).
+//   team leader, the reviewer, HR roles, admins and owners). Scores and
+//   notes only: the AI report (insights, ai_coaching) is not selectable
+//   here; it opens per review from GET /api/agent-reviews/{id}/report,
+//   only for someone who can open that call or chat.
 //
 // POST /api/agent-reviews  { agentId, kind, targetId, reviewerScore,
 //                            notes?, analysis?, pass? }
@@ -39,7 +42,7 @@ import {
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const REVIEW_COLUMNS =
-  'id, agent_id, reviewer_id, kind, call_id, conversation_id, happened_at, insights, ai_coaching, ai_score, reviewer_score, reviewer_notes, words_removed_at, created_at';
+  'id, agent_id, reviewer_id, kind, call_id, conversation_id, happened_at, ai_score, reviewer_score, reviewer_notes, words_removed_at, created_at';
 
 export async function GET() {
   try {

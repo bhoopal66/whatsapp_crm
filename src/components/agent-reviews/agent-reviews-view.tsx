@@ -6,7 +6,9 @@
 // report, scores it out of 10, adds notes and saves: final, no edit, no
 // delete. HR roles, admins and owners see every review, read-only. The
 // agent sees nothing. What comes back is RLS's call; this screen only
-// offers what the API answers.
+// offers what the API answers. A review's AI report is fetched when the
+// review is opened, and only someone who can open that call or chat gets
+// it; it stays in this screen's memory, never in a shared cache.
 
 import {
   ClipboardCheck,
@@ -24,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
   type AgentReview,
+  type AgentReviewReport,
   type Candidates,
   type NewAgent,
   REVIEW_NOTES_MAX,
@@ -42,6 +45,9 @@ interface Loaded {
 }
 
 type Pick = { kind: 'call' | 'chat'; id: string };
+
+/** A review's report as this screen holds it, by review id. */
+type ReportState = 'loading' | 'error' | AgentReviewReport;
 
 const DAY_MS = 86_400_000;
 
@@ -69,6 +75,40 @@ export function AgentReviewsView() {
   const [error, setError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<NewAgent | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [reports, setReports] = useState<Record<string, ReportState>>({});
+
+  // Once per review; a failed fetch is tried again on the next expand.
+  const loadReport = async (id: string) => {
+    setReports((m) => ({ ...m, [id]: 'loading' }));
+    let next: ReportState = 'error';
+    try {
+      const res = await fetch(
+        `/api/agent-reviews/${encodeURIComponent(id)}/report`,
+        { cache: 'no-store' }
+      );
+      if (res.ok) {
+        const body = (await res.json()) as AgentReviewReport;
+        if (
+          body.status === 'ok' ||
+          body.status === 'none' ||
+          body.status === 'hidden'
+        )
+          next = body;
+      }
+    } catch {
+      // stays 'error'
+    }
+    setReports((m) => ({ ...m, [id]: next }));
+  };
+  const toggle = (id: string) => {
+    if (open === id) {
+      setOpen(null);
+      return;
+    }
+    setOpen(id);
+    const known = reports[id];
+    if (known === undefined || known === 'error') void loadReport(id);
+  };
 
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -184,7 +224,7 @@ export function AgentReviewsView() {
                   type="button"
                   className="flex w-full flex-wrap items-center gap-2 p-3 text-start"
                   aria-expanded={open === r.id}
-                  onClick={() => setOpen(open === r.id ? null : r.id)}
+                  onClick={() => toggle(r.id)}
                 >
                   {r.kind === 'call' ? (
                     <Phone className="size-4 shrink-0" aria-hidden />
@@ -227,25 +267,10 @@ export function AgentReviewsView() {
                         </p>
                       </div>
                     )}
-                    {r.insights ? (
-                      <div className="bg-card-2 space-y-3 rounded-md p-2">
-                        <AnalysisReport
-                          insights={r.insights}
-                          coaching={r.ai_coaching}
-                          coachingNote={false}
-                        />
-                      </div>
-                    ) : r.words_removed_at ? (
-                      <p className="text-muted-foreground text-xs italic">
-                        {t('wordsRemoved', {
-                          when: when(r.words_removed_at, false),
-                        })}
-                      </p>
-                    ) : (
-                      <p className="text-muted-foreground text-xs italic">
-                        {t('noAiReport')}
-                      </p>
-                    )}
+                    <ReviewReport
+                      report={reports[r.id]}
+                      wordsRemovedAt={r.words_removed_at}
+                    />
                     <p className="text-muted-foreground text-xs">
                       {t('final')}
                     </p>
@@ -257,6 +282,50 @@ export function AgentReviewsView() {
         )}
       </section>
     </div>
+  );
+}
+
+/** A review's AI report, as the report route answered it. */
+function ReviewReport({
+  report,
+  wordsRemovedAt,
+}: {
+  report: ReportState | undefined;
+  wordsRemovedAt: string | null;
+}) {
+  const t = useTranslations('AgentReviews');
+  const when = useWhen();
+  if (report === undefined || report === 'loading')
+    return (
+      <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+        <Loader2 className="size-3 animate-spin" aria-hidden />
+        {t('reportLoading')}
+      </p>
+    );
+  if (report === 'error')
+    return <p className="text-destructive text-xs">{t('reportFailed')}</p>;
+  if (report.status === 'hidden')
+    return (
+      <p className="text-muted-foreground text-xs italic">
+        {t('reportHidden')}
+      </p>
+    );
+  if (report.status === 'ok')
+    return (
+      <div className="bg-card-2 space-y-3 rounded-md p-2">
+        <AnalysisReport
+          insights={report.insights}
+          coaching={report.ai_coaching}
+          coachingNote={false}
+        />
+      </div>
+    );
+  return (
+    <p className="text-muted-foreground text-xs italic">
+      {wordsRemovedAt
+        ? t('wordsRemoved', { when: when(wordsRemovedAt, false) })
+        : t('noAiReport')}
+    </p>
   );
 }
 
@@ -392,6 +461,7 @@ function ReviewComposer({
           'already_reviewed',
           'not_new_agent',
           'bad_analysis',
+          'transcript_gone',
         ];
         setError(
           data.code && known.includes(data.code)

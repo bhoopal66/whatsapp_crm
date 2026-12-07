@@ -46,14 +46,22 @@ export interface AgentReview {
   call_id: string | null;
   conversation_id: string | null;
   happened_at: string;
-  insights: CallInsights | null;
-  ai_coaching: CallCoaching | null;
   ai_score: number | null;
   reviewer_score: number;
   reviewer_notes: string;
   words_removed_at: string | null;
   created_at: string;
 }
+
+/**
+ * GET /api/agent-reviews/{id}/report: a review's AI report, opened only
+ * for someone who can open the reviewed call or chat. 'hidden' when they
+ * can't; 'none' when nothing is stored (never saved, or removed).
+ */
+export type AgentReviewReport =
+  | { status: 'ok'; insights: CallInsights; ai_coaching: CallCoaching | null }
+  | { status: 'none' }
+  | { status: 'hidden' };
 
 export interface ReviewAccess {
   can_review: boolean;
@@ -69,6 +77,7 @@ export const REVIEW_REFUSALS: Record<string, number> = {
   not_agents_conversation: 404,
   bad_score: 400,
   bad_target: 400,
+  transcript_gone: 409,
 };
 
 export function reviewRefusal(message: string | undefined): string | null {

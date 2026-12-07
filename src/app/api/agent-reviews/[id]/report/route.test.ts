@@ -1,0 +1,251 @@
+// A review's AI report: refused to whoever the list refuses, 404 for a
+// review RLS hides, 'hidden' (nothing logged, nothing read) for a call or
+// chat the caller cannot open, and for a call the access-log row is
+// written before the report is read.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+
+const mocks = vi.hoisted(() => ({
+  requireRole: vi.fn(),
+  rpc: vi.fn(),
+  insert: vi.fn(),
+  /** What happened, in order: 'log' and 'rpc:<fn>'. */
+  steps: [] as string[],
+  /** The review RLS shows (null: hidden). */
+  review: null as Record<string, unknown> | null,
+  /** The call and chat ids the caller's own client shows. */
+  visible: new Set<string>(),
+  access: { can_review: false, sees_all: true } as Record<string, boolean>,
+}));
+vi.mock('@/lib/auth/account', () => ({
+  requireRole: mocks.requireRole,
+  toErrorResponse: vi.fn(() =>
+    Response.json({ error: 'Forbidden' }, { status: 403 })
+  ),
+}));
+vi.mock('@/lib/pbx/admin', () => ({
+  pbxServiceDb: () => ({
+    from: (table: string) => ({
+      insert: async (row: unknown) => {
+        mocks.steps.push('log');
+        return mocks.insert(table, row);
+      },
+      // The refusal's wording reads the recording row.
+      select: () => {
+        const q = {
+          eq: () => q,
+          maybeSingle: async () => ({ data: null, error: null }),
+        };
+        return q;
+      },
+    }),
+  }),
+}));
+
+import { GET } from './route';
+
+const A = '00000000-0000-4000-8000-00000000000a';
+const HR = '00000000-0000-4000-8000-000000000001';
+const REVIEW = '00000000-0000-4000-8000-000000000002';
+const CALL = '00000000-0000-4000-8000-000000000003';
+const CHAT = '00000000-0000-4000-8000-000000000004';
+const INSIGHTS = { painPoints: ['Fees'] };
+const COACHING = { score: 6, strengths: [], improvements: ['Listen'] };
+
+/** The caller's own (RLS) client. */
+function rls() {
+  return {
+    rpc: async (fn: string, args?: unknown) => {
+      mocks.steps.push(`rpc:${fn}`);
+      if (fn === 'agent_review_access')
+        return { data: mocks.access, error: null };
+      return mocks.rpc(fn, args);
+    },
+    from: (table: string) => ({
+      select: () => {
+        const filters: Record<string, unknown> = {};
+        const q = {
+          eq: (col: string, v: unknown) => {
+            filters[col] = v;
+            return q;
+          },
+          in: async (_: string, ids: string[]) => ({
+            data: ids
+              .filter((id) => mocks.visible.has(id))
+              .map((id) => ({ id })),
+            error: null,
+          }),
+          maybeSingle: async () => {
+            if (table === 'agent_reviews')
+              return {
+                data:
+                  mocks.review &&
+                  filters.id === mocks.review.id &&
+                  filters.account_id === A
+                    ? mocks.review
+                    : null,
+                error: null,
+              };
+            // visibleCall
+            const id = filters.id as string;
+            return {
+              data: mocks.visible.has(id)
+                ? {
+                    id,
+                    account_id: A,
+                    recording_state: 'fetched',
+                    started_at: '2026-12-01T10:00:00Z',
+                    contact_id: null,
+                    remote_number: null,
+                  }
+                : null,
+              error: null,
+            };
+          },
+        };
+        return q;
+      },
+    }),
+  };
+}
+
+function as(role: AccountRole) {
+  mocks.requireRole.mockImplementation(async (min: AccountRole) => {
+    if (!hasMinRole(role, min)) throw new Error('Insufficient role');
+    return { accountId: A, userId: HR, role, supabase: rls() };
+  });
+}
+
+const get = (id = REVIEW) =>
+  GET(new Request(`https://crm.example.com/api/agent-reviews/${id}/report`), {
+    params: Promise.resolve({ id }),
+  });
+
+const reportCalls = () =>
+  mocks.rpc.mock.calls.filter(([fn]) => fn === 'agent_review_report');
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.steps = [];
+  mocks.access = { can_review: false, sees_all: true };
+  mocks.review = {
+    id: REVIEW,
+    kind: 'call',
+    call_id: CALL,
+    conversation_id: null,
+  };
+  mocks.visible = new Set([CALL, CHAT]);
+  mocks.insert.mockResolvedValue({ error: null });
+  mocks.rpc.mockResolvedValue({
+    data: { insights: INSIGHTS, ai_coaching: COACHING },
+    error: null,
+  });
+  as('agent');
+});
+
+describe('GET /api/agent-reviews/{id}/report', () => {
+  it('refuses whoever the list refuses, before reading anything', async () => {
+    mocks.access = { can_review: false, sees_all: false };
+    const res = await get();
+    expect(res.status).toBe(403);
+    expect(mocks.steps).toEqual(['rpc:agent_review_access']);
+  });
+
+  it('is 400 for an id that is not a uuid', async () => {
+    expect((await get('nope')).status).toBe(400);
+    expect(reportCalls()).toHaveLength(0);
+  });
+
+  it('is 404 when RLS hides the review', async () => {
+    mocks.review = null;
+    const res = await get();
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(reportCalls()).toHaveLength(0);
+  });
+
+  it.each([
+    ['call', { kind: 'call', call_id: CALL, conversation_id: null }, CALL],
+    ['chat', { kind: 'chat', call_id: null, conversation_id: CHAT }, CHAT],
+  ])(
+    "is 'hidden' for a %s the caller cannot open: no log row, no rpc",
+    async (_, review, target) => {
+      mocks.review = { id: REVIEW, ...review };
+      mocks.visible.delete(target);
+      const res = await get();
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ status: 'hidden' });
+      expect(mocks.insert).not.toHaveBeenCalled();
+      expect(reportCalls()).toHaveLength(0);
+    }
+  );
+
+  it('writes the call access-log row before reading the report', async () => {
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(mocks.insert).toHaveBeenCalledWith('call_access_log', {
+      call_id: CALL,
+      account_id: A,
+      user_id: HR,
+      action: 'transcript',
+    });
+    expect(mocks.steps.indexOf('log')).toBeGreaterThan(-1);
+    expect(mocks.steps.indexOf('log')).toBeLessThan(
+      mocks.steps.indexOf('rpc:agent_review_report')
+    );
+    expect(mocks.rpc).toHaveBeenCalledWith('agent_review_report', {
+      p_review: REVIEW,
+    });
+  });
+
+  it('does not read the report when the log refuses the row', async () => {
+    mocks.insert.mockResolvedValue({
+      error: { code: '55000', message: 'recording not playable' },
+    });
+    const res = await get();
+    expect(res.status).toBe(409);
+    expect(reportCalls()).toHaveLength(0);
+  });
+
+  it('writes no log row for a chat review', async () => {
+    mocks.review = {
+      id: REVIEW,
+      kind: 'chat',
+      call_id: null,
+      conversation_id: CHAT,
+    };
+    const res = await get();
+    expect(await res.json()).toMatchObject({ status: 'ok' });
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("answers 'none' when nothing is stored", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: null });
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'none' });
+  });
+
+  it("answers 'ok' with the report", async () => {
+    const res = await get();
+    expect(await res.json()).toEqual({
+      status: 'ok',
+      insights: INSIGHTS,
+      ai_coaching: COACHING,
+    });
+  });
+
+  it("answers 503 on an rpc error, without the database's text", async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { code: 'XX000', message: 'secret database words' },
+    });
+    const res = await get();
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(JSON.stringify(await res.json())).not.toContain('secret');
+  });
+});

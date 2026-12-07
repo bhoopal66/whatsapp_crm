@@ -14,7 +14,14 @@ reviews**. Migration **403**.
   agent wrote in it. Once the agent is past day 30 they leave the list.
 - **HR** (anyone with an HR role: Settings → HR team, recruiter or
   department team, lead or member), **admins and owners** read every
-  review in the workspace. They don't write them.
+  review's scores and notes in the workspace. They don't write them.
+- **The AI report** of a review (the analysis and the AI's coaching)
+  opens only for someone who can open that call or chat themselves;
+  anyone else sees a note that it is not theirs to open. It is fetched
+  when the review is opened, not with the list. Opening a call review's
+  report is recorded like opening that call's analysis (the call's
+  access log), and a recording that can no longer be played opens no
+  report.
 - **The agent** does not see their reviews.
 
 ## Writing a review
