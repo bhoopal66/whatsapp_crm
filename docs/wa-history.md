@@ -35,19 +35,55 @@ route to the internet. The import feature answers "not configured"
 until it runs.
 
 1. Make a long random token: `openssl rand -hex 32`.
-2. Put both values in `.env.local`:
+2. Put both values in `.env.local`. The URL depends on where the app
+   runs:
 
-   ```
-   WA_EXTRACTOR_URL=http://wa-extractor:8091
-   WA_EXTRACTOR_TOKEN=<paste the output of the command above>
-   ```
+   - **The app runs on the host** (systemd, `node .next/standalone/server.js`,
+     as on the production server). It cannot resolve compose names or join
+     a compose network, so it calls the extractor's fixed address on the
+     `wa-extract` network:
+
+     ```
+     WA_EXTRACTOR_URL=http://172.31.91.2:8091
+     WA_EXTRACTOR_TOKEN=<paste the output of the command above>
+     ```
+
+   - **The app runs as a compose service** on the `wa-extract` network
+     (the `app` service in `docker-compose.yml` is):
+
+     ```
+     WA_EXTRACTOR_URL=http://wa-extractor:8091
+     WA_EXTRACTOR_TOKEN=<paste the output of the command above>
+     ```
+
+   The network is `172.31.91.0/29` and the extractor `172.31.91.2` unless
+   `WA_EXTRACTOR_SUBNET` / `WA_EXTRACTOR_IP` say otherwise (pick a free
+   private range if that one is taken on the host, and change the URL to
+   match). The app accepts plain `http` only to a private address.
 
 3. Start it: `docker compose --env-file .env.local --profile wa-extractor up -d`.
 
 `docker compose --profile wa-extractor up -d` starts it too when the
-variables are already in the environment. The app and the extractor share
-an internal network; the extractor publishes no port. Check it from
-inside that network at `GET /healthz`.
+variables are already in the environment. Check it at `GET /healthz`
+(from the host: `curl http://172.31.91.2:8091/healthz`).
+
+What protects the port. The extractor never publishes a port (no
+`ports:` in `docker-compose.yml`; keep it that way). The `wa-extract`
+network is `internal`: it has no route out, and it is not routed from
+other machines, so only this host and containers on that network reach
+the address; other containers sit on other networks. Every extract also
+needs the bearer token. In the host case that means any process on the
+host can reach the port, so the token is the lock there: keep it out of
+logs and shared files.
+
+What cannot be guaranteed. While a job runs, the key and the decrypted
+chats are in the extractor's memory (and its `/work` tmpfs), and Python
+cannot reliably wipe a key from memory. The protections are: no swap
+(`memswap_limit` equals `mem_limit`), no core dumps (`ulimits: core: 0`),
+nothing written to disk, one job at a time, and every job's files wiped
+when it ends. Restarting the container clears whatever is left in
+memory. When the image is built for production, pin its base image
+(`python:3.12-slim` in `scripts/wa-extractor/Dockerfile`) to a digest.
 
 ## Supported backups
 

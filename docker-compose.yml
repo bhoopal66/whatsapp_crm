@@ -82,10 +82,18 @@ services:
   # opens a customer's encrypted phone backup and returns one 1:1 chat.
   # The decryption key opens every chat on that phone, so the sidecar has
   # no egress at all: it sits only on `wa-extract`, an internal network
-  # with no route out, and publishes no port. Only the app, which is on
-  # that network too, reaches it, at http://wa-extractor:8091 with
-  # WA_EXTRACTOR_TOKEN. Read-only root, no capabilities, and the job's
-  # files live in tmpfs, so nothing outlives a request on disk.
+  # with no route out, and publishes no port (never add `ports:`). The
+  # app reaches it with WA_EXTRACTOR_TOKEN in one of two ways:
+  # - the app as a compose service on `wa-extract` (as `app` above):
+  #   WA_EXTRACTOR_URL=http://wa-extractor:8091;
+  # - the app on the host (systemd, `node .next/standalone/server.js`),
+  #   which cannot resolve that name or join the network, but does reach
+  #   the container's fixed address on it:
+  #   WA_EXTRACTOR_URL=http://172.31.91.2:8091 (WA_EXTRACTOR_IP).
+  # The subnet and the address are fixed for that second case; override
+  # them with WA_EXTRACTOR_SUBNET / WA_EXTRACTOR_IP if 172.31.91.0/29 is
+  # taken on the host. Read-only root, no capabilities, the job's files
+  # in tmpfs, no swap and no core dumps, so nothing reaches disk.
   # Start it with
   # `docker compose --env-file .env.local --profile wa-extractor up -d`.
   wa-extractor:
@@ -95,21 +103,41 @@ services:
     cap_drop: ['ALL']
     security_opt: ['no-new-privileges:true']
     pids_limit: 128
+    # A minimal init as PID 1 reaps any process a killed job left
+    # orphaned (the server kills the worker's whole process group).
+    init: true
     # Realistic cap: inputs up to ~5.25 GiB (1 GiB backup + 256 MiB wa.db
     # + 4 GiB media) plus the decrypted database, the extracted media and
     # the bundle must all fit in /work, and /work (tmpfs) counts against
     # mem_limit.
     mem_limit: 10g
+    # Equal to mem_limit: no swap, so tmpfs pages holding the decrypted
+    # chats (and the key in process memory) are never written to disk.
+    memswap_limit: 10g
+    # No core dumps: a crash must not write the key or chats to disk.
+    ulimits:
+      core: 0
     tmpfs:
       - /tmp:size=64m,mode=1777
       - /work:size=8g,mode=0700,uid=10001,gid=10001
     environment:
       WA_EXTRACTOR_TOKEN: ${WA_EXTRACTOR_TOKEN:-}
-    networks: ['wa-extract']
+      WA_EXTRACTOR_UPLOAD_SECONDS: ${WA_EXTRACTOR_UPLOAD_SECONDS:-900}
+      WA_EXTRACTOR_DEADLINE_SECONDS: ${WA_EXTRACTOR_DEADLINE_SECONDS:-1200}
+      WA_EXTRACTOR_DECRYPT_SECONDS: ${WA_EXTRACTOR_DECRYPT_SECONDS:-120}
+    networks:
+      wa-extract:
+        ipv4_address: ${WA_EXTRACTOR_IP:-172.31.91.2}
     restart: unless-stopped
 
 networks:
   default: {}
-  # internal: no gateway, so nothing on it can reach the internet.
+  # internal: no route out, so nothing on it can reach the internet. The
+  # host itself still reaches a container on it by its address (the
+  # bridge's .1 is on the host); other machines cannot, since an internal
+  # network is not routed, and other containers sit on other networks.
   wa-extract:
     internal: true
+    ipam:
+      config:
+        - subnet: ${WA_EXTRACTOR_SUBNET:-172.31.91.0/29}

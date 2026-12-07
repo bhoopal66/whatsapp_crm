@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import signal
 import sqlite3
 import sys
 import zipfile
@@ -34,6 +35,40 @@ EXIT_INTERNAL = 1
 
 MISSING = "The media is missing"
 CALLS_CHAT = "000000000000000"  # upstream's pseudo-chat for the call log
+DECRYPT_SECONDS = 120.0
+
+
+class DecryptTimedOut(BaseException):
+    """The decrypt step ran past its limit. A BaseException, so upstream's
+    own `except ValueError` / `except Exception` blocks cannot swallow it."""
+
+
+def _within(seconds, fn):
+    """Run fn on this (the main) thread, interrupted by SIGALRM after
+    `seconds`. Upstream's crypt14 decrypt, when its known offsets fail,
+    tries 200 x 200 IV/database offsets in a process pool, each one a full
+    AES-GCM pass over the backup: hours on a real one. A right key decrypts
+    at a known offset in seconds, so running out means the key (or the
+    backup) is wrong."""
+
+    def on_alarm(signum, frame):
+        raise DecryptTimedOut()
+
+    old = signal.signal(signal.SIGALRM, on_alarm)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        return fn()
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old)
+
+
+def _decrypt_seconds(spec):
+    try:
+        value = float(spec.get("decrypt_seconds") or DECRYPT_SECONDS)
+    except (TypeError, ValueError):
+        return DECRYPT_SECONDS
+    return value if value > 0 else DECRYPT_SECONDS
 
 
 def _decrypt(spec, out_db):
@@ -55,9 +90,12 @@ def _decrypt(spec, out_db):
         else:
             key, stream = bytes.fromhex(spec["key_hex"]), False
         try:
-            code = android_crypt.decrypt_backup(
-                db, key, out_db, crypt, False, DbType.MESSAGE,
-                keyfile_stream=stream, max_worker=1,
+            code = _within(
+                _decrypt_seconds(spec),
+                lambda: android_crypt.decrypt_backup(
+                    db, key, out_db, crypt, False, DbType.MESSAGE,
+                    keyfile_stream=stream, max_worker=1,
+                ),
             )
         except Exception:  # noqa: BLE001 - wrong key, signature mismatch
             return EXIT_BAD_KEY
@@ -266,6 +304,11 @@ def main():
         spec = json.loads(sys.stdin.buffer.read())
         sys.path.insert(0, spec["upstream_dir"])
         code = run(spec)
+    except DecryptTimedOut:
+        # Not sys.exit: upstream's brute-force pool may still be running,
+        # and a normal interpreter exit waits for it. The parent kills the
+        # whole process group once this process is gone.
+        os._exit(EXIT_BAD_KEY)
     except Exception:  # noqa: BLE001 - the parent maps the code; no text leaves
         code = EXIT_INTERNAL
     sys.exit(code)

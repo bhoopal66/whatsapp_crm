@@ -17,21 +17,28 @@ the one we want. So the sidecar must:
 - never leak the key (not to a log, a process listing, a file or a reply);
 - never reach the internet, whatever code it runs.
 
+What cannot be guaranteed: for the length of a job the key is in the
+sidecar's process memory (server and worker), and Python cannot reliably
+zero it. The protections are no swap, no core dumps, nothing on disk
+(`/work` is tmpfs), one job at a time, and a container restart clears it.
+
 ## The locks
 
 | Lock | Where it lives |
 | --- | --- |
 | Upstream pinned to one commit, every file hashed; dependencies hash-locked | `Dockerfile` (`ADD ...#66e0161...`, then `sha256sum -c upstream.sha256`); `requirements.txt` installed with `--require-hashes --only-binary=:all:` |
 | No network, in process | `netguard.py:install` adds an audit hook (`sys.addaudithook`, cannot be removed) that refuses `socket.connect`/`connect_ex`, `sendto` and `sendmsg` to anything but a loopback IP literal or an AF_UNIX path and every lookup of a non-loopback host (so a raw `socket.socket().connect(...)` is refused; bind/listen/accept are not), and replaces `socket.create_connection`, `urllib.request.urlopen` and `socket.getaddrinfo`; called by `server.py:build_from_env` and `worker.py:main`; `test_netguard.py`. CPython resolves a name passed to `connect` before the hook runs, so that one lookup is left to the internal network |
-| No network, outside the process | `docker-compose.yml`: `wa-extractor` is only on `wa-extract`, an `internal: true` network, and publishes no port |
+| No network, outside the process | `docker-compose.yml`: `wa-extractor` is only on `wa-extract`, an `internal: true` network (no route out, not routed from other machines), at a fixed address (`WA_EXTRACTOR_SUBNET`, default `172.31.91.0/29`; `WA_EXTRACTOR_IP`, default `172.31.91.2`), and publishes no port |
 | Upstream is a library, never a program | `server.py:run_upstream` runs `worker.py` in a child `python -I`; `worker.py:run` calls `android_crypt` and `android_handler` directly, so upstream's `__main__` is never imported: the update check and HTML output cannot run |
 | The key never touches argv, env or logs | `server.py:run_upstream` sends the job (key included) over the child's stdin; the child's env is a fixed short list and its stdout/stderr are `DEVNULL`; `server.py:create_app` clears `job.key_hex` after the run; `Job.key_hex` is `repr=False`; logs hold ids, sizes and codes only; uvicorn runs `--no-access-log` |
 | Per-job work dir, wiped | `server.py:create_app` (`cleanup`, `sweep`, `release_stale`) and `safety.py:remove_tree`; the dir is a tmpfs, so nothing reaches disk |
 | Phone filter in two layers | Worker: `worker.py:run` passes `([phone], None)` to upstream and refuses a phone that is not 6-15 digits (`PHONE_RE` in `server.py` too). Server: `server.py:filter_chats` / `want_jids` keep only `<phone>@s.whatsapp.net` and the LIDs `jid_map` maps to it (`worker.py:_lid_jids`); an unmapped `@lid` chat is dropped; upstream's own filter matches digits anywhere, so groups and longer numbers are dropped here. `server.py:merge_lid_chats` then files every kept `@lid` chat under `<phone>@s.whatsapp.net`, the only key the app's parser accepts (`parse.ts` `jidMatchesPhone`, never loosened): messages unioned, a colliding LID message id kept as `lid:<id>`, the phone chat's metadata kept (the LID chat's if there is no phone chat). No match is `no_chat` |
 | vCards and calls filtered to the customer | `worker.py:run` (`process_vcard`, `process_call` wrap `_process_vcard_row` / `_process_call_record`; each vCard gets its own folder), then `server.py:filter_calls` checks each call's jid again |
 | Zip safety | `safety.py:index_zip` (entry count, 4 GiB total, 200x ratio, refuses absolute paths, `..`, symlinks and devices), `safety.py:extract_one` (`O_EXCL`, `O_NOFOLLOW`, never past the declared size), `safety.py:regular_file_under` (no links, inside the root) |
-| Auth and limits | `server.py:token_ok` (`hmac.compare_digest`; no token configured refuses everything); `FILE_LIMITS`, `TEXT_LIMIT`, `TOTAL_LIMIT` enforced while streaming in `server.py:receive_form`; one job at a time (`busy` lock, always released in `cleanup` and `ClosingStream`, and by the `release_stale` watchdog); `WA_EXTRACTOR_DEADLINE_SECONDS` kills the child |
-| Container | `Dockerfile` (`USER wa`, uid 10001); `docker-compose.yml`: `read_only`, `cap_drop: ALL`, `no-new-privileges`, `pids_limit`, `mem_limit`, tmpfs `/tmp` and `/work` |
+| Auth and limits | `server.py:token_ok` (`hmac.compare_digest`; no token configured refuses everything); `FILE_LIMITS`, `TEXT_LIMIT`, `TOTAL_LIMIT` enforced while streaming in `server.py:receive_form`; one job at a time (`busy` lock, always released in `cleanup` and `ClosingStream`, and by the `release_stale` watchdog, which measures the phase the job is in); `WA_EXTRACTOR_UPLOAD_SECONDS` bounds receiving the body (`timeout`), `WA_EXTRACTOR_DEADLINE_SECONDS` starts when the body is complete and kills the child |
+| Nothing a job started outlives it | `server.py:run_upstream` starts the worker in its own session and `kill_group` SIGKILLs the whole process group on the deadline, after every run, and from the watchdog; compose `init: true` reaps orphans |
+| A wrong crypt14 key is `bad_key`, not a 20-minute `timeout` | `worker.py:_within` bounds the decrypt step (`WA_EXTRACTOR_DECRYPT_SECONDS`, default 120) with SIGALRM. Upstream's `_decrypt_crypt14` tries its known offsets, then brute-forces 200 x 200 IV/database offsets in a `ProcessPoolExecutor`, each a full AES-GCM pass over the backup; running out of time answers `bad_key` and the pool goes with the process group |
+| Container | `Dockerfile` (`USER wa`, uid 10001); `docker-compose.yml`: `read_only`, `cap_drop: ALL`, `no-new-privileges`, `pids_limit`, `init`, `mem_limit` with `memswap_limit` equal to it (no swap), `ulimits: core: 0` (no core dumps), tmpfs `/tmp` and `/work` |
 
 ## Audit summary
 
@@ -99,7 +106,9 @@ bundle must all fit in `/work` (8 GiB tmpfs, which counts against the
 | --- | --- | --- |
 | `WA_EXTRACTOR_TOKEN` | (none) | required; unset refuses every extract |
 | `WA_EXTRACTOR_WORK_DIR` | `/work` | per-job dirs; a tmpfs in compose |
-| `WA_EXTRACTOR_DEADLINE_SECONDS` | 1200 | per job |
+| `WA_EXTRACTOR_UPLOAD_SECONDS` | 900 | receiving the request body; past it, `timeout` |
+| `WA_EXTRACTOR_DEADLINE_SECONDS` | 1200 | processing, from the moment the body is complete; past it, `timeout` |
+| `WA_EXTRACTOR_DECRYPT_SECONDS` | 120 | the decrypt step, inside the deadline; past it, `bad_key` |
 | `WA_EXTRACTOR_UPSTREAM_DIR` | `/app/vendor` | the folder that contains `Whatsapp_Chat_Exporter/` |
 
 ## Supabase settings for uploads
@@ -140,9 +149,24 @@ Start it (see the comment in `docker-compose.yml`):
 docker compose --env-file .env.local --profile wa-extractor up -d
 ```
 
-Then set `WA_EXTRACTOR_URL=http://wa-extractor:8091` and
-`WA_EXTRACTOR_TOKEN` (`openssl rand -hex 32`) on the app. Without them
-the import answers 503.
+Then set `WA_EXTRACTOR_TOKEN` (`openssl rand -hex 32`) and
+`WA_EXTRACTOR_URL` on the app. Without them the import answers 503.
+
+- App on the host (systemd, `node .next/standalone/server.js`): it cannot
+  resolve `wa-extractor` or join the network, but the host reaches the
+  container's fixed address: `WA_EXTRACTOR_URL=http://172.31.91.2:8091`
+  (`WA_EXTRACTOR_IP`). Any process on the host can reach that port, so
+  the bearer token is what protects it; other machines cannot (an
+  internal network is not routed) and other containers are on other
+  networks.
+- App as a compose service on `wa-extract` (the `app` service):
+  `WA_EXTRACTOR_URL=http://wa-extractor:8091`.
+
+The port is never published (`ports:` stays absent). The app accepts
+plain `http` only to a private address, which both URLs are.
+
+Pin the base image (`python:3.12-slim`) to a digest when the image is
+built for production.
 
 Tests (Python 3.12; the upstream library is not needed, the tests stub
 the child):

@@ -5,10 +5,13 @@
 #   docker build -t taamul-wa-extractor scripts/wa-extractor
 #   docker run -d --name wa-extractor --network <an internal-only network> \
 #     --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+#     --init --memory 10g --memory-swap 10g --ulimit core=0 \
 #     --tmpfs /tmp:size=64m,mode=1777 \
 #     --tmpfs /work:size=8g,mode=0700,uid=10001,gid=10001 \
 #     -e WA_EXTRACTOR_TOKEN=<long random secret> taamul-wa-extractor
 # Normally started through docker-compose.yml (profile wa-extractor).
+# Pin this to a digest (python:3.12-slim@sha256:...) when building for
+# production.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

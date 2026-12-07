@@ -23,6 +23,7 @@ import logging
 import os
 import re
 import secrets
+import signal
 import subprocess
 import sys
 import threading
@@ -351,17 +352,32 @@ def build_bundle(result: Dict[str, Any], job: Job, out_path: str) -> Dict[str, A
     return manifest
 
 
+def kill_group(proc: subprocess.Popen) -> None:
+    """SIGKILL the worker's whole process group: the worker runs in its own
+    session (start_new_session), so this also reaches anything it started
+    (upstream's crypt14 brute force runs a process pool), which would
+    otherwise keep the decrypted data alive in /work. A group that is
+    already gone is fine."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
 def run_upstream(
     job: Job,
     deadline: float,
     upstream_dir: str,
     on_start: Optional[Callable[[subprocess.Popen], None]] = None,
+    decrypt_seconds: float = 120.0,
 ) -> Dict[str, Any]:
     """Run worker.py in a child process and read its result.
 
     The key goes over the child's stdin: never argv (visible in /proc),
     never the environment. The child's output is discarded. Past the
-    deadline the child is killed."""
+    deadline the child's whole process group is killed; it is killed
+    again however the child ends, so nothing it started outlives the job.
+    The worker bounds the decrypt step itself (decrypt_seconds)."""
     spec = {
         "workdir": job.workdir,
         "upstream_dir": upstream_dir,
@@ -372,6 +388,7 @@ def run_upstream(
         "wa_db": job.files.get("wa_db"),
         "media_zip": job.files.get("media"),
         "key_hex": job.key_hex,
+        "decrypt_seconds": decrypt_seconds,
     }
     payload = json.dumps(spec).encode("utf-8")
     del spec
@@ -391,17 +408,19 @@ def run_upstream(
         cwd=job.workdir,
         env=env,
         close_fds=True,
+        start_new_session=True,
     )
     if on_start is not None:
         on_start(proc)  # the watchdog kills a child a lost request left behind
     try:
         proc.communicate(payload, timeout=max(1.0, deadline - time.monotonic()))
     except subprocess.TimeoutExpired:
-        proc.kill()
+        kill_group(proc)
         proc.wait()
         raise JobError("timeout", 504)
     finally:
         del payload
+        kill_group(proc)
     if proc.returncode != 0:
         code, status = EXIT_CODES.get(proc.returncode, ("internal", 500))
         raise JobError(code, status)
@@ -438,6 +457,8 @@ def create_app(
     runner: Optional[Runner] = None,
     upstream_dir: str = "/app/vendor",
     stale_margin_seconds: float = 120.0,
+    upload_seconds: float = 900.0,
+    decrypt_seconds: float = 120.0,
 ) -> FastAPI:
     busy = threading.Lock()
     # The job holding `busy`, as the watchdog sees it; `state` guards it and
@@ -453,21 +474,23 @@ def create_app(
 
     run = runner or (
         lambda job, deadline: run_upstream(
-            job, deadline, upstream_dir, on_start=lambda p: register_proc(job.id, p)
+            job, deadline, upstream_dir, on_start=lambda p: register_proc(job.id, p),
+            decrypt_seconds=decrypt_seconds,
         )
     )
     os.makedirs(work_root, mode=0o700, exist_ok=True)
 
     def release_stale() -> bool:
-        """Watchdog: a lock held past the deadline plus a margin belongs to
-        a request that was lost (a client gone mid-response, a hung
-        thread). Kill its child, wipe its work dir, free the lock."""
+        """Watchdog: a lock held past its phase's limit (the upload's, then
+        the processing deadline) plus a margin belongs to a request that
+        was lost (a client gone mid-response, a hung thread). Kill its
+        child's process group, wipe its work dir, free the lock."""
         with state:
-            if not current or time.monotonic() - current["since"] < deadline_seconds + stale_margin_seconds:
+            if not current or time.monotonic() < current["until"] + stale_margin_seconds:
                 return False
             proc = current.get("proc")
             if proc is not None and proc.poll() is None:
-                proc.kill()
+                kill_group(proc)
             safety.remove_tree(current["workdir"])
             released = current["released"]
             log.warning("job=%s watchdog released a stale lock", current["id"])
@@ -502,11 +525,13 @@ def create_app(
         job_id = secrets.token_hex(8)
         workdir = os.path.join(work_root, job_id)
         started = time.monotonic()
-        deadline = started + deadline_seconds
         released = threading.Event()
         with state:
             current.clear()
-            current.update(id=job_id, workdir=workdir, since=started, released=released, proc=None)
+            current.update(
+                id=job_id, workdir=workdir, until=started + upload_seconds,
+                released=released, proc=None,
+            )
 
         def cleanup() -> None:
             # Idempotent; a job the watchdog already released leaves the
@@ -531,7 +556,18 @@ def create_app(
         try:
             sweep()
             os.makedirs(os.path.join(workdir, "in"), mode=0o700)
-            texts, files = await receive_form(request, os.path.join(workdir, "in"))
+            # The upload has its own limit: a stalled or slow body ends as
+            # `timeout` and frees the lock; it never eats the processing time.
+            try:
+                texts, files = await asyncio.wait_for(
+                    receive_form(request, os.path.join(workdir, "in")), upload_seconds
+                )
+            except asyncio.TimeoutError:
+                raise JobError("timeout", 504) from None
+            deadline = time.monotonic() + deadline_seconds
+            with state:
+                if current.get("id") == job_id:
+                    current["until"] = deadline
             job = validate(job_id, workdir, texts, files)
             del texts
             in_bytes = sum(os.path.getsize(p) for p in files.values())
@@ -575,4 +611,6 @@ def build_from_env() -> FastAPI:
         work_root=os.environ.get("WA_EXTRACTOR_WORK_DIR", "/work"),
         deadline_seconds=float(os.environ.get("WA_EXTRACTOR_DEADLINE_SECONDS", "1200")),
         upstream_dir=os.environ.get("WA_EXTRACTOR_UPSTREAM_DIR", "/app/vendor"),
+        upload_seconds=float(os.environ.get("WA_EXTRACTOR_UPLOAD_SECONDS", "900")),
+        decrypt_seconds=float(os.environ.get("WA_EXTRACTOR_DECRYPT_SECONDS", "120")),
     )

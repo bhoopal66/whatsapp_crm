@@ -14,6 +14,7 @@ import io
 import json
 import logging
 import os
+import signal
 import stat
 import subprocess
 import sys
@@ -431,6 +432,7 @@ class FakeProc:
 def test_key_never_on_argv_env_or_logs(tmp_path, monkeypatch, caplog, exit_code, status):
     FakeProc.calls, FakeProc.exit_code = [], exit_code
     monkeypatch.setattr(server.subprocess, "Popen", FakeProc)
+    monkeypatch.setattr(server, "kill_group", lambda proc: proc.kill())  # no real group
     work = tmp_path / "work"
     client = TestClient(server.create_app(token=TOKEN, work_root=str(work)))
     with caplog.at_level(logging.DEBUG):
@@ -440,6 +442,7 @@ def test_key_never_on_argv_env_or_logs(tmp_path, monkeypatch, caplog, exit_code,
     assert KEY not in " ".join(proc.argv)
     assert all(KEY not in v and PHONE not in v for v in proc.kw["env"].values())
     assert proc.kw["stdout"] is subprocess.DEVNULL and proc.kw["stderr"] is subprocess.DEVNULL
+    assert proc.kw["start_new_session"] is True  # its own group: killed whole
     assert json.loads(proc.input)["key_hex"] == KEY  # over the pipe only
     for rec in caplog.records:
         assert KEY not in rec.getMessage() and PHONE not in rec.getMessage()
@@ -573,6 +576,7 @@ class HangProc:
 def test_watchdog_frees_a_stale_lock(tmp_path, monkeypatch):
     HangProc.calls, HangProc.entered = [], threading.Event()
     monkeypatch.setattr(server.subprocess, "Popen", HangProc)
+    monkeypatch.setattr(server, "kill_group", lambda proc: proc.kill())  # no real group
     work = tmp_path / "work"
     app = server.create_app(
         token=TOKEN, work_root=str(work), deadline_seconds=0.5, stale_margin_seconds=0
@@ -591,6 +595,198 @@ def test_watchdog_frees_a_stale_lock(tmp_path, monkeypatch):
     # The stale job's late cleanup must not release a lock it lost.
     assert post(client).status_code == 200
     assert os.listdir(work) == []
+
+
+# --- a killed job leaves no process behind ----------------------------------
+
+
+def alive(pid):
+    """True while pid runs; a zombie counts as gone."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
+
+
+def wait_gone(pids, seconds=5.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and any(alive(p) for p in pids):
+        time.sleep(0.05)
+    return [p for p in pids if alive(p)]
+
+
+def worker_job(tmp_path):
+    workdir = tmp_path / "job"
+    (workdir / "in").mkdir(parents=True)
+    backup = workdir / "in" / "backup"
+    backup.write_bytes(b"x")
+    return server.Job("j", str(workdir), "android_crypt15", PHONE, {"backup": str(backup)}, KEY)
+
+
+def test_deadline_kills_the_workers_whole_group(tmp_path, monkeypatch):
+    pids = tmp_path / "pids"
+    fake = tmp_path / "fake_worker.py"
+    fake.write_text(
+        "import os, subprocess, sys, time\n"
+        "sys.stdin.buffer.read()\n"
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+        f"open({str(pids)!r}, 'w').write(f'{{os.getpid()}} {{child.pid}}')\n"
+        "time.sleep(30)\n"
+    )
+    monkeypatch.setattr(server, "WORKER", str(fake))
+    started = time.monotonic()
+    try:
+        with pytest.raises(server.JobError) as err:
+            server.run_upstream(worker_job(tmp_path), time.monotonic() + 1.0, str(tmp_path))
+        assert err.value.code == "timeout"
+        assert time.monotonic() - started < 10
+        got = [int(p) for p in pids.read_text().split()]
+        assert len(got) == 2
+        assert wait_gone(got) == []  # the worker and the child it started
+    finally:
+        for p in [int(p) for p in pids.read_text().split()] if pids.exists() else []:
+            if alive(p):
+                os.kill(p, signal.SIGKILL)
+
+
+FAKE_UPSTREAM = {
+    "__init__.py": "",
+    "utility.py": (
+        "class Crypt:\n    CRYPT12, CRYPT14, CRYPT15 = 12, 14, 15\n"
+        "class DbType:\n    MESSAGE = 1\n"
+        "def check_jid_map(db):\n    return False\n"
+        "def get_transcription_selection(db):\n    return None\n"
+    ),
+    "android_handler.py": "",
+    "data_model.py": "class ChatCollection(dict):\n    pass\nclass Timing:\n    pass\n",
+    # Upstream's crypt14 brute force: a pool process, then a long search.
+    "android_crypt.py": (
+        "import os, subprocess, sys, time\n"
+        "def decrypt_backup(*args, **kw):\n"
+        "    child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+        "    open(os.environ['HOME'] + '/../pool.pid', 'w').write(str(child.pid))\n"
+        "    time.sleep(30)\n"
+        "    return 0\n"
+    ),
+}
+
+
+def test_crypt14_brute_force_is_bounded_and_answers_bad_key(tmp_path):
+    vendor = tmp_path / "vendor" / "Whatsapp_Chat_Exporter"
+    vendor.mkdir(parents=True)
+    for name, body in FAKE_UPSTREAM.items():
+        (vendor / name).write_text(body)
+    work = tmp_path / "work"
+    app = server.create_app(
+        token=TOKEN, work_root=str(work), upstream_dir=str(vendor.parent),
+        deadline_seconds=8, decrypt_seconds=0.5,
+    )
+    started = time.monotonic()
+    pid_file = work / "pool.pid"
+    try:
+        r = post(
+            TestClient(app),
+            fields={"source": "android_crypt14", "key": None},
+            files={"key_file": ("key", b"k" * 158)},
+        )
+        assert r.status_code == 422 and r.json() == {"error": "bad_key"}  # never `timeout`
+        assert time.monotonic() - started < 6
+        assert wait_gone([int(pid_file.read_text())]) == []  # the pool went with it
+    finally:
+        if pid_file.exists() and alive(int(pid_file.read_text())):
+            os.kill(int(pid_file.read_text()), signal.SIGKILL)
+
+
+# --- the upload has its own limit -------------------------------------------
+
+
+def asgi_post(app, receive_body, outer=10.0):
+    """POST /extract straight through ASGI with the body pieces that
+    `receive_body` (an async generator of bytes) yields, as slowly as it
+    yields them. Returns (status, json body)."""
+    req = httpx.Request(
+        "POST", "http://t/extract",
+        data={"source": "android_crypt15", "key": KEY, "phone": PHONE},
+        files={"backup": ("b", b"x" * 100)},
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+    body = req.read()
+    scope = {
+        "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1", "method": "POST", "scheme": "http",
+        "path": "/extract", "raw_path": b"/extract", "query_string": b"",
+        "root_path": "", "client": ("t", 1), "server": ("t", 80),
+        "headers": [(k.lower().encode(), v.encode()) for k, v in req.headers.items()],
+    }
+    sent = {"status": None, "body": b""}
+
+    async def main():
+        pieces = receive_body(body).__aiter__()
+
+        async def receive():
+            try:
+                chunk = await pieces.__anext__()
+            except StopAsyncIteration:
+                return {"type": "http.request", "body": b"", "more_body": False}
+            return {"type": "http.request", "body": chunk, "more_body": True}
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                sent["status"] = message["status"]
+            elif message["type"] == "http.response.body":
+                sent["body"] += message.get("body", b"")
+
+        await asyncio.wait_for(app(scope, receive, send), outer)
+
+    asyncio.run(main())
+    return sent["status"], json.loads(sent["body"]) if sent["body"][:1] == b"{" else None
+
+
+async def stalled(body):
+    yield body[:10]
+    await asyncio.sleep(3600)
+
+
+async def trickle(body):
+    while True:  # never finishes: one byte at a time, forever
+        await asyncio.sleep(0.05)
+        yield body[:1]
+
+
+@pytest.mark.parametrize("pace", [stalled, trickle])
+def test_slow_or_stalled_upload_times_out_and_frees_everything(tmp_path, pace):
+    work = tmp_path / "work"
+    app = server.create_app(
+        token=TOKEN, work_root=str(work), runner=lambda j, d: fake_result(), upload_seconds=1.0
+    )
+    started = time.monotonic()
+    status, body = asgi_post(app, pace)
+    assert (status, body) == (504, {"error": "timeout"})
+    assert 1.0 <= time.monotonic() - started < 5
+    assert os.listdir(work) == []
+    assert post(TestClient(app)).status_code == 200  # not 503 busy
+
+
+def test_a_slow_upload_keeps_the_full_processing_deadline(tmp_path):
+    seen = {}
+
+    def runner(job, deadline):
+        seen["left"] = deadline - time.monotonic()
+        return fake_result()
+
+    async def slow(body):
+        for i in range(0, len(body), len(body) // 8 + 1):
+            await asyncio.sleep(0.15)
+            yield body[i : i + len(body) // 8 + 1]
+
+    app = server.create_app(
+        token=TOKEN, work_root=str(tmp_path / "work"), runner=runner,
+        upload_seconds=3.0, deadline_seconds=3.0,
+    )
+    status, _ = asgi_post(app, slow)  # about 1.4 s of upload
+    assert status == 200
+    assert seen["left"] > 2.8  # the clock started when the body was complete
 
 
 # --- vCards and calls -------------------------------------------------------
