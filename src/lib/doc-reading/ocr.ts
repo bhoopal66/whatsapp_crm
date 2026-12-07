@@ -35,6 +35,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { readCapped } from './enhance';
 
 export const OCR_LANGS = 'eng+ara';
 export const OCR_LANG_CODES = ['eng', 'ara'] as const;
@@ -147,9 +148,10 @@ async function fetchLang(base: string, lang: string): Promise<Uint8Array> {
     }
   );
   if (!res.ok) throw new Error(`language data: HTTP ${res.status}`);
-  const buf = new Uint8Array(await res.arrayBuffer());
-  if (buf.byteLength > LANG_MAX_BYTES)
-    throw new Error('language data too large');
+  // Read under the cap, not after it: a wrong or hostile address must not
+  // make the app buffer an unbounded body before the size is checked.
+  const buf = await readCapped(res, LANG_MAX_BYTES);
+  if (!buf) throw new Error('language data too large');
   return buf;
 }
 
