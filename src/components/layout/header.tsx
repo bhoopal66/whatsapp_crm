@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { CommandBarTrigger } from '@/components/command/command-bar-trigger';
 import { ModeToggle } from '@/components/layout/mode-toggle';
+import { isBankGuest } from '@/lib/auth/roles';
 import { MyWhatsAppAlert } from '@/components/layout/my-whatsapp-alert';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { pageTitleKey } from '@/components/layout/page-title';
@@ -67,7 +68,10 @@ export function Header({ onOpenSidebar }: HeaderProps) {
 
       <div className="flex items-center gap-1 sm:gap-2">
         <CommandBarTrigger />
-        <MyWhatsAppAlert />
+        {/* Staff only, once the role is known: a bank guest has no
+            WhatsApp number of their own, and the alert's read was refused
+            (403) on every page they opened. */}
+        {profile && !isBankGuest(profile.account_role) && <MyWhatsAppAlert />}
         <NotificationBell />
         {/* Not on a phone: four controls left the screen's title about
             125px, and it read "WhatsApp inb…". The same switch is in the
