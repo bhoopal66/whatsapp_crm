@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: the rep 1:1 prep reads the rep's calls and their coaching
+
+- In the `taamul-sales` plugin, **rep-context** (a leader's prep for a 1:1) now adds the rep's last 14 days of phone calls: answered and missed, talk time, missed calls not called back.
+- It reads up to 10 of their analysed calls for recurring themes (customer sentiment, pain points, competitors, our promised next steps). With a `calls:coaching` key it adds the coaching range and the improvements that repeat across calls, offered as 1:1 questions, never as one call's score. Each analysis read is written to the call access log, as before.
+- No API or migration change.
+
 ### Added: a broadcast can send its replies to one person (**Migration required: 404**)
 
 - The broadcast wizard's last step has **Who gets the replies** in the "When they reply" card. An admin picks one staff member (an agent, team leader, admin or the owner who is not deactivated), or leaves it on "No one in particular". The confirm dialog and the broadcast's page name the person.

@@ -105,8 +105,10 @@ With `calls:read` it reads your phone calls (who called, when, missed
 or answered, the outcome), and with `calls:transcripts` a call's
 transcript and its saved analysis, so **call-summary** can work from a
 Taamul phone call, **deal-signals** picks up competitors named on
-analysed calls, and **daily-briefing** lists missed calls with whether
-each was called back. Every transcript or analysis read is written to
+analysed calls, **daily-briefing** lists missed calls with whether
+each was called back, and **rep-context** brings a rep's calls and the
+themes of their analysed calls (with the coaching, when the key has
+`calls:coaching`) to a leader's 1:1 prep. Every transcript or analysis read is written to
 Taamul's call access log against the member who created the key, and is
 refused when the recording can no longer be opened. Analysing a call is
 done in Taamul (**Analyse call** under the transcript).
