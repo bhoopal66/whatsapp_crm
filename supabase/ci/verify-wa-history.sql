@@ -18,6 +18,10 @@
 -- 262's privacy_objects_unreferenced (restated) keeps a named object; the
 -- export and the erase; the stale sweep ages a queued import from
 -- created_at and a running one from started_at.
+-- (c2) For an owner, an admin, two agents, a team leader, a viewer, a bank
+-- guest, a deactivated agent and another workspace, the history rows each
+-- reads under RLS equal what can_view_contact allows and a hand-written
+-- set; the two SELECT policies are pinned to their set-based text.
 --
 -- ONE statement: `supabase db query --file` rejects several. Fixtures
 -- (emails prefixed wahist-) are rolled back by a sentinel exception.
@@ -29,6 +33,13 @@ DECLARE
   u_other uuid := '00000000-0000-4000-8000-000000398004'; -- agent, cannot see c1
   u_guest uuid := '00000000-0000-4000-8000-000000398005'; -- bank_guest
   u_far   uuid := '00000000-0000-4000-8000-000000398006'; -- another workspace
+  u_lead  uuid := '00000000-0000-4000-8000-000000398007'; -- team_leader over u_other
+  u_view  uuid := '00000000-0000-4000-8000-000000398008'; -- viewer
+  u_gone  uuid := '00000000-0000-4000-8000-000000398009'; -- deactivated agent
+  who     record;
+  e_ids   uuid[];
+  seen_new text;
+  seen_old text;
   a_acct  uuid;
   b_acct  uuid;
   c1      uuid;
@@ -193,6 +204,116 @@ BEGIN
   n := n + 1;
   v := pg_temp.wh_try('anon', NULL, q);
   IF v NOT LIKE 'ERROR 42501%' THEN failed := failed || ('anon read history: ' || v); END IF;
+
+  -- ---------- (c2) the policies restate can_view_contact as sets ----------
+  -- Per person, the history rows readable under RLS equal the rows whose
+  -- contact can_view_contact allows (evaluated directly, as the table
+  -- owner) and equal a hand-written set, so the comparison cannot pass
+  -- vacuously. Contacts, named by why they are visible: the agent's own,
+  -- through the agent's chat, through an assigned chat, a teammate's own,
+  -- through a teammate's chat, nobody's, the deactivated agent's own.
+  INSERT INTO auth.users (id, email) VALUES
+    (u_lead, 'wahist-lead@example.invalid'), (u_view, 'wahist-view@example.invalid'),
+    (u_gone, 'wahist-gone@example.invalid')
+  ON CONFLICT DO NOTHING;
+  UPDATE profiles SET account_id = a_acct, account_role = 'team_leader' WHERE user_id = u_lead;
+  UPDATE profiles SET account_id = a_acct, account_role = 'viewer' WHERE user_id = u_view;
+  UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id = u_gone;
+  WITH t AS (INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'WH team', u_lead) RETURNING id)
+  INSERT INTO team_members (team_id, user_id, account_id) SELECT t.id, u_other, a_acct FROM t;
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES
+    (a_acct, u_agent, '971500398101', 'e-own'),
+    (a_acct, u_owner, '971500398102', 'e-chat'),
+    (a_acct, u_owner, '971500398103', 'e-assigned'),
+    (a_acct, u_other, '971500398104', 'e-team-own'),
+    (a_acct, u_owner, '971500398105', 'e-team-chat'),
+    (a_acct, u_owner, '971500398106', 'e-nobody'),
+    (a_acct, u_gone,  '971500398107', 'e-gone-own');
+  INSERT INTO conversations (account_id, user_id, assigned_agent_id, contact_id)
+  SELECT a_acct, CASE ct.name WHEN 'e-chat' THEN u_agent WHEN 'e-team-chat' THEN u_other ELSE u_owner END,
+         CASE ct.name WHEN 'e-assigned' THEN u_agent END, ct.id
+    FROM contacts ct WHERE ct.account_id = a_acct AND ct.name IN ('e-chat', 'e-assigned', 'e-team-chat');
+  -- An assignment moves the contact to the assignee (169): put it back.
+  UPDATE contacts SET user_id = u_owner WHERE account_id = a_acct AND name = 'e-assigned';
+  UPDATE profiles SET deactivated_at = now() WHERE user_id = u_gone;
+  WITH i AS (
+    INSERT INTO wa_history_imports (account_id, contact_id, source, requested_by, status)
+    SELECT a_acct, id, 'android_plain', u_admin, 'done' FROM contacts
+     WHERE account_id = a_acct AND phone LIKE '9715003981%'
+    RETURNING id, contact_id)
+  INSERT INTO wa_history_messages (import_id, account_id, contact_id, wa_key_id, from_me, sent_at, kind, body, raw)
+  SELECT i.id, a_acct, i.contact_id, 'E' || ct.name, false, now(), 'text', ct.name, '{}'
+    FROM i JOIN contacts ct ON ct.id = i.contact_id;
+  SELECT array_agg(id) INTO e_ids FROM contacts WHERE account_id = a_acct AND phone LIKE '9715003981%';
+  -- p_old: the fixture contacts' names, sorted, whose history rows of
+  -- p_tab can_view_contact allows p_uid (the pre-set-based rule).
+  EXECUTE $fn$
+    CREATE FUNCTION pg_temp.wh_old(p_uid uuid, p_tab text, p_ids uuid[])
+    RETURNS text LANGUAGE plpgsql AS $body$
+    DECLARE v text;
+    BEGIN
+      PERFORM set_config('request.jwt.claim.sub', p_uid::text, true);
+      PERFORM set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+      EXECUTE format('SELECT coalesce(string_agg(c.name, '','' ORDER BY c.name), '''')
+                        FROM public.%I w JOIN public.contacts c ON c.id = w.contact_id AND c.account_id = w.account_id
+                       WHERE w.contact_id = ANY ($1)
+                         AND w.account_id = public.current_account_id()
+                         AND public.is_account_member(public.current_account_id(), ''viewer'')
+                         AND public.can_view_contact(c.account_id, c.id, c.user_id)', p_tab)
+        INTO v USING p_ids;
+      PERFORM set_config('request.jwt.claim.sub', '', true);
+      PERFORM set_config('request.jwt.claims', '', true);
+      RETURN v;
+    END $body$
+  $fn$;
+  FOR who IN
+    SELECT * FROM (VALUES
+      ('owner',  u_owner, 'e-assigned,e-chat,e-gone-own,e-nobody,e-own,e-team-chat,e-team-own'),
+      ('admin',  u_admin, 'e-assigned,e-chat,e-gone-own,e-nobody,e-own,e-team-chat,e-team-own'),
+      ('agent',  u_agent, 'e-assigned,e-chat,e-own'),
+      ('agent2', u_other, 'e-team-chat,e-team-own'),
+      ('leader', u_lead,  'e-team-chat,e-team-own'),
+      ('viewer', u_view,  ''),
+      ('guest',  u_guest, ''),
+      ('gone',   u_gone,  ''),
+      ('far',    u_far,   '')
+    ) AS t(label, uid, expected)
+  LOOP
+    FOREACH q IN ARRAY ARRAY['wa_history_imports', 'wa_history_messages'] LOOP
+      -- Contact ids under RLS, named here as the owner (a join to contacts
+      -- under the caller's RLS would hide a widening).
+      seen_new := pg_temp.wh_try('authenticated', who.uid, format(
+        'SELECT coalesce(string_agg(contact_id::text, '',''), '''') FROM public.%I WHERE contact_id = ANY (%L::uuid[])',
+        q, e_ids));
+      IF seen_new NOT LIKE 'ERROR%' THEN
+        SELECT coalesce(string_agg(ct.name, ',' ORDER BY ct.name), '') INTO seen_new
+          FROM unnest(string_to_array(seen_new, ',')) x JOIN contacts ct ON ct.id = x::uuid;
+      END IF;
+      seen_old := pg_temp.wh_old(who.uid, q, e_ids);
+      n := n + 1;
+      IF seen_new IS DISTINCT FROM seen_old OR seen_new IS DISTINCT FROM who.expected THEN
+        failed := failed || format('%s %s: policy [%s], can_view_contact [%s], expected [%s]',
+          who.label, q, seen_new, seen_old, who.expected);
+      END IF;
+    END LOOP;
+  END LOOP;
+  -- Shape: set-based, never a per-row can_view_contact. Pinned to the
+  -- exact text, so a later edit must come through here (and its
+  -- equivalence above) to land.
+  n := n + 1;
+  SELECT string_agg(policyname, ', ') INTO v FROM pg_policies
+   WHERE schemaname = 'public' AND policyname IN ('wa_history_imports_select', 'wa_history_messages_select')
+     AND qual IS DISTINCT FROM '((account_id = ( SELECT current_account_id() AS current_account_id)) AND ( SELECT is_account_member(current_account_id(), ''viewer''::account_role_enum) AS is_account_member) AND (contact_id IN ( SELECT contact_visibility_contact_ids() AS contact_visibility_contact_ids)))';
+  IF v IS NOT NULL OR (SELECT count(*) FROM pg_policies WHERE schemaname = 'public'
+                         AND tablename IN ('wa_history_imports', 'wa_history_messages')) <> 2 THEN
+    failed := failed || ('shape: a history SELECT policy is not the set-based form: ' || coalesce(v, 'policy count'));
+  END IF;
+  n := n + 1;
+  IF EXISTS (SELECT 1 FROM pg_proc WHERE oid = 'public.contact_visibility_contact_ids()'::regprocedure
+                AND (prosrc LIKE '%can_view_contact%' OR provolatile <> 's' OR NOT prosecdef))
+     OR has_function_privilege('anon', 'public.contact_visibility_contact_ids()', 'EXECUTE') THEN
+    failed := failed || 'shape: contact_visibility_contact_ids calls can_view_contact, is not STABLE SECURITY DEFINER, or anon may call it'::text;
+  END IF;
 
   -- ---------- (d) clients write nothing ----------
   FOREACH q IN ARRAY ARRAY[

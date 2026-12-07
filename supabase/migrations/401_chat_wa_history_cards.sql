@@ -230,10 +230,14 @@ CREATE TRIGGER internal_messages_drop_wa_history_card
 
 ALTER TABLE public.shared_wa_histories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.shared_wa_histories FORCE ROW LEVEL SECURITY;
+DO $swap$
+BEGIN
 DROP POLICY IF EXISTS shared_wa_histories_read ON public.shared_wa_histories;
 CREATE POLICY shared_wa_histories_read ON public.shared_wa_histories
   FOR SELECT TO authenticated
   USING (public.chat_can_read_wa_history_share(message_id, contact_id));
+END
+$swap$;
 
 -- ---------- 7. Privileges ----------
 

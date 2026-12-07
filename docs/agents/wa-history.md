@@ -93,6 +93,12 @@ contact_id, from_me, wa_key_id)` (unique), so a repeat import counts
   `media_path`.
 - **Reads are RLS**: active account, staff only (not `bank_guest`), and
   `can_view_contact`. The service role reads nothing the caller could not.
+  The two SELECT policies restate `can_view_contact` as set membership
+  (`contact_id IN (SELECT contact_visibility_contact_ids())`, computed once
+  per statement, as 177 and 217 do); never put a per-row
+  `can_view_contact` back (a 1,000-message history page took ~0.9 s with
+  5,000 contacts). Change one, change both:
+  `verify-wa-history.sql` compares them per person and pins the policy text.
 - **Routes re-check the contact through the caller's RLS client** (and the
   active account) before any service-role call. The start route calls
   `wa_history_import_start` before `after()`; `runImport` never throws.

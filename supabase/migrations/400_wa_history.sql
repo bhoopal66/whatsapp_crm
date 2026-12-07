@@ -167,25 +167,67 @@ REVOKE ALL ON public.wa_history_imports, public.wa_history_messages
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.wa_history_imports, public.wa_history_messages TO authenticated, service_role;
 
+-- Set-based, as 177 (contacts) and 217 (conversations): the policies
+-- below restate can_view_contact(c.account_id, c.id, c.user_id) as
+-- membership in one set computed once per statement. The per-row form
+-- (EXISTS over contacts calling can_view_contact) became a hashed SubPlan
+-- that ran the function for every contact the caller could see: a
+-- 50-message page cost about 1 s for an agent and 2 s for a team leader
+-- with 5,000 contacts, and grew with the workspace. For a staff caller
+-- inside their ACTIVE account, can_view_contact is exactly (177's note):
+-- admin and up (rank >= 4), or the contact's owner is one of
+-- contact_visibility_people(), or the contact is in
+-- contact_visibility_chat_contact_ids() (190's form, with the personal-
+-- number branch). The coordinator policy of contacts (133) is not part of
+-- it, on purpose. If can_view_contact changes, change this helper with it;
+-- supabase/ci/verify-wa-history.sql compares them per person and pins the
+-- policies' text.
+CREATE OR REPLACE FUNCTION public.contact_visibility_contact_ids()
+RETURNS SETOF uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+ROWS 100
+SET search_path TO ''
+AS $$
+  SELECT c.id
+    FROM public.contacts c
+   WHERE c.account_id = (SELECT public.current_account_id())
+     AND ((SELECT public.current_role_rank()) >= 4
+          OR c.user_id IN (SELECT public.contact_visibility_people())
+          OR c.id IN (SELECT public.contact_visibility_chat_contact_ids()));
+$$;
+
+COMMENT ON FUNCTION public.contact_visibility_contact_ids() IS
+  'The contacts of the caller''s active account for which can_view_contact(account_id, id, user_id) is true, as one set. Set form for the wa_history_* SELECT policies; see migration 400.';
+
+REVOKE ALL ON FUNCTION public.contact_visibility_contact_ids() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.contact_visibility_contact_ids() TO authenticated, service_role;
+
+-- Each DROP + CREATE pair in one block (217's note): a CREATE that hit
+-- the lock_timeout after its DROP had committed would leave the table
+-- with no SELECT policy.
+DO $swap$
+BEGIN
 DROP POLICY IF EXISTS wa_history_imports_select ON public.wa_history_imports;
 CREATE POLICY wa_history_imports_select ON public.wa_history_imports
   FOR SELECT TO authenticated
   USING (account_id = (SELECT public.current_account_id())
          AND (SELECT public.is_account_member(public.current_account_id(), 'viewer'))
-         AND EXISTS (SELECT 1 FROM public.contacts c
-                      WHERE c.id = wa_history_imports.contact_id
-                        AND c.account_id = wa_history_imports.account_id
-                        AND public.can_view_contact(c.account_id, c.id, c.user_id)));
+         AND contact_id IN (SELECT public.contact_visibility_contact_ids()));
+END
+$swap$;
 
+DO $swap$
+BEGIN
 DROP POLICY IF EXISTS wa_history_messages_select ON public.wa_history_messages;
 CREATE POLICY wa_history_messages_select ON public.wa_history_messages
   FOR SELECT TO authenticated
   USING (account_id = (SELECT public.current_account_id())
          AND (SELECT public.is_account_member(public.current_account_id(), 'viewer'))
-         AND EXISTS (SELECT 1 FROM public.contacts c
-                      WHERE c.id = wa_history_messages.contact_id
-                        AND c.account_id = wa_history_messages.account_id
-                        AND public.can_view_contact(c.account_id, c.id, c.user_id)));
+         AND contact_id IN (SELECT public.contact_visibility_contact_ids()));
+END
+$swap$;
 
 -- ------------------------------------------------------------
 -- 3. Write RPCs (service_role only)
@@ -496,12 +538,16 @@ ON CONFLICT (id) DO UPDATE SET public = false;
 -- the caller can see (the subquery runs under wa_history_messages_select)
 -- names it in media_path or thumb_path. No INSERT/UPDATE/DELETE policy: the server writes with the
 -- service role. wa-history-staging has no client policy at all.
+DO $swap$
+BEGIN
 DROP POLICY IF EXISTS "WhatsApp history media follows its message (select)" ON storage.objects;
 CREATE POLICY "WhatsApp history media follows its message (select)"
   ON storage.objects FOR SELECT TO authenticated
   USING (bucket_id = 'wa-history-media'
          AND EXISTS (SELECT 1 FROM public.wa_history_messages w
                       WHERE w.media_path = objects.name OR w.thumb_path = objects.name));
+END
+$swap$;
 
 -- ------------------------------------------------------------
 -- 5. PDPL: export and erase through privacy_extensions
