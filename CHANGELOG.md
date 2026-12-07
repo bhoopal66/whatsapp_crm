@@ -15,20 +15,21 @@ and polish.
 ### Added: agent reviews for new agents
 
 - **Team → Agent reviews**: for their first 30 days, each new agent's team leader reviews up to 3 of their calls or WhatsApp chats from that time. The leader can ask the AI for its report on the conversation (the same report as a call's analysis, with its own score), then gives their own score out of 10 and notes.
-- HR (anyone with an HR role), admins and owners read every review. The agent does not see theirs.
+- HR (anyone with an HR role), admins and owners read every review's scores and notes. A review's AI report opens only for someone who could open that call or chat themselves, and opening a call review's report is recorded like opening its analysis. The agent does not see theirs.
 - A saved review can't be changed or deleted by anyone. A customer's erasure, or the end of a recording's retention period, removes only the AI report made from the customer's words; scores and notes stay. See [docs/agent-reviews.md](docs/agent-reviews.md).
-- **Migration required:** apply `supabase/migrations/403_agent_reviews.sql` (needs 044, 200 and 357).
+- **Migration required:** apply `supabase/migrations/403_agent_reviews.sql` (needs 044, 200 and 357). It also builds an index on `messages` without blocking writes, which can take a minute on a large workspace.
 
 ### Added: sales call analysis
 
 - Under a call's transcript, **Analyse call** gives a sales report on the call: the customer's mood and engagement, pain points, key phrases, opportunities, other banks or providers they mentioned, and next steps for both sides. It is saved with the call, and **Analyse again** makes a fresh one.
-- Team leaders and up and call reviewers also see **coaching**: a score out of 10 for how the call was handled, what went well and what to change. Agents see the rest of the report, not their own score.
+- Team leaders and up and call reviewers also see **coaching**: a score out of 10 for how the call was handled, what went well and what to change. Agents see the rest of the report, not their own score, and a call reviewer does not see the score of their own call.
 - It uses the Assistant (the same switch and AI key as **Summarise**, agents and up). The model sees the transcript with numbers and IDs masked and no customer name or number. A report is removed with its transcript (retention, erasure, a deleted call), and a customer's data export includes it without the coaching. See [docs/call-transcripts.md](docs/call-transcripts.md).
 - **Migration required:** apply `supabase/migrations/402_call_analyses.sql` (needs 357).
 
 ### Added: the team roster through the public API and MCP
 
 - `GET /api/v1/members` (new scope `members:read`) lists the workspace's active staff: user id, name, role, team with its leader, and the teams each person leads. No emails, phone numbers or other profile details; bank guests and deactivated people are left out. Filters: `team_id`, `role`.
+- If the server cannot read the whole roster it answers an error, never a partial list.
 - The MCP server (0.9.0) adds `list_members`. In the `taamul-sales` plugin, **team-pipeline** finds a leader's team from the roster, **rep-context** finds the rep by name, and **route-lead** finds the new owner by name, instead of guessing from deal owners and chat assignees.
 - No migration. A key cannot gain a scope, so create a new key with `members:read` to use it.
 

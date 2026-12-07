@@ -31,8 +31,11 @@
 --
 -- Writes: agent_review_create() only, on the service role with the
 -- actor named (the app passes the signed-in person; the function checks
--- every rule again). Reads: RLS (agent_review_can_view) and three
--- DEFINER readers for the screen. Needs 044, 200, 357. Re-runnable.
+-- every rule again). Reads: RLS (agent_review_can_view) for the row,
+-- without its two AI columns: those are read only through
+-- agent_review_report, by a caller who can open the reviewed call or
+-- chat. DEFINER readers serve the screen. Needs 044, 200, 357.
+-- Re-runnable.
 -- ============================================================
 
 DO $$
