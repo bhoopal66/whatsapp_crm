@@ -30,10 +30,23 @@ const NOW = new Date('2026-11-10T08:00:00Z');
 type Row = Record<string, unknown>;
 type Reply = { data: unknown; error: unknown };
 
+// One build per page count, handed out as copies. pdf-lib stamps the
+// creation time to the second, so two builds a tick apart are different
+// bytes; the integrity tests hash the files of one `world()` and read
+// them back from another, and failed whenever the second ticked between
+// the two (seen 2026-12-07).
+const PDFS = new Map<number, Promise<Uint8Array>>();
 async function pdfOf(pages: number): Promise<Uint8Array> {
-  const d = await PDFDocument.create();
-  for (let i = 0; i < pages; i++) d.addPage([200, 200]);
-  return d.save();
+  let made = PDFS.get(pages);
+  if (!made) {
+    made = (async () => {
+      const d = await PDFDocument.create();
+      for (let i = 0; i < pages; i++) d.addPage([200, 200]);
+      return d.save();
+    })();
+    PDFS.set(pages, made);
+  }
+  return (await made).slice();
 }
 const PNG = Uint8Array.from(
   Buffer.from(
