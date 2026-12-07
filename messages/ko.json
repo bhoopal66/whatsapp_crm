@@ -456,7 +456,7 @@
     }
   },
   "ModeToggle": {
-    "switchMode": "{mode} 모드로 전환"
+    "switchMode": "{mode, select, dark {다크} other {라이트}} 모드로 전환"
   },
   "AccountAccess": {
     "unlinkedTitle": "이 사용자가 계정에 연결되어 있지 않음",

@@ -456,7 +456,7 @@
     }
   },
   "ModeToggle": {
-    "switchMode": "Switch to {mode} mode"
+    "switchMode": "Switch to {mode, select, dark {dark} other {light}} mode"
   },
   "AccountAccess": {
     "unlinkedTitle": "This user is not linked to an account",

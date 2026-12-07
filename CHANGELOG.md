@@ -17,6 +17,8 @@ and polish.
 - **One clock in a chat.** Notes, tag notes, pin notes and the "number changed" line showed the time as "01:20 PM" while the messages around them showed "13:20". Everything in a chat thread now shows the 24-hour time.
 - **Contacts on a phone.** The three buttons above the list (Custom fields, Import, Add contact) wrap onto a second line instead of pushing Add contact off the screen.
 - **Second brain switched off.** Where a screen says the second brain is off, an admin now gets an "Open Settings → Cases" button that goes to the switch; other people see the message only.
+- **Screen titles on a phone.** The top bar's title was cut short ("WhatsApp inb…"). On a phone the dark/light switch now sits in the account menu (tap your initial), which leaves the title room; on a computer nothing moved.
+- **Notifications you can read.** A notification's title and text wrap onto a second line instead of ending in "…", in the bell and on the Notifications page.
 
 ### Fixed: public API
 

@@ -456,7 +456,7 @@
     }
   },
   "ModeToggle": {
-    "switchMode": "التبديل إلى الوضع {mode}"
+    "switchMode": "التبديل إلى الوضع {mode, select, dark {الداكن} other {الفاتح}}"
   },
   "AccountAccess": {
     "unlinkedTitle": "هذا المستخدم غير مرتبط بحساب",
