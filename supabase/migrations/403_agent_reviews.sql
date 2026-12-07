@@ -143,6 +143,12 @@ CREATE TRIGGER agent_reviews_guard_update BEFORE UPDATE ON public.agent_reviews
   FOR EACH ROW EXECUTE FUNCTION public.agent_reviews_guard_update();
 
 -- Clears the customer-derived AI text of the reviews matching the filter.
+-- The one place that clears it. A contact matches the review's copied
+-- contact_id AND any review of that contact's chats or calls in the
+-- review's workspace: the copy is taken at save time and never corrected
+-- (append-only), so after merge_duplicate_contacts (022) moves the chat to
+-- the surviving contact, or a call is linked to a contact later, only the
+-- chat or the call still names the customer.
 CREATE OR REPLACE FUNCTION public.agent_reviews_drop_words(
   p_account uuid, p_call uuid, p_conversation uuid, p_contact uuid)
 RETURNS integer
@@ -160,7 +166,14 @@ BEGIN
      AND (p_account IS NULL OR r.account_id = p_account)
      AND ((p_call IS NOT NULL AND r.call_id = p_call)
        OR (p_conversation IS NOT NULL AND r.conversation_id = p_conversation)
-       OR (p_contact IS NOT NULL AND r.contact_id = p_contact));
+       OR (p_contact IS NOT NULL
+           AND (r.contact_id = p_contact
+             OR r.conversation_id IN (SELECT cv.id FROM conversations cv
+                                       WHERE cv.contact_id = p_contact
+                                         AND cv.account_id = r.account_id)
+             OR r.call_id IN (SELECT c.id FROM calls c
+                               WHERE c.contact_id = p_contact
+                                 AND c.account_id = r.account_id))));
   GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN v_n;
 END;
@@ -439,16 +452,37 @@ BEGIN
        AND c.direction <> 'internal'
        AND c.started_at >= v_from AND c.started_at < v_from + interval '30 days';
   ELSE
+    -- A chat deleted before this point is not found (not_agents_conversation).
+    -- KEY SHARE holds off a delete until this commits, so the delete's
+    -- conversations_drop_review_words sees this review and clears it; it
+    -- does not block the chat's ordinary updates.
     SELECT cv.contact_id, (SELECT max(m.created_at) FROM messages m
                              WHERE m.conversation_id = cv.id AND m.sender_id = p_agent
                                AND m.created_at >= v_from
                                AND m.created_at < v_from + interval '30 days')
       INTO v_contact, v_happened
       FROM conversations cv
-     WHERE cv.id = p_target AND cv.account_id = p_account;
+     WHERE cv.id = p_target AND cv.account_id = p_account
+       FOR KEY SHARE OF cv;
   END IF;
   IF v_happened IS NULL THEN
     RAISE EXCEPTION 'not_agents_conversation' USING ERRCODE = '22023';
+  END IF;
+  -- A call's AI text is made from its transcript, and only the
+  -- transcript's delete (call_transcripts_drop_review_words) ever clears
+  -- it. So the transcript must still hold its words: the row the candidate
+  -- list offers (status 'done', which 357's done check ties to a body),
+  -- not deleted by retention, an erasure or the call's delete. Saved
+  -- after that delete, nothing would clear the words again. SHARE holds
+  -- off a delete or a new body until this commits.
+  IF p_kind = 'call' THEN
+    PERFORM 1 FROM call_transcripts t
+     WHERE t.call_id = p_target AND t.account_id = p_account
+       AND t.status = 'done' AND t.body IS NOT NULL
+       FOR SHARE OF t;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'transcript_gone' USING ERRCODE = '22023';
+    END IF;
   END IF;
 
   BEGIN
@@ -472,6 +506,10 @@ $$;
 
 -- ---------- 6. A customer's export and erasure ----------
 
+-- A review is the customer's when its copied contact_id names them, or
+-- its chat or call belongs to them now (the same match as
+-- agent_reviews_drop_words: a merge or a later link leaves the copy
+-- behind).
 CREATE OR REPLACE FUNCTION public.privacy_agent_reviews_export(p_account uuid, p_contact uuid)
 RETURNS jsonb
 LANGUAGE sql
@@ -483,7 +521,12 @@ AS $$
            'kind', r.kind, 'happened_at', r.happened_at, 'insights', r.insights)
            ORDER BY r.happened_at), '[]'::jsonb)
     FROM public.agent_reviews r
-   WHERE r.account_id = p_account AND r.contact_id = p_contact AND r.insights IS NOT NULL
+   WHERE r.account_id = p_account AND r.insights IS NOT NULL
+     AND (r.contact_id = p_contact
+       OR r.conversation_id IN (SELECT cv.id FROM public.conversations cv
+                                 WHERE cv.contact_id = p_contact AND cv.account_id = p_account)
+       OR r.call_id IN (SELECT c.id FROM public.calls c
+                         WHERE c.contact_id = p_contact AND c.account_id = p_account))
 $$;
 
 CREATE OR REPLACE FUNCTION public.privacy_agent_reviews_erase(p_account uuid, p_contact uuid)
@@ -494,15 +537,13 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  v_n integer;
+  v_n integer := 0;
 BEGIN
   -- The customer's words only; the review itself stays (see the header).
-  UPDATE public.agent_reviews r
-     SET insights = NULL, ai_coaching = NULL, words_removed_at = now()
-   WHERE r.account_id = p_account AND r.contact_id = p_contact
-     AND r.words_removed_at IS NULL
-     AND (r.insights IS NOT NULL OR r.ai_coaching IS NOT NULL);
-  GET DIAGNOSTICS v_n = ROW_COUNT;
+  -- Never without a workspace: a NULL one would match every workspace.
+  IF p_account IS NOT NULL AND p_contact IS NOT NULL THEN
+    v_n := public.agent_reviews_drop_words(p_account, NULL, NULL, p_contact);
+  END IF;
   RETURN jsonb_build_object('counts', jsonb_build_object('agent_reviews', v_n), 'objects', '[]'::jsonb);
 END;
 $$;
@@ -510,6 +551,36 @@ $$;
 INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)
 VALUES ('agent_reviews', 'privacy_agent_reviews_export', 'privacy_agent_reviews_erase', '403')
 ON CONFLICT (name) DO UPDATE SET export_fn = excluded.export_fn, erase_fn = excluded.erase_fn;
+
+-- ---------- 6b. An index for the candidate list's chat scan ----------
+
+-- agent_review_candidates reads one agent's messages of a 30-day window
+-- (sender_id, created_at); without this it scans every workspace's
+-- messages. messages is the busiest table, so the index is built
+-- CONCURRENTLY (no write lock), as 382 does: a top-level statement, never
+-- inside a DO block or a transaction.
+-- No lock timeout for this one statement: CONCURRENTLY waits out every
+-- transaction older than it, and a 5 s timeout cancels that wait, leaving
+-- an INVALID index behind. '5s' again after it, not RESET (RESET returns
+-- to the session default, which a PGOPTIONS of 5 s would make the same).
+SET lock_timeout = 0;
+CREATE INDEX CONCURRENTLY IF NOT EXISTS messages_sender_created_idx
+  ON public.messages (sender_id, created_at)
+  WHERE sender_id IS NOT NULL;
+SET lock_timeout = '5s';
+
+DO $$ BEGIN
+  IF to_regclass('public.messages_sender_created_idx') IS NULL THEN
+    RAISE EXCEPTION '403 did not apply completely: messages_sender_created_idx is missing';
+  END IF;
+  -- An interrupted CONCURRENTLY build leaves an INVALID index, which IF
+  -- NOT EXISTS skipped on this run: no lookup would use it.
+  IF NOT (SELECT i.indisvalid FROM pg_catalog.pg_index i
+           WHERE i.indexrelid = 'public.messages_sender_created_idx'::regclass) THEN
+    RAISE EXCEPTION '403: messages_sender_created_idx is INVALID (an interrupted build): DROP INDEX CONCURRENTLY IF EXISTS public.messages_sender_created_idx; (never a plain DROP: it locks messages) then apply 403 again';
+  END IF;
+END $$;
+RESET lock_timeout;
 
 -- ---------- 7. Privileges ----------
 

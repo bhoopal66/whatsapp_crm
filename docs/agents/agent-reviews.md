@@ -22,6 +22,25 @@
   covers retention, erasure and deleted calls) and a deleted chat
   (`conversations_drop_review_words`) set them NULL and stamp
   `words_removed_at`. Scores, the leader's notes, who and when stay.
+  `agent_reviews_drop_words` is the only place that clears them.
+- **Whose review it is.** The export and the erasure match a review by
+  the `contact_id` copied onto it *and* by its chat
+  (`conversations.contact_id`) or call (`calls.contact_id`) in the same
+  workspace. The copy is taken at save time and can never be corrected
+  (append-only): `merge_duplicate_contacts` (022) moves the chat to the
+  surviving contact, and a call can be linked to its contact later, so
+  only the chat or the call still names the customer.
+- **No words without a transcript.** `agent_review_create` refuses a call
+  (`transcript_gone`) unless its `call_transcripts` row is `done` with a
+  body, and holds that row (`FOR SHARE`) until it commits: only the
+  transcript's delete clears a call review's words, so a review saved
+  after it would keep them for good. A chat review holds its conversation
+  (`FOR KEY SHARE`) the same way; a chat already deleted is
+  `not_agents_conversation`.
+- **Accepted limits.** `reviewer_notes` is the leader's own free text and
+  an erasure does not clear it (it may still mention the customer).
+  Reviews of a deleted workspace stay: the table has no FK to `accounts`,
+  by design (see above).
 - **One writer.** `agent_review_create` (service role only, the app
   names the signed-in person as `p_actor`) checks every rule again under
   an advisory lock per agent (the cap of three holds under races).
@@ -41,3 +60,7 @@
 - **Screen.** One nav row in the Team group, `minRole: 'team_leader'`
   plus `hrAlsoVisible` (HR roles); `AgentReviewsLayout` is the server
   guard (team leader and up, or `hr_my_roles()`). `verify-agent-reviews.sql`.
+- **Index.** `messages_sender_created_idx` (`sender_id, created_at`,
+  partial) serves the candidate list's chat scan; built `CONCURRENTLY`
+  like 382's, and 403 refuses to finish over an INVALID one (drop it with
+  `DROP INDEX CONCURRENTLY`, then apply 403 again).

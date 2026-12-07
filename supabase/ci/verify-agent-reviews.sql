@@ -130,6 +130,33 @@ BEGIN
   n := n + 1;
   r := pg_temp.var_create(u_tl, a, u_new, 'chat', cv, ins, NULL, NULL);
   IF r <> 'ok' THEN failed := failed || ('the leader could not review a chat: ' || r); END IF;
+  -- No AI text for a call whose transcript holds no words: none yet, not
+  -- finished, or deleted (here by the recording's retention erase, 357).
+  -- k1 above and k2 below, with their 'done' transcripts, still save.
+  DECLARE
+    k_none uuid; k_work uuid; k_gone uuid;
+  BEGIN
+    INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
+      VALUES (a, 'var403-6', 'outbound', u_new, 'answered', 'fetched', c_id, now() - interval '3 hours') RETURNING id INTO k_none;
+    INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
+      VALUES (a, 'var403-7', 'outbound', u_new, 'answered', 'fetched', c_id, now() - interval '3 hours') RETURNING id INTO k_work;
+    INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
+      VALUES (a, 'var403-8', 'outbound', u_new, 'answered', 'fetched', c_id, now() - interval '3 hours') RETURNING id INTO k_gone;
+    INSERT INTO call_recordings (call_id, account_id, storage_path, announcement_played)
+      SELECT k, a, 'account-' || a || '/var403/' || k || '.mp3', true FROM unnest(ARRAY[k_none, k_work, k_gone]) k;
+    INSERT INTO call_transcripts (call_id, account_id, status, body) VALUES (k_work, a, 'working', NULL);
+    INSERT INTO call_transcripts (call_id, account_id, status, body) VALUES (k_gone, a, 'done', 'var403 words');
+    UPDATE call_recordings SET erased_at = now() WHERE call_id = k_gone;
+    n := n + 1;
+    r := pg_temp.var_create(u_tl, a, u_new, 'call', k_none, ins, coach, 7);
+    IF r <> 'transcript_gone' THEN failed := failed || ('a call with no transcript was reviewed: ' || r); END IF;
+    n := n + 1;
+    r := pg_temp.var_create(u_tl, a, u_new, 'call', k_work, ins, coach, 7);
+    IF r <> 'transcript_gone' THEN failed := failed || ('a call with an unfinished transcript was reviewed: ' || r); END IF;
+    n := n + 1;
+    r := pg_temp.var_create(u_tl, a, u_new, 'call', k_gone, ins, coach, 7);
+    IF r <> 'transcript_gone' THEN failed := failed || ('a call whose transcript was erased was reviewed: ' || r); END IF;
+  END;
   n := n + 1;
   r := pg_temp.var_create(u_tl, a, u_new, 'call', k2);
   IF r <> 'ok' THEN failed := failed || ('the third review was refused: ' || r); END IF;
@@ -239,12 +266,85 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
+  -- The export and the erasure follow the chat and the call, not only the
+  -- contact id copied onto the review: after a merge, or a call linked to
+  -- its contact later, the copy names nobody (or someone gone). The merge
+  -- is done the way merge_duplicate_contacts (022) does it, re-pointing
+  -- the chat and deleting the merged-away contact: the function itself
+  -- needs two contacts with one number, which 022's unique index refuses.
+  DECLARE
+    u_n2 uuid := gen_random_uuid();   -- a second new agent, in the team
+    c_a uuid; c_b uuid; c_d uuid; cv_a uuid; k_l uuid; rm uuid; rl uuid;
+  BEGIN
+    INSERT INTO auth.users (id, email) VALUES (u_n2, 'var403-n2@example.invalid');
+    UPDATE profiles SET account_id = a, account_role = 'agent', created_at = now() - interval '2 days'
+     WHERE user_id = u_n2;
+    INSERT INTO team_members (team_id, user_id, account_id) VALUES (tm, u_n2, a);
+    INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a, u_own, '971500004131', 'var403 merged away')
+      RETURNING id INTO c_a;
+    INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a, u_own, '971500004132', 'var403 survivor')
+      RETURNING id INTO c_b;
+    INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a, u_own, '971500004133', 'var403 linked later')
+      RETURNING id INTO c_d;
+    INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a, u_own, c_a) RETURNING id INTO cv_a;
+    INSERT INTO messages (conversation_id, sender_type, sender_id, content_text)
+      VALUES (cv_a, 'agent', u_n2, 'var403 hello from the second new agent');
+    -- A call matched to no contact when it was reviewed.
+    INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
+      VALUES (a, 'var403-9', 'outbound', u_n2, 'answered', 'fetched', NULL, now() - interval '1 hour') RETURNING id INTO k_l;
+    INSERT INTO call_recordings (call_id, account_id, storage_path, announcement_played)
+      VALUES (k_l, a, 'account-' || a || '/var403/' || k_l || '.mp3', true);
+    INSERT INTO call_transcripts (call_id, account_id, status, body) VALUES (k_l, a, 'done', 'var403 words');
+    r := pg_temp.var_create(u_tl, a, u_n2, 'chat', cv_a, '{"sentiment":{"summary":"var403 merged words"}}', NULL, NULL);
+    IF r <> 'ok' THEN RAISE EXCEPTION 'fixture: the merged chat''s review: %', r; END IF;
+    r := pg_temp.var_create(u_tl, a, u_n2, 'call', k_l, '{"sentiment":{"summary":"var403 linked words"}}', coach, 7);
+    IF r <> 'ok' THEN RAISE EXCEPTION 'fixture: the linked call''s review: %', r; END IF;
+    SELECT id INTO rm FROM agent_reviews WHERE conversation_id = cv_a;
+    SELECT id INTO rl FROM agent_reviews WHERE call_id = k_l;
+
+    UPDATE conversations SET contact_id = c_b WHERE contact_id = c_a;
+    DELETE FROM contacts WHERE id = c_a;
+    UPDATE calls SET contact_id = c_d WHERE id = k_l;
+
+    n := n + 1;
+    v := public.privacy_agent_reviews_export(a, c_b);
+    IF v::text NOT LIKE '%var403 merged words%' OR v::text LIKE '%var403 linked words%' THEN
+      failed := failed || ('the export after a merge is wrong: ' || v::text); END IF;
+    n := n + 1;
+    v := public.privacy_agent_reviews_erase(a, c_b);
+    IF (v -> 'counts' ->> 'agent_reviews')::int IS DISTINCT FROM 1
+       OR NOT EXISTS (SELECT 1 FROM agent_reviews WHERE id = rm
+                       AND insights IS NULL AND words_removed_at IS NOT NULL
+                       AND reviewer_notes = 'var403 leader notes')
+       OR NOT EXISTS (SELECT 1 FROM agent_reviews WHERE id = rl AND insights IS NOT NULL) THEN
+      failed := failed || ('the erasure after a merge is wrong: ' || v::text); END IF;
+    n := n + 1;
+    v := public.privacy_agent_reviews_export(a, c_d);
+    IF v::text NOT LIKE '%var403 linked words%' THEN
+      failed := failed || ('the export of a call linked later is wrong: ' || v::text); END IF;
+    n := n + 1;
+    v := public.privacy_agent_reviews_erase(a, c_d);
+    IF (v -> 'counts' ->> 'agent_reviews')::int IS DISTINCT FROM 1
+       OR NOT EXISTS (SELECT 1 FROM agent_reviews WHERE id = rl
+                       AND insights IS NULL AND ai_coaching IS NULL AND words_removed_at IS NOT NULL
+                       AND ai_score = 7) THEN
+      failed := failed || ('the erasure of a call linked later is wrong: ' || v::text); END IF;
+  END;
+
+  -- 7. The candidate list's chat scan has its index, and it is valid.
+  n := n + 1;
+  IF NOT coalesce((SELECT i.indisvalid FROM pg_index i
+                    WHERE i.indexrelid = to_regclass('public.messages_sender_created_idx')
+                      AND pg_get_indexdef(i.indexrelid) LIKE '%(sender_id, created_at) WHERE (sender_id IS NOT NULL)'),
+                  false) THEN
+    failed := failed || 'messages_sender_created_idx is missing, invalid or not (sender_id, created_at)'::text; END IF;
+
   RAISE EXCEPTION 'VAR403_ROLLBACK';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'VAR403_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 31 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
+  IF n <> 39 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-agent-reviews: % failed: %', cardinality(failed), array_to_string(failed, '; ');
   END IF;

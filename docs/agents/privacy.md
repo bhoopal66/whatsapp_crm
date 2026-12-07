@@ -73,3 +73,9 @@ Port of package 033h-k. `docs/privacy.md` is the contract.
 - **Webhook queue (315).** `privacy_webhook_outbox_erase` deletes the
   `webhook_event_outbox` rows whose payload names the contact or one of its
   chats (`contact_id`, `conversation_id`), queued or delivered.
+- **Agent reviews (403).** `privacy_agent_reviews_erase` clears only the
+  AI text (`insights`, `ai_coaching`) of the reviews of the contact's
+  chats and calls, matched by the chat or call as well as the copied
+  `contact_id` (a merge leaves the copy behind). Accepted limits: the
+  leader's `reviewer_notes` are not cleared, and a deleted workspace's
+  reviews stay (no FK, by design). `docs/agents/agent-reviews.md`.
