@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the team roster through the public API and MCP
+
+- `GET /api/v1/members` (new scope `members:read`) lists the workspace's active staff: user id, name, role, team with its leader, and the teams each person leads. No emails, phone numbers or other profile details; bank guests and deactivated people are left out. Filters: `team_id`, `role`.
+- The MCP server (0.9.0) adds `list_members`. In the `taamul-sales` plugin, **team-pipeline** finds a leader's team from the roster, **rep-context** finds the rep by name, and **route-lead** finds the new owner by name, instead of guessing from deal owners and chat assignees.
+- No migration. A key cannot gain a scope, so create a new key with `members:read` to use it.
+
 ### Added: date filters on the public API's deal and task lists
 
 - `GET /api/v1/deals` filters by expected close date (`close_from`, `close_to`, inclusive) and `updated_since`.

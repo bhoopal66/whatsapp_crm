@@ -49,8 +49,10 @@ and the team's chat channels from org context (inferred from what is connected o
 From the deals CRM: the rep's open opps (account, stage, amount, close
 date, next step, last activity) ordered by amount, plus this-quarter
 closed-won and the count of opps by stage. In Taamul: find the rep by
-name in the deals' `owner.name` (and the tasks' `assignee.name`), take
-their `owner.user_id`, then `list_deals` with that `owner` and status
+name with `list_members` (`members:read`), which also gives their team
+and its leader; without it, in the deals' `owner.name` (and the tasks'
+`assignee.name`). Two people with that name: ask once, never guess.
+Take their `user_id` (the deals' `owner.user_id`), then `list_deals` with that `owner` and status
 open, and won, paged to the end; stage order from `list_pipelines`.
 Next step is not in Taamul: say so and use the deal's `notes`. Another
 connected CRM or an export is the fallback; say which was used.
@@ -61,8 +63,8 @@ crm: their logged activities last 14 days - count and types. Taamul
 Connect: the rep's open tasks (`list_tasks` with `assigned_to` and
 status open: count, and overdue ones by due date), and the rep's chats
 (`list_conversations`, kept where `assigned_agent_id` is the rep's
-`user_id` found in Step 2; ask once only if the rep has no deal or task
-to take the id from) - open and pending counts, customers waiting on a reply (the customer wrote last) and how
+`user_id` found in Step 2; ask once only if neither the roster nor a
+deal or task gives the id) - open and pending counts, customers waiting on a reply (the customer wrote last) and how
 long, chats on their open deals gone quiet (we wrote last, no reply 2+
 days), and whether replies landed inside the 24-hour window. Counts and
 waits only: the leader gets signal, not a read-out of the rep's

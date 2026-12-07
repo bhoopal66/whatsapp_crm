@@ -41,6 +41,8 @@ Give the key only the scopes you want used:
 - `deals:read` for pipelines and deals (and `deals:write` to change
   them), and `tasks:read` for follow-up tasks;
 - `conversations:assign` so lead routing can hand a chat to its owner;
+- `members:read` so skills can find a rep, their team and its leader
+  by name (names, roles and teams only, no contact details);
 - `calls:read` for phone calls, and `calls:transcripts` (only if you
   want skills to read what was said on a call) for transcripts; a key
   must be created by an owner, admin or call reviewer to read them;
@@ -90,6 +92,10 @@ date, notes, owner), creates a follow-up task or marks one done, and creates or 
 contact. A new deal is shown before it is opened, and a deal change as a
 before and after; both are written only when you agree. If someone
 changed the deal meanwhile, the change is refused and shown again.
+
+With `members:read` it reads the team roster, so **team-pipeline** and
+**rep-context** know who is in a leader's team, and **route-lead** finds
+the new owner by name, instead of guessing from deal owners.
 
 With `calls:read` it reads your phone calls (who called, when, missed
 or answered, the outcome), and with `calls:transcripts` a call's

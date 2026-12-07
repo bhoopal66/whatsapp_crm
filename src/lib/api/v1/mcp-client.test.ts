@@ -157,4 +157,12 @@ describe('the MCP client', () => {
       message: 'Wait (retry after 5s)',
     });
   });
+
+  it('reads the roster with only the filters given', async () => {
+    answer('{"data":[]}');
+    await client.listMembers({ role: 'team_leader' });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('http://crm/api/v1/members?role=team_leader');
+    expect(init.method).toBe('GET');
+  });
 });
