@@ -11424,6 +11424,7 @@
     "olderVersions": "{count, plural, other {이전 버전 #개}}",
     "failed": "검색에 실패했습니다. 다시 시도하세요.",
     "disabled": "세컨드 브레인이 꺼져 있습니다. 관리자가 설정 → 케이스에서 켤 수 있습니다.",
+    "openSettings": "설정 → 케이스 열기",
     "kind": {
       "message": "메시지",
       "note": "메모",

@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: small things that were in the way
+
+- **One clock in a chat.** Notes, tag notes, pin notes and the "number changed" line showed the time as "01:20 PM" while the messages around them showed "13:20". Everything in a chat thread now shows the 24-hour time.
+- **Contacts on a phone.** The three buttons above the list (Custom fields, Import, Add contact) wrap onto a second line instead of pushing Add contact off the screen.
+- **Second brain switched off.** Where a screen says the second brain is off, an admin now gets an "Open Settings → Cases" button that goes to the switch; other people see the message only.
+
 ### Fixed: public API
 
 - A task set on a staff member's **personal WhatsApp chat** is no longer readable through the API: `GET /api/v1/tasks` never lists it, and its id answers `404` to a read or a change, as the chat itself does. Its title and note carry the chat's subject.

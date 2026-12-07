@@ -23,7 +23,6 @@ import {
   Languages,
   Loader2,
 } from 'lucide-react';
-import { format } from 'date-fns';
 import { documentCaption } from '@/lib/media/filename';
 import { ReplyQuote } from './reply-quote';
 import { MessageReactions } from './message-reactions';
@@ -47,6 +46,7 @@ import {
   cachedMessageTranslation,
   translateMessage,
 } from '@/lib/translate/client';
+import { threadTime } from '@/lib/inbox/thread-time';
 
 interface MessageBubbleProps {
   message: Message;
@@ -547,7 +547,7 @@ export function MessageBubble({
 
   const isAgent =
     message.sender_type === 'agent' || message.sender_type === 'bot';
-  const time = format(new Date(message.created_at), 'HH:mm');
+  const time = threadTime(message.created_at);
   const inlineMeta = endsInText(message);
   // A voice note has a clock row of its own; the time and ticks sit at
   // its far end, as on WhatsApp, rather than on a line below.

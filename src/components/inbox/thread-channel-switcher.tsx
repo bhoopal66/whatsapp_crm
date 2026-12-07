@@ -59,6 +59,7 @@ import type { ConversationEvent } from '@/types';
 import type { ConversationListItem } from '@/lib/inbox/conversations';
 import { startLiveRead, type LiveRead } from '@/lib/realtime/catch-up';
 import { putConversationSendChannel } from '@/lib/inbox/switch-send-channel';
+import { threadTime } from '@/lib/inbox/thread-time';
 
 /**
  * The chat's timeline notes, loaded once per conversation, read again
@@ -350,10 +351,7 @@ export function ThreadChannelNote({
 }) {
   const t = useTranslations('Inbox.channelSwitch');
   const who = isMe ? t('you') : actorName || t('someone');
-  const time = new Date(event.created_at).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const time = threadTime(event.created_at);
   return (
     <div className="my-3 flex justify-center" role="note">
       <span className="bg-wa-date-chip text-wa-date-chip-fg inline-flex max-w-[90%] items-center gap-1.5 rounded-lg px-3 py-1 text-[11.5px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]">

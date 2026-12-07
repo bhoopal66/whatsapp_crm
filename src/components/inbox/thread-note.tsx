@@ -36,6 +36,7 @@ import {
 import { noteDrafts, noteEditKey } from '@/lib/inbox/note-drafts';
 import { isImeKey } from '@/lib/keyboard/ime';
 import { cn } from '@/lib/utils';
+import { threadTime } from '@/lib/inbox/thread-time';
 
 export function ThreadNote({
   note,
@@ -71,10 +72,7 @@ export function ThreadNote({
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  const time = new Date(note.created_at).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const time = threadTime(note.created_at);
   const who = isMine ? t('you') : authorName || t('someone');
   const names = note.mention_ids
     .map((id) => nameOf(id))

@@ -14,13 +14,11 @@ import { Sparkles } from 'lucide-react';
 
 import { autoTagPercent } from '@/lib/insights/tag-note';
 import type { ConversationEvent } from '@/types';
+import { threadTime } from '@/lib/inbox/thread-time';
 
 export function ThreadAutoTagNote({ event }: { event: ConversationEvent }) {
   const t = useTranslations('TagSuggest');
-  const time = new Date(event.created_at).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const time = threadTime(event.created_at);
   const tags = event.to_label?.trim() || null;
   const percent = autoTagPercent(event.details);
   const text = !tags
