@@ -124,6 +124,9 @@ starts, the import is cancelled at once, so you can try again straight
 away; its uploaded files are deleted like any other ended import. An
 import that has started runs to the end.
 
+A long upload on a slow line renews its upload link by itself before
+the link's 2 hours run out, so it no longer fails partway.
+
 Media thumbnails from the backup are kept, so a photo or video shows a
 preview. A document from a backup downloads when clicked rather than
 opening in the browser.

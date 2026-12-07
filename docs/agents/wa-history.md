@@ -38,7 +38,8 @@ reaches the customer or a WhatsApp chat. No AI is called, so
   line per code, polling); `http.ts`, `test-db.ts`, `test-zip.ts` — shared
   helpers.
 - Routes under `src/app/api/contacts/[id]/wa-history/` (`imports`,
-  `imports/[importId]/start`, `imports/[importId]/cancel`, list,
+  `imports/[importId]/start`, `imports/[importId]/cancel`,
+  `imports/[importId]/upload-token`, list,
   `messages`, `export`); UI in
   `src/components/wa-history/` (card, import dialog, viewer) and
   `src/components/chat/shared-wa-history-card.tsx`.
@@ -239,6 +240,20 @@ unknown code.
   `wa_history_import_finish` (which also fails a running import). The import dialog calls it when it gives up before
   `/start` (an upload failed, or the dialog closed mid-upload), so an
   abandoned import never blocks the contact until the stale sweep.
+- Upload token: `POST …/imports/[importId]/upload-token` `{ part }`
+  (owner/admin) → `{ path, token }`, a new `createSignedUploadUrl` token
+  for one staged part, same guards and order as cancel (RLS contact
+  first, import by id + account + contact, 409 `not_queued` unless
+  queued, 400 `invalid_part`). **The path is rebuilt from the import
+  (`stagingPrefix`/<part>), never taken from the client**, and signed
+  with the create route's options (no upsert). No rate limit beyond
+  owner/admin + queued (a queued import lives 3 h at most).
+  `resumableUpload` calls it through `refreshToken` when an answer reads
+  as a refused token (`isTokenRejected`: 401, 403, or 400 naming
+  expiry/signature/JWT), then HEAD-resyncs; and ahead of a request when
+  the token's unverified `exp` is under 5 min away. At most 3 renewals
+  per file, then it fails as before. The token goes only to our Supabase
+  endpoint and is never persisted.
 - SQL refusals: `ZWH01` IMPORT_RUNNING, `ZWH02` NOT_QUEUED, `ZWH03`
   NOT_RUNNING, `ZWH04` ALREADY_FINISHED (400); 401 adds CLIENT_ID_REQUIRED,
   CLIENT_ID_REUSED, NOT_ALLOWED, IMPORT_NOT_DONE, DM_NOT_ALLOWED,

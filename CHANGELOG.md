@@ -23,6 +23,7 @@ and polish.
 - The extractor container: when the app runs on the host (not as a compose service) it reaches the extractor at a fixed address on the internal network, `WA_EXTRACTOR_URL=http://172.31.91.2:8091` (`WA_EXTRACTOR_SUBNET` / `WA_EXTRACTOR_IP` / `WA_EXTRACTOR_IP_RANGE` move it, all three together). Start it with `docker compose --env-file .env.local --profile wa-extractor up -d wa-extractor`: without the service name, compose would also start its own copy of the app. The container runs without swap and core dumps, a job that runs out of time takes its helper processes with it, a backup whose layout the reader does not know is refused as "not a valid backup" within two minutes instead of searching for twenty (a wrong key is refused at once), and the upload has its own 15-minute limit beside the 20 minutes for reading.
 - The extractor is locked down further: its backup reader can no longer start any other program, and a host name is refused before it is ever looked up, so not even a DNS query can leave the container from Python code.
 - The import dialog uploads a phone backup or media zip of 6 MB or more in resumable 6 MB pieces, with a live progress bar and automatic retries, so multi-GB files survive a dropped connection. Self-hosters: raise Storage's global file-size limit (`FILE_SIZE_LIMIT`) to at least 4 GiB; see `scripts/wa-extractor/README.md`.
+- A backup or media zip upload that takes longer than its 2-hour upload link now renews the link and carries on instead of failing partway.
 
 ### Added: agent reviews for new agents
 
