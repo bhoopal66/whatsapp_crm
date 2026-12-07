@@ -15,6 +15,9 @@ export interface CopilotCaller {
 
 const SESSION_PATH = '/eve/v1/session';
 
+/** How long a send may wait for the agent to accept a message. */
+export const COPILOT_SEND_TIMEOUT_MS = 30_000;
+
 function headers(cfg: CopilotConfig, who: CopilotCaller, json: boolean) {
   const h = new Headers({
     authorization: `Bearer ${signCopilotToken({ ...cfg, ...who })}`,
@@ -46,9 +49,12 @@ export async function sendCopilotMessage(
       body: JSON.stringify({ message }),
       redirect: 'error',
       cache: 'no-store',
+      signal: AbortSignal.timeout(COPILOT_SEND_TIMEOUT_MS),
     });
-  } catch {
-    return { status: 502 };
+  } catch (err) {
+    return {
+      status: err instanceof Error && err.name === 'TimeoutError' ? 504 : 502,
+    };
   }
   if (!res.ok) return { status: res.status };
   const body = (await res.json().catch(() => null)) as {

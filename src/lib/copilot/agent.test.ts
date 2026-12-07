@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { openCopilotStream, sendCopilotMessage } from './agent';
+import {
+  COPILOT_SEND_TIMEOUT_MS,
+  openCopilotStream,
+  sendCopilotMessage,
+} from './agent';
 
 const cfg = {
   agentUrl: 'https://copilot.example.com',
@@ -45,6 +49,30 @@ describe('Copilot agent calls', () => {
     expect(
       await sendCopilotMessage(cfg, who, null, 'hi', down as typeof fetch)
     ).toEqual({ status: 502 });
+  });
+
+  it('times out a send that the agent never answers, with 504', async () => {
+    const ctrl = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(ctrl.signal);
+    try {
+      let seen: AbortSignal | null | undefined;
+      const hung = vi.fn(
+        (_url: unknown, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            seen = init?.signal;
+            init?.signal?.addEventListener('abort', () =>
+              reject(init.signal?.reason)
+            );
+          })
+      );
+      const out = sendCopilotMessage(cfg, who, null, 'hi', hung as typeof fetch);
+      expect(timeout).toHaveBeenCalledWith(COPILOT_SEND_TIMEOUT_MS);
+      ctrl.abort(new DOMException('timed out', 'TimeoutError'));
+      expect(await out).toEqual({ status: 504 });
+      expect(seen).toBe(ctrl.signal);
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it('opens the stream from a line index', async () => {

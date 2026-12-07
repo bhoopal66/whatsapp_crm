@@ -24,6 +24,7 @@ vi.mock('@/lib/privacy/ai-transfer', () => ({
 import { AiError } from '@/lib/ai/types';
 
 import { sealSession } from '@/lib/copilot/token';
+import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { GET, POST } from './route';
 
 const SECRET = 'k'.repeat(40);
@@ -39,6 +40,7 @@ const post = (body: unknown) =>
 describe('POST /api/copilot/message', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    __resetRateLimitForTests();
     vi.stubEnv('COPILOT_URL', 'https://copilot.example.com');
     vi.stubEnv('COPILOT_JWT_SECRET', SECRET);
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://crm.example.com');
@@ -124,6 +126,26 @@ describe('POST /api/copilot/message', () => {
       404
     );
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('answers a send timeout with a generic 504', async () => {
+    mocks.send.mockResolvedValue({ status: 504 });
+    const res = await post({ message: 'hi' });
+    expect(res.status).toBe(504);
+    expect(await res.json()).toEqual({
+      error: 'The Copilot took too long to answer',
+    });
+  });
+
+  it('limits a person to 20 messages a minute', async () => {
+    for (let i = 0; i < 20; i += 1)
+      expect((await post({ message: 'hi' })).status).toBe(200);
+    mocks.send.mockClear();
+    mocks.transfer.mockClear();
+    const res = await post({ message: 'hi' });
+    expect(res.status).toBe(429);
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.transfer).not.toHaveBeenCalled();
   });
 
   it('refuses an empty message and reports an unreachable agent', async () => {

@@ -31,3 +31,7 @@ through `/api/v1` with a read-only key; the app is only a proxy.
 - The browser folds the NDJSON stream with `lib/copilot/stream.ts`
   (pure, tested); every stored line (facts or progress) counts toward the
   `startIndex` a reconnect resumes from.
+- Three bounds on the app's side: a send to the agent times out after
+  30 s (504), one stream response ends cleanly at a line boundary after
+  15 min (`boundedLines`; the browser resumes from `nextIndex`), and
+  messages are limited to 20 a minute per person (`copilotMessage`).
