@@ -1,0 +1,169 @@
+> Module rules for engineers and agents. Read this file before changing this area. Operator guide: `docs/wa-history.md`.
+
+### WhatsApp history import (`lib/wa-history/*`, `scripts/wa-extractor`, migrations 400, 401)
+
+An owner or admin imports the full WhatsApp history of one customer's
+number from a phone backup. A sidecar extracts it, the app stores it
+attached to the contact (text, captions, replies, reactions, media and the
+exporter's own record), and it shows on the customer page, can be shared
+to Team chat as a card and can be exported without loss.
+
+**The feature never writes to `messages` and never sends anything.** The
+inbound pipeline and its idempotency boundary are untouched. Nothing here
+reaches the customer or a WhatsApp chat. No AI is called, so
+`assertAiTransfer` does not apply.
+
+#### Files
+
+- `scripts/wa-extractor/` — the sidecar (FastAPI): `server.py` (HTTP, auth,
+  limits, job lifecycle), `worker.py` (runs upstream as a library in a
+  child process), `netguard.py`, `safety.py` (zip and path safety),
+  `Dockerfile`, `requirements.txt`, `upstream.sha256`. Its README is the
+  lock table and the API; keep it and this file in step.
+- `src/lib/wa-history/extractor-client.ts` — the app's client
+  (`WA_EXTRACTOR_URL` / `WA_EXTRACTOR_TOKEN`, read at call time).
+- `run-import.ts` — the background half; `parse.ts` — `chat.json` into
+  rows (pure); `zip.ts` — reads the sidecar's answer zip; `housekeeping.ts`
+  — the hourly sweep; `ui.ts` — pure logic for the dialog (limits, error
+  line per code, polling); `http.ts`, `test-db.ts`, `test-zip.ts` — shared
+  helpers.
+- Routes under `src/app/api/contacts/[id]/wa-history/` (`imports`,
+  `imports/[importId]/start`, `imports/[importId]/cancel`, list,
+  `messages`, `export`); UI in
+  `src/components/wa-history/` (card, import dialog, viewer) and
+  `src/components/chat/shared-wa-history-card.tsx`.
+- Role predicate `canImportWhatsAppHistory` in `lib/auth/roles.ts`
+  (owner, admin). Never compare role strings inline.
+- Migrations: `400_wa_history.sql` (tables, RPCs, buckets, privacy) and
+  `401_chat_wa_history_cards.sql` (Team chat card). Verify files:
+  `supabase/ci/verify-wa-history.sql`,
+  `supabase/ci/verify-chat-wa-history-cards.sql`.
+
+#### Extraction happens only in the sidecar
+
+- Pinned upstream: KnugiHK/WhatsApp-Chat-Exporter commit `66e0161`
+  (v0.13.1, MIT), every file hashed in `upstream.sha256` and checked in the
+  Dockerfile; dependencies hash-locked (`--require-hashes`). Bumping the pin
+  is a security review (README, "Bumping the pin").
+- Internal-only compose network (`wa-extract`, `internal: true`), no
+  published port, and `netguard.py` blocks non-loopback sockets in process
+  (server and worker): an audit hook (`sys.addaudithook`, cannot be
+  removed) refuses `socket.connect`/`connect_ex`, `sendto`, `sendmsg` to
+  anything but a loopback IP literal or an AF_UNIX path, and every lookup
+  of a non-loopback host, so a raw `socket.socket().connect(...)` is
+  refused too; bind/listen/accept are untouched. CPython resolves a name
+  passed to `connect` before the hook runs, so that one DNS query is left
+  to the internal network. Tests: `test_netguard.py` (each case in its own
+  `python -I`).
+  Non-root (uid 10001), read-only root, `cap_drop: ALL`, tmpfs work dir.
+- Upstream is a library, never a program: `worker.py` calls
+  `android_crypt` / `android_handler` directly, so the update check and the
+  HTML output cannot run. We never produce HTML.
+- The app never imports upstream code and never decrypts a backup.
+- The sidecar returns one 1:1 chat only. The phone filter is in two
+  layers (worker and `server.py`); a group or another number is never
+  returned.
+- Upstream bugs patched in `worker.py`: `worker._media` is a copy of
+  upstream `media()` without its stray `fetchone()` (it dropped the first
+  media row, so the customer's first file was lost), and LID chats are
+  merged under the phone jid (`merge_lid_chats`; `parse.ts` accepts only
+  `<phone>@s.whatsapp.net`, never loosen it). If upstream fixes either,
+  drop our copy.
+
+#### The backup key
+
+The key opens every chat on the customer's phone. It travels only in
+memory: request body of the start route, then the extractor client's
+multipart body, then the sidecar's child process stdin. It is never
+logged, stored, put in argv or env, in an error, a returned value or an rpc
+argument. `Job.key_hex` is `repr=False` and cleared after the run. A key
+file is a staged object like the backup and is removed with it.
+
+#### Writes and reads
+
+- **Writes go only through service-role `wa_history_*` RPCs**:
+  `_import_create`, `_import_start`, `_messages_add`, `_import_finish`,
+  `_import_fail_stale`, plus `wa_history_orphan_media` and
+  `wa_history_stale_staging` for the sweep. Clients hold no write grant.
+  `account_id`, `contact_id` and the import come from the import row, never
+  from the rows passed in. A message's identity is `(account_id,
+contact_id, from_me, wa_key_id)` (unique), so a repeat import counts
+  duplicates and never doubles.
+- A media message's thumbnail is kept as `thumb_path`, beside
+  `media_path`.
+- **Reads are RLS**: active account, staff only (not `bank_guest`), and
+  `can_view_contact`. The service role reads nothing the caller could not.
+- **Routes re-check the contact through the caller's RLS client** (and the
+  active account) before any service-role call. The start route calls
+  `wa_history_import_start` before `after()`; `runImport` never throws.
+- **`raw` jsonb is the exporter's message object, verbatim**, and `body` is
+  never truncated, so the JSON export is lossless. A message that cannot be
+  classified is `other`, never dropped. The exporter's `<br>` newlines
+  become `\n` in `body` only.
+- Staging bucket `wa-history-staging` has no client policy (signed upload
+  URLs only); `wa-history-media` is read by a signed-in person only while a
+  row they can see names the object. Staged objects are removed whatever the
+  outcome of the run.
+
+#### Team chat card (401)
+
+`chat_share_wa_history` (authenticated): the sharer must pass
+`can_view_contact` for the import's contact in the ACTIVE account, and the
+import must be done. Refused into a DM and into any channel with a bank
+guest (channel role guest, or `bank_guest` in the workspace). Posts once
+per client id (276/307 pattern; a repeat answers the first message).
+`chat_shared_wa_history_cards` re-checks `can_view_contact` at read time; a
+reader who fails learns only that a card exists (`hidden`, every detail
+NULL). `shared_wa_histories` holds ids only: no snapshot, so an erasure
+leaves nothing behind. Nothing is granted to the service role.
+
+#### Privacy
+
+Both tables are in `lib/privacy/data-map.ts` (personal). Subject export
+includes them; subject erase deletes them and their media and staging
+objects (`privacy_wa_history_export` / `_erase`, via 229's
+`privacy_extensions`). **400 restates 262's `privacy_objects_unreferenced`**
+with `wa_history_messages.media_path` in its `used` list: apply in order,
+once. Re-applying 262 after 400 drops the bucket from that list; re-apply
+400 afterwards. `docs/agents/privacy.md`.
+
+#### Housekeeping
+
+`housekeeping.ts` runs hourly from the automations cron
+(`/api/automations/cron`; a new background job joins that cron, see
+`flows-automations.md`): fail an import queued for 3 hours (since `created_at`) or running for 3 hours (since `started_at`) (`stale`), remove
+the staged files of an ended import (they carry every chat on the phone),
+remove media no row names any more. Objects go through the storage API,
+never by deleting the `storage.objects` row. Each step runs even if an
+earlier one failed.
+
+#### Error codes
+
+Stored on a failed import in `error_code` (`^[a-z_]{1,40}$`, never free
+text); the UI shows a translated line per code and a generic one for an
+unknown code.
+
+- From the sidecar: `unauthorized` (401), `too_large` (413), `busy` (503),
+  `bad_request` (400), `bad_key` (422), `bad_backup` (422), `no_chat`
+  (404), `timeout` (504), `internal` (500).
+- From the app: `unreachable`, `bad_response`, `key_required`,
+  `staged_size_mismatch`, `staging_download_failed`, `bad_chat_json`,
+  `foreign_jid`, `bad_message`, `storage_upload_failed`, `insert_failed`,
+  `stale`.
+- Route answers: 503 `extractor_not_configured`; start: 409
+  `import_running` / `not_queued`. The start route's refusals that close
+  the import (it ends failed with that code, so it never sits queued):
+  `no_phone` (also refused at create), `backup_missing`, `too_large`,
+  `key_required`, `bad_key`, `key_not_allowed`.
+- Cancel: `POST …/imports/[importId]/cancel` (owner/admin) ends a
+  QUEUED import with code `cancelled`; anything else answers 409
+  `not_queued`. The import dialog calls it when it gives up before
+  `/start` (an upload failed, or the dialog closed mid-upload), so an
+  abandoned import never blocks the contact until the stale sweep.
+- SQL refusals: `ZWH01` IMPORT_RUNNING, `ZWH02` NOT_QUEUED, `ZWH03`
+  NOT_RUNNING, `ZWH04` ALREADY_FINISHED (400); 401 adds CLIENT_ID_REQUIRED,
+  CLIENT_ID_REUSED, NOT_ALLOWED, IMPORT_NOT_DONE, DM_NOT_ALLOWED,
+  GUEST_IN_CHANNEL.
+
+A new code is added in the sidecar or `run-import.ts`, in `ui.ts`'s line
+per code and in the messages catalogues together.

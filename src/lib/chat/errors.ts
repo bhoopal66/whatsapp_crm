@@ -72,7 +72,14 @@ export type ChatErrorKey =
   | 'restrictEndInvalid'
   // 172's channel delete
   | 'channelDeleteDenied'
-  | 'channelDeleteMismatch';
+  | 'channelDeleteMismatch'
+  // 401's shared WhatsApp history (keyed on the HINT, not the wording)
+  | 'clientIdRequired'
+  | 'clientIdReused'
+  | 'historyNotShareable'
+  | 'historyNotReady'
+  | 'historyNoDm'
+  | 'historyGuestInChannel';
 
 export class ChatError extends Error {
   override readonly name = 'ChatError';
@@ -167,6 +174,21 @@ const FINE_KEYS: Partial<Record<ChatErrorCode, [RegExp, ChatErrorKey][]>> = {
   CONFLICT: [[/chat_channels_name_uq/i, 'duplicateName']],
 };
 
+/**
+ * HINT → code and key, for the functions that raise one (401). A hint is
+ * the contract, so it wins over the wording, but only with the SQLSTATE
+ * it is raised with: the same word under another code is not ours.
+ */
+const BY_HINT: Record<string, [string, ChatErrorCode, ChatErrorKey]> = {
+  CLIENT_ID_REQUIRED: ['22023', 'INVALID', 'clientIdRequired'],
+  CLIENT_ID_REUSED: ['22023', 'INVALID', 'clientIdReused'],
+  NOT_ALLOWED: ['42501', 'FORBIDDEN', 'historyNotShareable'],
+  // 55000 is in no other chat refusal, so it is not in BY_SQLSTATE.
+  IMPORT_NOT_DONE: ['55000', 'INVALID', 'historyNotReady'],
+  DM_NOT_ALLOWED: ['42501', 'FORBIDDEN', 'historyNoDm'],
+  GUEST_IN_CHANNEL: ['42501', 'FORBIDDEN', 'historyGuestInChannel'],
+};
+
 function fineKey(code: ChatErrorCode, message: string): ChatErrorKey {
   for (const [re, key] of FINE_KEYS[code] ?? []) {
     if (re.test(message)) return key;
@@ -186,6 +208,15 @@ export function toChatError(err: unknown): ChatError {
   const rawMessage = (err as { message?: unknown } | null)?.message;
   const message =
     typeof rawMessage === 'string' && rawMessage ? rawMessage : String(err);
+  const rawHint = (err as { hint?: unknown } | null)?.hint;
+  const byHint =
+    typeof rawHint === 'string' && Object.hasOwn(BY_HINT, rawHint)
+      ? BY_HINT[rawHint]
+      : undefined;
+  if (byHint && byHint[0] === sqlState)
+    return new ChatError(byHint[1], byHint[2], message, sqlState, {
+      cause: err,
+    });
   const code: ChatErrorCode = (sqlState && BY_SQLSTATE[sqlState]) || 'UNKNOWN';
   return new ChatError(code, fineKey(code, message), message, sqlState, {
     cause: err,

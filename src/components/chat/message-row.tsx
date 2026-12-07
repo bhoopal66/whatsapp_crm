@@ -9,6 +9,7 @@ import {
   type ChatMessage,
   type ChatPerson,
   type SharedCallCard,
+  type SharedWaHistoryCard,
   type SharedCard,
 } from '@/lib/chat';
 import {
@@ -36,6 +37,7 @@ import { ForwardedLine, forwardedText, QuoteBlock } from './quote-block';
 import { useQuoteLookup } from './quotes';
 import { RichText } from './rich-text';
 import { SharedCallCardBox } from './shared-call-card';
+import { SharedWaHistoryCardBox } from './shared-wa-history-card';
 import { SharedConversationCard } from './shared-conversation-card';
 import { ChatVoiceNote } from './voice-note';
 
@@ -44,6 +46,7 @@ export interface MessageRowProps {
   grouped: boolean;
   card?: SharedCard;
   callCard?: SharedCallCard;
+  waHistoryCard?: SharedWaHistoryCard;
   /** The hover toolbar's context; no toolbar without it. */
   actions?: RowActionContext;
   onToggleReaction: (messageId: string, emoji: string) => void;
@@ -110,6 +113,7 @@ export function MessageRow({
   grouped,
   card,
   callCard,
+  waHistoryCard,
   actions,
   onToggleReaction,
   onRetryFiles,
@@ -302,6 +306,9 @@ export function MessageRow({
         )}
         {card && !m.deletedAt && <SharedConversationCard card={card} />}
         {callCard && !m.deletedAt && <SharedCallCardBox card={callCard} />}
+        {waHistoryCard && !m.deletedAt && (
+          <SharedWaHistoryCardBox card={waHistoryCard} />
+        )}
         {m.reactions.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
             {m.reactions.map((r) => {

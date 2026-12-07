@@ -135,8 +135,8 @@ export function ShareCallButton({
   );
 }
 
-/** The channel picker both shares use. */
-function ShareDialog({
+/** The channel picker every share uses (also the WhatsApp history card). */
+export function ShareDialog({
   title,
   description,
   defaultBody,

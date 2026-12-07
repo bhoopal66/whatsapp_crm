@@ -16,6 +16,7 @@ import {
   type ChatMessage,
   type SharedCallCard,
   type SharedCard,
+  type SharedWaHistoryCard,
 } from '@/lib/chat';
 import { focusStep } from '@/lib/chat/compose';
 
@@ -27,6 +28,7 @@ export interface MessageTimelineProps {
   messages: ChatMessage[];
   cards: Record<string, SharedCard>;
   callCards: Record<string, SharedCallCard>;
+  waHistoryCards?: Record<string, SharedWaHistoryCard>;
   /** The messages whose files could not be read, and a Retry of them. */
   missingFiles?: ReadonlySet<string>;
   onRetryFiles?: () => void;
@@ -257,6 +259,7 @@ export function MessageTimeline(p: MessageTimelineProps) {
                 }
                 card={p.cards[m.id]}
                 callCard={p.callCards[m.id]}
+                waHistoryCard={p.waHistoryCards?.[m.id]}
                 onRetryFiles={
                   p.missingFiles?.has(m.id) ? p.onRetryFiles : undefined
                 }

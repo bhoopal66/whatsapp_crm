@@ -573,6 +573,12 @@ const ERROR_KEYS: Record<ChatErrorKey, true> = {
   restrictEndInvalid: true,
   channelDeleteDenied: true,
   channelDeleteMismatch: true,
+  clientIdRequired: true,
+  clientIdReused: true,
+  historyNotShareable: true,
+  historyNotReady: true,
+  historyNoDm: true,
+  historyGuestInChannel: true,
 };
 
 /** The ChatError keys the screen has wording for (Chat.errors.*): all of them. */

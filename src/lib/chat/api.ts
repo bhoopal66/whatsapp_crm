@@ -30,6 +30,7 @@ import {
   toSearchHit,
   toSharedCard,
   toSharedCallCard,
+  toSharedWaHistoryCard,
   toUnreadCount,
   toWorkspaceBadge,
   type AttachmentInput,
@@ -50,6 +51,7 @@ import {
   type SearchHit,
   type SharedCard,
   type SharedCallCard,
+  type SharedWaHistoryCard,
   type ThreadSummary,
   type TypingRow,
   type VoicePlay,
@@ -320,6 +322,46 @@ export const shareCall = (
     i.clientId
   );
 
+/**
+ * Posts a card of a customer's imported WhatsApp history (401). As for
+ * a call, the body is the sharer's comment and must carry no customer
+ * detail: the card's details reach only people who may see the contact.
+ * The client id is required: a repeat is answered with the first card.
+ */
+export const shareWaHistory = (
+  sb: SupabaseClient,
+  i: {
+    channelId: string;
+    importId: string;
+    body: string;
+    /** Missing outside a secure context (see `newPostId`): one is made here. */
+    clientId: string | undefined;
+  }
+): Promise<string> =>
+  // Not rpcOnce: 401 has only the signature with the client id, so
+  // there is no older one to fall back to.
+  rpc(sb, 'chat_share_wa_history', {
+    p_channel: i.channelId,
+    p_import: i.importId,
+    p_body: i.body,
+    p_client_id: i.clientId ?? randomUuidV4(),
+  });
+
+/**
+ * A v4 uuid from `getRandomValues`, which (unlike `randomUUID`) exists on
+ * plain http. Only names a share for once-only posting; not a secret.
+ */
+export function randomUuidV4(
+  fill: (b: Uint8Array) => Uint8Array = (b) =>
+    globalThis.crypto.getRandomValues(b)
+): string {
+  const b = fill(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 export const editMessage = (
   sb: SupabaseClient,
   i: { messageId: string; body: string }
@@ -471,6 +513,18 @@ export const sharedCallCards = async (
           p_message_ids: messageIds,
         })) ?? []
       ).map(toSharedCallCard);
+
+export const sharedWaHistoryCards = async (
+  sb: SupabaseClient,
+  messageIds: string[]
+): Promise<SharedWaHistoryCard[]> =>
+  messageIds.length === 0
+    ? []
+    : (
+        (await rpc<Row[] | null>(sb, 'chat_shared_wa_history_cards', {
+          p_message_ids: messageIds,
+        })) ?? []
+      ).map(toSharedWaHistoryCard);
 
 export const chatPeople = async (
   sb: SupabaseClient,

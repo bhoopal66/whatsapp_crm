@@ -236,6 +236,7 @@ export function ChannelView({
                 messages={tl.messages}
                 cards={tl.cards}
                 callCards={tl.callCards}
+                waHistoryCards={tl.waHistoryCards}
                 hasMoreOlder={tl.hasMoreOlder}
                 loading={tl.loading}
                 failed={tl.failed}

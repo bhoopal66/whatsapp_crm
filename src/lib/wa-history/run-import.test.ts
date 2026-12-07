@@ -1,0 +1,686 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ExtractOutcome, ExtractRequest } from './extractor-client';
+import { batchRows, runImport, type WaHistoryAdmin } from './run-import';
+import { buildZip, type TestZipEntry } from './test-zip';
+
+vi.mock('./extractor-client', async (orig) => ({
+  ...(await orig<typeof import('./extractor-client')>()),
+  extractHistory: vi.fn(),
+}));
+vi.mock('./zip', async (orig) => {
+  const real = await orig<typeof import('./zip')>();
+  return {
+    ...real,
+    readExtractorZip: vi.fn(
+      async (...a: Parameters<typeof real.readExtractorZip>) => {
+        const z = await real.readExtractorZip(...a);
+        const close = z.close;
+        return {
+          ...z,
+          close: () => {
+            closes.push(1);
+            close();
+          },
+        };
+      }
+    ),
+  };
+});
+const closes: number[] = [];
+const { extractHistory } = await import('./extractor-client');
+const extract = vi.mocked(extractHistory);
+
+const PHONE = '971500000001';
+const JID = `${PHONE}@s.whatsapp.net`;
+const KEY = 'ab'.repeat(32);
+const ACCOUNT = 'acc-1';
+const CONTACT = 'con-1';
+const IMPORT = 'imp-1';
+const PREFIX = `account-${ACCOUNT}/staging/${IMPORT}`;
+const STAGED = ['backup', 'key_file', 'wa_db', 'media'].map(
+  (p) => `${PREFIX}/${p}`
+);
+const MANIFEST = JSON.stringify({ jids: [JID], messages: 0 });
+
+function msg(
+  id: string,
+  extra: Record<string, unknown> = {}
+): [string, Record<string, unknown>] {
+  return [
+    id,
+    {
+      key_id: id,
+      from_me: false,
+      timestamp: 1_700_000_000,
+      message_type: 0,
+      data: `hello ${id}`,
+      ...extra,
+    },
+  ];
+}
+function chatJson(messages: [string, Record<string, unknown>][], jid = JID) {
+  return JSON.stringify({
+    [jid]: { name: 'Customer', messages: Object.fromEntries(messages) },
+  });
+}
+
+/** Each extractor call writes this zip into a fresh temp dir. */
+let zipEntries: TestZipEntry[] = [];
+let outcome: ExtractOutcome | null = null;
+const dirs: string[] = [];
+let requests: ExtractRequest[] = [];
+
+function setZip(chat: string, more: TestZipEntry[] = []) {
+  zipEntries = [
+    { name: 'chat.json', data: chat, deflate: true },
+    { name: 'manifest.json', data: MANIFEST },
+    ...more,
+  ];
+}
+
+type Result = { data?: unknown; error: unknown };
+interface Mock {
+  admin: WaHistoryAdmin;
+  rpc: ReturnType<typeof vi.fn>;
+  uploads: { bucket: string; path: string; body: string; opts: unknown }[];
+  removed: { bucket: string; paths: string[] }[];
+  calls: unknown[][];
+}
+
+function makeAdmin(
+  opts: {
+    list?: () => Result;
+    upload?: (path: string) => Result;
+    finish?: (status: string) => Result | Promise<Result>;
+    add?: () => Result;
+  } = {}
+): Mock {
+  const calls: unknown[][] = [];
+  const uploads: Mock['uploads'] = [];
+  const removed: Mock['removed'] = [];
+  const rpc = vi.fn(async (name: string, params: Record<string, unknown>) => {
+    calls.push(['rpc', name, params]);
+    if (name === 'wa_history_messages_add') {
+      if (opts.add) return opts.add();
+      const rows = params.p_rows as unknown[];
+      return { data: { inserted: rows.length - 1, duplicate: 1 }, error: null };
+    }
+    if (name === 'wa_history_import_finish' && opts.finish)
+      return opts.finish(params.p_status as string);
+    return { data: null, error: null };
+  });
+  const from = (bucket: string) => ({
+    list: async (...a: unknown[]) => {
+      calls.push(['list', bucket, ...a]);
+      return (
+        opts.list?.() ?? {
+          data: [
+            { name: 'backup', metadata: { size: 11 } },
+            { name: 'media', metadata: { size: 4 } },
+          ],
+          error: null,
+        }
+      );
+    },
+    download: (path: string) => {
+      calls.push(['download', bucket, path]);
+      return {
+        asStream: async () => ({
+          data: new Blob([
+            path.endsWith('backup') ? 'backupbytes' : 'zzzz',
+          ]).stream(),
+          error: null,
+        }),
+      };
+    },
+    upload: async (path: string, body: AsyncIterable<Buffer>, o: unknown) => {
+      const chunks: Buffer[] = [];
+      for await (const c of body) chunks.push(c);
+      calls.push(['upload', bucket, path, o]);
+      uploads.push({
+        bucket,
+        path,
+        body: Buffer.concat(chunks).toString(),
+        opts: o,
+      });
+      return opts.upload?.(path) ?? { data: { path }, error: null };
+    },
+    remove: async (paths: string[]) => {
+      calls.push(['remove', bucket, paths]);
+      removed.push({ bucket, paths });
+      return { data: [], error: null };
+    },
+  });
+  const admin = { rpc, storage: { from } } as unknown as WaHistoryAdmin;
+  return { admin, rpc, uploads, removed, calls };
+}
+
+function run(m: Mock, key: string | null = KEY) {
+  return runImport({
+    admin: m.admin,
+    accountId: ACCOUNT,
+    contactId: CONTACT,
+    importId: IMPORT,
+    source: 'android_crypt15',
+    phoneDigits: PHONE,
+    key,
+    config: { url: 'http://wa-extractor:8080', token: 't' },
+  });
+}
+
+const finishes = (m: Mock) =>
+  m.rpc.mock.calls.filter((c) => c[0] === 'wa_history_import_finish');
+const adds = (m: Mock) =>
+  m.rpc.mock.calls.filter((c) => c[0] === 'wa_history_messages_add');
+const addedRows = (m: Mock) =>
+  adds(m).flatMap(
+    (c) => (c[1] as { p_rows: Record<string, unknown>[] }).p_rows
+  );
+
+function expectCleanedUp(m: Mock) {
+  expect(closes).toHaveLength(dirs.length);
+  expect(m.removed).toEqual([{ bucket: 'wa-history-staging', paths: STAGED }]);
+  for (const d of dirs) expect(existsSync(d)).toBe(false);
+}
+
+let logs: ReturnType<typeof vi.spyOn>[] = [];
+beforeEach(() => {
+  outcome = null;
+  requests = [];
+  dirs.length = 0;
+  closes.length = 0;
+  setZip(chatJson([msg('m1')]));
+  logs = (['log', 'info', 'warn', 'error'] as const).map((k) =>
+    vi.spyOn(console, k).mockImplementation(() => {})
+  );
+  extract.mockReset();
+  extract.mockImplementation(async (req) => {
+    requests.push(req);
+    // Read every part as the real client would.
+    for (const p of [req.backup, req.keyFile, req.waDb, req.media])
+      if (p) await new Response(await p.open()).arrayBuffer();
+    if (outcome) return outcome;
+    const dir = mkdtempSync(join(tmpdir(), 'wa-history-run-test-'));
+    dirs.push(dir);
+    const zipPath = join(dir, 'extract.zip');
+    writeFileSync(zipPath, buildZip(zipEntries));
+    return { ok: true, dir, zipPath };
+  });
+});
+afterEach(() => {
+  for (const l of logs) l.mockRestore();
+});
+
+describe('runImport', () => {
+  it('imports, counts and finishes done with the chat sha', async () => {
+    const chat = chatJson([msg('m1'), msg('m2', { from_me: true })]);
+    setZip(chat);
+    const m = makeAdmin();
+    const res = await run(m);
+    const counts = {
+      message_count: 2,
+      inserted_count: 1,
+      duplicate_count: 1,
+      media_count: 0,
+      media_missing_count: 0,
+      chat_name: 'Customer',
+    };
+    expect(res).toEqual({ status: 'done', counts });
+    expect(m.calls[0]).toEqual([
+      'list',
+      'wa-history-staging',
+      PREFIX,
+      { limit: 100 },
+    ]);
+    expect(requests[0]).toMatchObject({
+      source: 'android_crypt15',
+      phone: PHONE,
+      key: KEY,
+      keyFile: null,
+      waDb: null,
+    });
+    expect(requests[0].backup.size).toBe(11);
+    expect(requests[0].media?.size).toBe(4);
+    expect(m.calls.filter((c) => c[0] === 'download')).toEqual([
+      ['download', 'wa-history-staging', `${PREFIX}/backup`],
+      ['download', 'wa-history-staging', `${PREFIX}/media`],
+    ]);
+    expect(adds(m)).toHaveLength(1);
+    expect(adds(m)[0][1]).toMatchObject({ p_import: IMPORT });
+    expect(addedRows(m).map((r) => r.wa_key_id)).toEqual(['m1', 'm2']);
+    expect(finishes(m)).toEqual([
+      [
+        'wa_history_import_finish',
+        {
+          p_import: IMPORT,
+          p_status: 'done',
+          p_error: null,
+          p_counts: counts,
+          p_sha256: createHash('sha256').update(chat).digest('hex'),
+        },
+      ],
+    ]);
+    expectCleanedUp(m);
+  });
+
+  it('inserts 1,200 rows in three calls and sums them', async () => {
+    setZip(chatJson(Array.from({ length: 1200 }, (_, i) => msg(`m${i}`))));
+    const m = makeAdmin();
+    const res = await run(m);
+    expect(
+      adds(m).map((c) => (c[1] as { p_rows: unknown[] }).p_rows.length)
+    ).toEqual([500, 500, 200]);
+    expect(res).toMatchObject({
+      status: 'done',
+      counts: { message_count: 1200, inserted_count: 1197, duplicate_count: 3 },
+    });
+  });
+
+  it('splits a batch over 5 MB of JSON', async () => {
+    // body and raw.data both carry it: ~2 MB of JSON per row.
+    const big = 'x'.repeat(1024 * 1024);
+    setZip(chatJson([1, 2, 3].map((i) => msg(`m${i}`, { data: big }))));
+    const m = makeAdmin();
+    expect((await run(m)).status).toBe('done');
+    const sizes = adds(m).map(
+      (c) => (c[1] as { p_rows: unknown[] }).p_rows.length
+    );
+    expect(sizes).toEqual([2, 1]);
+    for (const c of adds(m))
+      expect(
+        JSON.stringify((c[1] as { p_rows: unknown }).p_rows).length
+      ).toBeLessThanOrEqual(5 * 1024 * 1024);
+  });
+
+  it('uploads shared media once and treats already-exists as success', async () => {
+    const media = { media: true, mime: 'image/jpeg', message_type: 1 };
+    setZip(
+      chatJson([
+        msg('m1', { ...media, data: 'WhatsApp Images/IMG-1.JPG' }),
+        msg('m2', { ...media, data: 'WhatsApp Images/IMG-1.JPG' }),
+        msg('m3', { ...media, data: 'WhatsApp Images/IMG-2.jpg' }),
+        msg('m4', { ...media, data: 'WhatsApp Images/copy.jpg' }),
+      ]),
+      [
+        { name: 'media/WhatsApp Images/copy.jpg', data: 'one' },
+        { name: 'media/WhatsApp Images/IMG-1.JPG', data: 'one' },
+        { name: 'media/WhatsApp Images/IMG-2.jpg', data: 'two' },
+      ]
+    );
+    const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+    const folder = `account-${ACCOUNT}/wa-history/${CONTACT}`;
+    const m = makeAdmin({
+      upload: (path) =>
+        path.includes(sha('two'))
+          ? {
+              data: null,
+              error: {
+                message: 'The resource already exists',
+                statusCode: '409',
+              },
+            }
+          : { data: { path }, error: null },
+    });
+    const res = await run(m);
+    expect(res).toMatchObject({ status: 'done', counts: { media_count: 4 } });
+    expect(m.uploads.map((u) => [u.bucket, u.path, u.body])).toEqual([
+      ['wa-history-media', `${folder}/${sha('one')}.jpg`, 'one'],
+      ['wa-history-media', `${folder}/${sha('two')}.jpg`, 'two'],
+    ]);
+    expect(m.uploads[0].opts).toMatchObject({
+      upsert: false,
+      contentType: 'image/jpeg',
+    });
+    const rows = addedRows(m);
+    expect(rows[0]).toMatchObject({
+      media_path: `${folder}/${sha('one')}.jpg`,
+      media_size: 3,
+      media_sha256: sha('one'),
+      media_mime: 'image/jpeg',
+      media_missing: false,
+    });
+    expect(rows[1].media_path).toBe(rows[0].media_path);
+    expect(rows[2].media_path).toBe(`${folder}/${sha('two')}.jpg`);
+    expect(rows[3].media_path).toBe(rows[0].media_path);
+  });
+
+  it('fails with storage_upload_failed on another upload error', async () => {
+    setZip(
+      chatJson([msg('m1', { media: true, mime: 'image/jpeg', data: 'a.jpg' })]),
+      [{ name: 'media/a.jpg', data: 'a' }]
+    );
+    const m = makeAdmin({
+      upload: () => ({ data: null, error: { message: 'boom', status: 500 } }),
+    });
+    expect(await run(m)).toEqual({
+      status: 'failed',
+      code: 'storage_upload_failed',
+    });
+    expect(adds(m)).toHaveLength(0);
+    expectCleanedUp(m);
+  });
+
+  it('marks a media entry absent from the zip as missing', async () => {
+    setZip(
+      chatJson([
+        msg('m1', { media: true, mime: 'image/jpeg', data: 'gone.jpg' }),
+      ])
+    );
+    const m = makeAdmin();
+    const res = await run(m);
+    expect(res).toMatchObject({
+      status: 'done',
+      counts: { media_count: 0, media_missing_count: 1 },
+    });
+    expect(m.uploads).toEqual([]);
+    expect(addedRows(m)[0]).toMatchObject({
+      media_path: null,
+      media_missing: true,
+    });
+  });
+
+  it('stores the thumbnail and sets thumb_path, jpeg only by its bytes', async () => {
+    const jpeg = '\xff\xd8\xffthumb';
+    const video = { media: true, mime: 'video/mp4', message_type: 3 };
+    setZip(
+      chatJson([
+        msg('m1', { ...video, data: 'v1.mp4', thumb: 'thumbnails/t1.jpg' }),
+        msg('m2', { ...video, data: 'v2.mp4', thumb: 'thumbnails/t2.png' }),
+      ]),
+      [
+        { name: 'media/v1.mp4', data: 'vid1' },
+        { name: 'media/v2.mp4', data: 'vid2' },
+        { name: 'media/thumbnails/t1.jpg', data: Buffer.from(jpeg, 'latin1') },
+        { name: 'media/thumbnails/t2.png', data: 'notjpeg' },
+      ]
+    );
+    const sha = (s: string | Buffer) =>
+      createHash('sha256').update(s).digest('hex');
+    const folder = `account-${ACCOUNT}/wa-history/${CONTACT}`;
+    const t1 = `${folder}/${sha(Buffer.from(jpeg, 'latin1'))}.jpg`;
+    const t2 = `${folder}/${sha('notjpeg')}.png`;
+    const m = makeAdmin();
+    const res = await run(m);
+    expect(res).toMatchObject({
+      status: 'done',
+      counts: { media_count: 2, media_missing_count: 0 },
+    });
+    const thumbs = m.uploads.filter((u) => u.path === t1 || u.path === t2);
+    expect(thumbs.map((u) => [u.bucket, u.path, u.opts])).toEqual([
+      ['wa-history-media', t1, { upsert: false, contentType: 'image/jpeg' }],
+      [
+        'wa-history-media',
+        t2,
+        { upsert: false, contentType: 'application/octet-stream' },
+      ],
+    ]);
+    const rows = addedRows(m);
+    expect(rows[0]).toMatchObject({
+      thumb_path: t1,
+      media_path: `${folder}/${sha('vid1')}.mp4`,
+      media_missing: false,
+      raw: { thumb: 'thumbnails/t1.jpg' },
+    });
+    expect(rows[1]).toMatchObject({ thumb_path: t2, media_missing: false });
+  });
+
+  it('treats a thumbnail absent from the zip as no thumbnail, not missing media', async () => {
+    setZip(
+      chatJson([
+        msg('m1', {
+          media: true,
+          mime: 'image/jpeg',
+          data: 'a.jpg',
+          thumb: 'thumbnails/gone.jpg',
+        }),
+      ]),
+      [{ name: 'media/a.jpg', data: 'a' }]
+    );
+    const m = makeAdmin();
+    const res = await run(m);
+    expect(res).toMatchObject({
+      status: 'done',
+      counts: { media_count: 1, media_missing_count: 0 },
+    });
+    expect(m.uploads).toHaveLength(1);
+    expect(addedRows(m)[0]).toMatchObject({
+      thumb_path: null,
+      media_missing: false,
+    });
+  });
+
+  it('stores a contact card .vcf like any other media', async () => {
+    // As upstream writes it (android_handler.py _process_vcard_row) after
+    // the worker strips the media root.
+    const data =
+      'This media include the following vCard file(s):<br>' +
+      '<a href="vCards/42/JohnSmith.vcf">John Smith</a>';
+    setZip(
+      chatJson([
+        msg('m1', {
+          media: true,
+          meta: true,
+          mime: 'text/x-vcard',
+          message_type: 4,
+          data,
+        }),
+      ]),
+      [{ name: 'media/vCards/42/JohnSmith.vcf', data: 'BEGIN:VCARD' }]
+    );
+    const sha = createHash('sha256').update('BEGIN:VCARD').digest('hex');
+    const path = `account-${ACCOUNT}/wa-history/${CONTACT}/${sha}.vcf`;
+    const m = makeAdmin();
+    const res = await run(m);
+    expect(res).toMatchObject({
+      status: 'done',
+      counts: { media_count: 1, media_missing_count: 0 },
+    });
+    expect(m.uploads.map((u) => [u.bucket, u.path, u.body])).toEqual([
+      ['wa-history-media', path, 'BEGIN:VCARD'],
+    ]);
+    expect(m.uploads[0].opts).toMatchObject({ contentType: 'text/x-vcard' });
+    expect(addedRows(m)[0]).toMatchObject({
+      kind: 'contact',
+      media_path: path,
+      media_name: 'JohnSmith.vcf',
+      media_missing: false,
+      raw: { data },
+    });
+  });
+
+  it('sends one key id with both from_me values as two rows', async () => {
+    setZip(
+      chatJson([
+        msg('1', { key_id: 'SAME', from_me: false }),
+        msg('2', { key_id: 'SAME', from_me: true }),
+        // merge_lid_chats' rename of a LID message whose id was taken.
+        msg('lid:1', { key_id: 'SAME', from_me: false }),
+      ])
+    );
+    const m = makeAdmin();
+    await run(m);
+    expect(addedRows(m).map((r) => [r.wa_key_id, r.from_me, r.body])).toEqual([
+      ['SAME', false, 'hello 1'],
+      ['SAME', true, 'hello 2'],
+      ['lid:SAME', false, 'hello lid:1'],
+    ]);
+  });
+
+  it('stores calls as system rows with raw intact', async () => {
+    const call = {
+      key_id: 'CALLID1',
+      from_me: false,
+      timestamp: 1_700_000_100,
+      data: 'A voice call from Customer was missed.',
+      sender: 'Customer',
+      media: false,
+      extra: { nested: [1, 2] },
+    };
+    setZip(chatJson([msg('m1')]), [
+      { name: 'calls.json', data: JSON.stringify([call]) },
+    ]);
+    const m = makeAdmin();
+    const res = await run(m);
+    expect(res).toMatchObject({ status: 'done', counts: { message_count: 2 } });
+    const rows = addedRows(m);
+    expect(rows[1]).toMatchObject({
+      wa_key_id: 'call:CALLID1',
+      kind: 'system',
+      from_me: false,
+      sent_at: new Date(1_700_000_100_000).toISOString(),
+      body: 'Voice call (missed)',
+    });
+    expect(rows[1].raw).toEqual(call);
+  });
+
+  it('cleans up after an extractor failure', async () => {
+    outcome = { ok: false, code: 'bad_key' };
+    const m = makeAdmin();
+    expect(await run(m)).toEqual({ status: 'failed', code: 'bad_key' });
+    expect(finishes(m)[0][1]).toMatchObject({
+      p_status: 'failed',
+      p_error: 'bad_key',
+    });
+    expectCleanedUp(m);
+  });
+
+  it('removes all four staged paths even when listing fails', async () => {
+    const m = makeAdmin({
+      list: () => ({ data: null, error: { message: 'x' } }),
+    });
+    expect(await run(m)).toEqual({
+      status: 'failed',
+      code: 'staging_download_failed',
+    });
+    expect(extract).not.toHaveBeenCalled();
+    expectCleanedUp(m);
+  });
+
+  it('needs a staged backup', async () => {
+    const m = makeAdmin({
+      list: () => ({
+        data: [{ name: 'media', metadata: { size: 4 } }],
+        error: null,
+      }),
+    });
+    expect(await run(m)).toEqual({
+      status: 'failed',
+      code: 'staging_download_failed',
+    });
+    expectCleanedUp(m);
+  });
+
+  it('cleans up after a parse failure', async () => {
+    setZip('not json');
+    const m = makeAdmin();
+    expect(await run(m)).toEqual({ status: 'failed', code: 'bad_chat_json' });
+    expect(dirs).toHaveLength(1);
+    expectCleanedUp(m);
+  });
+
+  it('finishes failed with foreign_jid for another jid', async () => {
+    setZip(chatJson([msg('m1')], '971500000002@s.whatsapp.net'));
+    const m = makeAdmin();
+    expect(await run(m)).toEqual({ status: 'failed', code: 'foreign_jid' });
+    expect(finishes(m)[0][1]).toMatchObject({
+      p_status: 'failed',
+      p_error: 'foreign_jid',
+    });
+    expect(adds(m)).toHaveLength(0);
+    expectCleanedUp(m);
+  });
+
+  it('fails with insert_failed when a batch is refused', async () => {
+    const m = makeAdmin({
+      add: () => ({ data: null, error: { code: 'ZWH03' } }),
+    });
+    expect(await run(m)).toEqual({ status: 'failed', code: 'insert_failed' });
+    expectCleanedUp(m);
+  });
+
+  it('cleans up and resolves when finish throws', async () => {
+    const m = makeAdmin({
+      finish: () => {
+        throw new Error('db down');
+      },
+    });
+    const res = await run(m);
+    expect(res).toEqual({ status: 'failed', code: 'internal' });
+    expect(
+      finishes(m).map((c) => (c[1] as { p_status: string }).p_status)
+    ).toEqual(['done', 'failed']);
+    expect(dirs).toHaveLength(1);
+    expectCleanedUp(m);
+  });
+
+  it('never rejects, even when the extractor or storage throws', async () => {
+    extract.mockRejectedValueOnce(new Error('unexpected'));
+    const m = makeAdmin();
+    await expect(run(m)).resolves.toEqual({
+      status: 'failed',
+      code: 'internal',
+    });
+    const broken = {
+      rpc: () => {
+        throw new Error('x');
+      },
+      storage: {
+        from: () => {
+          throw new Error('y');
+        },
+      },
+    } as unknown as WaHistoryAdmin;
+    await expect(
+      runImport({
+        admin: broken,
+        accountId: ACCOUNT,
+        contactId: CONTACT,
+        importId: IMPORT,
+        source: 'android_plain',
+        phoneDigits: PHONE,
+        key: null,
+        config: { url: 'http://x', token: 't' },
+      })
+    ).resolves.toEqual({ status: 'failed', code: 'internal' });
+  });
+
+  it('keeps the key out of every rpc, storage call, log and result', async () => {
+    const results: unknown[] = [];
+    const seen: unknown[] = [];
+    for (const setup of [
+      () => setZip(chatJson([msg('m1')]), [{ name: 'calls.json', data: '[]' }]),
+      () => setZip('not json'),
+      () => {
+        outcome = { ok: false, code: 'bad_key' };
+      },
+    ]) {
+      outcome = null;
+      setup();
+      const m = makeAdmin();
+      results.push(await run(m));
+      seen.push(m.calls);
+    }
+    const logged = logs.flatMap((l) => l.mock.calls);
+    expect(logged.length).toBeGreaterThan(0);
+    const text = JSON.stringify([results, seen, logged]);
+    expect(text).not.toContain(KEY);
+    expect(text).not.toContain(PHONE);
+    // The key went to the extractor, and only there.
+    expect(requests.map((r) => r.key)).toEqual([KEY, KEY, KEY]);
+  });
+});
+
+describe('batchRows', () => {
+  it('lets a single oversized row go alone', () => {
+    const row = { raw: { d: 'x'.repeat(100) } } as never;
+    expect(batchRows([row, row, row], 500, 50).map((b) => b.length)).toEqual([
+      1, 1, 1,
+    ]);
+  });
+});

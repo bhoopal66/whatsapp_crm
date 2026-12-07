@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: WhatsApp history import from a phone backup
+
+- **Migration required:** apply `400_wa_history.sql` once, after 262 (it restates 262's `privacy_objects_unreferenced`; re-applying 262 later needs 399 re-applied).
+- **Migration required:** apply `401_chat_wa_history_cards.sql` after 400 (needs 087, 157 and 276). It adds the database side of a Team chat card for an imported history: someone who can see the customer shares a finished import into a team or private channel (never a DM or a channel with a bank guest), once per client id; a reader who cannot see the customer sees only that a card is there.
+- Adds the tables, access rules, private storage buckets and privacy export/erase for importing a customer's full WhatsApp history from an Android backup, plus the locked-down extractor container in `scripts/wa-extractor/`. The customer page has a WhatsApp history card: **Import** takes an Android backup (crypt15, crypt14, crypt12 or plain) with its key, the history shows in a viewer with search and media, owners and admins can export it as JSON (lossless) or CSV, and **Share to Team chat** posts a card (never into a DM or a channel with a bank guest). Owners and admins import and export; anyone who can see the customer can view. Needs the extractor container (`docs/wa-history.md`); not yet tested against real encrypted backups. Nothing is dropped: contact cards and media thumbnails are kept, a sent and a received message with the same WhatsApp id are both kept, and re-importing the same backup adds nothing twice. A refused or abandoned import is closed at once instead of blocking the customer for 3 hours. Files from a backup that are not pictures, video or audio download rather than open in the browser.
+- The automations cron now runs an hourly clean-up: an import stuck for 3 hours is marked failed, the uploaded phone backup, key file and media zip of a finished import are deleted, and the media of a deleted contact's history is removed.
+- The import dialog uploads a phone backup or media zip of 6 MB or more in resumable 6 MB pieces, with a live progress bar and automatic retries, so multi-GB files survive a dropped connection. Self-hosters: raise Storage's global file-size limit (`FILE_SIZE_LIMIT`) to at least 4 GiB; see `scripts/wa-extractor/README.md`.
+
 ### Added: agent reviews for new agents
 
 - **Team → Agent reviews**: for their first 30 days, each new agent's team leader reviews up to 3 of their calls or WhatsApp chats from that time. The leader can ask the AI for its report on the conversation (the same report as a call's analysis, with its own score), then gives their own score out of 10 and notes.

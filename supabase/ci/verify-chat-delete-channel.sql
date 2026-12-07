@@ -316,7 +316,9 @@ BEGIN
     || 'internal_message_edits.message_id,internal_message_reactions.message_id,internal_messages.channel_id,'
     || 'internal_messages.reply_to_id,internal_messages.thread_root_id,message_attachments.message_id,'
     || 'message_mentions.message_id,message_mentions_broadcast.message_id,message_pins.channel_id,'
-    || 'message_pins.message_id,saved_messages.message_id,shared_calls.message_id,shared_conversations.message_id',
+    || 'message_pins.message_id,saved_messages.message_id,shared_calls.message_id,shared_conversations.message_id,'
+    -- 401: ON DELETE CASCADE, so 172's message delete takes the card.
+    || 'shared_wa_histories.message_id',
     'a table with an FK to a channel or message is missing from chat_delete_channel: ' || coalesce(fks, ''));
   n := n + 1;
 
