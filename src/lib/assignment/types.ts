@@ -45,6 +45,27 @@ export interface CompassAssignResult {
   error?: string;
 }
 
+/** Why a broadcast's named person got its first reply or not
+ *  (assignment_broadcast_reply_assign, migration 404). */
+export type BroadcastReplyAssignReason =
+  | 'assigned'
+  /** The broadcast names nobody (or is not this account's). */
+  | 'no_assignee'
+  | 'already_assigned'
+  | 'personal'
+  | 'not_found'
+  /** The person is no longer live staff of the account. */
+  | 'assignee_not_eligible'
+  | 'error';
+
+export interface BroadcastReplyAssignResult {
+  /** The auth user id the chat went to, or null. */
+  assignedTo: string | null;
+  reason: BroadcastReplyAssignReason;
+  /** Set only when reason is 'error'. */
+  error?: string;
+}
+
 export interface AssignmentSettings {
   broadcastRotationEnabled: boolean;
   /** Auth user ids, in rotation order; empty = all live agents and team leaders. */

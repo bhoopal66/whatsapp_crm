@@ -60,6 +60,8 @@ const h = vi.hoisted(() => ({
   // Broadcast first-reply rotation (migration 236).
   loadAssignment: vi.fn(),
   rotate: vi.fn(),
+  // A campaign's named person (migration 404).
+  named: vi.fn(),
   // case_csat_capture (migration 246): true when the reply was stored.
   csatRpc: vi.fn(),
   // The contact's open cases without a group.
@@ -237,6 +239,7 @@ vi.mock('@/lib/assignment/rotation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/assignment/rotation')>()),
   loadAssignmentSettings: (...args: unknown[]) => h.loadAssignment(...args),
   rotateAssign: (...args: unknown[]) => h.rotate(...args),
+  assignBroadcastReply: (...args: unknown[]) => h.named(...args),
 }));
 vi.mock('@/lib/whatsapp/provider', () => ({
   getMediaUrl: vi.fn(),
@@ -339,6 +342,9 @@ beforeEach(() => {
   h.rotate
     .mockReset()
     .mockResolvedValue({ assignedTo: 'agent-2', reason: 'assigned' });
+  h.named
+    .mockReset()
+    .mockResolvedValue({ assignedTo: 'agent-7', reason: 'assigned' });
   h.csatRpc.mockReset().mockResolvedValue({ data: false, error: null });
   h.caseRows = null;
   h.hrRow = null;
@@ -482,6 +488,84 @@ describe('processMessage — broadcast first-reply rotation', () => {
     expect(h.flows).toHaveBeenCalledTimes(1);
     expect(h.automations).toHaveBeenCalled();
     quiet.mockRestore();
+  });
+
+  const naming = (person: string | null) => {
+    h.recipientRows = [
+      {
+        id: 'rec-1',
+        status: 'read',
+        broadcast_id: 'bc-1',
+        broadcasts: {
+          account_id: '11111111-1111-4111-8111-111111111111',
+          follow_up_flow_id: null,
+          reply_assignee_id: person,
+        },
+      },
+    ];
+  };
+
+  it('gives the first reply to the person the campaign names (404)', async () => {
+    rotationOn();
+    naming('agent-7');
+    h.engagedAt = '2026-01-01T00:00:00Z';
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
+    expect(h.named).toHaveBeenCalledTimes(1);
+    expect(h.named.mock.calls[0][1]).toEqual({
+      accountId: '11111111-1111-4111-8111-111111111111',
+      conversationId: 'conv-1',
+      broadcastId: 'bc-1',
+    });
+    expect(h.rotate).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the pool when the named person cannot take it', async () => {
+    rotationOn();
+    naming('agent-7');
+    h.named.mockResolvedValue({
+      assignedTo: null,
+      reason: 'assignee_not_eligible',
+    });
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
+    expect(h.named).toHaveBeenCalledTimes(1);
+    expect(h.rotate).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks only the pool when the campaign names nobody', async () => {
+    rotationOn();
+    naming(null);
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
+    expect(h.named).not.toHaveBeenCalled();
+    expect(h.rotate).toHaveBeenCalledTimes(1);
+  });
+
+  it('never asks for the named person on a held chat', async () => {
+    rotationOn();
+    naming('agent-7');
+    h.assignee = 'agent-9';
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
+    expect(h.named).not.toHaveBeenCalled();
+    expect(h.rotate).not.toHaveBeenCalled();
   });
 
   it('a sender over the rate limit is not rotated', async () => {
