@@ -13,7 +13,8 @@ import { cn } from '@/lib/utils';
 
 /**
  * A conversation shared into chat: a read-only snapshot with live fields
- * for a viewer who may open it; anyone else sees only that it is there.
+ * for a viewer who may open it; anyone else sees only that it is there,
+ * and once the customer was erased (405) everyone sees only that.
  */
 export function SharedConversationCard({ card }: { card: SharedCard }) {
   const t = useTranslations('Chat.card');
@@ -21,7 +22,7 @@ export function SharedConversationCard({ card }: { card: SharedCard }) {
   const { accountRole } = useAuth();
   const view = sharedCardView(card);
 
-  if (!view.access)
+  if (!view.access || view.erased)
     return (
       <div className="bg-card mt-1.5 max-w-[730px] overflow-hidden rounded-xl border">
         <div className="bg-muted/50 flex items-center gap-2 border-b px-3 py-1.5 text-xs">
@@ -30,7 +31,7 @@ export function SharedConversationCard({ card }: { card: SharedCard }) {
         </div>
         <p className="text-muted-foreground flex items-center gap-2 px-3 py-2.5 text-sm">
           <Lock className="size-3.5 shrink-0" aria-hidden />
-          {t('noAccess')}
+          {view.access ? t('erased') : t('noAccess')}
         </p>
       </div>
     );

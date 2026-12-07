@@ -46,6 +46,11 @@ and polish.
 - The inbox **Assistant** panel is no longer offered in a personal WhatsApp chat, and the server refuses it there too (summary, ask, draft, restart, suggest, and confirming or editing a suggested action), so nothing from a personal chat is sent to the AI provider. Company chats are unchanged.
 - A tag the Assistant suggests now says, on its card, that the automations set for that tag will run when you confirm (as when you set the tag yourself) and that they may message the customer.
 
+### Fixed: privacy
+
+- **Team chat cards of an erased customer.** When a customer is erased, a Team chat card that shared their chat no longer keeps their name, masked number, company or the two message excerpts: the card stays in the channel and says "This customer's details were erased.", with no open or task button. The customer's export now lists those cards too. Cards of customers erased before this update are cleared when the migration is applied.
+- **Migration required:** apply `supabase/migrations/405_privacy_shared_cards.sql` (needs 087 and 229). It must run as a superuser or BYPASSRLS role, like 335; it is safe to run twice.
+
 ### Fixed: conversion chance
 
 - A chat whose messages came in on an HR line is never scored (409 `not_sales_chat`), even without an HR chat record, and the card's state agrees. A connection to the model server that dropped after it was made is no longer refunded against the daily AI spend limit; only a request that provably never reached the server is.

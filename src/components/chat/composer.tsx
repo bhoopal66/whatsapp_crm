@@ -94,6 +94,7 @@ import {
 } from '@/lib/chat/post-payload';
 import { quotePreview } from '@/lib/chat/quotes';
 import { chatRecorderGuard } from '@/lib/chat/recorder-guard';
+import { sharedCardView } from '@/lib/chat/share';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   channelDisplayName,
@@ -849,10 +850,13 @@ export function Composer({
     }
   };
 
+  // The card's own view decides: no link without access, nor once the
+  // customer was erased (405).
+  const cardView = sharedCard ? sharedCardView(sharedCard) : null;
   const whatsapp =
-    threadRootId && sharedCard?.canOpen ? (
+    threadRootId && cardView?.access && !cardView.erased ? (
       <Link
-        href={`${inboxBasePath(accountRole)}?c=${sharedCard.conversationId}`}
+        href={`${inboxBasePath(accountRole)}?c=${cardView.conversationId}`}
         className="text-warning mt-2 inline-flex items-center gap-1.5 text-xs font-semibold hover:underline"
       >
         <MessageCircle className="size-3.5" aria-hidden />

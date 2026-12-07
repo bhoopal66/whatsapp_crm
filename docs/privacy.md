@@ -63,7 +63,9 @@ What erase does:
   journey runs, call notes and recordings, documents not filed to a case,
   deal-room and WhatsApp-group messages they sent, HR chat records and
   drafts, the texts of HR automated messages, CRM memory, second-brain
-  items, vault entries, Compass and sales-app copies of their details.
+  items, vault entries, Compass and sales-app copies of their details,
+  and the copy a Team chat card keeps of their chat (405: the card stays
+  and says the details were erased).
 - **Kept, by your decision (KYC/AML):** bank cases and everything filed
   to them (stage history, notes, documents, files, tasks), the case's
   WhatsApp group and its messages, desk uploads and company records.

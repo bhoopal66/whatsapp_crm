@@ -87,8 +87,10 @@ export function shareTargets(
 /** What a shared conversation card shows. */
 export type SharedCardView =
   | { access: false }
+  | { access: true; erased: true }
   | {
       access: true;
+      erased: false;
       conversationId: string;
       /** Null: the card falls back to "Customer". */
       name: string | null;
@@ -102,14 +104,17 @@ export type SharedCardView =
 /**
  * The database sends a card's snapshot only to someone who may open the
  * conversation now; everyone else learns only that a card is there.
- * Rendering keys off `canOpen` alone, so a card without access never
- * shows a customer field, whatever the row carried.
+ * Rendering keys off `canOpen` and `erased` alone, so a card without
+ * access, or of an erased customer (405), never shows a customer field,
+ * whatever the row carried.
  */
 export function sharedCardView(card: SharedCard): SharedCardView {
   if (!card.canOpen || !card.conversationId) return { access: false };
   const s = card.snapshot;
+  if (s.erased) return { access: true, erased: true };
   return {
     access: true,
+    erased: false,
     conversationId: card.conversationId,
     name: s.contactName,
     owner: s.owner,

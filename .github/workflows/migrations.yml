@@ -1718,6 +1718,9 @@ jobs:
       - name: Verify that a deal room's customer can be erased (335)
         run: supabase db query --local --file supabase/ci/verify-privacy-deal-rooms.sql
 
+      - name: Verify that an erased customer's Team chat cards are emptied (405)
+        run: supabase db query --local --file supabase/ci/verify-privacy-shared-cards.sql
+
       - name: Verify more of what only the server writes (336)
         run: supabase db query --local --file supabase/ci/verify-server-rows-two.sql
 

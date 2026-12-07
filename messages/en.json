@@ -6614,7 +6614,8 @@
       "taskTitle": "Follow up: {name}",
       "taskCreated": "Task created",
       "taskFailed": "Couldn't create the task",
-      "noAccess": "You can't open this conversation, so its details are hidden."
+      "noAccess": "You can't open this conversation, so its details are hidden.",
+      "erased": "This customer's details were erased."
     },
     "errors": {
       "forbidden": "You don't have access to that.",
