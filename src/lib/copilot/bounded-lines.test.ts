@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { boundedLines } from './bounded-lines';
+import { MAX_LINE_BYTES, boundedLines } from './bounded-lines';
 
 const enc = new TextEncoder();
 
@@ -37,6 +37,27 @@ describe('boundedLines', () => {
     expect(await drain(boundedLines(body, 60_000))).toBe(
       '{"a":1}\n{"b":2}\n{"c":3}\n'
     );
+  });
+
+  it('goes on reading when a chunk holds no whole line', async () => {
+    // A long line split over several chunks: a pull that passes nothing
+    // on is not called again, so it must read until a line is whole.
+    const { body } = source(['{"a"', ':1', '}\n{"b":2}\n']);
+    const stalled = new Promise<string>((resolve) =>
+      setTimeout(() => resolve('stalled'), 500)
+    );
+    expect(
+      await Promise.race([drain(boundedLines(body, 60_000)), stalled])
+    ).toBe('{"a":1}\n{"b":2}\n');
+  });
+
+  it('stops holding a line that never ends', async () => {
+    const { body, cancel } = source(
+      ['{"a":1}\n', 'x'.repeat(MAX_LINE_BYTES + 1)],
+      true
+    );
+    expect(await drain(boundedLines(body, 60_000))).toBe('{"a":1}\n');
+    expect(cancel).toHaveBeenCalled();
   });
 
   it('ends when the source ends early', async () => {
