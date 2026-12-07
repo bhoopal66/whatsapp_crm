@@ -390,6 +390,13 @@ in its messages, or in webhook deliveries. A task set on a personal chat
 is as private as the chat: the task endpoints never list it, and its id
 answers `404` to a read or a change.
 
+Everything else is read as an admin of the workspace reads it. Contacts
+are workspace-wide: a person who has only ever written to a staff
+member's personal number is still a contact here (name and phone),
+without that chat. Chats the workspace handles in its HR inbox are
+conversations like any other: give `conversations:read` and
+`messages:read` only to an integration that may read them.
+
 ### `POST /api/v1/contacts/{id}/opt-out`
 
 Scope: `contacts:opt_out`. Records that the customer asked not to be
