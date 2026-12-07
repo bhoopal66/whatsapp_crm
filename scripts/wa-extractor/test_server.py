@@ -750,13 +750,19 @@ FAKE_UPSTREAM = {
     ),
     "android_handler.py": "",
     "data_model.py": "class ChatCollection(dict):\n    pass\nclass Timing:\n    pass\n",
-    # Upstream's crypt14 brute force: a pool process, then a long search.
+    # Upstream's crypt14 brute force: a process pool, then a long search.
+    # procguard refuses the pool's fork, so the worker swaps in an
+    # in-process pool (worker._InProcessPool); with upstream's own pool
+    # this would answer bad_key.
     "android_crypt.py": (
-        "import os, subprocess, sys, time\n"
+        "import concurrent.futures, time\n"
         "def decrypt_backup(*args, **kw):\n"
-        "    child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
-        "    open(os.environ['HOME'] + '/../pool.pid', 'w').write(str(child.pid))\n"
-        "    time.sleep(30)\n"
+        "    pool = concurrent.futures.ProcessPoolExecutor(max_workers=kw['max_worker'])\n"
+        "    try:\n"
+        "        for _ in pool.map(time.sleep, [30], chunksize=8):\n"
+        "            pass\n"
+        "    finally:\n"
+        "        pool.shutdown(wait=False)\n"
         "    return 0\n"
     ),
 }
@@ -775,19 +781,13 @@ def test_crypt14_brute_force_is_bounded_and_answers_bad_backup(tmp_path):
         deadline_seconds=8, decrypt_seconds=0.5,
     )
     started = time.monotonic()
-    pid_file = work / "pool.pid"
-    try:
-        r = post(
-            TestClient(app),
-            fields={"source": "android_crypt14", "key": None},
-            files={"key_file": ("key", b"k" * 158)},
-        )
-        assert r.status_code == 422 and r.json() == {"error": "bad_backup"}  # never `timeout`
-        assert time.monotonic() - started < 6
-        assert wait_gone([int(pid_file.read_text())]) == []  # the pool went with it
-    finally:
-        if pid_file.exists() and alive(int(pid_file.read_text())):
-            os.kill(int(pid_file.read_text()), signal.SIGKILL)
+    r = post(
+        TestClient(app),
+        fields={"source": "android_crypt14", "key": None},
+        files={"key_file": ("key", b"k" * 158)},
+    )
+    assert r.status_code == 422 and r.json() == {"error": "bad_backup"}  # never `timeout`
+    assert time.monotonic() - started < 6
 
 
 @pytest.mark.parametrize(

@@ -17,7 +17,7 @@ reaches the customer or a WhatsApp chat. No AI is called, so
 
 - `scripts/wa-extractor/` — the sidecar (FastAPI): `server.py` (HTTP, auth,
   limits, job lifecycle), `worker.py` (runs upstream as a library in a
-  child process), `netguard.py`, `safety.py` (zip and path safety),
+  child process), `netguard.py`, `procguard.py`, `safety.py` (zip and path safety),
   `Dockerfile`, `requirements.txt`, `upstream.sha256`. Its README is the
   lock table and the API; keep it and this file in step.
 - `src/lib/wa-history/extractor-client.ts` — the app's client
@@ -62,9 +62,26 @@ reaches the customer or a WhatsApp chat. No AI is called, so
   anything but a loopback IP literal or an AF_UNIX path, and every lookup
   of a non-loopback host, so a raw `socket.socket().connect(...)` is
   refused too; bind/listen/accept are untouched. CPython resolves a name
-  passed to `connect` before the hook runs, so that one DNS query is left
-  to the internal network. Tests: `test_netguard.py` (each case in its own
+  passed to `connect` before the hook runs, so `socket.socket`'s
+  `connect`/`connect_ex`/`sendto`/`sendmsg` are wrapped to refuse a name
+  before any lookup. Tests: `test_netguard.py` (each case in its own
   `python -I`).
+- The worker starts no program: `procguard.py` (installed by
+  `worker.py:main` only, before upstream is imported; never in the server,
+  which starts the worker) refuses `subprocess.Popen`, `os.system`,
+  `os.exec*`, `os.posix_spawn`, `os.spawn*`, `os.fork`, `os.forkpty`,
+  `pty.spawn`, `os.startfile`, and the unaudited
+  `_posixsubprocess.fork_exec`. Upstream's crypt14 process pool runs in
+  process (`worker._InProcessPool`; re-check on a pin bump). Tests:
+  `test_procguard.py`.
+- What the in-process guards still cannot stop: native code (C extensions;
+  ctypes, left alone because pycryptodome needs it and
+  `ctypes.pythonapi` reaches libc's `system`/`execve` whatever a dlopen
+  allow-list says), a send on the C `_socket.socket` (resolves a name
+  before the hook refuses it), and Python written to rebuild
+  `_posixsubprocess` from its spec. The container's locks (internal
+  network, read-only root, `cap_drop: ALL`, `no-new-privileges`) hold
+  there.
   Non-root (uid 10001), read-only root, `cap_drop: ALL`, tmpfs work dir.
 - Upstream is a library, never a program: `worker.py` calls
   `android_crypt` / `android_handler` directly, so the update check and the

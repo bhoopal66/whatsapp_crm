@@ -224,8 +224,11 @@ The extraction uses KnugiHK/WhatsApp-Chat-Exporter, pinned at commit
   lossy (500-character cap, 10 messages and 7 days by default) and drives an
   unofficial WhatsApp Web session.
 
-Container locks (internal-only network, in-process network guard,
-non-root, read-only) are listed in `scripts/wa-extractor/README.md`. The
+Container locks (internal-only network, in-process network guard that
+refuses a host name before any DNS lookup, a reader process that cannot
+start another program, non-root, read-only) are listed in
+`scripts/wa-extractor/README.md`, with what the in-process guards cannot
+stop (native code, which the container's locks hold). The
 module's engineering rules are in `docs/agents/wa-history.md`.
 
 ## Known limitations

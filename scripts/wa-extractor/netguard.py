@@ -3,7 +3,7 @@
 The extractor holds the key that opens every chat on a customer's phone,
 so nothing it runs may reach the network. Compose puts it on an
 internal-only network; this is the second lock, inside the process.
-install() does two things:
+install() does three things:
 
 1. An audit hook (sys.addaudithook; it cannot be removed once added)
    refuses, with NetworkBlocked, every socket.connect / connect_ex,
@@ -15,11 +15,21 @@ install() does two things:
    the server's own listening socket keeps working. Only an IP literal
    passes: CPython resolves a host name given to connect/sendto before
    it raises the audit event (that lookup is not audited), so the hook
-   refuses every name rather than trust an answer it never sees. The
-   lookup itself is left to the internal-only network to contain.
-2. socket.create_connection, urllib.request.urlopen and
+   refuses every name rather than trust an answer it never sees.
+2. socket.socket's connect, connect_ex, sendto and sendmsg are wrapped
+   with the same rule, checked before CPython sees the address, so a
+   name is refused before it is ever resolved: no DNS query leaves.
+   ssl and asyncio sockets go through these (asyncio resolves through
+   socket.getaddrinfo first, refused below).
+3. socket.create_connection, urllib.request.urlopen and
    socket.getaddrinfo are replaced, so the common paths fail early with
    the same error.
+
+What this cannot stop: a send or connect on a _socket.socket (the C
+type, which socket.socket wraps) still resolves a name before the audit
+hook refuses it, so one DNS query could leave that way, and native code
+(a C extension, ctypes) talks to the kernel below every audit event.
+The internal-only network is the lock there.
 
 Upstream (WhatsApp-Chat-Exporter 66e0161) has exactly two network calls,
 check_update() and the w3.css download behind --offline; we never reach
@@ -117,12 +127,54 @@ def _audit(event: str, args: tuple) -> None:
         raise NetworkBlocked("network disabled in wa-extractor")
 
 
+def _check_send(sock: object, address: object) -> None:
+    try:
+        ok = _send_allowed(sock, address)
+    except Exception:  # noqa: BLE001 - an unexpected shape fails closed
+        ok = False
+    if not ok:
+        raise NetworkBlocked("network disabled in wa-extractor")
+
+
+def _wrap_socket_class() -> None:
+    """Check the address before socket.socket hands it to CPython, which
+    resolves a name before raising the audit event."""
+    cls = socket.socket
+    real_connect, real_connect_ex = cls.connect, cls.connect_ex
+    real_sendto, real_sendmsg = cls.sendto, cls.sendmsg
+
+    def connect(self, address):
+        _check_send(self, address)
+        return real_connect(self, address)
+
+    def connect_ex(self, address):
+        _check_send(self, address)
+        return real_connect_ex(self, address)
+
+    def sendto(self, data, *args):
+        # sendto(data, address) or sendto(data, flags, address); any
+        # other shape fails closed here.
+        _check_send(self, args[-1] if args else "")
+        return real_sendto(self, data, *args)
+
+    def sendmsg(self, buffers, *args, **kwargs):
+        # The address is the fourth argument; without one the message
+        # goes to the connected peer, which passed connect.
+        address = kwargs.get("address", args[2] if len(args) > 2 else None)
+        _check_send(self, address)
+        return real_sendmsg(self, buffers, *args, **kwargs)
+
+    cls.connect, cls.connect_ex = connect, connect_ex
+    cls.sendto, cls.sendmsg = sendto, sendmsg
+
+
 def install() -> None:
     """Add the audit hook and replace the outbound entry points.
     Idempotent. The audit hook stays even if the rest is undone."""
     if getattr(socket, "_wa_netguard", False):
         return
     sys.addaudithook(_audit)
+    _wrap_socket_class()
     real_getaddrinfo = socket.getaddrinfo
 
     def create_connection(*_a, **_k):
