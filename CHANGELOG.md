@@ -25,6 +25,13 @@ and polish.
 - Each person's actions (coordinator banks, own WhatsApp, reviewing all calls, edit details, change password, hand over work, deactivate or reactivate, remove) are now in one **Actions** menu at the end of the row, each with its icon and a name; the two switches show a check mark when they are on. Who is offered which action is unchanged.
 - A person's name now has its own line, with their badges on the line below it, so long names and several badges no longer squeeze the name away or run over the Joined date. The role and department pickers are now announced with the person's name.
 
+### Fixed: screen readers, contrast and untranslated labels
+
+- **Names for controls.** The role and department pickers and the Actions menu in Settings → Members, the period picker in WhatsApp costs, the status picker in approved answers, the currency picker in Deals and the two webhook fields are now announced by name; a column of row buttons in Phone system has a heading.
+- **Headings in order.** The case desk's day headings, the HR panel in a chat and the broadcast funnel no longer skip a heading level, and the sign-in, forgot-password, join and public form pages have a main region and a top heading.
+- **Readable colours.** The "Missed" pill on a reminder alarm, the percentages in a broadcast's funnel, and (in light mode) the Marketing, Utility and Authentication badges of the template picker now meet the contrast rule. Links inside the consent text are underlined, so they do not rely on colour alone.
+- **Arabic and Korean.** Twenty-eight labels and messages that were written in English only (move up/down in the automation builder, the template preview, the AI playground, the invite and broadcast screens, two composer messages) now come from the language files.
+
 ### Fixed: public API
 
 - A task set on a staff member's **personal WhatsApp chat** is no longer readable through the API: `GET /api/v1/tasks` never lists it, and its id answers `404` to a read or a change, as the chat itself does. Its title and note carry the chat's subject.
