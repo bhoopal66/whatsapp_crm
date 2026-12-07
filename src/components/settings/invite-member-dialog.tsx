@@ -334,7 +334,14 @@ export function InviteMemberDialog({
                 <Label className="text-muted-foreground">
                   {t('validForLabel')}
                 </Label>
-                <Select value={expiry} onValueChange={(v) => v && setExpiry(v)}>
+                <Select
+                  value={expiry}
+                  onValueChange={(v) => v && setExpiry(v)}
+                  items={EXPIRY_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: t(opt.labelKey as Parameters<typeof t>[0]),
+                  }))}
+                >
                   <SelectTrigger className="border-border text-foreground w-full">
                     <SelectValue />
                   </SelectTrigger>
