@@ -123,6 +123,9 @@ the chat.
 
 Both tables are in the privacy register: a customer's data export includes
 the imported history, and erasing the customer deletes it with its media.
+A Team chat card of the history disappears with it; the chat message the
+card was posted with stays, showing only the text the sharer typed (by
+default "Shared a WhatsApp history.").
 Deleting a contact removes its history, and the media is cleaned up by the
 hourly sweep.
 

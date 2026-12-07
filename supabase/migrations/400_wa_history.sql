@@ -297,7 +297,14 @@ $$;
 -- import_id and id are ignored: the scope is the import row's. A batch
 -- with any row lacking wa_key_id / from_me / sent_at / kind / raw is
 -- refused whole (22023 INVALID_ROW, DETAIL the 0-based index). sent_at is
--- an ISO timestamp or epoch seconds; media_path and thumb_path must sit
+-- an ISO timestamp or epoch seconds. Every value cast below is checked
+-- first, so a malformed one is that refusal, never a raw cast error that
+-- names no row: from_me (and media_missing, when given) a JSON boolean,
+-- as parse.ts sends; media_size, when given, a whole JSON number from 0 to
+-- bigint's maximum; sent_at a finite timestamp; wa_key_id at most 200
+-- characters (a WhatsApp key id is a few dozen; a longer one could pass
+-- the btree entry limit, about 2.7 kB, of the unique key's index and fail
+-- the insert). media_path and thumb_path must sit
 -- under the contact's own folder, so a row can never point the storage policy at
 -- another customer's object.
 CREATE OR REPLACE FUNCTION public.wa_history_messages_add(p_import uuid, p_rows jsonb)
@@ -319,6 +326,7 @@ DECLARE
   v_media  text;
   v_thumb  text;
   v_react  jsonb;
+  v_size   numeric;
 BEGIN
   SELECT * INTO imp FROM public.wa_history_imports x WHERE x.id = p_import FOR UPDATE;
   IF NOT FOUND THEN
@@ -337,17 +345,41 @@ BEGIN
     IF jsonb_typeof(r) <> 'object'
        OR coalesce(jsonb_typeof(r -> 'wa_key_id'), '') NOT IN ('string', 'number')
        OR coalesce(r ->> 'wa_key_id', '') = ''
-       OR coalesce(jsonb_typeof(r -> 'from_me'), 'null') = 'null'
+       OR char_length(r ->> 'wa_key_id') > 200
+       OR coalesce(jsonb_typeof(r -> 'from_me'), '') <> 'boolean'
+       OR coalesce(jsonb_typeof(r -> 'media_missing'), 'null') NOT IN ('null', 'boolean')
+       OR coalesce(jsonb_typeof(r -> 'media_size'), 'null') NOT IN ('null', 'number')
        OR coalesce(jsonb_typeof(r -> 'sent_at'), '') NOT IN ('string', 'number')
        OR coalesce(r ->> 'kind', '') NOT IN ('text', 'image', 'video', 'audio', 'voice', 'document', 'sticker',
                                             'location', 'contact', 'system', 'deleted', 'other')
        OR coalesce(jsonb_typeof(r -> 'raw'), 'null') = 'null' THEN
-      RAISE EXCEPTION 'wa_history_messages_add: row % lacks wa_key_id, from_me, sent_at, kind or raw', i
+      RAISE EXCEPTION 'wa_history_messages_add: row % lacks or mistypes wa_key_id, from_me, sent_at, kind or raw', i
         USING ERRCODE = '22023', HINT = 'INVALID_ROW', DETAIL = i::text;
     END IF;
-    v_sent := CASE jsonb_typeof(r -> 'sent_at')
-                WHEN 'number' THEN to_timestamp((r ->> 'sent_at')::double precision)
-                ELSE (r ->> 'sent_at')::timestamptz END;
+    -- Separate statements, not one OR: the numeric cast runs only on a
+    -- JSON number, whatever order the planner picks.
+    v_size := NULL;
+    IF jsonb_typeof(r -> 'media_size') = 'number' THEN
+      v_size := (r -> 'media_size')::numeric;
+      IF v_size < 0 OR v_size <> trunc(v_size) OR v_size > 9223372036854775807 THEN
+        RAISE EXCEPTION 'wa_history_messages_add: row % media_size is not a whole number from 0 to 2^63-1', i
+          USING ERRCODE = '22023', HINT = 'INVALID_ROW', DETAIL = i::text;
+      END IF;
+    END IF;
+    -- A string the timestamp input rejects, or epoch seconds to_timestamp
+    -- cannot hold, is this row's refusal (data_exception: 22007, 22008,
+    -- 22P02 …); 'infinity' parses but is no time a message was sent.
+    BEGIN
+      v_sent := CASE jsonb_typeof(r -> 'sent_at')
+                  WHEN 'number' THEN to_timestamp((r ->> 'sent_at')::double precision)
+                  ELSE (r ->> 'sent_at')::timestamptz END;
+    EXCEPTION WHEN data_exception THEN
+      v_sent := NULL;
+    END;
+    IF v_sent IS NULL OR NOT isfinite(v_sent) THEN
+      RAISE EXCEPTION 'wa_history_messages_add: row % sent_at is not a timestamp', i
+        USING ERRCODE = '22023', HINT = 'INVALID_ROW', DETAIL = i::text;
+    END IF;
     v_media := nullif(r ->> 'media_path', '');
     IF v_media IS NOT NULL AND (NOT starts_with(v_media, v_prefix) OR v_media ~ '(^|/)[.]{0,2}(/|$)'
                                 OR position('/' IN substr(v_media, length(v_prefix) + 1)) > 0) THEN
@@ -369,7 +401,7 @@ BEGIN
     VALUES (
       imp.id, imp.account_id, imp.contact_id, r ->> 'wa_key_id', (r ->> 'from_me')::boolean, v_sent,
       r ->> 'sender', r ->> 'kind', r ->> 'body', r ->> 'caption',
-      v_media, r ->> 'media_mime', (r ->> 'media_size')::bigint, r ->> 'media_name', r ->> 'media_sha256',
+      v_media, r ->> 'media_mime', v_size::bigint, r ->> 'media_name', r ->> 'media_sha256',
       coalesce((r ->> 'media_missing')::boolean, false), v_thumb,
       r ->> 'reply_to_key_id', r ->> 'quoted_text', v_react, r -> 'raw')
     ON CONFLICT (account_id, contact_id, from_me, wa_key_id) DO NOTHING;

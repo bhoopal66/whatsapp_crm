@@ -3,7 +3,9 @@
 -- card; a repeat client id answers the first message; an agent who cannot
 -- see the contact cannot share it and reads only hidden = true (no name,
 -- no counts); a DM, a channel with a guest member, an import not done and
--- an import of another workspace are refused; anon runs nothing.
+-- an import of another workspace are refused; a customer's erasure takes
+-- the card but leaves its message with the sharer's own text; both
+-- triggers exist; anon runs nothing.
 --
 -- ONE statement: `supabase db query --file` rejects several. Fixtures
 -- (emails prefixed wahcard-) are rolled back by a sentinel exception.
@@ -153,6 +155,34 @@ BEGIN
   UPDATE internal_messages SET deleted_at = now() WHERE id = m1::uuid;
   IF EXISTS (SELECT 1 FROM shared_wa_histories WHERE message_id = m1::uuid) THEN
     failed := failed || 'a deleted message kept its card'::text;
+  END IF;
+
+  -- ---------- (f2) a customer's erasure takes the card, not the message ----------
+  -- The message keeps the text its sharer typed (as erasure leaves 087's
+  -- and 103's card messages); the card, and every history detail, go.
+  m1 := pg_temp.whc_try('authenticated', u_agent, format(share, ch, imp_done, 'typed by the sharer', gen_random_uuid()));
+  n := n + 1;
+  IF m1 LIKE 'ERROR%' OR NOT EXISTS (SELECT 1 FROM shared_wa_histories WHERE message_id = m1::uuid) THEN
+    failed := failed || ('the second share for the erase case: ' || m1);
+  ELSE
+    PERFORM public.privacy_wa_history_erase(a_acct, c1);
+    IF EXISTS (SELECT 1 FROM shared_wa_histories WHERE message_id = m1::uuid OR contact_id = c1)
+       OR NOT EXISTS (SELECT 1 FROM internal_messages WHERE id = m1::uuid AND body = 'typed by the sharer'
+                         AND deleted_at IS NULL AND erased_at IS NULL) THEN
+      failed := failed || 'the erasure did not take the card alone (card kept, or message changed)'::text;
+    END IF;
+    n := n + 1;
+    v := pg_temp.whc_try('authenticated', u_agent, format('SELECT count(*)::text FROM public.chat_shared_wa_history_cards(ARRAY[%L]::uuid[])', m1));
+    IF v IS DISTINCT FROM '0' THEN failed := failed || ('an erased history still reads as a card: ' || v); END IF;
+  END IF;
+
+  -- ---------- (f3) both triggers are there (each a DO-block swap) ----------
+  n := n + 1;
+  IF (SELECT count(*) FROM pg_trigger t
+       WHERE NOT t.tgisinternal AND t.tgenabled = 'O'
+         AND (t.tgrelid, t.tgname) IN (('public.shared_wa_histories'::regclass, 'shared_wa_histories_no_truncate'),
+                                       ('public.internal_messages'::regclass, 'internal_messages_drop_wa_history_card'))) <> 2 THEN
+    failed := failed || '401''s triggers are not both present and enabled'::text;
   END IF;
 
   -- ---------- (g) anon runs nothing ----------

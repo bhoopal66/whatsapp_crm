@@ -11,7 +11,11 @@
 --  * shared_wa_histories: ids only (message, import, contact, account).
 --    No snapshot: chat_shared_wa_history_cards reads the history live, so
 --    an erasure (400's privacy_wa_history_erase, or the contact's delete)
---    leaves nothing behind: the import row cascades and takes the card.
+--    leaves no history data behind: the import row cascades and takes the
+--    card. The internal message the card hung off stays, with the text
+--    its sharer typed (p_body; the app's default is a fixed "Shared a
+--    WhatsApp history."), as a plain message without a card. Erasure
+--    leaves the message of 087's and 103's cards in place the same way.
 --  * Sharing: chat_share_wa_history, a separate function so 276's
 --    chat_post_message keeps its signature. 087's write gate
 --    (chat_assert_can_write: membership, CH001 when internal chat is
@@ -76,9 +80,15 @@ CREATE TABLE IF NOT EXISTS public.shared_wa_histories (
 );
 CREATE INDEX IF NOT EXISTS shared_wa_histories_import_idx ON public.shared_wa_histories (import_id);
 
+-- Each DROP/CREATE pair is one DO block, so one transaction: a lock
+-- timeout between the two would otherwise leave the table without its
+-- trigger until the file is re-run (217's policy swap).
+DO $swap$
+BEGIN
 DROP TRIGGER IF EXISTS shared_wa_histories_no_truncate ON public.shared_wa_histories;
 CREATE TRIGGER shared_wa_histories_no_truncate BEFORE TRUNCATE ON public.shared_wa_histories
   FOR EACH STATEMENT EXECUTE FUNCTION public.chat_block_truncate();
+END $swap$;
 
 -- ---------- 2. Access helper ----------
 
@@ -218,6 +228,8 @@ BEGIN
   DELETE FROM public.shared_wa_histories WHERE message_id = NEW.id;
   RETURN NULL;
 END $$;
+DO $swap$
+BEGIN
 DROP TRIGGER IF EXISTS internal_messages_drop_wa_history_card ON public.internal_messages;
 CREATE TRIGGER internal_messages_drop_wa_history_card
   AFTER UPDATE OF deleted_at, erased_at ON public.internal_messages
@@ -225,6 +237,7 @@ CREATE TRIGGER internal_messages_drop_wa_history_card
   WHEN ((NEW.deleted_at IS NOT NULL AND OLD.deleted_at IS NULL)
         OR (NEW.erased_at IS NOT NULL AND OLD.erased_at IS NULL))
   EXECUTE FUNCTION public.chat_drop_wa_history_card();
+END $swap$;
 
 -- ---------- 6. Row-level security (reads only; chat_share_wa_history writes) ----------
 

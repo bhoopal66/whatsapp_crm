@@ -121,7 +121,11 @@ per client id (276/307 pattern; a repeat answers the first message).
 `chat_shared_wa_history_cards` re-checks `can_view_contact` at read time; a
 reader who fails learns only that a card exists (`hidden`, every detail
 NULL). `shared_wa_histories` holds ids only: no snapshot, so an erasure
-leaves nothing behind. Nothing is granted to the service role.
+leaves no history data behind (the card row cascades with the import).
+The `internal_messages` row stays, with the sharer's own text (`p_body`,
+default "Shared a WhatsApp history."), as a plain message without a card:
+the same as erasure does to 087's and 103's card messages. Nothing is
+granted to the service role.
 
 #### Privacy
 

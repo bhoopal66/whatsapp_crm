@@ -5,7 +5,9 @@
 -- and a second open import of the contact; messages_add takes the scope
 -- from the import (a spoofed account_id/contact_id is ignored), refuses
 -- before start and refuses a media_path or thumb_path outside the
--- contact's folder; a
+-- contact's folder, and as INVALID_ROW (never a raw cast error) a
+-- malformed from_me, media_missing, media_size or sent_at or a key over
+-- 200 characters, while well-formed values at those edges go in; a
 -- repeated (from_me, wa_key_id) counts as a duplicate, the same key with
 -- the other from_me is a message of its own; a second finish is refused;
 -- the wa-history-media object (media or thumbnail) follows its message,
@@ -212,12 +214,34 @@ BEGIN
                                                 'raw', '{}'::jsonb))));
     IF v NOT LIKE 'ERROR 22023 [INVALID_ROW]%' THEN failed := failed || ('a thumb_path outside the folder: ' || v); END IF;
   END LOOP;
+  -- A value the insert would cast is checked first: the function's own
+  -- INVALID_ROW, never a raw 22P02/22003/22008 from the cast, and the good
+  -- row in front of the bad one is not kept. objs: the bad row's keys.
+  FOREACH objs IN ARRAY ARRAY[
+      '{"from_me": "yes"}', '{"from_me": 1}', '{"from_me": null}', '{"media_missing": "no"}',
+      '{"media_size": -1}', '{"media_size": 1.5}', '{"media_size": 9223372036854775808}',
+      '{"media_size": "12"}', '{"sent_at": "not a time"}', '{"sent_at": "2026-13-45T10:00:00Z"}',
+      '{"sent_at": 1e15}', '{"sent_at": "infinity"}',
+      jsonb_build_object('wa_key_id', repeat('k', 201)),
+      jsonb_build_object('wa_key_id', (SELECT string_agg(md5(g::text), '') FROM generate_series(1, 100) g))
+    ]::jsonb[] LOOP
+    n := n + 1;
+    v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_messages_add(%L, %L::jsonb)::text', imp1,
+           jsonb_build_array(
+             jsonb_build_object('wa_key_id', 'K9', 'from_me', false, 'sent_at', 1767261800, 'kind', 'text',
+                                'raw', '{}'::jsonb),
+             jsonb_build_object('wa_key_id', 'K8', 'from_me', false, 'sent_at', 1767261800, 'kind', 'text',
+                                'raw', '{}'::jsonb) || objs)));
+    IF v NOT LIKE 'ERROR 22023 [INVALID_ROW]%' THEN
+      failed := failed || ('a malformed row ' || left(objs::text, 60) || ': ' || v);
+    END IF;
+  END LOOP;
   n := n + 1;
   IF NOT EXISTS (SELECT 1 FROM wa_history_messages WHERE wa_key_id = 'K1' AND import_id = imp1 AND thumb_path = tpath) THEN
     failed := failed || 'an in-folder thumb_path was not stored'::text;
   END IF;
   n := n + 1;
-  IF EXISTS (SELECT 1 FROM wa_history_messages WHERE wa_key_id = 'K9') THEN
+  IF EXISTS (SELECT 1 FROM wa_history_messages WHERE wa_key_id IN ('K8', 'K9')) THEN
     failed := failed || 'a refused batch left a row'::text;
   END IF;
 
@@ -598,6 +622,23 @@ BEGIN
   v := pg_temp.wh_try('service_role', NULL, q);
   IF v IS DISTINCT FROM '{"inserted": 0, "duplicate": 2}' THEN
     failed := failed || ('the same two messages again: ' || v);
+  END IF;
+  -- Well-formed values at the edges of section (b)'s refusals still go in:
+  -- a 200-character key, media_size 0 and 2048.0 (whole), media_missing,
+  -- an ISO time with an offset.
+  n := n + 1;
+  v := pg_temp.wh_try('service_role', NULL, format('SELECT public.wa_history_messages_add(%L, %L::jsonb)::text', imp2,
+         jsonb_build_array(
+           jsonb_build_object('wa_key_id', repeat('k', 200), 'from_me', true, 'sent_at', '2026-01-01T14:00:00+04:00',
+                              'kind', 'text', 'media_size', 0, 'media_missing', false, 'raw', '{}'::jsonb),
+           jsonb_build_object('wa_key_id', 'K6', 'from_me', false, 'sent_at', 1767261600.5, 'kind', 'document',
+                              'media_size', 2048.0, 'media_missing', true, 'raw', '{}'::jsonb))));
+  IF v IS DISTINCT FROM '{"inserted": 2, "duplicate": 0}'
+     OR NOT EXISTS (SELECT 1 FROM wa_history_messages WHERE import_id = imp2 AND wa_key_id = 'K6'
+                       AND media_size = 2048 AND media_missing)
+     OR NOT EXISTS (SELECT 1 FROM wa_history_messages WHERE import_id = imp2 AND wa_key_id = repeat('k', 200)
+                       AND media_size = 0 AND sent_at = '2026-01-01T10:00:00Z') THEN
+    failed := failed || ('a well-formed batch at the edges: ' || v);
   END IF;
   -- Created 4 hours ago but started 1 hour ago: still running.
   UPDATE wa_history_imports SET created_at = now() - interval '4 hours', started_at = now() - interval '1 hour'
