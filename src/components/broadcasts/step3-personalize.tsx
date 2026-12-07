@@ -470,7 +470,7 @@ export function Step3Personalize({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={browserMediaUrl(headerMediaUrl.trim())}
-                alt="Header preview"
+                alt={t('personalize.headerPreviewAlt')}
                 className="border-border mt-3 max-h-40 rounded-lg border object-contain"
               />
             )}
@@ -630,7 +630,7 @@ export function Step3Personalize({
                         onChange={(e) =>
                           updateVariable(key, { value: e.target.value })
                         }
-                        placeholder="Enter value..."
+                        placeholder={t('personalize.valuePlaceholder')}
                         className="border-border text-foreground placeholder:text-muted-foreground"
                       />
                     ) : mapping.type === 'field' ? (

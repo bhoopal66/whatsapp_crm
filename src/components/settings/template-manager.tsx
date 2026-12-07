@@ -665,7 +665,7 @@ export function TemplateManager() {
                                 ? 'text-warning'
                                 : 'text-destructive'
                           }`}
-                          title="Meta quality score"
+                          title={t('qualityScoreTitle')}
                         >
                           {template.quality_score}
                         </span>
@@ -925,7 +925,7 @@ export function TemplateManager() {
                 <div className="mt-2 space-y-2">
                   <Input
                     id="template-header-text"
-                    aria-label="Header text"
+                    aria-label={t('headerTextAria')}
                     placeholder={t.raw('headerTextPlaceholder')}
                     value={form.header_content}
                     onChange={(e) =>
@@ -995,7 +995,7 @@ export function TemplateManager() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={browserMediaUrl(form.header_media_url)}
-                      alt="Header sample"
+                      alt={t('headerSampleAlt')}
                       className="border-border max-h-28 rounded-md border object-contain"
                     />
                   )}

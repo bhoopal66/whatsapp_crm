@@ -51,6 +51,7 @@ export function describeHandoff(
 
 export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
   const tComposer = useTranslations('Inbox.composer');
+  const tp = useTranslations('AiAgents.playground');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -80,9 +81,9 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (data.code === 'ai_not_configured') {
-          toast.error('No agent configured yet — finish Setup first.');
+          toast.error(tp('notConfigured'));
         } else {
-          toast.error(data.error ?? "Couldn't get a reply.");
+          toast.error(data.error ?? tp('replyFailed'));
         }
         // Roll the unsent user turn back so the transcript stays clean.
         setTurns(turns);
@@ -109,7 +110,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         },
       ]);
     } catch {
-      toast.error("Couldn't reach the agent.");
+      toast.error(tp('reachFailed'));
       setTurns(turns);
       setInput(text);
     } finally {
@@ -131,10 +132,10 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         <div className="flex items-center gap-2">
           <Bot className="text-primary h-4 w-4" />
           <span className="text-foreground text-sm font-medium">
-            Playground
+            {tp('title')}
           </span>
           <span className="text-muted-foreground text-xs">
-            — test replies as if you were a customer
+            {tp('subtitle')}
           </span>
         </div>
         <Button
@@ -144,7 +145,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
           disabled={turns.length === 0 || sending}
           className="text-muted-foreground"
         >
-          <RotateCcw className="me-1.5 h-3.5 w-3.5" /> Reset
+          <RotateCcw className="me-1.5 h-3.5 w-3.5" /> {tp('reset')}
         </Button>
       </div>
 
@@ -153,12 +154,8 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         {turns.length === 0 && (
           <div className="text-muted-foreground flex h-full flex-col items-center justify-center text-center text-sm">
             <Bot className="text-muted-foreground/60 mb-2 h-8 w-8" />
-            <p>Send a message to see how your agent would reply.</p>
-            <p className="mt-1 text-xs">
-              It uses your knowledge base and behaves like the auto-reply bot,
-              including handoff — except that TypeSafe checks (triage, passage
-              filter, guardrail) are not run here.
-            </p>
+            <p>{tp('empty')}</p>
+            <p className="mt-1 text-xs">{tp('emptyHint')}</p>
             {onGoToSetup && (
               <Button
                 variant="link"
@@ -166,7 +163,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
                 onClick={onGoToSetup}
                 className="mt-1 h-auto p-0 text-xs"
               >
-                Not set up yet? Go to Setup{' '}
+                {tp('goToSetup')}{' '}
                 <ArrowRight className="ms-1 h-3 w-3 rtl:rotate-180" />
               </Button>
             )}
@@ -214,7 +211,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         {sending && (
           <div className="text-muted-foreground flex items-center gap-2 text-sm">
             <Bot className="text-primary h-5 w-5" />
-            <Loader2 className="h-4 w-4 animate-spin" /> Thinking…
+            <Loader2 className="h-4 w-4 animate-spin" /> {tp('thinking')}
           </div>
         )}
       </div>
@@ -225,7 +222,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Type a customer message…"
+          placeholder={tp('placeholder')}
           rows={1}
           className="border-border bg-card dark:bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 flex-1 resize-none rounded-xl border px-4 py-2.5 text-sm outline-none"
         />
