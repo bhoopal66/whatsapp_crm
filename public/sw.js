@@ -24,10 +24,10 @@ function parsePayload(event) {
   try {
     var json = event.data.json();
     return json && typeof json === 'object' ? json : {};
-  } catch (_e) {
+  } catch {
     try {
       return { body: event.data.text() };
-    } catch (_e2) {
+    } catch {
       return {};
     }
   }
@@ -44,7 +44,7 @@ function safeUrl(url) {
     return new URL(url, self.location.origin).origin === self.location.origin
       ? url
       : '/notifications';
-  } catch (_e) {
+  } catch {
     return '/notifications';
   }
 }
@@ -101,7 +101,7 @@ self.addEventListener('push', function (event) {
           try {
             var u = new URL(c.url);
             return u.origin === self.location.origin && u.pathname + u.search === url;
-          } catch (_e) {
+          } catch {
             return false;
           }
         });
@@ -159,7 +159,7 @@ function bestClient(list) {
     var u;
     try {
       u = new URL(c.url);
-    } catch (_e) {
+    } catch {
       return;
     }
     if (u.origin !== self.location.origin) return;

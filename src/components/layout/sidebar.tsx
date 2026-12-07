@@ -489,6 +489,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 (#1b547f) and reads poorly straight against the
                 dark-mode sidebar. */}
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white p-1">
+                {/* eslint-disable-next-line @next/next/no-img-element -- the brand mark, served as is */}
                 <img
                   src="/brand/taamul-mark.png"
                   alt=""

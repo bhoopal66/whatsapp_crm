@@ -21,7 +21,9 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
 vi.mock('@/lib/api/v1/contacts', () => ({
   findOrCreateContact: vi.fn(async () => ({ id: 'c1' })),
 }));
-const sendTemplate = vi.fn(async (_args: unknown) => ({
+const sendTemplate = vi.fn<
+  (args: unknown) => Promise<{ messageId: string; provider: string }>
+>(async () => ({
   messageId: 'wamid.1',
   provider: 'whapi',
 }));

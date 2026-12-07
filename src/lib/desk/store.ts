@@ -35,7 +35,6 @@ import {
   type TrayPage,
   type DeskSettings,
   type RouteDecision,
-  type TrayItem,
   type TrayReason,
   type TrayState,
 } from './tray';

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { SubmissionGroupDbError, SubmissionGroupStore, toGroup } from './store';
 import type { SubmissionGroup } from './store';
-import { fakeSupabase, type FakeDb } from './test-db';
+import { fakeSupabase } from './test-db';
 
 const failing = (code: string | undefined) =>
   new SubmissionGroupStore({
