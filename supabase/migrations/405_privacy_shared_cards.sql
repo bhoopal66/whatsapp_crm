@@ -7,15 +7,21 @@
 -- card kept all of it. An extension (229) now exports the copies of the
 -- customer's chats and erases them: the row stays (the Team chat message
 -- keeps its card), its snapshot becomes {erased: true, taken_at}, which the
--- app shows as "details erased". Customers erased before this file are
--- cleared once at its end (their contact carries the erase's phone marker).
+-- app shows as "details erased".
 --
--- Needs 087 and 229. Safe to run twice. supabase/ci/verify-privacy-shared-cards.sql.
+-- A card has no foreign key to its chat (087), so deleting the customer
+-- (which deletes the chat) used to leave the copy behind where nothing could
+-- find it again. A trigger on conversations now empties the cards of every
+-- deleted chat the same way. privacy_shared_cards_backfill() clears, once at
+-- the end of this file, what came before: cards of customers erased earlier
+-- and cards whose chat is already gone.
+--
+-- Needs 087, 221 and 229. Safe to run twice. supabase/ci/verify-privacy-shared-cards.sql.
 
 SET lock_timeout = '5s';
 
 -- shared_conversations has forced RLS and no write policy: only a superuser
--- or BYPASSRLS owner lets the erase below update it.
+-- or BYPASSRLS owner lets the erase and the trigger below update it.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
     RAISE EXCEPTION '405 must be applied by a superuser or BYPASSRLS role';
@@ -27,6 +33,15 @@ DO $$ BEGIN
     RAISE EXCEPTION '405: apply 087 first (shared_conversations)';
   END IF;
 END $$;
+
+-- The trigger and the erase look cards up by chat; the primary key leads
+-- with message_id.
+CREATE INDEX IF NOT EXISTS shared_conversations_conversation_idx
+  ON public.shared_conversations (conversation_id);
+
+-- "Erased" is the jsonb value true and nothing else (the app counts only
+-- `=== true`); a jsonb comparison, unlike a ::boolean cast, cannot throw on
+-- a malformed value and abort an erase.
 
 -- The customer's fields of each card not yet erased; not the staff owner
 -- nor the chat tag.
@@ -46,7 +61,7 @@ AS $$
     FROM public.shared_conversations s
    WHERE s.conversation_id IN (SELECT cv.id FROM public.conversations cv
                                 WHERE cv.contact_id = p_contact AND cv.account_id = p_account)
-     AND NOT coalesce((s.snapshot ->> 'erased')::boolean, false)
+     AND s.snapshot -> 'erased' IS DISTINCT FROM 'true'::jsonb
 $$;
 
 CREATE OR REPLACE FUNCTION public.privacy_shared_cards_erase(p_account uuid, p_contact uuid)
@@ -62,34 +77,85 @@ BEGIN
      SET snapshot = jsonb_build_object('erased', true, 'taken_at', s.snapshot -> 'taken_at')
    WHERE s.conversation_id IN (SELECT cv.id FROM public.conversations cv
                                 WHERE cv.contact_id = p_contact AND cv.account_id = p_account)
-     AND NOT coalesce((s.snapshot ->> 'erased')::boolean, false);
+     AND s.snapshot -> 'erased' IS DISTINCT FROM 'true'::jsonb;
   GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN jsonb_build_object('counts', jsonb_build_object('shared_conversations', v_n), 'objects', '[]'::jsonb);
 END
 $$;
 
+-- A card never outlives its chat: once the conversation row is gone nothing
+-- finds the card again (not the erase, not the export), so its copy is
+-- emptied with the chat. Statement-level: a bulk or cascaded delete (a
+-- contact delete cascades to its chats, 001) costs one UPDATE.
+CREATE OR REPLACE FUNCTION public.privacy_shared_cards_chat_deleted()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  UPDATE public.shared_conversations s
+     SET snapshot = jsonb_build_object('erased', true, 'taken_at', s.snapshot -> 'taken_at')
+   WHERE s.conversation_id IN (SELECT d.id FROM deleted_conversations d)
+     AND s.snapshot -> 'erased' IS DISTINCT FROM 'true'::jsonb;
+  RETURN NULL;
+END
+$$;
+
+DROP TRIGGER IF EXISTS conversations_empty_shared_cards ON public.conversations;
+CREATE TRIGGER conversations_empty_shared_cards
+  AFTER DELETE ON public.conversations
+  REFERENCING OLD TABLE AS deleted_conversations
+  FOR EACH STATEMENT EXECUTE FUNCTION public.privacy_shared_cards_chat_deleted();
+
+-- What came before this file. (a) Customers erased earlier: the erase leaves
+-- this phone on the contact (311), and an 'erase' row in privacy_requests
+-- (221, append-only) under the contact's hash, which outlives a later phone
+-- edit (280). A legal-hold refusal writes an 'erase' row too, marked
+-- 'blocked': it erased nothing. Only cards shared before the erase count, so
+-- a re-used contact's later card is kept. (b) Cards whose chat is gone
+-- (deleted before the trigger above). Returns the number of cards emptied;
+-- a second run finds nothing.
+CREATE OR REPLACE FUNCTION public.privacy_shared_cards_backfill()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_n integer;
+BEGIN
+  UPDATE public.shared_conversations s
+     SET snapshot = jsonb_build_object('erased', true, 'taken_at', s.snapshot -> 'taken_at')
+   WHERE s.snapshot -> 'erased' IS DISTINCT FROM 'true'::jsonb
+     AND (NOT EXISTS (SELECT 1 FROM public.conversations cv WHERE cv.id = s.conversation_id)
+          OR EXISTS (
+            SELECT 1
+              FROM public.conversations cv
+              JOIN public.contacts ct ON ct.id = cv.contact_id AND ct.account_id = cv.account_id
+             WHERE cv.id = s.conversation_id
+               AND (ct.phone = 'erased-' || left(replace(ct.id::text, '-', ''), 12)
+                    OR EXISTS (SELECT 1 FROM public.privacy_requests pr
+                                WHERE pr.account_id = ct.account_id
+                                  AND pr.kind = 'erase'
+                                  AND pr.contact_hash = public.privacy_contact_hash(ct.account_id, ct.id)
+                                  AND NOT pr.detail ? 'blocked'
+                                  AND s.snapshot_at <= pr.at))));
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  RETURN v_n;
+END
+$$;
+
 REVOKE ALL ON FUNCTION public.privacy_shared_cards_export(uuid, uuid),
-                       public.privacy_shared_cards_erase(uuid, uuid)
+                       public.privacy_shared_cards_erase(uuid, uuid),
+                       public.privacy_shared_cards_chat_deleted(),
+                       public.privacy_shared_cards_backfill()
   FROM PUBLIC, anon, authenticated, service_role;
 
 INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)
 VALUES ('shared_conversation_cards', 'privacy_shared_cards_export', 'privacy_shared_cards_erase', '405')
 ON CONFLICT (name) DO UPDATE SET export_fn = EXCLUDED.export_fn, erase_fn = EXCLUDED.erase_fn;
 
--- Customers erased before this file: privacy_subject_erase leaves exactly
--- this phone on the contact (311). A second run finds nothing left to clear.
-DO $$
-DECLARE
-  r record;
-BEGIN
-  FOR r IN SELECT DISTINCT cv.account_id, cv.contact_id
-             FROM public.shared_conversations s
-             JOIN public.conversations cv ON cv.id = s.conversation_id
-             JOIN public.contacts ct ON ct.id = cv.contact_id AND ct.account_id = cv.account_id
-            WHERE ct.phone = 'erased-' || left(replace(ct.id::text, '-', ''), 12)
-              AND NOT coalesce((s.snapshot ->> 'erased')::boolean, false) LOOP
-    PERFORM public.privacy_shared_cards_erase(r.account_id, r.contact_id);
-  END LOOP;
-END $$;
+DO $$ BEGIN PERFORM public.privacy_shared_cards_backfill(); END $$;
 
 RESET lock_timeout;

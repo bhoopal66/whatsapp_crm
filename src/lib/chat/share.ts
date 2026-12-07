@@ -124,6 +124,17 @@ export function sharedCardView(card: SharedCard): SharedCardView {
   };
 }
 
+/**
+ * The customer's name for a heading beside the card (the thread panel's
+ * subtitle): read through `sharedCardView`, so it is null without access or
+ * once the customer is erased (405), whatever the row carried.
+ */
+export function sharedCardName(card: SharedCard | null): string | null {
+  if (!card) return null;
+  const view = sharedCardView(card);
+  return view.access && !view.erased ? view.name : null;
+}
+
 /** What a call card shows (103). */
 export type SharedCallCardView =
   | { access: false }

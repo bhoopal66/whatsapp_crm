@@ -4,6 +4,7 @@ import {
   canShareCall,
   canShareToTeamChat,
   sharedCallCardView,
+  sharedCardName,
   sharedCardView,
   shareTargets,
 } from '../share';
@@ -290,5 +291,26 @@ describe('sharedCardView', () => {
           can_open: true,
         }).snapshot.erased
       ).toBe(false);
+  });
+
+  // The thread panel's subtitle reads the name through the view too.
+  it('names the customer beside the card only for a viewer of a live card', () => {
+    const row = { message_id: 'm1', conversation_id: 'cv1', snapshot };
+    expect(sharedCardName(toSharedCard({ ...row, can_open: true }))).toBe(
+      'Ms Customer'
+    );
+    expect(sharedCardName(toSharedCard({ ...row, can_open: false }))).toBe(
+      null
+    );
+    expect(
+      sharedCardName(
+        toSharedCard({
+          ...row,
+          snapshot: { ...snapshot, erased: true },
+          can_open: true,
+        })
+      )
+    ).toBe(null);
+    expect(sharedCardName(null)).toBe(null);
   });
 });

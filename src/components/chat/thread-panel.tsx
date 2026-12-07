@@ -28,6 +28,7 @@ import { unreadSince } from '@/lib/chat/receipts';
 import { missingFiles } from '@/lib/chat/timeline-cache';
 import { isGroupedWithPrevious, toggleReaction } from '@/lib/chat';
 import { offersBroadcasts } from '@/lib/chat/composer-input';
+import { sharedCardName } from '@/lib/chat/share';
 import {
   holdThread,
   isAtBottom,
@@ -190,7 +191,7 @@ export function ThreadPanel({ channelId, rootId, onClose }: ThreadPanelProps) {
         ws.unknownName
       )}`
     : '';
-  const sub = [label, card?.snapshot.contactName].filter(Boolean).join(' · ');
+  const sub = [label, sharedCardName(card)].filter(Boolean).join(' · ');
   const actions: RowActionContext = {
     userId: ws.userId,
     workspaceAdmin: canManageMembers,
