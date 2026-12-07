@@ -14,8 +14,9 @@
 --    leaves no history data behind: the import row cascades and takes the
 --    card. The internal message the card hung off stays, with the text
 --    its sharer typed (p_body; the app's default is a fixed "Shared a
---    WhatsApp history."), as a plain message without a card. Erasure
---    leaves the message of 087's and 103's cards in place the same way.
+--    WhatsApp history."), as a plain message without a card. (087's
+--    conversation card is a different design: it stores a snapshot of
+--    its own, which this card deliberately does not.)
 --  * Sharing: chat_share_wa_history, a separate function so 276's
 --    chat_post_message keeps its signature. 087's write gate
 --    (chat_assert_can_write: membership, CH001 when internal chat is

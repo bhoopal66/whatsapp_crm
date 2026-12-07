@@ -142,9 +142,10 @@ reader who fails learns only that a card exists (`hidden`, every detail
 NULL). `shared_wa_histories` holds ids only: no snapshot, so an erasure
 leaves no history data behind (the card row cascades with the import).
 The `internal_messages` row stays, with the sharer's own text (`p_body`,
-default "Shared a WhatsApp history."), as a plain message without a card:
-the same as erasure does to 087's and 103's card messages. Nothing is
-granted to the service role.
+default "Shared a WhatsApp history."), as a plain message without a card.
+(087's conversation card is a different design: it stores a snapshot of
+its own, which this card deliberately does not.) Nothing is granted to
+the service role.
 
 #### Privacy
 
