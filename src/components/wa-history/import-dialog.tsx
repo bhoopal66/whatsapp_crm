@@ -69,10 +69,15 @@ interface Upload {
   token: string;
 }
 
+/** One token request may take this long before it counts as failed. */
+const UPLOAD_TOKEN_TIMEOUT_MS = 30_000;
+
 /**
  * A new upload token for one part of a queued import, for an upload that
- * outlives the first one (lib/wa-history/upload.ts). Any failure rejects:
- * the upload then fails as it would have without a renewal.
+ * outlives the first one (lib/wa-history/upload.ts); each call is also the
+ * import's heartbeat (migration 404). Any failure rejects, a stalled
+ * request after UPLOAD_TOKEN_TIMEOUT_MS: the upload then goes on, or
+ * fails, as it would have without a renewal.
  */
 async function requestUploadToken(
   contactId: string,
@@ -84,7 +89,10 @@ async function requestUploadToken(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ part }),
-    signal,
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(UPLOAD_TOKEN_TIMEOUT_MS),
+    ]),
   });
   const body = (await res.json().catch(() => null)) as {
     token?: unknown;

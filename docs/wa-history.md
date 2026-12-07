@@ -142,7 +142,9 @@ opening in the browser.
   (`WA_EXTRACTOR_UPLOAD_SECONDS`), then 20 minutes to process it
   (`WA_EXTRACTOR_DEADLINE_SECONDS`). One that stops reporting progress for
   10 minutes (for example, the app restarted mid-run), runs for more than
-  6 hours, or waits to start for 3 hours is marked failed, so the customer
+  6 hours, or waits to start for 3 hours after the browser last asked for
+  an upload link (uploads can run for up to about 24 hours) is marked
+  failed, so the customer
   can be imported again. The app stops such a run at its next heartbeat
   (and any run after 6 hours), so it does not keep the next import waiting
   as "busy".

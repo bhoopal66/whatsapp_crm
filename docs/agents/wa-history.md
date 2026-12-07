@@ -45,8 +45,13 @@ reaches the customer or a WhatsApp chat. No AI is called, so
   `src/components/chat/shared-wa-history-card.tsx`.
 - Role predicate `canImportWhatsAppHistory` in `lib/auth/roles.ts`
   (owner, admin). Never compare role strings inline.
-- Migrations: `400_wa_history.sql` (tables, RPCs, buckets, privacy) and
-  `401_chat_wa_history_cards.sql` (Team chat card). Verify files:
+- Migrations: `400_wa_history.sql` (tables, RPCs, buckets, privacy),
+  `401_chat_wa_history_cards.sql` (Team chat card) and
+  `404_wa_history_upload_heartbeat.sql` (`touched_at`,
+  `wa_history_import_touch`, the queued stale rule; restates 400's
+  `wa_history_import_fail_stale`: apply in order, once, and re-apply 404
+  after any re-apply of 400; verify file
+  `supabase/ci/verify-wa-history-heartbeat.sql`). Verify files:
   `supabase/ci/verify-wa-history.sql`,
   `supabase/ci/verify-chat-wa-history-cards.sql`.
 
@@ -111,7 +116,7 @@ file is a staged object like the backup and is removed with it.
 
 - **Writes go only through service-role `wa_history_*` RPCs**:
   `_import_create`, `_import_start`, `_messages_add`, `_import_finish`,
-  `_import_cancel`, `_import_heartbeat`, `_import_fail_stale`, plus `wa_history_orphan_media` and
+  `_import_cancel`, `_import_heartbeat`, `_import_touch` (404), `_import_fail_stale`, plus `wa_history_orphan_media` and
   `wa_history_stale_staging` for the sweep. Clients hold no write grant.
   `account_id`, `contact_id` and the import come from the import row, never
   from the rows passed in. A message's identity is `(account_id,
@@ -187,7 +192,9 @@ once. Re-applying 262 after 400 drops the bucket from that list; re-apply
 `housekeeping.ts` runs hourly from the automations cron
 (`/api/automations/cron`; a new background job joins that cron, see
 `flows-automations.md`): fail (`stale`) an import queued for 3 hours
-(since `created_at`), or running with no heartbeat for 10 minutes
+without an upload-token call (`coalesce(touched_at, created_at)`, 404)
+or queued for 24 hours in all (a hard ceiling, so a heartbeat cannot
+hold the contact for ever), or running with no heartbeat for 10 minutes
 (`heartbeat_at`, stamped by start, every `messages_add` batch and
 `wa_history_import_heartbeat`, which the app calls every 60 seconds while
 a run is alive and which answers `false` once the import is no longer
@@ -244,15 +251,23 @@ unknown code.
   (owner/admin) → `{ path, token }`, a new `createSignedUploadUrl` token
   for one staged part, same guards and order as cancel (RLS contact
   first, import by id + account + contact, 409 `not_queued` unless
-  queued, 400 `invalid_part`). **The path is rebuilt from the import
+  queued, 400 `invalid_part`, also for a part the import's source cannot
+  use: no `key_file` for `android_plain`). Then `wa_history_import_touch`
+  (404) stamps `touched_at` before signing (ZWH02 → 409 `not_queued`):
+  every token call is the upload's heartbeat. **The path is rebuilt from the import
   (`stagingPrefix`/<part>), never taken from the client**, and signed
   with the create route's options (no upsert). No rate limit beyond
-  owner/admin + queued (a queued import lives 3 h at most).
+  owner/admin + queued (a queued import lives 3 h after its last touch,
+  24 h at most).
   `resumableUpload` calls it through `refreshToken` when an answer reads
   as a refused token (`isTokenRejected`: 401, 403, or 400 naming
   expiry/signature/JWT), then HEAD-resyncs; and ahead of a request when
-  the token's unverified `exp` is under 5 min away. At most 3 renewals
-  per file, then it fails as before. The token goes only to our Supabase
+  the token's unverified `exp` is under 5 min away. A HEAD resync renews ahead too, and a HEAD 400 (no body to read)
+  renews once and asks again. At most 3 renewals
+  per file, then it fails as before. Apart from those, an upload with no
+  token call for `heartbeatMs` (60 min) makes one before its next
+  request (the heartbeat; at most `TUS_MAX_HEARTBEATS`, 30, per file). The
+  dialog's token request times out after 30 s. The token goes only to our Supabase
   endpoint and is never persisted.
 - SQL refusals: `ZWH01` IMPORT_RUNNING, `ZWH02` NOT_QUEUED, `ZWH03`
   NOT_RUNNING, `ZWH04` ALREADY_FINISHED (400); 401 adds CLIENT_ID_REQUIRED,

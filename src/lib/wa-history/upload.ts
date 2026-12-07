@@ -29,6 +29,13 @@
  * before. A renewed token goes where the first one did (our endpoint,
  * `x-signature`) and lives only in this call's memory.
  *
+ * The token route is also the import's heartbeat (migration 404: it
+ * stamps `touched_at`, and a queued import is stale 3 h after its last
+ * touch, 24 h after creation at most). So an upload that has gone
+ * `heartbeatMs` (60 min) without a token call asks for one anyway, before
+ * its next request: outside the renewal cap, at most
+ * `TUS_MAX_HEARTBEATS` per file, and a failed one changes nothing.
+ *
  * Nothing secret but the upload token travels: the backup KEY is never
  * an input here (it goes only in the /start body, after the uploads).
  *
@@ -243,6 +250,10 @@ export function tokenExpiresAt(token: string): number | null {
 export const TOKEN_REFRESH_MARGIN_MS = 5 * 60_000;
 /** Token renewals per file, proactive and after a refusal together. */
 export const TUS_MAX_TOKEN_REFRESHES = 3;
+/** A token call at least this often keeps the queued import alive (404). */
+export const TUS_HEARTBEAT_MS = 60 * 60_000;
+/** Heartbeat token calls per file, outside `TUS_MAX_TOKEN_REFRESHES`. */
+export const TUS_MAX_HEARTBEATS = 30;
 
 export interface ResumableUploadOptions {
   endpoint: string;
@@ -258,6 +269,8 @@ export interface ResumableUploadOptions {
   /** A new upload token for the same object; without it a refused token fails. */
   refreshToken?: () => Promise<string>;
   now?: () => number;
+  /** Call `refreshToken` when this long has passed since the last call. */
+  heartbeatMs?: number;
 }
 
 export async function resumableUpload(
@@ -284,33 +297,51 @@ export async function resumableUpload(
     return exp !== null && exp - now() >= TOKEN_REFRESH_MARGIN_MS;
   };
   let aheadOk = renewsAhead(auth.token);
-  const takeToken = async (): Promise<boolean> => {
-    if (!o.refreshToken || refreshes >= TUS_MAX_TOKEN_REFRESHES) return false;
-    refreshes++;
+  const heartbeatMs = o.heartbeatMs ?? TUS_HEARTBEAT_MS;
+  let lastTokenCall = now();
+  let heartbeats = 0;
+  // One token call: the new token, or null (and the old one stays).
+  const callRefresh = async (): Promise<string | null> => {
+    if (!o.refreshToken) return null;
+    lastTokenCall = now();
     let token: unknown;
     try {
       token = await o.refreshToken();
     } catch {
       o.signal?.throwIfAborted();
-      return false;
+      return null;
     }
-    if (typeof token !== 'string' || !token) return false;
+    if (typeof token !== 'string' || !token) return null;
     auth = { ...auth, token };
     aheadOk = renewsAhead(token);
-    return true;
+    return token;
+  };
+  const takeToken = async (): Promise<boolean> => {
+    if (!o.refreshToken || refreshes >= TUS_MAX_TOKEN_REFRESHES) return false;
+    refreshes++;
+    return (await callRefresh()) !== null;
   };
   // After a refusal: a new token, or the refusal stands.
   const renew = async (status: number) => {
     if (!(await takeToken())) throw new TusUploadError(status);
   };
   // Before a request: renew a token about to expire; on failure carry on
-  // with the old one (still good, and a refusal renews again).
+  // with the old one (still good, and a refusal renews again). Then the
+  // heartbeat: a token call when the last one is `heartbeatMs` old, so a
+  // long upload keeps its queued import from the stale sweep (404).
   const renewAhead = async () => {
-    if (!aheadOk || !o.refreshToken) return;
+    if (!o.refreshToken) return;
     const exp = tokenExpiresAt(auth.token);
-    if (exp !== null && exp - now() < TOKEN_REFRESH_MARGIN_MS) {
+    if (aheadOk && exp !== null && exp - now() < TOKEN_REFRESH_MARGIN_MS) {
       aheadOk = false;
       await takeToken();
+    }
+    if (
+      heartbeats < TUS_MAX_HEARTBEATS &&
+      now() - lastTokenCall >= heartbeatMs
+    ) {
+      heartbeats++;
+      await callRefresh();
     }
   };
 
@@ -340,8 +371,12 @@ export async function resumableUpload(
 
   let offset = 0;
   // Ask the server where it stands, renewing a refused token on the way.
+  // A HEAD answer has no body, so a 400 cannot say it is about the token:
+  // it is renewed once (within the cap) and asked again.
   const resync = async (target: string) => {
+    let renewedOn400 = false;
     for (;;) {
+      await renewAhead();
       const head = await o.send({
         method: 'HEAD',
         url: target,
@@ -349,6 +384,11 @@ export async function resumableUpload(
         signal: o.signal,
       });
       if (isTokenRejected(head)) {
+        await renew(head.status);
+        continue;
+      }
+      if (head.status === 400 && !renewedOn400) {
+        renewedOn400 = true;
         await renew(head.status);
         continue;
       }
