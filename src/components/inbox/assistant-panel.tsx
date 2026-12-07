@@ -209,9 +209,11 @@ export function AssistantPanelButton({
               ? t('errors.noAi')
               : data.code === 'no_messages'
                 ? t('errors.noMessages')
-                : res.status === 429
-                  ? t('errors.busy')
-                  : t('errors.failed')
+                : data.code === 'personal_chat'
+                  ? t('errors.personal')
+                  : res.status === 429
+                    ? t('errors.busy')
+                    : t('errors.failed')
         );
         return;
       }

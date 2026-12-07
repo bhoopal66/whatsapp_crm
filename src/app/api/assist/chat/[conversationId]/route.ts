@@ -47,7 +47,11 @@ import type { BrainHit } from '@/lib/brain/ports';
 import { planActions, currentTagOrdinal } from '@/lib/chat-assist/actions';
 import { chatAssistBrainAvailable } from '@/lib/chat-assist/brain';
 import { chatAssistBrainPort } from '@/lib/chat-assist/brain-server';
-import { chatAssistGate, chatAssistRefusalBody } from '@/lib/chat-assist/gate';
+import {
+  CHAT_ASSIST_PERSONAL_CHAT,
+  chatAssistGate,
+  chatAssistRefusalBody,
+} from '@/lib/chat-assist/gate';
 import { chatAssistHandlers } from '@/lib/chat-assist/handlers';
 import {
   buildAskPrompt,
@@ -138,7 +142,7 @@ export async function POST(request: Request, { params }: Params) {
     const { data: conversation, error: convErr } = await supabase
       .from('conversations')
       .select(
-        'id, assigned_agent_id, chat_tag_id, chat_sub_tag_id, campaign_broadcast_id, contact:contacts(name)'
+        'id, assigned_agent_id, chat_tag_id, chat_sub_tag_id, campaign_broadcast_id, personal_owner_id, contact:contacts(name)'
       )
       .eq('id', conversationId)
       .maybeSingle();
@@ -156,8 +160,12 @@ export async function POST(request: Request, { params }: Params) {
       chat_tag_id: string | null;
       chat_sub_tag_id: string | null;
       campaign_broadcast_id: string | null;
+      personal_owner_id: string | null;
       contact?: unknown;
     };
+    // A personal chat never goes to the model: only a company chat does.
+    if (conv.personal_owner_id !== null)
+      return NextResponse.json(CHAT_ASSIST_PERSONAL_CHAT, { status: 409 });
     const embed = Array.isArray(conv.contact) ? conv.contact[0] : conv.contact;
     const contactName =
       typeof (embed as { name?: unknown } | null)?.name === 'string'

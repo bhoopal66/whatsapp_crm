@@ -13,7 +13,11 @@ import { NextResponse, after } from 'next/server';
 
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
-import { chatAssistGate, chatAssistRefusalBody } from '@/lib/chat-assist/gate';
+import {
+  CHAT_ASSIST_PERSONAL_CHAT,
+  chatAssistGate,
+  chatAssistRefusalBody,
+} from '@/lib/chat-assist/gate';
 import { chatAssistHandlers } from '@/lib/chat-assist/handlers';
 import { editRunId, reviseHeld } from '@/lib/chat-assist/revise';
 import {
@@ -63,6 +67,31 @@ export async function POST(request: Request, { params }: Params) {
         { error: 'Invalid action', code: 'invalid' },
         { status: 400 }
       );
+
+    // RLS: a chat the caller cannot see is not found; a personal chat is
+    // refused before the held proposal is touched.
+    const { data: conversation, error: convErr } = await supabase
+      .from('conversations')
+      .select('id, personal_owner_id')
+      .eq('id', conversationId)
+      .maybeSingle();
+    if (convErr) {
+      console.error(
+        '[assist/chat/revise] conversation lookup failed:',
+        convErr.code
+      );
+      return NextResponse.json(
+        { error: 'Failed to load the chat' },
+        { status: 500 }
+      );
+    }
+    if (!conversation)
+      return NextResponse.json({ error: 'Chat not found' }, { status: 404 });
+    if (
+      (conversation as { personal_owner_id: string | null })
+        .personal_owner_id !== null
+    )
+      return NextResponse.json(CHAT_ASSIST_PERSONAL_CHAT, { status: 409 });
 
     const admin = supabaseAdmin();
     const assist = createChatAssistRouter(

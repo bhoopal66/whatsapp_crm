@@ -7,7 +7,9 @@ guard and an audit. This is the operator contract for module 019a
 
 **Who calls it.** The inbox's Assistant panel (migration 343,
 `src/lib/chat-assist/*`, `docs/ai-agent.md`) and the case page's
-Assistant (below). It builds
+Assistant (below). Never in a personal chat (`personal_owner_id`): the
+three chat routes answer 409 `personal_chat` and the button is not
+shown. It builds
 a guard and a router per request with its own registry
 (`CHAT_ASSIST_TOOL_SPECS`): `chat_read` and `brain_search` (READ) and
 `chat_set_tag`, `chat_create_task`, `chat_assign`, `chat_add_note`,

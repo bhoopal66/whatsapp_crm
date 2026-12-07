@@ -571,8 +571,9 @@ export function ThreadHeader({
               )}
               {/* The AI assistant (343): shows itself only while the
               workspace has it on, or to an owner/admin who can switch it
-              on. Not for a share-only coordinator, like the task button. */}
-              {!shareOnly && onUseAssistantDraft && (
+              on. Not for a share-only coordinator, like the task button.
+              Never in a personal chat: its routes answer 409 personal_chat. */}
+              {!shareOnly && onUseAssistantDraft && !personalOwnerId && (
                 <AssistantPanelButton
                   key={`assist-${conversation.id}`}
                   conversationId={conversation.id}
