@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountRole } from '@/lib/auth/roles';
-import { keepReplyAssignee, replyAssigneeOptions } from './reply-assignee';
+import {
+  isReplyAssigneeRefusal,
+  keepReplyAssignee,
+  ReplyAssigneeRefusedError,
+  replyAssigneeOptions,
+  resolveReplyAssignee,
+} from './reply-assignee';
 
 const person = (
   userId: string,
@@ -43,10 +49,13 @@ describe('replyAssigneeOptions', () => {
     expect(ids).toHaveLength(4);
   });
 
-  it('never offers someone whose role is unknown', () => {
+  // Fails closed: the offer is the role ladder's "agent and up", never a
+  // list of roles to leave out.
+  it('never offers a role the ladder does not know, or a missing one', () => {
     const { account_role: _r, ...noRole } = person('u-x', 'agent', 'X');
     void _r;
-    expect(replyAssigneeOptions([noRole])).toEqual([]);
+    const odd = person('u-y', 'superuser' as AccountRole, 'Y');
+    expect(replyAssigneeOptions([noRole, odd])).toEqual([]);
   });
 
   it('sorts by display name', () => {
@@ -87,5 +96,92 @@ describe('keepReplyAssignee', () => {
     expect(keepReplyAssignee('', options)).toBeNull();
     expect(keepReplyAssignee(null, options)).toBeNull();
     expect(keepReplyAssignee(undefined, options)).toBeNull();
+  });
+});
+
+describe('resolveReplyAssignee', () => {
+  it('keeps someone who is on offer', () => {
+    expect(resolveReplyAssignee('u-agent', members)).toEqual({
+      id: 'u-agent',
+      dropped: false,
+    });
+  });
+
+  it('reads someone who left, or is a viewer now, as nobody and says so', () => {
+    expect(resolveReplyAssignee('u-gone', members)).toEqual({
+      id: null,
+      dropped: true,
+    });
+    expect(resolveReplyAssignee('u-viewer', members)).toEqual({
+      id: null,
+      dropped: true,
+    });
+    expect(resolveReplyAssignee('not-in-this-workspace', members)).toEqual({
+      id: null,
+      dropped: true,
+    });
+  });
+
+  // The picker cannot name anyone without the list, so nothing may be
+  // written for them either (a hidden person was once still sent).
+  it('names nobody while the members list is not in', () => {
+    expect(resolveReplyAssignee('u-agent', [])).toEqual({
+      id: null,
+      dropped: false,
+    });
+  });
+
+  it('calls nothing dropped when nobody was chosen', () => {
+    expect(resolveReplyAssignee(null, members)).toEqual({
+      id: null,
+      dropped: false,
+    });
+    expect(resolveReplyAssignee('', members)).toEqual({
+      id: null,
+      dropped: false,
+    });
+  });
+});
+
+describe('isReplyAssigneeRefusal', () => {
+  const refusal = {
+    code: '42501',
+    message:
+      'new row violates row-level security policy "broadcasts_reply_assignee_insert" for table "broadcasts"',
+  };
+
+  it("knows the row rule's refusal", () => {
+    expect(isReplyAssigneeRefusal(refusal)).toBe(true);
+  });
+
+  it('is not any other refusal of the same table', () => {
+    expect(
+      isReplyAssigneeRefusal({
+        code: '42501',
+        message:
+          'new row violates row-level security policy for table "broadcasts"',
+      })
+    ).toBe(false);
+    expect(
+      isReplyAssigneeRefusal({
+        code: '42501',
+        message:
+          'new row violates row-level security policy "broadcasts_same_account_insert" for table "broadcasts"',
+      })
+    ).toBe(false);
+    expect(isReplyAssigneeRefusal({ ...refusal, code: '23505' })).toBe(false);
+  });
+
+  it('is false for no error at all', () => {
+    expect(isReplyAssigneeRefusal(null)).toBe(false);
+    expect(isReplyAssigneeRefusal(undefined)).toBe(false);
+    expect(isReplyAssigneeRefusal({ message: null })).toBe(false);
+  });
+
+  it('has an error of its own for the wizard to recognise', () => {
+    const err = new ReplyAssigneeRefusedError();
+    expect(err).toBeInstanceOf(Error);
+    expect(err).toBeInstanceOf(ReplyAssigneeRefusedError);
+    expect(err.name).toBe('ReplyAssigneeRefusedError');
   });
 });

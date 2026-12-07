@@ -43,6 +43,10 @@ import {
   type PendingCampaign,
 } from '@/lib/broadcasts/frequency-cap';
 import { completeCampaign } from '@/lib/broadcasts/draft-send';
+import {
+  isReplyAssigneeRefusal,
+  ReplyAssigneeRefusedError,
+} from '@/lib/broadcasts/reply-assignee';
 import { partitionRowsByPhone } from '@/lib/contacts/phone-validation';
 import { chatTagFilterOrGroup } from '@/lib/chat-tags/tree';
 import {
@@ -1188,6 +1192,12 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       const { data: broadcast, error: broadcastError } = created;
 
       if (broadcastError || !broadcast) {
+        // The person named for the replies stopped being live staff after
+        // the wizard listed them (404's row rule): the wizard has its own
+        // words for that, and asks for the team list again.
+        if (isReplyAssigneeRefusal(broadcastError)) {
+          throw new ReplyAssigneeRefusedError();
+        }
         throw new Error(
           `Failed to create broadcast: ${broadcastError?.message ?? 'unknown error'}`
         );

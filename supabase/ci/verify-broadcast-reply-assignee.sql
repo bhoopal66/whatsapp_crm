@@ -1,14 +1,18 @@
 -- Behavioural regression suite for migration 404: a broadcast names the
 -- person its first replies are assigned to.
 --
--- Asserts: the column, its client grants and the function's grants; the
--- row rule, as an admin through RLS (a live agent of the account and
--- NULL are accepted; a member of another account, a viewer, a bank
--- guest and a deactivated member are refused on INSERT and on a draft's
--- UPDATE); the function (an untouched chat and an engaged one are
--- assigned, a held, personal or other-account chat is not, a broadcast
--- without a person or of another account answers no_assignee, a person
--- deactivated since answers assignee_not_eligible).
+-- Asserts: the column, its client grants (INSERT, never UPDATE) and the
+-- function's grants; the row rule, as an admin through RLS (a live agent
+-- of the account and NULL are accepted; a member of another account, a
+-- viewer, a bank guest, a deactivated member and an id with no profile
+-- are refused on INSERT, by a refusal that names the rule, which is how
+-- the wizard knows it: isReplyAssigneeRefusal); no client can change the
+-- person afterwards, and a broadcast whose person has since left can
+-- still be updated; the function (an untouched chat and an engaged one
+-- are assigned, and so is a chat still held by someone who has left; a
+-- chat a live colleague holds, a personal one and another account's are
+-- not; a broadcast without a person or of another account answers
+-- no_assignee; a person deactivated since answers assignee_not_eligible).
 --
 -- ONE statement, rolled back by the sentinel at its end; `failed` and
 -- `n` survive the rollback.
@@ -32,6 +36,9 @@ DECLARE
   cv_new   UUID;
   cv_eng   UUID;
   cv_held  UUID;
+  cv_gone  UUID;
+  cv_view  UUID;
+  cv_nopro UUID;
   cv_pers  UUID;
   cv_b     UUID;
   cv_late  UUID;
@@ -40,6 +47,7 @@ DECLARE
   r        TEXT;
   v_uuid   UUID;
   v_ts     TIMESTAMPTZ;
+  n_given  INT;
   n        INT := 0;
   failed   TEXT[] := '{}';
 BEGIN
@@ -111,9 +119,22 @@ BEGIN
     failed := array_append(failed, 'a: broadcasts.reply_assignee_id missing'::text);
   END IF;
   n := n + 1;
-  IF NOT has_column_privilege('authenticated', 'public.broadcasts', 'reply_assignee_id', 'INSERT')
-     OR NOT has_column_privilege('authenticated', 'public.broadcasts', 'reply_assignee_id', 'UPDATE') THEN
-    failed := array_append(failed, 'a: authenticated lacks INSERT/UPDATE on reply_assignee_id'::text);
+  IF NOT has_column_privilege('authenticated', 'public.broadcasts', 'reply_assignee_id', 'INSERT') THEN
+    failed := array_append(failed, 'a: authenticated lacks INSERT on reply_assignee_id'::text);
+  END IF;
+  -- The person is fixed once the broadcast exists: no client UPDATE.
+  n := n + 1;
+  IF has_column_privilege('authenticated', 'public.broadcasts', 'reply_assignee_id', 'UPDATE')
+     OR has_column_privilege('anon', 'public.broadcasts', 'reply_assignee_id', 'INSERT')
+     OR has_column_privilege('anon', 'public.broadcasts', 'reply_assignee_id', 'UPDATE') THEN
+    failed := array_append(failed, 'a: reply_assignee_id is writable beyond authenticated INSERT'::text);
+  END IF;
+  n := n + 1;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies
+                  WHERE schemaname = 'public' AND tablename = 'broadcasts'
+                    AND policyname = 'broadcasts_reply_assignee_insert'
+                    AND permissive = 'RESTRICTIVE' AND cmd = 'INSERT') THEN
+    failed := array_append(failed, 'a: broadcasts_reply_assignee_insert is not a RESTRICTIVE INSERT rule'::text);
   END IF;
   n := n + 1;
   IF NOT has_function_privilege('service_role',
@@ -148,44 +169,49 @@ BEGIN
   END IF;
   SELECT id INTO bc_none FROM broadcasts WHERE account_id = a_acct AND name = 'bra404 none';
 
-  FOREACH v_uuid IN ARRAY ARRAY[u_other, u_viewer, u_guest, u_gone] LOOP
+  -- Another account's member, a viewer, a bank guest, a deactivated
+  -- member, an id with no profile. The refusal names the rule: the
+  -- wizard tells it from the admin-only rule by that name.
+  FOREACH v_uuid IN ARRAY ARRAY[u_other, u_viewer, u_guest, u_gone,
+                                '00000000-0000-4000-8000-000000404999'::uuid] LOOP
     r := pg_temp.bra_try('authenticated', u_admin, format(
       'INSERT INTO public.broadcasts (user_id, account_id, name, template_name, reply_assignee_id) VALUES (%L, %L, %L, %L, %L)',
       u_admin, a_acct, 'bra404 wrong', 't', v_uuid));
     n := n + 1;
-    IF r NOT LIKE 'ERROR 42501%' THEN
-      failed := array_append(failed, ('b: INSERT naming ' || v_uuid || ' was not refused: ' || r)::text);
+    IF r NOT LIKE 'ERROR 42501%' OR r NOT LIKE '%"broadcasts_reply_assignee_insert"%' THEN
+      failed := array_append(failed, ('b: INSERT naming ' || v_uuid || ' was not refused by the rule: ' || r)::text);
     END IF;
   END LOOP;
+  n := n + 1;
+  IF EXISTS (SELECT 1 FROM broadcasts WHERE account_id = a_acct AND name = 'bra404 wrong') THEN
+    failed := array_append(failed, 'b: a refused broadcast was stored'::text);
+  END IF;
 
-  -- A draft, then its UPDATE.
+  -- A draft that names the live agent. No client can change the person
+  -- afterwards, to anyone or to nobody: the column has no UPDATE grant.
   r := pg_temp.bra_try('authenticated', u_admin, format(
-    'INSERT INTO public.broadcasts (user_id, account_id, name, template_name, status) VALUES (%L, %L, %L, %L, %L)',
-    u_admin, a_acct, 'bra404 draft', 't', 'draft'));
+    'INSERT INTO public.broadcasts (user_id, account_id, name, template_name, status, reply_assignee_id) VALUES (%L, %L, %L, %L, %L, %L)',
+    u_admin, a_acct, 'bra404 draft', 't', 'draft', u_agent));
   SELECT id INTO bc_draft FROM broadcasts WHERE account_id = a_acct AND name = 'bra404 draft';
   n := n + 1;
   IF r <> 'ok' OR bc_draft IS NULL THEN
     failed := array_append(failed, ('b: the draft fixture failed: ' || r)::text);
   END IF;
-  FOREACH v_uuid IN ARRAY ARRAY[u_other, u_viewer, u_guest, u_gone] LOOP
-    r := pg_temp.bra_try('authenticated', u_admin, format(
-      'UPDATE public.broadcasts SET reply_assignee_id = %L WHERE id = %L', v_uuid, bc_draft));
-    n := n + 1;
-    IF r NOT LIKE 'ERROR 42501%' THEN
-      failed := array_append(failed, ('b: draft UPDATE naming ' || v_uuid || ' was not refused: ' || r)::text);
-    END IF;
-  END LOOP;
   r := pg_temp.bra_try('authenticated', u_admin, format(
-    'UPDATE public.broadcasts SET reply_assignee_id = %L WHERE id = %L', u_agent, bc_draft));
+    'UPDATE public.broadcasts SET reply_assignee_id = %L WHERE id = %L', u_holder, bc_draft));
   n := n + 1;
-  IF r <> 'ok' OR (SELECT reply_assignee_id FROM broadcasts WHERE id = bc_draft) IS DISTINCT FROM u_agent THEN
-    failed := array_append(failed, ('b: draft UPDATE to a live agent failed: ' || r)::text);
+  IF r NOT LIKE 'ERROR 42501%' THEN
+    failed := array_append(failed, ('b: a client changed the person: ' || r)::text);
   END IF;
   r := pg_temp.bra_try('authenticated', u_admin, format(
     'UPDATE public.broadcasts SET reply_assignee_id = NULL WHERE id = %L', bc_draft));
   n := n + 1;
-  IF r <> 'ok' OR (SELECT reply_assignee_id FROM broadcasts WHERE id = bc_draft) IS NOT NULL THEN
-    failed := array_append(failed, ('b: draft UPDATE to NULL failed: ' || r)::text);
+  IF r NOT LIKE 'ERROR 42501%' THEN
+    failed := array_append(failed, ('b: a client cleared the person: ' || r)::text);
+  END IF;
+  n := n + 1;
+  IF (SELECT reply_assignee_id FROM broadcasts WHERE id = bc_draft) IS DISTINCT FROM u_agent THEN
+    failed := array_append(failed, 'b: the person changed on a refused UPDATE'::text);
   END IF;
 
   -- Another account's campaign naming its own person (service side).
@@ -196,6 +222,9 @@ BEGIN
   cv_new  := pg_temp.bra_chat(a_acct, u_owner, '971500404001');
   cv_eng  := pg_temp.bra_chat(a_acct, u_owner, '971500404002');
   cv_held := pg_temp.bra_chat(a_acct, u_owner, '971500404003');
+  cv_gone := pg_temp.bra_chat(a_acct, u_owner, '971500404007');
+  cv_view := pg_temp.bra_chat(a_acct, u_owner, '971500404008');
+  cv_nopro := pg_temp.bra_chat(a_acct, u_owner, '971500404009');
   cv_b    := pg_temp.bra_chat(b_acct, u_other, '971500404004');
   cv_late := pg_temp.bra_chat(a_acct, u_owner, '971500404005');
   INSERT INTO contacts (account_id, user_id, phone, name)
@@ -204,6 +233,11 @@ BEGIN
   VALUES (a_acct, u_holder, ct, u_holder) RETURNING id INTO cv_pers;
   UPDATE conversations SET human_engaged_at = now() - interval '30 days' WHERE id = cv_eng;
   UPDATE conversations SET assigned_agent_id = u_holder WHERE id = cv_held;
+  -- Still held by people who can no longer work a chat: a deactivated
+  -- member, a viewer, and an id with no profile in this account.
+  UPDATE conversations SET assigned_agent_id = u_gone WHERE id = cv_gone;
+  UPDATE conversations SET assigned_agent_id = u_viewer WHERE id = cv_view;
+  UPDATE conversations SET assigned_agent_id = u_other WHERE id = cv_nopro;
 
   -- An untouched unassigned chat.
   j := assignment_broadcast_reply_assign(a_acct, cv_new, bc_named);
@@ -229,7 +263,7 @@ BEGIN
     failed := array_append(failed, 'c: engaged chat was not given to the person'::text);
   END IF;
 
-  -- Held by someone else.
+  -- Held by a colleague who can still work it: never taken.
   j := assignment_broadcast_reply_assign(a_acct, cv_held, bc_named);
   n := n + 1;
   IF j->>'reason' IS DISTINCT FROM 'already_assigned' THEN
@@ -239,6 +273,48 @@ BEGIN
   n := n + 1;
   IF v_uuid IS DISTINCT FROM u_holder THEN
     failed := array_append(failed, 'c: a held chat changed hands'::text);
+  END IF;
+  -- Held by the named person already: nothing to do.
+  j := assignment_broadcast_reply_assign(a_acct, cv_new, bc_named);
+  n := n + 1;
+  IF j->>'reason' IS DISTINCT FROM 'already_assigned' THEN
+    failed := array_append(failed, ('c: the person''s own chat: ' || j::text)::text);
+  END IF;
+
+  -- Still held by someone who has left (deactivated, a viewer now, no
+  -- profile here): nobody would see the reply, so it is given.
+  j := assignment_broadcast_reply_assign(a_acct, cv_gone, bc_named);
+  n := n + 1;
+  IF j->>'reason' IS DISTINCT FROM 'assigned' THEN
+    failed := array_append(failed, ('c: chat of a deactivated holder: ' || j::text)::text);
+  END IF;
+  SELECT assigned_agent_id INTO v_uuid FROM conversations WHERE id = cv_gone;
+  n := n + 1;
+  IF v_uuid IS DISTINCT FROM u_agent THEN
+    failed := array_append(failed, 'c: a deactivated holder''s chat was not given to the person'::text);
+  END IF;
+  -- The contact goes with its chat, as on every assignment (169).
+  SELECT c.user_id INTO v_uuid FROM contacts c
+    JOIN conversations v ON v.contact_id = c.id WHERE v.id = cv_gone;
+  n := n + 1;
+  IF v_uuid IS DISTINCT FROM u_agent THEN
+    failed := array_append(failed, 'c: the contact did not follow its chat'::text);
+  END IF;
+  j := assignment_broadcast_reply_assign(a_acct, cv_view, bc_named);
+  n := n + 1;
+  IF j->>'reason' IS DISTINCT FROM 'assigned' THEN
+    failed := array_append(failed, ('c: chat held by a viewer: ' || j::text)::text);
+  END IF;
+  j := assignment_broadcast_reply_assign(a_acct, cv_nopro, bc_named);
+  n := n + 1;
+  IF j->>'reason' IS DISTINCT FROM 'assigned' THEN
+    failed := array_append(failed, ('c: chat held by an id with no profile here: ' || j::text)::text);
+  END IF;
+  SELECT count(*) INTO n_given FROM conversations
+   WHERE id IN (cv_view, cv_nopro) AND assigned_agent_id = u_agent;
+  n := n + 1;
+  IF n_given <> 2 THEN
+    failed := array_append(failed, 'c: a viewer''s or a stranger''s chat was not given to the person'::text);
   END IF;
 
   -- Personal chat.
@@ -288,6 +364,19 @@ BEGIN
   n := n + 1;
   IF v_uuid IS NOT NULL THEN
     failed := array_append(failed, 'c: a chat went to a deactivated person'::text);
+  END IF;
+
+  -- Why there is no UPDATE rule: a broadcast whose person has since left
+  -- can still be updated (a WITH CHECK would refuse every such update).
+  r := pg_temp.bra_try('authenticated', u_admin, format(
+    'UPDATE public.broadcasts SET name = %L WHERE id = %L', 'bra404 draft renamed', bc_draft));
+  n := n + 1;
+  IF r <> 'ok' THEN
+    failed := array_append(failed, ('d: a broadcast whose person left could not be updated: ' || r)::text);
+  END IF;
+  n := n + 1;
+  IF (SELECT name FROM broadcasts WHERE id = bc_draft) IS DISTINCT FROM 'bra404 draft renamed' THEN
+    failed := array_append(failed, 'd: the update of a broadcast whose person left was not stored'::text);
   END IF;
 
   RAISE EXCEPTION USING ERRCODE = 'ZT404', MESSAGE = 'verify-broadcast-reply-assignee rollback';

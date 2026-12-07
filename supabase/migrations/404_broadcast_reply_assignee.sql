@@ -11,21 +11,29 @@
 --    campaign outlives a departed person, and the function below
 --    re-checks the person at reply time). NULL = nobody named, the
 --    behaviour before 404 (the broadcast pool of 236, when on).
---  * The wizard writes it itself, as it writes follow_up_flow_id: the
---    column joins 331's column grants for INSERT and UPDATE.
---  * Row rule: broadcasts_reply_assignee_insert / _update (RESTRICTIVE,
---    beside 286's broadcasts_same_account_*): the person must be live
+--  * The wizard writes it when it creates the broadcast: the column
+--    joins 331's column grants for INSERT only. No client UPDATE: the
+--    person is fixed when the broadcast is made (a draft keeps its
+--    choice in broadcast_drafts.state, not here).
+--  * Row rule: broadcasts_reply_assignee_insert (RESTRICTIVE, beside
+--    286's broadcasts_same_account_insert): the person must be live
 --    staff of the broadcast's own account (a profile there, not
 --    deactivated, not a bank guest or a viewer). The admin reads those
---    profiles through profiles_select (017: is_account_member).
+--    profiles through profiles_select (017: is_account_member). There
+--    is deliberately no UPDATE rule: a WITH CHECK is evaluated on every
+--    update of the row, so a broadcast whose person has since left
+--    would refuse updates that have nothing to do with them.
 --  * assignment_broadcast_reply_assign(): the inbound pipeline's first
 --    reply hands the chat to that person, on the service role. Same lock
---    and the same refusals as 256's assignment_compass_assign EXCEPT the
---    engaged test (see the function). It never takes a held chat or a
---    personal one, and applies no presence test and no chat limit.
+--    as 256's assignment_compass_assign; unlike it, an engaged chat is
+--    not refused, and a chat still held by someone who has left is
+--    given (see the function). It never takes a chat from a colleague
+--    who can still work it, never a personal one, and applies no
+--    presence test and no chat limit.
 --
 -- "Live staff" is one definition in three places: this row rule, this
--- function and the wizard's picker. Change all three.
+-- function (the named person and the chat's holder) and the wizard's
+-- picker. Change all three.
 --
 -- Needs 236 and 256 (assignment_compass_assign, assignment_settings),
 -- 286 (the broadcasts row rules) and 331 (the column grants). Apply in
@@ -50,30 +58,25 @@ ALTER TABLE public.broadcasts
   ADD COLUMN IF NOT EXISTS reply_assignee_id uuid;
 
 COMMENT ON COLUMN public.broadcasts.reply_assignee_id IS
-  'Auth user id of the live staff member each recipient''s first reply is assigned to (assignment_broadcast_reply_assign). NULL = nobody named. Migration 404.';
+  'Auth user id of the live staff member each recipient''s first reply is assigned to (assignment_broadcast_reply_assign). NULL = nobody named. Set when the broadcast is created, never changed by a client. Migration 404.';
 
--- ---------- 2. The wizard writes it (331's column grants) ----------
+-- ---------- 2. The wizard names the person when it creates the row ----------
+-- 331's column grants, INSERT only: the person is fixed once the
+-- broadcast exists. The revoke makes "no client UPDATE" true whatever
+-- was granted on the column before. One statement, as in 331: between a
+-- revoke and a grant nobody could create a broadcast that names a person.
 
-GRANT INSERT (reply_assignee_id), UPDATE (reply_assignee_id)
-  ON public.broadcasts TO authenticated;
+DO $$ BEGIN
+  REVOKE INSERT (reply_assignee_id), UPDATE (reply_assignee_id)
+    ON public.broadcasts FROM PUBLIC, anon, authenticated;
+  GRANT INSERT (reply_assignee_id) ON public.broadcasts TO authenticated;
+END $$;
 
 -- ---------- 3. Row rule: only live staff of the broadcast's account ----------
 
 DROP POLICY IF EXISTS broadcasts_reply_assignee_insert ON public.broadcasts;
 CREATE POLICY broadcasts_reply_assignee_insert ON public.broadcasts
   AS RESTRICTIVE FOR INSERT
-  WITH CHECK (
-    reply_assignee_id IS NULL OR EXISTS (
-      SELECT 1 FROM public.profiles p
-       WHERE p.account_id = broadcasts.account_id
-         AND p.user_id = broadcasts.reply_assignee_id
-         AND p.deactivated_at IS NULL
-         AND p.account_role::text NOT IN ('bank_guest', 'viewer')));
-
-DROP POLICY IF EXISTS broadcasts_reply_assignee_update ON public.broadcasts;
-CREATE POLICY broadcasts_reply_assignee_update ON public.broadcasts
-  AS RESTRICTIVE FOR UPDATE
-  USING (true)
   WITH CHECK (
     reply_assignee_id IS NULL OR EXISTS (
       SELECT 1 FROM public.profiles p
@@ -119,8 +122,17 @@ BEGIN
   IF v_conv.personal_owner_id IS NOT NULL THEN
     RETURN jsonb_build_object('assigned_to', NULL, 'reason', 'personal');
   END IF;
-  -- Never taken from whoever holds it, the named person included.
-  IF v_conv.assigned_agent_id IS NOT NULL THEN
+  -- Never taken from a colleague who can still work it, the named
+  -- person included. A chat still held by someone who has left
+  -- (deactivated, a viewer now, or with no profile here any more) has
+  -- nobody to answer it, and a reply left there is seen by no one's
+  -- Inbox: it is given, as an unassigned chat is.
+  IF v_conv.assigned_agent_id IS NOT NULL AND EXISTS (
+       SELECT 1 FROM public.profiles p
+        WHERE p.account_id = p_account_id
+          AND p.user_id = v_conv.assigned_agent_id
+          AND p.deactivated_at IS NULL
+          AND p.account_role::text NOT IN ('bank_guest', 'viewer')) THEN
     RETURN jsonb_build_object('assigned_to', NULL, 'reason', 'already_assigned');
   END IF;
   -- Deliberately NO human_engaged_at test, unlike rotation and Compass:
@@ -141,7 +153,7 @@ BEGIN
   END IF;
 
   -- 067's trigger stamps human_engaged_at, 027 rings the assignee, 169
-  -- moves the contact's owner with the chat.
+  -- moves the contact's owner with the chat (as every assignment does).
   UPDATE public.conversations
      SET assigned_agent_id = v_person
    WHERE id = p_conversation_id;
@@ -154,6 +166,6 @@ REVOKE ALL ON FUNCTION public.assignment_broadcast_reply_assign(uuid, uuid, uuid
 GRANT EXECUTE ON FUNCTION public.assignment_broadcast_reply_assign(uuid, uuid, uuid) TO service_role;
 
 COMMENT ON FUNCTION public.assignment_broadcast_reply_assign(uuid, uuid, uuid) IS
-  'First reply to a broadcast that names a person (reply_assignee_id): an unassigned company chat goes to that person if they are still live staff, engaged or not. Never a held or personal chat; no presence or limit test. Service role only. Migration 404.';
+  'First reply to a broadcast that names a person (reply_assignee_id): a company chat with no assignee, or one still held by someone who has left, goes to that person if they are still live staff, engaged or not. Never a chat a live colleague holds, never a personal one; no presence or limit test. Service role only. Migration 404.';
 
 RESET lock_timeout;

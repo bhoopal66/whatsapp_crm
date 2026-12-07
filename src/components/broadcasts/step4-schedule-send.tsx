@@ -15,8 +15,7 @@ import {
 import { parseQuietHours, type QuietHours } from '@/lib/broadcasts/quiet-hours';
 import { cachedQuery, REFERENCE_CACHE_TTL_MS } from '@/lib/client-cache';
 import { useAuth } from '@/hooks/use-auth';
-import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
-import { replyAssigneeOptions } from '@/lib/broadcasts/reply-assignee';
+import type { ReplyAssigneeOption } from '@/lib/broadcasts/reply-assignee';
 import {
   Select,
   SelectContent,
@@ -44,6 +43,7 @@ import {
   Workflow,
   Bot,
   UserCheck,
+  MessagesSquare,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -99,6 +99,14 @@ interface Step4Props {
    */
   replyAssigneeId: string | null;
   onReplyAssigneeIdChange: (id: string | null) => void;
+  /** The people a reply can be assigned to: live staff only, which is
+   *  what the database accepts (migration 404). */
+  assigneeOptions: readonly ReplyAssigneeOption[];
+  /**
+   * Why nobody is named when someone was, or could be: the person chosen
+   * earlier is no longer on offer, or the team list could not be read.
+   */
+  replyAssigneeNotice: 'dropped' | 'list_failed' | null;
   onSend: () => void;
   onSaveDraft?: () => void;
   onBack: () => void;
@@ -119,6 +127,8 @@ export function Step4ScheduleSend({
   onFollowUpFlowIdChange,
   replyAssigneeId,
   onReplyAssigneeIdChange,
+  assigneeOptions,
+  replyAssigneeNotice,
   onSend,
   onSaveDraft,
   onBack,
@@ -135,13 +145,6 @@ export function Step4ScheduleSend({
   const replyAssigneeTitleId = useId();
   const followUpTitleId = useId();
 
-  // The people a reply can be assigned to: live staff only, which is
-  // what the database accepts (migration 404).
-  const { members } = useWorkspaceMembers();
-  const assigneeOptions = useMemo(
-    () => replyAssigneeOptions(members),
-    [members]
-  );
   const replyAssigneeName =
     assigneeOptions.find((o) => o.userId === replyAssigneeId)?.name ?? null;
 
@@ -438,11 +441,8 @@ export function Step4ScheduleSend({
       {/* What happens when they reply */}
       <div className="border-border bg-card/50 space-y-3 rounded-xl border p-4">
         <div className="flex items-center gap-2">
-          <Workflow className="text-primary h-4 w-4" />
-          <p
-            id={followUpTitleId}
-            className="text-foreground text-sm font-medium"
-          >
+          <MessagesSquare className="text-primary h-4 w-4" />
+          <p className="text-foreground text-sm font-medium">
             {t('scheduleSend.followUpTitle')}
           </p>
         </div>
@@ -487,11 +487,31 @@ export function Step4ScheduleSend({
               ))}
             </SelectContent>
           </Select>
+          {replyAssigneeNotice && (
+            <p role="status" className="text-warning text-xs">
+              {t(
+                replyAssigneeNotice === 'dropped'
+                  ? 'scheduleSend.replyAssigneeDropped'
+                  : 'scheduleSend.replyAssigneeListFailed'
+              )}
+            </p>
+          )}
           {replyAssigneeId && (
             <p className="text-muted-foreground text-xs">
               {t('scheduleSend.replyAssigneeAiHint')}
             </p>
           )}
+        </div>
+        {/* The flow has a title of its own: the card's is shared with
+            the person picker above, and each picker is named by its own. */}
+        <div className="flex items-center gap-2">
+          <Workflow className="text-primary h-4 w-4" />
+          <p
+            id={followUpTitleId}
+            className="text-foreground text-sm font-medium"
+          >
+            {t('scheduleSend.followUpPickerTitle')}
+          </p>
         </div>
         {/* t.raw(): the copy quotes the {{vars.…}} placeholders, which
             are not valid ICU (see icu-safety.test.ts). */}

@@ -16,7 +16,8 @@ and polish.
 
 - The broadcast wizard's last step has **Who gets the replies** in the "When they reply" card. An admin picks one staff member (an agent, team leader, admin or the owner who is not deactivated), or leaves it on "No one in particular". The confirm dialog and the broadcast's page name the person.
 - Each recipient's first reply to that broadcast is assigned to the chosen person, so it shows in their Inbox and they get the usual "assigned to you" notification. The AI agent does not answer a chat that is assigned to a person.
-- A chat that someone already holds stays with them, and a chat the customer's last caller gets through the call rule stays with that caller. An unassigned chat goes to the chosen person even when someone replied in it before. The chosen person comes ahead of the broadcast round robin; if they have been deactivated since, the reply follows the usual rules instead.
+- A chat that an active colleague already holds stays with them, and a chat the customer's last caller gets through the call rule stays with that caller. A chat still assigned to someone who has left (deactivated, or made a viewer) goes to the chosen person, and so does an unassigned chat, even when someone replied in it before. As with every assignment, the customer's contact moves to the person with the chat.
+- The chosen person comes ahead of the turn-taking in Settings → Chat assignment ("Assign the first reply to a broadcast") and does not need that switch on. If they have been deactivated or made a viewer since, the reply follows the usual rules instead. The person cannot be changed once the broadcast is sent or scheduled; a saved draft that names someone who has since left reopens with nobody chosen and says so.
 - **Migration required:** apply `supabase/migrations/404_broadcast_reply_assignee.sql` before the new build (needs 236, 256, 286 and 331).
 
 ### Added: WhatsApp history import from a phone backup

@@ -616,22 +616,23 @@ async function flagBroadcastReplyIfAny(
 
 /**
  * A campaign that names a person (broadcasts.reply_assignee_id, migration
- * 404): its FIRST reply hands a chat nobody holds to that person. Unlike
- * the rotation below, an engaged chat (human_engaged_at) is NOT skipped:
- * the admin chose this person for this campaign. The SQL re-checks under
- * the row lock that the chat is unassigned, a company chat, and the
- * person still live staff. True only when the chat went to them; false
- * (nobody named, already held, refused, failed) lets the pool run.
- * Awaited inside the route's after(); never throws.
+ * 404): its FIRST reply hands the chat to that person, unless a colleague
+ * who can still work it holds it. Unlike the rotation below, an engaged
+ * chat (human_engaged_at) is NOT skipped: the admin chose this person for
+ * this campaign. The SQL decides under the row lock: a company chat that
+ * is unassigned, or still held by someone who has left, and a person who
+ * is still live staff. A held chat is asked about too, for that reason:
+ * only the database knows whether its holder has left. True only when the
+ * chat went to them; false (nobody named, held by a live colleague,
+ * refused, failed) lets the pool run. Awaited inside the route's after();
+ * never throws.
  */
 export async function assignBroadcastReplyToNamed(
   accountId: string,
-  conversation: { id: string; assigned_agent_id?: string | null },
+  conversation: { id: string },
   campaign: { broadcastId: string; replyAssigneeId: string | null }
 ): Promise<boolean> {
-  if (!campaign.replyAssigneeId || conversation.assigned_agent_id) {
-    return false;
-  }
+  if (!campaign.replyAssigneeId) return false;
   try {
     const result = await assignBroadcastReply(supabaseAdmin(), {
       accountId,
@@ -1377,8 +1378,9 @@ async function runInboundMessage(
     inboundChannelId: channel.id,
   });
   if (campaignReply && !(await salesAnswersOff(salesChat))) {
-    // A person the campaign names (404) wins over the pool; when they
-    // cannot take the chat (left, or no longer staff) the pool still runs.
+    // A person the campaign names (404) wins over the pool, switch on or
+    // off; when they cannot take the chat (left, or no longer staff) the
+    // pool still runs, which leaves a held or engaged chat alone.
     const given = await assignBroadcastReplyToNamed(
       accountId,
       conversation,

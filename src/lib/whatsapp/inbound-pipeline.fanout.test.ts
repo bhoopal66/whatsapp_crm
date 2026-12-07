@@ -554,16 +554,61 @@ describe('processMessage — broadcast first-reply rotation', () => {
     expect(h.rotate).toHaveBeenCalledTimes(1);
   });
 
-  it('never asks for the named person on a held chat', async () => {
+  // Only the database knows whether the holder has left (then the chat
+  // goes to the named person), so a held chat is asked about too. The
+  // pool never touches a held chat.
+  it('asks about a held chat too, and keeps the pool off it', async () => {
     rotationOn();
     naming('agent-7');
     h.assignee = 'agent-9';
+    h.named.mockResolvedValue({
+      assignedTo: null,
+      reason: 'already_assigned',
+    });
     await processMessage(
       message,
       '11111111-1111-4111-8111-111111111111',
       'owner-1',
       channel
     );
+    expect(h.named).toHaveBeenCalledTimes(1);
+    expect(h.rotate).not.toHaveBeenCalled();
+  });
+
+  it('names the person whether or not the rotation switch is on', async () => {
+    naming('agent-7');
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
+    expect(h.named).toHaveBeenCalledTimes(1);
+    // Given: the pool is not even asked whether it is on.
+    expect(h.loadAssignment).not.toHaveBeenCalled();
+    expect(h.rotate).not.toHaveBeenCalled();
+  });
+
+  it("never names a person for a candidate's chat, or one it cannot check", async () => {
+    rotationOn();
+    naming('agent-7');
+    h.hrRow = { conversation_id: 'conv-1' };
+    await processMessage(
+      message,
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
+    h.hrRow = null;
+    h.refuse = 'hr_conversations:select';
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await processMessage(
+      { ...message, id: 'wamid.unchecked-named' },
+      '11111111-1111-4111-8111-111111111111',
+      'owner-1',
+      channel
+    );
+    h.refuse = null;
     expect(h.named).not.toHaveBeenCalled();
     expect(h.rotate).not.toHaveBeenCalled();
   });

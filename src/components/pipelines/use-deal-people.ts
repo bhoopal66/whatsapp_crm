@@ -46,7 +46,10 @@ export function useDealPeople(
             .order('full_name');
           if (error) {
             console.error('Failed to fetch profiles:', error);
-            return [] as Profile[];
+            // Thrown, not answered with [], so the cache drops it and the
+            // next screen asks again (the members entry is shared): a
+            // cached empty list read as "nobody works here" for the TTL.
+            throw error;
           }
           return ((data as Profile[] | null) ?? []).filter(
             (p) => !isBankGuest(p.account_role)

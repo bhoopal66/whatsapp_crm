@@ -52,3 +52,50 @@ export function keepReplyAssignee(
   if (!id) return null;
   return options.some((o) => o.userId === id) ? id : null;
 }
+
+/**
+ * The person the wizard holds, read against the members list. Always
+ * through the list, so the picker and what is written never disagree:
+ *
+ *  - someone on offer is kept;
+ *  - someone no longer on offer (left, or a viewer now) reads as nobody,
+ *    and `dropped` says so, so the screen can tell the admin;
+ *  - while the list is not in (still loading, or its read failed) the
+ *    answer is nobody and nothing is called dropped: the picker cannot
+ *    name them, so nothing is written for them either. A signed-in
+ *    member always reads at least their own profile, so an empty list
+ *    is never the real answer.
+ */
+export function resolveReplyAssignee(
+  chosen: string | null | undefined,
+  members: readonly MemberLike[]
+): { id: string | null; dropped: boolean } {
+  const id = keepReplyAssignee(chosen, replyAssigneeOptions(members));
+  return { id, dropped: !!chosen && !id && members.length > 0 };
+}
+
+/** Migration 404's row rule. Postgres names a RESTRICTIVE policy in its
+ *  refusal, which tells this one from the admin-only rule beside it. */
+const REPLY_ASSIGNEE_RULE = 'broadcasts_reply_assignee_insert';
+
+/**
+ * Did the database refuse a new broadcast because of the person it
+ * names? They were live staff when the wizard listed them and are not
+ * any more (deactivated or made a viewer in between).
+ */
+export function isReplyAssigneeRefusal(
+  error: { code?: string | null; message?: string | null } | null | undefined
+): boolean {
+  return (
+    error?.code === '42501' && !!error.message?.includes(REPLY_ASSIGNEE_RULE)
+  );
+}
+
+/** Thrown by the send for {@link isReplyAssigneeRefusal}: the wizard
+ *  shows its own translated message and asks for the team list again. */
+export class ReplyAssigneeRefusedError extends Error {
+  constructor() {
+    super('The person chosen for the replies can no longer take chats.');
+    this.name = 'ReplyAssigneeRefusedError';
+  }
+}
