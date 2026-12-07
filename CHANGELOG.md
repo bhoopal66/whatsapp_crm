@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: the meeting note taker keeps a meeting's notes with the person who sent it
+
+- Sending the note taker to a meeting where one is already taking notes now says "A note taker is already in this meeting. The person who sent it, or an admin, has the notes." instead of giving the second person the first person's transcript; only the person who sent it (retrying after a timeout) picks it up again. Freeing an interrupted notes run can no longer write the notes twice, and Refresh on Meeting notes is limited to 6 a minute per person.
+
 ### Added: WhatsApp history import from a phone backup
 
 - **Migration required:** apply `400_wa_history.sql` once, after 262 (it restates 262's `privacy_objects_unreferenced`; re-applying 262 later needs 400 re-applied).

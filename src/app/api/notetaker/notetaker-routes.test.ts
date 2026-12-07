@@ -77,6 +77,7 @@ vi.mock('@/lib/notetaker/vexa', async (orig) => ({
 }));
 
 import { NotetakerError } from '@/lib/notetaker/sessions';
+import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { VexaError } from '@/lib/notetaker/vexa';
 
 import { POST as send } from './sessions/route';
@@ -99,6 +100,7 @@ const SAVED = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  __resetRateLimitForTests();
   h.role = 'agent';
   h.contactVisible = true;
   h.sessionVisible = true;
@@ -177,6 +179,28 @@ describe('stop and refresh', () => {
     h.refresh.mockResolvedValue({ id: S, status: 'completed' });
     expect((await stop(new Request('http://x'), params)).status).toBe(200);
     expect((await refresh(new Request('http://x'), params)).status).toBe(200);
+  });
+
+  it('answers 429 to a seventh refresh in a minute, before any work', async () => {
+    h.refresh.mockResolvedValue({ id: S, status: 'completed' });
+    for (let i = 0; i < 6; i++) {
+      expect((await refresh(new Request('http://x'), params)).status).toBe(200);
+    }
+    expect(h.refresh).toHaveBeenCalledTimes(6);
+    const res = await refresh(new Request('http://x'), params);
+    expect(res.status).toBe(429);
+    expect(h.refresh).toHaveBeenCalledTimes(6);
+  });
+
+  it('words a meeting whose bot someone else sent', async () => {
+    h.start.mockRejectedValueOnce(new NotetakerError('already_taken', 409));
+    const res = await send(json({ meetingLink: 'abc-defg-hij' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      code: 'already_taken',
+      error:
+        'A note taker is already in this meeting. The person who sent it, or an admin, has the notes.',
+    });
   });
 });
 
