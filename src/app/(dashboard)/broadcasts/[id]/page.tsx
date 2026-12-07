@@ -38,6 +38,7 @@ import {
   RotateCcw,
   CalendarClock,
   Workflow,
+  UserCheck,
   ChevronLeft,
   ChevronRight,
   X,
@@ -46,6 +47,7 @@ import { toast } from 'sonner';
 import { getBroadcastStatus, getRecipientStatus } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
 import { ReplyClassesCard } from '@/components/broadcasts/reply-classes-card';
+import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { buildCsv, CSV_TIME_ZONE, csvTime } from '@/lib/csv/build';
 import {
   isUnconfirmedSend,
@@ -190,6 +192,7 @@ export default function BroadcastDetailPage() {
   const broadcastId = params.id as string;
   const [confirmStop, setConfirmStop] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const { nameOf } = useWorkspaceMembers();
 
   const [broadcast, setBroadcast] = useState<Broadcast | null>(null);
   /** Name of the follow-up flow (migration 054), when one is linked. */
@@ -429,14 +432,17 @@ export default function BroadcastDetailPage() {
   async function handleResume(scope: 'pending' | 'failed') {
     setResumingScope(scope);
     try {
-      const res = await fetch(`/api/whatsapp/broadcast/${encodeURIComponent(broadcastId)}/resume`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          scope,
-          resume_stopped: broadcast?.status === 'stopped',
-        }),
-      });
+      const res = await fetch(
+        `/api/whatsapp/broadcast/${encodeURIComponent(broadcastId)}/resume`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            scope,
+            resume_stopped: broadcast?.status === 'stopped',
+          }),
+        }
+      );
       const payload = await res.json().catch(() => ({}));
 
       if (!res.ok) {
@@ -547,6 +553,9 @@ export default function BroadcastDetailPage() {
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
   const isStopped = broadcast.status === 'stopped';
+  const replyAssigneeName = broadcast.reply_assignee_id
+    ? nameOf(broadcast.reply_assignee_id)
+    : null;
   const canStop =
     broadcast.status === 'sending' || broadcast.status === 'scheduled';
 
@@ -757,6 +766,17 @@ export default function BroadcastDetailPage() {
                 </Link>
               ),
             })}
+          </p>
+        </div>
+      )}
+
+      {/* Who gets the replies (migration 404). Nothing once the person
+          has left the workspace and their name no longer resolves. */}
+      {replyAssigneeName && (
+        <div className="border-border bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4 text-sm">
+          <UserCheck className="text-primary h-4 w-4" />
+          <p className="text-muted-foreground">
+            {t('replyAssignee', { name: replyAssigneeName })}
           </p>
         </div>
       )}

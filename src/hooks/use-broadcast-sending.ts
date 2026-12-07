@@ -167,6 +167,11 @@ interface BroadcastPayload {
    */
   followUpFlowId?: string | null;
   /**
+   * Auth user id each recipient's first reply is assigned to (migration
+   * 404). Persisted on the row; the inbound pipeline reads it.
+   */
+  replyAssigneeId?: string | null;
+  /**
    * Called once the campaign stands: every recipient row exists, or the
    * incomplete row could not be removed (see `completeCampaign`).
    */
@@ -1160,6 +1165,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             header_media_url: messageParams?.headerMediaUrl ?? null,
             quiet_hours: payload.quietHours ?? null,
             follow_up_flow_id: payload.followUpFlowId ?? null,
+            reply_assignee_id: payload.replyAssigneeId ?? null,
             scheduled_at: sendAt ? sendAt.toISOString() : null,
             status: sendAt ? 'scheduled' : 'sending',
             // The counters are the server's (migration 331).

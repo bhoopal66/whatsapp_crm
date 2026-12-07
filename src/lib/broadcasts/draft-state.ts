@@ -29,6 +29,11 @@ export interface WizardDraftState {
   scheduledAt: string | null;
   quietHours: QuietHours | null;
   followUpFlowId: string | null;
+  /**
+   * Auth user id of the person each recipient's first reply is
+   * assigned to (migration 404). Absent in an older draft: null.
+   */
+  replyAssigneeId: string | null;
   /** The CSV was too large to keep: the audience step asks again. */
   csvDropped: boolean;
 }
@@ -42,6 +47,7 @@ export interface DraftInput {
   scheduledAt: Date | null;
   quietHours: QuietHours | null;
   followUpFlowId: string | null;
+  replyAssigneeId: string | null;
 }
 
 /**
@@ -88,6 +94,7 @@ export function serializeDraft(input: DraftInput): WizardDraftState {
     scheduledAt: input.scheduledAt ? input.scheduledAt.toISOString() : null,
     quietHours: input.quietHours,
     followUpFlowId: input.followUpFlowId,
+    replyAssigneeId: input.replyAssigneeId,
     csvDropped,
   };
 }
@@ -162,6 +169,8 @@ export function deserializeDraft(raw: unknown): WizardDraftState | null {
     quietHours,
     followUpFlowId:
       typeof raw.followUpFlowId === 'string' ? raw.followUpFlowId : null,
+    replyAssigneeId:
+      typeof raw.replyAssigneeId === 'string' ? raw.replyAssigneeId : null,
     csvDropped: raw.csvDropped === true,
   };
 }
