@@ -515,7 +515,7 @@ per message, 25 MB each.
   phone (`+971 XXXXXXX12`: country code and last two digits), company,
   chat tag, owner and the last two messages (200 characters each).
   The chat tag, status and last-message time are also read live.
-  When the customer is erased (Settings → Privacy, migration 405) that
+  When the customer is erased (Settings → Privacy, migration 406) that
   copy is emptied: the card stays in the channel and says only that the
   customer's details were erased, with no open link or task button.
   The copy is emptied the same way when the chat itself is deleted

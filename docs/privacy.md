@@ -64,7 +64,7 @@ What erase does:
   deal-room and WhatsApp-group messages they sent, HR chat records and
   drafts, the texts of HR automated messages, CRM memory, second-brain
   items, vault entries, Compass and sales-app copies of their details,
-  and the copy a Team chat card keeps of their chat (405: the card stays
+  and the copy a Team chat card keeps of their chat (406: the card stays
   and says the details were erased; the copy is also emptied when the
   chat is deleted, and deleting the customer deletes the chat).
 - **Kept, by your decision (KYC/AML):** bank cases and everything filed

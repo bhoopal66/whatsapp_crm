@@ -53,7 +53,7 @@ and polish.
 ### Fixed: privacy
 
 - **Team chat cards of an erased customer.** When a customer is erased, a Team chat card that shared their chat no longer keeps their name, masked number, company or the two message excerpts: the card stays in the channel and says "This customer's details were erased.", with no open or task button. The customer's export now lists those cards too. A card is also emptied when its chat is deleted (deleting the customer deletes the chat), so no copy outlives the chat. Cards of customers erased before this update, and cards whose chat was already deleted, are cleared when the migration is applied.
-- **Migration required:** apply `supabase/migrations/405_privacy_shared_cards.sql` (needs 087, 221 and 229). It must run as a superuser or BYPASSRLS role, like 335; it is safe to run twice.
+- **Migration required:** apply `supabase/migrations/406_privacy_shared_cards.sql` (needs 087, 221 and 229). It must run as a superuser or BYPASSRLS role, like 335; it is safe to run twice.
 
 ### Fixed: conversion chance
 

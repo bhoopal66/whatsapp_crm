@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 /**
  * A conversation shared into chat: a read-only snapshot with live fields
  * for a viewer who may open it; anyone else sees only that it is there,
- * and once the customer was erased (405) everyone sees only that.
+ * and once the customer was erased (406) everyone sees only that.
  */
 export function SharedConversationCard({ card }: { card: SharedCard }) {
   const t = useTranslations('Chat.card');

@@ -251,7 +251,7 @@ describe('sharedCardView', () => {
     });
   });
 
-  // 405: an erased customer's card holds only `erased` and `taken_at`.
+  // 406: an erased customer's card holds only `erased` and `taken_at`.
   it('shows only that the customer was erased, whatever the row carried', () => {
     const card = toSharedCard({
       message_id: 'm1',

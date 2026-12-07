@@ -1,4 +1,4 @@
--- 405: an erased customer's chat cards in Team chat are emptied.
+-- 406: an erased customer's chat cards in Team chat are emptied.
 --
 -- A chat shared into Team chat keeps a frozen copy in
 -- shared_conversations.snapshot (087): the customer's name, masked number,
@@ -33,26 +33,26 @@ DECLARE
   v_refusal text := '';
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
-    v_refusal := '405 must be applied by a superuser or BYPASSRLS role';
+    v_refusal := '406 must be applied by a superuser or BYPASSRLS role';
   ELSIF to_regclass('public.shared_conversations') IS NULL THEN
-    v_refusal := '405: apply 087 first (shared_conversations)';
+    v_refusal := '406: apply 087 first (shared_conversations)';
   ELSIF to_regclass('public.privacy_requests') IS NULL THEN
-    v_refusal := '405: apply 221 first (privacy_requests)';
+    v_refusal := '406: apply 221 first (privacy_requests)';
   ELSIF to_regclass('public.privacy_extensions') IS NULL THEN
-    v_refusal := '405: apply 229 first (privacy_extensions)';
+    v_refusal := '406: apply 229 first (privacy_extensions)';
   ELSIF NOT has_table_privilege(current_user, 'public.shared_conversations', 'UPDATE') THEN
-    v_refusal := '405: the applying role may not update shared_conversations';
+    v_refusal := '406: the applying role may not update shared_conversations';
   END IF;
-  PERFORM set_config('m405.refusal', v_refusal, false);
+  PERFORM set_config('m406.refusal', v_refusal, false);
   IF v_refusal <> '' THEN
     PERFORM set_config('default_transaction_read_only', 'on', false);
   END IF;
 END $$;
 
 DO $$ BEGIN
-  IF coalesce(current_setting('m405.refusal', true), '') <> '' THEN
+  IF coalesce(current_setting('m406.refusal', true), '') <> '' THEN
     RAISE EXCEPTION '% (nothing changed; this session is now read-only: reconnect)',
-      current_setting('m405.refusal');
+      current_setting('m406.refusal');
   END IF;
 END $$;
 
@@ -176,7 +176,7 @@ REVOKE ALL ON FUNCTION public.privacy_shared_cards_export(uuid, uuid),
   FROM PUBLIC, anon, authenticated, service_role;
 
 INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)
-VALUES ('shared_conversation_cards', 'privacy_shared_cards_export', 'privacy_shared_cards_erase', '405')
+VALUES ('shared_conversation_cards', 'privacy_shared_cards_export', 'privacy_shared_cards_erase', '406')
 ON CONFLICT (name) DO UPDATE SET export_fn = EXCLUDED.export_fn, erase_fn = EXCLUDED.erase_fn;
 
 DO $$ BEGIN PERFORM public.privacy_shared_cards_backfill(); END $$;
@@ -191,7 +191,7 @@ DO $$ BEGIN
                     AND t.tgname = 'conversations_empty_shared_cards'
                     AND NOT t.tgisinternal AND t.tgenabled <> 'D')
      OR to_regclass('public.shared_conversations_conversation_idx') IS NULL THEN
-    RAISE EXCEPTION '405 is incomplete: its trigger on conversations or its index is missing (a lock timeout?); run this file again';
+    RAISE EXCEPTION '406 is incomplete: its trigger on conversations or its index is missing (a lock timeout?); run this file again';
   END IF;
 END $$;
 

@@ -105,7 +105,7 @@ export type SharedCardView =
  * The database sends a card's snapshot only to someone who may open the
  * conversation now; everyone else learns only that a card is there.
  * Rendering keys off `canOpen` and `erased` alone, so a card without
- * access, or of an erased customer (405), never shows a customer field,
+ * access, or of an erased customer (406), never shows a customer field,
  * whatever the row carried.
  */
 export function sharedCardView(card: SharedCard): SharedCardView {
@@ -127,7 +127,7 @@ export function sharedCardView(card: SharedCard): SharedCardView {
 /**
  * The customer's name for a heading beside the card (the thread panel's
  * subtitle): read through `sharedCardView`, so it is null without access or
- * once the customer is erased (405), whatever the row carried.
+ * once the customer is erased (406), whatever the row carried.
  */
 export function sharedCardName(card: SharedCard | null): string | null {
   if (!card) return null;

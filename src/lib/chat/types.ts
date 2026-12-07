@@ -226,7 +226,7 @@ export interface SharedSnapshot {
   }[];
   takenAt: string | null;
   /**
-   * The customer was erased (405): the copy holds only `taken_at`, and
+   * The customer was erased (406): the copy holds only `taken_at`, and
    * the card shows that alone.
    */
   erased: boolean;

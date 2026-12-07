@@ -851,7 +851,7 @@ export function Composer({
   };
 
   // The card's own view decides: no link without access, nor once the
-  // customer was erased (405).
+  // customer was erased (406).
   const cardView = sharedCard ? sharedCardView(sharedCard) : null;
   const whatsapp =
     threadRootId && cardView?.access && !cardView.erased ? (
