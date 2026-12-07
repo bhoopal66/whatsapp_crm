@@ -59,11 +59,13 @@ only). `docs/internal-chat.md` is the contract.
   exists. Sharing into a channel with a guest member is refused at post time
   only, so a guest added later is held off by the read check. The frozen
   `snapshot` is emptied to `{erased, taken_at}` when the customer is
-  erased (405's `privacy_extensions` hook), and also when its chat is
-  deleted (deleting the customer deletes the chat; 405's trigger on
-  `conversations`); `sharedCardView` then answers
+  erased (405's `privacy_extensions` hook): `sharedCardView` then answers
   `{access: true, erased: true}` before reading any customer field, and
   nothing reads a snapshot field except through it (`sharedCardName`).
+  It is emptied the same way when its chat is deleted (deleting the
+  customer deletes the chat; 405's trigger on `conversations`); that card
+  reads as "no access" to everyone, because the conversation row the
+  access check needs is gone.
 - **Call cards (103).** `chat_share_call` posts a `shared_calls` card (ids
   only) into a team or private channel or a deal room's Team notes. The
   sharer must pass `pbx_can_view_call`. `chat_shared_call_cards` re-checks

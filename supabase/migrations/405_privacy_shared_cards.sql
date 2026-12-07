@@ -21,16 +21,38 @@
 SET lock_timeout = '5s';
 
 -- shared_conversations has forced RLS and no write policy: only a superuser
--- or BYPASSRLS owner lets the erase and the trigger below update it.
-DO $$ BEGIN
+-- or BYPASSRLS role that may update it lets the erase and the trigger below
+-- change a card; under any other owner the erase would change nothing and
+-- say so to nobody, or the trigger would fail every delete of a chat.
+-- Two statements, as 130: the first stores the refusal and makes the
+-- session read-only without raising, so a plain `psql -f` (which carries on
+-- after an error) can run no later statement of this file; the second
+-- raises it.
+DO $$
+DECLARE
+  v_refusal text := '';
+BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
-    RAISE EXCEPTION '405 must be applied by a superuser or BYPASSRLS role';
+    v_refusal := '405 must be applied by a superuser or BYPASSRLS role';
+  ELSIF to_regclass('public.shared_conversations') IS NULL THEN
+    v_refusal := '405: apply 087 first (shared_conversations)';
+  ELSIF to_regclass('public.privacy_requests') IS NULL THEN
+    v_refusal := '405: apply 221 first (privacy_requests)';
+  ELSIF to_regclass('public.privacy_extensions') IS NULL THEN
+    v_refusal := '405: apply 229 first (privacy_extensions)';
+  ELSIF NOT has_table_privilege(current_user, 'public.shared_conversations', 'UPDATE') THEN
+    v_refusal := '405: the applying role may not update shared_conversations';
   END IF;
-  IF to_regclass('public.privacy_extensions') IS NULL THEN
-    RAISE EXCEPTION '405: apply 229 first (privacy_extensions)';
+  PERFORM set_config('m405.refusal', v_refusal, false);
+  IF v_refusal <> '' THEN
+    PERFORM set_config('default_transaction_read_only', 'on', false);
   END IF;
-  IF to_regclass('public.shared_conversations') IS NULL THEN
-    RAISE EXCEPTION '405: apply 087 first (shared_conversations)';
+END $$;
+
+DO $$ BEGIN
+  IF coalesce(current_setting('m405.refusal', true), '') <> '' THEN
+    RAISE EXCEPTION '% (nothing changed; this session is now read-only: reconnect)',
+      current_setting('m405.refusal');
   END IF;
 END $$;
 
@@ -158,5 +180,19 @@ VALUES ('shared_conversation_cards', 'privacy_shared_cards_export', 'privacy_sha
 ON CONFLICT (name) DO UPDATE SET export_fn = EXCLUDED.export_fn, erase_fn = EXCLUDED.erase_fn;
 
 DO $$ BEGIN PERFORM public.privacy_shared_cards_backfill(); END $$;
+
+-- A lock that is not granted within lock_timeout fails its one statement,
+-- and a plain `psql -f` carries on: the hooks would be registered with no
+-- trigger behind them. Said here, at the end, where it is read. Running the
+-- file again repairs it (the backfill clears what was deleted meanwhile).
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger t
+                  WHERE t.tgrelid = 'public.conversations'::regclass
+                    AND t.tgname = 'conversations_empty_shared_cards'
+                    AND NOT t.tgisinternal AND t.tgenabled <> 'D')
+     OR to_regclass('public.shared_conversations_conversation_idx') IS NULL THEN
+    RAISE EXCEPTION '405 is incomplete: its trigger on conversations or its index is missing (a lock timeout?); run this file again';
+  END IF;
+END $$;
 
 RESET lock_timeout;
