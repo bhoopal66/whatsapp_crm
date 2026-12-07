@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: MCP server
+
+- The MCP server now refuses a plain `http://` base URL (the API key would travel unencrypted) unless it points at this machine or `TAAMUL_ALLOW_INSECURE_HTTP=true` is set for a private network you trust. A base URL with a password, query or fragment is refused too.
+- An id given to a tool is always one path segment: `.`, `..` and an empty id are refused before any request, so they can no longer reach a different endpoint.
+- An error page from a proxy is no longer passed to the assistant: it sees only the HTTP status. Answers over 5 MiB are cut off with a "response too large" error.
+- Text arguments have length limits (matching the API's own where it has one), and `record_opt_out` is now marked destructive so assistants ask before running it.
+
 ### Added: WhatsApp history import from a phone backup
 
 - **Migration required:** apply `400_wa_history.sql` once, after 262 (it restates 262's `privacy_objects_unreferenced`; re-applying 262 later needs 400 re-applied).
