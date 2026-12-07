@@ -554,7 +554,16 @@ describe('signedUpload', () => {
     expect(seen[0].method).toBe('PUT');
     expect(seen[0].body).toBe(file);
     expect(seen[0].headers.apikey).toBe('anon-key');
-    expect(Object.keys(seen[0].headers)).not.toContain('Authorization');
+    expect(seen[0].headers['x-upsert']).toBe('false');
+    expect(seen[0].headers['cache-control']).toBe('max-age=3600');
+    // A Blob with no type falls back to a generic binary type.
+    expect(seen[0].headers['Content-Type']).toBe('application/octet-stream');
+    expect(Object.keys(seen[0].headers).sort()).toEqual([
+      'Content-Type',
+      'apikey',
+      'cache-control',
+      'x-upsert',
+    ]);
   });
 
   it('fails a refused request like a resumable one', async () => {

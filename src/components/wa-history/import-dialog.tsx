@@ -43,6 +43,7 @@ import {
 } from '@/lib/wa-history/ui';
 import {
   createImportSession,
+  START_TIMEOUT_MS,
   type ImportPhase,
   type PendingImport,
 } from '@/lib/wa-history/import-session';
@@ -171,7 +172,14 @@ export function ImportDialog({
         uploads?: Partial<Record<WaHistoryFileSlot, Upload>>;
         error?: string;
       } | null;
-      if (!created.ok || !cj?.importId || !cj.uploads) return fail(cj?.error);
+      if (!created.ok || !cj?.importId || !cj.uploads) {
+        // An answer that names an import still made one: cancel it.
+        if (cj?.importId) {
+          session.created({ contactId, importId: cj.importId });
+          session.uploadFailed();
+        }
+        return fail(cj?.error);
+      }
       const importId = cj.importId;
       session.created({ contactId, importId });
 
@@ -239,14 +247,16 @@ export function ImportDialog({
       if (signal.aborted) return;
       setProgress({ file: slots[slots.length - 1], percent: 100 });
 
-      // /start owns the import once it answers, whatever it answers; no
-      // answer at all (a throw) and the session cancels it.
+      // /start owns the import once it answers with a success; no answer
+      // (a throw, or the START_TIMEOUT_MS limit) or any other answer and
+      // the session cancels it.
       setPhase('starting');
       const started = await session.start(() =>
         fetch(waHistoryUrls.start(contactId, importId), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(start),
+          signal: AbortSignal.timeout(START_TIMEOUT_MS),
         })
       );
       if (!started.ok) {

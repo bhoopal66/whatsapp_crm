@@ -23,18 +23,32 @@ describe('the /start rule', () => {
     expect(requestCancel).toHaveBeenCalledWith(P);
   });
 
-  it.each([200, 409, 500])(
-    'a response (%i) hands the import over: no cancel, now or later',
+  it('a 2xx answer hands the import over: no cancel, now or later', async () => {
+    const { requestCancel, page, session } = setup();
+    session.begin();
+    session.created(P);
+    const res = await session.start(async () => ({ ok: true, status: 200 }));
+    expect(res.status).toBe(200);
+    // Nothing pending is left for unmount or the page to cancel.
+    session.abandon('unmount');
+    page.dispatchEvent(new Event('pagehide'));
+    expect(requestCancel).not.toHaveBeenCalled();
+  });
+
+  it.each([409, 500, 502, 524, 403, 404, 503])(
+    'an answer that is not a success (%i) cancels the import once',
     async (status) => {
       const { requestCancel, page, session } = setup();
       session.begin();
       session.created(P);
-      const res = await session.start(async () => ({ status }));
+      const res = await session.start(async () => ({ ok: false, status }));
       expect(res.status).toBe(status);
-      // Nothing pending is left for unmount or the page to cancel.
+      expect(requestCancel).toHaveBeenCalledTimes(1);
+      expect(requestCancel).toHaveBeenCalledWith(P);
+      // Once: nothing pending is left for unmount or the page.
       session.abandon('unmount');
       page.dispatchEvent(new Event('pagehide'));
-      expect(requestCancel).not.toHaveBeenCalled();
+      expect(requestCancel).toHaveBeenCalledTimes(1);
     }
   );
 
@@ -42,9 +56,9 @@ describe('the /start rule', () => {
     const { requestCancel, page, session } = setup();
     session.begin();
     session.created(P);
-    let answer!: (v: { status: number }) => void;
+    let answer!: (v: { ok: boolean; status: number }) => void;
     const res = session.start(
-      () => new Promise<{ status: number }>((r) => (answer = r))
+      () => new Promise<{ ok: boolean; status: number }>((r) => (answer = r))
     );
     expect(session.phase).toBe('starting');
     session.abandon('user');
@@ -52,7 +66,7 @@ describe('the /start rule', () => {
     expect(requestCancel).not.toHaveBeenCalled();
     page.dispatchEvent(new Event('pagehide'));
     expect(requestCancel).toHaveBeenCalledTimes(1);
-    answer({ status: 200 });
+    answer({ ok: true, status: 200 });
     await res;
     expect(requestCancel).toHaveBeenCalledTimes(1);
   });
@@ -127,7 +141,7 @@ describe('double submit', () => {
     expect(session.phase).toBe('idle');
     expect(session.begin()).not.toBeNull();
     session.created(P);
-    const res = session.start(async () => ({ status: 200 }));
+    const res = session.start(async () => ({ ok: true, status: 200 }));
     expect(session.begin()).toBeNull(); // starting
     await res;
     expect(session.begin()).toBeNull(); // answered, not yet finished

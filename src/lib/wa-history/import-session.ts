@@ -9,10 +9,14 @@
  * way it was given up: Cancel, closing the dialog, unmount, the page
  * going away (`pagehide`, not `beforeunload`: it also fires on mobile and
  * for the back-forward cache, and closing a tab never unmounts), a failed
- * upload, or a `/start` request that got no response.
+ * upload, or a `/start` request that got no response, or an answer that
+ * is not a success.
  *
  * Pure but for the listener it puts on `page`, so it runs in node tests.
  */
+
+/** How long `/start` may take before the dialog gives up on it. */
+export const START_TIMEOUT_MS = 60_000;
 
 export interface PendingImport {
   contactId: string;
@@ -39,9 +43,11 @@ export interface ImportSession {
   abandon(reason: AbandonReason): void;
   /** An upload failed: the run ends here, cancel its import. */
   uploadFailed(): void;
-  /** Send `/start`. Any response hands the import over (nothing left
-   *  to cancel); a throw (no response) cancels it. */
-  start<T>(send: () => Promise<T>): Promise<T>;
+  /** Send `/start`. A 2xx answer hands the import over (nothing left to
+   *  cancel); a throw (no response) or any other answer (a proxy error
+   *  page, an early refusal) cancels it: a cancel after a started import
+   *  answers 409 `not_queued` and changes nothing. */
+  start<T extends { ok: boolean }>(send: () => Promise<T>): Promise<T>;
   /** The submit is over (whatever happened): a new one may begin. */
   finish(): void;
 }
@@ -109,7 +115,11 @@ export function createImportSession(opts: {
         cancelPending(r);
         throw err;
       }
-      if (r) r.pending = null;
+      if (res.ok) {
+        if (r) r.pending = null;
+      } else {
+        cancelPending(r);
+      }
       return res;
     },
     finish() {
