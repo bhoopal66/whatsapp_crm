@@ -102,10 +102,13 @@ interface FunnelStep {
  * always render a full bar at the top and proportional tails.
  */
 function FunnelChart({ steps }: { steps: FunnelStep[] }) {
+  const t = useTranslations('Broadcasts.detail');
   const max = Math.max(...steps.map((s) => s.value), 1);
   return (
     <div className="border-border bg-card rounded-xl border p-4">
-      <h3 className="text-foreground mb-4 text-sm font-medium">Funnel</h3>
+      <h2 className="text-foreground mb-4 text-sm font-medium">
+        {t('funnel')}
+      </h2>
       <div className="space-y-2">
         {steps.map((step) => {
           const pctOfMax = Math.max(5, Math.round((step.value / max) * 100));

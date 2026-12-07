@@ -46,7 +46,8 @@ export function TrendPlot({
       <ComposedChart
         accessibilityLayer={false}
         data={data}
-        margin={{ top: 5, right: 0, left: 0 }}>
+        margin={{ top: 5, right: 0, left: 0 }}
+      >
         <CartesianGrid className="stroke-border stroke-1" vertical={false} />
         <XAxis dataKey="label" minTickGap={8} {...axis} />
         <YAxis yAxisId="calls" width={44} allowDecimals={false} {...axis} />

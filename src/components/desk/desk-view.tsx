@@ -350,9 +350,9 @@ function MineTab({ banks }: { banks: readonly DeskBank[] }) {
         const heading = dayHeading(g, locale);
         return (
           <section key={g.day || 'unknown'} className="space-y-2">
-            <h3 className="text-muted-foreground text-sm font-semibold">
+            <h2 className="text-muted-foreground text-sm font-semibold">
               {tu(heading.key, heading.values)}
-            </h3>
+            </h2>
             {g.items.map((i) => (
               <MineRow
                 key={i.itemId}
