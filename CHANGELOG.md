@@ -15,6 +15,7 @@ and polish.
 ### Fixed: the inbox Assistant stays out of personal chats
 
 - The inbox **Assistant** panel is no longer offered in a personal WhatsApp chat, and the server refuses it there too (summary, ask, draft, restart, suggest, and confirming or editing a suggested action), so nothing from a personal chat is sent to the AI provider. Company chats are unchanged.
+- A tag the Assistant suggests now says, on its card, that the automations set for that tag will run when you confirm (as when you set the tag yourself) and that they may message the customer.
 
 ### Added: WhatsApp history import from a phone backup
 

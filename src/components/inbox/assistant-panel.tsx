@@ -819,6 +819,14 @@ function SuggestionCard({
           <p dir="auto" className="text-start font-medium break-words">
             {title}
           </p>
+          {/* A tag set here runs the workspace's tag automations, as a
+          person's own click does, and those may message the customer:
+          the card says so before the person confirms. */}
+          {v.kind === 'tag' && (
+            <p className="text-muted-foreground mt-1 text-start text-xs">
+              {t('cards.tagAutomations')}
+            </p>
+          )}
           {v.kind === 'note' && (
             <p dir="auto" className="mt-1 text-start whitespace-pre-wrap">
               {v.body}

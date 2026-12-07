@@ -37,7 +37,11 @@ case (after a case read check) and the old item is marked replaced, the
 same rules as `/brain`'s Replace…; a refused mark leaves the note
 saved. CRM memory (`src/lib/memory/*`) is never given to the
 Assistant (owner decision, 2026-11-28).
-No tool is DANGEROUS and none sends to a customer. Every call runs in the
+No tool is DANGEROUS and none sends to a customer. One confirmed change
+can lead to a send: `chat_set_tag` dispatches the workspace's
+`chat_tag_set` automations exactly as a person's own tag click does, and
+those may message the customer; the tag card says so before Confirm.
+Every call runs in the
 `supervised` mode, so every WRITE waits for the person: the panel shows
 it as a card, Confirm goes to `POST /api/assist/pending/[id]` and then
 `POST /api/assist/chat/[id]/run` re-issues the same call with its pending

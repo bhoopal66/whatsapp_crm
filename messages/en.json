@@ -15379,6 +15379,7 @@
     "cardDismissed": "Dismissed",
     "cards": {
       "tag": "Set the tag: {tag}",
+      "tagAutomations": "Automations set for this tag will run, as when you set it yourself. They may message the customer.",
       "task": "Create a follow-up task: {title}",
       "assign": "Assign the chat to {name}",
       "note": "Add an internal note",
