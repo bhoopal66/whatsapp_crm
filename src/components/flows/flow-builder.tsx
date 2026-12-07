@@ -321,6 +321,15 @@ function TriggerPanel({
                       : {},
               }))
             }
+            items={[
+              { value: 'keyword', label: t('triggerKeywordTitle') },
+              {
+                value: 'first_inbound_message',
+                label: t('triggerFirstInboundTitle'),
+              },
+              { value: 'intent', label: tm('triggerLabel') },
+              { value: 'manual', label: t('triggerManualTitle') },
+            ]}
           >
             <SelectTrigger>
               <SelectValue />
@@ -424,6 +433,12 @@ function FallbackPanel({
                   v as BuilderState['fallback_policy']['on_unknown_reply'],
               })
             }
+            items={[
+              { value: 'ai', label: t('fallbackUnknownAi') },
+              { value: 'reprompt', label: t('fallbackUnknownReprompt') },
+              { value: 'handoff', label: t('fallbackUnknownHandoff') },
+              { value: 'ignore', label: t('fallbackUnknownIgnore') },
+            ]}
           >
             <SelectTrigger>
               <SelectValue />
@@ -472,6 +487,10 @@ function FallbackPanel({
                       v as BuilderState['fallback_policy']['on_exhaust'],
                   })
                 }
+                items={[
+                  { value: 'handoff', label: t('fallbackExhaustHandoff') },
+                  { value: 'end', label: t('fallbackExhaustEnd') },
+                ]}
               >
                 <SelectTrigger>
                   <SelectValue />

@@ -532,6 +532,10 @@ export function Step4ScheduleSend({
             onFollowUpFlowIdChange(v === NO_FLOW ? null : v)
           }
           disabled={isProcessing}
+          items={[
+            { value: NO_FLOW, label: t('scheduleSend.followUpNone') },
+            ...flows.map((f) => ({ value: f.id, label: f.name })),
+          ]}
         >
           <SelectTrigger
             aria-labelledby={followUpTitleId}

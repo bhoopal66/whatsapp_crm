@@ -447,9 +447,12 @@ export function TemplateManager() {
     try {
       // Removes the row here only. Meta's own delete takes every language
       // and blocks the name for 30 days, so nothing here calls it.
-      const res = await fetch(`/api/whatsapp/templates/${encodeURIComponent(target.id)}`, {
-        method: 'DELETE',
-      });
+      const res = await fetch(
+        `/api/whatsapp/templates/${encodeURIComponent(target.id)}`,
+        {
+          method: 'DELETE',
+        }
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data?.error || `Delete failed (HTTP ${res.status})`);
@@ -831,6 +834,7 @@ export function TemplateManager() {
                       category: val as MessageTemplate['category'],
                     })
                   }
+                  items={CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
                 >
                   <SelectTrigger className="border-border text-foreground w-full">
                     <SelectValue />
@@ -896,6 +900,19 @@ export function TemplateManager() {
                     header_format: (val || 'none') as HeaderFormat,
                   })
                 }
+                items={HEADER_FORMATS.map((type) => ({
+                  value: type,
+                  label:
+                    type === 'none'
+                      ? t('headerNone')
+                      : type === 'text'
+                        ? t('headerText')
+                        : type === 'image'
+                          ? t('headerImage')
+                          : type === 'video'
+                            ? t('headerVideo')
+                            : t('headerDocument'),
+                }))}
               >
                 <SelectTrigger className="border-border text-foreground w-full">
                   <SelectValue />
@@ -1114,6 +1131,12 @@ export function TemplateManager() {
                             if (!val) return;
                             changeButtonType(i, val as TemplateButton['type']);
                           }}
+                          items={[
+                            { value: 'QUICK_REPLY', label: t('btnQuickReply') },
+                            { value: 'URL', label: t('btnUrl') },
+                            { value: 'PHONE_NUMBER', label: t('btnPhone') },
+                            { value: 'COPY_CODE', label: t('btnCopyCode') },
+                          ]}
                         >
                           <SelectTrigger className="border-border text-foreground h-8 w-40 text-xs">
                             <SelectValue />

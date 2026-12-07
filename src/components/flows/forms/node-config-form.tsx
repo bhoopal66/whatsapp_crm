@@ -637,6 +637,11 @@ function ConditionForm({
                   : { subject: v as ConditionCfg["subject"] },
               )
             }
+            items={[
+              { value: "var", label: t("capturedVariable") },
+              { value: "chat_tag", label: t("chatHasTag") },
+              { value: "contact_field", label: t("contactField") },
+            ]}
           >
             <SelectTrigger>
               <SelectValue />
@@ -725,6 +730,16 @@ function ConditionForm({
             onValueChange={(v) =>
               onUpdateConfig({ operator: v as ConditionCfg["operator"] })
             }
+            items={[
+              { value: "present", label: t("isPresent") },
+              { value: "absent", label: t("isAbsent") },
+              ...(subject !== "chat_tag"
+                ? [
+                    { value: "equals", label: t("equals") },
+                    { value: "contains", label: t("contains") },
+                  ]
+                : []),
+            ]}
           >
             <SelectTrigger>
               <SelectValue />
@@ -1051,6 +1066,11 @@ function SendMediaForm({
               filename: "",
             });
           }}
+          items={[
+            { value: "image", label: t("imageLabel") },
+            { value: "video", label: t("videoLabel") },
+            { value: "document", label: t("documentLabel") },
+          ]}
         >
           <SelectTrigger>
             <SelectValue />
