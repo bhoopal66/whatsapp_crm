@@ -159,7 +159,10 @@ export function AiUsageCard() {
               label: t('lastDays', { days: w }),
             }))}
           >
-            <SelectTrigger className="w-32 flex-shrink-0">
+            <SelectTrigger
+              className="w-32 flex-shrink-0"
+              aria-label={t('title')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

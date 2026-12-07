@@ -196,13 +196,13 @@ export function AssistantSection({
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label>{t('provider')}</Label>
+              <Label id="ai-provider-label">{t('provider')}</Label>
               <Select
                 value={v.provider}
                 onValueChange={(x) => form.changeProvider(x as AiProvider)}
                 disabled={disabled}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-labelledby="ai-provider-label">
                   <SelectValue>{PROVIDER_LABEL[v.provider]}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -875,7 +875,9 @@ export function KnowledgeSection({
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label>{t('embeddingsProvider')}</Label>
+            <Label id="ai-embeddings-provider-label">
+              {t('embeddingsProvider')}
+            </Label>
             <Select
               value={v.embeddingsProvider}
               onValueChange={(x) =>
@@ -883,7 +885,10 @@ export function KnowledgeSection({
               }
               disabled={disabled}
             >
-              <SelectTrigger className="sm:w-64">
+              <SelectTrigger
+                className="sm:w-64"
+                aria-labelledby="ai-embeddings-provider-label"
+              >
                 <SelectValue>
                   {EMBEDDINGS_PROVIDER_LABEL[v.embeddingsProvider]}
                 </SelectValue>

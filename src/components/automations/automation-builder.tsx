@@ -1533,7 +1533,7 @@ function ScheduleField({
           value={mode}
           onValueChange={(v) => v && pickMode(v as ScheduleMode)}
         >
-          <SelectTrigger className="w-full">
+          <SelectTrigger className="w-full" aria-label={t('schedule')}>
             <SelectValue>{t(`scheduleModes.${mode}`)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -2246,7 +2246,10 @@ function StepEditor({
               value={subject}
               onValueChange={(v) => v && pickSubject(String(v))}
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger
+                className="w-full"
+                aria-label={t('config.subjectLabel')}
+              >
                 <SelectValue>
                   {CONDITION_SUBJECTS.includes(subject)
                     ? t(`config.subjects.${subject}`)

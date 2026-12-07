@@ -1,6 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
 import { useStageLabel } from '@/hooks/use-stage-label';
 import { BackLink } from '@/components/layout/back-link';
@@ -337,17 +344,18 @@ function CaseSelect({
 }) {
   const t = useTranslations('Banks');
   const showStage = useStageLabel();
+  const labelId = useId();
   const shown = cases.find((c) => c.caseId === value);
   return (
     <div className="space-y-1">
-      <Label>{t('threads.linkLabel')}</Label>
+      <Label id={labelId}>{t('threads.linkLabel')}</Label>
       <Select
         value={value ?? NONE}
         onValueChange={(v) =>
           onChange(v === NONE || typeof v !== 'string' ? null : v)
         }
       >
-        <SelectTrigger className="w-full">
+        <SelectTrigger className="w-full" aria-labelledby={labelId}>
           <SelectValue>
             {shown ? caseLabel(shown, showStage) : t('threads.noLink')}
           </SelectValue>
@@ -810,6 +818,7 @@ function MarkActionDialog({
   onMark: (ownerId: string, dueAt: string) => Promise<void>;
 }) {
   const t = useTranslations('Banks');
+  const ownerLabelId = useId();
   const [owner, setOwner] = useState<string | null>(null);
   const [due, setDue] = useState('');
   const [busy, setBusy] = useState(false);
@@ -822,14 +831,14 @@ function MarkActionDialog({
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1">
-            <Label>{t('threads.ownerLabel')}</Label>
+            <Label id={ownerLabelId}>{t('threads.ownerLabel')}</Label>
             <Select
               value={owner ?? ''}
               onValueChange={(v) =>
                 setOwner(typeof v === 'string' && v ? v : null)
               }
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger className="w-full" aria-labelledby={ownerLabelId}>
                 <SelectValue>
                   {people.find((p) => p.id === owner)?.name ??
                     t('threads.ownerPick')}

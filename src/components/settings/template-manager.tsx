@@ -825,7 +825,12 @@ export function TemplateManager() {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('category')}</Label>
+                <Label
+                  id="template-category-label"
+                  className="text-muted-foreground"
+                >
+                  {t('category')}
+                </Label>
                 <Select
                   value={form.category}
                   onValueChange={(val) =>
@@ -836,7 +841,10 @@ export function TemplateManager() {
                   }
                   items={CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
                 >
-                  <SelectTrigger className="border-border text-foreground w-full">
+                  <SelectTrigger
+                    className="border-border text-foreground w-full"
+                    aria-labelledby="template-category-label"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-border">
@@ -885,7 +893,12 @@ export function TemplateManager() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('header')}</Label>
+              <Label
+                id="template-header-label"
+                className="text-muted-foreground"
+              >
+                {t('header')}
+              </Label>
               <Select
                 value={form.header_format}
                 onValueChange={(val) =>
@@ -914,7 +927,10 @@ export function TemplateManager() {
                             : t('headerDocument'),
                 }))}
               >
-                <SelectTrigger className="border-border text-foreground w-full">
+                <SelectTrigger
+                  className="border-border text-foreground w-full"
+                  aria-labelledby="template-header-label"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-popover border-border">
@@ -1138,7 +1154,10 @@ export function TemplateManager() {
                             { value: 'COPY_CODE', label: t('btnCopyCode') },
                           ]}
                         >
-                          <SelectTrigger className="border-border text-foreground h-8 w-40 text-xs">
+                          <SelectTrigger
+                            className="border-border text-foreground h-8 w-40 text-xs"
+                            aria-label={t('buttonType')}
+                          >
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent className="bg-popover border-border">

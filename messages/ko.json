@@ -3051,6 +3051,7 @@
       "btnUrl": "URL",
       "btnPhone": "전화",
       "btnCopyCode": "코드 복사",
+      "buttonType": "버튼 유형",
       "btnLabelPlaceholder": "버튼 라벨",
       "urlPlaceholder": "https://example.com/path 또는 {{1}} 접미사 포함",
       "urlSamplePlaceholder": "{{1}}의 예시 값 (URL에 변수가 있을 때 필요)",
