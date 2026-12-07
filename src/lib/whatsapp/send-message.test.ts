@@ -1256,7 +1256,7 @@ describe('sendMessageToConversation — new-chat limit (migration 068)', () => {
   });
 
   it('keeps a spent unlock when the send may have gone out', async () => {
-    const { rpc, send } = withUnlock({ unlock_used: true });
+    const { send } = withUnlock({ unlock_used: true });
     sendTextMessage.mockImplementationOnce(async () => {
       throw new WhapiError('Whapi request failed: timeout', 503);
     });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, KeyRound, Loader2, UserPen } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -79,8 +79,17 @@ export function SettingsOverview({
   // The AI Agents tile: is the assistant on, and does it auto-reply.
   const [ai, setAi] = useState<AgentTileStatus | null>(null);
 
+  const userId = user?.id;
+  const authRef = useRef({ accountRole, profileLoading });
   useEffect(() => {
-    if (!user || !accountId) return;
+    authRef.current = { accountRole, profileLoading };
+  });
+
+  useEffect(() => {
+    if (!userId || !accountId) return;
+    // The role and loading flag as of this run — read through a ref so a
+    // change in them alone does not re-fetch the whole overview.
+    const authNow = authRef.current;
     let cancelled = false;
     const supabase = createClient();
     const acctId = accountId;
@@ -159,7 +168,7 @@ export function SettingsOverview({
     // /api/whatsapp/config now answers them with a 403, so the request
     // would be a guaranteed-useless round trip.
     (async () => {
-      if (!canOpenSection('whatsapp', profileLoading ? null : accountRole)) {
+      if (!canOpenSection('whatsapp', authNow.profileLoading ? null : authNow.accountRole)) {
         setWhatsappLoading(false);
         return;
       }
@@ -188,7 +197,7 @@ export function SettingsOverview({
 
     // AI status — admin-only like the AI Agents category itself.
     (async () => {
-      if (!canOpenSection('ai', profileLoading ? null : accountRole)) return;
+      if (!canOpenSection('ai', authNow.profileLoading ? null : authNow.accountRole)) return;
       try {
         const res = await fetch('/api/ai/config', { cache: 'no-store' });
         const data = await res.json();
@@ -211,7 +220,7 @@ export function SettingsOverview({
     return () => {
       cancelled = true;
     };
-  }, [user?.id, accountId, canManageMembers]);
+  }, [userId, accountId, canManageMembers]);
 
   const displayName = profile?.full_name || profile?.email || t('yourAccount');
   const initial = (profile?.full_name || profile?.email || 'U')

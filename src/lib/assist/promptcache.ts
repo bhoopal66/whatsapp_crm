@@ -205,7 +205,10 @@ function jsonStrings(v: unknown, out: string[] = []): string[] {
   if (typeof v === 'string') out.push(v);
   else if (Array.isArray(v)) v.forEach((x) => jsonStrings(x, out));
   else if (v !== null && typeof v === 'object')
-    for (const [k, x] of Object.entries(v)) (out.push(k), jsonStrings(x, out));
+    for (const [k, x] of Object.entries(v)) {
+      out.push(k);
+      jsonStrings(x, out);
+    }
   return out;
 }
 

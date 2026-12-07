@@ -258,7 +258,8 @@ export function TeamsTab() {
         void load(true);
         return false;
       }
-      const { expected_member_ids: _expected, ...saved } = patch;
+      const saved = { ...patch };
+      delete saved.expected_member_ids;
       const updated = { ...team, ...saved };
       setTeams((prev) => prev.map((x) => (x.id === team.id ? updated : x)));
       invalidateTeamCaches();

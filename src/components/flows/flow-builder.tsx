@@ -561,7 +561,6 @@ function NodeCard({
   t: ReturnType<typeof useTranslations>;
 }) {
   const ord = stepOrdinal(allNodes, node.node_key);
-  const meta = NODE_META[node.node_type];
   const c = nodeColors(node.node_type);
   const hasError = issues.some((i) => i.severity === 'error');
   const tSummary = useTranslations('Flows.summary');

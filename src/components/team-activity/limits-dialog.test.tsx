@@ -77,9 +77,9 @@ it('a failed read shows an error with Retry and no form', async () => {
 });
 
 it('Save sends the version it loaded; a 409 says so and reloads', async () => {
-  const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
-    answer({ error: 'x', code: 'STALE' }, 409)
-  );
+  const fetchMock = vi.fn<
+    (url: string, init: RequestInit) => Promise<ReturnType<typeof answer>>
+  >(async () => answer({ error: 'x', code: 'STALE' }, 409));
   vi.stubGlobal('fetch', fetchMock);
   const onStale = vi.fn();
   const onSaved = vi.fn();
