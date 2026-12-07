@@ -29,9 +29,9 @@ on every PR. It does *not* run `format:check`.
   tree has never been fully formatted — a repo-wide run rewrites ~360
   files and buries your diff. Format only what you touched:
   `npx prettier --write <path>`.
-- **Lint is a gate.** As of 2026-10-12 (`9c029cd`) the tree lints with
-  0 errors and ~32 pre-existing warnings (mostly unused vars and unused
-  `eslint-disable` directives), so any *error* is yours. Don't use
+- **Lint is a gate.** As of 2026-12-07 the tree lints with 0 errors and 0
+  warnings, and `npm run lint` fails on a warning (`--max-warnings=0`), so
+  anything it reports is yours: fix it in code, not with a disable. Don't use
   `git stash` to compare against a clean tree — worktrees share one stash
   stack; set your change aside as a patch file instead.
 - **The test environment is `node`, with no jsdom.** `*.test.tsx` files

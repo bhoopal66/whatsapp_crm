@@ -168,7 +168,12 @@ export function SettingsOverview({
     // /api/whatsapp/config now answers them with a 403, so the request
     // would be a guaranteed-useless round trip.
     (async () => {
-      if (!canOpenSection('whatsapp', authNow.profileLoading ? null : authNow.accountRole)) {
+      if (
+        !canOpenSection(
+          'whatsapp',
+          authNow.profileLoading ? null : authNow.accountRole
+        )
+      ) {
         setWhatsappLoading(false);
         return;
       }
@@ -197,7 +202,13 @@ export function SettingsOverview({
 
     // AI status — admin-only like the AI Agents category itself.
     (async () => {
-      if (!canOpenSection('ai', authNow.profileLoading ? null : authNow.accountRole)) return;
+      if (
+        !canOpenSection(
+          'ai',
+          authNow.profileLoading ? null : authNow.accountRole
+        )
+      )
+        return;
       try {
         const res = await fetch('/api/ai/config', { cache: 'no-store' });
         const data = await res.json();
