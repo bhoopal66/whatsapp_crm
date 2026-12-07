@@ -311,7 +311,16 @@ function MineTab({ banks }: { banks: readonly DeskBank[] }) {
                 onClick={() => setFilter(f)}
               >
                 {tu(`mine.filter.${f}`)}
-                <span className="ms-1 tabular-nums opacity-80">
+                {/* Set back only on an unselected filter: at 80% the count
+                    on the selected (filled) one fell to 3.8:1 in light mode,
+                    below the 4.5:1 rule. */}
+                <span
+                  className={
+                    filter === f
+                      ? 'ms-1 tabular-nums'
+                      : 'ms-1 tabular-nums opacity-80'
+                  }
+                >
                   {counts[f]}
                 </span>
               </Button>
@@ -350,9 +359,9 @@ function MineTab({ banks }: { banks: readonly DeskBank[] }) {
         const heading = dayHeading(g, locale);
         return (
           <section key={g.day || 'unknown'} className="space-y-2">
-            <h3 className="text-muted-foreground text-sm font-semibold">
+            <h2 className="text-muted-foreground text-sm font-semibold">
               {tu(heading.key, heading.values)}
-            </h3>
+            </h2>
             {g.items.map((i) => (
               <MineRow
                 key={i.itemId}

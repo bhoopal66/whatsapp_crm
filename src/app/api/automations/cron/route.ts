@@ -402,14 +402,19 @@ function scheduleCaseReview() {
  * logged and the lease returns the rest to the queue.
  */
 const docReadingDue = everyInterval(60_000);
+// A read in progress at the 45 s deadline can run on, and Tesseract is
+// CPU-heavy: a second tick must not start beside it. A skipped call is null.
+const docReadingOnce = singleFlight(() => runDocReadingTickNow(), null, {
+  staleAfterMs: 5 * 60_000,
+});
 
 function scheduleDocReading() {
   try {
     if (!docReadingDue()) return;
     after(async () => {
       try {
-        const out = await runDocReadingTickNow();
-        if (out.claimed > 0)
+        const out = await docReadingOnce();
+        if (out && out.claimed > 0)
           console.log('[automations-cron] document reading', out);
       } catch (err) {
         console.error(

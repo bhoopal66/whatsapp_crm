@@ -20,7 +20,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
-import { TASK_COLUMNS, loadPeople, serializeTask } from '@/lib/api/v1/deals';
+import {
+  PERSONAL_CHAT_TASK_FILTERS,
+  TASK_COLUMNS,
+  TASK_READ_SELECT,
+  loadPeople,
+  serializeTask,
+} from '@/lib/api/v1/deals';
 import { parseApiTaskPatch, taskUpdateRow } from '@/lib/api/v1/task-patch';
 import { isUuid } from '@/lib/chat/mentions';
 import { TASK_HOLDER_ROLES } from '@/lib/tasks/system';
@@ -33,11 +39,15 @@ async function readTask(
   accountId: string,
   id: string
 ): Promise<Row | null> {
+  // A task on a personal chat reads as unknown (TASK_READ_SELECT), so
+  // GET answers 404 and PATCH stops here, before any write.
   const { data, error } = await db
     .from('tasks')
-    .select(TASK_COLUMNS)
+    .select(TASK_READ_SELECT)
     .eq('id', id)
     .eq('account_id', accountId)
+    .is(PERSONAL_CHAT_TASK_FILTERS.embedIsNull, null)
+    .or(PERSONAL_CHAT_TASK_FILTERS.keep)
     .maybeSingle();
   if (error) throw error;
   return (data as Row | null) ?? null;

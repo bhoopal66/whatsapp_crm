@@ -332,7 +332,8 @@ contact in another account returns `404`.
 
 List conversations, newest first. Scope: `conversations:read`.
 Paginated. Optional filters:
-- `?status=` (`open` / `pending` / `closed`) and `?contact_id=`;
+- `?status=` (`open` / `pending` / `closed`; any other value is a
+  `400`, as is a filter given twice) and `?contact_id=`;
 - `?assigned_to=`: the assigned agent's user id, or `none` for
   unassigned chats;
 - `?chat_tag_id=`: a tag id from [`GET /api/v1/chat-tags`](#get-apiv1chat-tags),
@@ -387,7 +388,16 @@ appears with the tag it belongs to. The embedded contact has the same
 
 Chats on staff members' personal WhatsApp numbers are private: they never
 appear in the conversation endpoints (a personal chat's id answers `404`),
-in its messages, or in webhook deliveries.
+in its messages, or in webhook deliveries. A task set on a personal chat
+is as private as the chat: the task endpoints never list it, and its id
+answers `404` to a read or a change.
+
+Everything else is read as an admin of the workspace reads it. Contacts
+are workspace-wide: a person who has only ever written to a staff
+member's personal number is still a contact here (name and phone),
+without that chat. Chats the workspace handles in its HR inbox are
+conversations like any other: give `conversations:read` and
+`messages:read` only to an integration that may read them.
 
 ### `POST /api/v1/contacts/{id}/opt-out`
 
@@ -444,6 +454,9 @@ recording }`.
   `null`.
 - `recording` says whether a recording exists (`none`, `pending`,
   `fetched`, `held`, `failed`); the recording itself is never served.
+- `conversation_id` is `null` when the call has no chat, and also when
+  its chat is on a staff member's personal number: the API never names
+  one, and filtering by such a chat's id answers an empty list.
 
 Filters: `contact_id`, `conversation_id`, `deal_id`, `agent` (a user
 id), `direction`, `status`, `missed` (`true` / `false`), `since` and
@@ -552,7 +565,8 @@ Paginated. Each message includes its `direction` (`inbound` /
 `content_*`. The conversation is verified to belong to your account
 first (`404` otherwise). A file's `media_url` is a link that works for
 24 hours: download the file rather than storing the link, and read the
-message again for a new one. It is `null` when no link could be made.
+message again for a new one. It is `null` when no link could be made,
+and for a stored link that is not a public `https` address.
 
 ### `POST /api/v1/broadcasts`
 
@@ -1012,7 +1026,7 @@ Scope: `deals:write`. Opens a deal and answers it in the shape above
 | `title` | Required, 1 to 200 characters |
 | `pipeline_id` | Optional when the workspace has one pipeline, or when `stage_id` is given |
 | `stage_id` | Optional; defaults to the pipeline's first stage |
-| `conversation_id`, `contact_id` | Optional links in this workspace (a personal chat is not found) |
+| `conversation_id`, `contact_id` | Optional links in this workspace (a personal chat is not found). Given together, `contact_id` must be the chat's own contact: otherwise `400 bad_request` and nothing is created |
 | `value`, `currency`, `expected_close_date`, `notes`, `status` | As for `PATCH`; the currency defaults to the workspace's |
 | `owner` | Optional user id of an active staff member |
 
@@ -1110,7 +1124,7 @@ notification.
 | `note` | Optional, at most 4000 characters |
 | `kind` | `follow_up` (default) or `callback` |
 | `due_at` | Optional ISO 8601 time **with a time zone** |
-| `conversation_id`, `contact_id`, `deal_id` | Optional links, each in this workspace (a personal chat is not found) |
+| `conversation_id`, `contact_id`, `deal_id` | Optional links, each in this workspace (a personal chat is not found). Given together they must name one customer: a `contact_id` that is not the chat's or the deal's contact, or a chat and a deal of different contacts, is `400 bad_request` and nothing is created |
 | `assigned_to` | Optional user id of an active staff member (owner, admin, team leader or agent) |
 
 With no `assigned_to`, a task about a conversation goes to that
@@ -1125,7 +1139,8 @@ bad_request` and nothing is created.
 ### `GET /api/v1/tasks/{id}`
 
 Scope: `tasks:read`. One task, in the shape above. A task of another
-workspace, or a malformed id, is `404 not_found`.
+workspace, a task on a personal chat, or a malformed id, is
+`404 not_found`.
 
 ### `PATCH /api/v1/tasks/{id}`
 

@@ -29,9 +29,9 @@ on every PR. It does *not* run `format:check`.
   tree has never been fully formatted — a repo-wide run rewrites ~360
   files and buries your diff. Format only what you touched:
   `npx prettier --write <path>`.
-- **Lint is a gate.** As of 2026-10-12 (`9c029cd`) the tree lints with
-  0 errors and ~32 pre-existing warnings (mostly unused vars and unused
-  `eslint-disable` directives), so any *error* is yours. Don't use
+- **Lint is a gate.** As of 2026-12-07 the tree lints with 0 errors and 0
+  warnings, and `npm run lint` fails on a warning (`--max-warnings=0`), so
+  anything it reports is yours: fix it in code, not with a disable. Don't use
   `git stash` to compare against a clean tree — worktrees share one stash
   stack; set your change aside as a patch file instead.
 - **The test environment is `node`, with no jsdom.** `*.test.tsx` files
@@ -161,7 +161,7 @@ module gets its own file and one line here; don't grow this file.
 - **Submission groups** (`lib/submission-groups/*`, 115, 136, 141, 173–174) → `submission-groups.md`. Writes are `sg_*` RPCs only; `sg_rule_can_read` ↔ `rules.ts`.
 - **Customer documents** (`lib/customer-docs/*`, 178) → `customer-documents.md`. Recording never throws; the NAS copier never runs in the app.
 - **Document reading** (`lib/doc-reading/*`, 386) → `doc-reading.md`. No Jev, no escalation; text read from an enhanced copy is never trusted until a person confirms it (`needs_check`); the original is never changed.
-- **WhatsApp history import** (`lib/wa-history/*`, `scripts/wa-extractor`, 400–401) → `wa-history.md`. Never writes to `messages`, never sends; extraction only in the locked-down sidecar and the backup key only in memory; writes are service-role `wa_history_*` RPCs, reads RLS + `can_view_contact`.
+- **WhatsApp history import** (`lib/wa-history/*`, `scripts/wa-extractor`, 400–401, 405) → `wa-history.md`. Never writes to `messages`, never sends; extraction only in the locked-down sidecar and the backup key only in memory; writes are service-role `wa_history_*` RPCs, reads RLS + `can_view_contact`.
 - **Conversion chance** (`lib/conversion/*`, `scripts/conversion-server`, 387) → `conversion-chance.md`. On demand only; the DeepMost network is never altered (Taamul adjustments live in `constants.ts`, pinned to the operator doc); chat read through the caller's RLS, signals by one fixed service-role rule, a case-derived score readable only with `case_rls_can_read`; `assertAiTransfer` (`conversion_score`) before the sidecar; never a personal chat; scores hold no text.
 - **Departments** (`lib/auth/departments.ts`, 192) → `departments.md`. Defaults in SQL and `DEPARTMENT_DEFAULTS`; restriction is layout/API, not RLS.
 - **HR workflows** (`lib/hr/*`, 200–203, 212–213, 215, 226) → `hr-workflows.md`. No new visibility (`hr_can_see`); AI drafts never send; restating migrations: apply in order, once.
@@ -170,7 +170,7 @@ module gets its own file and one line here; don't grow this file.
 - **Cases** (`lib/cases/*`, 122–130, 134, 179–187, 214, 225, 356) → `cases.md`. Check the case's account against the ACTIVE account before any service-role call.
 - **Case desk** (`lib/desk/*`, 220, 229–235, 248) → `case-desk.md`. Check character lives in SQL and TS; `DESK_REFUSALS` read from the migration.
 - **Health and metrics** (`lib/metrics/*`, 228) → `health-metrics.md`. `/api/healthz` never touches the database; edge-refusal counting never changes the answer.
-- **Privacy, PDPL** (`lib/privacy/*`, 221–224, 229) → `privacy.md`. Every table is in `data-map.ts`; a new AI call path calls `assertAiTransfer`.
+- **Privacy, PDPL** (`lib/privacy/*`, 221–224, 229, 406) → `privacy.md`. Every table is in `data-map.ts`; a new AI call path calls `assertAiTransfer`.
 - **OpenDesk / Taamul sales** (`lib/taamul-sales/*`, 139) → `opendesk.md`. HMAC before parsing; synchronous on purpose; never log a payload.
 - **Coordinators** (`lib/coordinators/*`, 133) → `coordinators.md`. Not a role; `can_view_conversation`/`can_view_contact` deliberately unchanged.
 - **CRM memory and vault** (`lib/memory/*`, `lib/vault/*`, 121, 129) → `memory-vault.md`. Redact (and tokenise) before storing; the app encrypts, never the DB.

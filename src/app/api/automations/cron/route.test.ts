@@ -38,6 +38,7 @@ const h = vi.hoisted(() => ({
   hrSweep: vi.fn(),
   automsgDrain: vi.fn(),
   notetaker: vi.fn(),
+  docTick: vi.fn(),
   groupRetry: vi.fn(),
   personalHistory: vi.fn(),
   personalGroups: vi.fn(),
@@ -184,11 +185,7 @@ vi.mock('@/lib/api/v1/message-keys', () => ({
 }));
 vi.mock('@/lib/pbx/housekeeping', () => ({ runPbxCron: h.pbx }));
 vi.mock('@/lib/doc-reading/server', () => ({
-  runDocReadingTickNow: vi.fn(async () => ({
-    claimed: 0,
-    settled: {},
-    stoppedEarly: false,
-  })),
+  runDocReadingTickNow: h.docTick,
 }));
 vi.mock('@/lib/chat/file-cleanup', () => ({ runChatFileSweep: h.chatFiles }));
 vi.mock('@/lib/wa-history/housekeeping', () => ({
@@ -267,6 +264,9 @@ beforeEach(() => {
   h.notetaker
     .mockReset()
     .mockResolvedValue({ checked: 0, finished: 0, failed: 0 });
+  h.docTick
+    .mockReset()
+    .mockResolvedValue({ claimed: 0, settled: {}, stoppedEarly: false });
   h.automsgNudges.mockReset().mockResolvedValue(0);
   h.personalHistory.mockReset().mockResolvedValue(undefined);
   h.personalGroups.mockReset().mockResolvedValue(undefined);
@@ -1789,5 +1789,37 @@ describe('GET /api/automations/cron — desk group retries', () => {
     await GET(req());
     await runAfter();
     expect(h.groupRetry).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('GET /api/automations/cron — document reading', () => {
+  it('starts no second tick while the first is still running', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    let finish!: () => void;
+    h.docTick.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          finish = () => done({ claimed: 0, settled: {}, stoppedEarly: false });
+        })
+    );
+    // The first tick hangs, so its callback is started, not awaited.
+    await GET(req());
+    h.afterCallbacks.splice(0).forEach((cb) => void cb());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.docTick).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:01:00Z'));
+    await GET(req());
+    h.afterCallbacks.splice(0).forEach((cb) => void cb());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.docTick).toHaveBeenCalledTimes(1);
+
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(new Date('2026-09-29T13:02:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.docTick).toHaveBeenCalledTimes(2);
   });
 });

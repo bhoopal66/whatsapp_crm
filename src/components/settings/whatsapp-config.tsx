@@ -275,7 +275,7 @@ export function WhatsAppConfig({
     if (loadedAccountIdRef.current === accountId) return;
     loadedAccountIdRef.current = accountId;
     fetchConfig(accountId);
-  }, [authLoading, profileLoading, user?.id, accountId, fetchConfig]);
+  }, [authLoading, profileLoading, user, accountId, fetchConfig]);
 
   async function handleToggleMirrorMedia(next: boolean) {
     if (!config || !accountId || savingMirror) return;
@@ -790,7 +790,7 @@ export function WhatsAppConfig({
         </div>
 
         {/* Setup guide */}
-        <aside className="space-y-4">
+        <div className="space-y-4">
           <Card className="bg-card border-border">
             <CardHeader>
               <CardTitle className="text-foreground text-base">
@@ -864,7 +864,9 @@ export function WhatsAppConfig({
                 <CardDescription>{t('webhookDesc')}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
-                <Label className="text-xs">{t('webhookUrl')}</Label>
+                <Label id="wa-webhook-url-label" className="text-xs">
+                  {t('webhookUrl')}
+                </Label>
                 {webhookHooks.map((hook) => (
                   <div key={hook.url} className="space-y-1">
                     <p
@@ -883,6 +885,7 @@ export function WhatsAppConfig({
                     <div className="flex gap-2">
                       <Input
                         readOnly
+                        aria-labelledby="wa-webhook-url-label"
                         value={hook.url}
                         className={
                           'font-mono text-xs' +
@@ -912,7 +915,7 @@ export function WhatsAppConfig({
               </CardContent>
             </Card>
           )}
-        </aside>
+        </div>
       </div>
     </section>
   );

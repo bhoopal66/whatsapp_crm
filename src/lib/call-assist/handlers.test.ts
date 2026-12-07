@@ -115,11 +115,39 @@ describe('call_read', () => {
     const steps = service.log
       .filter((l) => /^call_(transcripts|access_log)$/.test(l.table))
       .map((l) => `${l.table}:${l.op}`);
+    // Before the log: the state, then whether there is text (no text read).
     expect(steps).toEqual([
+      'call_transcripts:select',
       'call_transcripts:select',
       'call_access_log:insert',
       'call_transcripts:select',
     ]);
+  });
+
+  it('loads no text before the access-log row exists', async () => {
+    await handlers().call_read({ callId: CALL }, CTX);
+    const at = service.log.findIndex((l) => l.table === 'call_access_log');
+    expect(at).toBeGreaterThan(-1);
+    const reads = service.log
+      .map((l, i) => ({ ...l, i }))
+      .filter((l) => l.table === 'call_transcripts');
+    const hasBody = (l: { cols?: string }) =>
+      (l.cols ?? '').split(/,\s*/).includes('body');
+    for (const l of reads.filter((l) => l.i < at))
+      expect(hasBody(l)).toBe(false);
+    expect(reads.filter((l) => l.i > at).some(hasBody)).toBe(true);
+  });
+
+  it('reads no text for a done transcript with an empty body, and logs nothing', async () => {
+    service.tables.call_transcripts = [
+      { call_id: CALL, account_id: A, status: 'done', body: '' },
+    ];
+    expect(await code(handlers().call_read({ callId: CALL }, CTX))).toBe(
+      'no_transcript'
+    );
+    expect(service.tables.call_access_log).toEqual([]);
+    for (const l of service.log.filter((l) => l.table === 'call_transcripts'))
+      expect((l.cols ?? '').split(/,\s*/)).not.toContain('body');
   });
 });
 

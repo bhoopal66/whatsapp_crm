@@ -177,7 +177,9 @@ export function RoutesCard({
             <TableHead>{t('routes.number')}</TableHead>
             <TableHead>{t('routes.nameOnPbx')}</TableHead>
             <TableHead>{t('routes.workspace')}</TableHead>
-            <TableHead className="w-10" />
+            <TableHead className="w-10">
+              <span className="sr-only">{t('routes.actions')}</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

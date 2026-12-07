@@ -17,6 +17,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { translateText, translationModel } from '@/lib/ai/translate';
 import { logAiUsage, logFailedAiUsage } from '@/lib/ai/usage';
 import { supabaseAdmin } from '@/lib/ai/admin-client';
+import { notSalesChat } from '@/lib/ai/not-sales-chat';
 import { UNPRICED_CALL_MICROS } from '@/lib/ai/model-prices';
 import { refundAiSpend, reserveAiSpend } from '@/lib/ai/spend-cap';
 import { AiError, type AiConfig } from '@/lib/ai/types';
@@ -250,19 +251,66 @@ export async function loadSignals(
   };
 }
 
+/** A loaded message plus the line it arrived on; never sent or stored. */
+type ReadMessage = TranscriptMessage & { channel_id?: string | null };
+
 /** The chat's messages, newest MESSAGE_READ_LIMIT, through the caller's RLS. */
 export async function readMessages(
   db: SupabaseClient,
   conversationId: string
-): Promise<TranscriptMessage[]> {
+): Promise<ReadMessage[]> {
   const { data, error } = await db
     .from('messages')
-    .select('id, sender_type, content_type, content_text, created_at')
+    .select(
+      'id, sender_type, content_type, content_text, created_at, channel_id'
+    )
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .limit(MESSAGE_READ_LIMIT);
   if (error) throw new Error(`messages read: ${error.code}`);
-  return (data ?? []) as TranscriptMessage[];
+  return (data ?? []) as ReadMessage[];
+}
+
+/** Only the lines of the messages `readMessages` would load (same order, limit). */
+export async function readChannelIds(
+  db: SupabaseClient,
+  conversationId: string
+): Promise<(string | null)[]> {
+  const { data, error } = await db
+    .from('messages')
+    .select('channel_id')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false })
+    .limit(MESSAGE_READ_LIMIT);
+  if (error) throw new Error(`messages read: ${error.code}`);
+  return ((data ?? []) as { channel_id?: string | null }[]).map(
+    (r) => r.channel_id ?? null
+  );
+}
+
+/**
+ * True when any of these messages came in on an HR line: the same
+ * per-channel check as the knowledge learner. An unreadable answer throws.
+ */
+export async function onAnyHrLine(
+  admin: SupabaseClient,
+  conversationId: string,
+  channels: readonly (string | null | undefined)[]
+): Promise<boolean> {
+  const distinct = new Set(
+    channels.filter((c): c is string => typeof c === 'string' && c !== '')
+  );
+  for (const channel of distinct)
+    if (
+      await notSalesChat(admin, {
+        conversationId,
+        inboxDepartment: null,
+        inboundChannelId: channel,
+        readOnly: true,
+      })
+    )
+      return true;
+  return false;
 }
 
 function sha256(text: string): string {
@@ -467,6 +515,16 @@ export async function runConversionCheck(args: {
   const all = await readMessages(db, conversation.id);
   const turns = pickTurns(all);
   if (turns.length === 0) throw new ConversionError('no_messages', 422);
+  // A chat that arrived on an HR line is not a sales chat: before any
+  // translation, provider call, spend or sidecar call.
+  if (
+    await onAnyHrLine(
+      admin,
+      conversation.id,
+      all.map((x) => x.channel_id)
+    )
+  )
+    throw new ConversionError('not_sales_chat', 409);
 
   const signals = await loadSignals(admin, conversation, all);
   const { english } = await englishFor(

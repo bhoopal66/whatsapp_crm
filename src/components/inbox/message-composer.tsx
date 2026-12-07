@@ -926,17 +926,15 @@ export function MessageComposer({
       }
       if (!res.ok) {
         if (data.code === 'ai_not_configured') {
-          toast.error(
-            "AI isn't set up yet — enable it in AI Agents → Assistant."
-          );
+          toast.error(t('draftNotConfigured'));
         } else {
-          toast.error(data.error ?? "Couldn't draft a reply.");
+          toast.error(data.error ?? t('draftFailed'));
         }
         return;
       }
       const draftText = typeof data.draft === 'string' ? data.draft.trim() : '';
       if (!draftText) {
-        toast.error("The assistant didn't return a reply.");
+        toast.error(t('draftNoReply'));
         return;
       }
       // Only over the text it was asked about: anything typed while the
@@ -977,7 +975,7 @@ export function MessageComposer({
         }
       });
     } catch {
-      toast.error("Couldn't reach the AI assistant.");
+      toast.error(t('draftReachFailed'));
     } finally {
       setDraftWork((w) => endWork(w, requestedChat));
     }

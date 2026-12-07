@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { openCopilotStream } from '@/lib/copilot/agent';
+import { boundedLines, COPILOT_STREAM_MAX_MS } from '@/lib/copilot/bounded-lines';
 import { readCopilotConfig } from '@/lib/copilot/config';
 import { openSession } from '@/lib/copilot/token';
 
@@ -41,7 +42,7 @@ export async function GET(request: Request) {
         { error: 'The Copilot did not answer' },
         { status: res.status === 404 ? 404 : 502 }
       );
-    return new Response(res.body, {
+    return new Response(boundedLines(res.body as ReadableStream<Uint8Array>, COPILOT_STREAM_MAX_MS), {
       headers: {
         'Content-Type': 'application/x-ndjson; charset=utf-8',
         'Cache-Control': 'no-store',

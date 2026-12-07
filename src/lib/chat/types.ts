@@ -225,6 +225,11 @@ export interface SharedSnapshot {
     createdAt: string;
   }[];
   takenAt: string | null;
+  /**
+   * The customer was erased (406): the copy holds only `taken_at`, and
+   * the card shows that alone.
+   */
+  erased: boolean;
 }
 
 export interface SharedCard {
@@ -535,6 +540,7 @@ export function toSharedCard(r: Row): SharedCard {
         }
       ),
       takenAt: opt(s.taken_at),
+      erased: s.erased === true,
     },
     canOpen: r.can_open === true,
     chatTag: toTagRef(r.chat_tag),

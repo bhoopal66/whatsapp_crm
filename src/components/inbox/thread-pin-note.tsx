@@ -15,6 +15,7 @@ import { paletteFor } from '@/lib/insights/palette';
 import { pinClearedHow, pinNoteReason } from '@/lib/insights/tag-note';
 import { cn } from '@/lib/utils';
 import type { ConversationEvent } from '@/types';
+import { threadTime } from '@/lib/inbox/thread-time';
 
 export function ThreadPinNote({
   event,
@@ -26,10 +27,7 @@ export function ThreadPinNote({
   isMe: boolean;
 }) {
   const t = useTranslations('TagSuggest.pin');
-  const time = new Date(event.created_at).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const time = threadTime(event.created_at);
   const set = event.kind === 'insight_attention_set';
   const reason = pinNoteReason(event.details);
   const who = isMe ? t('you') : actorName || t('someone');

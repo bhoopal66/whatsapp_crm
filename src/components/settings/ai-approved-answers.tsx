@@ -852,7 +852,7 @@ function EditEntryDialog({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>{t('edit.status')}</Label>
+                <Label id="kb-status-label">{t('edit.status')}</Label>
                 <Select
                   value={draft.status}
                   onValueChange={(v) => {
@@ -860,7 +860,10 @@ function EditEntryDialog({
                   }}
                   disabled={readOnly}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger
+                    className="w-full"
+                    aria-labelledby="kb-status-label"
+                  >
                     <SelectValue>{t(`status.${draft.status}`)}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>

@@ -24,7 +24,7 @@ export default function ForgotPasswordPage() {
             <KeyRound className="text-primary h-6 w-6" />
           </div>
           <CardTitle className="text-foreground text-xl">
-            {t('title')}
+            <h1>{t('title')}</h1>
           </CardTitle>
           <CardDescription className="text-muted-foreground">
             {t('description')}

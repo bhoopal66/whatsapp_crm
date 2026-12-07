@@ -6,6 +6,11 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import {
+  readTranscriptState,
+  transcriptHasBody,
+} from '@/lib/pbx/transcript-state';
+
 import { CALL_COLUMNS } from './calls';
 
 type Row = Record<string, unknown>;
@@ -30,48 +35,27 @@ export async function readApiCall(
 
 export type TranscriptStatus = 'none' | 'working' | 'done' | 'failed';
 
-export interface TranscriptRow {
-  status: 'working' | 'done' | 'failed';
-  body: string | null;
-  language: string | null;
-  error: string | null;
-}
-
-/** The call's transcript row (service role), or null when there is none. */
-export async function readTranscript(
-  db: SupabaseClient,
-  accountId: string,
-  callId: string
-): Promise<TranscriptRow | null> {
-  const { data, error } = await db
-    .from('call_transcripts')
-    .select('status, body, language, error')
-    .eq('call_id', callId)
-    .eq('account_id', accountId)
-    .maybeSingle();
-  // Before 357 the table is missing: there is no transcript.
-  if (error) return null;
-  return (data as TranscriptRow | null) ?? null;
-}
-
 /**
  * What a client may know without reading the text. A recording that
  * playback refuses (held, a bank's number) has a rotating 'unplayable'
  * row; to the client that is a call with no transcript, as in the app.
+ * The text is never loaded here (no access-log row exists for this
+ * read): whether a done transcript has any is asked in the query.
  */
-export function statusOf(row: TranscriptRow | null): TranscriptStatus {
-  if (!row || (row.status === 'failed' && row.error === 'unplayable'))
-    return 'none';
-  if (row.status === 'done' && !row.body) return 'none';
-  return row.status;
-}
-
 export async function transcriptStatus(
   db: SupabaseClient,
   accountId: string,
   callId: string
 ): Promise<TranscriptStatus> {
-  return statusOf(await readTranscript(db, accountId, callId));
+  const state = await readTranscriptState(db, accountId, callId);
+  if (!state || (state.status === 'failed' && state.error === 'unplayable'))
+    return 'none';
+  if (
+    state.status === 'done' &&
+    !(await transcriptHasBody(db, accountId, callId))
+  )
+    return 'none';
+  return state.status;
 }
 
 /**

@@ -447,9 +447,12 @@ export function TemplateManager() {
     try {
       // Removes the row here only. Meta's own delete takes every language
       // and blocks the name for 30 days, so nothing here calls it.
-      const res = await fetch(`/api/whatsapp/templates/${encodeURIComponent(target.id)}`, {
-        method: 'DELETE',
-      });
+      const res = await fetch(
+        `/api/whatsapp/templates/${encodeURIComponent(target.id)}`,
+        {
+          method: 'DELETE',
+        }
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data?.error || `Delete failed (HTTP ${res.status})`);
@@ -665,7 +668,7 @@ export function TemplateManager() {
                                 ? 'text-warning'
                                 : 'text-destructive'
                           }`}
-                          title="Meta quality score"
+                          title={t('qualityScoreTitle')}
                         >
                           {template.quality_score}
                         </span>
@@ -822,7 +825,12 @@ export function TemplateManager() {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('category')}</Label>
+                <Label
+                  id="template-category-label"
+                  className="text-muted-foreground"
+                >
+                  {t('category')}
+                </Label>
                 <Select
                   value={form.category}
                   onValueChange={(val) =>
@@ -831,8 +839,12 @@ export function TemplateManager() {
                       category: val as MessageTemplate['category'],
                     })
                   }
+                  items={CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
                 >
-                  <SelectTrigger className="border-border text-foreground w-full">
+                  <SelectTrigger
+                    className="border-border text-foreground w-full"
+                    aria-labelledby="template-category-label"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-border">
@@ -881,7 +893,12 @@ export function TemplateManager() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('header')}</Label>
+              <Label
+                id="template-header-label"
+                className="text-muted-foreground"
+              >
+                {t('header')}
+              </Label>
               <Select
                 value={form.header_format}
                 onValueChange={(val) =>
@@ -896,8 +913,24 @@ export function TemplateManager() {
                     header_format: (val || 'none') as HeaderFormat,
                   })
                 }
+                items={HEADER_FORMATS.map((type) => ({
+                  value: type,
+                  label:
+                    type === 'none'
+                      ? t('headerNone')
+                      : type === 'text'
+                        ? t('headerText')
+                        : type === 'image'
+                          ? t('headerImage')
+                          : type === 'video'
+                            ? t('headerVideo')
+                            : t('headerDocument'),
+                }))}
               >
-                <SelectTrigger className="border-border text-foreground w-full">
+                <SelectTrigger
+                  className="border-border text-foreground w-full"
+                  aria-labelledby="template-header-label"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-popover border-border">
@@ -925,7 +958,7 @@ export function TemplateManager() {
                 <div className="mt-2 space-y-2">
                   <Input
                     id="template-header-text"
-                    aria-label="Header text"
+                    aria-label={t('headerTextAria')}
                     placeholder={t.raw('headerTextPlaceholder')}
                     value={form.header_content}
                     onChange={(e) =>
@@ -995,7 +1028,7 @@ export function TemplateManager() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={browserMediaUrl(form.header_media_url)}
-                      alt="Header sample"
+                      alt={t('headerSampleAlt')}
                       className="border-border max-h-28 rounded-md border object-contain"
                     />
                   )}
@@ -1114,8 +1147,17 @@ export function TemplateManager() {
                             if (!val) return;
                             changeButtonType(i, val as TemplateButton['type']);
                           }}
+                          items={[
+                            { value: 'QUICK_REPLY', label: t('btnQuickReply') },
+                            { value: 'URL', label: t('btnUrl') },
+                            { value: 'PHONE_NUMBER', label: t('btnPhone') },
+                            { value: 'COPY_CODE', label: t('btnCopyCode') },
+                          ]}
                         >
-                          <SelectTrigger className="border-border text-foreground h-8 w-40 text-xs">
+                          <SelectTrigger
+                            className="border-border text-foreground h-8 w-40 text-xs"
+                            aria-label={t('buttonType')}
+                          >
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent className="bg-popover border-border">

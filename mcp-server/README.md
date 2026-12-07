@@ -30,6 +30,7 @@ write guards:
 | `TAAMUL_API_KEY`           | yes      | An API key from the dashboard                                  |
 | `TAAMUL_ENABLE_WRITES`     | no       | `true` to expose contact writes + message sending             |
 | `TAAMUL_ENABLE_BROADCASTS` | no       | `true` to expose mass broadcasts (needs `TAAMUL_ENABLE_WRITES`) |
+| `TAAMUL_ALLOW_INSECURE_HTTP` | no     | `true` to allow a plain `http://` base URL on a private network you trust (`localhost` is always allowed) |
 
 ### Getting the server
 

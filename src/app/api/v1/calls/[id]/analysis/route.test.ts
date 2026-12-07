@@ -11,6 +11,8 @@ const m = vi.hoisted(() => ({
   analyses: [] as (Record<string, unknown> | null)[],
   inserts: [] as Record<string, unknown>[],
   insertError: null as { code: string } | null,
+  /** Every column list asked of call_analyses, in order. */
+  analysisSelects: [] as string[],
 }));
 
 vi.mock('@/lib/auth/api-context', () => ({ requireApiKey: m.requireApiKey }));
@@ -39,7 +41,11 @@ function db() {
   return {
     from(table: string) {
       const b: Record<string, unknown> = {};
-      for (const f of ['eq', 'neq', 'is', 'select']) b[f] = () => b;
+      for (const f of ['eq', 'neq', 'is']) b[f] = () => b;
+      b.select = (columns: string) => {
+        if (table === 'call_analyses') m.analysisSelects.push(columns);
+        return b;
+      };
       Object.assign(b, {
         insert: async (row: Record<string, unknown>) => {
           m.inserts.push(row);
@@ -81,6 +87,7 @@ beforeEach(() => {
   m.analyses = [ROW, ROW];
   m.inserts = [];
   m.insertError = null;
+  m.analysisSelects = [];
   key(['calls:transcripts']);
 });
 
@@ -146,5 +153,23 @@ describe('POST /api/v1/calls/{id}/analysis', () => {
     const res = await post();
     expect(res.status).toBe(409);
     expect(JSON.stringify(await res.json())).not.toContain('fees');
+  });
+
+  // An analysis is the transcript in other words: its content is loaded
+  // only after the access-log row, never to find out whether one exists.
+  it('asks whether there is an analysis without loading it, and loads it only after the log row', async () => {
+    m.insertError = { code: '55000' };
+    await post();
+    expect(m.analysisSelects).toEqual(['call_id']);
+
+    m.insertError = null;
+    m.analysisSelects = [];
+    m.analyses = [ROW, ROW];
+    expect((await post()).status).toBe(200);
+    expect(m.analysisSelects).toEqual([
+      'call_id',
+      'insights, coaching, locale, created_at',
+    ]);
+    expect(m.inserts).toHaveLength(2);
   });
 });

@@ -251,9 +251,9 @@ export function QueueTab({ banks }: { banks: readonly DeskBank[] }) {
               const h = dayHeading(g, locale);
               return (
                 <div key={g.day} className="space-y-1">
-                  <h3 className="text-muted-foreground text-xs font-medium">
+                  <h2 className="text-muted-foreground text-xs font-medium">
                     {tu(h.key, h.values)}
-                  </h3>
+                  </h2>
                   <ul className="space-y-1">
                     {g.items.map((i) => {
                       const on = i.itemId === focused?.itemId;

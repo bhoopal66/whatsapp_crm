@@ -68,6 +68,8 @@ function fakeDb() {
             updated_at: new Date().toISOString(),
             ended_at: null,
           });
+          // As in Postgres, a value given wins over the column default.
+          Object.assign(r, insert);
         }
         tables[table].push(r);
         return { data: r, error: null };
@@ -85,6 +87,12 @@ function fakeDb() {
     const q: Record<string, unknown> = {
       select: () => ((wantRows = true), q),
       eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), q),
+      neq: (c: string, v: unknown) => (filters.push((r) => r[c] !== v), q),
+      gte: (c: string, v: string) => (
+        filters.push((r) => String(r[c]) >= v),
+        q
+      ),
+      lt: (c: string, v: string) => (filters.push((r) => String(r[c]) < v), q),
       in: (c: string, vs: unknown[]) => (
         filters.push((r) => vs.includes(r[c])),
         q
@@ -204,6 +212,124 @@ describe('startSession', () => {
     expect(s.vexa).toHaveBeenCalledTimes(1);
   });
 
+  describe('a bot of this install already in the meeting (Vexa 409)', () => {
+    const CODE = 'abc-defg-hij';
+    const hoursAgo = (h: number) =>
+      new Date(Date.now() - h * 3_600_000).toISOString();
+    /** An earlier session for the same code, ended (a first try that
+     *  timed out although Vexa sent the bot). */
+    const earlier = (
+      tables: ReturnType<typeof setup>['tables'],
+      over: Row = {}
+    ) =>
+      tables.notetaker_sessions.push({
+        id: `old-${tables.notetaker_sessions.length}`,
+        account_id: ACCT,
+        requested_by: 'u1',
+        native_meeting_id: CODE,
+        status: 'failed',
+        status_detail: 'vexa_unreachable',
+        vexa_meeting_id: null,
+        created_at: hoursAgo(1),
+        ...over,
+      });
+    const startAs = (
+      deps: Parameters<typeof startSession>[0],
+      userId: string
+    ) =>
+      startSession(deps, {
+        accountId: ACCT,
+        userId,
+        code: CODE,
+        title: null,
+        contactId: null,
+      });
+    const conflict = () => new Response('{}', { status: 409 });
+    const mine = (tables: ReturnType<typeof setup>['tables']) =>
+      tables.notetaker_sessions[tables.notetaker_sessions.length - 1];
+
+    it('refuses someone else in the workspace, and never reads by the code', async () => {
+      const s = setup();
+      earlier(s.tables); // u1's bot, in the meeting
+      s.vexa.mockResolvedValueOnce(conflict());
+      await expect(startAs(s.deps, 'u2')).rejects.toMatchObject({
+        code: 'already_taken',
+        status: 409,
+      });
+      const row = mine(s.tables);
+      expect(row).toMatchObject({
+        requested_by: 'u2',
+        status: 'failed',
+        status_detail: 'already_there',
+      });
+      expect(row.ended_at).toBeTruthy();
+
+      const calls = s.vexa.mock.calls.length;
+      await refreshSession(s.deps, row as unknown as SessionRow);
+      await refreshLiveSessions(s.deps);
+      expect(s.vexa).toHaveBeenCalledTimes(calls);
+      expect(row.transcript).toBeNull();
+    });
+
+    it('a second press by the refused person is refused too', async () => {
+      const s = setup();
+      s.vexa.mockResolvedValueOnce(conflict());
+      await expect(startAs(s.deps, 'u2')).rejects.toMatchObject({
+        code: 'already_taken',
+      });
+      s.vexa.mockResolvedValueOnce(conflict());
+      await expect(startAs(s.deps, 'u2')).rejects.toMatchObject({
+        code: 'already_taken',
+      });
+    });
+
+    it('adopts the bot for its own sender, within the give-up window', async () => {
+      const s = setup();
+      earlier(s.tables);
+      s.vexa.mockResolvedValueOnce(conflict());
+      const row = await startAs(s.deps, 'u1');
+      expect(row).toMatchObject({
+        status: 'joining',
+        status_detail: 'already_there',
+      });
+      s.vexa.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 7,
+            status: 'active',
+            segments: [{ start: 0, end: 1, text: 'hello' }],
+          }),
+          { status: 200 }
+        )
+      );
+      const next = await refreshSession(s.deps, row);
+      expect(s.vexa.mock.calls[1][0]).toBe(
+        `https://vexa.example.com/transcripts/google_meet/${CODE}`
+      );
+      expect(next.vexa_meeting_id).toBe(7);
+    });
+
+    it('refuses its sender once the earlier session is past the window', async () => {
+      const s = setup();
+      earlier(s.tables, { created_at: hoursAgo(7) });
+      s.vexa.mockResolvedValueOnce(conflict());
+      await expect(startAs(s.deps, 'u1')).rejects.toMatchObject({
+        code: 'already_taken',
+      });
+      expect(mine(s.tables).status).toBe('failed');
+    });
+
+    it('refuses the same person whose earlier session is in another workspace', async () => {
+      const s = setup();
+      earlier(s.tables, { account_id: 'acct-2' });
+      s.vexa.mockResolvedValueOnce(conflict());
+      await expect(startAs(s.deps, 'u1')).rejects.toMatchObject({
+        code: 'already_taken',
+      });
+      expect(mine(s.tables).status).toBe('failed');
+    });
+  });
+
   it('marks the session failed when Vexa refuses the key', async () => {
     const s = setup();
     s.vexa.mockResolvedValueOnce(new Response('{}', { status: 401 }));
@@ -314,6 +440,55 @@ describe('refreshLiveSessions', () => {
     });
   });
 
+  /** A notes claim left by a run that died 20 minutes ago. */
+  const staleClaim = (s: ReturnType<typeof setup>) => {
+    s.tables.notetaker_sessions.push({
+      id: 'stale',
+      account_id: ACCT,
+      requested_by: 'u1',
+      native_meeting_id: 'abc-defg-hij',
+      status: 'completed',
+      transcript: [{ start: 0, end: 1, speaker: null, text: 'ok' }],
+      notes_status: 'pending',
+      notes_error: null,
+      created_at: new Date(Date.now() - 3_600_000).toISOString(),
+      updated_at: new Date(Date.now() - 20 * 60_000).toISOString(),
+      ended_at: new Date(Date.now() - 30 * 60_000).toISOString(),
+    });
+    return s.tables.notetaker_sessions[s.tables.notetaker_sessions.length - 1];
+  };
+
+  it('frees a stale notes claim and writes the notes once', async () => {
+    const s = setup();
+    const row = staleClaim(s);
+    await refreshLiveSessions(s.deps);
+    expect(s.writeNotes).toHaveBeenCalledTimes(1);
+    expect(row.notes_status).toBe('ready');
+  });
+
+  it('writes nothing when another run freed the claim first', async () => {
+    const s = setup();
+    const row = staleClaim(s);
+    // Another run frees and re-claims it between this run's read and its
+    // own freeing update: the claim is fresh again when the update runs.
+    const from = s.deps.admin.from.bind(s.deps.admin);
+    const admin = {
+      from: (t: string) => {
+        const q = from(t) as unknown as Record<string, unknown>;
+        const up = q.update as (p: Row) => unknown;
+        q.update = (p: Row) => {
+          if (p.notes_error === 'interrupted')
+            row.updated_at = new Date().toISOString();
+          return up(p);
+        };
+        return q;
+      },
+    } as unknown as SupabaseClient;
+    await refreshLiveSessions({ ...s.deps, admin });
+    expect(s.writeNotes).not.toHaveBeenCalled();
+    expect(row.notes_status).toBe('pending');
+  });
+
   it('finishes sessions whose meeting ended', async () => {
     const s = setup();
     await start(s.deps);
@@ -329,5 +504,95 @@ describe('refreshLiveSessions', () => {
     const out = await refreshLiveSessions(s.deps);
     expect(out).toMatchObject({ checked: 1, finished: 1 });
     expect(s.tables.notetaker_sessions[0].notes_status).toBe('ready');
+  });
+});
+
+describe('a start that never answered (the `sending` mark)', () => {
+  const CODE = 'abc-defg-hij';
+  const conflict = () => new Response('{}', { status: 409 });
+  const startAs = (deps: Parameters<typeof startSession>[0], userId: string) =>
+    startSession(deps, {
+      accountId: ACCT,
+      userId,
+      code: CODE,
+      title: null,
+      contactId: null,
+    });
+  /** The same client, except that ending a row as failed errors. */
+  const failedWriteDown = (db: SupabaseClient): SupabaseClient =>
+    ({
+      from: (table: string) => {
+        const q = db.from(table) as unknown as Record<string, unknown>;
+        const update = q.update as (p: Row) => unknown;
+        q.update = (p: Row) =>
+          p.status === 'failed'
+            ? { eq: async () => ({ error: { message: 'down' } }) }
+            : update(p);
+        return q;
+      },
+    }) as unknown as SupabaseClient;
+  const later = (ms: number) => () => new Date(Date.now() + ms);
+  const only = (s: ReturnType<typeof setup>) =>
+    s.tables.notetaker_sessions[0] as unknown as SessionRow;
+
+  it('is cleared once Vexa takes the request', async () => {
+    const s = setup();
+    const row = await startAs(s.deps, 'u1');
+    expect(row.status_detail).toBeNull();
+    expect(only(s)).toMatchObject({ status_detail: null, vexa_meeting_id: 42 });
+  });
+
+  it('keeps a refusal that could not be written from reading or stopping by the code', async () => {
+    const s = setup();
+    s.vexa.mockResolvedValueOnce(conflict());
+    await expect(
+      startAs({ ...s.deps, admin: failedWriteDown(s.deps.admin) }, 'u2')
+    ).rejects.toMatchObject({ code: 'already_taken' });
+    // The refusal was lost: the row is still live, and still marked.
+    expect(only(s)).toMatchObject({
+      status: 'requested',
+      status_detail: 'sending',
+    });
+    expect(s.vexa).toHaveBeenCalledTimes(1);
+
+    // While its start could still be running it is left alone.
+    expect(await refreshSession(s.deps, only(s))).toMatchObject({
+      status: 'requested',
+    });
+    expect(await stopSession(s.deps, only(s))).toMatchObject({
+      status: 'requested',
+    });
+    // After that it ends, and Vexa was never asked by the meeting code.
+    const late = { ...s.deps, now: later(2 * 60_000) };
+    expect(await refreshSession(late, only(s))).toMatchObject({
+      status: 'failed',
+      status_detail: 'interrupted',
+    });
+    expect(only(s).transcript ?? null).toBeNull();
+    expect(s.vexa).toHaveBeenCalledTimes(1);
+
+    // A second press is refused again: the lost refusal is no earlier try.
+    s.vexa.mockResolvedValueOnce(conflict());
+    await expect(startAs(s.deps, 'u2')).rejects.toMatchObject({
+      code: 'already_taken',
+    });
+    expect(s.tables.notetaker_sessions[1]).toMatchObject({
+      status: 'failed',
+      status_detail: 'already_there',
+    });
+  });
+
+  it('ends an abandoned row on Stop without telling Vexa', async () => {
+    const s = setup();
+    s.vexa.mockResolvedValueOnce(conflict());
+    await expect(
+      startAs({ ...s.deps, admin: failedWriteDown(s.deps.admin) }, 'u2')
+    ).rejects.toMatchObject({ code: 'already_taken' });
+    const late = { ...s.deps, now: later(2 * 60_000) };
+    expect(await stopSession(late, only(s))).toMatchObject({
+      status: 'failed',
+      status_detail: 'interrupted',
+    });
+    expect(s.vexa).toHaveBeenCalledTimes(1);
   });
 });

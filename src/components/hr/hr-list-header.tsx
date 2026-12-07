@@ -175,7 +175,16 @@ export function HrListHeaderView({
               >
                 {label}
                 {n !== undefined && (
-                  <span aria-hidden className="tabular-nums opacity-70">
+                  // Set back only on an unselected tab: faded on the selected
+                  // (filled) one the count fell below the 4.5:1 rule.
+                  <span
+                    aria-hidden
+                    className={
+                      filters.tab === tab
+                        ? 'tabular-nums'
+                        : 'tabular-nums opacity-70'
+                    }
+                  >
                     {n}
                   </span>
                 )}
@@ -335,7 +344,7 @@ export function HrListHeaderView({
               return (
                 <li
                   key={chip.key}
-                  className="bg-card-2 text-foreground inline-flex h-6 items-center gap-1 rounded-full border pe-1 ps-2"
+                  className="bg-card-2 text-foreground inline-flex h-6 items-center gap-1 rounded-full border ps-2 pe-1"
                 >
                   {label}
                   <button

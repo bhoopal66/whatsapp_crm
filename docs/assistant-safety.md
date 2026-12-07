@@ -7,7 +7,9 @@ guard and an audit. This is the operator contract for module 019a
 
 **Who calls it.** The inbox's Assistant panel (migration 343,
 `src/lib/chat-assist/*`, `docs/ai-agent.md`) and the case page's
-Assistant (below). It builds
+Assistant (below). Never in a personal chat (`personal_owner_id`): the
+three chat routes answer 409 `personal_chat` and the button is not
+shown. It builds
 a guard and a router per request with its own registry
 (`CHAT_ASSIST_TOOL_SPECS`): `chat_read` and `brain_search` (READ) and
 `chat_set_tag`, `chat_create_task`, `chat_assign`, `chat_add_note`,
@@ -35,7 +37,11 @@ case (after a case read check) and the old item is marked replaced, the
 same rules as `/brain`'s Replace…; a refused mark leaves the note
 saved. CRM memory (`src/lib/memory/*`) is never given to the
 Assistant (owner decision, 2026-11-28).
-No tool is DANGEROUS and none sends to a customer. Every call runs in the
+No tool is DANGEROUS and none sends to a customer. One confirmed change
+can lead to a send: `chat_set_tag` dispatches the workspace's
+`chat_tag_set` automations exactly as a person's own tag click does, and
+those may message the customer; the tag card says so before Confirm.
+Every call runs in the
 `supervised` mode, so every WRITE waits for the person: the panel shows
 it as a card, Confirm goes to `POST /api/assist/pending/[id]` and then
 `POST /api/assist/chat/[id]/run` re-issues the same call with its pending

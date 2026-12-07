@@ -1091,7 +1091,9 @@ export function ContactsPageInner({
               : t('subtitleZero')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        {/* Wraps: on a phone the three buttons do not fit one line, and
+            the last one (Add contact) used to run off the screen. */}
+        <div className="flex flex-wrap items-center gap-2">
           {canEditSettings && (
             <Button
               variant="outline"

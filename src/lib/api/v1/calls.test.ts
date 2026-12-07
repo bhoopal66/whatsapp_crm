@@ -2,7 +2,14 @@
 // recording or PBX ids; the list's filters are checked before a query.
 import { describe, expect, it } from 'vitest';
 
-import { CALL_COLUMNS, parseCallFilters, serializeCall } from './calls';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+import {
+  CALL_COLUMNS,
+  parseCallFilters,
+  personalConversationIds,
+  serializeCall,
+} from './calls';
 import { NO_PEOPLE } from './deals';
 
 const U = '33333333-3333-4333-8333-333333333333';
@@ -76,6 +83,24 @@ describe('serializeCall', () => {
     ).toBe(false);
   });
 
+  it("never names a staff member's personal chat", () => {
+    const personal = new Set(['conv-personal']);
+    expect(
+      serializeCall(
+        row({ conversation_id: 'conv-personal' }),
+        NO_PEOPLE,
+        personal
+      ).conversation_id
+    ).toBeNull();
+    expect(
+      serializeCall(
+        row({ conversation_id: 'conv-company' }),
+        NO_PEOPLE,
+        personal
+      ).conversation_id
+    ).toBe('conv-company');
+  });
+
   it('carries nothing it did not select', () => {
     const out = serializeCall(
       row({ notes: 'customer is upset', meta: { x: 1 } }),
@@ -129,4 +154,55 @@ describe('parseCallFilters times are strict', () => {
       });
     }
   );
+});
+
+describe('personalConversationIds', () => {
+  /** A `conversations` read that answers `result`, recording its filters. */
+  function db(result: { data: unknown; error: unknown }) {
+    const calls: unknown[][] = [];
+    const chain: Record<string, unknown> = {};
+    for (const m of ['select', 'eq', 'in', 'not']) {
+      chain[m] = (...args: unknown[]) => {
+        calls.push([m, ...args]);
+        return chain;
+      };
+    }
+    chain.then = (resolve: (v: unknown) => unknown) => resolve(result);
+    return {
+      calls,
+      client: { from: () => chain } as unknown as SupabaseClient,
+    };
+  }
+
+  it('asks once for the distinct ids, in the account, personal only', async () => {
+    const { client, calls } = db({ data: [{ id: 'b' }], error: null });
+    const got = await personalConversationIds(client, 'acct', [
+      'a',
+      'b',
+      'a',
+      null,
+      undefined,
+    ]);
+    expect([...got]).toEqual(['b']);
+    expect(calls).toEqual([
+      ['select', 'id'],
+      ['eq', 'account_id', 'acct'],
+      ['in', 'id', ['a', 'b']],
+      ['not', 'personal_owner_id', 'is', null],
+    ]);
+  });
+
+  it('asks nothing when no call has a chat', async () => {
+    const { client, calls } = db({ data: [], error: null });
+    expect((await personalConversationIds(client, 'acct', [null])).size).toBe(
+      0
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it('hides every chat id when the check cannot be read', async () => {
+    const { client } = db({ data: null, error: { code: '57014' } });
+    const got = await personalConversationIds(client, 'acct', ['a', 'b']);
+    expect([...got].sort()).toEqual(['a', 'b']);
+  });
 });

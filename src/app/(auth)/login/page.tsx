@@ -107,6 +107,7 @@ function LoginPageInner() {
             </div>
           ) : (
             <div className="ring-border mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm ring-1">
+              {/* eslint-disable-next-line @next/next/no-img-element -- the brand mark, served as is */}
               <img
                 src="/brand/taamul-mark.png"
                 alt="Taamul Connect"
@@ -122,7 +123,7 @@ function LoginPageInner() {
             </p>
           )}
           <CardTitle className="text-foreground text-xl">
-            {inviteToken ? t('titleAccept') : t('titleWelcome')}
+            <h1>{inviteToken ? t('titleAccept') : t('titleWelcome')}</h1>
           </CardTitle>
           <CardDescription className="text-muted-foreground">
             {inviteToken ? t('descAccept') : t('descWelcome')}

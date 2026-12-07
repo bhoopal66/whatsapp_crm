@@ -308,7 +308,9 @@ export function Step4ScheduleSend({
             <p className="text-foreground">{audienceLabel}</p>
           </div>
           <div>
-            <p className="text-muted-foreground text-xs">Estimated Reach</p>
+            <p className="text-muted-foreground text-xs">
+              {t('scheduleSend.estimatedReach')}
+            </p>
             <div className="flex items-center gap-1.5">
               {loadingReach ? (
                 <Loader2 className="text-primary h-3 w-3 animate-spin" />
@@ -530,6 +532,10 @@ export function Step4ScheduleSend({
             onFollowUpFlowIdChange(v === NO_FLOW ? null : v)
           }
           disabled={isProcessing}
+          items={[
+            { value: NO_FLOW, label: t('scheduleSend.followUpNone') },
+            ...flows.map((f) => ({ value: f.id, label: f.name })),
+          ]}
         >
           <SelectTrigger
             aria-labelledby={followUpTitleId}

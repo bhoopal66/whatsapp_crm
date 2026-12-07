@@ -15,7 +15,16 @@ notes. User guide: `docs/notetaker.md`.
   POST must be readable through the caller's RLS.
 - **One live bot per meeting code** is the partial unique index
   `notetaker_sessions_one_live`; `startSession` inserts the row before it
-  calls Vexa, so two clicks never send two bots.
+  calls Vexa, so two clicks never send two bots. Vexa's `already_there`
+  (409) answer is adopted only for the same sender, in the same workspace,
+  with an earlier session for the same meeting code inside
+  `LIVE_GIVE_UP_MS` (not one itself refused so); anyone else's session ends
+  `failed` / `already_there` and never reads a transcript by the code.
+  That answer is decided before the row exists and kept on it: a
+  first-time sender's row is `status_detail = 'sending'` until Vexa takes
+  the request, and a row still so marked (the start died, or its refusal
+  could not be written) is never read or stopped by the meeting code; it
+  ends `failed` / `interrupted` after a minute and is no earlier try.
 - **Statuses** mirror Vexa's (`status.ts` ↔ 359's CHECK; change both).
   `refreshSession` reads by Vexa's meeting id when known (a recurring Meet
   link reuses its code).

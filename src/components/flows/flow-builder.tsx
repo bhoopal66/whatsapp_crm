@@ -300,7 +300,10 @@ function TriggerPanel({
       </h2>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <div>
-          <label className="text-muted-foreground mb-1 block text-xs">
+          <label
+            id="flow-trigger-label"
+            className="text-muted-foreground mb-1 block text-xs"
+          >
             {t('whenLabel')}
           </label>
           <Select
@@ -321,8 +324,17 @@ function TriggerPanel({
                       : {},
               }))
             }
+            items={[
+              { value: 'keyword', label: t('triggerKeywordTitle') },
+              {
+                value: 'first_inbound_message',
+                label: t('triggerFirstInboundTitle'),
+              },
+              { value: 'intent', label: tm('triggerLabel') },
+              { value: 'manual', label: t('triggerManualTitle') },
+            ]}
           >
-            <SelectTrigger>
+            <SelectTrigger aria-labelledby="flow-trigger-label">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -413,7 +425,10 @@ function FallbackPanel({
       <p className="text-muted-foreground mb-3 text-xs">{t('fallbackDesc')}</p>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="md:col-span-1">
-          <label className="text-muted-foreground mb-1 block text-xs">
+          <label
+            id="flow-fallback-unknown-label"
+            className="text-muted-foreground mb-1 block text-xs"
+          >
             {t('fallbackUnknownLabel')}
           </label>
           <Select
@@ -424,8 +439,14 @@ function FallbackPanel({
                   v as BuilderState['fallback_policy']['on_unknown_reply'],
               })
             }
+            items={[
+              { value: 'ai', label: t('fallbackUnknownAi') },
+              { value: 'reprompt', label: t('fallbackUnknownReprompt') },
+              { value: 'handoff', label: t('fallbackUnknownHandoff') },
+              { value: 'ignore', label: t('fallbackUnknownIgnore') },
+            ]}
           >
-            <SelectTrigger>
+            <SelectTrigger aria-labelledby="flow-fallback-unknown-label">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -461,7 +482,10 @@ function FallbackPanel({
               />
             </div>
             <div>
-              <label className="text-muted-foreground mb-1 block text-xs">
+              <label
+                id="flow-fallback-exhaust-label"
+                className="text-muted-foreground mb-1 block text-xs"
+              >
                 {t('fallbackExhaustLabel')}
               </label>
               <Select
@@ -472,8 +496,12 @@ function FallbackPanel({
                       v as BuilderState['fallback_policy']['on_exhaust'],
                   })
                 }
+                items={[
+                  { value: 'handoff', label: t('fallbackExhaustHandoff') },
+                  { value: 'end', label: t('fallbackExhaustEnd') },
+                ]}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-labelledby="flow-fallback-exhaust-label">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -521,6 +549,7 @@ function EntryPicker({
         nodes={state.nodes}
         onChange={(key) => setState((s) => ({ ...s, entry_node_id: key }))}
         placeholder={t('entryNodePlaceholder')}
+        label={t('entryNodeTitle')}
         className="max-w-xs flex-1"
       />
     </section>
@@ -561,7 +590,6 @@ function NodeCard({
   t: ReturnType<typeof useTranslations>;
 }) {
   const ord = stepOrdinal(allNodes, node.node_key);
-  const meta = NODE_META[node.node_type];
   const c = nodeColors(node.node_type);
   const hasError = issues.some((i) => i.severity === 'error');
   const tSummary = useTranslations('Flows.summary');

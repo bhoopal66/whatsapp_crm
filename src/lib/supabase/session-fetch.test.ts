@@ -8,7 +8,9 @@ vi.mock('@supabase/ssr', () => ({
   createBrowserClient: made,
   createServerClient: made,
 }));
-const jar = vi.hoisted(() => ({ has: vi.fn((_name: string) => false) }));
+const jar = vi.hoisted(() => ({
+  has: vi.fn<(name: string) => boolean>(() => false),
+}));
 vi.mock('next/headers', () => ({ cookies: async () => jar }));
 
 import { createClient as createBrowser } from './client';

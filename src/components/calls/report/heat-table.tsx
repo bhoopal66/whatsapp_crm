@@ -107,7 +107,7 @@ export const HeatTable = memo(function HeatTable({
     );
     const content = (
       <>
-        {over && <span className="text-[10px] font-normal">{over}</span>}
+        {over && <span className="text-[11px] font-normal">{over}</span>}
         <span className="inline-flex items-center gap-0.5 tabular-nums">
           {label}
           {on && <Arrow className="size-3 shrink-0" aria-hidden />}
@@ -176,7 +176,7 @@ export const HeatTable = memo(function HeatTable({
             : f.metric(value, metric)}
         </span>
         {pair && (
-          <span dir="ltr" className="block text-[10px]">
+          <span dir="ltr" className="block text-[11px]">
             {formatMinutes(x.talkSeconds)}
           </span>
         )}
@@ -279,7 +279,7 @@ export const HeatTable = memo(function HeatTable({
             {row.person?.left && (
               <span
                 title={t('table.leftHint')}
-                className="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[10px]"
+                className="bg-muted text-muted-foreground shrink-0 rounded px-1 text-[11px]"
               >
                 {t('table.left')}
               </span>

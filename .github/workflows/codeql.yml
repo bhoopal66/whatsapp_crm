@@ -1,10 +1,12 @@
 name: CodeQL
 
 # Code scanning: GitHub's CodeQL reads the TypeScript/JavaScript (the app,
-# mcp-server/ and copilot/) and the workflow files themselves for security
-# bugs (injection into SQL, shell or HTML, open redirects, SSRF, secrets in
-# code, workflow injection, ...). Findings show under Security → Code
-# scanning and as annotations on the pull request.
+# mcp-server/ and copilot/), the Python sidecars under scripts/ (the
+# WhatsApp backup reader, the conversion scorer, the image enhancer) and
+# the workflow files themselves for security bugs (injection into SQL,
+# shell or HTML, open redirects, SSRF, path traversal, secrets in code,
+# workflow injection, ...). Findings show under Security → Code scanning
+# and as annotations on the pull request.
 #
 # It does not block a merge by itself: make "Analyze (javascript-typescript)"
 # a required check in branch protection once the first scan's findings
@@ -42,11 +44,13 @@ jobs:
       matrix:
         # `actions` checks the workflows (an untrusted PR title reaching a
         # `run:` step, an over-wide token, an unpinned action).
-        language: [javascript-typescript, actions]
+        # `python` reads the sidecars: they are small, but one of them
+        # opens phone backups, so they get the same scan as the app.
+        language: [javascript-typescript, actions, python]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # No build needed: CodeQL reads JS/TS source as is.
+      # No build needed: CodeQL reads JS/TS and Python source as is.
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
@@ -60,6 +64,7 @@ jobs:
               - .next
               - '**/*.test.ts'
               - '**/*.test.tsx'
+              - 'scripts/**/test_*.py'
               - public/meeting-effects
               - public/opus
 

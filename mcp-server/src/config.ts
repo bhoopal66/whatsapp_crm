@@ -24,6 +24,9 @@ export interface Config {
   enableBroadcasts: boolean;
 }
 
+/** Hosts where plain http never leaves the machine (URL.hostname form). */
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
 function truthy(value: string | undefined): boolean {
   if (!value) return false;
   const v = value.trim().toLowerCase();
@@ -60,9 +63,34 @@ export function loadConfig(): Config {
 
   // Normalise: strip a trailing slash so path joins are predictable.
   const baseUrl = baseUrlRaw!.replace(/\/+$/, '');
-  if (!/^https?:\/\//.test(baseUrl)) {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
     throw new Error(
-      `TAAMUL_BASE_URL must start with http:// or https:// (got "${baseUrl}").`,
+      'TAAMUL_BASE_URL must be a URL starting with https:// (or http:// for localhost).',
+    );
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('TAAMUL_BASE_URL must start with https://.');
+  }
+  // The key is a bearer secret: a URL that carries credentials, a query or
+  // a fragment is a mistake, and none of it would survive the path joins.
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error(
+      'TAAMUL_BASE_URL must be a plain address: no username, password, query or fragment.',
+    );
+  }
+  // http would send the bearer key in clear text: only on this machine, or
+  // when the operator vouches for the network.
+  if (
+    parsed.protocol === 'http:' &&
+    !LOOPBACK_HOSTS.has(parsed.hostname) &&
+    !truthy(env('ALLOW_INSECURE_HTTP'))
+  ) {
+    throw new Error(
+      'TAAMUL_BASE_URL uses http://, which sends the API key in clear text: use https, ' +
+        'or set TAAMUL_ALLOW_INSECURE_HTTP=true for a private network you trust.',
     );
   }
 

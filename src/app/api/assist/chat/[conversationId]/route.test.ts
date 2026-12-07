@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   hold: vi.fn(),
   brainAvailable: vi.fn(),
   loadSuggestRefs: vi.fn(),
+  revise: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => ({
@@ -49,8 +50,13 @@ vi.mock('@/lib/chat-assist/brain', async (importOriginal) => ({
 vi.mock('@/lib/chat-assist/refs', () => ({
   loadSuggestRefs: m.loadSuggestRefs,
 }));
+vi.mock('@/lib/chat-assist/revise', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/chat-assist/revise')>()),
+  reviseHeld: m.revise,
+}));
 
 import { POST } from './route';
+import { POST as REVISE } from './revise/route';
 import { POST as RUN } from './run/route';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -239,6 +245,7 @@ async function suggest(opts: {
     chat_tag_id: null,
     chat_sub_tag_id: null,
     campaign_broadcast_id: null,
+    personal_owner_id: null,
     contact: { name: 'Sara' },
   };
   m.loadAiConfig.mockResolvedValue({
@@ -364,5 +371,152 @@ describe('suggest searches the second brain once', () => {
       replacesItemId: ITEM2,
       caseId: CASE1,
     });
+  });
+});
+
+// ---- never in a personal chat -----------------------------------------
+
+const OWNER = '55555555-5555-4555-8555-555555555555';
+const NONCE = 'a'.repeat(20);
+const NOTE = { conversationId: CHAT, body: 'x' };
+
+const post = (body: Record<string, unknown>) =>
+  POST(
+    new Request(`http://x/api/assist/chat/${CHAT}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ conversationId: CHAT }) }
+  );
+const revise = () =>
+  REVISE(
+    new Request(`http://x/api/assist/chat/${CHAT}/revise`, {
+      method: 'POST',
+      body: JSON.stringify({
+        pendingId: PENDING,
+        nonce: NONCE,
+        tool: 'chat_add_note',
+        args: NOTE,
+      }),
+    }),
+    { params: Promise.resolve({ conversationId: CHAT }) }
+  );
+
+/** The switch on, the chat as given (null: not readable), the rest fine. */
+function chatIs(personalOwnerId: string | null | 'unreadable') {
+  m.getCurrentAccount.mockResolvedValue({
+    supabase: rls(),
+    userId: `11111111-1111-4111-8111-${String(++seq).padStart(12, '0')}`,
+    accountId: ACCOUNT,
+    role: 'admin',
+  });
+  m.enabled = { enabled: true };
+  m.conv =
+    personalOwnerId === 'unreadable'
+      ? null
+      : {
+          id: CHAT,
+          assigned_agent_id: null,
+          chat_tag_id: null,
+          chat_sub_tag_id: null,
+          campaign_broadcast_id: null,
+          personal_owner_id: personalOwnerId,
+          contact: { name: 'Sara' },
+        };
+  m.loadAiConfig.mockResolvedValue({
+    provider: 'openai',
+    model: 'x',
+    systemPrompt: '',
+  });
+  m.supabaseAdmin.mockReturnValue({});
+  m.loadSuggestRefs.mockResolvedValue({ tags: [], members: [] });
+  m.brainAvailable.mockResolvedValue(false);
+  m.generateReply.mockResolvedValue({ text: 'A summary', usage: {} });
+  m.hold.mockResolvedValue([]);
+  m.execute.mockImplementation(async (_ctx: unknown, call: { tool: string }) =>
+    call.tool === 'chat_read'
+      ? { status: 'ok', result: [ROW('customer', 'Hello there')] }
+      : { status: 'ok', result: { ok: true } }
+  );
+  m.revise.mockResolvedValue({ ok: true, pendingId: PENDING, nonce: NONCE });
+}
+
+describe('the assistant refuses a personal chat', () => {
+  it.each([
+    { task: 'summary' },
+    { task: 'draft' },
+    { task: 'ask', question: 'What is missing?' },
+    { task: 'suggest' },
+    { task: 'restart', force: true },
+  ])('main route: $task → 409 personal_chat, no model call', async (body) => {
+    chatIs(OWNER);
+    const res = await post(body);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: 'The Assistant is not available in a personal chat.',
+      code: 'personal_chat',
+    });
+    expect(m.convReads).toBe(1);
+    expect(m.loadAiConfig).not.toHaveBeenCalled();
+    expect(m.execute).not.toHaveBeenCalled();
+    expect(m.generateReply).not.toHaveBeenCalled();
+  });
+
+  it('main route: a company chat still goes through', async () => {
+    chatIs(null);
+    const res = await post({ task: 'summary' });
+    expect(res.status).toBe(200);
+    expect((await res.json()).text).toBe('A summary');
+    expect(m.generateReply).toHaveBeenCalledTimes(1);
+  });
+
+  it('run: 409 personal_chat, nothing consumed, no handler', async () => {
+    chatIs(OWNER);
+    const res = await run();
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('personal_chat');
+    expect(m.convReads).toBe(1);
+    // The guarded router is what consumes the pending action and runs
+    // the handler: it is never reached.
+    expect(m.execute).not.toHaveBeenCalled();
+    expect(m.supabaseAdmin).not.toHaveBeenCalled();
+  });
+
+  it('run: a company chat still runs the confirmed action', async () => {
+    chatIs(null);
+    const res = await run();
+    expect(res.status).toBe(200);
+    expect(m.execute).toHaveBeenCalledTimes(1);
+    expect(m.execute.mock.calls[0]?.[1]).toMatchObject({
+      tool: 'chat_add_note',
+      pendingId: PENDING,
+    });
+  });
+
+  it('revise: 409 personal_chat, the held proposal untouched', async () => {
+    chatIs(OWNER);
+    const res = await revise();
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('personal_chat');
+    expect(m.revise).not.toHaveBeenCalled();
+    expect(m.supabaseAdmin).not.toHaveBeenCalled();
+  });
+
+  it('revise: a company chat still revises', async () => {
+    chatIs(null);
+    const res = await revise();
+    expect(res.status).toBe(200);
+    expect(m.revise).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['run', run],
+    ['revise', revise],
+  ])('%s: a chat the caller cannot read is 404', async (_n, call) => {
+    chatIs('unreadable');
+    const res = await call();
+    expect(res.status).toBe(404);
+    expect(m.execute).not.toHaveBeenCalled();
+    expect(m.revise).not.toHaveBeenCalled();
   });
 });

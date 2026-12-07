@@ -24,7 +24,7 @@
  * renders the advanced rows.
  */
 
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import {
   Loader2,
   Paperclip,
@@ -319,6 +319,7 @@ function SendButtonsForm({
                 excludeKey={currentKey}
                 onChange={(v) => updateButton(i, { next_node_key: v ?? "" })}
                 placeholder={t("nextNodePlaceholder")}
+                label={t("nextNodePlaceholder")}
               />
               <Button
                 variant="ghost"
@@ -548,6 +549,7 @@ function SendListForm({
                     updateRow(sIdx, rIdx, { next_node_key: v ?? "" })
                   }
                   placeholder={t("nextNodePlaceholder")}
+                  label={t("nextNodePlaceholder")}
                 />
                 <Button
                   variant="ghost"
@@ -614,6 +616,7 @@ function ConditionForm({
   t: ReturnType<typeof useTranslations>;
 }) {
   const { tags, tree } = useChatTags();
+  const idBase = useId();
 
   const subject = cfg.subject ?? "var";
   const operator = cfg.operator ?? "equals";
@@ -623,7 +626,12 @@ function ConditionForm({
     <>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div>
-          <label className="mb-1 block text-xs text-muted-foreground">{t("ifLabel")}</label>
+          <label
+            id={`${idBase}-if`}
+            className="mb-1 block text-xs text-muted-foreground"
+          >
+            {t("ifLabel")}
+          </label>
           <Select
             value={subject}
             onValueChange={(v) =>
@@ -637,8 +645,13 @@ function ConditionForm({
                   : { subject: v as ConditionCfg["subject"] },
               )
             }
+            items={[
+              { value: "var", label: t("capturedVariable") },
+              { value: "chat_tag", label: t("chatHasTag") },
+              { value: "contact_field", label: t("contactField") },
+            ]}
           >
-            <SelectTrigger>
+            <SelectTrigger aria-labelledby={`${idBase}-if`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -649,7 +662,10 @@ function ConditionForm({
           </Select>
         </div>
         <div className="md:col-span-2">
-          <label className="mb-1 block text-xs text-muted-foreground">
+          <label
+            id={`${idBase}-key`}
+            className="mb-1 block text-xs text-muted-foreground"
+          >
             {subject === "var"
               ? t("varName")
               : subject === "chat_tag"
@@ -667,7 +683,7 @@ function ConditionForm({
                 t,
               )}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-labelledby={`${idBase}-key`}>
                 <SelectValue placeholder={t("pickTag")} />
               </SelectTrigger>
               <SelectContent>
@@ -689,7 +705,7 @@ function ConditionForm({
               value={cfg.subject_key ?? ""}
               onValueChange={(v) => onUpdateConfig({ subject_key: v })}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-labelledby={`${idBase}-key`}>
                 <SelectValue placeholder={t("pickField")} />
               </SelectTrigger>
               <SelectContent>
@@ -719,14 +735,29 @@ function ConditionForm({
         )}
       >
         <div>
-          <label className="mb-1 block text-xs text-muted-foreground">{t("operatorLabel")}</label>
+          <label
+            id={`${idBase}-operator`}
+            className="mb-1 block text-xs text-muted-foreground"
+          >
+            {t("operatorLabel")}
+          </label>
           <Select
             value={operator}
             onValueChange={(v) =>
               onUpdateConfig({ operator: v as ConditionCfg["operator"] })
             }
+            items={[
+              { value: "present", label: t("isPresent") },
+              { value: "absent", label: t("isAbsent") },
+              ...(subject !== "chat_tag"
+                ? [
+                    { value: "equals", label: t("equals") },
+                    { value: "contains", label: t("contains") },
+                  ]
+                : []),
+            ]}
           >
-            <SelectTrigger>
+            <SelectTrigger aria-labelledby={`${idBase}-operator`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -846,6 +877,7 @@ function SetTagForm({
   t: ReturnType<typeof useTranslations>;
 }) {
   const { tags, tree } = useChatTags();
+  const idBase = useId();
   const main = tree.mains.find((m) => m.id === cfg.chat_tag_id);
   // `undefined` is a node nobody has picked for yet; `null` is "No tag".
   const mainValue =
@@ -864,7 +896,12 @@ function SetTagForm({
     <>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <div>
-          <label className="mb-1 block text-xs text-muted-foreground">{t("tagLabel")}</label>
+          <label
+            id={`${idBase}-tag`}
+            className="mb-1 block text-xs text-muted-foreground"
+          >
+            {t("tagLabel")}
+          </label>
           <Select
             value={mainValue}
             onValueChange={(v) =>
@@ -883,7 +920,7 @@ function SetTagForm({
               t("noTag"),
             )}
           >
-            <SelectTrigger>
+            <SelectTrigger aria-labelledby={`${idBase}-tag`}>
               <SelectValue placeholder={t("pickTag")} />
             </SelectTrigger>
             <SelectContent>
@@ -898,7 +935,12 @@ function SetTagForm({
         </div>
         {main && main.subs.length > 0 && (
           <div>
-            <label className="mb-1 block text-xs text-muted-foreground">{t("subTagLabel")}</label>
+            <label
+              id={`${idBase}-sub-tag`}
+              className="mb-1 block text-xs text-muted-foreground"
+            >
+              {t("subTagLabel")}
+            </label>
             <Select
               value={subValue}
               onValueChange={(v) =>
@@ -920,7 +962,7 @@ function SetTagForm({
                 [KEEP_SUB]: t("keepSubTag", { title: subTitle }),
               }}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-labelledby={`${idBase}-sub-tag`}>
                 <SelectValue placeholder={t("pickSubTag")} />
               </SelectTrigger>
               <SelectContent>
@@ -993,6 +1035,7 @@ function SendMediaForm({
   t: ReturnType<typeof useTranslations>;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaTypeLabelId = useId();
   const [uploading, setUploading] = useState(false);
 
   const mediaType = cfg.media_type ?? "image";
@@ -1038,7 +1081,12 @@ function SendMediaForm({
   return (
     <>
       <div>
-        <label className="mb-1 block text-xs text-muted-foreground">{t("mediaTypeLabel")}</label>
+        <label
+          id={mediaTypeLabelId}
+          className="mb-1 block text-xs text-muted-foreground"
+        >
+          {t("mediaTypeLabel")}
+        </label>
         <Select
           value={mediaType}
           onValueChange={(v) => {
@@ -1051,8 +1099,13 @@ function SendMediaForm({
               filename: "",
             });
           }}
+          items={[
+            { value: "image", label: t("imageLabel") },
+            { value: "video", label: t("videoLabel") },
+            { value: "document", label: t("documentLabel") },
+          ]}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-labelledby={mediaTypeLabelId}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -25,6 +25,17 @@ Port of package 033h-k. `docs/privacy.md` is the contract.
   references on any deal. The retention sweep's held calls (282) keep the
   wider match on purpose. 311 restates the erase: in order. Files are
   deleted by the route after the commit (`erase-objects.ts`).
+- **Team chat cards (406).** `shared_conversations` has no account or
+  contact column: its hook finds the cards through the customer's
+  `conversations` (kept by the erase) and empties the snapshot, keeping
+  the row. The forced RLS is why 406 needs a superuser or BYPASSRLS
+  owner. Its backfill (`privacy_shared_cards_backfill()`) recognises
+  earlier erasures by the contact's `'erased-' || left(…id, 12)` phone or
+  a non-blocked `erase` row in `privacy_requests` under the contact's
+  hash: change both together. A card is also emptied when its chat is
+  deleted (deleting the customer deletes the chat): the statement-level
+  trigger `conversations_empty_shared_cards`, since nothing finds the
+  card once the conversation row is gone.
 - **Files (262).** `privacy_objects_unreferenced` runs after the erase's
   deletes and before every retry: only `account-<id>/` paths, nothing a
   remaining row points at. A new table or JSON column holding a

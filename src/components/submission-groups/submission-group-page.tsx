@@ -1095,15 +1095,17 @@ function Banners({
           )}
           <span>
             {t(`banners.${b}`)}
+            {/* The reason under a red banner is smaller, not faded: at 80%
+                it measured 4.0:1 (light) and 4.2:1 (dark), below 4.5:1. */}
             {b === 'createError' && group.wa_create_error && (
-              <span className="block text-xs opacity-80">
+              <span className="block text-xs">
                 {refused === null
                   ? group.wa_create_error
                   : t(`banners.createRefused.${refused}`)}
               </span>
             )}
             {b === 'closeError' && group.wa_close_error && (
-              <span className="block text-xs opacity-80">
+              <span className="block text-xs">
                 {stillIn === null
                   ? group.wa_close_error
                   : t('banners.closeRemaining', { count: stillIn })}

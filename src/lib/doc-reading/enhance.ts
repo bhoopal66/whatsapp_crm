@@ -63,7 +63,7 @@ export function isPng(bytes: Uint8Array): boolean {
   );
 }
 
-async function readCapped(
+export async function readCapped(
   res: Response,
   max: number
 ): Promise<Uint8Array | null> {

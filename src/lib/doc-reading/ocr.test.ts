@@ -1,7 +1,9 @@
 import { existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   bundledLangDir,
   DEFAULT_LANG_URL,
@@ -77,4 +79,77 @@ describe('ensureLangData cache', () => {
     // The same directory for the rest of the process.
     expect(await ensureLangData({})).toBe(dir);
   }, 30_000);
+});
+
+// The language data is size-checked while it is read, not once it is all
+// in memory: a wrong or hostile address cannot make the app buffer it.
+describe('ensureLangData under the size cap', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A body of six 16 MB chunks (96 MB), each made only when pulled. */
+  function endlessBody() {
+    const state = { pulled: 0, cancelled: false };
+    const chunk = new Uint8Array(16 * 1024 * 1024);
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        state.pulled++;
+        controller.enqueue(chunk);
+        if (state.pulled === 6) controller.close();
+      },
+      cancel() {
+        state.cancelled = true;
+      },
+    });
+    return { state, body };
+  }
+
+  const paths = () => ({
+    langPath: 'http://lang.invalid/data',
+    cachePath: mkdtempSync(join(tmpdir(), 'wacrm-ocr-test-')),
+  });
+
+  it('stops reading a body with no Content-Length once it passes the cap', async () => {
+    const { state, body } = endlessBody();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body))
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await ensureLangData(paths())).toBeNull();
+    expect(state.cancelled).toBe(true);
+    // 40 MB cap, 16 MB chunks: three pulls, plus the stream's own read-ahead.
+    expect(state.pulled).toBeLessThanOrEqual(4);
+  });
+
+  it('refuses data that unzips past its own cap, and keeps none of it', async () => {
+    // 129 MiB of zeros is a download of about 130 KB.
+    const bomb = gzipSync(Buffer.alloc(129 * 1024 * 1024));
+    expect(bomb.byteLength).toBeLessThan(1024 * 1024);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(new Uint8Array(bomb)))
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const p = paths();
+    expect(await ensureLangData(p)).toBeNull();
+    expect(readdirSync(p.cachePath)).toEqual([]);
+  });
+
+  it('reads nothing when Content-Length is already over the cap', async () => {
+    const { state, body } = endlessBody();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(body, {
+            headers: { 'content-length': String(41 * 1024 * 1024) },
+          })
+      )
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await ensureLangData(paths())).toBeNull();
+    expect(state.cancelled).toBe(true);
+    // Only the stream's own read-ahead, never a read of ours.
+    expect(state.pulled).toBeLessThanOrEqual(1);
+  });
 });

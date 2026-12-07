@@ -236,7 +236,7 @@ export function NotificationItem({
           <div className="flex items-center gap-2">
             <span
               className={cn(
-                'truncate text-sm font-semibold',
+                'line-clamp-2 text-sm font-semibold',
                 isUnread ? 'text-foreground' : 'text-muted-foreground'
               )}
             >
@@ -264,11 +264,7 @@ export function NotificationItem({
             <p
               className={cn(
                 'text-muted-foreground mt-0.5 text-xs',
-                FULL_BODY.has(n.type)
-                  ? 'whitespace-normal'
-                  : compact
-                    ? 'line-clamp-2'
-                    : 'truncate'
+                FULL_BODY.has(n.type) ? 'whitespace-normal' : 'line-clamp-2'
               )}
             >
               {n.body}

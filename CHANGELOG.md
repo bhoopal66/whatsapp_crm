@@ -12,6 +12,67 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: small things that were in the way
+
+- **One clock in a chat.** Notes, tag notes, pin notes and the "number changed" line showed the time as "01:20 PM" while the messages around them showed "13:20". Everything in a chat thread now shows the 24-hour time.
+- **Contacts on a phone.** The three buttons above the list (Custom fields, Import, Add contact) wrap onto a second line instead of pushing Add contact off the screen.
+- **Second brain switched off.** Where a screen says the second brain is off, an admin now gets an "Open Settings → Cases" button that goes to the switch; other people see the message only.
+- **Screen titles on a phone.** The top bar's title was cut short ("WhatsApp inb…"). On a phone the dark/light switch now sits in the account menu (tap your initial), which leaves the title room; on a computer nothing moved.
+- **Notifications you can read.** A notification's title and text wrap onto a second line instead of ending in "…", in the bell and on the Notifications page.
+- **Pickers say what is chosen.** Thirteen pickers showed an internal value until they were opened: `__none__` under "Start a flow" in the broadcast wizard; `keyword`, `handoff`, `QUICK_REPLY` and the like in the flow builder and the template form; a bare number for the period in AI usage and WhatsApp costs and for how long an invitation lasts. They now show the same words as their list.
+- **A broadcast's funnel.** Each step's count and percentage now stand beside its bar instead of on it, where they were hard to read on the coloured fill.
+- **Assign and Handled in the chat list.** The two small buttons on a chat's row are now 24 pixels tall (they were 20 and 22), so they are easier to hit on a touch screen without opening the chat by mistake.
+- **Today's agenda on the dashboard.** A meeting that is over is shown in grey instead of faded, so its time stays readable.
+- **Numbers on a selected filter.** On the case desk's "My cases" filters and on the HR lists' tabs, the number on the selected (filled) button is no longer faded; in light mode it was hard to read.
+- **Red banner in a submission group.** When a WhatsApp group could not be created or closed, the reason under the message is shown at full strength instead of faded.
+- **Meta webhook address.** The read-only address in Settings → WhatsApp is tied to its label, so a screen reader announces what the field is.
+
+### Changed: Settings → Members
+
+- Each person's actions (coordinator banks, own WhatsApp, reviewing all calls, edit details, change password, hand over work, deactivate or reactivate, remove) are now in one **Actions** menu at the end of the row, each with its icon and a name; the two switches show a check mark when they are on. Who is offered which action is unchanged.
+- A person's name now has its own line, with their badges on the line below it, so long names and several badges no longer squeeze the name away or run over the Joined date. The role and department pickers are now announced with the person's name.
+
+### Fixed: screen readers, contrast and untranslated labels
+
+- **Names for controls.** The role and department pickers and the Actions menu in Settings → Members, the period picker in WhatsApp costs, the status picker in approved answers, the currency picker in Deals and the two webhook fields are now announced by name; a column of row buttons in Phone system has a heading. Thirty more pickers inside dialogs and builders (flows, automations, templates, the broadcast wizard, invitations, teams, banks, AI settings) are announced by name as well.
+- **Headings in order.** The case desk's day headings, the HR panel in a chat and the broadcast funnel no longer skip a heading level, and the sign-in, forgot-password, join and public form pages have a main region and a top heading. The "page not found" page has a main region too, and the smallest captions in the call report are a size larger.
+- **Readable colours.** The "Missed" pill on a reminder alarm and (in light mode) the Marketing, Utility and Authentication badges of the template picker now meet the contrast rule. Links inside the consent text are underlined, so they do not rely on colour alone.
+- **Arabic and Korean.** Twenty-eight labels and messages that were written in English only (move up/down in the automation builder, the template preview, the AI playground, the invite and broadcast screens, two composer messages) now come from the language files.
+
+### Fixed: public API
+
+- A task set on a staff member's **personal WhatsApp chat** is no longer readable through the API: `GET /api/v1/tasks` never lists it, and its id answers `404` to a read or a change, as the chat itself does. Its title and note carry the chat's subject.
+- Creating a deal or a task with links that name **different customers** (a `contact_id` that is not the chat's or the deal's contact, or a chat and a deal of different contacts) is now refused with `400 bad_request` instead of saving a record that mixes two customers.
+- `expected_chat_tag_id` on `PUT /api/v1/conversations/{id}/chat-tag` is now judged inside the write itself, so a tag someone changed between your read and your write is never overwritten (the answer is `409 conflict`, as documented).
+- `GET /api/v1/conversations?status=` with a value other than `open`, `pending` or `closed` now answers `400` naming the three. It used to answer an empty page, so a typing mistake looked like "no chats"; `status` or `contact_id` given twice is refused too, like every other filter.
+- A call that an older version linked to a chat on a **personal WhatsApp number** no longer names that chat: `conversation_id` is `null` in `GET /api/v1/calls` and `GET /api/v1/calls/{id}`, and filtering calls by such a chat's id answers an empty list.
+- A message's `media_url` or a contact's `avatar_url` that is neither one of the workspace's own files nor a public `https` address is now `null` instead of being passed through as stored.
+
+### Fixed: the inbox Assistant stays out of personal chats
+
+- The inbox **Assistant** panel is no longer offered in a personal WhatsApp chat, and the server refuses it there too (summary, ask, draft, restart, suggest, and confirming or editing a suggested action), so nothing from a personal chat is sent to the AI provider. Company chats are unchanged.
+- A tag the Assistant suggests now says, on its card, that the automations set for that tag will run when you confirm (as when you set the tag yourself) and that they may message the customer.
+
+### Fixed: privacy
+
+- **Team chat cards of an erased customer.** When a customer is erased, a Team chat card that shared their chat no longer keeps their name, masked number, company or the two message excerpts: the card stays in the channel and says "This customer's details were erased.", with no open or task button. The customer's export now lists those cards too. A card is also emptied when its chat is deleted (deleting the customer deletes the chat), so no copy outlives the chat. Cards of customers erased before this update, and cards whose chat was already deleted, are cleared when the migration is applied.
+- **Migration required:** apply `supabase/migrations/406_privacy_shared_cards.sql` (needs 087, 221 and 229). It must run as a superuser or BYPASSRLS role, like 335; it is safe to run twice.
+
+### Fixed: conversion chance
+
+- A chat whose messages came in on an HR line is never scored (409 `not_sales_chat`), even without an HR chat record, and the card's state agrees. A connection to the model server that dropped after it was made is no longer refunded against the daily AI spend limit; only a request that provably never reached the server is.
+
+### Fixed: the meeting note taker keeps a meeting's notes with the person who sent it
+
+- Sending the note taker to a meeting where one is already taking notes now says "A note taker is already in this meeting. The person who sent it, or an admin, has the notes." instead of giving the second person the first person's transcript; only the person who sent it (retrying after a timeout) picks it up again. Freeing an interrupted notes run can no longer write the notes twice, and Refresh on Meeting notes is limited to 6 a minute per person.
+
+### Fixed: MCP server
+
+- The MCP server now refuses a plain `http://` base URL (the API key would travel unencrypted) unless it points at this machine or `TAAMUL_ALLOW_INSECURE_HTTP=true` is set for a private network you trust. A base URL with a password, query or fragment is refused too.
+- An id given to a tool is always one path segment: `.`, `..` and an empty id are refused before any request, so they can no longer reach a different endpoint.
+- An error page from a proxy is no longer passed to the assistant: it sees only the HTTP status. Answers over 5 MiB are cut off with a "response too large" error.
+- Text arguments have length limits (matching the API's own where it has one), and `record_opt_out` is now marked destructive so assistants ask before running it.
+
 ### Changed: the rep 1:1 prep reads the rep's calls and their coaching
 
 - In the `taamul-sales` plugin, **rep-context** (a leader's prep for a 1:1) now adds the rep's last 14 days of phone calls: answered and missed, talk time, missed calls not called back.

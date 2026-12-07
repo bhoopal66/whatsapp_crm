@@ -422,7 +422,7 @@ function RetentionCard() {
               : t('recordingsDays', { days })}{' '}
           <Link
             href="/settings?tab=phone-system"
-            className="text-primary underline-offset-4 hover:underline"
+            className="text-primary underline underline-offset-4"
           >
             {t('openPhone')}
           </Link>
@@ -431,7 +431,7 @@ function RetentionCard() {
           {t('erasure')}{' '}
           <Link
             href="/settings?tab=team-chat"
-            className="text-primary underline-offset-4 hover:underline"
+            className="text-primary underline underline-offset-4"
           >
             {t('openTeamChat')}
           </Link>
@@ -577,7 +577,7 @@ function EraseRecordingsCard() {
         )}
         <Link
           href="/settings?tab=team-chat"
-          className="text-primary block text-xs underline-offset-4 hover:underline"
+          className="text-primary block text-xs underline underline-offset-4"
         >
           {t('teamChatHint')}
         </Link>

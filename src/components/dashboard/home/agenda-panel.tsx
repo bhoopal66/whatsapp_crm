@@ -149,20 +149,28 @@ function AgendaRow({
   const t = useTranslations('Dashboard.home.agenda');
   const { item } = entry;
   const location = item.kind === 'event' ? item.location : null;
+  // A past entry is set back by colour, not by fading the whole row: at
+  // 60% the time under the title fell to 3.6:1, below the 4.5:1 rule.
+  const past = entry.state === 'past';
   return (
-    <li
-      className={cn(
-        'flex items-center gap-2.5 py-2',
-        entry.state === 'past' && 'opacity-60'
-      )}
-    >
+    <li className="flex items-center gap-2.5 py-2">
       <span
-        className="h-2.5 w-2.5 shrink-0 rounded-full"
+        className={cn(
+          'h-2.5 w-2.5 shrink-0 rounded-full',
+          past && 'opacity-60'
+        )}
         style={{ backgroundColor: colorVar(item.color, 'solid') }}
         aria-hidden
       />
       <div className="min-w-0 flex-1">
-        <p className="text-foreground truncate text-sm">{item.title}</p>
+        <p
+          className={cn(
+            'truncate text-sm',
+            past ? 'text-muted-foreground' : 'text-foreground'
+          )}
+        >
+          {item.title}
+        </p>
         <p className="text-muted-foreground truncate text-xs tabular-nums">
           {item.allDay
             ? t('allDay')

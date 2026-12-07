@@ -32,7 +32,9 @@ import { conversionServerConfig } from '@/lib/conversion/client';
 import {
   ConversionError,
   hasOpenAiKey,
+  onAnyHrLine,
   openAiKeyOf,
+  readChannelIds,
   readConversionEnabled,
   readScores,
   runConversionCheck,
@@ -99,14 +101,20 @@ async function readConversation(
 }
 
 /** Why this chat is not a sales chat (HR, another department), or null. */
-async function notSales(row: ConversationRow): Promise<boolean> {
-  const reason = await notSalesChat(supabaseAdmin(), {
+async function notSales(
+  db: SupabaseClient,
+  row: ConversationRow
+): Promise<boolean> {
+  const admin = supabaseAdmin();
+  const reason = await notSalesChat(admin, {
     conversationId: row.id,
     inboxDepartment: row.inbox_department,
     inboundChannelId: null,
     readOnly: true,
   });
-  return reason !== null;
+  if (reason !== null) return true;
+  // A chat that came in on an HR line, like the run itself refuses.
+  return onAnyHrLine(admin, row.id, await readChannelIds(db, row.id));
 }
 
 export async function GET(
@@ -124,7 +132,7 @@ export async function GET(
     const [enabled, openAiKey, isNotSales, history] = await Promise.all([
       readConversionEnabled(supabase, accountId),
       hasOpenAiKey(accountId),
-      personal ? Promise.resolve(false) : notSales(row),
+      personal ? Promise.resolve(false) : notSales(supabase, row),
       personal ? Promise.resolve([]) : readScores(supabase, accountId, id),
     ]);
     const view: ConversionView = {
@@ -163,7 +171,7 @@ export async function POST(
     if (!row) return refuse('not_found', 404);
     // Bots and AI never touch a personal chat.
     if (row.personal_owner_id !== null) return refuse('personal_chat', 409);
-    if (await notSales(row)) return refuse('not_sales_chat', 409);
+    if (await notSales(supabase, row)) return refuse('not_sales_chat', 409);
     if (!(await readConversionEnabled(supabase, accountId)))
       return refuse('conversion_disabled', 403);
     if (!conversionServerConfig())

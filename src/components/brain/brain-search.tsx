@@ -27,7 +27,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { BrainSettingsLink } from '@/components/brain/brain-settings-link';
 import { Textarea } from '@/components/ui/textarea';
+import { useAuth } from '@/hooks/use-auth';
 import { parseCaseSwitches } from '@/lib/cases/settings-ui';
 import {
   BRAIN_QUERY_MAX,
@@ -121,6 +123,7 @@ const ACTION_DONE: readonly ActionStatus[] = [
 
 export function BrainSearch({ caseId }: { caseId: string | null }) {
   const t = useTranslations('Brain');
+  const { isAdmin } = useAuth();
   const [query, setQuery] = useState('');
   const [touched, setTouched] = useState(false);
   const [hits, setHits] = useState<BrainUiHit[] | null>(null);
@@ -401,6 +404,7 @@ export function BrainSearch({ caseId }: { caseId: string | null }) {
             <p className="text-muted-foreground text-sm" role="status">
               {t('disabled')}
             </p>
+            {isAdmin ? <BrainSettingsLink label={t('openSettings')} /> : null}
           </CardContent>
         </Card>
       </div>

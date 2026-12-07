@@ -87,7 +87,11 @@ export function MeetingNotesView() {
       } | null;
       if (!res.ok || !body?.session) {
         if (body?.code === 'not_set_up') setNotSetUp(true);
-        toast.error(body?.error ?? t('sendFailed'));
+        toast.error(
+          body?.code === 'already_taken'
+            ? t('alreadyTaken')
+            : (body?.error ?? t('sendFailed'))
+        );
         return;
       }
       setLink('');

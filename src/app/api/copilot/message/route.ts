@@ -7,6 +7,11 @@ import { readCopilotConfig } from '@/lib/copilot/config';
 import { copilotMessage } from '@/lib/copilot/stream';
 import { openSession, sealSession } from '@/lib/copilot/token';
 import { assertAiTransfer } from '@/lib/privacy/ai-transfer';
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
 
 /** The purpose the transfer log records (Settings → Privacy). */
 export const COPILOT_TRANSFER_PURPOSE = 'copilot';
@@ -47,6 +52,11 @@ export async function POST(request: Request) {
         { error: 'The Copilot is not set up' },
         { status: 503 }
       );
+    const limit = checkRateLimit(
+      `copilot-message:${ctx.userId}`,
+      RATE_LIMITS.copilotMessage
+    );
+    if (!limit.success) return rateLimitResponse(limit);
     const body = (await request.json().catch(() => null)) as {
       message?: unknown;
       handle?: unknown;
@@ -84,8 +94,13 @@ export async function POST(request: Request) {
     );
     if ('status' in out)
       return NextResponse.json(
-        { error: 'The Copilot did not answer' },
-        { status: out.status === 404 ? 404 : 502 }
+        {
+          error:
+            out.status === 504
+              ? 'The Copilot took too long to answer'
+              : 'The Copilot did not answer',
+        },
+        { status: out.status === 404 || out.status === 504 ? out.status : 502 }
       );
     return NextResponse.json(
       { handle: sealSession(cfg.secret, who, out.sessionId) },

@@ -194,12 +194,20 @@ export function CreateMemberDialog({
           </div>
 
           <div className="space-y-2">
-            <Label className="text-muted-foreground">{t('roleLabel')}</Label>
+            <Label
+              id="create-member-role-label"
+              className="text-muted-foreground"
+            >
+              {t('roleLabel')}
+            </Label>
             <Select
               value={role}
               onValueChange={(v) => v && setRole(v as AddableRole)}
             >
-              <SelectTrigger className="border-border text-foreground w-full">
+              <SelectTrigger
+                className="border-border text-foreground w-full"
+                aria-labelledby="create-member-role-label"
+              >
                 <SelectValue>{tRoles(role)}</SelectValue>
               </SelectTrigger>
               <SelectContent>

@@ -3,7 +3,15 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
-import { LogOut, Menu, Settings as SettingsIcon, User } from 'lucide-react';
+import { useTheme } from '@/hooks/use-theme';
+import {
+  LogOut,
+  Menu,
+  Moon,
+  Settings as SettingsIcon,
+  Sun,
+  User,
+} from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -14,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { CommandBarTrigger } from '@/components/command/command-bar-trigger';
 import { ModeToggle } from '@/components/layout/mode-toggle';
+import { isBankGuest } from '@/lib/auth/roles';
 import { MyWhatsAppAlert } from '@/components/layout/my-whatsapp-alert';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { pageTitleKey } from '@/components/layout/page-title';
@@ -28,6 +37,9 @@ import { useTranslations } from 'next-intl';
 
 export function Header({ onOpenSidebar }: HeaderProps) {
   const t = useTranslations('Header');
+  const tMode = useTranslations('ModeToggle');
+  const { mode, toggleMode } = useTheme();
+  const goingTo = mode === 'dark' ? 'light' : 'dark';
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
   const titleKey = pageTitleKey(pathname);
@@ -56,9 +68,15 @@ export function Header({ onOpenSidebar }: HeaderProps) {
 
       <div className="flex items-center gap-1 sm:gap-2">
         <CommandBarTrigger />
-        <MyWhatsAppAlert />
+        {/* Staff only, once the role is known: a bank guest has no
+            WhatsApp number of their own, and the alert's read was refused
+            (403) on every page they opened. */}
+        {profile && !isBankGuest(profile.account_role) && <MyWhatsAppAlert />}
         <NotificationBell />
-        <ModeToggle />
+        {/* Not on a phone: four controls left the screen's title about
+            125px, and it read "WhatsApp inb…". The same switch is in the
+            account menu there. */}
+        <ModeToggle className="hidden sm:flex" />
 
         <DropdownMenu>
           <DropdownMenuTrigger className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-md px-1 py-1 transition-colors focus:outline-none sm:gap-3 sm:ps-1 sm:pe-3">
@@ -113,6 +131,17 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             >
               <SettingsIcon className="size-4" />
               {t('menuSettings')}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={toggleMode}
+              className="text-popover-foreground focus:bg-accent focus:text-accent-foreground sm:hidden"
+            >
+              {goingTo === 'light' ? (
+                <Sun className="size-4" />
+              ) : (
+                <Moon className="size-4" />
+              )}
+              {tMode('switchMode', { mode: goingTo })}
             </DropdownMenuItem>
             <DropdownMenuSeparator className="bg-border" />
             <DropdownMenuItem

@@ -13,6 +13,8 @@
 // The transcript is a separate, logged read (calls:transcripts).
 // ============================================================
 
+import type { SupabaseClient } from '@supabase/supabase-js';
+
 import type { ApiPerson, People } from './deals';
 import { zonedInstant } from './list-filters';
 
@@ -73,8 +75,42 @@ const str = (v: unknown): string | null =>
 const num = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
 
-export function serializeCall(c: Row, people: People): ApiCall {
+const NO_PERSONAL: ReadonlySet<string> = new Set();
+
+/**
+ * The ids among `ids` that are a staff member's personal chat. The API
+ * never names one, and a call row can still point at one: linking
+ * stopped in 311 (`pbx_link_call_contact`), which did not unlink the
+ * calls linked before it. When the read fails every id counts as
+ * personal: a missing link is the safe answer.
+ */
+export async function personalConversationIds(
+  db: SupabaseClient,
+  accountId: string,
+  ids: readonly (string | null | undefined)[]
+): Promise<ReadonlySet<string>> {
+  const wanted = [...new Set(ids.filter((v): v is string => !!v))];
+  if (wanted.length === 0) return NO_PERSONAL;
+  const { data, error } = await db
+    .from('conversations')
+    .select('id')
+    .eq('account_id', accountId)
+    .in('id', wanted)
+    .not('personal_owner_id', 'is', null);
+  if (error) {
+    console.error('[api/v1/calls] personal chat check failed:', error.code);
+    return new Set(wanted);
+  }
+  return new Set(((data ?? []) as { id: string }[]).map((r) => r.id));
+}
+
+export function serializeCall(
+  c: Row,
+  people: People,
+  personal: ReadonlySet<string> = NO_PERSONAL
+): ApiCall {
   const direction = c.direction === 'outbound' ? 'outbound' : 'inbound';
+  const conversationId = str(c.conversation_id);
   const status = String(c.status ?? '');
   const agent = str(c.user_id);
   return {
@@ -91,7 +127,8 @@ export function serializeCall(c: Row, people: People): ApiCall {
       ? { user_id: agent, name: people.nameOfUser.get(agent) ?? null }
       : null,
     contact_id: str(c.contact_id),
-    conversation_id: str(c.conversation_id),
+    conversation_id:
+      conversationId && personal.has(conversationId) ? null : conversationId,
     deal_id: str(c.deal_id),
     started_at: c.started_at as string,
     answered_at: str(c.answered_at),

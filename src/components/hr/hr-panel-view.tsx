@@ -205,7 +205,7 @@ export function HrPanelView(props: HrPanelViewProps) {
 
   const head = (
     <div className="space-y-0.5">
-      <h4 className="text-sm font-semibold">{t('pane.conversation')}</h4>
+      <h3 className="text-sm font-semibold">{t('pane.conversation')}</h3>
       <p className="truncate text-lg font-semibold" title={contactName}>
         {contactName}
       </p>
@@ -501,9 +501,9 @@ export function HrPanelView(props: HrPanelViewProps) {
   return (
     <section className="bg-wa-panel space-y-3 px-4 py-3" aria-busy={busy}>
       {head}
-      <h5 className="text-sm font-semibold">
+      <h4 className="text-sm font-semibold">
         {kind === 'dept' ? t('panel.staffConversation') : t('pane.tags')}
-      </h5>
+      </h4>
       {paneSections(row, actions).flatMap((s) =>
         s === 'flags'
           ? [sections.flags(), owner]
@@ -513,9 +513,9 @@ export function HrPanelView(props: HrPanelViewProps) {
       )}
 
       <div className="space-y-1">
-        <h5 className="text-muted-foreground text-xs font-medium">
+        <h4 className="text-muted-foreground text-xs font-medium">
           {t('panel.tasks')}
-        </h5>
+        </h4>
         {props.tasksFailed && (
           <div
             role="alert"

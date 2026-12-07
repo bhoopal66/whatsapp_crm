@@ -33,9 +33,9 @@ describe('fetchWithWorkspace', () => {
     init?: RequestInit,
     id: string | null = A
   ) => {
-    const original = vi.fn(
-      async (_i: RequestInfo | URL, _init?: RequestInit) => new Response()
-    );
+    const original = vi.fn<
+      (i: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+    >(async () => new Response());
     await fetchWithWorkspace(original as never, () => id, ORIGIN)(input, init);
     return original.mock.calls[0];
   };

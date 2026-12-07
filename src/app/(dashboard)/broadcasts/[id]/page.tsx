@@ -105,10 +105,13 @@ interface FunnelStep {
  * always render a full bar at the top and proportional tails.
  */
 function FunnelChart({ steps }: { steps: FunnelStep[] }) {
+  const t = useTranslations('Broadcasts.detail');
   const max = Math.max(...steps.map((s) => s.value), 1);
   return (
     <div className="border-border bg-card rounded-xl border p-4">
-      <h3 className="text-foreground mb-4 text-sm font-medium">Funnel</h3>
+      <h2 className="text-foreground mb-4 text-sm font-medium">
+        {t('funnel')}
+      </h2>
       <div className="space-y-2">
         {steps.map((step) => {
           const pctOfMax = Math.max(5, Math.round((step.value / max) * 100));
@@ -121,18 +124,25 @@ function FunnelChart({ steps }: { steps: FunnelStep[] }) {
               <span className="text-muted-foreground w-20 shrink-0 text-xs">
                 {step.label}
               </span>
-              <div className="bg-muted relative h-7 flex-1 rounded-full">
+              {/* The numbers sit beside the bar, never on it: light text on
+                  the teal and blue fills was under 3:1 in dark mode, and
+                  dark text on the indigo one under 4.5:1 in light mode. The
+                  column is a fixed width so every bar keeps one scale. */}
+              <div
+                className="bg-muted h-7 min-w-0 flex-1 rounded-full"
+                aria-hidden
+              >
                 <div
                   className={`h-7 rounded-full ${step.color} transition-[width] duration-500`}
                   style={{ width: `${pctOfMax}%` }}
                 />
-                <span className="text-foreground absolute inset-0 flex items-center px-3 text-xs font-medium">
-                  {step.value.toLocaleString()}
-                  <span className="text-muted-foreground/80 ms-2">
-                    ({pctOfSent}%)
-                  </span>
-                </span>
               </div>
+              <span className="text-foreground w-28 shrink-0 text-end text-xs font-medium tabular-nums">
+                {step.value.toLocaleString()}
+                <span className="text-muted-foreground ms-1.5 font-normal">
+                  ({pctOfSent}%)
+                </span>
+              </span>
             </div>
           );
         })}

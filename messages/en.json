@@ -456,7 +456,7 @@
     }
   },
   "ModeToggle": {
-    "switchMode": "Switch to {mode} mode"
+    "switchMode": "Switch to {mode, select, dark {dark} other {light}} mode"
   },
   "AccountAccess": {
     "unlinkedTitle": "This user is not linked to an account",
@@ -926,7 +926,11 @@
       "draftDroppedDoNotContact": "Missed-call draft removed: this customer is now marked do-not-contact.",
       "draftDroppedOptedOut": "Missed-call draft removed: this customer has opted out of messages.",
       "attachmentExpired": "This attachment was added too long ago to send and has been removed. Attach the file again.",
-      "draftSources": "Based on: {titles}"
+      "draftSources": "Based on: {titles}",
+      "draftNoReply": "The assistant didn't return a reply.",
+      "draftReachFailed": "Couldn't reach the AI assistant.",
+      "draftNotConfigured": "AI isn't set up yet — enable it in AI Agents → Assistant.",
+      "draftFailed": "Couldn't draft a reply."
     },
     "bubble": {
       "notDelivered": "Not delivered.",
@@ -1706,7 +1710,8 @@
         "old": "Old draft",
         "oldHint": "Saved before drafts could be reopened. Delete it and create the broadcast again.",
         "open": "Open draft"
-      }
+      },
+      "inProgressAria": "Broadcast in progress"
     },
     "status": {
       "draft": "Draft",
@@ -1947,7 +1952,9 @@
         "toastInvalidMedia": "Header {format} must be one of: {types}.",
         "toastMediaTooLarge": "File is {size} MB — the limit for this header is {max} MB.",
         "toastUploadSuccess": "Uploaded.",
-        "toastUploadFailed": "Upload failed."
+        "toastUploadFailed": "Upload failed.",
+        "headerPreviewAlt": "Header preview",
+        "valuePlaceholder": "Enter value..."
       },
       "scheduleSend": {
         "title": "Review & Send",
@@ -1994,6 +2001,7 @@
         "followUpNoFlows": "No active flows yet. Build one under Flows and activate it to pick it here.",
         "followUpAiOn": "The AI agent is on: it answers off-script replies during the flow (when the flow's fallback is set to it), picks the conversation up after the flow ends or breaks, and hands the thread to a human when it cannot help.",
         "followUpAiOff": "The AI agent is off (AI Agents → Auto-reply). Without it, replies the flow does not expect are re-prompted and then handed to a human, and nothing answers once the flow ends.",
+        "estimatedReach": "Estimated Reach",
         "replyAssigneeTitle": "Who gets the replies",
         "replyAssigneeDesc": "Choose a person and each recipient's first reply to this broadcast is assigned to them. A chat that an active colleague already holds stays with them.",
         "replyAssigneeNone": "No one in particular",
@@ -2065,7 +2073,8 @@
         "duplicateError": "Failed to duplicate",
         "deleteError": "Failed to delete"
       },
-      "neverRuns": "On, but never runs"
+      "neverRuns": "On, but never runs",
+      "openMenu": "Open menu"
     },
     "edit": {
       "loading": "Loading...",
@@ -2292,7 +2301,9 @@
       },
       "triggerNotAvailable": "{trigger} (not available yet)",
       "triggerNotAvailableWhy": "Triggers marked \"not available yet\" cannot be used: nothing starts them so far.",
-      "triggerNotRunning": "This trigger does not run yet, so the automation cannot be activated."
+      "triggerNotRunning": "This trigger does not run yet, so the automation cannot be activated.",
+      "moveUp": "Move up",
+      "moveDown": "Move down"
     }
   },
   "Flows": {
@@ -2720,7 +2731,7 @@
       "saveFailed": "Could not save the department settings",
       "rereadFailed": "Could not check the current settings, so nothing was changed. Try again.",
       "loadFailed": "Could not load the department settings",
-      "memberLabel": "Department",
+      "memberLabelFor": "Department of {name}",
       "memberChanged": "{name} is now in {department}",
       "memberFailed": "Failed to change department"
     },
@@ -2800,6 +2811,8 @@
       "deactivating": "Deactivating...",
       "deactivateBtn": "Deactivate",
       "bankCode": "Bank: {code}",
+      "actionsFor": "Actions for {name}",
+      "roleOf": "Role of {name}",
       "details": {
         "button": "Edit details",
         "title": "Edit {name}'s details",
@@ -2902,7 +2915,8 @@
       "clipboardBlocked": "Clipboard blocked — copy the link manually",
       "createdAfterClose": "An invitation was created after you closed the window, so its link was not shown. Revoke it in the list and create a new one.",
       "whatsappMessage": "Join {accountName} on Taamul Connect using this link (valid for {expiresInDays} days): {url}",
-      "bankGuestHint": "Bank guests are added by email with “Add person”, not by link."
+      "bankGuestHint": "Bank guests are added by email with “Add person”, not by link.",
+      "serverUnreachable": "Could not reach the server. Try again?"
     },
     "chatTags": {
       "title": "Chat tags",
@@ -3037,6 +3051,7 @@
       "btnUrl": "URL",
       "btnPhone": "Phone",
       "btnCopyCode": "Copy Code",
+      "buttonType": "Button type",
       "btnLabelPlaceholder": "Button label",
       "urlPlaceholder": "https://example.com/path or with {{1}} suffix",
       "urlSamplePlaceholder": "Example value for {{1}} (required when URL has a variable)",
@@ -3086,7 +3101,10 @@
       "toastSavedMetaUnavailable": "Saved here, but not sent to Meta: the Meta number could not be used. Check it in Settings, then submit the template again.",
       "toastMetaRefused": "Saved for linked numbers only. Meta refused it: {reason}",
       "metaRefusedIt": "Meta refused it: {reason}",
-      "saveEdit": "Save"
+      "saveEdit": "Save",
+      "qualityScoreTitle": "Meta quality score",
+      "headerTextAria": "Header text",
+      "headerSampleAlt": "Header sample"
     },
     "roles": {
       "admin": "Admin",
@@ -3904,7 +3922,9 @@
       "fromBrain": "From the Brain",
       "removeBrainConfirm": "This document comes from the brain. Unless it is removed there too, the next apply adds it back.",
       "removeBrainTitle": "Remove this document?",
-      "removeBrainAction": "Remove"
+      "removeBrainAction": "Remove",
+      "editDoc": "Edit",
+      "deleteDoc": "Delete"
     },
     "aiKnowledgeGaps": {
       "title": "Unanswered questions",
@@ -4066,6 +4086,7 @@
       "loadFailed": "Failed to load message costs",
       "refreshing": "Refreshing…",
       "lastMonths": "Last {count, plural, one {# month} other {# months}}",
+      "period": "Period",
       "emptyTitle": "No costed deliveries yet",
       "emptyBody": "Costs appear as Meta confirms deliveries on your Cloud API number. Send a template or reply to a customer on that number and check back.",
       "noMetaTitle": "No Meta Cloud API number connected",
@@ -4842,6 +4863,7 @@
         "title": "Phone numbers → workspace",
         "number": "Dialled number",
         "nameOnPbx": "Name on PBX",
+        "actions": "Actions",
         "workspace": "Workspace",
         "pickWorkspace": "Choose a workspace",
         "otherWorkspace": "Another workspace",
@@ -6108,6 +6130,19 @@
       "discard": "Discard",
       "save": "Save",
       "saving": "Saving…"
+    },
+    "playground": {
+      "title": "Playground",
+      "subtitle": "— test replies as if you were a customer",
+      "reset": "Reset",
+      "empty": "Send a message to see how your agent would reply.",
+      "emptyHint": "It uses your knowledge base and behaves like the auto-reply bot, including handoff — except that TypeSafe checks (triage, passage filter, guardrail) are not run here.",
+      "goToSetup": "Not set up yet? Go to Setup",
+      "thinking": "Thinking…",
+      "placeholder": "Type a customer message…",
+      "notConfigured": "No agent configured yet — finish Setup first.",
+      "replyFailed": "Couldn't get a reply.",
+      "reachFailed": "Couldn't reach the agent."
     }
   },
   "AiBrainTests": {
@@ -6580,7 +6615,8 @@
       "taskTitle": "Follow up: {name}",
       "taskCreated": "Task created",
       "taskFailed": "Couldn't create the task",
-      "noAccess": "You can't open this conversation, so its details are hidden."
+      "noAccess": "You can't open this conversation, so its details are hidden.",
+      "erased": "This customer's details were erased."
     },
     "errors": {
       "forbidden": "You don't have access to that.",
@@ -11434,6 +11470,7 @@
     "olderVersions": "{count, plural, one {# older version} other {# older versions}}",
     "failed": "Search failed. Try again.",
     "disabled": "The second brain is off. An admin can turn it on in Settings → Cases.",
+    "openSettings": "Open Settings → Cases",
     "kind": {
       "message": "Message",
       "note": "Note",
@@ -15389,6 +15426,7 @@
     "cardDismissed": "Dismissed",
     "cards": {
       "tag": "Set the tag: {tag}",
+      "tagAutomations": "Automations set for this tag will run, as when you set it yourself. They may message the customer.",
       "task": "Create a follow-up task: {title}",
       "assign": "Assign the chat to {name}",
       "note": "Add an internal note",
@@ -15410,6 +15448,7 @@
       "off": "The assistant is off for this workspace.",
       "noAi": "AI isn't set up yet. An admin can add a key in AI Agents → Assistant.",
       "noMessages": "There are no messages to work from yet.",
+      "personal": "The assistant isn't available in a personal chat.",
       "busy": "Too many requests. Wait a moment and try again.",
       "failed": "The assistant couldn't answer. Try again.",
       "toggle": "Couldn't change the setting."
@@ -15753,6 +15792,7 @@
     "sending": "Sending…",
     "sent": "The note taker is on its way. Admit it from the meeting's lobby.",
     "sendFailed": "Could not send the note taker",
+    "alreadyTaken": "A note taker is already in this meeting. The person who sent it, or an admin, has the notes.",
     "admitHint": "The note taker joins as a guest: admit it when it asks to join. Tell the people in the meeting that it is being transcribed.",
     "notSetUp": "The note taker is not set up yet. An admin connects it in Settings → Note taker.",
     "loading": "Loading…",

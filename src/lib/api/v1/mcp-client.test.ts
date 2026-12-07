@@ -131,14 +131,14 @@ describe('the MCP client', () => {
       reply();
       expect(await get()).toMatchObject({
         status,
-        message: body || `Request failed with status ${status}`,
+        message: `The server answered ${status} without a JSON body`,
       });
     }
   );
 
   it.each([
     [500, '{"error":{"code":"internal","message":"Failed"}}', 'Failed'],
-    [413, '<html>Too large</html>', '<html>Too large</html>'],
+    [413, '<html>Too large</html>', 'The server answered 413 without a JSON body'],
   ])(
     'a write refused with %i %s is just that',
     async (status, body, message) => {
@@ -164,5 +164,91 @@ describe('the MCP client', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe('http://crm/api/v1/members?role=team_leader');
     expect(init.method).toBe('GET');
+  });
+
+  describe('path segments', () => {
+    const calls: [string, () => Promise<unknown>][] = [
+      ['getContact', () => client.getContact('..')],
+      ['updateContact', () => client.updateContact('.', {})],
+      ['getConversation', () => client.getConversation('')],
+      ['listConversationMessages', () => client.listConversationMessages('..', {})],
+      ['recordOptOut', () => client.recordOptOut('..')],
+      ['getDeal', () => client.getDeal('.')],
+      ['getCall', () => client.getCall('..')],
+      ['getTask', () => client.getTask('')],
+      ['getBroadcast', () => client.getBroadcast('..')],
+    ];
+
+    it.each(calls)('%s refuses ., .. and an empty id before any request', async (_name, call) => {
+      expect(await (async () => call())().catch((e: unknown) => e)).toMatchObject({
+        name: 'TaamulApiError',
+        code: 'invalid_argument',
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it.each(['.', '..', ''])('refuses %j for a message list', async (id) => {
+      await expect(async () => client.listConversationMessages(id, {})).rejects.toThrow();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('sends an id with / or ? as one encoded segment', async () => {
+      answer('{"data":1}');
+      await client.getContact('a/b');
+      answer('{"data":1}');
+      await client.listConversationMessages('a?b', {});
+      expect(String(fetchMock.mock.calls[0][0])).toBe('http://crm/api/v1/contacts/a%2Fb');
+      expect(String(fetchMock.mock.calls[1][0])).toBe(
+        'http://crm/api/v1/conversations/a%3Fb/messages'
+      );
+    });
+  });
+
+  it('puts none of a proxy error page into the error', async () => {
+    answer('<html>secret internal host 10.0.0.7</html>', { status: 502 });
+    const error = (await get()) as Error;
+    expect(error.message).toContain('502');
+    expect(error.message).not.toContain('secret');
+    expect(error.message).not.toContain('<html>');
+    answer('<html>secret</html>', { status: 502 });
+    expect(((await send()) as Error).message).not.toContain('secret');
+  });
+
+  describe('the size of an answer', () => {
+    const CAP = 5 * 1024 * 1024;
+
+    it('refuses early on a larger Content-Length', async () => {
+      answer('{"data":1}', { headers: { 'Content-Length': String(CAP + 1) } });
+      expect(await get()).toMatchObject({
+        name: 'TaamulApiError',
+        message: expect.stringContaining('response too large'),
+      });
+    });
+
+    it('stops reading a stream past the cap', async () => {
+      let pulled = 0;
+      let cancelled = false;
+      const chunk = new Uint8Array(1024 * 1024);
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled += 1;
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      fetchMock.mockResolvedValue(new Response(body));
+      expect(await get()).toMatchObject({
+        message: expect.stringContaining('response too large'),
+      });
+      expect(cancelled).toBe(true);
+      expect(pulled).toBeLessThan(10);
+    });
+
+    it('reads an answer under the cap', async () => {
+      answer('{"data":"' + 'x'.repeat(1024) + '"}');
+      expect(await client.me()).toMatchObject({ data: 'x'.repeat(1024) });
+    });
   });
 });

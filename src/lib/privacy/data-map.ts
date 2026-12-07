@@ -136,6 +136,16 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // A chat shared into Team chat as a card (087): its frozen copy holds
+  // the customer's name, masked number, company and two message excerpts.
+  // 406's privacy_extensions hooks export it and empty it (the card stays);
+  // 406's trigger empties it too when its conversation is deleted.
+  shared_conversations: {
+    link: 'conversation',
+    class: 'content',
+    erase: 'anonymise',
+    exported: true,
+  },
   // Team notes inside the chat (241): erased and exported through
   // privacy_extensions.
   conversation_notes: {
@@ -1209,7 +1219,6 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'message_pins',
             'saved_messages',
             'shared_calls',
-            'shared_conversations',
             // 401: Team chat card of a WhatsApp history import (ids only;
             // the history itself is wa_history_messages, PERSONAL).
             'shared_wa_histories',

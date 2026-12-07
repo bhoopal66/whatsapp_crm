@@ -11,9 +11,9 @@ import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { readApiCall, transcriptStatus } from '@/lib/api/v1/call-read';
 import { loadPeople } from '@/lib/api/v1/deals';
-import { serializeCall } from '@/lib/api/v1/calls';
+import { personalConversationIds, serializeCall } from '@/lib/api/v1/calls';
 import { isUuid } from '@/lib/chat/mentions';
-import { readCallAnalysis } from '@/lib/call-analysis/store';
+import { hasCallAnalysis } from '@/lib/call-analysis/store';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -27,16 +27,26 @@ export async function GET(request: Request, { params }: Params) {
     const people = await loadPeople(ctx.supabase, ctx.accountId, {
       userIds: row.user_id ? [row.user_id as string] : [],
     });
+    const personal = await personalConversationIds(
+      ctx.supabase,
+      ctx.accountId,
+      [row.conversation_id as string | null]
+    );
     const status = await transcriptStatus(ctx.supabase, ctx.accountId, id);
-    // Whether there is one, not what it says: reading it is the logged
+    // Whether there is one, not what it says: the analysis is not loaded
+    // here (this scope reads no call content); reading it is the logged
     // POST …/analysis.
-    const analysis = (await readCallAnalysis(ctx.supabase, {
+    const analysis = (await hasCallAnalysis(ctx.supabase, {
       id,
       account_id: ctx.accountId,
     }))
       ? 'done'
       : 'none';
-    return ok({ ...serializeCall(row, people), transcript: status, analysis });
+    return ok({
+      ...serializeCall(row, people, personal),
+      transcript: status,
+      analysis,
+    });
   } catch (err) {
     return toApiErrorResponse(err);
   }

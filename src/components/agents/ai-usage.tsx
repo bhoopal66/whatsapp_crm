@@ -154,8 +154,15 @@ export function AiUsageCard() {
           <Select
             value={String(days)}
             onValueChange={(v) => setDays(Number(v))}
+            items={WINDOWS.map((w) => ({
+              value: String(w),
+              label: t('lastDays', { days: w }),
+            }))}
           >
-            <SelectTrigger className="w-32 flex-shrink-0">
+            <SelectTrigger
+              className="w-32 flex-shrink-0"
+              aria-label={t('title')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

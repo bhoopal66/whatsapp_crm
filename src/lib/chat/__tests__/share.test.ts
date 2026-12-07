@@ -4,6 +4,7 @@ import {
   canShareCall,
   canShareToTeamChat,
   sharedCallCardView,
+  sharedCardName,
   sharedCardView,
   shareTargets,
 } from '../share';
@@ -233,6 +234,7 @@ describe('sharedCardView', () => {
     });
     expect(sharedCardView(card)).toEqual({
       access: true,
+      erased: false,
       conversationId: 'cv1',
       name: 'Ms Customer',
       owner: 'Rana',
@@ -247,5 +249,68 @@ describe('sharedCardView', () => {
       ],
       tag: { name: 'Interested', color: '#22c55e' },
     });
+  });
+
+  // 406: an erased customer's card holds only `erased` and `taken_at`.
+  it('shows only that the customer was erased, whatever the row carried', () => {
+    const card = toSharedCard({
+      message_id: 'm1',
+      conversation_id: 'cv1',
+      snapshot: { ...snapshot, erased: true },
+      can_open: true,
+      chat_tag: { name: 'Interested', color: '#22c55e' },
+    });
+    expect(card.snapshot.erased).toBe(true);
+    const view = sharedCardView(card);
+    expect(view).toEqual({ access: true, erased: true });
+    expect(JSON.stringify(view)).not.toContain('Customer');
+  });
+
+  it('keeps an erased card without access at no access', () => {
+    const card = toSharedCard({
+      message_id: 'm1',
+      conversation_id: null,
+      snapshot: null,
+      can_open: false,
+    });
+    expect(
+      sharedCardView({
+        ...card,
+        snapshot: { ...card.snapshot, erased: true },
+      })
+    ).toEqual({ access: false });
+  });
+
+  it('reads erased only when the snapshot says exactly true', () => {
+    for (const erased of ['true', 1, null, undefined])
+      expect(
+        toSharedCard({
+          message_id: 'm1',
+          conversation_id: 'cv1',
+          snapshot: { ...snapshot, erased },
+          can_open: true,
+        }).snapshot.erased
+      ).toBe(false);
+  });
+
+  // The thread panel's subtitle reads the name through the view too.
+  it('names the customer beside the card only for a viewer of a live card', () => {
+    const row = { message_id: 'm1', conversation_id: 'cv1', snapshot };
+    expect(sharedCardName(toSharedCard({ ...row, can_open: true }))).toBe(
+      'Ms Customer'
+    );
+    expect(sharedCardName(toSharedCard({ ...row, can_open: false }))).toBe(
+      null
+    );
+    expect(
+      sharedCardName(
+        toSharedCard({
+          ...row,
+          snapshot: { ...snapshot, erased: true },
+          can_open: true,
+        })
+      )
+    ).toBe(null);
+    expect(sharedCardName(null)).toBe(null);
   });
 });

@@ -307,6 +307,8 @@ CREATE INDEX IF NOT EXISTS message_attachments_msg_idx ON public.message_attachm
 CREATE INDEX IF NOT EXISTS message_attachments_path_idx ON public.message_attachments (storage_path);
 
 -- conversation_id has no FK on purpose: the snapshot outlives the chat.
+-- (Since 406 the row still does, but its copy of the customer's details is
+-- emptied when the chat is deleted or the customer erased.)
 CREATE TABLE IF NOT EXISTS public.shared_conversations (
   message_id      uuid NOT NULL REFERENCES public.internal_messages(id),
   conversation_id uuid NOT NULL,

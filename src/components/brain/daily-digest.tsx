@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 
+import { BrainSettingsLink } from '@/components/brain/brain-settings-link';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -102,6 +103,7 @@ export function DailyDigest() {
           <p className="text-muted-foreground text-sm" role="status">
             {tb('disabled')}
           </p>
+          {isAdmin ? <BrainSettingsLink label={tb('openSettings')} /> : null}
         </CardContent>
       </Card>
     );

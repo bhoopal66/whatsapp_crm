@@ -136,7 +136,7 @@ export default function FlowsPage() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [reloadKey, t]);
 
   async function handleCreate() {
     if (!newName.trim()) return;

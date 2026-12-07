@@ -259,7 +259,7 @@ function EditorBody({
 
             {/* Leader */}
             <section className="space-y-2">
-              <Label>{t('leaderLabel')}</Label>
+              <Label id="team-editor-leader-label">{t('leaderLabel')}</Label>
               <Select
                 value={draft.leader_user_id ?? NO_LEADER}
                 onValueChange={(v) =>
@@ -269,7 +269,10 @@ function EditorBody({
                   }))
                 }
               >
-                <SelectTrigger className="h-10 w-full">
+                <SelectTrigger
+                  className="h-10 w-full"
+                  aria-labelledby="team-editor-leader-label"
+                >
                   <SelectValue>
                     {leader ? (
                       <span className="flex min-w-0 items-center gap-2">

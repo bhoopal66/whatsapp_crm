@@ -24,7 +24,7 @@ import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { creatorSeesAllCalls, readApiCall } from '@/lib/api/v1/call-read';
 import { apiCallAnalysis, keyMaySeeCoaching } from '@/lib/api/v1/call-analysis';
-import { readCallAnalysis } from '@/lib/call-analysis/store';
+import { hasCallAnalysis, readCallAnalysis } from '@/lib/call-analysis/store';
 import { isUuid } from '@/lib/chat/mentions';
 
 type Params = { params: Promise<{ id: string }> };
@@ -51,8 +51,9 @@ export async function POST(request: Request, { params }: Params) {
       );
 
     const ref = { id, account_id: ctx.accountId };
-    // Nothing saved logs no read.
-    if (!(await readCallAnalysis(db, ref)))
+    // Nothing saved logs no read. Asked without loading the analysis:
+    // its content is read only after the log row.
+    if (!(await hasCallAnalysis(db, ref)))
       return noStore(ok({ status: 'none' }));
 
     const { error } = await db.from('call_access_log').insert({

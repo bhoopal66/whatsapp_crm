@@ -105,7 +105,12 @@ function bool(
   return { ok: false, message: `'${key}' must be true or false` };
 }
 
+export const CONVERSATION_STATUSES = ['open', 'pending', 'closed'] as const;
+
 export interface ConversationFilters {
+  /** One of the three states a chat can be in. */
+  status?: (typeof CONVERSATION_STATUSES)[number];
+  contact_id?: string;
   /** The assigned agent's user id, or 'none' for unassigned chats. */
   assigned_to?: IdOrNone;
   /** A main chat tag id, or 'none' for untagged chats. */
@@ -121,6 +126,27 @@ export function parseConversationFilters(
   params: URLSearchParams
 ): Parsed<ConversationFilters> {
   const f: ConversationFilters = {};
+  // `status` is plain text with a CHECK in the database, so a misspelt
+  // value was no error there: it matched nothing and answered an empty
+  // page, which reads as "no chats".
+  const statusGot = one(params, 'status');
+  if (!statusGot.ok) return statusGot;
+  if (statusGot.value !== null) {
+    const status = CONVERSATION_STATUSES.find((s) => s === statusGot.value);
+    if (!status)
+      return {
+        ok: false,
+        message: `'status' must be one of ${CONVERSATION_STATUSES.join(', ')}`,
+      };
+    f.status = status;
+  }
+  const contactGot = one(params, 'contact_id');
+  if (!contactGot.ok) return contactGot;
+  if (contactGot.value !== null) {
+    if (!UUID.test(contactGot.value))
+      return { ok: false, message: "'contact_id' must be a uuid" };
+    f.contact_id = contactGot.value;
+  }
   const a = idOrNone(params, 'assigned_to');
   if (!a.ok) return a;
   if (a.value) f.assigned_to = a.value;

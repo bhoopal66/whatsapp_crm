@@ -65,6 +65,7 @@ export class NotetakerError extends Error {
     readonly code:
       | 'not_set_up'
       | 'already_there'
+      | 'already_taken'
       | 'vexa_unauthorized'
       | 'vexa_unreachable'
       | 'vexa_no_transcription'
@@ -105,6 +106,38 @@ function vexaFailure(err: unknown): NotetakerError {
 
 const iso = (deps: NotetakerDeps) => (deps.now?.() ?? new Date()).toISOString();
 
+/**
+ * `status_detail` of a first-time sender's row until Vexa has answered
+ * its start. While it is there nothing says the bot in that meeting is
+ * this sender's, so the row is never read (or stopped) by its meeting
+ * code: a start that died half-way, or a refusal that could not be
+ * written, must not turn into a way to read someone else's meeting.
+ */
+const SENDING = 'sending';
+/** A start answers within seconds; past this the row was abandoned. */
+const SENDING_GRACE_MS = 60_000;
+
+/**
+ * A row still marked `sending`: left alone while its start may be
+ * running, ended as `interrupted` after that. An interrupted row does not
+ * count as an earlier try (sentHereBefore).
+ */
+async function settleSending(
+  deps: NotetakerDeps,
+  row: SessionRow
+): Promise<SessionRow> {
+  const age =
+    (deps.now?.() ?? new Date()).getTime() - Date.parse(row.created_at);
+  if (age < SENDING_GRACE_MS) return row;
+  const patch = {
+    status: 'failed' as const,
+    status_detail: 'interrupted',
+    ended_at: iso(deps),
+  };
+  await update(deps, row.id, patch);
+  return { ...row, ...patch };
+}
+
 async function update(
   deps: NotetakerDeps,
   id: string,
@@ -131,6 +164,12 @@ export async function startSession(
   const settings = await loadNotetakerSettings(deps.admin, args.accountId);
   if (!isReady(settings)) throw new NotetakerError('not_set_up', 409);
 
+  // Asked before the row exists and kept on it (SENDING): only a sender
+  // who asked for a bot in this meeting before may take over one that is
+  // already there, and only such a row is ever read by its meeting code
+  // without Vexa's own id.
+  const retry = await sentHereBefore(deps, args);
+
   const { data, error } = await deps.admin
     .from('notetaker_sessions')
     .insert({
@@ -139,6 +178,7 @@ export async function startSession(
       native_meeting_id: args.code,
       title: args.title,
       contact_id: args.contactId,
+      status_detail: retry ? null : SENDING,
     })
     .select(SESSION_COLUMNS)
     .single();
@@ -158,18 +198,30 @@ export async function startSession(
     const patch = {
       vexa_meeting_id: sent.vexaMeetingId,
       status: sent.status && isLive(sent.status) ? sent.status : 'requested',
+      // Vexa took this request: the bot is this sender's.
+      status_detail: null,
     };
     await update(deps, row.id, patch);
     return { ...row, ...patch } as SessionRow;
   } catch (err) {
-    // A bot of ours is in the meeting already (sent from elsewhere): keep
-    // the session; refresh finds its transcript by the code.
+    // A bot of ours is in the meeting already. Kept only when this sender
+    // asked for one there before (a first try that timed out although Vexa
+    // sent the bot): refresh then finds its transcript by the code. Anyone
+    // else would read another person's meeting, so theirs ends here.
     if (err instanceof VexaError && err.code === 'already_there') {
+      if (retry) {
+        await update(deps, row.id, {
+          status: 'joining',
+          status_detail: 'already_there',
+        });
+        return { ...row, status: 'joining', status_detail: 'already_there' };
+      }
       await update(deps, row.id, {
-        status: 'joining',
+        status: 'failed',
         status_detail: 'already_there',
-      });
-      return { ...row, status: 'joining', status_detail: 'already_there' };
+        ended_at: iso(deps),
+      }).catch(() => {});
+      throw new NotetakerError('already_taken', 409);
     }
     const failure = vexaFailure(err);
     await update(deps, row.id, {
@@ -181,12 +233,49 @@ export async function startSession(
   }
 }
 
+/**
+ * Whether the same person, in the same workspace, asked for a bot in this
+ * meeting (same code) within the give-up window. A session refused for a
+ * bot already there does not count, or a second press would adopt what
+ * the first was refused; nor does one whose start never answered
+ * (`sending`, `interrupted`): nothing says Vexa took it.
+ */
+async function sentHereBefore(
+  deps: NotetakerDeps,
+  args: { accountId: string; userId: string; code: string }
+): Promise<boolean> {
+  const since = new Date(
+    (deps.now?.() ?? new Date()).getTime() - LIVE_GIVE_UP_MS
+  ).toISOString();
+  const { data, error } = await deps.admin
+    .from('notetaker_sessions')
+    .select('id, status, status_detail')
+    .eq('account_id', args.accountId)
+    .eq('requested_by', args.userId)
+    .eq('native_meeting_id', args.code)
+    .gte('created_at', since)
+    .limit(20);
+  if (error) throw error;
+  return ((data ?? []) as Pick<SessionRow, 'status' | 'status_detail'>[]).some(
+    (r) =>
+      r.status_detail !== SENDING &&
+      !(
+        r.status === 'failed' &&
+        (r.status_detail === 'already_there' ||
+          r.status_detail === 'interrupted')
+      )
+  );
+}
+
 /** Takes the bot out of the meeting. */
 export async function stopSession(
   deps: NotetakerDeps,
   row: SessionRow
 ): Promise<SessionRow> {
   if (!isLive(row.status)) return row;
+  // Stopping goes by the meeting code: never for a row that is not known
+  // to be this sender's bot.
+  if (row.status_detail === SENDING) return settleSending(deps, row);
   const settings = await loadNotetakerSettings(deps.admin, row.account_id);
   if (!isReady(settings)) throw new NotetakerError('not_set_up', 409);
   try {
@@ -208,6 +297,7 @@ export async function refreshSession(
   row: SessionRow,
   settings?: NotetakerSettings
 ): Promise<SessionRow> {
+  if (row.status_detail === SENDING) return settleSending(deps, row);
   let current = row;
   const s =
     settings ?? (await loadNotetakerSettings(deps.admin, row.account_id));
@@ -314,11 +404,12 @@ export async function refreshLiveSessions(
 ): Promise<{ checked: number; finished: number; failed: number }> {
   const out = { checked: 0, finished: 0, failed: 0 };
   const now = deps.now?.() ?? new Date();
+  const staleBefore = new Date(now.getTime() - STALE_PENDING_MS).toISOString();
   const { data, error } = await deps.admin
     .from('notetaker_sessions')
     .select(SESSION_COLUMNS)
     .or(
-      `status.in.(${[...LIVE_STATUSES].join(',')}),and(notes_status.eq.pending,updated_at.lt.${new Date(now.getTime() - STALE_PENDING_MS).toISOString()})`
+      `status.in.(${[...LIVE_STATUSES].join(',')}),and(notes_status.eq.pending,updated_at.lt.${staleBefore})`
     )
     .order('updated_at', { ascending: true })
     .limit(REFRESH_BATCH);
@@ -332,11 +423,24 @@ export async function refreshLiveSessions(
     try {
       if (row.notes_status === 'pending' && !isLive(row.status)) {
         // A run that died mid-notes: free the claim and write them again.
-        await update(deps, row.id, {
-          notes_status: 'failed',
-          notes_error: 'interrupted',
-        });
-        await writeNotesFor(deps, { ...row, notes_status: 'failed' });
+        // Freed by a conditional update, like the claim itself, so two runs
+        // (or one that read the row before another freed it) never both
+        // call the AI.
+        const { data: freed, error: freeError } = await deps.admin
+          .from('notetaker_sessions')
+          .update({
+            notes_status: 'failed',
+            notes_error: 'interrupted',
+            updated_at: now.toISOString(),
+          })
+          .eq('id', row.id)
+          .eq('notes_status', 'pending')
+          .lt('updated_at', staleBefore)
+          .select('id');
+        if (freeError) throw freeError;
+        if (freed && freed.length > 0) {
+          await writeNotesFor(deps, { ...row, notes_status: 'failed' });
+        }
         continue;
       }
       if (now.getTime() - Date.parse(row.created_at) > LIVE_GIVE_UP_MS) {

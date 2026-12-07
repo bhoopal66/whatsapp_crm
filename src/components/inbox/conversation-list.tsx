@@ -2649,13 +2649,21 @@ function InsightChip({
 }
 
 /** Pin reasons with a label of their own (Important has ImportantBadge). */
-/** Handled's box: shared by the button and the copy that holds its place. */
+/**
+ * Handled's box: shared by the button and the copy that holds its place.
+ * 24px tall with its border (22 + 2): the button lies over the row,
+ * which is a target itself, so nothing smaller passes the 24px
+ * touch-target rule.
+ */
 const HANDLED_CLASS =
-  'shrink-0 rounded-full border px-2 text-xs leading-5 font-medium';
+  'shrink-0 rounded-full border px-2 text-xs leading-[22px] font-medium';
 
-/** The row's Assign button and the placeholder that holds its width. */
+/**
+ * The row's Assign button and the placeholder that holds its width.
+ * 24px tall, for the same reason as Handled (it was 20).
+ */
 const ROW_ASSIGN_CLASS =
-  'inline-flex h-5 shrink-0 items-center gap-1 rounded-full border px-2 text-xs leading-none font-medium';
+  'inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-xs leading-none font-medium';
 
 const PIN_LABEL = {
   urgent: 'pin.urgent',
