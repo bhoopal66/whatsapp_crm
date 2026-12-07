@@ -1,6 +1,6 @@
 // ============================================================
 // POST /api/agent-reviews/analyse  { agentId, kind, targetId, locale? }
-//   → { analysis, pass }  (migration 401, docs/agent-reviews.md)
+//   → { analysis, pass }  (migration 403, docs/agent-reviews.md)
 //
 // The AI's report on one of a new agent's conversations, for their team
 // leader to read before scoring it. Nothing is saved here: the review

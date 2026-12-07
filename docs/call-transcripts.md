@@ -120,7 +120,7 @@ confirmation is in Reports → Agent activity.
 ## Call analysis
 
 Under an open transcript, **Analyse call** asks the same Assistant for a
-sales report on the call, saved with it (migration **400**):
+sales report on the call, saved with it (migration **402**):
 
 - **Customer mood** (positive, neutral, negative or mixed) and how it
   moved over the call; **engagement** (high, medium or low);

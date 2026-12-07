@@ -1,5 +1,5 @@
 -- ============================================================
--- 401 — agent reviews: a team leader samples a new agent's work
+-- 403 — agent reviews: a team leader samples a new agent's work
 -- (docs/agent-reviews.md).
 --
 -- A NEW AGENT is any live staff member (not a bank guest) in their first
@@ -10,7 +10,7 @@
 -- they wrote in (messages.sender_id),
 -- and saves a review: the leader's own score out of 10 and notes, plus,
 -- when the leader asked for it, the AI's report on the conversation
--- (the shape of 400's call analysis).
+-- (the shape of 402's call analysis).
 --
 -- Who sees reviews: the leader of the agent's team, the reviewer, the
 -- HR roles (hr_team_members, 200: any inbox, lead or member) and owners
@@ -40,7 +40,7 @@ BEGIN
   IF to_regclass('public.teams') IS NULL
      OR to_regclass('public.hr_team_members') IS NULL
      OR to_regclass('public.call_transcripts') IS NULL THEN
-    RAISE EXCEPTION '401 needs 044 (teams), 200 (hr_team_members) and 357 (call_transcripts)';
+    RAISE EXCEPTION '403 needs 044 (teams), 200 (hr_team_members) and 357 (call_transcripts)';
   END IF;
 END $$;
 
@@ -90,7 +90,7 @@ ALTER TABLE public.agent_reviews FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON public.agent_reviews FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.agent_reviews TO authenticated;
 COMMENT ON TABLE public.agent_reviews IS
-  'A team leader''s review of a new agent''s conversation (401). Never deleted or changed: only the customer-derived AI text is cleared on erasure or retention.';
+  'A team leader''s review of a new agent''s conversation (403). Never deleted or changed: only the customer-derived AI text is cleared on erasure or retention.';
 
 -- ---------- 2. Never deleted, never changed ----------
 
@@ -101,7 +101,7 @@ SET search_path = public, pg_temp
 AS $$
 BEGIN
   RAISE EXCEPTION 'agent reviews are never deleted'
-    USING ERRCODE = '42501', HINT = 'agent_reviews is append-only (401)';
+    USING ERRCODE = '42501', HINT = 'agent_reviews is append-only (403)';
 END;
 $$;
 DROP TRIGGER IF EXISTS agent_reviews_no_delete ON public.agent_reviews;
@@ -133,7 +133,7 @@ BEGIN
      OR (OLD.words_removed_at IS NULL AND NEW.words_removed_at IS NOT NULL
          AND (NEW.insights IS NOT NULL OR NEW.ai_coaching IS NOT NULL)) THEN
     RAISE EXCEPTION 'agent reviews are never changed'
-      USING ERRCODE = '42501', HINT = 'only the customer-derived AI text is cleared (401)';
+      USING ERRCODE = '42501', HINT = 'only the customer-derived AI text is cleared (403)';
   END IF;
   RETURN NEW;
 END;
@@ -508,7 +508,7 @@ END;
 $$;
 
 INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)
-VALUES ('agent_reviews', 'privacy_agent_reviews_export', 'privacy_agent_reviews_erase', '401')
+VALUES ('agent_reviews', 'privacy_agent_reviews_export', 'privacy_agent_reviews_erase', '403')
 ON CONFLICT (name) DO UPDATE SET export_fn = excluded.export_fn, erase_fn = excluded.erase_fn;
 
 -- ---------- 7. Privileges ----------

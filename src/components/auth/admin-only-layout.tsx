@@ -101,7 +101,7 @@ export async function TeamLeaderOnlyLayout({
 }
 
 /**
- * Server-side gate for Agent reviews (migration 401): team leaders and
+ * Server-side gate for Agent reviews (migration 403): team leaders and
  * up, who review their own team's new agents, plus anyone with an HR
  * role (`hr_my_roles()`, migration 200), who only view. What each of
  * them gets back is RLS's call (`agent_review_can_view`), not this. A

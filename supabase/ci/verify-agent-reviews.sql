@@ -1,5 +1,5 @@
 -- ============================================================
--- Migration 401: agent reviews. Only a new agent's team leader writes,
+-- Migration 403: agent reviews. Only a new agent's team leader writes,
 -- through agent_review_create, at most three, of that agent's own
 -- conversations from their first 30 days; no client writes; nobody
 -- deletes or changes a review, the database owner included; the leader,
@@ -18,8 +18,8 @@ DECLARE
   a uuid; tm uuid; c_id uuid; cv uuid;
   k1 uuid; k2 uuid; k3 uuid; k_old uuid; k_int uuid;
   r1 uuid; v jsonb; r text; n int := 0; failed text[] := '{}';
-  ins CONSTANT jsonb := '{"sentiment":{"overall":"positive","summary":"var401 customer words"}}';
-  coach CONSTANT jsonb := '{"score":7,"strengths":["var401 coaching"],"improvements":[]}';
+  ins CONSTANT jsonb := '{"sentiment":{"overall":"positive","summary":"var403 customer words"}}';
+  coach CONSTANT jsonb := '{"score":7,"strengths":["var403 coaching"],"improvements":[]}';
 BEGIN
   BEGIN
   EXECUTE $fn$
@@ -54,7 +54,7 @@ BEGIN
     RETURNS text LANGUAGE plpgsql AS $body$
     BEGIN
       PERFORM public.agent_review_create(p_actor, p_account, p_agent, p_kind, p_target,
-        6, 'var401 leader notes', p_ins, p_coach, p_ai, 'm');
+        6, 'var403 leader notes', p_ins, p_coach, p_ai, 'm');
       RETURN 'ok';
     EXCEPTION WHEN OTHERS THEN
       RETURN SQLERRM;
@@ -62,39 +62,39 @@ BEGIN
   $fn$;
 
   INSERT INTO auth.users (id, email) VALUES
-    (u_own, 'var401-own@example.invalid'), (u_tl, 'var401-tl@example.invalid'),
-    (u_new, 'var401-new@example.invalid'), (u_old, 'var401-old@example.invalid'),
-    (u_hr, 'var401-hr@example.invalid'), (u_x, 'var401-x@example.invalid');
+    (u_own, 'var403-own@example.invalid'), (u_tl, 'var403-tl@example.invalid'),
+    (u_new, 'var403-new@example.invalid'), (u_old, 'var403-old@example.invalid'),
+    (u_hr, 'var403-hr@example.invalid'), (u_x, 'var403-x@example.invalid');
   SELECT id INTO a FROM accounts WHERE owner_user_id = u_own;
   IF a IS NULL THEN RAISE EXCEPTION 'fixture: no account provisioned'; END IF;
   UPDATE profiles SET account_id = a, account_role = 'team_leader' WHERE user_id = u_tl;
   UPDATE profiles SET account_id = a, account_role = 'agent' WHERE user_id IN (u_new, u_old, u_hr, u_x);
   UPDATE profiles SET created_at = now() - interval '60 days' WHERE user_id = u_old;
   UPDATE profiles SET created_at = now() - interval '2 days' WHERE user_id = u_new;
-  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a, 'var401 team', u_tl) RETURNING id INTO tm;
+  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a, 'var403 team', u_tl) RETURNING id INTO tm;
   INSERT INTO team_members (team_id, user_id, account_id) VALUES (tm, u_new, a), (tm, u_old, a);
   INSERT INTO hr_team_members (account_id, user_id, inbox, role) VALUES (a, u_hr, 'recruiter', 'member');
 
-  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a, u_own, '971500000401', 'var401 customer')
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a, u_own, '971500000403', 'var403 customer')
     RETURNING id INTO c_id;
   INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
-    VALUES (a, 'var401-1', 'inbound', u_new, 'answered', 'fetched', c_id, now() - interval '1 day') RETURNING id INTO k1;
+    VALUES (a, 'var403-1', 'inbound', u_new, 'answered', 'fetched', c_id, now() - interval '1 day') RETURNING id INTO k1;
   INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
-    VALUES (a, 'var401-2', 'outbound', u_new, 'answered', 'fetched', c_id, now() - interval '1 day') RETURNING id INTO k2;
+    VALUES (a, 'var403-2', 'outbound', u_new, 'answered', 'fetched', c_id, now() - interval '1 day') RETURNING id INTO k2;
   INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
-    VALUES (a, 'var401-3', 'outbound', u_new, 'answered', 'fetched', c_id, now() - interval '1 hour') RETURNING id INTO k3;
+    VALUES (a, 'var403-3', 'outbound', u_new, 'answered', 'fetched', c_id, now() - interval '1 hour') RETURNING id INTO k3;
   INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
-    VALUES (a, 'var401-4', 'outbound', u_old, 'answered', 'fetched', c_id, now() - interval '1 hour') RETURNING id INTO k_old;
+    VALUES (a, 'var403-4', 'outbound', u_old, 'answered', 'fetched', c_id, now() - interval '1 hour') RETURNING id INTO k_old;
   -- A call between staff: not a sales conversation, never offered.
   INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
-    VALUES (a, 'var401-5', 'internal', u_new, 'answered', 'fetched', NULL, now() - interval '2 hours') RETURNING id INTO k_int;
+    VALUES (a, 'var403-5', 'internal', u_new, 'answered', 'fetched', NULL, now() - interval '2 hours') RETURNING id INTO k_int;
   INSERT INTO call_recordings (call_id, account_id, storage_path, announcement_played)
-    SELECT k, a, 'account-' || a || '/var401/' || k || '.mp3', true FROM unnest(ARRAY[k1, k2, k3, k_old, k_int]) k;
+    SELECT k, a, 'account-' || a || '/var403/' || k || '.mp3', true FROM unnest(ARRAY[k1, k2, k3, k_old, k_int]) k;
   INSERT INTO call_transcripts (call_id, account_id, status, body)
-    SELECT k, a, 'done', 'var401 words' FROM unnest(ARRAY[k1, k2, k3, k_old, k_int]) k;
+    SELECT k, a, 'done', 'var403 words' FROM unnest(ARRAY[k1, k2, k3, k_old, k_int]) k;
   INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a, u_own, c_id) RETURNING id INTO cv;
   INSERT INTO messages (conversation_id, sender_type, sender_id, content_text)
-    VALUES (cv, 'agent', u_new, 'var401 hello from the new agent');
+    VALUES (cv, 'agent', u_new, 'var403 hello from the new agent');
 
   -- 1. No client writes the table, and no client calls the writer.
   n := n + 1;
@@ -214,7 +214,7 @@ BEGIN
   -- 6. The customer's words go; the review stays.
   n := n + 1;
   v := public.privacy_agent_reviews_export(a, c_id);
-  IF v::text NOT LIKE '%var401 customer words%' OR v::text LIKE '%var401 coaching%'
+  IF v::text NOT LIKE '%var403 customer words%' OR v::text LIKE '%var403 coaching%'
      OR v::text LIKE '%leader notes%' THEN
     failed := failed || ('the export is wrong: ' || v::text); END IF;
   n := n + 1;
@@ -223,7 +223,7 @@ BEGIN
               AND (insights IS NOT NULL OR ai_coaching IS NOT NULL OR words_removed_at IS NULL)) THEN
     failed := failed || 'a gone transcript left its words in the review'::text; END IF;
   IF NOT EXISTS (SELECT 1 FROM agent_reviews WHERE id = r1 AND reviewer_score = 6
-                  AND ai_score = 7 AND reviewer_notes = 'var401 leader notes') THEN
+                  AND ai_score = 7 AND reviewer_notes = 'var403 leader notes') THEN
     failed := failed || 'clearing the words lost the review'::text; END IF;
   n := n + 1;
   v := public.privacy_agent_reviews_erase(a, c_id);
@@ -239,9 +239,9 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
-  RAISE EXCEPTION 'VAR401_ROLLBACK';
+  RAISE EXCEPTION 'VAR403_ROLLBACK';
   EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'VAR401_ROLLBACK' THEN RAISE; END IF;
+    IF SQLERRM <> 'VAR403_ROLLBACK' THEN RAISE; END IF;
   END;
 
   IF n <> 31 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;

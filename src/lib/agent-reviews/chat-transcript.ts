@@ -1,6 +1,6 @@
 /**
  * A WhatsApp chat as text for the analysis (agent reviews, migration
- * 401). Pure. Each line names its side: the customer, the new agent
+ * 403). Pure. Each line names its side: the customer, the new agent
  * under review, a colleague, or the bot. Media and empty rows are left
  * out; a message of ours that failed to send is left out too (the
  * customer never saw it). The prompt masks and caps the result.

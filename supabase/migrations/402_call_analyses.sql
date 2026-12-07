@@ -1,5 +1,5 @@
 -- ============================================================
--- 400 — a sales call's analysis (docs/call-transcripts.md, "Call
+-- 402 — a sales call's analysis (docs/call-transcripts.md, "Call
 -- analysis").
 --
 -- Under an open transcript, "Analyse call" asks the workspace's
@@ -31,7 +31,7 @@
 DO $$
 BEGIN
   IF to_regclass('public.call_transcripts') IS NULL THEN
-    RAISE EXCEPTION '400 needs 357 (call_transcripts): apply it first';
+    RAISE EXCEPTION '402 needs 357 (call_transcripts): apply it first';
   END IF;
 END $$;
 
@@ -68,7 +68,7 @@ DROP POLICY IF EXISTS call_analyses_service ON public.call_analyses;
 CREATE POLICY call_analyses_service ON public.call_analyses
   FOR ALL TO service_role USING (true) WITH CHECK (true);
 COMMENT ON TABLE public.call_analyses IS
-  'A call''s analysis (400), derived from its transcript and gone with it. No client access: read on the service role after call_access_log (action transcript); coaching shown to team leaders and up and call reviewers only.';
+  'A call''s analysis (402), derived from its transcript and gone with it. No client access: read on the service role after call_access_log (action transcript); coaching shown to team leaders and up and call reviewers only.';
 
 -- ---------- 2. New words, no old report ----------
 
@@ -127,7 +127,7 @@ END;
 $$;
 
 INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)
-VALUES ('call_analyses', 'privacy_call_analyses_export', 'privacy_call_analyses_erase', '400')
+VALUES ('call_analyses', 'privacy_call_analyses_export', 'privacy_call_analyses_erase', '402')
 ON CONFLICT (name) DO UPDATE SET export_fn = excluded.export_fn, erase_fn = excluded.erase_fn;
 
 -- ---------- 4. Privileges ----------

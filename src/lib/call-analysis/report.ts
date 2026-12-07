@@ -1,5 +1,5 @@
 /**
- * A sales call's analysis (migration 400): what the model is asked to
+ * A sales call's analysis (migration 402): what the model is asked to
  * fill in, and the strict reading of its answer. Pure and safe for the
  * browser (the panel imports the types and limits), so it imports
  * nothing.

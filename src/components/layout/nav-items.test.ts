@@ -374,7 +374,7 @@ describe('visibleNavGroups', () => {
         ).toEqual([]);
     });
 
-    // Agent reviews (migration 401): HR reads them, so an HR role opens
+    // Agent reviews (migration 403): HR reads them, so an HR role opens
     // that row too, and nothing else of the team group.
     it('opens Agent reviews and nothing else for an HR-only agent', () => {
       const all = visibleNavGroups('agent', { hrRoles: roles('lead', 'lead') });
@@ -534,7 +534,7 @@ describe('nav model', () => {
       const hrGuard = source.includes('HrAccessLayout');
       expect(!!item.hr, item.href).toBe(hrGuard);
       // AgentReviewsLayout is team leader and up, plus anyone with an HR
-      // role (migration 401), whom `hrAlsoVisible` lets past minRole.
+      // role (migration 403), whom `hrAlsoVisible` lets past minRole.
       const reviewsGuard = source.includes('AgentReviewsLayout');
       expect(!!item.hrAlsoVisible, item.href).toBe(reviewsGuard);
       const guard: AccountRole | undefined =

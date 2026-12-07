@@ -1,5 +1,5 @@
 /**
- * The call analysis prompt (migration 400). Pure, so what leaves for
+ * The call analysis prompt (migration 402). Pure, so what leaves for
  * the model is tested without a provider. Same rules as the call
  * Assistant's (`lib/call-assist/prompt.ts`), whose transcript handling
  * it reuses:
@@ -76,7 +76,7 @@ export function buildCallAnalysisPrompt(args: {
 }
 
 /**
- * A WhatsApp chat (agent reviews, migration 401). `transcript` is the
+ * A WhatsApp chat (agent reviews, migration 403). `transcript` is the
  * chat as lines `Customer: …` / `Agent: …` / `Colleague: …` / `Bot: …`
  * (`chatTranscript`); it is masked here like a call's.
  */

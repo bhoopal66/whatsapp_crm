@@ -117,7 +117,7 @@ export interface NavItem {
   callReviewerVisible?: boolean;
   /**
    * Also shown, below `minRole`, to anyone with an HR role
-   * (`hasHrAccess(ctx.hrRoles)`, migration 200): Agent reviews (401),
+   * (`hasHrAccess(ctx.hrRoles)`, migration 200): Agent reviews (403),
    * which HR views. Only the minRole check is waived; the route's layout
    * is the server-side guard.
    */
@@ -476,7 +476,7 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       // A new agent's first 30 days: their team leader reviews three of
       // their calls or chats; HR, admins and owners read the reviews
-      // (migration 401). The layout is the guard; RLS decides the rows.
+      // (migration 403). The layout is the guard; RLS decides the rows.
       {
         href: '/agent-reviews',
         labelKey: 'agentReviews',

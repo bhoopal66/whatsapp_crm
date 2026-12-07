@@ -76,7 +76,7 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   reviewer (the guard alone accepts an agent). `GET /api/v1/calls`
   (`calls:read`) never selects `notes`, `meta` or a recording, and
   leaves out internal and erased calls.
-- **Call analysis (400, `lib/call-analysis/*`).** `call_analyses`, one row
+- **Call analysis (402, `lib/call-analysis/*`).** `call_analyses`, one row
   per call, made on demand only (never a cron): no client access, read on
   the service role after the same `transcript` log row. It references
   `call_transcripts` ON DELETE CASCADE and a trigger drops it when the

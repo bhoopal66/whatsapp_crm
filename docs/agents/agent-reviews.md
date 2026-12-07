@@ -1,6 +1,6 @@
 > Read this file before changing this area.
 
-### Agent reviews (`lib/agent-reviews/*`, `/agent-reviews`, 401)
+### Agent reviews (`lib/agent-reviews/*`, `/agent-reviews`, 403)
 
 - **Who.** A *new agent* is any live staff profile (not a bank guest)
   whose `profiles.created_at` is within 30 days. Their *team leader*

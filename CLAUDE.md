@@ -156,7 +156,7 @@ module gets its own file and one line here; don't grow this file.
 - **Journey bot** (`lib/journeys/*`, 086) → `journey-bot.md`. `journey_commit` is the only writer; only SEND is at-most-once.
 - **Team chat** (`lib/chat/*`, 087, 143, 156–160, 172) → `team-chat.md`. Writes are `chat_*` RPCs with their own GRANT; apply 156–160 in order, once.
 - **Deal rooms** (`lib/deal-rooms/*`, 088) → `deal-rooms.md`. Guests never read `deal_rooms`; `deal_room_admit_block` is the one admit rule.
-- **Phone system** (`lib/pbx/*`, `lib/call-analysis/*`, 089, 103–104, 113, 119, 340, 357, 400) → `pbx.md`. Never log or store recording/socket URLs; `pbx_can_view_call` decides who sees a call; a transcript is read only after a `transcript` access-log row.
+- **Phone system** (`lib/pbx/*`, `lib/call-analysis/*`, 089, 103–104, 113, 119, 340, 357, 402) → `pbx.md`. Never log or store recording/socket URLs; `pbx_can_view_call` decides who sees a call; a transcript is read only after a `transcript` access-log row.
 - **WhatsApp groups** (`lib/groups/*`, 114, 173, 208, 219, 388, 389) → `whatsapp-groups.md`. Group traffic never enters `messages`; access lives in SQL and `access.ts`; personal-number groups are read + reply only.
 - **Submission groups** (`lib/submission-groups/*`, 115, 136, 141, 173–174) → `submission-groups.md`. Writes are `sg_*` RPCs only; `sg_rule_can_read` ↔ `rules.ts`.
 - **Customer documents** (`lib/customer-docs/*`, 178) → `customer-documents.md`. Recording never throws; the NAS copier never runs in the app.
@@ -177,7 +177,7 @@ module gets its own file and one line here; don't grow this file.
 - **Copilot** (`copilot/`, `lib/copilot/*`, `/api/copilot/*`) → `copilot.md`. A separate eve service on a read-only v1 key; owners/admins only; the app mints every token and seals each session to its person; every message passes `assertAiTransfer`.
 - **Meeting note taker** (`lib/notetaker/*`, 359) → `notetaker.md`. A self-hosted Vexa bot for Google Meet; settings have no client grant (the key never leaves the server); read the session through RLS before any service-role step; notes claimed once.
 - **Brain sync** (`lib/brain-sync/*`, 384) → `brain-sync.md`. The brain repo's bundle loads into the bot; `brain_apply_bundle` is the only writer of brain-managed state and `diff.ts` mirrors it (change both).
-- **Agent reviews** (`lib/agent-reviews/*`, `/agent-reviews`, 401) → `agent-reviews.md`. Never deleted or changed (triggers refuse every role); only the customer-derived AI text is cleared on erasure or retention; one writer, `agent_review_create` (service role, actor named); the AI part needs its signed pass.
+- **Agent reviews** (`lib/agent-reviews/*`, `/agent-reviews`, 403) → `agent-reviews.md`. Never deleted or changed (triggers refuse every role); only the customer-derived AI text is cleared on erasure or retention; one writer, `agent_review_create` (service role, actor named); the AI part needs its signed pass.
 - **Video meetings** (`lib/meetings/*`, 106, 111–112, 176) → `meetings.md`. The session owns the call; background effects fail closed; keep the pre-176 fallback.
 - **Calendar and web push** (`lib/calendar/*`, `lib/push/*`, 108–110, 117, 197) → `calendar-push.md`. Only the organiser edits; push routes 503 without VAPID keys.
 - **Smart insights** (`lib/insights/*`, 147–153, 197) → `smart-insights.md`. Off until switched on; ordinal keys and redacted text only; a person always wins.

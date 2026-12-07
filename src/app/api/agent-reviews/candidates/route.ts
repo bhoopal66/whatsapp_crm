@@ -1,5 +1,5 @@
 // ============================================================
-// GET /api/agent-reviews/candidates?agentId= (migration 401)
+// GET /api/agent-reviews/candidates?agentId= (migration 403)
 // A new agent's calls (with a transcript) and chats from their first
 // 30 days that their team leader may pick, not yet reviewed, newest
 // first. agent_review_candidates decides, as the caller: anyone but the

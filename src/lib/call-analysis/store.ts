@@ -1,5 +1,5 @@
 /**
- * Reading and saving a call's analysis (migration 400), on the service
+ * Reading and saving a call's analysis (migration 402), on the service
  * role: no client may touch the table. Callers have already read the
  * call through the person's RLS and written the call_access_log
  * 'transcript' row (the route does both). Server-only.
@@ -11,7 +11,7 @@ import type { StoredCallAnalysis } from './view';
 
 const COLUMNS = 'insights, coaching, locale, created_at';
 
-/** The saved analysis, or null (none yet, or 400 not applied). */
+/** The saved analysis, or null (none yet, or 402 not applied). */
 export async function readCallAnalysis(
   service: SupabaseClient,
   call: { id: string; account_id: string }

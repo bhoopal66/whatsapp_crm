@@ -1,6 +1,6 @@
 /**
- * One model call for an analysis (calls, migration 400; agent reviews,
- * 401): the workspace's own key through the AI transfer rule
+ * One model call for an analysis (calls, migration 402; agent reviews,
+ * 403): the workspace's own key through the AI transfer rule
  * (`generateReply`, purpose 'chat_assist'), one usage row whatever
  * happens. Server-only.
  */
