@@ -70,6 +70,31 @@ interface Upload {
 }
 
 /**
+ * A new upload token for one part of a queued import, for an upload that
+ * outlives the first one (lib/wa-history/upload.ts). Any failure rejects:
+ * the upload then fails as it would have without a renewal.
+ */
+async function requestUploadToken(
+  contactId: string,
+  importId: string,
+  part: WaHistoryFileSlot,
+  signal: AbortSignal
+): Promise<string> {
+  const res = await fetch(waHistoryUrls.uploadToken(contactId, importId), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ part }),
+    signal,
+  });
+  const body = (await res.json().catch(() => null)) as {
+    token?: unknown;
+  } | null;
+  if (!res.ok || typeof body?.token !== 'string' || !body.token)
+    throw new Error(`upload token: ${res.status}`);
+  return body.token;
+}
+
+/**
  * Cancel an import created but not started (fire and forget: the dialog
  * may be gone; `keepalive` lets it outlive the page). A failure leaves it
  * for the stale sweep. The session decides when, and that it is once.
@@ -218,6 +243,8 @@ export function ImportDialog({
                 send: xhrSend,
                 signal,
                 onProgress,
+                refreshToken: () =>
+                  requestUploadToken(contactId, importId, slot, signal),
               })
             : signedUpload({
                 url: signedUploadUrl(
