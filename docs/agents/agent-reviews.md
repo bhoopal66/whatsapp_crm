@@ -10,6 +10,11 @@
   (`messages.sender_id`). Readers: the leader, the reviewer, owners,
   admins and anyone with an HR role (`hr_team_members`, 200;
   `agent_review_sees_all`). The agent never reads their own reviews.
+  The AI report (`insights`, `ai_coaching`) has no client column grant:
+  `agent_review_report` returns it only to a reader of the row who can
+  also open the reviewed call (`pbx_can_view_call`) or chat
+  (`agent_review_can_open_chat`, a restatement of the 217
+  `conversations_select` policy: change one, change both), else NULL.
 - **Never deleted, never changed.** No client role holds a write grant;
   `agent_reviews_no_delete` / `_no_truncate` refuse every role, the
   table owner and the service role included; `agent_reviews_guard_update`

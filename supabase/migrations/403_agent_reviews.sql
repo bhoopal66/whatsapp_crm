@@ -88,7 +88,14 @@ CREATE INDEX IF NOT EXISTS agent_reviews_contact_idx
 ALTER TABLE public.agent_reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.agent_reviews FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON public.agent_reviews FROM PUBLIC, anon, authenticated, service_role;
-GRANT SELECT ON public.agent_reviews TO authenticated;
+-- Every column but the AI report (insights, ai_coaching): that is read
+-- only through agent_review_report(), which also asks whether the reader
+-- can open the reviewed call or chat. The REVOKE above also takes back
+-- the column grants, so a re-run converges.
+GRANT SELECT (id, account_id, agent_id, reviewer_id, kind, call_id,
+              conversation_id, contact_id, happened_at, ai_score, ai_model,
+              reviewer_score, reviewer_notes, words_removed_at, created_at)
+  ON public.agent_reviews TO authenticated;
 COMMENT ON TABLE public.agent_reviews IS
   'A team leader''s review of a new agent''s conversation (403). Never deleted or changed: only the customer-derived AI text is cleared on erasure or retention.';
 
@@ -288,6 +295,60 @@ CREATE POLICY agent_reviews_select ON public.agent_reviews
   FOR SELECT TO authenticated
   USING (agent_review_can_view(account_id, agent_id, reviewer_id));
 
+-- Can the caller open this chat? A restatement of the conversations_select
+-- policy as last written by 217 (217_conversations_perf.sql): change one,
+-- change both. The functions it calls answer for auth.uid(), so inside
+-- this DEFINER function they still mean the caller.
+CREATE OR REPLACE FUNCTION public.agent_review_can_open_chat(p_conversation uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM conversations cv
+     WHERE cv.id = p_conversation
+       AND cv.account_id = (SELECT current_account_id())
+       AND ((SELECT current_role_rank()) >= 4
+            OR CASE WHEN cv.personal_owner_id IS NULL
+                 THEN cv.user_id IN (SELECT contact_visibility_people())
+                   OR cv.assigned_agent_id IN (SELECT contact_visibility_people())
+                   OR cv.channel_id IN (SELECT personal_number_visible_ids())
+                 ELSE cv.personal_owner_id IN (SELECT contact_visibility_people())
+               END))
+$$;
+
+-- The AI report ({ insights, ai_coaching }) of a review, for a caller who
+-- may read the review (the SELECT policy's rule, which also pins the
+-- caller's active workspace) AND can open the reviewed call or chat under
+-- their own access. NULL otherwise, and NULL when there is no report:
+-- never an error, so "not allowed" and "nothing there" look the same.
+CREATE OR REPLACE FUNCTION public.agent_review_report(p_review uuid)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT jsonb_build_object('insights', r.insights, 'ai_coaching', r.ai_coaching)
+    FROM agent_reviews r
+   WHERE r.id = p_review
+     AND (r.insights IS NOT NULL OR r.ai_coaching IS NOT NULL)
+     AND agent_review_can_view(r.account_id, r.agent_id, r.reviewer_id)
+     AND CASE r.kind
+           WHEN 'call' THEN EXISTS (
+             SELECT 1 FROM calls c
+              WHERE c.id = r.call_id AND c.account_id = r.account_id
+                AND pbx_can_view_call(c))
+           WHEN 'chat' THEN EXISTS (
+             SELECT 1 FROM conversations cv
+              WHERE cv.id = r.conversation_id AND cv.account_id = r.account_id)
+             AND agent_review_can_open_chat(r.conversation_id)
+           ELSE false
+         END
+$$;
+
 -- ---------- 4. The screen's readers (as the caller) ----------
 
 -- { can_review, sees_all }: what the screen offers this person.
@@ -377,6 +438,8 @@ BEGIN
                  AND NOT EXISTS (SELECT 1 FROM agent_reviews r
                                   WHERE r.account_id = v_account AND r.agent_id = p_agent
                                     AND r.call_id = c.id)
+                 -- Only what the leader could open, before the LIMIT.
+                 AND pbx_can_view_call(c)
                ORDER BY c.started_at DESC LIMIT 50) c), '[]'::jsonb),
     'chats', coalesce((
       SELECT jsonb_agg(jsonb_build_object(
@@ -391,6 +454,10 @@ BEGIN
                                   WHERE r.account_id = v_account AND r.agent_id = p_agent
                                     AND r.conversation_id = m.conversation_id)
                GROUP BY m.conversation_id
+               -- Only what the leader could open (e.g. not another person's
+               -- personal chat the agent wrote in), once per chat, before
+               -- the LIMIT.
+               HAVING agent_review_can_open_chat(m.conversation_id)
                ORDER BY max(m.created_at) DESC LIMIT 50) x), '[]'::jsonb),
     'window_starts_at', v_from,
     'reviews', (SELECT count(*) FROM agent_reviews r
@@ -594,6 +661,8 @@ REVOKE ALL ON FUNCTION
   public.agent_review_sees_all(uuid, uuid),
   public.agent_review_leads(uuid, uuid, uuid),
   public.agent_review_can_view(uuid, uuid, uuid),
+  public.agent_review_can_open_chat(uuid),
+  public.agent_review_report(uuid),
   public.agent_review_access(),
   public.agent_review_new_agents(),
   public.agent_review_candidates(uuid),
@@ -604,6 +673,8 @@ REVOKE ALL ON FUNCTION
 -- The RLS predicate runs as the reader.
 GRANT EXECUTE ON FUNCTION public.agent_review_can_view(uuid, uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION
+  public.agent_review_can_open_chat(uuid),
+  public.agent_review_report(uuid),
   public.agent_review_access(),
   public.agent_review_new_agents(),
   public.agent_review_candidates(uuid)

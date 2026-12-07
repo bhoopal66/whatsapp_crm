@@ -92,7 +92,7 @@ BEGIN
     SELECT k, a, 'account-' || a || '/var403/' || k || '.mp3', true FROM unnest(ARRAY[k1, k2, k3, k_old, k_int]) k;
   INSERT INTO call_transcripts (call_id, account_id, status, body)
     SELECT k, a, 'done', 'var403 words' FROM unnest(ARRAY[k1, k2, k3, k_old, k_int]) k;
-  INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a, u_own, c_id) RETURNING id INTO cv;
+  INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a, u_new, c_id) RETURNING id INTO cv;
   INSERT INTO messages (conversation_id, sender_type, sender_id, content_text)
     VALUES (cv, 'agent', u_new, 'var403 hello from the new agent');
 
@@ -217,6 +217,74 @@ BEGIN
   r := pg_temp.var_try(u_x, 'SELECT count(*)::text FROM public.agent_reviews');
   IF r <> '0' THEN failed := failed || ('another agent reads ' || r || ' reviews'); END IF;
 
+  -- 4b. The AI report (insights, ai_coaching): no client column grant;
+  -- agent_review_report gives it to a reader who can also open the
+  -- reviewed call or chat, and NULL to everyone else.
+  DECLARE
+    u_adm  uuid := gen_random_uuid();   -- admin
+    u_o2   uuid := gen_random_uuid();   -- owner of another workspace
+    r_chat uuid; r_k2 uuid;
+    both_q CONSTANT text :=
+      'SELECT (x ? ''insights'' AND x ? ''ai_coaching'' AND x -> ''insights'' = %L::jsonb)::text'
+      || ' FROM (SELECT public.agent_review_report(%L) AS x) s';
+    null_q CONSTANT text := 'SELECT (public.agent_review_report(%L) IS NULL)::text';
+  BEGIN
+    INSERT INTO auth.users (id, email) VALUES
+      (u_adm, 'var403-adm@example.invalid'), (u_o2, 'var403-o2@example.invalid');
+    UPDATE profiles SET account_id = a, account_role = 'admin' WHERE user_id = u_adm;
+    SELECT id INTO r_chat FROM agent_reviews WHERE conversation_id = cv;
+    SELECT id INTO r_k2 FROM agent_reviews WHERE call_id = k2;
+
+    -- An HR role whose account role is agent reads the review row, not
+    -- its AI columns, and gets no report for a chat they can't open.
+    n := n + 1;
+    r := pg_temp.var_try(u_hr, format('SELECT reviewer_notes FROM public.agent_reviews WHERE id = %L', r_chat));
+    IF r <> 'var403 leader notes' THEN failed := failed || ('an HR role cannot read the review row: ' || r); END IF;
+    n := n + 1;
+    r := pg_temp.var_try(u_hr, 'SELECT insights::text FROM public.agent_reviews');
+    IF r <> '42501' THEN failed := failed || ('an HR role reads the insights column: ' || r); END IF;
+    r := pg_temp.var_try(u_hr, 'SELECT ai_coaching::text FROM public.agent_reviews');
+    IF r <> '42501' THEN failed := failed || ('an HR role reads the ai_coaching column: ' || r); END IF;
+    n := n + 1;
+    r := pg_temp.var_try(u_hr, format('SELECT count(*)::text FROM public.conversations WHERE id = %L', cv));
+    IF r <> '0' THEN failed := failed || ('fixture: the HR role can open the chat: ' || r); END IF;
+    r := pg_temp.var_try(u_hr, format(null_q, r_chat));
+    IF r <> 'true' THEN failed := failed || ('an HR role who cannot open the chat gets its report: ' || r); END IF;
+
+    -- The agent's leader (who can open the chat) and an admin get it.
+    n := n + 1;
+    r := pg_temp.var_try(u_tl, format(both_q, ins, r_chat));
+    IF r <> 'true' THEN failed := failed || ('the leader does not get the chat report: ' || r); END IF;
+    n := n + 1;
+    r := pg_temp.var_try(u_adm, format(both_q, ins, r_chat));
+    IF r <> 'true' THEN failed := failed || ('an admin does not get the chat report: ' || r); END IF;
+
+    -- A call: only for a reader the call is visible to (pbx_can_view_call).
+    n := n + 1;
+    r := pg_temp.var_try(u_hr, format('SELECT count(*)::text FROM public.calls WHERE id = %L', k1));
+    IF r <> '0' THEN failed := failed || ('fixture: the HR role can see the call: ' || r); END IF;
+    r := pg_temp.var_try(u_hr, format(null_q, r1));
+    IF r <> 'true' THEN failed := failed || ('an HR role who cannot see the call gets its report: ' || r); END IF;
+    n := n + 1;
+    r := pg_temp.var_try(u_tl, format(both_q, ins, r1));
+    IF r <> 'true' THEN failed := failed || ('the leader does not get the call report: ' || r); END IF;
+    n := n + 1;
+    r := pg_temp.var_try(u_adm, format(both_q, ins, r1));
+    IF r <> 'true' THEN failed := failed || ('an admin does not get the call report: ' || r); END IF;
+    -- No report saved: NULL, even for the owner.
+    n := n + 1;
+    r := pg_temp.var_try(u_own, format(null_q, r_k2));
+    IF r <> 'true' THEN failed := failed || ('a review without AI text returns a report: ' || r); END IF;
+
+    -- Another workspace and the agent themself: nothing.
+    n := n + 1;
+    r := pg_temp.var_try(u_o2, format(null_q, r1)) || pg_temp.var_try(u_o2, format(null_q, r_chat));
+    IF r <> 'truetrue' THEN failed := failed || ('another workspace gets a report: ' || r); END IF;
+    n := n + 1;
+    r := pg_temp.var_try(u_new, format(null_q, r1)) || pg_temp.var_try(u_new, format(null_q, r_chat));
+    IF r <> 'truetrue' THEN failed := failed || ('the agent gets their own report: ' || r); END IF;
+  END;
+
   -- 5. The screen's readers.
   n := n + 1;
   r := pg_temp.var_try(u_tl, 'SELECT public.agent_review_new_agents()::text');
@@ -233,6 +301,29 @@ BEGIN
   n := n + 1;
   r := pg_temp.var_try(u_x, format('SELECT public.agent_review_candidates(%L)::text', u_new));
   IF r <> '42501' THEN failed := failed || ('someone outside the team lists candidates: ' || r); END IF;
+  -- Only chats the leader can open: not another person's personal chat
+  -- the new agent wrote in; and nothing their own RLS would not show.
+  DECLARE
+    c2 uuid; cv2 uuid; cvp uuid;
+  BEGIN
+    INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a, u_new, '971500001403', 'var403 customer 2')
+      RETURNING id INTO c2;
+    INSERT INTO conversations (account_id, user_id, contact_id) VALUES (a, u_new, c2) RETURNING id INTO cv2;
+    INSERT INTO conversations (account_id, user_id, personal_owner_id, contact_id) VALUES (a, u_x, u_x, c_id)
+      RETURNING id INTO cvp;
+    INSERT INTO messages (conversation_id, sender_type, sender_id, content_text) VALUES
+      (cv2, 'agent', u_new, 'var403 in the agent''s own chat'),
+      (cvp, 'agent', u_new, 'var403 in a colleague''s personal chat');
+    n := n + 1;
+    r := pg_temp.var_try(u_tl, format('SELECT public.agent_review_candidates(%L)::text', u_new));
+    IF r NOT LIKE '%' || cv2 || '%' OR r LIKE '%' || cvp || '%' THEN
+      failed := failed || ('the chat candidates ignore what the leader can open: ' || r); END IF;
+    n := n + 1;
+    r := pg_temp.var_try(u_tl, format(
+      'SELECT count(*)::text FROM jsonb_array_elements(public.agent_review_candidates(%L) -> ''chats'') e'
+      || ' WHERE (e ->> ''id'')::uuid NOT IN (SELECT id FROM public.conversations)', u_new));
+    IF r <> '0' THEN failed := failed || ('candidate chats the leader''s RLS hides: ' || r); END IF;
+  END;
   n := n + 1;
   r := pg_temp.var_try(u_hr, 'SELECT public.agent_review_access()::text');
   IF (r::jsonb ->> 'sees_all')::boolean IS NOT TRUE OR (r::jsonb ->> 'can_review')::boolean THEN
@@ -344,7 +435,7 @@ BEGIN
     IF SQLERRM <> 'VAR403_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 39 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
+  IF n <> 52 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-agent-reviews: % failed: %', cardinality(failed), array_to_string(failed, '; ');
   END IF;
