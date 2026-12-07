@@ -17,9 +17,11 @@ DECLARE
   c1      uuid;
   c2      uuid;
   c3      uuid;
+  c4      uuid;
   imp1    uuid;
   imp2    uuid;
   imp3    uuid;
+  imp4    uuid;
   v       text;
   ok      boolean;
   n       int := 0;
@@ -66,12 +68,16 @@ BEGIN
     RETURNING id INTO c2;
   INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500404003', 'WHB three')
     RETURNING id INTO c3;
+  INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_owner, '971500404004', 'WHB four')
+    RETURNING id INTO c4;
   INSERT INTO wa_history_imports (account_id, contact_id, source, requested_by)
     VALUES (a_acct, c1, 'android_crypt15', u_owner) RETURNING id INTO imp1;
   INSERT INTO wa_history_imports (account_id, contact_id, source, requested_by)
     VALUES (a_acct, c2, 'android_crypt15', u_owner) RETURNING id INTO imp2;
   INSERT INTO wa_history_imports (account_id, contact_id, source, requested_by)
     VALUES (a_acct, c3, 'android_crypt15', u_owner) RETURNING id INTO imp3;
+  INSERT INTO wa_history_imports (account_id, contact_id, source, requested_by)
+    VALUES (a_acct, c4, 'android_crypt15', u_owner) RETURNING id INTO imp4;
 
   -- ---------- (a) touch ----------
   -- A queued import: touched_at is stamped.
@@ -80,6 +86,7 @@ BEGIN
     format('SELECT public.wa_history_import_touch(%L)::text', imp1));
   IF v LIKE 'ERROR%' THEN failed := failed || ('touch of a queued import: ' || v); END IF;
   SELECT touched_at IS NOT NULL INTO ok FROM wa_history_imports WHERE id = imp1;
+  n := n + 1;
   IF ok IS NOT TRUE THEN failed := failed || 'touch of a queued import left touched_at NULL'::text; END IF;
 
   -- A running import: refused, touched_at left alone.
@@ -122,6 +129,11 @@ BEGIN
    WHERE id = imp2;
   UPDATE wa_history_imports SET created_at = now() - interval '4 hours', touched_at = NULL
    WHERE id = imp3;
+  -- imp4: touched once, then went quiet: created 5 hours ago, last
+  -- touched 3 h 10 min ago. It ages from touched_at, so it is stale.
+  UPDATE wa_history_imports SET created_at = now() - interval '5 hours',
+         touched_at = now() - interval '3 hours 10 minutes'
+   WHERE id = imp4;
   PERFORM public.wa_history_import_fail_stale();
 
   n := n + 1;
@@ -138,6 +150,11 @@ BEGIN
   SELECT status = 'failed' AND error_code = 'stale' INTO ok FROM wa_history_imports WHERE id = imp3;
   IF ok IS NOT TRUE THEN
     failed := failed || 'a queued import created 4 hours ago and never touched was not failed as stale'::text;
+  END IF;
+  n := n + 1;
+  SELECT status = 'failed' AND error_code = 'stale' INTO ok FROM wa_history_imports WHERE id = imp4;
+  IF ok IS NOT TRUE THEN
+    failed := failed || 'a queued import last touched 3 h 10 min ago was not failed as stale'::text;
   END IF;
 
   RAISE EXCEPTION USING ERRCODE = 'ZT404', MESSAGE = 'verify-wa-history-heartbeat rollback';

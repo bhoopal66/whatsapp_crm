@@ -79,6 +79,26 @@ const UPLOAD_TOKEN_TIMEOUT_MS = 30_000;
  * request after UPLOAD_TOKEN_TIMEOUT_MS: the upload then goes on, or
  * fails, as it would have without a renewal.
  */
+/**
+ * `signal`, also aborted after `ms`. `AbortSignal.any` is newer than the
+ * browsers Next supports (Safari 17.4, Firefox 124), and without it every
+ * renewal would throw and fail quietly, so combine the two by hand there.
+ */
+function withTimeout(signal: AbortSignal, ms: number): AbortSignal {
+  if (typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  const stop = () => {
+    clearTimeout(timer);
+    ctrl.abort();
+  };
+  if (signal.aborted) stop();
+  else signal.addEventListener('abort', stop, { once: true });
+  return ctrl.signal;
+}
+
 async function requestUploadToken(
   contactId: string,
   importId: string,
@@ -89,10 +109,7 @@ async function requestUploadToken(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ part }),
-    signal: AbortSignal.any([
-      signal,
-      AbortSignal.timeout(UPLOAD_TOKEN_TIMEOUT_MS),
-    ]),
+    signal: withTimeout(signal, UPLOAD_TOKEN_TIMEOUT_MS),
   });
   const body = (await res.json().catch(() => null)) as {
     token?: unknown;
