@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: conversion chance
+
+- A chat whose messages came in on an HR line is never scored (409 `not_sales_chat`), even without an HR chat record, and the card's state agrees. A connection to the model server that dropped after it was made is no longer refunded against the daily AI spend limit; only a request that provably never reached the server is.
+
 ### Added: WhatsApp history import from a phone backup
 
 - **Migration required:** apply `400_wa_history.sql` once, after 262 (it restates 262's `privacy_objects_unreferenced`; re-applying 262 later needs 400 re-applied).

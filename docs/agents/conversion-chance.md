@@ -49,6 +49,9 @@ sidecar, and the Taamul layer adjusts the estimate.
   387's `conversion_scores_guard` trigger refuses any writer, the service
   role included (HINT `PERSONAL_CHAT`). HR or another department's chat:
   409 `not_sales_chat`; the card is hidden for HR by `showsSalesInsights`.
+  The HR-line check runs per distinct message channel of the messages
+  loaded (like the knowledge learner), before translation, spend or the
+  sidecar; GET reports the same answer.
 - **Privacy.** `assertAiTransfer` (purpose `conversion_score`) runs before
   the sidecar call, after translation (which asks under `translate`). A
   refused transfer during translation stops the check. The daily AI spend
