@@ -15861,6 +15861,7 @@
     "errors": {
       "unauthorized": "The backup reader refused the server's credentials.",
       "too_large": "A file is larger than the reader accepts.",
+      "no_disk_space": "The server does not have enough free disk space to read this backup. Ask an administrator to free space, then try again.",
       "busy": "The backup reader is busy with another import. Try again in a few minutes.",
       "bad_request": "The reader could not understand the request.",
       "bad_key": "The key does not open this backup.",

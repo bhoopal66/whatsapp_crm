@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import ar from '../../../messages/ar.json';
+import en from '../../../messages/en.json';
+import ko from '../../../messages/ko.json';
 import {
   WA_HISTORY_ERROR_CODES,
   WA_HISTORY_LIMITS,
@@ -135,6 +138,7 @@ describe('request bodies', () => {
 describe('error keys', () => {
   it('maps every stored code to itself and anything else to generic', () => {
     for (const c of WA_HISTORY_ERROR_CODES) expect(errorMessageKey(c)).toBe(c);
+    expect(WA_HISTORY_ERROR_CODES).toContain('no_disk_space');
     expect(errorMessageKey('something_new')).toBe('generic');
     expect(errorMessageKey(null)).toBe('generic');
     expect(errorMessageKey(undefined)).toBe('generic');
@@ -146,6 +150,15 @@ describe('error keys', () => {
     );
     expect(routeErrorKey('Forbidden')).toBe('generic');
     expect(routeErrorKey(42)).toBe('generic');
+  });
+});
+
+describe('error catalogue', () => {
+  it('has a line for every error code in every language', () => {
+    for (const cat of [en, ar, ko]) {
+      const errors = cat.WaHistory.errors as Record<string, string>;
+      for (const c of WA_HISTORY_ERROR_CODES) expect(errors[c], c).toBeTruthy();
+    }
   });
 });
 
@@ -184,6 +197,22 @@ describe('messages', () => {
     expect(mediaPresentation('image', null)).toBe('image');
     expect(mediaPresentation('video', 'video/mp4')).toBe('video');
     expect(mediaPresentation('voice', 'audio/ogg')).toBe('audio');
+  });
+  it('decides from the sanitised type, never the raw claim', () => {
+    expect(mediaPresentation('document', 'image/png')).toBe('image');
+    expect(mediaPresentation('document', 'IMAGE/JPEG')).toBe('image');
+    expect(mediaPresentation('document', 'image/png; charset=utf-8')).toBe(
+      'image'
+    );
+    expect(mediaPresentation('image', 'image/svg+xml')).toBe('file');
+    expect(mediaPresentation('image', 'text/html')).toBe('file');
+    expect(mediaPresentation('image', 'image/png, text/html')).toBe('file');
+    expect(mediaPresentation('document', 'video/mp4')).toBe('video');
+    expect(mediaPresentation('document', 'audio/ogg; codecs=opus')).toBe(
+      'audio'
+    );
+    expect(mediaPresentation('image', null)).toBe('image');
+    expect(mediaPresentation('document', null)).toBe('file');
   });
   it('signs a file as a download, named when known; inline media plainly', () => {
     expect(mediaUrlOptions('file', 'x.svg')).toEqual({ download: 'x.svg' });

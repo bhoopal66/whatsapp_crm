@@ -7,6 +7,8 @@
  * can be tested in node.
  */
 
+import { safeStoredMime } from '@/lib/storage/safe-mime';
+
 export const WA_HISTORY_SOURCES = [
   'android_crypt15',
   'android_crypt14',
@@ -123,6 +125,7 @@ export function startRequestBody(
 export const WA_HISTORY_ERROR_CODES = [
   'unauthorized',
   'too_large',
+  'no_disk_space',
   'busy',
   'bad_request',
   'bad_key',
@@ -242,21 +245,27 @@ export function messageKind(kind: string | null | undefined): WaHistoryKind {
 }
 
 /**
- * How a message's media is shown: inline only when its MIME type is
- * image/*, video/* or audio/* (by its kind when no MIME type is stored),
- * and never SVG, which can carry script. Anything else is a `file`: a
+ * How a message's media is shown. `mime` is the `media_mime` column,
+ * which is whatever the customer's phone backup claimed, so it is not
+ * trusted as written. With no MIME type stored the kind decides. With one,
+ * it is first passed through `safeStoredMime` (the helper every writer of
+ * the private buckets uses): only the sanitised type counts, and it is
+ * shown inline only when that is image/*, video/* or audio/*. A type the
+ * helper refuses (SVG, HTML, several comma-joined types, anything off its
+ * allowlist) becomes `application/octet-stream`, so it is a `file`: a
  * download link, never rendered (`mediaUrlOptions`).
  */
 export function mediaPresentation(
   kind: string,
   mime: string | null
 ): 'image' | 'video' | 'audio' | 'file' {
-  const m = (mime ?? '').trim().toLowerCase();
-  if (m.startsWith('image/svg')) return 'file';
-  if (m.startsWith('image/')) return 'image';
-  if (m.startsWith('video/')) return 'video';
-  if (m.startsWith('audio/')) return 'audio';
-  if (m) return 'file';
+  if (mime && mime.trim()) {
+    const m = safeStoredMime(mime);
+    if (m.startsWith('image/')) return 'image';
+    if (m.startsWith('video/')) return 'video';
+    if (m.startsWith('audio/')) return 'audio';
+    return 'file';
+  }
   if (kind === 'image' || kind === 'sticker') return 'image';
   if (kind === 'video') return 'video';
   if (kind === 'audio' || kind === 'voice') return 'audio';
