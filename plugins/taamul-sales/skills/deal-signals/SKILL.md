@@ -26,7 +26,7 @@ enough to read every time.
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks) for the open-pipeline sweep; another connected CRM as the fallback, or when the user keeps deals there | no (files fallback: uploaded book vs its prior export) |
-| taamul-connect | open deals (`list_deals`, `get_deal`, `list_pipelines`) and their open tasks (`list_tasks`); chats gone quiet, customers waiting, champion silence, opt-outs, competitor mentions in chats (`list_conversations`, `list_messages`, `get_contact`) | no (those signals skipped, noted) |
+| taamul-connect | open deals (`list_deals`, `get_deal`, `list_pipelines`) and their open tasks (`list_tasks`); chats gone quiet, customers waiting, champion silence, opt-outs, competitor mentions in chats (`list_conversations`, `list_messages`, `get_contact`) and in analysed calls on open deals (`list_calls` by deal or contact, `get_call_analysis` when `get_call` shows `analysis: done`, with `calls:read` and `calls:transcripts`) | no (those signals skipped, noted) |
 | transcripts | competitor mentions in recent calls | no |
 
 ## Inputs
@@ -70,7 +70,7 @@ set:
 | Champion risk | primary contact changed, left, or went silent (no inbound WhatsApp message across the last two touches) |
 | Contact opted out | a deal contact's Taamul record shows opted out or do-not-contact - no WhatsApp touch is possible |
 | Renewal window opening | renewal entering the lead-time window (`renewal-radar` mapping) |
-| Competitor mention | competitor named in recent WhatsApp chats or transcripts |
+| Competitor mention | competitor named in recent WhatsApp chats or transcripts, or in the `competitor_mentions` of a Taamul call analysis on an open deal (calls of the last 7 days, at most 10 analyses read per run: each read is logged in Taamul's call access log; never coaching) |
 | Stale commitment | next step unchanged for 21+ days (on a Taamul deal: no open task, or an open task past its `due_at`) |
 | Inbound waiting | the customer wrote last in an open chat and has had no reply from us for 1+ business day (a bot or auto-reply is not a reply) |
 

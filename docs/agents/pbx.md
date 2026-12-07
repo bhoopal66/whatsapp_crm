@@ -87,6 +87,10 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   the Assistant: `chatAssistGate`, the call read through `call_read` on
   019a's router, the transcript masked (`transcriptForModel`), purpose
   and usage mode `chat_assist`. The export carries `insights` only.
+  The public API reads a saved one (`POST /api/v1/calls/{id}/analysis`,
+  `calls:transcripts`) after the same log row as its transcript route;
+  coaching only with `calls:coaching` and never about the key creator's
+  own call (`keyMaySeeCoaching`); it never runs one.
   `verify-call-analyses.sql`.
 - **Erasure.** `pbx_erase_contact_calls` (owner-only, with a reason, refused
   under a legal hold) matches the contact, its phone candidates and

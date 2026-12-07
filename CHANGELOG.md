@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: read call analyses through the public API and the MCP server
+
+- `POST /api/v1/calls/{id}/analysis` (scope `calls:transcripts`) reads a call's saved sales analysis: sentiment, engagement, key phrases, pain points, opportunities, competitor mentions and next steps.
+  - It is opened like the transcript: each read is written to the call access log against the key's creator and the key, and refused when the recording can no longer be opened.
+  - `GET /api/v1/calls/{id}` now says whether a call has an analysis.
+- The coaching about our agent (score, strengths, improvements) is included only for a key that also holds the new **`calls:coaching`** scope, and never for a call the key's creator took. Analysing a call stays in the app (**Analyse call**).
+- The MCP server (0.9.0) gains `get_call_analysis`. In the `taamul-sales` plugin, **call-summary** starts from a call's saved analysis (checked against the transcript, coaching never in the follow-up), and **deal-signals** picks up competitors named on analysed calls (at most 10 reads per run).
+- No migration. Grant `calls:coaching` to a key only where staff coaching may leave the app.
+
 ### Added: WhatsApp history import from a phone backup
 
 - **Migration required:** apply `400_wa_history.sql` once, after 262 (it restates 262's `privacy_objects_unreferenced`; re-applying 262 later needs 400 re-applied).

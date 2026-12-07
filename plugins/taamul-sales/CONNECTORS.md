@@ -31,6 +31,7 @@ pipelines, deals and follow-up tasks.
 | `list_members` | The team roster: each person's user id, name, role, team and its leader, and the teams they lead, to find a rep or a leader's team by name (`members:read`) |
 | `list_tasks`, `get_task` | Open and done follow-up tasks, by customer, chat, deal or person |
 | `list_calls`, `get_call` | Phone calls: missed or answered, the agent, the outcome, the customer and chat (`calls:read`) |
+| `get_call_analysis` | Taamul's saved sales analysis of a call (sentiment, pain points, competitors, next steps; coaching only with `calls:coaching`); each read is logged (`calls:transcripts`) |
 | `get_call_transcript` | What was said on a call, for call-summary; each read is logged in Taamul's call access log (`calls:transcripts`) |
 | `list_chat_tags` | The workspace's chat tags and when each applies, to suggest one for a chat |
 | `record_opt_out` | Recording an opt-out when a customer clearly asked to stop, on your go-ahead; only an admin can undo it, in Taamul (writes on, `contacts:opt_out`) |

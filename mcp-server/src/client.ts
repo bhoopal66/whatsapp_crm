@@ -385,6 +385,11 @@ export class TaamulClient {
     return this.request('GET', `/calls/${encodeURIComponent(id)}`);
   }
 
+  getCallAnalysis(id: string): Promise<{ data: unknown }> {
+    // POST: every read is written to the call access log first.
+    return this.request('POST', `/calls/${encodeURIComponent(id)}/analysis`);
+  }
+
   getCallTranscript(id: string): Promise<{ data: unknown }> {
     // POST: every read is written to the call access log first.
     return this.request('POST', `/calls/${encodeURIComponent(id)}/transcript`);
