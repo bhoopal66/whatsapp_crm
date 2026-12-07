@@ -14,11 +14,18 @@
 // account + contact (404 import_not_found), only while it is `queued`
 // (409 not_queued: once /start has run, nothing more is uploaded). The
 // path is rebuilt here from the import, exactly as the create route
-// builds it (`stagingPrefix`/<part>); nothing the client sends names it.
-// The token is signed with the create route's options (no upsert), so it
-// grants nothing the first one did not. No rate limit beyond owner/admin
-// and `queued`: a queued import lives at most 3 h (stale sweep), and a
-// token reaches only its own staging object, removed with the import.
+// builds it (`stagingPrefix`/<part>); nothing the client sends names it,
+// and only a part the import's source can use is signed (as the create
+// route allows them: no key file for `android_plain`; else 400
+// invalid_part). The token is signed with the create route's options (no
+// upsert), so it grants nothing the first one did not.
+// Each call is also the upload's heartbeat: `wa_history_import_touch`
+// (migration 404, service role) stamps `touched_at` after the checks and
+// before signing, and refuses (409 not_queued) once /start or a cancel
+// has moved the import on. A queued import is stale 3 h after its last
+// touch and 24 h after creation at most, so no rate limit beyond
+// owner/admin and `queued`; a token reaches only its own staging object,
+// removed with the import.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -27,6 +34,7 @@ import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { canImportWhatsAppHistory } from '@/lib/auth/roles';
 import { isUuid } from '@/lib/memory/contact-http';
+import type { WaHistorySource } from '@/lib/wa-history/extractor-client';
 import { WA_HISTORY_STAGING_BUCKET } from '@/lib/wa-history/housekeeping';
 import {
   loadVisibleContact,
@@ -43,6 +51,11 @@ const PARTS = Object.keys(STAGED_SIZE_MAX) as Part[];
 
 function isPart(value: unknown): value is Part {
   return (PARTS as unknown[]).includes(value);
+}
+
+/** The create route's per-source rule: a plain backup takes no key file. */
+function partAllowed(source: WaHistorySource, part: Part): boolean {
+  return !(part === 'key_file' && source === 'android_plain');
 }
 
 export async function POST(request: Request, { params }: Params) {
@@ -67,15 +80,25 @@ export async function POST(request: Request, { params }: Params) {
     const admin = supabaseAdmin();
     const { data: row, error } = await admin
       .from('wa_history_imports')
-      .select('id, status')
+      .select('id, status, source')
       .eq('id', importId)
       .eq('account_id', ctx.accountId)
       .eq('contact_id', id)
       .maybeSingle();
     if (error) throw new Error(`wa_history_imports read: ${error.code}`);
-    const imp = row as { status: string } | null;
+    const imp = row as { status: string; source: WaHistorySource } | null;
     if (!imp) return refuse('import_not_found', 404);
     if (imp.status !== 'queued') return refuse('not_queued', 409);
+    if (!partAllowed(imp.source, part)) return refuse('invalid_part', 400);
+
+    const { error: touchError } = await admin.rpc('wa_history_import_touch', {
+      p_import: importId,
+    });
+    if (touchError) {
+      // Started or ended since the read (ZWH02 not queued).
+      if (touchError.code?.startsWith('ZWH')) return refuse('not_queued', 409);
+      throw new Error(`wa_history_import_touch: ${touchError.code}`);
+    }
 
     const path = `${stagingPrefix(ctx.accountId, importId)}/${part}`;
     const { data, error: signError } = await admin.storage

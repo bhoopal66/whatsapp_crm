@@ -798,4 +798,114 @@ describe('upload token renewal', () => {
       'PATCH',
     ]);
   });
+
+  it('renews ahead before the HEAD of a resync', async () => {
+    let now = NOW;
+    const near = jwt(NOW + 10 * 60_000, 'near');
+    const fresh = jwt(NOW + 2 * 3600_000, 'fresh');
+    let patches = 0;
+    const server = fakeServer((req) => {
+      if (req.method !== 'PATCH') return null;
+      // 3 minutes a PATCH: the second leaves under 5 minutes, and its
+      // 409 sends the upload to HEAD before any further PATCH.
+      now += 3 * 60_000;
+      return ++patches === 2 ? expired(409) : null;
+    });
+    const refreshToken = vi.fn(async () => fresh);
+    await resumableUpload({
+      endpoint: ENDPOINT,
+      bucket: 'b',
+      path: 'p',
+      file: fileOf(size),
+      auth: { ...AUTH, token: near },
+      send: server.send,
+      sleep: noSleep,
+      refreshToken,
+      now: () => now,
+    });
+    expect(refreshToken).toHaveBeenCalledTimes(1);
+    expect(
+      server.requests.map((r) => [r.method, r.headers['x-signature']])
+    ).toEqual([
+      ['POST', near],
+      ['PATCH', near],
+      ['PATCH', near],
+      ['HEAD', fresh],
+      ['PATCH', fresh],
+      ['PATCH', fresh],
+    ]);
+    expect(server.held()).toBe(size);
+  });
+
+  it('renews once on a HEAD 400 with no body, then asks again', async () => {
+    let patches = 0;
+    const server = fakeServer((req) => {
+      if (req.method === 'PATCH' && ++patches === 2) return expired(409);
+      // A HEAD answer has no body to say the 400 is about the token.
+      if (req.method === 'HEAD' && req.headers['x-signature'] === 'first')
+        return { status: 400, header: () => null };
+      return null;
+    });
+    const refreshToken = vi.fn(async () => 'second');
+    await resumableUpload({
+      endpoint: ENDPOINT,
+      bucket: 'b',
+      path: 'p',
+      file: fileOf(size),
+      auth: { ...AUTH, token: 'first' },
+      send: server.send,
+      sleep: noSleep,
+      refreshToken,
+    });
+    expect(refreshToken).toHaveBeenCalledTimes(1);
+    expect(
+      server.requests.map((r) => [r.method, r.headers['x-signature']])
+    ).toEqual([
+      ['POST', 'first'],
+      ['PATCH', 'first'],
+      ['PATCH', 'first'],
+      ['HEAD', 'first'],
+      ['HEAD', 'second'],
+      ['PATCH', 'second'],
+      ['PATCH', 'second'],
+    ]);
+    expect(server.held()).toBe(size);
+  });
+
+  it('calls the token route as a heartbeat after 60 minutes, outside the renewal cap', async () => {
+    let now = NOW;
+    // The first three tokens are refused: every renewal is spent.
+    const refused = new Set(['first', 't1', 't2']);
+    const server = fakeServer((req) => {
+      if (req.method !== 'PATCH') return null;
+      if (refused.has(req.headers['x-signature'])) return expired(403);
+      now += 40 * 60_000;
+      return null;
+    });
+    let n = 0;
+    const refreshToken = vi.fn(async () => `t${++n}`);
+    await resumableUpload({
+      endpoint: ENDPOINT,
+      bucket: 'b',
+      path: 'p',
+      file: fileOf(size),
+      auth: { ...AUTH, token: 'first' },
+      send: server.send,
+      sleep: noSleep,
+      refreshToken,
+      now: () => now,
+    });
+    expect(refreshToken).toHaveBeenCalledTimes(TUS_MAX_TOKEN_REFRESHES + 1);
+    const accepted = server.requests.filter(
+      (r) => r.method === 'PATCH' && !refused.has(r.headers['x-signature'])
+    );
+    // 80 minutes after the third renewal, the last chunk goes on the
+    // heartbeat's token.
+    expect(accepted.map((r) => r.headers['x-signature'])).toEqual([
+      't3',
+      't3',
+      't4',
+    ]);
+    expect(server.held()).toBe(size);
+  });
 });

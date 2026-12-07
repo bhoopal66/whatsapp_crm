@@ -49,6 +49,10 @@
 -- APPLY IN ORDER, ONCE (privacy_objects_unreferenced): this file restates
 -- 262's privacy_objects_unreferenced. Re-applying 262 after 400 drops
 -- wa-history-media from its `used` list; re-apply 400 afterwards.
+-- APPLY IN ORDER, ONCE (wa_history_import_fail_stale): 404 restates this
+-- file's wa_history_import_fail_stale (a queued import ages from its last
+-- upload-token touch). Re-applying 400 after 404 puts the 3-hours-since-
+-- created_at rule back; re-apply 404 afterwards.
 -- Otherwise re-runnable: IF NOT EXISTS, CREATE OR REPLACE, DROP POLICY IF
 -- EXISTS, ON CONFLICT. Nothing to scan on existing data: every object
 -- here is new. Asserted by supabase/ci/verify-wa-history.sql.
