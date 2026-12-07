@@ -124,6 +124,9 @@ starts, the import is cancelled at once, so you can try again straight
 away; its uploaded files are deleted like any other ended import. An
 import that has started runs to the end.
 
+A long upload on a slow line renews its upload link by itself before
+the link's 2 hours run out, so it no longer fails partway.
+
 Media thumbnails from the backup are kept, so a photo or video shows a
 preview. A document from a backup downloads when clicked rather than
 opening in the browser.
@@ -139,7 +142,9 @@ opening in the browser.
   (`WA_EXTRACTOR_UPLOAD_SECONDS`), then 20 minutes to process it
   (`WA_EXTRACTOR_DEADLINE_SECONDS`). One that stops reporting progress for
   10 minutes (for example, the app restarted mid-run), runs for more than
-  6 hours, or waits to start for 3 hours is marked failed, so the customer
+  6 hours, or waits to start for 3 hours after the browser last asked for
+  an upload link (uploads can run for up to about 24 hours) is marked
+  failed, so the customer
   can be imported again. The app stops such a run at its next heartbeat
   (and any run after 6 hours), so it does not keep the next import waiting
   as "busy".
@@ -224,8 +229,11 @@ The extraction uses KnugiHK/WhatsApp-Chat-Exporter, pinned at commit
   lossy (500-character cap, 10 messages and 7 days by default) and drives an
   unofficial WhatsApp Web session.
 
-Container locks (internal-only network, in-process network guard,
-non-root, read-only) are listed in `scripts/wa-extractor/README.md`. The
+Container locks (internal-only network, in-process network guard that
+refuses a host name before any DNS lookup, a reader process that cannot
+start another program, non-root, read-only) are listed in
+`scripts/wa-extractor/README.md`, with what the in-process guards cannot
+stop (native code, which the container's locks hold). The
 module's engineering rules are in `docs/agents/wa-history.md`.
 
 ## Known limitations

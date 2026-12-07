@@ -33,7 +33,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --require-hashes --only-binary=:all: -r requirements.txt
 
-COPY server.py worker.py netguard.py safety.py ./
+COPY server.py worker.py netguard.py procguard.py safety.py ./
 
 RUN useradd --system --uid 10001 wa
 USER wa

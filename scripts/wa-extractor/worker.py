@@ -26,6 +26,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import netguard  # noqa: E402
+import procguard  # noqa: E402
 import safety  # noqa: E402
 
 EXIT_OK = 0
@@ -48,7 +49,8 @@ class DecryptTimedOut(BaseException):
 def _within(seconds, fn):
     """Run fn on this (the main) thread, interrupted by SIGALRM after
     `seconds`. Upstream's crypt14 decrypt, when its known offsets fail,
-    tries 200 x 200 IV/database offsets in a process pool, each one a full
+    tries 200 x 200 IV/database offsets (here in this process, see
+    _InProcessPool), each one a full
     AES-GCM pass over the backup: hours on a real one. A wrong key never
     gets that far: upstream compares the key's signature with the backup's
     header first and raises at once (bad_key in milliseconds). So the
@@ -84,9 +86,33 @@ def _decrypt_seconds(spec):
     return min(value, DECRYPT_SECONDS_MAX)
 
 
+class _InProcessPool:
+    """Stands in for upstream's ProcessPoolExecutor (android_crypt.py:183,
+    the crypt14 offset search): procguard refuses the fork a pool needs.
+    max_worker=1 meant one pool process anyway, so this runs the same
+    trials one by one on this thread, lazily, as the pool's map did; the
+    SIGALRM limit (_within) interrupts it here, and no pool process is
+    left behind. Re-check on any bump of the upstream pin."""
+
+    def __init__(self, max_workers=None):
+        pass
+
+    def map(self, fn, *iterables, chunksize=1):
+        return map(fn, *iterables)
+
+    def shutdown(self, wait=True, cancel_futures=False):
+        pass
+
+
 def _decrypt(spec, out_db):
+    import types
+
     from Whatsapp_Chat_Exporter import android_crypt
     from Whatsapp_Chat_Exporter.utility import Crypt, DbType
+
+    android_crypt.concurrent = types.SimpleNamespace(
+        futures=types.SimpleNamespace(ProcessPoolExecutor=_InProcessPool)
+    )
 
     crypt = {
         "android_crypt12": Crypt.CRYPT12,
@@ -311,6 +337,7 @@ def run(spec):
 
 def main():
     netguard.install()
+    procguard.install()  # before upstream is imported: no program starts
     logging.basicConfig(level=logging.WARNING)
     os.environ["TQDM_DISABLE"] = "1"
     try:
@@ -320,10 +347,9 @@ def main():
     except DecryptTimedOut:
         # bad_backup, not bad_key: a wrong key fails upstream's signature
         # check at once, so only a matching key reaches the long search
-        # (see _within). Not sys.exit: upstream's brute-force pool may
-        # still be running, and a normal interpreter exit waits for it.
-        # The parent kills the whole process group once this process is
-        # gone.
+        # (see _within). Not sys.exit: an upstream thread may still be
+        # running, and a normal interpreter exit waits for it. The parent
+        # kills the whole process group once this process is gone.
         os._exit(EXIT_BAD_BACKUP)
     except Exception:  # noqa: BLE001 - the parent maps the code; no text leaves
         code = EXIT_INTERNAL

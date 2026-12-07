@@ -17,7 +17,7 @@ reaches the customer or a WhatsApp chat. No AI is called, so
 
 - `scripts/wa-extractor/` — the sidecar (FastAPI): `server.py` (HTTP, auth,
   limits, job lifecycle), `worker.py` (runs upstream as a library in a
-  child process), `netguard.py`, `safety.py` (zip and path safety),
+  child process), `netguard.py`, `procguard.py`, `safety.py` (zip and path safety),
   `Dockerfile`, `requirements.txt`, `upstream.sha256`. Its README is the
   lock table and the API; keep it and this file in step.
 - `src/lib/wa-history/extractor-client.ts` — the app's client
@@ -38,14 +38,20 @@ reaches the customer or a WhatsApp chat. No AI is called, so
   line per code, polling); `http.ts`, `test-db.ts`, `test-zip.ts` — shared
   helpers.
 - Routes under `src/app/api/contacts/[id]/wa-history/` (`imports`,
-  `imports/[importId]/start`, `imports/[importId]/cancel`, list,
+  `imports/[importId]/start`, `imports/[importId]/cancel`,
+  `imports/[importId]/upload-token`, list,
   `messages`, `export`); UI in
   `src/components/wa-history/` (card, import dialog, viewer) and
   `src/components/chat/shared-wa-history-card.tsx`.
 - Role predicate `canImportWhatsAppHistory` in `lib/auth/roles.ts`
   (owner, admin). Never compare role strings inline.
-- Migrations: `400_wa_history.sql` (tables, RPCs, buckets, privacy) and
-  `401_chat_wa_history_cards.sql` (Team chat card). Verify files:
+- Migrations: `400_wa_history.sql` (tables, RPCs, buckets, privacy),
+  `401_chat_wa_history_cards.sql` (Team chat card) and
+  `405_wa_history_upload_heartbeat.sql` (`touched_at`,
+  `wa_history_import_touch`, the queued stale rule; restates 400's
+  `wa_history_import_fail_stale`: apply in order, once, and re-apply 405
+  after any re-apply of 400; verify file
+  `supabase/ci/verify-wa-history-heartbeat.sql`). Verify files:
   `supabase/ci/verify-wa-history.sql`,
   `supabase/ci/verify-chat-wa-history-cards.sql`.
 
@@ -62,9 +68,26 @@ reaches the customer or a WhatsApp chat. No AI is called, so
   anything but a loopback IP literal or an AF_UNIX path, and every lookup
   of a non-loopback host, so a raw `socket.socket().connect(...)` is
   refused too; bind/listen/accept are untouched. CPython resolves a name
-  passed to `connect` before the hook runs, so that one DNS query is left
-  to the internal network. Tests: `test_netguard.py` (each case in its own
+  passed to `connect` before the hook runs, so `socket.socket`'s
+  `connect`/`connect_ex`/`sendto`/`sendmsg` are wrapped to refuse a name
+  before any lookup. Tests: `test_netguard.py` (each case in its own
   `python -I`).
+- The worker starts no program: `procguard.py` (installed by
+  `worker.py:main` only, before upstream is imported; never in the server,
+  which starts the worker) refuses `subprocess.Popen`, `os.system`,
+  `os.exec*`, `os.posix_spawn`, `os.spawn*`, `os.fork`, `os.forkpty`,
+  `pty.spawn`, `os.startfile`, and the unaudited
+  `_posixsubprocess.fork_exec`. Upstream's crypt14 process pool runs in
+  process (`worker._InProcessPool`; re-check on a pin bump). Tests:
+  `test_procguard.py`.
+- What the in-process guards still cannot stop: native code (C extensions;
+  ctypes, left alone because pycryptodome needs it and
+  `ctypes.pythonapi` reaches libc's `system`/`execve` whatever a dlopen
+  allow-list says), a send on the C `_socket.socket` (resolves a name
+  before the hook refuses it), and Python written to rebuild
+  `_posixsubprocess` from its spec. The container's locks (internal
+  network, read-only root, `cap_drop: ALL`, `no-new-privileges`) hold
+  there.
   Non-root (uid 10001), read-only root, `cap_drop: ALL`, tmpfs work dir.
 - Upstream is a library, never a program: `worker.py` calls
   `android_crypt` / `android_handler` directly, so the update check and the
@@ -93,7 +116,7 @@ file is a staged object like the backup and is removed with it.
 
 - **Writes go only through service-role `wa_history_*` RPCs**:
   `_import_create`, `_import_start`, `_messages_add`, `_import_finish`,
-  `_import_cancel`, `_import_heartbeat`, `_import_fail_stale`, plus `wa_history_orphan_media` and
+  `_import_cancel`, `_import_heartbeat`, `_import_touch` (405), `_import_fail_stale`, plus `wa_history_orphan_media` and
   `wa_history_stale_staging` for the sweep. Clients hold no write grant.
   `account_id`, `contact_id` and the import come from the import row, never
   from the rows passed in. A message's identity is `(account_id,
@@ -169,7 +192,9 @@ once. Re-applying 262 after 400 drops the bucket from that list; re-apply
 `housekeeping.ts` runs hourly from the automations cron
 (`/api/automations/cron`; a new background job joins that cron, see
 `flows-automations.md`): fail (`stale`) an import queued for 3 hours
-(since `created_at`), or running with no heartbeat for 10 minutes
+without an upload-token call (`coalesce(touched_at, created_at)`, 405)
+or queued for 24 hours in all (a hard ceiling, so a heartbeat cannot
+hold the contact for ever), or running with no heartbeat for 10 minutes
 (`heartbeat_at`, stamped by start, every `messages_add` batch and
 `wa_history_import_heartbeat`, which the app calls every 60 seconds while
 a run is alive and which answers `false` once the import is no longer
@@ -222,6 +247,28 @@ unknown code.
   `wa_history_import_finish` (which also fails a running import). The import dialog calls it when it gives up before
   `/start` (an upload failed, or the dialog closed mid-upload), so an
   abandoned import never blocks the contact until the stale sweep.
+- Upload token: `POST …/imports/[importId]/upload-token` `{ part }`
+  (owner/admin) → `{ path, token }`, a new `createSignedUploadUrl` token
+  for one staged part, same guards and order as cancel (RLS contact
+  first, import by id + account + contact, 409 `not_queued` unless
+  queued, 400 `invalid_part`, also for a part the import's source cannot
+  use: no `key_file` for `android_plain`). Then `wa_history_import_touch`
+  (405) stamps `touched_at` before signing (ZWH02 → 409 `not_queued`):
+  every token call is the upload's heartbeat. **The path is rebuilt from the import
+  (`stagingPrefix`/<part>), never taken from the client**, and signed
+  with the create route's options (no upsert). No rate limit beyond
+  owner/admin + queued (a queued import lives 3 h after its last touch,
+  24 h at most).
+  `resumableUpload` calls it through `refreshToken` when an answer reads
+  as a refused token (`isTokenRejected`: 401, 403, or 400 naming
+  expiry/signature/JWT), then HEAD-resyncs; and ahead of a request when
+  the token's unverified `exp` is under 5 min away. A HEAD resync renews ahead too, and a HEAD 400 (no body to read)
+  renews once and asks again. At most 3 renewals
+  per file, then it fails as before. Apart from those, an upload with no
+  token call for `heartbeatMs` (60 min) makes one before its next
+  request (the heartbeat; at most `TUS_MAX_HEARTBEATS`, 30, per file). The
+  dialog's token request times out after 30 s. The token goes only to our Supabase
+  endpoint and is never persisted.
 - SQL refusals: `ZWH01` IMPORT_RUNNING, `ZWH02` NOT_QUEUED, `ZWH03`
   NOT_RUNNING, `ZWH04` ALREADY_FINISHED (400); 401 adds CLIENT_ID_REQUIRED,
   CLIENT_ID_REUSED, NOT_ALLOWED, IMPORT_NOT_DONE, DM_NOT_ALLOWED,
