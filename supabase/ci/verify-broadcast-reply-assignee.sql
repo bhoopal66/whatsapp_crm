@@ -136,6 +136,14 @@ BEGIN
                     AND permissive = 'RESTRICTIVE' AND cmd = 'INSERT') THEN
     failed := array_append(failed, 'a: broadcasts_reply_assignee_insert is not a RESTRICTIVE INSERT rule'::text);
   END IF;
+  -- No rule on UPDATE reads the person (d. below is why).
+  n := n + 1;
+  IF EXISTS (SELECT 1 FROM pg_policies
+              WHERE schemaname = 'public' AND tablename = 'broadcasts'
+                AND cmd IN ('UPDATE', 'ALL')
+                AND (qual ILIKE '%reply_assignee_id%' OR with_check ILIKE '%reply_assignee_id%')) THEN
+    failed := array_append(failed, 'a: a rule on UPDATE reads reply_assignee_id'::text);
+  END IF;
   n := n + 1;
   IF NOT has_function_privilege('service_role',
            'public.assignment_broadcast_reply_assign(uuid, uuid, uuid)', 'EXECUTE')

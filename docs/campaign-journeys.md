@@ -138,8 +138,8 @@ for the bot.
 The chosen person does not depend on Settings → Chat assignment →
 **Assign the first reply to a broadcast** (people taking turns), and
 comes ahead of it. If the person has left by the time a reply arrives,
-that reply follows the usual rules (the turn-taking when it is on,
-otherwise unassigned).
+that reply follows the usual rules: the turn-taking when it is on, and
+otherwise the chat stays as it was (unassigned, or with whoever held it).
 
 ### 4. Turn the AI agent on
 

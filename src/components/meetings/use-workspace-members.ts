@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useAuth } from '@/hooks/use-auth';
-import { isBankGuest } from '@/lib/auth/roles';
 import {
   cachedQuery,
   invalidateCached,
   membersCacheKey,
   REFERENCE_CACHE_TTL_MS,
 } from '@/lib/client-cache';
+import { fetchWorkspaceMembers } from '@/lib/members/fetch-workspace-members';
 import { resolveMeetingTimeZone } from '@/lib/meetings/schedule';
 import { staffAvatarUrl } from '@/lib/media/staff-avatar';
 import { createClient } from '@/lib/supabase/client';
@@ -28,7 +28,8 @@ export function useWorkspaceMembers(): {
   failed: boolean;
   /** Ask again now, past the cache: the caller has learned the list is
    *  out of date (the database refused someone it still listed). The
-   *  list on screen stays until the new one is in. */
+   *  list on screen stays until the answer is in; a re-read that fails
+   *  empties it and sets `failed`. Only this hook instance re-reads. */
   refresh: () => void;
   /** auth user id → display name. */
   nameOf: (userId: string) => string | null;
@@ -50,23 +51,9 @@ export function useWorkspaceMembers(): {
         data = await cachedQuery(
           membersCacheKey(accountId),
           REFERENCE_CACHE_TTL_MS,
-          async () => {
-            const { data, error } = await createClient()
-              .from('profiles')
-              .select('*')
-              .eq('account_id', accountId)
-              .order('full_name');
-            if (error) {
-              console.error('Failed to fetch profiles:', error);
-              // Thrown, not answered with [], so the cache drops it and
-              // the next screen asks again: a cached empty list read as
-              // "nobody works here" on every screen for the whole TTL.
-              throw error;
-            }
-            return ((data as Profile[] | null) ?? []).filter(
-              (p) => !isBankGuest(p.account_role)
-            );
-          }
+          // Throws on a failed read, so the cache drops it and the next
+          // screen asks again.
+          () => fetchWorkspaceMembers(createClient(), accountId)
         );
       } catch {
         ok = false;

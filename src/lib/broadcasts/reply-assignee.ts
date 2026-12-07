@@ -62,16 +62,26 @@ export function keepReplyAssignee(
  *    and `dropped` says so, so the screen can tell the admin;
  *  - while the list is not in (still loading, or its read failed) the
  *    answer is nobody and nothing is called dropped: the picker cannot
- *    name them, so nothing is written for them either. A signed-in
+ *    name them, so no broadcast is created for them either. A signed-in
  *    member always reads at least their own profile, so an empty list
  *    is never the real answer.
+ *
+ * `draft` is what a saved draft keeps: what the screen shows once the
+ * list is in, and the stored choice untouched while it is not (a save
+ * before the list arrived, or after its read failed, must not wipe a
+ * person who may be perfectly able to take chats).
  */
 export function resolveReplyAssignee(
   chosen: string | null | undefined,
   members: readonly MemberLike[]
-): { id: string | null; dropped: boolean } {
+): { id: string | null; dropped: boolean; draft: string | null } {
   const id = keepReplyAssignee(chosen, replyAssigneeOptions(members));
-  return { id, dropped: !!chosen && !id && members.length > 0 };
+  const listIn = members.length > 0;
+  return {
+    id,
+    dropped: !!chosen && !id && listIn,
+    draft: listIn ? id : chosen || null,
+  };
 }
 
 /** Migration 404's row rule. Postgres names a RESTRICTIVE policy in its

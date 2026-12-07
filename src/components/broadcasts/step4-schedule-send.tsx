@@ -147,6 +147,12 @@ export function Step4ScheduleSend({
 
   const replyAssigneeName =
     assigneeOptions.find((o) => o.userId === replyAssigneeId)?.name ?? null;
+  const replyAssigneeNoticeText =
+    replyAssigneeNotice === 'dropped'
+      ? t('scheduleSend.replyAssigneeDropped')
+      : replyAssigneeNotice === 'list_failed'
+        ? t('scheduleSend.replyAssigneeListFailed')
+        : '';
 
   // Active flows the campaign can hand its replies to, and whether the
   // AI agent is switched on (it is what catches off-script replies and
@@ -487,15 +493,15 @@ export function Step4ScheduleSend({
               ))}
             </SelectContent>
           </Select>
-          {replyAssigneeNotice && (
-            <p role="status" className="text-warning text-xs">
-              {t(
-                replyAssigneeNotice === 'dropped'
-                  ? 'scheduleSend.replyAssigneeDropped'
-                  : 'scheduleSend.replyAssigneeListFailed'
-              )}
-            </p>
+          {replyAssigneeNoticeText && (
+            <p className="text-warning text-xs">{replyAssigneeNoticeText}</p>
           )}
+          {/* Always mounted, so a notice that arrives later (the person
+              left while this step was open) is read out: a live region
+              inserted with its text already in it often is not. */}
+          <span role="status" className="sr-only">
+            {replyAssigneeNoticeText}
+          </span>
           {replyAssigneeId && (
             <p className="text-muted-foreground text-xs">
               {t('scheduleSend.replyAssigneeAiHint')}

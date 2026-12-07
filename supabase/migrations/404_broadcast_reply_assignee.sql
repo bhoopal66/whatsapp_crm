@@ -74,6 +74,10 @@ END $$;
 
 -- ---------- 3. Row rule: only live staff of the broadcast's account ----------
 
+-- No rule on UPDATE (see the header). An unreleased draft of this file
+-- had one: a test database that saw it must not keep it.
+DROP POLICY IF EXISTS broadcasts_reply_assignee_update ON public.broadcasts;
+
 DROP POLICY IF EXISTS broadcasts_reply_assignee_insert ON public.broadcasts;
 CREATE POLICY broadcasts_reply_assignee_insert ON public.broadcasts
   AS RESTRICTIVE FOR INSERT

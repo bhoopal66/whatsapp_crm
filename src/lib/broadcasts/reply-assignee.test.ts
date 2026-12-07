@@ -104,42 +104,40 @@ describe('resolveReplyAssignee', () => {
     expect(resolveReplyAssignee('u-agent', members)).toEqual({
       id: 'u-agent',
       dropped: false,
+      draft: 'u-agent',
     });
   });
 
   it('reads someone who left, or is a viewer now, as nobody and says so', () => {
-    expect(resolveReplyAssignee('u-gone', members)).toEqual({
-      id: null,
-      dropped: true,
-    });
-    expect(resolveReplyAssignee('u-viewer', members)).toEqual({
-      id: null,
-      dropped: true,
-    });
-    expect(resolveReplyAssignee('not-in-this-workspace', members)).toEqual({
-      id: null,
-      dropped: true,
-    });
+    const gone = { id: null, dropped: true, draft: null };
+    expect(resolveReplyAssignee('u-gone', members)).toEqual(gone);
+    expect(resolveReplyAssignee('u-viewer', members)).toEqual(gone);
+    expect(resolveReplyAssignee('not-in-this-workspace', members)).toEqual(
+      gone
+    );
   });
 
-  // The picker cannot name anyone without the list, so nothing may be
-  // written for them either (a hidden person was once still sent).
+  // The picker cannot name anyone without the list, so no broadcast may
+  // be created for them either (a hidden person was once still sent).
   it('names nobody while the members list is not in', () => {
-    expect(resolveReplyAssignee('u-agent', [])).toEqual({
-      id: null,
-      dropped: false,
-    });
+    const { id, dropped } = resolveReplyAssignee('u-agent', []);
+    expect(id).toBeNull();
+    expect(dropped).toBe(false);
+  });
+
+  // A save before the list arrived, or after its read failed, once wiped
+  // the person from the draft although they could still take chats.
+  it('a draft saved without the list keeps its stored choice', () => {
+    expect(resolveReplyAssignee('u-agent', []).draft).toBe('u-agent');
+    expect(resolveReplyAssignee('u-gone', []).draft).toBe('u-gone');
+    expect(resolveReplyAssignee(null, []).draft).toBeNull();
+    expect(resolveReplyAssignee('', []).draft).toBeNull();
   });
 
   it('calls nothing dropped when nobody was chosen', () => {
-    expect(resolveReplyAssignee(null, members)).toEqual({
-      id: null,
-      dropped: false,
-    });
-    expect(resolveReplyAssignee('', members)).toEqual({
-      id: null,
-      dropped: false,
-    });
+    const nobody = { id: null, dropped: false, draft: null };
+    expect(resolveReplyAssignee(null, members)).toEqual(nobody);
+    expect(resolveReplyAssignee('', members)).toEqual(nobody);
   });
 });
 

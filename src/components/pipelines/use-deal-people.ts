@@ -9,7 +9,8 @@ import {
   membersCacheKey,
   teamRosterCacheKey,
 } from '@/lib/client-cache';
-import { canLeadTeam, hasMinRole, isBankGuest } from '@/lib/auth/roles';
+import { canLeadTeam, hasMinRole } from '@/lib/auth/roles';
+import { fetchWorkspaceMembers } from '@/lib/members/fetch-workspace-members';
 import type { DealPeopleInput } from '@/lib/pipelines/owner';
 import { createClient } from '@/lib/supabase/client';
 import type { Profile } from '@/types';
@@ -38,23 +39,9 @@ export function useDealPeople(
       const data = await cachedQuery(
         membersCacheKey(accountId),
         REFERENCE_CACHE_TTL_MS,
-        async () => {
-          const { data, error } = await createClient()
-            .from('profiles')
-            .select('*')
-            .eq('account_id', accountId)
-            .order('full_name');
-          if (error) {
-            console.error('Failed to fetch profiles:', error);
-            // Thrown, not answered with [], so the cache drops it and the
-            // next screen asks again (the members entry is shared): a
-            // cached empty list read as "nobody works here" for the TTL.
-            throw error;
-          }
-          return ((data as Profile[] | null) ?? []).filter(
-            (p) => !isBankGuest(p.account_role)
-          );
-        }
+        // Throws on a failed read, so the cache drops it and the next
+        // screen asks again (the members entry is shared).
+        () => fetchWorkspaceMembers(createClient(), accountId)
       ).catch(() => [] as Profile[]);
       if (!cancelled) setMembers(data);
     })();

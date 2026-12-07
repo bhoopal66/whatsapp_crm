@@ -94,7 +94,11 @@ function NewBroadcastWizard() {
     () => replyAssigneeOptions(members),
     [members]
   );
-  const { id: replyAssigneeId, dropped: replyAssigneeDropped } = useMemo(
+  const {
+    id: replyAssigneeId,
+    dropped: replyAssigneeDropped,
+    draft: replyAssigneeForDraft,
+  } = useMemo(
     () => resolveReplyAssignee(chosenReplyAssignee, members),
     [members, chosenReplyAssignee]
   );
@@ -307,7 +311,9 @@ function NewBroadcastWizard() {
       scheduledAt,
       quietHours,
       followUpFlowId,
-      replyAssigneeId,
+      // What the screen shows, except while the members list is not in:
+      // then the stored choice is kept as it was (resolveReplyAssignee).
+      replyAssigneeId: replyAssigneeForDraft,
     });
     const fields = {
       name: name.trim(),
