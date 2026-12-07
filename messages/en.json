@@ -15745,6 +15745,7 @@
     "sending": "Sending…",
     "sent": "The note taker is on its way. Admit it from the meeting's lobby.",
     "sendFailed": "Could not send the note taker",
+    "alreadyTaken": "A note taker is already in this meeting. The person who sent it, or an admin, has the notes.",
     "admitHint": "The note taker joins as a guest: admit it when it asks to join. Tell the people in the meeting that it is being transcribed.",
     "notSetUp": "The note taker is not set up yet. An admin connects it in Settings → Note taker.",
     "loading": "Loading…",

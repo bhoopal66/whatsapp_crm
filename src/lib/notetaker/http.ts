@@ -16,6 +16,8 @@ export const LIST_COLUMNS =
 const WORDS: Record<string, string> = {
   not_set_up: 'The note taker is not set up. An admin connects it in Settings.',
   already_there: 'A note taker is already in this meeting.',
+  already_taken:
+    'A note taker is already in this meeting. The person who sent it, or an admin, has the notes.',
   vexa_unauthorized: 'The note-taker server refused its key.',
   vexa_unreachable: 'The note-taker server could not be reached.',
   vexa_no_transcription: 'The note-taker server has no transcription set up.',

@@ -26,6 +26,9 @@ and polish.
 ### Fixed: conversion chance
 
 - A chat whose messages came in on an HR line is never scored (409 `not_sales_chat`), even without an HR chat record, and the card's state agrees. A connection to the model server that dropped after it was made is no longer refunded against the daily AI spend limit; only a request that provably never reached the server is.
+### Fixed: the meeting note taker keeps a meeting's notes with the person who sent it
+
+- Sending the note taker to a meeting where one is already taking notes now says "A note taker is already in this meeting. The person who sent it, or an admin, has the notes." instead of giving the second person the first person's transcript; only the person who sent it (retrying after a timeout) picks it up again. Freeing an interrupted notes run can no longer write the notes twice, and Refresh on Meeting notes is limited to 6 a minute per person.
 
 ### Added: WhatsApp history import from a phone backup
 

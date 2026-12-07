@@ -280,6 +280,10 @@ export const RATE_LIMITS = {
    *  (POST /api/desk/tray/[id]/suggest), per user: one Jev request per
    *  click, the same budget as a tag suggestion. */
   deskSuggestUser: { limit: 20, windowMs: 60_000 },
+  /** Meeting notes Refresh (POST /api/notetaker/sessions/[id]/refresh),
+   *  per user: each one calls the Vexa server, and while the notes keep
+   *  failing each one writes them again with the AI. */
+  notetakerRefresh: { limit: 6, windowMs: 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't
