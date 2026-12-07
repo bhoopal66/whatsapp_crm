@@ -44,8 +44,9 @@ one undoes a protection below.
 
 `.github/workflows/codeql.yml` runs GitHub's CodeQL on every pull request,
 every push to `main` and weekly: the TypeScript/JavaScript (the app,
-`mcp-server/`, `copilot/`) with the `security-extended` queries, and the
-workflow files. Findings appear under Security → Code scanning and on the
+`mcp-server/`, `copilot/`) and the Python sidecars under `scripts/` (the
+WhatsApp backup reader, the conversion scorer, the image enhancer) with
+the `security-extended` queries, and the workflow files. Findings appear under Security → Code scanning and on the
 pull request. Read the first scan's findings, fix or dismiss each with a
 reason, then make "Analyze (javascript-typescript)" a required check in
 branch protection. CI's `npm audit --omit=dev --audit-level=high` and
