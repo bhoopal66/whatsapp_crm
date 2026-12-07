@@ -214,6 +214,15 @@ export function isMetaGraphId(id: unknown): id is string {
  * Whether `url` is an https URL on graph.facebook.com whose path has no
  * dot segments, written or encoded: an id that slipped in as `../me`
  * would aim the workspace's token at another Graph endpoint.
+ *
+ * The other half of that rule is at every URL built in this file and in
+ * `meta-groups.ts`: an id goes into a path as `encodeURIComponent(id)`,
+ * one segment that cannot bring a `/`, `?` or `#` of its own. A real id
+ * is digits and stays as it is; an encoded slash is refused here, so
+ * such an id sends nothing. That holds whatever the caller checked
+ * (the settings route checks `isMetaGraphId` first, for its message).
+ * `meta-api.guard.test.ts` reads both files for a path id written
+ * without it (code scanning #1).
  */
 export function isGraphApiUrl(url: string): boolean {
   let parsed: URL
@@ -273,7 +282,7 @@ export async function lookupPhoneNumber(
   args: LookupPhoneNumberArgs
 ): Promise<MetaPhoneInfo> {
   const { phoneNumberId, accessToken } = args
-  const url = `${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating`
+  const url = `${META_API_BASE}/${encodeURIComponent(phoneNumberId)}?fields=id,display_phone_number,verified_name,quality_rating`
   const response = await metaFetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -342,7 +351,7 @@ export async function registerPhoneNumber(
   args: RegisterPhoneNumberArgs
 ): Promise<RegisterPhoneNumberResult> {
   const { phoneNumberId, accessToken, pin } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/register`
+  const url = `${META_API_BASE}/${encodeURIComponent(phoneNumberId)}/register`
   const response = await metaFetch(url, {
     method: 'POST',
     headers: {
@@ -386,7 +395,7 @@ export async function subscribeWabaToApp(
   args: SubscribeWabaToAppArgs
 ): Promise<void> {
   const { wabaId, accessToken } = args
-  const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
+  const url = `${META_API_BASE}/${encodeURIComponent(wabaId)}/subscribed_apps`
   const response = await metaFetch(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -418,7 +427,7 @@ export async function getSubscribedApps(
   args: GetSubscribedAppsArgs
 ): Promise<SubscribedApp[]> {
   const { wabaId, accessToken } = args
-  const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
+  const url = `${META_API_BASE}/${encodeURIComponent(wabaId)}/subscribed_apps`
   const response = await metaFetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -452,7 +461,7 @@ export async function listWabaPhoneNumbers(
 ): Promise<WabaPhoneNumber[]> {
   const { wabaId, accessToken } = args
   let url: string | null =
-    `${META_API_BASE}/${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name&limit=100`
+    `${META_API_BASE}/${encodeURIComponent(wabaId)}/phone_numbers?fields=id,display_phone_number,verified_name&limit=100`
   const out: WabaPhoneNumber[] = []
   // Bounded so a pathological `next` loop can't spin forever.
   for (let page = 0; url && page < 20; page++) {
@@ -494,7 +503,7 @@ export async function sendTextMessage(
   args: SendTextMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, text, contextMessageId } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const url = `${META_API_BASE}/${encodeURIComponent(phoneNumberId)}/messages`
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
@@ -576,7 +585,7 @@ export async function sendMediaMessage(
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, kind, link, caption, filename, contextMessageId } = args
   if (!link) throw new Error('sendMediaMessage requires a link.')
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const url = `${META_API_BASE}/${encodeURIComponent(phoneNumberId)}/messages`
 
   // Audio accepts neither caption nor filename per Meta's spec — adding
   // either yields a 400. image/video/document accept a caption; only
@@ -675,7 +684,7 @@ export async function sendTemplateMessage(
     messageParams,
     contextMessageId,
   } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const url = `${META_API_BASE}/${encodeURIComponent(phoneNumberId)}/messages`
 
   const templatePayload: Record<string, unknown> = {
     name: templateName,
@@ -775,7 +784,7 @@ export async function uploadResumableMedia(
     access_token: accessToken,
   })
   const startRes = await metaFetch(
-    `${META_API_BASE}/${appId}/uploads?${startParams.toString()}`,
+    `${META_API_BASE}/${encodeURIComponent(appId)}/uploads?${startParams.toString()}`,
     { method: 'POST' },
   )
   if (!startRes.ok) {
@@ -788,6 +797,9 @@ export async function uploadResumableMedia(
 
   // Step 2 — upload the bytes. Note the `OAuth` auth scheme (not Bearer)
   // and the file_offset header, both required by this endpoint.
+  // `startData.id` is Meta's own answer (`upload:<session>`, which may
+  // carry a query of its own), not a caller's id, so it is the one path
+  // id not encoded; metaFetch still refuses anything but a Graph URL.
   const uploadRes = await metaFetch(`${META_API_BASE}/${startData.id}`, {
     method: 'POST',
     headers: {
@@ -843,7 +855,7 @@ export async function submitMessageTemplate(
   args: SubmitMessageTemplateArgs
 ): Promise<SubmitMessageTemplateResult> {
   const { wabaId, accessToken, payload } = args
-  const url = `${META_API_BASE}/${wabaId}/message_templates`
+  const url = `${META_API_BASE}/${encodeURIComponent(wabaId)}/message_templates`
   const response = await metaFetch(url, {
     method: 'POST',
     headers: {
@@ -916,7 +928,7 @@ export async function listMessageTemplates(
   const { wabaId, accessToken } = args
   const fields = 'id,name,language,status,category,components,quality_score'
   let url: string | null =
-    `${META_API_BASE}/${wabaId}/message_templates?fields=${fields}&limit=100`
+    `${META_API_BASE}/${encodeURIComponent(wabaId)}/message_templates?fields=${fields}&limit=100`
   const templates: MetaTemplateRecord[] = []
   let complete = true
   // Bounded so a pathological `next` loop can't spin forever.
@@ -968,7 +980,7 @@ export async function editMessageTemplate(
   const { metaTemplateId, accessToken, components, category } = args
   const body: Record<string, unknown> = { components }
   if (category) body.category = category
-  const response = await metaFetch(`${META_API_BASE}/${metaTemplateId}`, {
+  const response = await metaFetch(`${META_API_BASE}/${encodeURIComponent(metaTemplateId)}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -1006,7 +1018,7 @@ export async function deleteMessageTemplate(
   const { wabaId, accessToken, name, metaTemplateId } = args
   const params = new URLSearchParams({ name })
   if (metaTemplateId) params.set('hsm_id', metaTemplateId)
-  const url = `${META_API_BASE}/${wabaId}/message_templates?${params.toString()}`
+  const url = `${META_API_BASE}/${encodeURIComponent(wabaId)}/message_templates?${params.toString()}`
   const response = await metaFetch(url, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -1041,7 +1053,7 @@ export async function sendReactionMessage(
   args: SendReactionMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, targetMessageId, emoji } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const url = `${META_API_BASE}/${encodeURIComponent(phoneNumberId)}/messages`
   const response = await metaFetch(url, {
     method: 'POST',
     headers: {
@@ -1177,7 +1189,7 @@ export async function sendInteractiveButtons(
   }
   if (contextMessageId) body.context = { message_id: contextMessageId }
 
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const url = `${META_API_BASE}/${encodeURIComponent(phoneNumberId)}/messages`
   const response = await metaFetch(url, {
     method: 'POST',
     headers: {
@@ -1309,7 +1321,7 @@ export async function sendInteractiveList(
   }
   if (contextMessageId) body.context = { message_id: contextMessageId }
 
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const url = `${META_API_BASE}/${encodeURIComponent(phoneNumberId)}/messages`
   const response = await metaFetch(url, {
     method: 'POST',
     headers: {

@@ -52,6 +52,36 @@ branch protection. CI's `npm audit --omit=dev --audit-level=high` and
 GitHub's secret scanning with push protection cover dependencies and
 committed secrets.
 
+A Graph API path takes a caller's id only as `encodeURIComponent(id)`
+(`lib/whatsapp/meta-api.ts`, `meta-groups.ts`): one segment that cannot
+bring a `/`, `?` or `#` of its own, in the form the request-forgery rule
+recognises, whatever the caller checked. `meta-api.guard.test.ts` reads
+both files for a path id written without it.
+
+Three findings are not bugs. The scanner cannot be told so in code, so
+each is for the repository's owner to dismiss in GitHub (Security → Code
+scanning → the alert → Dismiss alert) with its reason:
+
+- `js/insufficient-password-hash` on `hashApiKey`
+  (`lib/api-keys/keys.ts`): an API key is 32 random bytes, so SHA-256 is
+  the right hash to store it and look it up by. A slow password hash
+  protects guessable secrets and would cost CPU on every API request.
+  The rule matches the name "api key". False positive.
+- The same rule on `openwaSendKey` (`lib/whatsapp/openwa-api.ts`): the
+  hashed text is a send's idempotency key and its chat id, made into a
+  fixed-length header value. No credential is involved: the rule reads
+  the result of `requireApiKey()` as a password by its name. False
+  positive.
+- `js/http-to-file-access` on `ensureLangData`
+  (`lib/doc-reading/ocr.ts`): the OCR language data is downloaded only
+  when no copy is shipped with the app, from `TESSERACT_LANG_PATH` or the
+  library's CDN, capped in size, under fixed names in a private
+  directory. By design: won't fix.
+
+Do not close one by renaming what it matches, by switching to a call the
+scanner does not model, or by excluding the rule: that hides the next
+real finding of the same kind.
+
 ## Stored credentials
 
 Gateway tokens, webhook signing secrets, AI and PBX keys are stored

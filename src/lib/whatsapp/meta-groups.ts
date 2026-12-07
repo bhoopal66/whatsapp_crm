@@ -137,7 +137,7 @@ export async function createGroup(
   if (args.joinApprovalMode) body.join_approval_mode = args.joinApprovalMode;
 
   const data = await call(
-    `${META_API_BASE}/${args.phoneNumberId}/groups`,
+    `${META_API_BASE}/${encodeURIComponent(args.phoneNumberId)}/groups`,
     args.accessToken,
     'POST',
     body
@@ -230,7 +230,7 @@ export async function listGroups(
   if (args.after) query.set('after', args.after);
   const qs = query.toString();
   const data = await call(
-    `${META_API_BASE}/${args.phoneNumberId}/groups${qs ? `?${qs}` : ''}`,
+    `${META_API_BASE}/${encodeURIComponent(args.phoneNumberId)}/groups${qs ? `?${qs}` : ''}`,
     args.accessToken,
     'GET'
   );
@@ -321,7 +321,7 @@ export async function sendGroupInviteTemplate(
   args: SendGroupInviteTemplateArgs
 ): Promise<MetaSendResult> {
   const data = await call(
-    `${META_API_BASE}/${args.phoneNumberId}/messages`,
+    `${META_API_BASE}/${encodeURIComponent(args.phoneNumberId)}/messages`,
     args.accessToken,
     'POST',
     {
@@ -510,7 +510,7 @@ async function sendToGroup(
     body.context = { message_id: args.contextMessageId };
   }
   const data = await call(
-    `${META_API_BASE}/${args.phoneNumberId}/messages`,
+    `${META_API_BASE}/${encodeURIComponent(args.phoneNumberId)}/messages`,
     args.accessToken,
     'POST',
     body
