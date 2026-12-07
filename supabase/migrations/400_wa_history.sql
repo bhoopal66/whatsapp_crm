@@ -810,5 +810,10 @@ BEGIN
 END;
 $$;
 
+-- 262's grant state for it, restated with the body: an internal helper of
+-- the SECURITY DEFINER privacy functions, executable by no client role.
+REVOKE ALL ON FUNCTION public.privacy_objects_unreferenced(uuid, jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 RESET lock_timeout;
 NOTIFY pgrst, 'reload schema';
