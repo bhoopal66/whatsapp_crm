@@ -2710,7 +2710,7 @@
       "saveFailed": "Could not save the department settings",
       "rereadFailed": "Could not check the current settings, so nothing was changed. Try again.",
       "loadFailed": "Could not load the department settings",
-      "memberLabel": "Department",
+      "memberLabelFor": "Department of {name}",
       "memberChanged": "{name} is now in {department}",
       "memberFailed": "Failed to change department"
     },
@@ -2790,6 +2790,8 @@
       "deactivating": "Deactivating...",
       "deactivateBtn": "Deactivate",
       "bankCode": "Bank: {code}",
+      "actionsFor": "Actions for {name}",
+      "roleOf": "Role of {name}",
       "details": {
         "button": "Edit details",
         "title": "Edit {name}'s details",

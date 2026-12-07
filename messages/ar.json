@@ -2710,7 +2710,7 @@
       "saveFailed": "تعذّر حفظ إعدادات القسم",
       "rereadFailed": "تعذر التحقق من الإعدادات الحالية، لذلك لم يتغير شيء. حاول مرة أخرى.",
       "loadFailed": "تعذّر تحميل إعدادات القسم",
-      "memberLabel": "القسم",
+      "memberLabelFor": "قسم {name}",
       "memberChanged": "{name} الآن في {department}",
       "memberFailed": "فشل تغيير القسم"
     },
@@ -2790,6 +2790,8 @@
       "deactivating": "جارٍ التعطيل...",
       "deactivateBtn": "تعطيل",
       "bankCode": "البنك: {code}",
+      "actionsFor": "إجراءات {name}",
+      "roleOf": "دور {name}",
       "details": {
         "button": "تعديل البيانات",
         "title": "تعديل بيانات {name}",
