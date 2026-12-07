@@ -33,8 +33,10 @@ services:
     # firewall the port to it.
     ports:
       - '${HOST_BIND:-127.0.0.1}:${HOST_PORT:-3000}:3000'
-    # Also on the internal-only wa-extract network, so it can reach the
-    # wa-extractor sidecar below (and nothing else can).
+    # Also on the internal-only wa-extract network, so a compose-run app
+    # reaches the wa-extractor sidecar below by name. An app that runs on
+    # the host instead reaches it at its fixed address there (see the
+    # sidecar's comment); the bearer token guards it either way.
     networks: ['default', 'wa-extract']
     restart: unless-stopped
     healthcheck:

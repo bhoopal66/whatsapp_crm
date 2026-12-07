@@ -447,7 +447,7 @@ describe('canEditDetailsOf (167)', () => {
   });
 });
 
-describe('canImportWhatsAppHistory (398)', () => {
+describe('canImportWhatsAppHistory (400)', () => {
   it('owner and admin only, as wa_history_import_create', () => {
     expect(ACCOUNT_ROLES.filter((r) => canImportWhatsAppHistory(r))).toEqual([
       'admin',

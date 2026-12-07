@@ -42,8 +42,13 @@ import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 
 import { isPrivateHost } from '@/lib/conversion/client';
 
-/** Upper bound for one extraction: the sidecar's 20 min deadline plus upload. */
-export const EXTRACTOR_TIMEOUT_MS = 30 * 60_000;
+/**
+ * Upper bound for one extraction: the sidecar's own limits are 15 minutes
+ * to receive the upload (WA_EXTRACTOR_UPLOAD_SECONDS) and 20 to process it
+ * (WA_EXTRACTOR_DEADLINE_SECONDS), so this must stay above their sum or the
+ * client gives up on a job the sidecar is still allowed to finish.
+ */
+export const EXTRACTOR_TIMEOUT_MS = 40 * 60_000;
 /** The answer zip: media (4 GiB) + chat.json (512 MiB) + slack. */
 export const EXTRACTOR_RESPONSE_MAX_BYTES = 6 * 1024 ** 3;
 const ERROR_BODY_MAX_BYTES = 4 * 1024;
@@ -53,7 +58,7 @@ export const EXTRACTOR_ANSWER_ALLOWANCE_BYTES = 768 * 1024 ** 2;
 export const WA_HISTORY_DISK_RESERVE_DEFAULT_BYTES = 2 * 1024 ** 3;
 /** The client's own temp directories under the work directory. */
 export const WA_HISTORY_TEMP_PREFIX = 'wa-history-';
-/** Older than any import can run (one is failed as stale after 3 hours). */
+/** Older than any import can run (a running one is failed as stale after 6 hours at most). */
 export const WA_HISTORY_TEMP_MAX_AGE_MS = 6 * 60 * 60_000;
 
 type Env = Record<string, string | undefined>;

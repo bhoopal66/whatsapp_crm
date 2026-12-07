@@ -2,8 +2,9 @@
  * WhatsApp history import housekeeping (migration 400), run hourly by the
  * automations cron with the service role:
  *
- * 1. `wa_history_import_fail_stale()` marks an import still queued or
- *    running after 3 hours as failed, so it stops holding its staging.
+ * 1. `wa_history_import_fail_stale()` marks as failed an import still
+ *    queued after 3 hours, or running with no heartbeat for 10 minutes or
+ *    for 6 hours in all, so it stops holding its staging.
  * 2. `wa_history_stale_staging()` lists the staged uploads (the whole
  *    phone backup, its key file, wa.db and the media zip) of an import
  *    that has ended, or of no import, and they are removed. Those files
