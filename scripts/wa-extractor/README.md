@@ -28,7 +28,7 @@ zero it. The protections are no swap, no core dumps, nothing on disk
 | --- | --- |
 | Upstream pinned to one commit, every file hashed; dependencies hash-locked | `Dockerfile` (`ADD ...#66e0161...`, then `sha256sum -c upstream.sha256`); `requirements.txt` installed with `--require-hashes --only-binary=:all:` |
 | No network, in process | `netguard.py:install` adds an audit hook (`sys.addaudithook`, cannot be removed) that refuses `socket.connect`/`connect_ex`, `sendto` and `sendmsg` to anything but a loopback IP literal or an AF_UNIX path and every lookup of a non-loopback host (so a raw `socket.socket().connect(...)` is refused; bind/listen/accept are not), and replaces `socket.create_connection`, `urllib.request.urlopen` and `socket.getaddrinfo`; called by `server.py:build_from_env` and `worker.py:main`; `test_netguard.py`. CPython resolves a name passed to `connect` before the hook runs, so that one lookup is left to the internal network |
-| No network, outside the process | `docker-compose.yml`: `wa-extractor` is only on `wa-extract`, an `internal: true` network (no route out, not routed from other machines), at a fixed address (`WA_EXTRACTOR_SUBNET`, default `172.31.91.0/29`; `WA_EXTRACTOR_IP`, default `172.31.91.2`), and publishes no port |
+| No network, outside the process | `docker-compose.yml`: `wa-extractor` is only on `wa-extract`, an `internal: true` network (no route out, not routed from other machines), at a fixed address (`WA_EXTRACTOR_SUBNET`, default `172.31.91.0/29`; `WA_EXTRACTOR_IP`, default `172.31.91.2`) that no other container can take first (dynamic addresses come only from `WA_EXTRACTOR_IP_RANGE`, default `172.31.91.4/30`; override the three together), and publishes no port |
 | Upstream is a library, never a program | `server.py:run_upstream` runs `worker.py` in a child `python -I`; `worker.py:run` calls `android_crypt` and `android_handler` directly, so upstream's `__main__` is never imported: the update check and HTML output cannot run |
 | The key never touches argv, env or logs | `server.py:run_upstream` sends the job (key included) over the child's stdin; the child's env is a fixed short list and its stdout/stderr are `DEVNULL`; `server.py:create_app` clears `job.key_hex` after the run; `Job.key_hex` is `repr=False`; logs hold ids, sizes and codes only; uvicorn runs `--no-access-log` |
 | Per-job work dir, wiped | `server.py:create_app` (`cleanup`, `sweep`, `release_stale`) and `safety.py:remove_tree`; the dir is a tmpfs, so nothing reaches disk |
@@ -37,7 +37,7 @@ zero it. The protections are no swap, no core dumps, nothing on disk
 | Zip safety | `safety.py:index_zip` (entry count, 4 GiB total, 200x ratio, refuses absolute paths, `..`, symlinks and devices), `safety.py:extract_one` (`O_EXCL`, `O_NOFOLLOW`, never past the declared size), `safety.py:regular_file_under` (no links, inside the root) |
 | Auth and limits | `server.py:token_ok` (`hmac.compare_digest`; no token configured refuses everything); `FILE_LIMITS`, `TEXT_LIMIT`, `TOTAL_LIMIT` enforced while streaming in `server.py:receive_form`; one job at a time (`busy` lock, always released in `cleanup` and `ClosingStream`, and by the `release_stale` watchdog, which measures the phase the job is in); `WA_EXTRACTOR_UPLOAD_SECONDS` bounds receiving the body (`timeout`), `WA_EXTRACTOR_DEADLINE_SECONDS` starts when the body is complete and kills the child |
 | Nothing a job started outlives it | `server.py:run_upstream` starts the worker in its own session and `kill_group` SIGKILLs the whole process group on the deadline, after every run, and from the watchdog; compose `init: true` reaps orphans |
-| A wrong crypt14 key is `bad_key`, not a 20-minute `timeout` | `worker.py:_within` bounds the decrypt step (`WA_EXTRACTOR_DECRYPT_SECONDS`, default 120) with SIGALRM. Upstream's `_decrypt_crypt14` tries its known offsets, then brute-forces 200 x 200 IV/database offsets in a `ProcessPoolExecutor`, each a full AES-GCM pass over the backup; running out of time answers `bad_key` and the pool goes with the process group |
+| A crypt14 backup of unknown layout is `bad_backup`, not a 20-minute `timeout` | `worker.py:_within` bounds the decrypt step (`WA_EXTRACTOR_DECRYPT_SECONDS`, default 120, at most a day; `worker.py:_decrypt_seconds`) with SIGALRM. A wrong key fails upstream's signature check at once (`bad_key`). With a matching key, upstream's `_decrypt_crypt14` tries its known offsets, then brute-forces 200 x 200 IV/database offsets in a `ProcessPoolExecutor`, each a full AES-GCM pass over the backup; running out of time answers `bad_backup` (an unknown layout or a damaged file; raise the limit for an unusual layout) and the pool goes with the process group |
 | Container | `Dockerfile` (`USER wa`, uid 10001); `docker-compose.yml`: `read_only`, `cap_drop: ALL`, `no-new-privileges`, `pids_limit`, `init`, `mem_limit` with `memswap_limit` equal to it (no swap), `ulimits: core: 0` (no core dumps), tmpfs `/tmp` and `/work` |
 
 ## Audit summary
@@ -108,7 +108,7 @@ bundle must all fit in `/work` (8 GiB tmpfs, which counts against the
 | `WA_EXTRACTOR_WORK_DIR` | `/work` | per-job dirs; a tmpfs in compose |
 | `WA_EXTRACTOR_UPLOAD_SECONDS` | 900 | receiving the request body; past it, `timeout` |
 | `WA_EXTRACTOR_DEADLINE_SECONDS` | 1200 | processing, from the moment the body is complete; past it, `timeout` |
-| `WA_EXTRACTOR_DECRYPT_SECONDS` | 120 | the decrypt step, inside the deadline; past it, `bad_key` |
+| `WA_EXTRACTOR_DECRYPT_SECONDS` | 120 | the decrypt step, inside the deadline, capped at a day; past it, `bad_backup` (a wrong key fails at once as `bad_key`; raise this for a backup with an unusual layout) |
 | `WA_EXTRACTOR_UPSTREAM_DIR` | `/app/vendor` | the folder that contains `Whatsapp_Chat_Exporter/` |
 
 ## Supabase settings for uploads
@@ -143,10 +143,12 @@ one to make uploads work.
 
 ## Build, run, test
 
-Start it (see the comment in `docker-compose.yml`):
+Start it (see the comment in `docker-compose.yml`). Name the service:
+without `wa-extractor` at the end, compose also builds and starts `app`,
+a second CRM beside a host-run one.
 
 ```bash
-docker compose --env-file .env.local --profile wa-extractor up -d
+docker compose --env-file .env.local --profile wa-extractor up -d wa-extractor
 ```
 
 Then set `WA_EXTRACTOR_TOKEN` (`openssl rand -hex 32`) and

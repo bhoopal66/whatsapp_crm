@@ -597,6 +597,96 @@ def test_watchdog_frees_a_stale_lock(tmp_path, monkeypatch):
     assert os.listdir(work) == []
 
 
+REAL_POPEN = subprocess.Popen
+
+
+class GroupProc:
+    """A real child in its own session. The first one starts a child of its
+    own and sleeps, and its communicate never returns while the test runs
+    (the request is lost: no timeout fires, only the watchdog can end it).
+    Later ones answer like a worker that succeeded."""
+
+    calls = []
+
+    def __init__(self, argv, **kw):
+        assert kw["start_new_session"] is True
+        self.first = not GroupProc.calls
+        GroupProc.calls.append(self)
+        script = GroupProc.hang if self.first else GroupProc.done
+        self._p = REAL_POPEN([sys.executable, str(script)], **kw)
+        self.pid = self._p.pid
+
+    @property
+    def returncode(self):
+        return self._p.returncode
+
+    def communicate(self, data, timeout=None):
+        if self.first:
+            GroupProc.entered.set()
+            GroupProc.unblock.wait(30)
+            data = None
+        return self._p.communicate(data, timeout=timeout)
+
+    def poll(self):
+        return self._p.poll()
+
+    def kill(self):
+        self._p.kill()
+
+    def wait(self):
+        return self._p.wait()
+
+
+def test_watchdog_kills_the_lost_jobs_whole_group(tmp_path, monkeypatch):
+    pids = tmp_path / "pids"
+    GroupProc.hang = tmp_path / "hang.py"
+    GroupProc.hang.write_text(
+        "import os, subprocess, sys, time\n"
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+        f"open({str(pids)!r}, 'w').write(f'{{os.getpid()}} {{child.pid}}')\n"
+        "time.sleep(30)\n"
+    )
+    GroupProc.done = tmp_path / "done.py"
+    GroupProc.done.write_text(
+        "import json, os, sys\n"
+        "out = os.path.join(json.loads(sys.stdin.buffer.read())['workdir'], 'out')\n"
+        "os.makedirs(out)\n"
+        f"open(os.path.join(out, 'result.json'), 'w').write({json.dumps(fake_result())!r})\n"
+    )
+    GroupProc.calls, GroupProc.entered, GroupProc.unblock = [], threading.Event(), threading.Event()
+    monkeypatch.setattr(server.subprocess, "Popen", GroupProc)
+    work = tmp_path / "work"
+    app = server.create_app(
+        token=TOKEN, work_root=str(work), deadline_seconds=0.5, stale_margin_seconds=0
+    )
+    client = TestClient(app)
+    out = {}
+    t = threading.Thread(target=lambda: out.setdefault("r", post(client)))
+    t.start()
+    try:
+        assert GroupProc.entered.wait(10)
+        assert post(client).json() == {"error": "busy"}  # not stale yet
+        end = time.monotonic() + 10
+        while time.monotonic() < end and len(pids.read_text().split() if pids.exists() else []) < 2:
+            time.sleep(0.05)
+        got = [int(p) for p in pids.read_text().split()]
+        assert len(got) == 2
+        time.sleep(0.6)
+        assert post(client).status_code == 200  # watchdog: group killed, lock freed
+        assert wait_gone(got) == []  # the worker and the child it started
+        assert t.is_alive()  # only the watchdog ended them: the request is still lost
+        assert os.listdir(work) == []
+        assert post(client).status_code == 200  # the lock is free
+    finally:
+        for p in [int(p) for p in pids.read_text().split()] if pids.exists() else []:
+            if alive(p):
+                os.kill(p, signal.SIGKILL)
+        GroupProc.unblock.set()
+        t.join(10)
+    assert out["r"].json() == {"error": "internal"}
+    assert os.listdir(work) == []
+
+
 # --- a killed job leaves no process behind ----------------------------------
 
 
@@ -672,7 +762,9 @@ FAKE_UPSTREAM = {
 }
 
 
-def test_crypt14_brute_force_is_bounded_and_answers_bad_key(tmp_path):
+def test_crypt14_brute_force_is_bounded_and_answers_bad_backup(tmp_path):
+    # A wrong key fails upstream's signature check at once; only a key that
+    # matches reaches the long search, so running out is the backup's fault.
     vendor = tmp_path / "vendor" / "Whatsapp_Chat_Exporter"
     vendor.mkdir(parents=True)
     for name, body in FAKE_UPSTREAM.items():
@@ -690,12 +782,24 @@ def test_crypt14_brute_force_is_bounded_and_answers_bad_key(tmp_path):
             fields={"source": "android_crypt14", "key": None},
             files={"key_file": ("key", b"k" * 158)},
         )
-        assert r.status_code == 422 and r.json() == {"error": "bad_key"}  # never `timeout`
+        assert r.status_code == 422 and r.json() == {"error": "bad_backup"}  # never `timeout`
         assert time.monotonic() - started < 6
         assert wait_gone([int(pid_file.read_text())]) == []  # the pool went with it
     finally:
         if pid_file.exists() and alive(int(pid_file.read_text())):
             os.kill(int(pid_file.read_text()), signal.SIGKILL)
+
+
+@pytest.mark.parametrize(
+    "given,limit",
+    [(float("inf"), 120.0), (float("nan"), 120.0), (1e12, 86400.0), ("1e400", 120.0), (300, 300.0)],
+)
+def test_decrypt_limit_stays_usable(given, limit):
+    import worker
+
+    seconds = worker._decrypt_seconds({"decrypt_seconds": given})
+    assert seconds == limit
+    assert worker._within(seconds, lambda: "decrypted") == "decrypted"  # no OverflowError
 
 
 # --- the upload has its own limit -------------------------------------------

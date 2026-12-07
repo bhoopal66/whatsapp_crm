@@ -56,15 +56,21 @@ until it runs.
      WA_EXTRACTOR_TOKEN=<paste the output of the command above>
      ```
 
-   The network is `172.31.91.0/29` and the extractor `172.31.91.2` unless
-   `WA_EXTRACTOR_SUBNET` / `WA_EXTRACTOR_IP` say otherwise (pick a free
-   private range if that one is taken on the host, and change the URL to
-   match). The app accepts plain `http` only to a private address.
+   The network is `172.31.91.0/29`, the extractor `172.31.91.2`, and
+   other containers on the network take their addresses from
+   `172.31.91.4/30`, so none can take the extractor's first. If that
+   network is taken on the host, pick a free private range and override
+   all three together: `WA_EXTRACTOR_SUBNET`, `WA_EXTRACTOR_IP` (inside
+   the subnet, outside the range) and `WA_EXTRACTOR_IP_RANGE` (inside the
+   subnet); change the URL to match. The app accepts plain `http` only to
+   a private address.
 
-3. Start it: `docker compose --env-file .env.local --profile wa-extractor up -d`.
+3. Start it: `docker compose --env-file .env.local --profile wa-extractor up -d wa-extractor`.
 
-`docker compose --profile wa-extractor up -d` starts it too when the
-variables are already in the environment. Check it at `GET /healthz`
+Always name the service: without `wa-extractor` at the end, compose also
+builds and starts the `app` service, a second CRM beside the one on the
+host. `docker compose --profile wa-extractor up -d wa-extractor` starts it
+too when the variables are already in the environment. Check it at `GET /healthz`
 (from the host: `curl http://172.31.91.2:8091/healthz`).
 
 What protects the port. The extractor never publishes a port (no
@@ -129,10 +135,17 @@ opening in the browser.
 - One chat of up to 64 MiB of messages (about 150,000); a larger one fails
   as too large.
   One import per customer at a time.
-- An import has 20 minutes (`WA_EXTRACTOR_DEADLINE_SECONDS`). One that
-  stops reporting progress for 10 minutes (for example, the app restarted
-  mid-run), runs for more than 6 hours, or waits to start for 3 hours is
-  marked failed, so the customer can be imported again.
+- An import has up to 15 minutes for the upload to reach the extractor
+  (`WA_EXTRACTOR_UPLOAD_SECONDS`), then 20 minutes to process it
+  (`WA_EXTRACTOR_DEADLINE_SECONDS`). One that stops reporting progress for
+  10 minutes (for example, the app restarted mid-run), runs for more than
+  6 hours, or waits to start for 3 hours is marked failed, so the customer
+  can be imported again.
+- Decrypting has 2 minutes of the processing time
+  (`WA_EXTRACTOR_DECRYPT_SECONDS`). A wrong key fails at once; running out
+  means the key matched but the backup's layout is one the reader does not
+  know, or the file is damaged, and the import fails as not a valid
+  backup. Raise the limit for a backup with an unusual layout.
 - The extractor's scratch space (`/work`, 8 GiB, held in memory) must fit
   the inputs (up to about 5.25 GiB: 1 GiB backup + 256 MiB `wa.db` + 4 GiB
   media zip) plus the decrypted database, the unpacked media and the

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import signal
 import sqlite3
@@ -36,6 +37,7 @@ EXIT_INTERNAL = 1
 MISSING = "The media is missing"
 CALLS_CHAT = "000000000000000"  # upstream's pseudo-chat for the call log
 DECRYPT_SECONDS = 120.0
+DECRYPT_SECONDS_MAX = 86400.0  # a day
 
 
 class DecryptTimedOut(BaseException):
@@ -47,9 +49,13 @@ def _within(seconds, fn):
     """Run fn on this (the main) thread, interrupted by SIGALRM after
     `seconds`. Upstream's crypt14 decrypt, when its known offsets fail,
     tries 200 x 200 IV/database offsets in a process pool, each one a full
-    AES-GCM pass over the backup: hours on a real one. A right key decrypts
-    at a known offset in seconds, so running out means the key (or the
-    backup) is wrong."""
+    AES-GCM pass over the backup: hours on a real one. A wrong key never
+    gets that far: upstream compares the key's signature with the backup's
+    header first and raises at once (bad_key in milliseconds). So the
+    search runs only when the key matches and the backup's layout is not
+    one upstream knows, or the file is damaged: running out means the
+    backup, not the key (bad_backup). An unusual but sound layout can
+    still decrypt given more time (WA_EXTRACTOR_DECRYPT_SECONDS)."""
 
     def on_alarm(signum, frame):
         raise DecryptTimedOut()
@@ -64,11 +70,18 @@ def _within(seconds, fn):
 
 
 def _decrypt_seconds(spec):
+    """The decrypt limit from the job, or the default. setitimer raises
+    OverflowError past the platform's time_t (inf, 1e12), which would end
+    every encrypted import, so a non-finite value is the default and a
+    finite one is capped at a day (the processing deadline ends a job long
+    before that anyway)."""
     try:
         value = float(spec.get("decrypt_seconds") or DECRYPT_SECONDS)
     except (TypeError, ValueError):
         return DECRYPT_SECONDS
-    return value if value > 0 else DECRYPT_SECONDS
+    if not math.isfinite(value) or value <= 0:
+        return DECRYPT_SECONDS
+    return min(value, DECRYPT_SECONDS_MAX)
 
 
 def _decrypt(spec, out_db):
@@ -305,10 +318,13 @@ def main():
         sys.path.insert(0, spec["upstream_dir"])
         code = run(spec)
     except DecryptTimedOut:
-        # Not sys.exit: upstream's brute-force pool may still be running,
-        # and a normal interpreter exit waits for it. The parent kills the
-        # whole process group once this process is gone.
-        os._exit(EXIT_BAD_KEY)
+        # bad_backup, not bad_key: a wrong key fails upstream's signature
+        # check at once, so only a matching key reaches the long search
+        # (see _within). Not sys.exit: upstream's brute-force pool may
+        # still be running, and a normal interpreter exit waits for it.
+        # The parent kills the whole process group once this process is
+        # gone.
+        os._exit(EXIT_BAD_BACKUP)
     except Exception:  # noqa: BLE001 - the parent maps the code; no text leaves
         code = EXIT_INTERNAL
     sys.exit(code)

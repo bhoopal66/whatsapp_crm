@@ -92,12 +92,16 @@ services:
   #   which cannot resolve that name or join the network, but does reach
   #   the container's fixed address on it:
   #   WA_EXTRACTOR_URL=http://172.31.91.2:8091 (WA_EXTRACTOR_IP).
-  # The subnet and the address are fixed for that second case; override
-  # them with WA_EXTRACTOR_SUBNET / WA_EXTRACTOR_IP if 172.31.91.0/29 is
-  # taken on the host. Read-only root, no capabilities, the job's files
-  # in tmpfs, no swap and no core dumps, so nothing reaches disk.
-  # Start it with
-  # `docker compose --env-file .env.local --profile wa-extractor up -d`.
+  # The subnet and the address are fixed for that second case. Dynamic
+  # addresses (a compose-run `app`) come only from WA_EXTRACTOR_IP_RANGE,
+  # which leaves the fixed one out, so nothing else can take it first.
+  # If 172.31.91.0/29 is taken on the host, override all three together:
+  # WA_EXTRACTOR_SUBNET, WA_EXTRACTOR_IP (inside the subnet, outside the
+  # range) and WA_EXTRACTOR_IP_RANGE (inside the subnet). Read-only root,
+  # no capabilities, the job's files in tmpfs, no swap and no core dumps,
+  # so nothing reaches disk. Start it by name (without the name, compose
+  # also builds and starts `app`, a second CRM next to a host-run one):
+  # `docker compose --env-file .env.local --profile wa-extractor up -d wa-extractor`.
   wa-extractor:
     profiles: ['wa-extractor']
     build: scripts/wa-extractor
@@ -143,3 +147,5 @@ networks:
     ipam:
       config:
         - subnet: ${WA_EXTRACTOR_SUBNET:-172.31.91.0/29}
+          # Dynamic addresses come from .4-.6, clear of the extractor's .2.
+          ip_range: ${WA_EXTRACTOR_IP_RANGE:-172.31.91.4/30}
