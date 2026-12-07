@@ -19,6 +19,8 @@ and polish.
 - **Second brain switched off.** Where a screen says the second brain is off, an admin now gets an "Open Settings → Cases" button that goes to the switch; other people see the message only.
 - **Screen titles on a phone.** The top bar's title was cut short ("WhatsApp inb…"). On a phone the dark/light switch now sits in the account menu (tap your initial), which leaves the title room; on a computer nothing moved.
 - **Notifications you can read.** A notification's title and text wrap onto a second line instead of ending in "…", in the bell and on the Notifications page.
+- **Pickers say what is chosen.** Thirteen pickers showed an internal value until they were opened: `__none__` under "Start a flow" in the broadcast wizard; `keyword`, `handoff`, `QUICK_REPLY` and the like in the flow builder and the template form; a bare number for the period in AI usage and WhatsApp costs and for how long an invitation lasts. They now show the same words as their list.
+- **A broadcast's funnel.** Each step's count and percentage now stand beside its bar instead of on it, where they were hard to read on the coloured fill.
 
 ### Changed: Settings → Members
 
@@ -27,9 +29,9 @@ and polish.
 
 ### Fixed: screen readers, contrast and untranslated labels
 
-- **Names for controls.** The role and department pickers and the Actions menu in Settings → Members, the period picker in WhatsApp costs, the status picker in approved answers, the currency picker in Deals and the two webhook fields are now announced by name; a column of row buttons in Phone system has a heading.
-- **Headings in order.** The case desk's day headings, the HR panel in a chat and the broadcast funnel no longer skip a heading level, and the sign-in, forgot-password, join and public form pages have a main region and a top heading.
-- **Readable colours.** The "Missed" pill on a reminder alarm, the percentages in a broadcast's funnel, and (in light mode) the Marketing, Utility and Authentication badges of the template picker now meet the contrast rule. Links inside the consent text are underlined, so they do not rely on colour alone.
+- **Names for controls.** The role and department pickers and the Actions menu in Settings → Members, the period picker in WhatsApp costs, the status picker in approved answers, the currency picker in Deals and the two webhook fields are now announced by name; a column of row buttons in Phone system has a heading. Thirty more pickers inside dialogs and builders (flows, automations, templates, the broadcast wizard, invitations, teams, banks, AI settings) are announced by name as well.
+- **Headings in order.** The case desk's day headings, the HR panel in a chat and the broadcast funnel no longer skip a heading level, and the sign-in, forgot-password, join and public form pages have a main region and a top heading. The "page not found" page has a main region too, and the smallest captions in the call report are a size larger.
+- **Readable colours.** The "Missed" pill on a reminder alarm and (in light mode) the Marketing, Utility and Authentication badges of the template picker now meet the contrast rule. Links inside the consent text are underlined, so they do not rely on colour alone.
 - **Arabic and Korean.** Twenty-eight labels and messages that were written in English only (move up/down in the automation builder, the template preview, the AI playground, the invite and broadcast screens, two composer messages) now come from the language files.
 
 ### Fixed: public API
