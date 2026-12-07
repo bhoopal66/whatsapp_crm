@@ -1995,7 +1995,7 @@
         "replyAssigneeTitle": "Who gets the replies",
         "replyAssigneeDesc": "Choose a person and each recipient's first reply to this broadcast is assigned to them. A chat that already belongs to someone stays with that person.",
         "replyAssigneeNone": "No one in particular",
-        "replyAssigneeAiHint": "The AI assistant does not answer a chat that is assigned to a person.",
+        "replyAssigneeAiHint": "The AI agent does not answer a chat that is assigned to a person.",
         "replyAssigneeConfirm": "Replies go to {name}"
       }
     },

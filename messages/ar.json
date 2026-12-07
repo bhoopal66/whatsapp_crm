@@ -1995,7 +1995,7 @@
         "replyAssigneeTitle": "مَن يستلم الردود",
         "replyAssigneeDesc": "اختر شخصًا ليُسنَد إليه أول ردّ من كل مستلم على هذه الحملة. المحادثة التي تخصّ شخصًا آخر تبقى معه.",
         "replyAssigneeNone": "لا أحد بعينه",
-        "replyAssigneeAiHint": "لا يردّ المساعد الذكي على محادثة مُسندة إلى شخص.",
+        "replyAssigneeAiHint": "لا يردّ موظف الذكاء الاصطناعي على محادثة مُسندة إلى شخص.",
         "replyAssigneeConfirm": "الردود تذهب إلى {name}"
       }
     },

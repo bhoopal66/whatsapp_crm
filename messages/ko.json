@@ -1995,7 +1995,7 @@
         "replyAssigneeTitle": "답장을 받을 사람",
         "replyAssigneeDesc": "사람을 선택하면 각 수신자가 이 브로드캐스트에 보낸 첫 답장이 그 사람에게 배정됩니다. 이미 담당자가 있는 채팅은 그대로 유지됩니다.",
         "replyAssigneeNone": "특정인 없음",
-        "replyAssigneeAiHint": "담당자가 배정된 채팅에는 AI 어시스턴트가 답하지 않습니다.",
+        "replyAssigneeAiHint": "담당자가 배정된 채팅에는 AI 에이전트가 답하지 않습니다.",
         "replyAssigneeConfirm": "답장은 {name}님에게 배정됩니다"
       }
     },

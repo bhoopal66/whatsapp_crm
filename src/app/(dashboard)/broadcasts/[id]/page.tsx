@@ -48,6 +48,7 @@ import { getBroadcastStatus, getRecipientStatus } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
 import { ReplyClassesCard } from '@/components/broadcasts/reply-classes-card';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
+import { replyAssigneeOptions } from '@/lib/broadcasts/reply-assignee';
 import { buildCsv, CSV_TIME_ZONE, csvTime } from '@/lib/csv/build';
 import {
   isUnconfirmedSend,
@@ -192,7 +193,7 @@ export default function BroadcastDetailPage() {
   const broadcastId = params.id as string;
   const [confirmStop, setConfirmStop] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const { nameOf } = useWorkspaceMembers();
+  const { members } = useWorkspaceMembers();
 
   const [broadcast, setBroadcast] = useState<Broadcast | null>(null);
   /** Name of the follow-up flow (migration 054), when one is linked. */
@@ -553,9 +554,13 @@ export default function BroadcastDetailPage() {
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
   const isStopped = broadcast.status === 'stopped';
-  const replyAssigneeName = broadcast.reply_assignee_id
-    ? nameOf(broadcast.reply_assignee_id)
-    : null;
+  // Named only while they can still take chats: a deactivated member's
+  // profile stays in the list, but the database assigns to live staff
+  // only (migration 404), so the line would no longer be true.
+  const replyAssigneeName =
+    replyAssigneeOptions(members).find(
+      (o) => o.userId === broadcast.reply_assignee_id
+    )?.name ?? null;
   const canStop =
     broadcast.status === 'sending' || broadcast.status === 'scheduled';
 
@@ -771,7 +776,7 @@ export default function BroadcastDetailPage() {
       )}
 
       {/* Who gets the replies (migration 404). Nothing once the person
-          has left the workspace and their name no longer resolves. */}
+          was deactivated or made a viewer: replies no longer go to them. */}
       {replyAssigneeName && (
         <div className="border-border bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4 text-sm">
           <UserCheck className="text-primary h-4 w-4" />
