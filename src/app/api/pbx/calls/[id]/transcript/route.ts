@@ -25,6 +25,11 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { pbxServiceDb } from '@/lib/pbx/admin';
 import { seesAllCalls } from '@/lib/pbx/call-reviewers';
 import { UUID, fail, logRecordingAccess, visibleCall } from '@/lib/pbx/calls';
+import {
+  readTranscriptState,
+  readTranscriptText,
+  transcriptHasBody,
+} from '@/lib/pbx/transcript-state';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -43,31 +48,18 @@ export async function POST(
       return fail('Only an agent or above can read a transcript', 403);
 
     const service = pbxServiceDb();
-    const read = async () => {
-      const { data, error } = await service
-        .from('call_transcripts')
-        .select('status, body, language, error')
-        .eq('call_id', call.id)
-        .eq('account_id', call.account_id)
-        .maybeSingle();
-      // Before 357 the table is missing: there is no transcript.
-      if (error) return null;
-      return data as {
-        status: 'working' | 'done' | 'failed';
-        body: string | null;
-        language: string | null;
-        error: string | null;
-      } | null;
-    };
-
-    const row = await read();
+    // Before the log row only the state is read, never the text.
+    const state = await readTranscriptState(service, call.account_id, call.id);
     // A recording playback refuses (held, a bank's number) gets a rotating
     // 'unplayable' row so the worker's queue moves on (transcribe.ts); to
     // the person it is still a call with no transcript, not a failure.
-    if (!row || (row.status === 'failed' && row.error === 'unplayable'))
+    if (!state || (state.status === 'failed' && state.error === 'unplayable'))
       return NextResponse.json({ status: 'none' }, { headers: NO_STORE });
-    if (row.status !== 'done' || !row.body)
-      return NextResponse.json({ status: row.status }, { headers: NO_STORE });
+    if (
+      state.status !== 'done' ||
+      !(await transcriptHasBody(service, call.account_id, call.id))
+    )
+      return NextResponse.json({ status: state.status }, { headers: NO_STORE });
 
     const refused = await logRecordingAccess(
       service,
@@ -77,8 +69,8 @@ export async function POST(
     );
     if (refused) return refused;
     // Read again after the log: an erasure since takes the text.
-    const now = await read();
-    if (!now?.body)
+    const now = await readTranscriptText(service, call.account_id, call.id);
+    if (!now)
       return NextResponse.json({ status: 'none' }, { headers: NO_STORE });
     return NextResponse.json(
       { status: 'done', text: now.body, language: now.language },

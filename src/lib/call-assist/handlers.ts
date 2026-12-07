@@ -19,6 +19,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { ToolHandler } from '@/lib/assist/router';
 import { logRecordingAccess, visibleCall } from '@/lib/pbx/calls';
+import {
+  readTranscriptState,
+  readTranscriptText,
+  transcriptHasBody,
+} from '@/lib/pbx/transcript-state';
 import { parseCreateTaskBody } from '@/lib/tasks/requests';
 
 import type { CallFacts } from './prompt';
@@ -70,18 +75,14 @@ export function callAssistHandlers(deps: {
       const call = await visibleCall(rls, callId);
       if (!call || call.account_id !== accountId)
         throw new CallAssistActionError('not_found');
-      const readText = async () => {
-        const { data } = await service
-          .from('call_transcripts')
-          .select('status, body')
-          .eq('call_id', callId)
-          .eq('account_id', accountId)
-          .maybeSingle();
-        const row = data as { status: string; body: string | null } | null;
-        return row?.status === 'done' && row.body ? row.body : null;
-      };
+      // Before the log row only the state is read, never the text.
       // Nothing to read (working, failed or none) logs no read.
-      if (!(await readText())) throw new CallAssistActionError('no_transcript');
+      const state = await readTranscriptState(service, accountId, callId);
+      if (
+        state?.status !== 'done' ||
+        !(await transcriptHasBody(service, accountId, callId))
+      )
+        throw new CallAssistActionError('no_transcript');
       const refused = await logRecordingAccess(
         service,
         call,
@@ -90,15 +91,16 @@ export function callAssistHandlers(deps: {
       );
       if (refused) throw new CallAssistActionError('refused');
       // Read again after the log: an erasure since takes the text.
-      const [transcript, { data: c }] = await Promise.all([
-        readText(),
+      const [text, { data: c }] = await Promise.all([
+        readTranscriptText(service, accountId, callId),
         rls
           .from('calls')
           .select('direction, started_at, talk_seconds')
           .eq('id', callId)
           .maybeSingle(),
       ]);
-      if (!transcript) throw new CallAssistActionError('no_transcript');
+      if (!text) throw new CallAssistActionError('no_transcript');
+      const transcript = text.body;
       const meta = c as {
         direction: string;
         started_at: string | null;

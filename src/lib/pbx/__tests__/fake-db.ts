@@ -14,7 +14,7 @@ export interface FakeDb {
   db: SupabaseClient;
   tables: Record<string, Row[]>;
   rpcs: Record<string, Rpc>;
-  log: { table: string; op: string; payload?: unknown }[];
+  log: { table: string; op: string; payload?: unknown; cols?: string }[];
   objects: Record<string, { bytes: number; contentType?: string }>;
   /** The next `op` on `table` (`storage:<bucket>` for `upload` / `sign`) answers with this error. */
   fail(table: string, op: string, error: DbError): void;
@@ -64,10 +64,12 @@ export function createFakeDb(
     private head = false;
     private conflict: string[] = [];
     private ignoreDuplicates = false;
+    private cols?: string;
 
     constructor(private table: string) {}
 
-    select(_cols?: string, o?: { count?: string; head?: boolean }) {
+    select(cols?: string, o?: { count?: string; head?: boolean }) {
+      this.cols = cols;
       if (o?.count) this.counted = true;
       if (o?.head) this.head = true;
       return this;
@@ -208,7 +210,12 @@ export function createFakeDb(
     }
 
     private run(): Result {
-      log.push({ table: this.table, op: this.op, payload: this.payload });
+      log.push({
+        table: this.table,
+        op: this.op,
+        payload: this.payload,
+        cols: this.cols,
+      });
       const failure = failures.get(`${this.table}:${this.op}`);
       if (failure) {
         failures.delete(`${this.table}:${this.op}`);
