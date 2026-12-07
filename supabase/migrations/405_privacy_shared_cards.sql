@@ -102,8 +102,9 @@ BEGIN
 END
 $$;
 
-DROP TRIGGER IF EXISTS conversations_empty_shared_cards ON public.conversations;
-CREATE TRIGGER conversations_empty_shared_cards
+-- OR REPLACE, as 332 does on this table: one statement, so a second run of
+-- this file leaves no moment in which a delete goes unanswered.
+CREATE OR REPLACE TRIGGER conversations_empty_shared_cards
   AFTER DELETE ON public.conversations
   REFERENCING OLD TABLE AS deleted_conversations
   FOR EACH STATEMENT EXECUTE FUNCTION public.privacy_shared_cards_chat_deleted();

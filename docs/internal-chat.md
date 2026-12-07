@@ -518,6 +518,9 @@ per message, 25 MB each.
   When the customer is erased (Settings → Privacy, migration 405) that
   copy is emptied: the card stays in the channel and says only that the
   customer's details were erased, with no open link or task button.
+  The copy is emptied the same way when the chat itself is deleted
+  (deleting the customer deletes their chats): nobody could open such a
+  card any more, so nothing of the customer is kept behind it.
 - **Who sees it.** Access is checked again at every read. A reader who
   can open the conversation in the inbox now sees the card and can open
   the conversation. Anyone else sees a "no access" card: they learn that
