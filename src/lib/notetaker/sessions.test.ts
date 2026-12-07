@@ -68,6 +68,8 @@ function fakeDb() {
             updated_at: new Date().toISOString(),
             ended_at: null,
           });
+          // As in Postgres, a value given wins over the column default.
+          Object.assign(r, insert);
         }
         tables[table].push(r);
         return { data: r, error: null };
@@ -502,5 +504,95 @@ describe('refreshLiveSessions', () => {
     const out = await refreshLiveSessions(s.deps);
     expect(out).toMatchObject({ checked: 1, finished: 1 });
     expect(s.tables.notetaker_sessions[0].notes_status).toBe('ready');
+  });
+});
+
+describe('a start that never answered (the `sending` mark)', () => {
+  const CODE = 'abc-defg-hij';
+  const conflict = () => new Response('{}', { status: 409 });
+  const startAs = (deps: Parameters<typeof startSession>[0], userId: string) =>
+    startSession(deps, {
+      accountId: ACCT,
+      userId,
+      code: CODE,
+      title: null,
+      contactId: null,
+    });
+  /** The same client, except that ending a row as failed errors. */
+  const failedWriteDown = (db: SupabaseClient): SupabaseClient =>
+    ({
+      from: (table: string) => {
+        const q = db.from(table) as unknown as Record<string, unknown>;
+        const update = q.update as (p: Row) => unknown;
+        q.update = (p: Row) =>
+          p.status === 'failed'
+            ? { eq: async () => ({ error: { message: 'down' } }) }
+            : update(p);
+        return q;
+      },
+    }) as unknown as SupabaseClient;
+  const later = (ms: number) => () => new Date(Date.now() + ms);
+  const only = (s: ReturnType<typeof setup>) =>
+    s.tables.notetaker_sessions[0] as unknown as SessionRow;
+
+  it('is cleared once Vexa takes the request', async () => {
+    const s = setup();
+    const row = await startAs(s.deps, 'u1');
+    expect(row.status_detail).toBeNull();
+    expect(only(s)).toMatchObject({ status_detail: null, vexa_meeting_id: 42 });
+  });
+
+  it('keeps a refusal that could not be written from reading or stopping by the code', async () => {
+    const s = setup();
+    s.vexa.mockResolvedValueOnce(conflict());
+    await expect(
+      startAs({ ...s.deps, admin: failedWriteDown(s.deps.admin) }, 'u2')
+    ).rejects.toMatchObject({ code: 'already_taken' });
+    // The refusal was lost: the row is still live, and still marked.
+    expect(only(s)).toMatchObject({
+      status: 'requested',
+      status_detail: 'sending',
+    });
+    expect(s.vexa).toHaveBeenCalledTimes(1);
+
+    // While its start could still be running it is left alone.
+    expect(await refreshSession(s.deps, only(s))).toMatchObject({
+      status: 'requested',
+    });
+    expect(await stopSession(s.deps, only(s))).toMatchObject({
+      status: 'requested',
+    });
+    // After that it ends, and Vexa was never asked by the meeting code.
+    const late = { ...s.deps, now: later(2 * 60_000) };
+    expect(await refreshSession(late, only(s))).toMatchObject({
+      status: 'failed',
+      status_detail: 'interrupted',
+    });
+    expect(only(s).transcript ?? null).toBeNull();
+    expect(s.vexa).toHaveBeenCalledTimes(1);
+
+    // A second press is refused again: the lost refusal is no earlier try.
+    s.vexa.mockResolvedValueOnce(conflict());
+    await expect(startAs(s.deps, 'u2')).rejects.toMatchObject({
+      code: 'already_taken',
+    });
+    expect(s.tables.notetaker_sessions[1]).toMatchObject({
+      status: 'failed',
+      status_detail: 'already_there',
+    });
+  });
+
+  it('ends an abandoned row on Stop without telling Vexa', async () => {
+    const s = setup();
+    s.vexa.mockResolvedValueOnce(conflict());
+    await expect(
+      startAs({ ...s.deps, admin: failedWriteDown(s.deps.admin) }, 'u2')
+    ).rejects.toMatchObject({ code: 'already_taken' });
+    const late = { ...s.deps, now: later(2 * 60_000) };
+    expect(await stopSession(late, only(s))).toMatchObject({
+      status: 'failed',
+      status_detail: 'interrupted',
+    });
+    expect(s.vexa).toHaveBeenCalledTimes(1);
   });
 });
