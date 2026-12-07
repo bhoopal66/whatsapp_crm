@@ -170,7 +170,7 @@ export function InviteMemberDialog({
     } catch (err) {
       console.error('[InviteMemberDialog] create error:', err);
       if (requests.current.isCurrent(request)) {
-        toast.error('Could not reach the server. Try again?');
+        toast.error(t('serverUnreachable'));
       }
     } finally {
       if (requests.current.isCurrent(request)) setSubmitting(false);

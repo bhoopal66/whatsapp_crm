@@ -201,7 +201,7 @@ export default function BroadcastsPage() {
       {anySending && (
         <div
           role="progressbar"
-          aria-label="Broadcast in progress"
+          aria-label={t('inProgressAria')}
           className="broadcast-indeterminate bg-muted fixed inset-x-0 top-0 z-40 h-0.5 overflow-hidden"
         >
           <div className="broadcast-indeterminate-bar bg-primary h-0.5" />
