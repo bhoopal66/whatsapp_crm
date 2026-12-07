@@ -774,6 +774,11 @@ export interface Broadcast {
    * and the AI agent.
    */
   follow_up_flow_id?: string | null;
+  /**
+   * Auth user id (`profiles.user_id`) each recipient's first reply is
+   * assigned to (migration 404). Null = nobody chosen.
+   */
+  reply_assignee_id?: string | null;
   total_recipients: number;
   sent_count: number;
   delivered_count: number;

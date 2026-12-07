@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ import {
 import { parseQuietHours, type QuietHours } from '@/lib/broadcasts/quiet-hours';
 import { cachedQuery, REFERENCE_CACHE_TTL_MS } from '@/lib/client-cache';
 import { useAuth } from '@/hooks/use-auth';
+import type { ReplyAssigneeOption } from '@/lib/broadcasts/reply-assignee';
 import {
   Select,
   SelectContent,
@@ -41,6 +42,8 @@ import {
   MoonStar,
   Workflow,
   Bot,
+  UserCheck,
+  MessagesSquare,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -55,6 +58,9 @@ function toLocalInputValue(d: Date): string {
 
 /** Sentinel for "no follow-up flow" — the Select needs a non-empty value. */
 const NO_FLOW = '__none__';
+
+/** Sentinel for "no one in particular" gets the replies. */
+const NO_ASSIGNEE = '__nobody__';
 
 interface FlowOption {
   id: string;
@@ -87,6 +93,20 @@ interface Step4Props {
    */
   followUpFlowId: string | null;
   onFollowUpFlowIdChange: (id: string | null) => void;
+  /**
+   * Auth user id each recipient's first reply is assigned to (migration
+   * 404). Null = nobody in particular.
+   */
+  replyAssigneeId: string | null;
+  onReplyAssigneeIdChange: (id: string | null) => void;
+  /** The people a reply can be assigned to: live staff only, which is
+   *  what the database accepts (migration 404). */
+  assigneeOptions: readonly ReplyAssigneeOption[];
+  /**
+   * Why nobody is named when someone was, or could be: the person chosen
+   * earlier is no longer on offer, or the team list could not be read.
+   */
+  replyAssigneeNotice: 'dropped' | 'list_failed' | null;
   onSend: () => void;
   onSaveDraft?: () => void;
   onBack: () => void;
@@ -105,6 +125,10 @@ export function Step4ScheduleSend({
   onQuietHoursChange,
   followUpFlowId,
   onFollowUpFlowIdChange,
+  replyAssigneeId,
+  onReplyAssigneeIdChange,
+  assigneeOptions,
+  replyAssigneeNotice,
   onSend,
   onSaveDraft,
   onBack,
@@ -118,6 +142,17 @@ export function Step4ScheduleSend({
   const [reach, setReach] = useState<AudienceEstimate | null>(null);
   const [loadingReach, setLoadingReach] = useState(true);
   const { accountId } = useAuth();
+  const replyAssigneeTitleId = useId();
+  const followUpTitleId = useId();
+
+  const replyAssigneeName =
+    assigneeOptions.find((o) => o.userId === replyAssigneeId)?.name ?? null;
+  const replyAssigneeNoticeText =
+    replyAssigneeNotice === 'dropped'
+      ? t('scheduleSend.replyAssigneeDropped')
+      : replyAssigneeNotice === 'list_failed'
+        ? t('scheduleSend.replyAssigneeListFailed')
+        : '';
 
   // Active flows the campaign can hand its replies to, and whether the
   // AI agent is switched on (it is what catches off-script replies and
@@ -414,9 +449,76 @@ export function Step4ScheduleSend({
       {/* What happens when they reply */}
       <div className="border-border bg-card/50 space-y-3 rounded-xl border p-4">
         <div className="flex items-center gap-2">
-          <Workflow className="text-primary h-4 w-4" />
+          <MessagesSquare className="text-primary h-4 w-4" />
           <p className="text-foreground text-sm font-medium">
             {t('scheduleSend.followUpTitle')}
+          </p>
+        </div>
+        {/* Who gets the replies (migration 404): the server assigns each
+            recipient's first reply to this person. */}
+        <div className="border-border space-y-2 border-b pb-3">
+          <div className="flex items-center gap-2">
+            <UserCheck className="text-primary h-4 w-4" />
+            <p
+              id={replyAssigneeTitleId}
+              className="text-foreground text-sm font-medium"
+            >
+              {t('scheduleSend.replyAssigneeTitle')}
+            </p>
+          </div>
+          <p className="text-muted-foreground text-xs">
+            {t('scheduleSend.replyAssigneeDesc')}
+          </p>
+          <Select
+            value={replyAssigneeId ?? NO_ASSIGNEE}
+            onValueChange={(v) =>
+              onReplyAssigneeIdChange(v === NO_ASSIGNEE || !v ? null : v)
+            }
+            disabled={isProcessing}
+          >
+            <SelectTrigger
+              aria-labelledby={replyAssigneeTitleId}
+              className="border-border text-foreground w-full sm:max-w-sm"
+            >
+              <SelectValue>
+                {replyAssigneeName ?? t('scheduleSend.replyAssigneeNone')}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_ASSIGNEE}>
+                {t('scheduleSend.replyAssigneeNone')}
+              </SelectItem>
+              {assigneeOptions.map((o) => (
+                <SelectItem key={o.userId} value={o.userId}>
+                  {o.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {replyAssigneeNoticeText && (
+            <p className="text-warning text-xs">{replyAssigneeNoticeText}</p>
+          )}
+          {/* Always mounted, so a notice that arrives later (the person
+              left while this step was open) is read out: a live region
+              inserted with its text already in it often is not. */}
+          <span role="status" className="sr-only">
+            {replyAssigneeNoticeText}
+          </span>
+          {replyAssigneeId && (
+            <p className="text-muted-foreground text-xs">
+              {t('scheduleSend.replyAssigneeAiHint')}
+            </p>
+          )}
+        </div>
+        {/* The flow has a title of its own: the card's is shared with
+            the person picker above, and each picker is named by its own. */}
+        <div className="flex items-center gap-2">
+          <Workflow className="text-primary h-4 w-4" />
+          <p
+            id={followUpTitleId}
+            className="text-foreground text-sm font-medium"
+          >
+            {t('scheduleSend.followUpPickerTitle')}
           </p>
         </div>
         {/* t.raw(): the copy quotes the {{vars.…}} placeholders, which
@@ -431,7 +533,10 @@ export function Step4ScheduleSend({
           }
           disabled={isProcessing}
         >
-          <SelectTrigger className="border-border text-foreground w-full sm:max-w-sm">
+          <SelectTrigger
+            aria-labelledby={followUpTitleId}
+            className="border-border text-foreground w-full sm:max-w-sm"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -557,6 +662,13 @@ export function Step4ScheduleSend({
                   <p className="text-muted-foreground text-sm">
                     {t('selectAudience.optedOutSkipped', {
                       count: reach.optedOut,
+                    })}
+                  </p>
+                )}
+                {replyAssigneeName && (
+                  <p className="text-muted-foreground text-sm">
+                    {t('scheduleSend.replyAssigneeConfirm', {
+                      name: replyAssigneeName,
                     })}
                   </p>
                 )}

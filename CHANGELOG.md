@@ -49,15 +49,34 @@ and polish.
 ### Fixed: conversion chance
 
 - A chat whose messages came in on an HR line is never scored (409 `not_sales_chat`), even without an HR chat record, and the card's state agrees. A connection to the model server that dropped after it was made is no longer refunded against the daily AI spend limit; only a request that provably never reached the server is.
+
 ### Fixed: the meeting note taker keeps a meeting's notes with the person who sent it
 
 - Sending the note taker to a meeting where one is already taking notes now says "A note taker is already in this meeting. The person who sent it, or an admin, has the notes." instead of giving the second person the first person's transcript; only the person who sent it (retrying after a timeout) picks it up again. Freeing an interrupted notes run can no longer write the notes twice, and Refresh on Meeting notes is limited to 6 a minute per person.
+
 ### Fixed: MCP server
 
 - The MCP server now refuses a plain `http://` base URL (the API key would travel unencrypted) unless it points at this machine or `TAAMUL_ALLOW_INSECURE_HTTP=true` is set for a private network you trust. A base URL with a password, query or fragment is refused too.
 - An id given to a tool is always one path segment: `.`, `..` and an empty id are refused before any request, so they can no longer reach a different endpoint.
 - An error page from a proxy is no longer passed to the assistant: it sees only the HTTP status. Answers over 5 MiB are cut off with a "response too large" error.
 - Text arguments have length limits (matching the API's own where it has one), and `record_opt_out` is now marked destructive so assistants ask before running it.
+
+### Added: a broadcast can send its replies to one person (**Migration required: 404**)
+
+- The broadcast wizard's last step has **Who gets the replies** in the "When they reply" card. An admin picks one staff member (an agent, team leader, admin or the owner who is not deactivated), or leaves it on "No one in particular". The confirm dialog and the broadcast's page name the person.
+- Each recipient's first reply to that broadcast is assigned to the chosen person, so it shows in their Inbox and they get the usual "assigned to you" notification. The AI agent does not answer a chat that is assigned to a person.
+- A chat that an active colleague already holds stays with them, and a chat the customer's last caller gets through the call rule stays with that caller. A chat still assigned to someone who has left (deactivated, or made a viewer) goes to the chosen person, and so does an unassigned chat, even when someone replied in it before. As with every assignment, the customer's contact moves to the person with the chat.
+- The chosen person comes ahead of the turn-taking in Settings → Chat assignment ("Assign the first reply to a broadcast") and does not need that switch on. If they have been deactivated or made a viewer since, the reply follows the usual rules instead. The person cannot be changed once the broadcast is sent or scheduled; a saved draft that names someone who has since left reopens with nobody chosen and says so.
+- **Migration required:** apply `supabase/migrations/404_broadcast_reply_assignee.sql` before the new build (needs 236, 256, 286 and 331).
+
+### Added: read call analyses through the public API and the MCP server
+
+- `POST /api/v1/calls/{id}/analysis` (scope `calls:transcripts`) reads a call's saved sales analysis: sentiment, engagement, key phrases, pain points, opportunities, competitor mentions and next steps.
+  - It is opened like the transcript: each read is written to the call access log against the key's creator and the key, and refused when the recording can no longer be opened.
+  - `GET /api/v1/calls/{id}` now says whether a call has an analysis.
+- The coaching about our agent (score, strengths, improvements) is included only for a key that also holds the new **`calls:coaching`** scope, and never for a call the key's creator took. Analysing a call stays in the app (**Analyse call**).
+- The MCP server (0.9.0) gains `get_call_analysis`. In the `taamul-sales` plugin, **call-summary** starts from a call's saved analysis (checked against the transcript, coaching never in the follow-up), and **deal-signals** picks up competitors named on analysed calls (at most 10 reads per run).
+- No migration. Grant `calls:coaching` to a key only where staff coaching may leave the app.
 
 ### Added: WhatsApp history import from a phone backup
 

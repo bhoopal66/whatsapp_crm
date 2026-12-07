@@ -38,6 +38,7 @@ import {
   RotateCcw,
   CalendarClock,
   Workflow,
+  UserCheck,
   ChevronLeft,
   ChevronRight,
   X,
@@ -46,6 +47,8 @@ import { toast } from 'sonner';
 import { getBroadcastStatus, getRecipientStatus } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
 import { ReplyClassesCard } from '@/components/broadcasts/reply-classes-card';
+import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
+import { replyAssigneeOptions } from '@/lib/broadcasts/reply-assignee';
 import { buildCsv, CSV_TIME_ZONE, csvTime } from '@/lib/csv/build';
 import {
   isUnconfirmedSend,
@@ -193,6 +196,7 @@ export default function BroadcastDetailPage() {
   const broadcastId = params.id as string;
   const [confirmStop, setConfirmStop] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const { members } = useWorkspaceMembers();
 
   const [broadcast, setBroadcast] = useState<Broadcast | null>(null);
   /** Name of the follow-up flow (migration 054), when one is linked. */
@@ -432,14 +436,17 @@ export default function BroadcastDetailPage() {
   async function handleResume(scope: 'pending' | 'failed') {
     setResumingScope(scope);
     try {
-      const res = await fetch(`/api/whatsapp/broadcast/${encodeURIComponent(broadcastId)}/resume`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          scope,
-          resume_stopped: broadcast?.status === 'stopped',
-        }),
-      });
+      const res = await fetch(
+        `/api/whatsapp/broadcast/${encodeURIComponent(broadcastId)}/resume`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            scope,
+            resume_stopped: broadcast?.status === 'stopped',
+          }),
+        }
+      );
       const payload = await res.json().catch(() => ({}));
 
       if (!res.ok) {
@@ -550,6 +557,13 @@ export default function BroadcastDetailPage() {
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
   const isStopped = broadcast.status === 'stopped';
+  // Named only while they can still take chats: a deactivated member's
+  // profile stays in the list, but the database assigns to live staff
+  // only (migration 404), so the line would no longer be true.
+  const replyAssigneeName =
+    replyAssigneeOptions(members).find(
+      (o) => o.userId === broadcast.reply_assignee_id
+    )?.name ?? null;
   const canStop =
     broadcast.status === 'sending' || broadcast.status === 'scheduled';
 
@@ -760,6 +774,17 @@ export default function BroadcastDetailPage() {
                 </Link>
               ),
             })}
+          </p>
+        </div>
+      )}
+
+      {/* Who gets the replies (migration 404). Nothing once the person
+          was deactivated or made a viewer: replies no longer go to them. */}
+      {replyAssigneeName && (
+        <div className="border-border bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4 text-sm">
+          <UserCheck className="text-primary h-4 w-4" />
+          <p className="text-muted-foreground">
+            {t('replyAssignee', { name: replyAssigneeName })}
           </p>
         </div>
       )}

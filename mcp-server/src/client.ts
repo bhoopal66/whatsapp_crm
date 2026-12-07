@@ -447,6 +447,11 @@ export class TaamulClient {
     return this.request('GET', `/calls/${segment(id)}`);
   }
 
+  getCallAnalysis(id: string): Promise<{ data: unknown }> {
+    // POST: every read is written to the call access log first.
+    return this.request('POST', `/calls/${segment(id)}/analysis`);
+  }
+
   getCallTranscript(id: string): Promise<{ data: unknown }> {
     // POST: every read is written to the call access log first.
     return this.request('POST', `/calls/${segment(id)}/transcript`);

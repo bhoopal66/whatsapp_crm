@@ -94,6 +94,7 @@ when their guard is set.
 | `list_templates`     | read      | `templates:read`     | List message templates, sendable ones first, with their variables in send order |
 | `list_calls`         | read      | `calls:read`         | List calls with customers: missed or answered, agent, outcome, links |
 | `get_call`           | read      | `calls:read`         | Read one call, and whether its transcript is ready |
+| `get_call_analysis`  | read*     | `calls:transcripts`  | Read a call's saved analysis; coaching only with `calls:coaching` (*each read is logged) |
 | `get_call_transcript`| read*     | `calls:transcripts`  | Read a call's transcript (*each read is written to the call access log) |
 | `list_chat_tags`     | read      | `conversations:read` | List the chat tags (with hints and sub-tags)    |
 | `list_members`       | read      | `members:read`       | List the staff: names, roles, teams and their leaders |

@@ -43,6 +43,10 @@ import {
   type PendingCampaign,
 } from '@/lib/broadcasts/frequency-cap';
 import { completeCampaign } from '@/lib/broadcasts/draft-send';
+import {
+  isReplyAssigneeRefusal,
+  ReplyAssigneeRefusedError,
+} from '@/lib/broadcasts/reply-assignee';
 import { partitionRowsByPhone } from '@/lib/contacts/phone-validation';
 import { chatTagFilterOrGroup } from '@/lib/chat-tags/tree';
 import {
@@ -166,6 +170,11 @@ interface BroadcastPayload {
    * 054). Persisted on the row; the inbound pipeline reads it.
    */
   followUpFlowId?: string | null;
+  /**
+   * Auth user id each recipient's first reply is assigned to (migration
+   * 404). Persisted on the row; the inbound pipeline reads it.
+   */
+  replyAssigneeId?: string | null;
   /**
    * Called once the campaign stands: every recipient row exists, or the
    * incomplete row could not be removed (see `completeCampaign`).
@@ -1160,6 +1169,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             header_media_url: messageParams?.headerMediaUrl ?? null,
             quiet_hours: payload.quietHours ?? null,
             follow_up_flow_id: payload.followUpFlowId ?? null,
+            reply_assignee_id: payload.replyAssigneeId ?? null,
             scheduled_at: sendAt ? sendAt.toISOString() : null,
             status: sendAt ? 'scheduled' : 'sending',
             // The counters are the server's (migration 331).
@@ -1182,6 +1192,12 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       const { data: broadcast, error: broadcastError } = created;
 
       if (broadcastError || !broadcast) {
+        // The person named for the replies stopped being live staff after
+        // the wizard listed them (404's row rule): the wizard has its own
+        // words for that, and asks for the team list again.
+        if (isReplyAssigneeRefusal(broadcastError)) {
+          throw new ReplyAssigneeRefusedError();
+        }
         throw new Error(
           `Failed to create broadcast: ${broadcastError?.message ?? 'unknown error'}`
         );

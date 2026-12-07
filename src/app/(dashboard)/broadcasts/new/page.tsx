@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -29,6 +29,12 @@ import {
   sendReopenedDraft,
   type SaveDraftResult,
 } from '@/lib/broadcasts/draft-send';
+import {
+  ReplyAssigneeRefusedError,
+  replyAssigneeOptions,
+  resolveReplyAssignee,
+} from '@/lib/broadcasts/reply-assignee';
+import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { readContactsAudience } from '@/lib/broadcasts/audience-handoff';
 import { readRecycleAudience } from '@/lib/recycle/handoff';
 import { Check } from 'lucide-react';
@@ -72,6 +78,30 @@ function NewBroadcastWizard() {
   const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
   const [quietHours, setQuietHours] = useState<QuietHours | null>(null);
   const [followUpFlowId, setFollowUpFlowId] = useState<string | null>(null);
+  const [chosenReplyAssignee, setReplyAssigneeId] = useState<string | null>(
+    null
+  );
+  // The person is always read through the members list, so the picker
+  // and what is written agree. A draft may name someone who has since
+  // left or become a viewer: they read as nobody everywhere below, and
+  // step 4 says so. Without the list nobody can be named at all.
+  const {
+    members,
+    failed: membersFailed,
+    refresh: refreshMembers,
+  } = useWorkspaceMembers();
+  const assigneeOptions = useMemo(
+    () => replyAssigneeOptions(members),
+    [members]
+  );
+  const {
+    id: replyAssigneeId,
+    dropped: replyAssigneeDropped,
+    draft: replyAssigneeForDraft,
+  } = useMemo(
+    () => resolveReplyAssignee(chosenReplyAssignee, members),
+    [members, chosenReplyAssignee]
+  );
   // Track D U14: the draft row this wizard continues, so "Save draft"
   // updates it and a send claims (deletes) it first.
   const [draftId, setDraftId] = useState<string | null>(draftParam);
@@ -138,6 +168,7 @@ function NewBroadcastWizard() {
       }
       setQuietHours(state.quietHours);
       setFollowUpFlowId(state.followUpFlowId);
+      setReplyAssigneeId(state.replyAssigneeId);
       if (state.csvDropped) toast.message(t('toastDraftCsvDropped'));
       setCurrentStep(draftResumeStep(state, found !== null));
     })();
@@ -194,6 +225,7 @@ function NewBroadcastWizard() {
           scheduledAt,
           quietHours,
           followUpFlowId,
+          replyAssigneeId,
           onCampaignCreated,
           fromDraft: !!draftId,
         }),
@@ -224,9 +256,17 @@ function NewBroadcastWizard() {
         // just no-op, leaving the user confused. Surface the reason.
         const { error, campaignId, restored } = result;
         console.error('Broadcast failed:', error);
-        toast.error(
-          error instanceof Error ? error.message : 'Broadcast failed'
-        );
+        if (error instanceof ReplyAssigneeRefusedError) {
+          // The database refused the person this wizard still listed:
+          // ask for the list again, which takes them off the picker
+          // (step 4 then says the person chosen earlier is gone).
+          toast.error(t('toastReplyAssigneeGone'));
+          refreshMembers();
+        } else {
+          toast.error(
+            error instanceof Error ? error.message : 'Broadcast failed'
+          );
+        }
         if (!draftId) return;
         if (campaignId) {
           // The draft is spent: continue from the campaign, where a
@@ -271,6 +311,9 @@ function NewBroadcastWizard() {
       scheduledAt,
       quietHours,
       followUpFlowId,
+      // What the screen shows, except while the members list is not in:
+      // then the stored choice is kept as it was (resolveReplyAssignee).
+      replyAssigneeId: replyAssigneeForDraft,
     });
     const fields = {
       name: name.trim(),
@@ -290,6 +333,9 @@ function NewBroadcastWizard() {
       header_media_url: headerMediaUrl.trim() || null,
       quiet_hours: quietHours,
       follow_up_flow_id: followUpFlowId,
+      // Not `reply_assignee_id`: that column is written only when a
+      // broadcast is created (404 grants no UPDATE of it). A draft keeps
+      // the person in its state above, and the send writes it.
     };
     return saveDraft({
       draftId: id,
@@ -452,6 +498,16 @@ function NewBroadcastWizard() {
               onQuietHoursChange={setQuietHours}
               followUpFlowId={followUpFlowId}
               onFollowUpFlowIdChange={setFollowUpFlowId}
+              replyAssigneeId={replyAssigneeId}
+              onReplyAssigneeIdChange={setReplyAssigneeId}
+              assigneeOptions={assigneeOptions}
+              replyAssigneeNotice={
+                replyAssigneeDropped
+                  ? 'dropped'
+                  : membersFailed
+                    ? 'list_failed'
+                    : null
+              }
               onSend={handleSend}
               onSaveDraft={handleSaveDraft}
               onBack={() => setCurrentStep(2)}

@@ -1,7 +1,8 @@
 // ============================================================
 // GET /api/v1/calls/{id} — one customer call (scope calls:read), with
 // `transcript`: whether its transcript can be read (none, working,
-// done, failed). The text itself is POST …/{id}/transcript, a separate,
+// done, failed), and `analysis`: whether it has a saved analysis (none,
+// done; read it with POST …/{id}/analysis). The text itself is POST …/{id}/transcript, a separate,
 // logged read under calls:transcripts. A call of another workspace, a
 // call between colleagues or an erased call is 404.
 // ============================================================
@@ -12,6 +13,7 @@ import { readApiCall, transcriptStatus } from '@/lib/api/v1/call-read';
 import { loadPeople } from '@/lib/api/v1/deals';
 import { personalConversationIds, serializeCall } from '@/lib/api/v1/calls';
 import { isUuid } from '@/lib/chat/mentions';
+import { readCallAnalysis } from '@/lib/call-analysis/store';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -31,7 +33,19 @@ export async function GET(request: Request, { params }: Params) {
       [row.conversation_id as string | null]
     );
     const status = await transcriptStatus(ctx.supabase, ctx.accountId, id);
-    return ok({ ...serializeCall(row, people, personal), transcript: status });
+    // Whether there is one, not what it says: reading it is the logged
+    // POST …/analysis.
+    const analysis = (await readCallAnalysis(ctx.supabase, {
+      id,
+      account_id: ctx.accountId,
+    }))
+      ? 'done'
+      : 'none';
+    return ok({
+      ...serializeCall(row, people, personal),
+      transcript: status,
+      analysis,
+    });
   } catch (err) {
     return toApiErrorResponse(err);
   }
