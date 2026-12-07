@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import type { WaHistorySource } from '@/lib/wa-history/extractor-client';
 import {
   fakeClient,
   fakeState,
@@ -49,19 +50,26 @@ function call(body: unknown, id = CONTACT, importId = IMPORT) {
   );
 }
 
-function setup(status: string | null = 'queued') {
+function setup(
+  status: string | null = 'queued',
+  source: WaHistorySource = 'android_crypt15'
+) {
   state.results.contacts = {
     data: { id: CONTACT, account_id: ACCOUNT },
     error: null,
   };
   state.results.wa_history_imports = {
-    data: status === null ? null : { id: IMPORT, status },
+    data: status === null ? null : { id: IMPORT, status, source },
     error: null,
   };
 }
 
 function signCalls() {
   return state.calls.filter((c) => c.op === 'createSignedUploadUrl');
+}
+
+function touchCalls() {
+  return state.calls.filter((c) => c.table === 'wa_history_import_touch');
 }
 
 beforeEach(() => {
@@ -133,6 +141,55 @@ describe('POST /api/contacts/[id]/wa-history/imports/[importId]/upload-token', (
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({ error: 'not_queued' });
       expect(signCalls()).toEqual([]);
+    }
+  );
+
+  it('touches the import (service role) before signing', async () => {
+    setup('queued');
+    const res = await call({ part: 'media' });
+    expect(res.status).toBe(200);
+    expect(touchCalls()).toEqual([
+      {
+        client: 'admin',
+        table: 'wa_history_import_touch',
+        op: 'rpc',
+        args: [{ p_import: IMPORT }],
+      },
+    ]);
+    const order = state.calls
+      .filter((c) => c.op === 'rpc' || c.op === 'createSignedUploadUrl')
+      .map((c) => c.op);
+    expect(order).toEqual(['rpc', 'createSignedUploadUrl']);
+  });
+
+  it('is 409 not_queued and signs nothing when the touch is refused', async () => {
+    setup('queued');
+    state.rpc.wa_history_import_touch = {
+      data: null,
+      error: { code: 'ZWH02' },
+    };
+    const res = await call({ part: 'media' });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'not_queued' });
+    expect(touchCalls()).toHaveLength(1);
+    expect(signCalls()).toEqual([]);
+  });
+
+  it('is 400 invalid_part for a key file on an android_plain import, before any touch', async () => {
+    setup('queued', 'android_plain');
+    const res = await call({ part: 'key_file' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_part' });
+    expect(touchCalls()).toEqual([]);
+    expect(signCalls()).toEqual([]);
+  });
+
+  it.each(['backup', 'wa_db', 'media'] as const)(
+    'signs %s on an android_plain import',
+    async (part) => {
+      setup('queued', 'android_plain');
+      expect((await call({ part })).status).toBe(200);
+      expect(signCalls()).toHaveLength(1);
     }
   );
 
