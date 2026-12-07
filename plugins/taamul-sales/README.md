@@ -44,8 +44,12 @@ Give the key only the scopes you want used:
 - `members:read` so skills can find a rep, their team and its leader
   by name (names, roles and teams only, no contact details);
 - `calls:read` for phone calls, and `calls:transcripts` (only if you
-  want skills to read what was said on a call) for transcripts; a key
-  must be created by an owner, admin or call reviewer to read them;
+  want skills to read what was said on a call) for transcripts and
+  Taamul's saved call analyses; a key must be created by an owner,
+  admin or call reviewer to read them;
+- `calls:coaching` only if a skill may also read the coaching score and
+  advice about your agents in an analysis (never about the key
+  creator's own calls);
 - `contacts:opt_out` so the inbox sweep can record an opt-out when a
   customer asks to stop (only an admin can undo it, in Taamul);
 - `conversations:tag` so the inbox sweep can tag the chats you pick
@@ -99,11 +103,13 @@ the new owner by name, instead of guessing from deal owners.
 
 With `calls:read` it reads your phone calls (who called, when, missed
 or answered, the outcome), and with `calls:transcripts` a call's
-transcript, so **call-summary** can work from a Taamul phone call, and
-**daily-briefing** lists missed calls with whether each was called back.
-Every transcript read is written to Taamul's call access log against the
-member who created the key, and is refused when the recording can no
-longer be opened.
+transcript and its saved analysis, so **call-summary** can work from a
+Taamul phone call, **deal-signals** picks up competitors named on
+analysed calls, and **daily-briefing** lists missed calls with whether
+each was called back. Every transcript or analysis read is written to
+Taamul's call access log against the member who created the key, and is
+refused when the recording can no longer be opened. Analysing a call is
+done in Taamul (**Analyse call** under the transcript).
 
 It cannot write notes.
 

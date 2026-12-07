@@ -53,6 +53,9 @@ export const API_SCOPES = [
   // read of call content (POST /api/v1/calls/{id}/transcript, 398).
   'calls:read',
   'calls:transcripts',
+  // With calls:transcripts, a call analysis also carries its coaching:
+  // our team member's score and advice (402). Staff data: its own scope.
+  'calls:coaching',
   // The staff roster: names, roles and teams (GET /api/v1/members), so
   // a client can find a rep, their team and its leader by name.
   'members:read',
@@ -89,6 +92,8 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'calls:read': 'List and read phone calls (no recordings, no call notes)',
   'calls:transcripts':
     "Read call transcripts (each read is logged against the key's creator)",
+  'calls:coaching':
+    "Include our agent's coaching score and advice in call analyses",
   'members:read':
     'List the team: names, roles and teams (no emails or phone numbers)',
 };
