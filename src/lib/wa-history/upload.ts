@@ -165,7 +165,7 @@ export function retryDelay(attempt: number): number | null {
 }
 
 export interface TusRequest {
-  method: 'POST' | 'PATCH' | 'HEAD';
+  method: 'POST' | 'PATCH' | 'HEAD' | 'PUT';
   url: string;
   headers: Record<string, string>;
   body?: Blob;
@@ -291,6 +291,80 @@ export async function resumableUpload(
 
 /** Per request: no answer in this long reads as no response (status 0). */
 export const XHR_TIMEOUT_MS = 120_000;
+
+/**
+ * The standard signed upload (`uploadToSignedUrl`'s route) for a file
+ * under one chunk. The token rides in the query, as supabase-js sends it.
+ */
+export function signedUploadUrl(
+  publicUrl: string,
+  bucket: string,
+  path: string,
+  token: string
+): string {
+  const object = [bucket, ...path.split('/').filter(Boolean)]
+    .map(encodeURIComponent)
+    .join('/');
+  return `${publicUrl.replace(/\/+$/, '')}/storage/v1/object/upload/sign/${object}?token=${encodeURIComponent(token)}`;
+}
+
+export interface SignedUploadOptions {
+  /** From `signedUploadUrl`. */
+  url: string;
+  /** The public anon key: the API gateway wants one on every request. */
+  apiKey: string;
+  file: Blob;
+  send: TusSend;
+  onProgress?: (sentBytes: number) => void;
+  signal?: AbortSignal;
+}
+
+/**
+ * One-request upload of a small file. Not `uploadToSignedUrl`: that
+ * takes no signal and sets no timeout, so a stalled request could never
+ * be cancelled and left the dialog stuck. Here the whole request has
+ * XHR_TIMEOUT_MS whatever the transport, and a timeout fails exactly like
+ * a resumable upload that ran out of retries (`TusUploadError(0)`); the
+ * caller's abort rejects with its reason, as `resumableUpload` does.
+ */
+export async function signedUpload(o: SignedUploadOptions): Promise<void> {
+  o.signal?.throwIfAborted();
+  const inner = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    inner.abort(new TusUploadError(0));
+  }, XHR_TIMEOUT_MS);
+  const onAbort = () => inner.abort(o.signal?.reason);
+  o.signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    let res: TusResponse;
+    try {
+      res = await o.send({
+        method: 'PUT',
+        url: o.url,
+        headers: {
+          apikey: o.apiKey,
+          'x-upsert': 'false',
+          'cache-control': 'max-age=3600',
+          'Content-Type': o.file.type || 'application/octet-stream',
+        },
+        body: o.file,
+        onUploadProgress: o.onProgress,
+        signal: inner.signal,
+      });
+    } catch (err) {
+      if (timedOut) throw new TusUploadError(0);
+      throw err;
+    }
+    if (res.status < 200 || res.status >= 300)
+      throw new TusUploadError(res.status);
+    o.onProgress?.(o.file.size);
+  } finally {
+    clearTimeout(timer);
+    o.signal?.removeEventListener('abort', onAbort);
+  }
+}
 
 /** The browser transport: XHR, for upload progress events. */
 export const xhrSend: TusSend = (req) =>

@@ -6,12 +6,15 @@ import {
   TUS_CHUNK_SIZE,
   TUS_MAX_RETRIES,
   TusUploadError,
+  XHR_TIMEOUT_MS,
   chunkRange,
   isRetryable,
   parseOffset,
   resumableUpload,
   retryDelay,
   shouldUploadResumably,
+  signedUpload,
+  signedUploadUrl,
   tusEndpoint,
   tusHeaders,
   tusMetadata,
@@ -239,6 +242,9 @@ function fakeServer(
         if (held > length) return res(400);
         return res(204, { 'Upload-Offset': String(held) });
       }
+      case 'PUT':
+        // Not a TUS method: the TUS loop never sends one.
+        return res(405);
     }
   };
   return { send, requests, held: () => held };
@@ -515,4 +521,98 @@ describe('xhrSend', () => {
       { method: 'PATCH', timeout: 120_000 },
     ]);
   }, 2000);
+});
+
+describe('signedUpload', () => {
+  const URL_ = signedUploadUrl(
+    'https://db.example.com/',
+    'wa-history-staging',
+    'account-a/staging/i/backup',
+    'signed.upload.token'
+  );
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('PUTs to the signed upload route with the token and the anon key only', async () => {
+    expect(URL_).toBe(
+      'https://db.example.com/storage/v1/object/upload/sign/wa-history-staging/account-a/staging/i/backup?token=signed.upload.token'
+    );
+    const seen: TusRequest[] = [];
+    const file = new Blob([new Uint8Array(10)]);
+    await signedUpload({
+      url: URL_,
+      apiKey: 'anon-key',
+      file,
+      send: async (req) => {
+        seen.push(req);
+        return { status: 200, header: () => null };
+      },
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].method).toBe('PUT');
+    expect(seen[0].body).toBe(file);
+    expect(seen[0].headers.apikey).toBe('anon-key');
+    expect(Object.keys(seen[0].headers)).not.toContain('Authorization');
+  });
+
+  it('fails a refused request like a resumable one', async () => {
+    const err = await signedUpload({
+      url: URL_,
+      apiKey: 'k',
+      file: new Blob(['x']),
+      send: async () => ({ status: 400, header: () => null }),
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(TusUploadError);
+    expect((err as TusUploadError).status).toBe(400);
+  });
+
+  /** A transport whose request never answers: it ends only when aborted. */
+  function stalledSend() {
+    const signals: AbortSignal[] = [];
+    const send = (req: TusRequest) =>
+      new Promise<TusResponse>((_, reject) => {
+        signals.push(req.signal!);
+        req.signal?.addEventListener('abort', () => reject(req.signal?.reason));
+      });
+    return { send, signals };
+  }
+
+  it('aborts a stalled request at XHR_TIMEOUT_MS and fails with status 0', async () => {
+    vi.useFakeTimers();
+    const { send, signals } = stalledSend();
+    let settled: unknown = 'pending';
+    const run = signedUpload({
+      url: URL_,
+      apiKey: 'k',
+      file: new Blob(['x']),
+      send,
+    }).catch((e: unknown) => (settled = e));
+
+    await vi.advanceTimersByTimeAsync(XHR_TIMEOUT_MS - 1);
+    expect(settled).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    await run;
+    expect(signals[0].aborted).toBe(true);
+    expect(settled).toBeInstanceOf(TusUploadError);
+    expect((settled as TusUploadError).status).toBe(0);
+  });
+
+  it("stops on the caller's abort, with its reason", async () => {
+    const { send, signals } = stalledSend();
+    const caller = new AbortController();
+    const run = signedUpload({
+      url: URL_,
+      apiKey: 'k',
+      file: new Blob(['x']),
+      send,
+      signal: caller.signal,
+    }).catch((e: unknown) => e);
+    caller.abort(new Error('cancelled by the person'));
+    const err = await run;
+    expect(signals[0].aborted).toBe(true);
+    expect(err).not.toBeInstanceOf(TusUploadError);
+    expect((err as Error).message).toBe('cancelled by the person');
+  });
 });

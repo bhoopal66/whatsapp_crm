@@ -8,7 +8,7 @@
 // only in this component's state: never logged, never stored, cleared on
 // submit, on close and on unmount.
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Loader2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -24,7 +24,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { createClient } from '@/lib/supabase/client';
 import { publicSupabaseUrl } from '@/lib/supabase/urls';
 import {
   WA_HISTORY_LIMITS,
@@ -43,8 +42,15 @@ import {
   type WaHistorySourceUi,
 } from '@/lib/wa-history/ui';
 import {
+  createImportSession,
+  type ImportPhase,
+  type PendingImport,
+} from '@/lib/wa-history/import-session';
+import {
   resumableUpload,
   shouldUploadResumably,
+  signedUpload,
+  signedUploadUrl,
   tusEndpoint,
   xhrSend,
 } from '@/lib/wa-history/upload';
@@ -63,21 +69,18 @@ interface Upload {
 }
 
 /**
- * Cancel the import created but not started, once (fire and forget:
- * the dialog may be gone; `keepalive` lets it outlive the page). A
- * failure leaves it for the stale sweep.
+ * Cancel an import created but not started (fire and forget: the dialog
+ * may be gone; `keepalive` lets it outlive the page). A failure leaves it
+ * for the stale sweep. The session decides when, and that it is once.
  */
-function cancelPending(
-  pending: RefObject<{ contactId: string; importId: string } | null>
-) {
-  const p = pending.current;
-  if (!p) return;
-  pending.current = null;
+function requestCancel(p: PendingImport) {
   void fetch(waHistoryUrls.cancel(p.contactId, p.importId), {
     method: 'POST',
     keepalive: true,
   }).catch(() => undefined);
 }
+
+const STAGING_BUCKET = 'wa-history-staging';
 
 const nativeField =
   'border-input bg-card dark:bg-input/30 h-8 w-full rounded-lg border px-2 text-sm';
@@ -93,34 +96,33 @@ export function ImportDialog({
 }) {
   const t = useTranslations('WaHistory.importDialog');
   const te = useTranslations('WaHistory.routeErrors');
-  const sb = useMemo(() => createClient(), []);
   const [source, setSource] = useState<WaHistorySourceUi>('android_crypt15');
   const [files, setFiles] = useState<Files>(NO_FILES);
   const [hexKey, setHexKey] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<ImportPhase>('idle');
+  const busy = phase !== 'idle';
+  // Until /start is sent the run can be stopped (Cancel, close); after
+  // that /start owns the import and the dialog waits for its answer.
+  const cancellable = phase !== 'starting';
   const [progress, setProgress] = useState<{
     file: WaHistoryFileSlot;
     percent: number;
   } | null>(null);
   const [shown, setShown] = useState(false);
-  const closed = useRef(false);
-  const aborter = useRef<AbortController | null>(null);
-  // An import created but not yet handed to /start. Abandoned, it is
-  // cancelled: left queued it would block the contact (import_running)
-  // until the 3 h stale sweep.
-  const pending = useRef<{ contactId: string; importId: string } | null>(null);
-
-  // Unmount drops the key with everything else; this marks any upload
-  // still running as abandoned (and cuts a resumable one off mid-file)
-  // so it starts nothing after it, and cancels its import.
-  useEffect(
-    () => () => {
-      closed.current = true;
-      aborter.current?.abort();
-      cancelPending(pending);
-    },
-    []
+  // The run and its import: an import created but never started is
+  // cancelled (left queued it blocks the contact with import_running
+  // until the 3 h stale sweep), on Cancel, close, unmount or pagehide.
+  const [session] = useState(() =>
+    createImportSession({
+      requestCancel,
+      page: typeof window === 'undefined' ? undefined : window,
+    })
   );
+
+  // Unmount drops the key with everything else; this cuts any upload
+  // still running off mid-file so it starts nothing after it, and
+  // cancels its import.
+  useEffect(() => () => session.abandon('unmount'), [session]);
 
   const mode = keyMode(source);
   const problems = validateImportForm({ source, files, hexKey });
@@ -132,24 +134,30 @@ export function ImportDialog({
 
   const close = () => {
     setHexKey('');
-    closed.current = true;
+    session.abandon('user');
     onClose();
   };
 
   const submit = async () => {
     setShown(true);
-    if (problems.length > 0 || busy) return;
+    if (problems.length > 0) return;
+    // Claimed synchronously: a second click that lands before React has
+    // re-rendered the disabled button gets null and creates nothing.
+    const signal = session.begin();
+    if (!signal) return;
     // Take the key out of state before any request: from here it lives
     // only in this call's body.
     const start = startRequestBody(source, hexKey);
     setHexKey('');
-    setBusy(true);
+    setPhase('uploading');
+    // Given up (Cancel, close, unmount, pagehide): no toast, the session
+    // has cancelled the import.
     const fail = (code: unknown) => {
-      toast.error(te(routeErrorKey(code)));
-      setBusy(false);
-      setProgress(null);
+      if (!signal.aborted) toast.error(te(routeErrorKey(code)));
     };
     try {
+      // No signal here: aborted mid-request, the import may exist with
+      // nobody to cancel it. Its answer reaches session.created instead.
       const created = await fetch(waHistoryUrls.imports(contactId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -164,8 +172,8 @@ export function ImportDialog({
         error?: string;
       } | null;
       if (!created.ok || !cj?.importId || !cj.uploads) return fail(cj?.error);
-      pending.current = { contactId, importId: cj.importId };
-      const abandon = () => cancelPending(pending);
+      const importId = cj.importId;
+      session.created({ contactId, importId });
 
       const slots = slotsFor(source).filter((s) => files[s]);
       const total = slots.reduce((n, s) => n + (files[s]?.size ?? 0), 0);
@@ -173,62 +181,74 @@ export function ImportDialog({
       for (const slot of slots) {
         const file = files[slot] as File;
         const up = cj.uploads[slot];
-        if (closed.current) return abandon();
-        if (!up) return fail(null);
+        if (signal.aborted) return;
+        if (!up) {
+          session.uploadFailed();
+          return fail(null);
+        }
         setProgress({ file: slot, percent: uploadPercent(done, total) });
         const before = done;
-        let uploaded: boolean;
-        if (shouldUploadResumably(file.size)) {
-          aborter.current = new AbortController();
-          uploaded = await resumableUpload({
-            endpoint: tusEndpoint(publicSupabaseUrl()),
-            bucket: 'wa-history-staging',
-            path: up.path,
-            file,
-            auth: {
-              token: up.token,
-              apiKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-            },
-            send: xhrSend,
-            signal: aborter.current.signal,
-            onProgress: (sent) => {
-              const percent = uploadPercent(before + sent, total);
-              setProgress((p) =>
-                p?.file === slot && p.percent === percent
-                  ? p
-                  : { file: slot, percent }
-              );
-            },
-          }).then(
-            () => true,
-            () => false
+        const onProgress = (sent: number) => {
+          const percent = uploadPercent(before + sent, total);
+          setProgress((p) =>
+            p?.file === slot && p.percent === percent
+              ? p
+              : { file: slot, percent }
           );
-        } else {
-          const { error } = await sb.storage
-            .from('wa-history-staging')
-            .uploadToSignedUrl(up.path, up.token, file);
-          uploaded = !error;
-        }
-        if (closed.current) return abandon();
+        };
+        const apiKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+        // Both paths time out (XHR_TIMEOUT_MS per request) and stop on
+        // the run's signal.
+        const uploaded = await (
+          shouldUploadResumably(file.size)
+            ? resumableUpload({
+                endpoint: tusEndpoint(publicSupabaseUrl()),
+                bucket: STAGING_BUCKET,
+                path: up.path,
+                file,
+                auth: { token: up.token, apiKey },
+                send: xhrSend,
+                signal,
+                onProgress,
+              })
+            : signedUpload({
+                url: signedUploadUrl(
+                  publicSupabaseUrl(),
+                  STAGING_BUCKET,
+                  up.path,
+                  up.token
+                ),
+                apiKey,
+                file,
+                send: xhrSend,
+                signal,
+                onProgress,
+              })
+        ).then(
+          () => true,
+          () => false
+        );
+        if (signal.aborted) return;
         if (!uploaded) {
-          abandon();
+          session.uploadFailed();
           toast.error(t('uploadFailed', { file: t(`files.${slot}`) }));
-          setBusy(false);
-          setProgress(null);
           return;
         }
         done += file.size;
       }
-      if (closed.current) return abandon();
+      if (signal.aborted) return;
       setProgress({ file: slots[slots.length - 1], percent: 100 });
 
-      // /start owns the import from here, whatever it answers.
-      pending.current = null;
-      const started = await fetch(waHistoryUrls.start(contactId, cj.importId), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(start),
-      });
+      // /start owns the import once it answers, whatever it answers; no
+      // answer at all (a throw) and the session cancels it.
+      setPhase('starting');
+      const started = await session.start(() =>
+        fetch(waHistoryUrls.start(contactId, importId), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(start),
+        })
+      );
       if (!started.ok) {
         const sj = (await started.json().catch(() => null)) as {
           error?: string;
@@ -241,6 +261,10 @@ export function ImportDialog({
       close();
     } catch {
       fail(null);
+    } finally {
+      session.finish();
+      setPhase('idle');
+      setProgress(null);
     }
   };
 
@@ -287,7 +311,7 @@ export function ImportDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(next) => !next && !busy && close()}>
+    <Dialog open onOpenChange={(next) => !next && cancellable && close()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
@@ -377,7 +401,7 @@ export function ImportDialog({
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={close} disabled={busy}>
+          <Button variant="outline" onClick={close} disabled={!cancellable}>
             {t('cancel')}
           </Button>
           <Button onClick={() => void submit()} disabled={busy}>
