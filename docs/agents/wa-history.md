@@ -117,12 +117,13 @@ contact_id, from_me, wa_key_id)` (unique), so a repeat import counts
 - **Reads are RLS**: active account, staff only (not `bank_guest`), and
   `can_view_contact`. The service role reads nothing the caller could not.
   The two SELECT policies restate `can_view_contact` as set membership
-  (`current_role_rank() >= 4 OR contact_id IN (SELECT
-  contact_visibility_contact_ids())`, computed once per statement, as 177
+  (`current_role_rank() >= 4 OR contact_id IN (SELECT contact_visibility_contact_ids())`,
+  computed once per statement, as 177
   and 217 do; the rank test spares an admin hashing every contact of the
   workspace in each page and media check); never put a per-row
-  `can_view_contact` back (a 1,000-message history page took ~0.9 s with
-  5,000 contacts). Change one, change both:
+  `can_view_contact` back (with 5,000 contacts a history page took a
+  second or more; migration 400's note has the numbers). Change one,
+  change both:
   `verify-wa-history.sql` compares them per person and pins the policy text.
 - **Routes re-check the contact through the caller's RLS client** (and the
   active account) before any service-role call. The start route calls

@@ -395,12 +395,16 @@ export async function runImport(args: {
   const check = () => {
     if (stop.signal.aborted) throw stop.signal.reason;
   };
+  /** Set once the run finishes its import itself (done or failed). */
+  let closing = false;
   const beat = () => {
     rpc('wa_history_import_heartbeat', { p_import: importId }).then(
       ({ data, error }) => {
         if (error) console.error(`${tag} heartbeat code=heartbeat_failed`);
         // Only an exact false: null (an older function) means running.
-        else if (data === false && !stop.signal.aborted) {
+        // Not once the run is closing: a beat that lands after its own
+        // finish also answers false, and is no stop.
+        else if (data === false && !stop.signal.aborted && !closing) {
           console.error(`${tag} stopped code=stale`);
           stop.abort(new ImportFailure('stale'));
         }
@@ -519,6 +523,7 @@ export async function runImport(args: {
       chat_name: chats.find((c) => c.chatName)?.chatName ?? null,
     };
     check();
+    closing = true;
     const { error: finishError } = await rpc('wa_history_import_finish', {
       p_import: importId,
       p_status: 'done',
@@ -533,6 +538,7 @@ export async function runImport(args: {
     result = { status: 'done', counts };
   } catch (err) {
     key = null;
+    closing = true;
     const code = codeOf(err);
     console.error(`${tag} failed code=${code} ms=${Date.now() - started}`);
     try {

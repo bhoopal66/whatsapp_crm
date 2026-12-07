@@ -148,14 +148,12 @@ export async function POST(request: Request, { params }: Params) {
         .createSignedUploadUrl(path);
       if (signError || !data) {
         // Close the import, or it blocks the contact (ZWH01) until the
-        // stale sweep three hours later.
+        // stale sweep three hours later. It is still queued (nobody has
+        // its id yet), and wa_history_import_cancel ends only a queued one.
         await admin
-          .rpc('wa_history_import_finish', {
+          .rpc('wa_history_import_cancel', {
             p_import: importId,
-            p_status: 'failed',
             p_error: 'storage_upload_failed',
-            p_counts: {},
-            p_sha256: null,
           })
           .then(
             () => undefined,

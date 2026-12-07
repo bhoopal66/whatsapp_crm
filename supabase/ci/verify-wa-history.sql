@@ -28,7 +28,8 @@
 -- created_at (3 hours) and fails a running one after 10 minutes without
 -- a heartbeat (started_at standing in for none) or 6 hours in all.
 -- (c2) For an owner, an admin, two agents, a team leader, a viewer, a bank
--- guest, a deactivated agent and another workspace, the history rows each
+-- guest, a deactivated agent, another workspace and two logins with a
+-- second workspace (only the active profile counts), the history rows each
 -- reads under RLS equal what can_view_contact allows and a hand-written
 -- set; the two SELECT policies are pinned to their set-based text (an
 -- admin short-circuits before the contact list).
@@ -46,6 +47,8 @@ DECLARE
   u_lead  uuid := '00000000-0000-4000-8000-000000398007'; -- team_leader over u_other
   u_view  uuid := '00000000-0000-4000-8000-000000398008'; -- viewer
   u_gone  uuid := '00000000-0000-4000-8000-000000398009'; -- deactivated agent
+  u_two   uuid := '00000000-0000-4000-8000-00000039800a'; -- agent here (active), admin in the other workspace (inactive)
+  u_away  uuid := '00000000-0000-4000-8000-00000039800b'; -- admin here on paper (inactive): works in the other workspace
   who     record;
   e_ids   uuid[];
   seen_new text;
@@ -285,6 +288,18 @@ BEGIN
   UPDATE profiles SET account_id = a_acct, account_role = 'team_leader' WHERE user_id = u_lead;
   UPDATE profiles SET account_id = a_acct, account_role = 'viewer' WHERE user_id = u_view;
   UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id = u_gone;
+  -- Two logins with a second workspace (105): only the ACTIVE profile
+  -- counts. u_two is an agent here and an inactive admin over there: that
+  -- rank must open nothing here. u_away is an admin here on paper, but
+  -- works in the other workspace: this one is closed to them.
+  INSERT INTO auth.users (id, email) VALUES
+    (u_two, 'wahist-two@example.invalid'), (u_away, 'wahist-away@example.invalid')
+  ON CONFLICT DO NOTHING;
+  UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id = u_two;
+  UPDATE profiles SET account_id = b_acct, account_role = 'agent' WHERE user_id = u_away;
+  INSERT INTO profiles (user_id, full_name, email, account_id, account_role, is_active) VALUES
+    (u_two,  '', 'wahist-two@example.invalid',  b_acct, 'admin', false),
+    (u_away, '', 'wahist-away@example.invalid', a_acct, 'admin', false);
   WITH t AS (INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'WH team', u_lead) RETURNING id)
   INSERT INTO team_members (team_id, user_id, account_id) SELECT t.id, u_other, a_acct FROM t;
   INSERT INTO contacts (account_id, user_id, phone, name) VALUES
@@ -294,7 +309,8 @@ BEGIN
     (a_acct, u_other, '971500398104', 'e-team-own'),
     (a_acct, u_owner, '971500398105', 'e-team-chat'),
     (a_acct, u_owner, '971500398106', 'e-nobody'),
-    (a_acct, u_gone,  '971500398107', 'e-gone-own');
+    (a_acct, u_gone,  '971500398107', 'e-gone-own'),
+    (a_acct, u_two,   '971500398108', 'e-two-own');
   INSERT INTO conversations (account_id, user_id, assigned_agent_id, contact_id)
   SELECT a_acct, CASE ct.name WHEN 'e-chat' THEN u_agent WHEN 'e-team-chat' THEN u_other ELSE u_owner END,
          CASE ct.name WHEN 'e-assigned' THEN u_agent END, ct.id
@@ -334,15 +350,17 @@ BEGIN
   $fn$;
   FOR who IN
     SELECT * FROM (VALUES
-      ('owner',  u_owner, 'e-assigned,e-chat,e-gone-own,e-nobody,e-own,e-team-chat,e-team-own'),
-      ('admin',  u_admin, 'e-assigned,e-chat,e-gone-own,e-nobody,e-own,e-team-chat,e-team-own'),
+      ('owner',  u_owner, 'e-assigned,e-chat,e-gone-own,e-nobody,e-own,e-team-chat,e-team-own,e-two-own'),
+      ('admin',  u_admin, 'e-assigned,e-chat,e-gone-own,e-nobody,e-own,e-team-chat,e-team-own,e-two-own'),
       ('agent',  u_agent, 'e-assigned,e-chat,e-own'),
       ('agent2', u_other, 'e-team-chat,e-team-own'),
       ('leader', u_lead,  'e-team-chat,e-team-own'),
       ('viewer', u_view,  ''),
       ('guest',  u_guest, ''),
       ('gone',   u_gone,  ''),
-      ('far',    u_far,   '')
+      ('far',    u_far,   ''),
+      ('two',    u_two,   'e-two-own'),
+      ('away',   u_away,  '')
     ) AS t(label, uid, expected)
   LOOP
     FOREACH q IN ARRAY ARRAY['wa_history_imports', 'wa_history_messages'] LOOP

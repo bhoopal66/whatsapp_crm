@@ -262,20 +262,15 @@ describe('POST /api/contacts/[id]/wa-history/imports', () => {
     });
 
     expect(res.status).toBe(500);
-    expect(rpcCalls('wa_history_import_finish')).toEqual([
+    // Closed with the queued-only cancel, never finish (which would also
+    // fail a running import).
+    expect(rpcCalls('wa_history_import_cancel')).toEqual([
       expect.objectContaining({
         client: 'admin',
-        args: [
-          {
-            p_import: IMPORT,
-            p_status: 'failed',
-            p_error: 'storage_upload_failed',
-            p_counts: {},
-            p_sha256: null,
-          },
-        ],
+        args: [{ p_import: IMPORT, p_error: 'storage_upload_failed' }],
       }),
     ]);
+    expect(rpcCalls('wa_history_import_finish')).toEqual([]);
   });
 
   it.each(['team_leader', 'agent', 'viewer'] as const)(
