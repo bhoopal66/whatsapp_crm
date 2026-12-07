@@ -101,6 +101,47 @@ export async function TeamLeaderOnlyLayout({
 }
 
 /**
+ * Server-side gate for Agent reviews (migration 401): team leaders and
+ * up, who review their own team's new agents, plus anyone with an HR
+ * role (`hr_my_roles()`, migration 200), who only view. What each of
+ * them gets back is RLS's call (`agent_review_can_view`), not this. A
+ * failed HR check is a refusal (fail closed). Same shape as
+ * {@link AdminOnlyLayout}, redirects outside the try.
+ */
+export async function AgentReviewsLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  let signedIn = true;
+  let allowed = false;
+
+  let ctx: Awaited<ReturnType<typeof getCurrentAccount>> | null = null;
+  try {
+    ctx = await getCurrentAccount();
+    allowed = canLeadTeam(ctx.role);
+  } catch (err) {
+    rethrowUnavailable(err);
+    signedIn = false;
+  }
+  if (ctx && !allowed && !isBankGuest(ctx.role)) {
+    try {
+      const { data, error } = await ctx.supabase.rpc('hr_my_roles');
+      const roles = data as { recruiter?: unknown; dept?: unknown } | null;
+      allowed =
+        !error && !!roles && (roles.recruiter != null || roles.dept != null);
+    } catch {
+      // A failed check is a refusal, never a sign-out.
+    }
+  }
+
+  if (!signedIn) redirect('/login');
+  if (!allowed) redirect('/dashboard');
+
+  return <>{children}</>;
+}
+
+/**
  * Server-side gate for Team call recordings: team leader and above, as
  * {@link TeamLeaderOnlyLayout}, plus anyone an owner or admin allowed to
  * review every call (`profiles.may_review_all_calls`, migration 198),

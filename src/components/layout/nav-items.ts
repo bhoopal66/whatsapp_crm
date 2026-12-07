@@ -24,6 +24,7 @@ import {
   UsersRound,
   FolderKanban,
   Gauge,
+  ClipboardCheck,
   Video,
   CalendarDays,
   Columns3,
@@ -114,6 +115,13 @@ export interface NavItem {
    * department still hide the row.
    */
   callReviewerVisible?: boolean;
+  /**
+   * Also shown, below `minRole`, to anyone with an HR role
+   * (`hasHrAccess(ctx.hrRoles)`, migration 200): Agent reviews (401),
+   * which HR views. Only the minRole check is waived; the route's layout
+   * is the server-side guard.
+   */
+  hrAlsoVisible?: boolean;
   /**
    * An HR screen (migration 200): shown to owners and admins, and to
    * the HR roles (`hr_my_roles()`, `ctx.hrRoles`) the gate names, see
@@ -466,6 +474,17 @@ export const NAV_GROUPS: NavGroup[] = [
         minRole: 'team_leader',
         guarded: true,
       },
+      // A new agent's first 30 days: their team leader reviews three of
+      // their calls or chats; HR, admins and owners read the reviews
+      // (migration 401). The layout is the guard; RLS decides the rows.
+      {
+        href: '/agent-reviews',
+        labelKey: 'agentReviews',
+        icon: ClipboardCheck,
+        minRole: 'team_leader',
+        hrAlsoVisible: true,
+        guarded: true,
+      },
       // Who starts chats and how many get an answer, against the limits
       // that keep a Whapi number from being restricted (migration 068).
       // A team leader sees their own team's (migration 074).
@@ -641,6 +660,8 @@ export function isNavItemVisible(
   if (item.needsPbx && !(role && ctx.pbx)) return false;
   if (item.needsBrain && !(role && ctx.brain)) return false;
   if (item.callReviewerVisible && role && ctx.callReviewer) return true;
+  if (item.hrAlsoVisible && role && ctx.hrRoles && hasHrAccess(ctx.hrRoles))
+    return true;
   if (item.report)
     return (
       !!role &&

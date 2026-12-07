@@ -353,6 +353,7 @@
     "desk": "Case desk",
     "recycle": "Recycle declined",
     "liveView": "Live view",
+    "agentReviews": "Agent reviews",
     "hr": "HR",
     "groupHasCurrentPage": "This group holds the page you are on",
     "workspaceSwitching": "Switching…",
@@ -415,6 +416,7 @@
     "desk": "Case desk",
     "recycle": "Recycle declined",
     "liveView": "Live view",
+    "agentReviews": "Agent reviews",
     "reports": "Reports",
     "chatTagReport": "Chat tag report",
     "funnelReport": "Sales funnel",
@@ -7953,6 +7955,40 @@
       "unavailable": "This suggestion can't be used now.",
       "notForRole": "The Assistant is for agents and up.",
       "footnote": "From the machine transcript, with numbers and IDs masked. Nothing is created until you confirm, and nothing is sent to the customer."
+    },
+    "callAnalysis": {
+      "analyse": "Analyse call",
+      "again": "Analyse again",
+      "notForRole": "Call analysis is for agents and up.",
+      "refused": "This call's transcript can't be read now, so it can't be analysed.",
+      "sentimentLabel": "Customer mood: {value}",
+      "sentiment": {
+        "positive": "positive",
+        "neutral": "neutral",
+        "negative": "negative",
+        "mixed": "mixed"
+      },
+      "engagementLabel": "Engagement: {value}",
+      "engagement": {
+        "high": "high",
+        "medium": "medium",
+        "low": "low"
+      },
+      "painPoints": "Pain points",
+      "keyPhrases": "Key phrases",
+      "opportunities": "Opportunities",
+      "competitors": "Other banks and providers mentioned",
+      "nextSteps": "Next steps",
+      "owner": {
+        "us": "Us",
+        "customer": "Customer"
+      },
+      "coachingTitle": "Coaching",
+      "score": "{score}/10",
+      "strengths": "What went well",
+      "improvements": "What to change",
+      "coachingNote": "Seen only by team leaders and up and call reviewers. A machine's view of one call: talk it through, don't rely on it alone.",
+      "footnote": "Analysed {when} from the machine transcript, with numbers and IDs masked. Check it against the recording before relying on it."
     }
   },
   "CallsPage": {
@@ -15787,5 +15823,54 @@
     "unknownCustomer": "Customer",
     "unknownPerson": "Unknown person",
     "unassigned": "Unassigned"
+  },
+  "AgentReviews": {
+    "title": "Agent reviews",
+    "introLeader": "New agents in your teams, for their first 30 days. Pick up to 3 of each agent's calls or WhatsApp chats from that time, score them out of 10 and add your notes. A saved review can't be changed or deleted.",
+    "introViewer": "Team leaders' reviews of new agents' first 30 days. Read-only: a saved review can't be changed or deleted.",
+    "noAccess": "Agent reviews are for team leaders, HR and admins.",
+    "loadFailed": "Couldn't load agent reviews. Try again.",
+    "unknownPerson": "Former member",
+    "newAgents": "New agents",
+    "noNewAgents": "No one has joined in the last 30 days.",
+    "joined": "Joined {when}",
+    "daysLeft": "{days, plural, one {# day left} other {# days left}}",
+    "reviewed": "{done} of {total} reviewed",
+    "reviewConversation": "Review a conversation",
+    "reviews": "Reviews",
+    "noReviews": "No reviews yet.",
+    "callOn": "Call, {when}",
+    "chatOn": "WhatsApp chat, {when}",
+    "leaderScore": "Leader",
+    "aiScore": "AI",
+    "reviewedBy": "Reviewed by {name}, {when}",
+    "notes": "Notes",
+    "wordsRemoved": "The AI report was removed on {when} (the customer's data was erased or the recording's retention period ended). The scores and notes stay.",
+    "noAiReport": "Saved without an AI report.",
+    "final": "Saved reviews can't be changed or deleted.",
+    "reviewing": "Review a conversation of {name}",
+    "cancel": "Cancel",
+    "pickConversation": "Pick one of their conversations from their first 30 days",
+    "noCandidates": "No calls with a transcript and no chats from their first 30 days are left to review.",
+    "candidatesFailed": "Couldn't load their conversations. Try again.",
+    "inbound": "they called us",
+    "outbound": "we called",
+    "minutes": "about {minutes} min",
+    "agentMessages": "{count, plural, one {# message from them} other {# messages from them}}",
+    "analyse": "Analyse with AI",
+    "analyseAgain": "Analyse again",
+    "cannotRead": "This conversation can't be read now (its recording is held or gone), so it can't be analysed.",
+    "aiFootnote": "From the conversation with numbers and IDs masked. The AI's score is saved as the AI's; yours is the one that counts.",
+    "yourScore": "Your score out of 10",
+    "notesPlaceholder": "What went well, what to work on, what you'll coach next",
+    "save": "Save review",
+    "confirmSave": "Save this review? It can't be changed or deleted afterwards.",
+    "saveFailed": "The review couldn't be saved. Try again.",
+    "refusals": {
+      "quota_reached": "This agent already has 3 reviews.",
+      "already_reviewed": "This conversation has already been reviewed.",
+      "not_new_agent": "This agent is past their first 30 days.",
+      "bad_analysis": "The AI report has expired. Analyse again, or save without it."
+    }
   }
 }

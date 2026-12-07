@@ -400,6 +400,25 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'delete',
     exported: true,
   },
+  // A call's analysis (400), derived from its transcript and gone with
+  // it. The export holds the insights only: the coaching is about our
+  // staff, not the customer.
+  call_analyses: {
+    link: 'call',
+    class: 'content',
+    erase: 'delete',
+    exported: true,
+  },
+  // A team leader's review of a new agent's call or chat (401). Never
+  // deleted: an erasure clears its customer-derived AI text only (the
+  // scores, the leader's notes, who and when stay). The export holds
+  // that AI text while it lasts.
+  agent_reviews: {
+    link: 'contact',
+    class: 'content',
+    erase: 'anonymise',
+    exported: true,
+  },
   call_access_log: {
     link: 'call',
     class: 'identifier',

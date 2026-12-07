@@ -1,0 +1,43 @@
+> Read this file before changing this area.
+
+### Agent reviews (`lib/agent-reviews/*`, `/agent-reviews`, 401)
+
+- **Who.** A *new agent* is any live staff profile (not a bank guest)
+  whose `profiles.created_at` is within 30 days. Their *team leader*
+  (`teams.leader_user_id` over `team_members`, `agent_review_leads`)
+  picks up to **three** of their conversations from those 30 days: a call
+  with a finished transcript (`calls.user_id`) or a chat they wrote in
+  (`messages.sender_id`). Readers: the leader, the reviewer, owners,
+  admins and anyone with an HR role (`hr_team_members`, 200;
+  `agent_review_sees_all`). The agent never reads their own reviews.
+- **Never deleted, never changed.** No client role holds a write grant;
+  `agent_reviews_no_delete` / `_no_truncate` refuse every role, the
+  table owner and the service role included; `agent_reviews_guard_update`
+  refuses every UPDATE except clearing the customer-derived AI text.
+  No FK cascades into the table (no account, user or call FK), so no
+  other delete reaches it. Don't add one.
+- **The customer's words.** `insights` and `ai_coaching` come from what
+  the customer said: a privacy erasure (`privacy_agent_reviews_erase`),
+  a deleted transcript (`call_transcripts_drop_review_words`, which
+  covers retention, erasure and deleted calls) and a deleted chat
+  (`conversations_drop_review_words`) set them NULL and stamp
+  `words_removed_at`. Scores, the leader's notes, who and when stay.
+- **One writer.** `agent_review_create` (service role only, the app
+  names the signed-in person as `p_actor`) checks every rule again under
+  an advisory lock per agent (the cap of three holds under races).
+  Refusal codes are its messages, mapped by `REVIEW_REFUSALS`.
+- **The AI part is the AI's.** `/api/agent-reviews/analyse` returns the
+  report with a pass (`signature.ts`: HMAC from ENCRYPTION_KEY over the
+  person, workspace, agent, conversation and the normalised report, two
+  hours); the save route keeps the AI text and score only with a pass
+  that matches, so a leader can't edit the AI's score before saving.
+- **Reading the words.** A call goes through the call Assistant's
+  guarded `call_read` (logs `transcript` in call_access_log first); a
+  chat is read on the leader's own client (RLS), only messages from the
+  agent's window, labelled Customer / Agent / Colleague / Bot
+  (`chat-transcript.ts`). Masked by `transcriptForModel` before the
+  model; the Assistant gate and switch apply; purpose and usage mode
+  `chat_assist`.
+- **Screen.** One nav row in the Team group, `minRole: 'team_leader'`
+  plus `hrAlsoVisible` (HR roles); `AgentReviewsLayout` is the server
+  guard (team leader and up, or `hr_my_roles()`). `verify-agent-reviews.sql`.

@@ -116,3 +116,39 @@ customer's name, number or any id. Asking is a logged transcript read
 (refused the same way when the recording is not playable), the call goes
 through the workspace's AI transfer rule, and every proposal and
 confirmation is in Reports → Agent activity.
+
+## Call analysis
+
+Under an open transcript, **Analyse call** asks the same Assistant for a
+sales report on the call, saved with it (migration **400**):
+
+- **Customer mood** (positive, neutral, negative or mixed) and how it
+  moved over the call; **engagement** (high, medium or low);
+- **pain points**, **key phrases** the customer used, **opportunities**
+  for another product, **other banks or providers** they mentioned;
+- **next steps**, each marked as ours or the customer's;
+- **coaching**: a score out of 10 for how our team member handled the
+  call, what went well and what to change.
+
+Who sees what:
+
+- The report, without the coaching, shows to whoever may read the
+  transcript (an agent and up, or a call reviewer). Opening a saved one
+  is logged as a transcript read and refused the same way.
+- The **coaching and the score** show only to team leaders and up and
+  call reviewers. The agent on the call does not see their own score.
+- Running an analysis takes the Assistant switch and an agent and up,
+  like **Summarise**. **Analyse again** replaces the saved report.
+
+What the model sees is what Summarise sends: the transcript with
+identifiers masked, the call's direction, day and length, never a
+name, number or id. It goes through the workspace's AI transfer rule
+and is counted as Assistant use.
+
+A saved report goes with its transcript: the retention period, a
+customer's or the phone system's erasure, a deleted call, and a
+transcript made again all remove it. A customer's data export includes
+the report on their calls, without the coaching. Like the transcript, a
+report is machine-made: check it against the recording before relying
+on it, and treat the score as a starting point for a conversation, not
+a verdict.
