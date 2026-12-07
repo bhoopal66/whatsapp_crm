@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: public API
+
+- A task set on a staff member's **personal WhatsApp chat** is no longer readable through the API: `GET /api/v1/tasks` never lists it, and its id answers `404` to a read or a change, as the chat itself does. Its title and note carry the chat's subject.
+- Creating a deal or a task with links that name **different customers** (a `contact_id` that is not the chat's or the deal's contact, or a chat and a deal of different contacts) is now refused with `400 bad_request` instead of saving a record that mixes two customers.
+- `expected_chat_tag_id` on `PUT /api/v1/conversations/{id}/chat-tag` is now judged inside the write itself, so a tag someone changed between your read and your write is never overwritten (the answer is `409 conflict`, as documented).
+
 ### Fixed: the inbox Assistant stays out of personal chats
 
 - The inbox **Assistant** panel is no longer offered in a personal WhatsApp chat, and the server refuses it there too (summary, ask, draft, restart, suggest, and confirming or editing a suggested action), so nothing from a personal chat is sent to the AI provider. Company chats are unchanged.

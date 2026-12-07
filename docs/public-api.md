@@ -386,7 +386,9 @@ appears with the tag it belongs to. The embedded contact has the same
 
 Chats on staff members' personal WhatsApp numbers are private: they never
 appear in the conversation endpoints (a personal chat's id answers `404`),
-in its messages, or in webhook deliveries.
+in its messages, or in webhook deliveries. A task set on a personal chat
+is as private as the chat: the task endpoints never list it, and its id
+answers `404` to a read or a change.
 
 ### `POST /api/v1/contacts/{id}/opt-out`
 
@@ -973,7 +975,7 @@ Scope: `deals:write`. Opens a deal and answers it in the shape above
 | `title` | Required, 1 to 200 characters |
 | `pipeline_id` | Optional when the workspace has one pipeline, or when `stage_id` is given |
 | `stage_id` | Optional; defaults to the pipeline's first stage |
-| `conversation_id`, `contact_id` | Optional links in this workspace (a personal chat is not found) |
+| `conversation_id`, `contact_id` | Optional links in this workspace (a personal chat is not found). Given together, `contact_id` must be the chat's own contact: otherwise `400 bad_request` and nothing is created |
 | `value`, `currency`, `expected_close_date`, `notes`, `status` | As for `PATCH`; the currency defaults to the workspace's |
 | `owner` | Optional user id of an active staff member |
 
@@ -1071,7 +1073,7 @@ notification.
 | `note` | Optional, at most 4000 characters |
 | `kind` | `follow_up` (default) or `callback` |
 | `due_at` | Optional ISO 8601 time **with a time zone** |
-| `conversation_id`, `contact_id`, `deal_id` | Optional links, each in this workspace (a personal chat is not found) |
+| `conversation_id`, `contact_id`, `deal_id` | Optional links, each in this workspace (a personal chat is not found). Given together they must name one customer: a `contact_id` that is not the chat's or the deal's contact, or a chat and a deal of different contacts, is `400 bad_request` and nothing is created |
 | `assigned_to` | Optional user id of an active staff member (owner, admin, team leader or agent) |
 
 With no `assigned_to`, a task about a conversation goes to that
@@ -1086,7 +1088,8 @@ bad_request` and nothing is created.
 ### `GET /api/v1/tasks/{id}`
 
 Scope: `tasks:read`. One task, in the shape above. A task of another
-workspace, or a malformed id, is `404 not_found`.
+workspace, a task on a personal chat, or a malformed id, is
+`404 not_found`.
 
 ### `PATCH /api/v1/tasks/{id}`
 
