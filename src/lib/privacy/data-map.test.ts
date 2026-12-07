@@ -123,6 +123,11 @@ describe('PDPL data map', () => {
           !sql.includes(`('${t}')`) &&
           // erased through an existing function or a cascade
           !(t === 'memory_items' && sql.includes('memory_forget(')) &&
+          // 403: the erase clears a review's words through the one place
+          // that may (the BEFORE UPDATE guard allows nothing else).
+          !(
+            t === 'agent_reviews' && sql.includes('agent_reviews_drop_words(')
+          ) &&
           !(
             t === 'brain_embeddings' &&
             /DELETE FROM public\.brain_items/.test(sql)
