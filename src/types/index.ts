@@ -766,6 +766,12 @@ export interface Broadcast {
   quiet_hours?: { start: string; end: string; tz: string } | null;
   /** The frequency cap in days (migration 301). Null when it is off. */
   skip_recent_days?: number | null;
+  /**
+   * "Skip numbers with an active chat or an open application"
+   * (migration 408): the chat period in days, asked again per recipient
+   * at delivery. Null when the campaign was built without the rule.
+   */
+  skip_active_days?: number | null;
   /** Media header URL chosen in the wizard (migration 053). */
   header_media_url?: string | null;
   /**

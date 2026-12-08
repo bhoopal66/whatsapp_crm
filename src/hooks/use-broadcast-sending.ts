@@ -139,6 +139,16 @@ export interface AudienceConfig {
    * which the delivery checks again per recipient.
    */
   skipRecentDays?: number;
+  /**
+   * "Skip numbers with an active chat or an open application"
+   * (migration 408, lib/broadcasts/active-skip.ts): drop contacts with a
+   * chat that had a message in the last N days, or with a case that is
+   * not closed. Always read through `normalizeSkipActiveDays`: absent =
+   * ON at the default period (the box is ticked unless the admin unticks
+   * it), 0 = off. Also stored as `broadcasts.skip_active_days`, which the
+   * delivery checks again per recipient.
+   */
+  skipActiveDays?: number;
 }
 
 interface BroadcastPayload {
@@ -708,7 +718,7 @@ export async function estimateAudience(
       normalizeCompassSelection(audience.compass),
       count ?? 0
     );
-    return { recipients: size, optedOut: 0, approximate: true };
+    return { recipients: size, optedOut: 0, busy: 0, approximate: true };
   }
   if (
     (audience.type === 'chat_tags' && !audience.chatTagIds?.length) ||
