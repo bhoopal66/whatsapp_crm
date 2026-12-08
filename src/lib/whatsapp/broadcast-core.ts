@@ -45,6 +45,7 @@ import {
   frequencyCapReason,
   MESSAGED_STATUSES,
 } from '@/lib/broadcasts/frequency-cap';
+import { activeSkipReason } from '@/lib/broadcasts/active-skip';
 import {
   RESENDABLE_FILTER,
   SEND_UNCONFIRMED_REASON,
@@ -223,6 +224,12 @@ export interface BroadcastPlan {
    * every send. Null/undefined: the campaign has none.
    */
   skipRecentDays?: number | null;
+  /**
+   * The campaign's "skip numbers with an active chat or an open
+   * application" period in days (migration 408), asked again before every
+   * send. Null/undefined: the campaign was built without the rule.
+   */
+  skipActiveDays?: number | null;
   planned: PlannedRecipient[];
   /** Phones rejected up front by validateContactPhone; no row is created. */
   rejected: number;
@@ -706,6 +713,37 @@ export async function deliverBroadcast(
             status: 'failed',
             error_message: frequencyCapReason(plan.skipRecentDays),
           })
+          .eq('id', recipient.recipientRowId);
+        continue;
+      }
+    }
+    // The active chat / open application rule (migration 408). The
+    // campaign was built without these customers, but a scheduled one is
+    // built hours or days before it goes out and the customer may have
+    // written in, or applied, since; so it is asked again here, like the
+    // frequency cap above. A campaign whose row carries no period was
+    // built without the rule and goes out as it was built. The function
+    // is the service role's only, and the account is the plan's channel's.
+    if (recipient.contactId && plan.channel.accountId && plan.skipActiveDays) {
+      const { data: busy, error } = await supabaseAdmin().rpc(
+        'broadcast_contact_busy',
+        {
+          p_account: plan.channel.accountId,
+          p_contact: recipient.contactId,
+          p_days: plan.skipActiveDays,
+        }
+      );
+      // Null is "not busy"; any word is busy, even one this build does
+      // not know. Anything else is no answer, and a send is never made
+      // on no answer.
+      if (error || (busy !== null && (typeof busy !== 'string' || !busy))) {
+        stopped = 'the active chat check failed';
+        break;
+      }
+      if (busy !== null) {
+        await db
+          .from('broadcast_recipients')
+          .update({ status: 'failed', error_message: activeSkipReason(busy) })
           .eq('id', recipient.recipientRowId);
         continue;
       }

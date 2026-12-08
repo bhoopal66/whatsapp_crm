@@ -18,8 +18,14 @@ vi.mock('./provider', async (orig) => ({
   sendTemplate: (...args: unknown[]) => sendTemplate(...args),
 }));
 vi.mock('./encryption', () => ({ decrypt: (v: string) => v }));
+// The service role's functions: the daily-limit ones answer 0 unless a
+// test answers by name.
+const adminRpc = vi.fn();
+const adminRpcDefault = async () => ({ data: 0, error: null });
 vi.mock('@/lib/flows/admin-client', () => ({
-  supabaseAdmin: () => ({ rpc: async () => ({ data: 0, error: null }) }),
+  supabaseAdmin: () => ({
+    rpc: (...args: unknown[]) => adminRpc(...args),
+  }),
 }));
 
 import {
@@ -33,6 +39,7 @@ import { markBroadcastSending, planBroadcastResume } from './broadcast-resume';
 import { MetaError } from './meta-api';
 import { OpenWAError } from './openwa-api';
 import { WhapiError } from './whapi-api';
+import { activeSkipReason } from '@/lib/broadcasts/active-skip';
 import {
   SEND_UNCONFIRMED_REASON,
   SENT_NOT_RECORDED_REASON,
@@ -142,6 +149,8 @@ const resume = (
 beforeEach(() => {
   vi.useFakeTimers({ now: NOON, shouldAdvanceTime: true });
   sendTemplate.mockReset();
+  adminRpc.mockReset();
+  adminRpc.mockImplementation(adminRpcDefault);
   sendTemplate.mockImplementation(async () => ({ messageId: 'wamid.1' }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -273,6 +282,82 @@ describe('frequency cap at delivery', () => {
     expect(sendTemplate).not.toHaveBeenCalled();
     expect(statuses(w)).toEqual(['pending', 'pending']);
     expect(w.broadcasts[0].status).toBe('sending');
+  });
+});
+
+describe('active chat or open application at delivery (migration 408)', () => {
+  /** `broadcast_contact_busy` answers `answer` for the second customer. */
+  const busyFor = (answer: { data: unknown; error: unknown }) =>
+    adminRpc.mockImplementation(async (name: string, args: Row) =>
+      name === 'broadcast_contact_busy'
+        ? args.p_contact === 'c00001'
+          ? answer
+          : { data: null, error: null }
+        : { data: 0, error: null }
+    );
+  const busyCalls = () =>
+    adminRpc.mock.calls.filter(([name]) => name === 'broadcast_contact_busy');
+
+  it.each([
+    ['active_chat', 'Skipped: the customer has an active chat'],
+    ['open_case', 'Skipped: the customer has an open application'],
+  ])('skips a customer who is busy: %s', async (answer, reason) => {
+    busyFor({ data: answer, error: null });
+    const w = world(3);
+    await deliverBroadcast(fakeDb(w), planFor(w, { skipActiveDays: 90 }));
+
+    expect(sendTemplate).toHaveBeenCalledTimes(2);
+    expect(statuses(w)).toEqual(['sent', 'failed', 'sent']);
+    expect(w.broadcast_recipients[1].error_message).toBe(reason);
+    expect(reason).toBe(activeSkipReason(answer));
+  });
+
+  it("asks about each recipient with the plan's account and period", async () => {
+    busyFor({ data: null, error: null });
+    const w = world(2);
+    await deliverBroadcast(fakeDb(w), planFor(w, { skipActiveDays: 60 }));
+
+    expect(busyCalls().map(([, args]) => args)).toEqual([
+      { p_account: 'acct-1', p_contact: 'c00000', p_days: 60 },
+      { p_account: 'acct-1', p_contact: 'c00001', p_days: 60 },
+    ]);
+    expect(statuses(w)).toEqual(['sent', 'sent']);
+  });
+
+  it.each([
+    ['an error', { data: null, error: { message: 'timeout' } }],
+    ['a number', { data: 0, error: null }],
+    ['an empty word', { data: '', error: null }],
+  ])(
+    'stops with that recipient and the rest pending on %s',
+    async (_name, answer) => {
+      busyFor(answer);
+      const w = world(3);
+      await deliverBroadcast(fakeDb(w), planFor(w, { skipActiveDays: 90 }));
+
+      expect(sendTemplate).toHaveBeenCalledTimes(1);
+      expect(statuses(w)).toEqual(['sent', 'pending', 'pending']);
+      expect(w.broadcasts[0].status).toBe('sending');
+    }
+  );
+
+  it('is not asked for a campaign built without the rule', async () => {
+    busyFor({ data: 'active_chat', error: null });
+    const w = world(2);
+    await deliverBroadcast(fakeDb(w), planFor(w));
+
+    expect(busyCalls()).toEqual([]);
+    expect(statuses(w)).toEqual(['sent', 'sent']);
+  });
+
+  it('carries the period from the campaign row through a resume', async () => {
+    busyFor({ data: 'active_chat', error: null });
+    const w = world(2, { skip_active_days: 30 });
+    const { plan } = await resume(fakeDb(w));
+    await deliverBroadcast(fakeDb(w), plan);
+
+    expect(busyCalls()[0][1]).toMatchObject({ p_days: 30 });
+    expect(statuses(w)).toEqual(['sent', 'failed']);
   });
 });
 
