@@ -7,6 +7,7 @@ import {
   level,
   memUsed,
   numberRunState,
+  roundHourTicks,
   serverCpuShare,
   serviceLabelKey,
   seriesSummary,
@@ -309,6 +310,41 @@ describe('uptimeShort', () => {
       key: 'uptimeMinutes',
       values: { minutes: 0 },
     });
+  });
+});
+
+describe('roundHourTicks', () => {
+  const HOUR = 3_600_000;
+  // Local time, so the test holds in any time zone.
+  const from = new Date(2026, 11, 7, 14, 17).getTime();
+  const to = from + 24 * HOUR;
+
+  it('marks every sixth round hour of the local clock in the range', () => {
+    const ticks = roundHourTicks(from, to);
+    expect(ticks).toHaveLength(4);
+    for (const at of ticks) {
+      const d = new Date(at);
+      expect(d.getMinutes()).toBe(0);
+      expect(d.getSeconds()).toBe(0);
+      expect(d.getHours() % 6).toBe(0);
+      expect(at).toBeGreaterThanOrEqual(from);
+      expect(at).toBeLessThanOrEqual(to);
+    }
+    expect(new Date(ticks[0]).getHours()).toBe(18);
+  });
+
+  it('takes a wider step', () => {
+    const ticks = roundHourTicks(from, to, 12);
+    expect(ticks.map((at) => new Date(at).getHours())).toEqual([0, 12]);
+  });
+
+  it('includes a round hour at either end and nothing for a bad range', () => {
+    const start = new Date(2026, 11, 7, 6, 0).getTime();
+    expect(roundHourTicks(start, start + 6 * HOUR)).toEqual([
+      start,
+      start + 6 * HOUR,
+    ]);
+    expect(roundHourTicks(to, from)).toEqual([]);
   });
 });
 

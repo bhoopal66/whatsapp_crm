@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 
+import ar from '../../../messages/ar.json';
 import en from '../../../messages/en.json';
 import type { ServerMonitorView } from '@/lib/server-monitor/view-types';
 
 import { ServerMonitorFigures } from './server-monitor/monitor-figures';
+import { useMonitorFormat } from './server-monitor/use-monitor-format';
 
 // The figures are rendered from the route's answer alone; the fetching
 // wrapper around them needs a browser. Names from the response must come
@@ -282,6 +284,36 @@ describe('ServerMonitorFigures', () => {
     const html = render(view());
     expect(html).toContain('data-slot="magnitude-bar"');
     expect(html).not.toContain('aria-label="Sales line: Memory"');
+  });
+
+  it('draws the charts left to right in every language', () => {
+    const two = view({
+      history: [
+        [AT - 300_000, 4, 9, 14],
+        [AT, 5, 11, 15],
+      ],
+    });
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="ar" messages={ar} timeZone="UTC">
+        <ServerMonitorFigures view={two} memberName={() => 'x'} />
+      </NextIntlClientProvider>
+    );
+    expect(html.match(/<div dir="ltr" class="h-40">/g)).toHaveLength(2);
+  });
+
+  it('times a chart point with its day unless it is today', () => {
+    const at = Date.UTC(2026, 11, 7, 14, 15);
+    function Probe({ now }: { now: number }) {
+      return <>{useMonitorFormat().pointTime(at, now)}</>;
+    }
+    const time = (now: number) =>
+      renderToStaticMarkup(
+        <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+          <Probe now={now} />
+        </NextIntlClientProvider>
+      );
+    expect(time(Date.UTC(2026, 11, 7, 20, 0))).toBe('2:15 PM');
+    expect(time(Date.UTC(2026, 11, 8, 9, 0))).toBe('Dec 7, 2:15 PM');
   });
 
   it('explains the empty chart with too little history', () => {

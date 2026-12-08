@@ -11,8 +11,11 @@ import {
   YAxis,
   type TooltipContentProps,
 } from 'recharts';
+import { useLocale } from 'next-intl';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { localeDir } from '@/i18n/locales';
+import { roundHourTicks } from '@/lib/server-monitor/format';
 
 import type { MonitorFormat } from './use-monitor-format';
 
@@ -38,6 +41,11 @@ export const ACCENT = 'var(--chart-1)';
 export const MUTED = 'var(--muted-foreground)';
 
 const Y_TICKS = [0, 50, 100];
+/**
+ * X-axis ticks on round hours, this many apart; on a narrow chart
+ * `minTickGap` drops the ones that would collide.
+ */
+const TICK_HOURS = 6;
 
 function LineKey({ color }: { color: string }) {
   return (
@@ -75,14 +83,26 @@ export function MonitorLineChart({
   fmt: MonitorFormat;
 }) {
   const enough = data.length >= 2;
+  // The plot is drawn left to right in every language; its tooltip text
+  // still reads in the page's own direction.
+  const dir = localeDir(useLocale());
+  const first = enough ? data[0].at : 0;
+  const last = enough ? data[data.length - 1].at : 0;
+  const sixHourly = roundHourTicks(first, last, TICK_HOURS);
+  // A short history may hold no six-hour mark: then every round hour.
+  const ticks =
+    sixHourly.length >= 2 ? sixHourly : roundHourTicks(first, last, 1);
 
   const renderTooltip = ({ active, payload }: TooltipContentProps) => {
     const point = payload?.[0]?.payload as ChartPoint | undefined;
     if (!active || !point) return null;
     return (
-      <div className="border-border bg-popover text-popover-foreground rounded-md border px-2.5 py-1.5 text-xs shadow-md">
+      <div
+        dir={dir}
+        className="border-border bg-popover text-popover-foreground rounded-md border px-2.5 py-1.5 text-xs shadow-md"
+      >
         <p className="text-muted-foreground mb-1 tabular-nums">
-          {fmt.clock(point.at)}
+          {fmt.pointTime(point.at)}
         </p>
         <ul className="space-y-0.5">
           {series.map((s) => (
@@ -117,7 +137,7 @@ export function MonitorLineChart({
       <CardContent>
         {enough ? (
           <>
-            <div className="h-40">
+            <div dir="ltr" className="h-40">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={data}
@@ -133,6 +153,7 @@ export function MonitorLineChart({
                     type="number"
                     scale="time"
                     domain={['dataMin', 'dataMax']}
+                    ticks={ticks}
                     tickFormatter={(v: number) => fmt.clock(v)}
                     minTickGap={40}
                     tickLine={false}

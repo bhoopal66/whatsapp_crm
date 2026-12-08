@@ -234,6 +234,31 @@ export function uptimeShort(
   return { key: 'uptimeMinutes', values: { minutes } };
 }
 
+/**
+ * A time axis's ticks between `from` and `to` (ms): the round hours of
+ * the local clock that are a multiple of `everyHours` (6 → 00:00, 06:00,
+ * 12:00, 18:00). Steps an hour at a time in ms, so a daylight-saving
+ * change cannot loop or drift.
+ */
+export function roundHourTicks(
+  from: number,
+  to: number,
+  everyHours = 6
+): number[] {
+  const HOUR = 3_600_000;
+  if (!(to >= from) || !(everyHours >= 1)) return [];
+  const start = new Date(from);
+  start.setMinutes(0, 0, 0);
+  const ticks: number[] = [];
+  for (let at = start.getTime(); at <= to; at += HOUR) {
+    const d = new Date(at);
+    if (at >= from && d.getMinutes() === 0 && d.getHours() % everyHours === 0) {
+      ticks.push(at);
+    }
+  }
+  return ticks;
+}
+
 /** Average and highest of a series, for a chart's spoken summary. */
 export function seriesSummary(
   values: readonly number[]

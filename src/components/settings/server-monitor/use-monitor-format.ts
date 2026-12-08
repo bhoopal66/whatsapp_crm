@@ -20,6 +20,18 @@ export function useMonitorFormat() {
   const bytes = (n: number): string =>
     t(`bytes.${formatBytes(n).unit}`, { value: sizeNumber(n) });
 
+  /** "2:15 PM". */
+  const clock = (at: number): string =>
+    format.dateTime(new Date(at), { hour: 'numeric', minute: '2-digit' });
+
+  /** The calendar day, to tell today's points from older ones. */
+  const day = (at: number): string =>
+    format.dateTime(new Date(at), {
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+    });
+
   return {
     bytes,
     /**
@@ -57,9 +69,14 @@ export function useMonitorFormat() {
     count(n: number): string {
       return format.number(n);
     },
-    clock(at: number): string {
+    clock,
+    /** A chart point: "2:15 PM" today, "Dec 7, 2:15 PM" on another day. */
+    pointTime(at: number, now: number = Date.now()): string {
+      if (day(at) === day(now)) return clock(at);
       return format.dateTime(new Date(at), {
-        hour: '2-digit',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
         minute: '2-digit',
       });
     },
