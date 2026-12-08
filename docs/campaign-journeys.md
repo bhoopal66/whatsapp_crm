@@ -200,7 +200,9 @@ the agent answers only on its own number.
 ## Who a broadcast leaves out
 
 The audience step counts these out before the campaign is built, and the
-count it shows is the number that will be sent.
+count it shows is the number that will be sent. The one exception is a
+Compass audience: it is counted by its size, its numbers are only read
+when the campaign is built, so fewer may go out than the count says.
 
 - **People who opted out.** A customer who asked not to be messaged is
   never sent a broadcast, whatever the audience. The audience summary

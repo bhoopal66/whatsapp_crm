@@ -10,8 +10,10 @@
 -- (broadcast_contact_busy) is not NULL exactly when the contact is in
 -- the set answer, with the reasons ('open_case' before 'active_chat')
 -- and nothing across workspaces; the grants (the per-recipient function
--- is service_role only; the column is INSERT-only for clients); the
--- column's CHECK.
+-- is service_role only; the column is INSERT-only for clients); that
+-- both functions are owned by a role row-level security does not apply
+-- to (cases FORCEs its policies: any other owner is shown no case on
+-- the service role's call and answers "not busy"); the column's CHECK.
 --
 -- Fixtures in workspace A: c1 a chat with a message now; c2 a chat last
 -- active 100 days ago; c3 no chat, an open case; c4 a chat 200 days old
@@ -235,7 +237,22 @@ BEGIN
     failed := array_append(failed, ('d: the service role''s call: ' || coalesce(r, 'NULL'))::text);
   END IF;
 
-  -- ---------- e. grants ----------
+  -- ---------- e. grants and owners ----------
+  -- Both functions run as their owner. cases FORCEs row-level security
+  -- (122), so an owner that does not bypass it sees no case when the
+  -- service role calls: 408 refuses to be applied by one.
+  FOREACH r IN ARRAY ARRAY['public.broadcast_busy_contacts(integer)',
+                           'public.broadcast_contact_busy(uuid, uuid, integer)'] LOOP
+    n := n + 1;
+    IF NOT EXISTS (
+         SELECT 1 FROM pg_catalog.pg_proc p
+           JOIN pg_catalog.pg_roles o ON o.oid = p.proowner
+          WHERE p.oid = r::regprocedure
+            AND p.prosecdef
+            AND (o.rolsuper OR o.rolbypassrls)) THEN
+      failed := array_append(failed, ('e: ' || r || ' does not run as an owner that bypasses row-level security')::text);
+    END IF;
+  END LOOP;
   n := n + 1;
   IF has_function_privilege('anon', 'public.broadcast_contact_busy(uuid, uuid, integer)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.broadcast_contact_busy(uuid, uuid, integer)', 'EXECUTE')

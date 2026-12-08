@@ -40,9 +40,24 @@
 -- functions, so 408 is applied BEFORE the build swap. Re-runnable.
 -- Apply after 331 and 404, in order, once: re-applying 331 revokes the
 -- column grant below, as it does 404's.
+--
+-- Apply as a role that bypasses row-level security (postgres on
+-- Supabase), like 122 and 407: both functions run as their owner and
+-- read conversations and cases, and cases FORCEs its policies (122).
+-- Owned by any other role, the delivery's call (the service role, no
+-- signed-in person) would be shown no case and answer "not busy" for a
+-- customer with an open application. The file refuses instead.
 -- ============================================================
 
 SET lock_timeout = '5s';
+
+-- Every refusal before the first DDL.
+DO $$ BEGIN
+  IF NOT (SELECT r.rolsuper OR r.rolbypassrls
+            FROM pg_catalog.pg_roles r WHERE r.rolname = current_user) THEN
+    RAISE EXCEPTION '408: apply as a role that bypasses row-level security (postgres on Supabase): both functions run as their owner and must see every chat and case of the workspace';
+  END IF;
+END $$;
 
 -- ---------- 1. The column ----------
 

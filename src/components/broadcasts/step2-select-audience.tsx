@@ -1101,8 +1101,8 @@ export function Step2SelectAudience({
           audience type, and again to each recipient when the campaign is
           sent (lib/broadcasts/active-skip.ts). */}
       <div className="border-border bg-card/50 rounded-xl border p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-start gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-2 sm:flex-1">
             <Checkbox
               id={activeSkipId}
               aria-describedby={activeSkipDescId}
@@ -1134,7 +1134,7 @@ export function Step2SelectAudience({
               </p>
             </div>
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 ps-6 sm:ps-0">
             <span
               id={activeSkipPeriodLabelId}
               className="text-muted-foreground block text-xs"

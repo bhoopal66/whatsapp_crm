@@ -980,7 +980,9 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
     // asked not to be messaged — for every audience type, CSV and Compass included
     // (their rows are real contacts by now, opt-out stamp and all).
     // This runs before the broadcast row exists, so a busy read that
-    // fails throws with nothing created, never sending to everyone.
+    // fails throws with no campaign created (a CSV's or Compass slice's
+    // new contacts are already saved by then, as with the reads beside
+    // it), never sending to everyone.
     const excluded = new Set([
       ...(await fetchChatTaggedContactIds(
         supabase,
