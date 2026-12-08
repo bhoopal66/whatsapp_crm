@@ -273,6 +273,9 @@ const parkSeenSince = new Map<string, number>();
  */
 const PARKABLE = new Set(['qr_ready', 'initializing']);
 
+/** A phone is being linked, or is linked: the wait for a scan is over. */
+const LINKING = new Set(['authenticating', 'ready']);
+
 export interface ParkSummary {
   checked: number;
   parked: number;
@@ -295,7 +298,9 @@ export interface ParkSummary {
  * clears it when WhatsApp logs the phone out, and keeps it for a linked
  * number even while that one restarts) in a `PARKABLE` state is
  * stopped, and only once nobody pressed "Scan again" for it, and this
- * process has seen it so, for `OPENWA_PARK_AFTER_MS`. A "Scan again"
+ * process first saw it so, `OPENWA_PARK_AFTER_MS` ago. That wait runs on
+ * through the gateway's own retries and ends when a phone links, when
+ * the session is stopped or when the number leaves the list. A "Scan again"
  * that arrives while the stop is in flight starts the session again, so
  * that person still gets a code.
  *
@@ -359,9 +364,20 @@ export async function parkIdleOpenWASessions(
         console.warn(`${tag}: session check failed; kept:`, errText(e));
         continue;
       }
-      // A phone on the session means a linked number: never stopped.
-      if (session.phone !== null || !PARKABLE.has(session.status)) {
+      // A phone on the session means a linked number, and `ready` or
+      // `authenticating` one that is linking: never stopped, and its
+      // wait is forgotten.
+      if (session.phone !== null || LINKING.has(session.status)) {
         seenSince.delete(row.id);
+        summary.kept++;
+        continue;
+      }
+      // Between two of the gateway's own retries (`disconnected`,
+      // `failed`) there is no browser to stop, but the wait goes on: a
+      // start that keeps failing reads `initializing` for 2 minutes in
+      // about 7, so a wait that began again at each of these readings
+      // would never reach `OPENWA_PARK_AFTER_MS`.
+      if (!PARKABLE.has(session.status)) {
         summary.kept++;
         continue;
       }

@@ -480,18 +480,47 @@ describe('parkIdleOpenWASessions', () => {
     expect(gw.stopSession).not.toHaveBeenCalled();
   });
 
-  it('never stops authenticating or ready, and leaves disconnected alone', async () => {
-    for (const status of ['authenticating', 'ready', 'disconnected']) {
+  it('never stops authenticating or ready, and leaves disconnected and failed alone', async () => {
+    for (const [status, waitKept] of [
+      ['authenticating', false],
+      ['ready', false],
+      ['disconnected', true],
+      ['failed', true],
+    ] as const) {
       gw.getSession.mockResolvedValue({ status, phone: null });
+      const seenSince = seen();
       const { db } = fakeAdmin({ abandoned: [], idle: [row] });
       await parkIdleOpenWASessions(db, {
         now: at(T),
-        seenSince: seen(),
+        seenSince,
         wanted: new Map(),
       });
+      // Linking ends the wait; the gap between two retries does not.
+      expect(seenSince.has('cfg-1')).toBe(waitKept);
     }
     expect(gw.stopSession).not.toHaveBeenCalled();
     expect(gw.startSession).not.toHaveBeenCalled();
+  });
+
+  it('stops a start that keeps failing, though it reads failed between two tries', async () => {
+    const seenSince = new Map<string, number>();
+    const { db } = fakeAdmin({ abandoned: [], idle: [row] });
+    const tick = (status: string, ms: number) => {
+      gw.getSession.mockResolvedValue({ status, phone: null });
+      return parkIdleOpenWASessions(db, {
+        now: at(ms),
+        seenSince,
+        wanted: new Map(),
+      });
+    };
+    await tick('initializing', T);
+    await tick('failed', T + 5 * MIN);
+    expect(seenSince.get('cfg-1')).toBe(T);
+    await tick('disconnected', T + 10 * MIN);
+    expect(gw.stopSession).not.toHaveBeenCalled();
+    const summary = await tick('initializing', T + 15 * MIN);
+    expect(summary).toEqual({ checked: 1, parked: 1, kept: 0, failed: 0 });
+    expect(gw.stopSession).toHaveBeenCalledTimes(1);
   });
 
   it('counts a failed stop, does not throw, and goes on to the next number', async () => {
