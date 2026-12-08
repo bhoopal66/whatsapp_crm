@@ -60,12 +60,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-  LIVE_TEAMS_CACHE_PREFIX,
-  TEAM_ROSTER_CACHE_PREFIX,
-  WORKSPACE_TEAMS_CACHE_PREFIX,
-  invalidateCached,
-} from '@/lib/client-cache';
-import {
   TEAM_NAME_MAX,
   displayName,
   summarizeTeams,
@@ -89,19 +83,7 @@ import {
 } from './teams/people';
 import { NumbersLeftToAdmins } from './numbers-left-to-admins';
 import { TeamEditorSheet } from './teams/team-editor-sheet';
-
-/** Team membership and number allocation feed several caches. */
-function invalidateTeamCaches() {
-  // The inbox caches each leader's roster.
-  invalidateCached(TEAM_ROSTER_CACHE_PREFIX);
-  // The Live view's team filter.
-  invalidateCached(LIVE_TEAMS_CACHE_PREFIX);
-  // The meeting and calendar "add a whole team" pickers.
-  invalidateCached(WORKSPACE_TEAMS_CACHE_PREFIX);
-  // Allocations through a team change who works which number.
-  invalidateCached('whatsapp-allocations:');
-  invalidateCached('whatsapp-channels:');
-}
+import { invalidateTeamCaches } from './teams/team-caches';
 
 async function readError(res: Response): Promise<string | null> {
   const payload = await res.json().catch(() => ({}));
