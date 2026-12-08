@@ -82,6 +82,12 @@ CREATE TRIGGER case_bank_commission_stamp
   BEFORE INSERT OR UPDATE ON public.case_bank_commission
   FOR EACH ROW EXECUTE FUNCTION public.case_bank_commission_stamp();
 
+-- An admin writes this table through their own session, so it carries
+-- 332's size-and-date check like every such table
+-- (verify-session-rows.sql refuses a table without it).
+CREATE OR REPLACE TRIGGER aa_session_row_sane BEFORE INSERT OR UPDATE ON public.case_bank_commission
+  FOR EACH ROW EXECUTE FUNCTION public.session_row_sane('4096');
+
 ALTER TABLE public.case_bank_commission ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.case_bank_commission FORCE ROW LEVEL SECURITY;
 
