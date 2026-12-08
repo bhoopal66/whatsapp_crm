@@ -35,6 +35,16 @@ variable `UPTIME_URL` is set to the site's address (Settings → Secrets and
 variables → Actions → Variables). GitHub may start a scheduled run some
 minutes late, so this is a safety net, not a pager.
 
+## Free disk space
+
+The app does not watch the server's disk; whoever runs the server must.
+Two things break before the disk is full. The database refuses writes
+when it cannot extend a file. And under 2 GB free, Chrome deletes the
+saved WhatsApp login of numbers linked on an OpenWA gateway that shares
+the disk, and they are logged out at their next reload
+(`docs/openwa.md`, **Keep at least 10 GB of disk free**). Alert at 10 GB
+free, not at "almost full".
+
 ## What staff browsers report
 
 Two lines in the server log, nothing stored:

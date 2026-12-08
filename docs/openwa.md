@@ -80,6 +80,37 @@ setup (Docker):
   routing, consent, limits or `messages` row. Inbound WhatsApp text an
   agent reads there can prompt-inject it into sending.
 
+**Keep at least 10 GB of disk free.** Each number on the gateway is a
+Chrome profile, and WhatsApp Web keeps the phone's link (its keys) in
+that profile's site storage. Chrome deletes a site's storage when the
+disk that holds the profile has less than 2 GB free (10% of the disk when
+it is smaller than 20 GB): its quota code calls the line
+`should_remain_available`. A site is spared only once Chrome has granted
+it persistent storage, which a newly linked number does not have for
+days or weeks. Nothing is logged when it happens and the number keeps
+working from memory, so the damage shows later: at WhatsApp Web's next
+page reload (about once a day), or at the next gateway restart, the
+session finds its keys gone, the gateway reports `LOGOUT`, and the phone
+has to be scanned again.
+
+On 4–8 December 2026 this logged out ten numbers in four days, on a
+39 GB disk that test builds kept filling. Every one followed a dip under
+2 GB free, three of them together at a scheduled gateway restart; in the
+six days before, with the disk above the line, none was. The numbers
+that came through every dip were the ones Chrome had already granted
+persistent storage (`durable_storage` in the profile's `Preferences`).
+So:
+
+- Warn well above the line. The reference server warns under 10 GB free
+  and removes re-creatable files then (a check every ten minutes).
+- Whatever fills the disk on purpose (a build, a database copy for a
+  rehearsal) stops itself at 6 GB free.
+- Do not restart the gateway on a schedule. A restart does no harm to a
+  number whose storage is whole, but it is the moment every damaged one
+  is logged out at once, and it interrupts all numbers for a minute.
+- An unlink that follows a low-disk warning is this, not WhatsApp
+  banning the number: scan again once the disk has room.
+
 **Terms of Service and ban risk.** WhatsApp's Terms of Service prohibit
 unofficial automated access, and WhatsApp can ban a number used through
 unofficial automation at any time and without notice. That applies to
@@ -140,7 +171,9 @@ Settings list's live check no longer writes the status.
 **Scan again.** A phone can be logged out while the number stays in
 the CRM: WhatsApp drops the linked device, or the gateway restarted a
 session whose saved login was lost (a browser killed under memory
-pressure). OpenWA then keeps the session waiting with a fresh QR, and
+pressure, or Chrome deleting it on a nearly full disk: see **Keep at
+least 10 GB of disk free** above). OpenWA then keeps the session waiting
+with a fresh QR, and
 Settings → Numbers shows the number as logged out with a **Scan again**
 button (people with their own number get the same button in Settings →
 My WhatsApp). It shows that session's QR; whoever holds the phone scans
