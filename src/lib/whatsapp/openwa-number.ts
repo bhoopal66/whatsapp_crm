@@ -583,9 +583,9 @@ async function probeOnce(
 const STARTABLE_STATUSES = new Set(['disconnected', 'failed']);
 
 /**
- * A `qr_ready` session this process started less recently than this is
- * stopped and started again by "Scan again", so the code on screen comes
- * from a fresh browser. On the production gateway (2026-12) three scans
+ * "Scan again" stops and starts again any `qr_ready` session with no
+ * phone, unless this process started it within this long, so the code
+ * on screen comes from a fresh browser. On the production gateway (2026-12) three scans
  * of codes from sessions that had waited 13 minutes, 54 hours and 71
  * hours each ended in an immediate logout, while ten scans of codes from
  * sessions under 2.5 minutes old all linked.

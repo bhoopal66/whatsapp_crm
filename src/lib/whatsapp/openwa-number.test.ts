@@ -418,6 +418,24 @@ describe('startOpenWANumber — "Scan again"', () => {
     expect(startSession).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the restart on record when the start answers that one is already under way', async () => {
+    let t = 60_000_000;
+    const now = () => t;
+    getSession.mockResolvedValue({ status: 'qr_ready', phone: null });
+    stopSession.mockResolvedValue(undefined);
+    startSession.mockRejectedValueOnce(
+      new OpenWAError('Session is already starting', 400)
+    );
+    const first = await startOpenWANumber('acct-1', row, { now });
+    expect(await first.json()).toEqual({ started: true, status: 'qr_ready' });
+
+    t += 60_000;
+    const second = await startOpenWANumber('acct-1', row, { now });
+    expect(await second.json()).toEqual({ started: false, status: 'qr_ready' });
+    expect(stopSession).toHaveBeenCalledTimes(1);
+    expect(startSession).toHaveBeenCalledTimes(1);
+  });
+
   it('starts nothing when the stop fails, and answers an error', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     getSession.mockResolvedValue({ status: 'qr_ready', phone: null });

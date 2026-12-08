@@ -30,7 +30,11 @@ import {
   parkIdleOpenWASessions,
   sweepAbandonedOpenWASessions,
 } from './openwa-cleanup';
-import { openwaStartedAt, resetOpenWAScanRecords } from './openwa-wanted';
+import {
+  noteOpenWAStarted,
+  openwaStartedAt,
+  resetOpenWAScanRecords,
+} from './openwa-wanted';
 
 type Call = [string, unknown[]];
 
@@ -784,6 +788,88 @@ describe('parkIdleOpenWASessions', () => {
     });
   }
 
+  it('does not stop a session the read before the stop shows between two tries, and keeps its wait', async () => {
+    for (const status of ['disconnected', 'failed']) {
+      gw.listSessions.mockResolvedValue([sess('sess-1', 'initializing')]);
+      gw.getSession.mockResolvedValue(sess('sess-1', status));
+      const seenSince = seen();
+      const { db } = fakeAdmin({ abandoned: [], idle: [rowFor(1)] });
+      const summary = await parkIdleOpenWASessions(db, {
+        now: at(T),
+        seenSince,
+        wanted: new Map(),
+      });
+      expect(summary).toEqual({ checked: 1, parked: 0, kept: 1, failed: 0 });
+      expect(seenSince.get('sess-1')).toBe(T - 11 * MIN);
+    }
+    expect(gw.stopSession).not.toHaveBeenCalled();
+  });
+
+  it('reads at most 3 sessions again in a tick, whatever those reads answer', async () => {
+    const ns = [1, 2, 3, 4];
+    gw.listSessions.mockResolvedValue(
+      ns.map((n) => sess(`sess-${n}`, 'qr_ready'))
+    );
+    gw.getSession.mockRejectedValue(new OpenWAError('down', 503));
+    const seenSince = new Map(
+      ns.map((n) => [`sess-${n}`, T - (20 - n) * MIN] as [string, number])
+    );
+    const { db } = fakeAdmin({ abandoned: [], idle: ns.map(rowFor) });
+    const summary = await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince,
+      wanted: new Map(),
+    });
+    expect(gw.getSession).toHaveBeenCalledTimes(3);
+    expect(gw.stopSession).not.toHaveBeenCalled();
+    expect(summary).toEqual({ checked: 4, parked: 0, kept: 4, failed: 0 });
+  });
+
+  it('runs one sweep at a time: an overlapping call gets the running one', async () => {
+    let answer: (sessions: ReturnType<typeof sess>[]) => void = () => {};
+    gw.listSessions.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+    const { db } = fakeAdmin({ abandoned: [], idle: [rowFor(1)] });
+    const deps = {
+      now: at(T),
+      seenSince: seen(),
+      wanted: new Map<string, number>(),
+    };
+    const first = parkIdleOpenWASessions(db, deps);
+    const second = parkIdleOpenWASessions(db, deps);
+    answer([sess('sess-1', 'qr_ready')]);
+    expect(await second).toBe(await first);
+    expect(gw.listSessions).toHaveBeenCalledTimes(1);
+    expect(gw.stopSession).toHaveBeenCalledTimes(1);
+    // The sweep after it is a new one.
+    await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince: new Map(),
+      wanted: new Map(),
+    });
+    expect(gw.listSessions).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not put an older time over a start that Scan again recorded during the stop', async () => {
+    const wanted = new Map<string, number>();
+    gw.stopSession.mockImplementation(async () => {
+      wanted.set('cfg-1', T + 1);
+      noteOpenWAStarted('cfg-1', T + 5 * MIN);
+    });
+    const { db } = fakeAdmin({ abandoned: [], idle: [rowFor(1)] });
+    await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince: seen(),
+      wanted,
+    });
+    expect(gw.startSession).toHaveBeenCalledTimes(1);
+    expect(openwaStartedAt('cfg-1')).toBe(T + 5 * MIN);
+  });
+
   it('forgets sessions gone from the list, but not when the list is full', async () => {
     gateway();
     const seenSince = seen(T - MIN, 'sess-gone');
@@ -807,11 +893,14 @@ describe('parkIdleOpenWASessions', () => {
     const wanted = new Map<string, number>();
     gw.stopSession
       .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new OpenWAError('down', 503))
+      .mockRejectedValueOnce(new OpenWAError('Session sess-2 not running', 409))
       .mockImplementationOnce(async () => {
         wanted.set('cfg-3', T + 1);
       });
-    gw.startSession.mockRejectedValue(new OpenWAError('engine', 500));
+    // The gateway's own words can quote the session id: never logged.
+    gw.startSession.mockRejectedValue(
+      new OpenWAError('Session sess-3 failed to start', 500)
+    );
     const seenSince = new Map([
       ['sess-1', T - 13 * MIN],
       ['sess-2', T - 12 * MIN],

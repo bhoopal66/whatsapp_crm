@@ -27,7 +27,11 @@ import {
   startSession,
   stopSession,
 } from './openwa-api';
-import { noteOpenWAStarted, openwaScanWanted } from './openwa-wanted';
+import {
+  noteOpenWAStarted,
+  openwaScanWanted,
+  openwaStartedAt,
+} from './openwa-wanted';
 import { promoteOldestToPrimary } from './personal-numbers';
 import { waitingMessages } from './waiting-messages';
 
@@ -259,11 +263,14 @@ export async function sweepAbandonedOpenWASessions(
 export const OPENWA_PARK_AFTER_MS = 10 * 60_000;
 
 /**
- * Stops attempted per tick. Each costs a confirm read (5 s timeout) and
- * a stop (10 s), plus a start (20 s) when a "Scan again" races it, so a
- * tick whose gateway hangs can spend 5 s on the list and up to 105 s
- * here: more than the health tick's 60 s. The cap only bounds that. The
- * rest wait for the next tick, five minutes later, longest-waiting first.
+ * Sessions read again per tick, each followed by at most one stop. Each
+ * costs that read (5 s timeout), a stop (10 s) and, when a "Scan again"
+ * races it, a start (20 s), so a tick whose gateway hangs can spend 5 s
+ * on the list and up to 105 s here: more than the health tick's 60 s.
+ * The cap only bounds that, and it counts the reads, not the stops, so
+ * a gateway that stops answering after the list costs three timeouts and
+ * not one for every due number. The rest wait for the next tick, five
+ * minutes later, longest-waiting first.
  */
 const PARK_LIMIT = 3;
 
@@ -326,27 +333,53 @@ interface ParkRow {
  * `disconnected`. A due session with no such row is left alone and its
  * wait runs on.
  *
- * Due sessions are taken longest-waiting first, at most `PARK_LIMIT`
- * stops a tick. One is stopped only if nobody pressed "Scan again" for
- * its row in the last `OPENWA_PARK_AFTER_MS` and a read just before the
- * stop still shows no phone in a `PARKABLE` state. A "Scan again" that
- * arrives while the stop is in flight starts the session again (whether
- * the stop finished or threw), so that person still gets a code. A stop
- * that throws otherwise counts as failed and its wait starts again.
+ * Due sessions are taken longest-waiting first, and at most `PARK_LIMIT`
+ * of them are read again in one tick. One is stopped only if nobody
+ * pressed "Scan again" for its row in the last `OPENWA_PARK_AFTER_MS`
+ * and that read, made just before the stop, still shows no phone in a
+ * `PARKABLE` state. A "Scan again" that arrives while the stop is in
+ * flight starts the session again (whether the stop finished or threw),
+ * so that person still gets a code. A stop that throws otherwise counts
+ * as failed and its wait starts again.
+ *
+ * One sweep runs at a time: a call that overlaps a running sweep gets
+ * that sweep's answer.
  *
  * Admin key only; nothing is decrypted. Logs name our row and account,
- * never a phone number or a gateway session id. Never throws, and
- * `checked` is always `parked + kept + failed`.
+ * never a phone number, a gateway session id or the gateway's own error
+ * text (`errBrief`). Never throws, and `checked` is always
+ * `parked + kept + failed`.
  */
-export async function parkIdleOpenWASessions(
+export function parkIdleOpenWASessions(
   admin: SupabaseClient,
-  deps: {
-    now?: () => Date;
-    /** Row id → last "Scan again" (ms); `openwa-wanted.ts`. */
-    wanted?: Map<string, number>;
-    /** Gateway session id → first seen waiting with no phone (ms). */
-    seenSince?: Map<string, number>;
-  } = {}
+  deps: ParkDeps = {}
+): Promise<ParkSummary> {
+  // Two health checks can overlap (the health cron and the automations
+  // cron each run one), and a second sweep's stop could land on the code
+  // the first had just restarted for a person.
+  if (parkInFlight) return parkInFlight;
+  const run = parkOnce(admin, deps).finally(() => {
+    parkInFlight = null;
+  });
+  parkInFlight = run;
+  return run;
+}
+
+/** The sweep in flight, if any (`parkIdleOpenWASessions`). */
+let parkInFlight: Promise<ParkSummary> | null = null;
+
+interface ParkDeps {
+  now?: () => Date;
+  /** Row id → last "Scan again" (ms); `openwa-wanted.ts`. */
+  wanted?: Map<string, number>;
+  /** Gateway session id → first seen waiting with no phone (ms). */
+  seenSince?: Map<string, number>;
+}
+
+/** One sweep, as `parkIdleOpenWASessions` describes it. */
+async function parkOnce(
+  admin: SupabaseClient,
+  deps: ParkDeps
 ): Promise<ParkSummary> {
   const summary: ParkSummary = { checked: 0, parked: 0, kept: 0, failed: 0 };
   const adminKey = openwaAdminApiKey();
@@ -360,7 +393,7 @@ export async function parkIdleOpenWASessions(
     try {
       sessions = await listSessions({ apiKey: adminKey, timeoutMs: 5_000 });
     } catch (e) {
-      console.warn('[openwa park] could not list sessions:', errText(e));
+      console.warn('[openwa park] could not list sessions:', errBrief(e));
       return summary;
     }
     const at = now().getTime();
@@ -426,7 +459,7 @@ export async function parkIdleOpenWASessions(
       }
     }
 
-    let stops = 0;
+    let attempts = 0;
     for (const { sessionId, since } of due) {
       const row = rows.get(sessionId);
       // Never linked (the abandoned sweep's), unknown to the CRM, or not
@@ -439,10 +472,11 @@ export async function parkIdleOpenWASessions(
       const askedAt = wanted.get(row.id);
       const askedRecently = (t: number | undefined) =>
         t !== undefined && t > at - OPENWA_PARK_AFTER_MS;
-      if (askedRecently(askedAt) || stops >= PARK_LIMIT) {
+      if (askedRecently(askedAt) || attempts >= PARK_LIMIT) {
         summary.kept++;
         continue;
       }
+      attempts++;
       // Read again just before the stop: a phone linked since the list
       // was read must never be stopped.
       let session: OpenWASession;
@@ -454,7 +488,7 @@ export async function parkIdleOpenWASessions(
         });
       } catch (e) {
         summary.kept++;
-        console.warn(`${tag}: session check failed; kept:`, errText(e));
+        console.warn(`${tag}: session check failed; kept:`, errBrief(e));
         continue;
       }
       if (session.phone !== null || LINKING.has(session.status)) {
@@ -467,7 +501,6 @@ export async function parkIdleOpenWASessions(
         continue;
       }
 
-      stops++;
       let stopError: unknown = null;
       let stopped = false;
       try {
@@ -490,19 +523,23 @@ export async function parkIdleOpenWASessions(
           if (!isOpenWAStartUnderWay(e)) {
             console.error(
               `${tag}: restart after a raced stop failed:`,
-              errText(e)
+              errBrief(e)
             );
           }
         }
         // So that person's next Retry does not restart a code just shown.
-        noteOpenWAStarted(row.id, at);
+        // Never an older time over one their own press recorded meanwhile.
+        noteOpenWAStarted(
+          row.id,
+          Math.max(now().getTime(), openwaStartedAt(row.id) ?? 0)
+        );
         seenSince.delete(sessionId);
         summary.kept++;
         continue;
       }
       if (!stopped) {
         summary.failed++;
-        console.error(`${tag}: stop failed:`, errText(stopError));
+        console.error(`${tag}: stop failed:`, errBrief(stopError));
         // The wait starts again, so a stop that keeps failing does not
         // take one of the tick's places every time.
         seenSince.set(sessionId, now().getTime());
@@ -616,6 +653,16 @@ async function touch(
     .eq('account_id', row.account_id)
     .is('connected_at', null);
   if (error) console.error(`${tag}: requeue failed:`, error.message);
+}
+
+/**
+ * A gateway error for a log line, without its text: OpenWA's own message
+ * can quote the session id, which the parking sweep's logs leave out.
+ */
+function errBrief(e: unknown): string {
+  if (!(e instanceof OpenWAError)) return e instanceof Error ? e.name : 'error';
+  const cause = e.cause instanceof Error ? ` (${e.cause.name})` : '';
+  return `OpenWA ${e.status}${e.code ? ` ${e.code}` : ''}${cause}`;
 }
 
 function errText(e: unknown): string {
