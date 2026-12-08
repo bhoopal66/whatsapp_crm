@@ -150,11 +150,18 @@ export function parseCpuUsageUsec(text: string): number | null {
 }
 
 const USER_DATA_DIR = '--user-data-dir=';
+/**
+ * The gateway names its profile folders `session-<uuid>`. Anything else
+ * (a folder named after a phone number or a person, or any program's
+ * `--user-data-dir=` pointing there) never becomes a session id.
+ */
+const SESSION_ID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * `/proc/<pid>/cmdline` -> the gateway session id, when the process is one
  * of a gateway browser's: an argument `--user-data-dir=<dir>/session-<id>`
- * (a trailing `/` allowed) with `<id>` a valid name. Chrome rewrites its
+ * (a trailing `/` allowed) with `<id>` a uuid. Chrome rewrites its
  * command line as one space-joined string, other programs separate
  * arguments with NUL, so both separate. Returns the id and nothing else of
  * the command line.
@@ -169,7 +176,7 @@ export function parseSessionId(
     if (!arg.startsWith(prefix)) continue;
     let id = arg.slice(prefix.length);
     if (id.endsWith('/')) id = id.slice(0, -1);
-    if (NAME_RE.test(id)) return id;
+    if (SESSION_ID_RE.test(id)) return id;
   }
   return null;
 }

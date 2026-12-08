@@ -164,11 +164,11 @@ function parseHost(v: unknown): HostSample | null {
   };
   if (l.some((x) => x === null)) return null;
   if (Object.values(out).some((x) => x === null)) return null;
-  if (out.cores === 0) return null;
-  return {
-    ...(out as Record<keyof typeof out, number>),
-    load: l as [number, number, number],
-  };
+  const h = out as Record<keyof typeof out, number>;
+  if (h.cores === 0) return null;
+  // More free than there is: figures that cannot be.
+  if (h.memAvailable > h.memTotal || h.swapFree > h.swapTotal) return null;
+  return { ...h, load: l as [number, number, number] };
 }
 
 function parseVolume(v: unknown): VolumeSample | null {
@@ -270,23 +270,34 @@ function parseGateway(v: unknown): GatewaySample | null | undefined {
   return { at: when, service, sessions, otherMem };
 }
 
+/**
+ * One history point as the contract accepts it, else null. The collector
+ * checks each point with this before keeping it: one refused point would
+ * make every snapshot refused until it ages out of the history.
+ */
+export function parseHistoryPoint(p: unknown): HistoryPoint | null {
+  if (!Array.isArray(p) || p.length !== 4) return null;
+  const when = at(p[0]);
+  const avg = pct(p[1]);
+  const max = pct(p[2]);
+  const mem = pct(p[3]);
+  if (when === null || avg === null || max === null || mem === null) {
+    return null;
+  }
+  return [when, avg, max, mem];
+}
+
 function parseHistory(v: unknown): HistoryPoint[] | null {
   if (!Array.isArray(v) || v.length > MAX_HISTORY) return null;
   const out: HistoryPoint[] = [];
   let last = 0;
   for (const p of v) {
-    if (!Array.isArray(p) || p.length !== 4) return null;
-    const when = at(p[0]);
-    const avg = pct(p[1]);
-    const max = pct(p[2]);
-    const mem = pct(p[3]);
-    if (when === null || avg === null || max === null || mem === null) {
-      return null;
-    }
+    const point = parseHistoryPoint(p);
+    if (point === null) return null;
     // Oldest first, strictly: a chart never draws backwards.
-    if (when <= last) return null;
-    last = when;
-    out.push([when, avg, max, mem]);
+    if (point[0] <= last) return null;
+    last = point[0];
+    out.push(point);
   }
   return out;
 }
@@ -298,7 +309,9 @@ function parseHistory(v: unknown): HistoryPoint[] | null {
 export function parseSnapshot(raw: unknown): MonitorSnapshot | null {
   if (!isRec(raw) || raw.v !== SNAPSHOT_VERSION) return null;
   const when = at(raw.at);
-  const intervalMs = num(raw.intervalMs, 1000, 3_600_000);
+  const intervalRaw = num(raw.intervalMs, 1000, 3_600_000);
+  const intervalMs =
+    intervalRaw !== null && Number.isInteger(intervalRaw) ? intervalRaw : null;
   const host = parseHost(raw.host);
   const volumes = parseList(
     raw.volumes,

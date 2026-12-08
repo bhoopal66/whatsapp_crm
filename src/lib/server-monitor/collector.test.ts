@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createCollector,
+  gatewayEvery,
   loadConfig,
+  removeLeftoverTemps,
+  tempPath,
   type MonitorConfig,
   type MonitorIo,
   type StatfsResult,
@@ -234,6 +237,7 @@ function fakeIo(tree: Map<string, Entry>) {
     statfsCalls: [] as string[],
     statfs: new Map<string, () => Promise<StatfsResult>>(),
     failWrite: false,
+    removed: [] as string[],
   };
   const io: MonitorIo = {
     readText: async (path, maxBytes) => {
@@ -265,6 +269,10 @@ function fakeIo(tree: Map<string, Entry>) {
       if (state.failWrite) throw errno('EACCES');
       state.writes.push(data);
       tree.set(file, data);
+    },
+    remove: async (path) => {
+      if (!tree.delete(path)) throw errno('ENOENT');
+      state.removed.push(path);
     },
     now: () => state.now,
     mono: () => state.mono,
@@ -457,6 +465,25 @@ describe('collector: services', () => {
     expect(last().services.map((s) => s.key)).not.toContain('wacrm.service');
     expect(last().services).toHaveLength(2);
   });
+
+  it('picks up a renamed container within ten minutes', async () => {
+    const tree = fullTree();
+    const { io, advance, last } = fakeIo(tree);
+    const c = createCollector({ ...CONFIG, volumes: [] }, io);
+    await c.tick();
+    tree.set(
+      `/var/lib/docker/containers/${HEX_A}/config.v2.json`,
+      '{"ID":"x","Name":"/openwa-renamed"}'
+    );
+    const keys = () => last().services.map((s) => s.key);
+    advance(15_000);
+    await c.tick();
+    expect(keys()).toContain('openwa-api');
+    advance(10 * 60_000);
+    await c.tick();
+    expect(keys()).toContain('openwa-renamed');
+    expect(keys()).not.toContain('openwa-api');
+  });
 });
 
 describe('collector: volumes', () => {
@@ -589,6 +616,14 @@ describe('collector: gateway', () => {
     expect(last().gateway?.service).toBeNull();
     expect(last().gateway?.otherMem).toBe(150_000 * 1024);
   });
+
+  it('runs the gateway pass about once a minute at any interval', () => {
+    expect(gatewayEvery(5_000)).toBe(12);
+    expect(gatewayEvery(15_000)).toBe(4);
+    expect(gatewayEvery(45_000)).toBe(2);
+    expect(gatewayEvery(60_000)).toBe(1);
+    expect(gatewayEvery(300_000)).toBe(1);
+  });
 });
 
 describe('collector: history', () => {
@@ -653,6 +688,51 @@ describe('collector: history', () => {
     ]);
   });
 
+  it('keeps adding points after the clock went forward and back', async () => {
+    const step = HISTORY_STEP_MS;
+    const { io, state, advance, last } = fakeIo(hostTree());
+    const c = createCollector({ ...CONFIG, volumes: [], units: [] }, io);
+    await c.tick();
+    // The clock jumps an hour ahead: the first bucket closes.
+    advance(60 * 60_000);
+    await c.tick();
+    // A tick a bucket later closes the bucket an hour ahead.
+    advance(step);
+    await c.tick();
+    expect(last().history.map((p) => p[0])).toEqual([BASE, BASE + 12 * step]);
+    // NTP steps it back to two buckets after the start.
+    state.now = BASE + 2 * step + 1_000;
+    await c.tick();
+    for (let i = 0; i < 3; i++) {
+      advance(step);
+      expect(await c.tick()).toBe(true);
+    }
+    const times = last().history.map((p) => p[0]);
+    expect(times).toEqual([
+      BASE,
+      BASE + 2 * step,
+      BASE + 3 * step,
+      BASE + 4 * step,
+    ]);
+    // What the written file holds still passes the history rules.
+    expect(parseSnapshot(last())).not.toBeNull();
+  });
+
+  it('skips a bucket the contract would refuse, such as one before 2020', async () => {
+    const { io, state, advance, last } = fakeIo(hostTree());
+    const c = createCollector({ ...CONFIG, volumes: [], units: [] }, io);
+    // A clock still in 1970 at boot: nothing written, but a bucket opens.
+    state.now = 60_000;
+    expect(await c.tick()).toBe(false);
+    // NTP sets the time: the 1970 bucket closes and is left out.
+    state.now = START;
+    expect(await c.tick()).toBe(true);
+    expect(last().history).toEqual([]);
+    advance(HISTORY_STEP_MS);
+    expect(await c.tick()).toBe(true);
+    expect(last().history.map((p) => p[0])).toEqual([BASE]);
+  });
+
   it('ignores a previous file that is too large or invalid', async () => {
     for (const text of ['x'.repeat(256 * 1024 + 1), '{"v":2}', 'nope']) {
       const tree = hostTree();
@@ -702,5 +782,63 @@ describe('collector: writing', () => {
     expect(state.logs).toEqual([
       '[server-monitor] snapshot write failed: EACCES',
     ]);
+  });
+
+  it('never writes more memory or swap free than there is', async () => {
+    const tree = hostTree();
+    tree.set(
+      '/proc/meminfo',
+      'MemTotal: 1000 kB\nMemAvailable: 1200 kB\nSwapTotal: 5 kB\nSwapFree: 10 kB\n'
+    );
+    const { io, last } = fakeIo(tree);
+    const c = createCollector({ ...CONFIG, volumes: [], units: [] }, io);
+    expect(await c.tick()).toBe(true);
+    expect(last().host).toMatchObject({
+      memTotal: 1000 * 1024,
+      memAvailable: 1000 * 1024,
+      swapTotal: 5 * 1024,
+      swapFree: 5 * 1024,
+    });
+  });
+
+  it('writes through a temp file named with its pid', () => {
+    expect(tempPath(FILE, 4242)).toBe(`${FILE}.4242.tmp`);
+  });
+
+  it('removes only other runs’ leftover temp files of the snapshot', async () => {
+    const dir = '/run/wacrm-monitor';
+    const tree = new Map<string, Entry>();
+    for (const name of [
+      'snapshot.json',
+      'snapshot.json.123.tmp',
+      'snapshot.json.77.tmp',
+      'snapshot.json.4242.tmp',
+      'snapshot.json.tmp',
+      'snapshot.json.12a.tmp',
+      'other.tmp',
+      'other.json.123.tmp',
+    ]) {
+      tree.set(`${dir}/${name}`, '');
+    }
+    const { io, state } = fakeIo(tree);
+    await removeLeftoverTemps(FILE, 4242, io);
+    expect(state.removed.sort()).toEqual([
+      `${dir}/snapshot.json.123.tmp`,
+      `${dir}/snapshot.json.77.tmp`,
+    ]);
+    expect([...tree.keys()].sort()).toEqual(
+      [
+        'other.json.123.tmp',
+        'other.tmp',
+        'snapshot.json',
+        'snapshot.json.12a.tmp',
+        'snapshot.json.4242.tmp',
+        'snapshot.json.tmp',
+      ].map((n) => `${dir}/${n}`)
+    );
+    // A folder that cannot be listed is not an error.
+    await expect(
+      removeLeftoverTemps('/nowhere/snapshot.json', 4242, io)
+    ).resolves.toBeUndefined();
   });
 });
