@@ -234,6 +234,56 @@ describe('ServerMonitorFigures', () => {
     );
   });
 
+  it('names the gateway figures in plain words', () => {
+    const html = render(view());
+    expect(html).toContain('Processes and threads 1,520 of 4,096');
+    expect(html).toContain('The gateway program');
+    expect(html).not.toContain('Tasks ');
+  });
+
+  it('gives a number without a label a fallback title', () => {
+    const base = view();
+    const [shared, personal] = base.gateway!.numbers;
+    const html = render(
+      view({
+        gateway: {
+          ...base.gateway!,
+          numbers: [
+            { ...shared, label: '' },
+            { ...personal, label: '  ' },
+          ],
+        },
+      })
+    );
+    expect(html).toContain('>Unnamed number</p>');
+    expect(html).toContain('>Personal number</p>');
+  });
+
+  it('flags a linked number with no browser, plainly any other', () => {
+    const base = view();
+    const [running, stopped] = base.gateway!.numbers;
+    const linked = { ...stopped, configId: 'n3', status: 'connected' };
+    const html = render(
+      view({ gateway: { ...base.gateway!, numbers: [running, linked] } })
+    );
+    expect(html).toContain('Linked, but not running');
+    expect(html).toMatch(/text-warning[^"]*"><svg[^>]*>.*?Linked, but not/);
+    // Only the running number keeps the green badge.
+    expect(html.match(/>Linked<\/span>/g)).toHaveLength(1);
+    expect(html).not.toContain('>Not running<');
+
+    const plain = render(view());
+    expect(plain).toContain('>Not running</p>');
+    expect(plain).toContain('Not linked');
+    expect(plain).not.toContain('Linked, but not running');
+  });
+
+  it('draws each number memory bar without a track', () => {
+    const html = render(view());
+    expect(html).toContain('data-slot="magnitude-bar"');
+    expect(html).not.toContain('aria-label="Sales line: Memory"');
+  });
+
   it('explains the empty chart with too little history', () => {
     expect(render(view())).toContain('The chart fills in');
     const two = view({

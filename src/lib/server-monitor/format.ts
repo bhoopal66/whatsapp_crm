@@ -172,6 +172,17 @@ export function sortNumbers(
   });
 }
 
+/**
+ * Whether a number's browser runs, and whether its not running is worth
+ * noticing: a number saved as linked (`connected`) should be running.
+ */
+export function numberRunState(
+  n: Pick<MonitorNumber, 'status' | 'running'>
+): 'running' | 'linkedNotRunning' | 'notRunning' {
+  if (n.running) return 'running';
+  return n.status === 'connected' ? 'linkedNotRunning' : 'notRunning';
+}
+
 export function formatUptime(seconds: number): {
   days: number;
   hours: number;

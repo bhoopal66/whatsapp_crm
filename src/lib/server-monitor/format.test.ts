@@ -6,6 +6,7 @@ import {
   gatewayHeadroom,
   level,
   memUsed,
+  numberRunState,
   serverCpuShare,
   serviceLabelKey,
   seriesSummary,
@@ -214,6 +215,29 @@ describe('sortNumbers', () => {
     const input = [num({ label: 'b', mem: 1 }), num({ label: 'a', mem: 2 })];
     sortNumbers(input);
     expect(input.map((n) => n.label)).toEqual(['b', 'a']);
+  });
+});
+
+describe('numberRunState', () => {
+  it('is running whenever a browser runs', () => {
+    expect(numberRunState(num({ running: true }))).toBe('running');
+    expect(numberRunState(num({ running: true, status: 'disconnected' }))).toBe(
+      'running'
+    );
+  });
+
+  it('flags a linked number with no browser', () => {
+    expect(numberRunState(num({ running: false, status: 'connected' }))).toBe(
+      'linkedNotRunning'
+    );
+  });
+
+  it('is plainly not running for any other status', () => {
+    for (const status of ['disconnected', 'qr', 'error']) {
+      expect(numberRunState(num({ running: false, status }))).toBe(
+        'notRunning'
+      );
+    }
   });
 });
 
