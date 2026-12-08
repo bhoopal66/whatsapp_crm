@@ -939,6 +939,7 @@
       "video": "Video",
       "audio": "Audio",
       "unavailable": "{label} unavailable",
+      "notReceived": "{label} did not come through. Ask the customer to send it again.",
       "document": "Document",
       "location": "Location",
       "locationShared": "Location shared",

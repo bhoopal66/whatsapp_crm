@@ -22,7 +22,7 @@ outside them should import a gateway client or call `decrypt` on a token:
   route**, because routing marketing to Meta has to hold even when the
   trigger arrived on the other number. It returns decrypted credentials.
 - **`provider.ts`** is the send layer: one shape over `whapi-api.ts` and
-  `meta-api.ts`. Also `getMediaUrl`/`downloadMedia`, and
+  `meta-api.ts`. Also `getMediaUrl`/`downloadMedia`/`fetchInboundMessage`, and
   `describeSendFailure`, which names failures that are otherwise bare
   numeric codes — above all Meta's closed service window.
 - **`inbound-pipeline.ts`** is everything that happens *after* an inbound
@@ -201,6 +201,25 @@ URL instead. It is best-effort **by contract**: it returns
 `null` and never throws, because a webhook that throws makes Whapi redeliver
 and re-run the entire fan-out. Per-account opt-out: `mirror_inbound_media`
 (migration 039).
+
+A Whapi message can arrive before the gateway holds its file: no `link`,
+and `GET /media/{id}` answers 404 "specified media not found" (2026-12-07:
+two forwarded PDFs, held half an hour later). Arrival stores the row with
+its kind and no `media_url`, and `inbound-media-retry.ts` asks again from
+the automations cron: Whapi rows of the last day, each tried at gaps that
+grow with its age (`retryGapMs`; last-tried times live in process memory
+only). A row is read again with `provider.fetchInboundMessage` (the row
+does not keep the media id, and the read may still show no `link` when the
+file is there), stored through `resolveInboundMediaUrl`, written
+compare-and-set on `media_url IS NULL`, then filed by
+`fileInboundAttachment`, the same function arrival calls: change the
+filing rules there, once. Whapi only: Meta and OpenWA have no such read.
+`whapi.getMediaUrl` reads headers only, because `GET /media/{id}` answers
+with the file itself: the endpoint is the download URL (it takes the
+channel token), and a file found by its id with no copy made is stored as
+our proxy path (`/api/whatsapp/media/<id>`), as Meta's always was. Log
+lines carry our row ids, never a message id (it spells a phone number).
+`scripts/repair-whapi-media.ts` runs the same code by hand.
 
 Outbound, the composer uploads an attachment when it is attached, into
 `staged/` beneath `account-<id>` (`buildMediaPath(…, 'staged')`); the

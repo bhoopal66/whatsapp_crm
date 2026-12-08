@@ -139,6 +139,8 @@ function MessageContent({
   // Passed to the media bubbles as a no-arg callback; `undefined` when the
   // parent wired up no viewer, which is what makes them non-clickable.
   const openMedia = onOpenMedia ? () => onOpenMedia(message.id) : undefined;
+  // A customer's attachment with no file: the bubble says what to do.
+  const fromCustomer = message.sender_type === 'customer';
 
   switch (message.content_type) {
     case 'text':
@@ -155,7 +157,11 @@ function MessageContent({
           {message.media_url ? (
             <MediaImageBubble message={message} onOpen={openMedia} t={t} />
           ) : (
-            <MediaUnavailable label={t('photo')} t={t} />
+            <MediaUnavailable
+              label={t('photo')}
+              t={t}
+              fromCustomer={fromCustomer}
+            />
           )}
           {message.content_text && (
             <p className={cn('mt-1', BODY_TEXT)}>
@@ -172,7 +178,11 @@ function MessageContent({
           {message.media_url ? (
             <MediaVideoBubble message={message} onOpen={openMedia} t={t} />
           ) : (
-            <MediaUnavailable label={t('video')} t={t} />
+            <MediaUnavailable
+              label={t('video')}
+              t={t}
+              fromCustomer={fromCustomer}
+            />
           )}
           {message.content_text && (
             <p className={cn('mt-1', BODY_TEXT)}>
@@ -189,7 +199,11 @@ function MessageContent({
           {message.media_url ? (
             <MediaAudioBubble message={message} t={t} />
           ) : (
-            <MediaUnavailable label={t('audio')} t={t} />
+            <MediaUnavailable
+              label={t('audio')}
+              t={t}
+              fromCustomer={fromCustomer}
+            />
           )}
         </div>
       );
@@ -200,6 +214,7 @@ function MessageContent({
           <MediaUnavailable
             label={message.content_text || t('document')}
             t={t}
+            fromCustomer={fromCustomer}
           />
         );
       }

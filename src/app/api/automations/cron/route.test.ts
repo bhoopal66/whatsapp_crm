@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
   keyPurge: vi.fn(),
   pbx: vi.fn(),
   chatFiles: vi.fn(),
+  mediaRetry: vi.fn(),
   waHistory: vi.fn(),
   push: vi.fn(),
   recurring: vi.fn(),
@@ -188,6 +189,9 @@ vi.mock('@/lib/doc-reading/server', () => ({
   runDocReadingTickNow: h.docTick,
 }));
 vi.mock('@/lib/chat/file-cleanup', () => ({ runChatFileSweep: h.chatFiles }));
+vi.mock('@/lib/whatsapp/inbound-media-retry', () => ({
+  runInboundMediaRetry: h.mediaRetry,
+}));
 vi.mock('@/lib/wa-history/housekeeping', () => ({
   runWaHistoryHousekeeping: h.waHistory,
 }));
@@ -300,6 +304,9 @@ beforeEach(() => {
   h.chatFiles
     .mockReset()
     .mockResolvedValue({ found: 0, deleted: 0, failed: [] });
+  h.mediaRetry
+    .mockReset()
+    .mockResolvedValue({ found: 0, tried: 0, stored: 0, results: [] });
   h.waHistory.mockReset().mockResolvedValue({ errors: {} });
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-09-29T13:00:00Z'));
@@ -789,6 +796,86 @@ describe('GET /api/automations/cron — edge store purge', () => {
     expect(res.status).toBe(401);
     await runAfter();
     expect(h.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/automations/cron — inbound media retry', () => {
+  it('asks again after the response, at most every 5 minutes', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+
+    await GET(req());
+    expect(h.mediaRetry).not.toHaveBeenCalled();
+    await runAfter();
+    expect(h.mediaRetry).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:04:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.mediaRetry).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:05:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.mediaRetry).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs what a pass did by row id, and nothing when there was nothing to try', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await GET(req());
+    await runAfter();
+    expect(log).not.toHaveBeenCalledWith(
+      expect.stringContaining('inbound media retry'),
+      expect.anything()
+    );
+
+    vi.setSystemTime(new Date('2026-09-29T13:05:00Z'));
+    h.mediaRetry.mockResolvedValue({
+      found: 2,
+      tried: 2,
+      stored: 1,
+      results: [
+        { rowId: 'row-1', outcome: 'stored' },
+        { rowId: 'row-2', outcome: 'no_file', reason: 'not found' },
+      ],
+    });
+    await GET(req());
+    await runAfter();
+    expect(log).toHaveBeenCalledWith(
+      '[automations-cron] inbound media retry stored 1 of 2:',
+      ['row-1 stored', 'row-2 no_file']
+    );
+    log.mockRestore();
+  });
+
+  it('logs a failed pass and leaves the other jobs running', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    h.mediaRetry.mockRejectedValue(new Error('messages: timeout'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await GET(req())).status).toBe(200);
+    await expect(runAfter()).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledWith(
+      '[automations-cron] inbound media retry failed:',
+      'messages: timeout'
+    );
+    expect(h.chatFiles).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+  });
+
+  it('does not run for an unauthenticated caller', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    const res = await GET(
+      new Request('http://localhost/api/automations/cron', {
+        headers: { 'x-cron-secret': 'wrong!' },
+      })
+    );
+    expect(res.status).toBe(401);
+    await runAfter();
+    expect(h.mediaRetry).not.toHaveBeenCalled();
   });
 });
 

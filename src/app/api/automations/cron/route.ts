@@ -49,6 +49,7 @@ import { runBrainTestsTick } from '@/lib/brain-sync/test-runner';
 import { drainWebhookOutbox, purgeWebhookOutbox } from '@/lib/webhooks/outbox';
 import { purgeMessageKeys } from '@/lib/api/v1/message-keys';
 import { runInboundQueueTick } from '@/lib/whatsapp/inbound-drain';
+import { runInboundMediaRetry } from '@/lib/whatsapp/inbound-media-retry';
 import { runPbxCron } from '@/lib/pbx/housekeeping';
 import { runWaHistoryHousekeeping } from '@/lib/wa-history/housekeeping';
 import { runChatFileSweep } from '@/lib/chat/file-cleanup';
@@ -929,6 +930,45 @@ function scheduleBrainTests() {
 }
 
 /**
+ * A customer's attachment that arrived without its file (the gateway had
+ * none when arrival asked) is asked for again: Whapi messages of the last
+ * day that still have no file. A pass runs at most once per 5 minutes per
+ * process, inside after(); each message is tried at gaps that grow with
+ * its age (`retryGapMs`). What is found is stored and filed as arrival
+ * would have; a file the gateway never gets stays missing, and the bubble
+ * tells staff to ask for it again. A failure is only logged: the next
+ * pass tries again. Our row ids only in the log line.
+ */
+const inboundMediaRetryDue = everyInterval(5 * 60_000);
+
+function scheduleInboundMediaRetry() {
+  try {
+    if (!inboundMediaRetryDue()) return;
+    after(async () => {
+      try {
+        const summary = await runInboundMediaRetry(supabaseAdmin());
+        if (summary.tried > 0) {
+          console.log(
+            `[automations-cron] inbound media retry stored ${summary.stored} of ${summary.tried}:`,
+            summary.results.map((r) => `${r.rowId} ${r.outcome}`)
+          );
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] inbound media retry failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the inbound media retry:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * Inbound WhatsApp queue (migration 264): the events a webhook recorded
  * and did not finish are retried, the dead ones ring their admins, and
  * done rows are purged, at most once a minute per process inside after().
@@ -1576,6 +1616,7 @@ export async function GET(request: Request) {
   scheduleKbLearning();
   scheduleBrainTests();
   scheduleWebhookInbox();
+  scheduleInboundMediaRetry();
   scheduleWebhookOutbox();
   schedulePbxCron();
   schedulePushDispatch();

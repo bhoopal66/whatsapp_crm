@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MessageTemplate } from '@/types';
 
 const metaSend = vi.fn();
 const whapiSend = vi.fn();
 const getChannelInfo = vi.fn();
+const whapiGetMessage = vi.fn();
 
 // While a module is poisoned, every function it exports (bar the error
 // classes) throws, so a test can prove an OpenWA channel never reaches
@@ -58,6 +59,7 @@ vi.mock('./whapi-api', async (importOriginal) =>
     ...(await importOriginal<Record<string, unknown>>()),
     sendTemplateMessage: (...args: unknown[]) => whapiSend(...args),
     getChannelInfo: (...args: unknown[]) => getChannelInfo(...args),
+    getMessage: (...args: unknown[]) => whapiGetMessage(...args),
   })
 );
 vi.mock('./openwa-api', async (importOriginal) => ({
@@ -69,6 +71,7 @@ import {
   describeSendFailure,
   downloadMedia,
   explainSendFailure,
+  fetchInboundMessage,
   getContactProfilePicture,
   getMediaUrl,
   getNumberSafetyRating,
@@ -204,6 +207,89 @@ describe('sendTemplate', () => {
       bodyParams: ['Jane'],
     });
   });
+});
+
+describe('fetchInboundMessage', () => {
+  beforeEach(() => {
+    whapiGetMessage.mockReset();
+  });
+  // The poison is shared by the whole file: never leave it on.
+  afterEach(() => {
+    gate.poisoned.whapi = false;
+    gate.poisoned.meta = false;
+  });
+
+  it('asks Whapi for the message and normalises it like a webhook delivery', async () => {
+    whapiGetMessage.mockResolvedValue({
+      id: 'A1b2C3d4-E5f6G7',
+      from_me: false,
+      type: 'document',
+      chat_id: '971500000001@s.whatsapp.net',
+      from: '971500000001',
+      timestamp: 1796741400,
+      document: {
+        id: 'pdf-1',
+        mime_type: 'application/pdf',
+        file_size: 4096,
+        file_name: 'statement.pdf',
+      },
+      context: { forwarded: true },
+    });
+
+    const message = await fetchInboundMessage({
+      channel: channel('whapi'),
+      messageId: 'A1b2C3d4-E5f6G7',
+    });
+
+    expect(whapiGetMessage).toHaveBeenCalledWith({
+      token: 'tok',
+      messageId: 'A1b2C3d4-E5f6G7',
+    });
+    expect(message).toMatchObject({
+      id: 'A1b2C3d4-E5f6G7',
+      type: 'document',
+      fromMe: false,
+      media: {
+        id: 'pdf-1',
+        link: null,
+        mimeType: 'application/pdf',
+        fileSize: 4096,
+        filename: 'statement.pdf',
+      },
+    });
+  });
+
+  it.each([null, 'gone', 42])(
+    'answers null when Whapi has no message to give (%s)',
+    async (answer) => {
+      whapiGetMessage.mockResolvedValue(answer);
+      await expect(
+        fetchInboundMessage({ channel: channel('whapi'), messageId: 'x' })
+      ).resolves.toBeNull();
+    }
+  );
+
+  it('passes a gateway failure on to the caller', async () => {
+    whapiGetMessage.mockRejectedValue(new WhapiError('Invalid token', 401));
+    await expect(
+      fetchInboundMessage({ channel: channel('whapi'), messageId: 'x' })
+    ).rejects.toThrow('Invalid token');
+  });
+
+  it.each(['meta', 'openwa'] as const)(
+    'has nothing to ask a %s number, and reaches no other gateway',
+    async (provider) => {
+      gate.poisoned.whapi = true;
+      gate.poisoned.meta = true;
+      await expect(
+        fetchInboundMessage({
+          channel: { ...channel('meta'), provider } as WhatsAppChannel,
+          messageId: 'x',
+        })
+      ).resolves.toBeNull();
+      expect(whapiGetMessage).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe('isChannelLevelFailure', () => {

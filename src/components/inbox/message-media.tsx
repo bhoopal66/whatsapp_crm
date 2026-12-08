@@ -37,17 +37,32 @@ type Translator = ReturnType<typeof useTranslations>;
 /** Inline media size cap, shared so the four bubbles can't drift apart. */
 const MEDIA_BOX = 'max-h-64 max-w-60';
 
+/**
+ * The bubble of an attachment that has no file.
+ *
+ * `fromCustomer`: a customer sent it and the file never came through
+ * (the gateway had none to give, or it could not be stored). Staff can do
+ * one thing about that, so the bubble says it: ask for the file again.
+ * "Unavailable" alone left them guessing (2026-12-07). Any other sender
+ * (our own send, a group) keeps the plain wording.
+ */
 export function MediaUnavailable({
   label,
   t,
+  fromCustomer = false,
 }: {
   label: string;
   t: Translator;
+  fromCustomer?: boolean;
 }) {
   return (
     <div className="bg-wa-quote text-wa-meta flex items-center gap-2 rounded-lg px-3 py-2 text-xs">
       <ImageOff className="h-4 w-4 shrink-0" />
-      <span>{t('unavailable', { label })}</span>
+      <span>
+        {fromCustomer
+          ? t('notReceived', { label })
+          : t('unavailable', { label })}
+      </span>
     </div>
   );
 }

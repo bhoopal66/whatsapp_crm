@@ -444,6 +444,28 @@ account's `chat-media` Supabase Storage bucket as it arrives. The mirror
 is best-effort: if it fails, the message still lands and falls back to
 the gateway link.
 
+**A file that comes late.** A message can reach the app before Whapi
+holds its file (seen with forwarded documents: the file was there half an
+hour later). The chat then shows *"Document did not come through. Ask the
+customer to send it again."* The app keeps asking Whapi by itself: every
+five minutes in the message's first hour, every half hour until it is six
+hours old, every two hours until it is a day old. When the file turns up
+it is stored, appears in the chat without a reload of the page and is
+filed in the customer's documents. After a day the app stops asking. To
+look for older ones, or to fetch one now:
+
+```bash
+# what is missing for one customer, and what Whapi holds now (writes nothing)
+npx tsx scripts/repair-whapi-media.ts --phone <last 6+ digits> --hours 72
+# the same for every customer (row ids and kinds only)
+npx tsx scripts/repair-whapi-media.ts --all --hours 72
+# store and file what Whapi holds now
+npx tsx scripts/repair-whapi-media.ts --phone <last 6+ digits> --hours 72 --apply
+```
+
+A file Whapi never gets cannot be fetched by anyone: the customer has to
+send it again.
+
 **Forwarding** an attachment from the inbox needs a URL the sending
 gateway can fetch without our credentials. A mirrored attachment already
 is one; a gateway link (mirroring off, or the mirror failed) is copied
@@ -515,6 +537,13 @@ Rotating `ENCRYPTION_KEY` orphans both the token and the webhook secret;
 re-save the channel in Settings to recover.
 
 ## Troubleshooting
+
+**"Document did not come through. Ask the customer to send it again."**
+The message arrived and Whapi had no file for it. The app asks again for
+a day (see *Media* above), so the file may still appear by itself, most
+likely within the first hour. If it is needed now, ask the customer to
+send it again. The log line is
+`[inbound] could not resolve media …: specified media not found`.
 
 **"Whapi did not recognise that channel token."**
 The gateway answers an unknown token with `404 Service not found`, not

@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: a customer's file that showed "unavailable"
+
+- **Files that reach the gateway late.** A document, photo, video or voice note can reach the app before the Whapi gateway holds the file (on 2026-12-07 two forwarded PDFs were held half an hour after their messages). The chat showed "Document unavailable" and stayed that way, because the app asked for the file once. It now asks again: every five minutes in the message's first hour, every half hour until it is six hours old, every two hours until it is a day old. A file that turns up is stored, appears in the chat and is filed in the customer's documents as if it had arrived on time.
+- **A file found by its id.** Asking Whapi for a file by its id failed for every file the gateway did hold: the gateway answers with the file itself and the app read that answer as an error. It went unnoticed because almost every message carries a direct link. Such a file now opens through the app.
+- **What the bubble says.** When a customer's file has not come through, the bubble says what to do: "Document did not come through. Ask the customer to send it again." (English, Arabic and Korean). Before, it said "Document unavailable".
+- **For the administrator:** `scripts/repair-whapi-media.ts` looks for customer files older than a day that are still missing and fetches the ones the gateway holds now (it only looks unless run with `--apply`). See `docs/whapi.md` → Media.
+
 ### Changed: small things that were in the way
 
 - **One clock in a chat.** Notes, tag notes, pin notes and the "number changed" line showed the time as "01:20 PM" while the messages around them showed "13:20". Everything in a chat thread now shows the 24-hour time.

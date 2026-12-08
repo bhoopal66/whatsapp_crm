@@ -1080,47 +1080,129 @@ export interface GetMediaUrlArgs {
   mediaId: string
 }
 
+/** A JSON answer longer than this is a file a customer sent, not a description of one. */
+const MEDIA_DESCRIPTION_MAX_BYTES = 64 * 1024
+
 /**
  * Resolve a Whapi media id to a downloadable URL plus its MIME type
  * and size.
  *
+ * `GET /media/{id}` answers with the file itself. So the endpoint is the
+ * download URL: only the headers are read here (type, size) and the body
+ * is left unread. Until 2026-12-07 the body was parsed as JSON, which
+ * threw on every file the gate did hold ("Unexpected token '%'" for a
+ * PDF) and left the attachment without a file; it went unnoticed because
+ * auto-download puts a `link` on almost every inbound message and this is
+ * then never called. A short JSON answer that names a `link` or `url`
+ * elsewhere is still taken as a description of the file.
+ *
+ * A file the gate does not hold is a 404 (`WhapiError`, "specified media
+ * not found"): WhatsApp never handed it over, or its 30 days are up.
+ *
  * `fileSize` lets the inbound mirror reject an oversized attachment
- * *before* transferring it — a 90 MB document costs nothing to skip
+ * *before* transferring it: a 90 MB document costs nothing to skip
  * here and a full download to skip afterwards.
  *
- * Note: unlike Meta's 5-minute signed CDN links, a Whapi media URL is
- * served from the channel and still needs the channel token as a Bearer
- * header — `downloadMedia` below supplies it.
+ * The URL is served from the channel and needs the channel token as a
+ * Bearer header: `downloadMedia` below supplies it (`isWhapiMediaHost`).
  */
 export async function getMediaUrl(
   args: GetMediaUrlArgs,
 ): Promise<{ url: string; mimeType: string; fileSize: number | null }> {
   const { token, mediaId } = args
+  const path = `/media/${encodeURIComponent(mediaId)}`
 
-  const data = await whapiRequest<{
-    id?: string
-    link?: string
-    url?: string
-    mime_type?: string
-    file_size?: number | string
-    size?: number | string
-  }>({
-    token,
-    path: `/media/${encodeURIComponent(mediaId)}`,
-  })
-
-  const url = data.link || data.url
-  if (!url) {
-    throw new WhapiError(`No download URL in Whapi response for media ${mediaId}.`, 502)
+  const response = await whapiFetch({ token, path })
+  const contentType = (response.headers.get('content-type') || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase()
+  const length = Number(response.headers.get('content-length') ?? NaN)
+  const theFile = {
+    url: `${WHAPI_BASE_URL}${path}`,
+    mimeType: contentType || 'application/octet-stream',
+    fileSize: Number.isFinite(length) && length >= 0 ? length : null,
   }
 
-  const rawSize = data.file_size ?? data.size
-  const size = Number(rawSize)
+  if (
+    contentType !== 'application/json' ||
+    (theFile.fileSize !== null && theFile.fileSize > MEDIA_DESCRIPTION_MAX_BYTES)
+  ) {
+    await response.body?.cancel().catch(() => {})
+    return theFile
+  }
 
+  // JSON: a description of the file, or a JSON file a customer sent.
+  let data: {
+    link?: unknown
+    url?: unknown
+    mime_type?: unknown
+    file_size?: unknown
+    size?: unknown
+  } | null = null
+  try {
+    const parsed: unknown = JSON.parse(
+      (await readCapped(response, MEDIA_DESCRIPTION_MAX_BYTES)).toString('utf8'),
+    )
+    if (parsed && typeof parsed === 'object') data = parsed
+  } catch {
+    // Not JSON after all, or longer than a description: the file itself.
+  }
+  const url =
+    (typeof data?.link === 'string' && data.link) ||
+    (typeof data?.url === 'string' && data.url) ||
+    null
+  if (!data || !url) return theFile
+  // A described link is never one that takes the channel token: the only
+  // gate file this id may open is its own (`theFile`). The body can be a
+  // customer's JSON document, so what it names is not trusted.
+  let described: URL
+  try {
+    described = new URL(url)
+  } catch {
+    return theFile
+  }
+  if (isWhapiMediaHost(described)) return theFile
+
+  const size = Number(data.file_size ?? data.size)
   return {
     url,
-    mimeType: data.mime_type || 'application/octet-stream',
+    mimeType:
+      typeof data.mime_type === 'string' && data.mime_type
+        ? data.mime_type
+        : 'application/octet-stream',
     fileSize: Number.isFinite(size) && size >= 0 ? size : null,
+  }
+}
+
+export interface GetMessageArgs {
+  token: string
+  messageId: string
+}
+
+/**
+ * One message by its id, as the channel holds it now
+ * (`GET /messages/{id}`), or null when the channel no longer has it.
+ *
+ * The body has a webhook message's shape, so it goes through
+ * `normalizeWhapiMessage` unchanged. It is how the retry learns a
+ * message's media id again (the row does not keep it). An attachment's
+ * `link` may never appear on it: on 2026-12-07 two forwarded PDFs
+ * arrived with a media id alone, `GET /media/{id}` answered "specified
+ * media not found" at arrival and a quarter of an hour later, and
+ * answered with the files half an hour after arrival, while this read
+ * still showed no `link`. So a missing link here does not mean a missing
+ * file: the media id is asked for (`getMediaUrl`).
+ */
+export async function getMessage(args: GetMessageArgs): Promise<unknown | null> {
+  try {
+    return await whapiRequest<unknown>({
+      token: args.token,
+      path: `/messages/${encodeURIComponent(args.messageId)}`,
+    })
+  } catch (error) {
+    if (error instanceof WhapiError && error.status === 404) return null
+    throw error
   }
 }
 
