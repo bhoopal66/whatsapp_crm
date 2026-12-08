@@ -317,9 +317,15 @@ function VolumeRow({
   const t = useTranslations('Settings.serverMonitor');
   const used = Math.max(0, total - free);
   const lvl = level('volume', total, free);
+  // The same name the row shows, so the meter is announced by it.
+  const labelKey = volumeLabelKey(name);
   return (
     <>
-      <Meter pct={usedPct(total, free)} level={lvl} label={name} />
+      <Meter
+        pct={usedPct(total, free)}
+        level={lvl}
+        label={labelKey ? t(labelKey) : name}
+      />
       <span className="flex flex-wrap items-center gap-2 text-sm sm:justify-end">
         <span>
           {t('volumeUsage', {

@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import en from '../../../messages/en.json';
 import type { ServerMonitorView } from '@/lib/server-monitor/view-types';
 
+import { Meter } from './server-monitor/meter';
 import { ServerMonitorFigures } from './server-monitor/monitor-figures';
 
 // The figures are rendered from the route's answer alone; the fetching
@@ -171,5 +172,40 @@ describe('ServerMonitorFigures', () => {
       ],
     });
     expect(render(two)).not.toContain('The chart fills in');
+  });
+
+  it('draws no NaN or Infinity for a zero limit', () => {
+    const base = view();
+    for (const used of [0, 5]) {
+      const html = render(
+        view({
+          services: [
+            {
+              ...base.services[0],
+              mem: used,
+              memLimit: 0,
+              tasks: used,
+              tasksLimit: 0,
+            },
+          ],
+        })
+      );
+      expect(html).not.toContain('NaN');
+      expect(html).not.toContain('Infinity');
+    }
+  });
+
+  it('names the volume meter by the name the row shows', () => {
+    const html = render(view());
+    expect(html).toContain('aria-label="System disk"');
+    expect(html).not.toContain('aria-label="system"');
+  });
+});
+
+describe('Meter', () => {
+  it.each([NaN, Infinity, -Infinity])('draws %s as empty', (pct) => {
+    const html = renderToStaticMarkup(<Meter pct={pct} label="x" />);
+    expect(html).toContain('width:0%');
+    expect(html).toContain('aria-valuenow="0"');
   });
 });
