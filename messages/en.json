@@ -780,6 +780,7 @@
       "allCompanies": "All companies",
       "clearAll": "Clear all",
       "noConversations": "No conversations found",
+      "myChatsEmpty": "No chats are assigned to you. The other chats are under Team.",
       "loadFailed": "Could not load the conversations.",
       "loadMoreFailed": "Could not load more.",
       "pinsFailed": "Pinned chats could not be loaded.",

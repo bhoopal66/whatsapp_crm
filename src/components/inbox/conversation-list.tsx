@@ -103,11 +103,13 @@ import {
   combineOrGroups,
   conversationKeysetGroup,
   hasMessages,
+  inRestrictedInbox,
   nextConversationCursor,
   restrictToUserGroup,
   appendConversationPage,
   type ConversationCursor,
 } from '@/lib/inbox/pagination';
+import { isMyChatsEmpty } from '@/lib/inbox/my-chats';
 import {
   ATTENTION_LIMIT,
   countNeedingAttention,
@@ -1714,6 +1716,16 @@ export function ConversationList({
       result = result.filter((c) => matchesAssignee(c, assigneeFilter));
     }
 
+    // My chats (`restrictToUserId`): the fetch asked for them, but a
+    // realtime patch can hand a listed chat to someone else. It leaves
+    // the list then, not at the next reload; the page keeps the row, so
+    // it is back the moment it is assigned to this person again.
+    if (restrictToUserId) {
+      result = result.filter((c) =>
+        inRestrictedInbox(c, restrictToUserId, restrictToConversationIds)
+      );
+    }
+
     // Which of the two lists a chat is in. The fetch asked for the
     // right ones, but realtime adds and patches rows — the bot answers,
     // a person steps in — so keep the list honest.
@@ -1771,6 +1783,8 @@ export function ConversationList({
     mainInboxDepartment,
     hrQuery,
     hrPatchById,
+    restrictToUserId,
+    restrictToConversationIds,
   ]);
 
   // Pinned chats the AI handed over, among those the filters show.
@@ -1960,6 +1974,16 @@ export function ConversationList({
     failedView,
     view: listParams,
   });
+  // An empty My chats with nothing searched or filtered is empty because
+  // nothing is assigned to this person, not because nothing matched: it
+  // says so and names the Team view, where the other chats are. An owner
+  // or admin meets this on the first day (inbound chats arrive
+  // unassigned).
+  const myChatsEmpty = isMyChatsEmpty(
+    restrictToUserId,
+    search,
+    isEmptyInboxView(currentView)
+  );
   const foot = conversationListFoot({
     body,
     hasMore,
@@ -2464,7 +2488,9 @@ export function ConversationList({
                 ? t(aiLive ? 'campaignEmpty' : 'campaignBotOff')
                 : hrEmpty
                   ? tHr(hrEmpty)
-                  : t('noConversations')}
+                  : myChatsEmpty
+                    ? t('myChatsEmpty')
+                    : t('noConversations')}
             </p>
           </div>
         ) : (

@@ -21,9 +21,9 @@ export function sumGroupBadge(
 
 /**
  * The team's unread as the Inbox row's second badge: only for people
- * with the team view, and only when it says more than the personal badge.
- * For an owner or admin the two are always the same figure, and the pair
- * made the row's label wrap.
+ * with the team view, and only when it says more than the personal badge
+ * (My chats, `narrowsToMyChats`). Two equal figures side by side made the
+ * row's label wrap, so a team count that adds nothing is left out.
  */
 export function teamInboxBadgeCount(
   hasTeamView: boolean,

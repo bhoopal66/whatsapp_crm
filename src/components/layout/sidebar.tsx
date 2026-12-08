@@ -351,7 +351,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
     }
   }
 
-  // The team's unread, for people who have the Mine / Team switch.
+  // The team's unread, for people who have the My chats / Team switch.
   const teamInboxUnread = teamInboxBadgeCount(
     canUseTeamView('inbox', profileLoading ? null : accountRole, {
       salesRestricted,

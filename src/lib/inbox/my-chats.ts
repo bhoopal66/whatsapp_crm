@@ -25,3 +25,17 @@ export function wideInboxPath(
 ): '/inbox' | '/team-inbox' {
   return narrowsToMyChats(role) ? '/team-inbox' : '/inbox';
 }
+
+/**
+ * Whether an empty list is an empty My chats, as opposed to a search or
+ * filter that matched nothing: narrowed, nothing typed, no filter on.
+ * The list then says that nothing is assigned to this person and names
+ * the Team view, instead of "No conversations found".
+ */
+export function isMyChatsEmpty(
+  restrictToUserId: string | null,
+  search: string,
+  noFilters: boolean
+): boolean {
+  return !!restrictToUserId && search.trim() === '' && noFilters;
+}
