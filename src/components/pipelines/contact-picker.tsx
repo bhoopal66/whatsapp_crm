@@ -32,6 +32,8 @@ interface ContactPickerProps {
   selected: ContactOption | null;
   onChange: (contact: ContactOption | null) => void;
   placeholder: string;
+  /** Id of the element that captions the field, for its accessible name. */
+  labelledBy?: string;
 }
 
 /**
@@ -46,6 +48,7 @@ export function ContactPicker({
   selected,
   onChange,
   placeholder,
+  labelledBy,
 }: ContactPickerProps) {
   const t = useTranslations('ContactSearch');
   const [focused, setFocused] = useState(false);
@@ -148,6 +151,7 @@ export function ContactPicker({
         }}
         placeholder={placeholder}
         role="combobox"
+        aria-labelledby={labelledBy}
         aria-expanded={focused && results.length > 0}
         aria-controls={listId}
         aria-autocomplete="list"

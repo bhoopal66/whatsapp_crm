@@ -170,6 +170,7 @@ export function SavedViewsMenu({
       </PopoverTrigger>
       <PopoverContent
         align="start"
+        aria-label={t('button')}
         className="w-80 max-w-[calc(100vw-2rem)] p-0"
       >
         <div className="border-border border-b px-3 py-2">
