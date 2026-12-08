@@ -34,6 +34,14 @@ contract.
   adds only someone live in a workspace where the
   caller is a live owner/admin; an unknown email and an ineligible one raise
   the same P0002 `no_such_user`.
+- **A login is never created without a name.** `createLogin`
+  (`lib/account/add-member.ts`) refuses with `NAME_REQUIRED` /
+  `NAME_TOO_LONG`, after the password check: `isNoLoginError` matches the
+  password text to open the new-workspace dialog's "Create a login" row, so
+  keep that order. Both dialogs hold the same rule (`lib/settings/add-person.ts`,
+  `canCreateLogin` in `lib/workspaces/form.ts`). The new person's password
+  stays in the Add person dialog's state: never a URL, a toast, a log or
+  storage.
 - **Removing someone's only membership** moves their row to a fresh account as
   `viewer` (a bank guest stays a guest, `bank_code` and all), never owner.
 - **Deactivation is per workspace.** The GoTrue ban fires only when no other

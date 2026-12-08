@@ -7654,7 +7654,7 @@
       "noLoginHint": "No login uses this email yet. Create one with a temporary password and share it with them directly.",
       "createLogin": "Create a login",
       "fullNameLabel": "Full name",
-      "fullNamePlaceholder": "Optional",
+      "fullNamePlaceholder": "e.g. Sara Ahmed",
       "passwordLabel": "Temporary password",
       "passwordHint": "At least {min} characters. No email is sent.",
       "regenerate": "Generate a new password",

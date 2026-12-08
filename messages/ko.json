@@ -7654,7 +7654,7 @@
       "noLoginHint": "이 이메일을 쓰는 로그인이 아직 없습니다. 임시 비밀번호로 로그인을 만들고 직접 전달하세요.",
       "createLogin": "로그인 만들기",
       "fullNameLabel": "이름",
-      "fullNamePlaceholder": "선택 사항",
+      "fullNamePlaceholder": "예: 김지수",
       "passwordLabel": "임시 비밀번호",
       "passwordHint": "{min}자 이상. 이메일은 발송되지 않습니다.",
       "regenerate": "새 비밀번호 생성",

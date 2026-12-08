@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: adding a person takes one step
+
+- **One screen, one click.** Settings → Members → Add person asks for everything at once: full name, email, role, team, department and a ready-made password. Press Add person once and the person is added, put in the team and given the department. Before, the name and password only appeared after a first try had failed, and the team and department were set on two other screens.
+- **The login details, ready to send.** After adding, the dialog shows the sign-in page, the email and the password, with a **Copy login details** button. No email is sent and the password is shown only this once, so copy it then. If the email already had a login, the dialog says so: their name and password stay as they were.
+- **A name is required.** The full name is no longer marked optional, in Add person or on the new-workspace screen, and the server refuses to create a login without one: people added without a name showed as "Unnamed" in chats, tasks and reports. Anyone added earlier without a name still shows as "Unnamed" until an owner or admin names them with **Edit details** on their row.
+- **When an email cannot be added,** the answer stays on the form, with a button to create an invitation link instead.
+
 ### Fixed: a customer's file that showed "unavailable"
 
 - **Files that reach the gateway late.** A document, photo, video or voice note can reach the app before the Whapi gateway holds the file (on 2026-12-07 two forwarded PDFs were held half an hour after their messages). The chat showed "Document unavailable" and stayed that way, because the app asked for the file once. It now asks again: every five minutes in the message's first hour, every half hour until it is six hours old, every two hours until it is a day old. A file that turns up is stored, appears in the chat and is filed in the customer's documents as if it had arrived on time.

@@ -42,20 +42,21 @@ import { useAuth } from '@/hooks/use-auth';
 import { clearClientCache } from '@/lib/client-cache';
 import { cn } from '@/lib/utils';
 import {
+  afterCreatePath,
+  canCreateLogin,
+  type InvitePayload,
+  type InviteRow,
+  inviteRowsToPayload,
+  isNoLoginError,
   MAX_INVITES,
   MIN_PASSWORD_LENGTH,
   NUMBER_CHOICES,
-  afterCreatePath,
-  inviteRowsToPayload,
-  isNoLoginError,
+  type NumberChoice,
   shortNameError,
   suggestPassword,
   suggestShortName,
   validateInviteRows,
   workspaceNameError,
-  type InvitePayload,
-  type InviteRow,
-  type NumberChoice,
 } from '@/lib/workspaces/form';
 
 interface CreateWorkspaceDialogProps {
@@ -219,7 +220,7 @@ export function CreateWorkspaceDialog({
 
   async function createLogin(index: number) {
     const outcome = outcomes[index];
-    if (!outcome || outcome.password.length < MIN_PASSWORD_LENGTH) return;
+    if (!outcome || !canCreateLogin(outcome)) return;
     updateOutcome(index, { saving: true, loginError: undefined });
     try {
       const res = await fetch('/api/account/members', {
@@ -319,11 +320,19 @@ export function CreateWorkspaceDialog({
                               className="text-muted-foreground text-xs"
                             >
                               {t('fullNameLabel')}
+                              <span
+                                aria-hidden="true"
+                                className="text-destructive"
+                              >
+                                *
+                              </span>
                             </Label>
                             <Input
                               id={`${fieldId}-name-${i}`}
                               value={o.fullName}
                               placeholder={t('fullNamePlaceholder')}
+                              required
+                              aria-required="true"
                               onChange={(e) =>
                                 updateOutcome(i, { fullName: e.target.value })
                               }
@@ -375,9 +384,7 @@ export function CreateWorkspaceDialog({
                         <Button
                           size="sm"
                           onClick={() => createLogin(i)}
-                          disabled={
-                            o.saving || o.password.length < MIN_PASSWORD_LENGTH
-                          }
+                          disabled={o.saving || !canCreateLogin(o)}
                           className="bg-wa-green text-wa-green-fg hover:bg-wa-green/90"
                         >
                           {o.saving ? (

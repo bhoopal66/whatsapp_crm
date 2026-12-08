@@ -10,6 +10,7 @@
 // ============================================================
 
 import type { AddableRole } from '@/lib/account/add-member';
+import { memberNameProblem } from '@/lib/account/member-details';
 import type { Workspace } from '@/lib/auth/my-workspaces';
 
 /** POST /api/workspaces accepts at most this many invites. */
@@ -23,6 +24,21 @@ export const SHORT_NAME_PATTERN = /^[A-Za-z0-9]{1,4}$/;
 
 /** Matches the server's MIN_PASSWORD_LENGTH (lib/account/add-member). */
 export const MIN_PASSWORD_LENGTH = 8;
+
+/**
+ * Whether a "Create a login" row may be sent. The server never creates a
+ * login without a name (lib/account/add-member: an unnamed person shows
+ * as "Unnamed" on every screen), nor with a short password.
+ */
+export function canCreateLogin(row: {
+  fullName: string;
+  password: string;
+}): boolean {
+  return (
+    memberNameProblem(row.fullName.trim()) === null &&
+    row.password.length >= MIN_PASSWORD_LENGTH
+  );
+}
 
 /**
  * The short name to offer for `name`: the initials of its words,
