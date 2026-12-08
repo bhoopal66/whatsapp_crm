@@ -2,7 +2,7 @@
 
 import { useFormatter, useTranslations } from 'next-intl';
 
-import { formatBytes } from '@/lib/server-monitor/format';
+import { formatBytes, serverCpuShare } from '@/lib/server-monitor/format';
 
 /**
  * The screen's number formats, all through next-intl so Arabic and Korean
@@ -37,6 +37,22 @@ export function useMonitorFormat() {
         style: 'percent',
         maximumFractionDigits: 0,
       });
+    },
+    /**
+     * A percent of ONE core as a share of the whole server: "1.8%",
+     * "<0.1%", "0%", "42%"; a dash without cores.
+     */
+    cpuShare(cpuPctOfCore: number, cores: number): string {
+      const share = serverCpuShare(cpuPctOfCore, cores);
+      const percent = (value: number, digits: 0 | 1) =>
+        format.number(value / 100, {
+          style: 'percent',
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits,
+        });
+      if (share === null) return '–';
+      if (share === 'tiny') return t('cpuTiny', { pct: percent(0.1, 1) });
+      return percent(share.value, share.digits);
     },
     count(n: number): string {
       return format.number(n);

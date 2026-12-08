@@ -279,16 +279,13 @@ export function ServerMonitorFigures({
         </Card>
       ) : null}
 
-      <ServicesCard
-        services={view.services}
-        memTotal={host.memTotal}
-        fmt={fmt}
-      />
+      <ServicesCard services={view.services} cores={host.cores} fmt={fmt} />
 
       {view.gateway ? (
         <NumbersCard
           gateway={view.gateway}
           services={view.services}
+          cores={host.cores}
           memberName={memberName}
           fmt={fmt}
         />

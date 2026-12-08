@@ -186,6 +186,27 @@ export function formatUptime(seconds: number): {
 }
 
 /**
+ * A service's or number's CPU as a share of the whole server, from the
+ * collector's percent of ONE core, ready to format as a percent:
+ * - `{ value: 0, digits: 0 }` for zero ("0%");
+ * - `'tiny'` for a non-zero share that rounds to 0.0 ("<0.1%");
+ * - one decimal under 10 ("1.8%"), whole numbers from 10 up ("42%").
+ * null when the server reports no cores.
+ */
+export function serverCpuShare(
+  cpuPctOfCore: number,
+  cores: number
+): { value: number; digits: 0 | 1 } | 'tiny' | null {
+  if (!(cores > 0)) return null;
+  const share = Math.max(0, cpuPctOfCore) / cores;
+  if (share === 0) return { value: 0, digits: 0 };
+  const tenths = Math.round(share * 10) / 10;
+  if (tenths === 0) return 'tiny';
+  if (tenths < 10) return { value: tenths, digits: 1 };
+  return { value: Math.round(share), digits: 0 };
+}
+
+/**
  * The uptime tile's short headline as a message key and its values, so
  * it fits a half-width tile on a phone: "2 d 4 h" from one day up,
  * "3 h 36 min" from one hour, "12 min" under an hour.

@@ -6,6 +6,7 @@ import {
   gatewayHeadroom,
   level,
   memUsed,
+  serverCpuShare,
   serviceLabelKey,
   seriesSummary,
   sortNumbers,
@@ -228,6 +229,31 @@ describe('formatUptime', () => {
   it('is zero for zero or negative seconds', () => {
     expect(formatUptime(0)).toEqual({ days: 0, hours: 0, minutes: 0 });
     expect(formatUptime(-1)).toEqual({ days: 0, hours: 0, minutes: 0 });
+  });
+});
+
+describe('serverCpuShare', () => {
+  it('divides a percent of one core by the cores', () => {
+    // 42 % of one core on 24 cores is 1.75 % of the server.
+    expect(serverCpuShare(42, 24)).toEqual({ value: 1.8, digits: 1 });
+    expect(serverCpuShare(100, 4)).toEqual({ value: 25, digits: 0 });
+  });
+
+  it('keeps one decimal under 10 and whole numbers from 10 up', () => {
+    expect(serverCpuShare(9.94, 1)).toEqual({ value: 9.9, digits: 1 });
+    expect(serverCpuShare(9.96, 1)).toEqual({ value: 10, digits: 0 });
+    expect(serverCpuShare(10.4, 1)).toEqual({ value: 10, digits: 0 });
+    expect(serverCpuShare(2_400, 24)).toEqual({ value: 100, digits: 0 });
+  });
+
+  it('is tiny for a non-zero share that rounds to nothing, 0 for zero', () => {
+    expect(serverCpuShare(1, 24)).toBe('tiny'); // 0.04 %
+    expect(serverCpuShare(2.4, 24)).toEqual({ value: 0.1, digits: 1 });
+    expect(serverCpuShare(0, 24)).toEqual({ value: 0, digits: 0 });
+  });
+
+  it('is null without cores', () => {
+    expect(serverCpuShare(10, 0)).toBeNull();
   });
 });
 

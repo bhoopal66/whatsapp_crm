@@ -11,98 +11,124 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { serviceLabelKey } from '@/lib/server-monitor/format';
+import { level, serviceLabelKey } from '@/lib/server-monitor/format';
 import type { ServiceSample } from '@/lib/server-monitor/snapshot';
 
+import { LevelNote, Meter } from './meter';
 import type { MonitorFormat } from './use-monitor-format';
 
 const DASH = '–';
 
-/** A known service's friendly name, else its raw name in monospace. */
-export function ServiceName({ name }: { name: string }) {
-  const t = useTranslations('Settings.serverMonitor');
-  const key = serviceLabelKey(name);
-  return key ? (
-    <span>{t(key)}</span>
-  ) : (
-    <span className="font-mono text-xs">{name}</span>
-  );
-}
-
-/** What each container and unit uses, heaviest first. */
-export function ServicesCard({
-  services,
-  memTotal,
+function ServiceRow({
+  service: s,
+  cores,
   fmt,
 }: {
-  services: ServiceSample[];
-  memTotal: number;
+  service: ServiceSample;
+  cores: number;
   fmt: MonitorFormat;
 }) {
   const t = useTranslations('Settings.serverMonitor');
-  const rows = [...services].sort((a, b) => b.mem - a.mem);
+  const key = serviceLabelKey(s.key);
+  // A known service's friendly name, else its own name in the same type:
+  // a long one wraps rather than pushing the table wider than a phone.
+  const name = key ? t(key) : s.key;
+
+  let memory = <span className="tabular-nums">{fmt.bytes(s.mem)}</span>;
+  // A bar only against a limit the service has: against the whole
+  // server's memory every row drew an almost empty bar.
+  if (s.memLimit !== null) {
+    const lvl = level('limit', s.mem, s.memLimit);
+    const text = t('memOfLimit', {
+      used: fmt.bytes(s.mem),
+      limit: fmt.bytes(s.memLimit),
+    });
+    memory = (
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="tabular-nums">{text}</span>
+          <LevelNote level={lvl} />
+        </div>
+        <Meter
+          pct={s.memLimit > 0 ? (s.mem / s.memLimit) * 100 : 0}
+          level={lvl}
+          label={`${name}: ${text}`}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <TableRow>
+      <TableCell className="wrap-anywhere whitespace-normal">{name}</TableCell>
+      <TableCell className="whitespace-normal">{memory}</TableCell>
+      <TableCell className="text-end tabular-nums">
+        {s.cpuPct === null ? DASH : fmt.cpuShare(s.cpuPct, cores)}
+      </TableCell>
+    </TableRow>
+  );
+}
+
+/**
+ * What each container and unit uses: the services the screen has a name
+ * for first, heaviest first, then the other containers under their own
+ * names. CPU is a share of the whole server, like the CPU tile.
+ */
+export function ServicesCard({
+  services,
+  cores,
+  fmt,
+}: {
+  services: ServiceSample[];
+  cores: number;
+  fmt: MonitorFormat;
+}) {
+  const t = useTranslations('Settings.serverMonitor');
+  const byMem = [...services].sort((a, b) => b.mem - a.mem);
+  const named = byMem.filter((s) => serviceLabelKey(s.key) !== null);
+  const others = byMem.filter((s) => serviceLabelKey(s.key) === null);
+  const row = (s: ServiceSample) => (
+    <ServiceRow
+      key={`${s.kind}:${s.key}`}
+      service={s}
+      cores={cores}
+      fmt={fmt}
+    />
+  );
 
   return (
     <Card size="sm">
       <CardHeader>
         <CardTitle className="text-sm font-medium">{t('services')}</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-3">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>{t('colService')}</TableHead>
               <TableHead>{t('colMemory')}</TableHead>
               <TableHead className="text-end">{t('colCpu')}</TableHead>
-              <TableHead className="text-end">{t('colTasks')}</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {rows.map((s) => {
-              const share =
-                memTotal > 0 ? Math.min(100, (s.mem / memTotal) * 100) : 0;
-              return (
-                <TableRow key={`${s.kind}:${s.key}`}>
-                  <TableCell className="max-w-56 truncate">
-                    <ServiceName name={s.key} />
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <div
-                        aria-hidden
-                        className="bg-chart-1/15 h-1.5 w-20 shrink-0 overflow-hidden rounded-full"
-                      >
-                        <div
-                          className="bg-chart-1 h-full rounded-full"
-                          style={{ width: `${share}%` }}
-                        />
-                      </div>
-                      <span className="tabular-nums">{fmt.bytes(s.mem)}</span>
-                    </div>
-                    {s.memLimit !== null ? (
-                      <div className="text-muted-foreground mt-0.5 text-xs tabular-nums">
-                        {t('memLimit', { limit: fmt.bytes(s.memLimit) })}
-                      </div>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="text-end tabular-nums">
-                    {s.cpuPct === null ? DASH : fmt.pct(s.cpuPct)}
-                  </TableCell>
-                  <TableCell className="text-end tabular-nums">
-                    {s.tasks === null
-                      ? DASH
-                      : s.tasksLimit !== null
-                        ? t('tasksOf', {
-                            tasks: fmt.count(s.tasks),
-                            limit: fmt.count(s.tasksLimit),
-                          })
-                        : fmt.count(s.tasks)}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
+          {named.length > 0 ? <TableBody>{named.map(row)}</TableBody> : null}
+          {others.length > 0 ? (
+            <TableBody>
+              <TableRow className="border-t hover:bg-transparent">
+                <TableHead
+                  colSpan={3}
+                  scope="colgroup"
+                  className="text-muted-foreground h-auto pt-4 text-xs"
+                >
+                  {t('otherContainers')}
+                </TableHead>
+              </TableRow>
+              {others.map(row)}
+            </TableBody>
+          ) : null}
         </Table>
+        <p className="text-muted-foreground text-xs">
+          {t('cpuShareNote', { cores })}
+        </p>
       </CardContent>
     </Card>
   );

@@ -184,6 +184,56 @@ describe('ServerMonitorFigures', () => {
     expect(html).toContain('NAS share');
   });
 
+  it('lists services by memory and CPU, with no task column', () => {
+    const base = view();
+    const html = render(
+      view({
+        services: [
+          base.services[0],
+          { ...base.services[1], tasks: 12, tasksLimit: 77_142 },
+          {
+            key: 'supabase-db',
+            kind: 'container',
+            mem: 894 * 1024 ** 2,
+            memLimit: null,
+            cpuPct: 42,
+            tasks: 60,
+            tasksLimit: 77_142,
+          },
+        ],
+      })
+    );
+    expect(html).not.toContain('77,142');
+    expect(html).not.toContain('>Tasks<');
+    // 42 % of one core on 24 cores; 17 % of one core.
+    expect(html).toContain('1.8%');
+    expect(html).toContain('0.7%');
+    expect(html).toContain('CPU is the share of the whole server (24 cores).');
+    // A bar only against the service's own limit.
+    expect(html).toContain('6.3 GB of 24 GB');
+    expect(html).toContain('aria-label="WhatsApp gateway: 6.3 GB of 24 GB"');
+    expect(html).not.toContain('aria-label="Database:');
+  });
+
+  it('puts unnamed containers under their own heading, in the same type', () => {
+    const html = render(view());
+    expect(html).toContain('Other containers');
+    expect(html.indexOf('WhatsApp gateway')).toBeLessThan(
+      html.indexOf('Other containers')
+    );
+    expect(html.indexOf('Other containers')).toBeLessThan(
+      html.indexOf('my-sidecar')
+    );
+    const cell = html.match(/<td[^>]*>my-sidecar<\/td>/)?.[0] ?? '';
+    expect(cell).not.toBe('');
+    expect(cell).not.toMatch(/text-xs|font-mono/);
+
+    const base = view();
+    expect(render(view({ services: [base.services[0]] }))).not.toContain(
+      'Other containers'
+    );
+  });
+
   it('explains the empty chart with too little history', () => {
     expect(render(view())).toContain('The chart fills in');
     const two = view({

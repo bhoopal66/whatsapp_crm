@@ -48,11 +48,14 @@ function LimitMeter({
 export function NumbersCard({
   gateway,
   services,
+  cores,
   memberName,
   fmt,
 }: {
   gateway: MonitorGatewayView;
   services: ServiceSample[];
+  /** The server's cores: a number's CPU is shown as a share of them. */
+  cores: number;
   memberName: (userId: string) => string;
   fmt: MonitorFormat;
 }) {
@@ -162,7 +165,11 @@ export function NumbersCard({
                       <span>{t('processes', { count: n.procs })}</span>
                     ) : null}
                     {n.cpuPct !== null ? (
-                      <span>{t('numberCpu', { pct: fmt.pct(n.cpuPct) })}</span>
+                      <span>
+                        {t('numberCpu', {
+                          pct: fmt.cpuShare(n.cpuPct, cores),
+                        })}
+                      </span>
                     ) : null}
                   </div>
                 </>
