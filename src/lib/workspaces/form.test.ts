@@ -2,21 +2,23 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 
 import { addOrCreateMember } from '@/lib/account/add-member';
+import { MAX_MEMBER_NAME_LENGTH } from '@/lib/account/member-details';
 import {
-  MAX_INVITES,
   afterCreatePath,
   badgeFor,
+  canCreateLogin,
+  type InviteRow,
   inviteRowsToPayload,
   isNoLoginError,
+  MAX_INVITES,
   parseWorkspaceBadges,
   planWorkspaceRename,
   shortNameError,
-  workspaceTileLabel,
   suggestPassword,
   suggestShortName,
   validateInviteRows,
   workspaceNameError,
-  type InviteRow,
+  workspaceTileLabel,
 } from './form';
 
 function row(over: Partial<InviteRow> & { id: string }): InviteRow {
@@ -227,6 +229,31 @@ describe('isNoLoginError', () => {
     expect(isNoLoginError('That email already has an account')).toBe(false);
     expect(isNoLoginError('This person is already a member')).toBe(false);
     expect(isNoLoginError(undefined)).toBe(false);
+  });
+});
+
+describe('canCreateLogin', () => {
+  const password = 'Abcdefgh-12345';
+
+  it('needs a name: empty, or only spaces, is not one', () => {
+    expect(canCreateLogin({ fullName: '', password })).toBe(false);
+    expect(canCreateLogin({ fullName: '   ', password })).toBe(false);
+    expect(canCreateLogin({ fullName: ' Sara Ahmed ', password })).toBe(true);
+  });
+
+  it('refuses a name the server would refuse as too long', () => {
+    const atLimit = 'x'.repeat(MAX_MEMBER_NAME_LENGTH);
+    expect(canCreateLogin({ fullName: atLimit, password })).toBe(true);
+    expect(canCreateLogin({ fullName: `${atLimit}x`, password })).toBe(false);
+  });
+
+  it('needs a password of the minimum length', () => {
+    expect(canCreateLogin({ fullName: 'Sara', password: '1234567' })).toBe(
+      false
+    );
+    expect(canCreateLogin({ fullName: 'Sara', password: '12345678' })).toBe(
+      true
+    );
   });
 });
 

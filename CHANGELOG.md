@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: adding a person takes one step
+
+- **One screen, one click.** Settings → Members → Add person asks for everything at once: full name, email, role, team, department and a ready-made password. Press Add person once and the person is added, put in the team and given the department. Before, the name and password only appeared after a first try had failed, and the team and department were set on two other screens.
+- **The login details, ready to send.** After adding, the dialog shows the sign-in page, the email and the password, with a **Copy login details** button. No email is sent and the password is shown only this once, so copy it then. If the email already had a login, the dialog says so: their name and password stay as they were.
+- **A name is required.** The full name is no longer marked optional, in Add person or on the new-workspace screen, and the server refuses to create a login without one: people added without a name showed as "Unnamed" in chats, tasks and reports. Anyone added earlier without a name still shows as "Unnamed" until an owner or admin names them with **Edit details** on their row.
+- **When an email cannot be added,** the answer stays on the form, with a button to create an invitation link instead.
+
 ### Added: Server monitor (Settings → System)
 
 - **What the server is doing, for owners and admins.** Settings has a new group, System, with one page, Server monitor. It shows the server's CPU, memory and disks now, CPU and memory over the last 24 hours, what each service uses, and, for a self-hosted OpenWA gateway, the memory each WhatsApp number's browser takes and roughly how many more numbers fit. It only shows; nothing on it changes the server. English, Arabic and Korean.

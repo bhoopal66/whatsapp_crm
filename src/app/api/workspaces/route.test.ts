@@ -184,6 +184,7 @@ describe('POST /api/workspaces', () => {
             role: 'bank_guest',
             bankCode: 'ENBD',
             password: 'correct-horse',
+            fullName: 'Gus',
           },
           { email: 'dup@example.com', role: 'viewer' },
           { email: 'new@example.com', role: 'agent' },

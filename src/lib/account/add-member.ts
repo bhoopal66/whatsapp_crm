@@ -31,6 +31,8 @@ import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 
 import { ASSIGNABLE_ROLES, type AccountRole } from '@/lib/auth/roles';
 
+import { MAX_MEMBER_NAME_LENGTH, memberNameProblem } from './member-details';
+
 /** Matches the minimum GoTrue enforces, stated here so the caller gets
  *  a useful message instead of a raw provider error. */
 export const MIN_PASSWORD_LENGTH = 8;
@@ -67,9 +69,14 @@ export interface AddMemberInput {
   bankCode?: string | null;
   /** Used, and then required, only when the email has no login yet. */
   password?: string;
-  /** Used only for a new login; an existing one keeps its name. */
+  /** Used, and then required, only for a new login; an existing one
+   *  keeps its name. */
   fullName?: string;
 }
+
+/** The answers for a new login whose name is missing or too long. */
+export const NAME_REQUIRED = 'A name is required to create a login';
+export const NAME_TOO_LONG = `A name can be at most ${MAX_MEMBER_NAME_LENGTH} characters`;
 
 /** The one answer for an address that already has a login the caller
  *  may not add (see `add_workspace_member`, migration 083). */
@@ -153,6 +160,20 @@ async function createLogin(
       error: `No login uses this email yet: set a password of at least ${MIN_PASSWORD_LENGTH} characters to create one`,
     };
   }
+  // After the password, so a caller that sends neither (the new-workspace
+  // invite rows) still reads the answer above, which `isNoLoginError`
+  // matches. A login is never created without a name: the roster, chat
+  // bubbles and call lists show it, and an unnamed person reads "Unnamed"
+  // everywhere. The rule is the one the details dialog applies (167).
+  const fullName = (input.fullName ?? '').trim();
+  const nameProblem = memberNameProblem(fullName);
+  if (nameProblem) {
+    return {
+      ok: false,
+      status: 400,
+      error: nameProblem === 'nameTooLong' ? NAME_TOO_LONG : NAME_REQUIRED,
+    };
+  }
 
   // `email_confirm: true` because an admin typing the address IS the
   // verification, and this deployment has no outbound mail — waiting
@@ -163,7 +184,7 @@ async function createLogin(
       email,
       password,
       email_confirm: true,
-      user_metadata: { full_name: input.fullName?.trim() ?? '' },
+      user_metadata: { full_name: fullName },
     });
 
   if (createError || !created?.user) {
