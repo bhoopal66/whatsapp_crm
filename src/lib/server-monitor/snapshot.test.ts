@@ -146,6 +146,12 @@ describe('parseSnapshot', () => {
     ['a time that is a string', withValue('at', String(AT))],
     ['a time before 2020', withValue('at', 1000)],
     ['an interval under a second', withValue('intervalMs', 5)],
+    ['an interval that is not whole', withValue('intervalMs', 15_000.5)],
+    [
+      'more memory available than there is',
+      withValue('host.memAvailable', 67_000_000_001),
+    ],
+    ['more swap free than there is', withValue('host.swapFree', 2_147_000_001)],
     ['a missing host', without('host')],
     ['no cores', withValue('host.cores', 0)],
     ['half a core', withValue('host.cores', 1.5)],

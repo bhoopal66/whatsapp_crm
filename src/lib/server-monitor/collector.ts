@@ -6,7 +6,9 @@
  * This is the only part of the monitor with host access, so it stays inert:
  * it reads /proc, cgroup v2 files, Docker's container configs and statfs
  * of the configured volumes, and writes nothing but the snapshot file and
- * its `.tmp`. It never spawns a process and never opens a socket. Only
+ * its `.<pid>.tmp`, and deletes nothing but other runs' leftover temp files
+ * of that exact pattern when the service starts. It never spawns a process
+ * and never opens a socket. Only
  * numbers and validated short names reach the file; a command line is
  * reduced to a session id by `parseSessionId`, and the log carries error
  * codes, never a command line, a session id or a /proc path.
@@ -16,7 +18,15 @@
  * syntax only.
  */
 
-import { open, readdir, rename, statfs, writeFile } from 'node:fs/promises';
+import {
+  open,
+  readdir,
+  rename,
+  statfs,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
+import { basename, dirname } from 'node:path';
 
 import {
   containerIdFromCgroup,
@@ -46,6 +56,7 @@ import {
   NAME_RE,
   SNAPSHOT_MAX_BYTES,
   SNAPSHOT_VERSION,
+  parseHistoryPoint,
   parseSnapshot,
 } from './snapshot';
 import type {
@@ -166,8 +177,10 @@ export interface MonitorIo {
   /** The names in a directory. */
   listDir: (path: string) => Promise<string[]>;
   statfs: (path: string) => Promise<StatfsResult>;
-  /** Writes `<file>.tmp` with mode 0o640, then renames it over `file`. */
+  /** Writes `<file>.<pid>.tmp` with mode 0o640, then renames it over `file`. */
   writeAtomic: (file: string, data: string) => Promise<void>;
+  /** Deletes one file; only ever a leftover temp file (`isLeftoverTemp`). */
+  remove: (path: string) => Promise<void>;
   /** Wall clock, ms since 1970: what the snapshot is stamped with. */
   now: () => number;
   /** Monotonic clock, ms: what rates are measured with. */
@@ -203,15 +216,64 @@ async function readCapped(path: string, maxBytes: number): Promise<string> {
   }
 }
 
+/**
+ * The temp file a write goes through. It carries the writer's pid so a
+ * `--once` run beside the service never truncates the other's half-written
+ * file.
+ */
+export function tempPath(file: string, pid: number): string {
+  return `${file}.${pid}.tmp`;
+}
+
+/** `<base>.<digits>.tmp` of another process: a stopped write's leftover. */
+export function isLeftoverTemp(
+  name: string,
+  base: string,
+  ownPid: number
+): boolean {
+  const prefix = `${base}.`;
+  if (!name.startsWith(prefix) || !name.endsWith('.tmp')) return false;
+  const pid = name.slice(prefix.length, -'.tmp'.length);
+  return /^\d{1,10}$/.test(pid) && pid !== String(ownPid);
+}
+
+/**
+ * Removes the leftover temp files of the snapshot (`isLeftoverTemp`) from
+ * its own folder, nothing else. Never throws: a leftover only costs space.
+ */
+export async function removeLeftoverTemps(
+  file: string,
+  ownPid: number,
+  io: MonitorIo
+): Promise<void> {
+  const dir = dirname(file);
+  const base = basename(file);
+  let names: string[];
+  try {
+    names = await io.listDir(dir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (!isLeftoverTemp(name, base, ownPid)) continue;
+    try {
+      await io.remove(`${dir === '/' ? '' : dir}/${name}`);
+    } catch {
+      // Gone already, or not ours to remove.
+    }
+  }
+}
+
 export const nodeIo: MonitorIo = {
   readText: readCapped,
   listDir: (path) => readdir(path),
   statfs: (path) => statfs(path),
   writeAtomic: async (file, data) => {
-    const tmp = `${file}.tmp`;
+    const tmp = tempPath(file, process.pid);
     await writeFile(tmp, data, { mode: 0o640 });
     await rename(tmp, file);
   },
+  remove: (path) => unlink(path),
   now: () => Date.now(),
   mono: () => performance.now(),
   timer: (ms, fn) => {
@@ -230,12 +292,22 @@ const DOCKER_CONTAINERS = '/var/lib/docker/containers';
 const FILE_MAX = 1024 * 1024;
 const STATFS_TIMEOUT_MS = 3_000;
 const FIRST_CPU_GAP_MS = 1_000;
-/** The gateway pass (every browser's smaps_rollup) runs every 4th tick. */
-const GATEWAY_EVERY = 4;
+/** How often the gateway pass (every browser's smaps_rollup) may run. */
+const GATEWAY_PERIOD_MS = 60_000;
+
+/**
+ * The gateway pass runs every this many ticks: about once a minute at any
+ * interval (every 12th at 5 s, every 4th at 15 s, every tick from 60 s).
+ */
+export function gatewayEvery(intervalMs: number): number {
+  return Math.max(1, Math.ceil(GATEWAY_PERIOD_MS / intervalMs));
+}
 /** CLK_TCK: /proc/<pid>/stat counts CPU time in hundredths of a second. */
 const TICKS_PER_SECOND = 100;
 const LOG_EVERY_MS = 60_000;
 const DAY_MS = 86_400_000;
+/** A container's cached name is re-read after this long. */
+const NAME_TTL_MS = 10 * 60_000;
 /** The contract's ceilings for a byte figure and a task count. */
 const MAX_BYTES_VALUE = 2 ** 53;
 const MAX_COUNT = 10_000_000;
@@ -302,9 +374,10 @@ export function createCollector(
 ): Collector {
   let prevCpu: CpuTimes | null = null;
   const pendingStatfs = new Set<string>();
-  const containerNames = new Map<string, string>();
+  const containerNames = new Map<string, { name: string; at: number }>();
   let prevServiceCpu = new Map<string, { usage: number; at: number }>();
   let tickCount = 0;
+  const gatewayTicks = gatewayEvery(config.intervalMs);
   let gateway: GatewaySample | null = null;
   let prevProcs: Map<number, { sid: string; ticks: number }> | null = null;
   let prevScanAt = 0;
@@ -361,7 +434,11 @@ export function createCollector(
       cores: stat.cores,
       load: need(parseLoadavg(loadavg)),
       cpuPct: r1(cpuPct),
-      ...mem,
+      // The contract refuses more free than there is; never send it.
+      memTotal: mem.memTotal,
+      memAvailable: Math.min(mem.memAvailable, mem.memTotal),
+      swapTotal: mem.swapTotal,
+      swapFree: Math.min(mem.swapFree, mem.swapTotal),
     };
   }
 
@@ -414,11 +491,14 @@ export function createCollector(
 
   async function containerName(id: string): Promise<string> {
     const cached = containerNames.get(id);
-    if (cached !== undefined) return cached;
+    // Re-read now and then: `docker rename` keeps the container's id.
+    if (cached !== undefined && io.mono() - cached.at < NAME_TTL_MS) {
+      return cached.name;
+    }
     const json = await tryRead(`${DOCKER_CONTAINERS}/${id}/config.v2.json`);
     const name = json === null ? null : parseContainerName(json);
-    if (name === null) return `container-${id.slice(0, 12)}`;
-    containerNames.set(id, name);
+    if (name === null) return cached?.name ?? `container-${id.slice(0, 12)}`;
+    containerNames.set(id, { name, at: io.mono() });
     return name;
   }
 
@@ -638,10 +718,21 @@ export function createCollector(
 
   function closeBucket(b: Bucket) {
     const start = b.index * HISTORY_STEP_MS;
-    const last = history[history.length - 1];
-    // Strictly oldest first: the contract refuses anything else.
-    if (last !== undefined && start <= last[0]) return;
-    history.push([start, r1(b.cpuSum / b.n), r1(b.cpuMax), r1(b.memSum / b.n)]);
+    // One point the contract refuses would void every snapshot for a day.
+    const point = parseHistoryPoint([
+      start,
+      r1(b.cpuSum / b.n),
+      r1(b.cpuMax),
+      r1(b.memSum / b.n),
+    ]);
+    if (point === null) return;
+    // Strictly oldest first: the contract refuses anything else. A clock
+    // that went back leaves points "from the future"; they go, or nothing
+    // would be added until the clock caught up with them.
+    while (history.length > 0 && history[history.length - 1][0] >= start) {
+      history.pop();
+    }
+    history.push(point);
     if (history.length > MAX_HISTORY) history = history.slice(-MAX_HISTORY);
   }
 
@@ -693,7 +784,7 @@ export function createCollector(
 
   async function tick(): Promise<boolean> {
     try {
-      const runGateway = tickCount % GATEWAY_EVERY === 0;
+      const runGateway = tickCount % gatewayTicks === 0;
       tickCount += 1;
       let host: HostSample;
       try {
@@ -794,7 +885,11 @@ export function startMonitor(
     const wait = Math.max(0, config.intervalMs - (io.mono() - started));
     cancel = io.timer(wait, () => void loop());
   };
-  void collector.restore().then(loop);
+  // Only the service clears leftovers: a `--once` run beside it could
+  // otherwise delete the service's temp file between write and rename.
+  void removeLeftoverTemps(config.file, process.pid, io)
+    .then(() => collector.restore())
+    .then(loop);
   return {
     stop: () => {
       stopped = true;

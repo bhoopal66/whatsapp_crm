@@ -178,6 +178,18 @@ describe('parseSessionId', () => {
     expect(parseSessionId('', DIR)).toBeNull();
   });
 
+  it('takes only a uuid, never a folder named after a number or a person', () => {
+    for (const name of ['971500000000', 'ahmed', `${SID}x`, SID.slice(1)]) {
+      expect(
+        parseSessionId(`chrome --user-data-dir=${DIR}/session-${name}`, DIR)
+      ).toBeNull();
+    }
+    const upper = SID.toUpperCase();
+    expect(
+      parseSessionId(`chrome --user-data-dir=${DIR}/session-${upper}`, DIR)
+    ).toBe(upper);
+  });
+
   it('returns only the id, never another part of the command line', () => {
     const cmd = `chrome --token=s3cret --user-data-dir=${DIR}/session-${SID} --proxy-server=10.0.0.1:3128`;
     const id = parseSessionId(cmd, DIR);
