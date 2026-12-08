@@ -114,7 +114,7 @@ import {
   appendConversationPage,
   type ConversationCursor,
 } from '@/lib/inbox/pagination';
-import { myChatsEmpty } from '@/lib/inbox/my-chats';
+import { myChatsEmpty, showsInboxViewSwitch } from '@/lib/inbox/my-chats';
 import {
   ATTENTION_LIMIT,
   countNeedingAttention,
@@ -2083,7 +2083,9 @@ export function ConversationList({
     <div className="border-wa-divider bg-wa-panel flex h-full w-full flex-col border-e lg:w-80 2xl:w-96">
       {/* Search + Filter */}
       <div className="space-y-2 px-3 pt-3 pb-2">
-        {!hrHeaderOn && <TeamViewSwitch screen="inbox" teamView={teamView} />}
+        {showsInboxViewSwitch({ hrHeader: hrHeaderOn, campaignOnly }) && (
+          <TeamViewSwitch screen="inbox" teamView={teamView} />
+        )}
         {hrHeader?.title}
         <div className="flex items-center gap-1">
           <div className="relative min-w-0 flex-1">

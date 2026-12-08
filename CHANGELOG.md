@@ -21,6 +21,7 @@ and polish.
 - **The numbers on the side menu.** The Inbox number counts My chats. When the team has more unread than that, the team's figure stands beside it as a second, outlined number. Owners and admins now get that second number too (their two figures used to be the same).
 - **Links that count everyone's chats** (the "Needs your attention" tiles on the home page, the WhatsApp inbox rows and shared chat cards in team chat) open the Team tab for owners and admins, as they already did for team leaders, so the list matches the number.
 - **An empty My chats says why:** "No chats are assigned to you. The other chats are under Team." A search there looks only in My chats; when it finds nothing it says so and points to Team, where the customer's chat may be.
+- **The Campaign inbox has no switch.** It is neither view: the chats there are the ones the bot is answering, assigned to nobody. It lists them for owners and admins as before.
 - No migration. Who can open which chat has not changed: this is only about which list shows a chat, and a link to a chat that is not yours still opens it.
 
 ### Changed: adding a person takes one step
