@@ -31,6 +31,11 @@
  * restart a row is tried once more than its spacing says, which costs
  * one gateway read.
  *
+ * A pass reads every such row of the day (a page at a time, up to
+ * `RETRY_SCAN`) and tries at most `RETRY_BATCH` of the due ones, the one
+ * tried longest ago first, so a row waits its turn and is not passed
+ * over.
+ *
  * Message ids spell out phone numbers: logs and results carry our row
  * ids only.
  */
@@ -51,8 +56,14 @@ import { fetchInboundMessage, getMediaUrl } from './provider';
 export const RETRY_FIRST_AFTER_MS = 60_000;
 /** A message older than this is not tried again. */
 export const RETRY_GIVE_UP_AFTER_MS = 24 * 60 * 60_000;
-/** Rows read in one pass, newest first: what the spacing picks from. */
-export const RETRY_SCAN = 200;
+/** Rows read per request: well under the API's row cap (1000). */
+export const RETRY_PAGE = 200;
+/**
+ * The most rows one pass reads, newest first. A day of messages without
+ * a file is a handful; past this many something is wrong at the gateway,
+ * and the newest are the ones most likely to get their file.
+ */
+export const RETRY_SCAN = 2000;
 /** Rows tried in one pass. */
 export const RETRY_BATCH = 25;
 /** No new row is started this long after a pass began. */
@@ -103,12 +114,12 @@ export interface MissingMediaRow {
   channel_id: string | null;
   message_id: string | null;
   media_type: string | null;
-  content_text: string | null;
   created_at: string;
 }
 
+/** Never `content_text`: an attachment's text is its caption, which this has no use for. */
 export const MISSING_MEDIA_COLUMNS =
-  'id, conversation_id, channel_id, message_id, media_type, content_text, created_at';
+  'id, conversation_id, channel_id, message_id, media_type, created_at';
 
 export type RetryOutcome =
   /** The row has its file now. */
@@ -131,6 +142,12 @@ export interface RetryResult {
   outcome: RetryOutcome;
   /** Bytes, when the gateway said. */
   fileSize?: number | null;
+  /**
+   * The file's own name, when the gateway gave one. The customer chose
+   * it: the by-hand tool shows it for the one customer asked about, and
+   * it is never logged.
+   */
+  fileName?: string | null;
   /** Why not, in the gateway's own words (bounded). Never a link or a token. */
   reason?: string;
 }
@@ -144,29 +161,50 @@ export interface RetrySummary {
   results: RetryResult[];
 }
 
+export interface MissingMediaRead {
+  rows: MissingMediaRow[];
+  /** False when the read stopped at `RETRY_SCAN` with more rows behind it. */
+  complete: boolean;
+}
+
 /**
  * Customer messages on Whapi that should have a file, have none, and are
- * old enough to try again and young enough to be worth it: the newest
- * `RETRY_SCAN` of them. Served by `idx_messages_created_at` (058): a
- * range over one day of rows.
+ * old enough to try again and young enough to be worth it. All of them,
+ * read a page at a time, newest first; past `RETRY_SCAN` the read stops
+ * and says so. Served by `idx_messages_created_at` (058): a range over
+ * one day of rows.
+ *
+ * Messages of one album carry the same second, so the order ends on the
+ * id: without it a page boundary could pass a row over. A row can still
+ * move between two pages while they are read (a message that arrives
+ * late with an old time), so each row is kept once.
  */
 export async function findMissingInboundMedia(
   db: SupabaseClient,
   nowMs: number = Date.now()
-): Promise<MissingMediaRow[]> {
-  const { data, error } = await db
-    .from('messages')
-    .select(MISSING_MEDIA_COLUMNS)
-    .eq('sender_type', 'customer')
-    .eq('provider', 'whapi')
-    .in('content_type', [...MEDIA_CONTENT_TYPES])
-    .is('media_url', null)
-    .gte('created_at', new Date(nowMs - RETRY_GIVE_UP_AFTER_MS).toISOString())
-    .lte('created_at', new Date(nowMs - RETRY_FIRST_AFTER_MS).toISOString())
-    .order('created_at', { ascending: false })
-    .limit(RETRY_SCAN);
-  if (error) throw new Error(`messages: ${error.message}`);
-  return (data ?? []) as MissingMediaRow[];
+): Promise<MissingMediaRead> {
+  const rows = new Map<string, MissingMediaRow>();
+  for (let from = 0; from < RETRY_SCAN; from += RETRY_PAGE) {
+    const { data, error } = await db
+      .from('messages')
+      .select(MISSING_MEDIA_COLUMNS)
+      .eq('sender_type', 'customer')
+      .eq('provider', 'whapi')
+      .in('content_type', [...MEDIA_CONTENT_TYPES])
+      .is('media_url', null)
+      .gte('created_at', new Date(nowMs - RETRY_GIVE_UP_AFTER_MS).toISOString())
+      .lte('created_at', new Date(nowMs - RETRY_FIRST_AFTER_MS).toISOString())
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, from + RETRY_PAGE - 1);
+    if (error) throw new Error(`messages: ${error.message}`);
+    const page = (data ?? []) as MissingMediaRow[];
+    for (const row of page) rows.set(row.id, row);
+    if (page.length < RETRY_PAGE) {
+      return { rows: [...rows.values()], complete: true };
+    }
+  }
+  return { rows: [...rows.values()], complete: false };
 }
 
 function reasonOf(error: unknown): string {
@@ -258,10 +296,11 @@ async function retryOne(
   // is asked for here first, so a refusal is this row's outcome and not
   // an error line in the log on every pass.
   const media: NormalizedMedia = message.media;
+  const fileName = media.filename ?? null;
   let fileSize = media.fileSize ?? null;
   let learnedType: string | null = null;
   if (!media.link) {
-    if (!media.id) return { rowId: row.id, outcome: 'no_file' };
+    if (!media.id) return { rowId: row.id, outcome: 'no_file', fileName };
     try {
       const info = await getMediaUrl({ channel, mediaId: media.id });
       fileSize = fileSize ?? info.fileSize;
@@ -271,11 +310,14 @@ async function retryOne(
         rowId: row.id,
         outcome: 'no_file',
         fileSize,
+        fileName,
         reason: reasonOf(err),
       };
     }
   }
-  if (dryRun) return { rowId: row.id, outcome: 'available', fileSize };
+  if (dryRun) {
+    return { rowId: row.id, outcome: 'available', fileSize, fileName };
+  }
 
   // Stored as arrival stores it: our own copy when the number keeps
   // copies, else the gateway's link or our proxy.
@@ -289,6 +331,7 @@ async function retryOne(
       rowId: row.id,
       outcome: 'failed',
       fileSize,
+      fileName,
       reason: 'the file could not be stored',
     };
   }
@@ -307,7 +350,14 @@ async function retryOne(
     .select('id');
   if (error) throw new Error(`messages update: ${error.message}`);
   if (!updated || updated.length === 0) {
-    return { rowId: row.id, outcome: 'filled', fileSize };
+    // The row has a file from elsewhere (another pass or the by-hand
+    // tool, which store the same file under the same path), or the row
+    // is gone. A copy made for a row that was deleted in these seconds
+    // (its customer erased) is left in the bucket with nothing pointing
+    // at it. It is not removed here: telling it from a copy another row
+    // uses takes the erasure's own check of every table
+    // (`privacy_erase_objects_pending`).
+    return { rowId: row.id, outcome: 'filled', fileSize, fileName };
   }
 
   // Filed as arrival files it. The row has its file either way.
@@ -330,7 +380,39 @@ async function retryOne(
       reasonOf(err)
     );
   }
-  return { rowId: row.id, outcome: 'stored', fileSize };
+  return { rowId: row.id, outcome: 'stored', fileSize, fileName };
+}
+
+/** What the by-hand tool says for each outcome. */
+const OUTCOME_WORDS: Record<RetryOutcome, string> = {
+  stored: 'stored, and filed if it is a document or photo',
+  available: 'Whapi has the file now; --apply would store it',
+  no_file: 'Whapi still has no file for it',
+  gone: 'Whapi no longer has the message',
+  no_channel: 'its Whapi number is no longer connected',
+  filled: 'has a file already; left alone',
+  failed: 'failed; try again',
+};
+
+/**
+ * One line of the by-hand tool's report
+ * (`scripts/repair-whapi-media.ts`): the start of our row id, when the
+ * message came, its kind, what happened and the size. The file's own
+ * name only with `showName`, which the tool sets when one customer was
+ * asked about. Never the message's text, a link or a token: neither a
+ * row nor a result holds one.
+ */
+export function retryReportLine(
+  row: MissingMediaRow,
+  result: RetryResult,
+  showName: boolean
+): string {
+  const name =
+    showName && result.fileName ? ` "${logText(result.fileName, 80)}"` : '';
+  const size =
+    typeof result.fileSize === 'number' ? `, ${result.fileSize} bytes` : '';
+  const why = result.reason ? ` (${result.reason})` : '';
+  return `${row.id.slice(0, 8)} ${row.created_at.slice(0, 19)}Z ${row.media_type ?? 'unknown type'}${name}: ${OUTCOME_WORDS[result.outcome]}${why}${size}`;
 }
 
 /** When this process last tried each row that is still missing its file. */
@@ -341,15 +423,18 @@ const NEVER_AGAIN = Number.POSITIVE_INFINITY;
 /**
  * One pass: read the rows still missing a file, try the ones that are
  * due, and remember when. The row tried longest ago goes first (one
- * never tried before any other), so when more are due than a pass
- * takes, every one gets its turn.
+ * never tried before any other, the newest of those first), so when
+ * more are due than a pass takes, every one gets its turn.
  */
 export async function runInboundMediaRetry(
   db: SupabaseClient,
   nowMs: number = Date.now(),
   tried: Map<string, number> = lastTried
 ): Promise<RetrySummary> {
-  const candidates = await findMissingInboundMedia(db, nowMs);
+  const { rows: candidates, complete } = await findMissingInboundMedia(
+    db,
+    nowMs
+  );
   const due = candidates
     .filter((row) =>
       isRetryDue(Date.parse(row.created_at), nowMs, tried.get(row.id))
@@ -361,9 +446,17 @@ export async function runInboundMediaRetry(
   });
 
   // A row that is no longer read has its file, or is past a day old.
-  const stillMissing = new Set(candidates.map((row) => row.id));
-  for (const id of [...tried.keys()]) {
-    if (!stillMissing.has(id)) tried.delete(id);
+  // When the read stopped at its ceiling a row can be missing from it for
+  // neither reason, so nothing is forgotten in that pass.
+  if (complete) {
+    const stillMissing = new Set(candidates.map((row) => row.id));
+    for (const id of [...tried.keys()]) {
+      if (!stillMissing.has(id)) tried.delete(id);
+    }
+  } else {
+    console.warn(
+      `[inbound-media-retry] more than ${RETRY_SCAN} messages of the last day have no file: only the newest ${RETRY_SCAN} are looked at`
+    );
   }
   // A message the gateway no longer has will not come back.
   for (const result of results) {

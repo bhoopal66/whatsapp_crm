@@ -1197,9 +1197,10 @@ async function runInboundMessage(
   // The worker downloads the recorded URL with no credentials, so only a
   // copy in our own bucket is recorded here. When the number opted out
   // of mirroring (039), the mirror failed or the file is over its size
-  // cap, `mediaUrl` is our proxy path (Meta) or the gateway's link, and a
-  // Whapi `/media/` link needs the channel token, so recording it files a
-  // document the NAS can never fetch. That case is filed by `fileWithDurableCopy`, which makes its
+  // cap, `mediaUrl` is our proxy path (a file found by its media id:
+  // Meta's always, Whapi's when its message carried no link) or the
+  // gateway's link, and a Whapi `/media/` link needs the channel token,
+  // so recording it files a document the NAS can never fetch. That case is filed by `fileWithDurableCopy`, which makes its
   // own copy first (the message row keeps the link it has). It can take
   // up to 20 s, so it runs on each exit below, after the inbox and the
   // fan-out, and goes to `later` when the route collects it: awaited
@@ -1932,8 +1933,9 @@ export async function fileInboundAttachment(args: {
         admin: supabaseAdmin(),
         channel: () => channel,
         media: {
-          // The link the message row already holds. Our proxy path
-          // (Meta) is no link to download: the media id is asked again.
+          // The link the message row already holds. Our proxy path (Meta,
+          // or a Whapi file found by its id) is no link to download: the
+          // media id is asked again.
           link: mediaUrl.startsWith('/') ? (media.link ?? null) : mediaUrl,
           id: media.id,
           objectId: media.id ?? message.id,

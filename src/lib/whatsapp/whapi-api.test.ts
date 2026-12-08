@@ -428,22 +428,24 @@ describe('getMediaUrl', () => {
     })
   })
 
-  it('still takes a JSON description of the file: either `link` or `url`, with a NaN-guarded size', async () => {
+  it('still takes a JSON description of a file in Whapi\'s own store: either `link` or `url`, with a NaN-guarded size', async () => {
     const json = { 'content-type': 'application/json; charset=utf-8' }
+    const stored = 'https://s3.eu-central-1.wasabisys.com/in-files/ch1/x.jpg'
     fetchMock.mockResolvedValue(
-      file(JSON.stringify({ link: 'https://s3/x.jpg', mime_type: 'image/jpeg', file_size: '2048' }), json),
+      file(JSON.stringify({ link: stored, mime_type: 'image/jpeg', file_size: '2048' }), json),
     )
     await expect(getMediaUrl({ token: 't', mediaId: 'm1' })).resolves.toEqual({
-      url: 'https://s3/x.jpg',
+      url: stored,
       mimeType: 'image/jpeg',
       fileSize: 2048,
     })
 
+    const other = 'https://s3.wasabisys.com/in-files/ch1/y.bin'
     fetchMock.mockResolvedValue(
-      file(JSON.stringify({ url: 'https://s3/y.bin', file_size: 'unknown' }), json),
+      file(JSON.stringify({ url: other, file_size: 'unknown' }), json),
     )
     await expect(getMediaUrl({ token: 't', mediaId: 'm2' })).resolves.toMatchObject({
-      url: 'https://s3/y.bin',
+      url: other,
       mimeType: 'application/octet-stream',
       fileSize: null,
     })
@@ -458,6 +460,18 @@ describe('getMediaUrl', () => {
       JSON.stringify({ link: 'https://gate.whapi.cloud/media/someone-elses-file' }),
     ],
     ['a document whose link is no URL', JSON.stringify({ link: 'not a url' })],
+    [
+      'a document naming a page anywhere else, which would be stored as the customer\'s file',
+      JSON.stringify({ url: 'https://example.com/page', mime_type: 'application/pdf' }),
+    ],
+    [
+      'a document naming a file store that is not Whapi\'s',
+      JSON.stringify({ link: 'https://s3.amazonaws.com/in-files/ch1/x.jpg' }),
+    ],
+    [
+      'a document naming Whapi\'s store outside its inbound files',
+      JSON.stringify({ link: 'https://s3.eu-central-1.wasabisys.com/other/x.jpg' }),
+    ],
   ])('treats %s as the file a customer sent', async (_name, body) => {
     fetchMock.mockResolvedValue(file(body, { 'content-type': 'application/json' }))
     await expect(getMediaUrl({ token: 't', mediaId: 'm3' })).resolves.toEqual({

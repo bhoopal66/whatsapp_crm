@@ -1094,7 +1094,10 @@ const MEDIA_DESCRIPTION_MAX_BYTES = 64 * 1024
  * PDF) and left the attachment without a file; it went unnoticed because
  * auto-download puts a `link` on almost every inbound message and this is
  * then never called. A short JSON answer that names a `link` or `url`
- * elsewhere is still taken as a description of the file.
+ * in Whapi's own file store is still taken as a description of the file.
+ * Nothing else a JSON body names is followed: the body can be a JSON
+ * file a customer sent, and a link in it would be fetched and stored as
+ * that customer's document.
  *
  * A file the gate does not hold is a 404 (`WhapiError`, "specified media
  * not found"): WhatsApp never handed it over, or its 30 days are up.
@@ -1153,16 +1156,19 @@ export async function getMediaUrl(
     (typeof data?.url === 'string' && data.url) ||
     null
   if (!data || !url) return theFile
-  // A described link is never one that takes the channel token: the only
-  // gate file this id may open is its own (`theFile`). The body can be a
-  // customer's JSON document, so what it names is not trusted.
+  // A description is followed only into Whapi's own file store, where the
+  // gate keeps inbound files. The body can be a customer's JSON document,
+  // so what it names is not trusted: a link anywhere else would be fetched
+  // and stored as the customer's file, and one on the gate itself would
+  // take the channel token (the only gate file this id may open is its
+  // own, `theFile`).
   let described: URL
   try {
     described = new URL(url)
   } catch {
     return theFile
   }
-  if (isWhapiMediaHost(described)) return theFile
+  if (!isWhapiFileStoreUrl(described)) return theFile
 
   const size = Number(data.file_size ?? data.size)
   return {

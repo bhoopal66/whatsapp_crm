@@ -15,19 +15,20 @@
  *              and file it in the customer's documents.
  *
  * `--phone` takes the last digits of one customer's number (6 or more)
- * and prints that customer's file names. `--all` looks at every customer
- * and prints row ids and kinds only. `--hours` is how far back to look
- * (default 24, at most 720: Whapi keeps a file for about 30 days).
+ * and prints that customer's file names, as the gateway gives them.
+ * `--all` looks at every customer and prints row ids and kinds only.
+ * `--hours` is how far back to look (default 24, the day the app covers
+ * by itself; at most 720: Whapi keeps a file for about 30 days). One run
+ * takes the oldest 200 such messages.
  *
  * A file Whapi does not hold cannot be fetched by anyone ("still has no
  * file"). It can still turn up (2026-12-07: half an hour late); if it
  * does not, the customer has to send it again.
  *
  * Printed: our row ids, kinds, sizes, and with `--phone` the file names.
- * Never a token, a link or message text.
+ * Never a token, a link or message text: a row's own text is not read,
+ * because for a photo, a video or a voice note it is the caption.
  */
-import { logText } from '../src/lib/log-text';
-
 try {
   process.loadEnvFile('.env.local');
 } catch {
@@ -36,6 +37,9 @@ try {
 
 const USAGE =
   'usage: npx tsx scripts/repair-whapi-media.ts (--phone <last digits, 6 or more> | --all) [--hours <1-720>] [--apply]';
+
+/** Messages one run takes, oldest first. */
+const MOST = 200;
 
 async function main() {
   const args = process.argv.slice(2);
@@ -61,7 +65,7 @@ async function main() {
 
   // Imported after loadEnv: encryption.ts reads ENCRYPTION_KEY at load.
   const { createClient } = await import('@supabase/supabase-js');
-  const { MISSING_MEDIA_COLUMNS, retryInboundMedia } =
+  const { MISSING_MEDIA_COLUMNS, retryInboundMedia, retryReportLine } =
     await import('../src/lib/whatsapp/inbound-media-retry');
   type Row = Parameters<typeof retryInboundMedia>[1][number];
 
@@ -114,39 +118,24 @@ async function main() {
     .is('media_url', null)
     .gte('created_at', new Date(Date.now() - hours * 3600_000).toISOString())
     .order('created_at', { ascending: true })
-    .limit(200);
+    .limit(MOST);
   if (conversationIds) query = query.in('conversation_id', conversationIds);
   const { data, error } = await query;
   if (error) throw new Error(`messages: ${error.message}`);
   const rows = (data ?? []) as unknown as Row[];
   console.log(
-    `${rows.length} inbound Whapi message(s) without a file in the last ${hours} h${all ? '' : ' for that customer'}`
+    `${rows.length} inbound Whapi message(s) without a file in the last ${hours} h${all ? '' : ' for that customer'}${rows.length === MOST ? ` (the oldest ${MOST}; there may be more)` : ''}`
   );
   if (rows.length === 0) return;
 
   const results = await retryInboundMedia(db, rows, { dryRun: !apply });
   const byRow = new Map(rows.map((row) => [row.id, row]));
-  const WORDS: Record<string, string> = {
-    stored: 'stored, and filed if it is a document or photo',
-    available: 'Whapi has the file now; --apply would store it',
-    no_file: 'Whapi still has no file for it',
-    gone: 'Whapi no longer has the message',
-    no_channel: 'its Whapi number is no longer connected',
-    filled: 'has a file already; left alone',
-    failed: 'failed; try again',
-  };
   let done = 0;
   for (const result of results) {
-    const row = byRow.get(result.rowId)!;
-    // A document's text is its file name or its caption: shown only for
-    // the one customer the operator asked about.
-    const name = all ? '' : ` "${logText(row.content_text ?? '', 80)}"`;
-    const size =
-      typeof result.fileSize === 'number' ? `, ${result.fileSize} bytes` : '';
-    const why = result.reason ? ` (${result.reason})` : '';
-    console.log(
-      `${row.id.slice(0, 8)} ${row.created_at.slice(0, 19)}Z ${row.media_type ?? 'unknown type'}${name}: ${WORDS[result.outcome] ?? result.outcome}${why}${size}`
-    );
+    // The file's own name, as the gateway gives it, and only for the one
+    // customer the operator asked about. Never the row's text (it is not
+    // read): for a photo, a video or a voice note that is the caption.
+    console.log(retryReportLine(byRow.get(result.rowId)!, result, !all));
     if (result.outcome === 'stored' || result.outcome === 'available') done++;
   }
   console.log(

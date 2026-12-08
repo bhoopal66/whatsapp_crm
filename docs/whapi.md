@@ -463,6 +463,10 @@ npx tsx scripts/repair-whapi-media.ts --all --hours 72
 npx tsx scripts/repair-whapi-media.ts --phone <last 6+ digits> --hours 72 --apply
 ```
 
+With `--phone` the tool prints that customer's file names. It never
+prints message text (a photo's caption is not read), a link or a token.
+One run takes the oldest 200 such messages.
+
 A file Whapi never gets cannot be fetched by anyone: the customer has to
 send it again.
 

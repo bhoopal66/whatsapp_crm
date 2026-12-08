@@ -32,13 +32,16 @@ vi.mock('./inbound-pipeline', () => ({
 }));
 
 import {
+  MISSING_MEDIA_COLUMNS,
   RETRY_BATCH,
   RETRY_BUDGET_MS,
+  RETRY_PAGE,
   RETRY_SCAN,
   findMissingInboundMedia,
   isRetryDue,
   retryGapMs,
   retryInboundMedia,
+  retryReportLine,
   runInboundMediaRetry,
   type MissingMediaRow,
 } from './inbound-media-retry';
@@ -55,17 +58,38 @@ type Call = {
   filters: unknown[][];
 };
 
-/** A stand-in for the query builder: records each call, answers per table and verb. */
+/**
+ * The rows the messages read finds, in the order the database gives them,
+ * or an answer as it is (an error). A function is asked on each read
+ * (`n` counts them from 0), for rows that change between two pages.
+ */
+type MessagesAnswer = Answer | ((n: number) => MissingMediaRow[]);
+
+/**
+ * A stand-in for the query builder: records each call, answers per table
+ * and verb. A messages read with `.range(from, to)` gets those rows of
+ * the fixture, as PostgREST would.
+ */
 function fakeDb(answers: {
-  messages?: Answer;
+  messages?: MessagesAnswer;
   conversations?: Answer;
   update?: Answer;
 }) {
   const calls: Call[] = [];
+  let messageReads = 0;
   const builder = (call: Call) => {
     calls.push(call);
     const chain: Record<string, unknown> = {};
-    for (const verb of ['eq', 'in', 'is', 'gte', 'lte', 'order', 'limit']) {
+    for (const verb of [
+      'eq',
+      'in',
+      'is',
+      'gte',
+      'lte',
+      'order',
+      'range',
+      'limit',
+    ]) {
       chain[verb] = (...args: unknown[]) => {
         call.filters.push([verb, ...args]);
         return chain;
@@ -75,6 +99,19 @@ function fakeDb(answers: {
       call.filters.push(['select', ...args]);
       return chain;
     };
+    const messagesAnswer = (): Answer => {
+      const given = answers.messages ?? { data: [], error: null };
+      const all =
+        typeof given === 'function' ? given(messageReads++) : given.data;
+      if (typeof given !== 'function' && given.error) return given;
+      if (!Array.isArray(all)) return { data: all, error: null };
+      const range = call.filters.find((f) => f[0] === 'range');
+      const limit = call.filters.find((f) => f[0] === 'limit');
+      const [from, to] = range
+        ? (range.slice(1) as [number, number])
+        : [0, limit ? (limit[1] as number) - 1 : all.length - 1];
+      return { data: all.slice(from, to + 1), error: null };
+    };
     chain.then = (
       resolve: (a: Answer) => unknown,
       reject: (e: unknown) => unknown
@@ -83,7 +120,7 @@ function fakeDb(answers: {
         call.op === 'update'
           ? (answers.update ?? { data: [{ id: 'row-1' }], error: null })
           : call.table === 'messages'
-            ? (answers.messages ?? { data: [], error: null })
+            ? messagesAnswer()
             : (answers.conversations ?? { data: [], error: null });
       return Promise.resolve(answer).then(resolve, reject);
     };
@@ -126,7 +163,6 @@ function row(over: Partial<MissingMediaRow> = {}): MissingMediaRow {
     channel_id: 'ch-1',
     message_id: 'wamid-1',
     media_type: 'application/pdf',
-    content_text: 'statement.pdf',
     created_at: '2026-12-07T14:50:00.000Z',
     ...over,
   };
@@ -165,27 +201,114 @@ beforeEach(() => {
   h.fileInboundAttachment.mockResolvedValue(null);
 });
 
+/** `count` rows of one age, ids in the order the database sorts them. */
+function manyRows(count: number, prefix = 'row'): MissingMediaRow[] {
+  return Array.from({ length: count }, (_, i) => {
+    const id = `${prefix}-${String(i).padStart(4, '0')}`;
+    return row({ id, message_id: `wamid-${id}` });
+  });
+}
+
 describe('findMissingInboundMedia', () => {
   it('reads customer messages on Whapi that need a file, have none, and are a minute to a day old, newest first', async () => {
     const { db, calls } = fakeDb({
       messages: { data: [row()], error: null },
     });
-    await expect(findMissingInboundMedia(db, NOW)).resolves.toEqual([row()]);
+    await expect(findMissingInboundMedia(db, NOW)).resolves.toEqual({
+      rows: [row()],
+      complete: true,
+    });
 
     expect(calls).toHaveLength(1);
     expect(calls[0].table).toBe('messages');
-    expect(calls[0].filters).toEqual(
-      expect.arrayContaining([
-        ['eq', 'sender_type', 'customer'],
-        ['eq', 'provider', 'whapi'],
-        ['in', 'content_type', ['image', 'video', 'audio', 'document']],
-        ['is', 'media_url', null],
-        ['gte', 'created_at', '2026-12-06T15:00:00.000Z'],
-        ['lte', 'created_at', '2026-12-07T14:59:00.000Z'],
-        ['order', 'created_at', { ascending: false }],
-        ['limit', RETRY_SCAN],
-      ])
-    );
+    expect(calls[0].filters).toEqual([
+      ['select', MISSING_MEDIA_COLUMNS],
+      ['eq', 'sender_type', 'customer'],
+      ['eq', 'provider', 'whapi'],
+      ['in', 'content_type', ['image', 'video', 'audio', 'document']],
+      ['is', 'media_url', null],
+      ['gte', 'created_at', '2026-12-06T15:00:00.000Z'],
+      ['lte', 'created_at', '2026-12-07T14:59:00.000Z'],
+      // Rows of one second (an album) end on the id, so no page boundary
+      // passes one over.
+      ['order', 'created_at', { ascending: false }],
+      ['order', 'id', { ascending: true }],
+      ['range', 0, RETRY_PAGE - 1],
+    ]);
+  });
+
+  it('never reads a message text: for a photo, a video or a voice note it is the caption', () => {
+    expect(MISSING_MEDIA_COLUMNS).not.toContain('content_text');
+    expect(MISSING_MEDIA_COLUMNS.split(', ')).toEqual([
+      'id',
+      'conversation_id',
+      'channel_id',
+      'message_id',
+      'media_type',
+      'created_at',
+    ]);
+  });
+
+  it('reads every row a page at a time when there are more than one page holds', async () => {
+    const rows = manyRows(RETRY_PAGE + 30);
+    const { db, calls } = fakeDb({ messages: { data: rows, error: null } });
+
+    await expect(findMissingInboundMedia(db, NOW)).resolves.toEqual({
+      rows,
+      complete: true,
+    });
+    expect(calls.map((c) => c.filters.find((f) => f[0] === 'range'))).toEqual([
+      ['range', 0, RETRY_PAGE - 1],
+      ['range', RETRY_PAGE, 2 * RETRY_PAGE - 1],
+    ]);
+  });
+
+  it('asks for the next page after a full one, and stops at a short one', async () => {
+    const { db, calls } = fakeDb({
+      messages: { data: manyRows(RETRY_PAGE), error: null },
+    });
+    await expect(findMissingInboundMedia(db, NOW)).resolves.toMatchObject({
+      complete: true,
+    });
+    // The second page is empty: that is how the end is known.
+    expect(calls).toHaveLength(2);
+  });
+
+  it('keeps a row once when it moves to the next page while the pages are read', async () => {
+    const rows = manyRows(RETRY_PAGE + 30);
+    // A message arriving late with an old time sorts in above the rest
+    // between the two reads: the last row of the first page is read again
+    // at the top of the second.
+    const late = row({ id: 'late', message_id: 'wamid-late' });
+    const { db } = fakeDb({
+      messages: (n) => (n === 0 ? rows : [late, ...rows]),
+    });
+
+    const read = await findMissingInboundMedia(db, NOW);
+
+    expect(read.rows.map((r) => r.id)).toEqual(rows.map((r) => r.id));
+    expect(new Set(read.rows.map((r) => r.id)).size).toBe(read.rows.length);
+  });
+
+  it('stops at RETRY_SCAN rows and says it did not read them all', async () => {
+    const rows = manyRows(RETRY_SCAN + 1);
+    const { db, calls } = fakeDb({ messages: { data: rows, error: null } });
+
+    const read = await findMissingInboundMedia(db, NOW);
+
+    expect(read.complete).toBe(false);
+    expect(read.rows).toEqual(rows.slice(0, RETRY_SCAN));
+    expect(calls).toHaveLength(RETRY_SCAN / RETRY_PAGE);
+  });
+
+  it('says it read them all when the last page it may read is the last there is', async () => {
+    const { db, calls } = fakeDb({
+      messages: { data: manyRows(RETRY_SCAN - 1), error: null },
+    });
+    await expect(findMissingInboundMedia(db, NOW)).resolves.toMatchObject({
+      complete: true,
+    });
+    expect(calls).toHaveLength(RETRY_SCAN / RETRY_PAGE);
   });
 
   it('throws when the read fails, so the pass is logged as failed', async () => {
@@ -269,7 +392,12 @@ describe('retryInboundMedia', () => {
     const results = await retryInboundMedia(db, [row()]);
 
     expect(results).toEqual([
-      { rowId: 'row-1', outcome: 'stored', fileSize: 4096 },
+      {
+        rowId: 'row-1',
+        outcome: 'stored',
+        fileSize: 4096,
+        fileName: 'statement.pdf',
+      },
     ]);
     expect(h.fetchInboundMessage).toHaveBeenCalledWith({
       channel: channel(),
@@ -329,7 +457,12 @@ describe('retryInboundMedia', () => {
     // stored for a file found by its id (a copy, or our proxy) is its call.
     expect(h.resolveInboundMediaUrl.mock.calls[0][0].media).toEqual(media);
     expect(results).toEqual([
-      { rowId: 'row-1', outcome: 'stored', fileSize: 512 },
+      {
+        rowId: 'row-1',
+        outcome: 'stored',
+        fileSize: 512,
+        fileName: 'statement.pdf',
+      },
     ]);
     // The type the row never had comes from the lookup.
     expect(calls.find((c) => c.op === 'update')?.patch).toEqual({
@@ -352,6 +485,7 @@ describe('retryInboundMedia', () => {
         rowId: 'row-1',
         outcome: 'no_file',
         fileSize: 4096,
+        fileName: 'statement.pdf',
         reason: 'specified media not found',
       },
     ]);
@@ -366,7 +500,7 @@ describe('retryInboundMedia', () => {
     );
     const { db } = fakeDb({ conversations: CONVERSATIONS });
     await expect(retryInboundMedia(db, [row()])).resolves.toEqual([
-      { rowId: 'row-1', outcome: 'no_file' },
+      { rowId: 'row-1', outcome: 'no_file', fileName: 'statement.pdf' },
     ]);
     expect(h.getMediaUrl).not.toHaveBeenCalled();
   });
@@ -426,7 +560,12 @@ describe('retryInboundMedia', () => {
       update: { data: [], error: null },
     });
     await expect(retryInboundMedia(db, [row()])).resolves.toEqual([
-      { rowId: 'row-1', outcome: 'filled', fileSize: 4096 },
+      {
+        rowId: 'row-1',
+        outcome: 'filled',
+        fileSize: 4096,
+        fileName: 'statement.pdf',
+      },
     ]);
     expect(h.fileInboundAttachment).not.toHaveBeenCalled();
   });
@@ -439,6 +578,7 @@ describe('retryInboundMedia', () => {
         rowId: 'row-1',
         outcome: 'failed',
         fileSize: 4096,
+        fileName: 'statement.pdf',
         reason: 'the file could not be stored',
       },
     ]);
@@ -461,7 +601,12 @@ describe('retryInboundMedia', () => {
 
     expect(results).toEqual([
       { rowId: 'row-1', outcome: 'failed', reason: 'gateway timeout' },
-      { rowId: 'row-2', outcome: 'stored', fileSize: 4096 },
+      {
+        rowId: 'row-2',
+        outcome: 'stored',
+        fileSize: 4096,
+        fileName: 'statement.pdf',
+      },
     ]);
     // One workspace: its numbers are read once for both rows.
     expect(h.loadChannels).toHaveBeenCalledTimes(1);
@@ -487,7 +632,12 @@ describe('retryInboundMedia', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { db } = fakeDb({ conversations: CONVERSATIONS });
     await expect(retryInboundMedia(db, [row()])).resolves.toEqual([
-      { rowId: 'row-1', outcome: 'stored', fileSize: 4096 },
+      {
+        rowId: 'row-1',
+        outcome: 'stored',
+        fileSize: 4096,
+        fileName: 'statement.pdf',
+      },
     ]);
     expect(log).toHaveBeenCalledWith(
       '[inbound-media-retry] row-1 has its file but was not filed:',
@@ -524,7 +674,12 @@ describe('retryInboundMedia', () => {
     await expect(
       retryInboundMedia(db, [row()], { dryRun: true })
     ).resolves.toEqual([
-      { rowId: 'row-1', outcome: 'available', fileSize: 4096 },
+      {
+        rowId: 'row-1',
+        outcome: 'available',
+        fileSize: 4096,
+        fileName: 'statement.pdf',
+      },
     ]);
     expect(h.resolveInboundMediaUrl).not.toHaveBeenCalled();
     expect(calls.some((c) => c.op === 'update')).toBe(false);
@@ -595,7 +750,12 @@ describe('runInboundMediaRetry', () => {
       tried: 2,
       stored: 1,
       results: [
-        { rowId: 'row-1', outcome: 'stored', fileSize: 4096 },
+        {
+          rowId: 'row-1',
+          outcome: 'stored',
+          fileSize: 4096,
+          fileName: 'statement.pdf',
+        },
         { rowId: 'row-2', outcome: 'gone' },
       ],
     });
@@ -692,5 +852,203 @@ describe('runInboundMediaRetry', () => {
       'conversations: timeout'
     );
     expect(tried.get('row-1')).toBe(NOW - 2 * 60 * MIN);
+  });
+
+  it('gives every row its turn over successive passes, past the first page too, the one tried longest ago first', async () => {
+    gatewayHasNoFile();
+    const rows = manyRows(RETRY_PAGE + 30);
+    const ids = rows.map((r) => r.id);
+    const { db } = fakeDb({
+      messages: { data: rows, error: null },
+      conversations: CONVERSATIONS,
+    });
+    const tried = new Map<string, number>();
+
+    // One pass every five minutes; the rows stay under an hour old, so
+    // every one of them is due on every pass.
+    const passes = Math.ceil(rows.length / RETRY_BATCH);
+    const triedIn: string[][] = [];
+    for (let i = 0; i < passes; i++) {
+      const summary = await runInboundMediaRetry(db, NOW + i * 5 * MIN, tried);
+      expect(summary.found).toBe(rows.length);
+      triedIn.push(summary.results.map((r) => r.rowId));
+    }
+
+    // Rows never tried go before any other, in the order they were read.
+    expect(triedIn.slice(0, -1).flat()).toEqual(
+      ids.slice(0, (passes - 1) * RETRY_BATCH)
+    );
+    // The last pass takes the rest, then the ones tried longest ago.
+    const rest = ids.slice((passes - 1) * RETRY_BATCH);
+    expect(triedIn.at(-1)).toEqual([
+      ...rest,
+      ...ids.slice(0, RETRY_BATCH - rest.length),
+    ]);
+    expect(new Set(triedIn.flat())).toEqual(new Set(ids));
+  });
+
+  it('forgets nothing, and says so once, when the read stops at its ceiling', async () => {
+    gatewayHasNoFile();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      // Tried on an earlier pass; past the ceiling now, not gone.
+      const tried = new Map<string, number>([['row-past', NOW - 10 * MIN]]);
+      const { db } = fakeDb({
+        messages: { data: manyRows(RETRY_SCAN + 1), error: null },
+        conversations: CONVERSATIONS,
+      });
+
+      const summary = await runInboundMediaRetry(db, NOW, tried);
+
+      expect(summary).toMatchObject({ found: RETRY_SCAN, tried: RETRY_BATCH });
+      expect(tried.get('row-past')).toBe(NOW - 10 * MIN);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toBe(
+        `[inbound-media-retry] more than ${RETRY_SCAN} messages of the last day have no file: only the newest ${RETRY_SCAN} are looked at`
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('forgets a row no longer read when the read is complete, and keeps a gone row on the second page marked', async () => {
+    const rows = manyRows(RETRY_PAGE + 30);
+    const goneRow = rows[RETRY_PAGE + 10];
+    h.fetchInboundMessage.mockResolvedValue(null);
+    const tried = new Map<string, number>();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      // First pass: the gateway no longer has this message.
+      await runInboundMediaRetry(
+        fakeDb({
+          messages: { data: [goneRow], error: null },
+          conversations: CONVERSATIONS,
+        }).db,
+        NOW,
+        tried
+      );
+      expect(tried.get(goneRow.id)).toBe(Number.POSITIVE_INFINITY);
+      // A row tried before that has its file now: no longer read.
+      tried.set('row-filled', NOW);
+      h.fetchInboundMessage.mockClear();
+      gatewayHasNoFile();
+
+      const { db, calls } = fakeDb({
+        messages: { data: rows, error: null },
+        conversations: CONVERSATIONS,
+      });
+      const summary = await runInboundMediaRetry(db, NOW + 5 * MIN, tried);
+
+      expect(
+        calls.filter((c) => c.table === 'messages' && c.op === 'select')
+      ).toHaveLength(2);
+      expect(summary.found).toBe(rows.length);
+      expect(tried.has('row-filled')).toBe(false);
+      expect(tried.get(goneRow.id)).toBe(Number.POSITIVE_INFINITY);
+      expect(h.fetchInboundMessage).not.toHaveBeenCalledWith(
+        expect.objectContaining({ messageId: goneRow.message_id })
+      );
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe('retryReportLine', () => {
+  const r = row({
+    id: '0f3c9a12-7b5e-4c1d-9e2a-5d6f7a8b9c0d',
+    media_type: 'application/pdf',
+    created_at: '2026-12-07T14:50:00.123Z',
+  });
+  const stored = {
+    rowId: r.id,
+    outcome: 'stored' as const,
+    fileSize: 4096,
+    fileName: 'statement.pdf',
+  };
+
+  it('names the file only for the one customer asked about, and only when the gateway gave a name', () => {
+    expect(retryReportLine(r, stored, true)).toBe(
+      '0f3c9a12 2026-12-07T14:50:00Z application/pdf "statement.pdf": stored, and filed if it is a document or photo, 4096 bytes'
+    );
+    expect(retryReportLine(r, stored, false)).toBe(
+      '0f3c9a12 2026-12-07T14:50:00Z application/pdf: stored, and filed if it is a document or photo, 4096 bytes'
+    );
+    expect(retryReportLine(r, { ...stored, fileName: null }, true)).toBe(
+      '0f3c9a12 2026-12-07T14:50:00Z application/pdf: stored, and filed if it is a document or photo, 4096 bytes'
+    );
+    expect(retryReportLine(r, { ...stored, fileName: undefined }, true)).toBe(
+      '0f3c9a12 2026-12-07T14:50:00Z application/pdf: stored, and filed if it is a document or photo, 4096 bytes'
+    );
+  });
+
+  it('never prints a message text, even from a row that carries one', () => {
+    const withCaption = {
+      ...r,
+      media_type: 'image/jpeg',
+      content_text: 'my salary slip, please keep it private',
+    } as MissingMediaRow;
+    for (const showName of [true, false]) {
+      const line = retryReportLine(
+        withCaption,
+        { ...stored, fileName: null },
+        showName
+      );
+      expect(line).not.toContain('salary');
+      expect(line).toBe(
+        '0f3c9a12 2026-12-07T14:50:00Z image/jpeg: stored, and filed if it is a document or photo, 4096 bytes'
+      );
+    }
+  });
+
+  it('keeps a file name to one bounded line', () => {
+    const line = retryReportLine(
+      r,
+      { ...stored, fileName: `a\nb${'x'.repeat(200)}.pdf` },
+      true
+    );
+    expect(line).not.toContain('\n');
+    expect(line).toContain(`"a\\nb${'x'.repeat(76)}…"`);
+  });
+
+  it('says "unknown type" for a row with no type, gives the reason in brackets, and the size only when it is a number', () => {
+    expect(
+      retryReportLine(
+        row({ media_type: null }),
+        {
+          rowId: 'row-1',
+          outcome: 'no_file',
+          fileSize: null,
+          reason: 'specified media not found',
+        },
+        true
+      )
+    ).toBe(
+      'row-1 2026-12-07T14:50:00Z unknown type: Whapi still has no file for it (specified media not found)'
+    );
+    expect(
+      retryReportLine(
+        row(),
+        { rowId: 'row-1', outcome: 'failed', fileSize: 0, reason: 'x' },
+        false
+      )
+    ).toBe(
+      'row-1 2026-12-07T14:50:00Z application/pdf: failed; try again (x), 0 bytes'
+    );
+  });
+
+  it.each([
+    ['stored', 'stored, and filed if it is a document or photo'],
+    ['available', 'Whapi has the file now; --apply would store it'],
+    ['no_file', 'Whapi still has no file for it'],
+    ['gone', 'Whapi no longer has the message'],
+    ['no_channel', 'its Whapi number is no longer connected'],
+    ['filled', 'has a file already; left alone'],
+    ['failed', 'failed; try again'],
+  ] as const)('words the outcome %s', (outcome, words) => {
+    expect(retryReportLine(row(), { rowId: 'row-1', outcome }, false)).toBe(
+      `row-1 2026-12-07T14:50:00Z application/pdf: ${words}`
+    );
   });
 });
