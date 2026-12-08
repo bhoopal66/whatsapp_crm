@@ -19,6 +19,10 @@ and polish.
 - **What the bubble says.** When a customer's file has not come through, the bubble says what to do: "Document did not come through. Ask the customer to send it again." (English, Arabic and Korean). Before, it said "Document unavailable".
 - **For the administrator:** `scripts/repair-whapi-media.ts` looks for customer files that are still missing and fetches the ones the gateway holds now (it only looks unless run with `--apply`). It covers the last day unless told to go further back, up to 30 days (`--hours`): the app covers the last day by itself, so the tool is for older files and for checking. See `docs/whapi.md` → Media.
 
+### For whoever runs the server: numbers on OpenWA that kept being logged out
+
+- **Keep at least 10 GB of disk free.** Nothing in the app changed. Numbers linked through an OpenWA gateway were logged out again and again (ten in four days, 4–8 December 2026) because the server's disk ran under 2 GB free: below that line Chrome deletes a site's saved data, WhatsApp Web's link to the phone included, and the number is logged out at its next page reload or gateway restart. `docs/openwa.md` (**Keep at least 10 GB of disk free**) has the rule, how it was traced and what to set up; `docs/monitoring.md` has a new **Free disk space** section.
+
 ### Changed: small things that were in the way
 
 - **One clock in a chat.** Notes, tag notes, pin notes and the "number changed" line showed the time as "01:20 PM" while the messages around them showed "13:20". Everything in a chat thread now shows the 24-hour time.
