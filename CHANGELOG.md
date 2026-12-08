@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: a customer's file that showed "unavailable"
+
+- **Files that reach the gateway late.** A document, photo, video or voice note can reach the app before the Whapi gateway holds the file (on 2026-12-07 two forwarded PDFs were held half an hour after their messages). The chat showed "Document unavailable" and stayed that way, because the app asked for the file once. It now asks again: every five minutes in the message's first hour, every half hour until it is six hours old, every two hours until it is a day old. A file that turns up is stored, appears in the chat and is filed in the customer's documents as if it had arrived on time.
+- **A file found by its id.** Asking Whapi for a file by its id failed for every file the gateway did hold: the gateway answers with the file itself and the app read that answer as an error. It went unnoticed because almost every message carries a direct link. Such a file now opens through the app.
+- **What the bubble says.** When a customer's file has not come through, the bubble says what to do: "Document did not come through. Ask the customer to send it again." (English, Arabic and Korean). Before, it said "Document unavailable".
+- **For the administrator:** `scripts/repair-whapi-media.ts` looks for customer files that are still missing and fetches the ones the gateway holds now (it only looks unless run with `--apply`). It covers the last day unless told to go further back, up to 30 days (`--hours`): the app covers the last day by itself, so the tool is for older files and for checking. See `docs/whapi.md` → Media.
+
 ### Changed: small things that were in the way
 
 - **One clock in a chat.** Notes, tag notes, pin notes and the "number changed" line showed the time as "01:20 PM" while the messages around them showed "13:20". Everything in a chat thread now shows the 24-hour time.
@@ -35,6 +42,7 @@ and polish.
 ### Fixed: screen readers, contrast and untranslated labels
 
 - **Names for controls.** The role and department pickers and the Actions menu in Settings → Members, the period picker in WhatsApp costs, the status picker in approved answers, the currency picker in Deals and the two webhook fields are now announced by name; a column of row buttons in Phone system has a heading. Thirty more pickers inside dialogs and builders (flows, automations, templates, the broadcast wizard, invitations, teams, banks, AI settings) are announced by name as well.
+- **Names for pop-ups and the Add Deal form.** Nine pop-ups are now announced by name instead of as an unnamed dialog: the Views menu, the chat tag, source and columns menus in Contacts, the person picker in Settings → Phone extensions, the meeting info and reactions in a meeting, "seen by" in team chat and the reaction picker on a message. In the Add Deal form every field is tied to its label, so a screen reader says which field it is on (title, contact, value, currency, close date, stage, assigned to, notes).
 - **Headings in order.** The case desk's day headings, the HR panel in a chat and the broadcast funnel no longer skip a heading level, and the sign-in, forgot-password, join and public form pages have a main region and a top heading. The "page not found" page has a main region too, and the smallest captions in the call report are a size larger.
 - **Readable colours.** The "Missed" pill on a reminder alarm and (in light mode) the Marketing, Utility and Authentication badges of the template picker now meet the contrast rule. Links inside the consent text are underlined, so they do not rely on colour alone.
 - **Arabic and Korean.** Twenty-eight labels and messages that were written in English only (move up/down in the automation builder, the template preview, the AI playground, the invite and broadcast screens, two composer messages) now come from the language files.

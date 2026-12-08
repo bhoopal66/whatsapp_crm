@@ -308,6 +308,7 @@ export function MessageActions({
               <SmilePlus className="h-3.5 w-3.5" />
             </PopoverTrigger>
             <PopoverContent
+              aria-label={t('react')}
               className="flex w-auto flex-row gap-1 p-1.5"
               sideOffset={6}
             >

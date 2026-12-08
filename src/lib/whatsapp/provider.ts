@@ -49,9 +49,11 @@ import {
 } from './channels';
 import * as meta from './meta-api';
 import * as openwa from './openwa-api';
+import type { NormalizedInboundMessage } from './inbound';
 import { neverConnected } from './never-connected';
 import { TemplateParamError } from './template-send-builder';
 import * as whapi from './whapi-api';
+import { normalizeWhapiMessage } from './whapi-webhook';
 import { renderedForLinkedDevice } from './template-body';
 
 export interface ProviderSendResult {
@@ -656,6 +658,41 @@ export async function downloadMedia(args: {
         downloadUrl,
         maxBytes,
       });
+    default:
+      return unknownProvider(channel.provider);
+  }
+}
+
+/**
+ * One inbound message as its gateway holds it now, normalised like a
+ * webhook delivery; null when the gateway no longer has it.
+ *
+ * Whapi only (`GET /messages/{id}`): it is how a file that was missing
+ * when the message arrived is found later (`inbound-media-retry.ts`).
+ * Meta has no such read (its webhook is the only copy of the media id),
+ * and OpenWA's stored media is addressed by chat and message, with no
+ * second look needed: both answer null.
+ */
+export async function fetchInboundMessage(args: {
+  channel: WhatsAppChannel;
+  messageId: string;
+}): Promise<NormalizedInboundMessage | null> {
+  const { channel, messageId } = args;
+
+  switch (channel.provider) {
+    case 'whapi': {
+      const raw = await whapi.getMessage({
+        token: channel.accessToken,
+        messageId,
+      });
+      if (!raw || typeof raw !== 'object') return null;
+      return normalizeWhapiMessage(
+        raw as Parameters<typeof normalizeWhapiMessage>[0]
+      );
+    }
+    case 'meta':
+    case 'openwa':
+      return null;
     default:
       return unknownProvider(channel.provider);
   }

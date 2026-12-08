@@ -62,7 +62,8 @@ Cron / GitHub Actions / any pinger):
   personal-number history import, the HR automated-message drain,
   customer document reading (386) and time-based automations (1 min),
   closing empty instant meetings, the HR rule sweep with draft
-  expiry and reply nudges, and desk tray escalation (5 min),
+  expiry and reply nudges, desk tray escalation and the retry for an
+  inbound Whapi file that arrived late (5 min),
   assist rate prune (1 h), memory expiry, knowledge-gap topics and
   the unsent-attachment sweep (24 h). An install that pings
   only this one is covered. A new background job joins this list.

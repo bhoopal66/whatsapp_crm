@@ -1197,72 +1197,25 @@ async function runInboundMessage(
   // The worker downloads the recorded URL with no credentials, so only a
   // copy in our own bucket is recorded here. When the number opted out
   // of mirroring (039), the mirror failed or the file is over its size
-  // cap, `mediaUrl` is our proxy path (Meta) or the gateway's link, and a
-  // Whapi `/media/` link needs the channel token, so recording it files a
-  // document the NAS can never fetch. That case is filed by `fileWithDurableCopy`, which makes its
+  // cap, `mediaUrl` is our proxy path (a file found by its media id:
+  // Meta's always, Whapi's when its message carried no link) or the
+  // gateway's link, and a Whapi `/media/` link needs the channel token,
+  // so recording it files a document the NAS can never fetch. That case is filed by `fileWithDurableCopy`, which makes its
   // own copy first (the message row keeps the link it has). It can take
   // up to 20 s, so it runs on each exit below, after the inbox and the
   // fan-out, and goes to `later` when the route collects it: awaited
   // inside the same after(), never a floating promise (issue #301).
-  const documentKind = customerDocumentKind(message.type);
-  const documentRecord = {
+  const fileDocument = await fileInboundAttachment({
+    channel,
     accountId,
     contactId: contactRecord.id,
     conversationId: conversation.id,
     messageRowId: insertedRows[0].id,
-    source: 'chat' as const,
-    kind: documentKind,
-    mime: mediaType,
-    originalName: message.media?.filename ?? null,
-    caption: message.text,
+    message,
+    mediaUrl,
+    mediaType,
     receivedAt: messageAt,
-  };
-  let fileDocument: (() => Promise<void>) | null = null;
-  // A recorded document is offered to the case desk (migration 230): off
-  // until an admin switches desk routing on, and it never throws.
-  const routeToDesk = async (url: string) => {
-    await routeDeskDocument(supabaseAdmin(), {
-      accountId,
-      messageRowId: documentRecord.messageRowId,
-      channelId: channel.id,
-      mediaUrl: url,
-      mime: mediaType,
-      originalName: message.media?.filename ?? null,
-      caption: message.text,
-    });
-  };
-  // A document sent to a staff member's personal number is not filed: the
-  // customer folder is visible to anyone who can see the contact.
-  if (channel.isPersonal) {
-    // nothing to file
-  } else if (mediaUrl && isOwnStorageUrl(mediaUrl, accountId)) {
-    const ref = await recordCustomerDocument(supabaseAdmin(), {
-      ...documentRecord,
-      mediaUrl,
-    });
-    if (ref) await routeToDesk(mediaUrl);
-  } else if (documentKind && mediaUrl && message.media) {
-    const media = message.media;
-    fileDocument = async () => {
-      const filed = await fileWithDurableCopy({
-        admin: supabaseAdmin(),
-        channel: () => channel,
-        media: {
-          // The link parseMessageContent already resolved. Our proxy path
-          // (Meta) is no link to download: the media id is asked again.
-          link: mediaUrl.startsWith('/') ? (media.link ?? null) : mediaUrl,
-          id: media.id,
-          objectId: media.id ?? message.id,
-          mimeType: media.mimeType,
-          fileSize: media.fileSize,
-          fileName: media.filename,
-          messageTimestamp: message.timestamp,
-        },
-        record: documentRecord,
-      });
-      if (filed) await routeToDesk(filed.mediaUrl);
-    };
-  }
+  });
   const fileDocumentLater = async () => {
     if (!fileDocument) return;
     if (later) later.push(fileDocument());
@@ -1904,6 +1857,102 @@ async function parseMessageContent(
 }
 
 /**
+ * File an inbound attachment in the customer's documents folder
+ * (migration 178), then offer it to the case desk (230: off until an
+ * admin switches desk routing on).
+ *
+ * Arrival calls it once the message is stored. `inbound-media-retry.ts`
+ * calls it when a file the gateway did not have at arrival is fetched
+ * later, so a late file is filed by the same rules.
+ *
+ * A copy in our own bucket is recorded here and now. Any other link is
+ * filed by `fileWithDurableCopy`, which makes its own copy first and can
+ * take up to 20 s: that work comes back as a function for the caller to
+ * await when it suits, and is null when there is nothing more to do.
+ * Like its parts, it never throws.
+ */
+export async function fileInboundAttachment(args: {
+  channel: WhatsAppChannel;
+  accountId: string;
+  contactId: string;
+  conversationId: string;
+  /** Our `messages.id`. */
+  messageRowId: string;
+  message: Pick<
+    NormalizedInboundMessage,
+    'id' | 'type' | 'text' | 'media' | 'timestamp'
+  >;
+  /** What the message row holds as its `media_url`. */
+  mediaUrl: string | null;
+  mediaType: string | null;
+  /** When the message arrived (ISO). */
+  receivedAt: string;
+}): Promise<(() => Promise<void>) | null> {
+  const { channel, accountId, message, mediaUrl, mediaType } = args;
+  const documentKind = customerDocumentKind(message.type);
+  const documentRecord = {
+    accountId,
+    contactId: args.contactId,
+    conversationId: args.conversationId,
+    messageRowId: args.messageRowId,
+    source: 'chat' as const,
+    kind: documentKind,
+    mime: mediaType,
+    originalName: message.media?.filename ?? null,
+    caption: message.text,
+    receivedAt: args.receivedAt,
+  };
+  // A recorded document is offered to the case desk (migration 230): off
+  // until an admin switches desk routing on, and it never throws.
+  const routeToDesk = async (url: string) => {
+    await routeDeskDocument(supabaseAdmin(), {
+      accountId,
+      messageRowId: documentRecord.messageRowId,
+      channelId: channel.id,
+      mediaUrl: url,
+      mime: mediaType,
+      originalName: message.media?.filename ?? null,
+      caption: message.text,
+    });
+  };
+  // A document sent to a staff member's personal number is not filed: the
+  // customer folder is visible to anyone who can see the contact.
+  if (channel.isPersonal) return null;
+  if (mediaUrl && isOwnStorageUrl(mediaUrl, accountId)) {
+    const ref = await recordCustomerDocument(supabaseAdmin(), {
+      ...documentRecord,
+      mediaUrl,
+    });
+    if (ref) await routeToDesk(mediaUrl);
+    return null;
+  }
+  if (documentKind && mediaUrl && message.media) {
+    const media = message.media;
+    return async () => {
+      const filed = await fileWithDurableCopy({
+        admin: supabaseAdmin(),
+        channel: () => channel,
+        media: {
+          // The link the message row already holds. Our proxy path (Meta,
+          // or a Whapi file found by its id) is no link to download: the
+          // media id is asked again.
+          link: mediaUrl.startsWith('/') ? (media.link ?? null) : mediaUrl,
+          id: media.id,
+          objectId: media.id ?? message.id,
+          mimeType: media.mimeType,
+          fileSize: media.fileSize,
+          fileName: media.filename,
+          messageTimestamp: message.timestamp,
+        },
+        record: documentRecord,
+      });
+      if (filed) await routeToDesk(filed.mediaUrl);
+    };
+  }
+  return null;
+}
+
+/**
  * Produce the durable URL stored on `messages.media_url`, preferring a
  * copy in our own bucket and degrading gracefully at every step.
  *
@@ -1990,12 +2039,15 @@ export async function resolveInboundMediaUrl(
     }
   }
 
-  // Mirroring off or failed. Meta's link needs a bearer token and dies
-  // within minutes, while the file itself stays with Meta for weeks: the
-  // bubble gets our proxy, which asks for a fresh link each time. Whapi's
-  // own link works today and expires in ~30 days, which beats an empty
-  // bubble now. OpenWA's never works in a browser (above).
-  if (channel.provider === 'meta' && media.id && !media.link) {
+  // Mirroring off or failed. A file found by its media id alone has a
+  // link only its number's token opens: Meta's dies within minutes while
+  // the file stays with Meta for weeks, and Whapi's is the gate's own
+  // media endpoint (`getMediaUrl`). The bubble gets our proxy, which asks
+  // the number again each time. A link Whapi put on the message itself
+  // (auto-download, its file store) works as it is and expires in ~30
+  // days, which beats an empty bubble now. OpenWA's never works in a
+  // browser (above).
+  if (gatewayLinkViewable && media.id && !media.link) {
     return `/api/whatsapp/media/${encodeURIComponent(media.id)}`;
   }
   // The link becomes the bubble's href: http(s) only, never

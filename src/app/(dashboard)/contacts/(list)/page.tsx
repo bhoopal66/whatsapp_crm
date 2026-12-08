@@ -1171,7 +1171,11 @@ export function ContactsPageInner({
                 </span>
               )}
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-64 p-0">
+            <PopoverContent
+              align="start"
+              aria-label={t('filterByChatTag')}
+              className="w-64 p-0"
+            >
               <div className="border-border flex items-center justify-between border-b px-3 py-2">
                 <span className="text-popover-foreground text-sm font-medium">
                   {t('filterByChatTag')}

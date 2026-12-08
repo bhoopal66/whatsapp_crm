@@ -26,6 +26,8 @@ vi.mock('@/lib/whatsapp/provider', () => ({
 }));
 vi.mock('@/lib/whatsapp/mirror-inbound-media', () => ({
   mirrorInboundMedia: h.mirrorInboundMedia,
+  // The log names a media id by this key, never by the id itself.
+  mirrorKey: (id: string) => `key(${id.length})`,
 }));
 
 import { resolveInboundMediaUrl } from './inbound-pipeline';
@@ -112,34 +114,70 @@ describe('resolveInboundMediaUrl', () => {
     ).resolves.toBeNull();
   });
 
-  // Meta's own link needs a token and dies within minutes, the file stays
-  // for weeks: our proxy asks for a fresh link. Whapi's works as it is.
-  const FALLBACK = [
-    ['whapi', GATEWAY_URL],
-    ['meta', '/api/whatsapp/media/media-1'],
-  ] as const;
+  // A file found by its media id alone has a link only the number's
+  // token opens (Meta's dies within minutes; Whapi's is the gate's own
+  // media endpoint): the bubble gets our proxy, which asks again each time.
+  const FALLBACK = ['whapi', 'meta'] as const;
+  const PROXY = '/api/whatsapp/media/media-1';
 
   it.each(FALLBACK)(
-    'when the mirror fails, a %s attachment gets %s',
-    async (provider, link) => {
+    'when the mirror fails, a %s attachment found by its id gets our proxy',
+    async (provider) => {
       h.mirrorInboundMedia.mockResolvedValue(null);
       await expect(
         resolveInboundMediaUrl(message, channel(provider), {
           accountId: 'acct-1',
         })
-      ).resolves.toBe(link);
+      ).resolves.toBe(PROXY);
     }
   );
 
   it.each(FALLBACK)(
     'does not mirror %s media for an opted-out account',
-    async (provider, link) => {
+    async (provider) => {
       await expect(
         resolveInboundMediaUrl(message, channel(provider), null)
-      ).resolves.toBe(link);
+      ).resolves.toBe(PROXY);
       expect(h.mirrorInboundMedia).not.toHaveBeenCalled();
     }
   );
+
+  // Auto-download: the link is in Whapi's file store and needs no token.
+  it('keeps the link Whapi put on the message when no copy is made', async () => {
+    const link = 'https://s3.example.com/whapi/file.pdf';
+    const withLink = {
+      ...message,
+      media: { id: 'media-1', mimeType: 'application/pdf', link },
+    } as unknown as NormalizedInboundMessage;
+    h.mirrorInboundMedia.mockResolvedValue(null);
+
+    await expect(
+      resolveInboundMediaUrl(withLink, channel('whapi'), {
+        accountId: 'acct-1',
+      })
+    ).resolves.toBe(link);
+    await expect(
+      resolveInboundMediaUrl(withLink, channel('whapi'), null)
+    ).resolves.toBe(link);
+    // The link is the file: the media id is never looked up.
+    expect(h.getMediaUrl).not.toHaveBeenCalled();
+  });
+
+  it('stores nothing, and says why, when the gateway has no file for the id', async () => {
+    h.getMediaUrl.mockRejectedValue(new Error('specified media not found'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(
+      resolveInboundMediaUrl(message, channel('whapi'), {
+        accountId: 'acct-1',
+      })
+    ).resolves.toBeNull();
+    expect(log).toHaveBeenCalledWith(
+      '[inbound] could not resolve media key(7):',
+      'specified media not found'
+    );
+    expect(h.mirrorInboundMedia).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
 });
 
 describe('httpUrlOrNull', () => {

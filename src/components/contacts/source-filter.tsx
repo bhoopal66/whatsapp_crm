@@ -54,7 +54,11 @@ export function SourceFilter({
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-60 p-0">
+      <PopoverContent
+        align="start"
+        aria-label={t('filterBySource')}
+        className="w-60 p-0"
+      >
         <div className="border-border flex items-center justify-between border-b px-3 py-2">
           <span className="text-popover-foreground text-sm font-medium">
             {t('filterBySource')}

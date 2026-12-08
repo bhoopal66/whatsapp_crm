@@ -939,6 +939,7 @@
       "video": "동영상",
       "audio": "오디오",
       "unavailable": "{label}을(를) 사용할 수 없습니다",
+      "notReceived": "{label}이(가) 전달되지 않았습니다. 고객에게 다시 보내 달라고 요청하세요.",
       "document": "문서",
       "location": "위치",
       "locationShared": "위치 공유됨",

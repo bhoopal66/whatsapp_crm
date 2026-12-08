@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import Link from 'next/link';
 import { useStageLabel } from '@/hooks/use-stage-label';
 import { deleteRows, updateRow } from '@/lib/supabase/changed-rows';
@@ -63,6 +63,7 @@ export function DealForm({
   onSaved,
 }: DealFormProps) {
   const t = useTranslations('Pipelines.form');
+  const formId = useId();
   const showStage = useStageLabel();
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
@@ -319,8 +320,14 @@ export function DealForm({
 
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
             <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t('title')}</Label>
+              <Label
+                htmlFor={`${formId}-title`}
+                className="text-muted-foreground"
+              >
+                {t('title')}
+              </Label>
               <Input
+                id={`${formId}-title`}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={t('titlePlaceholder')}
@@ -329,8 +336,14 @@ export function DealForm({
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t('contact')}</Label>
+              <Label
+                id={`${formId}-contact-label`}
+                className="text-muted-foreground"
+              >
+                {t('contact')}
+              </Label>
               <ContactPicker
+                labelledBy={`${formId}-contact-label`}
                 selected={selectedContact}
                 onChange={(c) => {
                   setSelectedContact(c);
@@ -352,10 +365,16 @@ export function DealForm({
 
             <div className="grid grid-cols-[1fr_110px] gap-3">
               <div className="grid gap-2">
-                <Label className="text-muted-foreground">{t('value')}</Label>
+                <Label
+                  htmlFor={`${formId}-value`}
+                  className="text-muted-foreground"
+                >
+                  {t('value')}
+                </Label>
                 <div className="relative">
                   <DollarSign className="text-muted-foreground absolute start-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2" />
                   <Input
+                    id={`${formId}-value`}
                     type="number"
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
@@ -365,8 +384,14 @@ export function DealForm({
                 </div>
               </div>
               <div className="grid gap-2">
-                <Label className="text-muted-foreground">{t('currency')}</Label>
+                <Label
+                  htmlFor={`${formId}-currency`}
+                  className="text-muted-foreground"
+                >
+                  {t('currency')}
+                </Label>
                 <select
+                  id={`${formId}-currency`}
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
                   className="border-border bg-card dark:bg-muted text-foreground focus:border-primary h-9 w-full rounded-lg border px-2.5 text-sm outline-none"
@@ -381,10 +406,14 @@ export function DealForm({
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-muted-foreground">
+              <Label
+                htmlFor={`${formId}-close-date`}
+                className="text-muted-foreground"
+              >
                 {t('expectedCloseDate')}
               </Label>
               <Input
+                id={`${formId}-close-date`}
                 type="date"
                 value={expectedCloseDate}
                 onChange={(e) => setExpectedCloseDate(e.target.value)}
@@ -393,8 +422,14 @@ export function DealForm({
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t('stage')}</Label>
+              <Label
+                htmlFor={`${formId}-stage`}
+                className="text-muted-foreground"
+              >
+                {t('stage')}
+              </Label>
               <select
+                id={`${formId}-stage`}
                 value={stageId}
                 onChange={(e) => setStageId(e.target.value)}
                 className="border-border bg-card dark:bg-muted text-foreground focus:border-primary h-9 w-full rounded-lg border px-2.5 text-sm outline-none"
@@ -408,8 +443,14 @@ export function DealForm({
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t('assignedTo')}</Label>
+              <Label
+                htmlFor={`${formId}-assigned-to`}
+                className="text-muted-foreground"
+              >
+                {t('assignedTo')}
+              </Label>
               <select
+                id={`${formId}-assigned-to`}
                 value={assignedTo}
                 onChange={(e) => setAssignedTo(e.target.value)}
                 disabled={
@@ -442,8 +483,14 @@ export function DealForm({
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t('notes')}</Label>
+              <Label
+                htmlFor={`${formId}-notes`}
+                className="text-muted-foreground"
+              >
+                {t('notes')}
+              </Label>
               <Textarea
+                id={`${formId}-notes`}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={t('notesPlaceholder')}
@@ -456,8 +503,15 @@ export function DealForm({
                 contact={prefillFromDeal(deal)?.contact ?? null}
                 deal={{ id: deal.id, title: deal.title }}
                 frame={(roomsTitle, body) => (
-                  <div className="grid gap-2">
-                    <Label className="text-muted-foreground">
+                  <div
+                    role="group"
+                    aria-labelledby={`${formId}-rooms-label`}
+                    className="grid gap-2"
+                  >
+                    <Label
+                      id={`${formId}-rooms-label`}
+                      className="text-muted-foreground"
+                    >
                       {roomsTitle}
                     </Label>
                     {body}

@@ -939,6 +939,7 @@
       "video": "فيديو",
       "audio": "صوت",
       "unavailable": "{label} غير متاح",
+      "notReceived": "{label} لم يصل. اطلب من العميل إرساله مرة أخرى.",
       "document": "مستند",
       "location": "الموقع",
       "locationShared": "تمت مشاركة الموقع",

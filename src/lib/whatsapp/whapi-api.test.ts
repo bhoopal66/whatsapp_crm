@@ -6,6 +6,7 @@ import {
   getChannelInfo,
   getContactProfile,
   getMediaUrl,
+  getMessage,
   getRiskOfBlocking,
   parseRiskOfBlocking,
   phoneToChatId,
@@ -399,27 +400,141 @@ describe('error mapping', () => {
 })
 
 describe('getMediaUrl', () => {
-  it('accepts either `link` or `url`, and NaN-guards the size', async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ link: 'https://s3/x.jpg', mime_type: 'image/jpeg', file_size: '2048' }),
+  const file = (body: BodyInit, headers: Record<string, string>) =>
+    new Response(body, { status: 200, headers })
+
+  it('takes the endpoint itself as the download URL: the gate answers with the file (2026-12-07)', async () => {
+    fetchMock.mockResolvedValue(
+      file('%PDF-1.6\n%...', {
+        'content-type': 'application/pdf',
+        'content-length': '244676',
+      }),
+    )
+    await expect(getMediaUrl({ token: 't', mediaId: 'pdf-1/a b' })).resolves.toEqual({
+      url: 'https://gate.whapi.cloud/media/pdf-1%2Fa%20b',
+      mimeType: 'application/pdf',
+      fileSize: 244676,
     })
+    expect(fetchMock.mock.calls[0][0]).toBe('https://gate.whapi.cloud/media/pdf-1%2Fa%20b')
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer t')
+  })
+
+  it('reads the type without its parameters, and no size when the gate gives none', async () => {
+    fetchMock.mockResolvedValue(file('x', { 'content-type': 'Image/JPEG; charset=binary' }))
     await expect(getMediaUrl({ token: 't', mediaId: 'm1' })).resolves.toEqual({
-      url: 'https://s3/x.jpg',
+      url: 'https://gate.whapi.cloud/media/m1',
+      mimeType: 'image/jpeg',
+      fileSize: null,
+    })
+  })
+
+  it('still takes a JSON description of a file in Whapi\'s own store: either `link` or `url`, with a NaN-guarded size', async () => {
+    const json = { 'content-type': 'application/json; charset=utf-8' }
+    const stored = 'https://s3.eu-central-1.wasabisys.com/in-files/ch1/x.jpg'
+    fetchMock.mockResolvedValue(
+      file(JSON.stringify({ link: stored, mime_type: 'image/jpeg', file_size: '2048' }), json),
+    )
+    await expect(getMediaUrl({ token: 't', mediaId: 'm1' })).resolves.toEqual({
+      url: stored,
       mimeType: 'image/jpeg',
       fileSize: 2048,
     })
 
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ url: 'https://s3/y.bin', file_size: 'unknown' }),
-    })
+    const other = 'https://s3.wasabisys.com/in-files/ch1/y.bin'
+    fetchMock.mockResolvedValue(
+      file(JSON.stringify({ url: other, file_size: 'unknown' }), json),
+    )
     await expect(getMediaUrl({ token: 't', mediaId: 'm2' })).resolves.toMatchObject({
-      url: 'https://s3/y.bin',
+      url: other,
       mimeType: 'application/octet-stream',
       fileSize: null,
+    })
+  })
+
+  it.each([
+    ['a JSON document with no link in it', JSON.stringify({ rows: [1, 2, 3] })],
+    ['a JSON document that is not an object', '[1, 2, 3]'],
+    ['a body that is not JSON after all', '{ not json'],
+    [
+      'a document naming another file on the gate, which would take the channel token',
+      JSON.stringify({ link: 'https://gate.whapi.cloud/media/someone-elses-file' }),
+    ],
+    ['a document whose link is no URL', JSON.stringify({ link: 'not a url' })],
+    [
+      'a document naming a page anywhere else, which would be stored as the customer\'s file',
+      JSON.stringify({ url: 'https://example.com/page', mime_type: 'application/pdf' }),
+    ],
+    [
+      'a document naming a file store that is not Whapi\'s',
+      JSON.stringify({ link: 'https://s3.amazonaws.com/in-files/ch1/x.jpg' }),
+    ],
+    [
+      'a document naming Whapi\'s store outside its inbound files',
+      JSON.stringify({ link: 'https://s3.eu-central-1.wasabisys.com/other/x.jpg' }),
+    ],
+  ])('treats %s as the file a customer sent', async (_name, body) => {
+    fetchMock.mockResolvedValue(file(body, { 'content-type': 'application/json' }))
+    await expect(getMediaUrl({ token: 't', mediaId: 'm3' })).resolves.toEqual({
+      url: 'https://gate.whapi.cloud/media/m3',
+      mimeType: 'application/json',
+      fileSize: null,
+    })
+  })
+
+  it('does not read a long JSON answer: it is a file, not a description', async () => {
+    const response = file(JSON.stringify({ link: 'https://s3/x.jpg' }), {
+      'content-type': 'application/json',
+      'content-length': String(64 * 1024 + 1),
+    })
+    fetchMock.mockResolvedValue(response)
+    await expect(getMediaUrl({ token: 't', mediaId: 'm4' })).resolves.toEqual({
+      url: 'https://gate.whapi.cloud/media/m4',
+      mimeType: 'application/json',
+      fileSize: 64 * 1024 + 1,
+    })
+  })
+
+  it('says so when the gate does not hold the file', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 404,
+      json: async () => ({ error: { code: 404, message: 'specified media not found' } }),
+    })
+    await expect(getMediaUrl({ token: 't', mediaId: 'm5' })).rejects.toMatchObject({
+      name: 'WhapiError',
+      status: 404,
+      message: 'specified media not found',
+    })
+  })
+})
+
+describe('getMessage', () => {
+  it('reads one message by id, as the gate holds it now', async () => {
+    const message = { id: 'A1b2-C3d4', type: 'document', document: { id: 'pdf-1' } }
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => message })
+    await expect(getMessage({ token: 't', messageId: 'A1b2/C3d4' })).resolves.toEqual(message)
+    expect(fetchMock.mock.calls[0][0]).toBe('https://gate.whapi.cloud/messages/A1b2%2FC3d4')
+    expect(fetchMock.mock.calls[0][1].method).toBe('GET')
+  })
+
+  it('answers null when the gate no longer has the message', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 404,
+      json: async () => ({ error: { code: 404, message: 'message not found' } }),
+    })
+    await expect(getMessage({ token: 't', messageId: 'gone' })).resolves.toBeNull()
+  })
+
+  it('passes any other failure on', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: { code: 401, message: 'Invalid token' } }),
+    })
+    await expect(getMessage({ token: 'bad', messageId: 'x' })).rejects.toMatchObject({
+      name: 'WhapiError',
+      status: 401,
     })
   })
 })
