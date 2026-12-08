@@ -93,13 +93,17 @@ page reload (about once a day), or at the next gateway restart, the
 session finds its keys gone, the gateway reports `LOGOUT`, and the phone
 has to be scanned again.
 
-On 4–8 December 2026 this logged out ten numbers in four days, on a
-39 GB disk that test builds kept filling. Every one followed a dip under
-2 GB free, three of them together at a scheduled gateway restart; in the
-six days before, with the disk above the line, none was. The numbers
-that came through every dip were the ones Chrome had already granted
-persistent storage (`durable_storage` in the profile's `Preferences`).
-So:
+On 4–7 December 2026 this logged a linked number out six times in four
+days (five numbers, one of them twice), on a 39 GB disk that test builds
+kept filling. Each time followed readings under 2 GB free: once an hour
+after a single dip to 1.7 GB, three found logged out together at a
+scheduled gateway restart after a day under the line, once after a single
+dip to 1.4 GB, and once minutes after a reading of 1.7 GB. In the six
+days before, with the disk above the line apart from five isolated
+readings, no number was logged out. The seven numbers still linked on
+8 December all had persistent storage (`durable_storage` in the
+profile's `Preferences`). The cause was read from Chrome's source and
+fits every case; it was not reproduced with a linked phone. So:
 
 - Warn well above the line. The reference server warns under 10 GB free
   and removes re-creatable files then (a check every ten minutes).

@@ -21,7 +21,7 @@ and polish.
 
 ### For whoever runs the server: numbers on OpenWA that kept being logged out
 
-- **Keep at least 10 GB of disk free.** Nothing in the app changed. Numbers linked through an OpenWA gateway were logged out again and again (ten in four days, 4–8 December 2026) because the server's disk ran under 2 GB free: below that line Chrome deletes a site's saved data, WhatsApp Web's link to the phone included, and the number is logged out at its next page reload or gateway restart. `docs/openwa.md` (**Keep at least 10 GB of disk free**) has the rule, how it was traced and what to set up; `docs/monitoring.md` has a new **Free disk space** section.
+- **Keep at least 10 GB of disk free.** Nothing in the app changed. Numbers linked through an OpenWA gateway were logged out again and again (six times in four days, 4–7 December 2026) because the server's disk ran under 2 GB free: below that line Chrome deletes a site's saved data, WhatsApp Web's link to the phone included, and the number is logged out at its next page reload or gateway restart. `docs/openwa.md` (**Keep at least 10 GB of disk free**) has the rule, how it was traced and what to set up; `docs/monitoring.md` has a new **Free disk space** section.
 
 ### Changed: small things that were in the way
 
