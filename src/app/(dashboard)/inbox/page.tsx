@@ -100,7 +100,8 @@ import {
 import { prefetchContactPanel } from '@/lib/inbox/contact-panel-fetch';
 import { warmAiAccountStatus } from '@/lib/inbox/ai-account-status';
 import { viewsOthersConversations } from '@/lib/auth/conversation-visibility';
-import { narrowsToMyChats } from '@/lib/inbox/my-chats';
+import { myChatsUserId } from '@/lib/inbox/my-chats';
+import { createOutsideList, type OutsideList } from '@/lib/inbox/outside-list';
 import { channelDisplayName } from '@/lib/whatsapp/channel-management';
 import { useAccountNumbers } from '@/hooks/use-whatsapp-numbers';
 import { useAiAutoReplyLive } from '@/hooks/use-ai-auto-reply-live';
@@ -132,6 +133,11 @@ export default function InboxPage() {
       <InboxPageInner />
     </Suspense>
   );
+}
+
+/** A page's outside list, made on first use (in a handler, never while rendering). */
+function outsideListOf(ref: { current: OutsideList | null }): OutsideList {
+  return (ref.current ??= createOutsideList());
 }
 
 /**
@@ -176,11 +182,15 @@ export function InboxPageInner({
 
   // Narrow the personal inbox to My chats when this person has the Team
   // view to see the rest in (team leader and up). `null` means "no
-  // extra filter", leaving RLS to decide, which is what the team view
-  // and an agent's inbox want.
+  // extra filter", leaving RLS to decide, which is what the team view,
+  // an agent's inbox and the Campaign inbox want (`myChatsUserId`: a
+  // campaign chat is assigned to nobody, so narrowing emptied that list).
   const wideView = teamView || !!departmentView;
-  const personalOnlyUserId =
-    !wideView && narrowsToMyChats(accountRole) ? (user?.id ?? null) : null;
+  const personalOnlyUserId = myChatsUserId(accountRole, user?.id ?? null, {
+    teamView,
+    departmentView: !!departmentView,
+    campaignView,
+  });
 
   // Whether this list mixes other people's chats. When it does, each row
   // names whoever holds it and the list offers a by-agent filter —
@@ -360,6 +370,14 @@ export function InboxPageInner({
     hidePersonalForRef.current = hidePersonalFor;
     deptViewRef.current = deptView;
   });
+  // The chats this list was asked about and left out
+  // (lib/inbox/outside-list.ts), made on first use. What "outside" means
+  // follows the list's rule: when the rule changes (the shares arrive,
+  // the department is known) what was learned no longer holds.
+  const outsideListRef = useRef<OutsideList | null>(null);
+  useEffect(() => {
+    outsideListRef.current?.clear();
+  }, [narrowing, hidePersonalFor, deptView]);
 
   /**
    * Keyset cursor of the list's last loaded page (`null` once every
@@ -498,6 +516,9 @@ export function InboxPageInner({
   // so this callback keeps its identity.
   const hydrateConversation = useCallback(async (convId: string) => {
     if (hydratingConvIdsRef.current.has(convId)) return;
+    // Read before and found outside this list: another message there is
+    // not worth another read (lib/inbox/outside-list.ts).
+    if (outsideListOf(outsideListRef).has(convId)) return;
     hydratingConvIdsRef.current.add(convId);
     try {
       const supabase = createClient();
@@ -525,6 +546,7 @@ export function InboxPageInner({
         hidePersonalForRef.current,
         deptViewRef.current
       );
+      outsideListOf(outsideListRef).note(fetched.id, admits);
       setConversations((prev) => {
         const existing = prev.find((c) => c.id === fetched.id);
         if (existing) {
@@ -707,10 +729,31 @@ export function InboxPageInner({
             return [conv, ...prev];
           });
           hydrateConversation(conv.id);
+        } else if (!knownConvIdsRef.current.has(conv.id)) {
+          // Outside this list: remembered, so the message that follows
+          // does not cost a read of the chat.
+          outsideListOf(outsideListRef).note(conv.id, false);
         }
       }
 
       if (event.eventType === 'UPDATE') {
+        // A chat the list does not hold is judged from the payload, which
+        // carries every column the list's rule reads (as an INSERT's
+        // does), and remembered either way. One outside the list is never
+        // read: RLS streams a team leader every chat of their team and an
+        // owner or admin every chat of the workspace, while their Inbox is
+        // My chats. One that just came inside (assigned to this person) is
+        // forgotten here, before the read below.
+        const insideList = () => {
+          const inside = inPersonalInbox(
+            conv,
+            narrowingRef.current,
+            hidePersonalForRef.current,
+            deptViewRef.current
+          );
+          outsideListOf(outsideListRef).note(conv.id, inside);
+          return inside;
+        };
         if (knownConvIdsRef.current.has(conv.id)) {
           // If this UPDATE is for the conv the user is currently viewing,
           // suppress the incoming unread_count — the user is reading it
@@ -735,13 +778,14 @@ export function InboxPageInner({
             )
           );
         } else if (
+          insideList() &&
           // A chat needing attention is pinned at the top, wherever its
           // last message falls (lib/inbox/attention.ts).
-          needsAttention(conv) ||
-          // So is a chat a signal pinned until handled (migration 153),
-          // only with signals on.
-          shouldFetchUnloadedPin(conv, signalsOnRef.current) ||
-          isWithinLoadedWindow(conv.last_message_at, listCursorRef.current)
+          (needsAttention(conv) ||
+            // So is a chat a signal pinned until handled (migration 153),
+            // only with signals on.
+            shouldFetchUnloadedPin(conv, signalsOnRef.current) ||
+            isWithinLoadedWindow(conv.last_message_at, listCursorRef.current))
         ) {
           // UPDATE arrived before the INSERT (or after a missed INSERT)
           // — fetch the row so it surfaces with its contact joined. The

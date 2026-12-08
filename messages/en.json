@@ -781,6 +781,7 @@
       "clearAll": "Clear all",
       "noConversations": "No conversations found",
       "myChatsEmpty": "No chats are assigned to you. The other chats are under Team.",
+      "myChatsNoMatch": "Nothing in My chats matches. The other chats are under Team.",
       "loadFailed": "Could not load the conversations.",
       "loadMoreFailed": "Could not load more.",
       "pinsFailed": "Pinned chats could not be loaded.",
@@ -13796,7 +13797,7 @@
     "inbox": {
       "label": "Inbox view",
       "mine": "My chats",
-      "mineHint": "Chats assigned to you, and your own personal chats"
+      "mineHint": "Chats assigned to you or shared with you, and your own personal chats"
     },
     "contacts": {
       "label": "Contacts view",

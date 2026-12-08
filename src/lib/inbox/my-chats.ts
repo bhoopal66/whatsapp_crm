@@ -27,15 +27,38 @@ export function wideInboxPath(
 }
 
 /**
- * Whether an empty list is an empty My chats, as opposed to a search or
- * filter that matched nothing: narrowed, nothing typed, no filter on.
- * The list then says that nothing is assigned to this person and names
- * the Team view, instead of "No conversations found".
+ * The person a list is narrowed to (My chats), or null for "whatever RLS
+ * returns". Only the plain /inbox narrows. The Team view and a
+ * department inbox are the wide lists. The Campaign inbox (migration
+ * 067) holds chats nobody is assigned to (`inCampaignInbox`), so
+ * narrowing it to "assigned to me" would leave it empty for every owner
+ * and admin, the only people who can open it.
  */
-export function isMyChatsEmpty(
+export function myChatsUserId(
+  role: AccountRole | null,
+  userId: string | null,
+  view: { teamView: boolean; departmentView: boolean; campaignView: boolean }
+): string | null {
+  if (view.teamView || view.departmentView || view.campaignView) return null;
+  return narrowsToMyChats(role) ? userId : null;
+}
+
+/**
+ * Why a My chats list is empty, for the sentence it shows:
+ * 'nothing-assigned' when nothing is typed and no filter is on (nothing
+ * is assigned to this person); 'no-match' when a search found nothing
+ * here (the chat may be someone else's, so the sentence names the Team
+ * view); null when the list is not My chats or a filter emptied it
+ * ("No conversations found").
+ */
+export type MyChatsEmpty = 'nothing-assigned' | 'no-match' | null;
+
+export function myChatsEmpty(
   restrictToUserId: string | null,
   search: string,
   noFilters: boolean
-): boolean {
-  return !!restrictToUserId && search.trim() === '' && noFilters;
+): MyChatsEmpty {
+  if (!restrictToUserId) return null;
+  if (search.trim() !== '') return 'no-match';
+  return noFilters ? 'nothing-assigned' : null;
 }

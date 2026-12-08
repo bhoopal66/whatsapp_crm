@@ -4,6 +4,7 @@ import {
   createHeldCheck,
   HELD_CHECK_CHUNK,
   HELD_CHECK_GAP_MS,
+  stillListedIds,
 } from './held-check';
 
 function setup(
@@ -104,5 +105,37 @@ describe('createHeldCheck', () => {
     t.pass(HELD_CHECK_GAP_MS);
     await t.check.run();
     expect(t.read).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('stillListedIds', () => {
+  const rows = [
+    { id: 'mine', assigned_agent_id: 'me', personal_owner_id: null },
+    { id: 'handed-on', assigned_agent_id: 'someone', personal_owner_id: null },
+    { id: 'unassigned', assigned_agent_id: null, personal_owner_id: null },
+    { id: 'my-personal', assigned_agent_id: null, personal_owner_id: 'me' },
+    { id: 'shared', assigned_agent_id: 'someone', personal_owner_id: null },
+  ];
+
+  it('a list that shows all RLS returns keeps every row read back', () => {
+    expect(stillListedIds(rows, null, [])).toEqual([
+      'mine',
+      'handed-on',
+      'unassigned',
+      'my-personal',
+      'shared',
+    ]);
+  });
+
+  it('My chats keeps only what its rule lists: a chat handed on goes', () => {
+    expect(stillListedIds(rows, 'me', ['shared'])).toEqual([
+      'mine',
+      'my-personal',
+      'shared',
+    ]);
+  });
+
+  it('a share that ended no longer keeps its chat', () => {
+    expect(stillListedIds(rows, 'me', [])).toEqual(['mine', 'my-personal']);
   });
 });

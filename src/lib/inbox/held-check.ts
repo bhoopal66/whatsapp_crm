@@ -6,6 +6,31 @@
  * answers with the ones still visible.
  */
 
+import { inRestrictedInbox, type RestrictableRow } from './pagination';
+
+/** The columns {@link stillListedIds} reads of a held row. */
+export const HELD_CHECK_COLUMNS = 'id, assigned_agent_id, personal_owner_id';
+
+/**
+ * Of the rows a held check read back, the ids still in the list. For a
+ * list that shows all RLS returns, being read back is enough. My chats
+ * (`restrictToUserId`) is narrower than RLS for a team leader and up: a
+ * chat handed to someone else is still read back, so the list's own rule
+ * (`inRestrictedInbox`) decides, or the chat stayed until a reload.
+ */
+export function stillListedIds(
+  rows: readonly RestrictableRow[],
+  restrictToUserId: string | null,
+  sharedConversationIds: readonly string[]
+): string[] {
+  const listed = restrictToUserId
+    ? rows.filter((row) =>
+        inRestrictedInbox(row, restrictToUserId, sharedConversationIds)
+      )
+    : rows;
+  return listed.map((row) => row.id);
+}
+
 /** Least time between two checks. */
 export const HELD_CHECK_GAP_MS = 60_000;
 

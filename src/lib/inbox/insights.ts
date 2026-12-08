@@ -614,8 +614,9 @@ type PinTileRow = ListedChatRow &
  * Important, among chats the Inbox lists (holding a message and
  * {@link isListedInInbox}: not in the Campaign inbox, not someone else's
  * personal chat unless `wideView`, department chats as the list shows
- * them). There is no leader narrowing: the tile links a team leader to
- * the Team inbox (`inboxHrefFor`), which is the `wideView`.
+ * them). There is no My chats narrowing: the tile links a team leader,
+ * admin or owner to the Team inbox (`inboxHrefFor`), which is the
+ * `wideView`.
  */
 export function countPinnedTile(
   rows: readonly PinTileRow[],

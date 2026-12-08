@@ -96,7 +96,11 @@ import {
   createDeltaCatchUp,
   type DeltaCatchUp,
 } from '@/lib/inbox/delta-catch-up';
-import { createHeldCheck } from '@/lib/inbox/held-check';
+import {
+  HELD_CHECK_COLUMNS,
+  createHeldCheck,
+  stillListedIds,
+} from '@/lib/inbox/held-check';
 import {
   CONVERSATION_PAGE_SIZE,
   assigneeGroup,
@@ -109,7 +113,7 @@ import {
   appendConversationPage,
   type ConversationCursor,
 } from '@/lib/inbox/pagination';
-import { isMyChatsEmpty } from '@/lib/inbox/my-chats';
+import { myChatsEmpty } from '@/lib/inbox/my-chats';
 import {
   ATTENTION_LIMIT,
   countNeedingAttention,
@@ -1413,13 +1417,21 @@ export function ConversationList({
       read: async (ids) => {
         const { data, error } = await createClient()
           .from('conversations')
-          .select('id')
+          .select(HELD_CHECK_COLUMNS)
           .in('id', ids);
         if (error) {
           logFetchError('Failed to check the held conversations:', error);
           throw new Error('held conversations check failed');
         }
-        return data.map((row) => row.id as string);
+        // Read back is not yet "still listed": My chats is narrower than
+        // RLS for a team leader and up, who still read a chat that was
+        // handed to someone else while this tab was away.
+        const view = listParamsRef.current;
+        return stillListedIds(
+          data,
+          view.restrictToUserId,
+          view.restrictToConversationIds
+        );
       },
       drop: (ids) =>
         onConversationsLoadedRef.current([], { mode: 'gone', ids }),
@@ -1978,8 +1990,9 @@ export function ConversationList({
   // nothing is assigned to this person, not because nothing matched: it
   // says so and names the Team view, where the other chats are. An owner
   // or admin meets this on the first day (inbound chats arrive
-  // unassigned).
-  const myChatsEmpty = isMyChatsEmpty(
+  // unassigned). A search that finds nothing here names the Team view
+  // too: the customer's chat may be someone else's.
+  const emptyMyChats = myChatsEmpty(
     restrictToUserId,
     search,
     isEmptyInboxView(currentView)
@@ -2488,9 +2501,11 @@ export function ConversationList({
                 ? t(aiLive ? 'campaignEmpty' : 'campaignBotOff')
                 : hrEmpty
                   ? tHr(hrEmpty)
-                  : myChatsEmpty
+                  : emptyMyChats === 'nothing-assigned'
                     ? t('myChatsEmpty')
-                    : t('noConversations')}
+                    : emptyMyChats === 'no-match'
+                      ? t('myChatsNoMatch')
+                      : t('noConversations')}
             </p>
           </div>
         ) : (
