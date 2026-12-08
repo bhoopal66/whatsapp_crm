@@ -855,29 +855,68 @@ export interface OpenWASession {
   restriction: unknown;
 }
 
-export async function getSession(
-  args: Credentials & { timeoutMs?: number }
-): Promise<OpenWASession> {
-  const data = await openwaRequest<{
-    id?: string;
-    status?: string;
-    phone?: string | null;
-    pushName?: string | null;
-    restriction?: unknown;
-  }>({
-    apiKey: args.apiKey,
-    sessionId: args.sessionId,
-    path: '',
-    timeoutMs: args.timeoutMs,
-  });
+interface OpenWASessionBody {
+  id?: string;
+  status?: string;
+  phone?: string | null;
+  pushName?: string | null;
+  restriction?: unknown;
+}
+
+/** One session as the gateway sends it → `OpenWASession`. */
+function toOpenWASession(
+  data: OpenWASessionBody | null | undefined,
+  fallbackId: string
+): OpenWASession {
   const phone = (data?.phone ?? '').replace(/\D/g, '');
   return {
-    id: data?.id ?? args.sessionId,
+    id: data?.id ?? fallbackId,
     status: data?.status ?? 'unknown',
     phone: phone || null,
     pushName: data?.pushName ?? null,
     restriction: data?.restriction ?? null,
   };
+}
+
+export async function getSession(
+  args: Credentials & { timeoutMs?: number }
+): Promise<OpenWASession> {
+  const data = await openwaRequest<OpenWASessionBody>({
+    apiKey: args.apiKey,
+    sessionId: args.sessionId,
+    path: '',
+    timeoutMs: args.timeoutMs,
+  });
+  return toOpenWASession(data, args.sessionId);
+}
+
+/**
+ * The most sessions one list answers with: the gateway's own cap on
+ * `limit`. A list this long may not hold every session.
+ */
+export const OPENWA_SESSION_LIST_LIMIT = 1000;
+
+/**
+ * Every session on the gateway, newest first, mapped as `getSession`
+ * maps one (an item without an id reads as id ''). Needs the admin key.
+ */
+export async function listSessions(args: {
+  apiKey: string;
+  timeoutMs?: number;
+}): Promise<OpenWASession[]> {
+  const data = await openwaRequest<unknown>({
+    apiKey: args.apiKey,
+    sessionId: '',
+    path: '',
+    apiPath: `/api/sessions?limit=${OPENWA_SESSION_LIST_LIMIT}`,
+    timeoutMs: args.timeoutMs,
+  });
+  if (!Array.isArray(data)) {
+    throw new OpenWAError('OpenWA sent no session list.', 502);
+  }
+  return data.map((item: OpenWASessionBody | null) =>
+    toOpenWASession(item, '')
+  );
 }
 
 /**
@@ -1209,11 +1248,13 @@ export async function createSession(args: {
 
 /**
  * Start (or restart) a session's engine. Needs OPERATOR: the admin key on
- * create, the session's own scoped key on "Scan again".
+ * create, the session's own scoped key on "Scan again". `timeoutMs`
+ * defaults to 60 s.
  */
 export async function startSession(args: {
   apiKey: string;
   sessionId: string;
+  timeoutMs?: number;
 }): Promise<void> {
   await openwaRequest<unknown>({
     apiKey: args.apiKey,
@@ -1221,7 +1262,7 @@ export async function startSession(args: {
     path: '/start',
     method: 'POST',
     // The engine launch has its own ~30 s timeout before it answers.
-    timeoutMs: 60_000,
+    timeoutMs: args.timeoutMs ?? 60_000,
   });
 }
 
