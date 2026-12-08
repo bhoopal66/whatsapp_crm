@@ -54,6 +54,8 @@ export async function GET(request: Request) {
         bank: t('breakdown.byBank'),
       },
       all: t('csv.all'),
+      approvedAmount: t('csv.approvedAmount'),
+      approvedWithoutAmount: t('csv.approvedWithoutAmount'),
       unassigned: t('breakdown.unassigned'),
       noNumber: t('breakdown.noNumber'),
       noBank: t('breakdown.noBank'),

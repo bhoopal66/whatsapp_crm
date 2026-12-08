@@ -2600,6 +2600,9 @@
     "ofPrevious": "이전 단계의 {pct}%",
     "ofNewChats": "새 채팅의 {pct}%",
     "noRate": "비율 없음",
+    "approvedAmountColumn": "승인 금액 (AED)",
+    "approvedAmountTotal": "승인 금액",
+    "approvedWithoutAmountNote": "{count, plural, other {승인된 케이스 #건에 금액이 없습니다}}",
     "stages": {
       "new_chats": "새 채팅",
       "interested": "관심",
@@ -2635,7 +2638,9 @@
       "total": "합계",
       "all": "전체",
       "ofPrevious": "이전 단계 대비 %",
-      "ofNewChats": "새 채팅 대비 %"
+      "ofNewChats": "새 채팅 대비 %",
+      "approvedAmount": "승인 금액 (AED)",
+      "approvedWithoutAmount": "금액 없는 승인 건수"
     }
   },
   "Settings": {

@@ -17,7 +17,7 @@ import {
   Undo2,
   XCircle,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 
 import { EmptyState } from '@/components/dashboard/empty-state';
 import { Skeleton, SkeletonCard } from '@/components/dashboard/skeleton';
@@ -46,6 +46,7 @@ import {
   type FunnelBankRow,
   type FunnelFilters,
   type FunnelLeadSource,
+  type FunnelMoney,
   type FunnelMetric,
   type FunnelOption,
   type FunnelReport,
@@ -87,6 +88,14 @@ function shortDay(day: string): string {
 
 // A fixed locale: the server render and the browser must print the same digits.
 const nf = new Intl.NumberFormat('en-US');
+
+/** An AED amount from the SQL's text, two decimals, in the viewer's locale. */
+function formatAmount(locale: string, amount: string): string {
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(amount));
+}
 
 export default function FunnelReportPage() {
   const t = useTranslations('FunnelReport');
@@ -416,6 +425,8 @@ function Card({
 
 function FunnelBars({ report }: { report: FunnelReport }) {
   const t = useTranslations('FunnelReport');
+  const locale = useLocale();
+  const money: FunnelMoney | null = report.totals.money ?? null;
   const steps = conversionSteps(report.totals);
   return (
     <Card title={t('funnelTitle')} className="lg:col-span-2">
@@ -459,6 +470,25 @@ function FunnelBars({ report }: { report: FunnelReport }) {
           </li>
         ))}
       </ol>
+      {money && (
+        <div className="border-border border-t px-4 py-3 sm:px-5">
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="text-foreground font-medium">
+              {t('approvedAmountTotal')}
+            </span>
+            <span className="text-foreground font-semibold tabular-nums">
+              {formatAmount(locale, money.approvedAmount)}
+            </span>
+          </div>
+          {money.approvedWithoutAmount > 0 && (
+            <p className="text-muted-foreground mt-1 text-xs">
+              {t('approvedWithoutAmountNote', {
+                count: money.approvedWithoutAmount,
+              })}
+            </p>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
@@ -550,6 +580,9 @@ function BreakdownTable({
   nameOf: (row: FunnelRow) => string;
 }) {
   const t = useTranslations('FunnelReport');
+  const locale = useLocale();
+  // Every row carries the keys or none does (migration 409).
+  const showMoney = rows.some((r) => r.money);
   return (
     <Card title={title}>
       {rows.length === 0 ? (
@@ -573,6 +606,14 @@ function BreakdownTable({
                     {t(`stages.${m}`)}
                   </th>
                 ))}
+                {showMoney && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2 text-end font-medium whitespace-nowrap"
+                  >
+                    {t('approvedAmountColumn')}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -595,6 +636,13 @@ function BreakdownTable({
                       {nf.format(r.counts[m])}
                     </td>
                   ))}
+                  {showMoney && (
+                    <td className="text-foreground px-3 py-2 text-end tabular-nums">
+                      {r.money
+                        ? formatAmount(locale, r.money.approvedAmount)
+                        : ''}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -607,6 +655,8 @@ function BreakdownTable({
 
 function BankTable({ rows }: { rows: FunnelBankRow[] }) {
   const t = useTranslations('FunnelReport');
+  const locale = useLocale();
+  const showMoney = rows.some((r) => r.money);
   return (
     <Card title={t('breakdown.byBank')} hint={t('breakdown.bankHint')}>
       {rows.length === 0 ? (
@@ -630,6 +680,14 @@ function BankTable({ rows }: { rows: FunnelBankRow[] }) {
                     {t(`stages.${m}`)}
                   </th>
                 ))}
+                {showMoney && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2 text-end font-medium whitespace-nowrap"
+                  >
+                    {t('approvedAmountColumn')}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -652,6 +710,13 @@ function BankTable({ rows }: { rows: FunnelBankRow[] }) {
                       {nf.format(r.counts[m])}
                     </td>
                   ))}
+                  {showMoney && (
+                    <td className="text-foreground px-3 py-2 text-end tabular-nums">
+                      {r.money
+                        ? formatAmount(locale, r.money.approvedAmount)
+                        : ''}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

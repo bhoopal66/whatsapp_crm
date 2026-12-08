@@ -2600,6 +2600,9 @@
     "ofPrevious": "{pct}% of previous stage",
     "ofNewChats": "{pct}% of new chats",
     "noRate": "No rate",
+    "approvedAmountColumn": "Approved amount (AED)",
+    "approvedAmountTotal": "Approved amount",
+    "approvedWithoutAmountNote": "{count, plural, one {# approved case has no amount} other {# approved cases have no amount}}",
     "stages": {
       "new_chats": "New chats",
       "interested": "Interested",
@@ -2635,7 +2638,9 @@
       "total": "Total",
       "all": "All",
       "ofPrevious": "% of previous stage",
-      "ofNewChats": "% of new chats"
+      "ofNewChats": "% of new chats",
+      "approvedAmount": "Approved amount (AED)",
+      "approvedWithoutAmount": "Approved without amount"
     }
   },
   "Settings": {

@@ -2600,6 +2600,9 @@
     "ofPrevious": "{pct}% من المرحلة السابقة",
     "ofNewChats": "{pct}% من المحادثات الجديدة",
     "noRate": "لا نسبة",
+    "approvedAmountColumn": "المبلغ المعتمد (درهم)",
+    "approvedAmountTotal": "المبلغ المعتمد",
+    "approvedWithoutAmountNote": "{count, plural, one {# حالة معتمدة بدون مبلغ} two {# حالتان معتمدتان بدون مبلغ} few {# حالات معتمدة بدون مبلغ} many {# حالة معتمدة بدون مبلغ} other {# حالة معتمدة بدون مبلغ}}",
     "stages": {
       "new_chats": "محادثات جديدة",
       "interested": "مهتمون",
@@ -2635,7 +2638,9 @@
       "total": "الإجمالي",
       "all": "الكل",
       "ofPrevious": "% من المرحلة السابقة",
-      "ofNewChats": "% من المحادثات الجديدة"
+      "ofNewChats": "% من المحادثات الجديدة",
+      "approvedAmount": "المبلغ المعتمد (درهم)",
+      "approvedWithoutAmount": "معتمدة بدون مبلغ"
     }
   },
   "Settings": {

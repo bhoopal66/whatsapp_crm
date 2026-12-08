@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: approved amount on the funnel report
+
+- **What it shows.** Reports → Funnel now totals the financing amount (AED) of the Approved cases in the period's cohort: beside the funnel, in a new **Approved amount (AED)** column in every breakdown table and the bank table, and in two new CSV columns (**Approved amount**, **Approved without amount**).
+- **Per case, not per customer.** A customer with two Approved cases adds both amounts. The bank filter applies, so choosing a bank totals only that bank's cases.
+- **Cases without an amount** (empty or 0) add nothing; the page says how many ("3 approved cases have no amount") so a low total is not mistaken for a full one.
+- **Before migration 409** the report is unchanged: the amount, the note and the column stay hidden and the CSV cells are empty.
+- **Migration required:** `409_funnel_report_amounts.sql`. Apply it after 261, as a superuser or a role with BYPASSRLS, before the new build is started.
+
 ### Added: name who gets a broadcast's replies through the public API and the MCP server
 
 - `POST /api/v1/broadcasts` takes an optional `reply_assignee_id`: the staff member each recipient's first reply is assigned to, as **Who gets the replies** does in the broadcast wizard. It must be an active agent, team leader, admin or owner; anyone else is refused with `400` and nothing is created. The answer and `GET /api/v1/broadcasts/{id}` carry `reply_assignee_id`.
