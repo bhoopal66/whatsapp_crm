@@ -47,9 +47,10 @@ export function myChatsUserId(
  * Why a My chats list is empty, for the sentence it shows:
  * 'nothing-assigned' when nothing is typed and no filter is on (nothing
  * is assigned to this person); 'no-match' when a search found nothing
- * here (the chat may be someone else's, so the sentence names the Team
- * view); null when the list is not My chats or a filter emptied it
- * ("No conversations found").
+ * here, with or without a filter on (the search wins: the customer
+ * looked for may be someone else's, so the sentence names the Team
+ * view); null when the list is not My chats or a filter alone emptied
+ * it ("No conversations found").
  */
 export type MyChatsEmpty = 'nothing-assigned' | 'no-match' | null;
 

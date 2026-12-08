@@ -12,6 +12,12 @@
  * event carries the columns the list's rule reads, so it is judged from
  * its payload and corrects the memory either way: a chat assigned to
  * this person is forgotten before it is read.
+ *
+ * One gap is known and left. A read already in flight when an event
+ * brings the chat inside answers with the older row, and the chat is
+ * remembered as outside again. It heals at the chat's next conversation
+ * event, which every message brings; before this memory existed the
+ * same chat waited for its next message in the same way.
  */
 
 /** Past this many ids the memory starts over (a tab left open for days). */
@@ -38,4 +44,34 @@ export function createOutsideList(max = OUTSIDE_LIST_MAX): OutsideList {
     },
     clear: () => ids.clear(),
   };
+}
+
+/**
+ * A chat the list does not hold is about to be read (a message came in
+ * for it, or an event the list wants it for): is it read? Not when it
+ * was judged or read before and found outside.
+ */
+export function readsUnknownChat(outside: OutsideList, id: string): boolean {
+  return !outside.has(id);
+}
+
+/**
+ * A conversation UPDATE for a chat the list does not hold: is the chat
+ * read? `inside` is the list's own rule applied to the payload. The
+ * verdict is noted first, whatever else holds: a chat outside the list
+ * is read neither now nor at its next message, and one that just came
+ * inside (assigned to this person) is forgotten before it is read.
+ * `worthReading` is the list's other condition, unchanged: the chat
+ * needs attention, a signal pinned it, or its last message falls within
+ * the loaded window. A list that is not narrowed judges every chat it
+ * may show as inside, so it reads exactly when it did before.
+ */
+export function readsUnknownUpdate(
+  outside: OutsideList,
+  id: string,
+  inside: boolean,
+  worthReading: boolean
+): boolean {
+  outside.note(id, inside);
+  return inside && worthReading;
 }

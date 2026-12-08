@@ -97,9 +97,10 @@ import {
   type DeltaCatchUp,
 } from '@/lib/inbox/delta-catch-up';
 import {
+  HELD_CHECK_CHUNK,
   HELD_CHECK_COLUMNS,
   createHeldCheck,
-  stillListedIds,
+  heldAnswer,
 } from '@/lib/inbox/held-check';
 import {
   CONVERSATION_PAGE_SIZE,
@@ -1092,12 +1093,18 @@ export function ConversationList({
   }>({ params: null, byId: new Map() });
   const hrPatchById = hrPatches.params === listParams ? hrPatches.byId : null;
   const heldIdsRef = useRef<ReadonlySet<string>>(new Set());
+  // The held rows by id: the held check compares each with the row it
+  // reads back (`heldAnswer`).
+  const heldRowsRef = useRef<ReadonlyMap<string, ConversationListItem>>(
+    new Map()
+  );
   const viewerIdRef = useRef(viewerId);
   useEffect(() => {
     viewerIdRef.current = viewerId;
   }, [viewerId]);
   useEffect(() => {
     heldIdsRef.current = new Set(conversations.map((c) => c.id));
+    heldRowsRef.current = new Map(conversations.map((c) => [c.id, c]));
   }, [conversations]);
   const hrRefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onHrChange = useCallback(
@@ -1411,6 +1418,32 @@ export function ConversationList({
   // failed is retried, and its window kept for the next one
   // (lib/inbox/delta-catch-up.ts).
   useEffect(() => {
+    // The chats that left My chats while the tab was away, read again in
+    // full and folded in like a delta. The fresh row is what takes each
+    // out of the list (the `filtered` memo), as a live update does; an
+    // open one stays open, since its reader can still read it. A failed
+    // read leaves them for the next check.
+    const refreshLeft = async (ids: string[]) => {
+      const generation = generationRef.current;
+      for (let i = 0; i < ids.length; i += HELD_CHECK_CHUNK) {
+        const { data, error } = await createClient()
+          .from('conversations')
+          .select(CONVERSATION_LIST_SELECT)
+          .in('id', ids.slice(i, i + HELD_CHECK_CHUNK));
+        if (error) {
+          logFetchError('Failed to read the conversations that left:', error);
+          return;
+        }
+        // Another view's answer, or a row dropped meanwhile.
+        if (generation !== generationRef.current) return;
+        const rows = normalizeConversations(data ?? []).filter((row) =>
+          heldIdsRef.current.has(row.id)
+        );
+        if (rows.length > 0) {
+          onConversationsLoadedRef.current(rows, { mode: 'delta' });
+        }
+      }
+    };
     // A delta cannot say what left: the held ids are asked for again.
     const heldCheck = createHeldCheck({
       held: () => heldIdsRef.current,
@@ -1425,16 +1458,18 @@ export function ConversationList({
         }
         // Read back is not yet "still listed": My chats is narrower than
         // RLS for a team leader and up, who still read a chat that was
-        // handed to someone else while this tab was away.
+        // handed to someone else while this tab was away (`heldAnswer`).
         const view = listParamsRef.current;
-        return stillListedIds(
+        return heldAnswer(
           data,
+          (id) => heldRowsRef.current.get(id),
           view.restrictToUserId,
           view.restrictToConversationIds
         );
       },
       drop: (ids) =>
         onConversationsLoadedRef.current([], { mode: 'gone', ids }),
+      refresh: (ids) => void refreshLeft(ids),
       signedIn: async () => {
         const { data } = await createClient().auth.getSession();
         return !!data.session && data.session.user.id === viewerIdRef.current;

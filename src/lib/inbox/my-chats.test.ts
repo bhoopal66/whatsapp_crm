@@ -72,7 +72,7 @@ describe('myChatsEmpty', () => {
     expect(myChatsEmpty('u1', '   ', true)).toBe('nothing-assigned');
   });
 
-  it('a search that found nothing here points at the Team view', () => {
+  it('a search that found nothing here points at the Team view, filter or not', () => {
     expect(myChatsEmpty('u1', 'sara', true)).toBe('no-match');
     expect(myChatsEmpty('u1', 'sara', false)).toBe('no-match');
   });
