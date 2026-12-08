@@ -24,8 +24,8 @@ and polish.
 
 - **A new section, Ready for a next product,** lists customers whose last application was approved at least 30 days ago and who have no application open, longest-waiting first, so existing customers are offered another product instead of only chasing new numbers.
 - Each row shows the customer's name, the product and bank of the approved application, how many days ago it was approved, and opens the customer's chat (or the customer page when there is no chat).
-- A customer whose latest application was declined or withdrawn, or who opted out or is marked do not contact, is not listed. Agents see their own customers; team leaders and up use the usual **Assigned to** filter.
-- **Migration required:** `410_worklist_next_product.sql`. Until it is applied the section stays hidden.
+- A customer whose latest application was declined or withdrawn, or who opted out or is marked do not contact, is not listed. A customer with a newer application held by a colleague (open or declined) is not listed either, even to an agent who cannot see that application. Agents see their own customers; team leaders and up use the usual **Assigned to** filter.
+- **Migration required:** `410_worklist_next_product.sql`. Apply it after 407, as a superuser or a role with BYPASSRLS. Until it is applied the section stays hidden.
 
 ### Added: name who gets a broadcast's replies through the public API and the MCP server
 

@@ -7,7 +7,10 @@
 -- approval under 30 days old, a customer with a newer open case, one
 -- whose latest case was declined after an older approval, an opted-out
 -- or do-not-contact customer, a customer the caller cannot see (an
--- agent never sees another agent's). The row carries the approved
+-- agent never sees another agent's), and a customer whose newer case is
+-- held by a colleague the caller cannot read (open, declined, or a newer
+-- approval): judged by the DEFINER lookup in `private`. The row carries
+-- the approved
 -- case's product, bank name and amount, and the company chat (NULL when
 -- there is none). anon cannot call it.
 --
@@ -22,6 +25,8 @@ DECLARE
   u_g2    UUID := '00000000-0000-4000-8000-000000410003';
   a_acct  UUID;
   k       UUID[] := '{}';
+  k2      UUID[] := '{}';
+  c11     UUID;
   cv      UUID[] := '{}';
   ct      UUID;
   c       UUID;
@@ -129,6 +134,30 @@ BEGIN
   UPDATE contacts SET opted_out_at = now() WHERE id = k[5];
   UPDATE contacts SET do_not_contact_at = now() WHERE id = k[7];
 
+  -- A colleague's newer case, which G1 cannot read. Each customer's chat
+  -- is G1's and G1 holds an Approved case closed 60 days ago; G2 holds:
+  -- 9  a newer open case                 -> nobody lists 9
+  -- 10 a newer case, Declined            -> nobody lists 10
+  -- 11 a newer approval, closed 42 days  -> the owner lists 11 with G2's
+  --                                         case; G1 does not (not theirs)
+  FOR i IN 9..11 LOOP
+    INSERT INTO contacts (account_id, user_id, phone, name)
+    VALUES (a_acct, u_owner, '97150410' || lpad(i::text, 4, '0'), 'WNP410 customer ' || i)
+    RETURNING id INTO ct;
+    k2 := k2 || ct;
+    INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id)
+    VALUES (a_acct, u_owner, ct, u_g1);
+    INSERT INTO cases (account_id, contact_id, agent_id, stage, outcome, opened_at, closed_at)
+    VALUES (a_acct, ct, u_g1, 'Closed', 'Approved', now() - interval '90 days', now() - interval '60 days');
+  END LOOP;
+  INSERT INTO cases (account_id, contact_id, agent_id, stage, opened_at)
+  VALUES (a_acct, k2[1], u_g2, 'Interested', now() - interval '20 days');
+  INSERT INTO cases (account_id, contact_id, agent_id, stage, outcome, opened_at, closed_at)
+  VALUES (a_acct, k2[2], u_g2, 'Closed', 'Declined', now() - interval '30 days', now() - interval '10 days');
+  INSERT INTO cases (account_id, contact_id, agent_id, stage, outcome, opened_at, closed_at)
+  VALUES (a_acct, k2[3], u_g2, 'Closed', 'Approved', now() - interval '50 days', now() - interval '42 days')
+  RETURNING id INTO c11;
+
   -- The owner: 6 (50 days), 1 (40 days), 8 (35 days); nothing else.
   n := n + 1;
   v := pg_temp.wnp_list(u_owner, k, 30);
@@ -161,6 +190,20 @@ BEGIN
     || ' WHERE q.contact_id = %L', k[8]));
   IF v <> 'true' THEN failed := failed || ('row 8 conversation: ' || v); END IF;
 
+  -- The colleague's newer case: G1 reads only their own older approval
+  -- of 9, 10 and 11, and lists none of them; the owner lists only 11.
+  n := n + 1;
+  v := pg_temp.wnp_list(u_g1, k2, 30);
+  IF v <> '' THEN failed := failed || ('agent, colleague''s newer case: ' || v); END IF;
+  n := n + 1;
+  v := pg_temp.wnp_list(u_owner, k2, 30);
+  IF v <> '3' THEN failed := failed || ('owner, colleague''s newer case: ' || v); END IF;
+  n := n + 1;
+  v := pg_temp.wnp_as(u_owner, format(
+    'SELECT (q.case_id = %L AND q.case_agent_id = %L)::text FROM public.worklist_next_product_customers(30, 50) q'
+    || ' WHERE q.contact_id = %L', c11, u_g2, k2[3]));
+  IF v <> 'true' THEN failed := failed || ('row 11 is the latest case: ' || v); END IF;
+
   -- Grants, and the function is INVOKER.
   n := n + 1;
   IF has_function_privilege('anon', 'public.worklist_next_product_customers(integer, integer)', 'EXECUTE')
@@ -171,6 +214,21 @@ BEGIN
   IF (SELECT prosecdef FROM pg_proc
        WHERE oid = 'public.worklist_next_product_customers(integer, integer)'::regprocedure) THEN
     failed := failed || 'security definer'::text;
+  END IF;
+
+  -- The lookup is DEFINER in `private`, which anon cannot reach and no
+  -- client is served; only authenticated (through the function) runs it.
+  n := n + 1;
+  IF NOT (SELECT prosecdef FROM pg_proc
+           WHERE oid = 'private.worklist_contact_latest_case(uuid)'::regprocedure) THEN
+    failed := failed || 'lookup not security definer'::text;
+  END IF;
+  n := n + 1;
+  IF has_schema_privilege('anon', 'private', 'USAGE')
+     OR has_function_privilege('anon', 'private.worklist_contact_latest_case(uuid)', 'EXECUTE')
+     OR has_function_privilege('service_role', 'private.worklist_contact_latest_case(uuid)', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'private.worklist_contact_latest_case(uuid)', 'EXECUTE') THEN
+    failed := failed || 'lookup grants'::text;
   END IF;
 
   RAISE EXCEPTION USING ERRCODE = 'ZT410', MESSAGE = 'verify-worklist-next-product rollback';
