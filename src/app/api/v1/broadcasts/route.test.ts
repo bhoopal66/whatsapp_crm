@@ -278,6 +278,15 @@ describe('POST /api/v1/broadcasts with an Idempotency-Key', () => {
     });
   });
 
+  it('names nobody on a repeat of an answer stored before the person was carried', async () => {
+    await keyed();
+    delete (keys[0].response as Row).reply_assignee_id;
+    expect(await keyed()).toEqual({
+      status: 200,
+      data: { ...ACCEPTED, replayed: true },
+    });
+  });
+
   it('keeps its keys apart from those of messages, at any length', async () => {
     await keyed(BODY, 'k'.repeat(200));
     expect(keys[0].key).toMatch(/^broadcast§[0-9a-f]{64}$/);

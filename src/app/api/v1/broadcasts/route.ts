@@ -110,7 +110,13 @@ export async function POST(request: Request) {
         hashRequest(body)
       );
       if ('replay' in claimed) {
-        return ok({ ...claimed.replay, replayed: true });
+        // An answer stored before `reply_assignee_id` was carried has no
+        // such field: nobody was named then (the field was not read).
+        return ok({
+          reply_assignee_id: null,
+          ...claimed.replay,
+          replayed: true,
+        });
       }
       claim = claimed.claim;
     }

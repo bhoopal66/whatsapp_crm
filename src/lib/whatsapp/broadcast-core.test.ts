@@ -1264,6 +1264,9 @@ describe('createBroadcast reply assignee (migration 404)', () => {
     ['a deactivated admin', '33333333-3333-4333-8333-333333333333'],
     ['someone outside the account', '44444444-4444-4444-8444-444444444444'],
     ['not a uuid', 'sara'],
+    // A value that came out blank still asked for a person.
+    ['an empty value', ''],
+    ['a blank value', '   '],
   ])('refuses %s, persisting nothing', async (_label, id) => {
     const { db, calls } = makeDb(created, { profiles });
     const err = await createBroadcast(db, 'acc', 'user', {

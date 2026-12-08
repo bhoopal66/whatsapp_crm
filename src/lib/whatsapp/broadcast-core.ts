@@ -493,12 +493,14 @@ export async function createBroadcast(
   }
 
   // The person the replies go to (404), checked before any row exists,
-  // like the flow.
+  // like the flow. Every string is checked, an empty one too: a caller
+  // whose value came out blank asked for a person, and is refused
+  // rather than given a campaign that names nobody.
   const replyAssigneeId =
-    typeof params.replyAssigneeId === 'string' && params.replyAssigneeId.trim()
+    typeof params.replyAssigneeId === 'string'
       ? params.replyAssigneeId.trim()
       : null;
-  if (replyAssigneeId)
+  if (replyAssigneeId !== null)
     await assertReplyAssignee(db, accountId, replyAssigneeId);
 
   // Resolve each recipient to a contact. A number that fails the

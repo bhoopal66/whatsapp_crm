@@ -67,9 +67,10 @@ export function registerBroadcastTools(
           ),
         reply_assignee_id: z
           .string()
+          .nullable()
           .optional()
           .describe(
-            "Optional user_id (from list_members) of the staff member each recipient's first reply is assigned to, so it lands in their inbox. Must be an active agent, team leader, admin or owner; anyone else is refused and nothing is sent. A chat an active colleague already holds stays with them. The answer's reply_assignee_id says who was set (null: nobody, and the replies follow the usual assignment rules)."
+            "Optional user_id (from list_members) of the staff member each recipient's first reply is assigned to, so it lands in their inbox. Omit it, or pass null, to name nobody. Must be an active agent, team leader, admin or owner; anyone else is refused and nothing is sent. A chat an active colleague already holds stays with them. The answer's reply_assignee_id says who was set (null: nobody, and the replies follow the usual assignment rules)."
           ),
         confirm: z
           .boolean()

@@ -629,7 +629,8 @@ in either case.
 replies** does in the broadcast wizard (migration 404). It must be an
 active agent, team leader, admin or owner of the workspace; anyone else
 (a viewer, someone deactivated, someone outside the workspace, or not a
-uuid) is `400 bad_request` and nothing is persisted. A chat that an
+uuid, an empty string included) is `400 bad_request` and nothing is
+persisted. A chat that an
 active colleague already holds stays with them; if the person is
 deactivated or made a viewer before a reply comes, that reply follows
 the usual assignment rules. The person cannot be changed once the
