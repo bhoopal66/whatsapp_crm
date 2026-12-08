@@ -36,8 +36,9 @@ row-level security deciding who sees what.
 
 ### WhatsApp inbox
 
-- Personal **Inbox** and **Team inbox** (a team leader sees their team's
-  chats), split by department where a department has its own inbox.
+- **My chats** and **Team** (My chats: the chats assigned to you; Team: a
+  team leader's team, an owner's or admin's whole workspace), split by
+  department where a department has its own inbox.
 - **Several numbers at once**, on three providers: Meta Cloud API (templates,
   24-hour window), Whapi and OpenWA (phone-linked numbers, self-hosted
   gateway). A per-chat number switcher and a predicted sending number.
