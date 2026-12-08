@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { AccountRole } from '@/lib/auth/roles';
@@ -5,6 +6,7 @@ import {
   myChatsEmpty,
   myChatsUserId,
   narrowsToMyChats,
+  showsInboxViewSwitch,
   wideInboxPath,
 } from './my-chats';
 
@@ -84,5 +86,41 @@ describe('myChatsEmpty', () => {
   it('never for a list that is not narrowed (an agent, the Team view)', () => {
     expect(myChatsEmpty(null, '', true)).toBeNull();
     expect(myChatsEmpty(null, 'sara', true)).toBeNull();
+  });
+});
+
+describe('showsInboxViewSwitch', () => {
+  it('the Inbox and the Team inbox carry the switch', () => {
+    expect(showsInboxViewSwitch({ hrHeader: false, campaignOnly: false })).toBe(
+      true
+    );
+  });
+
+  it('an HR inbox has its own header instead', () => {
+    expect(showsInboxViewSwitch({ hrHeader: true, campaignOnly: false })).toBe(
+      false
+    );
+  });
+
+  it('the Campaign inbox is neither My chats nor Team', () => {
+    expect(showsInboxViewSwitch({ hrHeader: false, campaignOnly: true })).toBe(
+      false
+    );
+  });
+});
+
+// The component cannot be mounted here (no DOM): the list must at least
+// ask the function above before it draws the switch.
+describe('conversation-list.tsx, the view switch', () => {
+  const src = readFileSync(
+    new URL('../../components/inbox/conversation-list.tsx', import.meta.url),
+    'utf8'
+  );
+
+  it('draws the switch only where showsInboxViewSwitch says so', () => {
+    expect(src.match(/<TeamViewSwitch /g)).toHaveLength(1);
+    expect(src).toMatch(
+      /showsInboxViewSwitch\(\{ hrHeader: hrHeaderOn, campaignOnly \}\) && \(\s+<TeamViewSwitch screen="inbox" teamView=\{teamView\} \/>/
+    );
   });
 });

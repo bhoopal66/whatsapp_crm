@@ -44,6 +44,19 @@ export function myChatsUserId(
 }
 
 /**
+ * Whether a list carries the My chats / Team switch. Not an HR inbox,
+ * which has its own header. And not the Campaign inbox, which is neither
+ * view: its chats are assigned to nobody, so "My chats" lit above them
+ * said something untrue (the switch used to read "Company" there).
+ */
+export function showsInboxViewSwitch(list: {
+  hrHeader: boolean;
+  campaignOnly: boolean;
+}): boolean {
+  return !list.hrHeader && !list.campaignOnly;
+}
+
+/**
  * Why a My chats list is empty, for the sentence it shows:
  * 'nothing-assigned' when nothing is typed and no filter is on (nothing
  * is assigned to this person); 'no-match' when a search found nothing
