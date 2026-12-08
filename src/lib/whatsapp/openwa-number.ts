@@ -26,12 +26,20 @@ import {
   getSession,
   openwaAdminApiKey,
   openwaWebhookBaseUrl,
+  isOpenWAStartUnderWay,
   revokeKey,
   startSession,
+  stopSession,
   updateWebhookEvents,
 } from './openwa-api';
 import { PHONE_ALREADY_CONNECTED } from './openwa-connect';
 import { teardownOpenWASession } from './openwa-cleanup';
+import {
+  forgetOpenWAStarted,
+  noteOpenWAScanWanted,
+  noteOpenWAStarted,
+  openwaStartedAt,
+} from './openwa-wanted';
 import {
   personalNumbersAdmin,
   promoteOldestToPrimary,
@@ -575,35 +583,60 @@ async function probeOnce(
 const STARTABLE_STATUSES = new Set(['disconnected', 'failed']);
 
 /**
- * "Scan again": start a number's stopped gateway session so it shows a
- * QR. Since OpenWA 0.31 a phone WhatsApp logged out leaves the session
- * `disconnected` with no engine, and it stays there until someone
- * starts it; the dialog's poll alone waited forever.
- *
- * Starts only a `disconnected` or `failed` session, with the number's
- * own scoped key (OPERATOR, which start requires). A linked (`ready`)
- * number is never touched, nor one already on its way (`qr_ready`,
- * `initializing`, …). OpenWA's 400 "Session is already starting /
- * started" is fine: a start is under way. Its 409 launched nothing (a
- * logout's credential teardown still in flight, or a stop that raced the
- * start) and answers 409 so the dialog offers Retry; its other 400
- * ("Maximum concurrent sessions reached") is a failure. Answers
- * `{ started, status }`, the status as read before starting; other
- * gateway errors answer as the status probe does.
+ * "Scan again" stops and starts again any `qr_ready` session with no
+ * phone, unless this process started it within this long, so the code
+ * on screen comes from a fresh browser. On the production gateway (2026-12) three scans
+ * of codes from sessions that had waited 13 minutes, 54 hours and 71
+ * hours each ended in an immediate logout, while ten scans of codes from
+ * sessions under 2.5 minutes old all linked.
  */
-/** OpenWA's 400 for a start already under way (not its session-cap 400). */
-function isAlreadyStarting(err: unknown): boolean {
-  return (
-    err instanceof OpenWAError &&
-    err.status === 400 &&
-    /\balready (starting|started)\b/i.test(err.message)
-  );
-}
+export const OPENWA_FRESH_QR_MS = 3 * 60_000;
 
+/**
+ * "Scan again": make a number's gateway session show a QR the phone can
+ * link to. Since OpenWA 0.31 a stopped session waits until someone
+ * starts it: after a gateway restart a logged-out phone stays
+ * `disconnected` with no engine, and the dialog's poll alone waited
+ * forever. After a live logout the gateway instead re-initialises the
+ * session by itself and shows a QR for ever, one browser after another
+ * (three numbers made 5,500 codes each over 54 hours), and a code from a
+ * session that has waited is likely to fail. So a `qr_ready` session
+ * with no phone is stopped and started again, unless this process
+ * started it within `OPENWA_FRESH_QR_MS`: that code is fresh, and a
+ * second person or a Retry must not restart it under the first.
+ *
+ * Starts a `disconnected` or `failed` session with the number's own
+ * scoped key (OPERATOR, which stop and start require), and restarts a
+ * `qr_ready` one whose `phone` is null. Every other session is answered
+ * `{ started: false }` and neither stopped nor started: a linked
+ * (`ready`) number, one on its way (`initializing`, `authenticating`,
+ * …), and a `qr_ready` one that holds a phone.
+ *
+ * A restart records its start (`noteOpenWAStarted`) before the stop, so
+ * a second press that reads `qr_ready` while the first is still stopping
+ * or starting finds the code fresh and restarts nothing. A stop that
+ * fails starts nothing. A stop or start that fails takes the record back
+ * (`forgetOpenWAStarted`, only while it still holds this call's time),
+ * so the dialog's Retry restarts again. A `disconnected` or `failed`
+ * session is recorded once its start returns. OpenWA's 400 "Session is
+ * already starting / started" from the start is fine: a start is under
+ * way. Its 409 from the start launched nothing (a logout's credential
+ * teardown still in flight, or a stop that raced the start); a 409 from
+ * the stop or the start answers 409 so the dialog offers Retry. Its
+ * other 400 ("Maximum concurrent sessions reached") is a failure.
+ * Answers `{ started, status }`, the status as read before starting;
+ * other gateway errors answer as the status probe does.
+ *
+ * Every call whose stored key can be read is recorded as a request for
+ * this number's code (`openwa-wanted.ts`) before the gateway is read,
+ * which keeps the parking sweep off it for a while.
+ */
 export async function startOpenWANumber(
   accountId: string,
-  row: OpenWARow
+  row: OpenWARow,
+  opts: { now?: () => number } = {}
 ): Promise<NextResponse> {
+  const now = opts.now ?? Date.now;
   let creds: { apiKey: string; sessionId: string };
   try {
     creds = {
@@ -621,14 +654,47 @@ export async function startOpenWANumber(
   }
 
   try {
+    noteOpenWAScanWanted(row.id, now());
     const session = await getSession(creds);
-    if (!STARTABLE_STATUSES.has(session.status)) {
+    const restart = session.status === 'qr_ready';
+    if (restart) {
+      // Never stop a session that holds a phone: a stop marks it to stay
+      // down until an explicit start, even across gateway restarts, so a
+      // linked number whose start then failed would stay down.
+      if (session.phone !== null) {
+        return NextResponse.json({ started: false, status: session.status });
+      }
+      const startedAt = openwaStartedAt(row.id);
+      if (startedAt !== undefined && now() - startedAt < OPENWA_FRESH_QR_MS) {
+        return NextResponse.json({ started: false, status: session.status });
+      }
+    } else if (!STARTABLE_STATUSES.has(session.status)) {
       return NextResponse.json({ started: false, status: session.status });
     }
+    // Recorded before the stop, with no await since the freshness check
+    // above: a second press that reads `qr_ready` meanwhile finds the
+    // code fresh and does not stop this call's start.
+    const restartedAt = restart ? now() : undefined;
+    if (restartedAt !== undefined) noteOpenWAStarted(row.id, restartedAt);
     try {
-      await startSession({ apiKey: creds.apiKey, sessionId: creds.sessionId });
+      // A stop that fails throws past the start: nothing is started on a
+      // session that may still be running its old browser.
+      if (restart) {
+        await stopSession({ apiKey: creds.apiKey, sessionId: creds.sessionId });
+      }
+      try {
+        await startSession({
+          apiKey: creds.apiKey,
+          sessionId: creds.sessionId,
+        });
+      } catch (err) {
+        if (!isOpenWAStartUnderWay(err)) throw err;
+      }
+      if (!restart) noteOpenWAStarted(row.id, now());
     } catch (err) {
-      if (!isAlreadyStarting(err)) throw err;
+      // Nothing was started: the dialog's Retry must restart again.
+      if (restartedAt !== undefined) forgetOpenWAStarted(row.id, restartedAt);
+      throw err;
     } finally {
       // The next poll reads the starting session, not the cached stop.
       probeCache.delete(`${accountId}:${row.id}`);

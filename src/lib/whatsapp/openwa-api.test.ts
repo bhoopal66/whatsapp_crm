@@ -11,11 +11,13 @@ import {
   logoutSession,
   revokeKey,
   startSession,
+  stopSession,
   downloadMedia,
   getChatHistory,
   getContactPhone,
   getContactProfilePicture,
   listChats,
+  listSessions,
   getMediaUrl,
   getSession,
   renderOptionsText,
@@ -657,6 +659,73 @@ describe('provisioning', () => {
     await revokeKey({ adminKey: 'a', keyId: 'key-7' });
     expect(lastCall().url).toBe(`${base}/auth/api-keys/key-7/revoke`);
     expect(lastCall().init.method).toBe('POST');
+  });
+
+  it('starts with a 60 s timeout unless given one', async () => {
+    fetchMock.mockImplementation(
+      async () => new Response(null, { status: 204 })
+    );
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    await startSession({ apiKey: 'a', sessionId: 'sess-9' });
+    expect(timeout).toHaveBeenLastCalledWith(60_000);
+    await startSession({ apiKey: 'a', sessionId: 'sess-9', timeoutMs: 20_000 });
+    expect(timeout).toHaveBeenLastCalledWith(20_000);
+    timeout.mockRestore();
+  });
+
+  it('lists every session with the admin key, mapped as one session is', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(200, [
+        { id: 'sess-1', status: 'ready', phone: '+971 50', pushName: 'X' },
+        { id: 'sess-2', status: 'qr_ready', phone: null },
+      ])
+    );
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    await expect(
+      listSessions({ apiKey: 'admin-1', timeoutMs: 5_000 })
+    ).resolves.toEqual([
+      {
+        id: 'sess-1',
+        status: 'ready',
+        phone: '97150',
+        pushName: 'X',
+        restriction: null,
+      },
+      {
+        id: 'sess-2',
+        status: 'qr_ready',
+        phone: null,
+        pushName: null,
+        restriction: null,
+      },
+    ]);
+    expect(timeout).toHaveBeenCalledWith(5_000);
+    timeout.mockRestore();
+    const call = lastCall();
+    expect(call.url).toBe('http://openwa.test:2785/api/sessions?limit=1000');
+    expect(call.init.method).toBe('GET');
+    expect(call.headers['X-API-Key']).toBe('admin-1');
+  });
+
+  it('refuses a session list that is not a list', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { data: [] }));
+    const err = await listSessions({ apiKey: 'a' }).then(
+      unexpected,
+      asOpenWAError
+    );
+    expect(err.status).toBe(502);
+  });
+
+  it('stops a session with POST …/stop and the key it is given', async () => {
+    fetchMock.mockImplementation(
+      async () => new Response(null, { status: 204 })
+    );
+    await stopSession({ apiKey: 'scoped-key', sessionId: 'sess-9' });
+    expect(lastCall().url).toBe(
+      'http://openwa.test:2785/api/sessions/sess-9/stop'
+    );
+    expect(lastCall().init.method).toBe('POST');
+    expect(lastCall().headers['X-API-Key']).toBe('scoped-key');
   });
 
   it('passes on only an image data URL as the QR', async () => {

@@ -1,18 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-const { getSession, getQr, startSession, decrypt } = vi.hoisted(() => ({
-  getSession: vi.fn(),
-  getQr: vi.fn(),
-  startSession: vi.fn(),
-  decrypt: vi.fn(),
-}));
+const { getSession, getQr, startSession, stopSession, decrypt } = vi.hoisted(
+  () => ({
+    getSession: vi.fn(),
+    getQr: vi.fn(),
+    startSession: vi.fn(),
+    stopSession: vi.fn(),
+    decrypt: vi.fn(),
+  })
+);
 
 vi.mock('./openwa-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./openwa-api')>()),
   getSession,
   getQr,
   startSession,
+  stopSession,
 }));
 vi.mock('./encryption', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./encryption')>()),
@@ -21,6 +25,7 @@ vi.mock('./encryption', async (importOriginal) => ({
 
 import { OpenWAError } from './openwa-api';
 import {
+  OPENWA_FRESH_QR_MS,
   OPENWA_PROBE_CACHE_MS,
   probeOpenWANumber,
   loadOpenWARow,
@@ -28,6 +33,7 @@ import {
   resetOpenWAProbeCache,
   type OpenWARow,
 } from './openwa-number';
+import { openwaScanWanted, resetOpenWAScanRecords } from './openwa-wanted';
 
 const db = {} as SupabaseClient;
 const row: OpenWARow = {
@@ -44,9 +50,11 @@ const throttled = () =>
 
 beforeEach(() => {
   resetOpenWAProbeCache();
+  resetOpenWAScanRecords();
   getSession.mockReset();
   getQr.mockReset();
   startSession.mockReset();
+  stopSession.mockReset();
   decrypt.mockReset();
   decrypt.mockReturnValue('session-key');
 });
@@ -197,19 +205,250 @@ describe('startOpenWANumber — "Scan again"', () => {
     expect(startSession).toHaveBeenCalledTimes(1);
   });
 
+  // `qr_ready` left this list on purpose: a waiting code is restarted
+  // (see the fresh-code cases below).
   it.each([
     'ready',
-    'qr_ready',
     'initializing',
     'authenticating',
     'action_required',
     'some_future_status',
-  ])('never starts a %s session', async (status) => {
+  ])('never starts or stops a %s session', async (status) => {
     getSession.mockResolvedValue({ status });
     const res = await startOpenWANumber('acct-1', row);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ started: false, status });
     expect(startSession).not.toHaveBeenCalled();
+    expect(stopSession).not.toHaveBeenCalled();
+  });
+
+  it.each(['ready', 'qr_ready', 'disconnected', 'failed', 'initializing'])(
+    'records every request for the code, whatever the status: %s',
+    async (status) => {
+      getSession.mockResolvedValue({ status, phone: null });
+      await startOpenWANumber('acct-1', row, { now: () => 1_234 });
+      expect(openwaScanWanted.get('cfg-1')).toBe(1_234);
+    }
+  );
+
+  it('records every request for the code, even when the gateway read throws', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    getSession.mockRejectedValue(
+      new OpenWAError('OpenWA gateway unreachable', 503)
+    );
+    const res = await startOpenWANumber('acct-1', row, { now: () => 1_234 });
+    expect(res.status).toBe(502);
+    expect(openwaScanWanted.get('cfg-1')).toBe(1_234);
+    error.mockRestore();
+  });
+
+  it('never stops or starts a qr_ready session that holds a phone', async () => {
+    getSession.mockResolvedValue({ status: 'qr_ready', phone: '971500000001' });
+    const res = await startOpenWANumber('acct-1', row);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ started: false, status: 'qr_ready' });
+    expect(stopSession).not.toHaveBeenCalled();
+    expect(startSession).not.toHaveBeenCalled();
+  });
+
+  it('restarts once when a second press reads qr_ready while the first is still stopping', async () => {
+    const now = () => 60_000_000;
+    getSession.mockResolvedValue({ status: 'qr_ready', phone: null });
+    let finishStop!: () => void;
+    stopSession.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishStop = resolve;
+      })
+    );
+    startSession.mockResolvedValue(undefined);
+
+    const first = startOpenWANumber('acct-1', row, { now });
+    await vi.waitFor(() => expect(stopSession).toHaveBeenCalledTimes(1));
+    const second = startOpenWANumber('acct-1', row, { now });
+    await vi.waitFor(() => expect(getSession).toHaveBeenCalledTimes(2));
+    // Let the second press reach its decision while the stop still hangs.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finishStop();
+
+    const [a, b] = await Promise.all([first, second]);
+    expect(await a.json()).toEqual({ started: true, status: 'qr_ready' });
+    expect(await b.json()).toEqual({ started: false, status: 'qr_ready' });
+    expect(stopSession).toHaveBeenCalledTimes(1);
+    expect(startSession).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {
+      failing: 'stop',
+      fail: () =>
+        stopSession.mockRejectedValueOnce(
+          new OpenWAError('stop incomplete', 502, {
+            code: 'SESSION_STOP_INCOMPLETE',
+          })
+        ),
+    },
+    {
+      failing: 'start',
+      fail: () =>
+        startSession.mockRejectedValueOnce(
+          new OpenWAError('Maximum concurrent sessions reached (12)', 400)
+        ),
+    },
+  ])(
+    'restarts again on a Retry after a restart whose $failing failed',
+    async ({ fail }) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const now = () => 70_000_000;
+      getSession.mockResolvedValue({ status: 'qr_ready', phone: null });
+      stopSession.mockResolvedValue(undefined);
+      startSession.mockResolvedValue(undefined);
+      fail();
+
+      const failed = await startOpenWANumber('acct-1', row, { now });
+      expect(failed.status).toBe(502);
+      const stopsBefore = stopSession.mock.calls.length;
+
+      const retry = await startOpenWANumber('acct-1', row, { now });
+      expect(await retry.json()).toEqual({ started: true, status: 'qr_ready' });
+      expect(stopSession).toHaveBeenCalledTimes(stopsBefore + 1);
+      expect(startSession.mock.invocationCallOrder.at(-1)).toBeGreaterThan(
+        stopSession.mock.invocationCallOrder.at(-1)!
+      );
+      error.mockRestore();
+    }
+  );
+
+  it("keeps a later restart's record when an earlier restart fails after it", async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let t = 80_000_000;
+    const now = () => t;
+    getSession.mockResolvedValue({ status: 'qr_ready', phone: null });
+    let failStop!: (err: Error) => void;
+    stopSession.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        failStop = reject;
+      })
+    );
+    stopSession.mockResolvedValue(undefined);
+    startSession.mockResolvedValue(undefined);
+
+    const first = startOpenWANumber('acct-1', row, { now });
+    await vi.waitFor(() => expect(stopSession).toHaveBeenCalledTimes(1));
+
+    t += OPENWA_FRESH_QR_MS + 1;
+    const second = await startOpenWANumber('acct-1', row, { now });
+    expect(await second.json()).toEqual({ started: true, status: 'qr_ready' });
+
+    failStop(new OpenWAError('stop incomplete', 502));
+    expect((await first).status).toBe(502);
+
+    // The second restart's code is still fresh: nothing restarts it.
+    const third = await startOpenWANumber('acct-1', row, { now });
+    expect(await third.json()).toEqual({ started: false, status: 'qr_ready' });
+    expect(stopSession).toHaveBeenCalledTimes(2);
+    expect(startSession).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
+  it("answers a stop's 409 as still being logged out, and starts nothing", async () => {
+    getSession.mockResolvedValue({ status: 'qr_ready', phone: null });
+    stopSession.mockRejectedValue(
+      new OpenWAError('credential teardown pending', 409, {
+        code: 'SESSION_NAME_TEARDOWN_PENDING',
+      })
+    );
+    const res = await startOpenWANumber('acct-1', row);
+    expect(res.status).toBe(409);
+    expect(res.headers.get('Retry-After')).toBe('5');
+    const body = await res.json();
+    expect(body.started).toBeUndefined();
+    expect(body.error).toMatch(/still being logged out/);
+    expect(startSession).not.toHaveBeenCalled();
+  });
+
+  it("answers a stop's 429 as the busy gateway, and starts nothing", async () => {
+    getSession.mockResolvedValue({ status: 'qr_ready', phone: null });
+    stopSession.mockRejectedValue(throttled());
+    const res = await startOpenWANumber('acct-1', row);
+    expect(res.status).toBe(429);
+    expect(res.headers.get('Retry-After')).toBe('5');
+    expect(await res.json()).toEqual({
+      error: 'The OpenWA gateway is busy. Try again shortly.',
+    });
+    expect(startSession).not.toHaveBeenCalled();
+  });
+
+  it('restarts a qr_ready session this process did not start: stop, then start', async () => {
+    getSession.mockResolvedValue({ status: 'qr_ready', phone: null });
+    stopSession.mockResolvedValue(undefined);
+    startSession.mockResolvedValue(undefined);
+    const res = await startOpenWANumber('acct-1', row);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ started: true, status: 'qr_ready' });
+    const creds = { apiKey: 'session-key', sessionId: 'sess-1' };
+    expect(stopSession).toHaveBeenCalledWith(creds);
+    expect(startSession).toHaveBeenCalledWith(creds);
+    expect(stopSession.mock.invocationCallOrder[0]).toBeLessThan(
+      startSession.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('leaves a qr_ready code it started a minute ago alone, and restarts one from 4 minutes ago', async () => {
+    let t = 50_000_000;
+    const now = () => t;
+    getSession.mockResolvedValueOnce({ status: 'disconnected' });
+    startSession.mockResolvedValue(undefined);
+    stopSession.mockResolvedValue(undefined);
+    await startOpenWANumber('acct-1', row, { now });
+    expect(startSession).toHaveBeenCalledTimes(1);
+
+    t += 60_000;
+    getSession.mockResolvedValueOnce({ status: 'qr_ready', phone: null });
+    const fresh = await startOpenWANumber('acct-1', row, { now });
+    expect(await fresh.json()).toEqual({ started: false, status: 'qr_ready' });
+    expect(stopSession).not.toHaveBeenCalled();
+    expect(startSession).toHaveBeenCalledTimes(1);
+
+    t += 3 * 60_000;
+    expect(t - 50_000_000).toBeGreaterThan(OPENWA_FRESH_QR_MS);
+    getSession.mockResolvedValueOnce({ status: 'qr_ready', phone: null });
+    const stale = await startOpenWANumber('acct-1', row, { now });
+    expect(await stale.json()).toEqual({ started: true, status: 'qr_ready' });
+    expect(stopSession).toHaveBeenCalledTimes(1);
+    expect(startSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the restart on record when the start answers that one is already under way', async () => {
+    let t = 60_000_000;
+    const now = () => t;
+    getSession.mockResolvedValue({ status: 'qr_ready', phone: null });
+    stopSession.mockResolvedValue(undefined);
+    startSession.mockRejectedValueOnce(
+      new OpenWAError('Session is already starting', 400)
+    );
+    const first = await startOpenWANumber('acct-1', row, { now });
+    expect(await first.json()).toEqual({ started: true, status: 'qr_ready' });
+
+    t += 60_000;
+    const second = await startOpenWANumber('acct-1', row, { now });
+    expect(await second.json()).toEqual({ started: false, status: 'qr_ready' });
+    expect(stopSession).toHaveBeenCalledTimes(1);
+    expect(startSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts nothing when the stop fails, and answers an error', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    getSession.mockResolvedValue({ status: 'qr_ready', phone: null });
+    stopSession.mockRejectedValue(
+      new OpenWAError('stop incomplete', 502, {
+        code: 'SESSION_STOP_INCOMPLETE',
+      })
+    );
+    const res = await startOpenWANumber('acct-1', row);
+    expect(res.status).toBe(502);
+    expect((await res.json()).started).toBeUndefined();
+    expect(startSession).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 
   it.each(['Session is already starting', 'Session is already started'])(

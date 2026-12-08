@@ -29,7 +29,10 @@ import {
   type WhatsAppChannel,
   type WhatsAppProvider,
 } from './channels';
-import { sweepAbandonedOpenWASessions } from './openwa-cleanup';
+import {
+  parkIdleOpenWASessions,
+  sweepAbandonedOpenWASessions,
+} from './openwa-cleanup';
 import { disconnectOpenWANumber, phoneAlreadyConnected } from './openwa-number';
 import { probeChannel, type ChannelProbe } from './provider';
 
@@ -554,6 +557,20 @@ export async function runChannelHealthCheck(
   } catch (err) {
     console.error(
       '[channel-health] openwa sweep failed:',
+      err instanceof Error ? err.message : err
+    );
+  }
+
+  // Once-linked OpenWA numbers left showing a QR nobody scans: the
+  // gateway would otherwise keep a browser making codes for ever.
+  try {
+    const parked = await parkIdleOpenWASessions(admin, { now });
+    if (parked.parked > 0 || parked.failed > 0) {
+      console.log('[channel-health] openwa park:', parked);
+    }
+  } catch (err) {
+    console.error(
+      '[channel-health] openwa park failed:',
       err instanceof Error ? err.message : err
     );
   }

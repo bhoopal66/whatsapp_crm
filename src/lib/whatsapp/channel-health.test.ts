@@ -18,6 +18,22 @@ vi.mock('./openwa-number', () => ({
   disconnectOpenWANumber: samePhone.disconnect,
 }));
 
+// The OpenWA sweeps run for real unless a test says otherwise.
+const cleanup = vi.hoisted(() => ({
+  sweep: vi.fn(),
+  park: vi.fn(),
+}));
+vi.mock('./openwa-cleanup', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./openwa-cleanup')>();
+  cleanup.sweep.mockImplementation(real.sweepAbandonedOpenWASessions);
+  cleanup.park.mockImplementation(real.parkIdleOpenWASessions);
+  return {
+    ...real,
+    sweepAbandonedOpenWASessions: cleanup.sweep,
+    parkIdleOpenWASessions: cleanup.park,
+  };
+});
+
 import {
   channelHealthAlert,
   everyInterval,
@@ -574,6 +590,39 @@ describe('runChannelHealthCheck', () => {
     expect(calls('whatsapp_config', 'update')).toEqual([
       [{ waba_id: '971501234567' }],
     ]);
+  });
+
+  it('parks idle OpenWA sessions after the abandoned sweep, with the same clock', async () => {
+    const zeros = { checked: 0, parked: 0, kept: 0, failed: 0 };
+    cleanup.sweep.mockResolvedValueOnce({
+      found: 0,
+      removed: 0,
+      failed: 0,
+      linked: 0,
+      kept: 0,
+    });
+    cleanup.park.mockResolvedValueOnce(zeros);
+    const { db } = fakeAdmin({});
+    const now = () => NOW;
+    await runChannelHealthCheck(db, { probe: async () => null, now });
+    expect(cleanup.park).toHaveBeenCalledWith(db, { now });
+    expect(cleanup.sweep.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      cleanup.park.mock.invocationCallOrder.at(-1)!
+    );
+  });
+
+  it('still returns its summary when parking throws', async () => {
+    h.channels = [whapi('w1', 'connected')];
+    cleanup.park.mockRejectedValueOnce(new Error('gateway exploded'));
+    const { db } = fakeAdmin({});
+    const summary = await runChannelHealthCheck(db, {
+      probe: async () => probeResult('AUTH'),
+    });
+    expect(summary).toEqual({ checked: 1, changed: 0, notified: 0, failed: 0 });
+    expect(console.error).toHaveBeenCalledWith(
+      '[channel-health] openwa park failed:',
+      'gateway exploded'
+    );
   });
 });
 
