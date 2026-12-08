@@ -3524,6 +3524,7 @@
       "vault": "보관소",
       "privacy": "개인정보 (PDPL)",
       "web-form": "Web form",
+      "server-monitor": "서버 모니터",
       "note-taker": "회의록 봇"
     },
     "categories": {
@@ -3535,7 +3536,8 @@
       "automation": "AI & 자동화",
       "collaboration": "케이스 & 협업",
       "compliance": "개인정보 & 규정 준수",
-      "integrations": "연동"
+      "integrations": "연동",
+      "system": "시스템"
     },
     "categoryHints": {
       "overview": "현황을 한눈에 보고 모든 설정으로 이동하세요.",
@@ -3546,7 +3548,8 @@
       "automation": "AI 어시스턴트와 여정 봇.",
       "collaboration": "은행 케이스, 딜룸, 팀 채팅.",
       "compliance": "민감 정보, 동의, 감사 기록.",
-      "integrations": "외부 시스템: 전화 시스템과 API."
+      "integrations": "외부 시스템: 전화 시스템과 API.",
+      "system": "이 설치가 실행되는 서버입니다."
     },
     "hints": {
       "overview": "현황을 한눈에 보고 모든 설정으로 이동하세요.",
@@ -3585,6 +3588,7 @@
       "api": "공개 REST API와 자체 연동을 위한 키.",
       "privacy": "고객 데이터 내보내기·삭제·법적 보존, 보관 기간, AI 전송 근거.",
       "web-form": "A public form on your website that creates leads.",
+      "server-monitor": "서버의 CPU, 메모리, 디스크와 WhatsApp 번호별 메모리 사용량입니다.",
       "note-taker": "Vexa 서버: Google Meet에 참여해 회의록을 작성하는 봇."
     },
     "keywords": {
@@ -3624,6 +3628,7 @@
       "api": "API 키 개발자 REST 연동 토큰 developer integration",
       "privacy": "privacy pdpl 개인정보 내보내기 삭제 법적 보존 보관 ai",
       "web-form": "web form website lead capture contact form embed snippet link landing page",
+      "server-monitor": "서버 모니터 성능 cpu ram 메모리 디스크 저장 공간 사용량 상태 가동 시간 whatsapp 게이트웨이 서비스 server monitor performance memory disk",
       "note-taker": "vexa 회의록 봇 대화록 google meet 녹취 회의"
     },
     "nav": {
