@@ -162,6 +162,28 @@ describe('ServerMonitorFigures', () => {
     expect(render(full)).toContain('Almost full');
   });
 
+  it('heads the stat tiles with short figures', () => {
+    const html = render(view());
+    expect(html).toContain('24 cores');
+    expect(html).not.toContain('load');
+    // The system disk: free space first, what is used on the small line.
+    expect(html).toContain('>41 GB free</p>');
+    expect(html).toContain('37 of 78 GB used');
+    expect(html).toContain('2 d 4 h');
+    const short = view({ host: { ...view().host, uptimeS: 12 * 60 } });
+    expect(render(short)).toContain('12 min');
+  });
+
+  it('says no disk is reported without a system volume, never another', () => {
+    const html = render(
+      view({ volumes: [{ key: 'nas', total: 2048 * GB, free: 1024 * GB }] })
+    );
+    expect(html).toContain('No disk reported');
+    expect(html).not.toContain('>1 TB free</p>');
+    expect(html).not.toContain('of 2 TB used');
+    expect(html).toContain('NAS share');
+  });
+
   it('explains the empty chart with too little history', () => {
     expect(render(view())).toContain('The chart fills in');
     const two = view({

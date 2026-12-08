@@ -9,6 +9,7 @@ import {
   serviceLabelKey,
   seriesSummary,
   sortNumbers,
+  uptimeShort,
   usedPct,
   volumeLabelKey,
 } from './format';
@@ -227,6 +228,37 @@ describe('formatUptime', () => {
   it('is zero for zero or negative seconds', () => {
     expect(formatUptime(0)).toEqual({ days: 0, hours: 0, minutes: 0 });
     expect(formatUptime(-1)).toEqual({ days: 0, hours: 0, minutes: 0 });
+  });
+});
+
+describe('uptimeShort', () => {
+  it('shows days and hours from one day up', () => {
+    expect(uptimeShort(2 * 86_400 + 4 * 3_600 + 5 * 60)).toEqual({
+      key: 'uptimeDays',
+      values: { days: 2, hours: 4 },
+    });
+    expect(uptimeShort(86_400)).toEqual({
+      key: 'uptimeDays',
+      values: { days: 1, hours: 0 },
+    });
+  });
+
+  it('shows hours and minutes from one hour up', () => {
+    expect(uptimeShort(3 * 3_600 + 36 * 60 + 59)).toEqual({
+      key: 'uptimeHours',
+      values: { hours: 3, minutes: 36 },
+    });
+  });
+
+  it('shows minutes alone under an hour', () => {
+    expect(uptimeShort(12 * 60 + 5)).toEqual({
+      key: 'uptimeMinutes',
+      values: { minutes: 12 },
+    });
+    expect(uptimeShort(0)).toEqual({
+      key: 'uptimeMinutes',
+      values: { minutes: 0 },
+    });
   });
 });
 

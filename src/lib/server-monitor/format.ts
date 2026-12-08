@@ -185,6 +185,23 @@ export function formatUptime(seconds: number): {
   };
 }
 
+/**
+ * The uptime tile's short headline as a message key and its values, so
+ * it fits a half-width tile on a phone: "2 d 4 h" from one day up,
+ * "3 h 36 min" from one hour, "12 min" under an hour.
+ */
+export function uptimeShort(
+  seconds: number
+):
+  | { key: 'uptimeDays'; values: { days: number; hours: number } }
+  | { key: 'uptimeHours'; values: { hours: number; minutes: number } }
+  | { key: 'uptimeMinutes'; values: { minutes: number } } {
+  const { days, hours, minutes } = formatUptime(seconds);
+  if (days > 0) return { key: 'uptimeDays', values: { days, hours } };
+  if (hours > 0) return { key: 'uptimeHours', values: { hours, minutes } };
+  return { key: 'uptimeMinutes', values: { minutes } };
+}
+
 /** Average and highest of a series, for a chart's spoken summary. */
 export function seriesSummary(
   values: readonly number[]

@@ -41,10 +41,6 @@ export function useMonitorFormat() {
     count(n: number): string {
       return format.number(n);
     },
-    /** One decimal: a load average. */
-    decimal(n: number): string {
-      return format.number(n, { maximumFractionDigits: 1 });
-    },
     clock(at: number): string {
       return format.dateTime(new Date(at), {
         hour: '2-digit',
