@@ -197,6 +197,30 @@ the agent answers only on its own number.
   — what happened and what to do, in plain words) and, under Settings →
   AI Agents → Knowledge, the unanswered questions the retrieval gate logged.
 
+## Who a broadcast leaves out
+
+The audience step counts these out before the campaign is built, and the
+count it shows is the number that will be sent. The one exception is a
+Compass audience: it is counted by its size, its numbers are only read
+when the campaign is built, so fewer may go out than the count says.
+
+- **People who opted out.** A customer who asked not to be messaged is
+  never sent a broadcast, whatever the audience. The audience summary
+  says how many were left out for that reason.
+- **The frequency cap.** With a number of days set, a contact another
+  campaign messaged in those days, or is about to message, is skipped.
+  It is checked again for each recipient when the campaign is sent;
+  0 switches it off.
+- **An active chat or an open application.** The box *Skip numbers with
+  an active chat or an open application* is ticked for every new
+  campaign. It leaves out a customer whose chat had a message in the
+  chosen period (1, 2, 3 or 6 months; 3 by default), and a customer with
+  an application that is not closed. Being sent a broadcast does not
+  make a chat active (a broadcast writes no message into the chat);
+  replying to one does. It is checked again for each recipient when the
+  campaign is sent, and a skipped recipient shows the reason on the
+  campaign's page. Untick the box to send as before.
+
 ## Limits
 
 - **Timers are not in the Flow.** "Remind on day 3 if no documents"

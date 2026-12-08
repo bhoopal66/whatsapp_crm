@@ -29,13 +29,26 @@ describe('countIdAudience', () => {
         new Set(['c']),
         new Set(['b', 'c', 'z'])
       )
-    ).toEqual({ recipients: 2, optedOut: 1 });
+    ).toEqual({ recipients: 2, optedOut: 1, busy: 0 });
   });
   it('is the plain size with nothing to subtract', () => {
     expect(countIdAudience(['a', 'b'], none, none)).toEqual({
       recipients: 2,
       optedOut: 0,
+      busy: 0,
     });
+  });
+  it('leaves out busy contacts, each counted under the first rule that drops it', () => {
+    // a: sent. b: busy. c: excluded by a tag (and busy). d: opted out
+    // (and busy). e: busy, twice in the list. z: busy, not in the list.
+    expect(
+      countIdAudience(
+        ['a', 'b', 'c', 'd', 'e', 'e'],
+        new Set(['c']),
+        new Set(['d']),
+        new Set(['b', 'c', 'd', 'e', 'z'])
+      )
+    ).toEqual({ recipients: 1, optedOut: 1, busy: 2 });
   });
 });
 
@@ -43,7 +56,18 @@ describe('countWholeAudience', () => {
   it('subtracts the union of excluded and opted-out', () => {
     expect(
       countWholeAudience(10, new Set(['a', 'b']), new Set(['b', 'c']))
-    ).toEqual({ recipients: 7, optedOut: 1 });
+    ).toEqual({ recipients: 7, optedOut: 1, busy: 0 });
+  });
+  it('subtracts the busy contacts too, and says how many only they hold back', () => {
+    // excluded a, b; opted out b, c; busy c, d, e. The union is five.
+    expect(
+      countWholeAudience(
+        10,
+        new Set(['a', 'b']),
+        new Set(['b', 'c']),
+        new Set(['c', 'd', 'e'])
+      )
+    ).toEqual({ recipients: 5, optedOut: 1, busy: 2 });
   });
   it('never goes below zero', () => {
     expect(countWholeAudience(1, new Set(['a', 'b']), none).recipients).toBe(0);
@@ -67,7 +91,30 @@ describe('countPhoneAudience', () => {
     expect(countPhoneAudience(keys, existing, new Set(['c3']))).toEqual({
       recipients: 2,
       optedOut: 1,
+      busy: 0,
     });
+  });
+  it('leaves out a number whose contact is busy, never a new number', () => {
+    const existing = new Map([
+      ['971500000001', { id: 'c1', optedOut: true }],
+      ['971500000002', { id: 'c2', optedOut: false }],
+      ['971500000003', { id: 'c3', optedOut: false }],
+    ]);
+    const keys = [
+      '971500000001',
+      '971500000002',
+      '971500000003',
+      '971500000004',
+    ];
+    // c1 opted out (and busy), c2 busy, c3 excluded (and busy), 4 is new.
+    expect(
+      countPhoneAudience(
+        keys,
+        existing,
+        new Set(['c3']),
+        new Set(['c1', 'c2', 'c3'])
+      )
+    ).toEqual({ recipients: 1, optedOut: 1, busy: 1 });
   });
 });
 
