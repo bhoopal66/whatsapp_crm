@@ -27,6 +27,15 @@ export function noteOpenWAStarted(rowId: string, at: number): void {
   openwaStarted.set(rowId, at);
 }
 
+/**
+ * Take back a start this process recorded and then did not make, so a
+ * Retry starts again. Only while the record still holds `at`: a later
+ * start recorded since is left in place.
+ */
+export function forgetOpenWAStarted(rowId: string, at: number): void {
+  if (openwaStarted.get(rowId) === at) openwaStarted.delete(rowId);
+}
+
 export function openwaStartedAt(rowId: string): number | undefined {
   return openwaStarted.get(rowId);
 }
