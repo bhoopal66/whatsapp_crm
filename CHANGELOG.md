@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: name who gets a broadcast's replies through the public API and the MCP server
+
+- `POST /api/v1/broadcasts` takes an optional `reply_assignee_id`: the staff member each recipient's first reply is assigned to, as **Who gets the replies** does in the broadcast wizard. It must be an active agent, team leader, admin or owner; anyone else is refused with `400` and nothing is created. The answer and `GET /api/v1/broadcasts/{id}` carry `reply_assignee_id`.
+- The MCP server (0.10.0) `send_broadcast` takes `reply_assignee_id` (a `user_id` from `list_members`).
+- Needs migration 404, which ships with the wizard's own **Who gets the replies**.
+
 ### Added: broadcasts skip customers who are already being talked to
 
 - **A new box in the audience step:** *Skip numbers with an active chat or an open application*. It is ticked for every new campaign.

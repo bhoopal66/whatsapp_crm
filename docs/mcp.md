@@ -66,7 +66,9 @@ fragment is refused.
   email, company, and an optional `lead_source` on create). Contact tags are retired, so the contact tools no
   longer take or filter by tags.
 - **Broadcasts (opt-in):** launch a template broadcast — requires an
-  explicit `confirm` and is marked destructive. Contacts who opted out
+  explicit `confirm` and is marked destructive. It can name the staff
+  member each recipient's first reply goes to (`reply_assignee_id`,
+  from `list_members`). Contacts who opted out
   of messages or are marked do-not-contact are skipped; a single send to
   one is refused (`customer_opted_out`).
 

@@ -11,8 +11,10 @@
 //       { "to": "+14155550123", "params": ["Jane"] },
 //       { "to": "+14155550124" }
 //     ],
-//     "flow_id": "…"                         // optional, active flow
-//   }                                        //   started on first reply
+//     "flow_id": "…",                        // optional, active flow
+//                                            //   started on first reply
+//     "reply_assignee_id": "…"               // optional, the staff member
+//   }                                        //   each first reply goes to
 //
 // The broadcast + its recipient rows are persisted synchronously, then
 // the Meta fan-out runs in `after()` so the request returns fast. Poll
@@ -20,7 +22,8 @@
 //
 // Response (202):
 //   { "data": { "broadcast_id", "status": "sending",
-//               "total_recipients", "accepted", "rejected" } }
+//               "total_recipients", "accepted", "rejected",
+//               "reply_assignee_id" } }
 //
 // Optional `Idempotency-Key` header (or `idempotency_key` field): at most
 // one campaign per key (`lib/api/v1/message-keys.ts`). Recipients are
@@ -76,6 +79,19 @@ export async function POST(request: Request) {
       body.idempotency_key
     );
 
+    const replyAssignee = body.reply_assignee_id;
+    if (
+      replyAssignee !== undefined &&
+      replyAssignee !== null &&
+      typeof replyAssignee !== 'string'
+    ) {
+      return fail(
+        'bad_request',
+        "'reply_assignee_id' must be a user id or null",
+        400
+      );
+    }
+
     const templateName =
       typeof body.template_name === 'string' ? body.template_name : '';
     const recipients = (
@@ -94,7 +110,13 @@ export async function POST(request: Request) {
         hashRequest(body)
       );
       if ('replay' in claimed) {
-        return ok({ ...claimed.replay, replayed: true });
+        // An answer stored before `reply_assignee_id` was carried has no
+        // such field: nobody was named then (the field was not read).
+        return ok({
+          reply_assignee_id: null,
+          ...claimed.replay,
+          replayed: true,
+        });
       }
       claim = claimed.claim;
     }
@@ -115,6 +137,7 @@ export async function POST(request: Request) {
             : null,
         recipients,
         flowId: typeof body.flow_id === 'string' ? body.flow_id : null,
+        replyAssigneeId: replyAssignee ?? null,
         beforeCreate: held
           ? async () => {
               await held.handOver(null);
@@ -129,6 +152,7 @@ export async function POST(request: Request) {
       total_recipients: plan.planned.length,
       accepted: plan.planned.length,
       rejected: plan.rejected,
+      reply_assignee_id: plan.replyAssigneeId ?? null,
     };
     await held?.settle({ state: 'sent', contactId: null, answer });
 

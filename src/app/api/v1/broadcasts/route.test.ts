@@ -125,6 +125,7 @@ const ACCEPTED = {
   total_recipients: 1,
   accepted: 1,
   rejected: 0,
+  reply_assignee_id: null,
 };
 
 describe('POST /api/v1/broadcasts', () => {
@@ -190,6 +191,58 @@ describe('POST /api/v1/broadcasts', () => {
   );
 });
 
+describe('POST /api/v1/broadcasts reply_assignee_id (migration 404)', () => {
+  const STAFF = '11111111-1111-4111-8111-111111111111';
+
+  it('passes the person on and answers what was stamped', async () => {
+    h.create.mockResolvedValue({ ...PLAN, replyAssigneeId: STAFF });
+    const res = await post({ ...BODY, reply_assignee_id: STAFF });
+    expect(res.status).toBe(202);
+    expect(h.create.mock.calls[0][3].replyAssigneeId).toBe(STAFF);
+    expect((await res.json()).data).toEqual({
+      ...ACCEPTED,
+      reply_assignee_id: STAFF,
+    });
+  });
+
+  it('answers null when the person could not be stamped', async () => {
+    h.create.mockResolvedValue({ ...PLAN, replyAssigneeId: null });
+    const res = await post({ ...BODY, reply_assignee_id: STAFF });
+    expect((await res.json()).data.reply_assignee_id).toBeNull();
+  });
+
+  it('takes null as nobody', async () => {
+    await post({ ...BODY, reply_assignee_id: null });
+    expect(h.create.mock.calls[0][3].replyAssigneeId).toBeNull();
+  });
+
+  it.each([[42], [true], [[STAFF]], [{ id: STAFF }]])(
+    'refuses %j before anything is created',
+    async (v) => {
+      const res = await post({ ...BODY, reply_assignee_id: v });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toEqual({
+        code: 'bad_request',
+        message: "'reply_assignee_id' must be a user id or null",
+      });
+      expect(h.create).not.toHaveBeenCalled();
+    }
+  );
+
+  it('answers the 400 createBroadcast gives for someone who is not live staff', async () => {
+    h.create.mockRejectedValue(
+      new BroadcastError(
+        'bad_request',
+        "'reply_assignee_id' must be an active staff member of this workspace (agent or above)",
+        400
+      )
+    );
+    const res = await post({ ...BODY, reply_assignee_id: STAFF });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toContain('active staff member');
+  });
+});
+
 describe('POST /api/v1/broadcasts with an Idempotency-Key', () => {
   const keyed = async (body: unknown = BODY, key = 'k-1') => {
     const res = await post(body, { 'Idempotency-Key': key });
@@ -222,6 +275,15 @@ describe('POST /api/v1/broadcasts with an Idempotency-Key', () => {
       state: 'sent',
       contact_id: null,
       message_id: null,
+    });
+  });
+
+  it('names nobody on a repeat of an answer stored before the person was carried', async () => {
+    await keyed();
+    delete (keys[0].response as Row).reply_assignee_id;
+    expect(await keyed()).toEqual({
+      status: 200,
+      data: { ...ACCEPTED, replayed: true },
     });
   });
 

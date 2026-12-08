@@ -59,6 +59,9 @@ export interface BroadcastAnswer {
   total_recipients: number;
   accepted: number;
   rejected: number;
+  /** The person the first replies go to (404). Absent on an answer
+   *  stored before it was carried. */
+  reply_assignee_id?: string | null;
 }
 
 /** What one route's keys say and do differently. */

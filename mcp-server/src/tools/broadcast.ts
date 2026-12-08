@@ -23,7 +23,7 @@ export function registerBroadcastTools(
     {
       title: 'Send broadcast',
       description:
-        'Launch a template broadcast to a list of recipients (up to 1000). This sends a real WhatsApp template message to every recipient — a mass, irreversible action. You MUST set confirm=true, and you should show the full recipient list and template to the user for approval before calling. Contacts who opted out of messages are skipped (left out of accepted); if every recipient with a valid number has opted out, the call fails and nothing is sent. The call usually returns fast; poll get_broadcast for delivery progress. If it times out or answers in_progress, wait and call again with exactly the same arguments: that never creates a second campaign. If it answers delivery_unconfirmed, the campaign may exist: ask the user to check the dashboard, and only if it is not there call again with a different name.',
+        'Launch a template broadcast to a list of recipients (up to 1000). This sends a real WhatsApp template message to every recipient — a mass, irreversible action. You MUST set confirm=true, and you should show the full recipient list and template to the user for approval before calling. Contacts who opted out of messages are skipped (left out of accepted); if every recipient with a valid number has opted out, the call fails and nothing is sent. The call usually returns fast; poll get_broadcast for delivery progress. Name reply_assignee_id only when the user picked who handles the replies. If it times out or answers in_progress, wait and call again with exactly the same arguments: that never creates a second campaign. If it answers delivery_unconfirmed, the campaign may exist: ask the user to check the dashboard, and only if it is not there call again with a different name.',
       inputSchema: {
         name: z
           .string()
@@ -64,6 +64,13 @@ export function registerBroadcastTools(
           .optional()
           .describe(
             'Optional id of an active Flow to start for each recipient on their first reply, so the campaign continues as a guided conversation. The id is shown on the flow in the dashboard (Flows → open the flow → the URL).'
+          ),
+        reply_assignee_id: z
+          .string()
+          .nullable()
+          .optional()
+          .describe(
+            "Optional user_id (from list_members) of the staff member each recipient's first reply is assigned to, so it lands in their inbox. Omit it, or pass null, to name nobody. Must be an active agent, team leader, admin or owner; anyone else is refused and nothing is sent. A chat an active colleague already holds stays with them. The answer's reply_assignee_id says who was set (null: nobody, and the replies follow the usual assignment rules)."
           ),
         confirm: z
           .boolean()

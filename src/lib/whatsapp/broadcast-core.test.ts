@@ -105,10 +105,22 @@ function makeDb(
     optedOut?: string[];
     /** Contact ids whose `do_not_contact_at` is set (migration 086). */
     doNotContact?: string[];
+    /** Profiles of the account, for the reply assignee check (404). */
+    profiles?: {
+      user_id: string;
+      account_role: string;
+      deactivated_at: string | null;
+    }[];
+    /** Error answered by the reply_assignee_id stamp. */
+    stampError?: unknown;
   } = {}
 ) {
   const calls = {
     rpc: [] as { name: string; args: unknown }[],
+    /** reply_assignee_id stamps, in order. */
+    stamps: [] as { row: unknown; filters: [string, unknown][] }[],
+    /** Filters the profiles read applied. */
+    profileFilters: [] as [string, string, unknown][],
     // Incremented if the OLD non-atomic path (a direct broadcasts /
     // broadcast_recipients insert) is ever reached — it must not be.
     usedDirectInsert: 0,
@@ -206,15 +218,55 @@ function makeDb(
         };
         return chain;
       }
+      if (table === 'profiles') {
+        const f: [string, string, unknown][] = [];
+        const chain: Record<string, unknown> = {
+          select: () => chain,
+          eq: (c: string, v: unknown) => (f.push(['eq', c, v]), chain),
+          in: (c: string, v: unknown) => (f.push(['in', c, v]), chain),
+          is: (c: string, v: unknown) => (f.push(['is', c, v]), chain),
+          maybeSingle: async () => {
+            calls.profileFilters.push(...f);
+            const want = (op: string, c: string) =>
+              f.find(([o, col]) => o === op && col === c)?.[2];
+            const hit = (opts.profiles ?? []).find(
+              (p) =>
+                p.user_id === want('eq', 'user_id') &&
+                (want('in', 'account_role') as string[]).includes(
+                  p.account_role
+                ) &&
+                p.deactivated_at === null
+            );
+            return { data: hit ? { user_id: hit.user_id } : null, error: null };
+          },
+        };
+        return chain;
+      }
       if (table === 'broadcasts' || table === 'broadcast_recipients') {
-        calls.usedDirectInsert++;
         return {
-          insert: () => ({
-            select: () => ({
-              single: () =>
-                Promise.resolve({ data: { id: 'orphan' }, error: null }),
-            }),
-          }),
+          update: (row: unknown) => {
+            const filters: [string, unknown][] = [];
+            const chain = {
+              eq: (c: string, v: unknown) => {
+                filters.push([c, v]);
+                if (filters.length === 2) {
+                  calls.stamps.push({ row, filters });
+                  return Promise.resolve({ error: opts.stampError ?? null });
+                }
+                return chain;
+              },
+            };
+            return chain;
+          },
+          insert: () => {
+            calls.usedDirectInsert++;
+            return {
+              select: () => ({
+                single: () =>
+                  Promise.resolve({ data: { id: 'orphan' }, error: null }),
+              }),
+            };
+          },
         };
       }
       throw new Error(`unexpected table: ${table}`);
@@ -1150,5 +1202,109 @@ describe('settleBroadcastAfterLateFailure', () => {
       settleBroadcastAfterLateFailure(broken, 'b-1')
     ).resolves.toBeUndefined();
     errored.mockRestore();
+  });
+});
+
+// ============================================================
+// Migration 404: a broadcast may name the person its first replies go
+// to. The API inserts on the service role, which skips 404's row rule,
+// so createBroadcast restates it before anything is persisted.
+// ============================================================
+
+describe('createBroadcast reply assignee (migration 404)', () => {
+  const STAFF = '11111111-1111-4111-8111-111111111111';
+  const created = {
+    data: [{ broadcast_id: 'b-1', recipient_id: 'r-1', contact_id: 'c1' }],
+    error: null,
+  };
+  const profiles = [
+    { user_id: STAFF, account_role: 'agent', deactivated_at: null },
+    {
+      user_id: '22222222-2222-4222-8222-222222222222',
+      account_role: 'viewer',
+      deactivated_at: null,
+    },
+    {
+      user_id: '33333333-3333-4333-8333-333333333333',
+      account_role: 'admin',
+      deactivated_at: '2026-12-01T00:00:00Z',
+    },
+  ];
+
+  it('stamps live staff on the new broadcast and reports it', async () => {
+    const { db, calls } = makeDb(created, { profiles });
+    const plan = await createBroadcast(db, 'acc', 'user', {
+      templateName: 'promo',
+      recipients: [{ to: '+14155550123' }],
+      replyAssigneeId: STAFF,
+    });
+    expect(plan.replyAssigneeId).toBe(STAFF);
+    expect(calls.stamps).toEqual([
+      {
+        row: { reply_assignee_id: STAFF },
+        filters: [
+          ['id', 'b-1'],
+          ['account_id', 'acc'],
+        ],
+      },
+    ]);
+    // The account's own profiles, agent and up, not deactivated.
+    expect(calls.profileFilters).toEqual(
+      expect.arrayContaining([
+        ['eq', 'account_id', 'acc'],
+        ['eq', 'user_id', STAFF],
+        ['in', 'account_role', ['agent', 'team_leader', 'admin', 'owner']],
+        ['is', 'deactivated_at', null],
+      ])
+    );
+  });
+
+  it.each([
+    ['a viewer', '22222222-2222-4222-8222-222222222222'],
+    ['a deactivated admin', '33333333-3333-4333-8333-333333333333'],
+    ['someone outside the account', '44444444-4444-4444-8444-444444444444'],
+    ['not a uuid', 'sara'],
+    // A value that came out blank still asked for a person.
+    ['an empty value', ''],
+    ['a blank value', '   '],
+  ])('refuses %s, persisting nothing', async (_label, id) => {
+    const { db, calls } = makeDb(created, { profiles });
+    const err = await createBroadcast(db, 'acc', 'user', {
+      templateName: 'promo',
+      recipients: [{ to: '+14155550123' }],
+      replyAssigneeId: id,
+    }).catch((e) => e);
+    expect(err).toBeInstanceOf(BroadcastError);
+    expect(err).toMatchObject({ code: 'bad_request', status: 400 });
+    expect(calls.rpc).toHaveLength(0);
+    expect(calls.stamps).toHaveLength(0);
+  });
+
+  it('stamps nothing when no one is named', async () => {
+    const { db, calls } = makeDb(created, { profiles });
+    const plan = await createBroadcast(db, 'acc', 'user', {
+      templateName: 'promo',
+      recipients: [{ to: '+14155550123' }],
+    });
+    expect(plan.replyAssigneeId).toBeNull();
+    expect(calls.stamps).toHaveLength(0);
+    expect(calls.profileFilters).toHaveLength(0);
+  });
+
+  it('answers no person, without throwing, when the stamp fails', async () => {
+    const { db, calls } = makeDb(created, {
+      profiles,
+      stampError: { message: 'boom' },
+    });
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const plan = await createBroadcast(db, 'acc', 'user', {
+      templateName: 'promo',
+      recipients: [{ to: '+14155550123' }],
+      replyAssigneeId: STAFF,
+    });
+    spy.mockRestore();
+    expect(calls.stamps).toHaveLength(1);
+    expect(plan.broadcastId).toBe('b-1');
+    expect(plan.replyAssigneeId).toBeNull();
   });
 });
