@@ -96,18 +96,25 @@ import {
   createDeltaCatchUp,
   type DeltaCatchUp,
 } from '@/lib/inbox/delta-catch-up';
-import { createHeldCheck } from '@/lib/inbox/held-check';
+import {
+  HELD_CHECK_CHUNK,
+  HELD_CHECK_COLUMNS,
+  createHeldCheck,
+  heldAnswer,
+} from '@/lib/inbox/held-check';
 import {
   CONVERSATION_PAGE_SIZE,
   assigneeGroup,
   combineOrGroups,
   conversationKeysetGroup,
   hasMessages,
+  inRestrictedInbox,
   nextConversationCursor,
   restrictToUserGroup,
   appendConversationPage,
   type ConversationCursor,
 } from '@/lib/inbox/pagination';
+import { myChatsEmpty } from '@/lib/inbox/my-chats';
 import {
   ATTENTION_LIMIT,
   countNeedingAttention,
@@ -273,19 +280,15 @@ interface ConversationListProps {
    */
   teamView?: boolean;
   /**
-   * When set, show only conversations this user owns or is assigned.
+   * When set, show only this user's "My chats": assigned to them, or
+   * their own personal chat (`restrictToUserGroup`).
    *
    * RLS already limits what comes back; this narrows it further for a
-   * viewer who can legitimately see more — a team leader, whose
-   * personal inbox would otherwise be identical to their team inbox.
-   * `null`/undefined means "whatever RLS returns".
+   * viewer who can legitimately see more — a team leader, admin or
+   * owner, whose personal inbox would otherwise be identical to their
+   * team inbox. `null`/undefined means "whatever RLS returns".
    */
   restrictToUserId?: string | null;
-  /**
-   * With `restrictToUserId`: the numbers that user works (migration
-   * 060), whose chats also belong in their personal inbox.
-   */
-  restrictToChannelIds?: readonly string[];
   /**
    * With `restrictToUserId`: chats shared with that user as a
    * coordinator (migration 133), which also belong in their personal
@@ -323,10 +326,11 @@ interface ConversationListProps {
   /**
    * Show who holds each thread, and offer the by-agent filter.
    *
-   * On for a viewer whose list mixes other people's chats — an admin
-   * on either inbox, a team leader on /team-inbox. Off for everyone
-   * else, where every row is already theirs and the name would just
-   * repeat down the page. See `viewsOthersConversations`.
+   * On for a viewer whose list mixes other people's chats — a team
+   * leader, admin or owner on /team-inbox. Off on everyone's /inbox,
+   * where every row is already theirs (My chats, or an agent's own) and
+   * the name would just repeat down the page. See
+   * `viewsOthersConversations`.
    */
   showAssignee?: boolean;
   /**
@@ -385,7 +389,6 @@ const NO_IDS: readonly string[] = [];
 /** Everything the server-side query depends on. */
 interface ListQueryParams {
   restrictToUserId: string | null;
-  restrictToChannelIds: readonly string[];
   restrictToConversationIds: readonly string[];
   ownPersonalChatsOf: string | null;
   /** The department to list, or null for the main inboxes. */
@@ -503,14 +506,9 @@ function conversationsQuery(
   }
 
   if (p.restrictToUserId) {
-    // "I created it OR it was handed to me OR it is on my number", the
-    // same grants the database's own visibility rule makes.
+    // My chats: assigned to me, my own personal chat, or shared with me.
     groups.push(
-      restrictToUserGroup(
-        p.restrictToUserId,
-        p.restrictToChannelIds,
-        p.restrictToConversationIds
-      )
+      restrictToUserGroup(p.restrictToUserId, p.restrictToConversationIds)
     );
   }
   if (p.ownPersonalChatsOf) {
@@ -699,7 +697,7 @@ function logFetchError(
 }
 
 /** Stable default, so an omitted prop does not refire the fetch. */
-const NO_CHANNELS: readonly string[] = [];
+const NO_SHARED_IDS: readonly string[] = [];
 const NO_CHAT_TAGS: readonly string[] = [];
 const NO_INSIGHT_FILTERS: readonly InsightFilter[] = [];
 
@@ -715,8 +713,7 @@ export function ConversationList({
   enabled = true,
   teamView = false,
   restrictToUserId = null,
-  restrictToChannelIds = NO_CHANNELS,
-  restrictToConversationIds = NO_CHANNELS,
+  restrictToConversationIds = NO_SHARED_IDS,
   ownPersonalChatsOf = null,
   departmentView,
   hrFilters,
@@ -1013,7 +1010,6 @@ export function ConversationList({
   const listParams = useMemo<ListQueryParams>(
     () => ({
       restrictToUserId,
-      restrictToChannelIds,
       restrictToConversationIds,
       ownPersonalChatsOf,
       department,
@@ -1034,7 +1030,6 @@ export function ConversationList({
     }),
     [
       restrictToUserId,
-      restrictToChannelIds,
       restrictToConversationIds,
       ownPersonalChatsOf,
       department,
@@ -1098,12 +1093,18 @@ export function ConversationList({
   }>({ params: null, byId: new Map() });
   const hrPatchById = hrPatches.params === listParams ? hrPatches.byId : null;
   const heldIdsRef = useRef<ReadonlySet<string>>(new Set());
+  // The held rows by id: the held check compares each with the row it
+  // reads back (`heldAnswer`).
+  const heldRowsRef = useRef<ReadonlyMap<string, ConversationListItem>>(
+    new Map()
+  );
   const viewerIdRef = useRef(viewerId);
   useEffect(() => {
     viewerIdRef.current = viewerId;
   }, [viewerId]);
   useEffect(() => {
     heldIdsRef.current = new Set(conversations.map((c) => c.id));
+    heldRowsRef.current = new Map(conversations.map((c) => [c.id, c]));
   }, [conversations]);
   const hrRefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onHrChange = useCallback(
@@ -1417,22 +1418,58 @@ export function ConversationList({
   // failed is retried, and its window kept for the next one
   // (lib/inbox/delta-catch-up.ts).
   useEffect(() => {
+    // The chats that left My chats while the tab was away, read again in
+    // full and folded in like a delta. The fresh row is what takes each
+    // out of the list (the `filtered` memo), as a live update does; an
+    // open one stays open, since its reader can still read it. A failed
+    // read leaves them for the next check.
+    const refreshLeft = async (ids: string[]) => {
+      const generation = generationRef.current;
+      for (let i = 0; i < ids.length; i += HELD_CHECK_CHUNK) {
+        const { data, error } = await createClient()
+          .from('conversations')
+          .select(CONVERSATION_LIST_SELECT)
+          .in('id', ids.slice(i, i + HELD_CHECK_CHUNK));
+        if (error) {
+          logFetchError('Failed to read the conversations that left:', error);
+          return;
+        }
+        // Another view's answer, or a row dropped meanwhile.
+        if (generation !== generationRef.current) return;
+        const rows = normalizeConversations(data ?? []).filter((row) =>
+          heldIdsRef.current.has(row.id)
+        );
+        if (rows.length > 0) {
+          onConversationsLoadedRef.current(rows, { mode: 'delta' });
+        }
+      }
+    };
     // A delta cannot say what left: the held ids are asked for again.
     const heldCheck = createHeldCheck({
       held: () => heldIdsRef.current,
       read: async (ids) => {
         const { data, error } = await createClient()
           .from('conversations')
-          .select('id')
+          .select(HELD_CHECK_COLUMNS)
           .in('id', ids);
         if (error) {
           logFetchError('Failed to check the held conversations:', error);
           throw new Error('held conversations check failed');
         }
-        return data.map((row) => row.id as string);
+        // Read back is not yet "still listed": My chats is narrower than
+        // RLS for a team leader and up, who still read a chat that was
+        // handed to someone else while this tab was away (`heldAnswer`).
+        const view = listParamsRef.current;
+        return heldAnswer(
+          data,
+          (id) => heldRowsRef.current.get(id),
+          view.restrictToUserId,
+          view.restrictToConversationIds
+        );
       },
       drop: (ids) =>
         onConversationsLoadedRef.current([], { mode: 'gone', ids }),
+      refresh: (ids) => void refreshLeft(ids),
       signedIn: async () => {
         const { data } = await createClient().auth.getSession();
         return !!data.session && data.session.user.id === viewerIdRef.current;
@@ -1726,6 +1763,16 @@ export function ConversationList({
       result = result.filter((c) => matchesAssignee(c, assigneeFilter));
     }
 
+    // My chats (`restrictToUserId`): the fetch asked for them, but a
+    // realtime patch can hand a listed chat to someone else. It leaves
+    // the list then, not at the next reload; the page keeps the row, so
+    // it is back the moment it is assigned to this person again.
+    if (restrictToUserId) {
+      result = result.filter((c) =>
+        inRestrictedInbox(c, restrictToUserId, restrictToConversationIds)
+      );
+    }
+
     // Which of the two lists a chat is in. The fetch asked for the
     // right ones, but realtime adds and patches rows — the bot answers,
     // a person steps in — so keep the list honest.
@@ -1783,6 +1830,8 @@ export function ConversationList({
     mainInboxDepartment,
     hrQuery,
     hrPatchById,
+    restrictToUserId,
+    restrictToConversationIds,
   ]);
 
   // Pinned chats the AI handed over, among those the filters show.
@@ -1972,6 +2021,17 @@ export function ConversationList({
     failedView,
     view: listParams,
   });
+  // An empty My chats with nothing searched or filtered is empty because
+  // nothing is assigned to this person, not because nothing matched: it
+  // says so and names the Team view, where the other chats are. An owner
+  // or admin meets this on the first day (inbound chats arrive
+  // unassigned). A search that finds nothing here names the Team view
+  // too: the customer's chat may be someone else's.
+  const emptyMyChats = myChatsEmpty(
+    restrictToUserId,
+    search,
+    isEmptyInboxView(currentView)
+  );
   const foot = conversationListFoot({
     body,
     hasMore,
@@ -2476,7 +2536,11 @@ export function ConversationList({
                 ? t(aiLive ? 'campaignEmpty' : 'campaignBotOff')
                 : hrEmpty
                   ? tHr(hrEmpty)
-                  : t('noConversations')}
+                  : emptyMyChats === 'nothing-assigned'
+                    ? t('myChatsEmpty')
+                    : emptyMyChats === 'no-match'
+                      ? t('myChatsNoMatch')
+                      : t('noConversations')}
             </p>
           </div>
         ) : (

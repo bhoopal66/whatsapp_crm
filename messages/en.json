@@ -780,6 +780,8 @@
       "allCompanies": "All companies",
       "clearAll": "Clear all",
       "noConversations": "No conversations found",
+      "myChatsEmpty": "No chats are assigned to you. The other chats are under Team.",
+      "myChatsNoMatch": "Nothing in My chats matches. The other chats are under Team.",
       "loadFailed": "Could not load the conversations.",
       "loadMoreFailed": "Could not load more.",
       "pinsFailed": "Pinned chats could not be loaded.",
@@ -13794,7 +13796,8 @@
     "unread": "{count} unread team {count, plural, =1 {conversation} other {conversations}}",
     "inbox": {
       "label": "Inbox view",
-      "companyHint": "All company chats, and your own personal ones"
+      "mine": "My chats",
+      "mineHint": "Chats assigned to you or shared with you, and your own personal chats"
     },
     "contacts": {
       "label": "Contacts view",

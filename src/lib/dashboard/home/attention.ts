@@ -1,6 +1,8 @@
 import type { InboxRow } from '@/lib/cases/ui';
 import type { InboxDepartment } from '@/lib/inbox/departments';
+import { isAccountRole } from '@/lib/auth/roles';
 import { isListedInInbox, type ListedChatRow } from '@/lib/inbox/listed';
+import { wideInboxPath } from '@/lib/inbox/my-chats';
 
 // ------------------------------------------------------------
 // The "Needs your attention" strip's counts and tile states.
@@ -8,9 +10,9 @@ import { isListedInInbox, type ListedChatRow } from '@/lib/inbox/listed';
 
 /**
  * Unread chats, by the sidebar's rule (`useUnreadChats`) without its
- * realtime channel. Not narrowed for a team leader: their tile opens
- * the Team inbox (`inboxHrefFor`), so it matches that count. Other
- * people's personal chats (191) stay out too, except in `wideView` (the
+ * realtime channel. Not narrowed to My chats: a team leader's or an
+ * admin's tile opens the Team inbox (`inboxHrefFor`), so it matches that
+ * count. Other people's personal chats (191) stay out too, except in `wideView` (the
  * Team inbox lists them, so the tile must count them); department chats
  * that are not the viewer's own (192) stay out in both, as in the list,
  * except (below admin) those of the viewer's own department,
@@ -68,11 +70,12 @@ export function tileState(
 
 /**
  * Where the chat tiles go. The counts come through RLS, which hands a
- * team leader every chat of their team, but `/inbox` narrows a leader to
- * their own threads; `/team-inbox` shows what the counts counted.
+ * team leader their team's chats and an admin everyone's, but `/inbox`
+ * is My chats for them (`narrowsToMyChats`); `/team-inbox` shows what
+ * the counts counted.
  */
 export function inboxHrefFor(role: string | null | undefined): string {
-  return role === 'team_leader' ? '/team-inbox' : '/inbox';
+  return wideInboxPath(isAccountRole(role) ? role : null);
 }
 
 /** A tile's figure: "12", or "12+" when the source list was cut short. */

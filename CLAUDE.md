@@ -90,8 +90,10 @@ not application code — is the enforcement point.
 
 Screens come in personal and team pairs: `/team-inbox` and
 `/team-contacts` re-export the same client component as `/inbox` and
-`/contacts` with a `teamView` flag — `/inbox` narrows a team leader to
-their own threads, the team view shows everything RLS will hand them
+`/contacts` with a `teamView` flag — `/inbox` is My chats (assigned to
+me, my own personal chats, chats shared with me) for everyone who has
+the team view (`narrowsToMyChats` in `lib/inbox/my-chats.ts`: team
+leader and up), the team view shows everything RLS will hand them
 (migration 044). Per-module `layout.tsx` files are the server-side role
 guard (`AdminOnlyLayout`); the sidebar merely hides links.
 

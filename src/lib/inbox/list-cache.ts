@@ -23,7 +23,6 @@ export interface InboxListQuestion {
   aiLive: boolean;
   /** The personal inbox's narrowing to one person, or null. */
   restrictToUserId: string | null;
-  restrictToChannelIds: readonly string[];
   restrictToConversationIds: readonly string[];
   status: 'all' | 'unread';
   chatTagIds: readonly string[];
@@ -68,7 +67,6 @@ export function inboxListQuestion(q: InboxListQuestion): string {
     q.campaignOnly ? 'campaign' : 'inbox',
     q.aiLive,
     q.restrictToUserId,
-    sorted(q.restrictToChannelIds),
     sorted(q.restrictToConversationIds),
     q.status,
     sorted(q.chatTagIds),

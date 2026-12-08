@@ -162,7 +162,8 @@ and still unread, since conversations do not record who wrote last)
 and **Upset customers waiting** (judged upset and still unread). Both
 leave out chats the Campaign inbox holds, as the unread tile does, so
 each count is what its link shows: each opens the Inbox (the Team inbox
-for team leaders) with the matching filter and Unread
+for team leaders, admins and owners, whose Inbox is My chats) with the
+matching filter and Unread
 (`?insight=hot&filter=unread`). Card and
 tiles appear only while signals are on.
 

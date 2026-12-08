@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAiAutoReplyLive } from '@/hooks/use-ai-auto-reply-live';
 import { useAuth } from '@/hooks/use-auth';
-import { useMyNumberIds } from '@/hooks/use-whatsapp-numbers';
 import { sharedBankByConversation } from '@/lib/coordinators/ui';
 import { startLiveRead } from '@/lib/realtime/catch-up';
 import { scopedChangeBindings } from '@/lib/realtime/scoped-changes';
@@ -21,11 +20,13 @@ import {
 } from '@/lib/inbox/unread-mirror';
 import { readPages } from '@/lib/inbox/read-pages';
 import { viewerInboxDepartment } from '@/lib/inbox/departments';
+import { narrowsToMyChats } from '@/lib/inbox/my-chats';
+import { canReceiveCoordinatorShare } from '@/lib/auth/roles';
 import type { Conversation } from '@/types';
 
 /**
  * What the counts need of a row: its unread count, which list it is in,
- * and whose it is (a team leader's Inbox lists only their own).
+ * and whose it is (a team leader's or admin's Inbox is My chats).
  */
 export type UnreadRow = UnreadCountRow & Pick<Conversation, 'id'>;
 
@@ -46,10 +47,11 @@ export interface UnreadChats {
  * Conversations with at least one unread inbound message, counted for
  * the sidebar's Inbox and Team inbox entries.
  *
- * The two differ only for a team leader: RLS hands them their team's
- * chats too (migration 044), and /inbox narrows them back to their own
- * (`restrictToUserGroup`), so their Inbox count does the same. For
- * everyone else the Inbox already lists all RLS returns.
+ * The two differ for a team leader and up (`narrowsToMyChats`): RLS
+ * hands a leader their team's chats too (migration 044) and an admin
+ * everyone's, and /inbox narrows them to My chats
+ * (`restrictToUserGroup`), so their Inbox count does the same. For an
+ * agent the Inbox already lists all RLS returns.
  *
  * Only chats the Inbox lists count: a campaign chat the bot is
  * answering is in the Campaign inbox instead (migration 067,
@@ -77,18 +79,19 @@ export function useUnreadChats(
   const { accountId, accountRole, user, department } = useAuth();
   const userId = user?.id ?? null;
   const ownDepartment = viewerInboxDepartment(accountRole, department);
-  const narrowed = accountRole === 'team_leader' && !!userId;
-  const myNumberIds = useMyNumberIds();
+  const narrowed = narrowsToMyChats(accountRole) && !!userId;
   // Chats shared with a leader as a coordinator (migration 133) are in
   // their Inbox too. Read once per workspace, without the Inbox page's
   // live re-read: a share made meanwhile is counted from the next load.
+  // Only for a role a share grants to: an admin gets nothing from one.
+  const readsShares = narrowed && canReceiveCoordinatorShare(accountRole);
   const [shared, setShared] = useState<{
     accountId: string;
     ids: string[];
   } | null>(null);
 
   useEffect(() => {
-    if (!narrowed || !accountId) return;
+    if (!readsShares || !accountId) return;
     let cancelled = false;
     void (async () => {
       const { data, error } = await createClient().rpc('my_coordinator_shares');
@@ -103,7 +106,7 @@ export function useUnreadChats(
     return () => {
       cancelled = true;
     };
-  }, [narrowed, accountId]);
+  }, [readsShares, accountId]);
   // Live mirror of the unread rows, so INSERT/UPDATE/DELETE events
   // adjust it without refetching. Replaced, never mutated, so the count
   // below recomputes from state.
@@ -196,25 +199,21 @@ export function useUnreadChats(
   const sharedIds = shared?.accountId === accountId ? shared.ids : null;
 
   // Recount — cheap, conversations per user stay small. Until a
-  // leader's numbers and shares are known, only the chats they created
-  // or hold count towards their Inbox.
+  // leader's shares are known, only the chats assigned to them and their
+  // own personal chats count towards their Inbox.
   return useMemo(
     () => ({
       ...countUnreadChats(
         rows.values(),
         aiLive,
         narrowed && userId
-          ? {
-              userId,
-              channelIds: myNumberIds ?? [],
-              sharedConversationIds: sharedIds ?? [],
-            }
+          ? { userId, sharedConversationIds: sharedIds ?? [] }
           : null,
         userId,
         ownDepartment
       ),
       hr: countDepartmentUnread(rows.values(), aiLive, 'hr'),
     }),
-    [rows, aiLive, narrowed, userId, myNumberIds, sharedIds, ownDepartment]
+    [rows, aiLive, narrowed, userId, sharedIds, ownDepartment]
   );
 }

@@ -586,13 +586,12 @@ describe('rowPinLabel', () => {
 describe('inPersonalInbox', () => {
   const narrowing = {
     userId: 'me',
-    channelIds: ['ch-mine'],
     sharedConversationIds: ['shared-1'],
   };
   it('admits everything without a narrowing', () => {
     expect(inPersonalInbox({ id: 'c', user_id: 'mate' }, null)).toBe(true);
   });
-  it("keeps a teammate's chat out of a leader's personal inbox", () => {
+  it("keeps a teammate's chat out of My chats", () => {
     expect(
       inPersonalInbox(
         { id: 'c', user_id: 'mate', assigned_agent_id: 'mate' },
@@ -600,13 +599,15 @@ describe('inPersonalInbox', () => {
       )
     ).toBe(false);
   });
-  it('admits own, assigned, my-number and shared chats', () => {
-    expect(inPersonalInbox({ id: 'c', user_id: 'me' }, narrowing)).toBe(true);
+  it('keeps a chat I own but nobody is assigned out of My chats', () => {
+    expect(inPersonalInbox({ id: 'c', user_id: 'me' }, narrowing)).toBe(false);
+  });
+  it('admits assigned, own personal and shared chats', () => {
     expect(
       inPersonalInbox({ id: 'c', assigned_agent_id: 'me' }, narrowing)
     ).toBe(true);
     expect(
-      inPersonalInbox({ id: 'c', send_channel_id: 'ch-mine' }, narrowing)
+      inPersonalInbox({ id: 'c', personal_owner_id: 'me' }, narrowing)
     ).toBe(true);
     expect(inPersonalInbox({ id: 'shared-1' }, narrowing)).toBe(true);
   });
@@ -615,11 +616,10 @@ describe('inPersonalInbox', () => {
 describe('admitsInsertedConversation', () => {
   const narrowing = {
     userId: 'me',
-    channelIds: ['ch-mine'],
     sharedConversationIds: [],
   };
   const none = new Set<string>();
-  it("keeps a teammate's new chat out of a leader's personal inbox", () => {
+  it("keeps a teammate's new chat out of My chats", () => {
     expect(
       admitsInsertedConversation(
         { id: 'c', user_id: 'mate', assigned_agent_id: 'mate' },
@@ -628,17 +628,17 @@ describe('admitsInsertedConversation', () => {
       )
     ).toBe(false);
   });
-  it("admits the leader's own and my-number new chats", () => {
-    expect(
-      admitsInsertedConversation({ id: 'c', user_id: 'me' }, none, narrowing)
-    ).toBe(true);
+  it('admits a new chat assigned to me, not one I merely own', () => {
     expect(
       admitsInsertedConversation(
-        { id: 'c', user_id: 'mate', channel_id: 'ch-mine' },
+        { id: 'c', user_id: 'mate', assigned_agent_id: 'me' },
         none,
         narrowing
       )
     ).toBe(true);
+    expect(
+      admitsInsertedConversation({ id: 'c', user_id: 'me' }, none, narrowing)
+    ).toBe(false);
   });
   it('admits every new chat without a narrowing', () => {
     expect(
@@ -648,7 +648,7 @@ describe('admitsInsertedConversation', () => {
   it('never admits a chat the list already holds', () => {
     expect(
       admitsInsertedConversation(
-        { id: 'c', user_id: 'me' },
+        { id: 'c', assigned_agent_id: 'me' },
         new Set(['c']),
         narrowing
       )
