@@ -97,6 +97,29 @@ export function patchActiveChat(
 }
 
 /**
+ * What a delta row (a list row read after a gap in realtime) tells the
+ * open chat, or null when it tells nothing new. Not the whole row, as a
+ * realtime payload is patched in: a list row lacks the full-only fields.
+ * The unread count, or nothing would reset a count bumped while events
+ * were lost. And the assignee: the header names it and My chats goes by
+ * it, so a chat handed on while the tab was away, which stays open
+ * (lib/inbox/held-check.ts), must not go on saying it is this person's.
+ */
+export function openChatDeltaPatch(
+  open: Pick<Conversation, 'unread_count' | 'assigned_agent_id'>,
+  row: Pick<Conversation, 'unread_count' | 'assigned_agent_id'>
+): Partial<Conversation> | null {
+  const patch: Partial<Conversation> = {};
+  if (row.unread_count !== open.unread_count) {
+    patch.unread_count = row.unread_count;
+  }
+  if ((row.assigned_agent_id ?? null) !== (open.assigned_agent_id ?? null)) {
+    patch.assigned_agent_id = row.assigned_agent_id;
+  }
+  return Object.keys(patch).length > 0 ? patch : null;
+}
+
+/**
  * Fetched profile pictures applied to the open chat's contact, keeping
  * `full` as it was; `prev` itself when nothing changed.
  */
