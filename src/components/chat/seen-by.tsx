@@ -95,7 +95,14 @@ export function SeenBy({ message, kind, members, peopleById }: SeenByProps) {
           )}
           {label === 'seenBy' ? t('seenBy', { count: seen.length }) : t('sent')}
         </PopoverTrigger>
-        <PopoverContent side="top" align="start" className="w-64 gap-3">
+        <PopoverContent
+          side="top"
+          align="start"
+          aria-label={
+            label === 'seenBy' ? t('seenBy', { count: seen.length }) : t('sent')
+          }
+          className="w-64 gap-3"
+        >
           {list(t('seenList'), seen)}
           {list(t('notYetList'), unseen)}
         </PopoverContent>

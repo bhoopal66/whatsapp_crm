@@ -1010,7 +1010,11 @@ function SearchPicker({
         </span>
         <ChevronsUpDown className="text-muted-foreground size-4 shrink-0" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 gap-2 p-2">
+      <PopoverContent
+        align="start"
+        aria-label={ariaLabel}
+        className="w-72 gap-2 p-2"
+      >
         <Input
           ref={inputRef}
           autoFocus

@@ -154,6 +154,7 @@ export function RoomTopBar({
           <PopoverContent
             data-mode="dark"
             align="end"
+            aria-label={t('info')}
             className="w-80 gap-3 rounded-xl p-3"
             finalFocus={returnFocusOnClose}
           >

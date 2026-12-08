@@ -581,6 +581,7 @@ export function Dock({ mode, ...p }: ControlBarProps & { mode: DockMode }) {
                   data-mode="dark"
                   side="top"
                   sideOffset={8}
+                  aria-label={t('reactions')}
                   className="w-auto flex-row gap-1 rounded-xl p-1.5"
                   finalFocus={returnFocusOnClose}
                 >

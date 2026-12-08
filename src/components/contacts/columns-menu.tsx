@@ -44,7 +44,11 @@ export function ColumnsMenu({
         <Columns3 className="size-4" />
         {t('columns')}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 p-0">
+      <PopoverContent
+        align="start"
+        aria-label={t('columns')}
+        className="w-64 p-0"
+      >
         <div className="border-border border-b px-3 py-2">
           <span className="text-popover-foreground text-sm font-medium">
             {t('columns')}
