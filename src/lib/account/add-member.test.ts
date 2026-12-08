@@ -10,6 +10,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   addOrCreateMember,
   EMAIL_HAS_LOGIN,
+  NAME_REQUIRED,
+  NAME_TOO_LONG,
   isAddableRole,
 } from './add-member';
 
@@ -169,7 +171,10 @@ describe('addOrCreateMember', () => {
         data: { user: null },
         error: gotrueError,
       });
-      const result = await add({ password: 'correct-horse' });
+      const result = await add({
+        password: 'correct-horse',
+        fullName: 'Ana',
+      });
 
       expect(result).toEqual({
         ok: false,
@@ -188,10 +193,41 @@ describe('addOrCreateMember', () => {
     expect(createUser).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['no name', undefined, NAME_REQUIRED],
+    ['an empty name', '', NAME_REQUIRED],
+    ['a name of spaces', '   ', NAME_REQUIRED],
+    ['a name over the limit', 'x'.repeat(121), NAME_TOO_LONG],
+  ])('never creates a login with %s', async (_, fullName, error) => {
+    callerRpc.mockResolvedValue({ data: null, error: NO_SUCH_USER });
+    const result = await add({ password: 'correct-horse', fullName });
+    expect(result).toEqual({ ok: false, status: 400, error });
+    expect(createUser).not.toHaveBeenCalled();
+    expect(adminRpc).not.toHaveBeenCalled();
+  });
+
+  it('answers the missing password first, which the new-workspace rows read', async () => {
+    callerRpc.mockResolvedValue({ data: null, error: NO_SUCH_USER });
+    const result = await add({});
+    expect(result).toMatchObject({ ok: false, status: 400 });
+    expect(result.ok ? '' : result.error).toMatch(
+      /^No login uses this email yet/
+    );
+  });
+
+  it('takes a name of exactly the limit, and an existing login needs none', async () => {
+    callerRpc.mockResolvedValue({ data: null, error: NO_SUCH_USER });
+    expect(
+      await add({ password: 'correct-horse', fullName: 'x'.repeat(120) })
+    ).toEqual({ ok: true, userId: 'new', created: true });
+    callerRpc.mockResolvedValue({ data: 'ana', error: null });
+    expect(await add({})).toEqual({ ok: true, userId: 'ana', created: false });
+  });
+
   it('deletes the new login when the move into the account fails', async () => {
     callerRpc.mockResolvedValue({ data: null, error: NO_SUCH_USER });
     adminRpc.mockResolvedValue({ error: { message: 'boom' } });
-    const result = await add({ password: 'correct-horse' });
+    const result = await add({ password: 'correct-horse', fullName: 'Ana' });
     expect(result).toMatchObject({ ok: false, status: 500 });
     expect(deleteUser).toHaveBeenCalledWith('new');
   });

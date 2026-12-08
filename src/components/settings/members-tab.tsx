@@ -310,9 +310,12 @@ export function MembersTab() {
 
   const workOf = useCallback(async (userId: string): Promise<Held | null> => {
     try {
-      const res = await fetch(`/api/account/members/${encodeURIComponent(userId)}/handover`, {
-        cache: 'no-store',
-      });
+      const res = await fetch(
+        `/api/account/members/${encodeURIComponent(userId)}/handover`,
+        {
+          cache: 'no-store',
+        }
+      );
       if (!res.ok) return null;
       const body = (await res.json()) as {
         counts?: unknown;
@@ -426,11 +429,14 @@ export function MembersTab() {
       )
     );
     try {
-      const res = await fetch(`/api/account/members/${encodeURIComponent(member.user_id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: nextRole }),
-      });
+      const res = await fetch(
+        `/api/account/members/${encodeURIComponent(member.user_id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: nextRole }),
+        }
+      );
       if (!res.ok) {
         // Revert the optimistic flip. The toast on its own wasn't
         // enough — the dropdown was left showing the new role
@@ -479,11 +485,14 @@ export function MembersTab() {
   async function handleSetDepartment(member: Member, department: Department) {
     setPendingMemberAction(member.user_id);
     try {
-      const res = await fetch(`/api/account/members/${encodeURIComponent(member.user_id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ department }),
-      });
+      const res = await fetch(
+        `/api/account/members/${encodeURIComponent(member.user_id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ department }),
+        }
+      );
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
         toast.error(payload.error || tDept('memberFailed'));
@@ -509,11 +518,14 @@ export function MembersTab() {
   async function handleSetPersonalWhatsapp(member: Member, allow: boolean) {
     setPendingMemberAction(member.user_id);
     try {
-      const res = await fetch(`/api/account/members/${encodeURIComponent(member.user_id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ personalWhatsapp: allow }),
-      });
+      const res = await fetch(
+        `/api/account/members/${encodeURIComponent(member.user_id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ personalWhatsapp: allow }),
+        }
+      );
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
         if (payload.error === 'personal_number_exists') {
@@ -546,11 +558,14 @@ export function MembersTab() {
   async function handleSetReviewAllCalls(member: Member, allow: boolean) {
     setPendingMemberAction(member.user_id);
     try {
-      const res = await fetch(`/api/account/members/${encodeURIComponent(member.user_id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reviewAllCalls: allow }),
-      });
+      const res = await fetch(
+        `/api/account/members/${encodeURIComponent(member.user_id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reviewAllCalls: allow }),
+        }
+      );
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
         toast.error(
@@ -591,11 +606,14 @@ export function MembersTab() {
   async function handleSetActive(member: Member, active: boolean) {
     setPendingMemberAction(member.user_id);
     try {
-      const res = await fetch(`/api/account/members/${encodeURIComponent(member.user_id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ active }),
-      });
+      const res = await fetch(
+        `/api/account/members/${encodeURIComponent(member.user_id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ active }),
+        }
+      );
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
         // How things stand when the login could not be brought in line.
@@ -763,9 +781,12 @@ export function MembersTab() {
 
   async function handleRevoke(invite: Invitation) {
     try {
-      const res = await fetch(`/api/account/invitations/${encodeURIComponent(invite.id)}`, {
-        method: 'DELETE',
-      });
+      const res = await fetch(
+        `/api/account/invitations/${encodeURIComponent(invite.id)}`,
+        {
+          method: 'DELETE',
+        }
+      );
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
         toast.error(payload.error || 'Failed to revoke invitation');
@@ -1328,6 +1349,7 @@ export function MembersTab() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         onCreated={loadEverything}
+        onInviteInstead={() => setInviteOpen(true)}
       />
 
       <InviteMemberDialog

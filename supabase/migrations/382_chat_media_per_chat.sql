@@ -84,15 +84,30 @@ CREATE INDEX IF NOT EXISTS contacts_customer_media_key_idx
   ON public.contacts (public.customer_media_key(avatar_url))
   WHERE avatar_url LIKE '%/chat-media/%';
 
--- Each branch is the indexed expression and its partial predicate, so it
--- is one index probe, then the table's own SELECT policy for the caller.
+-- Each branch is the indexed expression and its partial predicate, then
+-- the table's own SELECT policy for the caller. It was meant to be one
+-- index probe a branch and is not: under row-level security the planner
+-- may not compare the key before the policy has passed the row
+-- (customer_media_key is not LEAKPROOF), so the index is walked whole
+-- and the policy runs on every row that names any chat-media file
+-- (980 ms a call on production, 2026-12-08). 407 replaces this body
+-- with one that reads only the rows its lookup names.
+--
+-- So this body is defined only while 407's lookup does not exist:
+-- applying this file again after 407 must not put the slow body back.
+DO $do$ BEGIN
+  IF to_regprocedure('private.customer_media_rows(text)') IS NULL THEN
+    -- The statement is kept at its own indentation on purpose: the text
+    -- between the $body$ marks is the function's stored source, and it
+    -- stays byte for byte what 382 has always created.
+    EXECUTE $fn$
 CREATE OR REPLACE FUNCTION public.customer_media_visible(p_path text)
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY INVOKER
 SET search_path = ''
-AS $$
+AS $body$
   SELECT p_path IS NOT NULL AND p_path <> '' AND (
        EXISTS (SELECT 1 FROM public.messages m
                 WHERE m.media_url LIKE '%/chat-media/%'
@@ -120,9 +135,12 @@ AS $$
     OR EXISTS (SELECT 1 FROM storage.objects o
                 WHERE o.bucket_id = 'chat-media' AND o.name = p_path)
   )
-$$;
-COMMENT ON FUNCTION public.customer_media_visible(text) IS
-  'Whether the caller, under their own row-level security, can see a message, customer document, group message, contact picture, template or broadcast header that names this chat-media object, or uploaded it themselves. Asked by /api/media for the inbound/, staged/, groups/ and avatars/ folders. Migration 382.';
+$body$
+    $fn$;
+    COMMENT ON FUNCTION public.customer_media_visible(text) IS
+      'Whether the caller, under their own row-level security, can see a message, customer document, group message, contact picture, template or broadcast header that names this chat-media object, or uploaded it themselves. Asked by /api/media for the inbound/, staged/, groups/ and avatars/ folders. Migration 382.';
+  END IF;
+END $do$;
 
 REVOKE ALL ON FUNCTION public.customer_media_visible(text) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.customer_media_visible(text) TO authenticated;

@@ -287,6 +287,9 @@ export const RATE_LIMITS = {
    *  per user: each one calls the Vexa server, and while the notes keep
    *  failing each one writes them again with the AI. */
   notetakerRefresh: { limit: 6, windowMs: 60_000 },
+  /** GET /api/server-monitor, per person: the Settings screen asks every
+   *  15 seconds while it is open; room for a few tabs. */
+  serverMonitor: { limit: 30, windowMs: 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

@@ -170,6 +170,7 @@ module gets its own file and one line here; don't grow this file.
 - **Cases** (`lib/cases/*`, 122–130, 134, 179–187, 214, 225, 356) → `cases.md`. Check the case's account against the ACTIVE account before any service-role call.
 - **Case desk** (`lib/desk/*`, 220, 229–235, 248) → `case-desk.md`. Check character lives in SQL and TS; `DESK_REFUSALS` read from the migration.
 - **Health and metrics** (`lib/metrics/*`, 228) → `health-metrics.md`. `/api/healthz` never touches the database; edge-refusal counting never changes the answer.
+- **Server monitor** (`lib/server-monitor/*`, `scripts/server-monitor.mjs`) → `server-monitor.md`. The app only reads the collector's snapshot file, as untrusted input; two gates, admin and `SERVER_MONITOR_ACCOUNT_IDS`; no gateway session id leaves `buildView`.
 - **Privacy, PDPL** (`lib/privacy/*`, 221–224, 229, 406) → `privacy.md`. Every table is in `data-map.ts`; a new AI call path calls `assertAiTransfer`.
 - **OpenDesk / Taamul sales** (`lib/taamul-sales/*`, 139) → `opendesk.md`. HMAC before parsing; synchronous on purpose; never log a payload.
 - **Coordinators** (`lib/coordinators/*`, 133) → `coordinators.md`. Not a role; `can_view_conversation`/`can_view_contact` deliberately unchanged.
@@ -258,6 +259,13 @@ change ships as: new numbered
 migration + a **Migration required** note in `CHANGELOG.md` + updated TS
 mirrors of any SQL predicate.
 
+A function no client may call lives in the schema `private` (407): never
+add it to the exposed schemas (`PGRST_DB_SCHEMAS`). Under row-level
+security only a LEAKPROOF condition (`=` on a plain column, not a function
+over it) is an index condition; the rest runs after the policy, on every
+row it passes (382's check took 980 ms that way), so read such a plan as
+a signed-in person, never as the owner.
+
 Files carry no BEGIN/COMMIT, and a hand apply runs in autocommit, so a
 migration that can refuse itself on existing data runs every refusal scan
 in one block **before its first DDL** (130 once left a half-applied schema
@@ -338,6 +346,6 @@ after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
   `case-csat.md`, `chat-notes.md`, `voice-library.md`, `web-form.md`,
   `recycle.md`, `funnel-report.md`, `chat-tag-report.md`, `copilot.md`,
   `call-transcripts.md`, `notetaker.md`, `brain-sync.md`,
-  `agent-reviews.md`, `wa-history.md`.
+  `agent-reviews.md`, `wa-history.md`, `server-monitor.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.

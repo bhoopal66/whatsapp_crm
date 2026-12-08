@@ -77,11 +77,27 @@ staff. A guest:
   digits, `create_workspace()`). The creator becomes its owner and is
   switched into it, so the people invited in the same request are added
   there.
-- **Existing people:** in the new workspace, Settings → Members adds a
-  person by email (`add_workspace_member()`) with a role — Bank guest
-  needs a bank code. Someone who already has a login keeps it and gains
-  a membership; an unknown email gets a new login. The new membership
-  does not become the person's active one unless they have no other.
+- **Adding a person (Settings → Members → Add person):** one dialog asks
+  for the full name, email, role (Bank guest needs a bank), team,
+  department and a password (a suggestion is filled in), and one press
+  of Add person does all of it: `POST /api/account/members` adds the
+  person (`add_workspace_member()`), then the department is saved as on
+  their row and the team as in Settings → Teams. Someone who already has
+  a login keeps it, with their own name and password, and gains a
+  membership; an unknown email gets a new login. The new membership does
+  not become the person's active one unless they have no other.
+- **The login details are shown once.** After adding, the dialog shows
+  the sign-in page, the email and the password, with **Copy login
+  details**. No email is sent and the password is not shown again (an
+  owner or admin can set a new one, below). For an email that already
+  had a login the dialog says so and shows no password. If the team or
+  the department could not be saved, the person is still added and the
+  dialog says where to finish.
+- **A login always has a name.** The server refuses to create a login
+  without a full name (1–120 characters), in Add person and in the
+  "Create a login" rows of the new-workspace dialog. Someone added
+  before this rule may have none and shows as "Unnamed": an owner or
+  admin names them with **Edit details** on their row (below).
 - **Who can add people (migration 175):** only an owner or admin of the
   active workspace, with any role but owner. Team leaders could add
   agents and viewers from migration 099 until 175 took it back; agents,
