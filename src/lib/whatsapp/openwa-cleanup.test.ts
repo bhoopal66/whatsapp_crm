@@ -7,6 +7,8 @@ const gw = vi.hoisted(() => ({
   findScopedKeyIds: vi.fn(),
   revokeKey: vi.fn(),
   getSession: vi.fn(),
+  stopSession: vi.fn(),
+  startSession: vi.fn(),
 }));
 
 const waiting = vi.hoisted(() => ({ count: 0 }));
@@ -23,6 +25,8 @@ vi.mock('./openwa-api', async (importOriginal) => ({
 import { OpenWAError } from './openwa-api';
 import {
   OPENWA_ABANDONED_AFTER_MS,
+  OPENWA_PARK_AFTER_MS,
+  parkIdleOpenWASessions,
   sweepAbandonedOpenWASessions,
 } from './openwa-cleanup';
 
@@ -32,6 +36,8 @@ type Call = [string, unknown[]];
 function fakeAdmin(opts: {
   abandoned: Array<Record<string, unknown>>;
   rest?: Array<Record<string, unknown>>;
+  /** The parking sweep's list (the only query using `.not`). */
+  idle?: Array<Record<string, unknown>>;
 }) {
   const queries: Call[][] = [];
   const db = {
@@ -46,6 +52,7 @@ function fakeAdmin(opts: {
         'eq',
         'is',
         'lt',
+        'not',
         'order',
         'limit',
       ]) {
@@ -64,6 +71,7 @@ function fakeAdmin(opts: {
         }
         if (has('update')) return resolve({ data: null, error: null });
         if (has('lt')) return resolve({ data: opts.abandoned, error: null });
+        if (has('not')) return resolve({ data: opts.idle ?? [], error: null });
         return resolve({ data: opts.rest ?? [], error: null });
       };
       return b;
@@ -343,5 +351,236 @@ describe('sweepAbandonedOpenWASessions', () => {
     });
     expect(queries).toEqual([]);
     expect(gw.deleteSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('parkIdleOpenWASessions', () => {
+  const MIN = 60_000;
+  const T = NOW.getTime();
+  const at = (ms: number) => () => new Date(ms);
+  /** Seen waiting with no phone since 11 minutes ago, unless given. */
+  const seen = (since = T - 11 * MIN, id = 'cfg-1') => new Map([[id, since]]);
+
+  beforeEach(() => {
+    vi.stubEnv('OPENWA_API_KEY', 'admin-key');
+    for (const fn of Object.values(gw)) fn.mockReset();
+    gw.getSession.mockResolvedValue({ status: 'qr_ready', phone: null });
+    gw.stopSession.mockResolvedValue(undefined);
+    gw.startSession.mockResolvedValue(undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('lists only once-linked, disconnected OpenWA numbers, least recently touched first', async () => {
+    const { db, ofKind } = fakeAdmin({ abandoned: [], idle: [] });
+    await parkIdleOpenWASessions(db, { now: at(T), seenSince: new Map() });
+    const [list] = ofKind('not');
+    expect(list).toEqual(
+      expect.arrayContaining([
+        ['select', ['id, account_id, phone_number_id']],
+        ['eq', ['provider', 'openwa']],
+        ['not', ['connected_at', 'is', null]],
+        ['eq', ['status', 'disconnected']],
+        ['not', ['phone_number_id', 'is', null]],
+        ['limit', [20]],
+      ])
+    );
+    expect(list.find(([m]) => m === 'order')?.[1][0]).toBe('updated_at');
+    expect(OPENWA_PARK_AFTER_MS).toBe(10 * MIN);
+  });
+
+  it('stops a qr_ready session with no phone, seen 10+ minutes and not wanted', async () => {
+    const seenSince = seen();
+    const { db } = fakeAdmin({ abandoned: [], idle: [row] });
+    const summary = await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince,
+      wanted: new Map(),
+    });
+    expect(summary).toEqual({ checked: 1, parked: 1, kept: 0, failed: 0 });
+    expect(gw.getSession).toHaveBeenCalledWith({
+      apiKey: 'admin-key',
+      sessionId: 'sess-1',
+      timeoutMs: 5_000,
+    });
+    expect(gw.stopSession).toHaveBeenCalledWith({
+      apiKey: 'admin-key',
+      sessionId: 'sess-1',
+      timeoutMs: 10_000,
+    });
+    expect(gw.startSession).not.toHaveBeenCalled();
+    expect(seenSince.has('cfg-1')).toBe(false);
+  });
+
+  it('stops an initializing session with no phone under the same rules', async () => {
+    gw.getSession.mockResolvedValue({ status: 'initializing', phone: null });
+    const { db } = fakeAdmin({ abandoned: [], idle: [row] });
+    const summary = await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince: seen(),
+      wanted: new Map(),
+    });
+    expect(summary.parked).toBe(1);
+    expect(gw.stopSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a session on first sight, and stops it 10 minutes later', async () => {
+    const seenSince = new Map<string, number>();
+    const { db } = fakeAdmin({ abandoned: [], idle: [row] });
+    const first = await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince,
+      wanted: new Map(),
+    });
+    expect(first).toEqual({ checked: 1, parked: 0, kept: 1, failed: 0 });
+    expect(seenSince.get('cfg-1')).toBe(T);
+    await parkIdleOpenWASessions(db, {
+      now: at(T + 9 * MIN),
+      seenSince,
+      wanted: new Map(),
+    });
+    expect(gw.stopSession).not.toHaveBeenCalled();
+    await parkIdleOpenWASessions(db, {
+      now: at(T + 10 * MIN),
+      seenSince,
+      wanted: new Map(),
+    });
+    expect(gw.stopSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a session somebody pressed Scan again for 5 minutes ago', async () => {
+    const { db } = fakeAdmin({ abandoned: [], idle: [row] });
+    const summary = await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince: seen(),
+      wanted: new Map([['cfg-1', T - 5 * MIN]]),
+    });
+    expect(summary).toMatchObject({ parked: 0, kept: 1 });
+    expect(gw.stopSession).not.toHaveBeenCalled();
+  });
+
+  it('never stops a session that holds a phone, whatever its state', async () => {
+    for (const status of ['initializing', 'qr_ready']) {
+      gw.getSession.mockResolvedValue({ status, phone: '971500000001' });
+      const seenSince = seen();
+      const { db } = fakeAdmin({ abandoned: [], idle: [row] });
+      const summary = await parkIdleOpenWASessions(db, {
+        now: at(T),
+        seenSince,
+        wanted: new Map(),
+      });
+      expect(summary).toMatchObject({ parked: 0, kept: 1 });
+      expect(seenSince.has('cfg-1')).toBe(false);
+    }
+    expect(gw.stopSession).not.toHaveBeenCalled();
+  });
+
+  it('never stops authenticating or ready, and leaves disconnected alone', async () => {
+    for (const status of ['authenticating', 'ready', 'disconnected']) {
+      gw.getSession.mockResolvedValue({ status, phone: null });
+      const { db } = fakeAdmin({ abandoned: [], idle: [row] });
+      await parkIdleOpenWASessions(db, {
+        now: at(T),
+        seenSince: seen(),
+        wanted: new Map(),
+      });
+    }
+    expect(gw.stopSession).not.toHaveBeenCalled();
+    expect(gw.startSession).not.toHaveBeenCalled();
+  });
+
+  it('counts a failed stop, does not throw, and goes on to the next number', async () => {
+    const second = { ...row, id: 'cfg-2', phone_number_id: 'sess-2' };
+    gw.stopSession
+      .mockRejectedValueOnce(new OpenWAError('down', 503))
+      .mockResolvedValueOnce(undefined);
+    const seenSince = new Map([
+      ['cfg-1', T - 11 * MIN],
+      ['cfg-2', T - 11 * MIN],
+    ]);
+    const { db } = fakeAdmin({ abandoned: [], idle: [row, second] });
+    const summary = await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince,
+      wanted: new Map(),
+    });
+    expect(summary).toEqual({ checked: 2, parked: 1, kept: 0, failed: 1 });
+    expect(seenSince.has('cfg-1')).toBe(true);
+    expect(seenSince.has('cfg-2')).toBe(false);
+  });
+
+  it('stops at most 3 sessions a tick', async () => {
+    const rows = [1, 2, 3, 4, 5].map((n) => ({
+      ...row,
+      id: `cfg-${n}`,
+      phone_number_id: `sess-${n}`,
+    }));
+    const seenSince = new Map(rows.map((r) => [r.id, T - 11 * MIN]));
+    const { db } = fakeAdmin({ abandoned: [], idle: rows });
+    const summary = await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince,
+      wanted: new Map(),
+    });
+    expect(gw.stopSession).toHaveBeenCalledTimes(3);
+    expect(summary).toEqual({ checked: 5, parked: 3, kept: 2, failed: 0 });
+  });
+
+  it('starts the session again when Scan again arrives during the stop', async () => {
+    const wanted = new Map<string, number>();
+    gw.stopSession.mockImplementation(async () => {
+      wanted.set('cfg-1', T + 1);
+    });
+    gw.startSession.mockRejectedValue(
+      new OpenWAError('Session is already starting', 400)
+    );
+    const { db } = fakeAdmin({ abandoned: [], idle: [row] });
+    const summary = await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince: seen(),
+      wanted,
+    });
+    expect(gw.startSession).toHaveBeenCalledWith({
+      apiKey: 'admin-key',
+      sessionId: 'sess-1',
+    });
+    expect(summary).toMatchObject({ parked: 0, kept: 1, failed: 0 });
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('keeps a number whose gateway read fails', async () => {
+    gw.getSession.mockRejectedValue(new OpenWAError('down', 503));
+    const { db } = fakeAdmin({ abandoned: [], idle: [row] });
+    const summary = await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince: seen(),
+      wanted: new Map(),
+    });
+    expect(summary).toEqual({ checked: 1, parked: 0, kept: 1, failed: 0 });
+    expect(gw.stopSession).not.toHaveBeenCalled();
+  });
+
+  it('forgets numbers the list no longer returns', async () => {
+    const seenSince = seen(T - MIN, 'cfg-gone');
+    const { db } = fakeAdmin({ abandoned: [], idle: [] });
+    await parkIdleOpenWASessions(db, { now: at(T), seenSince });
+    expect(seenSince.size).toBe(0);
+  });
+
+  it('reads nothing without the admin key', async () => {
+    vi.stubEnv('OPENWA_API_KEY', '');
+    const { db, queries } = fakeAdmin({ abandoned: [], idle: [row] });
+    const summary = await parkIdleOpenWASessions(db, {
+      now: at(T),
+      seenSince: seen(),
+    });
+    expect(summary).toEqual({ checked: 0, parked: 0, kept: 0, failed: 0 });
+    expect(queries).toEqual([]);
+    expect(gw.getSession).not.toHaveBeenCalled();
   });
 });

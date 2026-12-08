@@ -11,6 +11,7 @@ import {
   logoutSession,
   revokeKey,
   startSession,
+  stopSession,
   downloadMedia,
   getChatHistory,
   getContactPhone,
@@ -657,6 +658,18 @@ describe('provisioning', () => {
     await revokeKey({ adminKey: 'a', keyId: 'key-7' });
     expect(lastCall().url).toBe(`${base}/auth/api-keys/key-7/revoke`);
     expect(lastCall().init.method).toBe('POST');
+  });
+
+  it('stops a session with POST …/stop and the key it is given', async () => {
+    fetchMock.mockImplementation(
+      async () => new Response(null, { status: 204 })
+    );
+    await stopSession({ apiKey: 'scoped-key', sessionId: 'sess-9' });
+    expect(lastCall().url).toBe(
+      'http://openwa.test:2785/api/sessions/sess-9/stop'
+    );
+    expect(lastCall().init.method).toBe('POST');
+    expect(lastCall().headers['X-API-Key']).toBe('scoped-key');
   });
 
   it('passes on only an image data URL as the QR', async () => {

@@ -1225,6 +1225,43 @@ export async function startSession(args: {
   });
 }
 
+/**
+ * OpenWA's 400 for a start already under way ("Session is already
+ * starting / started"): a start is running, which is what the caller
+ * wanted. Its other 400 ("Maximum concurrent sessions reached") is a
+ * failure and does not match.
+ */
+export function isOpenWAStartUnderWay(err: unknown): boolean {
+  return (
+    err instanceof OpenWAError &&
+    err.status === 400 &&
+    /\balready (starting|started)\b/i.test(err.message)
+  );
+}
+
+/**
+ * Stop a session's engine: its browser closes and the gateway's own
+ * reconnect loop is cancelled. Needs OPERATOR (the admin key, or the
+ * session's own scoped key). The session itself stays, reading
+ * `disconnected`, and stays down (across gateway restarts too) until a
+ * `startSession`. A 502 `SESSION_STOP_INCOMPLETE` stopped it locally but
+ * could not finish the engine teardown; the status still settles to
+ * `disconnected` and a retry is safe.
+ */
+export async function stopSession(args: {
+  apiKey: string;
+  sessionId: string;
+  timeoutMs?: number;
+}): Promise<void> {
+  await openwaRequest<unknown>({
+    apiKey: args.apiKey,
+    sessionId: args.sessionId,
+    path: '/stop',
+    method: 'POST',
+    timeoutMs: args.timeoutMs,
+  });
+}
+
 export async function getQr(args: {
   apiKey: string;
   sessionId: string;
