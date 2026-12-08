@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { closeSync, constants, openSync } from 'node:fs';
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -57,6 +59,22 @@ async function file(name: string, content: string | Buffer): Promise<string> {
 }
 
 describe('readSnapshot', () => {
+  it('refuses a pipe in the file’s place at once, with nobody writing to it', async () => {
+    const fifo = path.join(dir, 'pipe.json');
+    execFileSync('mkfifo', [fifo]);
+    try {
+      const started = Date.now();
+      expect(await readSnapshot(fifo)).toBeNull();
+      expect(Date.now() - started).toBeLessThan(1000);
+    } finally {
+      // A reader blocked on the pipe must never outlive the test.
+      try {
+        closeSync(openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK));
+      } catch {}
+      await rm(fifo, { force: true });
+    }
+  }, 5000);
+
   it('reads a snapshot the collector wrote', async () => {
     const full = await file('ok.json', JSON.stringify(SNAPSHOT));
     expect(await readSnapshot(full)).toEqual(SNAPSHOT);
