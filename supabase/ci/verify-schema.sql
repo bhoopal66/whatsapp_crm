@@ -318,6 +318,15 @@ BEGIN
     RAISE EXCEPTION 'whatsapp_config cannot hold an OpenWA number — migration 144 did not apply';
   END IF;
 
+  -- 411: commission rates are a table of their own, RLS forced.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid = to_regclass('public.case_bank_commission')
+      AND relrowsecurity AND relforcerowsecurity
+  ) THEN
+    RAISE EXCEPTION 'case_bank_commission is missing or its RLS is not forced — migration 411 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

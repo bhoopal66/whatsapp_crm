@@ -2151,3 +2151,11 @@ jobs:
       # or another agent's customer. Rolled back.
       - name: Verify next-product worklist (410)
         run: supabase db query --local --file supabase/ci/verify-worklist-next-product.sql
+
+      # Migration 411: commission rates per bank are owners/admins only
+      # (a team leader or agent sees no row and cannot write one); the
+      # rate is 0..100 at one of the account's banks; funnel_report's
+      # expected_commission sums round(amount * rate / 100, 2) over the
+      # Approved cases and counts those without a rate. Rolled back.
+      - name: Verify bank commission rates (411)
+        run: supabase db query --local --file supabase/ci/verify-bank-commission.sql
