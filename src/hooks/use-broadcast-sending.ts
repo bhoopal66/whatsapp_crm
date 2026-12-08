@@ -43,6 +43,7 @@ import {
   type PendingCampaign,
 } from '@/lib/broadcasts/frequency-cap';
 import { completeCampaign } from '@/lib/broadcasts/draft-send';
+import { normalizeSkipActiveDays } from '@/lib/broadcasts/active-skip';
 import {
   isReplyAssigneeRefusal,
   ReplyAssigneeRefusedError,
@@ -686,11 +687,37 @@ async function fetchCappedContactIds(
   return uniqueIds([...recent, ...waiting].map((r) => r.contact_id));
 }
 
+/**
+ * Contacts "skip an active chat or an open application" leaves out
+ * (migration 408): a chat with a message in the last `days`, or a case
+ * that is not closed. Read as `normalizeSkipActiveDays` reads it, so an
+ * absent value is the default period and only 0 asks nothing. Shared by
+ * the send and the wizard's count. A read that fails throws: it must
+ * never pass for "nobody is busy".
+ */
+async function fetchBusyContactIds(
+  supabase: Supabase,
+  value: number | undefined
+): Promise<string[]> {
+  const days = normalizeSkipActiveDays(value);
+  if (days === 0) return [];
+  const { data, error } = await supabase.rpc('broadcast_busy_contacts', {
+    p_days: days,
+  });
+  if (error || !Array.isArray(data)) {
+    throw new Error(
+      'Could not check active chats and open applications: ' +
+        (error?.message || 'the answer was not a list')
+    );
+  }
+  return uniqueIds(data.filter((id): id is string => typeof id === 'string'));
+}
+
 export interface AudienceEstimate extends AudienceCount {
   /**
    * A Compass slice is counted by its size: its numbers are only read
-   * at send, so exclusions, opt-outs and the frequency cap may still
-   * lower it.
+   * at send, so exclusions, opt-outs, the frequency cap and the active
+   * chats and open applications may still lower it.
    */
   approximate: boolean;
 }
@@ -728,14 +755,19 @@ export async function estimateAudience(
     return null;
   }
 
-  const [excludedIds, cappedIds, optedOutIds, narrow] = await Promise.all([
-    fetchChatTaggedContactIds(supabase, audience.excludeChatTagIds),
-    fetchCappedContactIds(supabase, audience.skipRecentDays),
-    fetchOptedOutContactIds(supabase),
-    audience.type === 'csv' ? null : fetchNarrowingIds(supabase, audience),
-  ]);
+  const [excludedIds, cappedIds, optedOutIds, busyIds, narrow] =
+    await Promise.all([
+      fetchChatTaggedContactIds(supabase, audience.excludeChatTagIds),
+      fetchCappedContactIds(supabase, audience.skipRecentDays),
+      fetchOptedOutContactIds(supabase),
+      fetchBusyContactIds(supabase, audience.skipActiveDays),
+      audience.type === 'csv' ? null : fetchNarrowingIds(supabase, audience),
+    ]);
   const excluded = new Set([...excludedIds, ...cappedIds]);
   const optedOut = new Set(optedOutIds);
+  // Kept apart from `excluded` (the send merges them) so the count can
+  // say how many only this rule holds back.
+  const busy = new Set(busyIds);
   const inNarrow = (id: string) => !narrow || narrow.has(id);
 
   if (audience.type === 'all' && narrow) {
@@ -745,7 +777,7 @@ export async function estimateAudience(
       (c) => c.id
     );
     return {
-      ...countIdAudience(visible, excluded, optedOut),
+      ...countIdAudience(visible, excluded, optedOut, busy),
       approximate: false,
     };
   }
@@ -755,7 +787,7 @@ export async function estimateAudience(
       .select('id', { count: 'exact', head: true });
     if (error) throw new Error(error.message);
     return {
-      ...countWholeAudience(count ?? 0, excluded, optedOut),
+      ...countWholeAudience(count ?? 0, excluded, optedOut, busy),
       approximate: false,
     };
   }
@@ -770,7 +802,7 @@ export async function estimateAudience(
     ).filter(inNarrow);
     const visible = (await fetchContactsByIds(supabase, ids)).map((c) => c.id);
     return {
-      ...countIdAudience(visible, excluded, optedOut),
+      ...countIdAudience(visible, excluded, optedOut, busy),
       approximate: false,
     };
   }
@@ -784,7 +816,8 @@ export async function estimateAudience(
       ...countIdAudience(
         rows.map((r) => r.id).filter(inNarrow),
         excluded,
-        optedOut
+        optedOut,
+        busy
       ),
       approximate: false,
     };
@@ -806,7 +839,7 @@ export async function estimateAudience(
     }
   }
   return {
-    ...countPhoneAudience(keys, existing, excluded),
+    ...countPhoneAudience(keys, existing, excluded, busy),
     approximate: false,
   };
 }
@@ -942,15 +975,19 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       contacts = await upsertCsvContacts(supabase, csvRows);
     }
 
-    // Exclude chat tags and the frequency cap, then every customer who
+    // Exclude chat tags, the frequency cap and the contacts with an active
+    // chat or an open application (408), then every customer who
     // asked not to be messaged — for every audience type, CSV and Compass included
     // (their rows are real contacts by now, opt-out stamp and all).
+    // This runs before the broadcast row exists, so a busy read that
+    // fails throws with nothing created, never sending to everyone.
     const excluded = new Set([
       ...(await fetchChatTaggedContactIds(
         supabase,
         audience.excludeChatTagIds
       )),
       ...(await fetchCappedContactIds(supabase, audience.skipRecentDays)),
+      ...(await fetchBusyContactIds(supabase, audience.skipActiveDays)),
     ]);
     contacts = finalAudience(contacts, excluded);
     if (narrow) contacts = contacts.filter((c) => narrow.has(c.id));
@@ -1142,6 +1179,11 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
       // ── Step 2: Create broadcast row ──────────────────────────────
       setProgress(10);
+      // 0 = the box was unticked: the row then names no `skip_active_days`,
+      // and the delivery does not apply the rule either.
+      const activeDays = normalizeSkipActiveDays(
+        payload.audience.skipActiveDays
+      );
       const insertCampaign = (cap: { skip_recent_days?: number }) =>
         supabase
           .from('broadcasts')
@@ -1171,6 +1213,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
               customField: payload.audience.customField,
               excludeChatTagIds: payload.audience.excludeChatTagIds,
               skipRecentDays: payload.audience.skipRecentDays || undefined,
+              // Always written, 0 included: an absent value reads as ON.
+              skipActiveDays: activeDays,
               compass:
                 payload.audience.type === 'compass'
                   ? normalizeCompassSelection(payload.audience.compass)
@@ -1184,6 +1228,10 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             status: sendAt ? 'scheduled' : 'sending',
             // The counters are the server's (migration 331).
             total_recipients: contacts.length,
+            // No fallback for a database without this column (pre-408):
+            // it has no `broadcast_busy_contacts` either, so
+            // resolveAudience already refused and nothing was built.
+            ...(activeDays > 0 ? { skip_active_days: activeDays } : {}),
             ...cap,
           })
           .select()
@@ -1193,6 +1241,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         days > 0 ? { skip_recent_days: days } : {}
       );
       // Before migration 301 the cap is the one applied above, only.
+      // The retry still carries `skip_active_days`: only the cap's
+      // column is dropped.
       if (
         days > 0 &&
         (created.error?.code === 'PGRST204' || created.error?.code === '42703')

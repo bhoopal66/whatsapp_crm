@@ -293,3 +293,190 @@ describe('frequency cap when a campaign is built', () => {
     }
   );
 });
+
+describe('active chats and open applications when a campaign is built', () => {
+  const ago = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toISOString();
+  // c0, c5: sent. c1: busy. c2: busy and opted out. c3: busy and capped
+  // (sent another campaign two days ago). c4: opted out.
+  const BUSY = ['c1', 'c2', 'c3'];
+  const tables = (): Record<string, Row[]> => ({
+    contacts: ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'].map((id) => ({
+      id,
+      opted_out_at: id === 'c2' || id === 'c4' ? ago(10) : null,
+    })),
+    broadcast_recipients: [
+      {
+        id: 'r3',
+        contact_id: 'c3',
+        status: 'read',
+        sent_at: ago(2),
+        broadcasts: { status: 'sent', created_at: ago(2), scheduled_at: null },
+      },
+    ],
+    conversations: [],
+    broadcasts: [],
+  });
+  const busyRpc = (data: unknown = BUSY, error: string | null = null) =>
+    vi.fn((name: string, args: Row) =>
+      name === 'broadcast_busy_contacts' && 'p_days' in args
+        ? {
+            data: error ? null : data,
+            error: error ? { message: error } : null,
+          }
+        : { data: null, error: { message: `unexpected rpc ${name}` } }
+    );
+  const build = async (
+    t: Record<string, Row[]>,
+    audience: AudienceConfig,
+    opts: Parameters<typeof fakeDb>[1] = {}
+  ) => {
+    h.client = {
+      ...fakeDb(t, opts),
+      auth: {
+        getSession: async () => ({ data: { session: { user: { id: 'u' } } } }),
+      },
+    };
+    const render = vi.fn<(api: ReturnType<typeof useBroadcastSending>) => null>(
+      () => null
+    );
+    const Probe = () => render(useBroadcastSending());
+    renderToStaticMarkup(createElement(Probe));
+    await render.mock.calls[0][0].createAndSendBroadcast({
+      name: 'n',
+      template: { name: 't', language: 'en_US' } as never,
+      audience,
+      variables: {},
+      scheduledAt: new Date(Date.now() + 3_600_000),
+    });
+    return t.broadcast_recipients
+      .filter((r) => r.broadcast_id)
+      .map((r) => r.contact_id);
+  };
+
+  it('is on by default: asks for 90 days and leaves out the busy contacts', async () => {
+    const rpc = busyRpc();
+    expect(await build(tables(), { type: 'all' }, { rpc })).toEqual([
+      'c0',
+      'c5',
+    ]);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('broadcast_busy_contacts', {
+      p_days: 90,
+    });
+  });
+
+  it('asks for the period the admin chose', async () => {
+    const rpc = busyRpc();
+    await build(tables(), { type: 'all', skipActiveDays: 30 }, { rpc });
+    expect(rpc).toHaveBeenCalledWith('broadcast_busy_contacts', {
+      p_days: 30,
+    });
+  });
+
+  it('switched off, asks nothing and names no column', async () => {
+    const t = tables();
+    const rpc = busyRpc();
+    expect(await build(t, { type: 'all', skipActiveDays: 0 }, { rpc })).toEqual(
+      ['c0', 'c1', 'c3', 'c5']
+    );
+    expect(rpc).not.toHaveBeenCalled();
+    expect(t.broadcasts[0]).not.toHaveProperty('skip_active_days');
+    expect(t.broadcasts[0].audience_filter).toMatchObject({
+      skipActiveDays: 0,
+    });
+  });
+
+  it('the estimate counts what the send sends; busy only where nothing else holds a contact back', async () => {
+    const audience: AudienceConfig = { type: 'all', skipRecentDays: 3 };
+    const estimate = await estimateAudience(
+      fakeDb(tables(), { rpc: busyRpc() }) as never,
+      'acct',
+      audience
+    );
+    // c2 is counted as opted out and c3 is the cap's: only c1 is busy.
+    expect(estimate).toEqual({
+      recipients: 2,
+      optedOut: 2,
+      busy: 1,
+      approximate: false,
+    });
+    const sent = await build(tables(), audience, { rpc: busyRpc() });
+    expect(sent).toEqual(['c0', 'c5']);
+    expect(sent).toHaveLength(estimate!.recipients);
+  });
+
+  it.each([
+    ['an error', () => busyRpc(null, 'permission denied')],
+    ['an answer that is not a list', () => busyRpc({ not: 'a list' })],
+  ])('a check that fails (%s) builds nothing', async (_, rpc) => {
+    const t = tables();
+    const before = t.broadcast_recipients.length;
+    await expect(build(t, { type: 'all' }, { rpc: rpc() })).rejects.toThrow(
+      'Could not check active chats and open applications'
+    );
+    expect(t.broadcasts).toEqual([]);
+    expect(t.broadcast_recipients).toHaveLength(before);
+    await expect(
+      estimateAudience(fakeDb(tables(), { rpc: rpc() }) as never, 'acct', {
+        type: 'all',
+      })
+    ).rejects.toThrow('Could not check active chats and open applications');
+  });
+
+  it('the row carries the period, as a column and in the filter', async () => {
+    const t = tables();
+    await build(t, { type: 'all' }, { rpc: busyRpc() });
+    expect(t.broadcasts[0]).toMatchObject({
+      skip_active_days: 90,
+      audience_filter: { skipActiveDays: 90 },
+      total_recipients: 2,
+    });
+  });
+
+  it.each(['PGRST204', '42703'])(
+    'before migration 301 (%s) the retried row still carries the period',
+    async (code) => {
+      const t = tables();
+      const refuseInsert = (_: string, rows: Row[]) =>
+        'skip_recent_days' in rows[0] ? { code, message: 'no column' } : null;
+      await build(
+        t,
+        { type: 'all', skipRecentDays: 3 },
+        { rpc: busyRpc(), refuseInsert }
+      );
+      expect(t.broadcasts).toHaveLength(1);
+      expect(t.broadcasts[0]).not.toHaveProperty('skip_recent_days');
+      expect(t.broadcasts[0]).toMatchObject({ skip_active_days: 90 });
+    }
+  );
+
+  it('a CSV audience leaves out a busy existing contact and sends a new number', async () => {
+    const t = tables();
+    t.contacts.push({
+      id: 'c9',
+      phone: '+971 50 111 1111',
+      phone_normalized: '971501111111',
+      opted_out_at: null,
+    });
+    const audience: AudienceConfig = {
+      type: 'csv',
+      csvContacts: [
+        { phone: '+971501111111', name: 'Busy' },
+        { phone: '+971502222222', name: 'New' },
+      ],
+    };
+    const estimate = await estimateAudience(
+      fakeDb(t, { rpc: busyRpc(['c9']) }) as never,
+      'acct',
+      audience
+    );
+    expect(estimate).toMatchObject({ recipients: 1, optedOut: 0, busy: 1 });
+    const sent = await build(t, audience, { rpc: busyRpc(['c9']) });
+    expect(sent).toHaveLength(1);
+    expect(sent).not.toContain('c9');
+    expect(t.contacts.find((c) => c.id === sent[0])).toMatchObject({
+      phone: '+971502222222',
+    });
+  });
+});
