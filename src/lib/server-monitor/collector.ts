@@ -7,7 +7,7 @@
  * it reads /proc, cgroup v2 files, Docker's container configs and statfs
  * of the configured volumes, and writes nothing but the snapshot file and
  * its `.<pid>.tmp`, and deletes nothing but other runs' leftover temp files
- * of that exact pattern when the service starts. It never spawns a process
+ * of that exact pattern, whose pid is not running, when the service starts. It never spawns a process
  * and never opens a socket. Only
  * numbers and validated short names reach the file; a command line is
  * reduced to a session id by `parseSessionId`, and the log carries error
@@ -15,8 +15,10 @@
  *
  * A dead hard mount, or a process stuck on one, blocks a thread-pool
  * thread for ever: statfs and per-process reads are raced against
- * deadlines, the calls stuck past theirs are capped (`stuckCap`), and a
- * watchdog kills the process when ticks stop (systemd restarts it).
+ * deadlines, the calls stuck past theirs are capped (`stuckCap`) in two
+ * budgets, one for volumes and one for processes (`stuckBudgets`), so
+ * neither kind can hold the other back, and a watchdog kills the process
+ * when ticks stop (systemd restarts it).
  *
  * All I/O goes through `MonitorIo` so the tests can drive ticks against an
  * in-memory tree. Loaded by plain Node with type stripping, so erasable
@@ -244,7 +246,11 @@ export function isLeftoverTemp(
 
 /**
  * Removes the leftover temp files of the snapshot (`isLeftoverTemp`) from
- * its own folder, nothing else. Never throws: a leftover only costs space.
+ * its own folder, nothing else, and never one whose pid is a live process:
+ * a `--once` run beside the starting service would otherwise lose its temp
+ * file between write and rename. When /proc cannot be listed, no pid is
+ * known to be dead, so nothing is removed. Never throws: a leftover only
+ * costs space.
  */
 export async function removeLeftoverTemps(
   file: string,
@@ -254,13 +260,16 @@ export async function removeLeftoverTemps(
   const dir = dirname(file);
   const base = basename(file);
   let names: string[];
+  let live: Set<string>;
   try {
     names = await io.listDir(dir);
+    live = new Set(await io.listDir(PROC));
   } catch {
     return;
   }
   for (const name of names) {
     if (!isLeftoverTemp(name, base, ownPid)) continue;
+    if (live.has(name.slice(base.length + 1, -'.tmp'.length))) continue;
     try {
       await io.remove(`${dir === '/' ? '' : dir}/${name}`);
     } catch {
@@ -355,7 +364,8 @@ function fit(n: number | null | undefined, max: number): number | null {
  * starts no more. statfs, open and read all run on libuv's thread pool,
  * and a deadline only stops the waiting: the thread stays blocked until
  * the kernel answers, which on a dead `hard` NFS/CIFS mount is never.
- * Half the pool, at least 2, keeps threads free for /proc and cgroups.
+ * Half the pool, at least 2, keeps threads free for /proc and cgroups;
+ * `stuckBudgets` splits it between volumes and processes.
  */
 export function stuckCap(env: Env): number {
   const raw = env.UV_THREADPOOL_SIZE?.trim() ?? '';
@@ -364,13 +374,35 @@ export function stuckCap(env: Env): number {
   return Math.max(2, Math.floor(pool / 2));
 }
 
+/**
+ * The cap split in two, each kind counted against its own share: a dozen
+ * processes stuck on a dead share never stop the system disk's statfs,
+ * and a hung mount never stops the gateway pass.
+ */
+export function stuckBudgets(total: number): {
+  volumes: number;
+  pids: number;
+} {
+  const half = Math.floor(total / 2);
+  return { volumes: Math.max(1, half), pids: Math.max(1, total - half) };
+}
+
+/** Which budget a raced call counts against. */
+type StuckKind = 'volume' | 'pid';
+
+/**
+ * How many gateway passes in a row a session's figures, or the gateway's
+ * own memory, may be carried while a process of theirs is not read.
+ */
+const CARRY_MAX_PASSES = 2;
+
 /** A raced call whose deadline passed first. */
 const TIMED_OUT = Symbol('timed out');
 /** A /proc/<pid> file not read this pass: its earlier read is stuck. */
 const SKIPPED = Symbol('skipped');
 /** The gateway pass did not finish: the previous sample stands. */
 const HELD = Symbol('held');
-/** Thrown inside the gateway pass when the stuck calls reach the cap. */
+/** Thrown inside the gateway pass when the stuck process reads reach their budget. */
 const AT_CAP = new Error('stuck calls at the cap');
 
 interface ServiceRead {
@@ -420,13 +452,25 @@ export function createCollector(
   let history: HistoryPoint[] = [];
   let bucket: Bucket | null = null;
   const lastLogged = new Map<string, number>();
-  /** Calls past their deadline whose promise has not settled yet. */
-  let stuck = 0;
+  const budget = stuckBudgets(cap);
+  const budgetOf: Record<StuckKind, number> = {
+    volume: budget.volumes,
+    pid: budget.pids,
+  };
+  /** Calls past their deadline whose promise has not settled yet, by kind. */
+  const stuck: Record<StuckKind, number> = { volume: 0, pid: 0 };
   /**
    * Pids with a read past its deadline: that read's token, holding the
-   * pid's session when known, so later passes still skip that session.
+   * pid's session when known, or that it is one of the gateway's own
+   * processes, so later passes still count that sum as short.
    */
-  const pendingPids = new Map<number, { sid: string | null }>();
+  const pendingPids = new Map<number, { sid: string | null; own: boolean }>();
+  /** The gateway's own processes the previous pass found. */
+  let prevOwn = new Set<number>();
+  /** Per session id: how many passes in a row its figures were carried. */
+  let carried = new Map<string, number>();
+  /** How many passes in a row the gateway's own memory was carried. */
+  let otherCarried = 0;
 
   function log(key: string, line: string) {
     const t = io.mono();
@@ -436,37 +480,43 @@ export function createCollector(
     io.log(`[server-monitor] ${line}`);
   }
 
-  function atCap(): boolean {
-    if (stuck < cap) return false;
-    log('cap', 'reads held back: too many stuck calls');
+  function atCap(kind: StuckKind): boolean {
+    if (stuck[kind] < budgetOf[kind]) return false;
+    log(
+      `cap:${kind}`,
+      kind === 'volume'
+        ? 'volume reads held back: too many stuck calls'
+        : 'process reads held back: too many stuck calls'
+    );
     return true;
   }
 
   /**
-   * `call` raced against `ms`. One that loses counts as stuck until it
-   * settles: its thread-pool thread is still blocked.
+   * `call` raced against `ms`. One that loses counts against its kind's
+   * budget until it settles: its thread-pool thread is still blocked.
    */
   function raced<T>(
     call: Promise<T>,
-    ms: number
+    ms: number,
+    kind: StuckKind
   ): Promise<T | typeof TIMED_OUT> {
     return new Promise((resolve, reject) => {
       let late = false;
       const cancel = io.timer(ms, () => {
         late = true;
-        stuck += 1;
+        stuck[kind] += 1;
         log('stuck', 'a read passed its deadline: ETIMEDOUT');
         resolve(TIMED_OUT);
       });
       call.then(
         (v) => {
           cancel();
-          if (late) stuck -= 1;
+          if (late) stuck[kind] -= 1;
           else resolve(v);
         },
         (e: unknown) => {
           cancel();
-          if (late) stuck -= 1;
+          if (late) stuck[kind] -= 1;
           else reject(e);
         }
       );
@@ -529,8 +579,11 @@ export function createCollector(
     path: string
   ): Promise<VolumeSample> {
     // A network mount can hang for ever: never stack a second call, and
-    // start none while the stuck calls are at the cap.
-    if (pendingStatfs.has(key) || atCap()) return { key, error: 'unavailable' };
+    // start none while the stuck statfs calls fill the volume budget.
+    // Stuck process reads have their own budget and never count here.
+    if (pendingStatfs.has(key) || atCap('volume')) {
+      return { key, error: 'unavailable' };
+    }
     pendingStatfs.add(key);
     const call = Promise.resolve()
       .then(() => io.statfs(path))
@@ -542,7 +595,7 @@ export function createCollector(
         }
       )
       .finally(() => pendingStatfs.delete(key));
-    const s = await raced(call, STATFS_TIMEOUT_MS);
+    const s = await raced(call, STATFS_TIMEOUT_MS, 'volume');
     if (s === null || s === TIMED_OUT) return { key, error: 'unavailable' };
     const total = s.blocks * s.bsize;
     const free = s.bavail * s.bsize;
@@ -685,24 +738,30 @@ export function createCollector(
    * memory lock, so a process stuck in a page fault on a dead hard mount
    * hangs the read (the way `ps` hangs): each read is raced against
    * PID_READ_TIMEOUT_MS and a pid whose read is still pending is SKIPPED.
-   * Reads one file at a time, so a pid holds at most one thread.
+   * Reads one file at a time, so a pid holds at most one thread. Throws
+   * AT_CAP when the stuck process reads fill their budget; stuck statfs
+   * calls never count against it.
    */
   async function readPid(
     pid: number,
     file: string,
-    sid: string | null = null
+    sid: string | null = null,
+    own = false
   ): Promise<string | null | typeof SKIPPED> {
     if (pendingPids.has(pid)) return SKIPPED;
-    if (atCap()) throw AT_CAP;
+    if (atCap('pid')) throw AT_CAP;
     const call = Promise.resolve()
       .then(() => read(`${PROC}/${pid}/${file}`))
       .then(
         (text): string | null => text,
         () => null
       );
-    const text = await raced(call, PID_READ_TIMEOUT_MS);
+    const text = await raced(call, PID_READ_TIMEOUT_MS, 'pid');
     if (text !== TIMED_OUT) return text;
-    const token = { sid: sid ?? prevProcs?.get(pid)?.sid ?? null };
+    const token = {
+      sid: sid ?? prevProcs?.get(pid)?.sid ?? null,
+      own: own || prevOwn.has(pid),
+    };
     pendingPids.set(pid, token);
     void call.then(() => {
       if (pendingPids.get(pid) === token) pendingPids.delete(pid);
@@ -713,7 +772,7 @@ export function createCollector(
   async function sampleGateway(
     serviceByContainer: Map<string, string>
   ): Promise<GatewaySample | null | typeof HELD> {
-    if (atCap()) return HELD;
+    if (atCap('pid')) return HELD;
     try {
       return await scanGateway(serviceByContainer);
     } catch (e) {
@@ -742,6 +801,8 @@ export function createCollector(
     }
     // Sessions with a process skipped this pass: their sum would be short.
     const skippedSids = new Set<string>();
+    // A gateway process of its own skipped: its memory sum would be short.
+    let otherSkipped = false;
 
     // Pass 1: which processes are a gateway browser's, and whose.
     const browsers: { pid: number; sid: string }[] = [];
@@ -749,9 +810,16 @@ export function createCollector(
     for (const pid of pids) {
       const cmdline = await readPid(pid, 'cmdline');
       if (cmdline === SKIPPED) {
-        // A browser's when it was one before; an unknown pid is no one's.
-        const known = pendingPids.get(pid)?.sid ?? prevProcs?.get(pid)?.sid;
+        // A browser's when it was one before, the gateway's own likewise;
+        // an unknown pid is no one's. The limit: a pid whose cmdline was
+        // never read (the first pass after a start, or a process stuck
+        // since before its first read) cannot be told from any other
+        // stuck process, so if it is a browser's, that number's sum is
+        // short by it until it answers.
+        const token = pendingPids.get(pid);
+        const known = token?.sid ?? prevProcs?.get(pid)?.sid;
         if (known !== undefined && known !== null) skippedSids.add(known);
+        else if (token?.own === true || prevOwn.has(pid)) otherSkipped = true;
         continue;
       }
       if (cmdline === null) continue;
@@ -802,7 +870,13 @@ export function createCollector(
     const wallS = (scanAt - prevScanAt) / 1000;
     prevProcs = nextProcs;
     prevScanAt = scanAt;
-    if (sessions.size === 0) return skippedSids.size > 0 ? HELD : null;
+    if (sessions.size === 0) {
+      if (skippedSids.size > 0) return HELD;
+      // No session at all: nothing is carried any more.
+      carried = new Map();
+      otherCarried = 0;
+      return null;
+    }
 
     // The gateway's own processes: those in the first browser's cgroup
     // that belong to no session.
@@ -814,20 +888,30 @@ export function createCollector(
       if (cgroup !== null) break;
     }
     let otherMem = 0;
-    let otherSkipped = false;
+    const nextOwn = new Set<number>();
     if (cgroup !== null) {
       for (const pid of others) {
         const text = await readPid(pid, 'cgroup');
-        if (typeof text !== 'string' || parseCgroupPath(text) !== cgroup) {
+        if (text === SKIPPED) {
+          if (prevOwn.has(pid)) otherSkipped = true;
           continue;
         }
-        const smaps = await readPid(pid, 'smaps_rollup');
+        if (text === null || parseCgroupPath(text) !== cgroup) continue;
+        nextOwn.add(pid);
+        const smaps = await readPid(pid, 'smaps_rollup', null, true);
         if (smaps === SKIPPED) otherSkipped = true;
         else otherMem += (smaps === null ? null : parsePssBytes(smaps)) ?? 0;
       }
     }
-    // A short sum is never published as if complete.
-    if (otherSkipped && gateway !== null) otherMem = gateway.otherMem;
+    prevOwn = nextOwn;
+    // A sum short by a skipped process of the gateway's own is never
+    // published as if complete: the previous figure is carried for at most
+    // CARRY_MAX_PASSES passes in a row, then (or with none to carry) the
+    // previous sample stands, its `at` unchanged, until they answer.
+    if (otherSkipped) {
+      if (gateway === null || otherCarried >= CARRY_MAX_PASSES) return HELD;
+      otherMem = gateway.otherMem;
+    }
     const containerId = cgroup === null ? null : containerIdFromCgroup(cgroup);
     const service =
       containerId === null
@@ -848,12 +932,21 @@ export function createCollector(
             : null,
       });
     }
-    // A session with a process skipped this pass keeps the previous pass's
-    // figures, or is left out: never a smaller sum shown as complete.
+    // A session with a process skipped this pass keeps the previous
+    // pass's figures while this is its CARRY_MAX_PASSES-th skipped pass in
+    // a row or fewer; after that, or with none to keep, it is left out
+    // until a pass measures it completely: never a smaller sum shown as
+    // complete, nor old figures as fresh for ever. A session measured
+    // completely, or neither measured nor skipped, starts again from 0.
+    const nextCarried = new Map<string, number>();
     for (const id of skippedSids) {
+      const n = (carried.get(id) ?? 0) + 1;
+      nextCarried.set(id, n);
       const prev = gateway?.sessions.find((s) => s.id === id);
-      if (prev !== undefined) list.push(prev);
+      if (prev !== undefined && n <= CARRY_MAX_PASSES) list.push(prev);
     }
+    carried = nextCarried;
+    otherCarried = otherSkipped ? otherCarried + 1 : 0;
     list.sort((a, b) => b.mem - a.mem);
     return {
       at,
