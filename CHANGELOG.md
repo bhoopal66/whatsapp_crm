@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Added: Server monitor (Settings → System)
+
+- **What the server is doing, for owners and admins.** Settings has a new group, System, with one page, Server monitor. It shows the server's CPU, memory and disks now, CPU and memory over the last 24 hours, what each service uses, and, for a self-hosted OpenWA gateway, the memory each WhatsApp number's browser takes and roughly how many more numbers fit. It only shows; nothing on it changes the server. English, Arabic and Korean.
+- **Off until whoever runs the server switches it on.** The figures come from a small collector service on the host (`scripts/systemd/wacrm-server-monitor.service`), and the page opens only for the workspaces listed in `SERVER_MONITOR_ACCOUNT_IDS`: it shows the machine, not a workspace, so being an admin is not enough. An admin of any other workspace on the same server is told the page is not switched on, and nothing else. `docs/server-monitor.md`.
+
 ### Fixed: a customer's file that showed "unavailable"
 
 - **Files that reach the gateway late.** A document, photo, video or voice note can reach the app before the Whapi gateway holds the file (on 2026-12-07 two forwarded PDFs were held half an hour after their messages). The chat showed "Document unavailable" and stayed that way, because the app asked for the file once. It now asks again: every five minutes in the message's first hour, every half hour until it is six hours old, every two hours until it is a day old. A file that turns up is stored, appears in the chat and is filed in the customer's documents as if it had arrived on time.

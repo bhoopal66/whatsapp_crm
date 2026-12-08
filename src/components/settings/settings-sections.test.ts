@@ -48,6 +48,7 @@ const ADMIN_ONLY: SettingsSection[] = [
   'ai',
   'api',
   'web-form',
+  'server-monitor',
   'phone-extensions',
   'note-taker',
   'deals',
@@ -162,6 +163,7 @@ describe('categories', () => {
         'api',
         'web-form',
       ],
+      system: ['server-monitor'],
     });
   });
 

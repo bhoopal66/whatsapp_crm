@@ -1,0 +1,119 @@
+# Server monitor collector (scripts/server-monitor.mjs).
+# Install: sudo cp scripts/systemd/wacrm-server-monitor.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now wacrm-server-monitor
+# Samples the host and writes one snapshot file, by default
+# /run/wacrm-monitor/snapshot.json, that the app reads; the app itself
+# never gets host access. Do NOT give this service the app's .env.local:
+# it needs none of those secrets. Its optional settings (SERVER_MONITOR_*,
+# see src/lib/server-monitor/collector.ts) live in
+# /etc/wacrm-server-monitor.env.
+[Unit]
+Description=wacrm server monitor collector
+# Containers are sampled once Docker is up; never Requires= it, so a
+# Docker restart does not stop the monitor.
+After=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ubuntu/wacrm
+EnvironmentFile=-/etc/wacrm-server-monitor.env
+# Node reads files and asks statfs on its thread pool, 4 threads unless
+# told otherwise. A statfs on a dead network share never returns and
+# keeps its thread, and the collector stops asking once half the pool is
+# stuck (stuckCap in collector.ts). With 24 threads that is 12 stuck
+# calls: more than the volumes any install lists, so one dead share costs
+# one thread and every other figure keeps coming.
+Environment=UV_THREADPOOL_SIZE=24
+ExecStart=/usr/bin/node /home/ubuntu/wacrm/scripts/server-monitor.mjs
+Restart=always
+RestartSec=10
+# Exit 2 is a mistake in the settings: a restart cannot fix it and would
+# write the same line every 10 seconds for ever. Fix the setting, then
+# `systemctl restart wacrm-server-monitor`.
+RestartPreventExitStatus=2
+# A monitor must never be what slows the server down.
+Nice=10
+# The lowest ordinary priority, not `idle`: an idle reader can be starved
+# through a long disk job (the nightly backup), which is when the figures
+# are wanted.
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+MemoryMax=256M
+CPUQuota=25%
+# /run/wacrm-monitor: the snapshot's folder, root-owned; folder and file
+# are never world-readable.
+RuntimeDirectory=wacrm-monitor
+RuntimeDirectoryMode=0750
+# Kept when the service stops: the file holds the 24 hours the charts
+# draw, and the collector reads it back when it starts. Without this
+# every restart would empty the charts.
+RuntimeDirectoryPreserve=yes
+UMask=0027
+
+# ---- Hardening. The program reads /proc, /sys/fs/cgroup and
+# /var/lib/docker/containers/*/config.v2.json, calls statfs and writes
+# only under /run/wacrm-monitor; everything else is taken away.
+# It never needs to gain privileges (no setuid helper is run).
+NoNewPrivileges=yes
+# Root without every capability but one. CAP_SYS_PTRACE: to read another
+# user's /proc/<pid>/smaps_rollup, where a number's exact memory comes
+# from (the gateway's browsers run as their own user, in a container).
+# The capability is wider than that one use: its holder may also open
+# another process's memory (/proc/<pid>/mem). The program never does, the
+# system calls that do the same are refused below, and it has no network
+# and takes no input from outside; but this is why the service must stay
+# a program that only reads kernel files and writes one file.
+# Root keeps no way round file permissions (no CAP_DAC_*): the program's
+# own files, Docker's and every folder above a measured volume must be
+# root's or open to everyone. statfs only passes through the folders
+# above the path, so a volume that is itself closed (a share, mode 700)
+# is still measured.
+CapabilityBoundingSet=CAP_SYS_PTRACE
+# It opens no socket: no network at all, and no address family allowed.
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+# The whole file system read-only except the RuntimeDirectory above.
+ProtectSystem=strict
+# Home folders are replaced by empty ones and only the program's own files
+# are put back, read-only. The app's .env.local, SSH keys and the
+# gateway's settings are simply not there, whatever the code does. A new
+# import outside these three paths must be added here, or the service
+# will not start.
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/ubuntu/wacrm/scripts /home/ubuntu/wacrm/src/lib/server-monitor /home/ubuntu/wacrm/package.json
+# It needs no /tmp and no device node.
+PrivateTmp=yes
+PrivateDevices=yes
+# It reads kernel figures, never writes a tunable, loads a module, reads
+# the kernel log or changes the cgroup tree; /proc and /sys stay readable.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# It only reads the clock and never sets it or the host name.
+ProtectClock=yes
+ProtectHostname=yes
+# It creates no namespace, runs no realtime thread, sets no setuid bit and
+# never changes its execution domain.
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Plain Node on this machine's own architecture, and only the system calls
+# an ordinary service makes (no mount, no module loading, no raw I/O, no
+# reboot); a refused call fails with EPERM, it does not kill the service.
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# Refused on top of that, because of the capability above: tracing a
+# process, reading or writing its memory, taking one of its open files,
+# and opening a file by handle (a way round the hidden folders).
+SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd open_by_handle_at
+SystemCallErrorNumber=EPERM
+# No shared memory or message queue shared with the rest of the machine.
+PrivateIPC=yes
+# Not set on purpose: MemoryDenyWriteExecute (Node's JIT needs writable
+# executable memory) and ProtectProc=/ProcSubset= (it must see every
+# process to find the gateway's browsers).
+
+[Install]
+WantedBy=multi-user.target

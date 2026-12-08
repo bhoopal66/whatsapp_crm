@@ -140,6 +140,13 @@ const WebFormPanel = dynamic(
     import('@/components/settings/web-form-panel').then((m) => m.WebFormPanel),
   { loading: PanelLoading }
 );
+const ServerMonitorPanel = dynamic(
+  () =>
+    import('@/components/settings/server-monitor-panel').then(
+      (m) => m.ServerMonitorPanel
+    ),
+  { loading: PanelLoading }
+);
 const ChatTagsPanel = dynamic(
   () =>
     import('@/components/settings/chat-tags-panel').then(
@@ -324,6 +331,9 @@ const PRELOADERS: Record<
     () => import('@/components/settings/quick-replies-manager'),
   ],
   'web-form': [() => import('@/components/settings/web-form-panel')],
+  'server-monitor': [
+    () => import('@/components/settings/server-monitor-panel'),
+  ],
   'chat-tags': [() => import('@/components/settings/chat-tags-panel')],
   fields: [() => import('@/components/settings/custom-fields-panel')],
   'journey-bot': [() => import('@/components/settings/journey-bot-settings')],
@@ -577,6 +587,7 @@ function SettingsPageInner() {
     'audit-log': <AuditLogPanel />,
     api: <ApiKeysSettings />,
     'web-form': <WebFormPanel />,
+    'server-monitor': <ServerMonitorPanel />,
     'phone-system': <PhoneSystemPanel />,
     'phone-extensions': <PhoneExtensionsPanel />,
     'note-taker': <NotetakerSettingsPanel />,

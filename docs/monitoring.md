@@ -45,6 +45,10 @@ the disk, and they are logged out at their next reload
 (`docs/openwa.md`, **Keep at least 10 GB of disk free**). Alert at 10 GB
 free, not at "almost full".
 
+Settings → System → Server monitor shows the free space of every listed
+volume to owners and admins once it is switched on
+(`docs/server-monitor.md`). It shows; it does not alert.
+
 ## What staff browsers report
 
 Two lines in the server log, nothing stored:
