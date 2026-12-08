@@ -5,7 +5,7 @@
 // each follow-up went. Its own component so it renders outside the
 // dialog's portal in a node test.
 
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertTriangle, CheckCircle2, Copy } from 'lucide-react';
 
@@ -38,6 +38,13 @@ export function AddPersonResult({
   const t = useTranslations('Settings.createMember');
   const tDept = useTranslations('Settings.departments');
 
+  // The form this replaces held the focus (its submit button) and is
+  // gone: without this a screen reader hears nothing of the outcome.
+  const titleRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
+
   const labels = {
     signInPage: t('signInPage'),
     email: t('emailLabel'),
@@ -46,7 +53,11 @@ export function AddPersonResult({
 
   return (
     <div className="space-y-4">
-      <p className="text-popover-foreground text-base font-medium break-words">
+      <p
+        ref={titleRef}
+        tabIndex={-1}
+        className="text-popover-foreground text-base font-medium break-words outline-none"
+      >
         {t('resultTitle', { name })}
       </p>
 

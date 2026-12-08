@@ -134,6 +134,30 @@ export function isEmailHasLogin(status: number, error: unknown): boolean {
   return status === 409 && error === EMAIL_HAS_LOGIN;
 }
 
+/**
+ * Whether the add made a new login, so there is a password to hand over.
+ * Only an explicit `created: true`: an answer without it shows no
+ * password, because an existing login keeps the one it had and the one
+ * typed here was ignored.
+ */
+export function wasLoginCreated(payload: unknown): boolean {
+  return (payload as { created?: unknown } | null)?.created === true;
+}
+
+/**
+ * The name the result step shows. A new login has the name just typed;
+ * an existing one keeps its own, so the typed name is never shown for it.
+ */
+export function addedPersonName(
+  created: boolean,
+  member: { full_name?: string | null; email?: string | null },
+  typed: { full_name: string; email: string }
+): string {
+  const own = (member.full_name ?? '').trim();
+  if (own) return own;
+  return created ? typed.full_name : member.email || typed.email;
+}
+
 export interface LoginDetails {
   signInUrl: string;
   email: string;

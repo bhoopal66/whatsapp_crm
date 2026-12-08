@@ -213,7 +213,7 @@ const NO_LOGIN_PREFIX = 'no login uses this email yet';
 
 /**
  * Did adding a person fail because their email has no login? Then a
- * password (and optionally a name) creates one. The API answers this
+ * name and a password create one (`canCreateLogin`). The API answers this
  * as a 400 with a sentence and no code, so the sentence is the signal;
  * form.test.ts runs `addOrCreateMember` to keep the two in step.
  */

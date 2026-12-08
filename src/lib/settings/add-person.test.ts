@@ -4,10 +4,13 @@ import { EMAIL_HAS_LOGIN } from '@/lib/account/add-member';
 import { MAX_MEMBER_NAME_LENGTH } from '@/lib/account/member-details';
 
 import {
+  addedPersonName,
   addPersonBody,
+  type AddPersonForm,
   addPersonProblems,
   canSubmitAddPerson,
   emptyAddPersonForm,
+  type FetchLike,
   followUpsNeeded,
   isEmailHasLogin,
   loginDetailsText,
@@ -15,8 +18,7 @@ import {
   parseTeams,
   runAddPersonFollowUps,
   teamMembershipPatch,
-  type AddPersonForm,
-  type FetchLike,
+  wasLoginCreated,
 } from './add-person';
 
 function form(extra: Partial<AddPersonForm> = {}): AddPersonForm {
@@ -149,6 +151,53 @@ describe('isEmailHasLogin', () => {
     expect(isEmailHasLogin(400, EMAIL_HAS_LOGIN)).toBe(false);
     expect(isEmailHasLogin(409, 'This person is already a member')).toBe(false);
     expect(isEmailHasLogin(409, undefined)).toBe(false);
+  });
+});
+
+describe('wasLoginCreated', () => {
+  it('is true only for an explicit created: true', () => {
+    expect(wasLoginCreated({ member: {}, created: true })).toBe(true);
+  });
+
+  it('shows no password when the answer does not say a login was made', () => {
+    for (const payload of [
+      { member: {}, created: false },
+      { member: {} },
+      { member: {}, created: null },
+      { member: {}, created: 'true' },
+      { member: {}, created: 1 },
+      null,
+      undefined,
+      'created',
+    ]) {
+      expect(wasLoginCreated(payload)).toBe(false);
+    }
+  });
+});
+
+describe('addedPersonName', () => {
+  const typed = { full_name: 'Typed Name', email: 'typed@example.com' };
+
+  it('uses the name the server holds', () => {
+    expect(addedPersonName(true, { full_name: ' Sara Ahmed ' }, typed)).toBe(
+      'Sara Ahmed'
+    );
+    expect(addedPersonName(false, { full_name: 'Their Own' }, typed)).toBe(
+      'Their Own'
+    );
+  });
+
+  it('falls back to the typed name only for a login it just made', () => {
+    expect(addedPersonName(true, { full_name: '' }, typed)).toBe('Typed Name');
+  });
+
+  it('never shows the typed name for a login that already existed', () => {
+    expect(
+      addedPersonName(false, { full_name: '', email: 'own@example.com' }, typed)
+    ).toBe('own@example.com');
+    expect(addedPersonName(false, { full_name: null }, typed)).toBe(
+      'typed@example.com'
+    );
   });
 });
 

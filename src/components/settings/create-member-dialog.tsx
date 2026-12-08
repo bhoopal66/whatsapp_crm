@@ -54,6 +54,7 @@ import {
 import { MAX_MEMBER_NAME_LENGTH } from '@/lib/account/member-details';
 import { DEPARTMENTS, type Department } from '@/lib/auth/departments';
 import {
+  addedPersonName,
   addPersonBody,
   addPersonProblems,
   canSubmitAddPerson,
@@ -62,6 +63,7 @@ import {
   nextAddPersonForm,
   parseTeams,
   runAddPersonFollowUps,
+  wasLoginCreated,
   type AddPersonForm,
   type FollowUpResults,
   type LoginDetails,
@@ -223,9 +225,10 @@ export function CreateMemberDialog({
       // Answered after the dialog was closed (or reopened): the person
       // exists and the list is told, but this form is not touched.
       if (!requests.current.isCurrent(request)) return;
+      const created = wasLoginCreated(payload);
       setResult({
-        name: member.full_name || body.full_name,
-        created: payload.created !== false,
+        name: addedPersonName(created, member, body),
+        created,
         login: {
           signInUrl: `${window.location.origin}/login`,
           email: member.email || body.email,
@@ -251,8 +254,14 @@ export function CreateMemberDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) close();
-        else onOpenChange(next);
+        if (next) {
+          onOpenChange(next);
+          return;
+        }
+        // Esc and a click outside do nothing while the add is running:
+        // the answer carries the only showing of a new login's password,
+        // and closing now would add the person and drop it unseen.
+        if (!submitting) close();
       }}
     >
       <DialogContent className="border-border bg-popover text-popover-foreground sm:max-w-lg">
@@ -424,11 +433,17 @@ export function CreateMemberDialog({
                     onChange={(e) => update({ bankCode: e.target.value })}
                     placeholder={t('bankCodePlaceholder')}
                     aria-required="true"
+                    aria-describedby={
+                      problems.bank ? 'create-member-bank-hint' : undefined
+                    }
                     disabled={submitting}
                     className="border-border text-foreground"
                   />
                   {problems.bank ? (
-                    <p className="text-muted-foreground text-xs">
+                    <p
+                      id="create-member-bank-hint"
+                      className="text-muted-foreground text-xs"
+                    >
                       {t('bankCodeRequired')}
                     </p>
                   ) : null}
@@ -527,6 +542,7 @@ export function CreateMemberDialog({
                     spellCheck={false}
                     aria-required="true"
                     aria-invalid={problems.password ? true : undefined}
+                    aria-describedby="create-member-password-hint"
                     disabled={submitting}
                     className="border-border text-foreground min-w-0 font-mono"
                   />
@@ -556,6 +572,7 @@ export function CreateMemberDialog({
                   </Button>
                 </div>
                 <p
+                  id="create-member-password-hint"
                   className={
                     problems.password
                       ? 'text-destructive text-xs'
