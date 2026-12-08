@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { useWorkspaceMembers } from '@/components/meetings/use-workspace-members';
 import { ErrorState } from '@/components/dashboard/error-state';
 import { DeskWorklistCard } from '@/components/desk/desk-worklist-card';
+import { NextProductCustomers } from '@/components/worklist/next-product-customers';
 import { QuietChats } from '@/components/worklist/quiet-chats';
 import { WaitingCustomers } from '@/components/worklist/waiting-customers';
 import {
@@ -37,6 +38,11 @@ import {
   loadQuietChats,
   type QuietChat,
 } from '@/lib/worklist/quiet';
+import {
+  NEXT_PRODUCT_LIMIT,
+  loadNextProductCustomers,
+  type NextProductCustomer,
+} from '@/lib/worklist/next-product';
 import { rankWorklist, worklistMode } from '@/lib/worklist/rank';
 
 /** How often the waiting customers are re-read while the page is open. */
@@ -74,6 +80,12 @@ export default function WorklistPage() {
   const [quiet, setQuiet] = useState<{
     accountId: string;
     rows: QuietChat[];
+    now: number;
+  } | null>(null);
+  // "Ready for a next product" (410), tagged and kept like `quiet`.
+  const [nextProduct, setNextProduct] = useState<{
+    accountId: string;
+    rows: NextProductCustomer[];
     now: number;
   } | null>(null);
   const retryWaiting = useCallback(() => setWaitingAttempt((n) => n + 1), []);
@@ -172,6 +184,47 @@ export default function WorklistPage() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [accountId]);
+
+  // Changes by the day: read on open and when the tab comes back.
+  useEffect(() => {
+    if (!accountId) return;
+    let live = true;
+    const read = () => {
+      const now = Date.now();
+      void loadNextProductCustomers(createClient()).then((rows) => {
+        if (live && rows) setNextProduct({ accountId, rows, now });
+      });
+    };
+    read();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') read();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      live = false;
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [accountId]);
+
+  const nextProductRows = useMemo(
+    () =>
+      nextProduct === null ||
+      nextProduct.accountId !== accountId ||
+      !user ||
+      mode === null ||
+      (teamView && team.ids === null)
+        ? null
+        : filterWaitingChats(nextProduct.rows, {
+            mode,
+            userId: user.id,
+            ...(teamView
+              ? { team: team.ids }
+              : assignedTo && assignedTo !== WORKLIST_MY_TEAM
+                ? { assignedTo }
+                : {}),
+          }),
+    [nextProduct, accountId, user, mode, assignedTo, teamView, team.ids]
+  );
 
   const quietRows = useMemo(
     () =>
@@ -281,6 +334,22 @@ export default function WorklistPage() {
           />
         </div>
       )}
+      {mode !== 'none' &&
+        !teamFailed &&
+        nextProductRows !== null &&
+        nextProductRows.length > 0 && (
+          <div className="mx-auto mb-4 w-full max-w-6xl">
+            <NextProductCustomers
+              rows={nextProductRows}
+              now={nextProduct?.now ?? 0}
+              capped={
+                nextProduct && nextProduct.rows.length >= NEXT_PRODUCT_LIMIT
+                  ? NEXT_PRODUCT_LIMIT
+                  : null
+              }
+            />
+          </div>
+        )}
       <DeskWorklistCard />
       {teamFailed && (
         <ErrorState
