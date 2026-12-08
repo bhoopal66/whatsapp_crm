@@ -16,15 +16,18 @@ import {
   OpenWAError,
   deleteSession,
   findScopedKeyIds,
+  OPENWA_SESSION_LIST_LIMIT,
+  type OpenWASession,
   getSession,
   isOpenWAStartUnderWay,
+  listSessions,
   logoutSession,
   openwaAdminApiKey,
   revokeKey,
   startSession,
   stopSession,
 } from './openwa-api';
-import { openwaScanWanted } from './openwa-wanted';
+import { noteOpenWAStarted, openwaScanWanted } from './openwa-wanted';
 import { promoteOldestToPrimary } from './personal-numbers';
 import { waitingMessages } from './waiting-messages';
 
@@ -250,18 +253,29 @@ export async function sweepAbandonedOpenWASessions(
  * How long a once-linked number may wait for a scan, with nobody asking
  * for its code, before the parking sweep stops its browser. It counts
  * from the later of the last "Scan again" and the first time this
- * process saw it waiting, so after an app restart or a logout a person
- * always has at least this long.
+ * process saw its session waiting, so after an app restart or a logout a
+ * person always has at least this long.
  */
 export const OPENWA_PARK_AFTER_MS = 10 * 60_000;
 
-/** Rows read per tick; least recently touched first. */
-const PARK_SCAN_LIMIT = 20;
-
-/** Stops per tick: each is a gateway call inside the health tick's 60 s. */
+/**
+ * Stops attempted per tick. Each costs a confirm read (5 s timeout) and
+ * a stop (10 s), plus a start (20 s) when a "Scan again" races it, so a
+ * tick whose gateway hangs can spend 5 s on the list and up to 105 s
+ * here: more than the health tick's 60 s. The cap only bounds that. The
+ * rest wait for the next tick, five minutes later, longest-waiting first.
+ */
 const PARK_LIMIT = 3;
 
-/** Row id → when this process first saw it waiting with no phone (ms). */
+/** Session ids per row query (`.in()` puts them in the URL). */
+const PARK_ROW_CHUNK = 50;
+
+/**
+ * Gateway session id → when this process first saw that session waiting
+ * for a scan with no phone (ms). Keyed by session, not by row: the
+ * gateway's list decides who is waiting, and the CRM is read only for the
+ * sessions that are due.
+ */
 const parkSeenSince = new Map<string, number>();
 
 /**
@@ -277,10 +291,17 @@ const PARKABLE = new Set(['qr_ready', 'initializing']);
 const LINKING = new Set(['authenticating', 'ready']);
 
 export interface ParkSummary {
+  /** Sessions the list showed waiting for a scan with no phone. */
   checked: number;
   parked: number;
   kept: number;
   failed: number;
+}
+
+interface ParkRow {
+  id: string;
+  account_id: string;
+  phone_number_id: string | null;
 }
 
 /**
@@ -291,20 +312,31 @@ export interface ParkSummary {
  * stopped session reads `disconnected` and stays down until "Scan again"
  * starts it, which then shows a fresh code.
  *
- * Only rows that were linked before (`connected_at` set; never-linked
- * ones belong to `sweepAbandonedOpenWASessions`) and that the CRM
- * already reads as `disconnected`. The gateway is read again for each
- * one, and only a session holding no phone (`phone` null: the gateway
- * clears it when WhatsApp logs the phone out, and keeps it for a linked
- * number even while that one restarts) in a `PARKABLE` state is
- * stopped, and only once nobody pressed "Scan again" for it, and this
- * process first saw it so, `OPENWA_PARK_AFTER_MS` ago. That wait runs on
- * through the gateway's own retries and ends when a phone links, when
- * the session is stopped or when the number leaves the list. A "Scan again"
- * that arrives while the stop is in flight starts the session again, so
- * that person still gets a code.
+ * The gateway is listed once (admin key). A session holding no phone
+ * (`phone` null: the gateway clears it when WhatsApp logs the phone out,
+ * and keeps it for a linked number even while that one restarts) in a
+ * `PARKABLE` state is waiting; this process notes when it first saw it
+ * so. That wait runs on through the gateway's own retries (`disconnected`,
+ * `failed`), and is forgotten when the session shows a phone or a
+ * `LINKING` state, when it is stopped, or when it is missing from a list
+ * that is not full. Once a session has waited `OPENWA_PARK_AFTER_MS`, the
+ * CRM is read for its row: only a row that was linked before
+ * (`connected_at` set; never-linked ones belong to
+ * `sweepAbandonedOpenWASessions`) and that the CRM already reads as
+ * `disconnected`. A due session with no such row is left alone and its
+ * wait runs on.
  *
- * Admin key only; nothing is decrypted. Never throws.
+ * Due sessions are taken longest-waiting first, at most `PARK_LIMIT`
+ * stops a tick. One is stopped only if nobody pressed "Scan again" for
+ * its row in the last `OPENWA_PARK_AFTER_MS` and a read just before the
+ * stop still shows no phone in a `PARKABLE` state. A "Scan again" that
+ * arrives while the stop is in flight starts the session again (whether
+ * the stop finished or threw), so that person still gets a code. A stop
+ * that throws otherwise counts as failed and its wait starts again.
+ *
+ * Admin key only; nothing is decrypted. Logs name our row and account,
+ * never a phone number or a gateway session id. Never throws, and
+ * `checked` is always `parked + kept + failed`.
  */
 export async function parkIdleOpenWASessions(
   admin: SupabaseClient,
@@ -312,7 +344,7 @@ export async function parkIdleOpenWASessions(
     now?: () => Date;
     /** Row id → last "Scan again" (ms); `openwa-wanted.ts`. */
     wanted?: Map<string, number>;
-    /** Row id → first seen waiting with no phone (ms). */
+    /** Gateway session id → first seen waiting with no phone (ms). */
     seenSince?: Map<string, number>;
   } = {}
 ): Promise<ParkSummary> {
@@ -324,39 +356,100 @@ export async function parkIdleOpenWASessions(
   const seenSince = deps.seenSince ?? parkSeenSince;
 
   try {
-    const { data, error } = await admin
-      .from('whatsapp_config')
-      .select('id, account_id, phone_number_id')
-      .eq('provider', 'openwa')
-      .not('connected_at', 'is', null)
-      .eq('status', 'disconnected')
-      .not('phone_number_id', 'is', null)
-      .order('updated_at', { ascending: true, nullsFirst: true })
-      .limit(PARK_SCAN_LIMIT);
-    if (error) {
-      console.error('[openwa park] could not list numbers:', error.message);
+    let sessions: OpenWASession[];
+    try {
+      sessions = await listSessions({ apiKey: adminKey, timeoutMs: 5_000 });
+    } catch (e) {
+      console.warn('[openwa park] could not list sessions:', errText(e));
       return summary;
     }
-    const rows = (data ?? []) as Array<{
-      id: string;
-      account_id: string;
-      phone_number_id: string | null;
-    }>;
-    const listed = new Set(rows.map((r) => r.id));
-    for (const id of seenSince.keys()) {
-      if (!listed.has(id)) seenSince.delete(id);
+    const at = now().getTime();
+
+    const listed = new Set<string>();
+    const waiting: string[] = [];
+    for (const session of sessions) {
+      if (!session.id) continue;
+      listed.add(session.id);
+      // A phone on the session means a linked number, and `ready` or
+      // `authenticating` one that is linking: the wait is over.
+      if (session.phone !== null || LINKING.has(session.status)) {
+        seenSince.delete(session.id);
+      } else if (PARKABLE.has(session.status)) {
+        waiting.push(session.id);
+      }
+      // Between two of the gateway's own retries (`disconnected`,
+      // `failed`) there is no browser to stop, but the wait goes on: a
+      // start that keeps failing reads `initializing` for 2 minutes in
+      // about 7, so a wait that began again at each of these readings
+      // would never reach `OPENWA_PARK_AFTER_MS`.
+    }
+    // A full list may leave sessions out, so it proves nothing gone.
+    if (sessions.length < OPENWA_SESSION_LIST_LIMIT) {
+      for (const id of [...seenSince.keys()]) {
+        if (!listed.has(id)) seenSince.delete(id);
+      }
+    }
+
+    summary.checked = waiting.length;
+    const due: Array<{ sessionId: string; since: number }> = [];
+    for (const sessionId of waiting) {
+      const since = seenSince.get(sessionId);
+      if (since === undefined) {
+        seenSince.set(sessionId, at);
+        summary.kept++;
+      } else if (at - since < OPENWA_PARK_AFTER_MS) {
+        summary.kept++;
+      } else {
+        due.push({ sessionId, since });
+      }
+    }
+    if (due.length === 0) return summary;
+    due.sort((a, b) => a.since - b.since);
+
+    const rows = new Map<string, ParkRow>();
+    for (let i = 0; i < due.length; i += PARK_ROW_CHUNK) {
+      const ids = due.slice(i, i + PARK_ROW_CHUNK).map((d) => d.sessionId);
+      const { data, error } = await admin
+        .from('whatsapp_config')
+        .select('id, account_id, phone_number_id')
+        .eq('provider', 'openwa')
+        .not('connected_at', 'is', null)
+        .eq('status', 'disconnected')
+        .in('phone_number_id', ids);
+      if (error) {
+        console.error('[openwa park] could not read numbers:', error.message);
+        summary.kept += due.length;
+        return summary;
+      }
+      for (const row of (data ?? []) as ParkRow[]) {
+        if (row.phone_number_id) rows.set(row.phone_number_id, row);
+      }
     }
 
     let stops = 0;
-    for (const row of rows) {
-      if (!row.phone_number_id) continue;
-      summary.checked++;
+    for (const { sessionId, since } of due) {
+      const row = rows.get(sessionId);
+      // Never linked (the abandoned sweep's), unknown to the CRM, or not
+      // yet marked `disconnected` by the health check: the wait runs on.
+      if (!row) {
+        summary.kept++;
+        continue;
+      }
       const tag = `[openwa park] ${row.id} (account ${row.account_id})`;
-      let session: { status: string; phone: string | null };
+      const askedAt = wanted.get(row.id);
+      const askedRecently = (t: number | undefined) =>
+        t !== undefined && t > at - OPENWA_PARK_AFTER_MS;
+      if (askedRecently(askedAt) || stops >= PARK_LIMIT) {
+        summary.kept++;
+        continue;
+      }
+      // Read again just before the stop: a phone linked since the list
+      // was read must never be stopped.
+      let session: OpenWASession;
       try {
         session = await getSession({
           apiKey: adminKey,
-          sessionId: row.phone_number_id,
+          sessionId,
           timeoutMs: 5_000,
         });
       } catch (e) {
@@ -364,62 +457,34 @@ export async function parkIdleOpenWASessions(
         console.warn(`${tag}: session check failed; kept:`, errText(e));
         continue;
       }
-      // A phone on the session means a linked number, and `ready` or
-      // `authenticating` one that is linking: never stopped, and its
-      // wait is forgotten.
       if (session.phone !== null || LINKING.has(session.status)) {
-        seenSince.delete(row.id);
+        seenSince.delete(sessionId);
         summary.kept++;
         continue;
       }
-      // Between two of the gateway's own retries (`disconnected`,
-      // `failed`) there is no browser to stop, but the wait goes on: a
-      // start that keeps failing reads `initializing` for 2 minutes in
-      // about 7, so a wait that began again at each of these readings
-      // would never reach `OPENWA_PARK_AFTER_MS`.
       if (!PARKABLE.has(session.status)) {
         summary.kept++;
         continue;
       }
-      const at = now().getTime();
-      const since = seenSince.get(row.id);
-      if (since === undefined) {
-        seenSince.set(row.id, at);
-        summary.kept++;
-        continue;
-      }
-      const askedAt = wanted.get(row.id);
-      const askedRecently = (t: number | undefined) =>
-        t !== undefined && t > at - OPENWA_PARK_AFTER_MS;
-      if (
-        at - since < OPENWA_PARK_AFTER_MS ||
-        askedRecently(askedAt) ||
-        stops >= PARK_LIMIT
-      ) {
-        summary.kept++;
-        continue;
-      }
+
       stops++;
+      let stopError: unknown = null;
+      let stopped = false;
       try {
-        await stopSession({
-          apiKey: adminKey,
-          sessionId: row.phone_number_id,
-          timeoutMs: 10_000,
-        });
+        await stopSession({ apiKey: adminKey, sessionId, timeoutMs: 10_000 });
+        stopped = true;
       } catch (e) {
-        summary.failed++;
-        console.error(`${tag}: stop failed:`, errText(e));
-        continue;
+        stopError = e;
       }
-      seenSince.delete(row.id);
-      // "Scan again" pressed while the stop was in flight: that person
-      // is waiting for a code, so the session starts again.
+      // "Scan again" pressed while the stop was in flight: that person is
+      // waiting for a code, so the session starts again. After a stop that
+      // threw too, since the gateway may still finish that stop.
       if (askedRecently(wanted.get(row.id))) {
-        summary.kept++;
         try {
           await startSession({
             apiKey: adminKey,
-            sessionId: row.phone_number_id,
+            sessionId,
+            timeoutMs: 20_000,
           });
         } catch (e) {
           if (!isOpenWAStartUnderWay(e)) {
@@ -429,8 +494,21 @@ export async function parkIdleOpenWASessions(
             );
           }
         }
+        // So that person's next Retry does not restart a code just shown.
+        noteOpenWAStarted(row.id, at);
+        seenSince.delete(sessionId);
+        summary.kept++;
         continue;
       }
+      if (!stopped) {
+        summary.failed++;
+        console.error(`${tag}: stop failed:`, errText(stopError));
+        // The wait starts again, so a stop that keeps failing does not
+        // take one of the tick's places every time.
+        seenSince.set(sessionId, now().getTime());
+        continue;
+      }
+      seenSince.delete(sessionId);
       summary.parked++;
       console.log(
         `${tag}: stopped, nobody asked for its code for ${Math.round(
@@ -440,6 +518,8 @@ export async function parkIdleOpenWASessions(
     }
   } catch (e) {
     console.error('[openwa park] failed:', errText(e));
+    // Whatever was not decided is kept.
+    summary.kept = summary.checked - summary.parked - summary.failed;
   }
   return summary;
 }
