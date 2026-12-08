@@ -11,6 +11,11 @@
  * reduced to a session id by `parseSessionId`, and the log carries error
  * codes, never a command line, a session id or a /proc path.
  *
+ * A dead hard mount, or a process stuck on one, blocks a thread-pool
+ * thread for ever: statfs and per-process reads are raced against
+ * deadlines, the calls stuck past theirs are capped (`stuckCap`), and a
+ * watchdog kills the process when ticks stop (systemd restarts it).
+ *
  * All I/O goes through `MonitorIo` so the tests can drive ticks against an
  * in-memory tree. Loaded by plain Node with type stripping, so erasable
  * syntax only.
@@ -229,6 +234,13 @@ const DOCKER_CONTAINERS = '/var/lib/docker/containers';
 /** Every file the collector reads except the snapshot is far smaller. */
 const FILE_MAX = 1024 * 1024;
 const STATFS_TIMEOUT_MS = 3_000;
+/** A /proc/<pid> read answers in microseconds unless the process is stuck. */
+const PID_READ_TIMEOUT_MS = 500;
+/** libuv's default thread pool, when UV_THREADPOOL_SIZE is unset or bad. */
+const DEFAULT_THREAD_POOL = 4;
+/** The watchdog's floor; it checks this often. */
+const WATCHDOG_MIN_MS = 120_000;
+const WATCHDOG_CHECK_MS = 10_000;
 const FIRST_CPU_GAP_MS = 1_000;
 /** The gateway pass (every browser's smaps_rollup) runs every 4th tick. */
 const GATEWAY_EVERY = 4;
@@ -266,6 +278,29 @@ function fit(n: number | null | undefined, max: number): number | null {
   return typeof n === 'number' && n <= max ? n : null;
 }
 
+/**
+ * How many calls may be stuck past their deadline before the collector
+ * starts no more. statfs, open and read all run on libuv's thread pool,
+ * and a deadline only stops the waiting: the thread stays blocked until
+ * the kernel answers, which on a dead `hard` NFS/CIFS mount is never.
+ * Half the pool, at least 2, keeps threads free for /proc and cgroups.
+ */
+export function stuckCap(env: Env): number {
+  const raw = env.UV_THREADPOOL_SIZE?.trim() ?? '';
+  const n = /^\d{1,4}$/.test(raw) ? Number(raw) : NaN;
+  const pool = n >= 1 && n <= 1024 ? n : DEFAULT_THREAD_POOL;
+  return Math.max(2, Math.floor(pool / 2));
+}
+
+/** A raced call whose deadline passed first. */
+const TIMED_OUT = Symbol('timed out');
+/** A /proc/<pid> file not read this pass: its earlier read is stuck. */
+const SKIPPED = Symbol('skipped');
+/** The gateway pass did not finish: the previous sample stands. */
+const HELD = Symbol('held');
+/** Thrown inside the gateway pass when the stuck calls reach the cap. */
+const AT_CAP = new Error('stuck calls at the cap');
+
 interface ServiceRead {
   sample: ServiceSample;
   /** Set for a container: the gateway pass names its service by it. */
@@ -298,7 +333,8 @@ export interface Collector {
 
 export function createCollector(
   config: MonitorConfig,
-  io: MonitorIo
+  io: MonitorIo,
+  cap: number = stuckCap(process.env)
 ): Collector {
   let prevCpu: CpuTimes | null = null;
   const pendingStatfs = new Set<string>();
@@ -311,6 +347,13 @@ export function createCollector(
   let history: HistoryPoint[] = [];
   let bucket: Bucket | null = null;
   const lastLogged = new Map<string, number>();
+  /** Calls past their deadline whose promise has not settled yet. */
+  let stuck = 0;
+  /**
+   * Pids with a read past its deadline: that read's token, holding the
+   * pid's session when known, so later passes still skip that session.
+   */
+  const pendingPids = new Map<number, { sid: string | null }>();
 
   function log(key: string, line: string) {
     const t = io.mono();
@@ -318,6 +361,43 @@ export function createCollector(
     if (last !== undefined && t - last < LOG_EVERY_MS) return;
     lastLogged.set(key, t);
     io.log(`[server-monitor] ${line}`);
+  }
+
+  function atCap(): boolean {
+    if (stuck < cap) return false;
+    log('cap', 'reads held back: too many stuck calls');
+    return true;
+  }
+
+  /**
+   * `call` raced against `ms`. One that loses counts as stuck until it
+   * settles: its thread-pool thread is still blocked.
+   */
+  function raced<T>(
+    call: Promise<T>,
+    ms: number
+  ): Promise<T | typeof TIMED_OUT> {
+    return new Promise((resolve, reject) => {
+      let late = false;
+      const cancel = io.timer(ms, () => {
+        late = true;
+        stuck += 1;
+        log('stuck', 'a read passed its deadline: ETIMEDOUT');
+        resolve(TIMED_OUT);
+      });
+      call.then(
+        (v) => {
+          cancel();
+          if (late) stuck -= 1;
+          else resolve(v);
+        },
+        (e: unknown) => {
+          cancel();
+          if (late) stuck -= 1;
+          else reject(e);
+        }
+      );
+    });
   }
 
   const read = (path: string) => io.readText(path, FILE_MAX);
@@ -367,47 +447,47 @@ export function createCollector(
 
   // ---- volumes
 
-  async function sampleVolumes(): Promise<VolumeSample[]> {
-    if (config.volumes.length === 0) return [];
-    let cancel = () => {};
-    // One deadline for the whole tick: a hung mount never holds it longer.
-    const deadline = new Promise<null>((resolve) => {
-      cancel = io.timer(STATFS_TIMEOUT_MS, () => resolve(null));
-    });
-    try {
-      return await Promise.all(
-        config.volumes.map(async ({ key, path }): Promise<VolumeSample> => {
-          // A network mount can hang for ever: never stack a second call.
-          if (pendingStatfs.has(key)) return { key, error: 'unavailable' };
-          pendingStatfs.add(key);
-          const call = Promise.resolve()
-            .then(() => io.statfs(path))
-            .then(
-              (s): StatfsResult | null => s,
-              (e: unknown) => {
-                log(`volume:${key}`, `volume ${key} unavailable: ${codeOf(e)}`);
-                return null;
-              }
-            )
-            .finally(() => pendingStatfs.delete(key));
-          const s = await Promise.race([call, deadline]);
-          if (s === null) return { key, error: 'unavailable' };
-          const total = s.blocks * s.bsize;
-          const free = s.bavail * s.bsize;
-          if (
-            !Number.isSafeInteger(total) ||
-            !Number.isSafeInteger(free) ||
-            free < 0 ||
-            free > total
-          ) {
-            return { key, error: 'unavailable' };
-          }
-          return { key, total, free };
-        })
-      );
-    } finally {
-      cancel();
+  async function sampleVolume(
+    key: string,
+    path: string
+  ): Promise<VolumeSample> {
+    // A network mount can hang for ever: never stack a second call, and
+    // start none while the stuck calls are at the cap.
+    if (pendingStatfs.has(key) || atCap()) return { key, error: 'unavailable' };
+    pendingStatfs.add(key);
+    const call = Promise.resolve()
+      .then(() => io.statfs(path))
+      .then(
+        (s): StatfsResult | null => s,
+        (e: unknown) => {
+          log(`volume:${key}`, `volume ${key} unavailable: ${codeOf(e)}`);
+          return null;
+        }
+      )
+      .finally(() => pendingStatfs.delete(key));
+    const s = await raced(call, STATFS_TIMEOUT_MS);
+    if (s === null || s === TIMED_OUT) return { key, error: 'unavailable' };
+    const total = s.blocks * s.bsize;
+    const free = s.bavail * s.bsize;
+    if (
+      !Number.isSafeInteger(total) ||
+      !Number.isSafeInteger(free) ||
+      free < 0 ||
+      free > total
+    ) {
+      return { key, error: 'unavailable' };
     }
+    return { key, total, free };
+  }
+
+  async function sampleVolumes(): Promise<VolumeSample[]> {
+    // One after another: a healthy statfs answers in microseconds, and a
+    // hung one then blocks at most one more thread-pool thread per tick.
+    const out: VolumeSample[] = [];
+    for (const { key, path } of config.volumes) {
+      out.push(await sampleVolume(key, path));
+    }
+    return out;
   }
 
   // ---- services
@@ -519,19 +599,52 @@ export function createCollector(
 
   // ---- gateway
 
-  async function pssOf(pid: number): Promise<number | null> {
-    const text = await tryRead(`${PROC}/${pid}/smaps_rollup`);
-    return text === null ? null : parsePssBytes(text);
-  }
-
-  async function cgroupOf(pid: number): Promise<string | null> {
-    const text = await tryRead(`${PROC}/${pid}/cgroup`);
-    return text === null ? null : parseCgroupPath(text);
+  /**
+   * One /proc/<pid> file, or null when it cannot be read (the process can
+   * exit mid-scan). Reading cmdline or smaps_rollup takes the process's
+   * memory lock, so a process stuck in a page fault on a dead hard mount
+   * hangs the read (the way `ps` hangs): each read is raced against
+   * PID_READ_TIMEOUT_MS and a pid whose read is still pending is SKIPPED.
+   * Reads one file at a time, so a pid holds at most one thread.
+   */
+  async function readPid(
+    pid: number,
+    file: string,
+    sid: string | null = null
+  ): Promise<string | null | typeof SKIPPED> {
+    if (pendingPids.has(pid)) return SKIPPED;
+    if (atCap()) throw AT_CAP;
+    const call = Promise.resolve()
+      .then(() => read(`${PROC}/${pid}/${file}`))
+      .then(
+        (text): string | null => text,
+        () => null
+      );
+    const text = await raced(call, PID_READ_TIMEOUT_MS);
+    if (text !== TIMED_OUT) return text;
+    const token = { sid: sid ?? prevProcs?.get(pid)?.sid ?? null };
+    pendingPids.set(pid, token);
+    void call.then(() => {
+      if (pendingPids.get(pid) === token) pendingPids.delete(pid);
+    });
+    return SKIPPED;
   }
 
   async function sampleGateway(
     serviceByContainer: Map<string, string>
-  ): Promise<GatewaySample | null> {
+  ): Promise<GatewaySample | null | typeof HELD> {
+    if (atCap()) return HELD;
+    try {
+      return await scanGateway(serviceByContainer);
+    } catch (e) {
+      if (e === AT_CAP) return HELD;
+      throw e;
+    }
+  }
+
+  async function scanGateway(
+    serviceByContainer: Map<string, string>
+  ): Promise<GatewaySample | null | typeof HELD> {
     const at = io.now();
     const scanAt = io.mono();
     let entries: string[];
@@ -541,15 +654,26 @@ export function createCollector(
       log('proc', `process list failed: ${codeOf(e)}`);
       return null;
     }
+    const pids = entries.filter((n) => /^\d+$/.test(n)).map(Number);
+    // A pending pid that is gone is forgotten (its read may still be stuck).
+    const live = new Set(pids);
+    for (const pid of pendingPids.keys()) {
+      if (!live.has(pid)) pendingPids.delete(pid);
+    }
+    // Sessions with a process skipped this pass: their sum would be short.
+    const skippedSids = new Set<string>();
 
     // Pass 1: which processes are a gateway browser's, and whose.
     const browsers: { pid: number; sid: string }[] = [];
     const others: number[] = [];
-    for (const name of entries) {
-      if (!/^\d+$/.test(name)) continue;
-      const pid = Number(name);
-      // Every per-pid read is guarded: a process can exit mid-scan.
-      const cmdline = await tryRead(`${PROC}/${pid}/cmdline`);
+    for (const pid of pids) {
+      const cmdline = await readPid(pid, 'cmdline');
+      if (cmdline === SKIPPED) {
+        // A browser's when it was one before; an unknown pid is no one's.
+        const known = pendingPids.get(pid)?.sid ?? prevProcs?.get(pid)?.sid;
+        if (known !== undefined && known !== null) skippedSids.add(known);
+        continue;
+      }
       if (cmdline === null) continue;
       const sid = parseSessionId(cmdline, config.gatewayDir);
       if (sid === null) others.push(pid);
@@ -560,13 +684,22 @@ export function createCollector(
     const sessions = new Map<string, SessionAcc>();
     const nextProcs = new Map<number, { sid: string; ticks: number }>();
     for (const { pid, sid } of browsers) {
-      const [pss, status, stat] = await Promise.all([
-        pssOf(pid),
-        tryRead(`${PROC}/${pid}/status`),
-        tryRead(`${PROC}/${pid}/stat`),
-      ]);
-      const threads = status === null ? null : parseThreads(status);
-      const ticks = stat === null ? null : parseStatTicks(stat);
+      const texts: string[] = [];
+      let skipped = false;
+      for (const file of ['smaps_rollup', 'status', 'stat']) {
+        const text = await readPid(pid, file, sid);
+        if (text === SKIPPED) skipped = true;
+        if (typeof text !== 'string') break;
+        texts.push(text);
+      }
+      if (skipped) {
+        skippedSids.add(sid);
+        continue;
+      }
+      if (texts.length < 3) continue;
+      const pss = parsePssBytes(texts[0]);
+      const threads = parseThreads(texts[1]);
+      const ticks = parseStatTicks(texts[2]);
       if (pss === null || threads === null || ticks === null) continue;
       nextProcs.set(pid, { sid, ticks });
       let acc = sessions.get(sid);
@@ -589,23 +722,32 @@ export function createCollector(
     const wallS = (scanAt - prevScanAt) / 1000;
     prevProcs = nextProcs;
     prevScanAt = scanAt;
-    if (sessions.size === 0) return null;
+    if (sessions.size === 0) return skippedSids.size > 0 ? HELD : null;
 
     // The gateway's own processes: those in the first browser's cgroup
     // that belong to no session.
     let cgroup: string | null = null;
     for (const { pid } of browsers) {
       if (!nextProcs.has(pid)) continue;
-      cgroup = await cgroupOf(pid);
+      const text = await readPid(pid, 'cgroup');
+      cgroup = typeof text === 'string' ? parseCgroupPath(text) : null;
       if (cgroup !== null) break;
     }
     let otherMem = 0;
+    let otherSkipped = false;
     if (cgroup !== null) {
       for (const pid of others) {
-        if ((await cgroupOf(pid)) !== cgroup) continue;
-        otherMem += (await pssOf(pid)) ?? 0;
+        const text = await readPid(pid, 'cgroup');
+        if (typeof text !== 'string' || parseCgroupPath(text) !== cgroup) {
+          continue;
+        }
+        const smaps = await readPid(pid, 'smaps_rollup');
+        if (smaps === SKIPPED) otherSkipped = true;
+        else otherMem += (smaps === null ? null : parsePssBytes(smaps)) ?? 0;
       }
     }
+    // A short sum is never published as if complete.
+    if (otherSkipped && gateway !== null) otherMem = gateway.otherMem;
     const containerId = cgroup === null ? null : containerIdFromCgroup(cgroup);
     const service =
       containerId === null
@@ -614,6 +756,7 @@ export function createCollector(
 
     const list: GatewaySessionSample[] = [];
     for (const [id, acc] of sessions) {
+      if (skippedSids.has(id)) continue;
       list.push({
         id,
         mem: Math.min(MAX_BYTES_VALUE, acc.mem),
@@ -624,6 +767,12 @@ export function createCollector(
             ? r1((acc.dTicks / wallS / TICKS_PER_SECOND) * 100)
             : null,
       });
+    }
+    // A session with a process skipped this pass keeps the previous pass's
+    // figures, or is left out: never a smaller sum shown as complete.
+    for (const id of skippedSids) {
+      const prev = gateway?.sessions.find((s) => s.id === id);
+      if (prev !== undefined) list.push(prev);
     }
     list.sort((a, b) => b.mem - a.mem);
     return {
@@ -713,7 +862,8 @@ export function createCollector(
             byContainer.set(s.containerId, s.sample.key);
           }
         }
-        gateway = await sampleGateway(byContainer);
+        const next = await sampleGateway(byContainer);
+        if (next !== HELD) gateway = next;
       }
 
       const at = io.now();
@@ -764,15 +914,54 @@ export function describeConfig(config: MonitorConfig): string {
   return `[server-monitor] writing ${config.file} every ${config.intervalMs} ms; volumes: ${volumes}; units: ${units}`;
 }
 
+/** True when no tick has finished for 5 intervals, and at least 2 minutes. */
+export function watchdogExpired(
+  nowMs: number,
+  lastTickDoneMs: number,
+  intervalMs: number
+): boolean {
+  return nowMs - lastTickDoneMs > Math.max(5 * intervalMs, WATCHDOG_MIN_MS);
+}
+
+/**
+ * The last resort when a stuck call blocks a thread the collector needs:
+ * past the limit it logs one line and SIGKILLs itself, and systemd starts
+ * it again. Not `process.exit`: that joins the thread pool and would hang
+ * on the very thread that is stuck.
+ */
+function armWatchdog(
+  config: MonitorConfig,
+  io: MonitorIo
+): { tickDone: () => void; disarm: () => void } {
+  let last = io.mono();
+  const t = setInterval(() => {
+    if (!watchdogExpired(io.mono(), last, config.intervalMs)) return;
+    io.log('[server-monitor] no tick finished in time, restarting: ETIMEDOUT');
+    process.kill(process.pid, 'SIGKILL');
+  }, WATCHDOG_CHECK_MS);
+  t.unref();
+  return {
+    tickDone: () => {
+      last = io.mono();
+    },
+    disarm: () => clearInterval(t),
+  };
+}
+
 /** One snapshot; true when it was written. */
 export async function runOnce(
   config: MonitorConfig,
   io: MonitorIo
 ): Promise<boolean> {
   io.log(describeConfig(config));
+  const watchdog = armWatchdog(config, io);
   const collector = createCollector(config, io);
-  await collector.restore();
-  return collector.tick();
+  try {
+    await collector.restore();
+    return await collector.tick();
+  } finally {
+    watchdog.disarm();
+  }
 }
 
 /**
@@ -784,12 +973,14 @@ export function startMonitor(
   io: MonitorIo
 ): { stop: () => void } {
   io.log(describeConfig(config));
+  const watchdog = armWatchdog(config, io);
   const collector = createCollector(config, io);
   let stopped = false;
   let cancel: (() => void) | null = null;
   const loop = async (): Promise<void> => {
     const started = io.mono();
     await collector.tick();
+    watchdog.tickDone();
     if (stopped) return;
     const wait = Math.max(0, config.intervalMs - (io.mono() - started));
     cancel = io.timer(wait, () => void loop());
@@ -799,6 +990,7 @@ export function startMonitor(
     stop: () => {
       stopped = true;
       cancel?.();
+      watchdog.disarm();
     },
   };
 }
