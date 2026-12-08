@@ -390,8 +390,9 @@ Recruitment chat when someone new writes to an HR line. Off by default.
 
 `/worklist` ("My worklist", sidebar under Dashboard) is one ranked list
 of what needs action next, built in the browser from reads that already
-exist; there is no worklist API, table or migration (package release
-029c).
+exist; there is no worklist API or table of its own (package release
+029c). Its lists read SQL functions added later: waiting chats (238),
+gone quiet (380) and ready for a next product (410).
 
 - **HR chats** (open, both inboxes) score like Hire fast: reply due or
   new 100, waiting on them 10, urgent +50, upset +30, one point per hour

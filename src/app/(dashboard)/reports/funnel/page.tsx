@@ -17,7 +17,7 @@ import {
   Undo2,
   XCircle,
 } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 
 import { EmptyState } from '@/components/dashboard/empty-state';
 import { Skeleton, SkeletonCard } from '@/components/dashboard/skeleton';
@@ -89,12 +89,16 @@ function shortDay(day: string): string {
 // A fixed locale: the server render and the browser must print the same digits.
 const nf = new Intl.NumberFormat('en-US');
 
-/** An AED amount from the SQL's text, two decimals, in the viewer's locale. */
-function formatAmount(locale: string, amount: string): string {
-  return new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Number(amount));
+// Amounts use the same fixed locale as the counts beside them, so an
+// Arabic page does not mix Arabic-Indic and Latin digits in one table.
+const amountNf = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** An AED amount from the SQL's text, two decimals. */
+function formatAmount(amount: string): string {
+  return amountNf.format(Number(amount));
 }
 
 export default function FunnelReportPage() {
@@ -425,7 +429,6 @@ function Card({
 
 function FunnelBars({ report }: { report: FunnelReport }) {
   const t = useTranslations('FunnelReport');
-  const locale = useLocale();
   const money: FunnelMoney | null = report.totals.money ?? null;
   const steps = conversionSteps(report.totals);
   return (
@@ -477,7 +480,7 @@ function FunnelBars({ report }: { report: FunnelReport }) {
               {t('approvedAmountTotal')}
             </span>
             <span className="text-foreground font-semibold tabular-nums">
-              {formatAmount(locale, money.approvedAmount)}
+              {formatAmount(money.approvedAmount)}
             </span>
           </div>
           {money.approvedWithoutAmount > 0 && (
@@ -580,7 +583,6 @@ function BreakdownTable({
   nameOf: (row: FunnelRow) => string;
 }) {
   const t = useTranslations('FunnelReport');
-  const locale = useLocale();
   // Every row carries the keys or none does (migration 409).
   const showMoney = rows.some((r) => r.money);
   return (
@@ -638,9 +640,7 @@ function BreakdownTable({
                   ))}
                   {showMoney && (
                     <td className="text-foreground px-3 py-2 text-end tabular-nums">
-                      {r.money
-                        ? formatAmount(locale, r.money.approvedAmount)
-                        : ''}
+                      {r.money ? formatAmount(r.money.approvedAmount) : ''}
                     </td>
                   )}
                 </tr>
@@ -655,7 +655,6 @@ function BreakdownTable({
 
 function BankTable({ rows }: { rows: FunnelBankRow[] }) {
   const t = useTranslations('FunnelReport');
-  const locale = useLocale();
   const showMoney = rows.some((r) => r.money);
   return (
     <Card title={t('breakdown.byBank')} hint={t('breakdown.bankHint')}>
@@ -712,9 +711,7 @@ function BankTable({ rows }: { rows: FunnelBankRow[] }) {
                   ))}
                   {showMoney && (
                     <td className="text-foreground px-3 py-2 text-end tabular-nums">
-                      {r.money
-                        ? formatAmount(locale, r.money.approvedAmount)
-                        : ''}
+                      {r.money ? formatAmount(r.money.approvedAmount) : ''}
                     </td>
                   )}
                 </tr>
