@@ -6,9 +6,13 @@ import {
   gatewayHeadroom,
   level,
   memUsed,
+  numberRunState,
+  roundHourTicks,
+  serverCpuShare,
   serviceLabelKey,
   seriesSummary,
   sortNumbers,
+  uptimeShort,
   usedPct,
   volumeLabelKey,
 } from './format';
@@ -215,6 +219,29 @@ describe('sortNumbers', () => {
   });
 });
 
+describe('numberRunState', () => {
+  it('is running whenever a browser runs', () => {
+    expect(numberRunState(num({ running: true }))).toBe('running');
+    expect(numberRunState(num({ running: true, status: 'disconnected' }))).toBe(
+      'running'
+    );
+  });
+
+  it('flags a linked number with no browser', () => {
+    expect(numberRunState(num({ running: false, status: 'connected' }))).toBe(
+      'linkedNotRunning'
+    );
+  });
+
+  it('is plainly not running for any other status', () => {
+    for (const status of ['disconnected', 'qr', 'error']) {
+      expect(numberRunState(num({ running: false, status }))).toBe(
+        'notRunning'
+      );
+    }
+  });
+});
+
 describe('formatUptime', () => {
   it('splits seconds into days, hours and minutes', () => {
     expect(formatUptime(2 * 86_400 + 4 * 3_600 + 5 * 60 + 59)).toEqual({
@@ -227,6 +254,97 @@ describe('formatUptime', () => {
   it('is zero for zero or negative seconds', () => {
     expect(formatUptime(0)).toEqual({ days: 0, hours: 0, minutes: 0 });
     expect(formatUptime(-1)).toEqual({ days: 0, hours: 0, minutes: 0 });
+  });
+});
+
+describe('serverCpuShare', () => {
+  it('divides a percent of one core by the cores', () => {
+    // 42 % of one core on 24 cores is 1.75 % of the server.
+    expect(serverCpuShare(42, 24)).toEqual({ value: 1.8, digits: 1 });
+    expect(serverCpuShare(100, 4)).toEqual({ value: 25, digits: 0 });
+  });
+
+  it('keeps one decimal under 10 and whole numbers from 10 up', () => {
+    expect(serverCpuShare(9.94, 1)).toEqual({ value: 9.9, digits: 1 });
+    expect(serverCpuShare(9.96, 1)).toEqual({ value: 10, digits: 0 });
+    expect(serverCpuShare(10.4, 1)).toEqual({ value: 10, digits: 0 });
+    expect(serverCpuShare(2_400, 24)).toEqual({ value: 100, digits: 0 });
+  });
+
+  it('is tiny for a non-zero share that rounds to nothing, 0 for zero', () => {
+    expect(serverCpuShare(1, 24)).toBe('tiny'); // 0.04 %
+    expect(serverCpuShare(2.4, 24)).toEqual({ value: 0.1, digits: 1 });
+    expect(serverCpuShare(0, 24)).toEqual({ value: 0, digits: 0 });
+  });
+
+  it('is null without cores', () => {
+    expect(serverCpuShare(10, 0)).toBeNull();
+  });
+});
+
+describe('uptimeShort', () => {
+  it('shows days and hours from one day up', () => {
+    expect(uptimeShort(2 * 86_400 + 4 * 3_600 + 5 * 60)).toEqual({
+      key: 'uptimeDays',
+      values: { days: 2, hours: 4 },
+    });
+    expect(uptimeShort(86_400)).toEqual({
+      key: 'uptimeDays',
+      values: { days: 1, hours: 0 },
+    });
+  });
+
+  it('shows hours and minutes from one hour up', () => {
+    expect(uptimeShort(3 * 3_600 + 36 * 60 + 59)).toEqual({
+      key: 'uptimeHours',
+      values: { hours: 3, minutes: 36 },
+    });
+  });
+
+  it('shows minutes alone under an hour', () => {
+    expect(uptimeShort(12 * 60 + 5)).toEqual({
+      key: 'uptimeMinutes',
+      values: { minutes: 12 },
+    });
+    expect(uptimeShort(0)).toEqual({
+      key: 'uptimeMinutes',
+      values: { minutes: 0 },
+    });
+  });
+});
+
+describe('roundHourTicks', () => {
+  const HOUR = 3_600_000;
+  // Local time, so the test holds in any time zone.
+  const from = new Date(2026, 11, 7, 14, 17).getTime();
+  const to = from + 24 * HOUR;
+
+  it('marks every sixth round hour of the local clock in the range', () => {
+    const ticks = roundHourTicks(from, to);
+    expect(ticks).toHaveLength(4);
+    for (const at of ticks) {
+      const d = new Date(at);
+      expect(d.getMinutes()).toBe(0);
+      expect(d.getSeconds()).toBe(0);
+      expect(d.getHours() % 6).toBe(0);
+      expect(at).toBeGreaterThanOrEqual(from);
+      expect(at).toBeLessThanOrEqual(to);
+    }
+    expect(new Date(ticks[0]).getHours()).toBe(18);
+  });
+
+  it('takes a wider step', () => {
+    const ticks = roundHourTicks(from, to, 12);
+    expect(ticks.map((at) => new Date(at).getHours())).toEqual([0, 12]);
+  });
+
+  it('includes a round hour at either end and nothing for a bad range', () => {
+    const start = new Date(2026, 11, 7, 6, 0).getTime();
+    expect(roundHourTicks(start, start + 6 * HOUR)).toEqual([
+      start,
+      start + 6 * HOUR,
+    ]);
+    expect(roundHourTicks(to, from)).toEqual([]);
   });
 });
 

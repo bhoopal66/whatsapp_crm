@@ -8,11 +8,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   gatewayHeadroom,
   level,
+  numberRunState,
   sortNumbers,
 } from '@/lib/server-monitor/format';
 import type { ServiceSample } from '@/lib/server-monitor/snapshot';
 import type { MonitorGatewayView } from '@/lib/server-monitor/view-types';
 
+import { MagnitudeBar } from './magnitude-bar';
 import { LevelNote, Meter } from './meter';
 import type { MonitorFormat } from './use-monitor-format';
 
@@ -48,11 +50,14 @@ function LimitMeter({
 export function NumbersCard({
   gateway,
   services,
+  cores,
   memberName,
   fmt,
 }: {
   gateway: MonitorGatewayView;
   services: ServiceSample[];
+  /** The server's cores: a number's CPU is shown as a share of them. */
+  cores: number;
   memberName: (userId: string) => string;
   fmt: MonitorFormat;
 }) {
@@ -111,68 +116,88 @@ export function NumbersCard({
         ) : null}
 
         <ul className="divide-border divide-y">
-          {numbers.map((n) => (
-            <li
-              key={n.configId}
-              className="grid gap-x-4 gap-y-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto] sm:items-center"
-            >
-              <div className="min-w-0 space-y-1">
-                <p className="truncate text-sm font-medium">{n.label}</p>
-                <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
-                  {n.status === 'connected' ? (
-                    <Badge
-                      variant="secondary"
-                      className="bg-success-soft text-success"
-                    >
-                      <CircleCheck aria-hidden />
-                      {t('linked')}
-                    </Badge>
-                  ) : (
-                    <Badge
-                      variant="secondary"
-                      className="text-muted-foreground"
-                    >
-                      <CircleSlash aria-hidden />
-                      {t('notLinked')}
-                    </Badge>
-                  )}
-                  {n.personal ? (
-                    <>
-                      <Badge variant="outline">{t('personal')}</Badge>
-                      {n.ownerUserId ? (
-                        <span className="truncate">
-                          {memberName(n.ownerUserId)}
+          {numbers.map((n) => {
+            const state = numberRunState(n);
+            const title =
+              n.label.trim() ||
+              (n.personal ? t('unnamedPersonal') : t('unnamedNumber'));
+            return (
+              <li
+                key={n.configId}
+                className="grid gap-x-4 gap-y-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto] sm:items-center"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="truncate text-sm font-medium">{title}</p>
+                  <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
+                    {state === 'linkedNotRunning' ? (
+                      // Saved as linked, yet no browser: it should be running.
+                      <span className="text-warning inline-flex items-center gap-1 font-medium">
+                        <AlertTriangle
+                          className="size-3.5 shrink-0"
+                          aria-hidden
+                        />
+                        {t('linkedNotRunning')}
+                      </span>
+                    ) : n.status === 'connected' ? (
+                      <Badge
+                        variant="secondary"
+                        className="bg-success-soft text-success"
+                      >
+                        <CircleCheck aria-hidden />
+                        {t('linked')}
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant="secondary"
+                        className="text-muted-foreground"
+                      >
+                        <CircleSlash aria-hidden />
+                        {t('notLinked')}
+                      </Badge>
+                    )}
+                    {n.personal ? (
+                      <>
+                        <Badge variant="outline">{t('personal')}</Badge>
+                        {n.ownerUserId ? (
+                          <span className="truncate">
+                            {memberName(n.ownerUserId)}
+                          </span>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+                {state === 'running' && n.mem !== null ? (
+                  <>
+                    <div className="flex items-center gap-3">
+                      <MagnitudeBar
+                        pct={largest > 0 ? (n.mem / largest) * 100 : 0}
+                      />
+                      <span className="shrink-0 text-sm">
+                        {fmt.bytes(n.mem)}
+                      </span>
+                    </div>
+                    <div className="text-muted-foreground flex gap-3 text-xs sm:justify-end">
+                      {n.procs !== null ? (
+                        <span>{t('processes', { count: n.procs })}</span>
+                      ) : null}
+                      {n.cpuPct !== null ? (
+                        <span>
+                          {t('numberCpu', {
+                            pct: fmt.cpuShare(n.cpuPct, cores),
+                          })}
                         </span>
                       ) : null}
-                    </>
-                  ) : null}
-                </div>
-              </div>
-              {n.running && n.mem !== null ? (
-                <>
-                  <div className="flex items-center gap-3">
-                    <Meter
-                      pct={largest > 0 ? (n.mem / largest) * 100 : 0}
-                      label={`${n.label}: ${t('colMemory')}`}
-                    />
-                    <span className="shrink-0 text-sm">{fmt.bytes(n.mem)}</span>
-                  </div>
-                  <div className="text-muted-foreground flex gap-3 text-xs sm:justify-end">
-                    {n.procs !== null ? (
-                      <span>{t('processes', { count: n.procs })}</span>
-                    ) : null}
-                    {n.cpuPct !== null ? (
-                      <span>{t('numberCpu', { pct: fmt.pct(n.cpuPct) })}</span>
-                    ) : null}
-                  </div>
-                </>
-              ) : (
-                <p className="text-muted-foreground text-sm sm:col-span-2">
-                  {t('notRunning')}
-                </p>
-              )}
-            </li>
-          ))}
+                    </div>
+                  </>
+                ) : state === 'notRunning' ? (
+                  <p className="text-muted-foreground text-sm sm:col-span-2">
+                    {t('notRunning')}
+                  </p>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
 
         <dl className="space-y-1 text-sm">

@@ -7,10 +7,10 @@ import { useTranslations } from 'next-intl';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-  formatUptime,
   level,
   memUsed,
   seriesSummary,
+  uptimeShort,
   usedPct,
   volumeLabelKey,
   type Level,
@@ -30,14 +30,16 @@ function StatTile({
   children,
 }: {
   label: string;
-  value: string;
+  value?: string;
   children?: ReactNode;
 }) {
   return (
     <Card size="sm">
       <CardContent className="space-y-1.5">
         <p className="text-muted-foreground text-xs font-medium">{label}</p>
-        <p className="text-xl font-semibold tracking-tight">{value}</p>
+        {value !== undefined ? (
+          <p className="text-xl font-semibold tracking-tight">{value}</p>
+        ) : null}
         {children}
       </CardContent>
     </Card>
@@ -73,7 +75,11 @@ function SystemDiskTile({
 }) {
   const t = useTranslations('Settings.serverMonitor');
   if (!volume) {
-    return <StatTile label={t('systemDisk')} value="–" />;
+    return (
+      <StatTile label={t('systemDisk')}>
+        <p className="text-muted-foreground text-sm">{t('noVolume')}</p>
+      </StatTile>
+    );
   }
   if ('error' in volume) {
     return (
@@ -87,13 +93,15 @@ function SystemDiskTile({
   return (
     <StatTile
       label={t('systemDisk')}
-      value={t('diskUsedOf', {
-        used: fmt.bytes(used),
-        total: fmt.bytes(volume.total),
-      })}
+      value={t('diskFree', { free: fmt.bytes(volume.free) })}
     >
       <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span>{t('diskFree', { free: fmt.bytes(volume.free) })}</span>
+        <span>
+          {t('diskUsedOf', {
+            used: fmt.bytesBeside(used, volume.total),
+            total: fmt.bytes(volume.total),
+          })}
+        </span>
         <LevelNote level={lvl} />
       </div>
       <Meter
@@ -146,9 +154,10 @@ export function ServerMonitorFigures({
   const memInUse = memUsed(host);
   const memPct = usedPct(host.memTotal, host.memAvailable);
   const memLevel = level('memory', memPct);
-  const systemVolume =
-    view.volumes.find((v) => v.key === 'system') ?? view.volumes[0];
-  const uptime = formatUptime(host.uptimeS);
+  // Only the volume named `system`: a NAS or backup volume must never
+  // appear under the "System disk" label.
+  const systemVolume = view.volumes.find((v) => v.key === 'system');
+  const uptime = uptimeShort(host.uptimeS);
 
   const points: ChartPoint[] = view.history.map(([at, avg, peak, mem]) => ({
     at,
@@ -174,10 +183,7 @@ export function ServerMonitorFigures({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label={t('cpu')} value={fmt.pct(host.cpuPct)}>
           <p className="text-muted-foreground text-xs">
-            {t('cpuDetail', {
-              cores: host.cores,
-              load: fmt.decimal(host.load[0]),
-            })}
+            {t('cpuDetail', { cores: host.cores })}
           </p>
           <MeterLine label={t('cpu')} pct={host.cpuPct} lvl={cpuLevel} />
         </StatTile>
@@ -188,17 +194,7 @@ export function ServerMonitorFigures({
           <MeterLine label={t('memory')} pct={memPct} lvl={memLevel} />
         </StatTile>
         <SystemDiskTile volume={systemVolume} fmt={fmt} />
-        <StatTile
-          label={t('uptime')}
-          value={
-            uptime.days > 0
-              ? t('uptimeDays', { days: uptime.days, hours: uptime.hours })
-              : t('uptimeHours', {
-                  hours: uptime.hours,
-                  minutes: uptime.minutes,
-                })
-          }
-        >
+        <StatTile label={t('uptime')} value={t(uptime.key, uptime.values)}>
           <p className="text-muted-foreground text-xs">
             {t('uptimeSince', {
               time: fmt.dateTime(view.at - host.uptimeS * 1000),
@@ -283,16 +279,13 @@ export function ServerMonitorFigures({
         </Card>
       ) : null}
 
-      <ServicesCard
-        services={view.services}
-        memTotal={host.memTotal}
-        fmt={fmt}
-      />
+      <ServicesCard services={view.services} cores={host.cores} fmt={fmt} />
 
       {view.gateway ? (
         <NumbersCard
           gateway={view.gateway}
           services={view.services}
+          cores={host.cores}
           memberName={memberName}
           fmt={fmt}
         />

@@ -172,6 +172,17 @@ export function sortNumbers(
   });
 }
 
+/**
+ * Whether a number's browser runs, and whether its not running is worth
+ * noticing: a number saved as linked (`connected`) should be running.
+ */
+export function numberRunState(
+  n: Pick<MonitorNumber, 'status' | 'running'>
+): 'running' | 'linkedNotRunning' | 'notRunning' {
+  if (n.running) return 'running';
+  return n.status === 'connected' ? 'linkedNotRunning' : 'notRunning';
+}
+
 export function formatUptime(seconds: number): {
   days: number;
   hours: number;
@@ -183,6 +194,69 @@ export function formatUptime(seconds: number): {
     hours: Math.floor((s % 86_400) / 3_600),
     minutes: Math.floor((s % 3_600) / 60),
   };
+}
+
+/**
+ * A service's or number's CPU as a share of the whole server, from the
+ * collector's percent of ONE core, ready to format as a percent:
+ * - `{ value: 0, digits: 0 }` for zero ("0%");
+ * - `'tiny'` for a non-zero share that rounds to 0.0 ("<0.1%");
+ * - one decimal under 10 ("1.8%"), whole numbers from 10 up ("42%").
+ * null when the server reports no cores.
+ */
+export function serverCpuShare(
+  cpuPctOfCore: number,
+  cores: number
+): { value: number; digits: 0 | 1 } | 'tiny' | null {
+  if (!(cores > 0)) return null;
+  const share = Math.max(0, cpuPctOfCore) / cores;
+  if (share === 0) return { value: 0, digits: 0 };
+  const tenths = Math.round(share * 10) / 10;
+  if (tenths === 0) return 'tiny';
+  if (tenths < 10) return { value: tenths, digits: 1 };
+  return { value: Math.round(share), digits: 0 };
+}
+
+/**
+ * The uptime tile's short headline as a message key and its values, so
+ * it fits a half-width tile on a phone: "2 d 4 h" from one day up,
+ * "3 h 36 min" from one hour, "12 min" under an hour.
+ */
+export function uptimeShort(
+  seconds: number
+):
+  | { key: 'uptimeDays'; values: { days: number; hours: number } }
+  | { key: 'uptimeHours'; values: { hours: number; minutes: number } }
+  | { key: 'uptimeMinutes'; values: { minutes: number } } {
+  const { days, hours, minutes } = formatUptime(seconds);
+  if (days > 0) return { key: 'uptimeDays', values: { days, hours } };
+  if (hours > 0) return { key: 'uptimeHours', values: { hours, minutes } };
+  return { key: 'uptimeMinutes', values: { minutes } };
+}
+
+/**
+ * A time axis's ticks between `from` and `to` (ms): the round hours of
+ * the local clock that are a multiple of `everyHours` (6 → 00:00, 06:00,
+ * 12:00, 18:00). Steps an hour at a time in ms, so a daylight-saving
+ * change cannot loop or drift.
+ */
+export function roundHourTicks(
+  from: number,
+  to: number,
+  everyHours = 6
+): number[] {
+  const HOUR = 3_600_000;
+  if (!(to >= from) || !(everyHours >= 1)) return [];
+  const start = new Date(from);
+  start.setMinutes(0, 0, 0);
+  const ticks: number[] = [];
+  for (let at = start.getTime(); at <= to; at += HOUR) {
+    const d = new Date(at);
+    if (at >= from && d.getMinutes() === 0 && d.getHours() % everyHours === 0) {
+      ticks.push(at);
+    }
+  }
+  return ticks;
 }
 
 /** Average and highest of a series, for a chart's spoken summary. */

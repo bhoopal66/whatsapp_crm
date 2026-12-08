@@ -2,7 +2,7 @@
 
 import { useFormatter, useTranslations } from 'next-intl';
 
-import { formatBytes } from '@/lib/server-monitor/format';
+import { formatBytes, serverCpuShare } from '@/lib/server-monitor/format';
 
 /**
  * The screen's number formats, all through next-intl so Arabic and Korean
@@ -19,6 +19,18 @@ export function useMonitorFormat() {
   /** "9.6 GB". */
   const bytes = (n: number): string =>
     t(`bytes.${formatBytes(n).unit}`, { value: sizeNumber(n) });
+
+  /** "2:15 PM". */
+  const clock = (at: number): string =>
+    format.dateTime(new Date(at), { hour: 'numeric', minute: '2-digit' });
+
+  /** The calendar day, to tell today's points from older ones. */
+  const day = (at: number): string =>
+    format.dateTime(new Date(at), {
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+    });
 
   return {
     bytes,
@@ -38,16 +50,33 @@ export function useMonitorFormat() {
         maximumFractionDigits: 0,
       });
     },
+    /**
+     * A percent of ONE core as a share of the whole server: "1.8%",
+     * "<0.1%", "0%", "42%"; a dash without cores.
+     */
+    cpuShare(cpuPctOfCore: number, cores: number): string {
+      const share = serverCpuShare(cpuPctOfCore, cores);
+      const percent = (value: number, digits: 0 | 1) =>
+        format.number(value / 100, {
+          style: 'percent',
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits,
+        });
+      if (share === null) return '–';
+      if (share === 'tiny') return t('cpuTiny', { pct: percent(0.1, 1) });
+      return percent(share.value, share.digits);
+    },
     count(n: number): string {
       return format.number(n);
     },
-    /** One decimal: a load average. */
-    decimal(n: number): string {
-      return format.number(n, { maximumFractionDigits: 1 });
-    },
-    clock(at: number): string {
+    clock,
+    /** A chart point: "2:15 PM" today, "Dec 7, 2:15 PM" on another day. */
+    pointTime(at: number, now: number = Date.now()): string {
+      if (day(at) === day(now)) return clock(at);
       return format.dateTime(new Date(at), {
-        hour: '2-digit',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
         minute: '2-digit',
       });
     },
