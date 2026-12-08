@@ -1,0 +1,74 @@
+# Server monitor collector (scripts/server-monitor.mjs).
+# Install: sudo cp scripts/systemd/wacrm-server-monitor.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now wacrm-server-monitor
+# Samples the host and writes one snapshot file, by default
+# /run/wacrm-monitor/snapshot.json, that the app reads; the app itself
+# never gets host access. Do NOT give this service the app's .env.local:
+# it needs none of those secrets. Its optional settings (SERVER_MONITOR_*,
+# see src/lib/server-monitor/collector.ts) live in
+# /etc/wacrm-server-monitor.env.
+[Unit]
+Description=wacrm server monitor collector
+# Containers are sampled once Docker is up; never Requires= it, so a
+# Docker restart does not stop the monitor.
+After=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ubuntu/wacrm
+EnvironmentFile=-/etc/wacrm-server-monitor.env
+ExecStart=/usr/bin/node /home/ubuntu/wacrm/scripts/server-monitor.mjs
+Restart=always
+RestartSec=10
+# A monitor must never be what slows the server down.
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=256M
+CPUQuota=25%
+# /run/wacrm-monitor: the snapshot's folder, root-owned; folder and file
+# are never world-readable.
+RuntimeDirectory=wacrm-monitor
+RuntimeDirectoryMode=0750
+UMask=0027
+
+# ---- Hardening. The program reads /proc, /sys/fs/cgroup and
+# /var/lib/docker/containers/*/config.v2.json, calls statfs and writes
+# only under /run/wacrm-monitor; everything else is taken away.
+# It never needs to gain privileges (no setuid helper is run).
+NoNewPrivileges=yes
+# Root without every capability but two: CAP_SYS_PTRACE to read another
+# user's /proc/<pid>/smaps_rollup, CAP_DAC_READ_SEARCH to read root-only
+# files such as Docker's config.v2.json (mode 600). Nothing else is kept.
+CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+# It opens no socket: no network at all, and no address family allowed.
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+# The whole file system read-only except the RuntimeDirectory above.
+ProtectSystem=strict
+ProtectHome=read-only
+# It needs no /tmp and no device node.
+PrivateTmp=yes
+PrivateDevices=yes
+# It reads kernel figures, never writes a tunable, loads a module, reads
+# the kernel log or changes the cgroup tree; /proc and /sys stay readable.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# It only reads the clock and never sets it or the host name.
+ProtectClock=yes
+ProtectHostname=yes
+# It creates no namespace, runs no realtime thread, sets no setuid bit and
+# never changes its execution domain.
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Plain Node on this machine's own architecture.
+SystemCallArchitectures=native
+# Not set on purpose: MemoryDenyWriteExecute (Node's JIT needs writable
+# executable memory) and ProtectProc=/ProcSubset= (it must see every
+# process to find the gateway's browsers).
+
+[Install]
+WantedBy=multi-user.target
