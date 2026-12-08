@@ -405,9 +405,17 @@ automations and the journey bot do not. Team activity counts it as a
 phone number, like Whapi (migration 145); the Safety Meter stays
 Whapi-only. "Scan again" POSTs `.../[configId]/start`
 (`startOpenWANumber`), which starts a `disconnected`/`failed` session
-with its scoped key and never touches a `ready` one: since OpenWA 0.31 a
-phone WhatsApp logged out leaves the session stopped, with no QR, until
-someone starts it.
+with its scoped key and never touches a `ready` one: after a gateway
+restart a logged-out number's session stays stopped, with no QR, until
+someone starts it. A `qr_ready` one is stopped and started again unless
+this process started it in the last 3 minutes (`OPENWA_FRESH_QR_MS`): a
+code from a session that has waited fails at the scan. After a live
+logout OpenWA shows a QR for ever, so `parkIdleOpenWASessions`
+(`openwa-cleanup.ts`, on the health tick) stops a once-linked number's
+session when the gateway holds no phone for it and nobody pressed Scan
+again for 10 minutes (`OPENWA_PARK_AFTER_MS`). It decides on a gateway
+read made in that tick and never stops a session with a phone or one
+that is `authenticating`.
 
 A personal number records nothing once its owner is deactivated or
 removed: `mayRecordFor` (`personal-owner.ts`) runs before the webhook

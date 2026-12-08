@@ -186,6 +186,37 @@ chats and access list unchanged. Scan again never creates or deletes a
 number: closing it only stops showing the code. A status read that gets
 no answer from the gateway is shown as unknown, never as logged out.
 
+**A fresh code, and no browser left waiting.** After WhatsApp logs a
+phone out, OpenWA starts the session again by itself and shows a new QR
+about every 35 seconds for as long as nobody scans: in December 2026
+three numbers did that for 54 hours, a browser each, until the gateway
+was restarted. A code from a session that has waited is also likely to
+fail: three scans of codes from sessions that had waited 13 minutes,
+54 hours and 71 hours ended in an immediate logout, while ten scans of
+codes from sessions under three minutes old all linked. So the CRM does
+two things:
+
+- **Scan again** stops a session that is already showing a code, unless
+  the CRM itself started it in the last three minutes, and starts it
+  again. The code on screen always comes from a browser just launched.
+- Every five minutes the health sweep stops (`POST /stop`) the session
+  of a logged-out number that has waited ten minutes with nobody
+  pressing Scan again. Its browser closes and OpenWA stops retrying; the
+  number stays in the CRM as logged out, and Scan again starts it. It
+  asks the gateway first and never stops a session the gateway holds a
+  phone for.
+
+**If Scan again never shows a code.** A scan that fails while the disk
+is nearly full can leave the number's browser folder half-built (twice
+in December 2026: its service worker was never installed). WhatsApp Web
+then never starts in that folder: every start ends after two minutes
+with `auth timeout` in OpenWA's log, a restart of the server does not
+help, and OpenWA's API cannot clear it. With the number not running,
+move its folder `sessions/session-<session id>` out of OpenWA's data
+volume and press Scan again: OpenWA builds a new folder and shows a code
+at once. The number, its chats and its access list are untouched, and
+the folder held no login.
+
 Disconnecting logs the session out, deletes it and revokes its key. The
 number is removed from the CRM even when OpenWA cannot be reached (or
 `OPENWA_API_KEY` is unset), but then the session may still be running
