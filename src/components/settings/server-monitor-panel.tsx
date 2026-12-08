@@ -1,33 +1,29 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { Loader2, RefreshCw, ServerOff } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { usePageVisible } from '@/hooks/use-page-visible';
+import {
+  applyResult,
+  nextPollDelay,
+  type MonitorState,
+  type PollResult,
+} from '@/lib/server-monitor/poll';
 import type { ServerMonitorView } from '@/lib/server-monitor/view-types';
 import type { AccountMember } from '@/types';
 
 import { ServerMonitorFigures } from './server-monitor/monitor-figures';
 import { SettingsPanelHead } from './settings-panel-head';
 
-const POLL_MS = 15_000;
-const NO_SNAPSHOT_POLL_MS = 30_000;
-
-type Load =
-  | { kind: 'loading' }
-  | { kind: 'ready'; view: ServerMonitorView; receivedAt: number }
-  | { kind: 'not_available' }
-  | { kind: 'no_snapshot' }
-  | { kind: 'failed' };
-
 /**
- * What one request answered. `not_available` and `no_snapshot` replace
- * the figures; any other failure keeps the last good ones.
+ * What one request answered. The rules for what to do with it (when to
+ * ask again, what stays on screen) are in `lib/server-monitor/poll.ts`.
  */
-async function fetchMonitor(signal: AbortSignal): Promise<Load> {
+async function fetchMonitor(signal: AbortSignal): Promise<PollResult> {
   try {
     const res = await fetch('/api/server-monitor', {
       cache: 'no-store',
@@ -36,6 +32,9 @@ async function fetchMonitor(signal: AbortSignal): Promise<Load> {
     if (res.ok) {
       const view = (await res.json()) as ServerMonitorView;
       return { kind: 'ready', view, receivedAt: Date.now() };
+    }
+    if (res.status === 401 || res.status === 403) {
+      return { kind: 'unauthorized' };
     }
     const body = (await res.json().catch(() => null)) as {
       error?: unknown;
@@ -75,13 +74,15 @@ export function ServerMonitorPanel() {
   const format = useFormatter();
   const now = useNow({ updateInterval: 5_000 });
   const visible = usePageVisible();
-  const [load, setLoad] = useState<Load>({ kind: 'loading' });
-  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [state, setState] = useState<MonitorState>({
+    load: { kind: 'loading' },
+    refreshFailed: false,
+  });
+  const [stopped, setStopped] = useState(false);
   const [busy, setBusy] = useState(false);
   const [nonce, setNonce] = useState(0);
   const [members, setMembers] = useState<AccountMember[]>([]);
-
-  const stopped = load.kind === 'not_available';
+  const { load, refreshFailed } = state;
 
   useEffect(() => {
     if (!visible || stopped) return;
@@ -91,18 +92,13 @@ export function ServerMonitorPanel() {
       const next = await fetchMonitor(ctrl.signal);
       if (ctrl.signal.aborted) return;
       setBusy(false);
-      if (next.kind === 'failed') {
-        setLoad((prev) => (prev.kind === 'ready' ? prev : next));
-        setRefreshFailed(true);
-      } else {
-        setLoad(next);
-        setRefreshFailed(false);
+      setState((prev) => applyResult(prev, next));
+      const delay = nextPollDelay(next);
+      if (delay === null) {
+        setStopped(true);
+        return;
       }
-      if (next.kind === 'not_available') return;
-      timer = setTimeout(
-        run,
-        next.kind === 'no_snapshot' ? NO_SNAPSHOT_POLL_MS : POLL_MS
-      );
+      timer = setTimeout(run, delay);
     };
     void run();
     return () => {
@@ -111,7 +107,17 @@ export function ServerMonitorPanel() {
     };
   }, [visible, stopped, nonce]);
 
+  // The member list only names the owner beside a personal number, so it is
+  // read once, and only after the monitor has answered with such a number:
+  // a workspace where the page is off, or a caller who is refused, causes
+  // no member read.
+  const needsMembers =
+    load.kind === 'ready' &&
+    (load.view.gateway?.numbers.some((n) => n.ownerUserId) ?? false);
+  const membersAsked = useRef(false);
   useEffect(() => {
+    if (!needsMembers || membersAsked.current) return;
+    membersAsked.current = true;
     const ctrl = new AbortController();
     fetch('/api/account/members', { cache: 'no-store', signal: ctrl.signal })
       .then((res) => (res.ok ? res.json() : null))
@@ -122,8 +128,12 @@ export function ServerMonitorPanel() {
         }
       })
       .catch(() => {});
-    return () => ctrl.abort();
-  }, []);
+    return () => {
+      ctrl.abort();
+      // An aborted read (unmount, or a development remount) may ask again.
+      membersAsked.current = false;
+    };
+  }, [needsMembers]);
 
   const byId = useMemo(
     () => new Map(members.map((m) => [m.user_id, m])),
@@ -139,6 +149,7 @@ export function ServerMonitorPanel() {
 
   const refresh = () => {
     setBusy(true);
+    setStopped(false);
     setNonce((n) => n + 1);
   };
 

@@ -30,7 +30,9 @@ export function Meter({
   label: string;
   className?: string;
 }) {
-  const value = Math.min(100, Math.max(0, pct));
+  // A share against a zero limit is NaN or Infinity; a bar must never be
+  // drawn from those ("width: NaN%"), so it reads as empty.
+  const value = Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0;
   const tone = TONES[level];
   return (
     <div
