@@ -1,4 +1,5 @@
 import {
+  Activity,
   ArrowLeftRight,
   Bell,
   Blocks,
@@ -25,6 +26,7 @@ import {
   PlugZap,
   Route,
   ScrollText,
+  Server,
   Shield,
   ShieldCheck,
   SlidersHorizontal,
@@ -109,6 +111,8 @@ export const SETTINGS_SECTIONS = [
   'note-taker',
   'api',
   'web-form',
+  // System: the server this install runs on.
+  'server-monitor',
 ] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
@@ -125,6 +129,7 @@ export const SETTINGS_CATEGORIES = [
   'collaboration',
   'compliance',
   'integrations',
+  'system',
 ] as const;
 
 export type SettingsCategory = (typeof SETTINGS_CATEGORIES)[number];
@@ -416,6 +421,15 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     category: 'integrations',
     minRole: 'admin',
   },
+  // The server's CPU, memory and disk, and the memory each WhatsApp
+  // number uses: read only. The route also checks that this workspace
+  // is one the server's operator allowed (SERVER_MONITOR_ACCOUNT_IDS).
+  'server-monitor': {
+    id: 'server-monitor',
+    icon: Activity,
+    category: 'system',
+    minRole: 'admin',
+  },
 };
 
 export const CATEGORY_ICONS: Record<SettingsCategory, LucideIcon> = {
@@ -428,6 +442,7 @@ export const CATEGORY_ICONS: Record<SettingsCategory, LucideIcon> = {
   collaboration: Briefcase,
   compliance: ShieldCheck,
   integrations: Blocks,
+  system: Server,
 };
 
 /** A category's sections, in display order. */

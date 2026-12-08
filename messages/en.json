@@ -3524,6 +3524,7 @@
       "vault": "Vault",
       "privacy": "Privacy (PDPL)",
       "web-form": "Web form",
+      "server-monitor": "Server monitor",
       "note-taker": "Note taker"
     },
     "categories": {
@@ -3535,7 +3536,8 @@
       "automation": "AI & automation",
       "collaboration": "Cases & collaboration",
       "compliance": "Privacy & compliance",
-      "integrations": "Integrations"
+      "integrations": "Integrations",
+      "system": "System"
     },
     "categoryHints": {
       "overview": "Status at a glance, and a map of every setting.",
@@ -3546,7 +3548,8 @@
       "automation": "The AI assistant and the journey bot.",
       "collaboration": "Bank cases, deal rooms and team chat.",
       "compliance": "Sensitive data, consent and the audit trail.",
-      "integrations": "Outside systems: the phone system and the API."
+      "integrations": "Outside systems: the phone system and the API.",
+      "system": "The server this install runs on."
     },
     "hints": {
       "overview": "Status at a glance, and a map of every setting.",
@@ -3585,6 +3588,7 @@
       "api": "Keys for the public REST API and your own integrations.",
       "privacy": "A customer's export, erase and legal hold; retention; the AI transfer basis.",
       "web-form": "A public form on your website that creates leads.",
+      "server-monitor": "CPU, memory and disk of the server, and the memory each WhatsApp number uses.",
       "note-taker": "Your Vexa server: a bot that joins Google Meet and writes the notes."
     },
     "keywords": {
@@ -3624,6 +3628,7 @@
       "api": "api keys developer rest integration token bearer automation webhooks",
       "privacy": "privacy pdpl gdpr export erase delete legal hold retention ai transfer basis consent",
       "web-form": "web form website lead capture contact form embed snippet link landing page",
+      "server-monitor": "server monitor performance cpu ram memory disk storage usage health uptime load whatsapp gateway services",
       "note-taker": "vexa note taker meeting notes transcript google meet recording minutes bot"
     },
     "nav": {
