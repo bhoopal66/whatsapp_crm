@@ -39,6 +39,7 @@ import {
   SEND_UNCONFIRMED_REASON,
 } from '@/lib/broadcasts/unconfirmed-send';
 import { isInQuietHours, parseQuietHours } from '@/lib/broadcasts/quiet-hours';
+import { storedSkipActiveDays } from '@/lib/broadcasts/active-skip';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { isLocalPhone, storedForms } from '@/lib/contacts/phone-match';
 import {
@@ -298,8 +299,8 @@ export async function planBroadcastResume(
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    // Every column: naming `skip_recent_days` would fail every campaign on
-    // a database before migration 301.
+    // Every column: naming `skip_recent_days` (or `skip_active_days`)
+    // would fail every campaign on a database before migration 301 (or 408).
     .select('*')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
@@ -538,6 +539,7 @@ export async function planBroadcastResume(
     headerMediaUrl,
     quietHours,
     skipRecentDays: broadcast.skip_recent_days ?? null,
+    skipActiveDays: storedSkipActiveDays(broadcast.skip_active_days),
     planned: slice.map(({ row, phone }) => ({
       recipientRowId: row.id,
       contactId: row.contact_id ?? null,
