@@ -12,6 +12,18 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: the WhatsApp inbox is My chats and Team
+
+- **My chats.** For owners, admins and team leaders the inbox's first tab is now **My chats**: the chats assigned to you, your own personal chats, and chats shared with you as a coordinator. Nothing else. Before, an owner's or admin's first tab was **Company** (every company chat), and a team leader's also held every chat they had started and every chat on a number allocated to them, whoever it was assigned to.
+- **Team.** The second tab is as before: everyone's chats for an owner or admin, the team's for a team leader, personal chats included. A chat nobody is assigned to is found here (the agent filter, **Unassigned**).
+- **Agents** keep their one list; nothing changes for them.
+- **A chat follows its assignment.** Assign one of your chats to someone else and it leaves My chats at once; a chat assigned to you appears there without a reload. After a lost connection the list catches up the same way, and a chat you have open stays open and shows who it now belongs to.
+- **The numbers on the side menu.** The Inbox number counts My chats. When the team has more unread than that, the team's figure stands beside it as a second, outlined number. Owners and admins now get that second number too (their two figures used to be the same).
+- **Links that count everyone's chats** (the "Needs your attention" tiles on the home page, the WhatsApp inbox rows and shared chat cards in team chat) open the Team tab for owners and admins, as they already did for team leaders, so the list matches the number.
+- **An empty My chats says why:** "No chats are assigned to you. The other chats are under Team." A search there looks only in My chats; when it finds nothing it says so and points to Team, where the customer's chat may be.
+- **The Campaign inbox has no switch.** It is neither view: the chats there are the ones the bot is answering, assigned to nobody. It lists them for owners and admins as before.
+- No migration. Who can open which chat has not changed: this is only about which list shows a chat, and a link to a chat that is not yours still opens it.
+
 ### Changed: adding a person takes one step
 
 - **One screen, one click.** Settings → Members → Add person asks for everything at once: full name, email, role, team, department and a ready-made password. Press Add person once and the person is added, put in the team and given the department. Before, the name and password only appeared after a first try had failed, and the team and department were set on two other screens.

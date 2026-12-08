@@ -36,6 +36,7 @@ import {
   applyActiveAvatars,
   applyFullRow,
   openConversation,
+  openChatDeltaPatch,
   patchActiveChat,
   rereadFullRow,
   type ActiveChat,
@@ -100,11 +101,15 @@ import {
 import { prefetchContactPanel } from '@/lib/inbox/contact-panel-fetch';
 import { warmAiAccountStatus } from '@/lib/inbox/ai-account-status';
 import { viewsOthersConversations } from '@/lib/auth/conversation-visibility';
-import { channelDisplayName } from '@/lib/whatsapp/channel-management';
+import { myChatsUserId } from '@/lib/inbox/my-chats';
 import {
-  useAccountNumbers,
-  useMyNumberIds,
-} from '@/hooks/use-whatsapp-numbers';
+  createOutsideList,
+  readsUnknownChat,
+  readsUnknownUpdate,
+  type OutsideList,
+} from '@/lib/inbox/outside-list';
+import { channelDisplayName } from '@/lib/whatsapp/channel-management';
+import { useAccountNumbers } from '@/hooks/use-whatsapp-numbers';
 import { useAiAutoReplyLive } from '@/hooks/use-ai-auto-reply-live';
 import { useMyCoordinatorShares } from '@/hooks/use-my-coordinator-shares';
 
@@ -136,15 +141,22 @@ export default function InboxPage() {
   );
 }
 
+/** A page's outside list, made on first use (in a handler, never while rendering). */
+function outsideListOf(ref: { current: OutsideList | null }): OutsideList {
+  return (ref.current ??= createOutsideList());
+}
+
 /**
  * Shared by /inbox and /team-inbox.
  *
- * `teamView` is the only difference between them. A team leader can
- * see their whole team's conversations (migration 044), which would
- * make their personal inbox indistinguishable from the team one — so
- * /inbox narrows back to "mine" for them, and /team-inbox shows
- * everything RLS allows. Admins are left alone: their inbox has always
- * been the account-wide triage view and still is.
+ * `teamView` is the only difference between them. A team leader sees
+ * their whole team's conversations (migration 044) and an admin or
+ * owner everyone's, which would make their personal inbox
+ * indistinguishable from the team one — so /inbox is "My chats" for
+ * them (`narrowsToMyChats`: assigned to me, my own personal chats,
+ * chats shared with me), and /team-inbox shows everything RLS allows,
+ * personal chats included. An agent or viewer has no Team view: their
+ * /inbox is whatever RLS returns.
  *
  * `departmentView` (the /hr/* inboxes, owners, admins and HR teams)
  * lists one department's chats (migration 192) the way the Team inbox
@@ -174,18 +186,22 @@ export function InboxPageInner({
     salesRestricted,
   } = useAuth();
 
-  // Narrow the personal inbox to this user's own threads when they can
-  // see more than their own — which today means a team leader. `null`
-  // means "no extra filter", leaving RLS to decide, which is what both
-  // the team view and an admin's inbox want.
+  // Narrow the personal inbox to My chats when this person has the Team
+  // view to see the rest in (team leader and up). `null` means "no
+  // extra filter", leaving RLS to decide, which is what the team view,
+  // an agent's inbox and the Campaign inbox want (`myChatsUserId`: a
+  // campaign chat is assigned to nobody, so narrowing emptied that list).
   const wideView = teamView || !!departmentView;
-  const personalOnlyUserId =
-    !wideView && accountRole === 'team_leader' ? (user?.id ?? null) : null;
+  const personalOnlyUserId = myChatsUserId(accountRole, user?.id ?? null, {
+    teamView,
+    departmentView: !!departmentView,
+    campaignView,
+  });
 
   // Whether this list mixes other people's chats. When it does, each row
   // names whoever holds it and the list offers a by-agent filter —
-  // without that an admin's inbox is a wall of customer names with no
-  // way to tell, or ask, who is dealing with any of them.
+  // without that an admin's Team inbox is a wall of customer names with
+  // no way to tell, or ask, who is dealing with any of them.
   //
   // Several numbers on the account earn each row a label saying which
   // number the customer is writing to. (Allocation to a number grants
@@ -195,7 +211,6 @@ export function InboxPageInner({
   // into yet (migration 067), so every row would carry the amber
   // "unassigned" mark and the by-agent filter would have nothing to
   // split.
-  const myNumberIds = useMyNumberIds();
   const accountNumbers = useAccountNumbers();
   const showAssignee =
     !campaignView && viewsOthersConversations(accountRole, wideView);
@@ -333,13 +348,9 @@ export function InboxPageInner({
   const narrowing = useMemo<InboxNarrowing | null>(
     () =>
       personalOnlyUserId
-        ? {
-            userId: personalOnlyUserId,
-            channelIds: myNumberIds ?? [],
-            sharedConversationIds,
-          }
+        ? { userId: personalOnlyUserId, sharedConversationIds }
         : null,
-    [personalOnlyUserId, myNumberIds, sharedConversationIds]
+    [personalOnlyUserId, sharedConversationIds]
   );
   const narrowingRef = useRef(narrowing);
   // /inbox leaves other people's personal chats (191) to the Team inbox,
@@ -365,6 +376,14 @@ export function InboxPageInner({
     hidePersonalForRef.current = hidePersonalFor;
     deptViewRef.current = deptView;
   });
+  // The chats this list was asked about and left out
+  // (lib/inbox/outside-list.ts), made on first use. What "outside" means
+  // follows the list's rule: when the rule changes (the shares arrive,
+  // the department is known) what was learned no longer holds.
+  const outsideListRef = useRef<OutsideList | null>(null);
+  useEffect(() => {
+    outsideListRef.current?.clear();
+  }, [narrowing, hidePersonalFor, deptView]);
 
   /**
    * Keyset cursor of the list's last loaded page (`null` once every
@@ -497,12 +516,15 @@ export function InboxPageInner({
   // this whenever they reference a conversation id they don't recognise.
   //
   // A row not yet in the list passes the personal narrowing first
-  // (`inPersonalInbox`): the list's query narrows a team leader's Inbox
-  // to their own threads, and a hydrated pin or Important chat would
-  // otherwise slip a teammate's chat in beside them. Read through a ref
+  // (`inPersonalInbox`): the list's query narrows a team leader's or
+  // admin's Inbox to My chats, and a hydrated pin or Important chat
+  // would otherwise slip someone else's chat in beside them. Read through a ref
   // so this callback keeps its identity.
   const hydrateConversation = useCallback(async (convId: string) => {
     if (hydratingConvIdsRef.current.has(convId)) return;
+    // Read before and found outside this list: another message there is
+    // not worth another read (lib/inbox/outside-list.ts).
+    if (!readsUnknownChat(outsideListOf(outsideListRef), convId)) return;
     hydratingConvIdsRef.current.add(convId);
     try {
       const supabase = createClient();
@@ -530,6 +552,7 @@ export function InboxPageInner({
         hidePersonalForRef.current,
         deptViewRef.current
       );
+      outsideListOf(outsideListRef).note(fetched.id, admits);
       setConversations((prev) => {
         const existing = prev.find((c) => c.id === fetched.id);
         if (existing) {
@@ -696,8 +719,8 @@ export function InboxPageInner({
         // already have the row — that shouldn't happen normally, but
         // out-of-order delivery would have us prepending a duplicate —
         // or if the row is outside this list's personal narrowing: a
-        // team leader's Inbox is their own threads, while RLS streams
-        // them every new chat of their team.
+        // team leader's or admin's Inbox is My chats, while RLS streams
+        // them every new chat of their team (an admin's: the account's).
         if (
           admitsInsertedConversation(
             conv,
@@ -712,6 +735,10 @@ export function InboxPageInner({
             return [conv, ...prev];
           });
           hydrateConversation(conv.id);
+        } else if (!knownConvIdsRef.current.has(conv.id)) {
+          // Outside this list: remembered, so the message that follows
+          // does not cost a read of the chat.
+          outsideListOf(outsideListRef).note(conv.id, false);
         }
       }
 
@@ -740,13 +767,31 @@ export function InboxPageInner({
             )
           );
         } else if (
-          // A chat needing attention is pinned at the top, wherever its
-          // last message falls (lib/inbox/attention.ts).
-          needsAttention(conv) ||
-          // So is a chat a signal pinned until handled (migration 153),
-          // only with signals on.
-          shouldFetchUnloadedPin(conv, signalsOnRef.current) ||
-          isWithinLoadedWindow(conv.last_message_at, listCursorRef.current)
+          // A chat the list does not hold is judged from the payload, which
+          // carries every column the list's rule reads (as an INSERT's
+          // does), and the verdict is remembered either way
+          // (`readsUnknownUpdate`). One outside the list is never read: RLS
+          // streams a team leader every chat of their team and an owner or
+          // admin every chat of the workspace, while their Inbox is My
+          // chats. One that just came inside (assigned to this person) is
+          // forgotten before the read below.
+          readsUnknownUpdate(
+            outsideListOf(outsideListRef),
+            conv.id,
+            inPersonalInbox(
+              conv,
+              narrowingRef.current,
+              hidePersonalForRef.current,
+              deptViewRef.current
+            ),
+            // A chat needing attention is pinned at the top, wherever its
+            // last message falls (lib/inbox/attention.ts).
+            needsAttention(conv) ||
+              // So is a chat a signal pinned until handled (migration 153),
+              // only with signals on.
+              shouldFetchUnloadedPin(conv, signalsOnRef.current) ||
+              isWithinLoadedWindow(conv.last_message_at, listCursorRef.current)
+          )
         ) {
           // UPDATE arrived before the INSERT (or after a missed INSERT)
           // — fetch the row so it surfaces with its contact joined. The
@@ -1059,12 +1104,13 @@ export function InboxPageInner({
             : merged;
         });
         // A count bumped while events were lost reaches the open chat
-        // too, or nothing would reset it.
+        // too, or nothing would reset it; so does a new assignee, which
+        // its header names (`openChatDeltaPatch`).
         setActiveChat((prev) => {
-          const row = prev && loaded.find((c) => c.id === prev.row.id);
-          return row && row.unread_count !== prev.row.unread_count
-            ? patchActiveChat(prev, row.id, { unread_count: row.unread_count })
-            : prev;
+          if (!prev) return prev;
+          const row = loaded.find((c) => c.id === prev.row.id);
+          const patch = row ? openChatDeltaPatch(prev.row, row) : null;
+          return patch ? patchActiveChat(prev, prev.row.id, patch) : prev;
         });
         return;
       }
@@ -1480,20 +1526,16 @@ export function InboxPageInner({
             // to be fetched twice — once account-wide, then again
             // narrowed. Same fix as the contacts page.
             //
-            // The allocated numbers only matter when the list is being
-            // narrowed (a team leader's personal inbox); only then does
-            // it wait for them, so nobody else pays a second fetch when
-            // they arrive.
+            // The shares only matter when the list is being narrowed
+            // (My chats); only then does it wait for them, so nobody else
+            // pays a second fetch when they arrive. A role a share gives
+            // nothing (an admin) has them at once, empty.
             enabled={
               !profileLoading &&
               aiLive !== null &&
-              (!personalOnlyUserId ||
-                (myNumberIds !== null && sharedBanks !== null))
+              (!personalOnlyUserId || sharedBanks !== null)
             }
             restrictToUserId={personalOnlyUserId}
-            restrictToChannelIds={
-              personalOnlyUserId ? (myNumberIds ?? undefined) : undefined
-            }
             restrictToConversationIds={
               personalOnlyUserId ? sharedConversationIds : undefined
             }

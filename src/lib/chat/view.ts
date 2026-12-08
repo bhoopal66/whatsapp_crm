@@ -5,6 +5,7 @@
  * Kept here, free of React, so the node test environment covers them.
  */
 import { hasMinRole, isAccountRole, isBankGuest } from '@/lib/auth/roles';
+import { wideInboxPath } from '@/lib/inbox/my-chats';
 import type { PresenceView } from '@/lib/pbx/calls';
 import {
   liveliest,
@@ -391,9 +392,13 @@ export function totalUnread(unread: readonly UnreadCount[]): number {
   );
 }
 
-/** The inbox the WHATSAPP INBOX rows open: a team leader's is the team view. */
+/**
+ * The inbox the WHATSAPP INBOX rows open: the wide list
+ * (`wideInboxPath`), since their counts and filters run over everyone's
+ * chats, while /inbox is My chats for a team leader and up.
+ */
 export function inboxBasePath(role: string | null): '/inbox' | '/team-inbox' {
-  return role === 'team_leader' ? '/team-inbox' : '/inbox';
+  return wideInboxPath(isAccountRole(role) ? role : null);
 }
 
 /** Does this role's inbox offer the by-agent filter the rows deep-link to? */

@@ -6,7 +6,10 @@
   Ctrl+K bar (`lib/command`) and the phone bottom bar (`MOBILE_TAB_HREFS`)
   all filter it through `isNavItemVisible`, so a new screen is added there
   once; role guards stay in the module layouts. `/team-inbox` and
-  `/team-contacts` are the Team side of `TeamViewSwitch`, not nav rows; HR is
+  `/team-contacts` are the Team side of `TeamViewSwitch`, not nav rows (on
+  the inbox the other side is My chats: `lib/inbox/my-chats.ts` says who is
+  narrowed and which route is their wide list, and every link that counts
+  other people's chats goes through `wideInboxPath`); HR is
   one row (`/hr`) over `HR_TABS`. The page title is the top bar's `<h1>`
   only. Fold state is localStorage (try/catch). The phone drawer traps focus
   (`trapTabTarget`); the chat header's action buttons stay mounted inside

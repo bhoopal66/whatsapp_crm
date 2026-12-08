@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 
 import { useAuth } from '@/hooks/use-auth';
 import { useSharedUnreadChats } from '@/components/layout/unread-chats-provider';
-import { viewsOthersConversations } from '@/lib/auth/conversation-visibility';
+import { hasMinRole } from '@/lib/auth/roles';
 import { cn } from '@/lib/utils';
 import { NAV_PREFETCH, TEAM_VIEW_ITEMS, canUseTeamView } from './nav-items';
 
@@ -42,10 +42,20 @@ export function TeamViewSwitch({
     return null;
 
   const teamUnread = screen === 'inbox' ? unread.team : 0;
-  // An owner's or admin's own view is the workspace-wide triage view by
-  // design (inbox/page.tsx), not "their" chats: it is labelled for what
-  // it holds, the company's chats (plus their own personal ones).
-  const wide = viewsOthersConversations(accountRole, false);
+  // The inbox's first segment is "My chats" for everyone who sees the
+  // switch (inbox/page.tsx narrows them to it). On contacts an owner's or
+  // admin's own view is the workspace's contacts by design, not "their"
+  // ones: it is labelled for what it holds, the company's.
+  const company =
+    screen === 'contacts' && !!accountRole && hasMinRole(accountRole, 'admin');
+  const firstLabel =
+    screen === 'inbox' ? t('inbox.mine') : company ? t('company') : t('mine');
+  const firstHint =
+    screen === 'inbox'
+      ? t('inbox.mineHint')
+      : company
+        ? t('contacts.companyHint')
+        : undefined;
   const segment =
     'flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
   const on = 'bg-card text-primary font-semibold shadow-xs';
@@ -62,9 +72,9 @@ export function TeamViewSwitch({
         prefetch={NAV_PREFETCH}
         aria-current={teamView ? undefined : 'page'}
         className={cn(segment, teamView ? off : on)}
-        title={wide ? t(`${screen}.companyHint`) : undefined}
+        title={firstHint}
       >
-        {wide ? t('company') : t('mine')}
+        {firstLabel}
       </Link>
       <Link
         href={TEAM_VIEW_ITEMS[screen].href}

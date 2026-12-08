@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConversationListItem } from '@/lib/inbox/conversations';
 import type { Contact, Conversation } from '@/types';
@@ -5,6 +6,7 @@ import {
   applyActiveAvatars,
   applyFullRow,
   FULL_ROW_RETRY_DELAYS_MS,
+  openChatDeltaPatch,
   openConversation,
   patchActiveChat,
   rereadFullRow,
@@ -465,5 +467,75 @@ describe('applyActiveAvatars', () => {
     expect(next?.full).toBe(true);
     expect(next?.row.contact?.avatar_url).toBe('https://x/p.jpg');
     expect(applyActiveAvatars(prev, { other: 'y' })).toBe(prev);
+  });
+});
+
+describe('openChatDeltaPatch', () => {
+  const open = { unread_count: 0, assigned_agent_id: 'me' };
+
+  it('tells nothing when the delta row agrees with the open chat', () => {
+    expect(openChatDeltaPatch(open, { ...open })).toBeNull();
+    // An unassigned chat is null in the database and absent in a list row.
+    expect(
+      openChatDeltaPatch(
+        { unread_count: 0, assigned_agent_id: undefined },
+        { unread_count: 0, assigned_agent_id: null as unknown as undefined }
+      )
+    ).toBeNull();
+  });
+
+  it('carries a count bumped while events were lost', () => {
+    expect(openChatDeltaPatch(open, { ...open, unread_count: 3 })).toEqual({
+      unread_count: 3,
+    });
+  });
+
+  it('carries a new assignee: the chat was handed on while the tab was away', () => {
+    expect(
+      openChatDeltaPatch(open, {
+        unread_count: 0,
+        assigned_agent_id: 'someone',
+      })
+    ).toEqual({ assigned_agent_id: 'someone' });
+  });
+
+  it('carries an assignee taken away', () => {
+    const patch = openChatDeltaPatch(open, {
+      unread_count: 0,
+      assigned_agent_id: undefined,
+    });
+    expect(patch).not.toBeNull();
+    expect(patch && 'assigned_agent_id' in patch).toBe(true);
+    expect(patch?.assigned_agent_id ?? null).toBeNull();
+  });
+
+  it('carries both, and the patch reaches the open chat', () => {
+    const patch = openChatDeltaPatch(open, {
+      unread_count: 2,
+      assigned_agent_id: 'someone',
+    });
+    expect(patch).toEqual({ unread_count: 2, assigned_agent_id: 'someone' });
+    const prev: ActiveChat = { full: true, row: fullRow('a') };
+    const next = patchActiveChat(prev, 'a', patch!);
+    expect(next?.row.assigned_agent_id).toBe('someone');
+    expect(next?.row.unread_count).toBe(2);
+  });
+});
+
+// The page cannot be mounted here (no DOM): its delta fold must at least
+// reach the function above.
+describe('inbox/page.tsx, a delta and the open chat', () => {
+  const src = readFileSync(
+    new URL('../../app/(dashboard)/inbox/page.tsx', import.meta.url),
+    'utf8'
+  );
+
+  it('patches the open chat with what the delta row tells it', () => {
+    expect(src).toContain(
+      'const patch = row ? openChatDeltaPatch(prev.row, row) : null;'
+    );
+    expect(src).toContain(
+      'return patch ? patchActiveChat(prev, prev.row.id, patch) : prev;'
+    );
   });
 });

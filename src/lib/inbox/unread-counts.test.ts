@@ -23,21 +23,56 @@ describe('countUnreadChats', () => {
     ).toEqual({ inbox: 0, team: 0 });
   });
 
-  it("narrows only a leader's Inbox to their own chats", () => {
+  it('narrows the Inbox to My chats: assigned, own personal, shared', () => {
     const rows = [
-      row('mine', { user_id: 'u9' }),
+      row('owned', { user_id: 'u9' }),
       row('held', { assigned_agent_id: 'u9' }),
-      row('number', { channel_id: 'c1' }),
+      row('personal', { personal_owner_id: 'u9', assigned_agent_id: 'u9' }),
       row('shared'),
       row('team', { user_id: 'u2', assigned_agent_id: 'u2' }),
     ];
     expect(
-      countUnreadChats(rows, false, {
-        userId: 'u9',
-        channelIds: ['c1'],
-        sharedConversationIds: ['shared'],
-      })
-    ).toEqual({ inbox: 4, team: 5 });
+      countUnreadChats(
+        rows,
+        false,
+        { userId: 'u9', sharedConversationIds: ['shared'] },
+        'u9'
+      )
+    ).toEqual({ inbox: 3, team: 5 });
+  });
+
+  it("counts an admin's owned, unassigned company chat in team only", () => {
+    const narrowing = { userId: 'me', sharedConversationIds: [] };
+    expect(
+      countUnreadChats(
+        [row('inbound', { user_id: 'me', assigned_agent_id: undefined })],
+        false,
+        narrowing,
+        'me'
+      )
+    ).toEqual({ inbox: 0, team: 1 });
+    expect(
+      countUnreadChats(
+        [row('mine', { user_id: 'other', assigned_agent_id: 'me' })],
+        false,
+        narrowing,
+        'me'
+      )
+    ).toEqual({ inbox: 1, team: 1 });
+    expect(
+      countUnreadChats(
+        [
+          row('theirs', {
+            user_id: 'hr',
+            personal_owner_id: 'hr',
+            assigned_agent_id: 'hr',
+          }),
+        ],
+        false,
+        narrowing,
+        'me'
+      )
+    ).toEqual({ inbox: 0, team: 1 });
   });
 
   it('leaves a campaign chat the bot is answering out of both', () => {
@@ -53,7 +88,11 @@ describe('countUnreadChats', () => {
 });
 
 describe('personal chats (migration 191)', () => {
-  const mine = row('mine', { user_id: 'me', personal_owner_id: 'me' });
+  const mine = row('mine', {
+    user_id: 'me',
+    personal_owner_id: 'me',
+    assigned_agent_id: 'me',
+  });
   const theirs = row('theirs', { user_id: 'hr', personal_owner_id: 'hr' });
   const company = row('company', { user_id: 'me' });
 
@@ -63,14 +102,14 @@ describe('personal chats (migration 191)', () => {
     ).toEqual({ inbox: 2, team: 3 });
   });
 
-  it('keeps it out of a team leader’s narrowed Inbox too', () => {
+  it('keeps it out of a narrowed My chats too, even when shared', () => {
     const narrowing = {
       userId: 'me',
-      channelIds: [],
       sharedConversationIds: ['theirs'],
     };
+    // `company` is owned, unassigned: Team only.
     expect(
       countUnreadChats([mine, theirs, company], false, narrowing, 'me')
-    ).toEqual({ inbox: 2, team: 3 });
+    ).toEqual({ inbox: 1, team: 3 });
   });
 });

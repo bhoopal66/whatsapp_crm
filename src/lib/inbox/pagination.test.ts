@@ -120,63 +120,76 @@ describe('conversationKeysetGroup', () => {
 describe('inRestrictedInbox', () => {
   const row = (extra: Record<string, string | null>) => ({ id: 'x', ...extra });
 
-  it('keeps the rows the user created or holds, by the server rule', () => {
-    expect(inRestrictedInbox(row({ user_id: 'u9' }), 'u9')).toBe(true);
+  it('keeps a chat assigned to the user', () => {
     expect(inRestrictedInbox(row({ assigned_agent_id: 'u9' }), 'u9')).toBe(
       true
     );
     expect(
-      inRestrictedInbox(row({ user_id: 'u1', assigned_agent_id: 'u2' }), 'u9')
+      inRestrictedInbox(row({ user_id: 'u1', assigned_agent_id: 'u9' }), 'u9')
+    ).toBe(true);
+  });
+
+  it('leaves out a chat the user owns but nobody is assigned', () => {
+    // An inbound company chat is owned by whoever connected the number.
+    expect(
+      inRestrictedInbox(row({ user_id: 'u9', assigned_agent_id: null }), 'u9')
     ).toBe(false);
   });
 
-  it('keeps chats on or pinned to a number the user works', () => {
-    expect(inRestrictedInbox(row({ channel_id: 'c1' }), 'u9', ['c1'])).toBe(
+  it('leaves out a chat the user owns but someone else holds', () => {
+    expect(
+      inRestrictedInbox(row({ user_id: 'u9', assigned_agent_id: 'u2' }), 'u9')
+    ).toBe(false);
+  });
+
+  it("keeps the user's own personal chat", () => {
+    expect(
+      inRestrictedInbox(
+        row({
+          user_id: 'u9',
+          personal_owner_id: 'u9',
+          assigned_agent_id: 'u9',
+        }),
+        'u9'
+      )
+    ).toBe(true);
+    expect(inRestrictedInbox(row({ personal_owner_id: 'u9' }), 'u9')).toBe(
       true
     );
     expect(
-      inRestrictedInbox(row({ send_channel_id: 'c1' }), 'u9', ['c1'])
-    ).toBe(true);
-    expect(inRestrictedInbox(row({ channel_id: 'c2' }), 'u9', ['c1'])).toBe(
-      false
-    );
+      inRestrictedInbox(
+        row({ personal_owner_id: 'u2', assigned_agent_id: 'u2' }),
+        'u9'
+      )
+    ).toBe(false);
   });
 
   it('keeps shared chats, under the same cap as the filter', () => {
     const many = Array.from({ length: 150 }, (_, i) => `k${i}`);
-    expect(inRestrictedInbox({ id: 'k5' }, 'u9', [], many)).toBe(true);
-    expect(inRestrictedInbox({ id: 'k120' }, 'u9', [], many)).toBe(false);
+    expect(inRestrictedInbox({ id: 'k5' }, 'u9', many)).toBe(true);
+    expect(inRestrictedInbox({ id: 'k120' }, 'u9', many)).toBe(false);
   });
 });
 
 describe('filter groups', () => {
-  it('narrows to the rows a user created or holds', () => {
-    expect(restrictToUserGroup('u9')).toBe(
-      'user_id.eq.u9,assigned_agent_id.eq.u9'
-    );
-  });
-
-  it('also keeps chats on the numbers the user works (migration 060)', () => {
-    expect(restrictToUserGroup('u9', ['c1', 'c2'])).toBe(
-      'user_id.eq.u9,assigned_agent_id.eq.u9,channel_id.in.(c1,c2),send_channel_id.in.(c1,c2)'
-    );
-    expect(restrictToUserGroup('u9', [])).toBe(
-      'user_id.eq.u9,assigned_agent_id.eq.u9'
-    );
+  it('narrows to chats assigned to the user and their own personal chats', () => {
+    const group = restrictToUserGroup('u9');
+    expect(group).toBe('assigned_agent_id.eq.u9,personal_owner_id.eq.u9');
+    // Not by ownership, not by allocated numbers.
+    expect(group).not.toContain('user_id');
+    expect(group).not.toContain('channel_id');
+    expect(restrictToUserGroup('u9', [])).toBe(group);
   });
 
   it('also keeps chats shared with the user as a coordinator (migration 133)', () => {
-    expect(restrictToUserGroup('u9', [], ['k1', 'k2'])).toBe(
-      'user_id.eq.u9,assigned_agent_id.eq.u9,id.in.(k1,k2)'
-    );
-    expect(restrictToUserGroup('u9', ['c1'], ['k1'])).toBe(
-      'user_id.eq.u9,assigned_agent_id.eq.u9,channel_id.in.(c1),send_channel_id.in.(c1),id.in.(k1)'
+    expect(restrictToUserGroup('u9', ['k1', 'k2'])).toBe(
+      'assigned_agent_id.eq.u9,personal_owner_id.eq.u9,id.in.(k1,k2)'
     );
   });
 
   it('caps the shared ids so the URL stays within proxy limits', () => {
     const many = Array.from({ length: 250 }, (_, i) => `k${i}`);
-    const group = restrictToUserGroup('u9', [], many);
+    const group = restrictToUserGroup('u9', many);
     const ids = group.match(/id\.in\.\((.*)\)/)![1].split(',');
     expect(ids).toHaveLength(100);
     expect(ids[0]).toBe('k0');
