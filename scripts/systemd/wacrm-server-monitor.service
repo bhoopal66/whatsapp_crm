@@ -19,10 +19,13 @@ WorkingDirectory=/home/ubuntu/wacrm
 EnvironmentFile=-/etc/wacrm-server-monitor.env
 # Node reads files and asks statfs on its thread pool, 4 threads unless
 # told otherwise. A statfs on a dead network share never returns and
-# keeps its thread, and the collector stops asking once half the pool is
-# stuck (stuckCap in collector.ts). With 24 threads that is 12 stuck
-# calls: more than the volumes any install lists, so one dead share costs
-# one thread and every other figure keeps coming.
+# keeps its thread, as does a read of a process stuck on one. The
+# collector lets at most half the pool be stuck, in two budgets (stuckCap
+# and stuckBudgets in collector.ts): with 24 threads, 6 for volumes and 6
+# for process reads, so a dead share costs one thread, a healthy disk is
+# still read, and the other 12 threads keep every other figure coming.
+# Without this line the budgets are 1 and 1: one dead share then makes
+# every other volume read as not answering.
 Environment=UV_THREADPOOL_SIZE=24
 ExecStart=/usr/bin/node /home/ubuntu/wacrm/scripts/server-monitor.mjs
 Restart=always
