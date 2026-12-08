@@ -38,9 +38,24 @@ services, and the memory of each OpenWA number's browser. Read only.
   logged once per reason, never with content. The collector logs error
   codes only, never a command line or a session id.
 - A volume's `statfs` can hang for ever on a network mount: at most one
-  pending call per volume, 3 s, then `unavailable`. Per-number memory is
-  PSS from `smaps_rollup` (about 3 ms a process), so that pass runs about
-  once a minute, not every tick.
+  pending call per volume, 3 s, then `unavailable`. A deadline only stops
+  the waiting; the thread stays blocked. So stuck calls are counted
+  (`stuckCap`: half of libuv's pool, which the unit sets to 24), volumes
+  are asked one after another, a `/proc/<pid>` read gets 500 ms and a
+  number with a skipped process keeps its previous figures. Past 5
+  intervals (at least 2 minutes) without a finished tick the collector
+  SIGKILLs itself (`watchdogExpired`); never `process.exit`, which joins
+  the stuck thread. Per-number memory is PSS from `smaps_rollup` (about
+  3 ms a process), so that pass runs about once a minute, not every tick.
+- **The unit file is the sandbox**, and each line was tried on a server
+  under a test name: try a changed unit the same way before shipping it.
+  One capability, `CAP_SYS_PTRACE` (PSS of another user's process). It is
+  root-equivalent in principle (`/proc/<pid>/mem`), acceptable only while
+  the collector takes no outside input, has no network and writes one
+  file: never add a socket, a spawn or a config that names a file to
+  read. `ProtectHome=tmpfs` with `BindReadOnlyPaths` for `scripts/`,
+  `src/lib/server-monitor/` and `package.json`: an import from anywhere
+  else stops the service from starting.
 - The screen (`components/settings/server-monitor-panel.tsx`,
   `server-monitor/*`, helpers in `format.ts`) renders every name from the
   answer as text, polls every 15 s while visible, and stops after

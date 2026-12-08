@@ -58,12 +58,33 @@ sudo systemctl enable --now wacrm-server-monitor
 ```
 
 The unit runs `scripts/server-monitor.mjs` from the app's folder
-(`/home/ubuntu/wacrm` in the shipped file: change `WorkingDirectory` and
-`ExecStart` if yours is elsewhere). It needs Node 22.18 or newer and no npm
-package. It runs as root, because reading another user's process memory
-needs it, inside a sandbox: no network, a read-only file system apart from
-its own folder under `/run`, and one capability. It is not given the app's
-`.env.local`.
+(`/home/ubuntu/wacrm` in the shipped file: if yours is elsewhere, change
+`WorkingDirectory`, `ExecStart` and the three paths in `BindReadOnlyPaths`).
+It needs Node 22.18 or newer and no npm package.
+
+It runs as root inside a sandbox:
+
+- no network at all, and a list of permitted system calls;
+- a read-only file system apart from its own folder under `/run`;
+- home folders replaced by empty ones, with only the program's own three
+  paths put back. The app's `.env.local`, SSH keys and the gateway's folder
+  are not there for it;
+- one capability, `CAP_SYS_PTRACE`, because a number's exact memory is
+  read from another user's `/proc/<pid>/smaps_rollup`. That capability is
+  wider than this one use: its holder could also open another process's
+  memory. The system calls that do so are refused and the program takes no
+  input from outside, but it is the reason the collector must stay a
+  program that only reads kernel files and writes one file.
+
+Root keeps no way round file permissions there, so the program's files and
+every folder above a listed volume must belong to root or be open to
+everyone (the volume's own folder may be closed: only the folders above it
+are passed through).
+
+A mistake in the settings below stops the service and it stays stopped
+(it does not restart every few seconds): fix the file, then
+`sudo systemctl restart wacrm-server-monitor`. A restart keeps the charts;
+a reboot of the server empties them.
 
 Its settings are optional and go in `/etc/wacrm-server-monitor.env`:
 
@@ -115,11 +136,11 @@ line, no path, no address.
 
 ## If something is wrong
 
-| The screen says                                            | Cause                                                                                                                                                                                                                                                                           |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "The server monitor is not switched on for this workspace" | `SERVER_MONITOR_ACCOUNT_IDS` is unset, or does not list this workspace, or the app was not restarted after it changed.                                                                                                                                                          |
-| "No figures yet"                                           | The collector is not installed or not running, or the app cannot read its file (see `Group=` above), or the two disagree on `SERVER_MONITOR_FILE`. The app's log says `[server-monitor] the snapshot file was refused: <reason>` once when it found a file it would not accept. |
-| "These figures are from ...: the collector has stopped"    | The file exists but is old: `systemctl status wacrm-server-monitor`, `journalctl -u wacrm-server-monitor`.                                                                                                                                                                      |
-| A number shows "Not running"                               | Its browser is not running on the gateway: the number is logged out and asleep, or the gateway is down.                                                                                                                                                                         |
-| "Other numbers on this server"                             | Browsers that belong to no OpenWA number this workspace lists: another workspace's numbers, or a session the gateway still runs for a number that was removed.                                                                                                                  |
-| A volume shows "Not answering"                             | `statfs` on its path failed or took longer than 3 seconds.                                                                                                                                                                                                                      |
+| The screen says                                            | Cause                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "The server monitor is not switched on for this workspace" | `SERVER_MONITOR_ACCOUNT_IDS` is unset, or does not list this workspace, or the app was not restarted after it changed.                                                                                                                                                                                                                                                                                                                                                        |
+| "No figures yet"                                           | The collector is not installed or not running, or the app cannot read its file (see `Group=` above), or the two disagree on `SERVER_MONITOR_FILE`. The app's log says `[server-monitor] the snapshot file was refused: <reason>` once when it found a file it would not accept.                                                                                                                                                                                               |
+| "These figures are from ...: the collector has stopped"    | The file exists but is old: `systemctl status wacrm-server-monitor`, `journalctl -u wacrm-server-monitor`.                                                                                                                                                                                                                                                                                                                                                                    |
+| A number shows "Not running"                               | Its browser is not running on the gateway: the number is logged out and asleep, or the gateway is down.                                                                                                                                                                                                                                                                                                                                                                       |
+| "Other numbers on this server"                             | Browsers that belong to no OpenWA number this workspace lists: another workspace's numbers, or a session the gateway still runs for a number that was removed.                                                                                                                                                                                                                                                                                                                |
+| A volume shows "Not answering"                             | `statfs` on its path failed or took longer than 3 seconds. A share that has stopped answering holds one of the collector's 24 worker threads until it answers again; with half of them held the collector asks no more, and if no sample completes for 5 intervals (at least 2 minutes) it ends itself and systemd starts it again. Unmounting such a share can fail with "device is busy" while the collector waits on it: `sudo systemctl stop wacrm-server-monitor` first. |
