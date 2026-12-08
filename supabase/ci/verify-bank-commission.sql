@@ -70,6 +70,11 @@ BEGIN
   INSERT INTO case_banks (account_id, code, name)
   VALUES (a_acct, 'BCR411A', 'Bank A'), (a_acct, 'BCR411B', 'Bank B'), (b_acct, 'BCR411A', 'Other bank A')
   ON CONFLICT DO NOTHING;
+  -- Account B's own BCR411A carries a rate too (written as the owner of
+  -- this script, past RLS): a commission join that lost its account
+  -- condition would count A's cases twice.
+  INSERT INTO case_bank_commission (account_id, bank_code, rate_percent)
+  VALUES (b_acct, 'BCR411A', 10) ON CONFLICT DO NOTHING;
 
   -- An admin sets Bank A's rate, then changes it; Bank B has none.
   r := pg_temp.bcr_try(u_admin, format(
@@ -115,7 +120,7 @@ BEGIN
   END IF;
 
   -- Another account's owner sees none of A's rates.
-  r := pg_temp.bcr_try(u_other, 'SELECT count(*)::text FROM case_bank_commission');
+  r := pg_temp.bcr_try(u_other, format('SELECT count(*)::text FROM case_bank_commission WHERE account_id = %L', a_acct));
   n := n + 1;
   IF r <> '0' THEN failed := array_append(failed, 'another account''s owner saw A''s rate: ' || r); END IF;
   r := pg_temp.bcr_try(u_other, format(
@@ -146,8 +151,9 @@ BEGIN
     failed := array_append(failed, 'anon can read commission rates');
   END IF;
 
-  -- Expected commission. c1 (ad): Approved at A for 1000.00 and 333.33
-  -- (2.5% -> 25.00 + 8.33), Approved at A with no amount (neither key),
+  -- Expected commission. c1 (ad): Approved at A for 100.20 twice
+  -- (2.5% -> 2.505 each, rounded per case to 2.51 + 2.51 = 5.02; rounding
+  -- the sum instead would give 5.01), Approved at A with no amount (neither key),
   -- Declined at A for 9999 (not counted). c2 (web_form): Approved at B
   -- for 500 (no rate -> approved_without_rate).
   INSERT INTO contacts (account_id, user_id, phone, name, lead_source) VALUES (a_acct, u_agent, '971500411001', 'BCR one', 'ad')       RETURNING id INTO c1;
@@ -156,8 +162,8 @@ BEGIN
   VALUES (a_acct, u_agent, c1, u_agent, now() - interval '2 days'),
          (a_acct, u_agent, c2, NULL,    now() - interval '1 day');
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
-  VALUES (a_acct, u_agent, c1, 'BCR411A', 'Closed', 'Approved', now(), 1000.00),
-         (a_acct, u_agent, c1, 'BCR411A', 'Closed', 'Approved', now(), 333.33),
+  VALUES (a_acct, u_agent, c1, 'BCR411A', 'Closed', 'Approved', now(), 100.20),
+         (a_acct, u_agent, c1, 'BCR411A', 'Closed', 'Approved', now(), 100.20),
          (a_acct, u_agent, c1, 'BCR411A', 'Closed', 'Approved', now(), NULL),
          (a_acct, u_agent, c1, 'BCR411A', 'Closed', 'Declined', now(), 9999.00),
          (a_acct, u_agent, c2, 'BCR411B', 'Closed', 'Approved', now(), 500.00);
@@ -169,14 +175,14 @@ BEGIN
   ELSE
     j := r::jsonb;
     n := n + 1;
-    IF j->'totals'->>'expected_commission' IS DISTINCT FROM '33.33'
+    IF j->'totals'->>'expected_commission' IS DISTINCT FROM '5.02'
        OR (j->'totals'->>'approved_without_rate')::int IS DISTINCT FROM 1 THEN
-      failed := array_append(failed, 'totals are not 33.33 with one case without a rate: ' || (j->'totals')::text);
+      failed := array_append(failed, 'totals are not 5.02 with one case without a rate: ' || (j->'totals')::text);
     END IF;
     n := n + 1;
-    IF (SELECT b->>'expected_commission' FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'BCR411A') IS DISTINCT FROM '33.33'
+    IF (SELECT b->>'expected_commission' FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'BCR411A') IS DISTINCT FROM '5.02'
        OR (SELECT (b->>'approved_without_rate')::int FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'BCR411A') IS DISTINCT FROM 0 THEN
-      failed := array_append(failed, 'Bank A is not 33.33 with none missing a rate: ' || (j->'by_bank')::text);
+      failed := array_append(failed, 'Bank A is not 5.02 with none missing a rate: ' || (j->'by_bank')::text);
     END IF;
     n := n + 1;
     IF (SELECT b->>'expected_commission' FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'BCR411B') IS DISTINCT FROM '0.00'
@@ -184,7 +190,7 @@ BEGIN
       failed := array_append(failed, 'Bank B is not 0.00 with one missing a rate: ' || (j->'by_bank')::text);
     END IF;
     n := n + 1;
-    IF (SELECT x->>'expected_commission' FROM jsonb_array_elements(j->'by_source') x WHERE x->>'key' = 'ad') IS DISTINCT FROM '33.33'
+    IF (SELECT x->>'expected_commission' FROM jsonb_array_elements(j->'by_source') x WHERE x->>'key' = 'ad') IS DISTINCT FROM '5.02'
        OR (SELECT (x->>'approved_without_rate')::int FROM jsonb_array_elements(j->'by_source') x WHERE x->>'key' = 'web_form') IS DISTINCT FROM 1 THEN
       failed := array_append(failed, 'by_source commission is wrong: ' || (j->'by_source')::text);
     END IF;

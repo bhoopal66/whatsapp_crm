@@ -168,7 +168,7 @@ export function BankCommissionCard({
                       setTyped((p) => ({ ...p, [b.code]: e.target.value }))
                     }
                     placeholder={t('placeholder')}
-                    className="border-input bg-card dark:bg-input/30 w-28 text-end"
+                    className="w-28 text-end"
                     disabled={saving === b.code}
                     autoComplete="off"
                   />
