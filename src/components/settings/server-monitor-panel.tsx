@@ -9,10 +9,13 @@ import { Card, CardContent } from '@/components/ui/card';
 import { usePageVisible } from '@/hooks/use-page-visible';
 import {
   applyResult,
+  nextMembersAsk,
   nextPollDelay,
+  type MembersAsk,
   type MonitorState,
   type PollResult,
 } from '@/lib/server-monitor/poll';
+import { numbersBehindMs } from '@/lib/server-monitor/format';
 import type { ServerMonitorView } from '@/lib/server-monitor/view-types';
 import type { AccountMember } from '@/types';
 
@@ -108,16 +111,18 @@ export function ServerMonitorPanel() {
   }, [visible, stopped, nonce]);
 
   // The member list only names the owner beside a personal number, so it is
-  // read once, and only after the monitor has answered with such a number:
-  // a workspace where the page is off, or a caller who is refused, causes
-  // no member read.
+  // read at most once per mount, and only after the monitor has answered
+  // with such a number: a workspace where the page is off, or a caller who
+  // is refused, causes no member read. A read that settled is never asked
+  // again, however the answers come and go; only one aborted before it
+  // settled (unmount, or a development remount) may be asked again.
   const needsMembers =
     load.kind === 'ready' &&
     (load.view.gateway?.numbers.some((n) => n.ownerUserId) ?? false);
-  const membersAsked = useRef(false);
+  const membersAsked = useRef<MembersAsk>('idle');
   useEffect(() => {
-    if (!needsMembers || membersAsked.current) return;
-    membersAsked.current = true;
+    if (!needsMembers || membersAsked.current !== 'idle') return;
+    membersAsked.current = nextMembersAsk(membersAsked.current, 'start');
     const ctrl = new AbortController();
     fetch('/api/account/members', { cache: 'no-store', signal: ctrl.signal })
       .then((res) => (res.ok ? res.json() : null))
@@ -127,11 +132,14 @@ export function ServerMonitorPanel() {
           setMembers(list as AccountMember[]);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (ctrl.signal.aborted) return;
+        membersAsked.current = nextMembersAsk(membersAsked.current, 'settled');
+      });
     return () => {
       ctrl.abort();
-      // An aborted read (unmount, or a development remount) may ask again.
-      membersAsked.current = false;
+      membersAsked.current = nextMembersAsk(membersAsked.current, 'aborted');
     };
   }, [needsMembers]);
 
@@ -146,6 +154,13 @@ export function ServerMonitorPanel() {
     },
     [byId, t]
   );
+
+  // Browser clock, like "Updated ...": never the server's `measuredAt`.
+  const behindMs = load.kind === 'ready' ? numbersBehindMs(load.view) : null;
+  const numbersBehind =
+    load.kind === 'ready' && behindMs !== null
+      ? { at: new Date(load.receivedAt - load.view.ageMs - behindMs), now }
+      : null;
 
   const refresh = () => {
     setBusy(true);
@@ -216,7 +231,11 @@ export function ServerMonitorPanel() {
           </CardContent>
         </Card>
       ) : (
-        <ServerMonitorFigures view={load.view} memberName={memberName} />
+        <ServerMonitorFigures
+          view={load.view}
+          memberName={memberName}
+          numbersBehind={numbersBehind}
+        />
       )}
     </div>
   );

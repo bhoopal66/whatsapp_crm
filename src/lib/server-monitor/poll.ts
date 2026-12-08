@@ -67,3 +67,21 @@ export function applyResult(
       };
   }
 }
+
+/** Where the one read of the member list stands, for one mount. */
+export type MembersAsk = 'idle' | 'asking' | 'done';
+
+/**
+ * The member list is read at most once per mount. A read that settles
+ * (answered or failed) is final; only one aborted before it settled (an
+ * unmount, or a development remount) may be asked again.
+ */
+export function nextMembersAsk(
+  state: MembersAsk,
+  event: 'start' | 'settled' | 'aborted'
+): MembersAsk {
+  if (state === 'idle' && event === 'start') return 'asking';
+  if (state === 'asking' && event === 'settled') return 'done';
+  if (state === 'asking' && event === 'aborted') return 'idle';
+  return state;
+}
