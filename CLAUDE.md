@@ -259,6 +259,13 @@ change ships as: new numbered
 migration + a **Migration required** note in `CHANGELOG.md` + updated TS
 mirrors of any SQL predicate.
 
+A function no client may call lives in the schema `private` (407): never
+add it to the exposed schemas (`PGRST_DB_SCHEMAS`). Under row-level
+security only a LEAKPROOF condition (`=` on a plain column, not a function
+over it) is an index condition; the rest runs after the policy, on every
+row it passes (382's check took 980 ms that way), so read such a plan as
+a signed-in person, never as the owner.
+
 Files carry no BEGIN/COMMIT, and a hand apply runs in autocommit, so a
 migration that can refuse itself on existing data runs every refusal scan
 in one block **before its first DDL** (130 once left a half-applied schema
