@@ -2143,3 +2143,11 @@ jobs:
       # answer are compared contact by contact. Rolled back.
       - name: Verify broadcast skip active (408)
         run: supabase db query --local --file supabase/ci/verify-broadcast-skip-active.sql
+
+      # Migration 410: "Ready for a next product" lists customers whose
+      # most recent case was approved 30+ days ago and who have no open
+      # case, longest-waiting first, as RLS shows them; never a newer
+      # declined or open case, an opted-out or do-not-contact customer,
+      # or another agent's customer. Rolled back.
+      - name: Verify next-product worklist (410)
+        run: supabase db query --local --file supabase/ci/verify-worklist-next-product.sql

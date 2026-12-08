@@ -16023,6 +16023,18 @@
     "unknownPerson": "Unknown person",
     "unassigned": "Unassigned"
   },
+  "WorklistNextProduct": {
+    "title": "Ready for a next product",
+    "help": "Customers whose last application was approved a month or more ago and who have nothing open. Open one and offer them another product.",
+    "count": "{count, plural, one {# customer} other {# customers}}",
+    "list": "Customers ready for a next product",
+    "approvedAgo": "{days, plural, =0 {Approved today} one {Approved # day ago} other {Approved # days ago}}",
+    "noDetails": "Product and bank not set",
+    "openChat": "Open chat",
+    "openCustomer": "Open customer",
+    "capped": "Showing the {count} who have waited longest.",
+    "unknownCustomer": "Customer"
+  },
   "WaHistory": {
     "title": "WhatsApp history",
     "view": "View",

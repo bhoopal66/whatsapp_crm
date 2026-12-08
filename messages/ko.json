@@ -16023,6 +16023,18 @@
     "unknownPerson": "알 수 없는 사용자",
     "unassigned": "미배정"
   },
+  "WorklistNextProduct": {
+    "title": "다음 상품 제안 대상",
+    "help": "마지막 신청이 한 달 이상 전에 승인되었고 진행 중인 신청이 없는 고객입니다. 고객을 열어 다른 상품을 제안하세요.",
+    "count": "{count, plural, other {#명의 고객}}",
+    "list": "다음 상품 제안 대상 고객",
+    "approvedAgo": "{days, plural, =0 {오늘 승인됨} other {#일 전 승인됨}}",
+    "noDetails": "상품과 은행이 지정되지 않음",
+    "openChat": "채팅 열기",
+    "openCustomer": "고객 열기",
+    "capped": "가장 오래 기다린 {count}명을 표시합니다.",
+    "unknownCustomer": "고객"
+  },
   "WaHistory": {
     "title": "WhatsApp 기록",
     "view": "보기",

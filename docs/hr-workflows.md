@@ -410,6 +410,19 @@ exist; there is no worklist API, table or migration (package release
   message (the package's privacy rule). Weights are pinned to Hire fast's
   by `src/lib/worklist/rank.test.ts`.
 
+### Ready for a next product
+
+Above the ranked list, **Ready for a next product** names the customers
+we already won: their most recent application was approved at least 30
+days ago and they have no application open. Customers who opted out or
+are marked do not contact are left out. The longest-waiting come first;
+each row shows the product and bank of the approved application and how
+long ago it was approved, and opens the customer's chat (or the customer
+page when there is no chat). Agents see their own customers; team
+leaders and up can narrow it with the same "Assigned to" filter. The
+section is hidden when nobody is due, or before migration 410 is
+applied. Nothing is sent from it.
+
 ## For operators
 
 - Apply `supabase/migrations/200_hr_workflows.sql` before deploying the
