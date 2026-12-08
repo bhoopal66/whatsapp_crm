@@ -35,6 +35,7 @@ import {
   phoneVariants,
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
+import { ACCOUNT_ROLES, canReceiveBroadcastReplies } from '@/lib/auth/roles';
 import { validateContactPhone } from '@/lib/contacts/phone-validation';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { refusedByMeta } from '@/lib/whatsapp/template-offer';
@@ -169,6 +170,12 @@ export interface CreateBroadcastParams {
    */
   flowId?: string | null;
   /**
+   * Auth user id of the person each recipient's first reply is
+   * assigned to (migration 404). Must be live staff of this account;
+   * refused otherwise, before anything is persisted.
+   */
+  replyAssigneeId?: string | null;
+  /**
    * Awaited right before the campaign is inserted; throwing creates
    * nothing. An error after it does not prove that nothing was created.
    */
@@ -240,9 +247,58 @@ export interface BroadcastPlan {
    * created for them; a resume pass stamps their pending rows failed.
    */
   skippedOptedOut: number;
+  /**
+   * The person stamped as `reply_assignee_id` (migration 404), or null:
+   * none was asked for, or the stamp failed (logged; the replies then
+   * follow the usual assignment rules).
+   */
+  replyAssigneeId?: string | null;
 }
 
 const MAX_RECIPIENTS = 1000;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Roles that may take a broadcast's replies: agent and up, never a
+ *  viewer or a bank guest (404's "live staff"). */
+const REPLY_ASSIGNEE_ROLES = ACCOUNT_ROLES.filter(canReceiveBroadcastReplies);
+
+/**
+ * Refuses a reply assignee who is not live staff of the account. A
+ * service-role caller skips 404's row rule
+ * (`broadcasts_reply_assignee_insert`), so this restates it: a profile
+ * in this account, not deactivated, agent or above. Change it with the
+ * rule, the reply function and the wizard's picker.
+ */
+async function assertReplyAssignee(
+  db: SupabaseClient,
+  accountId: string,
+  userId: string
+): Promise<void> {
+  const refused = new BroadcastError(
+    'bad_request',
+    "'reply_assignee_id' must be an active staff member of this workspace (agent or above)",
+    400
+  );
+  if (!UUID.test(userId)) throw refused;
+  const { data, error } = await db
+    .from('profiles')
+    .select('user_id')
+    .eq('account_id', accountId)
+    .eq('user_id', userId)
+    .in('account_role', REPLY_ASSIGNEE_ROLES as string[])
+    .is('deactivated_at', null)
+    .maybeSingle();
+  if (error) {
+    console.error('[broadcast-core] reply assignee read error:', error);
+    throw new BroadcastError(
+      'internal',
+      'Failed to check the reply assignee',
+      500
+    );
+  }
+  if (!data) throw refused;
+}
 
 /** The failure reason stamped on a recipient who opted out. */
 export const OPTED_OUT_REASON = 'Customer opted out of messages';
@@ -436,6 +492,15 @@ export async function createBroadcast(
     }
   }
 
+  // The person the replies go to (404), checked before any row exists,
+  // like the flow.
+  const replyAssigneeId =
+    typeof params.replyAssigneeId === 'string' && params.replyAssigneeId.trim()
+      ? params.replyAssigneeId.trim()
+      : null;
+  if (replyAssigneeId)
+    await assertReplyAssignee(db, accountId, replyAssigneeId);
+
   // Resolve each recipient to a contact. A number that fails the
   // contact-entry rule POST /api/v1/contacts applies (no country code,
   // too short, a malformed +971 number, spreadsheet notation) is dropped
@@ -568,6 +633,26 @@ export async function createBroadcast(
     }
   }
 
+  // Like the flow: the create function takes no person, so stamp it
+  // before the first send. Nothing can reply before then. A failure is
+  // logged and answered as no person, never thrown: the rows exist.
+  let stampedAssignee: string | null = null;
+  if (replyAssigneeId) {
+    const { error: assigneeErr } = await db
+      .from('broadcasts')
+      .update({ reply_assignee_id: replyAssigneeId })
+      .eq('id', broadcastId)
+      .eq('account_id', accountId);
+    if (assigneeErr) {
+      console.error(
+        '[broadcast-core] reply_assignee_id update error:',
+        assigneeErr
+      );
+    } else {
+      stampedAssignee = replyAssigneeId;
+    }
+  }
+
   // Pair each inserted recipient row back to its phone/params by
   // contact_id — unambiguous now that duplicates are collapsed.
   const byContact = new Map(deduped.map((r) => [r.contactId, r]));
@@ -593,6 +678,7 @@ export async function createBroadcast(
     planned,
     rejected,
     skippedOptedOut,
+    replyAssigneeId: stampedAssignee,
   };
 }
 

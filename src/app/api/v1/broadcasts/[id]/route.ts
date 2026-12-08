@@ -11,6 +11,8 @@
 // stops, the rest stay pending, and only a Resume from the dashboard
 // finishes it. A dashboard Resume or Retry failed also moves a
 // 'sent'/'failed' campaign back to 'sending'.
+// `reply_assignee_id`: the person each first reply is assigned to
+// (migration 404), or null.
 // Account-scoped: a foreign id → 404.
 // ============================================================
 
@@ -28,7 +30,7 @@ export async function GET(
     const { data, error } = await ctx.supabase
       .from('broadcasts')
       .select(
-        'id, name, template_name, template_language, status, total_recipients, sent_count, delivered_count, read_count, replied_count, failed_count, created_at, updated_at'
+        'id, name, template_name, template_language, status, total_recipients, sent_count, delivered_count, read_count, replied_count, failed_count, reply_assignee_id, created_at, updated_at'
       )
       .eq('id', id)
       .eq('account_id', ctx.accountId)

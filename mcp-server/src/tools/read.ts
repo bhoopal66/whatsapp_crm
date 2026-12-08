@@ -127,7 +127,7 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     {
       title: 'Get broadcast status',
       description:
-        'Read a broadcast campaign by id — its status and delivered / read / rejected counts. Use this to poll progress after launching one.',
+        'Read a broadcast campaign by id — its status, delivered / read / rejected counts, and reply_assignee_id (who its first replies go to, or null). Use this to poll progress after launching one.',
       inputSchema: {
         id: idArg().describe('Broadcast id.'),
       },

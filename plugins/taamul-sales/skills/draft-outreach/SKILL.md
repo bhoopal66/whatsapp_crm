@@ -175,7 +175,10 @@ route. With writes off (`send_message` absent), the paste-ready text is
 the output, with the chat link where known. Several recipients at once
 go through `send_broadcast`, with its template chosen from
 `list_templates` as above, only when the user explicitly asks, with its
-confirm.
+confirm. Ask once who should handle the replies: when the user names
+someone, find their `user_id` with `list_members` and pass it as
+`reply_assignee_id` (each first reply is assigned to them), and show
+that person in the confirm summary; otherwise leave it out.
 
 ## Step 5 - Output
 
