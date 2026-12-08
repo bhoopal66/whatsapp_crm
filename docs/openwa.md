@@ -103,7 +103,13 @@ days before, with the disk above the line apart from five isolated
 readings, no number was logged out. The seven numbers still linked on
 8 December all had persistent storage (`durable_storage` in the
 profile's `Preferences`). The cause was read from Chrome's source and
-fits every case; it was not reproduced with a linked phone. So:
+fits every case. It was then reproduced in a lab (8 December 2026): a
+throwaway Chrome from the gateway's image, showing WhatsApp Web's
+sign-in page from a 3 GB disk, lost all of that page's stored data
+within two minutes of free space falling 5 MB under the line, in four
+profiles of four. A fifth profile that carried the `durable_storage`
+grant kept everything for the eleven minutes its disk stayed under the
+line. It was not reproduced with a linked phone. So:
 
 - Warn well above the line. The reference server warns under 10 GB free
   and removes re-creatable files then (a check every ten minutes).
@@ -196,15 +202,21 @@ fail: three scans of codes from sessions that had waited 13 minutes,
 codes from sessions under three minutes old all linked. So the CRM does
 two things:
 
-- **Scan again** stops a session that is already showing a code, unless
-  the CRM itself started it in the last three minutes, and starts it
-  again. The code on screen always comes from a browser just launched.
-- Every five minutes the health sweep stops (`POST /stop`) the session
-  of a logged-out number that has waited ten minutes with nobody
-  pressing Scan again. Its browser closes and OpenWA stops retrying; the
-  number stays in the CRM as logged out, and Scan again starts it. It
-  asks the gateway first and never stops a session the gateway holds a
-  phone for.
+- **Scan again** stops a session that is already showing a code and
+  holds no phone, unless the CRM itself started it in the last three
+  minutes, and starts it again. The code on screen always comes from a
+  browser just launched. Two people pressing at the same moment restart
+  it once.
+- Every five minutes the health sweep asks the gateway which sessions
+  are waiting for a scan (no phone, and showing a code or starting).
+  One that has waited ten minutes, belongs to a number that was linked
+  before, and for which nobody pressed Scan again in those ten minutes
+  is stopped (`POST /stop`): its browser closes and OpenWA stops
+  retrying. That covers a number whose start keeps failing too. The
+  number stays in the CRM as logged out, and Scan again starts it. The
+  sweep reads the session once more just before it stops it, never stops
+  one that holds a phone or is linking, and stops at most three in one
+  run.
 
 **If Scan again never shows a code.** A scan that fails while the disk
 is nearly full can leave the number's browser folder half-built (twice
