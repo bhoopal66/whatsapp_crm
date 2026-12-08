@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyResult,
+  nextMembersAsk,
   nextPollDelay,
   NO_SNAPSHOT_POLL_MS,
   POLL_MS,
+  type MembersAsk,
   type MonitorState,
   type PollResult,
 } from './poll';
@@ -79,4 +81,24 @@ describe('applyResult', () => {
     const next = applyResult(showing, { kind: 'unauthorized' });
     expect(next).toEqual({ load: { kind: 'failed' }, refreshFailed: false });
   });
+});
+
+describe('nextMembersAsk', () => {
+  const events = ['start', 'settled', 'aborted'] as const;
+  const expected: Record<
+    MembersAsk,
+    Record<(typeof events)[number], MembersAsk>
+  > = {
+    idle: { start: 'asking', settled: 'idle', aborted: 'idle' },
+    asking: { start: 'asking', settled: 'done', aborted: 'idle' },
+    done: { start: 'done', settled: 'done', aborted: 'done' },
+  };
+
+  for (const state of ['idle', 'asking', 'done'] as const) {
+    for (const event of events) {
+      it(`${state} + ${event} -> ${expected[state][event]}`, () => {
+        expect(nextMembersAsk(state, event)).toBe(expected[state][event]);
+      });
+    }
+  }
 });

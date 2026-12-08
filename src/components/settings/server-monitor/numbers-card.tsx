@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertTriangle, CircleCheck, CircleSlash } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -53,6 +53,7 @@ export function NumbersCard({
   cores,
   memberName,
   fmt,
+  behind = null,
 }: {
   gateway: MonitorGatewayView;
   services: ServiceSample[];
@@ -60,8 +61,15 @@ export function NumbersCard({
   cores: number;
   memberName: (userId: string) => string;
   fmt: MonitorFormat;
+  /**
+   * Set when the numbers' figures are more than three rounds older than
+   * the snapshot: when they were measured on the browser's clock, and the
+   * instant to count from.
+   */
+  behind?: { at: Date; now: Date } | null;
 }) {
   const t = useTranslations('Settings.serverMonitor');
+  const format = useFormatter();
   const service = gateway.service
     ? services.find((s) => s.key === gateway.service)
     : undefined;
@@ -220,7 +228,16 @@ export function NumbersCard({
 
         <div className="text-muted-foreground space-y-1 text-xs">
           <p>{t('providerNote')}</p>
-          <p>{t('measuredNote')}</p>
+          {behind ? (
+            <p className="text-warning flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              {t('measuredBehind', {
+                ago: format.relativeTime(behind.at, behind.now),
+              })}
+            </p>
+          ) : (
+            <p>{t('measuredNote')}</p>
+          )}
         </div>
       </CardContent>
     </Card>

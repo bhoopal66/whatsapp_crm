@@ -95,12 +95,16 @@ function view(over: Partial<ServerMonitorView> = {}): ServerMonitorView {
   };
 }
 
-function render(v: ServerMonitorView) {
+function render(
+  v: ServerMonitorView,
+  numbersBehind?: { at: Date; now: Date } | null
+) {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       <ServerMonitorFigures
         view={v}
         memberName={(id) => (id === 'u1' ? 'Mariam Haddad' : 'Unknown')}
+        numbersBehind={numbersBehind}
       />
     </NextIntlClientProvider>
   );
@@ -123,6 +127,19 @@ describe('ServerMonitorFigures', () => {
       gateway: { ...base.gateway!, others: { count: 3, mem: 2 * GB } },
     });
     expect(render(withOthers)).toContain('Other numbers on this server');
+  });
+
+  it('says how old the numbers figures are only when they are behind', () => {
+    const now = new Date(AT);
+    const old = render(view(), { at: new Date(AT - 10 * 60_000), now });
+    expect(old).toContain(
+      'These figures were measured 10 minutes ago. The numbers could not be measured since.'
+    );
+    expect(old).not.toContain('Measured about once a minute.');
+    expect(old).toContain('Numbers on Whapi or Meta run on the provider');
+    const current = render(view());
+    expect(current).toContain('Measured about once a minute.');
+    expect(current).not.toContain('could not be measured since');
   });
 
   it('has no WhatsApp section without a gateway', () => {

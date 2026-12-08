@@ -7,6 +7,7 @@ import {
   level,
   memUsed,
   numberRunState,
+  numbersBehindMs,
   roundHourTicks,
   serverCpuShare,
   serviceLabelKey,
@@ -355,5 +356,46 @@ describe('seriesSummary', () => {
 
   it('is null for an empty series', () => {
     expect(seriesSummary([])).toBeNull();
+  });
+});
+
+describe('numbersBehindMs', () => {
+  const AT = 1_800_000_000_000;
+  const v = (behind: number, intervalMs = 60_000) => ({
+    at: AT,
+    intervalMs,
+    gateway: { measuredAt: AT - behind },
+  });
+
+  it('is null without a gateway', () => {
+    expect(
+      numbersBehindMs({ at: AT, intervalMs: 60_000, gateway: null })
+    ).toBeNull();
+  });
+
+  it('is null when measured at the same time, or 60 s behind', () => {
+    expect(numbersBehindMs(v(0))).toBeNull();
+    expect(numbersBehindMs(v(60_000))).toBeNull();
+  });
+
+  it('is null at exactly three rounds, the difference just over it', () => {
+    expect(numbersBehindMs(v(180_000))).toBeNull();
+    expect(numbersBehindMs(v(180_001))).toBe(180_001);
+  });
+
+  it('scales the limit with a 5-minute interval (15 min)', () => {
+    expect(numbersBehindMs(v(900_000, 300_000))).toBeNull();
+    expect(numbersBehindMs(v(900_001, 300_000))).toBe(900_001);
+  });
+
+  it('is null for a negative or non-finite difference', () => {
+    expect(numbersBehindMs(v(-5_000_000))).toBeNull();
+    expect(
+      numbersBehindMs({
+        at: AT,
+        intervalMs: 60_000,
+        gateway: { measuredAt: NaN },
+      })
+    ).toBeNull();
   });
 });
