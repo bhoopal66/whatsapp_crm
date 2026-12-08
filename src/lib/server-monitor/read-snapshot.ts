@@ -51,7 +51,12 @@ export async function readSnapshot(
   try {
     handle = await fs.open(
       file,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+      // O_NOCTTY: a terminal device put in the file's place must never
+      // become the server's controlling terminal.
+      constants.O_RDONLY |
+        constants.O_NOFOLLOW |
+        constants.O_NONBLOCK |
+        constants.O_NOCTTY
     );
   } catch (e) {
     const code = (e as NodeJS.ErrnoException)?.code;

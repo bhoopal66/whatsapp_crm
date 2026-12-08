@@ -200,6 +200,18 @@ describe('GET /api/server-monitor', () => {
     expect(logged).not.toContain('secret');
   });
 
+  it('does not count a caller of an unlisted workspace against the rate limit', async () => {
+    h.ctx = { accountId: OTHER, userId: 'user-1' };
+    for (let i = 0; i < RATE_LIMITS.serverMonitor.limit + 2; i++) {
+      const res = await GET();
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: 'not_available' });
+    }
+    // Had the limiter seen those calls, this person would now be held back.
+    h.ctx = { accountId: ALLOWED, userId: 'user-1' };
+    expect((await GET()).status).toBe(200);
+  });
+
   it('limits how often one person can ask, after the two gates', async () => {
     for (let i = 0; i < RATE_LIMITS.serverMonitor.limit; i++) {
       expect((await GET()).status).toBe(200);

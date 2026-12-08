@@ -45,12 +45,10 @@ function gatewayView(
   const gateway = snapshot.gateway;
   if (gateway === null && rows.length === 0) return null;
 
-  const sessions = new Map(
-    (gateway?.sessions ?? []).map((s) => [s.id.toLowerCase(), s])
-  );
+  const sessions = new Map((gateway?.sessions ?? []).map((s) => [s.id, s]));
   const matched = new Set<string>();
   const numbers: MonitorNumber[] = rows.map((row) => {
-    const sessionId = row.phone_number_id?.toLowerCase() ?? '';
+    const sessionId = row.phone_number_id ?? '';
     const session = sessions.get(sessionId);
     if (session) matched.add(sessionId);
     const personal = row.is_personal === true;

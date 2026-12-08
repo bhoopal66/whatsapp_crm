@@ -74,7 +74,7 @@ describe('buildView', () => {
         row({ id: 'cfg-1', phone_number_id: S1 }),
         row({
           id: 'cfg-2',
-          phone_number_id: S2.toUpperCase(),
+          phone_number_id: S2,
           label: '  HR  ',
         }),
       ],
@@ -118,6 +118,34 @@ describe('buildView', () => {
     expect(view.gateway?.otherMem).toBe(250_000_000);
     expect(view.gateway?.service).toBe('openwa-api');
     expect(view.gateway?.measuredAt).toBe(AT - 30_000);
+  });
+
+  it('matches a session id exactly, so ids that differ only in letter case stay two browsers', () => {
+    const LOWER = 'abcdef00-0000-4000-8000-00000000abcd';
+    const UPPER = LOWER.toUpperCase();
+    const view = buildView(
+      snapshot({
+        gateway: {
+          at: AT,
+          service: 'openwa-api',
+          sessions: [
+            { id: LOWER, mem: 100, procs: 1, tasks: 10, cpuPct: 1 },
+            { id: UPPER, mem: 900, procs: 9, tasks: 90, cpuPct: 9 },
+          ],
+          otherMem: 0,
+        },
+      }),
+      [row({ id: 'cfg-1', phone_number_id: UPPER })],
+      AT
+    );
+    expect(view.gateway?.numbers[0]).toMatchObject({
+      running: true,
+      mem: 900,
+      procs: 9,
+      tasks: 90,
+      cpuPct: 9,
+    });
+    expect(view.gateway?.others).toEqual({ count: 1, mem: 100 });
   });
 
   it('never lets a gateway session id out', () => {
