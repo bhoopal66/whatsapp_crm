@@ -2137,3 +2137,9 @@ jobs:
       # one, and not once they are deactivated. Rolled back.
       - name: Verify broadcast reply assignee (404)
         run: supabase db query --local --file supabase/ci/verify-broadcast-reply-assignee.sql
+
+      # Migration 408: a broadcast skips numbers with an active chat or an
+      # open case. The wizard's set answer and the delivery's per-recipient
+      # answer are compared contact by contact. Rolled back.
+      - name: Verify broadcast skip active (408)
+        run: supabase db query --local --file supabase/ci/verify-broadcast-skip-active.sql
