@@ -19,6 +19,12 @@ and polish.
 - **What the bubble says.** When a customer's file has not come through, the bubble says what to do: "Document did not come through. Ask the customer to send it again." (English, Arabic and Korean). Before, it said "Document unavailable".
 - **For the administrator:** `scripts/repair-whapi-media.ts` looks for customer files that are still missing and fetches the ones the gateway holds now (it only looks unless run with `--apply`). It covers the last day unless told to go further back, up to 30 days (`--hours`): the app covers the last day by itself, so the tool is for older files and for checking. See `docs/whapi.md` → Media.
 
+### Fixed: WhatsApp numbers on OpenWA that would not link again
+
+- **Scan again shows a fresh code.** After WhatsApp logged a phone out, the gateway kept that number's session waiting, and a code scanned from a session that had waited failed at once (three of three in our records, against ten of ten that linked from a session under three minutes old). Scan again now restarts a waiting session before it shows the code.
+- **A number nobody is scanning is put to sleep.** A logged-out number kept a browser running on the gateway and asked WhatsApp for a new code about every 35 seconds until someone scanned it or the gateway restarted (54 hours for three numbers in December 2026). The app now stops such a session after ten minutes. The number stays listed as logged out and Scan again wakes it; a number with a linked phone is never stopped.
+- **For whoever runs the server:** if Scan again never shows a code for one number, see **If Scan again never shows a code** in `docs/openwa.md`.
+
 ### For whoever runs the server: numbers on OpenWA that kept being logged out
 
 - **Keep at least 10 GB of disk free.** Nothing in the app changed. Numbers linked through an OpenWA gateway were logged out again and again (six times in four days, 4–7 December 2026) because the server's disk ran under 2 GB free: below that line Chrome deletes a site's saved data, WhatsApp Web's link to the phone included, and the number is logged out at its next page reload or gateway restart. `docs/openwa.md` (**Keep at least 10 GB of disk free**) has the rule, how it was traced and what to set up; `docs/monitoring.md` has a new **Free disk space** section.
