@@ -258,6 +258,16 @@ change ships as: new numbered
 migration + a **Migration required** note in `CHANGELOG.md` + updated TS
 mirrors of any SQL predicate.
 
+A function that other functions call and no client may lives in the
+schema `private` (407), which the API does not expose: never add it to the
+exposed schemas (`PGRST_DB_SCHEMAS`), and grant it to `authenticated` only
+when a `public` function calls it as the caller. Under row-level security
+a condition of the query becomes an index condition only if it is
+LEAKPROOF (`=` on a plain column is; a function over the column, or
+`LIKE`, is not): anything else is tested after the policy, on every row
+the policy passes (382's check took 980 ms that way). Read such a plan
+as a signed-in person, never as the owner.
+
 Files carry no BEGIN/COMMIT, and a hand apply runs in autocommit, so a
 migration that can refuse itself on existing data runs every refusal scan
 in one block **before its first DDL** (130 once left a half-applied schema

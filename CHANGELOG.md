@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Fixed: customer files and contact pictures that opened slowly
+
+- **A picture, voice note or document opens at once.** Before a customer's file is shown, the app checks that the person can see the chat it belongs to. For agents and team leaders that check took about a second a file (980 ms on average on 2026-12-08, most of it for the contact pictures of the inbox list). It now takes a few milliseconds. Who can open which file has not changed.
+- **Migration required:** `407_customer_media_lookup.sql`. Apply it as the role that bypasses row-level security (`postgres` on Supabase), as with 087 and 088; otherwise it refuses before it changes anything. It adds a schema, `private`, for a function no client may call: never list `private` among the API's exposed schemas (`PGRST_DB_SCHEMAS`). `382_chat_media_per_chat.sql` changed with it (once 407 is applied, 382 no longer defines the check); a database that already has 382 needs only 407.
+
 ### Fixed: a customer's file that showed "unavailable"
 
 - **Files that reach the gateway late.** A document, photo, video or voice note can reach the app before the Whapi gateway holds the file (on 2026-12-07 two forwarded PDFs were held half an hour after their messages). The chat showed "Document unavailable" and stayed that way, because the app asked for the file once. It now asks again: every five minutes in the message's first hour, every half hour until it is six hours old, every two hours until it is a day old. A file that turns up is stored, appears in the chat and is filed in the customer's documents as if it had arrived on time.

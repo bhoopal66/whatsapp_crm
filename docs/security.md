@@ -460,6 +460,18 @@ and stay open to the workspace's staff.
   only) returns to the earlier rule, any staff member of the workspace,
   should a screen turn out to need a file the check refuses. The log
   line names the folder to look at.
+- **How it stays fast (migration 407).** The check first asks
+  `private.customer_media_rows(path)` which rows name the file, then
+  reads those rows, by primary key, under the caller's row-level
+  security. The lookup decides nothing: each branch still checks that
+  the row names the file, so a lookup that named every row would change
+  no answer (`verify-chat-media-per-chat.sql` runs it that way). It runs
+  past row-level security, so it lives in the schema `private`, which
+  the API does not serve. **Never add `private` to the exposed schemas**
+  (`PGRST_DB_SCHEMAS`): asked directly, the lookup would tell someone
+  whether a path is in use. Without the lookup the check refuses
+  (SQLSTATE 55000) and customer files do not open; it never falls back
+  to the workspace rule.
 - **Not changed:** gateways and the public API still get signed links
   (an API key is workspace-wide by design), and server readers still use
   the service key.
