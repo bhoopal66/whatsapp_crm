@@ -465,13 +465,18 @@ and stay open to the workspace's staff.
   reads those rows, by primary key, under the caller's row-level
   security. The lookup decides nothing: each branch still checks that
   the row names the file, so a lookup that named every row would change
-  no answer (`verify-chat-media-per-chat.sql` runs it that way). It runs
+  no answer (`verify-chat-media-per-chat.sql` runs it that way, with a
+  row in each of the seven tables). It runs
   past row-level security, so it lives in the schema `private`, which
   the API does not serve. **Never add `private` to the exposed schemas**
   (`PGRST_DB_SCHEMAS`): asked directly, the lookup would tell someone
-  whether a path is in use. Without the lookup the check refuses
-  (SQLSTATE 55000) and customer files do not open; it never falls back
-  to the workspace rule.
+  whether a path is in use. Without the lookup, or with one that does not
+  fit the tables, the check refuses (SQLSTATE 55000) and customer files
+  do not open; it never falls back to the workspace rule. One thing a
+  signed-in person can still learn by timing the check: whether some row
+  names a path they already know in full (the check is quicker when none
+  does). Paths hold the workspace id and a random name, so there is
+  nothing to guess with.
 - **Not changed:** gateways and the public API still get signed links
   (an API key is workspace-wide by design), and server readers still use
   the service key.

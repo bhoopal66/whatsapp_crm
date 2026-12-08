@@ -169,69 +169,78 @@ BEGIN
   END IF;
 
   -- /api/media reads "function does not exist" (42883) as "382 is not
-  -- applied" and falls back to the workspace rule. A missing LOOKUP must
-  -- never read as that: refuse, under a code of its own.
-  IF to_regprocedure('private.customer_media_rows(text)') IS NULL THEN
-    RAISE EXCEPTION 'customer_media_visible: its lookup private.customer_media_rows is missing (migration 407)'
-      USING ERRCODE = 'object_not_in_prerequisite_state';
-  END IF;
+  -- applied" and falls back to the workspace rule. Nothing in here may
+  -- ever read as that. A missing lookup refuses under a code of its own,
+  -- and so does anything else that raises 42883 below: a lookup dropped
+  -- between the test and the call, or one whose ids are of another type
+  -- than the table's ("operator does not exist" is the same code).
+  BEGIN
+    IF to_regprocedure('private.customer_media_rows(text)') IS NULL THEN
+      RAISE EXCEPTION 'customer_media_visible: its lookup private.customer_media_rows is missing (migration 407)'
+        USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
 
-  SELECT * INTO r FROM private.customer_media_rows(p_path);
+    SELECT * INTO r FROM private.customer_media_rows(p_path);
 
-  IF cardinality(r.message_ids) > 0 THEN
-    IF EXISTS (SELECT 1 FROM public.messages m
-                WHERE m.id = ANY (r.message_ids)
-                  AND public.customer_media_key(m.media_url) = p_path) THEN
-      RETURN true;
+    IF cardinality(r.message_ids) > 0 THEN
+      IF EXISTS (SELECT 1 FROM public.messages m
+                  WHERE m.id = ANY (r.message_ids)
+                    AND public.customer_media_key(m.media_url) = p_path) THEN
+        RETURN true;
+      END IF;
     END IF;
-  END IF;
-  IF cardinality(r.document_ids) > 0 THEN
-    IF EXISTS (SELECT 1 FROM public.customer_documents d
-                WHERE d.id = ANY (r.document_ids)
-                  AND public.customer_media_key(d.media_url) = p_path) THEN
-      RETURN true;
+    IF cardinality(r.document_ids) > 0 THEN
+      IF EXISTS (SELECT 1 FROM public.customer_documents d
+                  WHERE d.id = ANY (r.document_ids)
+                    AND public.customer_media_key(d.media_url) = p_path) THEN
+        RETURN true;
+      END IF;
     END IF;
-  END IF;
-  IF cardinality(r.group_message_ids) > 0 THEN
-    IF EXISTS (SELECT 1 FROM public.whatsapp_group_messages g
-                WHERE g.id = ANY (r.group_message_ids)
-                  AND public.customer_media_key(g.media ->> 'link') = p_path) THEN
-      RETURN true;
+    IF cardinality(r.group_message_ids) > 0 THEN
+      IF EXISTS (SELECT 1 FROM public.whatsapp_group_messages g
+                  WHERE g.id = ANY (r.group_message_ids)
+                    AND public.customer_media_key(g.media ->> 'link') = p_path) THEN
+        RETURN true;
+      END IF;
     END IF;
-  END IF;
-  IF cardinality(r.submission_message_ids) > 0 THEN
-    IF EXISTS (SELECT 1 FROM public.submission_group_messages s
-                WHERE s.id = ANY (r.submission_message_ids)
-                  AND public.customer_media_key(s.media ->> 'link') = p_path) THEN
-      RETURN true;
+    IF cardinality(r.submission_message_ids) > 0 THEN
+      IF EXISTS (SELECT 1 FROM public.submission_group_messages s
+                  WHERE s.id = ANY (r.submission_message_ids)
+                    AND public.customer_media_key(s.media ->> 'link') = p_path) THEN
+        RETURN true;
+      END IF;
     END IF;
-  END IF;
-  IF cardinality(r.contact_ids) > 0 THEN
-    IF EXISTS (SELECT 1 FROM public.contacts c
-                WHERE c.id = ANY (r.contact_ids)
-                  AND public.customer_media_key(c.avatar_url) = p_path) THEN
-      RETURN true;
+    IF cardinality(r.contact_ids) > 0 THEN
+      IF EXISTS (SELECT 1 FROM public.contacts c
+                  WHERE c.id = ANY (r.contact_ids)
+                    AND public.customer_media_key(c.avatar_url) = p_path) THEN
+        RETURN true;
+      END IF;
     END IF;
-  END IF;
-  IF cardinality(r.template_ids) > 0 THEN
-    IF EXISTS (SELECT 1 FROM public.message_templates t
-                WHERE t.id = ANY (r.template_ids)
-                  AND public.customer_media_key(t.header_media_url) = p_path) THEN
-      RETURN true;
+    IF cardinality(r.template_ids) > 0 THEN
+      IF EXISTS (SELECT 1 FROM public.message_templates t
+                  WHERE t.id = ANY (r.template_ids)
+                    AND public.customer_media_key(t.header_media_url) = p_path) THEN
+        RETURN true;
+      END IF;
     END IF;
-  END IF;
-  IF cardinality(r.broadcast_ids) > 0 THEN
-    IF EXISTS (SELECT 1 FROM public.broadcasts b
-                WHERE b.id = ANY (r.broadcast_ids)
-                  AND public.customer_media_key(b.header_media_url) = p_path) THEN
-      RETURN true;
+    IF cardinality(r.broadcast_ids) > 0 THEN
+      IF EXISTS (SELECT 1 FROM public.broadcasts b
+                  WHERE b.id = ANY (r.broadcast_ids)
+                    AND public.customer_media_key(b.header_media_url) = p_path) THEN
+        RETURN true;
+      END IF;
     END IF;
-  END IF;
 
-  -- Its uploader, before any row names it (a composer preview). 283's
-  -- restrictive policy leaves the storage row to its owner alone.
-  RETURN EXISTS (SELECT 1 FROM storage.objects o
-                  WHERE o.bucket_id = 'chat-media' AND o.name = p_path);
+    -- Its uploader, before any row names it (a composer preview). 283's
+    -- restrictive policy leaves the storage row to its owner alone.
+    RETURN EXISTS (SELECT 1 FROM storage.objects o
+                    WHERE o.bucket_id = 'chat-media' AND o.name = p_path);
+  EXCEPTION
+    WHEN undefined_function THEN
+      RAISE EXCEPTION 'customer_media_visible: its lookup private.customer_media_rows does not fit (migration 407): %', SQLERRM
+        USING ERRCODE = 'object_not_in_prerequisite_state';
+  END;
 END
 $$;
 COMMENT ON FUNCTION public.customer_media_visible(text) IS
