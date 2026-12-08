@@ -99,6 +99,24 @@ cases.
   the amount, the note and the column are hidden (the CSV columns are
   left empty).
 
+## Expected commission
+
+What Taamul expects to earn on the Approved cases of the cohort.
+
+- **The rate.** One commission rate (a percentage) per bank, set by
+  owners and admins in Settings -> Cases. A bank with no rate has none.
+- **The sum.** Each Approved case's amount times its bank's rate,
+  rounded per case to 2 decimals, then added up. The bank filter
+  applies as for the approved amount.
+- **No rate.** Approved cases at a bank with no rate add nothing and
+  are counted in a note ("N approved cases are at banks with no
+  commission rate"). Cases with no amount count in neither note.
+- **Revenue, not profit.** No costs are subtracted.
+- **Where it shows.** Beside the approved amount, and in an "Expected
+  commission (AED)" column in each breakdown table and the bank table.
+- **Needs migration 411.** Without it the figure, the note and the
+  column are hidden.
+
 ## Breakdowns
 
 Under the funnel, the same stages are split by lead source, by agent,

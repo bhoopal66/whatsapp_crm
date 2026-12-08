@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: expected commission on the funnel report
+
+- **Rates.** Owners and admins can set Taamul's commission rate (%) per bank in Settings -> Cases. Agents and bank guests never see it.
+- **What it shows.** Reports -> Funnel adds **Expected commission (AED)** beside the approved amount, in every breakdown table and the bank table, and two CSV columns (**Expected commission**, **Approved without commission rate**). Each approved case's amount times its bank's rate, rounded per case to 2 decimals. It is revenue, not profit.
+- **Banks with no rate** add nothing; the page says how many approved cases are at such banks.
+- **Before migration 411** the rate fields show "Commission rates need migration 411" and the report is unchanged.
+- **Migration required:** `411_bank_commission_rates.sql`. Apply it after 409, as a superuser or a role with BYPASSRLS.
+
 ### Added: approved amount on the funnel report
 
 - **What it shows.** Reports → Funnel now totals the financing amount (AED) of the Approved cases in the period's cohort: beside the funnel, in a new **Approved amount (AED)** column in every breakdown table and the bank table, and in two new CSV columns (**Approved amount**, **Approved without amount**).

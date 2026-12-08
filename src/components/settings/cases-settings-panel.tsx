@@ -32,6 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConfirmDialog } from '@/components/ui-ext/confirm-dialog';
+import { BankCommissionCard } from '@/components/settings/bank-commission-card';
 import { useCan } from '@/hooks/use-can';
 import {
   BANK_CODE_RE,
@@ -470,6 +471,8 @@ export function CasesSettingsPanel() {
               )}
             </CardContent>
           </Card>
+
+          <BankCommissionCard banks={banks} />
 
           {bank ? (
             <div className="space-y-4">

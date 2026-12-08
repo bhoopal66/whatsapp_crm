@@ -483,10 +483,27 @@ function FunnelBars({ report }: { report: FunnelReport }) {
               {formatAmount(money.approvedAmount)}
             </span>
           </div>
+          {money.expectedCommission !== null && (
+            <div className="mt-1 flex items-baseline justify-between gap-3 text-sm">
+              <span className="text-foreground font-medium">
+                {t('expectedCommissionTotal')}
+              </span>
+              <span className="text-foreground font-semibold tabular-nums">
+                {formatAmount(money.expectedCommission)}
+              </span>
+            </div>
+          )}
           {money.approvedWithoutAmount > 0 && (
             <p className="text-muted-foreground mt-1 text-xs">
               {t('approvedWithoutAmountNote', {
                 count: money.approvedWithoutAmount,
+              })}
+            </p>
+          )}
+          {(money.approvedWithoutRate ?? 0) > 0 && (
+            <p className="text-muted-foreground mt-1 text-xs">
+              {t('approvedWithoutRateNote', {
+                count: money.approvedWithoutRate ?? 0,
               })}
             </p>
           )}
@@ -585,6 +602,7 @@ function BreakdownTable({
   const t = useTranslations('FunnelReport');
   // Every row carries the keys or none does (migration 409).
   const showMoney = rows.some((r) => r.money);
+  const showCommission = rows.some((r) => r.money?.expectedCommission != null);
   return (
     <Card title={title}>
       {rows.length === 0 ? (
@@ -616,6 +634,14 @@ function BreakdownTable({
                     {t('approvedAmountColumn')}
                   </th>
                 )}
+                {showCommission && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2 text-end font-medium whitespace-nowrap"
+                  >
+                    {t('expectedCommissionColumn')}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -643,6 +669,13 @@ function BreakdownTable({
                       {r.money ? formatAmount(r.money.approvedAmount) : ''}
                     </td>
                   )}
+                  {showCommission && (
+                    <td className="text-foreground px-3 py-2 text-end tabular-nums">
+                      {r.money?.expectedCommission != null
+                        ? formatAmount(r.money.expectedCommission)
+                        : ''}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -656,6 +689,7 @@ function BreakdownTable({
 function BankTable({ rows }: { rows: FunnelBankRow[] }) {
   const t = useTranslations('FunnelReport');
   const showMoney = rows.some((r) => r.money);
+  const showCommission = rows.some((r) => r.money?.expectedCommission != null);
   return (
     <Card title={t('breakdown.byBank')} hint={t('breakdown.bankHint')}>
       {rows.length === 0 ? (
@@ -687,6 +721,14 @@ function BankTable({ rows }: { rows: FunnelBankRow[] }) {
                     {t('approvedAmountColumn')}
                   </th>
                 )}
+                {showCommission && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2 text-end font-medium whitespace-nowrap"
+                  >
+                    {t('expectedCommissionColumn')}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -712,6 +754,13 @@ function BankTable({ rows }: { rows: FunnelBankRow[] }) {
                   {showMoney && (
                     <td className="text-foreground px-3 py-2 text-end tabular-nums">
                       {r.money ? formatAmount(r.money.approvedAmount) : ''}
+                    </td>
+                  )}
+                  {showCommission && (
+                    <td className="text-foreground px-3 py-2 text-end tabular-nums">
+                      {r.money?.expectedCommission != null
+                        ? formatAmount(r.money.expectedCommission)
+                        : ''}
                     </td>
                   )}
                 </tr>
