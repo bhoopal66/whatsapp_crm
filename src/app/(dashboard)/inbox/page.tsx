@@ -36,6 +36,7 @@ import {
   applyActiveAvatars,
   applyFullRow,
   openConversation,
+  openChatDeltaPatch,
   patchActiveChat,
   rereadFullRow,
   type ActiveChat,
@@ -1103,12 +1104,13 @@ export function InboxPageInner({
             : merged;
         });
         // A count bumped while events were lost reaches the open chat
-        // too, or nothing would reset it.
+        // too, or nothing would reset it; so does a new assignee, which
+        // its header names (`openChatDeltaPatch`).
         setActiveChat((prev) => {
-          const row = prev && loaded.find((c) => c.id === prev.row.id);
-          return row && row.unread_count !== prev.row.unread_count
-            ? patchActiveChat(prev, row.id, { unread_count: row.unread_count })
-            : prev;
+          if (!prev) return prev;
+          const row = loaded.find((c) => c.id === prev.row.id);
+          const patch = row ? openChatDeltaPatch(prev.row, row) : null;
+          return patch ? patchActiveChat(prev, prev.row.id, patch) : prev;
         });
         return;
       }
