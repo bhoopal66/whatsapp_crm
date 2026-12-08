@@ -20,7 +20,6 @@ const BASE: InboxListQuestion = {
   campaignOnly: false,
   aiLive: true,
   restrictToUserId: null,
-  restrictToChannelIds: [],
   restrictToConversationIds: [],
   status: 'all',
   chatTagIds: [],
@@ -40,7 +39,6 @@ describe('inboxListQuestion', () => {
     ['campaign inbox', { campaignOnly: true }],
     ['AI live', { aiLive: false }],
     ['personal scope', { restrictToUserId: 'u1' }],
-    ['allocated numbers', { restrictToChannelIds: ['ch1'] }],
     ['shared chats', { restrictToConversationIds: ['c1'] }],
     ['unread', { status: 'unread' }],
     ['chat tag', { chatTagIds: ['t1'] }],
@@ -77,7 +75,6 @@ describe('inboxListQuestion', () => {
           true,
           null,
           [],
-          [],
           'all',
           [],
           null,
@@ -100,7 +97,6 @@ describe('inboxListQuestion', () => {
       inboxListQuestion({
         ...BASE,
         chatTagIds: ['b', 'a'],
-        restrictToChannelIds: ['y', 'x'],
         restrictToConversationIds: ['2', '1'],
         insightFilters: ['upset', 'hot'],
       })
@@ -108,7 +104,6 @@ describe('inboxListQuestion', () => {
       inboxListQuestion({
         ...BASE,
         chatTagIds: ['a', 'b'],
-        restrictToChannelIds: ['x', 'y'],
         restrictToConversationIds: ['1', '2'],
         insightFilters: ['hot', 'upset'],
       })

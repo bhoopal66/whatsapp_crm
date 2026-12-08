@@ -122,9 +122,10 @@ describe('tileState with a second set', () => {
 });
 
 describe('inboxHrefFor', () => {
-  it('sends a team leader to the team inbox and everyone else to theirs', () => {
-    expect(inboxHrefFor('team_leader')).toBe('/team-inbox');
-    for (const r of ['owner', 'admin', 'agent', 'viewer', null, undefined])
+  it('sends a team leader, admin or owner to the team inbox and everyone else to theirs', () => {
+    for (const r of ['owner', 'admin', 'team_leader'])
+      expect(inboxHrefFor(r)).toBe('/team-inbox');
+    for (const r of ['agent', 'viewer', 'bank_guest', 'nope', null, undefined])
       expect(inboxHrefFor(r)).toBe('/inbox');
   });
 });

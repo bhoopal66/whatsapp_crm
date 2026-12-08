@@ -79,23 +79,24 @@ export function conversationKeysetGroup(cursor: ConversationCursor): string {
 export const MAX_SHARED_IDS_IN_FILTER = 100;
 
 /**
- * "I created it OR it was handed to me OR it is on (or pinned to) a
- * number I work" — the personal-inbox narrowing for a team leader, the
- * same grants the database's visibility rule makes (042, plus 060's
- * allocated numbers and 061's pins, and 133's coordinator shares).
- * Without the numbers, a leader allocated to a number would find its
- * chats only in the Team inbox.
+ * "My chats": assigned to me, OR my own personal chat, OR shared with me
+ * as a coordinator (migration 133) — the /inbox narrowing for everyone
+ * who has the Team view to fall back on (`narrowsToMyChats`: team
+ * leader, admin, owner). The Team inbox lists everything RLS returns.
+ *
+ * Not by ownership (`user_id`): an inbound company chat is created owned
+ * by whoever connected the number, and unassigned, so for that person
+ * (often an owner or admin) "chats I own" was nearly the whole company
+ * inbox. Not by allocated numbers either: a number's chats are the
+ * Team inbox's, until one is assigned to me. A personal chat carries
+ * `personal_owner_id` = `assigned_agent_id` = its owner; both are asked,
+ * so an unassigned personal chat still lists for its owner.
  */
 export function restrictToUserGroup(
   userId: string,
-  channelIds: readonly string[] = [],
   sharedConversationIds: readonly string[] = []
 ): string {
-  let group = `user_id.eq.${userId},assigned_agent_id.eq.${userId}`;
-  if (channelIds.length > 0) {
-    const ids = channelIds.join(',');
-    group += `,channel_id.in.(${ids}),send_channel_id.in.(${ids})`;
-  }
+  let group = `assigned_agent_id.eq.${userId},personal_owner_id.eq.${userId}`;
   // Chats shared with this person as a coordinator (migration 133) are
   // theirs too: without this a team leader's shares sat in /team-inbox
   // only.
@@ -114,10 +115,8 @@ export function restrictToUserGroup(
 /** What {@link inRestrictedInbox} reads of a row. */
 export type RestrictableRow = {
   id: string;
-  user_id?: string | null;
   assigned_agent_id?: string | null;
-  channel_id?: string | null;
-  send_channel_id?: string | null;
+  personal_owner_id?: string | null;
 };
 
 /**
@@ -128,14 +127,9 @@ export type RestrictableRow = {
 export function inRestrictedInbox(
   row: RestrictableRow,
   userId: string,
-  channelIds: readonly string[] = [],
   sharedConversationIds: readonly string[] = []
 ): boolean {
-  if (row.user_id === userId || row.assigned_agent_id === userId) return true;
-  if (
-    (row.channel_id && channelIds.includes(row.channel_id)) ||
-    (row.send_channel_id && channelIds.includes(row.send_channel_id))
-  )
+  if (row.assigned_agent_id === userId || row.personal_owner_id === userId)
     return true;
   return sharedConversationIds
     .slice(0, MAX_SHARED_IDS_IN_FILTER)

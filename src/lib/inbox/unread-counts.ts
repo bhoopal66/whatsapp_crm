@@ -14,10 +14,9 @@ export type UnreadCountRow = CampaignInboxFields &
   PersonalChatRow &
   DepartmentChatRow & { unread_count?: number | null };
 
-/** A team leader's personal-inbox narrowing (`restrictToUserGroup`'s inputs). */
+/** The My chats narrowing (`restrictToUserGroup`'s inputs). */
 export interface InboxNarrowing {
   userId: string;
-  channelIds: readonly string[];
   sharedConversationIds: readonly string[];
 }
 
@@ -25,8 +24,9 @@ export interface InboxNarrowing {
  * Unread chats per list. A campaign chat the bot is answering is in the
  * Campaign inbox (migration 067), so neither count has it. `team` is
  * every other unread row RLS handed over; `inbox` is the same set,
- * narrowed when the Inbox narrows (a team leader's). Someone else's
- * personal chat (191) is in `team` only: the Inbox never lists it.
+ * narrowed when the Inbox is My chats (`narrowsToMyChats`: team leader
+ * and up). Someone else's personal chat (191) is in `team` only: the
+ * Inbox never lists it.
  * A department chat (192) is in neither, unless it is the viewer's own
  * or (below admin) of the viewer's own department, `ownDepartment`
  * (`inMainInbox`); {@link countDepartmentUnread} counts it instead.
@@ -47,12 +47,7 @@ export function countUnreadChats(
     if (isOthersPersonalChat(row, viewerId)) continue;
     if (
       !narrowing ||
-      inRestrictedInbox(
-        row,
-        narrowing.userId,
-        narrowing.channelIds,
-        narrowing.sharedConversationIds
-      )
+      inRestrictedInbox(row, narrowing.userId, narrowing.sharedConversationIds)
     )
       inbox += 1;
   }

@@ -180,17 +180,15 @@ export function canReadContact(
  * down the page; for anyone triaging other people's work it is the
  * first thing they need to see.
  *
- * `teamView` is the /team-inbox vs /inbox distinction. A team leader
- * sees their whole team through RLS (migration 044), but their
- * personal inbox narrows back to their own threads — so only the team
- * view mixes owners for them. Admins and owners triage the whole
- * account on both routes.
+ * `teamView` is the wide list (/team-inbox, or a department inbox) vs
+ * /inbox. A team leader sees their whole team through RLS (migration
+ * 044) and an admin or owner the whole account, but their /inbox is My
+ * chats (`narrowsToMyChats`) — so only the wide view mixes owners for
+ * them. An agent's list never does.
  */
 export function viewsOthersConversations(
   role: AccountRole | null,
   teamView: boolean
 ): boolean {
-  if (!role) return false;
-  if (hasMinRole(role, 'admin')) return true;
-  return role === 'team_leader' && teamView;
+  return teamView && !!role && hasMinRole(role, 'team_leader');
 }

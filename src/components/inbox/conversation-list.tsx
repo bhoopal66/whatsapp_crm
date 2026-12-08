@@ -273,19 +273,15 @@ interface ConversationListProps {
    */
   teamView?: boolean;
   /**
-   * When set, show only conversations this user owns or is assigned.
+   * When set, show only this user's "My chats": assigned to them, or
+   * their own personal chat (`restrictToUserGroup`).
    *
    * RLS already limits what comes back; this narrows it further for a
-   * viewer who can legitimately see more — a team leader, whose
-   * personal inbox would otherwise be identical to their team inbox.
-   * `null`/undefined means "whatever RLS returns".
+   * viewer who can legitimately see more — a team leader, admin or
+   * owner, whose personal inbox would otherwise be identical to their
+   * team inbox. `null`/undefined means "whatever RLS returns".
    */
   restrictToUserId?: string | null;
-  /**
-   * With `restrictToUserId`: the numbers that user works (migration
-   * 060), whose chats also belong in their personal inbox.
-   */
-  restrictToChannelIds?: readonly string[];
   /**
    * With `restrictToUserId`: chats shared with that user as a
    * coordinator (migration 133), which also belong in their personal
@@ -323,10 +319,11 @@ interface ConversationListProps {
   /**
    * Show who holds each thread, and offer the by-agent filter.
    *
-   * On for a viewer whose list mixes other people's chats — an admin
-   * on either inbox, a team leader on /team-inbox. Off for everyone
-   * else, where every row is already theirs and the name would just
-   * repeat down the page. See `viewsOthersConversations`.
+   * On for a viewer whose list mixes other people's chats — a team
+   * leader, admin or owner on /team-inbox. Off on everyone's /inbox,
+   * where every row is already theirs (My chats, or an agent's own) and
+   * the name would just repeat down the page. See
+   * `viewsOthersConversations`.
    */
   showAssignee?: boolean;
   /**
@@ -385,7 +382,6 @@ const NO_IDS: readonly string[] = [];
 /** Everything the server-side query depends on. */
 interface ListQueryParams {
   restrictToUserId: string | null;
-  restrictToChannelIds: readonly string[];
   restrictToConversationIds: readonly string[];
   ownPersonalChatsOf: string | null;
   /** The department to list, or null for the main inboxes. */
@@ -503,14 +499,9 @@ function conversationsQuery(
   }
 
   if (p.restrictToUserId) {
-    // "I created it OR it was handed to me OR it is on my number", the
-    // same grants the database's own visibility rule makes.
+    // My chats: assigned to me, my own personal chat, or shared with me.
     groups.push(
-      restrictToUserGroup(
-        p.restrictToUserId,
-        p.restrictToChannelIds,
-        p.restrictToConversationIds
-      )
+      restrictToUserGroup(p.restrictToUserId, p.restrictToConversationIds)
     );
   }
   if (p.ownPersonalChatsOf) {
@@ -699,7 +690,7 @@ function logFetchError(
 }
 
 /** Stable default, so an omitted prop does not refire the fetch. */
-const NO_CHANNELS: readonly string[] = [];
+const NO_SHARED_IDS: readonly string[] = [];
 const NO_CHAT_TAGS: readonly string[] = [];
 const NO_INSIGHT_FILTERS: readonly InsightFilter[] = [];
 
@@ -715,8 +706,7 @@ export function ConversationList({
   enabled = true,
   teamView = false,
   restrictToUserId = null,
-  restrictToChannelIds = NO_CHANNELS,
-  restrictToConversationIds = NO_CHANNELS,
+  restrictToConversationIds = NO_SHARED_IDS,
   ownPersonalChatsOf = null,
   departmentView,
   hrFilters,
@@ -1013,7 +1003,6 @@ export function ConversationList({
   const listParams = useMemo<ListQueryParams>(
     () => ({
       restrictToUserId,
-      restrictToChannelIds,
       restrictToConversationIds,
       ownPersonalChatsOf,
       department,
@@ -1034,7 +1023,6 @@ export function ConversationList({
     }),
     [
       restrictToUserId,
-      restrictToChannelIds,
       restrictToConversationIds,
       ownPersonalChatsOf,
       department,

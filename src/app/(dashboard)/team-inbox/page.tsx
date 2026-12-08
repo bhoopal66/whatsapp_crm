@@ -5,13 +5,13 @@ import { Suspense } from 'react';
 import { InboxPageInner } from '../inbox/page';
 
 /**
- * Team inbox — every conversation this team leader's people own or
- * hold.
+ * Team inbox — every conversation RLS hands a team leader, admin or
+ * owner, personal chats included.
  *
- * Same screen as /inbox, one flag apart: /inbox narrows a leader down
- * to their own threads, this one shows everything the database will
- * give them, which for a leader is their team's work (migration 044).
- * Admins see the account-wide view here, same as their /inbox.
+ * Same screen as /inbox, one flag apart: /inbox is My chats for them
+ * (`narrowsToMyChats`), this one shows everything the database will
+ * give them, which for a leader is their team's work (migration 044)
+ * and for an admin or owner the whole account's.
  */
 export default function TeamInboxPage() {
   return (

@@ -260,9 +260,10 @@ describe('viewsOthersConversations', () => {
     expect(stale('team_leader', false, true)).toBe(false);
   });
 
-  it('is on for admins and owners on both inbox routes', () => {
+  it('is on for admins and owners only in the team view', () => {
+    // Their /inbox is My chats: every row there is already theirs.
     for (const role of ['owner', 'admin'] as const) {
-      expect(viewsOthersConversations(role, false)).toBe(true);
+      expect(viewsOthersConversations(role, false)).toBe(false);
       expect(viewsOthersConversations(role, true)).toBe(true);
     }
   });

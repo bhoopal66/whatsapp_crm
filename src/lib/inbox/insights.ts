@@ -539,11 +539,11 @@ export function rowPinLabel(
 
 /**
  * Whether a row belongs in this list's personal narrowing: always with
- * none (an admin's Inbox, every Team inbox), else by
+ * none (an agent's Inbox, every Team inbox), else by
  * `inRestrictedInbox` — the same rule the list's query applies. Rows the
  * page hydrates outside a page fetch (a pin, Important, a missed
- * INSERT) pass this before they enter the list, or a team leader's
- * personal Inbox shows teammates' pinned chats.
+ * INSERT) pass this before they enter the list, or a team leader's or
+ * admin's My chats shows other people's pinned chats.
  */
 export function inPersonalInbox(
   row: RestrictableRow & PersonalChatRow & DepartmentChatRow,
@@ -565,7 +565,6 @@ export function inPersonalInbox(
   return inRestrictedInbox(
     row,
     narrowing.userId,
-    narrowing.channelIds,
     narrowing.sharedConversationIds
   );
 }

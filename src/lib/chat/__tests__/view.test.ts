@@ -302,7 +302,7 @@ describe('inboxRows', () => {
     { id: 't1', name: 'Waiting on bank', count: 3 },
     { id: 't2', name: 'Empty', count: 0 },
   ];
-  it('admin: unassigned, mine, tags with chats, on /inbox', () => {
+  it('admin: unassigned, mine, tags with chats, on /team-inbox (/inbox is My chats)', () => {
     expect(inboxRows({ role: 'admin', unassigned: 4, mine: 12, tags })).toEqual(
       [
         {
@@ -310,21 +310,21 @@ describe('inboxRows', () => {
           kind: 'unassigned',
           label: null,
           count: 4,
-          href: '/inbox?assignee=unassigned',
+          href: '/team-inbox?assignee=unassigned',
         },
         {
           id: 'mine',
           kind: 'mine',
           label: null,
           count: 12,
-          href: '/inbox?assignee=me',
+          href: '/team-inbox?assignee=me',
         },
         {
           id: 'tag:t1',
           kind: 'tag',
           label: 'Waiting on bank',
           count: 3,
-          href: '/inbox?tag=t1',
+          href: '/team-inbox?tag=t1',
         },
       ]
     );
@@ -333,6 +333,9 @@ describe('inboxRows', () => {
     expect(
       inboxRows({ role: 'team_leader', unassigned: 1, mine: 1, tags: [] })[0]
         .href
+    ).toBe('/team-inbox?assignee=unassigned');
+    expect(
+      inboxRows({ role: 'owner', unassigned: 1, mine: 1, tags: [] })[0].href
     ).toBe('/team-inbox?assignee=unassigned');
     expect(
       inboxRows({ role: 'agent', unassigned: 1, mine: 2, tags: [] })

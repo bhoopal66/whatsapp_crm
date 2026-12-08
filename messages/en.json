@@ -13794,7 +13794,8 @@
     "unread": "{count} unread team {count, plural, =1 {conversation} other {conversations}}",
     "inbox": {
       "label": "Inbox view",
-      "companyHint": "All company chats, and your own personal ones"
+      "mine": "My chats",
+      "mineHint": "Chats assigned to you, and your own personal chats"
     },
     "contacts": {
       "label": "Contacts view",

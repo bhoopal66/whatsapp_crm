@@ -13794,7 +13794,8 @@
     "unread": "{count, plural, other {읽지 않은 팀 대화 #개}}",
     "inbox": {
       "label": "받은편지함 보기",
-      "companyHint": "회사의 모든 채팅과 나의 개인 채팅"
+      "mine": "내 채팅",
+      "mineHint": "나에게 배정된 채팅과 내 개인 채팅"
     },
     "contacts": {
       "label": "연락처 보기",
