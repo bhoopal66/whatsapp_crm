@@ -67,6 +67,13 @@ export interface FunnelMoney {
   approvedAmount: string;
   /** Approved cases whose amount is NULL or 0. */
   approvedWithoutAmount: number;
+  /**
+   * Amount x the bank's commission rate (migration 411), e.g. '52.50';
+   * null when the database lacks 411 or sent junk.
+   */
+  expectedCommission: string | null;
+  /** Approved cases with an amount whose bank has no rate (411); null as above. */
+  approvedWithoutRate: number | null;
 }
 
 export type FunnelTotals = FunnelCounts & { money?: FunnelMoney | null };
@@ -147,19 +154,31 @@ function text(value: unknown): string | null {
 
 const AMOUNT_RE = /^\d+(\.\d{1,2})?$/;
 
-/** The 409 keys of a totals or breakdown row; null when absent or junk. */
+function wholeCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/**
+ * The 409 keys of a totals or breakdown row; null when absent or junk.
+ * The 411 keys ride along, each null on its own when absent or junk, so
+ * a database with 409 but not 411 keeps its amounts.
+ */
 function moneyOf(row: Record<string, unknown>): FunnelMoney | null {
   const amount = row.approved_amount;
   const without = row.approved_without_amount;
   if (typeof amount !== 'string' || !AMOUNT_RE.test(amount)) return null;
-  if (
-    typeof without !== 'number' ||
-    !Number.isInteger(without) ||
-    without < 0
-  ) {
-    return null;
-  }
-  return { approvedAmount: amount, approvedWithoutAmount: without };
+  if (!wholeCount(without)) return null;
+  const commission = row.expected_commission;
+  const withoutRate = row.approved_without_rate;
+  return {
+    approvedAmount: amount,
+    approvedWithoutAmount: without,
+    expectedCommission:
+      typeof commission === 'string' && AMOUNT_RE.test(commission)
+        ? commission
+        : null,
+    approvedWithoutRate: wholeCount(withoutRate) ? withoutRate : null,
+  };
 }
 
 function countsOf(row: Record<string, unknown>): FunnelCounts {
@@ -455,6 +474,9 @@ export interface FunnelCsvLabels {
   /** The money columns' headings (migration 409). */
   approvedAmount: string;
   approvedWithoutAmount: string;
+  /** The commission columns' headings (migration 411). */
+  expectedCommission: string;
+  approvedWithoutRate: string;
   /** A person who was removed, or a number without a label. */
   unnamed: string;
   /** A lead source's label ('none' included). */
@@ -477,12 +499,17 @@ export function funnelCsvRows(
     ...FUNNEL_METRICS.map((m) => labels.metrics[m]),
     labels.approvedAmount,
     labels.approvedWithoutAmount,
+    labels.expectedCommission,
+    labels.approvedWithoutRate,
   ];
   const rows: CsvCell[][] = [];
-  // Empty cells when the database has no 409 (money is null).
+  // Empty cells when the database has no 409 (money is null), and the
+  // commission cells empty without 411.
   const moneyCells = (money: FunnelMoney | null | undefined): CsvCell[] => [
     money?.approvedAmount ?? null,
     money?.approvedWithoutAmount ?? null,
+    money?.expectedCommission ?? null,
+    money?.approvedWithoutRate ?? null,
   ];
   const countsRow = (
     section: string,

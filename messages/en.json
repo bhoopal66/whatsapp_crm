@@ -2640,7 +2640,9 @@
       "ofPrevious": "% of previous stage",
       "ofNewChats": "% of new chats",
       "approvedAmount": "Approved amount (AED)",
-      "approvedWithoutAmount": "Approved without amount"
+      "approvedWithoutAmount": "Approved without amount",
+      "expectedCommission": "Expected commission (AED)",
+      "approvedWithoutRate": "Approved without commission rate"
     }
   },
   "Settings": {
