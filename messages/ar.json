@@ -2640,7 +2640,9 @@
       "ofPrevious": "% من المرحلة السابقة",
       "ofNewChats": "% من المحادثات الجديدة",
       "approvedAmount": "المبلغ المعتمد (درهم)",
-      "approvedWithoutAmount": "معتمدة بدون مبلغ"
+      "approvedWithoutAmount": "معتمدة بدون مبلغ",
+      "expectedCommission": "العمولة المتوقعة (درهم)",
+      "approvedWithoutRate": "معتمدة بدون نسبة عمولة"
     }
   },
   "Settings": {

@@ -40,6 +40,8 @@ const labels: FunnelCsvLabels = {
   noBank: 'No bank',
   approvedAmount: 'Approved amount',
   approvedWithoutAmount: 'Approved without amount',
+  expectedCommission: 'Expected commission',
+  approvedWithoutRate: 'Approved without rate',
   unnamed: 'Unnamed',
   source: (k) => `src:${k}`,
 };
@@ -328,8 +330,24 @@ describe('funnelCsvRows', () => {
       ...FUNNEL_METRICS,
       'Approved amount',
       'Approved without amount',
+      'Expected commission',
+      'Approved without rate',
     ]);
-    expect(rows[0]).toEqual(['Total', 'All', 10, 5, 2, 1, 1, 1, 0, null, null]);
+    expect(rows[0]).toEqual([
+      'Total',
+      'All',
+      10,
+      5,
+      2,
+      1,
+      1,
+      1,
+      0,
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(rows[1]).toEqual([
       '% prev',
       'All',
@@ -338,6 +356,8 @@ describe('funnelCsvRows', () => {
       40,
       50,
       100,
+      null,
+      null,
       null,
       null,
       null,
@@ -351,6 +371,8 @@ describe('funnelCsvRows', () => {
       20,
       10,
       10,
+      null,
+      null,
       null,
       null,
       null,
@@ -370,6 +392,8 @@ describe('funnelCsvRows', () => {
       0,
       0,
       0,
+      null,
+      null,
       null,
       null,
     ]);
@@ -414,16 +438,22 @@ describe('approved amount (migration 409)', () => {
     expect(r.totals.money).toEqual({
       approvedAmount: '3500.75',
       approvedWithoutAmount: 1,
+      expectedCommission: null,
+      approvedWithoutRate: null,
     });
     expect(r.bySource[0].money).toEqual({
       approvedAmount: '0.00',
       approvedWithoutAmount: 0,
+      expectedCommission: null,
+      approvedWithoutRate: null,
     });
     expect(r.byAgent[0].money?.approvedAmount).toBe('12');
     expect(r.byNumber[0].money?.approvedAmount).toBe('7.5');
     expect(r.byBank[0].money).toEqual({
       approvedAmount: '100.00',
       approvedWithoutAmount: 2,
+      expectedCommission: null,
+      approvedWithoutRate: null,
     });
   });
 
@@ -470,17 +500,112 @@ describe('approved amount (migration 409)', () => {
       }),
       labels
     );
-    expect(header.slice(-2)).toEqual([
+    expect(header.slice(-4, -2)).toEqual([
       'Approved amount',
       'Approved without amount',
     ]);
-    expect(rows[0].slice(-2)).toEqual(['3500.75', 1]);
+    expect(rows[0].slice(-4, -2)).toEqual(['3500.75', 1]);
     // The two percentage rows have no money.
+    expect(rows[1].slice(-4, -2)).toEqual([null, null]);
+    expect(rows[2].slice(-4, -2)).toEqual([null, null]);
+    expect(rows[3].slice(-4, -2)).toEqual(['10.00', 0]);
+    expect(rows[4].slice(-4, -2)).toEqual([null, null]);
+    expect(rows[5].slice(-4, -2)).toEqual(['5.50', 2]);
+    expect(rows.every((r) => r.length === header.length)).toBe(true);
+  });
+});
+
+describe('expected commission (migration 411)', () => {
+  const money409 = { approved_amount: '1000.00', approved_without_amount: 0 };
+
+  it('reads the commission and the without-rate count on totals and rows', () => {
+    const with411 = {
+      ...money409,
+      expected_commission: '12.50',
+      approved_without_rate: 2,
+    };
+    const r = parseFunnelReport({
+      totals: with411,
+      by_source: [{ key: 'ad', ...with411 }],
+      by_agent: [{ key: null, ...with411 }],
+      by_number: [{ key: UUID, ...with411 }],
+      by_bank: [{ key: 'ADCB', ...with411 }],
+    });
+    for (const money of [
+      r.totals.money,
+      r.bySource[0].money,
+      r.byAgent[0].money,
+      r.byNumber[0].money,
+      r.byBank[0].money,
+    ])
+      expect(money).toEqual({
+        approvedAmount: '1000.00',
+        approvedWithoutAmount: 0,
+        expectedCommission: '12.50',
+        approvedWithoutRate: 2,
+      });
+  });
+
+  it('keeps the 409 amounts and nulls the commission without 411', () => {
+    const r = parseFunnelReport({ totals: money409 });
+    expect(r.totals.money).toEqual({
+      approvedAmount: '1000.00',
+      approvedWithoutAmount: 0,
+      expectedCommission: null,
+      approvedWithoutRate: null,
+    });
+  });
+
+  it.each([
+    [{ expected_commission: 12.5, approved_without_rate: -1 }],
+    [{ expected_commission: '-1.00', approved_without_rate: 1.5 }],
+    [{ expected_commission: '1.234', approved_without_rate: '2' }],
+    [{ expected_commission: '', approved_without_rate: null }],
+  ])('treats junk %j as unknown, one key at a time', (extra) => {
+    const money = parseFunnelReport({ totals: { ...money409, ...extra } })
+      .totals.money;
+    expect(money?.approvedAmount).toBe('1000.00');
+    expect(money?.expectedCommission).toBeNull();
+    expect(money?.approvedWithoutRate).toBeNull();
+  });
+
+  it('needs 409: commission keys alone are no money', () => {
+    const r = parseFunnelReport({
+      totals: { expected_commission: '5.00', approved_without_rate: 0 },
+    });
+    expect(r.totals.money).toBeNull();
+  });
+
+  it('appends two CSV columns, empty where unknown', () => {
+    const { header, rows } = funnelCsvRows(
+      parseFunnelReport({
+        totals: {
+          ...money409,
+          expected_commission: '25.00',
+          approved_without_rate: 1,
+        },
+        by_source: [{ key: 'ad', ...money409 }],
+        by_bank: [
+          {
+            key: 'ADCB',
+            ...money409,
+            expected_commission: '0.00',
+            approved_without_rate: 0,
+          },
+        ],
+      }),
+      labels
+    );
+    expect(header.slice(-2)).toEqual([
+      'Expected commission',
+      'Approved without rate',
+    ]);
+    expect(rows[0].slice(-2)).toEqual(['25.00', 1]);
     expect(rows[1].slice(-2)).toEqual([null, null]);
     expect(rows[2].slice(-2)).toEqual([null, null]);
-    expect(rows[3].slice(-2)).toEqual(['10.00', 0]);
-    expect(rows[4].slice(-2)).toEqual([null, null]);
-    expect(rows[5].slice(-2)).toEqual(['5.50', 2]);
+    // 409 without 411 on this row: the amount stays, the commission is empty.
+    expect(rows[3].slice(-4)).toEqual(['1000.00', 0, null, null]);
+    expect(rows[4].slice(-2)).toEqual(['0.00', 0]);
     expect(rows.every((r) => r.length === header.length)).toBe(true);
   });
 });

@@ -2640,7 +2640,9 @@
       "ofPrevious": "이전 단계 대비 %",
       "ofNewChats": "새 채팅 대비 %",
       "approvedAmount": "승인 금액 (AED)",
-      "approvedWithoutAmount": "금액 없는 승인 건수"
+      "approvedWithoutAmount": "금액 없는 승인 건수",
+      "expectedCommission": "예상 수수료 (AED)",
+      "approvedWithoutRate": "수수료율 없는 승인 건수"
     }
   },
   "Settings": {
