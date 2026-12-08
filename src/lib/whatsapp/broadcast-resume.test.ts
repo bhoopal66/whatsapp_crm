@@ -323,6 +323,31 @@ describe('planBroadcastResume', () => {
     expect(plan.headerMediaUrl).toBe('https://cdn.example.com/promo.jpg');
   });
 
+  it.each([
+    ['carries the active-chat period', { skip_active_days: 60 }, 60],
+    ['plans no period for a row without one', {}, null],
+    [
+      'plans no period for a row built unticked',
+      { skip_active_days: null },
+      null,
+    ],
+  ])('%s (migration 408)', async (_name, row, days) => {
+    const { plan } = await planBroadcastResume(
+      planDb(
+        {
+          broadcast: { ...BROADCAST, ...row },
+          config: CONFIG,
+          recipients: [recipient('r1', '+15551234567')],
+        },
+        {}
+      ),
+      'acct-1',
+      'bc-1',
+      'pending'
+    );
+    expect(plan.skipActiveDays).toBe(days);
+  });
+
   it('scopes to failed rows when retrying, and to both for "all"', async () => {
     const failedWrites: PlanWrites = {};
     await planBroadcastResume(

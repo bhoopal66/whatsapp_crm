@@ -45,6 +45,19 @@ export interface FakeOptions {
   ) => { code: string; message: string } | null;
   /** Called with every update that matched rows. */
   onUpdate?: (table: string, patch: Row, rows: Row[]) => void;
+  /**
+   * Answer a database function. Without it nobody is busy
+   * (`broadcast_busy_contacts`, migration 408, which every campaign asks
+   * unless the rule is switched off) and any other function fails loudly.
+   */
+  rpc?: (name: string, args: Row) => { data: unknown; error: RpcError | null };
+}
+
+type RpcError = { message: string; code?: string };
+
+function defaultRpc(name: string): { data: unknown; error: RpcError | null } {
+  if (name === 'broadcast_busy_contacts') return { data: [], error: null };
+  return { data: null, error: { message: `fake: no answer for rpc ${name}` } };
 }
 
 export function fakeDb(
@@ -52,6 +65,8 @@ export function fakeDb(
   opts: FakeOptions = {}
 ): SupabaseClient {
   return {
+    rpc: async (name: string, args: Row = {}) =>
+      opts.rpc ? opts.rpc(name, args) : defaultRpc(name),
     from(table: string) {
       const filters: ((r: Row) => boolean)[] = [];
       const orders: string[] = [];

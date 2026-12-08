@@ -669,6 +669,13 @@ export function Step4ScheduleSend({
                     })}
                   </p>
                 )}
+                {!loadingReach && reach && reach.busy > 0 && (
+                  <p className="text-muted-foreground text-sm">
+                    {t('selectAudience.activeSkipped', {
+                      count: reach.busy,
+                    })}
+                  </p>
+                )}
                 {replyAssigneeName && (
                   <p className="text-muted-foreground text-sm">
                     {t('scheduleSend.replyAssigneeConfirm', {

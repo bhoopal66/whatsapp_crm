@@ -12,6 +12,16 @@ and polish.
 
 ## [Unreleased]
 
+### Added: broadcasts skip customers who are already being talked to
+
+- **A new box in the audience step:** *Skip numbers with an active chat or an open application*. It is ticked for every new campaign.
+- **What counts.** A customer is left out when a chat of theirs had a message in the last 1, 2, 3 or 6 months (you choose; 3 months unless you change it), or when they have an application that is not closed. A customer whose last chat went quiet before that, and who has no open application, is sent the broadcast as before.
+- **Being sent a broadcast does not make a chat active.** A broadcast writes no message into the chat, so it does not hold the customer back from the next one. A customer who replies to a broadcast does have an active chat.
+- **The count shows it.** Under the estimated recipients, the audience step and the send confirmation say how many customers this rule leaves out.
+- **Checked again when the campaign is sent.** A customer who starts a chat or opens an application after the campaign was built is skipped too, and the campaign's page shows the reason beside that recipient.
+- **Untick the box** and the campaign is sent as before. A draft keeps the choice. Campaigns already scheduled are not changed, and broadcasts created through the public API are not affected.
+- **Migration required:** `408_broadcast_skip_active.sql`. Apply it before the new build is started.
+
 ### Changed: the WhatsApp inbox is My chats and Team
 
 - **My chats.** For owners, admins and team leaders the inbox's first tab is now **My chats**: the chats assigned to you, your own personal chats, and chats shared with you as a coordinator. Nothing else. Before, an owner's or admin's first tab was **Company** (every company chat), and a team leader's also held every chat they had started and every chat on a number allocated to them, whoever it was assigned to.

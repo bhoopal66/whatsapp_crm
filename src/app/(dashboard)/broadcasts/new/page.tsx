@@ -213,6 +213,7 @@ function NewBroadcastWizard() {
             compass: audience.compass,
             excludeChatTagIds: audience.excludeChatTagIds,
             skipRecentDays: audience.skipRecentDays,
+            skipActiveDays: audience.skipActiveDays,
             chatTagMatch: audience.chatTagMatch,
             bankCodes: audience.bankCodes,
             bankSource: audience.bankSource,

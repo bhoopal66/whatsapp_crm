@@ -11,6 +11,7 @@ import {
   serializeDraft,
   type DraftInput,
 } from './draft-state';
+import { normalizeSkipActiveDays } from './active-skip';
 
 const base = (audience: AudienceConfig): DraftInput => ({
   template: { name: 'promo', language: 'en' },
@@ -217,5 +218,35 @@ describe('findDraftTemplate', () => {
     ]);
     expect(await findDraftTemplate(client, ref)).toMatchObject({ id: '2' });
     expect(orders).toEqual(['created_at', 'id']);
+  });
+});
+
+describe('draft round trip: skip an active chat or an open application', () => {
+  const roundTrip = (audience: AudienceConfig) =>
+    deserializeDraft(
+      JSON.parse(JSON.stringify(serializeDraft(base(audience))))
+    )!.audience;
+
+  it('a draft saved with the box unticked reopens unticked', () => {
+    const back = roundTrip({ type: 'all', skipActiveDays: 0 });
+    expect(back.skipActiveDays).toBe(0);
+    expect(normalizeSkipActiveDays(back.skipActiveDays)).toBe(0);
+  });
+
+  it('a draft keeps the period chosen, on the list or off it', () => {
+    expect(roundTrip({ type: 'all', skipActiveDays: 180 }).skipActiveDays).toBe(
+      180
+    );
+    expect(roundTrip({ type: 'all', skipActiveDays: 45 }).skipActiveDays).toBe(
+      45
+    );
+  });
+
+  it('a draft from before the box reopens ticked at the default', () => {
+    const back = deserializeDraft({
+      v: 1,
+      audience: { type: 'all', skipRecentDays: 7 },
+    })!.audience;
+    expect(normalizeSkipActiveDays(back.skipActiveDays)).toBe(90);
   });
 });

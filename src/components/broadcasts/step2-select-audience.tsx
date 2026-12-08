@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import {
+  useEffect,
+  useId,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import type { ParsedContactRow } from '@/lib/contacts/parse-contact-csv';
@@ -48,6 +55,21 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  ACTIVE_SKIP_DEFAULT_DAYS,
+  normalizeSkipActiveDays,
+} from '@/lib/broadcasts/active-skip';
+import {
+  activeSkipAfterToggle,
+  activeSkipOptions,
+} from '@/lib/broadcasts/active-skip-options';
+import {
   Users,
   Tags,
   Filter,
@@ -73,10 +95,14 @@ const ESTIMATE_DEBOUNCE_MS = 300;
 const COMPASS_SAMPLE_SIZE = 200;
 type CustomFieldOperator = CustomFieldFilter['operator'];
 
-/** The step-2 count: who will be sent to, and the opted-out left out. */
+/**
+ * The step-2 count: who will be sent to, the opted-out left out, and
+ * those only the active-chat rule holds back.
+ */
 interface Estimate {
   recipients: number;
   optedOut: number;
+  busy: number;
 }
 
 interface Step2Props {
@@ -151,6 +177,29 @@ export function Step2SelectAudience({
   const [loadingFields, setLoadingFields] = useState(false);
   const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [loadingCount, setLoadingCount] = useState(false);
+  // "Skip numbers with an active chat or an open application": absent
+  // reads as ticked (normalizeSkipActiveDays), only a stored 0 is off.
+  const activeSkipDays = normalizeSkipActiveDays(audience.skipActiveDays);
+  const activeSkipOn = activeSkipDays > 0;
+  // The period to restore when the box is ticked again.
+  const [lastActivePeriod, setLastActivePeriod] = useState(() =>
+    activeSkipOn ? activeSkipDays : ACTIVE_SKIP_DEFAULT_DAYS
+  );
+  const shownActivePeriod = activeSkipOn ? activeSkipDays : lastActivePeriod;
+  const activeSkipId = useId();
+  const activeSkipDescId = useId();
+  const activeSkipPeriodLabelId = useId();
+  const activeSkipItems = useMemo(
+    () =>
+      activeSkipOptions(shownActivePeriod).map((o) => ({
+        value: String(o.days),
+        label:
+          o.months === null
+            ? t('selectAudience.activeSkipDays', { count: o.days })
+            : t('selectAudience.activeSkipMonths', { count: o.months }),
+      })),
+    [shownActivePeriod, t]
+  );
   const { accountId } = useAuth();
   const canEditSettings = useCan('edit-settings');
   // Chat tags pick the audience and the exclude list alike.
@@ -320,7 +369,8 @@ export function Step2SelectAudience({
   // counts what the send's `resolveAudience` will produce — the base
   // list, minus contacts whose chat carries an excluded chat tag or whom
   // the frequency cap skips, minus every customer who asked not to be
-  // messaged — so the number here is the number sent. Debounced so a
+  // messaged, minus those with an active chat or an open application
+  // while that box is ticked — so the number here is the number sent. Debounced so a
   // burst of toggles asks once.
   //
   // A Compass slice is counted from `compassTotal` (already read for
@@ -343,6 +393,7 @@ export function Step2SelectAudience({
           : {
               recipients: compassWindowSize(compassSelection, compassTotal),
               optedOut: 0,
+              busy: 0,
             }
       );
       return;
@@ -363,6 +414,7 @@ export function Step2SelectAudience({
           csvContacts: audience.csvContacts,
           excludeChatTagIds,
           skipRecentDays: audience.skipRecentDays,
+          skipActiveDays: audience.skipActiveDays,
         })
       );
     } catch (err) {
@@ -381,6 +433,7 @@ export function Step2SelectAudience({
     audience.csvContacts,
     excludeChatTagIds,
     audience.skipRecentDays,
+    audience.skipActiveDays,
     compassSelection,
     compassTotal,
   ]);
@@ -1044,6 +1097,79 @@ export function Step2SelectAudience({
         </div>
       </div>
 
+      {/* Active chat or open application — applies regardless of
+          audience type, and again to each recipient when the campaign is
+          sent (lib/broadcasts/active-skip.ts). */}
+      <div className="border-border bg-card/50 rounded-xl border p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-2 sm:flex-1">
+            <Checkbox
+              id={activeSkipId}
+              aria-describedby={activeSkipDescId}
+              checked={activeSkipOn}
+              onCheckedChange={(checked) => {
+                if (!checked) setLastActivePeriod(activeSkipDays);
+                onUpdate({
+                  ...audience,
+                  skipActiveDays: activeSkipAfterToggle(
+                    checked,
+                    lastActivePeriod
+                  ),
+                });
+              }}
+              className="mt-0.5"
+            />
+            <div className="min-w-0">
+              <label
+                htmlFor={activeSkipId}
+                className="text-foreground cursor-pointer text-sm font-medium"
+              >
+                {t('selectAudience.activeSkip')}
+              </label>
+              <p
+                id={activeSkipDescId}
+                className="text-muted-foreground mt-0.5 text-xs"
+              >
+                {t('selectAudience.activeSkipDesc')}
+              </p>
+            </div>
+          </div>
+          <div className="space-y-1 ps-6 sm:ps-0">
+            <span
+              id={activeSkipPeriodLabelId}
+              className="text-muted-foreground block text-xs"
+            >
+              {t('selectAudience.activeSkipPeriod')}
+            </span>
+            <Select
+              value={String(shownActivePeriod)}
+              onValueChange={(v) => {
+                const days = Number(v);
+                if (!Number.isFinite(days) || days <= 0) return;
+                setLastActivePeriod(days);
+                onUpdate({ ...audience, skipActiveDays: days });
+              }}
+              disabled={!activeSkipOn}
+              items={activeSkipItems}
+            >
+              <SelectTrigger
+                aria-labelledby={activeSkipPeriodLabelId}
+                className="border-border text-foreground w-36"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {activeSkipItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </div>
+
       {/* Audience Summary */}
       <div className="border-border bg-card/50 rounded-xl border p-4">
         <p className="text-foreground mb-2 text-sm font-medium">
@@ -1074,6 +1200,13 @@ export function Step2SelectAudience({
               <p className="text-muted-foreground text-xs">
                 {t('selectAudience.optedOutSkipped', {
                   count: estimate.optedOut,
+                })}
+              </p>
+            )}
+            {estimate.busy > 0 && (
+              <p className="text-muted-foreground text-xs">
+                {t('selectAudience.activeSkipped', {
+                  count: estimate.busy,
                 })}
               </p>
             )}
