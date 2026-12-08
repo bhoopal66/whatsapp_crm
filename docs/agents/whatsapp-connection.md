@@ -418,7 +418,10 @@ when the gateway holds no phone for it, it has waited 10 minutes
 Neither path ever stops a session that holds a phone, or one that is
 `authenticating` or `ready`: a stop marks the session to stay down until
 an explicit start, so a linked number stopped by mistake would not come
-back by itself. The sweep reads the session again just before each stop.
+back by itself. The sweep reads the session again just before each stop,
+three sessions a tick at most, and one sweep runs at a time. Its log
+lines carry the gateway's status and code, not its error text, which
+quotes the session id.
 
 A personal number records nothing once its owner is deactivated or
 removed: `mayRecordFor` (`personal-owner.ts`) runs before the webhook
