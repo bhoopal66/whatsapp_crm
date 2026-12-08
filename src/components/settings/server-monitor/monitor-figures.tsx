@@ -142,9 +142,12 @@ function MeterLine({
 export function ServerMonitorFigures({
   view,
   memberName,
+  numbersBehind = null,
 }: {
   view: ServerMonitorView;
   memberName: (userId: string) => string;
+  /** See `NumbersCard`'s `behind`. */
+  numbersBehind?: { at: Date; now: Date } | null;
 }) {
   const t = useTranslations('Settings.serverMonitor');
   const fmt = useMonitorFormat();
@@ -288,6 +291,7 @@ export function ServerMonitorFigures({
           cores={host.cores}
           memberName={memberName}
           fmt={fmt}
+          behind={numbersBehind}
         />
       ) : null}
 

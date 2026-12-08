@@ -5376,6 +5376,7 @@
       "gatewayItself": "The gateway program",
       "providerNote": "Numbers on Whapi or Meta run on the provider's servers and use no memory here.",
       "measuredNote": "Measured about once a minute.",
+      "measuredBehind": "These figures were measured {ago}. The numbers could not be measured since.",
       "unknownMember": "Unknown member",
       "readOnlyNote": "These figures come from a small service on the server. Nothing on this page can change the server.",
       "serviceNames": {

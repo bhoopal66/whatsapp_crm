@@ -5,6 +5,7 @@ import {
   gatewayEvery,
   loadConfig,
   removeLeftoverTemps,
+  stuckBudgets,
   stuckCap,
   tempPath,
   watchdogExpired,
@@ -117,6 +118,24 @@ function proc(
     );
   }
   if (p.ticks !== undefined) setTicks(tree, pid, p.ticks);
+}
+
+function setPss(tree: Map<string, Entry>, pid: number, kb: number) {
+  tree.set(
+    `/proc/${pid}/smaps_rollup`,
+    `5500-7ffd ---p 0 0:0 0 [rollup]\nRss: ${kb + 10} kB\nPss: ${kb} kB\n`
+  );
+}
+
+/** Ticks on to the next gateway pass: every 4th tick at 15 s. */
+async function nextPass(
+  c: { tick: () => Promise<boolean> },
+  advance: (ms: number) => void
+) {
+  for (let i = 0; i < 4; i++) {
+    advance(15_000);
+    expect(await c.tick()).toBe(true);
+  }
 }
 
 function setTicks(tree: Map<string, Entry>, pid: number, ticks: number) {
@@ -516,7 +535,11 @@ describe('collector: volumes', () => {
   it('a statfs that never settles is unavailable and not called again while pending', async () => {
     const { io, state, advance, last } = fakeIo(hostTree());
     state.statfs.set('/mnt/nas-share', () => new Promise(() => {}));
-    const c = createCollector({ ...CONFIG, units: [] }, io);
+    const c = createCollector(
+      { ...CONFIG, units: [] },
+      io,
+      stuckCap({ UV_THREADPOOL_SIZE: '24' })
+    );
     const monoBefore = state.mono;
     expect(await c.tick()).toBe(true);
     // 1 s first-CPU gap + the 3 s volume deadline, no more.
@@ -534,12 +557,13 @@ describe('collector: volumes', () => {
     expect(state.statfsCalls.filter((p) => p === '/')).toHaveLength(2);
   });
 
-  it('hung volumes never take more thread-pool threads than the cap', async () => {
-    const { io, state, advance, last } = fakeIo(fullTree());
+  it('hung volumes never take more threads than the volume budget; the gateway pass still runs', async () => {
+    const tree = fullTree();
+    const { io, state, advance, last } = fakeIo(tree);
     const hung = ['/mnt/a', '/mnt/b', '/mnt/c', '/mnt/d'];
     for (const p of hung) state.statfs.set(p, () => new Promise(() => {}));
     const cap = stuckCap({});
-    expect(cap).toBe(2);
+    expect(stuckBudgets(cap)).toEqual({ volumes: 1, pids: 1 });
     const c = createCollector(
       {
         ...CONFIG,
@@ -552,22 +576,136 @@ describe('collector: volumes', () => {
       io,
       cap
     );
-    for (let i = 0; i < 3; i++) {
-      expect(await c.tick()).toBe(true);
-      expect(last().volumes.slice(1)).toEqual(
-        hung.map((_, n) => ({ key: `nas${n}`, error: 'unavailable' }))
-      );
-      advance(15_000);
-    }
-    // The healthy volume, then one hung call per free slot, and no more.
-    expect(state.statfsCalls).toEqual(['/', '/mnt/a', '/mnt/b']);
-    // At the cap, no new call at all: not even the healthy volume's, nor
-    // a gateway pass.
-    expect(last().volumes[0]).toEqual({ key: 'system', error: 'unavailable' });
-    expect(state.reads.filter((p) => /^\/proc\/\d+\//.test(p))).toEqual([]);
-    expect(state.logs).toContain(
-      '[server-monitor] reads held back: too many stuck calls'
+    expect(await c.tick()).toBe(true);
+    const firstAt = last().gateway?.at ?? 0;
+    expect(firstAt).toBeGreaterThan(0);
+    setPss(tree, 200, 450_000);
+    setTicks(tree, 200, 800);
+    await nextPass(c, advance);
+    expect(last().volumes.slice(1)).toEqual(
+      hung.map((_, n) => ({ key: `nas${n}`, error: 'unavailable' }))
     );
+    // The healthy volume, then one hung call fills the budget, and no
+    // more: a volume beyond it is unavailable, the healthy one included.
+    expect(state.statfsCalls).toEqual(['/', '/mnt/a']);
+    expect(last().volumes[0]).toEqual({ key: 'system', error: 'unavailable' });
+    // The process budget is untouched: the gateway pass ran again, with
+    // fresh figures.
+    const gw = last().gateway;
+    expect(gw?.at).toBeGreaterThan(firstAt);
+    expect(gw?.sessions.find((s) => s.id === S2)).toEqual({
+      id: S2,
+      mem: 450_000 * 1024,
+      procs: 1,
+      tasks: 30,
+      cpuPct: 10,
+    });
+    expect(state.logs).toContain(
+      '[server-monitor] volume reads held back: too many stuck calls'
+    );
+    expect(state.logs).not.toContain(
+      '[server-monitor] process reads held back: too many stuck calls'
+    );
+  });
+
+  it.each([
+    [12, { volumes: 6, pids: 6 }],
+    [2, { volumes: 1, pids: 1 }],
+    [3, { volumes: 1, pids: 2 }],
+    [7, { volumes: 3, pids: 4 }],
+  ])('stuckBudgets(%i) is %j', (total, budgets) => {
+    expect(stuckBudgets(total)).toEqual(budgets);
+  });
+
+  it('processes stuck past the process budget never blank a healthy volume', async () => {
+    const tree = fullTree();
+    const { io, state, advance, last } = fakeIo(tree);
+    const cap = stuckCap({ UV_THREADPOOL_SIZE: '24' });
+    expect(stuckBudgets(cap)).toEqual({ volumes: 6, pids: 6 });
+    const c = createCollector({ ...CONFIG, units: [] }, io, cap);
+    expect(await c.tick()).toBe(true);
+    const first = last().gateway;
+    expect(first).not.toBeNull();
+    for (let i = 0; i < 3; i++) {
+      advance(15_000);
+      await c.tick();
+    }
+    // Tick 5's pass: every process's cmdline read hangs, seven of them
+    // against a budget of six.
+    for (const pid of [100, 101, 200, 300, 400, 500, 600]) {
+      state.hang.add(`/proc/${pid}/cmdline`);
+    }
+    let before = 0;
+    for (let i = 0; i < 5; i++) {
+      advance(15_000);
+      before = state.reads.length;
+      expect(await c.tick()).toBe(true);
+      expect(last().volumes).toEqual([
+        { key: 'system', total: 4_096_000, free: 1_024_000 },
+        { key: 'nas', total: 4_096_000, free: 1_024_000 },
+      ]);
+      // The gateway pass is held: the previous sample stands.
+      expect(last().gateway).toEqual(first);
+    }
+    // Tick 9's pass started no process read at all.
+    expect(
+      state.reads.slice(before).filter((p) => /^\/proc\/\d+\//.test(p))
+    ).toEqual([]);
+    expect(state.logs).toContain(
+      '[server-monitor] process reads held back: too many stuck calls'
+    );
+    expect(state.logs).not.toContain(
+      '[server-monitor] volume reads held back: too many stuck calls'
+    );
+  });
+
+  it('volumes and the gateway pass both resume once their stuck calls settle', async () => {
+    const tree = fullTree();
+    const { io, state, advance, last, release } = fakeIo(tree);
+    const c = createCollector({ ...CONFIG, units: [] }, io, stuckCap({}));
+    expect(await c.tick()).toBe(true);
+    const firstAt = last().gateway?.at ?? 0;
+    for (let i = 0; i < 3; i++) {
+      advance(15_000);
+      await c.tick();
+    }
+    // Tick 5: the share's statfs and a browser's read both hang, filling
+    // both budgets of one.
+    const settle: (() => void)[] = [];
+    state.statfs.set(
+      '/mnt/nas-share',
+      () =>
+        new Promise((r) =>
+          settle.push(() => r({ blocks: 1000, bsize: 4096, bavail: 250 }))
+        )
+    );
+    state.hang.add('/proc/101/smaps_rollup');
+    for (let i = 0; i < 5; i++) {
+      advance(15_000);
+      expect(await c.tick()).toBe(true);
+    }
+    expect(last().volumes).toEqual([
+      { key: 'system', error: 'unavailable' },
+      { key: 'nas', error: 'unavailable' },
+    ]);
+    expect(last().gateway?.at).toBe(firstAt);
+
+    state.statfs.delete('/mnt/nas-share');
+    for (const s of settle.splice(0)) s();
+    release();
+    await flush();
+    setPss(tree, 200, 450_000);
+    await nextPass(c, advance);
+    expect(last().volumes).toEqual([
+      { key: 'system', total: 4_096_000, free: 1_024_000 },
+      { key: 'nas', total: 4_096_000, free: 1_024_000 },
+    ]);
+    const gw = last().gateway;
+    expect(gw?.at).toBeGreaterThan(firstAt);
+    expect(gw?.sessions.map((s) => [s.id, s.mem, s.procs])).toEqual([
+      [S1, 1_000_000 * 1024, 2],
+      [S2, 450_000 * 1024, 1],
+    ]);
   });
 
   it('a healthy volume before two hung ones keeps its figures', async () => {
@@ -722,7 +860,11 @@ describe('collector: gateway', () => {
   it('a hung process read costs 500 ms; its session keeps the previous figures', async () => {
     const tree = fullTree();
     const { io, state, advance, last, release } = fakeIo(tree);
-    const c = createCollector({ ...CONFIG, volumes: [] }, io, stuckCap({}));
+    const c = createCollector(
+      { ...CONFIG, volumes: [] },
+      io,
+      stuckCap({ UV_THREADPOOL_SIZE: '24' })
+    );
     await c.tick();
     const first = last().gateway;
     for (let i = 0; i < 3; i++) {
@@ -775,11 +917,88 @@ describe('collector: gateway', () => {
     state.hang.add('/proc/101/smaps_rollup');
     const before = state.mono;
     expect(
-      await createCollector({ ...CONFIG, volumes: [] }, io, stuckCap({})).tick()
+      await createCollector(
+        { ...CONFIG, volumes: [] },
+        io,
+        stuckCap({ UV_THREADPOOL_SIZE: '24' })
+      ).tick()
     ).toBe(true);
     // 1 s first-CPU gap + one 500 ms read deadline.
     expect(state.mono - before).toBe(1_500);
     expect(last().gateway?.sessions.map((s) => s.id)).toEqual([S2]);
+  });
+
+  it('carries a session with a stuck process two passes, then leaves it out until measured', async () => {
+    const tree = fullTree();
+    const { io, state, advance, last, release } = fakeIo(tree);
+    const c = createCollector(
+      { ...CONFIG, volumes: [] },
+      io,
+      stuckCap({ UV_THREADPOOL_SIZE: '24' })
+    );
+    expect(await c.tick()).toBe(true);
+    const find = (id: string) =>
+      last().gateway?.sessions.find((s) => s.id === id);
+    const s1 = find(S1);
+    expect(s1?.mem).toBe(1_000_000 * 1024);
+    state.hang.add('/proc/101/smaps_rollup');
+    // Passes 1 and 2 after the last good one: the previous figures.
+    for (const kb of [410_000, 420_000]) {
+      setPss(tree, 200, kb);
+      await nextPass(c, advance);
+      expect(find(S1)).toEqual(s1);
+      expect(find(S2)?.mem).toBe(kb * 1024);
+    }
+    // Passes 3 and 4: left out; the other session is fresh.
+    for (const kb of [430_000, 440_000]) {
+      setPss(tree, 200, kb);
+      await nextPass(c, advance);
+      expect(last().gateway?.sessions.map((s) => s.id)).toEqual([S2]);
+      expect(find(S2)?.mem).toBe(kb * 1024);
+    }
+    // The read settles: the session is back, measured afresh.
+    setPss(tree, 100, 650_000);
+    setPss(tree, 101, 250_000);
+    release();
+    await flush();
+    await nextPass(c, advance);
+    expect(find(S1)).toMatchObject({ mem: 900_000 * 1024, procs: 2 });
+  });
+
+  it('carries the gateway’s own memory two passes, then holds the sample until it answers', async () => {
+    const tree = fullTree();
+    const { io, state, advance, last, release } = fakeIo(tree);
+    const c = createCollector(
+      { ...CONFIG, volumes: [] },
+      io,
+      stuckCap({ UV_THREADPOOL_SIZE: '24' })
+    );
+    expect(await c.tick()).toBe(true);
+    expect(last().gateway?.otherMem).toBe(150_000 * 1024);
+    let at = last().gateway?.at ?? 0;
+    // The gateway's own Node process is stuck.
+    state.hang.add('/proc/400/smaps_rollup');
+    for (let i = 0; i < 2; i++) {
+      setPss(tree, 200, 410_000 + i * 10_000);
+      await nextPass(c, advance);
+      const gw = last().gateway;
+      expect(gw?.at).toBeGreaterThan(at);
+      expect(gw?.otherMem).toBe(150_000 * 1024);
+      at = gw?.at ?? 0;
+    }
+    // From the third pass the previous sample stands: its `at` stops.
+    const held = last().gateway;
+    for (let i = 0; i < 2; i++) {
+      await nextPass(c, advance);
+      expect(last().gateway).toEqual(held);
+    }
+    // It answers: fresh figures again.
+    setPss(tree, 400, 160_000);
+    release();
+    await flush();
+    await nextPass(c, advance);
+    expect(last().gateway?.at).toBeGreaterThan(at);
+    expect(last().gateway?.otherMem).toBe(160_000 * 1024);
   });
 });
 
@@ -989,13 +1208,15 @@ describe('collector: writing', () => {
     ]) {
       tree.set(`${dir}/${name}`, '');
     }
+    // A running process, none of the temp files' pids.
+    tree.set('/proc/1/cmdline', 'init\0');
     const { io, state } = fakeIo(tree);
     await removeLeftoverTemps(FILE, 4242, io);
     expect(state.removed.sort()).toEqual([
       `${dir}/snapshot.json.123.tmp`,
       `${dir}/snapshot.json.77.tmp`,
     ]);
-    expect([...tree.keys()].sort()).toEqual(
+    expect([...tree.keys()].filter((k) => k.startsWith(dir)).sort()).toEqual(
       [
         'other.json.123.tmp',
         'other.tmp',
@@ -1009,5 +1230,28 @@ describe('collector: writing', () => {
     await expect(
       removeLeftoverTemps('/nowhere/snapshot.json', 4242, io)
     ).resolves.toBeUndefined();
+  });
+
+  it('a temp file of a live pid stays; one of a dead pid goes', async () => {
+    const dir = '/run/wacrm-monitor';
+    const tree = new Map<string, Entry>();
+    tree.set(`${dir}/snapshot.json.77.tmp`, '');
+    tree.set(`${dir}/snapshot.json.123.tmp`, '');
+    // pid 77 is a `--once` run, between its write and its rename.
+    tree.set('/proc/77/cmdline', 'node\0');
+    const { io, state } = fakeIo(tree);
+    await removeLeftoverTemps(FILE, 4242, io);
+    expect(state.removed).toEqual([`${dir}/snapshot.json.123.tmp`]);
+    expect(tree.has(`${dir}/snapshot.json.77.tmp`)).toBe(true);
+  });
+
+  it('removes nothing when /proc cannot be listed', async () => {
+    const dir = '/run/wacrm-monitor';
+    const tree = new Map<string, Entry>();
+    tree.set(`${dir}/snapshot.json.123.tmp`, '');
+    const { io, state } = fakeIo(tree);
+    await expect(removeLeftoverTemps(FILE, 4242, io)).resolves.toBeUndefined();
+    expect(state.removed).toEqual([]);
+    expect(tree.has(`${dir}/snapshot.json.123.tmp`)).toBe(true);
   });
 });

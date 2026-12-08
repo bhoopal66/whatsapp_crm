@@ -39,14 +39,30 @@ services, and the memory of each OpenWA number's browser. Read only.
   codes only, never a command line or a session id.
 - A volume's `statfs` can hang for ever on a network mount: at most one
   pending call per volume, 3 s, then `unavailable`. A deadline only stops
-  the waiting; the thread stays blocked. So stuck calls are counted
-  (`stuckCap`: half of libuv's pool, which the unit sets to 24), volumes
-  are asked one after another, a `/proc/<pid>` read gets 500 ms and a
-  number with a skipped process keeps its previous figures. Past 5
+  the waiting; the thread stays blocked. So stuck calls are counted, in
+  two budgets that never borrow from each other (`stuckCap`: half of
+  libuv's pool, which the unit sets to 24; `stuckBudgets`: 6 for volumes,
+  6 for `/proc/<pid>` reads): stuck process reads must never blank a
+  healthy disk, nor a dead share hold the numbers back. Volumes are asked
+  one after another and a `/proc/<pid>` read gets 500 ms. Past 5
   intervals (at least 2 minutes) without a finished tick the collector
   SIGKILLs itself (`watchdogExpired`); never `process.exit`, which joins
   the stuck thread. Per-number memory is PSS from `smaps_rollup` (about
   3 ms a process), so that pass runs about once a minute, not every tick.
+  A run by hand (`--once`) needs `UV_THREADPOOL_SIZE=24` too.
+- **A sum that is short is never published as complete, and old figures
+  are never published as fresh for long.** A number with a process that
+  was not read keeps its previous figures for two passes
+  (`CARRY_MAX_PASSES`), then is left out until it is measured whole; the
+  gateway's own memory likewise, then the pass is held (`HELD`: the
+  previous sample stands with its old `at`). The screen says so once the
+  numbers are more than three rounds behind the snapshot
+  (`numbersBehindMs`, `measuredBehind`). Known limit, stated in pass 1: a
+  process whose `cmdline` was never read (the first pass after a start)
+  cannot be told from any other stuck process. `gateway: null` means "no
+  browser found": a pass held before the first sample reads as that.
+- The collector deletes nothing but its own leftover temp files
+  (`<file>.<pid>.tmp`), once at start, and never one whose pid is running.
 - **The unit file is the sandbox**, and each line was tried on a server
   under a test name: try a changed unit the same way before shipping it.
   One capability, `CAP_SYS_PTRACE` (PSS of another user's process). It is

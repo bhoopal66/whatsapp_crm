@@ -269,3 +269,20 @@ export function seriesSummary(
     max: Math.max(...values),
   };
 }
+
+/**
+ * How far the per-number figures lag behind the snapshot, when that is
+ * more than three rounds (at least a minute each): the collector holds
+ * that pass back and the card must say its figures are old. Null when
+ * they are current enough, absent, or the difference makes no sense.
+ */
+export function numbersBehindMs(view: {
+  at: number;
+  intervalMs: number;
+  gateway: { measuredAt: number } | null;
+}): number | null {
+  if (!view.gateway) return null;
+  const behind = view.at - view.gateway.measuredAt;
+  if (!Number.isFinite(behind) || behind < 0) return null;
+  return behind > 3 * Math.max(60_000, view.intervalMs) ? behind : null;
+}
