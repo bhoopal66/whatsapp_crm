@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: adding a contact asks for a name, and the phone starts with +971 5
+
+- **Name is required** when adding a contact (Contacts -> Add contact, and a new caller saved from the call card), like the phone number. Editing a contact cannot clear its name; a contact saved without one (from an inbound message) can still be edited without adding one.
+- **The phone starts as "+971 5"**, since most numbers are UAE mobiles: type the rest of the number after it. Delete the 5, or the whole code, for another number. A whole number pasted over it (with or without +971, e.g. "050 123 4567") replaces it, and a UAE mobile written locally gets its +971.
+
 ### Added: expected commission on the funnel report
 
 - **Rates.** Owners and admins can set Taamul's commission rate (%) per bank in Settings -> Cases. Agents and bank guests never see it.

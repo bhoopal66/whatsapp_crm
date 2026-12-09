@@ -35,6 +35,12 @@ import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import { saveContactEdit } from '@/lib/contacts/contact-edit';
 import { keepFloatingFormOpen } from '@/lib/contacts/floating-form';
+import {
+  contactNameRequired,
+  initialContactPhone,
+  isOnlyPhonePrefill,
+  phoneAfterPaste,
+} from '@/lib/contacts/new-contact';
 
 interface ContactFormProps {
   open: boolean;
@@ -109,6 +115,7 @@ export function ContactForm({
   const supabase = createClient();
   const { accountId } = useAuth();
   const isEdit = !!contact;
+  const nameRequired = contactNameRequired(isEdit, contact?.name);
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -128,7 +135,11 @@ export function ContactForm({
   useEffect(() => {
     if (open) {
       setName(contact?.name ?? '');
-      setPhone(contact ? (contact.phone ?? '') : (initialPhone ?? ''));
+      // A new contact starts at "+971 5" (most are UAE mobiles), or at
+      // the caller's number; the person can delete either.
+      setPhone(
+        contact ? (contact.phone ?? '') : initialContactPhone(initialPhone)
+      );
       setEmail(contact?.email ?? '');
       setCompany(contact?.company ?? '');
       setDupMatch(null);
@@ -143,7 +154,9 @@ export function ContactForm({
   async function checkDuplicate() {
     if (isEdit || !accountId) return;
     const typed = phone.trim();
-    if (!typed) {
+    // Only the "+971 5" the form started with: nothing to look up (its
+    // digits would match any number that ends in them).
+    if (!typed || isOnlyPhonePrefill(typed)) {
       setDupMatch(null);
       return;
     }
@@ -169,7 +182,12 @@ export function ContactForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
-    if (!phone.trim()) {
+    if (nameRequired && !name.trim()) {
+      toast.error(t('nameRequired'));
+      return;
+    }
+
+    if (!phone.trim() || (!isEdit && isOnlyPhonePrefill(phone))) {
       toast.error(t('phoneRequired'));
       return;
     }
@@ -332,10 +350,17 @@ export function ContactForm({
           <div className="space-y-2">
             <Label htmlFor="cf-name" className="text-muted-foreground">
               {t('nameLabel')}
+              {nameRequired && (
+                <>
+                  {' '}
+                  <span className="text-destructive">*</span>
+                </>
+              )}
             </Label>
             <Input
               id="cf-name"
               value={name}
+              aria-required={nameRequired}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('namePlaceholder')}
               className="border-border text-foreground placeholder:text-muted-foreground"
@@ -348,9 +373,34 @@ export function ContactForm({
             </Label>
             <Input
               id="cf-phone"
+              inputMode="tel"
+              dir="ltr"
               value={phone}
+              aria-required
               onChange={(e) => {
                 setPhone(e.target.value);
+                if (dupMatch) setDupMatch(null);
+              }}
+              onFocus={(e) => {
+                // Tabbing in selects the whole value, so the first key
+                // would wipe the "+971 5": put the caret after it.
+                const el = e.currentTarget;
+                if (el.value && isOnlyPhonePrefill(el.value)) {
+                  requestAnimationFrame(() => {
+                    const end = el.value.length;
+                    el.setSelectionRange(end, end);
+                  });
+                }
+              }}
+              onPaste={(e) => {
+                // A whole number pasted over the prefill replaces it.
+                const next = phoneAfterPaste(
+                  e.currentTarget.value,
+                  e.clipboardData.getData('text')
+                );
+                if (next === null) return;
+                e.preventDefault();
+                setPhone(next);
                 if (dupMatch) setDupMatch(null);
               }}
               onBlur={checkDuplicate}

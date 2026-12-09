@@ -1331,8 +1331,8 @@
       "nameLabel": "Name",
       "namePlaceholder": "Jane Doe",
       "phoneLabel": "Phone Number",
-      "phonePlaceholder": "+1234567890",
-      "phoneHint": "Include country code, e.g. +1 for US",
+      "phonePlaceholder": "+971 50 123 4567",
+      "phoneHint": "Include the country code: +971 for the UAE. For another country, replace +971 with its code.",
       "emailLabel": "Email",
       "emailPlaceholder": "jane@example.com",
       "companyLabel": "Company",
@@ -1361,6 +1361,7 @@
       "viewExisting": "View {name}",
       "dupExact": "A contact with this phone number already exists.",
       "dupSimilar": "A contact with a very similar number already exists.",
+      "nameRequired": "Name is required",
       "phoneRequired": "Phone number is required",
       "toastConflictHidden": "Another team member already has a contact with this number. Ask an admin to assign that chat to you."
     },

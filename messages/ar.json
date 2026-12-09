@@ -1331,8 +1331,8 @@
       "nameLabel": "الاسم",
       "namePlaceholder": "محمد أحمد",
       "phoneLabel": "رقم الهاتف",
-      "phonePlaceholder": "+971501234567",
-      "phoneHint": "أضف رمز الدولة، مثل +971 للإمارات",
+      "phonePlaceholder": "+971 50 123 4567",
+      "phoneHint": "أضف رمز الدولة: ‎+971 للإمارات. لرقم من دولة أخرى، ضع رمزها مكان ‎+971.",
       "emailLabel": "البريد الإلكتروني",
       "emailPlaceholder": "name@example.com",
       "companyLabel": "الشركة",
@@ -1361,6 +1361,7 @@
       "viewExisting": "عرض {name}",
       "dupExact": "توجد جهة اتصال بهذا الرقم بالفعل.",
       "dupSimilar": "توجد جهة اتصال برقم شديد الشبه بالفعل.",
+      "nameRequired": "الاسم مطلوب",
       "phoneRequired": "رقم الهاتف مطلوب",
       "toastConflictHidden": "لدى عضو آخر في الفريق جهة اتصال بهذا الرقم. اطلب من المسؤول إسناد تلك المحادثة إليك."
     },
