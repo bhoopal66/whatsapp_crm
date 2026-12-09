@@ -23,6 +23,13 @@ export interface CandidateCall {
   happened_at: string;
   direction: string;
   talk_seconds: number | null;
+  status?: string;
+  recording_state?: string;
+  /**
+   * A finished transcript exists (412): only then can the AI analyse the
+   * call. Without one the leader listens to the recording and scores it.
+   */
+  has_transcript?: boolean;
 }
 
 export interface CandidateChat {
@@ -81,6 +88,7 @@ export const REVIEW_REFUSALS: Record<string, number> = {
   bad_score: 400,
   bad_target: 400,
   transcript_gone: 409,
+  recording_unavailable: 409,
 };
 
 export function reviewRefusal(message: string | undefined): string | null {

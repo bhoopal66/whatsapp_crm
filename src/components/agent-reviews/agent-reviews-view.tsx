@@ -22,11 +22,13 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 
 import { AnalysisReport } from '@/components/call-analysis/analysis-report';
+import { RecordingPlayer } from '@/components/contacts/recording-player';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
   type AgentReview,
   type AgentReviewReport,
+  type CandidateCall,
   type Candidates,
   type NewAgent,
   REVIEW_NOTES_MAX,
@@ -34,6 +36,7 @@ import {
   type ReviewAccess,
 } from '@/lib/agent-reviews/types';
 import type { CallAnalysis } from '@/lib/call-analysis/report';
+import type { TimelineCall } from '@/lib/pbx/timeline';
 
 interface Loaded {
   access: ReviewAccess;
@@ -50,6 +53,24 @@ type Pick = { kind: 'call' | 'chat'; id: string };
 type ReportState = 'loading' | 'error' | AgentReviewReport;
 
 const DAY_MS = 86_400_000;
+
+/** A candidate call in the shape the recording player takes. */
+function timelineCall(c: CandidateCall): TimelineCall {
+  return {
+    id: c.id,
+    direction: c.direction,
+    status: c.status ?? 'answered',
+    startedAt: c.happened_at,
+    answeredAt: null,
+    ringSeconds: null,
+    talkSeconds: c.talk_seconds,
+    userId: null,
+    userName: null,
+    disposition: null,
+    notes: null,
+    recordingState: c.recording_state ?? 'fetched',
+  };
+}
 
 function useWhen() {
   const locale = useLocale();
@@ -469,6 +490,7 @@ function ReviewComposer({
           'not_new_agent',
           'bad_analysis',
           'transcript_gone',
+          'recording_unavailable',
         ];
         setError(
           data.code && known.includes(data.code)
@@ -485,6 +507,13 @@ function ReviewComposer({
     }
   };
 
+  // The picked call, when it is one: its player, and whether the AI can
+  // read it (412: a call without a transcript is listened to and scored).
+  const pickedCall =
+    pick?.kind === 'call'
+      ? (candidates?.calls.find((c) => c.id === pick.id) ?? null)
+      : null;
+
   const items: (Pick & { at: string; label: string; detail: string })[] =
     candidates
       ? [
@@ -500,6 +529,7 @@ function ReviewComposer({
                     minutes: Math.max(1, Math.round(c.talk_seconds / 60)),
                   })
                 : null,
+              c.has_transcript === false ? t('recordingOnly') : null,
             ]
               .filter(Boolean)
               .join(' · '),
@@ -565,20 +595,39 @@ function ReviewComposer({
 
       {pick && (
         <>
+          {pickedCall && (
+            <div className="space-y-1">
+              <p className="text-muted-foreground text-xs font-medium">
+                {t('listen')}
+              </p>
+              <RecordingPlayer
+                key={pickedCall.id}
+                call={timelineCall(pickedCall)}
+                dealId={null}
+                showTranscript={false}
+              />
+            </div>
+          )}
           <div className="space-y-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={analysing}
-              onClick={() => void analyse()}
-            >
-              {analysing ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Sparkles className="size-4" />
-              )}
-              {analysis ? t('analyseAgain') : t('analyse')}
-            </Button>
+            {pickedCall && !pickedCall.has_transcript ? (
+              <p className="text-muted-foreground text-xs">
+                {t('noTranscriptNote')}
+              </p>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={analysing}
+                onClick={() => void analyse()}
+              >
+                {analysing ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Sparkles className="size-4" />
+                )}
+                {analysis ? t('analyseAgain') : t('analyse')}
+              </Button>
+            )}
             {analysis && (
               <div className="bg-card-2 space-y-3 rounded-md p-2">
                 <AnalysisReport

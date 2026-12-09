@@ -147,6 +147,7 @@ describe('POST /api/agent-reviews', () => {
     ['not_team_leader', 403],
     ['not_agents_conversation', 404],
     ['already_reviewed', 409],
+    ['recording_unavailable', 409],
     ['transcript_gone', 409],
   ])('passes on the refusal %s', async (message, status) => {
     mocks.adminRpc.mockResolvedValue({
