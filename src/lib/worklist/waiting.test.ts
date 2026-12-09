@@ -5,6 +5,7 @@ import {
   businessWait,
   filterWaitingChats,
   loadWaitingChats,
+  mayHaveRows,
   parseWaitingChats,
   waitingChatHref,
   wallWait,
@@ -96,6 +97,21 @@ describe('filterWaitingChats', () => {
     expect(filterWaitingChats(ROWS, { mode: 'none', userId: 'u-me' })).toEqual(
       []
     );
+  });
+});
+
+describe('mayHaveRows', () => {
+  it('is true for rows, or for none left of a load that was cut off', () => {
+    expect(mayHaveRows([{}], null)).toBe(true);
+    expect(mayHaveRows([{}], 100)).toBe(true);
+    // A filter left nothing of a cut-off load: some may be past the cut,
+    // so the page keeps the next-product section and never says
+    // "Nothing needs action".
+    expect(mayHaveRows([], 100)).toBe(true);
+    expect(mayHaveRows([], null)).toBe(false);
+    // Not read yet, or failed.
+    expect(mayHaveRows(null, 100)).toBe(false);
+    expect(mayHaveRows(null, null)).toBe(false);
   });
 });
 

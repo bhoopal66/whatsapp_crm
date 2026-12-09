@@ -114,11 +114,17 @@ describe('WaitingCustomers', () => {
       />
     );
     expect(fewer).toContain(note);
+    // None left: one line that claims nothing past the cut, never "No
+    // customers are waiting" (it may be false) next to the note.
     const none = render(
       <WaitingCustomers rows={[]} nameOf={nameOf} now={NOW} capped={100} />
     );
-    expect(none).toContain('No customers are waiting for a reply');
-    expect(none).toContain(note);
+    expect(none).toContain('data-testid="worklist-waiting-capped-empty"');
+    expect(none).toContain(
+      'None of the 100 longest waits is in this view, so more customers may be waiting.'
+    );
+    expect(none).not.toContain('No customers are waiting for a reply');
+    expect(none).not.toContain(note);
     // Not cut off, or still loading: no note.
     expect(
       render(<WaitingCustomers rows={ROWS} nameOf={nameOf} now={NOW} />)

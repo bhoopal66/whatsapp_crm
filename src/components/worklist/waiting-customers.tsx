@@ -87,6 +87,15 @@ export function WaitingCustomers({
         >
           {t('loading')}
         </p>
+      ) : rows.length === 0 && capped !== null ? (
+        // A filter left none of a list cut off at `capped`: not "no one
+        // is waiting", which may be false past the cut.
+        <p
+          className="text-muted-foreground px-4 py-3 text-sm"
+          data-testid="worklist-waiting-capped-empty"
+        >
+          {t('cappedEmpty', { count: capped })}
+        </p>
       ) : rows.length === 0 ? (
         <div className="p-4" data-testid="worklist-waiting-empty">
           <EmptyState
@@ -108,7 +117,7 @@ export function WaitingCustomers({
           ))}
         </ul>
       )}
-      {rows !== null && capped !== null && (
+      {rows !== null && rows.length > 0 && capped !== null && (
         <p className="text-muted-foreground border-t px-4 py-2 text-xs">
           {t('capped', { count: capped })}
         </p>

@@ -8,6 +8,8 @@ import { LEAD_SOURCES } from '@/lib/contacts/lead-source';
 import {
   FUNNEL_LEAD_SOURCES,
   FUNNEL_METRICS,
+  commissionColumnShown,
+  commissionShownOf,
   conversionSteps,
   fillFunnelDays,
   funnelCsvRows,
@@ -572,6 +574,45 @@ describe('expected commission (migration 411)', () => {
     expect(showsExpectedCommission(money(null, 0))).toBe(false);
     expect(showsExpectedCommission(null)).toBe(false);
     expect(showsExpectedCommission(undefined)).toBe(false);
+  });
+
+  it('decides the commission line, column and cells the page shows', () => {
+    const m = (
+      expectedCommission: string | null,
+      approvedWithoutRate: number | null
+    ) => ({
+      approvedAmount: '1000.00',
+      approvedWithoutAmount: 0,
+      expectedCommission,
+      approvedWithoutRate,
+    });
+    const rated = [{ money: m('12.50', 0) }, { money: m('0.00', 2) }];
+    // Totals that mean something: the column shows, and a row whose
+    // 0.00 only means "no rate" says so instead of reading 0.00.
+    expect(commissionColumnShown(m('12.50', 2), rated)).toBe(true);
+    expect(commissionShownOf(rated[0].money)).toEqual({
+      kind: 'amount',
+      amount: '12.50',
+    });
+    expect(commissionShownOf(rated[1].money)).toEqual({ kind: 'noRate' });
+    expect(commissionShownOf(m('0.00', 0))).toEqual({
+      kind: 'amount',
+      amount: '0.00',
+    });
+    // No rate set yet: no line and no column in any table, even though
+    // every row carries the keys.
+    expect(commissionShownOf(m('0.00', 3))).toEqual({ kind: 'noRate' });
+    expect(commissionColumnShown(m('0.00', 3), rated)).toBe(false);
+    // Without 411: blank, and no column.
+    expect(commissionShownOf(m(null, null))).toEqual({ kind: 'blank' });
+    expect(commissionShownOf(null)).toEqual({ kind: 'blank' });
+    expect(
+      commissionColumnShown(m(null, null), [{ money: m(null, null) }])
+    ).toBe(false);
+    // Rows without 411's keys get no column, whatever the totals say.
+    expect(
+      commissionColumnShown(m('12.50', 0), [{ money: m(null, null) }, {}])
+    ).toBe(false);
   });
 
   it('keeps the 409 amounts and nulls the commission without 411', () => {

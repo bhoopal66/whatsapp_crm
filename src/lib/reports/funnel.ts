@@ -202,6 +202,40 @@ export function showsExpectedCommission(
   );
 }
 
+/** What an Expected commission line or cell shows. */
+export type CommissionShown =
+  { kind: 'blank' } | { kind: 'amount'; amount: string } | { kind: 'noRate' };
+
+/**
+ * The Expected commission of the totals or of one table row: blank
+ * without 411's keys, the amount, or "no rate" when its 0.00 only
+ * means that its approved cases have no rate (showsExpectedCommission).
+ */
+export function commissionShownOf(
+  money: FunnelMoney | null | undefined
+): CommissionShown {
+  if (!money || money.expectedCommission === null) return { kind: 'blank' };
+  return showsExpectedCommission(money)
+    ? { kind: 'amount', amount: money.expectedCommission }
+    : { kind: 'noRate' };
+}
+
+/**
+ * Whether a breakdown or bank table has an Expected commission column:
+ * one answer for the whole page, taken from the totals, so no table
+ * shows a column of 0.00s that only mean "no rate set"; and only when
+ * its rows carry 411's keys.
+ */
+export function commissionColumnShown(
+  totals: FunnelMoney | null | undefined,
+  rows: readonly { money?: FunnelMoney | null }[]
+): boolean {
+  return (
+    showsExpectedCommission(totals) &&
+    rows.some((r) => r.money?.expectedCommission != null)
+  );
+}
+
 function countsOf(row: Record<string, unknown>): FunnelCounts {
   const out = {} as FunnelCounts;
   for (const m of FUNNEL_METRICS) out[m] = count(row[m]);

@@ -14833,7 +14833,8 @@
     "wait": "Waiting {unit, select, minutes {{n} min} hours {{n} h} other {{n} d}}",
     "business": "{unit, select, minutes {{n} min} hours {{n} h} other {{n} d}} in business hours",
     "businessNone": "Outside business hours so far",
-    "capped": "This list checks only the {count} longest waits, so more customers may be waiting."
+    "capped": "This list checks only the {count} longest waits, so more customers may be waiting.",
+    "cappedEmpty": "None of the {count} longest waits is in this view, so more customers may be waiting."
   },
   "Desk": {
     "title": "Case desk",
@@ -16042,6 +16043,7 @@
     "neverReplied": "Never replied · {unit, select, minutes {{n} min} hours {{n} h} other {{n} d}}",
     "restart": "Restart with the Assistant",
     "capped": "This list checks only the {count} most recent, so older quiet chats may be missing.",
+    "cappedEmpty": "None of the {count} most recent is in this view, so older quiet chats may be missing.",
     "unknownCustomer": "Customer",
     "unknownPerson": "Unknown person",
     "unassigned": "Unassigned"
@@ -16056,6 +16058,7 @@
     "openChat": "Open chat",
     "openCustomer": "Open customer",
     "capped": "This list checks only the {count} customers who have waited longest, so more may be ready.",
+    "cappedEmpty": "None of the {count} customers who have waited longest is in this view, so more may be ready.",
     "unknownCustomer": "Customer"
   },
   "WaHistory": {

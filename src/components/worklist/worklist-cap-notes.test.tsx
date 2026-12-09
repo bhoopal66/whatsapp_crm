@@ -70,11 +70,21 @@ describe('Gone quiet: cap note', () => {
     expect(
       render(<QuietChats rows={QUIET} nameOf={nameOf} now={NOW} capped={100} />)
     ).toContain(note);
+    // None left: one line that claims nothing past the cut.
     const none = render(
       <QuietChats rows={[]} nameOf={nameOf} now={NOW} capped={100} />
     );
+    expect(none).toContain(
+      'None of the 100 most recent is in this view, so older quiet chats may be missing.'
+    );
+    expect(none).not.toContain('No chats have gone quiet.');
+    expect(none).not.toContain(note);
+  });
+
+  it('says "none" plainly when the load was whole', () => {
+    const none = render(<QuietChats rows={[]} nameOf={nameOf} now={NOW} />);
     expect(none).toContain('No chats have gone quiet.');
-    expect(none).toContain(note);
+    expect(none).not.toContain('in this view');
   });
 
   it('stays away when the load was whole', () => {
@@ -94,16 +104,22 @@ describe('Ready for a next product: cap note', () => {
       <NextProductCustomers rows={READY} now={NOW} capped={100} />
     );
     expect(html).toContain('data-testid="worklist-next-product"');
+    expect(html).toContain('>2 customers<');
     expect(html).toContain(note);
   });
 
-  it('keeps the section, with the note, when a filter left no rows', () => {
+  it('keeps the section, saying why it is empty, when a filter left no rows', () => {
     const html = render(
       <NextProductCustomers rows={[]} now={NOW} capped={100} />
     );
     expect(html).toContain('data-testid="worklist-next-product"');
-    expect(html).toContain(note);
+    expect(html).toContain(
+      'None of the 100 customers who have waited longest is in this view, so more may be ready.'
+    );
+    // No "0 customers" badge, no empty list, no second note.
+    expect(html).not.toContain('>0 customers<');
     expect(html).not.toContain('<ul');
+    expect(html).not.toContain(note);
   });
 
   it('is hidden with no rows and a whole load, and has no note when whole', () => {

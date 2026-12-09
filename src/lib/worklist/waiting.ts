@@ -123,6 +123,20 @@ export function filterWaitingChats<
     : [...rows];
 }
 
+/**
+ * Whether a filtered worklist list (waiting, Gone quiet, next product)
+ * may hold customers: it has rows, or the filter left none of a load
+ * that was cut off at `capped`, so some may be past the cut. `capped`
+ * is decided on the whole load, never on the filtered rows: the page
+ * then never says "nothing" of a list it did not read to the end.
+ */
+export function mayHaveRows(
+  rows: readonly unknown[] | null,
+  capped: number | null
+): boolean {
+  return rows !== null && (rows.length > 0 || capped !== null);
+}
+
 /** The inbox deep link that opens the chat (as `hrefFor` builds it). */
 export function waitingChatHref(conversationId: string): string {
   return `/inbox?c=${encodeURIComponent(conversationId)}`;

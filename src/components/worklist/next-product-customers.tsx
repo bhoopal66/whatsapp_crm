@@ -19,6 +19,7 @@ import {
   nextProductHref,
   type NextProductCustomer,
 } from '@/lib/worklist/next-product';
+import { mayHaveRows } from '@/lib/worklist/waiting';
 
 export interface NextProductCustomersProps {
   /** null: not read yet, or the read failed (the section is hidden). */
@@ -38,7 +39,7 @@ export function NextProductCustomers({
   capped = null,
 }: NextProductCustomersProps) {
   const t = useTranslations('WorklistNextProduct');
-  if (rows === null || (rows.length === 0 && capped === null)) return null;
+  if (rows === null || !mayHaveRows(rows, capped)) return null;
 
   return (
     <section
@@ -53,24 +54,30 @@ export function NextProductCustomers({
         >
           {t('title')}
         </h2>
-        <Badge variant="secondary">{t('count', { count: rows.length })}</Badge>
+        {rows.length > 0 && (
+          <Badge variant="secondary">
+            {t('count', { count: rows.length })}
+          </Badge>
+        )}
         <p className="text-muted-foreground w-full text-xs">{t('help')}</p>
       </div>
-      {rows.length > 0 && (
+      {rows.length === 0 && capped !== null ? (
+        // A filter left none of a list cut off at `capped`.
+        <p
+          className="text-muted-foreground px-4 py-3 text-sm"
+          data-testid="worklist-next-product-capped-empty"
+        >
+          {t('cappedEmpty', { count: capped })}
+        </p>
+      ) : (
         <ul aria-label={t('list')} className="divide-y">
           {rows.map((row) => (
             <NextProductRow key={row.contactId} row={row} now={now} />
           ))}
         </ul>
       )}
-      {capped !== null && (
-        <p
-          className={
-            rows.length > 0
-              ? 'text-muted-foreground border-t px-4 py-2 text-xs'
-              : 'text-muted-foreground px-4 py-2 text-xs'
-          }
-        >
+      {rows.length > 0 && capped !== null && (
+        <p className="text-muted-foreground border-t px-4 py-2 text-xs">
           {t('capped', { count: capped })}
         </p>
       )}

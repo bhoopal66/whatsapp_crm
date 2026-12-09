@@ -58,7 +58,9 @@ export function QuietChats({
       {rows.length === 0 ? (
         <p className="text-muted-foreground flex items-center gap-2 px-4 py-3 text-sm">
           <MessageCircleDashed className="size-4 shrink-0" aria-hidden />
-          {t('empty')}
+          {/* A filter left none of a list cut off at `capped`: not "none
+              have gone quiet", which may be false past the cut. */}
+          {capped !== null ? t('cappedEmpty', { count: capped }) : t('empty')}
         </p>
       ) : (
         <ul aria-label={t('list')} className="divide-y">
@@ -72,7 +74,7 @@ export function QuietChats({
           ))}
         </ul>
       )}
-      {capped !== null && (
+      {rows.length > 0 && capped !== null && (
         <p className="text-muted-foreground border-t px-4 py-2 text-xs">
           {t('capped', { count: capped })}
         </p>

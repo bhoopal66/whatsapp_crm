@@ -30,6 +30,7 @@ import {
 import {
   filterWaitingChats,
   loadWaitingChats,
+  mayHaveRows,
   WAITING_CHATS_LIMIT,
   type WaitingChat,
 } from '@/lib/worklist/waiting';
@@ -298,8 +299,12 @@ export default function WorklistPage() {
 
   const waitingFailed =
     waiting !== null && waiting.accountId === accountId && waiting.failed;
-  // On the whole load, not the filtered rows: a filter can hide every
-  // row of a list that was cut off, and the note must still say so.
+  // Each on the whole load, not the filtered rows: a filter can hide
+  // every row of a list that was cut off, and the page must still say so.
+  const waitingCapped =
+    waiting?.rows && waiting.rows.length >= WAITING_CHATS_LIMIT
+      ? WAITING_CHATS_LIMIT
+      : null;
   const nextProductCapped =
     nextProduct && nextProduct.rows.length >= NEXT_PRODUCT_LIMIT
       ? NEXT_PRODUCT_LIMIT
@@ -318,11 +323,7 @@ export default function WorklistPage() {
               !teamFailed && waitingFailed && waiting.attempt !== waitingAttempt
             }
             now={waiting?.now ?? 0}
-            capped={
-              waiting?.rows && waiting.rows.length >= WAITING_CHATS_LIMIT
-                ? WAITING_CHATS_LIMIT
-                : null
-            }
+            capped={waitingCapped}
           />
         </div>
       )}
@@ -342,8 +343,7 @@ export default function WorklistPage() {
       )}
       {mode !== 'none' &&
         !teamFailed &&
-        nextProductRows !== null &&
-        (nextProductRows.length > 0 || nextProductCapped !== null) && (
+        mayHaveRows(nextProductRows, nextProductCapped) && (
           <div className="mx-auto mb-4 w-full max-w-6xl">
             <NextProductCustomers
               rows={nextProductRows}
@@ -376,11 +376,12 @@ export default function WorklistPage() {
         teamOption={team.canLead}
         noTeam={teamView && team.ids !== null && team.ids.length <= 1}
         now={loaded?.now ?? 0}
-        // Never "Nothing needs action" while customers wait above it.
+        // Never "Nothing needs action" while customers wait above it,
+        // or may wait past the cut of a list a filter emptied.
         emptyLabel={
           teamFailed
             ? tWaiting('teamFailed')
-            : waitingRows && waitingRows.length > 0
+            : mayHaveRows(waitingRows, waitingCapped)
               ? tWaiting('emptyOthers')
               : undefined
         }
