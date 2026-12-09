@@ -108,9 +108,16 @@ What Taamul expects to earn on the Approved cases of the cohort.
 - **The sum.** Each Approved case's amount times its bank's rate,
   rounded per case to 2 decimals, then added up. The bank filter
   applies as for the approved amount.
-- **No rate.** Approved cases at a bank with no rate add nothing and
-  are counted in a note ("N approved cases are at banks with no
-  commission rate"). Cases with no amount count in neither note.
+- **No rate.** Approved cases with no bank, or at a bank with no rate,
+  add nothing and are counted in a note ("N approved cases have no
+  commission rate: no bank is set, or their bank has no rate"). Cases
+  with no amount are counted only in the no-amount note.
+- **A 0.00 that only means "no rate" is not shown.** While the
+  expected commission is 0.00 and some approved case has no rate
+  (before any rate is set, for instance), the figure and the column
+  are hidden and the no-rate note says why. In a table, a row whose
+  0.00 means the same shows a dash. A 0.00 with every case rated (a 0%
+  rate) is shown.
 - **Today's rate, for every period.** No history of rates is kept: the
   report applies each bank's current rate to every period, so changing
   a rate also changes the expected commission shown for past months.

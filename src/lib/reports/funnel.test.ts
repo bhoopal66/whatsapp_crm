@@ -15,6 +15,7 @@ import {
   parseFunnelFilters,
   parseFunnelReport,
   percentOf,
+  showsExpectedCommission,
   zonedDay,
   type FunnelCsvLabels,
 } from './funnel';
@@ -544,6 +545,33 @@ describe('expected commission (migration 411)', () => {
         expectedCommission: '12.50',
         approvedWithoutRate: 2,
       });
+  });
+
+  it('shows a commission figure only when it means something', () => {
+    const money = (expectedCommission: string | null, withoutRate: number) =>
+      parseFunnelReport({
+        totals: {
+          ...money409,
+          ...(expectedCommission === null
+            ? {}
+            : {
+                expected_commission: expectedCommission,
+                approved_without_rate: withoutRate,
+              }),
+        },
+      }).totals.money;
+    // No rate set yet: 0.00 only means "no rate", so no figure.
+    expect(showsExpectedCommission(money('0.00', 3))).toBe(false);
+    expect(showsExpectedCommission(money('0', 1))).toBe(false);
+    // Every case rated (a 0% rate, or nothing approved): a real 0.00.
+    expect(showsExpectedCommission(money('0.00', 0))).toBe(true);
+    // Part rated: the partial sum shows, the note says the rest.
+    expect(showsExpectedCommission(money('12.50', 2))).toBe(true);
+    expect(showsExpectedCommission(money('12.50', 0))).toBe(true);
+    // Before 411, or no money keys at all (before 409).
+    expect(showsExpectedCommission(money(null, 0))).toBe(false);
+    expect(showsExpectedCommission(null)).toBe(false);
+    expect(showsExpectedCommission(undefined)).toBe(false);
   });
 
   it('keeps the 409 amounts and nulls the commission without 411', () => {

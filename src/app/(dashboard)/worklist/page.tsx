@@ -298,6 +298,12 @@ export default function WorklistPage() {
 
   const waitingFailed =
     waiting !== null && waiting.accountId === accountId && waiting.failed;
+  // On the whole load, not the filtered rows: a filter can hide every
+  // row of a list that was cut off, and the note must still say so.
+  const nextProductCapped =
+    nextProduct && nextProduct.rows.length >= NEXT_PRODUCT_LIMIT
+      ? NEXT_PRODUCT_LIMIT
+      : null;
 
   return (
     <>
@@ -337,16 +343,12 @@ export default function WorklistPage() {
       {mode !== 'none' &&
         !teamFailed &&
         nextProductRows !== null &&
-        nextProductRows.length > 0 && (
+        (nextProductRows.length > 0 || nextProductCapped !== null) && (
           <div className="mx-auto mb-4 w-full max-w-6xl">
             <NextProductCustomers
               rows={nextProductRows}
               now={nextProduct?.now ?? 0}
-              capped={
-                nextProduct && nextProduct.rows.length >= NEXT_PRODUCT_LIMIT
-                  ? NEXT_PRODUCT_LIMIT
-                  : null
-              }
+              capped={nextProductCapped}
             />
           </div>
         )}

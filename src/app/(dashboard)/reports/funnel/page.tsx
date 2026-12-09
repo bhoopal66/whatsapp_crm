@@ -42,6 +42,7 @@ import {
   funnelQueryString,
   isFunnelLeadSource,
   percentOf,
+  showsExpectedCommission,
   zonedDay,
   type FunnelBankRow,
   type FunnelFilters,
@@ -185,6 +186,9 @@ export default function FunnelReportPage() {
   // change fails to load, the failed state with Retry stands in their place.
   const shown = shownReport(loaded, queryKey);
   const report = shown?.report ?? null;
+  // One answer for the whole page: no commission column while every
+  // figure would be a 0.00 that only means "no rate set".
+  const commission = showsExpectedCommission(report?.totals.money);
   const options = loaded?.report.options ?? {
     agents: [],
     numbers: [],
@@ -344,11 +348,13 @@ export default function FunnelReportPage() {
             <BreakdownTable
               title={t('breakdown.bySource')}
               rows={report.bySource}
+              commission={commission}
               nameOf={(r) => sourceLabel(r.key)}
             />
             <BreakdownTable
               title={t('breakdown.byAgent')}
               rows={report.byAgent}
+              commission={commission}
               nameOf={(r) =>
                 r.name ??
                 (r.key ? t('filters.unnamed') : t('breakdown.unassigned'))
@@ -357,12 +363,13 @@ export default function FunnelReportPage() {
             <BreakdownTable
               title={t('breakdown.byNumber')}
               rows={report.byNumber}
+              commission={commission}
               nameOf={(r) =>
                 r.name ??
                 (r.key ? t('filters.unnamed') : t('breakdown.noNumber'))
               }
             />
-            <BankTable rows={report.byBank} />
+            <BankTable rows={report.byBank} commission={commission} />
           </div>
         </div>
       )}
@@ -483,16 +490,17 @@ function FunnelBars({ report }: { report: FunnelReport }) {
               {formatAmount(money.approvedAmount)}
             </span>
           </div>
-          {money.expectedCommission !== null && (
-            <div className="mt-1 flex items-baseline justify-between gap-3 text-sm">
-              <span className="text-foreground font-medium">
-                {t('expectedCommissionTotal')}
-              </span>
-              <span className="text-foreground font-semibold tabular-nums">
-                {formatAmount(money.expectedCommission)}
-              </span>
-            </div>
-          )}
+          {money.expectedCommission !== null &&
+            showsExpectedCommission(money) && (
+              <div className="mt-1 flex items-baseline justify-between gap-3 text-sm">
+                <span className="text-foreground font-medium">
+                  {t('expectedCommissionTotal')}
+                </span>
+                <span className="text-foreground font-semibold tabular-nums">
+                  {formatAmount(money.expectedCommission)}
+                </span>
+              </div>
+            )}
           {money.approvedWithoutAmount > 0 && (
             <p className="text-muted-foreground mt-1 text-xs">
               {t('approvedWithoutAmountNote', {
@@ -590,19 +598,45 @@ function DailyChart({ days }: { days: { day: string; newChats: number }[] }) {
 
 const ROW_METRICS: readonly FunnelMetric[] = FUNNEL_METRICS;
 
+/**
+ * A row's Expected commission: a dash when its 0.00 only means that its
+ * approved cases have no rate (the note under the funnel says so).
+ */
+function CommissionCell({ money }: { money: FunnelMoney | null | undefined }) {
+  const t = useTranslations('FunnelReport');
+  return (
+    <td className="text-foreground px-3 py-2 text-end tabular-nums">
+      {money?.expectedCommission == null ? (
+        ''
+      ) : showsExpectedCommission(money) ? (
+        formatAmount(money.expectedCommission)
+      ) : (
+        <>
+          <span aria-hidden>—</span>
+          <span className="sr-only">{t('commissionNoRate')}</span>
+        </>
+      )}
+    </td>
+  );
+}
+
 function BreakdownTable({
   title,
   rows,
+  commission,
   nameOf,
 }: {
   title: string;
   rows: FunnelRow[];
+  /** The page's showsExpectedCommission answer for its totals. */
+  commission: boolean;
   nameOf: (row: FunnelRow) => string;
 }) {
   const t = useTranslations('FunnelReport');
   // Every row carries the keys or none does (migration 409).
   const showMoney = rows.some((r) => r.money);
-  const showCommission = rows.some((r) => r.money?.expectedCommission != null);
+  const showCommission =
+    commission && rows.some((r) => r.money?.expectedCommission != null);
   return (
     <Card title={title}>
       {rows.length === 0 ? (
@@ -669,13 +703,7 @@ function BreakdownTable({
                       {r.money ? formatAmount(r.money.approvedAmount) : ''}
                     </td>
                   )}
-                  {showCommission && (
-                    <td className="text-foreground px-3 py-2 text-end tabular-nums">
-                      {r.money?.expectedCommission != null
-                        ? formatAmount(r.money.expectedCommission)
-                        : ''}
-                    </td>
-                  )}
+                  {showCommission && <CommissionCell money={r.money} />}
                 </tr>
               ))}
             </tbody>
@@ -686,10 +714,17 @@ function BreakdownTable({
   );
 }
 
-function BankTable({ rows }: { rows: FunnelBankRow[] }) {
+function BankTable({
+  rows,
+  commission,
+}: {
+  rows: FunnelBankRow[];
+  commission: boolean;
+}) {
   const t = useTranslations('FunnelReport');
   const showMoney = rows.some((r) => r.money);
-  const showCommission = rows.some((r) => r.money?.expectedCommission != null);
+  const showCommission =
+    commission && rows.some((r) => r.money?.expectedCommission != null);
   return (
     <Card title={t('breakdown.byBank')} hint={t('breakdown.bankHint')}>
       {rows.length === 0 ? (
@@ -756,13 +791,7 @@ function BankTable({ rows }: { rows: FunnelBankRow[] }) {
                       {r.money ? formatAmount(r.money.approvedAmount) : ''}
                     </td>
                   )}
-                  {showCommission && (
-                    <td className="text-foreground px-3 py-2 text-end tabular-nums">
-                      {r.money?.expectedCommission != null
-                        ? formatAmount(r.money.expectedCommission)
-                        : ''}
-                    </td>
-                  )}
+                  {showCommission && <CommissionCell money={r.money} />}
                 </tr>
               ))}
             </tbody>

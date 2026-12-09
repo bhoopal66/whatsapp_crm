@@ -34,7 +34,10 @@ export interface WaitingCustomersProps {
   nameOf: (userId: string) => string | null;
   /** The clock the waits are measured against (epoch ms). */
   now: number;
-  /** The load hit the RPC's cap, so older waits may be missing. */
+  /**
+   * The load hit the RPC's cap, so older waits may be missing. Decided
+   * on the whole load: a filter can leave fewer rows, or none.
+   */
   capped?: number | null;
   /** The last read failed: `rows` are old, or null if never read. */
   failed?: boolean;
@@ -94,23 +97,21 @@ export function WaitingCustomers({
           />
         </div>
       ) : (
-        <>
-          <ul aria-label={t('list')} className="divide-y">
-            {rows.map((row) => (
-              <WaitingRow
-                key={row.conversationId}
-                row={row}
-                nameOf={nameOf}
-                now={now}
-              />
-            ))}
-          </ul>
-          {capped !== null && rows.length >= capped && (
-            <p className="text-muted-foreground border-t px-4 py-2 text-xs">
-              {t('capped', { count: capped })}
-            </p>
-          )}
-        </>
+        <ul aria-label={t('list')} className="divide-y">
+          {rows.map((row) => (
+            <WaitingRow
+              key={row.conversationId}
+              row={row}
+              nameOf={nameOf}
+              now={now}
+            />
+          ))}
+        </ul>
+      )}
+      {rows !== null && capped !== null && (
+        <p className="text-muted-foreground border-t px-4 py-2 text-xs">
+          {t('capped', { count: capped })}
+        </p>
       )}
     </section>
   );

@@ -5,8 +5,9 @@
  * 410): customers whose last application was approved a month or more
  * ago and who have nothing open, longest-waiting first. Each row opens
  * the customer's chat (or the customer page when there is no chat); the
- * person decides what to offer. Hidden when there is nobody to show or
- * the read failed (a database without 410 shows nothing, not an error).
+ * person decides what to offer. Hidden when there is nobody to show and
+ * the load was not cut off, or the read failed (a database without 410
+ * shows nothing, not an error).
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -24,7 +25,10 @@ export interface NextProductCustomersProps {
   rows: readonly NextProductCustomer[] | null;
   /** The clock the days are counted against (epoch ms). */
   now: number;
-  /** The load hit the cap, so more customers may be waiting. */
+  /**
+   * The load hit the cap, so more customers may be waiting. Decided on
+   * the whole load: a filter can leave fewer rows, or none.
+   */
   capped?: number | null;
 }
 
@@ -34,7 +38,7 @@ export function NextProductCustomers({
   capped = null,
 }: NextProductCustomersProps) {
   const t = useTranslations('WorklistNextProduct');
-  if (rows === null || rows.length === 0) return null;
+  if (rows === null || (rows.length === 0 && capped === null)) return null;
 
   return (
     <section
@@ -52,13 +56,21 @@ export function NextProductCustomers({
         <Badge variant="secondary">{t('count', { count: rows.length })}</Badge>
         <p className="text-muted-foreground w-full text-xs">{t('help')}</p>
       </div>
-      <ul aria-label={t('list')} className="divide-y">
-        {rows.map((row) => (
-          <NextProductRow key={row.contactId} row={row} now={now} />
-        ))}
-      </ul>
-      {capped !== null && rows.length >= capped && (
-        <p className="text-muted-foreground border-t px-4 py-2 text-xs">
+      {rows.length > 0 && (
+        <ul aria-label={t('list')} className="divide-y">
+          {rows.map((row) => (
+            <NextProductRow key={row.contactId} row={row} now={now} />
+          ))}
+        </ul>
+      )}
+      {capped !== null && (
+        <p
+          className={
+            rows.length > 0
+              ? 'text-muted-foreground border-t px-4 py-2 text-xs'
+              : 'text-muted-foreground px-4 py-2 text-xs'
+          }
+        >
           {t('capped', { count: capped })}
         </p>
       )}

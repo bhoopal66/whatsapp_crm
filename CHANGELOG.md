@@ -16,7 +16,7 @@ and polish.
 
 - **Rates.** Owners and admins can set Taamul's commission rate (%) per bank in Settings -> Cases. Agents and bank guests never see it.
 - **What it shows.** Reports -> Funnel adds **Expected commission (AED)** beside the approved amount, in every breakdown table and the bank table, and two CSV columns (**Expected commission**, **Approved without commission rate**). Each approved case's amount times its bank's rate, rounded per case to 2 decimals. It is revenue, not profit.
-- **Banks with no rate** add nothing; the page says how many approved cases are at such banks.
+- **Cases with no rate** (no bank, or a bank with no rate) add nothing; the page says how many. While that leaves the expected commission at 0.00 (before any rate is set, for instance), the page shows that count instead of the figure and the column, and a table row whose 0.00 means the same shows a dash, so a 0.00 is not mistaken for a real answer.
 - **One current rate per bank.** No history of rates is kept, so changing a rate also changes the expected commission shown for past periods.
 - **Before migration 411** the rate fields show "Commission rates need migration 411" and the report is unchanged.
 - **Migration required:** `411_bank_commission_rates.sql`. Apply it after 409, as a superuser or a role with BYPASSRLS.
@@ -35,6 +35,10 @@ and polish.
 - Each row shows the customer's name, the product and bank of the approved application, how many days ago it was approved, and opens the customer's chat (or the customer page when there is no chat).
 - A customer whose latest application was declined or withdrawn, or who opted out or is marked do not contact, is not listed. A customer with a newer application held by a colleague (open or declined) is not listed either, even to an agent who cannot see that application. Agents see their own customers; team leaders and up use the usual **Assigned to** filter.
 - **Migration required:** `410_worklist_next_product.sql`. Apply it after 407, as a superuser or a role with BYPASSRLS. Until it is applied the section stays hidden.
+
+### Fixed: My worklist said a list was complete when a filter was on
+
+- Customers waiting for a reply, Gone quiet and Ready for a next product each read at most 100 rows. When more were there, a note said so, but only while no filter was on: filtered to one agent or a team, the note disappeared and a cut-off list looked complete. The note now shows whenever the list was cut off, under a filtered list too, and now reads "This list checks only the 100 …".
 
 ### Added: name who gets a broadcast's replies through the public API and the MCP server
 

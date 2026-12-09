@@ -98,7 +98,36 @@ describe('WaitingCustomers', () => {
       render(
         <WaitingCustomers rows={ROWS} nameOf={nameOf} now={NOW} capped={2} />
       )
-    ).toContain('Showing the 2 longest waits.');
+    ).toContain('This list checks only the 2 longest waits');
+  });
+
+  it('says the load was cut off even when a filter leaves fewer rows or none', () => {
+    const note = 'This list checks only the 100 longest waits';
+    // The page passes `capped` from the whole load; a filter (one agent,
+    // a team) can leave one row of it, or none.
+    const fewer = render(
+      <WaitingCustomers
+        rows={ROWS.slice(0, 1)}
+        nameOf={nameOf}
+        now={NOW}
+        capped={100}
+      />
+    );
+    expect(fewer).toContain(note);
+    const none = render(
+      <WaitingCustomers rows={[]} nameOf={nameOf} now={NOW} capped={100} />
+    );
+    expect(none).toContain('No customers are waiting for a reply');
+    expect(none).toContain(note);
+    // Not cut off, or still loading: no note.
+    expect(
+      render(<WaitingCustomers rows={ROWS} nameOf={nameOf} now={NOW} />)
+    ).not.toContain('This list checks only');
+    expect(
+      render(
+        <WaitingCustomers rows={null} nameOf={nameOf} now={NOW} capped={100} />
+      )
+    ).not.toContain('This list checks only');
   });
 
   it('the worklist below takes the page’s empty wording', () => {

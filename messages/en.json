@@ -2605,7 +2605,8 @@
     "approvedWithoutAmountNote": "{count, plural, one {# approved case has no amount} other {# approved cases have no amount}}",
     "expectedCommissionColumn": "Expected commission (AED)",
     "expectedCommissionTotal": "Expected commission",
-    "approvedWithoutRateNote": "{count, plural, one {# approved case is at a bank with no commission rate} other {# approved cases are at banks with no commission rate}}",
+    "approvedWithoutRateNote": "{count, plural, one {# approved case has no commission rate: no bank is set, or its bank has no rate} other {# approved cases have no commission rate: no bank is set, or their bank has no rate}}",
+    "commissionNoRate": "No commission rate",
     "stages": {
       "new_chats": "New chats",
       "interested": "Interested",
@@ -14832,7 +14833,7 @@
     "wait": "Waiting {unit, select, minutes {{n} min} hours {{n} h} other {{n} d}}",
     "business": "{unit, select, minutes {{n} min} hours {{n} h} other {{n} d}} in business hours",
     "businessNone": "Outside business hours so far",
-    "capped": "Showing the {count} longest waits."
+    "capped": "This list checks only the {count} longest waits, so more customers may be waiting."
   },
   "Desk": {
     "title": "Case desk",
@@ -16040,7 +16041,7 @@
     "quiet": "Quiet {unit, select, minutes {{n} min} hours {{n} h} other {{n} d}}",
     "neverReplied": "Never replied · {unit, select, minutes {{n} min} hours {{n} h} other {{n} d}}",
     "restart": "Restart with the Assistant",
-    "capped": "Showing the {count} most recent.",
+    "capped": "This list checks only the {count} most recent, so older quiet chats may be missing.",
     "unknownCustomer": "Customer",
     "unknownPerson": "Unknown person",
     "unassigned": "Unassigned"
@@ -16054,7 +16055,7 @@
     "noDetails": "Product and bank not set",
     "openChat": "Open chat",
     "openCustomer": "Open customer",
-    "capped": "Showing the {count} who have waited longest.",
+    "capped": "This list checks only the {count} customers who have waited longest, so more may be ready.",
     "unknownCustomer": "Customer"
   },
   "WaHistory": {

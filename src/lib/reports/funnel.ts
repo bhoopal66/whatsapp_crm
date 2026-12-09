@@ -72,7 +72,10 @@ export interface FunnelMoney {
    * null when the database lacks 411 or sent junk.
    */
   expectedCommission: string | null;
-  /** Approved cases with an amount whose bank has no rate (411); null as above. */
+  /**
+   * Approved cases with an amount but no rate (411): no bank is set, or
+   * the bank has no rate; null as above.
+   */
   approvedWithoutRate: number | null;
 }
 
@@ -179,6 +182,24 @@ function moneyOf(row: Record<string, unknown>): FunnelMoney | null {
         : null,
     approvedWithoutRate: wholeCount(withoutRate) ? withoutRate : null,
   };
+}
+
+/**
+ * Whether an Expected commission figure means something (migration
+ * 411). Not when the database lacks 411, and not when it is 0.00 while
+ * some approved case has no rate: before an admin sets any rate every
+ * figure would read 0.00, which looks like a real answer. The no-rate
+ * note says what is missing instead. 0.00 with every case rated (0%
+ * rates, or nothing approved) is a real figure.
+ */
+export function showsExpectedCommission(
+  money: FunnelMoney | null | undefined
+): boolean {
+  if (!money || money.expectedCommission === null) return false;
+  return !(
+    Number(money.expectedCommission) === 0 &&
+    (money.approvedWithoutRate ?? 0) > 0
+  );
 }
 
 function countsOf(row: Record<string, unknown>): FunnelCounts {
