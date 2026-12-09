@@ -65,6 +65,11 @@
 -- supabase/ci/verify-worklist-next-product.sql.
 -- ============================================================
 
+-- The index below is a plain CREATE INDEX on cases: wait at most 5 s
+-- for its lock rather than queue every case write behind a long
+-- transaction (as 409 and 411 do).
+SET lock_timeout = '5s';
+
 -- Every refusal before the first DDL.
 DO $$ BEGIN
   IF NOT (SELECT r.rolsuper OR r.rolbypassrls

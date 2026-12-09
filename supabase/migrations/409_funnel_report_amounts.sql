@@ -21,8 +21,13 @@
 -- RESTATES 261's body: apply in order, once (re-applying 261 after this
 -- file removes the two keys; the app then hides the column).
 --
+-- 411 restates this body in turn (adding the commission keys), so once
+-- 411 is applied this file REFUSES to run again: re-applying it would
+-- silently drop expected_commission and approved_without_rate.
+--
 -- Apply as a superuser or BYPASSRLS role (the function reads RLS-forced
--- tables as its owner). Re-runnable. Asserted by verify-funnel-report.sql.
+-- tables as its owner). Re-runnable until 411 is applied. Asserted by
+-- verify-funnel-report.sql.
 -- ============================================================
 
 SET lock_timeout = '5s';
@@ -34,6 +39,10 @@ DO $$ BEGIN
   IF to_regprocedure('public.funnel_report(timestamptz, timestamptz, text, text, uuid, text, uuid)') IS NULL
      OR to_regprocedure('public.funnel_chat_reached_tag(uuid, uuid)') IS NOT NULL THEN
     RAISE EXCEPTION '409: apply 254_funnel_report.sql and 261_report_counting.sql first';
+  END IF;
+  IF pg_get_functiondef(to_regprocedure('public.funnel_report(timestamptz, timestamptz, text, text, uuid, text, uuid)'))
+       LIKE '%expected_commission%' THEN
+    RAISE EXCEPTION '409: funnel_report already carries 411''s commission keys; re-applying 409 would remove them (apply in order, once)';
   END IF;
 END $$;
 
