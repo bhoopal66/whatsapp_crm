@@ -5,14 +5,16 @@
  *
  * Most numbers are UAE mobiles, so a new contact's phone starts as
  * "+971 5": the person types the rest, or deletes the 5 or the whole
- * code for another number. Nothing here assumes the UAE for a number
- * the person typed in full: `validateContactPhone` still decides.
+ * code for another number. `validateContactPhone` still decides what is
+ * saved; these rules only keep the prefix out of the way.
  */
 import { latinDigits } from '@/lib/contacts/digits';
-import { withUaeCountryCode } from '@/lib/contacts/phone-validation';
+import { validateContactPhone } from '@/lib/contacts/phone-validation';
 
 /** What a new contact's phone field starts with. */
 export const UAE_PHONE_PREFILL = '+971 5';
+
+const compact = (value: string) => latinDigits(value).replace(/\s+/g, '');
 
 /** The phone a new contact's form starts with: the caller's, or the prefill. */
 export function initialContactPhone(
@@ -27,29 +29,40 @@ export function initialContactPhone(
  * counts as missing and no duplicate is looked up.
  */
 export function isOnlyPhonePrefill(value: string): boolean {
-  const typed = value.replace(/\s+/g, '');
-  return UAE_PHONE_PREFILL.replace(/\s+/g, '').startsWith(typed);
+  return compact(UAE_PHONE_PREFILL).startsWith(compact(value));
 }
 
 /**
- * A paste into a field that still holds only the prefill. A whole number
- * (one that starts with + or 00, or has 9 digits or more) replaces the
- * prefill instead of landing after "+971 5", and a UAE mobile written
- * locally ("050 123 4567", "501234567") gets its +971: that is what the
- * prefill offered. Null: let the paste happen as usual (the field holds
- * more than the prefill, or the paste is the rest of a number).
+ * A paste into a field that still holds only the prefill, or part of it.
+ * `start`/`end` are the field's selection, where a plain paste lands.
+ *
+ * - A paste that completes what the field holds ("0 123 4567" after
+ *   "+971 5", a landline after a "+971" kept on purpose) lands as usual.
+ * - Otherwise a whole number of its own ("+44 …", "00971 …") replaces
+ *   the prefix instead of landing after it.
+ * - Otherwise, while the field still offers +971, a UAE number written
+ *   locally ("050 123 4567", "04 123 4567") gets it.
+ *
+ * Null: let the paste happen as usual (also when nothing fits: the save
+ * then says what is wrong with the number).
  */
 export function phoneAfterPaste(
   current: string,
-  pasted: string
+  pasted: string,
+  start = current.length,
+  end = current.length
 ): string | null {
   if (!isOnlyPhonePrefill(current)) return null;
   const text = latinDigits(pasted).trim();
   if (!text) return null;
-  const digits = text.replace(/\D/g, '');
-  if (!/^(\+|00)/.test(text) && digits.length < 9) return null;
-  const uae = withUaeCountryCode(text);
-  return uae === text ? text : `+${uae}`;
+  const landed = current.slice(0, start) + text + current.slice(end);
+  if (validateContactPhone(landed).ok) return null;
+  if (validateContactPhone(text).ok) return text;
+  if (compact(current).startsWith('+971')) {
+    const uae = validateContactPhone(`+971 ${text}`);
+    if (uae.ok) return `+${uae.normalized}`;
+  }
+  return null;
 }
 
 /**
@@ -62,4 +75,22 @@ export function contactNameRequired(
   savedName: string | null | undefined
 ): boolean {
   return !isEdit || !!savedName?.trim();
+}
+
+/**
+ * What the form refuses before it checks the number itself: a missing
+ * name, then a missing phone. A new contact's bare "+971 5" (or what is
+ * left of it) is no phone. Null: go on to `validatePhoneToSave`.
+ */
+export function contactFormMissing(form: {
+  isEdit: boolean;
+  savedName: string | null | undefined;
+  name: string;
+  phone: string;
+}): 'name' | 'phone' | null {
+  if (contactNameRequired(form.isEdit, form.savedName) && !form.name.trim())
+    return 'name';
+  if (!form.phone.trim() || (!form.isEdit && isOnlyPhonePrefill(form.phone)))
+    return 'phone';
+  return null;
 }

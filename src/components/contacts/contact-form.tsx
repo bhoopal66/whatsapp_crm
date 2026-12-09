@@ -36,6 +36,7 @@ import { useTranslations } from 'next-intl';
 import { saveContactEdit } from '@/lib/contacts/contact-edit';
 import { keepFloatingFormOpen } from '@/lib/contacts/floating-form';
 import {
+  contactFormMissing,
   contactNameRequired,
   initialContactPhone,
   isOnlyPhonePrefill,
@@ -182,13 +183,14 @@ export function ContactForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
-    if (nameRequired && !name.trim()) {
-      toast.error(t('nameRequired'));
-      return;
-    }
-
-    if (!phone.trim() || (!isEdit && isOnlyPhonePrefill(phone))) {
-      toast.error(t('phoneRequired'));
+    const missing = contactFormMissing({
+      isEdit,
+      savedName: contact?.name,
+      name,
+      phone,
+    });
+    if (missing) {
+      toast.error(t(missing === 'name' ? 'nameRequired' : 'phoneRequired'));
       return;
     }
 
@@ -383,20 +385,25 @@ export function ContactForm({
               }}
               onFocus={(e) => {
                 // Tabbing in selects the whole value, so the first key
-                // would wipe the "+971 5": put the caret after it.
+                // would wipe the "+971 5": put the caret after it. A
+                // click keeps the caret, or the selection, it made.
                 const el = e.currentTarget;
                 if (el.value && isOnlyPhonePrefill(el.value)) {
                   requestAnimationFrame(() => {
                     const end = el.value.length;
-                    el.setSelectionRange(end, end);
+                    if (el.selectionStart === 0 && el.selectionEnd === end)
+                      el.setSelectionRange(end, end);
                   });
                 }
               }}
               onPaste={(e) => {
-                // A whole number pasted over the prefill replaces it.
+                // A whole number pasted over the prefix replaces it.
+                const el = e.currentTarget;
                 const next = phoneAfterPaste(
-                  e.currentTarget.value,
-                  e.clipboardData.getData('text')
+                  el.value,
+                  e.clipboardData.getData('text'),
+                  el.selectionStart ?? el.value.length,
+                  el.selectionEnd ?? el.value.length
                 );
                 if (next === null) return;
                 e.preventDefault();
