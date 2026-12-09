@@ -77,6 +77,46 @@ All filters default to "All". Each narrows the cohort:
   bank still counts as interest); only the case stages narrow to that
   bank.
 
+## Approved amount
+
+Beside the Approved count the report shows what those cases were worth:
+the sum of the **financing amount (AED)** of the cohort's Approved
+cases.
+
+- **Each case once, per case not per customer.** A customer with two
+  Approved cases adds both amounts, while the Approved stage still
+  counts them as one chat.
+- **Same cohort, same filters.** Only cases that count as Approved in
+  the stage above are summed, so the period, lead source, agent and
+  number filters narrow it, and the **bank filter applies** (only
+  that bank's cases).
+- **Cases without an amount** (the amount is empty or 0) add nothing
+  and are counted separately: the page notes "N approved cases have no
+  amount" under the total, so a low total is not read as a full one.
+- **Where it shows.** The total beside the funnel, an "Approved amount
+  (AED)" column in each breakdown table, and the bank table.
+- **Needs migration 409.** Without it the report answers as before and
+  the amount, the note and the column are hidden (the CSV columns are
+  left empty).
+
+## Expected commission
+
+What Taamul expects to earn on the Approved cases of the cohort.
+
+- **The rate.** One commission rate (a percentage) per bank, set by
+  owners and admins in Settings -> Cases. A bank with no rate has none.
+- **The sum.** Each Approved case's amount times its bank's rate,
+  rounded per case to 2 decimals, then added up. The bank filter
+  applies as for the approved amount.
+- **No rate.** Approved cases at a bank with no rate add nothing and
+  are counted in a note ("N approved cases are at banks with no
+  commission rate"). Cases with no amount count in neither note.
+- **Revenue, not profit.** No costs are subtracted.
+- **Where it shows.** Beside the approved amount, and in an "Expected
+  commission (AED)" column in each breakdown table and the bank table.
+- **Needs migration 411.** Without it the figure, the note and the
+  column are hidden.
+
 ## Breakdowns
 
 Under the funnel, the same stages are split by lead source, by agent,
@@ -89,7 +129,10 @@ a customer counts once per bank.
 filters, as one table: a Total row, two conversion rows (percentage of
 the previous stage, percentage of new chats), then one row per lead
 source, agent, number and bank. Bank rows leave New chats and
-Interested empty. Every cell is quoted, and a cell that a spreadsheet
+Interested empty. Two further columns, **Approved amount** and
+**Approved without amount**, close every Total and breakdown row (empty
+on the two percentage rows, and everywhere without migration 409).
+Every cell is quoted, and a cell that a spreadsheet
 would read as a formula is prefixed with an apostrophe.
 
 The export (`GET /api/reports/funnel/export`) has the same access rule

@@ -1064,6 +1064,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // 356: the running case number per workspace (a counter).
             'case_ref_counters',
             'case_banks',
+            // 411: Taamul's commission rate per bank (admin-only config).
+            'case_bank_commission',
             'case_csat_settings',
             'case_doc_requirements',
             'case_file_specs',

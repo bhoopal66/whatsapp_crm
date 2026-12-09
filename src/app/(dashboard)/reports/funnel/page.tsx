@@ -46,6 +46,7 @@ import {
   type FunnelBankRow,
   type FunnelFilters,
   type FunnelLeadSource,
+  type FunnelMoney,
   type FunnelMetric,
   type FunnelOption,
   type FunnelReport,
@@ -87,6 +88,18 @@ function shortDay(day: string): string {
 
 // A fixed locale: the server render and the browser must print the same digits.
 const nf = new Intl.NumberFormat('en-US');
+
+// Amounts use the same fixed locale as the counts beside them, so an
+// Arabic page does not mix Arabic-Indic and Latin digits in one table.
+const amountNf = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** An AED amount from the SQL's text, two decimals. */
+function formatAmount(amount: string): string {
+  return amountNf.format(Number(amount));
+}
 
 export default function FunnelReportPage() {
   const t = useTranslations('FunnelReport');
@@ -416,6 +429,7 @@ function Card({
 
 function FunnelBars({ report }: { report: FunnelReport }) {
   const t = useTranslations('FunnelReport');
+  const money: FunnelMoney | null = report.totals.money ?? null;
   const steps = conversionSteps(report.totals);
   return (
     <Card title={t('funnelTitle')} className="lg:col-span-2">
@@ -459,6 +473,42 @@ function FunnelBars({ report }: { report: FunnelReport }) {
           </li>
         ))}
       </ol>
+      {money && (
+        <div className="border-border border-t px-4 py-3 sm:px-5">
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="text-foreground font-medium">
+              {t('approvedAmountTotal')}
+            </span>
+            <span className="text-foreground font-semibold tabular-nums">
+              {formatAmount(money.approvedAmount)}
+            </span>
+          </div>
+          {money.expectedCommission !== null && (
+            <div className="mt-1 flex items-baseline justify-between gap-3 text-sm">
+              <span className="text-foreground font-medium">
+                {t('expectedCommissionTotal')}
+              </span>
+              <span className="text-foreground font-semibold tabular-nums">
+                {formatAmount(money.expectedCommission)}
+              </span>
+            </div>
+          )}
+          {money.approvedWithoutAmount > 0 && (
+            <p className="text-muted-foreground mt-1 text-xs">
+              {t('approvedWithoutAmountNote', {
+                count: money.approvedWithoutAmount,
+              })}
+            </p>
+          )}
+          {(money.approvedWithoutRate ?? 0) > 0 && (
+            <p className="text-muted-foreground mt-1 text-xs">
+              {t('approvedWithoutRateNote', {
+                count: money.approvedWithoutRate ?? 0,
+              })}
+            </p>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
@@ -550,6 +600,9 @@ function BreakdownTable({
   nameOf: (row: FunnelRow) => string;
 }) {
   const t = useTranslations('FunnelReport');
+  // Every row carries the keys or none does (migration 409).
+  const showMoney = rows.some((r) => r.money);
+  const showCommission = rows.some((r) => r.money?.expectedCommission != null);
   return (
     <Card title={title}>
       {rows.length === 0 ? (
@@ -573,6 +626,22 @@ function BreakdownTable({
                     {t(`stages.${m}`)}
                   </th>
                 ))}
+                {showMoney && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2 text-end font-medium whitespace-nowrap"
+                  >
+                    {t('approvedAmountColumn')}
+                  </th>
+                )}
+                {showCommission && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2 text-end font-medium whitespace-nowrap"
+                  >
+                    {t('expectedCommissionColumn')}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -595,6 +664,18 @@ function BreakdownTable({
                       {nf.format(r.counts[m])}
                     </td>
                   ))}
+                  {showMoney && (
+                    <td className="text-foreground px-3 py-2 text-end tabular-nums">
+                      {r.money ? formatAmount(r.money.approvedAmount) : ''}
+                    </td>
+                  )}
+                  {showCommission && (
+                    <td className="text-foreground px-3 py-2 text-end tabular-nums">
+                      {r.money?.expectedCommission != null
+                        ? formatAmount(r.money.expectedCommission)
+                        : ''}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -607,6 +688,8 @@ function BreakdownTable({
 
 function BankTable({ rows }: { rows: FunnelBankRow[] }) {
   const t = useTranslations('FunnelReport');
+  const showMoney = rows.some((r) => r.money);
+  const showCommission = rows.some((r) => r.money?.expectedCommission != null);
   return (
     <Card title={t('breakdown.byBank')} hint={t('breakdown.bankHint')}>
       {rows.length === 0 ? (
@@ -630,6 +713,22 @@ function BankTable({ rows }: { rows: FunnelBankRow[] }) {
                     {t(`stages.${m}`)}
                   </th>
                 ))}
+                {showMoney && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2 text-end font-medium whitespace-nowrap"
+                  >
+                    {t('approvedAmountColumn')}
+                  </th>
+                )}
+                {showCommission && (
+                  <th
+                    scope="col"
+                    className="px-3 py-2 text-end font-medium whitespace-nowrap"
+                  >
+                    {t('expectedCommissionColumn')}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -652,6 +751,18 @@ function BankTable({ rows }: { rows: FunnelBankRow[] }) {
                       {nf.format(r.counts[m])}
                     </td>
                   ))}
+                  {showMoney && (
+                    <td className="text-foreground px-3 py-2 text-end tabular-nums">
+                      {r.money ? formatAmount(r.money.approvedAmount) : ''}
+                    </td>
+                  )}
+                  {showCommission && (
+                    <td className="text-foreground px-3 py-2 text-end tabular-nums">
+                      {r.money?.expectedCommission != null
+                        ? formatAmount(r.money.expectedCommission)
+                        : ''}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

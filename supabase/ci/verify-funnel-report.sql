@@ -1,4 +1,5 @@
--- Behavioural regression suite for the funnel report (migration 254).
+-- Behavioural regression suite for the funnel report (migrations 254,
+-- 261, 409).
 --
 -- Owners and admins only, in their ACTIVE account; the stages are a
 -- cohort of company chats started in the period; filters narrow it;
@@ -15,7 +16,7 @@ DECLARE
   a_acct   UUID;
   b_acct   UUID;
   tag_int  UUID;
-  c1 UUID; c2 UUID; c3 UUID; c4 UUID; c5 UUID; c6 UUID; c9 UUID;
+  c1 UUID; c2 UUID; c3 UUID; c4 UUID; c5 UUID; c6 UUID; c7 UUID; c9 UUID;
   k3 UUID;
   r        TEXT;
   j        JSONB;
@@ -169,6 +170,60 @@ BEGIN
   n := n + 1;
   IF has_function_privilege('anon', 'public.funnel_report(timestamptz, timestamptz, text, text, uuid, text, uuid)', 'EXECUTE') THEN
     failed := array_append(failed, 'anon can run the funnel report');
+  END IF;
+
+  -- Money (409), after the stage checks so their fixture stays as it was.
+  -- c7 (added here) has two Approved cases with amounts at Bank A and a
+  -- Declined one whose amount must not count; c3's Approved case at
+  -- Bank B has no amount. Read back in statements of their own.
+  INSERT INTO contacts (account_id, user_id, phone, name, lead_source) VALUES (a_acct, u_agent, '971500409007', 'FR409 money', 'broadcast') RETURNING id INTO c7;
+  INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id, created_at)
+  VALUES (a_acct, u_agent, c7, u_agent, now() - interval '1 day');
+  INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
+  VALUES (a_acct, u_agent, c7, 'FR254A', 'Closed', 'Approved', now(), 1000.50),
+         (a_acct, u_agent, c7, 'FR254A', 'Closed', 'Approved', now(), 2500.25),
+         (a_acct, u_agent, c7, 'FR254A', 'Closed', 'Declined', now(), 9999.00);
+
+  r := pg_temp.fr_try(u_owner, format('SELECT funnel_report(%L, %L, %L)::text', v_from, v_to, 'Asia/Dubai'));
+  n := n + 1;
+  IF r LIKE 'ERROR:%' THEN
+    failed := array_append(failed, 'the owner could not run the funnel report with money: ' || r);
+  ELSE
+    j := r::jsonb;
+    n := n + 1;
+    IF j->'totals'->>'approved_amount' IS DISTINCT FROM '3500.75' THEN
+      failed := array_append(failed, 'approved_amount is not 3500.75 (per case, Approved only): ' || (j->'totals')::text);
+    END IF;
+    n := n + 1;
+    IF (j->'totals'->>'approved_without_amount')::int IS DISTINCT FROM 1 THEN
+      failed := array_append(failed, 'approved_without_amount is not 1: ' || (j->'totals')::text);
+    END IF;
+    n := n + 1;
+    IF (SELECT b->>'approved_amount' FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'FR254A') IS DISTINCT FROM '3500.75'
+       OR (SELECT (b->>'approved_without_amount')::int FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'FR254A') IS DISTINCT FROM 0 THEN
+      failed := array_append(failed, 'Bank A''s approved amount is not 3500.75 with none missing: ' || (j->'by_bank')::text);
+    END IF;
+    n := n + 1;
+    IF (SELECT b->>'approved_amount' FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'FR254B') IS DISTINCT FROM '0.00'
+       OR (SELECT (b->>'approved_without_amount')::int FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'FR254B') IS DISTINCT FROM 1 THEN
+      failed := array_append(failed, 'Bank B''s approved amount is not 0.00 with one missing: ' || (j->'by_bank')::text);
+    END IF;
+    n := n + 1;
+    IF (SELECT x->>'approved_amount' FROM jsonb_array_elements(j->'by_source') x WHERE x->>'key' = 'broadcast') IS DISTINCT FROM '3500.75'
+       OR (SELECT x->>'approved_amount' FROM jsonb_array_elements(j->'by_source') x WHERE x->>'key' = 'ad') IS DISTINCT FROM '0.00' THEN
+      failed := array_append(failed, 'by_source approved_amount is wrong: ' || (j->'by_source')::text);
+    END IF;
+    n := n + 1;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(j->'by_agent') x WHERE NOT (x ? 'approved_amount' AND x ? 'approved_without_amount'))
+       OR EXISTS (SELECT 1 FROM jsonb_array_elements(j->'by_number') x WHERE NOT (x ? 'approved_amount' AND x ? 'approved_without_amount')) THEN
+      failed := array_append(failed, 'a by_agent or by_number row has no money keys');
+    END IF;
+  END IF;
+  r := pg_temp.fr_try(u_owner, format('SELECT (funnel_report(%L, %L, %L, NULL, NULL, %L)->''totals'')::text', v_from, v_to, 'UTC', 'FR254B'));
+  n := n + 1;
+  IF r LIKE 'ERROR:%' OR r::jsonb->>'approved_amount' IS DISTINCT FROM '0.00'
+     OR (r::jsonb->>'approved_without_amount')::int IS DISTINCT FROM 1 THEN
+    failed := array_append(failed, 'the bank filter did not narrow the approved amount to Bank B: ' || r);
   END IF;
 
   RAISE EXCEPTION USING ERRCODE = 'ZT254', MESSAGE = 'verify-funnel-report rollback';

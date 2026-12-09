@@ -615,7 +615,11 @@ from agent up may read):
 - the bank's stage list (rules above);
 - task templates (key, title, position, default due hours);
 - required documents per product (key, label, position);
-- SLA timers per stage.
+- SLA timers per stage;
+- the bank's commission rate (%), admins only (migration 411). It is kept in
+  its own table, `case_bank_commission`, apart from `case_banks`, so agents
+  and bank guests never read it; it feeds the funnel report's expected
+  commission (`docs/funnel-report.md`).
 
 Two workspace switches sit above the banks (`/api/cases/config/settings`;
 agents and up read, owners and admins write, each save sends only its own

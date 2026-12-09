@@ -2600,6 +2600,12 @@
     "ofPrevious": "이전 단계의 {pct}%",
     "ofNewChats": "새 채팅의 {pct}%",
     "noRate": "비율 없음",
+    "approvedAmountColumn": "승인 금액 (AED)",
+    "approvedAmountTotal": "승인 금액",
+    "approvedWithoutAmountNote": "{count, plural, other {승인된 케이스 #건에 금액이 없습니다}}",
+    "expectedCommissionColumn": "예상 수수료 (AED)",
+    "expectedCommissionTotal": "예상 수수료",
+    "approvedWithoutRateNote": "{count, plural, other {승인된 케이스 #건이 수수료율이 없는 은행에 있습니다}}",
     "stages": {
       "new_chats": "새 채팅",
       "interested": "관심",
@@ -2635,7 +2641,11 @@
       "total": "합계",
       "all": "전체",
       "ofPrevious": "이전 단계 대비 %",
-      "ofNewChats": "새 채팅 대비 %"
+      "ofNewChats": "새 채팅 대비 %",
+      "approvedAmount": "승인 금액 (AED)",
+      "approvedWithoutAmount": "금액 없는 승인 건수",
+      "expectedCommission": "예상 수수료 (AED)",
+      "approvedWithoutRate": "수수료율 없는 승인 건수"
     }
   },
   "Settings": {
@@ -12137,6 +12147,18 @@
       "documents": "서류",
       "sla": "SLA"
     },
+    "commission": {
+      "title": "수수료율",
+      "help": "승인 금액에 대한 Taamul의 수수료를 은행별 비율(%)로 정합니다. 비워 두면 수수료율이 없는 것입니다. 소유자와 관리자만 볼 수 있습니다.",
+      "label": "수수료율 (%)",
+      "placeholder": "예: 1.5",
+      "save": "저장",
+      "saved": "수수료율을 저장했습니다",
+      "failed": "수수료율을 저장하지 못했습니다",
+      "invalid": "0에서 100 사이의 숫자(소수 셋째 자리까지)를 입력하거나 비워 두세요.",
+      "needsMigration": "수수료율을 쓰려면 마이그레이션 411이 필요합니다",
+      "loadFailed": "수수료율을 불러오지 못했습니다. 페이지를 새로고침한 뒤 다시 시도하세요."
+    },
     "banks": {
       "add": "은행 추가",
       "addTitle": "은행 추가",
@@ -16022,6 +16044,18 @@
     "unknownCustomer": "고객",
     "unknownPerson": "알 수 없는 사용자",
     "unassigned": "미배정"
+  },
+  "WorklistNextProduct": {
+    "title": "다음 상품 제안 대상",
+    "help": "마지막 신청이 한 달 이상 전에 승인되었고 진행 중인 신청이 없는 고객입니다. 고객을 열어 다른 상품을 제안하세요.",
+    "count": "{count, plural, other {#명의 고객}}",
+    "list": "다음 상품 제안 대상 고객",
+    "approvedAgo": "{days, plural, =0 {오늘 승인됨} other {#일 전 승인됨}}",
+    "noDetails": "상품과 은행이 지정되지 않음",
+    "openChat": "채팅 열기",
+    "openCustomer": "고객 열기",
+    "capped": "가장 오래 기다린 {count}명을 표시합니다.",
+    "unknownCustomer": "고객"
   },
   "WaHistory": {
     "title": "WhatsApp 기록",

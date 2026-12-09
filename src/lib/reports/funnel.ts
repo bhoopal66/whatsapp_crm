@@ -57,18 +57,41 @@ export const NO_LEAD_SOURCE = 'none';
 export const FUNNEL_LEAD_SOURCES = [...LEAD_SOURCES, NO_LEAD_SOURCE] as const;
 export type FunnelLeadSource = (typeof FUNNEL_LEAD_SOURCES)[number];
 
+/**
+ * What the Approved cases of a cohort were worth (migration 409). The
+ * amount is the SQL's numeric(18,2) as text, so no float touches it
+ * before display; null on the owner when the database lacks 409.
+ */
+export interface FunnelMoney {
+  /** Sum of the financing amount (AED), e.g. '3500.75'. */
+  approvedAmount: string;
+  /** Approved cases whose amount is NULL or 0. */
+  approvedWithoutAmount: number;
+  /**
+   * Amount x the bank's commission rate (migration 411), e.g. '52.50';
+   * null when the database lacks 411 or sent junk.
+   */
+  expectedCommission: string | null;
+  /** Approved cases with an amount whose bank has no rate (411); null as above. */
+  approvedWithoutRate: number | null;
+}
+
+export type FunnelTotals = FunnelCounts & { money?: FunnelMoney | null };
+
 export interface FunnelRow {
   /** Lead source / auth user id / number id; null = none or unassigned. */
   key: string | null;
   /** Display name the SQL resolved; null when it found none. */
   name: string | null;
   counts: FunnelCounts;
+  money?: FunnelMoney | null;
 }
 
 export interface FunnelBankRow {
   key: string | null;
   name: string | null;
   counts: FunnelBankCounts;
+  money?: FunnelMoney | null;
 }
 
 export interface FunnelDay {
@@ -89,7 +112,7 @@ export interface FunnelReport {
   interestedTagId: string | null;
   /** True when 255's chat_tag_history log was consulted. */
   tagHistory: boolean;
-  totals: FunnelCounts;
+  totals: FunnelTotals;
   bySource: FunnelRow[];
   byAgent: FunnelRow[];
   byNumber: FunnelRow[];
@@ -129,6 +152,35 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null;
 }
 
+const AMOUNT_RE = /^\d+(\.\d{1,2})?$/;
+
+function wholeCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/**
+ * The 409 keys of a totals or breakdown row; null when absent or junk.
+ * The 411 keys ride along, each null on its own when absent or junk, so
+ * a database with 409 but not 411 keeps its amounts.
+ */
+function moneyOf(row: Record<string, unknown>): FunnelMoney | null {
+  const amount = row.approved_amount;
+  const without = row.approved_without_amount;
+  if (typeof amount !== 'string' || !AMOUNT_RE.test(amount)) return null;
+  if (!wholeCount(without)) return null;
+  const commission = row.expected_commission;
+  const withoutRate = row.approved_without_rate;
+  return {
+    approvedAmount: amount,
+    approvedWithoutAmount: without,
+    expectedCommission:
+      typeof commission === 'string' && AMOUNT_RE.test(commission)
+        ? commission
+        : null,
+    approvedWithoutRate: wholeCount(withoutRate) ? withoutRate : null,
+  };
+}
+
 function countsOf(row: Record<string, unknown>): FunnelCounts {
   const out = {} as FunnelCounts;
   for (const m of FUNNEL_METRICS) out[m] = count(row[m]);
@@ -146,7 +198,12 @@ function rowsOf(value: unknown): FunnelRow[] {
     .filter((v) => v && typeof v === 'object' && !Array.isArray(v))
     .map((v) => {
       const r = record(v);
-      return { key: text(r.key), name: text(r.name), counts: countsOf(r) };
+      return {
+        key: text(r.key),
+        name: text(r.name),
+        counts: countsOf(r),
+        money: moneyOf(r),
+      };
     });
 }
 
@@ -172,7 +229,10 @@ export function parseFunnelReport(raw: unknown): FunnelReport {
   return {
     interestedTagId: text(r.interested_tag_id),
     tagHistory: r.tag_history === true,
-    totals: countsOf(record(r.totals)),
+    totals: {
+      ...countsOf(record(r.totals)),
+      money: moneyOf(record(r.totals)),
+    },
     bySource: rowsOf(r.by_source),
     byAgent: rowsOf(r.by_agent),
     byNumber: rowsOf(r.by_number),
@@ -184,6 +244,7 @@ export function parseFunnelReport(raw: unknown): FunnelReport {
           key: text(b.key),
           name: text(b.name),
           counts: bankCountsOf(b),
+          money: moneyOf(b),
         };
       }),
     daily: list(r.daily)
@@ -410,6 +471,12 @@ export interface FunnelCsvLabels {
   unassigned: string;
   noNumber: string;
   noBank: string;
+  /** The money columns' headings (migration 409). */
+  approvedAmount: string;
+  approvedWithoutAmount: string;
+  /** The commission columns' headings (migration 411). */
+  expectedCommission: string;
+  approvedWithoutRate: string;
   /** A person who was removed, or a number without a label. */
   unnamed: string;
   /** A lead source's label ('none' included). */
@@ -430,12 +497,39 @@ export function funnelCsvRows(
     labels.breakdown,
     labels.item,
     ...FUNNEL_METRICS.map((m) => labels.metrics[m]),
+    labels.approvedAmount,
+    labels.approvedWithoutAmount,
+    labels.expectedCommission,
+    labels.approvedWithoutRate,
   ];
   const rows: CsvCell[][] = [];
-  const countsRow = (section: string, item: string, c: FunnelCounts) =>
-    rows.push([section, item, ...FUNNEL_METRICS.map((m) => c[m])]);
+  // Empty cells when the database has no 409 (money is null), and the
+  // commission cells empty without 411.
+  const moneyCells = (money: FunnelMoney | null | undefined): CsvCell[] => [
+    money?.approvedAmount ?? null,
+    money?.approvedWithoutAmount ?? null,
+    money?.expectedCommission ?? null,
+    money?.approvedWithoutRate ?? null,
+  ];
+  const countsRow = (
+    section: string,
+    item: string,
+    c: FunnelCounts,
+    money: FunnelMoney | null | undefined
+  ) =>
+    rows.push([
+      section,
+      item,
+      ...FUNNEL_METRICS.map((m) => c[m]),
+      ...moneyCells(money),
+    ]);
 
-  countsRow(labels.sections.total, labels.all, report.totals);
+  countsRow(
+    labels.sections.total,
+    labels.all,
+    report.totals,
+    report.totals.money
+  );
   const steps = conversionSteps(report.totals);
   const pct = (pick: (s: ConversionStep) => number | null): CsvCell[] =>
     FUNNEL_METRICS.map((m) => {
@@ -446,32 +540,37 @@ export function funnelCsvRows(
     labels.sections.ofPrevious,
     labels.all,
     ...pct((s) => s.ofPrevious),
+    ...moneyCells(null),
   ]);
   rows.push([
     labels.sections.ofNewChats,
     labels.all,
     ...pct((s) => s.ofNewChats),
+    ...moneyCells(null),
   ]);
 
   for (const r of report.bySource) {
     countsRow(
       labels.sections.source,
       labels.source(r.key ?? NO_LEAD_SOURCE),
-      r.counts
+      r.counts,
+      r.money
     );
   }
   for (const r of report.byAgent) {
     countsRow(
       labels.sections.agent,
       r.name ?? (r.key ? labels.unnamed : labels.unassigned),
-      r.counts
+      r.counts,
+      r.money
     );
   }
   for (const r of report.byNumber) {
     countsRow(
       labels.sections.number,
       r.name ?? (r.key ? labels.unnamed : labels.noNumber),
-      r.counts
+      r.counts,
+      r.money
     );
   }
   for (const r of report.byBank) {
@@ -483,6 +582,7 @@ export function funnelCsvRows(
           ? r.counts[m as FunnelBankMetric]
           : null
       ),
+      ...moneyCells(r.money),
     ]);
   }
   return { header, rows };

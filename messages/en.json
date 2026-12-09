@@ -2600,6 +2600,12 @@
     "ofPrevious": "{pct}% of previous stage",
     "ofNewChats": "{pct}% of new chats",
     "noRate": "No rate",
+    "approvedAmountColumn": "Approved amount (AED)",
+    "approvedAmountTotal": "Approved amount",
+    "approvedWithoutAmountNote": "{count, plural, one {# approved case has no amount} other {# approved cases have no amount}}",
+    "expectedCommissionColumn": "Expected commission (AED)",
+    "expectedCommissionTotal": "Expected commission",
+    "approvedWithoutRateNote": "{count, plural, one {# approved case is at a bank with no commission rate} other {# approved cases are at banks with no commission rate}}",
     "stages": {
       "new_chats": "New chats",
       "interested": "Interested",
@@ -2635,7 +2641,11 @@
       "total": "Total",
       "all": "All",
       "ofPrevious": "% of previous stage",
-      "ofNewChats": "% of new chats"
+      "ofNewChats": "% of new chats",
+      "approvedAmount": "Approved amount (AED)",
+      "approvedWithoutAmount": "Approved without amount",
+      "expectedCommission": "Expected commission (AED)",
+      "approvedWithoutRate": "Approved without commission rate"
     }
   },
   "Settings": {
@@ -12137,6 +12147,18 @@
       "documents": "Documents",
       "sla": "SLA"
     },
+    "commission": {
+      "title": "Commission rates",
+      "help": "Taamul's commission as a percentage of the approved amount, per bank. Leave empty for no rate. Only owners and admins see this.",
+      "label": "Commission rate (%)",
+      "placeholder": "e.g. 1.5",
+      "save": "Save",
+      "saved": "Commission rate saved",
+      "failed": "Could not save the commission rate",
+      "invalid": "Enter a number from 0 to 100 with at most 3 decimals, or leave it empty.",
+      "needsMigration": "Commission rates need migration 411",
+      "loadFailed": "Could not load the commission rates. Reload the page to try again."
+    },
     "banks": {
       "add": "Add bank",
       "addTitle": "Add a bank",
@@ -16022,6 +16044,18 @@
     "unknownCustomer": "Customer",
     "unknownPerson": "Unknown person",
     "unassigned": "Unassigned"
+  },
+  "WorklistNextProduct": {
+    "title": "Ready for a next product",
+    "help": "Customers whose last application was approved a month or more ago and who have nothing open. Open one and offer them another product.",
+    "count": "{count, plural, one {# customer} other {# customers}}",
+    "list": "Customers ready for a next product",
+    "approvedAgo": "{days, plural, =0 {Approved today} one {Approved # day ago} other {Approved # days ago}}",
+    "noDetails": "Product and bank not set",
+    "openChat": "Open chat",
+    "openCustomer": "Open customer",
+    "capped": "Showing the {count} who have waited longest.",
+    "unknownCustomer": "Customer"
   },
   "WaHistory": {
     "title": "WhatsApp history",

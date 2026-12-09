@@ -12,6 +12,29 @@ and polish.
 
 ## [Unreleased]
 
+### Added: expected commission on the funnel report
+
+- **Rates.** Owners and admins can set Taamul's commission rate (%) per bank in Settings -> Cases. Agents and bank guests never see it.
+- **What it shows.** Reports -> Funnel adds **Expected commission (AED)** beside the approved amount, in every breakdown table and the bank table, and two CSV columns (**Expected commission**, **Approved without commission rate**). Each approved case's amount times its bank's rate, rounded per case to 2 decimals. It is revenue, not profit.
+- **Banks with no rate** add nothing; the page says how many approved cases are at such banks.
+- **Before migration 411** the rate fields show "Commission rates need migration 411" and the report is unchanged.
+- **Migration required:** `411_bank_commission_rates.sql`. Apply it after 409, as a superuser or a role with BYPASSRLS.
+
+### Added: approved amount on the funnel report
+
+- **What it shows.** Reports → Funnel now totals the financing amount (AED) of the Approved cases in the period's cohort: beside the funnel, in a new **Approved amount (AED)** column in every breakdown table and the bank table, and in two new CSV columns (**Approved amount**, **Approved without amount**).
+- **Per case, not per customer.** A customer with two Approved cases adds both amounts. The bank filter applies, so choosing a bank totals only that bank's cases.
+- **Cases without an amount** (empty or 0) add nothing; the page says how many ("3 approved cases have no amount") so a low total is not mistaken for a full one.
+- **Before migration 409** the report is unchanged: the amount, the note and the column stay hidden and the CSV cells are empty.
+- **Migration required:** `409_funnel_report_amounts.sql`. Apply it after 261, as a superuser or a role with BYPASSRLS, before the new build is started.
+
+### Added: My worklist shows customers ready for a next product
+
+- **A new section, Ready for a next product,** lists customers whose last application was approved at least 30 days ago and who have no application open, longest-waiting first, so existing customers are offered another product instead of only chasing new numbers.
+- Each row shows the customer's name, the product and bank of the approved application, how many days ago it was approved, and opens the customer's chat (or the customer page when there is no chat).
+- A customer whose latest application was declined or withdrawn, or who opted out or is marked do not contact, is not listed. A customer with a newer application held by a colleague (open or declined) is not listed either, even to an agent who cannot see that application. Agents see their own customers; team leaders and up use the usual **Assigned to** filter.
+- **Migration required:** `410_worklist_next_product.sql`. Apply it after 407, as a superuser or a role with BYPASSRLS. Until it is applied the section stays hidden.
+
 ### Added: name who gets a broadcast's replies through the public API and the MCP server
 
 - `POST /api/v1/broadcasts` takes an optional `reply_assignee_id`: the staff member each recipient's first reply is assigned to, as **Who gets the replies** does in the broadcast wizard. It must be an active agent, team leader, admin or owner; anyone else is refused with `400` and nothing is created. The answer and `GET /api/v1/broadcasts/{id}` carry `reply_assignee_id`.

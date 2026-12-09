@@ -74,10 +74,70 @@ describe('GET /api/reports/funnel/export', () => {
     const lines = body.replace(/^﻿/, '').trim().split('\r\n');
     expect(lines[0]).toContain('"FunnelReport.csv.breakdown"');
     expect(lines[1]).toBe(
-      '"FunnelReport.csv.total","FunnelReport.csv.all","3","1","0","0","0","0","0"'
+      '"FunnelReport.csv.total","FunnelReport.csv.all","3","1","0","0","0","0","0","","","",""'
+    );
+    expect(lines[0]).toContain('"FunnelReport.csv.approvedAmount"');
+    expect(lines[0]).toMatch(
+      /"FunnelReport\.csv\.expectedCommission","FunnelReport\.csv\.approvedWithoutRate"$/
     );
     expect(body).toContain('"ContactsTable.source.ad"');
     // Formula cells are neutralised by buildCsv.
     expect(body).toContain(`"'=HYPERLINK(""x"")"`);
+  });
+
+  it('adds the approved amount columns when the database has 409', async () => {
+    mocks.rpc.mockImplementation((fn: string) =>
+      Promise.resolve(
+        fn === 'team_activity_limits'
+          ? { data: [], error: null }
+          : {
+              data: {
+                totals: {
+                  new_chats: 3,
+                  interested: 1,
+                  approved_amount: '3500.75',
+                  approved_without_amount: 2,
+                },
+              },
+              error: null,
+            }
+      )
+    );
+    const res = await GET(url('?range=7d'));
+    const body = await res.text();
+    const lines = body.replace(/^﻿/, '').trim().split('\r\n');
+    expect(lines[1]).toBe(
+      '"FunnelReport.csv.total","FunnelReport.csv.all","3","1","0","0","0","0","0","3500.75","2","",""'
+    );
+  });
+
+  it('adds the commission columns when the database has 411', async () => {
+    mocks.rpc.mockImplementation((fn: string) =>
+      Promise.resolve(
+        fn === 'team_activity_limits'
+          ? { data: [], error: null }
+          : {
+              data: {
+                totals: {
+                  new_chats: 3,
+                  approved_amount: '3500.75',
+                  approved_without_amount: 2,
+                  expected_commission: '70.02',
+                  approved_without_rate: 1,
+                },
+              },
+              error: null,
+            }
+      )
+    );
+    const res = await GET(url('?range=7d'));
+    const body = await res.text();
+    const lines = body
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .split('\r\n');
+    expect(lines[1]).toBe(
+      '"FunnelReport.csv.total","FunnelReport.csv.all","3","0","0","0","0","0","0","3500.75","2","70.02","1"'
+    );
   });
 });
