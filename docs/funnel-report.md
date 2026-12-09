@@ -111,6 +111,9 @@ What Taamul expects to earn on the Approved cases of the cohort.
 - **No rate.** Approved cases at a bank with no rate add nothing and
   are counted in a note ("N approved cases are at banks with no
   commission rate"). Cases with no amount count in neither note.
+- **Today's rate, for every period.** No history of rates is kept: the
+  report applies each bank's current rate to every period, so changing
+  a rate also changes the expected commission shown for past months.
 - **Revenue, not profit.** No costs are subtracted.
 - **Where it shows.** Beside the approved amount, and in an "Expected
   commission (AED)" column in each breakdown table and the bank table.
