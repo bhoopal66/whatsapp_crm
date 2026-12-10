@@ -15556,6 +15556,7 @@
     "meetingNotes": "Meeting notes",
     "callTranscription": "Call transcription",
     "brainTests": "Chat tests",
+    "callReviews": "Call reviews",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {

@@ -15556,6 +15556,7 @@
     "meetingNotes": "ملاحظات الاجتماعات",
     "callTranscription": "نسخ المكالمات",
     "brainTests": "اختبارات المحادثة",
+    "callReviews": "تقييم المكالمات",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
