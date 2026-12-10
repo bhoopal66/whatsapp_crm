@@ -816,13 +816,20 @@ BEGIN
         failed := failed || format('erased: transcript of %s, way %s: %s', x, i, r); END IF;
     END LOOP;
   END LOOP;
+  -- The call is locked before the recording, or a customer's erasure under
+  -- way deadlocks with it. One session cannot watch two transactions wait,
+  -- so the order is read from the body.
+  n := n + 1;
+  r := (SELECT prosrc FROM pg_proc WHERE oid = 'public.call_transcripts_refuse_erased()'::regprocedure);
+  IF r !~ 'FROM calls c WHERE c\.id = NEW\.call_id FOR KEY SHARE;.*FROM call_recordings rec' THEN
+    failed := failed || 'erased: the call is not locked before its recording'::text; END IF;
 
   RAISE EXCEPTION 'VACR413_ROLLBACK';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'VACR413_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 156 THEN RAISE EXCEPTION 'verify-agent-call-reviews: % checks ran, not 156', n; END IF;
+  IF n <> 157 THEN RAISE EXCEPTION 'verify-agent-call-reviews: % checks ran, not 157', n; END IF;
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-agent-call-reviews: % failed: %', cardinality(failed), array_to_string(failed, '; ');
   END IF;

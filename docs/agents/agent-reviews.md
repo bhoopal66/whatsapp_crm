@@ -121,7 +121,9 @@
   call back with its try. Whatever else it comes to wait for must do the same.
 - **No transcript of an erased recording.** `call_transcripts_refuse_erased`
   (413) raises the foreign key's 23503, which `transcribeRecording` reads as
-  `gone`; its row lock closes the race with an erasure.
+  `gone`. Its row locks close the race with an erasure. They are taken as
+  every eraser and the legal hold take them, call, then recording, then
+  transcript: any other order deadlocks, and it is the erasure that fails.
 - **14 days, twice in 413.** `agent_call_review_overview()` counts as failed
   only what `agent_call_review_retry_failed()` still puts back.
 - **Times that depend on each other.** A claim lasts 45 minutes (413), the

@@ -165,11 +165,14 @@ GRANT SELECT ON public.agent_call_review_settings, public.agent_call_reviews TO 
 -- ------------------------------------------------------------
 -- 357 deletes the transcript when its recording is marked erased. A job
 -- that had looked at the recording a moment before could still start one:
--- the row in call_recordings stays, so the foreign key lets it in. The lock
--- waits for an erasure under way, and is taken in its order (recording,
--- then transcript). The error is the foreign key's: the writers already
--- read that one as "the recording is gone". An upsert fires this as well,
--- and an UPDATE finds no row to write to.
+-- the row in call_recordings stays, so the foreign key lets it in. The
+-- locks wait for an erasure under way. The call comes first, as in every
+-- eraser and in a legal hold: privacy_subject_erase deletes the transcript
+-- before the recording, and with the recording locked first here the two
+-- deadlocked and the customer's erasure was the one that failed. The error is
+-- the foreign key's: the writers already read that one as "the recording is
+-- gone". An upsert fires this as well, and an UPDATE finds no row to write
+-- to.
 CREATE OR REPLACE FUNCTION public.call_transcripts_refuse_erased()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -179,6 +182,7 @@ AS $$
 DECLARE
   v_erased timestamptz;
 BEGIN
+  PERFORM 1 FROM calls c WHERE c.id = NEW.call_id FOR KEY SHARE;
   SELECT rec.erased_at INTO v_erased
     FROM call_recordings rec
    WHERE rec.call_id = NEW.call_id
