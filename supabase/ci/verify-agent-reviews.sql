@@ -158,6 +158,22 @@ BEGIN
        OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(r::jsonb -> 'calls') e
                        WHERE e ->> 'id' = k_none::text AND (e ->> 'has_transcript')::boolean IS FALSE) THEN
       failed := failed || ('412: the calls offered without a transcript are wrong: ' || r); END IF;
+    -- 412: 50 newer short calls do not push a call of a minute off the list.
+    BEGIN
+      INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at, talk_seconds)
+        SELECT a, 'var403-s' || i, 'outbound', u_new, 'answered', 'fetched', c_id, now() - make_interval(mins => i), 59 FROM generate_series(1, 50) i;
+      UPDATE calls SET talk_seconds = 60 WHERE id = k_none;
+      INSERT INTO call_recordings (call_id, account_id, storage_path, announcement_played)
+        SELECT c.id, a, 'account-' || a || '/var403/' || c.id || '.mp3', true FROM calls c
+         WHERE c.account_id = a AND c.pbx_call_id LIKE 'var403-s%';
+      r := pg_temp.var_try(u_tl, format('SELECT public.agent_review_candidates(%L)::text', u_new));
+      RAISE EXCEPTION 'VAR412_UNDO';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'VAR412_UNDO' THEN RAISE; END IF;
+    END;
+    n := n + 1;
+    IF jsonb_array_length(r::jsonb -> 'calls') <> 50 OR r NOT LIKE '%' || k_none || '%' THEN
+      failed := failed || ('412: short calls push a call of a minute off the list: ' || r); END IF;
     n := n + 1;
     r := pg_temp.var_create(u_tl, a, u_new, 'call', k_norec);
     IF r <> 'recording_unavailable' THEN failed := failed || ('412: a call with nothing to play was reviewed: ' || r); END IF;
@@ -455,7 +471,7 @@ BEGIN
     IF SQLERRM <> 'VAR403_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 55 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
+  IF n <> 56 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-agent-reviews: % failed: %', cardinality(failed), array_to_string(failed, '; ');
   END IF;

@@ -455,7 +455,10 @@ BEGIN
                                     AND r.call_id = c.id)
                  -- Only what the leader could open, before the LIMIT.
                  AND pbx_can_view_call(c)
-               ORDER BY c.started_at DESC LIMIT 50) c), '[]'::jsonb),
+               -- Calls of a minute or more first: most recordings are
+               -- shorter, and the newest of those alone would fill the list.
+               ORDER BY (coalesce(c.talk_seconds, 0) >= 60) DESC, c.started_at DESC
+               LIMIT 50) c), '[]'::jsonb),
     'chats', coalesce((
       SELECT jsonb_agg(jsonb_build_object(
                'id', x.conversation_id, 'happened_at', x.last_at,

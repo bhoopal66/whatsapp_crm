@@ -12,6 +12,8 @@
 -- finished transcript only when the review carries AI text (its words are
 -- what an erasure clears); without it, the call's recording must be
 -- playable (or its transcript readable): refusal `recording_unavailable`.
+-- The list holds 50 calls, those of a minute or more before shorter ones:
+-- half of all recordings last about half a minute.
 --
 -- 403 carries these same two bodies, so re-applying 403 does not undo it.
 -- Needs 403. Re-runnable.
@@ -72,7 +74,10 @@ BEGIN
                                     AND r.call_id = c.id)
                  -- Only what the leader could open, before the LIMIT.
                  AND pbx_can_view_call(c)
-               ORDER BY c.started_at DESC LIMIT 50) c), '[]'::jsonb),
+               -- Calls of a minute or more first: most recordings are
+               -- shorter, and the newest of those alone would fill the list.
+               ORDER BY (coalesce(c.talk_seconds, 0) >= 60) DESC, c.started_at DESC
+               LIMIT 50) c), '[]'::jsonb),
     'chats', coalesce((
       SELECT jsonb_agg(jsonb_build_object(
                'id', x.conversation_id, 'happened_at', x.last_at,
