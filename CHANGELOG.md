@@ -29,6 +29,7 @@ and polish.
 - Calls of under a minute come last in the list, and each call shows its exact length.
 - An empty list no longer says that nobody has joined: a team leader sees only the new agents of their own teams.
 - **Analyse with AI** is offered for a call only when it has a transcript; a call without one is marked *recording only*. A review that carries the AI report still needs the transcript.
+- In Arabic, English names and the lists of a call's analysis stay beside their own lines.
 - **Migration required:** apply `supabase/migrations/412_agent_review_calls_without_transcript.sql` (needs 403).
 
 ### Changed: adding a contact asks for a name, and the phone starts with +971 5
