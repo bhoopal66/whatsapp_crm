@@ -207,6 +207,12 @@ describe('the panel', () => {
     expect(text).toContain('6.8 / 10');
   });
 
+  it("an English name stays on its side of the Arabic screen's row", () => {
+    const html = card(ready({ agents: [agent({})] }), 'ar');
+    expect(html).toContain('<bdi>Sara</bdi>');
+    expect(html).not.toContain('dir="auto"');
+  });
+
   it('keeps the retry from someone who cannot manage', () => {
     const text = words(
       card(ready({ can_manage: false, agents: [agent({ failed: 1 })] }))
@@ -257,6 +263,10 @@ describe("an agent's calls", () => {
     );
     expect(words(draw(<ReportBody report={report} score={5} />))).not.toContain(
       'analysed again'
+    );
+    // The bullet stays with its line, whichever way the words run.
+    expect(draw(<ReportBody report={report} score={5} />, 'ar')).toContain(
+      '<li><bdi>Fees</bdi></li>'
     );
   });
 });

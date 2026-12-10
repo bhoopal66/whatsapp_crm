@@ -187,8 +187,8 @@ function LeaderReviews() {
                 className="bg-card space-y-2 rounded-lg border p-3"
               >
                 <div>
-                  <p className="font-medium" dir="auto">
-                    {a.name ?? t('unknownPerson')}
+                  <p className="font-medium">
+                    <bdi>{a.name ?? t('unknownPerson')}</bdi>
                   </p>
                   <p className="text-muted-foreground text-xs">
                     {t('joined', { when: when(a.joined_at, false) })} ·{' '}

@@ -90,8 +90,8 @@ function AgentRow({
       >
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
           <span className="min-w-0 flex-1 basis-48">
-            <span className="block font-medium break-words" dir="auto">
-              {a.name ?? tr('unknownPerson')}
+            <span className="block font-medium break-words">
+              <bdi>{a.name ?? tr('unknownPerson')}</bdi>
             </span>
             <span className="text-muted-foreground block text-xs">
               {day === null
