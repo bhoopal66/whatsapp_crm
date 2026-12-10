@@ -81,6 +81,21 @@ describe('maskSpokenNumbers: numbers the speech service wrote down', () => {
       'आपका नंबर कर ल फफर पांच आठ चठफर नौ छ ठीक हैफर चार च ठीक है',
       'आपका नंबर कर ल [NUMBER] च ठीक है',
     ],
+    [
+      'Urdu, "okay" after every group, some digits lost',
+      'नंबर कर दज पाच द ठीक है एक दो चार ठीक है और ठीक है एक ठीक है मैं आपको',
+      'नंबर कर दज [NUMBER] ठीक है मैं आपको',
+    ],
+    [
+      'Malayalam in Telugu letters, "okay sir" in the middle',
+      'నంబర్ పరయు పూజి రండు రండు ఓకే సార నాలి రండు పూజి సిడి అంజి ఉన్న ఆరు\nशरीन',
+      'నంబర్ పరయు [NUMBER]\nशरीन',
+    ],
+    [
+      'Tamil in Telugu letters',
+      'నంబర్ సొల్లంగళ ఉన్పద ఏళు ఉన్డు ఆఇందు ఏట్టు ఇరందు ఏళు ఆఇందు ఏళు ఏళు సరి సార్ నాం',
+      'నంబర్ సొల్లంగళ [NUMBER] సరి సార్ నాం',
+    ],
   ])('%s', (_, heard, masked) => {
     expect(maskSpokenNumbers(heard)).toBe(masked);
   });
@@ -144,6 +159,8 @@ describe('maskSpokenNumbers: what a report needs is kept', () => {
     'between 150 and 200 clients',
     'two or three days, four or five people',
     'एक काम कर दो, एक बार फिर भेज दो',
+    'ठीक है सर, एक मिनट. हां जी, दो दिन में, ओके सर',
+    'okay one second, yes sir, two or three documents, right sir, one more',
     'call me at 5, flat 1204',
     '',
   ])('keeps %s', (said) => {

@@ -7,8 +7,8 @@
  * breaks it over lines where the speaker paused or the other side said
  * "yes", mishears a digit here and there and runs two of them together.
  * So this looks for a run of number words and digits, in every language
- * the service writes, and puts [NUMBER] in its place once it holds
- * MIN_DIGITS digits.
+ * the service writes, with what the two sides say in between ("okay sir"),
+ * and puts [NUMBER] in its place once it holds MIN_DIGITS digits.
  *
  * Kept, because a report on a sales call needs them and they identify
  * nobody: amounts ("125,000", "fifty thousand", "पचास हज़ार"), rates,
@@ -47,7 +47,7 @@ const ONE_DIGIT = words(`
   zéro un deux trois quatre cinq sept huit neuf
   ноль нуль один два три четыре пять шесть семь восемь девять
   शून्य सिफर शफर जीरो जेरो झीरो सेरो एक दो तीन चार पांच पाच छह छः छ छे सात आठ आट नौ
-  दोन सहा नऊ दुई वन ओन टू थ्री त्री फोर फौर फाइव सिक्स सेवन सेवम एट आइट एइट एयिट नाइन
+  पच दोन सहा नऊ दुई वन ओन टू थ्री त्री फोर फौर फाइव सिक्स सेवन सेवम एट आइट एइट एयिट नाइन
   नयन नान नीन नन ओह
   صفر سفر زيرو واحد واحدة اثنان اثنين اتنين ثنين ثلاثة ثلاث تلاتة تلات اربعة
   اربع خمسة خمس ستة ست سبعة سبع ثمانية ثمان تمانية تمنية تسعة تسع
@@ -58,6 +58,7 @@ const ONE_DIGIT = words(`
   பூஜ்ஜியம் பூஜ்யம் சைபர் சீரோ ஒன்று ஒண்ணு இரண்டு ரெண்டு மூன்று மூணு நான்கு ஐந்து அஞ்சு
   ஆறு ஏழு ஒன்பது ஒம்பது ஒம்போது திரீ போர் பைவ் சிக்ஸ் செவன் எய்ட் ஏஐட்
   సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఏడు ఎనిమిది తొమ్మిది సెవెన్
+  పూజి పూజియం రండు నాలి అంజ అంజి ఉన్డు ఇరందు ఇరండు ఆఇందు ఉన్పదు
   ಸೊನ್ನೆ ಒಂದು ಎರಡು ಮೂರು ನಾಲ್ಕು ಏಳು ಒಂಬತ್ತು
   দুই ছয় নয় ওয়ান ফাইভ সেভেন
   બે ત્રણ નવ
@@ -98,6 +99,19 @@ const TWO_DIGIT_STEMS = words(`
 /** "double seven" is two digits: one here, one for the seven. */
 const DOUBLE = words('double डबल ڈبل دبل ഡബിൾ டபுள் டபிள் డబుల్ ಡಬಲ್ ডাবল ડબલ ਡਬਲ');
 const TRIPLE = words('triple treble ट्रिपल ट्रिबल तिबल ٹرپل ട്രിപ്പിൾ ட்ரிபிள்');
+
+/** What either side says between two groups of digits. It does not end a
+ *  number, however often it comes, and is no digit that was misheard. */
+const ASIDES = words(`
+  yes yeah yep ok okay right correct sir madam maam hmm
+  हां जी ठीक है ओके ओकाय सर सिर अच्छा मैडम राइट
+  نعم ايوه ايوا تمام طيب اوكي اوكيه صح
+  ہاں ٹھیک ہے اوکے سر اچھا
+  ശരി അതെ ഓക്കെ സാർ സർ
+  சரி ஆமா ஆமாம் சார் சர்
+  సరి సార్ సా
+  да
+`);
 
 /** Right after a number, one of these makes it an amount or a duration. */
 const UNITS = words(`
@@ -206,6 +220,7 @@ const DIGITS_OF = new Map<string, number>([
   ...ONE_DIGIT.map((w) => [fold(w), 1] as const),
 ]);
 const UNIT_WORDS = new Set(UNITS.map(fold));
+const ASIDE_WORDS = new Set(ASIDES.map(fold));
 const STEMS = TWO_DIGIT_STEMS.map(fold);
 const ARABIC_AND = '\u{648}';
 
@@ -245,8 +260,9 @@ function gluedDigits(w: string): number {
 // ---------- The text as tokens ----------
 
 /** number: part of a number being read out; amount: a figure that is kept;
- *  unit: makes the number right before it an amount; word: anything else. */
-type Kind = 'number' | 'amount' | 'unit' | 'word';
+ *  unit: makes the number right before it an amount; aside: "okay sir";
+ *  word: anything else. */
+type Kind = 'number' | 'amount' | 'unit' | 'aside' | 'word';
 
 interface Token {
   start: number;
@@ -319,12 +335,18 @@ function wordToken(text: string, start: number, end: number): Token {
       // Arabic joins "and" to the next word: five-and-twenty.
       (w.startsWith(ARABIC_AND) ? DIGITS_OF.get(w.slice(1)) : undefined) ??
       (STEMS.some((s) => w.startsWith(s)) ? 2 : 0));
-  const unit = !known && UNIT_WORDS.has(w);
-  const digits = known || (unit ? 0 : gluedDigits(w));
+  const other = known
+    ? null
+    : UNIT_WORDS.has(w)
+      ? ('unit' as const)
+      : ASIDE_WORDS.has(w)
+        ? ('aside' as const)
+        : null;
+  const digits = known || (other ? 0 : gluedDigits(w));
   return {
     start,
     end,
-    kind: unit ? 'unit' : digits ? 'number' : 'word',
+    kind: other ?? (digits ? 'number' : 'word'),
     digits,
     sure: known > 0,
     year: false,
@@ -372,18 +394,21 @@ interface Run {
   years: boolean;
 }
 
-/** Two runs this near are one number: how near depends on the two. Only
- *  ordinary words may stand between: an amount or a unit ends a number. */
-function near(
-  a: Run,
-  b: Run,
-  tokens: readonly Token[],
-  allowed: number
-): boolean {
-  return (
-    b.first - a.last - 1 <= allowed &&
-    tokens.slice(a.last + 1, b.first).every((t) => t.kind === 'word')
-  );
+/** However much is said in between, a number is not read out over more
+ *  words than this from one digit to the next. */
+const LONGEST_GAP = 10;
+
+/** How many ordinary words stand between two runs, asides not counted.
+ *  Infinity when they cannot be one number: an amount or a unit ends it. */
+function wordsBetween(a: Run, b: Run, tokens: readonly Token[]): number {
+  if (b.first - a.last - 1 > LONGEST_GAP) return Infinity;
+  let n = 0;
+  for (let i = a.last + 1; i < b.first; i++) {
+    const { kind } = tokens[i]!;
+    if (kind === 'word') n++;
+    else if (kind !== 'aside') return Infinity;
+  }
+  return n;
 }
 
 /** The text with every number read out in it masked. */
@@ -404,14 +429,13 @@ export function maskSpokenNumbers(text: string): string {
       years: t.year,
     };
     const last = parts[parts.length - 1];
-    if (!last || !near(last, next, tokens, 1)) {
+    const between = last ? wordsBetween(last, next, tokens) : Infinity;
+    if (!last || between > 1) {
       parts.push(next);
       return;
     }
     const misheard =
-      tokens[last.last]!.digits === 1 && next.digits === 1
-        ? next.first - last.last - 1
-        : 0;
+      tokens[last.last]!.digits === 1 && next.digits === 1 ? between : 0;
     last.digits += next.digits + misheard;
     last.sure += next.sure;
     last.tail = last.digits;
@@ -419,14 +443,14 @@ export function maskSpokenNumbers(text: string): string {
     last.years &&= next.years;
   });
 
-  // Part by part: a number is read in twos, threes and fours, with "yes"
-  // or "okay sir" in between.
+  // Part by part: a number is read in twos, threes and fours, with more
+  // said in between than one word.
   const runs: Run[] = [];
   for (const next of parts) {
     const last = runs[runs.length - 1];
     const least = last ? Math.min(last.tail, next.digits) : 0;
     const allowed = least >= 3 ? 4 : least === 2 ? 2 : 1;
-    if (!last || !near(last, next, tokens, allowed)) {
+    if (!last || wordsBetween(last, next, tokens) > allowed) {
       runs.push({ ...next });
       continue;
     }
