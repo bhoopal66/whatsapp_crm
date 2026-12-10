@@ -11,14 +11,35 @@
  * and puts [NUMBER] in its place once it holds MIN_DIGITS digits.
  *
  * Kept, because a report on a sales call needs them and they identify
- * nobody: amounts ("125,000", "fifty thousand", "पचास हज़ार"), rates,
- * percentages, clock times, dates with slashes, years, and numbers that
- * count days, months or minutes. In doubt it masks.
+ * nobody: amounts ("125,000", "15000 and my rent is 5000", "fifty
+ * thousand", "पचास हज़ार"), rates, percentages, clock times, dates, years,
+ * and numbers that count days, months or minutes. In doubt it masks.
  *
  * Best effort by nature: a number misheard as ordinary words is not found.
- * Pure; linear in the text.
+ * Pure; linear in the text. The words are in spoken-number-words.ts.
  */
 import { asciiDigit } from '@/lib/memory/redact';
+
+import {
+  ASIDES,
+  CENTURIES,
+  CLOCK,
+  COUNTED,
+  CUES,
+  CURRENCIES,
+  DOUBLE,
+  HUNDRED,
+  HUNDREDS,
+  ONE_DIGIT,
+  POINT,
+  SCALES,
+  THOUSAND,
+  TRIPLE,
+  TWO_DIGITS,
+  TWO_DIGITS_APART,
+  TWO_DIGIT_STEMS,
+  ZEROS,
+} from './spoken-number-words';
 
 export const SPOKEN_NUMBER_MASK = '[NUMBER]';
 
@@ -33,102 +54,10 @@ export const SPOKEN_NUMBER_MASK = '[NUMBER]';
 const MIN_DIGITS = 7;
 const MIN_ONE_BY_ONE = 6;
 const SURE_DIGITS = 5;
+/** With this many a number may be whole, and what follows is another. */
+const WHOLE = 10;
 
 // ---------- The words ----------
-
-const words = (s: string) => s.trim().split(/\s+/);
-
-/** One digit each, in the language's own words and in English written in
- *  its script. Spellings the recogniser really wrote are in here too. The
- *  Indian scripts are folded into one (`fold`), so a word that several
- *  languages share is listed once. */
-const ONE_DIGIT = words(`
-  zero o oh nought one two three four five six seven eight nine
-  ek teen chaar char paanch panch chhe chah saat aath nau
-  sero isa dalawa tatlo apat lima anim pito walo siyam
-  zéro un deux trois quatre cinq sept huit neuf
-  ноль нуль один два три четыре пять шесть семь восемь девять
-  शून्य सिफर शफर पपर जीरो जेरो झीरो सेरो एक दो तीन चार पांच पाच छह छः छ छे सात आठ आट नौ
-  पच दोन सहा नऊ दुई वन ओन टू थ्री त्री फोर फौर फाइव सिक्स सेवन सेवम एट आइट एइट एयिट नाइन
-  नयन नान नीन नन ओह
-  صفر سفر زيرو واحد واحدة اثنان اثنين اتنين ثنين ثلاثة ثلاث تلاتة تلات اربعة
-  اربع خمسة خمس ستة ست سبعة سبع ثمانية ثمان تمانية تمنية تسعة تسع
-  زیرو ایک دو تین چار پانچ چھ چھے سات آٹھ نو ون ٹو تھری فور فائیو سکس سیون ایٹ نائن
-  یک سه چهار پنج شش هفت هشت نه یو دوه درې څلور پنځه شپږ اووه اته نهه
-  പൂജ്യം സീറോ ഒന്ന് രണ്ട് മൂന്ന് നാല് അഞ്ച് ആറ് ഏഴ് എട്ട് ഒമ്പത് ഒൻപത്
-  വൺ ഫൂർ ഫൈവ് ഫീവ് എയ്റ്റ് ഏറ്റ് നൈൻ
-  பூஜ்ஜியம் பூஜ்யம் சைபர் சீரோ ஒன்று ஒண்ணு இரண்டு ரெண்டு மூன்று மூணு நான்கு ஐந்து அஞ்சு
-  ஆறு ஏழு ஒன்பது ஒம்பது ஒம்போது திரீ போர் பைவ் சிக்ஸ் செவன் எய்ட் ஏஐட்
-  సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఏడు ఎనిమిది తొమ్మిది సెవెన్
-  పూజి పూజియం రండు నాలి అంజ అంజి ఉన్డు ఇరందు ఇరండు ఆఇందు ఉన్పదు నాయేన్
-  ಸೊನ್ನೆ ಒಂದು ಎರಡು ಮೂರು ನಾಲ್ಕು ಏಳು ಒಂಬತ್ತು
-  দুই ছয় নয় ওয়ান ফাইভ সেভেন
-  બે ત્રણ નવ
-  ਇੱਕ ਪੰਜ ਸੱਤ ਅੱਠ ਨੌਂ ਸਿਕਸ
-  බින්දුව බිංදුව එක දෙක තුන හතර පහ හය හත අට නවය
-`);
-
-/** 10 to 99: two digits each. */
-const TWO_DIGITS = words(`
-  ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen
-  twenty thirty forty fourty fifty sixty seventy eighty ninety
-  दस ग्यारह बारह तेरह चौदह पंद्रह पन्द्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस
-  चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस अठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस
-  छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस ब्यालीस तैंतालीस चौवालीस चवालीस
-  पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन तिरेपन चौवन पचपन
-  छप्पन सत्तावन अट्ठावन अठावन उनसठ साठ इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ
-  उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर अठत्तर
-  उन्यासी उनासी अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी अठासी नवासी
-  नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे पंचानवे छियानवे सत्तानवे अट्ठानवे अठानवे
-  निन्यानवे
-  टेन इलेवन ट्वेल्व थर्टीन फोर्टीन फिफ्टीन सिक्सटीन सेवनटीन एटीन नाइनटीन
-  ट्वेंटी ट्वेन्टी थर्टी फोर्टी फिफ्टी सिक्सटी सेवंटी सेवेंटी एटी नाइंटी नाइन्टी
-  عشرة عشر عشرين عشرون ثلاثين ثلاثون تلاتين اربعين اربعون خمسين خمسون ستين ستون
-  سبعين سبعون ثمانين ثمانون تمانين تسعين تسعون
-  دس بیس تیس چالیس پچاس ساٹھ ستر اسی نوے
-  പത്ത് പതിനൊന്ന് പന്ത്രണ്ട് പതിമൂന്ന് പതിനാല് പതിനഞ്ച് പതിനാറ് പതിനേഴ് പതിനെട്ട്
-  പത്തൊമ്പത് ഇരുപത് മുപ്പത് നാൽപത് നാല്പത് അമ്പത് അൻപത് അറുപത് എഴുപത് എൺപത് തൊണ്ണൂറ്
-  பத்து பதினொன்று பன்னிரண்டு பதிமூன்று பதினான்கு பதினைந்து பதினாறு பதினேழு பதினெட்டு
-  பத்தொன்பது இருபது முப்பது நாற்பது ஐம்பது அறுபது எழுபது எண்பது தொண்ணூறு
-`);
-
-/** Malayalam and Tamil glue the tens to what follows ("ഇരുപത്തിയഞ്ച്"). */
-const TWO_DIGIT_STEMS = words(`
-  ഇരുപത്തി മുപ്പത്തി നാൽപത്തി നാല്പത്തി അമ്പത്തി അൻപത്തി അറുപത്തി എഴുപത്തി എൺപത്തി തൊണ്ണൂറ്റി
-  இருபத்தி முப்பத்தி நாற்பத்தி ஐம்பத்தி அறுபத்தி எழுபத்தி எண்பத்தி தொண்ணூற்றி
-`);
-
-/** "double seven" is two digits: one here, one for the seven. */
-const DOUBLE = words('double डबल ڈبل دبل ഡബിൾ டபுள் டபிள் డబుల్ ಡಬಲ್ ডাবল ડબલ ਡਬਲ');
-const TRIPLE = words('triple treble ट्रिपल ट्रिबल तिबल ٹرپل ട്രിപ്പിൾ ட்ரிபிள்');
-
-/** What either side says between two groups of digits. It does not end a
- *  number, however often it comes, and is no digit that was misheard. */
-const ASIDES = words(`
-  yes yeah yep ok okay right correct sir madam maam hmm
-  हां जी ठीक है ओके ओकाय सर सिर अच्छा मैडम राइट
-  نعم ايوه ايوا تمام طيب اوكي اوكيه صح
-  ہاں ٹھیک ہے اوکے سر اچھا
-  ശരി അതെ ഓക്കെ സാർ സർ
-  சரி ஆமா ஆமாம் சார் சர்
-  సరి సార్ సా
-  да
-`);
-
-/** Right after a number, one of these makes it an amount or a duration. */
-const UNITS = words(`
-  hundred thousand lakh lakhs lac crore million billion percent dirham dirhams aed dhs
-  rupees rupee dollar dollars usd minute minutes hour hours day days week weeks month
-  months year years oclock am pm times people employees th st nd rd
-  सौ हजार लाख करोड़ अरब मिलियन हंड्रेड थाउजेंड थाउसंड परसेंट प्रतिशत दिरहम दिरहाम दिरम रुपये
-  रुपए रुपया मिनट घंटे घंटा दिन दिनों हफ्ते महीने महीना महीनों मंथ साल इयर बजे बार लोग
-  مية مئة مائة ميتين الف الفين الاف مليون مليار بالمية بالمئة درهم دراهم دقيقة دقايق دقائق
-  ساعة ساعات يوم ايام اسبوع شهر شهور اشهر سنة سنين سنوات
-  سو ہزار لاکھ کروڑ فیصد روپے منٹ گھنٹے دن مہینے سال بجے
-  നൂറ് ആയിരം ലക്ഷം കോടി ശതമാനം ദിർഹം രൂപ മിനിറ്റ് മണിക്കൂർ ദിവസം മാസം വർഷം മണി
-  நூறு ஆயிரம் லட்சம் இலட்சம் கோடி சதவீதம் திர்ஹாம் ரூபாய் நிமிடம் மணி நாள் நாட்கள் மாதம்
-  வருடம்
-`);
 
 /**
  * The nine Indian scripts from Devanagari to Malayalam share one layout,
@@ -215,21 +144,49 @@ function fold(word: string): string {
   return out.replace(DOUBLED, '$1').replace(LAST_SIGN, '');
 }
 
+const each = <T>(list: readonly string[], value: T) =>
+  list.map((w) => [fold(w), value] as const);
+
+const SPOKEN = [
+  ...each(TWO_DIGITS, 2),
+  ...each(TRIPLE, 2),
+  ...each(DOUBLE, 1),
+  ...each(ZEROS, 1),
+  ...each(ONE_DIGIT, 1),
+];
 const DIGITS_OF = new Map<string, number>([
-  ...TWO_DIGITS.map((w) => [fold(w), 2] as const),
-  ...TRIPLE.map((w) => [fold(w), 2] as const),
-  ...DOUBLE.map((w) => [fold(w), 1] as const),
-  ...ONE_DIGIT.map((w) => [fold(w), 1] as const),
+  ...each(TWO_DIGITS_APART, 2),
+  ...SPOKEN,
 ]);
-const UNIT_WORDS = new Set(UNITS.map(fold));
+const ZERO_WORDS = new Set(ZEROS.map(fold));
+const CENTURY_WORDS = new Set(CENTURIES.map(fold));
 const ASIDE_WORDS = new Set(ASIDES.map(fold));
+const CUE_WORDS = new Set(CUES.map(fold));
+const POINT_WORDS = new Set(POINT.map(fold));
 const STEMS = TWO_DIGIT_STEMS.map(fold);
 const ARABIC_AND = '\u{648}';
+
+type Unit = 'times' | 'scale' | 'currency' | 'clock' | 'counted';
+const UNIT_OF = new Map<string, Unit>([
+  ...each(COUNTED, 'counted' as const),
+  ...each(CLOCK, 'clock' as const),
+  ...each(CURRENCIES, 'currency' as const),
+  ...each(SCALES, 'scale' as const),
+  ...each([...HUNDRED, ...HUNDREDS, ...THOUSAND], 'times' as const),
+]);
+const THOUSANDS = new Set(THOUSAND.map(fold));
+/** The digits these add to a phone number: "three hundred" is 3 0 0. */
+const TIMES = new Map<string, number>([
+  ...each(HUNDRED, 2),
+  ...each([...HUNDREDS, ...THOUSAND], 3),
+]);
 
 /** The number words long enough to be recognised inside another word, by
  *  their first letter, longest first. Not English: it is written apart. */
 const INSIDE = new Map<string, string[]>();
-for (const w of [...DIGITS_OF.keys()].sort((a, b) => b.length - a.length))
+for (const w of [...new Set(SPOKEN.map(([w]) => w))].sort(
+  (a, b) => b.length - a.length
+))
   if (w.length >= 3 && !/[a-z]/.test(w))
     INSIDE.set(w[0]!, [...(INSIDE.get(w[0]!) ?? []), w]);
 const LETTER = /\p{L}/u;
@@ -262,9 +219,10 @@ function gluedDigits(w: string): number {
 // ---------- The text as tokens ----------
 
 /** number: part of a number being read out; amount: a figure that is kept;
- *  unit: makes the number right before it an amount; aside: "okay sir";
- *  word: anything else. */
-type Kind = 'number' | 'amount' | 'unit' | 'aside' | 'word';
+ *  sum: written like an amount (125,000); unit: makes the number right
+ *  before it an amount; aside: "okay sir"; word: anything else. Settler
+ *  leaves no sum and no point. */
+type Kind = 'number' | 'amount' | 'sum' | 'unit' | 'point' | 'aside' | 'word';
 
 interface Token {
   start: number;
@@ -273,8 +231,17 @@ interface Token {
   digits: number;
   /** A plain number word or written digits, not words run together. */
   sure: boolean;
-  /** Written like a year: 1990, 2026. */
-  year: boolean;
+  /** Written digits, as ASCII; '' for a word. */
+  figure: string;
+  /** A phone or ID number can start with it: zero, 971, 784, or anything
+   *  after "my number is". */
+  opens: boolean;
+  /** How much it looks like an amount or a year on its own: 2 for 15000 or
+   *  2026, 1 for 525, 0 for 4567. */
+  round: 0 | 1 | 2;
+  unit: Unit | null;
+  /** The word as it is looked up; '' for a figure. */
+  word: string;
 }
 
 const HAN_DIGITS = '\u{3007}零一二三四五六七八九幺';
@@ -291,59 +258,79 @@ const TOKEN = new RegExp(
 const DIGIT = /\p{Nd}/u;
 const HAN = new RegExp(`^[${HAN_DIGITS}]`, 'u');
 const YEAR = /^(?:19|20)\d\d$/;
+/** 05…, 00971…, 971 5…, 784 19…: a phone number or an Emirates ID. */
+const OPENS = /^(?:0|971(?:$|[02-9])|784(?:$|[12]))/;
 /** 3.75, 0.5, 12.5: a rate. A leading zero otherwise is a phone number's. */
 const DECIMAL = /^(?:0|[1-9]\d{0,2}(?:,\d{3})*|[1-9]\d{3,5})\.\d{1,2}$/;
 /** 125,000 and 1,250,000; but 501,234,567 is a number given commas. */
 const GROUPED = /^[1-9]\d{0,2}(?:,\d{3}|(?:,\d{3}){0,2},000)$/;
-/** 1500000: at most three figures and noughts. */
-const ROUND = /^[1-9]\d{0,2}0{3,7}$/;
-const ROUND_LONGEST = 8;
+/** 1500000: at most three figures and noughts, seven or eight in all. */
+const MILLIONS = /^(?=\d{7,8}$)[1-9]\d{0,2}0{3,7}$/;
+/** 15000, 7500, 350000; then 350, 525 and 1575, the fees with their VAT. */
+const ROUND = /^[1-9]\d{1,3}00$/;
+const ROUNDISH = /^[1-9]\d{1,4}[05]$/;
+/** Around the colon of 10:30 and the slashes of 12/10/2026. */
+const CLOCK_AFTER = /^:\p{Nd}{1,2}(?!\p{Nd})/u;
+const CLOCK_BEFORE = /(?<!\p{Nd})\p{Nd}{1,2}:$/u;
+const SLASH_AFTER = /^\/\p{Nd}{1,4}(?!\p{Nd})/u;
+const SLASH_BEFORE = /(?<!\p{Nd})\p{Nd}{1,4}\/$/u;
 
 function numeralToken(text: string, start: number, end: number): Token {
   const raw = text
     .slice(start, end)
     .replace(/\p{Nd}/gu, (c) => asciiDigit(c.codePointAt(0)!));
-  const digits = raw.replace(/\D/g, '');
-  const before = text[start - 1] ?? '';
-  const joined = (sep: string) =>
-    (text[end] === sep && DIGIT.test(text[end + 1] ?? '')) ||
-    (before === sep && DIGIT.test(text[start - 2] ?? ''));
+  const figure = raw.replace(/\D/g, '');
+  const before = text.slice(Math.max(0, start - 6), start);
+  const after = text.slice(end, end + 6);
+  const short = figure.length <= 2;
   const amount =
-    GROUPED.test(raw) ||
-    (DECIMAL.test(raw) && before !== '.') ||
-    (ROUND.test(raw) &&
-      raw.length <= ROUND_LONGEST &&
-      raw.length >= MIN_DIGITS) ||
-    joined(':') ||
-    joined('/') ||
-    (before !== '' && '$€£₹'.includes(before)) ||
-    /^\s?%/.test(text.slice(end, end + 2));
+    (DECIMAL.test(raw) && !before.endsWith('.')) ||
+    (short && (CLOCK_AFTER.test(after) || CLOCK_BEFORE.test(before))) ||
+    ((short || YEAR.test(figure)) &&
+      (SLASH_AFTER.test(after) || SLASH_BEFORE.test(before))) ||
+    /[$€£₹]$/.test(before) ||
+    /^\s?%/.test(after);
   return {
     start,
     end,
-    kind: amount ? 'amount' : 'number',
-    digits: digits.length,
+    kind: amount
+      ? 'amount'
+      : GROUPED.test(raw) || MILLIONS.test(raw)
+        ? 'sum'
+        : 'number',
+    digits: figure.length,
     sure: true,
-    year: YEAR.test(raw),
+    figure,
+    opens: OPENS.test(figure) || before.endsWith('+'),
+    round:
+      YEAR.test(figure) || ROUND.test(figure)
+        ? 2
+        : ROUNDISH.test(figure)
+          ? 1
+          : 0,
+    unit: null,
+    word: '',
   };
 }
 
 function wordToken(text: string, start: number, end: number): Token {
   const raw = text.slice(start, end);
   const w = fold(raw);
+  // Arabic joins "and" to the next word: five-and-twenty.
+  const bare = w.startsWith(ARABIC_AND) && !DIGITS_OF.has(w) ? w.slice(1) : w;
   const known = HAN.test(raw)
     ? raw.length
-    : (DIGITS_OF.get(w) ??
-      // Arabic joins "and" to the next word: five-and-twenty.
-      (w.startsWith(ARABIC_AND) ? DIGITS_OF.get(w.slice(1)) : undefined) ??
-      (STEMS.some((s) => w.startsWith(s)) ? 2 : 0));
-  const other = known
+    : (DIGITS_OF.get(bare) ?? (STEMS.some((s) => w.startsWith(s)) ? 2 : 0));
+  const unit = known ? null : (UNIT_OF.get(w) ?? UNIT_OF.get(bare) ?? null);
+  const other: Kind | null = known
     ? null
-    : UNIT_WORDS.has(w)
-      ? ('unit' as const)
+    : unit
+      ? 'unit'
       : ASIDE_WORDS.has(w)
-        ? ('aside' as const)
-        : null;
+        ? 'aside'
+        : POINT_WORDS.has(w)
+          ? 'point'
+          : null;
   const digits = known || (other ? 0 : gluedDigits(w));
   return {
     start,
@@ -351,13 +338,303 @@ function wordToken(text: string, start: number, end: number): Token {
     kind: other ?? (digits ? 'number' : 'word'),
     digits,
     sure: known > 0,
-    year: false,
+    figure: '',
+    opens: ZERO_WORDS.has(bare),
+    round: 0,
+    unit,
+    word: bare,
   };
 }
+
+// ---------- What only the tokens around can tell ----------
+
+/** How far a number has been read out. */
+interface Reading {
+  opens: boolean;
+  digits: number;
+  /** How many of them were said or written on their own. */
+  ones: number;
+  /** Its digits at the least: "forty five" may be two or three. */
+  least: number;
+}
+
+const reading = (t: Token): Reading => ({
+  opens: t.opens,
+  digits: t.digits,
+  ones: t.sure && t.digits === 1 ? 1 : 0,
+  least: t.figure ? t.digits : 1,
+});
+
+/** A phone or ID number has begun and is not whole yet, so what comes next
+ *  belongs to it: it starts like one, or is read out digit by digit. */
+const underWay = (r: Reading): boolean =>
+  (r.opens ? r.digits >= 2 : r.ones >= SURE_DIGITS) && r.least < WHOLE;
 
 /** An amount has at most this many words before its unit ("one twenty
  *  five thousand"); more is a number, and the next sentence after it. */
 const AMOUNT_WORDS = 3;
+/** "1275500 dirhams" is an amount, "501234567 days" is not. */
+const LONGEST_PRICE = 9;
+
+const TOGETHER = /^[\s-]*$/;
+const DATE_GAP = /^(?:\s+|\s?[-./]\s?)$/;
+
+const isDayAndMonth = (a: string, b: string): boolean =>
+  a.length <= 2 &&
+  b.length <= 2 &&
+  Math.min(+a, +b) >= 1 &&
+  Math.min(+a, +b) <= 12 &&
+  Math.max(+a, +b) <= 31;
+
+const isClock = (hour: string, minute: string): boolean =>
+  +hour <= 24 && minute.length === 2 && +minute < 60;
+
+/** "10", "10 30" or "1030" (the figures before "am"), or any words. */
+function isTimeOfDay(figures: readonly string[]): boolean {
+  const [h, m] = figures;
+  if (!h) return true;
+  if (m !== undefined) return figures.length === 2 && isClock(h, m);
+  return h.length <= 2 ? +h <= 24 : isClock(h.slice(0, -2), h.slice(-2));
+}
+
+/** The number being read out, with a word or two between its parts. */
+interface Open extends Reading {
+  /** Where its last part starts: nothing but asides between its tokens. */
+  part: number;
+  /** And that part's last group: no more than spaces between its tokens,
+   *  all of them figures or all of them words. */
+  group: number;
+  /** Whether that group, and all before it, is figures like 15000. */
+  round: boolean;
+  roundBefore: boolean;
+  /** Ordinary words since its last token. */
+  words: number;
+}
+const OPEN_WORDS = 2;
+
+/**
+ * Goes over the tokens once, from left to right, and settles what only
+ * their neighbours can tell: which figures are amounts, and whether
+ * "hundred" belongs to a phone number.
+ */
+class Settler {
+  private open: Open | null = null;
+  /** Where a figure would stand right after "AED". */
+  private priced = -1;
+  /** Ordinary words since "number". */
+  private sinceCue = Infinity;
+
+  constructor(
+    private readonly text: string,
+    private readonly tokens: Token[]
+  ) {}
+
+  run(): void {
+    this.tokens.forEach((t, i) => {
+      if (t.kind === 'number' || t.kind === 'sum') this.number(t, i);
+      else if (t.kind === 'unit') this.unit(t, i);
+      else if (t.kind === 'point') this.point(t, i);
+      else if (t.kind === 'word') this.word(t);
+      else if (t.kind === 'amount') this.open = null;
+    });
+  }
+
+  private word(t: Token): void {
+    t.kind = 'word';
+    this.sinceCue = CUE_WORDS.has(t.word) ? 0 : this.sinceCue + 1;
+    if (this.open && ++this.open.words > OPEN_WORDS) this.open = null;
+  }
+
+  private number(t: Token, i: number): void {
+    if (!this.open || !underWay(this.open)) {
+      const kept = this.isDate(i)
+        ? 3
+        : t.kind === 'sum' || this.isPrice(t, i)
+          ? 1
+          : 0;
+      if (kept > 0) {
+        this.keep(i, i + kept);
+        this.open = null;
+        return;
+      }
+    }
+    t.kind = 'number';
+    if (this.sinceCue <= 1) t.opens = true;
+    this.sinceCue = Infinity;
+    if (this.isYear(t, i) || this.isHalfPast(t, i))
+      for (let j = i + this.groupLength(i + 1); j >= i; j--)
+        this.tokens[j]!.round = 2;
+    this.read(t, i);
+  }
+
+  private unit(t: Token, i: number): void {
+    const { open } = this;
+    const from = open && this.follows(i) ? open.group : i;
+    // "zero five five, three hundred": the number goes on.
+    if (open && open.digits >= 3 && underWay(open) && !this.isScaled(i)) {
+      const digits = TIMES.get(t.word);
+      if (digits) {
+        t.kind = 'number';
+        t.digits = digits;
+        t.sure = true;
+        this.read(t, i);
+        return;
+      }
+    } else if (this.isAmount(t, from, i)) this.keep(from, i);
+    else if (t.unit === 'clock') return this.word(t);
+    if (t.unit === 'currency' && from === i) this.priced = i + 1;
+    this.open = null;
+  }
+
+  /** "hundred" in "three hundred thousand" or "three hundred dirhams". */
+  private isScaled(i: number): boolean {
+    const next = this.tokens[i + 1];
+    return (
+      next?.kind === 'unit' &&
+      this.together(i + 1) &&
+      (next.unit !== 'times' || THOUSANDS.has(next.word))
+    );
+  }
+
+  /** "three point seven five", "twenty three point five". */
+  private point(t: Token, i: number): void {
+    const { open } = this;
+    const before =
+      open && open.part === open.group && this.follows(i) ? i - open.group : 0;
+    const after = this.groupLength(i + 1);
+    if (before < 1 || before > 2 || after < 1 || after > 3) return this.word(t);
+    this.keep(i - before, i);
+    this.keep(i + 1, i + 1 + after);
+    t.kind = 'word';
+    this.open = null;
+  }
+
+  private read(t: Token, i: number): void {
+    const next = reading(t);
+    const { open } = this;
+    if (!open) {
+      this.open = {
+        ...next,
+        part: i,
+        group: i,
+        round: t.round === 2,
+        roundBefore: true,
+        words: 0,
+      };
+      return;
+    }
+    if (open.words > 0) open.part = i;
+    open.words = 0;
+    if (!this.follows(i) || !this.tokens[i - 1]!.figure !== !t.figure) {
+      open.group = i;
+      open.roundBefore &&= open.round;
+      open.round = true;
+    }
+    open.round &&= t.round === 2;
+    open.digits += next.digits;
+    open.ones += next.ones;
+    open.least += next.least;
+  }
+
+  /** Whether the tokens from `from` to the unit at `i` are so much of it. */
+  private isAmount(t: Token, from: number, i: number): boolean {
+    if (!this.open || from === i || i - from > AMOUNT_WORDS) return false;
+    const own = this.tokens.slice(from, i);
+    const digits = own.reduce((n, t) => n + t.digits, 0);
+    if (own[0]!.opens && digits >= 3) return false;
+    if (t.unit === 'currency') return digits <= LONGEST_PRICE;
+    if (digits >= MIN_DIGITS) return false;
+    // "my number is …4567, hundred percent": nobody says "4567 hundred".
+    if (t.unit === 'times' && own[0]!.figure && digits > TIMES.get(t.word)!)
+      return false;
+    // "55 123, 4567 days": the end of a number, not so many days.
+    const least = own.reduce((n, o) => n + reading(o).least, 0);
+    const { open } = this;
+    if (least >= 3 && open.digits >= MIN_DIGITS)
+      if (open.opens || !open.roundBefore) return false;
+    return t.unit !== 'clock' || isTimeOfDay(own.map((o) => o.figure));
+  }
+
+  /** "AED 15000", "Dhs. 1,275,500". */
+  private isPrice(t: Token, i: number): boolean {
+    return (
+      i === this.priced &&
+      t.figure !== '' &&
+      !t.figure.startsWith('0') &&
+      t.digits <= LONGEST_PRICE &&
+      /^[\s.:]*$/.test(this.gap(i)) &&
+      this.groupLength(i + 1) === 0
+    );
+  }
+
+  /** 12-10-2026, 2026-12-10, 10 12 2026, and no more figures beside it. */
+  private isDate(i: number): boolean {
+    const [a, b, c] = this.tokens.slice(i, i + 3).map((t) => t.figure);
+    if (!a || !b || !c) return false;
+    if (YEAR.test(a) ? !isDayAndMonth(b, c) : !YEAR.test(c)) return false;
+    if (!YEAR.test(a) && !isDayAndMonth(a, b)) return false;
+    const gaps = [this.gap(i + 1), this.gap(i + 2)];
+    const beside = (j: number) =>
+      !!this.tokens[j - 1]?.figure &&
+      !!this.tokens[j]?.figure &&
+      DATE_GAP.test(this.gap(j));
+    return (
+      gaps.every((g) => DATE_GAP.test(g)) &&
+      gaps[0]!.trim() === gaps[1]!.trim() &&
+      !beside(i) &&
+      !beside(i + 3)
+    );
+  }
+
+  /** "twenty twenty four", "nineteen ninety", and no more number words. */
+  private isYear(t: Token, i: number): boolean {
+    if (!CENTURY_WORDS.has(t.word) || this.follows(i)) return false;
+    const more = this.groupLength(i + 1);
+    return (
+      this.tokens[i + 1]?.digits === 2 &&
+      (more === 1 || (more === 2 && this.tokens[i + 2]!.digits === 1))
+    );
+  }
+
+  /** "4 30" and "10 15", and no more figures. */
+  private isHalfPast(t: Token, i: number): boolean {
+    return (
+      +t.figure >= 1 &&
+      +t.figure <= 12 &&
+      !this.follows(i) &&
+      this.groupLength(i + 1) === 1 &&
+      /^(?:00|15|30|45)$/.test(this.tokens[i + 1]!.figure)
+    );
+  }
+
+  private keep(from: number, to: number): void {
+    for (let j = from; j < to; j++) this.tokens[j]!.kind = 'amount';
+  }
+
+  private isNumber(i: number): boolean {
+    return this.tokens[i]?.kind === 'number';
+  }
+
+  private gap(i: number): string {
+    return this.text.slice(this.tokens[i - 1]!.end, this.tokens[i]!.start);
+  }
+
+  /** No more than spaces or a hyphen before it. */
+  private together(i: number): boolean {
+    return TOGETHER.test(this.gap(i));
+  }
+
+  private follows(i: number): boolean {
+    return this.isNumber(i - 1) && this.together(i);
+  }
+
+  /** How many number tokens stand together from `i` on, four at the most. */
+  private groupLength(i: number): number {
+    let n = 0;
+    while (n < 4 && this.isNumber(i + n) && this.together(i + n)) n++;
+    return n;
+  }
+}
 
 function tokenize(text: string): Token[] {
   const out: Token[] = [];
@@ -369,41 +646,34 @@ function tokenize(text: string): Token[] {
         : wordToken(text, m.index, end)
     );
   }
-  out.forEach((t, i) => {
-    if (t.kind !== 'unit') return;
-    let first = i;
-    while (
-      out[first - 1]?.kind === 'number' &&
-      /^[\s-]*$/.test(text.slice(out[first - 1]!.end, out[first]!.start))
-    )
-      first--;
-    if (i - first > AMOUNT_WORDS) return;
-    for (let j = first; j < i; j++) out[j]!.kind = 'amount';
-  });
+  new Settler(text, out).run();
   return out;
 }
 
 // ---------- The runs ----------
 
-interface Run {
+interface Run extends Reading {
   first: number;
   last: number;
-  digits: number;
   sure: number;
-  /** How many of the sure ones were said or written on their own. */
-  ones: number;
   /** Digits of its last part: what the next part is compared with. */
   tail: number;
-  /** Nothing but years: "2025 and 2026". */
-  years: boolean;
+  /** Nothing but years and round figures: "from 5000 to 10000". */
+  plain: boolean;
 }
 
 /** However much is said in between, a number is not read out over more
  *  words than this from one digit to the next. */
 const LONGEST_GAP = 10;
 
+/** The "one" of "5523 to one bank". */
+const isLoneWord = (r: Run, t: Token): boolean =>
+  r.first === r.last && t.digits === 1 && !t.figure;
+
 /** How many ordinary words stand between two runs, asides not counted.
- *  Infinity when they cannot be one number: an amount or a unit ends it. */
+ *  Infinity when they cannot be one number: an amount or a unit ends it,
+ *  and so do words beside a round figure ("15000 and my rent is 5000"),
+ *  unless a phone number is being read out. */
 function wordsBetween(a: Run, b: Run, tokens: readonly Token[]): number {
   if (b.first - a.last - 1 > LONGEST_GAP) return Infinity;
   let n = 0;
@@ -412,7 +682,31 @@ function wordsBetween(a: Run, b: Run, tokens: readonly Token[]): number {
     if (kind === 'word') n++;
     else if (kind !== 'aside') return Infinity;
   }
-  return n;
+  if (n === 0 || underWay(a)) return n;
+  const [x, y] = [tokens[a.last]!, tokens[b.first]!];
+  const apart =
+    Math.max(x.round, y.round) === 2 ||
+    (n >= 2 && x.round + y.round === 2) ||
+    (isLoneWord(a, x) && y.figure.length >= 3) ||
+    (isLoneWord(b, y) && x.figure.length >= 3);
+  return apart ? Infinity : n;
+}
+
+/** `b` as the next part of `a`, with `between` ordinary words in between. */
+function append(
+  a: Run,
+  b: Run,
+  between: number,
+  tokens: readonly Token[]
+): void {
+  a.plain &&=
+    b.plain &&
+    (between > 0 || tokens[a.last]!.round + tokens[b.first]!.round === 4);
+  a.last = b.last;
+  a.digits += b.digits;
+  a.sure += b.sure;
+  a.ones += b.ones;
+  a.least += b.least;
 }
 
 /** The text with every number read out in it masked. */
@@ -425,13 +719,12 @@ export function maskSpokenNumbers(text: string): string {
   tokens.forEach((t, i) => {
     if (t.kind !== 'number') return;
     const next: Run = {
+      ...reading(t),
       first: i,
       last: i,
-      digits: t.digits,
       sure: t.sure ? t.digits : 0,
-      ones: t.sure && t.digits === 1 ? 1 : 0,
       tail: t.digits,
-      years: t.year,
+      plain: t.round > 0 && !t.opens,
     };
     const last = parts[parts.length - 1];
     const between = last ? wordsBetween(last, next, tokens) : Infinity;
@@ -439,14 +732,10 @@ export function maskSpokenNumbers(text: string): string {
       parts.push(next);
       return;
     }
-    const misheard =
-      tokens[last.last]!.digits === 1 && next.digits === 1 ? between : 0;
-    last.digits += next.digits + misheard;
-    last.sure += next.sure;
-    last.ones += next.ones;
+    if (tokens[last.last]!.digits === 1 && t.digits === 1)
+      last.digits += between;
+    append(last, next, between, tokens);
     last.tail = last.digits;
-    last.last = next.last;
-    last.years &&= next.years;
   });
 
   // Part by part: a number is read in twos, threes and fours, with more
@@ -456,23 +745,20 @@ export function maskSpokenNumbers(text: string): string {
     const last = runs[runs.length - 1];
     const least = last ? Math.min(last.tail, next.digits) : 0;
     const allowed = least >= 3 ? 4 : least === 2 ? 2 : 1;
-    if (!last || wordsBetween(last, next, tokens) > allowed) {
+    const between = last ? wordsBetween(last, next, tokens) : Infinity;
+    if (!last || between > allowed) {
       runs.push({ ...next });
       continue;
     }
-    last.last = next.last;
-    last.digits += next.digits;
-    last.sure += next.sure;
-    last.ones += next.ones;
+    append(last, next, between, tokens);
     last.tail = next.digits;
-    last.years &&= next.years;
   }
 
   let out = '';
   let at = 0;
   for (const r of runs) {
     const enough = r.digits >= MIN_DIGITS || r.ones >= MIN_ONE_BY_ONE;
-    if (!enough || r.sure < SURE_DIGITS || r.years) continue;
+    if (!enough || r.sure < SURE_DIGITS || r.plain) continue;
     out += text.slice(at, tokens[r.first]!.start) + SPOKEN_NUMBER_MASK;
     at = tokens[r.last]!.end;
   }

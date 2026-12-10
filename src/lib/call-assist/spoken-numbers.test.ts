@@ -134,6 +134,45 @@ describe('maskSpokenNumbers: other ways a number arrives', () => {
     expect(maskSpokenNumbers(said)).not.toMatch(/\p{Nd}/u);
   });
 
+  // "Three hundred" is 3 0 0 in a phone number; Arabic and Urdu have words
+  // of their own for it and for the numbers up to 99.
+  it.each([
+    'zero five five, three hundred, forty five, sixty seven',
+    'zero five five three hundred forty five sixty seven',
+    'zero five zero, eight hundred, one two three four',
+    'zero five zero, two thousand, four five six',
+    'five zero, three four five, double six, one hundred',
+    'ज़ीरो पाँच पाँच, तीन सौ, चार पाँच छह सात',
+    'صفر خمسة خمسة مية وعشرين ثلاثمية خمسمية',
+    'صفر خمسين مية وثلاثة وعشرين خمسة واربعين سبعة وستين',
+    'زیرو پچپن بارہ چونتیس چھپن اٹھہتر',
+    'زیرو ففٹی ٹوینٹی تھری فورٹی فائیو سکسٹی سیون',
+    'സീറോ ഫിഫ്റ്റി ട്വന്റി ത്രീ ഫോർട്ടി ഫൈവ് സിക്സ്റ്റി സെവൻ',
+    '055:1234567',
+    '055, then 7300, then 450',
+    '97155 and then 795 and then 2625',
+  ])('masks all of %s', (said) => {
+    expect(maskSpokenNumbers(said)).toBe('[NUMBER]');
+  });
+
+  // Words that make an amount of a short number, right after a whole one.
+  it.each([
+    ['my number is 501234567', ' am I right'],
+    ['my number is 50 123 4567', ' am I audible'],
+    ['my number is 55 123, 4567', ' am I right'],
+    ['my number is 55 1234567', ' day after tomorrow call me'],
+    ['मेरा नंबर 501234567', ' दिन में कॉल करना'],
+    ['my number is 87600, yes sir, 79335', ' days'],
+    ['it is 546 907 293', ' two days'],
+    ['it is 505, okay, 315, okay, 907', ' hundred percent'],
+    ['it is 058 then 103 then 2246', ' day after tomorrow'],
+    ['my number is 54 and 841 and 1964', ', okay'],
+    ['my number is 0551234567', ' and my salary is 15000'],
+  ])('masks %s, then "%s"', (said, then) => {
+    const start = said.slice(0, said.search(/\d/));
+    expect(maskSpokenNumbers(said + then)).toBe(`${start}[NUMBER]${then}`);
+  });
+
   it('masks a number with the next sentence starting on a unit', () => {
     expect(
       maskSpokenNumbers(
@@ -173,6 +212,25 @@ describe('maskSpokenNumbers: what a report needs is kept', () => {
     'ठीक है सर, एक मिनट. हां जी, दो दिन में, ओके सर',
     'okay one second, yes sir, two or three documents, right sir, one more',
     'call me at 5, flat 1204',
+    // Figures without their commas, as the speech service writes some.
+    'My salary is 15000 and my rent is 5000.',
+    'the salary is 15000 and the loan is 200000 over 48 months',
+    'Your salary is 12500, right? Yes sir, 12500.',
+    'मेरी सैलरी 15000 है और लोन 200000 चाहिए',
+    'راتبي 15000 والقرض 200000',
+    'Turnover in 2024 was 750000 and in 2025 it was 900000',
+    'from 5000 to 10000, or 15000',
+    'fees 1575 including vat and 525 yearly',
+    'AED 1,275,500 or AED 1275500',
+    'I am paying 5523 to one bank and 541 to another',
+    'we have 223 clients and 259 staff and 13 cars',
+    'fifteen to twenty, twenty five people',
+    // Dates, years and times, however they are written.
+    'Meeting on 10 December 2026 at 11',
+    '12-10-2026, 2026-12-10, 10.12.2026 and 10 12 2026',
+    'twenty twenty three, twenty twenty four',
+    'call me tomorrow between 11 and 12 or after 4 30',
+    'थ्री पॉइंट सेवन फाइव से फोर पॉइंट टू फाइव परसेंट तक',
     '',
   ])('keeps %s', (said) => {
     expect(maskSpokenNumbers(said)).toBe(said);
