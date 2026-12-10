@@ -2,6 +2,7 @@
 // recordings are due, and the cron step's rules: off until configured
 // and switched on, the playback rule decides, one per run, a failure is
 // a code (never the service's words), OpenAI passes the transfer rule.
+import { createServer as createHttpServer } from 'node:http';
 import {
   createServer,
   type AddressInfo,
@@ -9,8 +10,8 @@ import {
   type Socket,
 } from 'node:net';
 
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { AiError } from '@/lib/ai/types';
 
@@ -151,6 +152,13 @@ describe('transcribeAudio', () => {
       code: 'unreachable',
       retry: true,
     });
+    // Connected, then silent for as long as Node waits by itself.
+    const cause = { code: 'UND_ERR_HEADERS_TIMEOUT' };
+    expect(await run(as(new TypeError('fetch failed', { cause })))).toEqual({
+      ok: false,
+      code: 'timeout',
+      retry: true,
+    });
     expect(await run(as(Response.json({ text: '   ' })))).toEqual({
       ok: false,
       code: 'empty',
@@ -214,6 +222,7 @@ describe('transcribeAudio', () => {
       'HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n' +
       'transfer-encoding: chunked\r\n\r\n1\r\n \r\n';
     const failure = (code: string) => ({ ok: false, code, retry: true });
+    const answered = { answered: true };
 
     it('tells a service that breaks down from one that is not there', async () => {
       const closes = await service((c) => c.once('data', () => c.destroy()));
@@ -245,15 +254,21 @@ describe('transcribeAudio', () => {
           setTimeout(() => c.destroy(), 20);
         })
       );
-      expect(await send(breaks)).toEqual(failure('bad_answer'));
+      expect(await send(breaks)).toEqual({
+        ...failure('bad_answer'),
+        ...answered,
+      });
       const hangs = await service((c) => c.once('data', () => c.write(HEAD)));
-      expect(await send(hangs, { timeoutMs: 150 })).toEqual(failure('timeout'));
+      expect(await send(hangs, { timeoutMs: 150 })).toEqual({
+        ...failure('timeout'),
+        ...answered,
+      });
     });
 
     it.each([
-      ['before the answer', ''],
-      ['in the middle of it', HEAD],
-    ])('hangs up when told to stop %s', async (_, start) => {
+      ['before the answer', '', {}],
+      ['in the middle of it', HEAD, answered],
+    ])('hangs up when told to stop %s', async (_, start, more) => {
       const stop = new AbortController();
       const hungUp = vi.fn();
       const at = await service((c) => {
@@ -263,9 +278,10 @@ describe('transcribeAudio', () => {
           setTimeout(() => stop.abort(), 50);
         });
       });
-      expect(await send(at, { signal: stop.signal })).toEqual(
-        failure('stopped')
-      );
+      expect(await send(at, { signal: stop.signal })).toEqual({
+        ...failure('stopped'),
+        ...more,
+      });
       await vi.waitFor(() => expect(hungUp).toHaveBeenCalled());
       // Nothing is sent once stopped.
       expect(await send(at, { signal: stop.signal })).toEqual(
@@ -967,6 +983,20 @@ describe('transcription usage', () => {
     expect(refused.writes.at(-1)?.row).toMatchObject({ error: 'rejected' });
   });
 
+  it('logs a row when OpenAI answered 200 and the text came too late', async () => {
+    const { db, usageRows, writes } = fakeDb({ recordings: RECS });
+    const late = new ReadableStream({
+      start: (c) => c.error(new DOMException('late', 'TimeoutError')),
+    });
+    expect(await run(db, OPENAI, () => new Response(late))).toEqual({
+      done: 0,
+      failed: 1,
+      skipped: 0,
+    });
+    expect(writes.at(-1)?.row).toMatchObject({ error: 'timeout' });
+    expect(usageRows).toHaveLength(1);
+  });
+
   it("logs nothing for the operator's own service", async () => {
     const { db, usageRows } = fakeDb({ recordings: RECS });
     const out = await run(db, ENV, () =>
@@ -1029,6 +1059,47 @@ describe('transcribeRecording', () => {
       })
     ).toEqual({ ok: true });
     expect(timeoutMs).toHaveBeenCalledTimes(1);
+  });
+
+  // Storage's own client against a server that stops sending.
+  it.each([
+    ['before the file', false],
+    ['in the middle of it', true],
+  ])('hangs up on Storage when told to stop %s', async (_, begun) => {
+    const stop = new AbortController();
+    const saved: unknown[] = [];
+    const server = createHttpServer((req, res) => {
+      if (req.url!.startsWith('/storage/')) {
+        if (begun) res.writeHead(200).write('audio');
+        setTimeout(() => stop.abort(), 50);
+        return;
+      }
+      let body = '';
+      req.on('data', (d) => (body += d));
+      req.on('end', () => {
+        saved.push(JSON.parse(body));
+        res.writeHead(201).end();
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const { port } = server.address() as AddressInfo;
+    const fetcher = vi.fn();
+    expect(
+      await transcribeRecording(
+        createClient(`http://127.0.0.1:${port}`, 'key'),
+        cfg,
+        recording,
+        { timeoutMs: () => 5000, fetcher, signal: stop.signal }
+      )
+    ).toEqual({ ok: false, code: 'stopped', retry: true });
+    server.closeAllConnections();
+    server.close();
+    expect(fetcher).not.toHaveBeenCalled();
+    // Not left as 'working', which would keep it waiting for half an hour.
+    expect(saved).toMatchObject([
+      { status: 'working' },
+      { status: 'failed', error: 'stopped' },
+    ]);
   });
 
   it('never writes more tries than the column holds', async () => {

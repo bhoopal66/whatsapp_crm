@@ -115,6 +115,8 @@ export type TranscribeResult =
       ok: false;
       code: TranscribeFailure;
       retry: boolean;
+      /** It broke off after the 200, which 'timeout' doesn't tell. */
+      answered?: true;
       usage?: TranscribeUsage;
     };
 
@@ -239,11 +241,21 @@ export async function serviceAnswers(
   }
 }
 
-/** An open connection that broke off, as fetch's `cause` names it. */
+/** What is behind fetch's "fetch failed", in Node's words. */
+const causeCode = (err: unknown): unknown =>
+  (err as { cause?: { code?: unknown } } | null)?.cause?.code;
+
+/** An open connection that broke off. */
 const BROKE_OFF: ReadonlySet<unknown> = new Set([
   'ECONNRESET',
   'EPIPE',
   'UND_ERR_SOCKET',
+]);
+
+/** Node gives up by itself after five minutes without a byte. */
+const WENT_SILENT: ReadonlySet<unknown> = new Set([
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
 ]);
 
 /** Sends one recording's audio to the service. Never throws. */
@@ -255,15 +267,13 @@ export async function transcribeAudio(
 ): Promise<TranscribeResult> {
   if (audio.byteLength > TRANSCRIBE_MAX_BYTES)
     return { ok: false, code: 'too_large', retry: false };
-  const noAnswer = (
-    err: unknown,
-    otherwise: TranscribeFailure
-  ): TranscribeResult => ({
-    ok: false,
+  const noAnswer = (err: unknown, otherwise: TranscribeFailure) => ({
+    ok: false as const,
     code: opts.signal?.aborted
       ? 'stopped'
-      : err instanceof Error &&
-          (err.name === 'TimeoutError' || err.name === 'AbortError')
+      : (err instanceof Error &&
+            (err.name === 'TimeoutError' || err.name === 'AbortError')) ||
+          WENT_SILENT.has(causeCode(err))
         ? 'timeout'
         : otherwise,
     retry: true,
@@ -291,8 +301,10 @@ export async function transcribeAudio(
       }
     );
   } catch (err) {
-    const { code } = ((err as Error | null)?.cause ?? {}) as { code?: unknown };
-    return noAnswer(err, BROKE_OFF.has(code) ? 'cut_off' : 'unreachable');
+    return noAnswer(
+      err,
+      BROKE_OFF.has(causeCode(err)) ? 'cut_off' : 'unreachable'
+    );
   }
   if (res.status === 401 || res.status === 403)
     return { ok: false, code: 'refused', retry: false };
@@ -311,7 +323,7 @@ export async function transcribeAudio(
   try {
     body = (await res.json()) as typeof body;
   } catch (err) {
-    return noAnswer(err, 'bad_answer');
+    return { ...noAnswer(err, 'bad_answer'), answered: true };
   }
   // Our speech server answers 200 after a few seconds, finished or not: what
   // it would have said with a 422 comes in the body.
@@ -372,7 +384,7 @@ async function logTranscribeUsage(
     await logAiUsage(db, { ...args, usage });
     return;
   }
-  const billed = BILLED_FAILURES.has(result.code);
+  const billed = result.answered || BILLED_FAILURES.has(result.code);
   await logFailedAiUsage(
     () => db,
     new AiError(`transcription failed: ${result.code}`, {
@@ -497,7 +509,7 @@ export async function transcribeRecording(
     /** Asked just before sending: the download has used some of the time. */
     timeoutMs: () => number;
     fetcher?: typeof fetch;
-    /** Gives up on the service once aborted ('stopped'). */
+    /** Gives up on Storage and the service once aborted ('stopped'). */
     signal?: AbortSignal;
     transferCheck?: Parameters<typeof assertAiTransfer>[4];
   }
@@ -539,12 +551,11 @@ export async function transcribeRecording(
     }
   }
 
-  const { data: blob, error: dlError } = await db.storage
-    .from(RECORDING_BUCKET)
-    .download(c.storagePath);
-  if (dlError || !blob) {
-    await settle(db, c, { status: 'failed', error: 'no_audio' });
-    return { ok: false, code: 'no_audio', retry: true };
+  const blob = await fetchAudio(db, c.storagePath, opts.signal);
+  if (!blob) {
+    const code = opts.signal?.aborted ? 'stopped' : 'no_audio';
+    await settle(db, c, { status: 'failed', error: code });
+    return { ok: false, code, retry: true };
   }
   const audio = new Uint8Array(await blob.arrayBuffer());
   const name = c.storagePath.split('/').pop() || 'recording.mp3';
@@ -576,6 +587,23 @@ export async function transcribeRecording(
   if (saveError)
     throw new Error(`call_transcripts save failed: ${saveError.message}`);
   return { ok: true };
+}
+
+/** Null when Storage does not hand it over. */
+async function fetchAudio(
+  db: SupabaseClient,
+  path: string,
+  signal: AbortSignal | undefined
+): Promise<Blob | null> {
+  try {
+    const { data } = await db.storage
+      .from(RECORDING_BUCKET)
+      .download(path, {}, { signal });
+    return data;
+  } catch {
+    // Storage's client throws when the file itself breaks off.
+    return null;
+  }
 }
 
 /**

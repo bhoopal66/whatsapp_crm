@@ -728,6 +728,14 @@ describe('the app is told to stop', () => {
       (w, stop) => w.health.mockImplementation(waits(stop)),
     ],
     [
+      'while the recording is fetched',
+      (w, stop) =>
+        w.download.mockImplementation(async () => {
+          stop();
+          return { data: null, error: { message: 'aborted' } };
+        }),
+    ],
+    [
       'while a recording is written down',
       (w, stop) => w.fetcher.mockImplementation(waits(stop)),
     ],
@@ -761,10 +769,21 @@ describe('the app is told to stop', () => {
         paused: [],
       });
       expect(w.finishes).toMatchObject([given]);
-      expect(w.notes).toEqual([[ACC, null]]);
+      // So an earlier run's reason stays, as it may still hold.
+      expect(w.notes).toEqual([]);
       expect(w.analyses).toEqual([]);
     }
   );
+
+  it('after a call got through: the earlier reason is gone', async () => {
+    const w = world({
+      calls: [...calls(1, WRITTEN), ...calls(2).slice(1)],
+      lastReason: 'speech_unreachable',
+    });
+    w.fetcher.mockImplementation(waits(() => w.stop.abort()));
+    expect(await w.run()).toMatchObject({ done: 1, retried: 1, paused: [] });
+    expect(w.notes).toEqual([[ACC, null]]);
+  });
 
   it('the AI is not asked about a call once stopped', async () => {
     const w = world({ calls: calls(1) });

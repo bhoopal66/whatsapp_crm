@@ -231,8 +231,11 @@ export async function runAutoReviews(
     const doneBefore = run.done;
     try {
       paused = await reviewWorkspace(deps, accountId, run, outOfTime);
-      if (!paused && run.done === doneBefore)
+      if (!paused && run.done === doneBefore) {
+        // Told to stop: what the run before this one noted may still hold.
+        if (deps.signal?.aborted) break;
         paused = await stillFailing(db, accountId, last);
+      }
     } catch (err) {
       console.error('[auto-reviews] workspace stopped:', errorCode(err));
       paused = 'internal';
