@@ -1558,6 +1558,39 @@
       "title": "Narrow this audience"
     }
   },
+  "Assistant": {
+    "title": "Ask the assistant",
+    "readOnly": "Read-only: it looks things up but cannot send, change or export anything.",
+    "newChat": "New chat",
+    "conversation": "Conversation",
+    "empty": "Ask about a customer or a case. It answers from the records you can open yourself. Try:",
+    "example1": "Find Asha from Acme and tell me where her case stands",
+    "example2": "Which documents are still missing for this customer?",
+    "example3": "Is this customer opted out of messages?",
+    "you": "You",
+    "assistant": "Assistant",
+    "lookedAt": "Looked at:",
+    "limited": "It stopped at a safety limit, so this answer may be incomplete.",
+    "thinking": "Looking it up…",
+    "inputLabel": "Your question",
+    "placeholder": "Ask a question. Enter sends, Shift+Enter adds a line.",
+    "send": "Send",
+    "retry": "Try again",
+    "privacy": "Your question and the records it looks up are sent to your workspace's AI provider. Don't paste ID numbers or card numbers.",
+    "tools": {
+      "search_contacts": "Searched contacts",
+      "get_contact": "Contact",
+      "get_case_status": "Case status"
+    },
+    "failed": {
+      "notSetUp": "The assistant isn't set up. An admin can turn it on in AI Agents.",
+      "privacy": "Your workspace needs a recorded legal basis before customer text goes to an AI provider (Settings → Privacy).",
+      "noAccess": "You don't have access to the assistant.",
+      "signedOut": "You've been signed out. Sign in again and retry.",
+      "busy": "The assistant is busy. Wait a minute and try again.",
+      "unavailable": "The assistant couldn't answer. Try again."
+    }
+  },
   "Automations": {
     "list": {
       "title": "Automations",
@@ -11360,6 +11393,7 @@
       "newBroadcast": "New broadcast",
       "addContact": "Add contact",
       "newMeeting": "New meeting",
+      "assistant": "Ask the assistant",
       "shortcuts": "Keyboard shortcuts"
     },
     "unnamed": "Unnamed contact",

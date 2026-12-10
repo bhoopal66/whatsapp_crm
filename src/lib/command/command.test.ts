@@ -282,3 +282,22 @@ describe('contact search helpers', () => {
     expect(chatHref('x y')).toBe('/inbox?c=x%20y');
   });
 });
+
+describe('the assistant entry', () => {
+  it('is offered to agents and up, never to viewers, guests or a restricted department', () => {
+    expect(ids('agent')).toContain('action:assistant');
+    expect(ids('admin')).toContain('action:assistant');
+    expect(ids('viewer')).not.toContain('action:assistant');
+    expect(ids('bank_guest')).not.toContain('action:assistant');
+    expect(ids(null)).not.toContain('action:assistant');
+    expect(ids('admin', true)).not.toContain('action:assistant');
+  });
+  it('is an in-app command, not a link, and shows before anything is typed', () => {
+    const e = buildCommandEntries({ role: 'agent', nav: {} }, false).find(
+      (x) => x.id === 'action:assistant'
+    );
+    expect(e).toMatchObject({ run: 'assistant' });
+    expect(e?.href).toBeUndefined();
+    expect(e?.searchOnly).toBeUndefined();
+  });
+});

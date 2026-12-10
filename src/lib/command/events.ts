@@ -10,3 +10,16 @@ export function openCommandBar(): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new Event(OPEN_COMMAND_BAR_EVENT));
 }
+
+/**
+ * The assistant panel opens by its own window event for the same reason.
+ * `detail.question` pre-fills the box (never sends it).
+ */
+export const OPEN_ASSISTANT_EVENT = 'assistant:open';
+
+export function openAssistant(question?: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent(OPEN_ASSISTANT_EVENT, { detail: { question } })
+  );
+}

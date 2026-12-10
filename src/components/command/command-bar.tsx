@@ -6,6 +6,8 @@ import { CornerDownLeft, MessageSquare, Search, UserRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+import { AssistantPanel } from '@/components/assist/assistant-panel';
+import { openAssistant } from '@/lib/command/events';
 import { ShortcutsDialog } from '@/components/command/shortcuts-dialog';
 import { useModifierKeyName } from '@/components/command/use-modifier-key';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -47,7 +49,7 @@ interface Row {
   label: string;
   caption?: string;
   href?: string;
-  run?: 'shortcuts';
+  run?: 'shortcuts' | 'assistant';
 }
 
 function anotherDialogIsOpen(): boolean {
@@ -272,6 +274,8 @@ export function CommandBar() {
   function choose(row: Row) {
     setOpen(false);
     if (row.run === 'shortcuts') setHelpOpen(true);
+    else if (row.run === 'assistant')
+      openAssistant(isSearchable(query) ? query.trim() : undefined);
     else if (row.href) router.push(row.href);
   }
 
@@ -424,6 +428,7 @@ export function CommandBar() {
           </div>
         </DialogContent>
       </Dialog>
+      <AssistantPanel />
       <ShortcutsDialog
         open={helpOpen}
         onOpenChange={setHelpOpen}

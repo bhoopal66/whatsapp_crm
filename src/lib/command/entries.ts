@@ -1,5 +1,6 @@
 import {
   Keyboard,
+  Sparkles,
   Megaphone,
   UserPlus,
   Video,
@@ -22,6 +23,7 @@ import {
 import {
   canCreateMeetings,
   canSendMessages,
+  hasMinRole,
   type AccountRole,
 } from '@/lib/auth/roles';
 
@@ -41,7 +43,7 @@ export interface CommandEntry {
   /** Where it goes. Absent for in-app commands (see `run`). */
   href?: string;
   /** An in-app command instead of a link. */
-  run?: 'shortcuts';
+  run?: 'shortcuts' | 'assistant';
   /** Shown only once the person has typed something. */
   searchOnly?: boolean;
 }
@@ -171,6 +173,19 @@ export function buildCommandEntries(
     ...pages,
     ...actionEntries(ctx, hrefs),
     ...settingEntries(ctx.role, salesRestricted),
+    // The read-only assistant: agent and up, not a restricted department
+    // (the route enforces the same rule).
+    ...(ctx.role && hasMinRole(ctx.role, 'agent') && !salesRestricted
+      ? [
+          {
+            id: 'action:assistant',
+            kind: 'action' as const,
+            label: { ns: 'CommandBar' as const, key: 'actions.assistant' },
+            icon: Sparkles,
+            run: 'assistant' as const,
+          },
+        ]
+      : []),
     // Help is for everyone who can open the bar.
     {
       id: 'action:shortcuts',

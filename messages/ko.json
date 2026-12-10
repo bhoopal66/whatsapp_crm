@@ -1558,6 +1558,39 @@
       "title": "Narrow this audience"
     }
   },
+  "Assistant": {
+    "title": "어시스턴트에게 질문",
+    "readOnly": "읽기 전용: 조회만 하며 전송, 변경, 내보내기는 할 수 없습니다.",
+    "newChat": "새 대화",
+    "conversation": "대화",
+    "empty": "고객이나 케이스에 대해 물어보세요. 본인이 열람할 수 있는 기록으로만 답합니다. 예시:",
+    "example1": "Acme의 Asha를 찾아 케이스 진행 상황을 알려줘",
+    "example2": "이 고객에게 아직 필요한 서류는 무엇인가요?",
+    "example3": "이 고객은 메시지 수신을 거부했나요?",
+    "you": "나",
+    "assistant": "어시스턴트",
+    "lookedAt": "조회한 항목:",
+    "limited": "안전 한도에서 멈췄으므로 답이 불완전할 수 있습니다.",
+    "thinking": "조회 중…",
+    "inputLabel": "질문",
+    "placeholder": "질문을 입력하세요. Enter는 전송, Shift+Enter는 줄바꿈입니다.",
+    "send": "보내기",
+    "retry": "다시 시도",
+    "privacy": "질문과 조회한 기록은 워크스페이스의 AI 제공업체로 전송됩니다. 신분증이나 카드 번호는 붙여넣지 마세요.",
+    "tools": {
+      "search_contacts": "연락처 검색",
+      "get_contact": "연락처",
+      "get_case_status": "케이스 상태"
+    },
+    "failed": {
+      "notSetUp": "어시스턴트가 설정되지 않았습니다. 관리자가 AI 에이전트에서 켤 수 있습니다.",
+      "privacy": "고객 텍스트를 AI 제공업체로 보내려면 먼저 법적 근거를 기록해야 합니다(설정 → 개인정보).",
+      "noAccess": "어시스턴트를 사용할 권한이 없습니다.",
+      "signedOut": "로그아웃되었습니다. 다시 로그인한 후 재시도하세요.",
+      "busy": "어시스턴트가 바쁩니다. 잠시 후 다시 시도하세요.",
+      "unavailable": "어시스턴트가 답하지 못했습니다. 다시 시도하세요."
+    }
+  },
   "Automations": {
     "list": {
       "title": "자동화",
@@ -11360,6 +11393,7 @@
       "newBroadcast": "새 브로드캐스트",
       "addContact": "연락처 추가",
       "newMeeting": "새 회의",
+      "assistant": "어시스턴트에게 질문",
       "shortcuts": "키보드 단축키"
     },
     "unnamed": "이름 없는 연락처",
