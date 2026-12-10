@@ -69,6 +69,10 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   one recording a run, only `pbx_recording_playable` ones; a failure is
   a code, never the service's text. Audio to OpenAI passes
   `assertAiTransfer`. `verify-call-transcripts.sql`.
+  `transcribeRecording` is the one place that sends a recording and settles
+  its row: this step and the automatic call reviews (413,
+  `agent-reviews.md`) share it. The reviews read the text without a log
+  row, because no person sees it; nothing else may.
   The public API (`POST /api/v1/calls/{id}/transcript`, scope
   `calls:transcripts`) opens one the same way: the `transcript` log row
   first, with `user_id` = the key's creator and `api_key_id` = the key
@@ -77,8 +81,9 @@ parser, signature check, WebSocket helpers, token manager and CDR helpers.
   (`calls:read`) never selects `notes`, `meta` or a recording, and
   leaves out internal and erased calls.
 - **Call analysis (402, `lib/call-analysis/*`).** `call_analyses`, one row
-  per call, made on demand only (never a cron): no client access, read on
-  the service role after the same `transcript` log row. It references
+  per call, made on demand, or by the automatic call reviews (413;
+  `created_by` NULL, purpose and usage mode `call_review`): no client
+  access, read on the service role after the same `transcript` log row. It references
   `call_transcripts` ON DELETE CASCADE and a trigger drops it when the
   transcript's body changes, so it never outlives the words it describes.
   `insights` go to whoever may read the transcript; `coaching` (and

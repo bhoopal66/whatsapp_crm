@@ -95,10 +95,11 @@ re-translated when `source_hash` (sha256 of the text) differs.
 `verify-message-translations.sql`. `ai_usage_log.mode` (154),
 `LogAiUsageArgs.mode` and the usage route's `byMode` change together:
 the route indexes `byMode[r.mode]`, so an unlisted mode crashes the
-panel. The list, as 369 last restated it: `auto_reply`, `draft`,
+panel. The list, as 413 last restated it: `auto_reply`, `draft`,
 `translate`, `hr_agent`, `kb_learn`, `chat_assist`, `meeting_notes`,
 `call_transcribe` (call transcripts sent to OpenAI, priced per audio
-minute into `cost_usd` by `TRANSCRIBE_PRICES` in `lib/pbx/transcribe.ts`). The bubble text never gets `dir="auto"`, because the time overlay
+minute into `cost_usd` by `TRANSCRIBE_PRICES` in `lib/pbx/transcribe.ts`),
+`brain_test`, `call_review` (automatic call reviews). The bubble text never gets `dir="auto"`, because the time overlay
 reserves room at the end of the last line; the composer textarea does
 get it. Anything under a bubble goes after the reactions chip, which
 overlaps the bubble (`-mt-1.5`).
