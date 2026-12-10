@@ -31,17 +31,17 @@ whose body is `{ "error": "<code>" }`: check for `text`, not only the status.
 
 Errors are `{ "error": "<code>" }` and repeat nothing from the request:
 
-| Code               | Status |                                                        |
-| ------------------ | ------ | ------------------------------------------------------ |
-| `not_configured`   | 503    | no `SPEECH_SERVER_TOKEN` set                           |
-| `unauthorized`     | 401    | checked before the body is read                        |
-| `too_large`        | 413    | over 26 MB, by its length or by count                  |
-| `invalid_request`  | 400    | not a form, or no `file` in it                         |
-| `loading`          | 503    | the models are not loaded yet (about 10 s)             |
-| `busy`             | 503    | every slot is in use; there is no queue                |
-| `unreadable_audio` | 422    | the file cannot be decoded                             |
-| `timeout`          | 504    | `SPEECH_DEADLINE_SECONDS` passed                       |
-| `model_failed`     | 500    | anything else; the log has the exception's type        |
+| Code               | Status |                                                 |
+| ------------------ | ------ | ----------------------------------------------- |
+| `not_configured`   | 503    | no `SPEECH_SERVER_TOKEN` set                    |
+| `unauthorized`     | 401    | checked before the body is read                 |
+| `too_large`        | 413    | over 26 MB, by its length or by count           |
+| `invalid_request`  | 400    | not a form, or no `file` in it                  |
+| `loading`          | 503    | the models are not loaded yet (about 10 s)      |
+| `busy`             | 503    | every slot is in use; there is no queue         |
+| `unreadable_audio` | 422    | the file cannot be decoded                      |
+| `timeout`          | 504    | `SPEECH_DEADLINE_SECONDS` passed                |
+| `model_failed`     | 500    | anything else; the log has the exception's type |
 
 `GET /healthz` → `{ ok, ready, configured }` (no token needed). `ready` is
 true once the models are loaded. A failed load is tried again by the next

@@ -105,7 +105,7 @@ tried three times; **Try them again** puts the failed calls of the last
    Picking a call shows its recording player, so you can listen to it
    right there (the play is logged like any other).
 2. Optionally **Analyse with AI** (calls only when they have a
-   transcript; a call without one is marked *recording only*: listen,
+   transcript; a call without one is marked _recording only_: listen,
    then score it): the same report as a call's
    analysis (the customer's mood, engagement, pain points, key phrases,
    opportunities, other banks mentioned, next steps), and coaching with
