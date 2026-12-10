@@ -131,8 +131,11 @@ customer's name, number or any id. A phone or ID number read out in words
 ("zero five zero…", "ज़ीरो फाइव ज़ीरो…") is masked too, in every language
 the service above writes, unless it was misheard too badly to be
 recognised. Amounts, rates, dates and times are kept where the words
-around them show what they are. In doubt a figure is masked, so a row of
-small numbers ("nine to six, ten to two, four to eight") can be lost.
+around them show what they are ("salary 14350", "12, 24 or 36 months").
+In doubt a figure is masked, so a row of small numbers ("nine to six, ten
+to two, four to eight") can be lost. A phone number that sounds like a row
+of amounts ("fifty five, two hundred, thirty four, fifty six") is masked
+only after words such as "my number is" or "call me on".
 Asking is a logged transcript read (refused the same way when the
 recording is not playable), the call goes through the workspace's AI
 transfer rule, and every proposal and confirmation is in Reports → Agent

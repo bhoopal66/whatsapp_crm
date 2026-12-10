@@ -151,8 +151,48 @@ describe('maskSpokenNumbers: other ways a number arrives', () => {
     '055:1234567',
     '055, then 7300, then 450',
     '97155 and then 795 and then 2625',
+    // Arabic's 345 is three-hundred-and-five-and-forty: these are groups.
+    'خمسة وخمسين ثلاثمية خمسة وأربعين سبعة وستين',
+    // "Then", "dash" and "and" between groups that look like years or sums.
+    '4580 then 1200 then 3300 then 4571',
+    'seven eight four dash nineteen ninety dash one two three four five six seven dash one',
+    'seven eight four and nineteen ninety and one two three four five six seven and one',
+    'fifty six, okay, next, eight zero two, after that, eighteen seventeen',
+    // One digit several times, and looking the rest up.
+    'zero five zero, three times five, one two three four',
+    '050, 5 three times, 1234',
+    'ज़ीरो फाइव ज़ीरो तीन बार पाँच वन टू थ्री फोर',
+    'zero five zero one two, two minutes sir, three four five six seven',
+    'zero five four, one minute, seven eight nine, one two three four',
   ])('masks all of %s', (said) => {
     expect(maskSpokenNumbers(said)).toBe('[NUMBER]');
+  });
+
+  // Without the words before them these could be amounts.
+  it.each([
+    ['my mobile is', 'fifty two, nine hundred, forty five sixty seven'],
+    ["my number, it's", '56 and 420 and 7800'],
+    [
+      'your number please\nyes sir it is',
+      'fifty five, two hundred, thirty four',
+    ],
+    ['call me on', 'fifty, five hundred, thirty four fifty six'],
+    ['number is', '98450, one minute, 12345'],
+    ['मेरा मोबाइल', 'पचपन, दो सौ, चौंतीस, छप्पन'],
+    ['الموبايل', 'خمسين خمسمية خمسة وثلاثين ثمانية وستين'],
+  ])('masks, after "%s", %s', (cue, said) => {
+    expect(maskSpokenNumbers(`${cue} ${said}`)).toBe(`${cue} [NUMBER]`);
+  });
+
+  it.each([
+    ['send the salary slip on ', '98450 12345', ''],
+    ['for the loan ', '784 and 1936 and 9439649 and 0', ''],
+    ['salary 15,000 dirhams. ', '4567890', ' is my office'],
+    ['AED ', '557234561', ''],
+  ])('takes no number for an amount: %s%s', (before, said, after) => {
+    expect(maskSpokenNumbers(before + said + after)).toBe(
+      `${before}[NUMBER]${after}`
+    );
   });
 
   // Words that make an amount of a short number, right after a whole one.
@@ -168,6 +208,7 @@ describe('maskSpokenNumbers: other ways a number arrives', () => {
     ['it is 058 then 103 then 2246', ' day after tomorrow'],
     ['my number is 54 and 841 and 1964', ', okay'],
     ['my number is 0551234567', ' and my salary is 15000'],
+    ['my number is 0551234567', ' and my salary is 13467'],
   ])('masks %s, then "%s"', (said, then) => {
     const start = said.slice(0, said.search(/\d/));
     expect(maskSpokenNumbers(said + then)).toBe(`${start}[NUMBER]${then}`);
@@ -223,6 +264,15 @@ describe('maskSpokenNumbers: what a report needs is kept', () => {
     'fees 1575 including vat and 525 yearly',
     'AED 1,275,500 or AED 1275500',
     'I am paying 5523 to one bank and 541 to another',
+    // Exact ones, by the word before them.
+    'outstanding is 63420 and emi is 2187',
+    'salary 14350 score 742 age 38',
+    'I am paying 1837 for the car and 2462 for the loan',
+    'मेरी ईएमआई 3582 है और आउटस्टैंडिंग 63420 है',
+    'راتبي 13467 والقسط 3582',
+    'balance was 18234 in october, 22671 in november and 19876 in december',
+    'first 500, then 1250',
+    '6, 12, 24, 36 and 48 months, or 12 24 36 months',
     'we have 223 clients and 259 staff and 13 cars',
     'fifteen to twenty, twenty five people',
     // Dates, years and times, however they are written.

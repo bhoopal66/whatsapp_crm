@@ -7,6 +7,7 @@
  * once.
  */
 const words = (s: string) => s.trim().split(/\s+/);
+const phrases = (s: string) => s.split(',').map(words);
 
 /** A phone number starts with one of these more often than not. */
 export const ZEROS = words(`
@@ -111,7 +112,7 @@ export const TRIPLE = words(
 /** What either side says between two groups of digits. It does not end a
  *  number, however often it comes, and is no digit that was misheard. */
 export const ASIDES = words(`
-  yes yeah yep ok okay right correct sir madam maam hmm
+  yes yeah yep ok okay right correct sir madam maam hmm uh um
   हां जी ठीक है ओके ओकाय सर सिर अच्छा मैडम राइट
   نعم ايوه ايوا تمام طيب اوكي اوكيه صح
   ہاں ٹھیک ہے اوکے سر اچھا
@@ -121,11 +122,59 @@ export const ASIDES = words(`
   да
 `);
 
+/** Said from one group to the next, or while looking the rest up. No part
+ *  of either group, and no digit that was misheard. */
+export const LINKS = phrases(`
+  then, and then, next, after that, followed by, go ahead, dash, hyphen, space,
+  one minute, one second, one moment,
+  फिर, और फिर, उसके बाद, डैश, एक मिनट, एक सेकंड,
+  بعدين, ثم, بعد ذلك, شرطة, لحظة, دقيقة وحدة, دقيقة واحدة,
+  پھر, اور پھر, اس کے بعد, ایک منٹ,
+  പിന്നെ, ഒരു മിനിറ്റ്, அப்புறம், ஒரு நிமிடம்
+`);
+
+/** 784 and 971, with which an Emirates ID and a UAE number start. */
+export const OPENINGS = phrases(`
+  seven eight four, seven eighty four, saat aath chaar, सात आठ चार, सेवन एट फोर,
+  سبعة ثمانية اربعة, سات آٹھ چار, سیون ایٹ فور, ഏഴ് എട്ട് നാല്, സെവൻ എയ്റ്റ് ഫോർ, செவன் எய்ட் போர்,
+  nine seven one, nine seventy one, nau saat ek, नौ सात एक, नाइन सेवन वन,
+  تسعة سبعة واحد, نو سات ایک, نائن سیون ون, ഒമ്പത് ഏഴ് ഒന്ന്, നൈൻ സെവൻ വൺ, நைன் செவன் ஒன்
+`);
+
 /** "my number is …": what comes next is one, whatever it starts with. */
 export const CUES = words(`
-  number contact whatsapp नंबर नम्बर व्हाट्सएप व्हाट्सऐप رقم رقمي رقمه الرقم واتساب الواتساب نمبر
-  നമ്പർ നംബര് நம்பர் నంబర్ నమ్బర్ ನಂಬರ್ নম্বর નંબર ਨੰਬਰ
+  number contact whatsapp mobile phone cell telephone landline id eid
+  नंबर नम्बर व्हाट्सएप व्हाट्सऐप मोबाइल फोन टेलीफोन आईडी
+  رقم رقمي رقمه الرقم واتساب الواتساب موبايل الموبايل موبايلي جوال الجوال جوالي
+  تلفون التلفون تلفوني هاتف الهاتف هاتفي الهوية هويتي نمبر موبائل فون
+  നമ്പർ നംബര് മൊബൈൽ ഫോൺ நம்பர் மொபைல் போன் నంబర్ నమ్బర్ మొబైల్ ఫోన్ ನಂಬರ್ ಫೋನ್
+  নম্বর নাম্বার ফোন નંબર ફોન ਨੰਬਰ ਫੋਨ
 `);
+
+/** "my salary is …": a figure on its own right after it is an amount. */
+export const MONEY = words(`
+  salary income emi emis installment installments instalment instalments loan rent limit
+  outstanding balance amount fee fees charges payment pay paying paid price cost interest profit
+  turnover deposit savings total monthly
+  सैलरी सेलरी तनख्वाह वेतन इनकम आमदनी ईएमआई किस्त किश्त लोन किराया रेंट लिमिट आउटस्टैंडिंग बैलेंस
+  अमाउंट रकम फीस चार्ज ब्याज प्रॉफिट टोटल पेमेंट
+  راتب راتبي راتبك الراتب دخل دخلي الدخل قسط القسط قرض القرض ايجار الايجار رصيد الرصيد
+  مبلغ المبلغ رسوم الرسوم سعر السعر
+  تنخواہ سیلری آمدنی کرایہ لون رقم بیلنس لمٹ
+  ശമ്പളം സാലറി ലോൺ വാടക ലിമിറ്റ് சம்பளம் சேலரி லோன் வாடகை லிமிட்
+`);
+
+/** Between such a word and its figure: "my number, it's …". */
+export const FILLERS = words(`
+  is are was it its s the a my your me on about around approximately nearly almost only just like
+  so please
+  है हैं था मेरा मेरी आपका आपकी का की के यह ये करीब लगभग सिर्फ बस
+  هو هي كان حوالي تقريبا بس
+  ہے میرا میری کا کی کے یہ تقریبا صرف
+`);
+
+/** "12, 24, 36 or 48 months". */
+export const OR = words('or and to या और او و یا اور');
 
 /** "three point seven five": a rate. */
 export const POINT = words(
@@ -163,6 +212,12 @@ export const CURRENCIES = words(`
 
 /** Only after a time of day: "am I right?" follows a phone number too. */
 export const CLOCK = words('oclock am pm बजे بجے മണി மணி');
+
+/** These don't end a number under way: "three times five", "two minutes,
+ *  sir". */
+export const MIDWAY = words(`
+  times minute minutes बार मिनट مرة مرات دقيقة دقايق دقائق منٹ മിനിറ്റ് நிமிடம்
+`);
 
 export const COUNTED = words(`
   minute minutes hour hours day days week weeks month months year years times th st nd rd

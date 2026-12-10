@@ -28,9 +28,15 @@ import {
   CUES,
   CURRENCIES,
   DOUBLE,
+  FILLERS,
   HUNDRED,
   HUNDREDS,
+  LINKS,
+  MIDWAY,
+  MONEY,
   ONE_DIGIT,
+  OPENINGS,
+  OR,
   POINT,
   SCALES,
   THOUSAND,
@@ -161,7 +167,23 @@ const DIGITS_OF = new Map<string, number>([
 const ZERO_WORDS = new Set(ZEROS.map(fold));
 const CENTURY_WORDS = new Set(CENTURIES.map(fold));
 const ASIDE_WORDS = new Set(ASIDES.map(fold));
-const CUE_WORDS = new Set(CUES.map(fold));
+const FILLER_WORDS = new Set(FILLERS.map(fold));
+const MIDWAY_WORDS = new Set(MIDWAY.map(fold));
+const OR_WORDS = new Set(OR.map(fold));
+type Cue = 'number' | 'money';
+const CUE_OF = new Map<string, Cue>([
+  ...each(MONEY, 'money' as const),
+  ...each(CUES, 'number' as const),
+]);
+/** Phrases by their first word. */
+function byFirst(phrases: readonly string[][]): Map<string, string[][]> {
+  const out = new Map<string, string[][]>();
+  for (const p of phrases.map((words) => words.map(fold)))
+    out.set(p[0]!, [...(out.get(p[0]!) ?? []), p]);
+  return out;
+}
+const LINKS_FROM = byFirst(LINKS);
+const OPENINGS_FROM = byFirst(OPENINGS);
 const POINT_WORDS = new Set(POINT.map(fold));
 const STEMS = TWO_DIGIT_STEMS.map(fold);
 const ARABIC_AND = '\u{648}';
@@ -175,6 +197,7 @@ const UNIT_OF = new Map<string, Unit>([
   ...each([...HUNDRED, ...HUNDREDS, ...THOUSAND], 'times' as const),
 ]);
 const THOUSANDS = new Set(THOUSAND.map(fold));
+const OWN_HUNDREDS = new Set(HUNDREDS.map(fold));
 /** The digits these add to a phone number: "three hundred" is 3 0 0. */
 const TIMES = new Map<string, number>([
   ...each(HUNDRED, 2),
@@ -220,9 +243,10 @@ function gluedDigits(w: string): number {
 
 /** number: part of a number being read out; amount: a figure that is kept;
  *  sum: written like an amount (125,000); unit: makes the number right
- *  before it an amount; aside: "okay sir"; word: anything else. Settler
- *  leaves no sum and no point. */
-type Kind = 'number' | 'amount' | 'sum' | 'unit' | 'point' | 'aside' | 'word';
+ *  before it an amount; aside: "okay sir"; link: "and then"; word: anything
+ *  else. Settler leaves no sum and no point. */
+type Kind =
+  'number' | 'amount' | 'sum' | 'unit' | 'point' | 'aside' | 'link' | 'word';
 
 interface Token {
   start: number;
@@ -242,6 +266,8 @@ interface Token {
   unit: Unit | null;
   /** The word as it is looked up; '' for a figure. */
   word: string;
+  /** "my number is" was said shortly before. */
+  cued: boolean;
 }
 
 const HAN_DIGITS = '\u{3007}零一二三四五六七八九幺';
@@ -310,6 +336,7 @@ function numeralToken(text: string, start: number, end: number): Token {
           : 0,
     unit: null,
     word: '',
+    cued: false,
   };
 }
 
@@ -343,6 +370,7 @@ function wordToken(text: string, start: number, end: number): Token {
     round: 0,
     unit,
     word: bare,
+    cued: false,
   };
 }
 
@@ -373,8 +401,11 @@ const underWay = (r: Reading): boolean =>
 /** An amount has at most this many words before its unit ("one twenty
  *  five thousand"); more is a number, and the next sentence after it. */
 const AMOUNT_WORDS = 3;
-/** "1275500 dirhams" is an amount, "501234567 days" is not. */
-const LONGEST_PRICE = 9;
+/** "1275500 dirhams" and "125000000 dirhams", but not "501234567". */
+const isPayable = (figures: string, digits: number): boolean =>
+  digits <= (figures.endsWith('000') ? 9 : 7);
+/** A salary, an instalment or a loan, written without commas. */
+const PLAIN_SUM = /^[1-9]\d{2,5}$/;
 
 const TOGETHER = /^[\s-]*$/;
 const DATE_GAP = /^(?:\s+|\s?[-./]\s?)$/;
@@ -411,6 +442,9 @@ interface Open extends Reading {
   words: number;
 }
 const OPEN_WORDS = 2;
+/** How far "my number is" reaches: its digits may be among words that the
+ *  recogniser made of the others. */
+const CUED_TOKENS = 12;
 
 /**
  * Goes over the tokens once, from left to right, and settles what only
@@ -421,8 +455,10 @@ class Settler {
   private open: Open | null = null;
   /** Where a figure would stand right after "AED". */
   private priced = -1;
-  /** Ordinary words since "number". */
+  /** The last "number" or "salary", and the ordinary words since. */
+  private cue: Cue = 'number';
   private sinceCue = Infinity;
+  private cuedTo = -1;
 
   constructor(
     private readonly text: string,
@@ -434,14 +470,22 @@ class Settler {
       if (t.kind === 'number' || t.kind === 'sum') this.number(t, i);
       else if (t.kind === 'unit') this.unit(t, i);
       else if (t.kind === 'point') this.point(t, i);
-      else if (t.kind === 'word') this.word(t);
+      else if (t.kind === 'word') this.word(t, i);
       else if (t.kind === 'amount') this.open = null;
     });
   }
 
-  private word(t: Token): void {
+  private word(t: Token, i: number): void {
     t.kind = 'word';
-    this.sinceCue = CUE_WORDS.has(t.word) ? 0 : this.sinceCue + 1;
+    const cue =
+      t.word === 'on' && this.tokens[i - 1]?.word === 'me'
+        ? 'number'
+        : CUE_OF.get(t.word);
+    if (cue) {
+      this.cue = cue;
+      this.sinceCue = 0;
+      this.cuedTo = cue === 'number' ? i + CUED_TOKENS : -1;
+    } else if (!FILLER_WORDS.has(t.word)) this.sinceCue += 1;
     if (this.open && ++this.open.words > OPEN_WORDS) this.open = null;
   }
 
@@ -449,7 +493,7 @@ class Settler {
     if (!this.open || !underWay(this.open)) {
       const kept = this.isDate(i)
         ? 3
-        : t.kind === 'sum' || this.isPrice(t, i)
+        : t.kind === 'sum' || this.isPrice(t, i) || this.isMoney(t, i)
           ? 1
           : 0;
       if (kept > 0) {
@@ -459,8 +503,9 @@ class Settler {
       }
     }
     t.kind = 'number';
-    if (this.sinceCue <= 1) t.opens = true;
+    if (this.cue === 'number' && this.sinceCue <= 1) t.opens = true;
     this.sinceCue = Infinity;
+    t.cued = i <= this.cuedTo;
     if (this.isYear(t, i) || this.isHalfPast(t, i))
       for (let j = i + this.groupLength(i + 1); j >= i; j--)
         this.tokens[j]!.round = 2;
@@ -470,20 +515,49 @@ class Settler {
   private unit(t: Token, i: number): void {
     const { open } = this;
     const from = open && this.follows(i) ? open.group : i;
-    // "zero five five, three hundred": the number goes on.
-    if (open && open.digits >= 3 && underWay(open) && !this.isScaled(i)) {
-      const digits = TIMES.get(t.word);
-      if (digits) {
-        t.kind = 'number';
-        t.digits = digits;
-        t.sure = true;
-        this.read(t, i);
-        return;
-      }
-    } else if (this.isAmount(t, from, i)) this.keep(from, i);
-    else if (t.unit === 'clock') return this.word(t);
-    if (t.unit === 'currency' && from === i) this.priced = i + 1;
+    if (open && underWay(open) && MIDWAY_WORDS.has(t.word)) {
+      t.kind = 'link';
+      return;
+    }
+    if (open && this.goesOn(open, t, i)) {
+      t.kind = 'number';
+      t.digits = TIMES.get(t.word)!;
+      t.sure = true;
+      this.read(t, i);
+      return;
+    }
+    const terms = t.unit === 'counted' ? this.terms(i) : [];
+    if (terms.length >= 3) for (const j of terms) this.keep(j, j + 1);
+    else if (this.isAmount(t, from, i)) this.keep(from, i);
+    else if (t.unit === 'clock') return this.word(t, i);
+    if (t.unit === 'currency' && !(this.isKept(i - 1) && this.together(i)))
+      this.priced = i + 1;
     this.open = null;
+  }
+
+  /** "zero five five, three hundred". Arabic says 355 the other way round,
+   *  so its "five and fifty, three-hundred" is always two groups. */
+  private goesOn(open: Open, t: Token, i: number): boolean {
+    if (!TIMES.has(t.word) || this.isScaled(i)) return false;
+    return OWN_HUNDREDS.has(t.word)
+      ? open.words === 0
+      : open.digits >= 3 && underWay(open);
+  }
+
+  /** "12, 24, 36 or 48 months": the figures that rise up to the unit at
+   *  `i`, unless they are the end of a longer number. */
+  private terms(i: number): number[] {
+    const terms: number[] = [];
+    for (let j = i - 1, next = 100; j >= 0; j--) {
+      const t = this.tokens[j]!;
+      if (t.kind === 'link' || OR_WORDS.has(t.word)) continue;
+      if (t.kind !== 'number') break;
+      if (t.opens || !/^[1-9]\d?$/.test(t.figure) || +t.figure >= next)
+        return [];
+      next = +t.figure;
+      terms.push(j);
+    }
+    return terms;
   }
 
   /** "hundred" in "three hundred thousand" or "three hundred dirhams". */
@@ -502,7 +576,8 @@ class Settler {
     const before =
       open && open.part === open.group && this.follows(i) ? i - open.group : 0;
     const after = this.groupLength(i + 1);
-    if (before < 1 || before > 2 || after < 1 || after > 3) return this.word(t);
+    if (before < 1 || before > 2 || after < 1 || after > 3)
+      return this.word(t, i);
     this.keep(i - before, i);
     this.keep(i + 1, i + 1 + after);
     t.kind = 'word';
@@ -542,7 +617,8 @@ class Settler {
     const own = this.tokens.slice(from, i);
     const digits = own.reduce((n, t) => n + t.digits, 0);
     if (own[0]!.opens && digits >= 3) return false;
-    if (t.unit === 'currency') return digits <= LONGEST_PRICE;
+    if (t.unit === 'currency')
+      return isPayable(own.map((o) => o.figure).join(''), digits);
     if (digits >= MIN_DIGITS) return false;
     // "my number is …4567, hundred percent": nobody says "4567 hundred".
     if (t.unit === 'times' && own[0]!.figure && digits > TIMES.get(t.word)!)
@@ -552,7 +628,12 @@ class Settler {
     const { open } = this;
     if (least >= 3 && open.digits >= MIN_DIGITS)
       if (open.opens || !open.roundBefore) return false;
-    return t.unit !== 'clock' || isTimeOfDay(own.map((o) => o.figure));
+    return (
+      t.unit !== 'clock' ||
+      // "am I right?"
+      (this.tokens[i + 1]?.word !== 'i' &&
+        isTimeOfDay(own.map((o) => o.figure)))
+    );
   }
 
   /** "AED 15000", "Dhs. 1,275,500". */
@@ -561,10 +642,18 @@ class Settler {
       i === this.priced &&
       t.figure !== '' &&
       !t.figure.startsWith('0') &&
-      t.digits <= LONGEST_PRICE &&
+      isPayable(t.figure, t.digits) &&
       /^[\s.:]*$/.test(this.gap(i)) &&
       this.groupLength(i + 1) === 0
     );
+  }
+
+  /** "salary is 13467", and no other figure after it. */
+  private isMoney(t: Token, i: number): boolean {
+    if (this.cue !== 'money' || this.sinceCue > 0 || t.opens) return false;
+    let next = i + 1;
+    while (/^(?:aside|link)$/.test(this.tokens[next]?.kind ?? '')) next++;
+    return PLAIN_SUM.test(t.figure) && !this.isNumber(next);
   }
 
   /** 12-10-2026, 2026-12-10, 10 12 2026, and no more figures beside it. */
@@ -615,6 +704,10 @@ class Settler {
     return this.tokens[i]?.kind === 'number';
   }
 
+  private isKept(i: number): boolean {
+    return this.tokens[i]?.kind === 'amount';
+  }
+
   private gap(i: number): string {
     return this.text.slice(this.tokens[i - 1]!.end, this.tokens[i]!.start);
   }
@@ -646,6 +739,13 @@ function tokenize(text: string): Token[] {
         : wordToken(text, m.index, end)
     );
   }
+  out.forEach((t, i) => {
+    const said = (phrase: string[]) =>
+      phrase.every((w, k) => out[i + k]?.word === w);
+    for (const link of LINKS_FROM.get(t.word)?.filter(said) ?? [])
+      link.forEach((_, k) => (out[i + k]!.kind = 'link'));
+    if (OPENINGS_FROM.get(t.word)?.some(said)) t.opens = true;
+  });
   new Settler(text, out).run();
   return out;
 }
@@ -672,15 +772,16 @@ const isLoneWord = (r: Run, t: Token): boolean =>
 
 /** How many ordinary words stand between two runs, asides not counted.
  *  Infinity when they cannot be one number: an amount or a unit ends it,
- *  and so do words beside a round figure ("15000 and my rent is 5000"),
- *  unless a phone number is being read out. */
+ *  and so do "my mobile is" and words beside a round figure ("15000 and my
+ *  rent is 5000"), unless a phone number is being read out. */
 function wordsBetween(a: Run, b: Run, tokens: readonly Token[]): number {
   if (b.first - a.last - 1 > LONGEST_GAP) return Infinity;
   let n = 0;
   for (let i = a.last + 1; i < b.first; i++) {
-    const { kind } = tokens[i]!;
+    const { kind, word } = tokens[i]!;
     if (kind === 'word') n++;
-    else if (kind !== 'aside') return Infinity;
+    else if (kind !== 'aside' && kind !== 'link') return Infinity;
+    if (CUE_OF.has(word) && !underWay(a)) return Infinity;
   }
   if (n === 0 || underWay(a)) return n;
   const [x, y] = [tokens[a.last]!, tokens[b.first]!];
@@ -701,7 +802,9 @@ function append(
 ): void {
   a.plain &&=
     b.plain &&
-    (between > 0 || tokens[a.last]!.round + tokens[b.first]!.round === 4);
+    (between > 0 ||
+      tokens[a.last]!.round + tokens[b.first]!.round === 4 ||
+      tokens.slice(a.last + 1, b.first).some((t) => t.kind === 'link'));
   a.last = b.last;
   a.digits += b.digits;
   a.sure += b.sure;
@@ -744,7 +847,10 @@ export function maskSpokenNumbers(text: string): string {
   for (const next of parts) {
     const last = runs[runs.length - 1];
     const least = last ? Math.min(last.tail, next.digits) : 0;
-    const allowed = least >= 3 ? 4 : least === 2 ? 2 : 1;
+    const allowed =
+      least >= 3 && (underWay(last!) || tokens[next.first]!.cued)
+        ? 4
+        : Math.min(2, Math.max(1, least));
     const between = last ? wordsBetween(last, next, tokens) : Infinity;
     if (!last || between > allowed) {
       runs.push({ ...next });
