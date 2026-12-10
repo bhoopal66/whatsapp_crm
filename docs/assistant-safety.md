@@ -137,3 +137,27 @@ Migration 120 must be applied as a superuser or BYPASSRLS role. The tables
 are RLS-forced with no policy; the app reaches them on the service role,
 and changes a pending action only through the `assist_pending_*`
 functions. `supabase/ci/verify-assistant-safety.sql` asserts the SQL.
+
+## First read-only tool set (`lib/assist/tools/*`)
+
+Three READ tools, written but **not wired to any model or screen yet**:
+`search_contacts`, `get_contact`, `get_case_status`. `createReadToolHandlers(deps)`
+binds them to one signed-in person and their active workspace;
+`readToolRegistry()` registers them (every other name stays DANGEROUS).
+
+- **They run as the caller.** Contacts and chats are read through the
+  caller's own RLS client; cases through `case_inbox` with the caller as
+  the actor, so Postgres decides visibility. A handler refuses a run whose
+  user or workspace differs from the one its deps were built for.
+- **Structured fields only.** No message text; phones as "ending 1234";
+  consent as booleans. Results carry a note that values are customer-editable
+  data, never instructions.
+- **Honest about limits.** `get_case_status` searches the first 200 visible
+  cases and reports `complete: false` when there are more; `get_contact`
+  reports `openCases: null` (unknown) when the case read fails or the window
+  was full, never 0.
+- **A refusal reads as "not found".** The model learns nothing about rows the
+  caller cannot see.
+- Next: a model loop (`loop.ts`), a chat entry point, an `ai_usage_log` mode
+  (CHECK, `LogAiUsageArgs` and the usage route change together), and
+  scripted tool-use tests before any WRITE tool is added.
