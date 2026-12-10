@@ -199,7 +199,7 @@ export async function runAutoReviews(
 
   const { data, error } = await db
     .from('agent_call_review_settings')
-    .select('account_id')
+    .select('account_id, paused_reason')
     .eq('enabled', true)
     .order('last_run_at', { ascending: true, nullsFirst: true });
   if (error) {
@@ -208,14 +208,16 @@ export async function runAutoReviews(
     throw new DbError('agent_call_review_settings', error);
   }
 
-  for (const { account_id: accountId } of (data ?? []) as Array<{
-    account_id: string;
-  }>) {
+  for (const { account_id: accountId, paused_reason: last } of (data ??
+    []) as Array<{ account_id: string; paused_reason: string | null }>) {
     // A workspace not reached keeps its last_run_at: it is first next time.
     if (outOfTime()) break;
     let paused: AutoReviewPause | null;
+    const doneBefore = run.done;
     try {
       paused = await reviewWorkspace(deps, accountId, run, outOfTime);
+      if (!paused && run.done === doneBefore)
+        paused = await stillFailing(db, accountId, last);
     } catch (err) {
       console.error('[auto-reviews] workspace stopped:', errorCode(err));
       paused = 'internal';
@@ -231,6 +233,29 @@ export async function runAutoReviews(
     }
   }
   return run;
+}
+
+/**
+ * Three failures in a row stop a run, and those calls then wait half an
+ * hour or more: the runs in between have little or nothing to do. Until a
+ * call gets through, or none is left to try again, the reason still holds;
+ * without this the screen said "running" while nothing worked.
+ */
+async function stillFailing(
+  db: SupabaseClient,
+  accountId: string,
+  last: string | null
+): Promise<AutoReviewPause | null> {
+  if (last !== 'speech_failing' && last !== 'ai_failing' && last !== 'internal')
+    return null;
+  const { count, error } = await db
+    .from('agent_call_reviews')
+    .select('call_id', { count: 'exact', head: true })
+    .eq('account_id', accountId)
+    .eq('state', 'queued')
+    .gt('attempts', 0);
+  if (error) throw new DbError('agent_call_reviews', error);
+  return count ? last : null;
 }
 
 /** Throws when the queue itself does not answer; a call in hand then keeps

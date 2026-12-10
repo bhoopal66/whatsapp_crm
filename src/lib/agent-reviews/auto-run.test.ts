@@ -59,6 +59,8 @@ function world(opts: {
   noAudio?: boolean;
   /** The claim is another run's by the time it is settled. */
   lostClaim?: boolean;
+  /** Why the run before this one stopped. */
+  lastReason?: string;
 }) {
   const clock = { now: START };
   const queue: Queued[] = [];
@@ -168,9 +170,20 @@ function world(opts: {
           : {
               data: (opts.accounts ?? [ACC]).map((account_id) => ({
                 account_id,
+                paused_reason: notes.at(-1)?.[1] ?? opts.lastReason ?? null,
               })),
               error: null,
             };
+      if (table === 'agent_call_reviews')
+        return {
+          count: queue.filter(
+            (c) =>
+              (c.account ?? ACC) === filters.account_id &&
+              c.state === filters.state &&
+              c.tries > Number(filters['attempts >'])
+          ).length,
+          error: null,
+        };
       const t = transcripts.get(String(filters.call_id));
       const mine = t && t.account_id === filters.account_id ? t : null;
       if (patch && mine) Object.assign(mine, patch);
@@ -180,6 +193,10 @@ function world(opts: {
       select: () => q,
       eq: (k: string, v: unknown) => {
         filters[k] = v;
+        return q;
+      },
+      gt: (k: string, v: unknown) => {
+        filters[`${k} >`] = v;
         return q;
       },
       order: (...o: unknown[]) => {
@@ -640,6 +657,60 @@ describe('trouble that may be the call’s: tried later, a stop at the third in 
     status(500)(w);
     expect(await w.run()).toMatchObject({ retried: 1, failed: 1, paused: [] });
     expect(w.finishes.map((f) => f.p_retry_minutes)).toEqual([60, 90]);
+  });
+});
+
+describe('a reason three failures in a row left', () => {
+  const failing = (w: World) =>
+    w.runModel.mockRejectedValue(new AiError('x', { code: 'timeout' }));
+  const working = (w: World) => w.runModel.mockResolvedValue(report());
+  const later = (w: World, minutes: number) => {
+    w.clock.now += minutes * MIN;
+    return w.run();
+  };
+
+  it('holds while the calls wait for their next try, and until one gets through', async () => {
+    const w = world({ calls: calls(3, WRITTEN) });
+    w.runModel.mockImplementation(async () => {
+      // So that they come due one by one.
+      w.clock.now += 2 * MIN;
+      throw new AiError('x', { code: 'timeout' });
+    });
+    expect((await w.run()).paused).toEqual(['ai_failing']);
+    // Nothing is due yet.
+    expect(await later(w, 5)).toMatchObject({
+      retried: 0,
+      paused: ['ai_failing'],
+    });
+    // One is, and fails again.
+    failing(w);
+    expect(await later(w, 21)).toMatchObject({
+      retried: 1,
+      paused: ['ai_failing'],
+    });
+    working(w);
+    expect(await later(w, 3)).toMatchObject({ done: 1, paused: [] });
+    expect(w.notes.map(([, reason]) => reason)).toEqual([
+      'ai_failing',
+      'ai_failing',
+      'ai_failing',
+      null,
+    ]);
+  });
+
+  it('goes once no call is left to try again', async () => {
+    const w = world({ calls: calls(3, { ...WRITTEN, attempts: 3 }) });
+    failing(w);
+    expect(await w.run()).toMatchObject({ failed: 3, paused: ['ai_failing'] });
+    expect((await later(w, 5)).paused).toEqual([]);
+  });
+
+  it('is the only kind kept: the rest is checked again every run', async () => {
+    const w = world({
+      calls: calls(1, { transcript: { status: 'working' }, attempts: 2 }),
+      lastReason: 'ai_off',
+    });
+    expect(await w.run()).toMatchObject({ retried: 1, paused: [] });
   });
 });
 
