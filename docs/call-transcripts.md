@@ -75,8 +75,9 @@ only with at least 20 seconds of the run's budget left. Only recordings:
 
 A failure is retried after an hour, three tries in all; one the service
 refused outright (a bad key, a file it rejects) is not retried. A failed
-transcript stores a short code only (`unreachable`, `unavailable`,
-`rejected`, `timeout`, …), never the service's message, which may repeat the words.
+transcript stores a short code only (`unreachable`, `cut_off`,
+`unavailable`, `rejected`, `timeout`, …), never the service's message,
+which may repeat the words.
 A failed transcript whose recording was erased or has aged past the
 14 days is given up on (`gone`, `expired`).
 
@@ -103,7 +104,8 @@ listen to the recordings.
 
 - A transcript is deleted with its recording: under the retention period,
   by a customer's erasure (Settings → Privacy) or the phone system's own
-  erasure, and when its call is deleted.
+  erasure, and when its call is deleted. From migration **413** on, an
+  erased recording can't get a new one either.
 - A customer's data export includes the transcripts of their calls.
 - With your own service, call audio never leaves your infrastructure.
 - A transcript is machine-made: the screen says so, and it can be wrong,
@@ -128,10 +130,13 @@ e-mails), and only the call's direction, day and length: never the
 customer's name, number or any id. A phone or ID number read out in words
 ("zero five zero…", "ज़ीरो फाइव ज़ीरो…") is masked too, in every language
 the service above writes, unless it was misheard too badly to be
-recognised. Amounts, rates, dates and durations are kept. Asking is a logged transcript read
-(refused the same way when the recording is not playable), the call goes
-through the workspace's AI transfer rule, and every proposal and
-confirmation is in Reports → Agent activity.
+recognised. Amounts, rates, dates and times are kept where the words
+around them show what they are. In doubt a figure is masked, so a row of
+small numbers ("nine to six, ten to two, four to eight") can be lost.
+Asking is a logged transcript read (refused the same way when the
+recording is not playable), the call goes through the workspace's AI
+transfer rule, and every proposal and confirmation is in Reports → Agent
+activity.
 
 ## Call analysis
 

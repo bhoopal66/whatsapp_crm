@@ -63,9 +63,10 @@ tried three times; **Try them again** puts the failed calls of the last
   network is refused here, even one that call transcripts would accept.
 - **The text** goes to the workspace's AI provider, without the name or
   number the CRM has for the customer, and with phone, ID, card and
-  account numbers masked, also when they are read out in words. That is
-  best effort: a number the service misheard badly can get through, and
-  names said on the call are not masked. In our last test (50 made-up
+  account numbers masked, also when they are read out in words. Amounts,
+  rates and dates are kept. Masking is best effort: a number the service
+  misheard badly can get through, and names said on the call are not
+  masked. In our last test (50 made-up
   numbers read out by computer voices at phone quality, in six languages)
   47 were masked, two were never written down and one garbled Urdu number
   stayed; real calls are noisier. Each call is logged as
@@ -100,8 +101,8 @@ tried three times; **Try them again** puts the failed calls of the last
 ### Writing a review
 
 1. Pick the agent, then one of their conversations (a call, by date,
-   direction and length, those of a minute or more first; a chat, by date
-   and how many messages they sent).
+   direction and length; a chat, by date and how many messages they
+   sent). The newest come first, calls of under a minute after the rest.
    Picking a call shows its recording player, so you can listen to it
    right there (the play is logged like any other).
 2. Optionally **Analyse with AI** (calls only when they have a

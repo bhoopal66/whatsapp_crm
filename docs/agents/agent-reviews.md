@@ -81,7 +81,8 @@
   transcript only when the review carries AI text; without it the call's
   recording must be playable (or its transcript readable), else
   `recording_unavailable`. 403 carries 412's two function bodies, so
-  re-applying 403 never undoes 412: change both together.
+  re-applying 403 never undoes 412: change both together. The screen's
+  order is `pickList`: calls of under a minute last.
 
 #### Automatic AI reviews (413, `lib/agent-reviews/auto-*.ts`)
 
@@ -110,6 +111,17 @@
   hour or more, so `stillFailing` keeps that reason until a call gets
   through: a run with nothing due proves nothing. The codes are in
   `auto-types.ts`; each needs words in the three catalogues.
+- **Crashed over this recording, or not there?** A connection that breaks
+  off costs the call a try, because `serviceAnswers` asked first: while a
+  container starts, Docker resets connections to its port in the same way.
+  Before this a recording that crashed the service was first in every run.
+- **A restart waits for this job.** Next's exit waits for `after()` work and
+  the site is down meanwhile (systemd kills it after 90 s), so the job takes
+  `shutdownSignal()`, gives up on the speech service or the AI, and puts the
+  call back with its try. Whatever else it comes to wait for must do the same.
+- **No transcript of an erased recording.** `call_transcripts_refuse_erased`
+  (413) raises the foreign key's 23503, which `transcribeRecording` reads as
+  `gone`; its row lock closes the race with an erasure.
 - **14 days, twice in 413.** `agent_call_review_overview()` counts as failed
   only what `agent_call_review_retry_failed()` still puts back.
 - **Times that depend on each other.** A claim lasts 45 minutes (413), the
