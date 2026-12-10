@@ -34,7 +34,8 @@
 -- agent_call_review_overview() and agent_call_review_calls(); the job
 -- uses agent_call_reviews_* on the service role.
 --
--- ai_usage_log_mode_check gains 'call_review'.
+-- ai_usage_log_mode_check gains 'call_review', and call_transcripts (357)
+-- refuses a row for a recording that has been erased.
 --
 -- Needs 384, 402 and 403. Independent of 412. Re-runnable: the refusals
 -- run before the first DDL and turn the session read-only (as 384 does);
@@ -160,7 +161,40 @@ REVOKE ALL ON public.agent_call_review_settings, public.agent_call_reviews
 GRANT SELECT ON public.agent_call_review_settings, public.agent_call_reviews TO service_role;
 
 -- ------------------------------------------------------------
--- 3. The switch's writers (as the caller)
+-- 3. No transcript of an erased recording
+-- ------------------------------------------------------------
+-- 357 deletes the transcript when its recording is marked erased. A job
+-- that had looked at the recording a moment before could still start one:
+-- the row in call_recordings stays, so the foreign key lets it in. The lock
+-- waits for an erasure under way, and is taken in its order (recording,
+-- then transcript). The error is the foreign key's: the writers already
+-- read that one as "the recording is gone". An upsert fires this as well,
+-- and an UPDATE finds no row to write to.
+CREATE OR REPLACE FUNCTION public.call_transcripts_refuse_erased()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_erased timestamptz;
+BEGIN
+  SELECT rec.erased_at INTO v_erased
+    FROM call_recordings rec
+   WHERE rec.call_id = NEW.call_id
+     FOR SHARE;
+  IF v_erased IS NOT NULL THEN
+    RAISE EXCEPTION 'the recording was erased' USING ERRCODE = '23503';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS call_transcripts_refuse_erased ON public.call_transcripts;
+CREATE TRIGGER call_transcripts_refuse_erased BEFORE INSERT ON public.call_transcripts
+  FOR EACH ROW EXECUTE FUNCTION public.call_transcripts_refuse_erased();
+
+-- ------------------------------------------------------------
+-- 4. The switch's writers (as the caller)
 -- ------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.agent_call_review_set_enabled(p_enabled boolean)
 RETURNS boolean
@@ -214,7 +248,7 @@ END;
 $$;
 
 -- ------------------------------------------------------------
--- 4. The job's functions (service role)
+-- 5. The job's functions (service role)
 -- ------------------------------------------------------------
 
 -- Fills the sample: for each new agent and each of the last seven
@@ -432,7 +466,7 @@ AS $$
 $$;
 
 -- ------------------------------------------------------------
--- 5. The screen's readers (as the caller)
+-- 6. The screen's readers (as the caller)
 -- ------------------------------------------------------------
 
 -- Whose scores may the caller see? 403's readers of a review, minus "wrote
@@ -555,9 +589,10 @@ END;
 $$;
 
 -- ------------------------------------------------------------
--- 6. Privileges
+-- 7. Privileges
 -- ------------------------------------------------------------
 REVOKE ALL ON FUNCTION
+  public.call_transcripts_refuse_erased(),
   public.agent_call_review_set_enabled(boolean),
   public.agent_call_review_retry_failed(),
   public.agent_call_reviews_pick(uuid, timestamptz),

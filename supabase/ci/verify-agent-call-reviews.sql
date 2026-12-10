@@ -6,7 +6,8 @@
 -- only by it; the scores are read by owners, admins, HR roles and the
 -- agent's leader, never by the agent, and a call id only by someone who
 -- can open the call; a score outlives its recording, not its call or its
--- agent. Leaves nothing behind (one rolled-back block).
+-- agent; an erased recording takes no transcript. Leaves nothing behind
+-- (one rolled-back block).
 --
 -- pick and claim run at a fixed time (t0, 10 December 2026, 09:00 in
 -- Dubai); the readers use now(), so their fixtures are relative to it.
@@ -215,7 +216,7 @@ BEGIN
        OR has_table_privilege('service_role', 'public.' || x, 'TRUNCATE') THEN
       failed := failed || ('privileges: ' || x || ' has no RLS, or a client grant'); END IF;
   END LOOP;
-  -- Who may call what, over all nine functions. Read from the catalogue:
+  -- Who may call what, over all ten functions. Read from the catalogue:
   -- the switch's own refusal is 42501 too.
   FOR x, s IN VALUES
     ('anon', ''), ('public', ''),
@@ -225,6 +226,7 @@ BEGIN
     n := n + 1;
     SELECT coalesce(string_agg(f.proname, ' ' ORDER BY f.proname::text COLLATE "C"), '') INTO r
       FROM unnest(ARRAY[
+        'public.call_transcripts_refuse_erased()',
         'public.agent_call_review_set_enabled(boolean)', 'public.agent_call_review_retry_failed()',
         'public.agent_call_reviews_pick(uuid, timestamptz)', 'public.agent_call_reviews_claim(uuid, uuid, timestamptz)',
         'public.agent_call_reviews_finish(uuid, uuid, text, integer, text, integer, boolean)',
@@ -796,12 +798,31 @@ BEGIN
   s := pg_temp.acr_line('r-b');
   IF s <> 'failed/3/fixture/-' THEN failed := failed || ('retry_failed: another workspace''s is queued: ' || s); END IF;
 
+  -- ----------------------------------------------------------
+  -- k. No transcript of an erased recording: refused as by the foreign key,
+  -- for an insert and for the upsert the app writes with
+  -- ----------------------------------------------------------
+  PERFORM pg_temp.acr_call(z, a, 'ag', now() - interval '2 days', 300)
+     FROM unnest(ARRAY['k-kept', 'k-erased']) z;
+  UPDATE call_recordings SET erased_at = now() WHERE call_id = pg_temp.acr_cid('k-erased');
+  FOR x, s IN VALUES ('k-kept', 'working'), ('k-erased', '23503') LOOP
+    FOR i IN 1..2 LOOP
+      n := n + 1;
+      r := pg_temp.acr_as('service_role', NULL, format(
+        'INSERT INTO public.call_transcripts (call_id, account_id) VALUES (%L, %L) %s RETURNING status',
+        pg_temp.acr_cid(x), a,
+        CASE i WHEN 2 THEN 'ON CONFLICT (call_id) DO UPDATE SET status = EXCLUDED.status' END));
+      IF r <> s OR (s = '23503') = EXISTS (SELECT 1 FROM call_transcripts WHERE call_id = pg_temp.acr_cid(x)) THEN
+        failed := failed || format('erased: transcript of %s, way %s: %s', x, i, r); END IF;
+    END LOOP;
+  END LOOP;
+
   RAISE EXCEPTION 'VACR413_ROLLBACK';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'VACR413_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 152 THEN RAISE EXCEPTION 'verify-agent-call-reviews: % checks ran, not 152', n; END IF;
+  IF n <> 156 THEN RAISE EXCEPTION 'verify-agent-call-reviews: % checks ran, not 156', n; END IF;
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-agent-call-reviews: % failed: %', cardinality(failed), array_to_string(failed, '; ');
   END IF;
