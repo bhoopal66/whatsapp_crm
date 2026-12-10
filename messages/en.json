@@ -16282,6 +16282,7 @@
         "skipped": "Left out: {reason}"
       },
       "report": "Report",
+      "listen": "Listen",
       "reportFailed": "Couldn't load the AI report.",
       "reportGone": "The report was deleted with the recording.",
       "laterScore": "This call was analysed again later and that report gives {report}. The average counts the first score, {score}.",

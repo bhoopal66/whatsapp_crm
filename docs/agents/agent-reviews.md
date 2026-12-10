@@ -106,8 +106,12 @@
 - **Whose fault.** What is not the call's fault (service down, key refused,
   no balance, spend cap, transfer rule) gives the try back and stops the run
   with a pause code the screen shows; what may be the call's counts as a
-  try, and three in a row stop the run too. The codes are in
+  try, and three in a row stop the run too. Those calls then wait half an
+  hour or more, so `stillFailing` keeps that reason until a call gets
+  through: a run with nothing due proves nothing. The codes are in
   `auto-types.ts`; each needs words in the three catalogues.
+- **14 days, twice in 413.** `agent_call_review_overview()` counts as failed
+  only what `agent_call_review_retry_failed()` still puts back.
 - **Times that depend on each other.** A claim lasts 45 minutes (413), the
   single-flight guard as long, and the run's last call must settle within
   it: no call is claimed after 10 minutes, speech gets at most 25, the AI 2.

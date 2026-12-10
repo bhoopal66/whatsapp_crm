@@ -7,8 +7,8 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/components/contacts/recording-player', () => ({
-  RecordingPlayer: ({ call }: { call: { id: string; legalHold: boolean } }) => (
-    <i data-player={call.id} data-hold={String(call.legalHold)} />
+  RecordingPlayer: ({ call }: { call: { id: string } }) => (
+    <i data-player={call.id} />
   ),
 }));
 
@@ -198,6 +198,15 @@ describe('the panel', () => {
     expect(words(card({ state: 'failed' }))).toContain('Try again');
   });
 
+  it('off: nothing is said about a queue nobody works on', () => {
+    const agents = [agent({ failed: 1, waiting: 2 })];
+    const text = words(card(ready({ enabled: false, agents })));
+    expect(text).not.toContain('calls waiting');
+    expect(text).not.toContain("couldn't be reviewed");
+    expect(text).not.toContain('Try them again');
+    expect(text).toContain('6.8 / 10');
+  });
+
   it('keeps the retry from someone who cannot manage', () => {
     const text = words(
       card(ready({ can_manage: false, agents: [agent({ failed: 1 })] }))
@@ -208,14 +217,12 @@ describe('the panel', () => {
 });
 
 describe("an agent's calls", () => {
-  it('a call this person can open: length, score, report and player', () => {
+  it('a call this person can open: length, score, report and recording', () => {
     const html = draw(<CallList calls={[call({})]} />);
     expect(words(html)).toMatch(/Wed, Dec 9,? .*2:00\sPM/);
-    expect(words(html)).toContain('we called 12:05 7 / 10 Report');
-    expect(html).toContain('data-player="c1" data-hold="false"');
-    expect(draw(<CallList calls={[call({ legal_hold: true })]} />)).toContain(
-      'data-player="c1" data-hold="true"'
-    );
+    expect(words(html)).toContain('we called 12:05 7 / 10 Report Listen');
+    // Two months of calls: a player each would never end.
+    expect(html).not.toContain('data-player');
     expect(words(html)).not.toContain('You see the scores.');
   });
 

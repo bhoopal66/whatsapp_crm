@@ -26,7 +26,7 @@ import {
   outOfTen,
   sortAgents,
 } from '@/lib/agent-reviews/auto-view';
-import { timelineCall } from '@/lib/agent-reviews/timeline-call';
+import { reviewedTimelineCall } from '@/lib/agent-reviews/timeline-call';
 import type { CallAnalysis } from '@/lib/call-analysis/report';
 import { formatDuration } from '@/lib/pbx/call-report';
 
@@ -209,6 +209,7 @@ function CallRow({ call: c }: { call: AutoReviewCall }) {
   const tr = useTranslations('AgentReviews');
   const locale = useLocale();
   const [reportOpen, setReportOpen] = useState(false);
+  const [playerOpen, setPlayerOpen] = useState(false);
   const outcome = callOutcome(c);
   const openId = c.can_open ? c.call_id : null;
   return (
@@ -242,16 +243,29 @@ function CallRow({ call: c }: { call: AutoReviewCall }) {
                 : t(`states.${outcome.kind}`)}
           </span>
         )}
-        {openId && c.has_report && (
-          <Button
-            size="xs"
-            variant="outline"
-            className="ms-auto"
-            aria-expanded={reportOpen}
-            onClick={() => setReportOpen((v) => !v)}
-          >
-            {t('report')}
-          </Button>
+        {openId && (c.has_report || c.has_recording) && (
+          <span className="ms-auto flex gap-2">
+            {c.has_report && (
+              <Button
+                size="xs"
+                variant="outline"
+                aria-expanded={reportOpen}
+                onClick={() => setReportOpen((v) => !v)}
+              >
+                {t('report')}
+              </Button>
+            )}
+            {c.has_recording && (
+              <Button
+                size="xs"
+                variant="outline"
+                aria-expanded={playerOpen}
+                onClick={() => setPlayerOpen((v) => !v)}
+              >
+                {t('listen')}
+              </Button>
+            )}
+          </span>
         )}
       </div>
       {c.state === 'done' && !c.has_report && (
@@ -260,18 +274,11 @@ function CallRow({ call: c }: { call: AutoReviewCall }) {
       {openId && c.has_report && reportOpen && (
         <CallReport callId={openId} score={c.score} />
       )}
-      {openId && c.has_recording && (
+      {openId && c.has_recording && playerOpen && (
         <RecordingPlayer
-          call={{
-            ...timelineCall({
-              id: openId,
-              happened_at: c.started_at,
-              direction: c.direction,
-              talk_seconds: c.talk_seconds,
-            }),
-            legalHold: c.legal_hold,
-          }}
+          call={reviewedTimelineCall(openId, c)}
           dealId={null}
+          autoStart
           showTranscript={false}
         />
       )}

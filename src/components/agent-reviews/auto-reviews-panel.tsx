@@ -255,10 +255,14 @@ export function AutoReviewsCard({
           <StatusText
             status={autoReviewStatus(overview, blocked, load.readAt)}
           />
-          {waiting > 0 && <p>{t('waiting', { count: waiting })}</p>}
-          {failed > 0 && <p>{t('failed', { count: failed })}</p>}
+          {overview.enabled && waiting > 0 && (
+            <p>{t('waiting', { count: waiting })}</p>
+          )}
+          {overview.enabled && failed > 0 && (
+            <p>{t('failed', { count: failed })}</p>
+          )}
         </div>
-        {failed > 0 && overview.can_manage && (
+        {overview.enabled && failed > 0 && overview.can_manage && (
           <Button
             size="sm"
             variant="outline"

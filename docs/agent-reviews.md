@@ -54,7 +54,8 @@ The page says which of these is missing before you switch it on. When
 something stops the reviews later (the service is down, the AI account has
 no balance, the spending limit is reached), it says what and since when,
 and they go on by themselves once it is put right. A call that fails is
-tried three times; **Try them again** puts all failed calls back.
+tried three times; **Try them again** puts the failed calls of the last
+14 days back.
 
 ### What leaves your server
 
@@ -64,7 +65,10 @@ tried three times; **Try them again** puts all failed calls back.
   number the CRM has for the customer, and with phone, ID, card and
   account numbers masked, also when they are read out in words. That is
   best effort: a number the service misheard badly can get through, and
-  names said on the call are not masked. Each call is logged as
+  names said on the call are not masked. In our last test (50 made-up
+  numbers read out by computer voices at phone quality, in six languages)
+  47 were masked, two were never written down and one garbled Urdu number
+  stayed; real calls are noisier. Each call is logged as
   `call_review` in the AI transfer register, and refused while the
   workspace requires a legal basis it has not recorded
   ([privacy.md](privacy.md)).

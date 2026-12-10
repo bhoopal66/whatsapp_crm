@@ -16282,6 +16282,7 @@
         "skipped": "제외됨: {reason}"
       },
       "report": "보고서",
+      "listen": "듣기",
       "reportFailed": "AI 보고서를 불러오지 못했습니다.",
       "reportGone": "보고서가 녹음과 함께 삭제되었습니다.",
       "laterScore": "이 통화는 나중에 다시 분석되었으며 그 보고서의 점수는 {report}점입니다. 평균에는 첫 점수인 {score}점이 반영됩니다.",
