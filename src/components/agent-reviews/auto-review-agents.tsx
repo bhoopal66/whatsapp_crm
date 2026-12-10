@@ -262,12 +262,15 @@ function CallRow({ call: c }: { call: AutoReviewCall }) {
       )}
       {openId && c.has_recording && (
         <RecordingPlayer
-          call={timelineCall({
-            id: openId,
-            happened_at: c.started_at,
-            direction: c.direction,
-            talk_seconds: c.talk_seconds,
-          })}
+          call={{
+            ...timelineCall({
+              id: openId,
+              happened_at: c.started_at,
+              direction: c.direction,
+              talk_seconds: c.talk_seconds,
+            }),
+            legalHold: c.legal_hold,
+          }}
           dealId={null}
           showTranscript={false}
         />

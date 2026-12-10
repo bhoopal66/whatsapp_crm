@@ -7,8 +7,8 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/components/contacts/recording-player', () => ({
-  RecordingPlayer: ({ call }: { call: { id: string } }) => (
-    <i data-player={call.id} />
+  RecordingPlayer: ({ call }: { call: { id: string; legalHold: boolean } }) => (
+    <i data-player={call.id} data-hold={String(call.legalHold)} />
   ),
 }));
 
@@ -128,6 +128,7 @@ const call = (over: Partial<AutoReviewCall>): AutoReviewCall => ({
   can_open: true,
   has_report: true,
   has_recording: true,
+  legal_hold: false,
   ...over,
 });
 
@@ -211,7 +212,10 @@ describe("an agent's calls", () => {
     const html = draw(<CallList calls={[call({})]} />);
     expect(words(html)).toMatch(/Wed, Dec 9,? .*2:00\sPM/);
     expect(words(html)).toContain('we called 12:05 7 / 10 Report');
-    expect(html).toContain('data-player="c1"');
+    expect(html).toContain('data-player="c1" data-hold="false"');
+    expect(draw(<CallList calls={[call({ legal_hold: true })]} />)).toContain(
+      'data-player="c1" data-hold="true"'
+    );
     expect(words(html)).not.toContain('You see the scores.');
   });
 
@@ -288,7 +292,7 @@ describe.each(LANGS)('every state and code has words: %s', (lang) => {
     has(ready({}), auto.status.running);
     const stalled = ready({ last_run_at: '2026-12-10T06:00:00Z' });
     has(stalled, auto.status.stalled.split('}')[1]);
-    for (const p of ['saveFailed', 'retryFailed', 'retryTooOld'] as const)
+    for (const p of ['saveFailed', 'retryFailed'] as const)
       expect(words(card(ready({}), lang, p))).toContain(auto[p]);
     has({ state: 'loading' }, auto.loading);
     has({ state: 'failed' }, auto.loadFailed);

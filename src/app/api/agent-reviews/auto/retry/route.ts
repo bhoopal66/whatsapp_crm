@@ -2,8 +2,7 @@
 // POST /api/agent-reviews/auto/retry → { retried } (migration 413)
 // Puts the failed automatic reviews of the last 14 days back in the
 // queue, for after an outage is fixed. Owner or admin;
-// agent_call_review_retry_failed checks it again. 0: every failed call
-// is older than that.
+// agent_call_review_retry_failed checks it again.
 // ============================================================
 
 import { NextResponse } from 'next/server';

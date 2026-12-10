@@ -653,6 +653,8 @@ BEGIN
   LOOP
     PERFORM pg_temp.acr_review(x, a, 'new', today - i, 1, 300 + i, s, r::int, now());
   END LOOP;
+  -- Too old to be tried again, so not counted.
+  PERFORM pg_temp.acr_review('r-failed15', a, 'new', today - 15, 1, 300, 'failed', NULL, now());
   PERFORM pg_temp.acr_review('r-hr', a, 'hr', today - 1, 1, 300, 'done', 9, now());
   PERFORM pg_temp.acr_review('r-new2', a, 'new2', today - 1, 1, 300, 'done', 6, now());
   PERFORM pg_temp.acr_review('r-d45', a, 'd45', today - 20, 1, 300, 'done', 6, now());
@@ -673,7 +675,7 @@ BEGIN
   FOREACH x IN ARRAY ARRAY['own', 'adm', 'hr', 'tl'] LOOP
     n := n + 1;
     r := pg_temp.acr_calls(x, 'new');
-    IF r !~ '^\[' OR jsonb_array_length(r::jsonb) <> 9 THEN
+    IF r !~ '^\[' OR jsonb_array_length(r::jsonb) <> 10 THEN
       failed := failed || ('readers: ' || x || ' cannot list the agent''s calls: ' || r); END IF;
     n := n + 1;
     v := pg_temp.acr_as('authenticated', x, 'SELECT public.agent_call_review_overview()')::jsonb;
@@ -717,6 +719,18 @@ BEGIN
   IF EXISTS (SELECT 1 FROM jsonb_array_elements(w) z WHERE z -> 'call_id' IS DISTINCT FROM 'null'::jsonb) THEN
     failed := failed || ('readers: an HR role who cannot open the call gets its id: ' || coalesce(v::text, 'NULL')); END IF;
 
+  -- A legal hold, for the player: only to someone who can open the call.
+  FOR x, s IN VALUES ('tl', 'true'), ('hr', 'false') LOOP
+    FOR r IN VALUES ('false'), ('true') LOOP
+      UPDATE call_recordings SET legal_hold = r::boolean WHERE call_id = pg_temp.acr_cid('r1');
+      n := n + 1;
+      SELECT z INTO v FROM jsonb_array_elements(pg_temp.acr_calls(x, 'new')::jsonb) z WHERE z -> 'score' = '8';
+      IF v ->> 'legal_hold' IS DISTINCT FROM (r::boolean AND s::boolean)::text THEN
+        failed := failed || ('readers: the legal hold is wrong for ' || x || ': ' || coalesce(v::text, 'NULL')); END IF;
+    END LOOP;
+  END LOOP;
+  UPDATE call_recordings SET legal_hold = false WHERE call_id = pg_temp.acr_cid('r1');
+
   -- ----------------------------------------------------------
   -- h. Lifetime
   -- ----------------------------------------------------------
@@ -739,7 +753,7 @@ BEGIN
     failed := failed || ('lifetime: the score does not outlive the recording: ' || coalesce(v::text, 'NULL')); END IF;
   DELETE FROM calls WHERE id = pg_temp.acr_cid('r3');
   n := n + 1;
-  IF (SELECT count(*) FROM agent_call_reviews WHERE agent_id = pg_temp.acr_uid('new')) <> 8 THEN
+  IF (SELECT count(*) FROM agent_call_reviews WHERE agent_id = pg_temp.acr_uid('new')) <> 9 THEN
     failed := failed || 'lifetime: deleting a call does not delete its review, or not only it'::text; END IF;
   -- The empty workspace the fixture's sign-up made would hold the login.
   DELETE FROM accounts WHERE owner_user_id = pg_temp.acr_uid('new2');
@@ -766,7 +780,6 @@ BEGIN
   -- j. Failed reviews back in the queue
   -- ----------------------------------------------------------
   PERFORM pg_temp.acr_review('r-f14', a, 'new', today - 14, 1, 300, 'failed', NULL, now() - interval '1 day');
-  PERFORM pg_temp.acr_review('r-f15', a, 'new', today - 15, 1, 300, 'failed', NULL, now() - interval '1 day');
   n := n + 1;
   r := pg_temp.acr_as('authenticated', 'tl', 'SELECT public.agent_call_review_retry_failed()');
   IF r <> '42501' OR pg_temp.acr_line('r-failed') <> 'failed/3/fixture/-' THEN
@@ -777,7 +790,7 @@ BEGIN
   IF r <> '2' OR s <> 'queued/0/-/- queued/0/-/-' THEN
     failed := failed || ('retry_failed: the last 14 days are not queued afresh: ' || r || ' ' || s); END IF;
   n := n + 1;
-  s := pg_temp.acr_line('r-f15') || ' ' || pg_temp.acr_line('r-d45none');
+  s := pg_temp.acr_line('r-failed15') || ' ' || pg_temp.acr_line('r-d45none');
   IF s <> 'failed/3/fixture/- failed/3/fixture/-' THEN failed := failed || ('retry_failed: an older one is queued: ' || s); END IF;
   n := n + 1;
   s := pg_temp.acr_line('r-b');
@@ -788,7 +801,7 @@ BEGIN
     IF SQLERRM <> 'VACR413_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 148 THEN RAISE EXCEPTION 'verify-agent-call-reviews: % checks ran, not 148', n; END IF;
+  IF n <> 152 THEN RAISE EXCEPTION 'verify-agent-call-reviews: % checks ran, not 152', n; END IF;
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-agent-call-reviews: % failed: %', cardinality(failed), array_to_string(failed, '; ');
   END IF;

@@ -75,6 +75,7 @@ export interface AutoReviewAgent {
   recent_reviewed: number;
   recent_average: number | null;
   waiting: number;
+  /** Of the last 14 days: those that can still be tried again. */
   failed: number;
   /** YYYY-MM-DD, Dubai time. */
   last_call_day: string | null;
@@ -106,6 +107,8 @@ export interface AutoReviewCall {
   /** False once the recording is gone: the report goes with it. */
   has_report: boolean;
   has_recording: boolean;
+  /** Kept past the retention period; false for a call they cannot open. */
+  legal_hold: boolean;
 }
 
 function known<T extends string>(

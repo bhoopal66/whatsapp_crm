@@ -86,6 +86,11 @@ describe('autoReviewStatus', () => {
     });
   });
 
+  it('a job that died while paused is stalled: nothing goes on by itself', () => {
+    const dead = { ...on, last_run_at: ago(61), paused_reason: 'ai_balance' };
+    expect(autoReviewStatus(dead, null, NOW).kind).toBe('stalled');
+  });
+
   it('switched on again after weeks off, it is starting, not stalled', () => {
     const old = { ...on, enabled: false, last_run_at: ago(50_000) };
     expect(autoReviewStatus(afterSwitch(old, true), null, NOW).kind).toBe(

@@ -39,7 +39,7 @@ export type AutoLoad =
   | { state: 'ready'; answer: AutoReviewAnswer; readAt: number };
 
 /** What the last press could not do, said next to its control. */
-export type AutoProblem = 'saveFailed' | 'retryFailed' | 'retryTooOld';
+export type AutoProblem = 'saveFailed' | 'retryFailed';
 
 /** How often the clock is looked at; reloadDue says when to read. */
 const TICK_MS = 5_000;
@@ -135,9 +135,6 @@ export function AutoReviewsPanel() {
         method: 'POST',
       });
       if (!res.ok) throw new Error('not retried');
-      const { retried } = (await res.json()) as { retried: number };
-      // Only the last 14 days go back; the older ones stay counted.
-      if (retried === 0) setProblem('retryTooOld');
       await read();
     } catch {
       setProblem('retryFailed');
@@ -272,9 +269,9 @@ export function AutoReviewsCard({
             {t('retry')}
           </Button>
         )}
-        {(problem === 'retryFailed' || problem === 'retryTooOld') && (
+        {problem === 'retryFailed' && (
           <p className="text-destructive text-sm" role="alert">
-            {t(problem)}
+            {t('retryFailed')}
           </p>
         )}
       </div>

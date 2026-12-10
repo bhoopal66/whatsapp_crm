@@ -501,7 +501,8 @@ BEGIN
                  count(*) FILTER (WHERE r.state = 'done' AND r.call_day >= v_today - 7) AS recent_reviewed,
                  round(avg(r.score) FILTER (WHERE r.call_day >= v_today - 7), 1) AS recent_average,
                  count(*) FILTER (WHERE r.state IN ('queued', 'working')) AS waiting,
-                 count(*) FILTER (WHERE r.state = 'failed') AS failed,
+                 -- Those agent_call_review_retry_failed still puts back.
+                 count(*) FILTER (WHERE r.state = 'failed' AND r.call_day >= v_today - 14) AS failed,
                  max(r.call_day) FILTER (WHERE r.state = 'done') AS last_call_day
             FROM agent_call_reviews r
            WHERE r.account_id = v_account
@@ -538,7 +539,10 @@ BEGIN
              'score', x.score, 'reviewed_at', x.reviewed_at, 'can_open', x.can_open,
              -- Both go with the recording (retention, an erasure).
              'has_report', EXISTS (SELECT 1 FROM call_analyses an WHERE an.call_id = x.call_id),
-             'has_recording', pbx_recording_playable(x.call_id))
+             'has_recording', pbx_recording_playable(x.call_id),
+             -- For the player, whose owner and admin can place or lift one.
+             'legal_hold', x.can_open AND EXISTS (SELECT 1 FROM call_recordings rec
+                                                   WHERE rec.call_id = x.call_id AND rec.legal_hold))
            ORDER BY x.started_at DESC, x.call_id)
       FROM (SELECT r.call_id, r.started_at, c.direction, r.talk_seconds, r.state, r.reason,
                    r.score, r.reviewed_at, pbx_can_view_call(c) AS can_open

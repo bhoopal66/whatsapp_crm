@@ -16263,7 +16263,6 @@
       "failed": "{count, plural, one {# call couldn't be reviewed} other {# calls couldn't be reviewed}}",
       "retry": "Try them again",
       "retryFailed": "The calls couldn't be put back in the queue. Try again.",
-      "retryTooOld": "These calls are more than 14 days old, so they can't be tried again.",
       "lowestFirst": "Lowest average first.",
       "noAgents": "No one has joined in the last 30 days.",
       "joinedDay": "Joined {date}, day {day} of 30",

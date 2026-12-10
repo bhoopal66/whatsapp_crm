@@ -51,6 +51,13 @@ export function autoReviewStatus(
       canManage: o.can_manage,
       blocked: o.can_manage ? blocked : null,
     };
+  if (o.last_run_at === null)
+    return blocked
+      ? { kind: 'paused', reason: blocked, since: null }
+      : { kind: 'starting' };
+  // Before the reason: a job that no longer runs cannot go on by itself.
+  if (nowMs - Date.parse(o.last_run_at) > STALLED_AFTER_MS)
+    return { kind: 'stalled', since: o.last_run_at };
   if (o.paused_reason !== null)
     return {
       kind: 'paused',
@@ -58,12 +65,6 @@ export function autoReviewStatus(
       reason: pauseCode(o.paused_reason) ?? 'internal',
       since: o.paused_since,
     };
-  if (o.last_run_at === null)
-    return blocked
-      ? { kind: 'paused', reason: blocked, since: null }
-      : { kind: 'starting' };
-  if (nowMs - Date.parse(o.last_run_at) > STALLED_AFTER_MS)
-    return { kind: 'stalled', since: o.last_run_at };
   return { kind: 'running', at: o.last_run_at };
 }
 

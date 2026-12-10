@@ -16263,7 +16263,6 @@
       "failed": "{count, plural, one {통화 #개를 리뷰하지 못함} other {통화 #개를 리뷰하지 못함}}",
       "retry": "다시 시도하기",
       "retryFailed": "통화를 대기열에 다시 넣지 못했습니다. 다시 시도하세요.",
-      "retryTooOld": "14일이 지난 통화라서 다시 시도할 수 없습니다.",
       "lowestFirst": "평균이 낮은 순입니다.",
       "noAgents": "최근 30일 동안 합류한 사람이 없습니다.",
       "joinedDay": "{date} 합류, 30일 중 {day}일째",
