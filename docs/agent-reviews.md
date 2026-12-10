@@ -9,7 +9,8 @@ reviews**. Migration **403**.
   (any staff role), counted from the day they were added.
 - **Their team leader** (Settings → Teams) reviews them: up to **3**
   conversations per new agent, chosen from their calls and WhatsApp
-  chats of those first 30 days. A call needs a transcript
+  chats of those first 30 days. A call counts when its recording can
+  be played or it has a transcript
   ([call-transcripts.md](call-transcripts.md)); a chat counts when the
   agent wrote in it. Once the agent is past day 30 they leave the list.
 - **HR** (anyone with an HR role: Settings → HR team, recruiter or
@@ -28,7 +29,11 @@ reviews**. Migration **403**.
 
 1. Pick the agent, then one of their conversations (a call, by date,
    direction and length; a chat, by date and how many messages they sent).
-2. Optionally **Analyse with AI**: the same report as a call's
+   Picking a call shows its recording player, so you can listen to it
+   right there (the play is logged like any other).
+2. Optionally **Analyse with AI** (calls only when they have a
+   transcript; a call without one is marked *recording only*: listen,
+   then score it): the same report as a call's
    analysis (the customer's mood, engagement, pain points, key phrases,
    opportunities, other banks mentioned, next steps), and coaching with
    the AI's own score out of 10. It uses the Assistant (its switch and

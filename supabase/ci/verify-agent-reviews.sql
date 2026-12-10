@@ -134,7 +134,7 @@ BEGIN
   -- finished, or deleted (here by the recording's retention erase, 357).
   -- k1 above and k2 below, with their 'done' transcripts, still save.
   DECLARE
-    k_none uuid; k_work uuid; k_gone uuid;
+    k_none uuid; k_work uuid; k_gone uuid; k_norec uuid;
   BEGIN
     INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
       VALUES (a, 'var403-6', 'outbound', u_new, 'answered', 'fetched', c_id, now() - interval '3 hours') RETURNING id INTO k_none;
@@ -147,6 +147,23 @@ BEGIN
     INSERT INTO call_transcripts (call_id, account_id, status, body) VALUES (k_work, a, 'working', NULL);
     INSERT INTO call_transcripts (call_id, account_id, status, body) VALUES (k_gone, a, 'done', 'var403 words');
     UPDATE call_recordings SET erased_at = now() WHERE call_id = k_gone;
+    -- 412: a call with neither a recording nor a transcript.
+    INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at)
+      VALUES (a, 'var403-9', 'outbound', u_new, 'answered', 'none', c_id, now() - interval '3 hours') RETURNING id INTO k_norec;
+    -- 412: a call the leader can play is offered without a transcript, and
+    -- says so; one with nothing to play or read is not offered.
+    n := n + 1;
+    r := pg_temp.var_try(u_tl, format('SELECT public.agent_review_candidates(%L)::text', u_new));
+    IF r NOT LIKE '%' || k_none || '%' OR r LIKE '%' || k_norec || '%' OR r LIKE '%' || k_gone || '%'
+       OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(r::jsonb -> 'calls') e
+                       WHERE e ->> 'id' = k_none::text AND (e ->> 'has_transcript')::boolean IS FALSE) THEN
+      failed := failed || ('412: the calls offered without a transcript are wrong: ' || r); END IF;
+    n := n + 1;
+    r := pg_temp.var_create(u_tl, a, u_new, 'call', k_norec);
+    IF r <> 'recording_unavailable' THEN failed := failed || ('412: a call with nothing to play was reviewed: ' || r); END IF;
+    n := n + 1;
+    r := pg_temp.var_create(u_tl, a, u_new, 'call', k_gone);
+    IF r <> 'recording_unavailable' THEN failed := failed || ('412: a call whose recording was erased was reviewed: ' || r); END IF;
     n := n + 1;
     r := pg_temp.var_create(u_tl, a, u_new, 'call', k_none, ins, coach, 7);
     IF r <> 'transcript_gone' THEN failed := failed || ('a call with no transcript was reviewed: ' || r); END IF;
@@ -157,9 +174,12 @@ BEGIN
     r := pg_temp.var_create(u_tl, a, u_new, 'call', k_gone, ins, coach, 7);
     IF r <> 'transcript_gone' THEN failed := failed || ('a call whose transcript was erased was reviewed: ' || r); END IF;
   END;
+  -- 412: the third is a call with a playable recording and no transcript,
+  -- saved without AI text.
   n := n + 1;
-  r := pg_temp.var_create(u_tl, a, u_new, 'call', k2);
-  IF r <> 'ok' THEN failed := failed || ('the third review was refused: ' || r); END IF;
+  r := pg_temp.var_create(u_tl, a, u_new, 'call',
+         (SELECT id FROM calls WHERE pbx_call_id = 'var403-6' AND account_id = a));
+  IF r <> 'ok' THEN failed := failed || ('412: a call without a transcript could not be reviewed: ' || r); END IF;
   n := n + 1;
   r := pg_temp.var_create(u_tl, a, u_new, 'call', k3);
   IF r <> 'quota_reached' THEN failed := failed || ('a fourth review was saved: ' || r); END IF;
@@ -435,7 +455,7 @@ BEGIN
     IF SQLERRM <> 'VAR403_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 52 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
+  IF n <> 55 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-agent-reviews: % failed: %', cardinality(failed), array_to_string(failed, '; ');
   END IF;

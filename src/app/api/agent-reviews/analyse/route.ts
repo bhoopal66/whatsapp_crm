@@ -115,6 +115,16 @@ export async function POST(request: Request) {
         { error: 'not_agents_conversation', code: 'not_agents_conversation' },
         { status: 404 }
       );
+    // A call offered without a transcript (412) is listened to and scored:
+    // the AI has nothing to read, so no model call and no Assistant use.
+    if (
+      kind === 'call' &&
+      candidates.calls.find((c) => c.id === targetId)?.has_transcript === false
+    )
+      return NextResponse.json(
+        { error: 'no_transcript', code: 'no_transcript' },
+        { status: 409 }
+      );
 
     // 2. The Assistant.
     const gate = chatAssistGate({

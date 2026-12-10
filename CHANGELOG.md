@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: agent reviews include calls without a transcript
+
+- **Team → Agent reviews** now offers a new agent's calls that have a playable recording, not only those with a transcript, so it works in a workspace without call transcripts. Picking a call shows its recording player; listen, then give your score and notes.
+- **Analyse with AI** is offered for a call only when it has a transcript; a call without one is marked *recording only*. A review that carries the AI report still needs the transcript.
+- **Migration required:** apply `supabase/migrations/412_agent_review_calls_without_transcript.sql` (needs 403).
+
 ### Changed: adding a contact asks for a name, and the phone starts with +971 5
 
 - **Name is required** when adding a contact (Contacts -> Add contact, and a new caller saved from the call card), like the phone number. Editing a contact cannot clear its name; a contact saved without one (from an inbound message) can still be edited without adding one.
