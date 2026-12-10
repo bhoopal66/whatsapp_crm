@@ -1,0 +1,45 @@
+{
+  "Assistant": {
+    "title": "向助手提问",
+    "readOnly": "只读：它只查询信息，不能发送、修改或导出任何内容。",
+    "newChat": "新对话",
+    "conversation": "对话",
+    "empty": "可以询问某位客户或某个案件。它只根据你本人有权打开的记录回答。试试：",
+    "example1": "找到 Acme 的 Asha，告诉我她的案件进展到哪了",
+    "example2": "这位客户还缺哪些文件？",
+    "example3": "这位客户是否已退订消息？",
+    "you": "你",
+    "assistant": "助手",
+    "lookedAt": "已查看：",
+    "limited": "它因安全限制而停止，因此答案可能不完整。",
+    "thinking": "正在查询…",
+    "inputLabel": "你的问题",
+    "placeholder": "输入问题。按 Enter 发送，Shift+Enter 换行。",
+    "send": "发送",
+    "retry": "重试",
+    "privacy": "你的问题和查询到的记录会发送给工作区的 AI 服务商。请勿粘贴证件号码或银行卡号。",
+    "tools": {
+      "search_contacts": "已搜索联系人",
+      "get_contact": "联系人",
+      "get_case_status": "案件状态",
+      "list_missing_documents": "缺少的文件",
+      "list_my_tasks": "你的任务",
+      "get_chat_summary": "最近的消息",
+      "search_knowledge": "已批准的答案",
+      "search_notes": "员工备注"
+    },
+    "failed": {
+      "notSetUp": "助手尚未设置。管理员可在“AI 代理”中开启。",
+      "privacy": "在把客户文本发送给 AI 服务商之前，你的工作区需要先记录合法依据（设置 → 隐私）。",
+      "noAccess": "你没有使用助手的权限。",
+      "signedOut": "你已退出登录。请重新登录后再试。",
+      "busy": "助手正忙。请等一分钟后再试。",
+      "unavailable": "助手无法回答。请重试。"
+    }
+  },
+  "CommandBar": {
+    "actions": {
+      "assistant": "向助手提问"
+    }
+  }
+}

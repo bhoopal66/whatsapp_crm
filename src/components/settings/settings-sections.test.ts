@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { OVERLAY_LOCALES } from '@/i18n/merge';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -351,7 +352,9 @@ describe('agentsRedirectHref', () => {
 
 const LOCALES = readdirSync(join(process.cwd(), 'messages'))
   .filter((f) => f.endsWith('.json'))
-  .map((f) => f.replace(/\.json$/, ''));
+  .map((f) => f.replace(/\.json$/, ''))
+  // hi, ar and zh hold only the Assistant panel (src/i18n/merge.ts).
+  .filter((l) => !OVERLAY_LOCALES.includes(l));
 
 function settingsCatalogue(
   locale: string

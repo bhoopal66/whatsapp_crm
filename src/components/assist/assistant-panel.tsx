@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   AlertTriangle,
   Loader2,
@@ -28,6 +28,7 @@ import {
   TOOL_LABEL_KEYS,
   type PanelMessage,
 } from '@/lib/assist/panel/chat';
+import { isRtlLocale } from '@/i18n/merge';
 import { OPEN_ASSISTANT_EVENT } from '@/lib/command/events';
 
 /**
@@ -39,6 +40,9 @@ import { OPEN_ASSISTANT_EVENT } from '@/lib/command/events';
  */
 export function AssistantPanel() {
   const t = useTranslations('Assistant');
+  // Only this panel is translated into Arabic: it reads right to left
+  // while the rest of the page stays as it is.
+  const dir = isRtlLocale(useLocale()) ? 'rtl' : 'ltr';
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<PanelMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -117,8 +121,11 @@ export function AssistantPanel() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="flex max-h-[85dvh] flex-col gap-3 sm:max-w-xl">
-        <div className="flex items-start justify-between gap-3 pe-8">
+      <DialogContent
+        dir={dir}
+        className="flex max-h-[85dvh] flex-col gap-3 sm:max-w-xl"
+      >
+        <div className="flex items-start justify-between gap-3 pr-8">
           <div className="min-w-0">
             <DialogTitle className="flex items-center gap-2">
               <Sparkles className="size-4 shrink-0" aria-hidden="true" />

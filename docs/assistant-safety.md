@@ -210,3 +210,15 @@ The three tools are now reachable through **`POST /api/assist/chat`**
   (`case_inbox`, `case_role`, checklist after the role check, `memory_*`).
 - Not offered: `list_groups` (WhatsApp groups) and free-text document chunks
   (`ai_knowledge_chunks`).
+
+### Languages
+
+The panel is translated into Hindi, Arabic and Chinese (`messages/hi.json`,
+`ar.json`, `zh.json`: the `Assistant` namespace and `CommandBar.actions.assistant`
+only). `src/i18n/request.ts` lays a locale file over English key by key
+(`mergeMessages`), so everything else stays English for those builds; Korean is
+unchanged in effect. Arabic sets `dir="rtl"` on the panel dialog only. The files
+are listed in `OVERLAY_LOCALES`: tests that expect a whole catalogue skip them,
+and `overlay-locales.test.ts` holds them to the Assistant keys. The translations
+are machine-written and need a native reader. The assistant's own answers follow
+the language of the question whatever the build locale.

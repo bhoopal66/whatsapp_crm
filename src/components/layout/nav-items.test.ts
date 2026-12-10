@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { OVERLAY_LOCALES } from '@/i18n/merge';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -570,7 +571,9 @@ describe('isNavItemActive', () => {
 
 const LOCALES = readdirSync(join(process.cwd(), 'messages'))
   .filter((f) => f.endsWith('.json'))
-  .map((f) => f.replace(/\.json$/, ''));
+  .map((f) => f.replace(/\.json$/, ''))
+  // hi, ar and zh hold only the Assistant panel (src/i18n/merge.ts).
+  .filter((l) => !OVERLAY_LOCALES.includes(l));
 
 describe('sidebar labels', () => {
   it.each(LOCALES)('%s.json labels every row and heading', (locale) => {
