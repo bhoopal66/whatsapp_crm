@@ -82,7 +82,10 @@
   recording must be playable (or its transcript readable), else
   `recording_unavailable`. 403 carries 412's two function bodies, so
   re-applying 403 never undoes 412: change both together. The screen's
-  order is `pickList`: calls of under a minute last.
+  order is `pickList`: calls of under a minute last. Both lists sort
+  first (`OFFSET 0`) and ask `pbx_can_view_call` /
+  `agent_review_can_open_chat` only until 50 pass: at about 3 ms a call,
+  asking about every call took 3 s on real data.
 
 #### Automatic AI reviews (413, `lib/agent-reviews/auto-*.ts`)
 
