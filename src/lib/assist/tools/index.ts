@@ -1,6 +1,6 @@
 import { ToolRegistry, type ToolSpec } from '../registry';
 import type { ToolHandler } from '../router';
-import type { ReadToolDeps } from './common';
+import { ToolArgError, type ReadToolDeps } from './common';
 import { getCaseStatusTool } from './get-case-status';
 import { getContactTool } from './get-contact';
 import { searchContactsTool } from './search-contacts';
@@ -47,9 +47,29 @@ export function readToolRegistry(): ToolRegistry {
 export function createReadToolHandlers(
   deps: ReadToolDeps
 ): Record<string, ToolHandler> {
-  return {
+  const all: Record<string, ToolHandler> = {
     search_contacts: searchContactsTool(deps),
     get_contact: getContactTool(deps),
     get_case_status: getCaseStatusTool(deps),
+  };
+  return Object.fromEntries(
+    Object.entries(all).map(([name, h]) => [name, safe(name, h)])
+  );
+}
+
+/**
+ * The model sees a ToolArgError's message and nothing else: a database
+ * or network failure is logged here and becomes a plain "lookup failed",
+ * so internals never reach the model.
+ */
+function safe(name: string, h: ToolHandler): ToolHandler {
+  return async (args, ctx) => {
+    try {
+      return await h(args, ctx);
+    } catch (err) {
+      if (err instanceof ToolArgError) throw err;
+      console.error(`[assist ${name}] lookup failed:`, err);
+      throw new ToolArgError('lookup failed');
+    }
   };
 }

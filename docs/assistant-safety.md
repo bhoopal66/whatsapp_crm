@@ -158,6 +158,33 @@ binds them to one signed-in person and their active workspace;
   was full, never 0.
 - **A refusal reads as "not found".** The model learns nothing about rows the
   caller cannot see.
-- Next: a model loop (`loop.ts`), a chat entry point, an `ai_usage_log` mode
-  (CHECK, `LogAiUsageArgs` and the usage route change together), and
-  scripted tool-use tests before any WRITE tool is added.
+## The loop and the entry point (`run.ts`, `POST /api/assist/chat`)
+
+The three tools are now reachable through **`POST /api/assist/chat`**
+(agent and up, not a restricted department). There is still no screen.
+
+- **Body / answer.** `{ message, history? }` (message up to 2,000 characters,
+  at most 10 earlier text turns) -> `{ answer, stoppedBy, calls }`. `calls`
+  lists tool names and outcomes only, never arguments or results.
+- **The loop** (`runAssistant`): at most 6 model steps; each tool call goes
+  through `createModelToolRouter`, so the guard rate limits, loop-caps and
+  audits it. The last step takes the tools away and asks for an answer. A
+  rate, call-cap, circuit or audit denial ends the run with a plain message
+  (`stoppedBy: 'limit'`). A tool result is capped at 6,000 characters.
+- **The model** is the account's own key and standard-tier model, through
+  `lib/assist/model/*` (Anthropic and OpenAI tool-calling adapters; the
+  existing reply providers are untouched). `assertAiTransfer(purpose
+  'assistant')` runs first, as on every AI path; the check sees the
+  question and history, not later tool results.
+- **Errors the model sees.** Only a `ToolArgError` message; any other
+  failure is logged and becomes "lookup failed".
+- **Spend** is logged per run as `ai_usage_log.mode = 'assistant'` (migration
+  258; the CHECK now lists five modes, `LogAiUsageArgs` and the usage route's
+  `byMode` carry it; the AI Agents usage panel does not show it yet). Without
+  258 the insert fails, is logged and swallowed, and the assistant still works.
+- **Nothing here can write.** No WRITE tool is registered; the router's
+  confirmation callback throws, which cancels any pending row.
+- Still to do: a chat panel in the app, scripted tests against a real model
+  (including the injection case), the remaining tools (`list_missing_documents`,
+  `list_my_tasks`, `get_chat_summary`, `search_knowledge`, `search_notes`),
+  then WRITE tools behind confirmation.

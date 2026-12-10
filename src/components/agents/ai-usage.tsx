@@ -41,6 +41,7 @@ interface UsageResponse {
     translate?: { calls: number; tokens: number };
     // Recruiter agent drafts (migration 202); absent from older servers.
     hr_agent?: { calls: number; tokens: number };
+    assistant?: { calls: number; tokens: number };
   };
   by_model: {
     model: string;
