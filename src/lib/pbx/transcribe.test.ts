@@ -16,6 +16,7 @@ import {
   transcribeCostUsd,
   normaliseLanguage,
   readTranscribeConfig,
+  staysInHouse,
   tidyTranscript,
   transcribeAudio,
   transcribePendingRecordings,
@@ -67,6 +68,18 @@ describe('readTranscribeConfig', () => {
       readTranscribeConfig({ CALL_TRANSCRIBE_URL: 'http://192.168.1.20:9000' })
         ?.baseUrl
     ).toBe('http://192.168.1.20:9000');
+  });
+
+  it.each([
+    ['http://127.0.0.1:8092', true],
+    ['http://speech:8092', true],
+    ['http://10.0.0.5:9000', true],
+    ['https://192.168.1.20', true],
+    ['https://stt.example.com', false],
+    ['https://api.openai.com', false],
+  ])('knows whether %s is on our own network', (url, inHouse) => {
+    const cfg = readTranscribeConfig({ CALL_TRANSCRIBE_URL: url })!;
+    expect(staysInHouse(cfg)).toBe(inHouse);
   });
 });
 

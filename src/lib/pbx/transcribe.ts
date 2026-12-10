@@ -91,6 +91,17 @@ export function readTranscribeConfig(
   };
 }
 
+/**
+ * Whether the service is on this machine or the operator's own network
+ * (loopback, a private address, a container's bare name). Automatic call
+ * reviews (413) send recordings nowhere else: they were switched on with
+ * the promise that the audio stays in house, and `destination` 'own' is
+ * any service but OpenAI, another company's included.
+ */
+export function staysInHouse(cfg: TranscribeConfig): boolean {
+  return PRIVATE_HOST.test(new URL(cfg.baseUrl).hostname);
+}
+
 export type TranscribeResult =
   | {
       ok: true;
