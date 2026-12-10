@@ -124,7 +124,14 @@ def decode(source: BinaryIO, max_seconds: float = MAX_AUDIO_SECONDS) -> np.ndarr
     samples = 0
     limit = int(max_seconds * SAMPLE_RATE)
     try:
-        with av.open(source, mode="r", metadata_errors="ignore") as container:
+        with av.open(
+            source,
+            mode="r",
+            metadata_errors="ignore",
+            # A "recording" that is really a playlist or a session description
+            # must not make FFmpeg open other files or sockets.
+            options={"protocol_whitelist": "none"},
+        ) as container:
             if not container.streams.audio:
                 raise AudioError("no audio stream")
             resampler = av.AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
