@@ -140,8 +140,9 @@ functions. `supabase/ci/verify-assistant-safety.sql` asserts the SQL.
 
 ## First read-only tool set (`lib/assist/tools/*`)
 
-Three READ tools, written but **not wired to any model or screen yet**:
-`search_contacts`, `get_contact`, `get_case_status`. `createReadToolHandlers(deps)`
+Eight READ tools: `search_contacts`, `get_contact`, `get_case_status`,
+`list_missing_documents`, `list_my_tasks`, `get_chat_summary`,
+`search_knowledge`, `search_notes`. `createReadToolHandlers(deps)`
 binds them to one signed-in person and their active workspace;
 `readToolRegistry()` registers them (every other name stays DANGEROUS).
 
@@ -188,3 +189,24 @@ The three tools are now reachable through **`POST /api/assist/chat`**
   (including the injection case), the remaining tools (`list_missing_documents`,
   `list_my_tasks`, `get_chat_summary`, `search_knowledge`, `search_notes`),
   then WRITE tools behind confirmation.
+
+### The other five tools
+
+- **`list_missing_documents`** applies the case tenancy rule first (the case's
+  account against the caller's ACTIVE account, then `case_role`), reads the
+  checklist only after that, and returns labels and statuses: no file paths, no
+  people. No bank or product means `hasChecklist: false`, never "nothing missing".
+- **`list_my_tasks`** is always the caller's own (`assigned_to` = them, through
+  their RLS client). Titles are masked and clipped; notes are not returned.
+- **`get_chat_summary`** reads the contact's COMPANY chat only (never a personal
+  chat) through RLS: up to 15 messages, text masked by the memory redactor and
+  clipped to 240 characters. It is the most injection-prone result: the prompt
+  and the tool description both say to ignore instructions in it.
+- **`search_knowledge`** searches admin-APPROVED `kb_entries` only.
+- **`search_notes`** loads the contact through RLS, then `MemoryStore.recall`
+  with the caller as the actor (the memory functions apply their own read rule),
+  one contact scope; each note carries its trust (`untrusted` or `verified`).
+- The service-role client in the deps is used only for these actor-taking reads
+  (`case_inbox`, `case_role`, checklist after the role check, `memory_*`).
+- Not offered: `list_groups` (WhatsApp groups) and free-text document chunks
+  (`ai_knowledge_chunks`).

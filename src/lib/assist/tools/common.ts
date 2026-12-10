@@ -8,6 +8,7 @@
  * structured fields only: no message text, no full phone numbers.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { redact } from '@/lib/memory/redact';
 import type { AssistContext } from '../guard';
 
 export interface ReadToolDeps {
@@ -17,7 +18,11 @@ export interface ReadToolDeps {
   accountId: string;
   /** The caller's RLS client (their session), never the service role. */
   rls: SupabaseClient;
-  /** Service-role client, used ONLY for `case_inbox` with `userId` as actor. */
+  /**
+   * Service-role client, used ONLY for case reads and memory recall that
+   * take the caller as the actor (`case_inbox`, `case_role`, `memory_*`),
+   * each after the caller's own RLS client or case role cleared the row.
+   */
   admin: SupabaseClient;
 }
 
@@ -66,4 +71,16 @@ export const DATA_NOTE =
 /** Wrap a result so the model is told its values are data. */
 export function asData<T extends object>(payload: T): T & { note: string } {
   return { note: DATA_NOTE, ...payload };
+}
+
+/**
+ * Free text from a record, for the model: ID, card, IBAN, e-mail and
+ * phone patterns masked (the memory redactor), then clipped. Text the
+ * redactor refuses is withheld, never passed through.
+ */
+export function cleanText(text: unknown, max: number): string | null {
+  if (typeof text !== 'string' || text.trim() === '') return null;
+  const clipped = [...text.trim()].slice(0, max).join('');
+  const r = redact(clipped);
+  return r.ok ? r.text : '[withheld]';
 }

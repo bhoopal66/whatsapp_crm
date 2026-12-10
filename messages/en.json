@@ -1580,7 +1580,12 @@
     "tools": {
       "search_contacts": "Searched contacts",
       "get_contact": "Contact",
-      "get_case_status": "Case status"
+      "get_case_status": "Case status",
+      "list_missing_documents": "Missing documents",
+      "list_my_tasks": "Your tasks",
+      "get_chat_summary": "Recent messages",
+      "search_knowledge": "Approved answers",
+      "search_notes": "Staff notes"
     },
     "failed": {
       "notSetUp": "The assistant isn't set up. An admin can turn it on in AI Agents.",

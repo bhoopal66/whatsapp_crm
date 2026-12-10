@@ -1580,7 +1580,12 @@
     "tools": {
       "search_contacts": "연락처 검색",
       "get_contact": "연락처",
-      "get_case_status": "케이스 상태"
+      "get_case_status": "케이스 상태",
+      "list_missing_documents": "누락 서류",
+      "list_my_tasks": "내 작업",
+      "get_chat_summary": "최근 메시지",
+      "search_knowledge": "승인된 답변",
+      "search_notes": "직원 메모"
     },
     "failed": {
       "notSetUp": "어시스턴트가 설정되지 않았습니다. 관리자가 AI 에이전트에서 켤 수 있습니다.",

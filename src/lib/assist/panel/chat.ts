@@ -112,4 +112,9 @@ export const TOOL_LABEL_KEYS: Readonly<Record<string, string>> = {
   search_contacts: 'tools.search_contacts',
   get_contact: 'tools.get_contact',
   get_case_status: 'tools.get_case_status',
+  list_missing_documents: 'tools.list_missing_documents',
+  list_my_tasks: 'tools.list_my_tasks',
+  get_chat_summary: 'tools.get_chat_summary',
+  search_knowledge: 'tools.search_knowledge',
+  search_notes: 'tools.search_notes',
 };

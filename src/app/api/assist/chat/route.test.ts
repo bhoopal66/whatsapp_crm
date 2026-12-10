@@ -79,10 +79,19 @@ describe('POST /api/assist/chat', () => {
       userId: 'u',
       workspaceId: 'a',
     });
-    // Only the three read tools are offered.
+    // Only the eight read tools are offered.
     expect(
       m.runAssistant.mock.calls[0][0].tools.map((t: { name: string }) => t.name)
-    ).toEqual(['search_contacts', 'get_contact', 'get_case_status']);
+    ).toEqual([
+      'search_contacts',
+      'get_contact',
+      'get_case_status',
+      'list_missing_documents',
+      'list_my_tasks',
+      'get_chat_summary',
+      'search_knowledge',
+      'search_notes',
+    ]);
   });
 
   it.each([

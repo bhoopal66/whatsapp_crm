@@ -2,7 +2,12 @@ import { ToolRegistry, type ToolSpec } from '../registry';
 import type { ToolHandler } from '../router';
 import { ToolArgError, type ReadToolDeps } from './common';
 import { getCaseStatusTool } from './get-case-status';
+import { getChatSummaryTool } from './get-chat-summary';
 import { getContactTool } from './get-contact';
+import { listMissingDocumentsTool } from './list-missing-documents';
+import { listMyTasksTool } from './list-my-tasks';
+import { searchKnowledgeTool } from './search-knowledge';
+import { searchNotesTool } from './search-notes';
 import { searchContactsTool } from './search-contacts';
 
 export type { ReadToolDeps } from './common';
@@ -36,6 +41,32 @@ export const READ_TOOL_SPECS: Readonly<Record<string, ToolSpec>> = {
         ref: obj(a).submissionRef,
       }),
   },
+  list_missing_documents: {
+    risk: 'READ',
+    displayName: 'List missing documents',
+    describeArgs: (a) => pairs({ case: obj(a).caseId }),
+  },
+  list_my_tasks: {
+    risk: 'READ',
+    displayName: 'List my tasks',
+    describeArgs: (a) => pairs({ status: obj(a).status }),
+  },
+  get_chat_summary: {
+    risk: 'READ',
+    displayName: 'Read recent messages',
+    describeArgs: (a) => pairs({ contact: obj(a).contactId }),
+  },
+  search_knowledge: {
+    risk: 'READ',
+    displayName: 'Search approved answers',
+    describeArgs: (a) => pairs({ query: obj(a).query }),
+  },
+  search_notes: {
+    risk: 'READ',
+    displayName: 'Search staff notes',
+    describeArgs: (a) =>
+      pairs({ contact: obj(a).contactId, query: obj(a).query }),
+  },
 };
 
 /** Registry for the read-only set; anything else is DANGEROUS (unregistered). */
@@ -51,6 +82,11 @@ export function createReadToolHandlers(
     search_contacts: searchContactsTool(deps),
     get_contact: getContactTool(deps),
     get_case_status: getCaseStatusTool(deps),
+    list_missing_documents: listMissingDocumentsTool(deps),
+    list_my_tasks: listMyTasksTool(deps),
+    get_chat_summary: getChatSummaryTool(deps),
+    search_knowledge: searchKnowledgeTool(deps),
+    search_notes: searchNotesTool(deps),
   };
   return Object.fromEntries(
     Object.entries(all).map(([name, h]) => [name, safe(name, h)])
