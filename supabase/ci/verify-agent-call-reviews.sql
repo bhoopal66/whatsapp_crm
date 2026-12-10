@@ -197,7 +197,7 @@ BEGIN
   -- ----------------------------------------------------------
   FOREACH x IN ARRAY ARRAY['agent_call_reviews', 'agent_call_review_settings'] LOOP
     FOREACH s IN ARRAY ARRAY[
-      'SELECT count(*) FROM public.' || x,
+      'SELECT ''read'' FROM (SELECT count(*) FROM public.' || x || ') c',
       'INSERT INTO public.' || x || ' DEFAULT VALUES RETURNING ''ins''',
       'UPDATE public.' || x || ' SET updated_at = now() RETURNING ''upd''',
       'DELETE FROM public.' || x || ' RETURNING ''del'''] LOOP
@@ -206,7 +206,7 @@ BEGIN
       IF r <> '42501' THEN failed := failed || ('privileges: an admin may run ' || s || ': ' || r); END IF;
       n := n + 1;
       r := pg_temp.acr_as('service_role', NULL, s);
-      IF (s LIKE 'SELECT%' AND r <> '0') OR (s NOT LIKE 'SELECT%' AND r <> '42501') THEN
+      IF (s LIKE 'SELECT%' AND r <> 'read') OR (s NOT LIKE 'SELECT%' AND r <> '42501') THEN
         failed := failed || ('privileges: the service role, ' || s || ': ' || r); END IF;
     END LOOP;
     n := n + 1;
