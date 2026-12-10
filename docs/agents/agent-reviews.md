@@ -6,7 +6,8 @@
   whose `profiles.created_at` is within 30 days. Their *team leader*
   (`teams.leader_user_id` over `team_members`, `agent_review_leads`)
   picks up to **three** of their conversations from those 30 days: a call
-  with a finished transcript (`calls.user_id`) or a chat they wrote in
+  (`calls.user_id`) with a playable recording (`pbx_recording_playable`)
+  or a finished transcript, 412, or a chat they wrote in
   (`messages.sender_id`). Readers: the leader, the reviewer, owners,
   admins and anyone with an HR role (`hr_team_members`, 200;
   `agent_review_sees_all`). The agent never reads their own reviews.
@@ -73,3 +74,11 @@
   partial) serves the candidate list's chat scan; built `CONCURRENTLY`
   like 382's, and 403 refuses to finish over an INVALID one (drop it with
   `DROP INDEX CONCURRENTLY`, then apply 403 again).
+- **Calls without a transcript (412).** `agent_review_candidates` offers
+  a call whose recording is playable even with no transcript, flagged
+  `has_transcript: false`; the analyse route answers 409 `no_transcript`
+  for it before any model call. `agent_review_create` needs a finished
+  transcript only when the review carries AI text; without it the call's
+  recording must be playable (or its transcript readable), else
+  `recording_unavailable`. 403 carries 412's two function bodies, so
+  re-applying 403 never undoes 412: change both together.

@@ -221,6 +221,31 @@ describe('POST /api/agent-reviews/analyse', () => {
     });
   });
 
+  it('is 409 for a call offered without a transcript, with no model call (412)', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: {
+        calls: [
+          {
+            id: CALL,
+            happened_at: WINDOW,
+            direction: 'inbound',
+            talk_seconds: 60,
+            has_transcript: false,
+          },
+        ],
+        chats: [],
+        window_starts_at: WINDOW,
+        reviews: 0,
+      },
+      error: null,
+    });
+    const res = await post({ agentId: AGENT, kind: 'call', targetId: CALL });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('no_transcript');
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(mocks.generateReply).not.toHaveBeenCalled();
+  });
+
   it('is refused below team leader', async () => {
     as('agent');
     expect(

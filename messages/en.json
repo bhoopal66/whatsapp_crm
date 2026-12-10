@@ -16204,7 +16204,7 @@
     "reviewing": "Review a conversation of {name}",
     "cancel": "Cancel",
     "pickConversation": "Pick one of their conversations from their first 30 days",
-    "noCandidates": "No calls with a transcript and no chats from their first 30 days are left to review.",
+    "noCandidates": "No calls with a recording and no chats from their first 30 days are left to review.",
     "candidatesFailed": "Couldn't load their conversations. Try again.",
     "inbound": "they called us",
     "outbound": "we called",
@@ -16228,7 +16228,11 @@
       "already_reviewed": "This conversation has already been reviewed.",
       "not_new_agent": "This agent is past their first 30 days.",
       "bad_analysis": "The AI report has expired. Analyse again, or save without it.",
-      "transcript_gone": "This call's transcript is no longer available, so it can't be reviewed."
-    }
+      "transcript_gone": "This call's transcript is no longer available, so it can't be reviewed.",
+      "recording_unavailable": "This call's recording can no longer be played (held, erased or past retention), so it can't be reviewed."
+    },
+    "listen": "Listen to the call",
+    "noTranscriptNote": "This call has no transcript, so the AI can't analyse it. Listen to the recording, then give your score and notes.",
+    "recordingOnly": "recording only"
   }
 }

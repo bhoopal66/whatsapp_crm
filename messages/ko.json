@@ -16204,7 +16204,7 @@
     "reviewing": "{name}의 대화 리뷰",
     "cancel": "취소",
     "pickConversation": "입사 후 30일 동안의 대화 중 하나를 고르세요",
-    "noCandidates": "리뷰할 수 있는 녹취록 있는 통화나 첫 30일의 채팅이 남아 있지 않습니다.",
+    "noCandidates": "리뷰할 수 있는 녹음된 통화나 첫 30일의 채팅이 남아 있지 않습니다.",
     "candidatesFailed": "대화를 불러오지 못했습니다. 다시 시도하세요.",
     "inbound": "고객이 전화함",
     "outbound": "우리가 전화함",
@@ -16228,7 +16228,11 @@
       "already_reviewed": "이 대화는 이미 리뷰되었습니다.",
       "not_new_agent": "이 상담원은 입사 후 30일이 지났습니다.",
       "bad_analysis": "AI 보고서가 만료되었습니다. 다시 분석하거나 보고서 없이 저장하세요.",
-      "transcript_gone": "이 통화의 녹취록을 더 이상 사용할 수 없어 리뷰할 수 없습니다."
-    }
+      "transcript_gone": "이 통화의 녹취록을 더 이상 사용할 수 없어 리뷰할 수 없습니다.",
+      "recording_unavailable": "이 통화의 녹음을 더 이상 재생할 수 없어(보류, 삭제 또는 보관 기간 만료) 리뷰할 수 없습니다."
+    },
+    "listen": "통화 듣기",
+    "noTranscriptNote": "이 통화는 녹취록이 없어 AI가 분석할 수 없습니다. 녹음을 듣고 점수와 메모를 남기세요.",
+    "recordingOnly": "녹음만 있음"
   }
 }

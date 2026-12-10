@@ -404,8 +404,9 @@ AS $$
 $$;
 
 -- A new agent's conversations from their first 30 days that the caller
--- (their team leader) may pick: calls with a finished transcript, and
--- chats they wrote in. Not yet reviewed; newest first; no text.
+-- (their team leader) may pick: calls with a playable recording or a
+-- finished transcript (412; this body is also 412's, so re-applying this
+-- file never undoes it), and chats they wrote in. Not yet reviewed; newest first; no text.
 CREATE OR REPLACE FUNCTION public.agent_review_candidates(p_agent uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -431,12 +432,23 @@ BEGIN
     'calls', coalesce((
       SELECT jsonb_agg(jsonb_build_object(
                'id', c.id, 'happened_at', c.started_at, 'direction', c.direction,
-               'talk_seconds', c.talk_seconds) ORDER BY c.started_at DESC)
-        FROM (SELECT c.* FROM calls c
-                JOIN call_transcripts t ON t.call_id = c.id AND t.account_id = c.account_id
+               'talk_seconds', c.talk_seconds, 'status', c.status,
+               'recording_state', c.recording_state,
+               'has_transcript', c.has_transcript) ORDER BY c.started_at DESC)
+        -- A call the leader can listen to (a playable recording) or read (a
+        -- finished transcript), 412: the AI report needs the transcript, a
+        -- review does not.
+        FROM (SELECT c.*,
+                     EXISTS (SELECT 1 FROM call_transcripts t
+                              WHERE t.call_id = c.id AND t.account_id = c.account_id
+                                AND t.status = 'done') AS has_transcript
+                FROM calls c
                WHERE c.account_id = v_account AND c.user_id = p_agent
                  AND c.direction <> 'internal'
-                 AND t.status = 'done'
+                 AND (pbx_recording_playable(c.id)
+                      OR EXISTS (SELECT 1 FROM call_transcripts t
+                                  WHERE t.call_id = c.id AND t.account_id = c.account_id
+                                    AND t.status = 'done'))
                  AND c.started_at >= v_from AND c.started_at < v_from + interval '30 days'
                  AND NOT EXISTS (SELECT 1 FROM agent_reviews r
                                   WHERE r.account_id = v_account AND r.agent_id = p_agent
@@ -545,13 +557,24 @@ BEGIN
   -- not deleted by retention, an erasure or the call's delete. Saved
   -- after that delete, nothing would clear the words again. SHARE holds
   -- off a delete or a new body until this commits.
-  IF p_kind = 'call' THEN
+  -- Without AI text (412) there are no words to clear: the leader listened
+  -- to the call, so its recording must be playable now, or its transcript
+  -- readable.
+  IF p_kind = 'call'
+     AND (p_insights IS NOT NULL OR p_ai_coaching IS NOT NULL OR p_ai_score IS NOT NULL) THEN
     PERFORM 1 FROM call_transcripts t
      WHERE t.call_id = p_target AND t.account_id = p_account
        AND t.status = 'done' AND t.body IS NOT NULL
        FOR SHARE OF t;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'transcript_gone' USING ERRCODE = '22023';
+    END IF;
+  ELSIF p_kind = 'call' THEN
+    IF NOT pbx_recording_playable(p_target)
+       AND NOT EXISTS (SELECT 1 FROM call_transcripts t
+                        WHERE t.call_id = p_target AND t.account_id = p_account
+                          AND t.status = 'done' AND t.body IS NOT NULL) THEN
+      RAISE EXCEPTION 'recording_unavailable' USING ERRCODE = '22023';
     END IF;
   END IF;
 

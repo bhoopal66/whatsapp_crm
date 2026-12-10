@@ -109,11 +109,17 @@ export function RecordingPlayer({
   call,
   dealId,
   autoStart = false,
+  showTranscript = true,
 }: {
   call: TimelineCall;
   dealId: string | null;
   /** Start playing on mount: the press that mounted it was the Play. */
   autoStart?: boolean;
+  /**
+   * The transcript and its panels under the player. Agent reviews (412)
+   * turn it off: the review has its own analysis.
+   */
+  showTranscript?: boolean;
 }) {
   const t = useTranslations('CustomerTimeline');
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -642,7 +648,8 @@ export function RecordingPlayer({
         )}
       </div>
       {/* Its text (357): an agent and up, or a call reviewer; the route decides. */}
-      {!held &&
+      {showTranscript &&
+        !held &&
         !!accountRole &&
         (hasMinRole(accountRole, 'agent') || reviewsAllCalls) && (
           <CallTranscript callId={call.id} />
