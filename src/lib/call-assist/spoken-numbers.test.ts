@@ -92,6 +92,16 @@ describe('maskSpokenNumbers: numbers the speech service wrote down', () => {
       'నంబర్ పరయు [NUMBER]\nशरीन',
     ],
     [
+      'Urdu, the start lost, six digits left',
+      'नंबर कर दीजिए पपर पांच से फरी दीजिए ठीक है चार सात पपर ठीक है दो पांच दो ठीक है मैं',
+      'नंबर कर दीजिए पपर पांच से फरी दीजिए ठीक है [NUMBER] ठीक है मैं',
+    ],
+    [
+      'Malayalam, English digits in Telugu letters',
+      'పరయు నాయేన్ సేవేన్ పళ్ ఓకే సార్ పైవు పోర్ ఓకే సార్ వన్ ఏట్ నాయేన్ సిట్సుతీ పైవు నాయేన్\nसेरीयान',
+      'పరయు [NUMBER]\nसेरीयान',
+    ],
+    [
       'Tamil in Telugu letters',
       'నంబర్ సొల్లంగళ ఉన్పద ఏళు ఉన్డు ఆఇందు ఏట్టు ఇరందు ఏళు ఆఇందు ఏళు ఏళు సరి సార్ నాం',
       'నంబర్ సొల్లంగళ [NUMBER] సరి సార్ నాం',
@@ -157,6 +167,7 @@ describe('maskSpokenNumbers: what a report needs is kept', () => {
     'between 10:30 and 11:45 on 12/10/2026',
     'from 2023 to 2024 and 2025',
     'between 150 and 200 clients',
+    'one, two, three, four or five',
     'two or three days, four or five people',
     'एक काम कर दो, एक बार फिर भेज दो',
     'ठीक है सर, एक मिनट. हां जी, दो दिन में, ओके सर',

@@ -27,9 +27,11 @@ export const SPOKEN_NUMBER_MASK = '[NUMBER]';
  * fifteen. Seven leaves room for three that were lost; fewer left over
  * identify nobody. SURE_DIGITS of them must be plain number words or
  * digits: the rest may be words run together or a lone word in between
- * (a digit misheard).
+ * (a digit misheard). Six plain ones read out one at a time are enough:
+ * people say amounts and times another way.
  */
 const MIN_DIGITS = 7;
+const MIN_ONE_BY_ONE = 6;
 const SURE_DIGITS = 5;
 
 // ---------- The words ----------
@@ -46,7 +48,7 @@ const ONE_DIGIT = words(`
   sero isa dalawa tatlo apat lima anim pito walo siyam
   zéro un deux trois quatre cinq sept huit neuf
   ноль нуль один два три четыре пять шесть семь восемь девять
-  शून्य सिफर शफर जीरो जेरो झीरो सेरो एक दो तीन चार पांच पाच छह छः छ छे सात आठ आट नौ
+  शून्य सिफर शफर पपर जीरो जेरो झीरो सेरो एक दो तीन चार पांच पाच छह छः छ छे सात आठ आट नौ
   पच दोन सहा नऊ दुई वन ओन टू थ्री त्री फोर फौर फाइव सिक्स सेवन सेवम एट आइट एइट एयिट नाइन
   नयन नान नीन नन ओह
   صفر سفر زيرو واحد واحدة اثنان اثنين اتنين ثنين ثلاثة ثلاث تلاتة تلات اربعة
@@ -58,7 +60,7 @@ const ONE_DIGIT = words(`
   பூஜ்ஜியம் பூஜ்யம் சைபர் சீரோ ஒன்று ஒண்ணு இரண்டு ரெண்டு மூன்று மூணு நான்கு ஐந்து அஞ்சு
   ஆறு ஏழு ஒன்பது ஒம்பது ஒம்போது திரீ போர் பைவ் சிக்ஸ் செவன் எய்ட் ஏஐட்
   సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఏడు ఎనిమిది తొమ్మిది సెవెన్
-  పూజి పూజియం రండు నాలి అంజ అంజి ఉన్డు ఇరందు ఇరండు ఆఇందు ఉన్పదు
+  పూజి పూజియం రండు నాలి అంజ అంజి ఉన్డు ఇరందు ఇరండు ఆఇందు ఉన్పదు నాయేన్
   ಸೊನ್ನೆ ಒಂದು ಎರಡು ಮೂರು ನಾಲ್ಕು ಏಳು ಒಂಬತ್ತು
   দুই ছয় নয় ওয়ান ফাইভ সেভেন
   બે ત્રણ નવ
@@ -388,6 +390,8 @@ interface Run {
   last: number;
   digits: number;
   sure: number;
+  /** How many of the sure ones were said or written on their own. */
+  ones: number;
   /** Digits of its last part: what the next part is compared with. */
   tail: number;
   /** Nothing but years: "2025 and 2026". */
@@ -425,6 +429,7 @@ export function maskSpokenNumbers(text: string): string {
       last: i,
       digits: t.digits,
       sure: t.sure ? t.digits : 0,
+      ones: t.sure && t.digits === 1 ? 1 : 0,
       tail: t.digits,
       years: t.year,
     };
@@ -438,6 +443,7 @@ export function maskSpokenNumbers(text: string): string {
       tokens[last.last]!.digits === 1 && next.digits === 1 ? between : 0;
     last.digits += next.digits + misheard;
     last.sure += next.sure;
+    last.ones += next.ones;
     last.tail = last.digits;
     last.last = next.last;
     last.years &&= next.years;
@@ -457,6 +463,7 @@ export function maskSpokenNumbers(text: string): string {
     last.last = next.last;
     last.digits += next.digits;
     last.sure += next.sure;
+    last.ones += next.ones;
     last.tail = next.digits;
     last.years &&= next.years;
   }
@@ -464,7 +471,8 @@ export function maskSpokenNumbers(text: string): string {
   let out = '';
   let at = 0;
   for (const r of runs) {
-    if (r.digits < MIN_DIGITS || r.sure < SURE_DIGITS || r.years) continue;
+    const enough = r.digits >= MIN_DIGITS || r.ones >= MIN_ONE_BY_ONE;
+    if (!enough || r.sure < SURE_DIGITS || r.years) continue;
     out += text.slice(at, tokens[r.first]!.start) + SPOKEN_NUMBER_MASK;
     at = tokens[r.last]!.end;
   }
