@@ -16209,7 +16209,6 @@
     "candidatesFailed": "대화를 불러오지 못했습니다. 다시 시도하세요.",
     "inbound": "고객이 전화함",
     "outbound": "우리가 전화함",
-    "minutes": "약 {minutes}분",
     "agentMessages": "{count, plural, one {상담원 메시지 #개} other {상담원 메시지 #개}}",
     "analyse": "AI로 분석",
     "analyseAgain": "다시 분석",
@@ -16234,6 +16233,93 @@
     },
     "listen": "통화 듣기",
     "noTranscriptNote": "이 통화는 녹취록이 없어 AI가 분석할 수 없습니다. 녹음을 듣고 점수와 메모를 남기세요.",
-    "recordingOnly": "녹음만 있음"
+    "recordingOnly": "녹음만 있음",
+    "auto": {
+      "title": "자동 통화 리뷰",
+      "switchLabel": "신규 상담원의 통화를 자동으로 리뷰",
+      "what": "AI가 매일 입사 후 30일 이내인 상담원마다 통화를 최대 {count}개 리뷰합니다. 1분 이상 대화한 통화 중 가장 긴 것을 고릅니다. 상담원을 10점 만점으로 평가하고 코칭 메모를 작성합니다.",
+      "privacy": "녹음은 자체 서버에서 텍스트로 변환되며 서버 밖으로 나가지 않습니다. 텍스트는 점수를 매기기 위해 {provider}에 전송되며, 인식된 전화번호와 신분증 번호는 가려집니다.",
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic (Claude)",
+        "deepseek": "DeepSeek(중국에서 호스팅)",
+        "none": "사용 중인 AI 제공업체"
+      },
+      "loading": "자동 통화 리뷰를 불러오는 중…",
+      "loadFailed": "자동 통화 리뷰를 불러오지 못했습니다.",
+      "tryAgain": "다시 시도",
+      "saveFailed": "변경 사항을 저장하지 못했습니다. 다시 시도하세요.",
+      "status": {
+        "off": "꺼져 있습니다. 리뷰 중인 통화가 없습니다.",
+        "offAsk": "꺼져 있습니다. 소유자나 관리자가 켤 수 있습니다.",
+        "beforeOn": "켜기 전에 확인하세요: {reason}",
+        "pausedSince": "{when}부터 일시 중지되었습니다.",
+        "goesOn": "문제가 해결되면 자동으로 다시 시작됩니다.",
+        "starting": "켜져 있습니다. 5분 안에 첫 확인이 시작됩니다. 최근 7일을 최신 날짜부터 먼저 리뷰하므로 앞으로 몇 시간에 걸쳐 점수가 표시됩니다.",
+        "stalled": "{when} 이후로 실행된 작업이 없습니다. 서버의 백그라운드 작업이 중단되었을 수 있습니다.",
+        "running": "켜져 있습니다. 마지막 확인: {when}."
+      },
+      "waiting": "{count, plural, one {통화 #개 대기 중} other {통화 #개 대기 중}}",
+      "failed": "{count, plural, one {통화 #개를 리뷰하지 못함} other {통화 #개를 리뷰하지 못함}}",
+      "retry": "다시 시도하기",
+      "retryFailed": "통화를 대기열에 다시 넣지 못했습니다. 다시 시도하세요.",
+      "retryTooOld": "14일이 지난 통화라서 다시 시도할 수 없습니다.",
+      "lowestFirst": "평균이 낮은 순입니다.",
+      "noAgents": "최근 30일 동안 합류한 사람이 없습니다.",
+      "joinedDay": "{date} 합류, 30일 중 {day}일째",
+      "joinedOver": "{date} 합류, 첫 30일 종료",
+      "calls": "{count, plural, one {통화 #개} other {통화 #개}}",
+      "recent": "최근 7일:",
+      "agentWaiting": "{count}개 대기 중",
+      "noScore": "아직 리뷰된 통화가 없습니다",
+      "callsLoading": "통화를 불러오는 중…",
+      "callsFailed": "이 상담원의 통화를 불러오지 못했습니다.",
+      "noCalls": "아직 선택된 통화가 없습니다.",
+      "scoresOnly": "점수는 볼 수 있습니다. 보고서와 녹음은 해당 통화를 열 수 있는 사람만 열 수 있습니다.",
+      "states": {
+        "queued": "대기 중",
+        "working": "리뷰 중",
+        "failed": "리뷰하지 못함: {reason}",
+        "skipped": "제외됨: {reason}"
+      },
+      "report": "보고서",
+      "reportFailed": "AI 보고서를 불러오지 못했습니다.",
+      "reportGone": "보고서가 녹음과 함께 삭제되었습니다.",
+      "laterScore": "이 통화는 나중에 다시 분석되었으며 그 보고서의 점수는 {report}점입니다. 평균에는 첫 점수인 {score}점이 반영됩니다.",
+      "pauses": {
+        "speech_not_set_up": "이 서버에 음성 텍스트 변환 서비스가 아직 설정되지 않았습니다.",
+        "speech_not_own": "음성 텍스트 변환 주소가 자체 네트워크 밖에 있습니다. 녹음은 네트워크 안에만 있어야 합니다.",
+        "speech_unreachable": "음성 텍스트 변환 서비스가 응답하지 않습니다.",
+        "speech_refused": "음성 텍스트 변환 서비스가 키를 거부했습니다.",
+        "speech_failing": "음성 텍스트 변환 서비스가 통화 3개를 연속으로 처리하지 못했습니다.",
+        "ai_off": "AI 상담원 설정에서 AI가 꺼져 있습니다.",
+        "ai_key": "AI 상담원 설정에 저장된 AI 키가 작동하지 않습니다.",
+        "ai_balance": "AI 계정에 잔액이 없습니다. 제공업체에서 충전하세요.",
+        "ai_spend_cap": "오늘의 AI 지출 한도에 도달했습니다.",
+        "ai_transfer": "개인정보 설정에서 이 AI 제공업체로 고객 텍스트를 보내는 것이 허용되지 않았습니다.",
+        "ai_failing": "AI가 통화 3개를 연속으로 처리하지 못했습니다.",
+        "internal": "시스템에 문제가 발생했습니다."
+      },
+      "skips": {
+        "no_speech": "녹음에 말소리가 없음",
+        "too_few_words": "대화 내용이 너무 적음",
+        "no_conversation": "평가할 만한 실제 대화가 없음",
+        "too_large": "녹음 파일이 너무 큼",
+        "unreadable": "녹음을 읽을 수 없음",
+        "call_gone": "녹음이 삭제됨",
+        "call_moved": "통화 담당자가 다른 사람으로 바뀜",
+        "not_playable": "녹음을 재생할 수 없음",
+        "agent_left": "상담원이 퇴사함",
+        "expired": "14일 넘게 대기함"
+      },
+      "failures": {
+        "speech_failed": "녹음을 텍스트로 변환하지 못함",
+        "ai_failed": "AI가 응답하지 않음",
+        "bad_answer": "AI의 답변을 사용할 수 없음",
+        "internal": "시스템에 문제가 발생함",
+        "interrupted": "리뷰가 세 번 중단됨"
+      },
+      "noReason": "저장된 이유가 없음"
+    }
   }
 }
