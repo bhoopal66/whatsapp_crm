@@ -141,7 +141,7 @@ describe('the panel', () => {
     );
     expect(html).toMatch(/role="switch"[^>]*aria-checked="false"/);
     expect(words(html)).toContain('goes to DeepSeek (hosted in China) for');
-    expect(words(html)).toContain('No one has joined in the last 30 days.');
+    expect(words(html)).toContain('No new agents to show.');
   });
 
   it('off, for someone who cannot manage: no switch, no setup', () => {

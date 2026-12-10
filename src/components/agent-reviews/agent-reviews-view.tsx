@@ -26,6 +26,7 @@ import { AnalysisReport } from '@/components/call-analysis/analysis-report';
 import { RecordingPlayer } from '@/components/contacts/recording-player';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { pickList } from '@/lib/agent-reviews/pick-list';
 import { timelineCall } from '@/lib/agent-reviews/timeline-call';
 import {
   type AgentReview,
@@ -508,31 +509,25 @@ function ReviewComposer({
       ? (candidates?.calls.find((c) => c.id === pick.id) ?? null)
       : null;
 
-  const items: (Pick & { at: string; label: string; detail: string })[] =
-    candidates
-      ? [
-          ...candidates.calls.map((c) => ({
-            kind: 'call' as const,
-            id: c.id,
-            at: c.happened_at,
-            label: t('callOn', { when: when(c.happened_at) }),
-            detail: [
-              t(c.direction === 'outbound' ? 'outbound' : 'inbound'),
-              c.talk_seconds ? formatDuration(c.talk_seconds) : null,
-              c.has_transcript === false ? t('recordingOnly') : null,
-            ]
-              .filter(Boolean)
-              .join(' · '),
-          })),
-          ...candidates.chats.map((c) => ({
-            kind: 'chat' as const,
-            id: c.id,
-            at: c.happened_at,
-            label: t('chatOn', { when: when(c.happened_at) }),
-            detail: t('agentMessages', { count: c.agent_messages }),
-          })),
-        ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-      : [];
+  const items: (Pick & { label: string; detail: string })[] = candidates
+    ? pickList(candidates).map((c) => ({
+        kind: c.kind,
+        id: c.id,
+        label: t(c.kind === 'call' ? 'callOn' : 'chatOn', {
+          when: when(c.happened_at),
+        }),
+        detail:
+          c.kind === 'chat'
+            ? t('agentMessages', { count: c.agent_messages })
+            : [
+                t(c.direction === 'outbound' ? 'outbound' : 'inbound'),
+                c.talk_seconds ? formatDuration(c.talk_seconds) : null,
+                c.has_transcript === false ? t('recordingOnly') : null,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+      }))
+    : [];
 
   return (
     <section className="bg-card space-y-3 rounded-lg border p-3">
