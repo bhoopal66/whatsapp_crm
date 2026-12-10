@@ -71,6 +71,16 @@ describe('maskSpokenNumbers: numbers the speech service wrote down', () => {
       'నంబర పరయు 7 8 4 4 0 6 4 6 4 0 4 6 2 శరి సార',
       'నంబర పరయు [NUMBER] శరి సార',
     ],
+    [
+      'Malayalam in Telugu letters, read in twos and threes',
+      'నమ్బర పరయు సిరో భాఇవ సిరో ఓకే సా పోర్ సిరో ఓకే సా సిక్సదు\nఓకే సా సిరో ఏటు త్రి సార్ న్యాన',
+      'నమ్బర పరయు [NUMBER] సార్ న్యాన',
+    ],
+    [
+      'Urdu, its zeros run into the word before',
+      'आपका नंबर कर ल फफर पांच आठ चठफर नौ छ ठीक हैफर चार च ठीक है',
+      'आपका नंबर कर ल [NUMBER] च ठीक है',
+    ],
   ])('%s', (_, heard, masked) => {
     expect(maskSpokenNumbers(heard)).toBe(masked);
   });

@@ -37,32 +37,31 @@ const SURE_DIGITS = 5;
 const words = (s: string) => s.trim().split(/\s+/);
 
 /** One digit each, in the language's own words and in English written in
- *  its script. Spellings the recogniser really wrote are in here too. */
+ *  its script. Spellings the recogniser really wrote are in here too. The
+ *  Indian scripts are folded into one (`fold`), so a word that several
+ *  languages share is listed once. */
 const ONE_DIGIT = words(`
   zero o oh nought one two three four five six seven eight nine
   ek teen chaar char paanch panch chhe chah saat aath nau
   sero isa dalawa tatlo apat lima anim pito walo siyam
   zéro un deux trois quatre cinq sept huit neuf
   ноль нуль один два три четыре пять шесть семь восемь девять
-  शून्य सिफर शफर जीरो जेरो एक दो तीन चार पांच पाच छह छः छ छे छै सात आठ आट नौ
-  दोन सहा नऊ दुई वन ओन टू थ्री त्री फोर फौर फाइव सिक्स सेवन सेवेन सेवम एट आइट एइट
-  नाइन नान नीन नन ओह
+  शून्य सिफर शफर जीरो जेरो झीरो सेरो एक दो तीन चार पांच पाच छह छः छ छे सात आठ आट नौ
+  दोन सहा नऊ दुई वन ओन टू थ्री त्री फोर फौर फाइव सिक्स सेवन सेवम एट आइट एइट एयिट नाइन
+  नयन नान नीन नन ओह
   صفر سفر زيرو واحد واحدة اثنان اثنين اتنين ثنين ثلاثة ثلاث تلاتة تلات اربعة
   اربع خمسة خمس ستة ست سبعة سبع ثمانية ثمان تمانية تمنية تسعة تسع
   زیرو ایک دو تین چار پانچ چھ چھے سات آٹھ نو ون ٹو تھری فور فائیو سکس سیون ایٹ نائن
   یک سه چهار پنج شش هفت هشت نه یو دوه درې څلور پنځه شپږ اووه اته نهه
-  പൂജ്യം സീറോ ജീരോ ഒന്ന് രണ്ട് മൂന്ന് നാല് അഞ്ച് ആറ് ഏഴ് എട്ട് ഒമ്പത് ഒൻപത്
-  വൺ ടു ത്രീ ഫോർ ഫൂർ ഫൈവ് ഫീവ് സിക്സ് സെവൻ സേവന എയ്റ്റ് എയിറ്റ് ഏറ്റ് നയൻ നൈൻ നീൻ
-  பூஜ்ஜியம் பூஜ்யம் சைபர் ஜீரோ ஜெரோ சீரோ ஒன்று ஒண்ணு இரண்டு ரெண்டு மூன்று மூணு
-  நான்கு நாலு ஐந்து அஞ்சு ஆறு ஏழு எட்டு ஒன்பது ஒம்பது ஒம்போது
-  ஒன் வன் டூ த்ரீ திரீ போர் பைவ் சிக்ஸ் செவன் எயிட் எய்ட் ஏஐட் ஏட் நைன் நீன்
-  సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది
-  జీరో వన్ టూ త్రీ ఫోర్ ఫైవ్ సిక్స్ సెవెన్ సెవన్ ఎయిట్ నైన్
-  ಸೊನ್ನೆ ಒಂದು ಎರಡು ಮೂರು ನಾಲ್ಕು ಐದು ಆರು ಏಳು ಎಂಟು ಒಂಬತ್ತು
-  ಜೀರೋ ಝೀರೋ ಒನ್ ವನ್ ಟೂ ತ್ರೀ ಫೋರ್ ಫೈವ್ ಸಿಕ್ಸ್ ಸೆವೆನ್ ಸೆವನ್ ಎಯ್ಟ್ ಏಟ್ ನೈನ್
-  শূন্য এক দুই তিন চার পাঁচ ছয় সাত আট নয় জিরো ওয়ান টু থ্রি ফোর ফাইভ সিক্স সেভেন এইট নাইন
-  શૂન્ય એક બે ત્રણ ચાર પાંચ છ સાત આઠ નવ ઝીરો વન ટુ થ્રી ફોર ફાઇવ સિક્સ સેવન એઇટ નાઇન
-  ਸਿਫ਼ਰ ਜ਼ੀਰੋ ਇੱਕ ਦੋ ਤਿੰਨ ਚਾਰ ਪੰਜ ਛੇ ਸੱਤ ਅੱਠ ਨੌਂ ਵਨ ਟੂ ਥ੍ਰੀ ਫੋਰ ਫਾਈਵ ਸਿਕਸ ਸੈਵਨ ਏਟ ਨਾਈਨ
+  പൂജ്യം സീറോ ഒന്ന് രണ്ട് മൂന്ന് നാല് അഞ്ച് ആറ് ഏഴ് എട്ട് ഒമ്പത് ഒൻപത്
+  വൺ ഫൂർ ഫൈവ് ഫീവ് എയ്റ്റ് ഏറ്റ് നൈൻ
+  பூஜ்ஜியம் பூஜ்யம் சைபர் சீரோ ஒன்று ஒண்ணு இரண்டு ரெண்டு மூன்று மூணு நான்கு ஐந்து அஞ்சு
+  ஆறு ஏழு ஒன்பது ஒம்பது ஒம்போது திரீ போர் பைவ் சிக்ஸ் செவன் எய்ட் ஏஐட்
+  సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఏడు ఎనిమిది తొమ్మిది సెవెన్
+  ಸೊನ್ನೆ ಒಂದು ಎರಡು ಮೂರು ನಾಲ್ಕು ಏಳು ಒಂಬತ್ತು
+  দুই ছয় নয় ওয়ান ফাইভ সেভেন
+  બે ત્રણ નવ
+  ਇੱਕ ਪੰਜ ਸੱਤ ਅੱਠ ਨੌਂ ਸਿਕਸ
   බින්දුව බිංදුව එක දෙක තුන හතර පහ හය හත අට නවය
 `);
 
@@ -117,10 +116,12 @@ const UNITS = words(`
 
 /**
  * The nine Indian scripts from Devanagari to Malayalam share one layout,
- * 128 code points each, so one table folds them all: long i and u to the
- * short ones, ai and the short and open e to e, the short and open o to o.
- * The signs a spelling may leave out (nasal signs, visarga, nukta, the
- * Gurmukhi addak) are dropped.
+ * 128 code points each, so a word is read as Devanagari whichever it is
+ * written in: the recogniser writes Malayalam in Telugu letters, say. The
+ * table folds what spellings differ in: long i and u to the short ones, ai
+ * and the short and open e to e, the short and open o to o, Tamil's second
+ * n and the southern hard r to the plain ones. Signs a spelling may leave
+ * out (nasal signs, visarga, nukta, the Gurmukhi addak) are dropped.
  */
 const INDIC_FIRST = 0x900;
 const INDIC_LAST = 0xd7f;
@@ -132,6 +133,8 @@ const INDIC_SAME = new Map([
   [0x10, 0x0f],
   [0x11, 0x13],
   [0x12, 0x13],
+  [0x29, 0x28],
+  [0x31, 0x30],
   [0x40, 0x3f],
   [0x42, 0x41],
   [0x45, 0x47],
@@ -141,11 +144,23 @@ const INDIC_SAME = new Map([
   [0x4a, 0x4b],
 ]);
 const INDIC_DROPPED = new Set([0x01, 0x02, 0x03, 0x3c, 0x70, 0x71]);
-const VIRAMA = 0x4d;
+/** Malayalam's final consonants, one letter each: n, n, r, l, l. */
+const MALAYALAM_FINALS = new Map([
+  [0xd7a, '\u{923}\u{94d}'],
+  [0xd7b, '\u{928}\u{94d}'],
+  [0xd7c, '\u{930}\u{94d}'],
+  [0xd7d, '\u{932}\u{94d}'],
+  [0xd7e, '\u{933}\u{94d}'],
+]);
+/** A doubled consonant is written single as often. */
+const DOUBLED = /([\u{915}-\u{939}])\u{94d}\1/gu;
+/** So is a word's last virama, or the short u a southern speaker adds. */
+const LAST_SIGN = /(?<=..)[\u{94d}\u{941}]$/u;
 
-/** Letters of other scripts that stand for each other, or for nothing. */
-const SAME = new Map<number, string>([
-  // Arabic, Urdu, Persian: the alefs, ta marbuta, the yas, kaf, the has, waw.
+/** Arabic, Urdu and Persian letters that stand for each other, or for
+ *  nothing: the alefs, ta marbuta, the yas, kaf, the has, waw; tatweel,
+ *  the superscript alef and the joiners. */
+const SAME = new Map([
   [0x623, '\u{627}'],
   [0x625, '\u{627}'],
   [0x622, '\u{627}'],
@@ -159,41 +174,29 @@ const SAME = new Map<number, string>([
   [0x6c1, '\u{647}'],
   [0x6be, '\u{647}'],
   [0x624, '\u{648}'],
-  // Tatweel, the superscript alef and the joiners.
   [0x640, ''],
   [0x670, ''],
   [0x200c, ''],
   [0x200d, ''],
-  // Malayalam's final consonants: one letter, or the letter and a virama.
-  [0xd7a, '\u{d23}\u{d4d}'],
-  [0xd7b, '\u{d28}\u{d4d}'],
-  [0xd7c, '\u{d30}\u{d4d}'],
-  [0xd7d, '\u{d32}\u{d4d}'],
-  [0xd7e, '\u{d33}\u{d4d}'],
 ]);
 
 function foldLetter(c: string): string {
   const cp = c.codePointAt(0)!;
-  const same = SAME.get(cp);
+  const same = SAME.get(cp) ?? MALAYALAM_FINALS.get(cp);
   if (same !== undefined) return same;
   // Arabic vowel signs.
   if (cp >= 0x64b && cp <= 0x65f) return '';
   if (cp < INDIC_FIRST || cp > INDIC_LAST) return c;
   const at = cp & 0x7f;
   if (INDIC_DROPPED.has(at)) return '';
-  const to = INDIC_SAME.get(at);
-  return to === undefined ? c : String.fromCodePoint(cp - at + to);
+  return String.fromCodePoint(INDIC_FIRST + (INDIC_SAME.get(at) ?? at));
 }
 
 /** A word as it is looked up: one spelling for the ways it is written. */
 function fold(word: string): string {
   let out = '';
   for (const c of word.normalize('NFKC').toLowerCase()) out += foldLetter(c);
-  // A virama at the end comes and goes too.
-  const last = out.charCodeAt(out.length - 1);
-  return last >= INDIC_FIRST && last <= INDIC_LAST && (last & 0x7f) === VIRAMA
-    ? out.slice(0, -1)
-    : out;
+  return out.replace(DOUBLED, '$1').replace(LAST_SIGN, '');
 }
 
 const DIGITS_OF = new Map<string, number>([
@@ -212,16 +215,27 @@ const INSIDE = new Map<string, string[]>();
 for (const w of [...DIGITS_OF.keys()].sort((a, b) => b.length - a.length))
   if (w.length >= 3 && !/[a-z]/.test(w))
     INSIDE.set(w[0]!, [...(INSIDE.get(w[0]!) ?? []), w]);
+const LETTER = /\p{L}/u;
+/** Urdu's zero, "sifar", which loses its start to the word before. */
+const SIFAR_END = fold('फर');
 
 /** Digits in a word that starts with a number word and is mostly number
- *  words run together ("सिक्सटट", "पाचफर"); 0 for any other word. */
+ *  words run together ("सिक्सटट", "पाचफर"), letters left over being one
+ *  more; 0 for any other word. */
 function gluedDigits(w: string): number {
   let digits = 0;
   let covered = 0;
+  let rest = false;
   for (let i = 0; i < w.length;) {
     const hit = INSIDE.get(w[i]!)?.find((n) => w.startsWith(n, i));
-    if (!hit && i === 0) return 0;
-    digits += hit ? DIGITS_OF.get(hit)! : 0;
+    if (!hit && i === 0) return w.endsWith(SIFAR_END) ? 1 : 0;
+    if (hit) {
+      digits += DIGITS_OF.get(hit)!;
+      rest = false;
+    } else if (!rest && LETTER.test(w[i]!)) {
+      digits += 1;
+      rest = true;
+    }
     covered += hit?.length ?? 0;
     i += hit?.length ?? 1;
   }
