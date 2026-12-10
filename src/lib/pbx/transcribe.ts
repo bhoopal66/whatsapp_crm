@@ -47,6 +47,8 @@ export const TRANSCRIPT_PURPOSE = 'call_transcript';
 export const TRANSCRIBE_MAX_BYTES = 25 * 1024 * 1024;
 /** Tries per recording before it is left as failed. */
 export const TRANSCRIBE_MAX_ATTEMPTS = 3;
+/** The most call_transcripts.attempts can hold (its CHECK, 357). */
+const ATTEMPTS_COLUMN_MAX = 10;
 /** Only recordings fetched this recently are transcribed. */
 export const TRANSCRIBE_WINDOW_DAYS = 14;
 /**
@@ -175,6 +177,7 @@ function readUsage(body: unknown): TranscribeUsage | undefined {
 export type TranscribeFailure =
   | 'unreachable'
   | 'refused'
+  | 'unavailable'
   | 'rejected'
   | 'timeout'
   | 'empty'
@@ -249,6 +252,10 @@ export async function transcribeAudio(
   if (res.status === 401 || res.status === 403)
     return { ok: false, code: 'refused', retry: false };
   if (res.status === 413) return { ok: false, code: 'too_large', retry: false };
+  // Our speech server's "not configured", "still loading" or "busy": it
+  // says nothing about the recording.
+  if (res.status === 503)
+    return { ok: false, code: 'unavailable', retry: true };
   if (!res.ok)
     return {
       ok: false,
@@ -407,6 +414,124 @@ export function dueCandidates(
   return out;
 }
 
+type RecordingToTranscribe = Pick<
+  Candidate,
+  'callId' | 'accountId' | 'storagePath' | 'bytes' | 'attempts'
+>;
+
+export type TranscribeRecordingResult =
+  | { ok: true }
+  | {
+      ok: false;
+      code: TranscribeFailure | 'no_audio' | 'gone';
+      retry: boolean;
+    };
+
+/**
+ * Writes one recording down: claims its call_transcripts row, sends the
+ * audio, and saves the text or the failure's code. The caller has checked
+ * that the recording may be played. Shared by the phone system's step and
+ * the automatic call reviews (413).
+ *
+ * 'gone': the row could not be claimed and nothing was sent. `retry` is
+ * false when the recording was erased this moment, true when the database
+ * refused for any other reason, which says nothing about the recording.
+ * Throws when the outcome cannot be saved.
+ */
+export async function transcribeRecording(
+  db: SupabaseClient,
+  cfg: TranscribeConfig,
+  c: RecordingToTranscribe,
+  opts: {
+    /** Asked just before sending: the download has used some of the time. */
+    timeoutMs: () => number;
+    fetcher?: typeof fetch;
+    transferCheck?: Parameters<typeof assertAiTransfer>[4];
+  }
+): Promise<TranscribeRecordingResult> {
+  // Claim it: the attempt counts before anything is sent.
+  const { error: claimError } = await db.from('call_transcripts').upsert(
+    {
+      call_id: c.callId,
+      account_id: c.accountId,
+      status: 'working',
+      body: null,
+      attempts: nextAttempt(c),
+      error: null,
+      model: cfg.model,
+    },
+    { onConflict: 'call_id' }
+  );
+  // A recording erased this moment takes its row's parent.
+  if (claimError)
+    return { ok: false, code: 'gone', retry: claimError.code !== '23503' };
+
+  if (cfg.destination === 'openai') {
+    try {
+      await assertAiTransfer(
+        { accountId: c.accountId, provider: 'openai' },
+        TRANSCRIPT_PURPOSE,
+        cfg.model,
+        c.bytes ?? 0,
+        opts.transferCheck
+      );
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+      await settle(db, c, {
+        status: 'failed',
+        error: 'transfer_refused',
+        final: true,
+      });
+      return { ok: false, code: 'transfer_refused', retry: false };
+    }
+  }
+
+  const { data: blob, error: dlError } = await db.storage
+    .from(RECORDING_BUCKET)
+    .download(c.storagePath);
+  if (dlError || !blob) {
+    await settle(db, c, { status: 'failed', error: 'no_audio' });
+    return { ok: false, code: 'no_audio', retry: true };
+  }
+  const audio = new Uint8Array(await blob.arrayBuffer());
+  const name = c.storagePath.split('/').pop() || 'recording.mp3';
+  const result = await transcribeAudio(cfg, audio, name, {
+    timeoutMs: opts.timeoutMs(),
+    fetcher: opts.fetcher,
+  });
+  if (cfg.destination === 'openai')
+    await logTranscribeUsage(db, cfg, c.accountId, result);
+  if (!result.ok) {
+    await settle(db, c, {
+      status: 'failed',
+      error: result.code,
+      final: !result.retry,
+    });
+    return { ok: false, code: result.code, retry: result.retry };
+  }
+  const { error: saveError } = await db
+    .from('call_transcripts')
+    .update({
+      status: 'done',
+      body: result.text,
+      language: result.language,
+      error: null,
+    })
+    .eq('call_id', c.callId)
+    .eq('account_id', c.accountId);
+  if (saveError)
+    throw new Error(`call_transcripts save failed: ${saveError.message}`);
+  return { ok: true };
+}
+
+/**
+ * This try's number, as the column can hold it: the automatic reviews try
+ * a call again for as long as the speech service is down.
+ */
+function nextAttempt(c: Pick<Candidate, 'attempts'>): number {
+  return Math.min(ATTEMPTS_COLUMN_MAX, Math.max(1, c.attempts + 1));
+}
+
 /**
  * The phone system cron's `transcripts` step: at most one recording per
  * run (a transcription takes tens of seconds), and none once the run's
@@ -547,87 +672,24 @@ export async function transcribePendingRecordings(input: {
         summary.failed += 1;
         continue;
       }
-      // Claim it: the attempt counts before anything is sent.
-      const { error: claimError } = await db.from('call_transcripts').upsert(
-        {
-          call_id: c.callId,
-          account_id: c.accountId,
-          status: 'working',
-          body: null,
-          attempts: c.attempts + 1,
-          error: null,
-          model: cfg.model,
-        },
-        { onConflict: 'call_id' }
-      );
-      // A recording erased this moment takes its row's parent: skip it.
-      if (claimError) {
+      const result = await transcribeRecording(db, cfg, c, {
+        timeoutMs: () =>
+          Math.max(10_000, Math.min(deadline - now() - 5_000, 120_000)),
+        fetcher: input.fetcher,
+        transferCheck: input.transferCheck,
+      });
+      if (!result.ok && result.code === 'gone') {
         summary.skipped += 1;
         continue;
       }
-
-      if (cfg.destination === 'openai') {
-        try {
-          await assertAiTransfer(
-            { accountId: c.accountId, provider: 'openai' },
-            TRANSCRIPT_PURPOSE,
-            cfg.model,
-            c.bytes ?? 0,
-            input.transferCheck
-          );
-        } catch (err) {
-          if (!(err instanceof AiError)) throw err;
-          await settle(db, c, {
-            status: 'failed',
-            error: 'transfer_refused',
-            final: true,
-          });
-          summary.failed += 1;
-          continue;
-        }
-      }
-
-      const { data: blob, error: dlError } = await db.storage
-        .from(RECORDING_BUCKET)
-        .download(c.storagePath);
-      if (dlError || !blob) {
-        await settle(db, c, { status: 'failed', error: 'no_audio' });
-        summary.failed += 1;
+      if (result.ok) summary.done += 1;
+      else summary.failed += 1;
+      // Nothing was sent for these two, so the run still has its one.
+      if (
+        !result.ok &&
+        (result.code === 'transfer_refused' || result.code === 'no_audio')
+      )
         continue;
-      }
-      const audio = new Uint8Array(await blob.arrayBuffer());
-      const name = c.storagePath.split('/').pop() || 'recording.mp3';
-      const result = await transcribeAudio(cfg, audio, name, {
-        timeoutMs: Math.max(
-          10_000,
-          Math.min(deadline - now() - 5_000, 120_000)
-        ),
-        fetcher: input.fetcher,
-      });
-      if (cfg.destination === 'openai')
-        await logTranscribeUsage(db, cfg, c.accountId, result);
-      if (result.ok) {
-        const { error: saveError } = await db
-          .from('call_transcripts')
-          .update({
-            status: 'done',
-            body: result.text,
-            language: result.language,
-            error: null,
-          })
-          .eq('call_id', c.callId)
-          .eq('account_id', c.accountId);
-        if (saveError)
-          throw new Error(`call_transcripts save failed: ${saveError.message}`);
-        summary.done += 1;
-      } else {
-        await settle(db, c, {
-          status: 'failed',
-          error: result.code,
-          final: !result.retry,
-        });
-        summary.failed += 1;
-      }
       // One per run.
       return 'stop';
     }
@@ -670,7 +732,7 @@ export async function transcribePendingRecordings(input: {
 
 async function settle(
   db: SupabaseClient,
-  c: Candidate,
+  c: Pick<Candidate, 'callId' | 'accountId' | 'attempts'>,
   s: { status: 'failed'; error: string; final?: boolean }
 ): Promise<void> {
   const row: Record<string, unknown> = {
@@ -679,7 +741,7 @@ async function settle(
     status: s.status,
     body: null,
     error: s.error,
-    attempts: s.final ? TRANSCRIBE_MAX_ATTEMPTS : Math.max(1, c.attempts + 1),
+    attempts: s.final ? TRANSCRIBE_MAX_ATTEMPTS : nextAttempt(c),
   };
   const { error } = await db
     .from('call_transcripts')

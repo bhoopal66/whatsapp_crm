@@ -20,6 +20,7 @@ import {
   tidyTranscript,
   transcribeAudio,
   transcribePendingRecordings,
+  transcribeRecording,
 } from './transcribe';
 
 const ENV = {
@@ -128,7 +129,7 @@ describe('transcribeAudio', () => {
     });
     expect(await run(as(new Response('busy', { status: 503 })))).toEqual({
       ok: false,
-      code: 'rejected',
+      code: 'unavailable',
       retry: true,
     });
     expect(await run(as(new Response('bad', { status: 400 })))).toEqual({
@@ -875,5 +876,87 @@ describe('transcription usage', () => {
       op: 'update',
       row: { status: 'done', body: 'Marhaba' },
     });
+  });
+});
+
+describe('transcribeRecording', () => {
+  const cfg = readTranscribeConfig(ENV)!;
+  const recording = {
+    callId: CALL_A,
+    accountId: ACC,
+    storagePath: `account-${ACC}/2026/a.mp3`,
+    bytes: 1000,
+    attempts: 0,
+  };
+  const answer = (r: () => Response) => vi.fn(async () => r()) as typeof fetch;
+
+  /** fakeDb, with the claim refused by the database. */
+  const refusing = (code: string) => {
+    const fake = fakeDb({ recordings: RECS.slice(0, 1) });
+    const from = fake.db.from.bind(fake.db);
+    fake.db.from = ((table: string) => {
+      const q = from(table);
+      if (table === 'call_transcripts')
+        Object.assign(q, { upsert: async () => ({ error: { code } }) });
+      return q;
+    }) as typeof fake.db.from;
+    return fake;
+  };
+
+  it('asks for the time left only once the audio is here', async () => {
+    const { db, download } = fakeDb({});
+    const timeoutMs = vi.fn(() => {
+      expect(download).toHaveBeenCalledTimes(1);
+      return 5000;
+    });
+    expect(
+      await transcribeRecording(db, cfg, recording, {
+        timeoutMs,
+        fetcher: answer(() => Response.json({ text: 'Marhaba' })),
+      })
+    ).toEqual({ ok: true });
+    expect(timeoutMs).toHaveBeenCalledTimes(1);
+  });
+
+  it('never writes more tries than the column holds', async () => {
+    const { db, writes } = fakeDb({});
+    expect(
+      await transcribeRecording(
+        db,
+        cfg,
+        { ...recording, attempts: 10 },
+        {
+          timeoutMs: () => 5000,
+          fetcher: answer(() => new Response('busy', { status: 503 })),
+        }
+      )
+    ).toEqual({ ok: false, code: 'unavailable', retry: true });
+    expect(writes.map((w) => w.row.attempts)).toEqual([10, 10]);
+  });
+
+  it.each([
+    ['an erased recording', '23503', false],
+    ['a database that does not answer', '57014', true],
+  ])('sends nothing when the claim fails for %s', async (_, code, retry) => {
+    const { db, download } = refusing(code);
+    const fetcher = vi.fn();
+    expect(
+      await transcribeRecording(db, cfg, recording, {
+        timeoutMs: () => 5000,
+        fetcher,
+      })
+    ).toEqual({ ok: false, code: 'gone', retry });
+    expect(download).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+    // The phone system's step passes over either and goes on.
+    expect(
+      await transcribePendingRecordings({
+        db,
+        now: () => NOW,
+        deadline: NOW + 45_000,
+        env: ENV,
+        fetcher,
+      })
+    ).toEqual({ done: 0, failed: 0, skipped: 1 });
   });
 });
