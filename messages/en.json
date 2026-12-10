@@ -16264,7 +16264,7 @@
       "retry": "Try them again",
       "retryFailed": "The calls couldn't be put back in the queue. Try again.",
       "lowestFirst": "Lowest average first.",
-      "noAgents": "No new agents to show. Agents appear here for their first 30 days.",
+      "noAgents": "No new agents to show. New agents appear here when they join.",
       "joinedDay": "Joined {date}, day {day} of 30",
       "joinedOver": "Joined {date}, first 30 days over",
       "calls": "{count, plural, one {# call} other {# calls}}",
