@@ -16209,7 +16209,6 @@
     "candidatesFailed": "Couldn't load their conversations. Try again.",
     "inbound": "they called us",
     "outbound": "we called",
-    "minutes": "about {minutes} min",
     "agentMessages": "{count, plural, one {# message from them} other {# messages from them}}",
     "analyse": "Analyse with AI",
     "analyseAgain": "Analyse again",
@@ -16234,6 +16233,93 @@
     },
     "listen": "Listen to the call",
     "noTranscriptNote": "This call has no transcript, so the AI can't analyse it. Listen to the recording, then give your score and notes.",
-    "recordingOnly": "recording only"
+    "recordingOnly": "recording only",
+    "auto": {
+      "title": "Automatic call reviews",
+      "switchLabel": "Review new agents' calls automatically",
+      "what": "Every day the AI reviews up to {count} calls of each agent in their first 30 days: the longest ones, at least a minute of talk. It scores the agent out of 10 and writes coaching notes.",
+      "privacy": "Recordings are turned into text on your own server and never leave it. The text goes to {provider} for the score, with phone and ID numbers hidden where they are recognised.",
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic (Claude)",
+        "deepseek": "DeepSeek (hosted in China)",
+        "none": "your AI provider"
+      },
+      "loading": "Loading automatic call reviews…",
+      "loadFailed": "Couldn't load the automatic call reviews.",
+      "tryAgain": "Try again",
+      "saveFailed": "The change couldn't be saved. Try again.",
+      "status": {
+        "off": "Off. No calls are being reviewed.",
+        "offAsk": "Off. An owner or admin can switch it on.",
+        "beforeOn": "Before you switch it on: {reason}",
+        "pausedSince": "Paused since {when}.",
+        "goesOn": "It goes on by itself once this is fixed.",
+        "starting": "On. The first check starts within 5 minutes. The last 7 days are reviewed first, newest day first, so scores come in over the next hours.",
+        "stalled": "Nothing has run since {when}. The server's background jobs may have stopped.",
+        "running": "On. Last checked {when}."
+      },
+      "waiting": "{count, plural, one {# call waiting} other {# calls waiting}}",
+      "failed": "{count, plural, one {# call couldn't be reviewed} other {# calls couldn't be reviewed}}",
+      "retry": "Try them again",
+      "retryFailed": "The calls couldn't be put back in the queue. Try again.",
+      "retryTooOld": "These calls are more than 14 days old, so they can't be tried again.",
+      "lowestFirst": "Lowest average first.",
+      "noAgents": "No one has joined in the last 30 days.",
+      "joinedDay": "Joined {date}, day {day} of 30",
+      "joinedOver": "Joined {date}, first 30 days over",
+      "calls": "{count, plural, one {# call} other {# calls}}",
+      "recent": "Last 7 days:",
+      "agentWaiting": "{count} waiting",
+      "noScore": "No calls reviewed yet",
+      "callsLoading": "Loading the calls…",
+      "callsFailed": "Couldn't load this agent's calls.",
+      "noCalls": "No calls picked yet.",
+      "scoresOnly": "You see the scores. A report or recording opens only for people who can open that call.",
+      "states": {
+        "queued": "Waiting",
+        "working": "Being reviewed",
+        "failed": "Not reviewed: {reason}",
+        "skipped": "Left out: {reason}"
+      },
+      "report": "Report",
+      "reportFailed": "Couldn't load the AI report.",
+      "reportGone": "The report was deleted with the recording.",
+      "laterScore": "This call was analysed again later and that report gives {report}. The average counts the first score, {score}.",
+      "pauses": {
+        "speech_not_set_up": "The speech-to-text service isn't set up on this server yet.",
+        "speech_not_own": "The speech-to-text address is outside your own network, and recordings must stay inside it.",
+        "speech_unreachable": "The speech-to-text service isn't answering.",
+        "speech_refused": "The speech-to-text service refused our key.",
+        "speech_failing": "The speech-to-text service failed on three calls in a row.",
+        "ai_off": "AI is switched off in AI agent settings.",
+        "ai_key": "The AI key saved in AI agent settings doesn't work.",
+        "ai_balance": "The AI account has no balance left. Top it up with the provider.",
+        "ai_spend_cap": "Today's AI spending limit is reached.",
+        "ai_transfer": "Sending customer text to this AI provider isn't allowed in Privacy settings.",
+        "ai_failing": "The AI failed on three calls in a row.",
+        "internal": "Something went wrong on our side."
+      },
+      "skips": {
+        "no_speech": "nobody speaks in the recording",
+        "too_few_words": "too little is said",
+        "no_conversation": "no real conversation to score",
+        "too_large": "the recording is too large",
+        "unreadable": "the recording can't be read",
+        "call_gone": "the recording was deleted",
+        "call_moved": "the call belongs to someone else now",
+        "not_playable": "the recording can't be played",
+        "agent_left": "the agent has left",
+        "expired": "it waited more than 14 days"
+      },
+      "failures": {
+        "speech_failed": "the recording couldn't be written down",
+        "ai_failed": "the AI didn't answer",
+        "bad_answer": "the AI's answer couldn't be used",
+        "internal": "something went wrong on our side",
+        "interrupted": "the review was interrupted three times"
+      },
+      "noReason": "no reason was saved"
+    }
   }
 }

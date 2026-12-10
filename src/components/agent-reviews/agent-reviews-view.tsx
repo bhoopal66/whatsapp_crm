@@ -21,14 +21,15 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 
+import { AutoReviewsPanel } from '@/components/agent-reviews/auto-reviews-panel';
 import { AnalysisReport } from '@/components/call-analysis/analysis-report';
 import { RecordingPlayer } from '@/components/contacts/recording-player';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { timelineCall } from '@/lib/agent-reviews/timeline-call';
 import {
   type AgentReview,
   type AgentReviewReport,
-  type CandidateCall,
   type Candidates,
   type NewAgent,
   REVIEW_NOTES_MAX,
@@ -36,7 +37,7 @@ import {
   type ReviewAccess,
 } from '@/lib/agent-reviews/types';
 import type { CallAnalysis } from '@/lib/call-analysis/report';
-import type { TimelineCall } from '@/lib/pbx/timeline';
+import { formatDuration } from '@/lib/pbx/call-report';
 
 interface Loaded {
   access: ReviewAccess;
@@ -53,24 +54,6 @@ type Pick = { kind: 'call' | 'chat'; id: string };
 type ReportState = 'loading' | 'error' | AgentReviewReport;
 
 const DAY_MS = 86_400_000;
-
-/** A candidate call in the shape the recording player takes. */
-function timelineCall(c: CandidateCall): TimelineCall {
-  return {
-    id: c.id,
-    direction: c.direction,
-    status: c.status ?? 'answered',
-    startedAt: c.happened_at,
-    answeredAt: null,
-    ringSeconds: null,
-    talkSeconds: c.talk_seconds,
-    userId: null,
-    userName: null,
-    disposition: null,
-    notes: null,
-    recordingState: c.recording_state ?? 'fetched',
-  };
-}
 
 function useWhen() {
   const locale = useLocale();
@@ -89,7 +72,18 @@ function ScoreBadge({ label, score }: { label: string; score: number }) {
   );
 }
 
+/** The automatic reviews (413) above the leaders' own. Each part loads by
+ *  itself: one that fails leaves the other on screen. */
 export function AgentReviewsView() {
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 p-4">
+      <AutoReviewsPanel />
+      <LeaderReviews />
+    </div>
+  );
+}
+
+function LeaderReviews() {
   const t = useTranslations('AgentReviews');
   const when = useWhen();
   const [data, setData] = useState<Loaded | null>(null);
@@ -156,7 +150,7 @@ export function AgentReviewsView() {
     };
   }, [t, version]);
 
-  if (error) return <p className="text-destructive p-4 text-sm">{error}</p>;
+  if (error) return <p className="text-destructive text-sm">{error}</p>;
   if (!data)
     return (
       <div className="flex justify-center p-8">
@@ -172,7 +166,7 @@ export function AgentReviewsView() {
     );
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4">
+    <div className="space-y-6">
       <p className="text-muted-foreground text-sm">
         {data.access.can_review ? t('introLeader') : t('introViewer')}
       </p>
@@ -524,11 +518,7 @@ function ReviewComposer({
             label: t('callOn', { when: when(c.happened_at) }),
             detail: [
               t(c.direction === 'outbound' ? 'outbound' : 'inbound'),
-              c.talk_seconds
-                ? t('minutes', {
-                    minutes: Math.max(1, Math.round(c.talk_seconds / 60)),
-                  })
-                : null,
+              c.talk_seconds ? formatDuration(c.talk_seconds) : null,
               c.has_transcript === false ? t('recordingOnly') : null,
             ]
               .filter(Boolean)
