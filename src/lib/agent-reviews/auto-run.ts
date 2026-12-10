@@ -13,6 +13,8 @@
  * The queue and its rules live in the database (agent_call_reviews_*). A
  * call loses a try only for trouble that may be its own; while a service
  * is down or refuses us, the try is given back and the workspace waits.
+ * When the app is told to stop, the call in hand goes back as it was: the
+ * site is down until this run has ended (shutdownSignal).
  * Server-only.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -27,6 +29,7 @@ import { runAnalysisModel } from '@/lib/call-analysis/run-model';
 import { saveCallAnalysis } from '@/lib/call-analysis/store';
 import { dubaiDay } from '@/lib/case-files/day';
 import {
+  serviceAnswers,
   TRANSCRIBE_MAX_BYTES,
   transcribeRecording,
   type TranscribeConfig,
@@ -72,6 +75,8 @@ export interface AutoReviewDeps {
   loadConfig?: typeof loadAiConfig;
   runModel?: typeof runAnalysisModel;
   locale?: Locale;
+  /** Aborted when the app is told to stop. */
+  signal?: AbortSignal;
 }
 
 /** agent_call_reviews_claim()'s answer. */
@@ -116,6 +121,15 @@ const pause = (reason: AutoReviewFailure, stop: AutoReviewPause): Verdict => ({
   refund: true,
   stop,
 });
+
+/** The app is stopping: the next run starts with this call. */
+const STOPPED: Verdict = {
+  outcome: 'retry',
+  reason: 'interrupted',
+  minutes: 0,
+  refund: true,
+  stop: null,
+};
 
 type Step = 'speech' | 'ai' | 'storage' | 'database';
 
@@ -195,7 +209,8 @@ export async function runAutoReviews(
     paused: [],
   };
   const startedAt = now();
-  const outOfTime = () => now() - startedAt >= RUN_LIMIT_MS;
+  const outOfTime = () =>
+    deps.signal?.aborted || now() - startedAt >= RUN_LIMIT_MS;
 
   const { data, error } = await db
     .from('agent_call_review_settings')
@@ -343,7 +358,7 @@ async function reviewCall(
   call: ClaimedCall,
   streaks: Streaks
 ): Promise<Verdict> {
-  const { db } = deps;
+  const { db, signal } = deps;
   const { accountId, ai } = workspace;
   // Someone had it analysed already: the same scale, nothing to pay twice.
   if (call.report_score !== null)
@@ -378,14 +393,18 @@ async function reviewCall(
     transcript,
     locale,
   });
-  let answer: string;
+  if (signal?.aborted) return STOPPED;
+  let answer: string | null;
   try {
-    answer = await (deps.runModel ?? runAnalysisModel)(
-      ai,
-      systemPrompt,
-      messages,
-      accountId,
-      { use: 'call_review', timeoutMs: AI_TIMEOUT_MS }
+    answer = await unlessStopped(
+      (deps.runModel ?? runAnalysisModel)(
+        ai,
+        systemPrompt,
+        messages,
+        accountId,
+        { use: 'call_review', timeoutMs: AI_TIMEOUT_MS }
+      ),
+      signal
     );
   } catch (err) {
     if (!(err instanceof AiError)) throw err;
@@ -394,6 +413,7 @@ async function reviewCall(
       ? pause('ai_failed', stop)
       : streaks.failed('ai', call, 'ai_failed');
   }
+  if (answer === null) return STOPPED;
   const analysis = parseCallAnalysis(answer);
   if (!analysis) return streaks.failed('ai', call, 'bad_answer');
   streaks.worked('ai');
@@ -413,6 +433,25 @@ async function reviewCall(
   return { outcome: 'done', score: analysis.coaching.score };
 }
 
+/** What `work` comes to, or null once told to stop: the answer is then
+ *  lost, and the next run asks again. */
+async function unlessStopped<T>(
+  work: Promise<T>,
+  signal: AbortSignal | undefined
+): Promise<T | null> {
+  if (!signal) return work;
+  let stop = () => {};
+  const stopped = new Promise<null>((resolve) => {
+    stop = () => resolve(null);
+    signal.addEventListener('abort', stop, { once: true });
+  });
+  try {
+    return await Promise.race([work, stopped]);
+  } finally {
+    signal.removeEventListener('abort', stop);
+  }
+}
+
 /** Has the recording written down; null once its text is saved. */
 async function writeDown(
   deps: AutoReviewDeps,
@@ -420,7 +459,7 @@ async function writeDown(
   call: ClaimedCall,
   streaks: Streaks
 ): Promise<Verdict | null> {
-  const { db, now = Date.now } = deps;
+  const { db, fetcher, signal, now = Date.now } = deps;
   if (
     call.transcript_status === 'working' &&
     call.transcript_updated_at !== null &&
@@ -435,6 +474,10 @@ async function writeDown(
     };
   if (call.bytes !== null && call.bytes > TRANSCRIBE_MAX_BYTES)
     return skip('too_large');
+  if (!(await serviceAnswers(workspace.speech, { fetcher, signal })))
+    return signal?.aborted
+      ? STOPPED
+      : pause('speech_failed', 'speech_unreachable');
 
   const result = await transcribeRecording(
     db,
@@ -448,7 +491,8 @@ async function writeDown(
     },
     {
       timeoutMs: () => speechTimeoutMs(call.talk_seconds),
-      fetcher: deps.fetcher,
+      fetcher,
+      signal,
     }
   );
   if (!result.ok && result.code === 'gone')
@@ -463,6 +507,8 @@ async function writeDown(
     return null;
   }
   switch (result.code) {
+    case 'stopped':
+      return STOPPED;
     case 'unreachable':
     case 'unavailable':
       return pause('speech_failed', 'speech_unreachable');

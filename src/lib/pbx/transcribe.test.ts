@@ -2,7 +2,14 @@
 // recordings are due, and the cron step's rules: off until configured
 // and switched on, the playback rule decides, one per run, a failure is
 // a code (never the service's words), OpenAI passes the transfer rule.
-import { describe, expect, it, vi } from 'vitest';
+import {
+  createServer,
+  type AddressInfo,
+  type Server,
+  type Socket,
+} from 'node:net';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { AiError } from '@/lib/ai/types';
@@ -16,11 +23,13 @@ import {
   transcribeCostUsd,
   normaliseLanguage,
   readTranscribeConfig,
+  serviceAnswers,
   staysInHouse,
   tidyTranscript,
   transcribeAudio,
   transcribePendingRecordings,
   transcribeRecording,
+  type TranscribeConfig,
 } from './transcribe';
 
 const ENV = {
@@ -160,6 +169,110 @@ describe('transcribeAudio', () => {
         { timeoutMs: 5000 }
       )
     ).toEqual({ ok: false, code: 'too_large', retry: false });
+  });
+
+  it('reads an error told in a 200, as our speech server does after 5 seconds', async () => {
+    const run = (body: unknown) =>
+      transcribeAudio(cfg, audio, 'a.mp3', {
+        timeoutMs: 5000,
+        fetcher: (async () => Response.json(body)) as typeof fetch,
+      });
+    expect(await run({ error: 'unreadable_audio' })).toEqual({
+      ok: false,
+      code: 'rejected',
+      retry: false,
+    });
+    expect(await run({ error: 'model_failed' })).toEqual({
+      ok: false,
+      code: 'bad_answer',
+      retry: true,
+    });
+  });
+
+  // Real sockets: the codes behind "fetch failed" are Node's own.
+  describe('over the network', () => {
+    const servers: Server[] = [];
+    afterEach(() => servers.splice(0).forEach((s) => s.close()));
+    /** A service whose connections `on` treats as it likes. */
+    const service = async (on: (c: Socket) => void) => {
+      const server = createServer((c) => {
+        c.on('error', () => {});
+        on(c);
+      });
+      servers.push(server);
+      await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+      const { port } = server.address() as AddressInfo;
+      return readTranscribeConfig({
+        CALL_TRANSCRIBE_URL: `http://127.0.0.1:${port}`,
+      })!;
+    };
+    const send = (
+      to: TranscribeConfig,
+      opts: { timeoutMs?: number; signal?: AbortSignal } = {}
+    ) => transcribeAudio(to, audio, 'a.mp3', { timeoutMs: 5000, ...opts });
+    const HEAD =
+      'HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n' +
+      'transfer-encoding: chunked\r\n\r\n1\r\n \r\n';
+    const failure = (code: string) => ({ ok: false, code, retry: true });
+
+    it('tells a service that breaks down from one that is not there', async () => {
+      const closes = await service((c) => c.once('data', () => c.destroy()));
+      const resets = await service((c) =>
+        c.once('data', () => c.resetAndDestroy())
+      );
+      expect(await send(closes)).toEqual(failure('cut_off'));
+      expect(await send(resets)).toEqual(failure('cut_off'));
+      expect(await serviceAnswers(closes)).toBe(false);
+      const gone = await service(() => {});
+      await new Promise((r) => servers.pop()!.close(r));
+      expect(await send(gone)).toEqual(failure('unreachable'));
+      expect(await serviceAnswers(gone)).toBe(false);
+    });
+
+    it('takes any answer for a sign of life', async () => {
+      const at = await service((c) =>
+        c.once('data', () =>
+          c.end('HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n')
+        )
+      );
+      expect(await serviceAnswers(at)).toBe(true);
+    });
+
+    it('an answer that breaks off, or does not end in time', async () => {
+      const breaks = await service((c) =>
+        c.once('data', () => {
+          c.write(HEAD);
+          setTimeout(() => c.destroy(), 20);
+        })
+      );
+      expect(await send(breaks)).toEqual(failure('bad_answer'));
+      const hangs = await service((c) => c.once('data', () => c.write(HEAD)));
+      expect(await send(hangs, { timeoutMs: 150 })).toEqual(failure('timeout'));
+    });
+
+    it.each([
+      ['before the answer', ''],
+      ['in the middle of it', HEAD],
+    ])('hangs up when told to stop %s', async (_, start) => {
+      const stop = new AbortController();
+      const hungUp = vi.fn();
+      const at = await service((c) => {
+        c.on('close', hungUp);
+        c.once('data', () => {
+          if (start) c.write(start);
+          setTimeout(() => stop.abort(), 50);
+        });
+      });
+      expect(await send(at, { signal: stop.signal })).toEqual(
+        failure('stopped')
+      );
+      await vi.waitFor(() => expect(hungUp).toHaveBeenCalled());
+      // Nothing is sent once stopped.
+      expect(await send(at, { signal: stop.signal })).toEqual(
+        failure('stopped')
+      );
+      expect(hungUp).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('tidies and names languages', () => {

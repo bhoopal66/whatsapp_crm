@@ -5,6 +5,7 @@ import {
   isShuttingDown,
   markShuttingDown,
   resetShutdownForTests,
+  shutdownSignal,
 } from './shutdown';
 
 function fakeProcess() {
@@ -36,6 +37,18 @@ describe('shutdown flag', () => {
     expect(isShuttingDown()).toBe(false);
     proc.emit(signal);
     expect(isShuttingDown()).toBe(true);
+  });
+
+  it('aborts the signal jobs wait on, whoever asked for it first', async () => {
+    const before = shutdownSignal();
+    expect(before.aborted).toBe(false);
+    // Another bundled copy of this module, as a route chunk has.
+    vi.resetModules();
+    const copy = await import('./shutdown');
+    expect(copy.shutdownSignal()).toBe(before);
+    copy.markShuttingDown();
+    expect(before.aborted).toBe(true);
+    expect(shutdownSignal().aborted).toBe(true);
   });
 
   it('installs its listeners once per process', () => {

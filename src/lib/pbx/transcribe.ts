@@ -176,10 +176,14 @@ function readUsage(body: unknown): TranscribeUsage | undefined {
 
 export type TranscribeFailure =
   | 'unreachable'
+  /** The connection broke off before an answer. */
+  | 'cut_off'
   | 'refused'
   | 'unavailable'
   | 'rejected'
   | 'timeout'
+  /** The caller gave up: the app is restarting. */
+  | 'stopped'
   | 'empty'
   | 'bad_answer'
   | 'too_large'
@@ -208,15 +212,62 @@ export function tidyTranscript(text: string): string {
     .slice(0, TRANSCRIPT_MAX_CHARS);
 }
 
+const withTimeout = (ms: number, signal?: AbortSignal): AbortSignal =>
+  signal
+    ? AbortSignal.any([AbortSignal.timeout(ms), signal])
+    : AbortSignal.timeout(ms);
+
+/**
+ * Whether the service answers at all, whatever it says. While a container
+ * is starting, Docker takes a connection to its port and resets it, which
+ * looks the same as a service that breaks down over a recording. Asked
+ * first, a connection that breaks off is the recording's doing.
+ */
+export async function serviceAnswers(
+  cfg: TranscribeConfig,
+  opts: { fetcher?: typeof fetch; signal?: AbortSignal } = {}
+): Promise<boolean> {
+  try {
+    const res = await (opts.fetcher ?? fetch)(`${cfg.baseUrl}/healthz`, {
+      redirect: 'manual',
+      signal: withTimeout(10_000, opts.signal),
+    });
+    await res.body?.cancel();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** An open connection that broke off, as fetch's `cause` names it. */
+const BROKE_OFF: ReadonlySet<unknown> = new Set([
+  'ECONNRESET',
+  'EPIPE',
+  'UND_ERR_SOCKET',
+]);
+
 /** Sends one recording's audio to the service. Never throws. */
 export async function transcribeAudio(
   cfg: TranscribeConfig,
   audio: Uint8Array,
   fileName: string,
-  opts: { timeoutMs: number; fetcher?: typeof fetch }
+  opts: { timeoutMs: number; fetcher?: typeof fetch; signal?: AbortSignal }
 ): Promise<TranscribeResult> {
   if (audio.byteLength > TRANSCRIBE_MAX_BYTES)
     return { ok: false, code: 'too_large', retry: false };
+  const noAnswer = (
+    err: unknown,
+    otherwise: TranscribeFailure
+  ): TranscribeResult => ({
+    ok: false,
+    code: opts.signal?.aborted
+      ? 'stopped'
+      : err instanceof Error &&
+          (err.name === 'TimeoutError' || err.name === 'AbortError')
+        ? 'timeout'
+        : otherwise,
+    retry: true,
+  });
   const form = new FormData();
   form.set(
     'file',
@@ -236,18 +287,12 @@ export async function transcribeAudio(
         body: form,
         headers,
         redirect: 'error',
-        signal: AbortSignal.timeout(opts.timeoutMs),
+        signal: withTimeout(opts.timeoutMs, opts.signal),
       }
     );
   } catch (err) {
-    const timeout =
-      err instanceof Error &&
-      (err.name === 'TimeoutError' || err.name === 'AbortError');
-    return {
-      ok: false,
-      code: timeout ? 'timeout' : 'unreachable',
-      retry: true,
-    };
+    const { code } = ((err as Error | null)?.cause ?? {}) as { code?: unknown };
+    return noAnswer(err, BROKE_OFF.has(code) ? 'cut_off' : 'unreachable');
   }
   if (res.status === 401 || res.status === 403)
     return { ok: false, code: 'refused', retry: false };
@@ -262,10 +307,16 @@ export async function transcribeAudio(
       code: 'rejected',
       retry: res.status >= 500 || res.status === 429,
     };
-  const body = (await res.json().catch(() => null)) as {
-    text?: unknown;
-    language?: unknown;
-  } | null;
+  let body: { text?: unknown; language?: unknown; error?: unknown } | null;
+  try {
+    body = (await res.json()) as typeof body;
+  } catch (err) {
+    return noAnswer(err, 'bad_answer');
+  }
+  // Our speech server answers 200 after a few seconds, finished or not: what
+  // it would have said with a 422 comes in the body.
+  if (body?.error === 'unreadable_audio')
+    return { ok: false, code: 'rejected', retry: false };
   const usage = readUsage(body);
   if (!body || typeof body.text !== 'string')
     return {
@@ -446,6 +497,8 @@ export async function transcribeRecording(
     /** Asked just before sending: the download has used some of the time. */
     timeoutMs: () => number;
     fetcher?: typeof fetch;
+    /** Gives up on the service once aborted ('stopped'). */
+    signal?: AbortSignal;
     transferCheck?: Parameters<typeof assertAiTransfer>[4];
   }
 ): Promise<TranscribeRecordingResult> {
@@ -498,6 +551,7 @@ export async function transcribeRecording(
   const result = await transcribeAudio(cfg, audio, name, {
     timeoutMs: opts.timeoutMs(),
     fetcher: opts.fetcher,
+    signal: opts.signal,
   });
   if (cfg.destination === 'openai')
     await logTranscribeUsage(db, cfg, c.accountId, result);

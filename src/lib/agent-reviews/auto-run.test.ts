@@ -240,24 +240,31 @@ function world(opts: {
         : { data: functions[fn](a), error: null },
   } as unknown as SupabaseClient;
 
+  // The speech service: asked whether it is there, then for a recording.
+  const health = vi.fn<typeof fetch>(async () => Response.json({ ok: true }));
   const fetcher = vi.fn<typeof fetch>(async () =>
     Response.json({ text: TEXT })
   );
   const runModel = vi.fn<typeof runAnalysisModel>(async () => report());
+  const stop = new AbortController();
   const run = (env: Record<string, string> = ENV) =>
     runAutoReviews({
       db,
       now: () => clock.now,
       env,
-      fetcher,
+      fetcher: (url, init) =>
+        (String(url).endsWith('/healthz') ? health : fetcher)(url, init),
       loadConfig: async () => AI,
       runModel,
       locale: 'en',
+      signal: stop.signal,
     });
   return {
     db,
     run,
+    stop,
     clock,
+    health,
     fetcher,
     runModel,
     download,
@@ -281,6 +288,10 @@ const status = (code: number) => (w: World) =>
   );
 const speechThrows = (err: Error) => (w: World) =>
   w.fetcher.mockRejectedValue(err);
+const broken = (code: string) =>
+  new TypeError('fetch failed', {
+    cause: Object.assign(new Error('secret'), { code }),
+  });
 const says = (text: string) => (w: World) =>
   w.fetcher.mockImplementation(async () => Response.json({ text }));
 const aiThrows =
@@ -413,7 +424,17 @@ describe('trouble that is not the call’s: the try is given back, the run stops
   it.each<[string, (w: World) => unknown, string, string]>([
     [
       'speech unreachable',
-      speechThrows(new TypeError('fetch failed')),
+      speechThrows(broken('ECONNREFUSED')),
+      'speech_failed',
+      'speech_unreachable',
+    ],
+    // Its container is starting: Docker takes the connection and resets it.
+    [
+      'speech not answering yet',
+      (w) => {
+        w.health.mockRejectedValue(broken('ECONNRESET'));
+        w.fetcher.mockRejectedValue(broken('ECONNRESET'));
+      },
       'speech_failed',
       'speech_unreachable',
     ],
@@ -572,6 +593,12 @@ describe('trouble that may be the call’s: tried later, a stop at the third in 
     ],
     ['speech 500', status(500), 'speech_failed', 'speech_failing'],
     [
+      'speech breaking off',
+      speechThrows(broken('ECONNRESET')),
+      'speech_failed',
+      'speech_failing',
+    ],
+    [
       'any other AiError',
       aiThrows({ code: 'timeout' }),
       'ai_failed',
@@ -616,6 +643,21 @@ describe('trouble that may be the call’s: tried later, a stop at the third in 
       });
   });
 
+  it('a recording the service breaks down over does not hold up the rest', async () => {
+    const w = world({ calls: calls(3) });
+    const up = async () => Response.json({ ok: true });
+    // Down from the first recording until the next run.
+    w.health.mockImplementationOnce(up).mockRejectedValueOnce(broken('x'));
+    w.fetcher.mockRejectedValueOnce(broken('UND_ERR_SOCKET'));
+    expect(await w.run()).toMatchObject({
+      retried: 2,
+      paused: ['speech_unreachable'],
+    });
+    expect(w.finishes.map((f) => f.p_refund)).toEqual([false, true]);
+    expect(await w.run()).toMatchObject({ done: 2, paused: [] });
+    expect(w.claims).toEqual(['call-1', 'call-2', 'call-2', 'call-3']);
+  });
+
   it('a claim the database refuses is not taken for an erased call', async () => {
     const w = world({ calls: calls(1) });
     const from = w.db.from.bind(w.db);
@@ -657,6 +699,106 @@ describe('trouble that may be the call’s: tried later, a stop at the third in 
     status(500)(w);
     expect(await w.run()).toMatchObject({ retried: 1, failed: 1, paused: [] });
     expect(w.finishes.map((f) => f.p_retry_minutes)).toEqual([60, 90]);
+  });
+});
+
+describe('the app is told to stop', () => {
+  /** A request that ends only when its signal says so, like fetch's. */
+  const waits = (started: () => void) =>
+    vi.fn<typeof fetch>(
+      (_, init) =>
+        new Promise((_, reject) => {
+          const signal = init!.signal!;
+          const end = () => reject(signal.reason);
+          if (signal.aborted) return end();
+          signal.addEventListener('abort', end);
+          started();
+        })
+    );
+  const given = {
+    p_call: 'call-1',
+    p_outcome: 'retry',
+    p_retry_minutes: 0,
+    p_refund: true,
+  };
+
+  it.each<[string, (w: World, stop: () => void) => unknown]>([
+    [
+      'while the speech service is asked whether it is there',
+      (w, stop) => w.health.mockImplementation(waits(stop)),
+    ],
+    [
+      'while a recording is written down',
+      (w, stop) => w.fetcher.mockImplementation(waits(stop)),
+    ],
+    [
+      'while the AI reads',
+      (w, stop) =>
+        w.runModel.mockImplementation(() => {
+          queueMicrotask(stop);
+          return new Promise(() => {});
+        }),
+    ],
+    [
+      'just before the AI is asked',
+      (w, stop) =>
+        w.fetcher.mockImplementation(async () => {
+          stop();
+          return Response.json({ text: TEXT });
+        }),
+    ],
+  ])(
+    '%s: the call goes back as it was and the run ends',
+    async (_, arrange) => {
+      // On its last try: without the refund it would be failed for good.
+      const w = world({ calls: calls(2, { attempts: 3 }) });
+      arrange(w, () => w.stop.abort());
+      expect(await w.run()).toEqual({
+        done: 0,
+        skipped: 0,
+        retried: 1,
+        failed: 0,
+        paused: [],
+      });
+      expect(w.finishes).toMatchObject([given]);
+      expect(w.notes).toEqual([[ACC, null]]);
+      expect(w.analyses).toEqual([]);
+    }
+  );
+
+  it('the AI is not asked about a call once stopped', async () => {
+    const w = world({ calls: calls(1) });
+    w.fetcher.mockImplementation(async () => {
+      w.stop.abort();
+      return Response.json({ text: TEXT });
+    });
+    await w.run();
+    expect(w.runModel).not.toHaveBeenCalled();
+    expect(w.transcripts.get('call-1')).toMatchObject({ status: 'done' });
+  });
+
+  it('before the run: no workspace is looked at', async () => {
+    const w = world({ calls: calls(1) });
+    w.stop.abort();
+    expect(await w.run()).toMatchObject({ retried: 0, paused: [] });
+    expect(w.picks()).toBe(0);
+    expect(w.notes).toEqual([]);
+  });
+
+  it('a late failure of the AI call given up on goes unnoticed', async () => {
+    const w = world({ calls: calls(1, WRITTEN) });
+    let fail: (err: Error) => void = () => {};
+    w.runModel.mockImplementation(() => {
+      queueMicrotask(() => w.stop.abort());
+      return new Promise((_, reject) => (fail = reject));
+    });
+    await w.run();
+    const unhandled = vi.fn();
+    process.once('unhandledRejection', unhandled);
+    fail(new AiError('secret', { code: 'timeout' }));
+    await new Promise((r) => setTimeout(r, 5));
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
   });
 });
 

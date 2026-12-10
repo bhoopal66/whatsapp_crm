@@ -14,7 +14,8 @@ response headers or without a body byte. So an answer that is not there
 within QUICK_SECONDS starts as a 200 whose body is one space every
 HEARTBEAT_SECONDS and then the JSON: whitespace before a JSON value is
 legal. From then on a failure can only be told in the body, which is
-{"error": "<code>"} without a "text"; the app reads that as "try again".
+{"error": "<code>"} without a "text"; the app tries the recording again
+unless the code is unreadable_audio.
 
 SPEECH_SLOTS recordings are worked on at once; one more answers 503 "busy"
 straight away. A slot is taken before the upload is read, so what is held
