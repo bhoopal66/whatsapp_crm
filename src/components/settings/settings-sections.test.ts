@@ -34,6 +34,7 @@ const ADMIN_ONLY: SettingsSection[] = [
   'quick-replies',
   'fields',
   'journey-bot',
+  'staff-alerts',
   'insights',
   'workspace',
   'teams',
@@ -153,7 +154,7 @@ describe('categories', () => {
         'response-times',
         'chat-assignment',
       ],
-      automation: ['ai', 'insights', 'journey-bot'],
+      automation: ['ai', 'insights', 'journey-bot', 'staff-alerts'],
       collaboration: ['cases', 'case-desk', 'deal-rooms', 'team-chat'],
       compliance: ['vault', 'consent-retention', 'privacy', 'audit-log'],
       integrations: [

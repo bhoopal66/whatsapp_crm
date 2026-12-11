@@ -2,6 +2,7 @@ import {
   Activity,
   ArrowLeftRight,
   Bell,
+  BellRing,
   Blocks,
   Bot,
   Briefcase,
@@ -95,6 +96,7 @@ export const SETTINGS_SECTIONS = [
   'ai',
   'insights',
   'journey-bot',
+  'staff-alerts',
   // Cases & collaboration: bank cases and working together on them.
   'cases',
   'case-desk',
@@ -310,6 +312,13 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   'journey-bot': {
     id: 'journey-bot',
     icon: Workflow,
+    category: 'automation',
+    minRole: 'admin',
+  },
+  // Staff alerts (migration 415). Owner/admin, like the RLS behind it.
+  'staff-alerts': {
+    id: 'staff-alerts',
+    icon: BellRing,
     category: 'automation',
     minRole: 'admin',
   },
