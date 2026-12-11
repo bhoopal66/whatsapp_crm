@@ -37,6 +37,7 @@ import { AiError } from '@/lib/ai/types';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import type { RateLimitResult } from '@/lib/rate-limit';
 import { runStaffAssist, type StaffAssistTurn } from '@/lib/staff-assist/run';
+import { LOCALE_COOKIE, resolveLocale } from '@/i18n/locales';
 import { readStaffAssistEnabled } from '@/lib/staff-assist/settings';
 
 export const maxDuration = 60;
@@ -64,6 +65,16 @@ function rateLimited(result: RateLimitResult): NextResponse {
   return fail('rate_limited', 'Too many questions. Try again shortly.', 429, {
     'Retry-After': String(retryAfter),
   });
+}
+
+const LOCALE_COOKIE_RE = new RegExp(`(?:^|;\\s*)${LOCALE_COOKIE}=([^;]*)`);
+
+/** The caller's app language (the `NEXT_LOCALE` cookie, else the
+ *  workspace default): only a hint to the model, which answers in the
+ *  language of the question. */
+function requestLocale(request: Request): string {
+  const m = LOCALE_COOKIE_RE.exec(request.headers.get('cookie') ?? '');
+  return resolveLocale(m?.[1]);
 }
 
 /** The request body, or null when it is not exactly the contract's shape. */
@@ -160,6 +171,7 @@ export async function POST(request: Request) {
       admin,
       message: body.message,
       history: body.history,
+      locale: requestLocale(request),
     });
     return NextResponse.json(
       {

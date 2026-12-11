@@ -104,4 +104,58 @@ describe('the time budget', () => {
     expect(out).toEqual({ text: TIME_ANSWER, toolCalls: [] });
     expect(state.stop).toBe('step_cap');
   });
+
+  it('ends without running tools when the call used up the time', async () => {
+    let clock = DEADLINE - STAFF_ASSIST_BUDGET_MS;
+    m.generateReply.mockImplementation(async () => {
+      clock = DEADLINE - (MIN_CALL_MS - 1);
+      return { text: CALL, usage };
+    });
+    const state: StaffAssistModelState = { stop: null };
+    const model = staffAssistModel({
+      config,
+      accountId: 'acct',
+      admin: {} as never,
+      systemPrompt: 'SYSTEM',
+      maxRounds: 6,
+      priorAssistantTurns: 0,
+      deadlineAt: DEADLINE,
+      state,
+      now: () => clock,
+    });
+    const out = await model({ messages: QUESTION });
+    expect(out).toEqual({ text: TIME_ANSWER, toolCalls: [] });
+    expect(state.stop).toBe('step_cap');
+  });
+});
+
+describe('rounds', () => {
+  beforeEach(() => {
+    m.generateReply.mockReset();
+    m.generateReply.mockResolvedValue({ text: CALL, usage });
+  });
+
+  it("does not count the history's turns as rounds of this run", async () => {
+    const history = Array.from({ length: 5 }, (_, i) => [
+      { role: 'user' as const, content: `question ${i}` },
+      { role: 'assistant' as const, content: `answer ${i}` },
+    ]).flat();
+    const state: StaffAssistModelState = { stop: null };
+    const model = staffAssistModel({
+      config,
+      accountId: 'acct',
+      admin: {} as never,
+      systemPrompt: 'SYSTEM',
+      maxRounds: 6,
+      priorAssistantTurns: 5,
+      deadlineAt: DEADLINE,
+      state,
+      now: () => START,
+    });
+    const out = await model({ messages: [...history, ...QUESTION] });
+    // Round 1 of this run: tools allowed, not the last round.
+    expect(sent().systemPrompt).toBe('SYSTEM');
+    expect(out.toolCalls).toHaveLength(1);
+    expect(state.stop).toBeNull();
+  });
 });

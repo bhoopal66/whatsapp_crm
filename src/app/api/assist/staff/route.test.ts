@@ -4,6 +4,7 @@
 // answer, success or refusal, is no-store with our own error text.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { resolveLocale } from '@/i18n/locales';
 import { AiError } from '@/lib/ai/types';
 
 const m = vi.hoisted(() => ({
@@ -109,6 +110,8 @@ describe('POST /api/assist/staff', () => {
       admin: ADMIN,
       message: 'Where is case 12?',
       history,
+      // No language cookie: the workspace default.
+      locale: resolveLocale(undefined),
     });
     expect(m.readStaffAssistEnabled).toHaveBeenCalledWith(RLS, ACCOUNT);
     expect(m.loadAiConfig).toHaveBeenCalledWith(ADMIN, ACCOUNT);
@@ -116,6 +119,23 @@ describe('POST /api/assist/staff', () => {
       `staff-assist:${USER}`,
       `staff-assist-acct:${ACCOUNT}`,
     ]);
+  });
+
+  it("hands the person's app language to the run, only a known one", async () => {
+    const withCookie = (cookie: string) =>
+      POST(
+        new Request('http://x/api/assist/staff', {
+          method: 'POST',
+          headers: { cookie },
+          body: JSON.stringify({ message: 'Hi' }),
+        })
+      );
+    await withCookie('a=1; NEXT_LOCALE=ar; b=2');
+    expect(m.runStaffAssist.mock.calls[0][0].locale).toBe('ar');
+    await withCookie('NEXT_LOCALE=xx-evil');
+    expect(m.runStaffAssist.mock.calls[1][0].locale).toBe(
+      resolveLocale(undefined)
+    );
   });
 
   it('passes an empty history when none is sent', async () => {

@@ -141,6 +141,12 @@ export function staffAssistModel(args: {
       state.stop = 'step_cap';
       return { text: STEP_CAP_ANSWER, toolCalls: [] };
     }
+    // The call used up the time: the next round would start no call, so
+    // what these tools found could never be used. End without running them.
+    if (args.deadlineAt - now() < MIN_CALL_MS) {
+      state.stop = 'step_cap';
+      return { text: TIME_ANSWER, toolCalls: [] };
+    }
     return {
       // The assistant turn the model sees next round: its own calls.
       text: JSON.stringify({ tool_calls: turn.calls }),
