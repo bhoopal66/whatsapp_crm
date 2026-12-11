@@ -28,6 +28,10 @@
   conversations write. Its functions are `chat_*`, so keep them revoked
   from service_role (`verify-internal-chat-admin.sql`). `REPORT_KEYS` ↔
   255's CHECK. `verify-chat-tag-report.sql`.
+- **Agent results (413, `docs/agent-results.md`).** `agent_results_report()`
+  (DEFINER, owners/admins of the ACTIVE account): outcomes per person in
+  the period (credit to `cases.agent_id`), activity only as context.
+  Definitions live in SQL and the doc: change both. `verify-agent-results.sql`.
 - **CSV** always goes through `lib/csv/build.ts` (quotes every field,
   neutralises `= + - @` starts). Team activity and dashboard downloads are
   owner-only (`canExportReports`), checked in the route.

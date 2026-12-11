@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: Agent results report, outcomes before activity
+
+- **Reports -> Agent results** (owners and admins) shows each person's results for a period: cases **submitted**, **approved** and **declined**, the approval rate, the **approved amount** and the **expected commission** (AED), ranked by approved amount.
+- **Activity stays beside it, not in front of it.** Messages sent and calls made are shown muted to the right, as context for the results, never as the score.
+- **Busy, no results.** A person whose activity is at or above the team's median but who has nothing submitted and nothing approved in the period is flagged, so busy work is not mistaken for progress.
+- A case is credited to the agent on the case; submitted counts a case once, at its first move out of the pre-submission stages. CSV export included. See `docs/agent-results.md`.
+- **Migration required:** `413_agent_results_report.sql`. Apply it after 411, as a superuser or a role with BYPASSRLS, before the new build is started.
+
 ### Changed: agent reviews include calls without a transcript
 
 - **Team → Agent reviews** now offers a new agent's calls that have a playable recording, not only those with a transcript, so it works in a workspace without call transcripts. Picking a call shows its recording player; listen, then give your score and notes.
