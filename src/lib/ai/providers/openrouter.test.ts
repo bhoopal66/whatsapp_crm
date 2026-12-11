@@ -4,7 +4,7 @@ import { usageMicros } from '../model-prices';
 import { generateOpenRouter, OPENROUTER_CHAT_URL } from './openrouter';
 import type { ProviderArgs } from './shared';
 
-// OpenRouter (414) speaks Chat Completions at its own URL, routes only to
+// OpenRouter (418) speaks Chat Completions at its own URL, routes only to
 // hosts that keep no data, and answers each call's cost. No real key, no
 // real call: fetch is mocked.
 

@@ -351,16 +351,16 @@ export interface AiProviderHints {
   /** The provider processes and stores data in China (DeepSeek, 390). */
   dataInChina: boolean;
   /** The provider passes text on to the model's own host (OpenRouter,
-   *  414). */
+   *  418). */
   routedToModelHost: boolean;
-  /** The provider is the server's own Ollama (414): no key field. */
+  /** The provider is the server's own Ollama (418): no key field. */
   selfHosted: boolean;
   /** The provider has no embeddings: meaning search needs a separate
    *  OpenAI key, else retrieval is keyword-only. */
   needsOpenAiForEmbeddings: boolean;
   /** The chat key itself can serve as the embeddings key, when the
    *  embeddings provider is the same company (OpenAI, or OpenRouter
-   *  since 414). */
+   *  since 418). */
   sameKeyForEmbeddings: boolean;
 }
 

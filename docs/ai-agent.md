@@ -38,7 +38,7 @@ mode.
   key: the Assistant's own OpenAI key or an OpenAI embeddings key, never
   an OpenRouter one. The conversion score needs one too.
 
-### OpenRouter and Ollama (migration 414)
+### OpenRouter and Ollama (migration 418)
 
 Two cheaper routes for the Assistant itself:
 
@@ -94,7 +94,7 @@ Settings → AI Agents → Assistant has three models:
 
 For a DeepSeek account (migration 390) Small and Standard default to
 `deepseek-flash` (DeepSeek has no smaller model) and Large to
-`deepseek-v4-pro`. An OpenRouter account (414) defaults to
+`deepseek-v4-pro`. An OpenRouter account (418) defaults to
 `deepseek/deepseek-v4-flash`, `moonshotai/kimi-k2.6` and
 `deepseek/deepseek-v4-pro`; an Ollama account to `gemma4:9b` in every
 tier.

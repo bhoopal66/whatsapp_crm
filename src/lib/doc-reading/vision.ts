@@ -215,7 +215,7 @@ export async function visionRead(
   deps: VisionDeps = {}
 ): Promise<VisionResult> {
   if (!config?.accountId) return { ok: false, reason: 'no_key' };
-  // Before the key: Ollama's is empty by design (414), and it reads no
+  // Before the key: Ollama's is empty by design (418), and it reads no
   // pictures here.
   if (!VISION_PROVIDERS.includes(config.provider))
     return { ok: false, reason: 'unsupported_provider' };

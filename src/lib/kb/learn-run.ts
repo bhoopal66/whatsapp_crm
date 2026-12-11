@@ -751,7 +751,7 @@ export async function runKbLearning(
         continue;
       }
       accounts++;
-      // Ollama's key is empty by design (414): the server reaches it.
+      // Ollama's key is empty by design (418): the server reaches it.
       const res: AccountRun =
         config && (config.apiKey || !providerTakesKey(config.provider))
           ? await learnAccount(deps, accountId, config, passDeadline)
