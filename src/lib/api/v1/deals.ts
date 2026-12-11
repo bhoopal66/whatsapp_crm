@@ -68,11 +68,11 @@ export interface ApiDeal {
   owner: ApiPerson | null;
   created_at: string;
   updated_at: string;
-  /** When the deal arrived at its stage (migration 414); null for a
+  /** When the deal arrived at its stage (migration 416); null for a
    *  deal that has not moved since before then. */
   stage_entered_at: string | null;
   /** When it was marked won or lost; null while open, and for a deal
-   *  closed before migration 414. */
+   *  closed before migration 416. */
   closed_at: string | null;
 }
 

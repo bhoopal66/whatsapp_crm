@@ -1,5 +1,5 @@
 -- ============================================================
--- 414: when a deal entered its stage, and when it was closed.
+-- 416: when a deal entered its stage, and when it was closed.
 --
 -- Pipeline reviews ask "how long has this deal sat in its stage?" and
 -- forecasts "when was it won?". Neither was recorded: updated_at moves
@@ -18,7 +18,7 @@
 -- named zz_ so it runs after the other BEFORE triggers on deals and
 -- reads the stage and status they leave.
 --
--- Deals that existed before 414 have no record: both columns stay NULL
+-- Deals that existed before 416 have no record: both columns stay NULL
 -- until the deal next moves stage (stage_entered_at) or is next closed
 -- (closed_at). Nothing is guessed from updated_at.
 --
@@ -35,9 +35,9 @@ ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS stage_entered_at timestamptz N
 ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS closed_at timestamptz NULL;
 
 COMMENT ON COLUMN public.deals.stage_entered_at IS
-  'When the deal arrived at its current stage (414). NULL for a deal that has not moved since before 414. Written only by deals_stage_dates.';
+  'When the deal arrived at its current stage (416). NULL for a deal that has not moved since before 416. Written only by deals_stage_dates.';
 COMMENT ON COLUMN public.deals.closed_at IS
-  'When the deal was marked won or lost (414); NULL while open, and for a deal closed before 414. Written only by deals_stage_dates.';
+  'When the deal was marked won or lost (416); NULL while open, and for a deal closed before 416. Written only by deals_stage_dates.';
 
 CREATE OR REPLACE FUNCTION public.deals_stage_dates()
 RETURNS trigger

@@ -65,7 +65,7 @@ describe('deals in the public API', () => {
     });
   });
 
-  it('carries when the deal entered its stage and closed (414), null when unrecorded', () => {
+  it('carries when the deal entered its stage and closed (416), null when unrecorded', () => {
     expect(serializeDeal(deal, new Map(), people)).toMatchObject({
       stage_entered_at: null,
       closed_at: null,

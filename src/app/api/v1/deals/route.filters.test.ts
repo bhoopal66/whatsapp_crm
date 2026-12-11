@@ -69,7 +69,7 @@ describe('GET /api/v1/deals date filters', () => {
     ).toBe(true);
   });
 
-  it('filters time in stage and the close time (migration 414)', async () => {
+  it('filters time in stage and the close time (migration 416)', async () => {
     const res = await listDeals(
       new Request(
         'http://x/api/v1/deals?stage_entered_before=2026-11-27T00:00:00%2B04:00&closed_since=2026-10-01T00:00:00Z'

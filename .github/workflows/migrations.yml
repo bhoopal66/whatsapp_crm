@@ -2169,10 +2169,10 @@ jobs:
       - name: Verify automatic call reviews (413)
         run: supabase db query --local --file supabase/ci/verify-agent-call-reviews.sql
 
-      # Migration 414: deals.stage_entered_at and closed_at are written
+      # Migration 416: deals.stage_entered_at and closed_at are written
       # only by zz_deals_stage_dates. A new deal is stamped, a stage move
       # restamps, an edit keeps the time; won/lost stamps closed_at,
       # reopening clears it; no member or service-role write sticks.
       # Rolled back.
-      - name: Verify deal stage dates (414)
+      - name: Verify deal stage dates (416)
         run: supabase db query --local --file supabase/ci/verify-deal-stage-dates.sql
