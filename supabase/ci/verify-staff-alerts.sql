@@ -12,7 +12,8 @@
 -- review fixes: CRM use is an 'online' heartbeat (last_online_at), no
 -- pg_timezone_names scan, a send keeps its first claim's number, a
 -- cascade keeps a rule's stamps (and a deleted login can go), one
--- failing rule does not stop claim_due, the retention indexes.
+-- failing rule does not stop claim_due, the retention indexes, the
+-- count steps computed once (not once per person).
 --
 -- ONE statement on purpose, as verify-member-whatsapp-numbers.sql: the
 -- fixtures are rolled back by a sentinel exception and the collected
@@ -696,6 +697,16 @@ BEGIN
       SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'private'::regnamespace
          AND p.proname LIKE 'staff_alert%' AND p.prosrc ILIKE '%pg_timezone_names%'),
     'a private staff_alert function scans pg_timezone_names');
+
+  -- ---------- 17b. the count steps run once, not once per person ----------
+  -- Read once inside the per-person SELECT, an inlined CTE re-runs for
+  -- every person (870 ms against 20 ms for 66 people, production copy).
+  n := n + 1; failed := failed || pg_temp.sa_ok(EXISTS (
+      SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'private'::regnamespace
+         AND p.proname = 'staff_alert_people'
+         AND p.prosrc ~ 'call_counts AS MATERIALIZED \('
+         AND p.prosrc ~ 'message_counts AS MATERIALIZED \('),
+    'staff_alert_people: a count step is not MATERIALIZED (it would run once per person)');
 
   -- ---------- 18. a send keeps the number of its first claim ----------
   -- The older queued sends have expired by D+3, so only s_pin is due.

@@ -416,7 +416,11 @@ REVOKE ALL ON FUNCTION private.staff_alert_tz(uuid) FROM PUBLIC, anon, authentic
 
 -- Everyone a rule's "who" covers, with their count from count_from
 -- today until p_now. Set-based: one pass over the account's calls (or
--- the people's messages) in the window, grouped by person. p_tz is
+-- the people's messages) in the window, grouped by person. Each count
+-- step is AS MATERIALIZED: it is read once, inside the per-person SELECT
+-- at the end, where Postgres would otherwise inline it and run it again
+-- for every person (a calls rule took 870 ms against 20 ms for 66 people
+-- on the production copy, 2026-12-11). p_tz is
 -- private.staff_alert_tz(p_rule.account_id), worked out by the caller
 -- (claim_due once per workspace per run).
 CREATE OR REPLACE FUNCTION private.staff_alert_people(p_rule public.staff_alert_rules, p_now timestamptz, p_tz text)
@@ -457,7 +461,7 @@ BEGIN
                           AND mp.last_online_at >= v_midnight))
   ),
   -- Who took part in a call: 397's pbx_call_work_times rule.
-  call_counts AS (
+  call_counts AS MATERIALIZED (
     SELECT w.u, count(DISTINCT k.id)::integer AS n
       FROM public.calls k
      CROSS JOIN LATERAL (
@@ -491,7 +495,7 @@ BEGIN
        AND w.u IS NOT NULL
      GROUP BY w.u
   ),
-  message_counts AS (
+  message_counts AS MATERIALIZED (
     SELECT m.sender_id AS u, count(*)::integer AS n
       FROM public.messages m
       JOIN public.conversations c ON c.id = m.conversation_id
