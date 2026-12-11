@@ -5,9 +5,11 @@
  * runner records the outcome in 415's own log (staff_alert_finish).
  *
  * At most once. Only a refusal that certainly sent nothing and will pass
- * on its own (the gateway down, a pacing or rate limit) comes back as
- * 'retry'; whatever leaves it unknown whether the message went out (a
- * timeout, an unclear answer) is failed 'uncertain' and never resent.
+ * on its own (a pacing or rate limit) comes back as 'retry'. A gateway
+ * 503 leaves it unknown whether the message went out (provider.ts), so
+ * it is retried only on OpenWA, where the retry carries the same
+ * Idempotency-Key and the gateway drops a repeat; elsewhere it is failed
+ * 'uncertain' like a timeout or an unclear answer, and never resent.
  *
  * Gateways are reached only through provider.ts; the error classes are
  * read for their fields, as hr/automsg/failure.ts does.
@@ -107,11 +109,12 @@ function isTransientRefusal(err: unknown): boolean {
 function classify(
   err: unknown,
   text: string,
-  phone: string
+  phone: string,
+  provider: WhatsAppChannel['provider']
 ): StaffAlertSendOutcome {
   const detail = describeSendFailure(err);
   if (
-    isGatewayUnavailable(err) ||
+    (isGatewayUnavailable(err) && provider === 'openwa') ||
     (isDefiniteSendRefusal(err) && isTransientRefusal(err))
   ) {
     return {
@@ -208,6 +211,6 @@ export async function sendStaffAlert(
     const res = await attempt();
     return { outcome: 'sent', text, messageId: res.messageId };
   } catch (err) {
-    return classify(err, text, phone);
+    return classify(err, text, phone, channel.provider);
   }
 }

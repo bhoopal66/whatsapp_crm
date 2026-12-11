@@ -222,10 +222,19 @@ describe('sendStaffAlert — failure classification', () => {
     return sendStaffAlert(deps, req);
   }
 
-  it('the gateway answered 503 → retry gateway_unavailable', async () => {
-    const o = await failWith(new WhapiError('Service unavailable', 503));
+  it('an OpenWA gateway 503 → retry (the retry reuses the idempotency key)', async () => {
+    const o = await failWith(
+      new OpenWAError('Service unavailable', 503),
+      'openwa'
+    );
     expect(o).toMatchObject({ outcome: 'retry', text: 'Hi Sara, 0 calls' });
     expect('error' in o && o.error).toMatch(/^gateway_unavailable: /);
+  });
+
+  it('a Whapi gateway 503 → failed uncertain: it may have gone out', async () => {
+    const o = await failWith(new WhapiError('Service unavailable', 503));
+    expect(o).toMatchObject({ outcome: 'failed', text: 'Hi Sara, 0 calls' });
+    expect('error' in o && o.error).toMatch(/^uncertain: /);
   });
 
   it('pacing or a rate limit → retry gateway_unavailable', async () => {

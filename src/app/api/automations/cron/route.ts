@@ -1323,19 +1323,29 @@ function scheduleReconnectReminders() {
  * only spares idle ticks). Never throws; a failure is only logged.
  */
 const staffAlertsDue = everyInterval(60_000);
+// One run at a time: a slow gateway can stretch a run of 20 sends past a
+// minute, and a second run beside it would break the gap between two
+// sends on one number. Stale after 10 minutes, when 415 fails a claimed
+// send that has no outcome yet ('interrupted').
+const staffAlertsOnce = singleFlight(
+  () => runStaffAlerts(supabaseAdmin()),
+  null,
+  { staleAfterMs: 10 * 60_000 }
+);
 
 function scheduleStaffAlerts() {
   try {
     if (!staffAlertsDue()) return;
     after(async () => {
       try {
-        const out = await runStaffAlerts(supabaseAdmin());
+        const out = await staffAlertsOnce();
         if (
-          out.queued > 0 ||
-          out.sent > 0 ||
-          out.failed > 0 ||
-          out.skipped > 0 ||
-          out.retried > 0
+          out &&
+          (out.queued > 0 ||
+            out.sent > 0 ||
+            out.failed > 0 ||
+            out.skipped > 0 ||
+            out.retried > 0)
         ) {
           console.log('[automations-cron] staff alerts:', out);
         }

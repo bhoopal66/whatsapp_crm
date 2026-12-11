@@ -2025,6 +2025,37 @@ describe('GET /api/automations/cron — staff alerts', () => {
     expect(h.staffAlerts).toHaveBeenCalledTimes(2);
   });
 
+  it('never starts a second run while one is still sending', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    let finish!: () => void;
+    h.staffAlerts.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          finish = () => done(NO_ALERTS);
+        })
+    );
+    // The first run hangs, so its callback is started, not awaited.
+    vi.setSystemTime(new Date('2026-09-29T13:00:00Z'));
+    await GET(req());
+    h.afterCallbacks.splice(0).forEach((cb) => void cb());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.staffAlerts).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:01:00Z'));
+    await GET(req());
+    h.afterCallbacks.splice(0).forEach((cb) => void cb());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.staffAlerts).toHaveBeenCalledTimes(1);
+
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(new Date('2026-09-29T13:02:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.staffAlerts).toHaveBeenCalledTimes(2);
+  });
+
   it('logs only when something happened, and never throws', async () => {
     vi.resetModules();
     const { GET } = await import('./route');
