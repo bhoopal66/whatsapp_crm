@@ -54,6 +54,8 @@ Give the key only the scopes you want used:
   customer asks to stop (only an admin can undo it, in Taamul);
 - `conversations:tag` so the inbox sweep can tag the chats you pick
   (a tag runs your chat tag automations, which may message the customer);
+- `broadcasts:read` so **weekly-wrap** can report the week's campaigns
+  and their reply rates (counts only, never who was messaged);
 - `templates:read` so skills can pick an approved template outside the
   24-hour window;
 - add `messages:send` (and `contacts:write`) to send, and `tasks:write`

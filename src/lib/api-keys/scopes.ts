@@ -30,6 +30,9 @@ export const API_SCOPES = [
   // the customer, so it is a scope of its own.
   'conversations:tag',
   'broadcasts:send',
+  // List campaigns and read their delivery counts, without being able
+  // to launch one (broadcasts:send also reads).
+  'broadcasts:read',
   'webhooks:manage',
   // Taamul Compass (the ERP) integration — docs/compass.md. Separate
   // from `contacts:*` / `messages:send` so the key handed to Compass
@@ -76,6 +79,7 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'conversations:tag':
     "Set a conversation's chat tag (runs your chat tag automations)",
   'broadcasts:send': 'Launch broadcast campaigns',
+  'broadcasts:read': 'List broadcast campaigns and their delivery counts',
   'webhooks:manage': 'Register and manage outbound event webhooks',
   'compass_contacts:read': 'Taamul Compass: read synced customer records',
   'compass_contacts:write': 'Taamul Compass: sync customer records',

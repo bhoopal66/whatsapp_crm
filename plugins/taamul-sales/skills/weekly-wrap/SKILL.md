@@ -25,7 +25,7 @@ up Monday.
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: closed / moved / new opps this week; say which was used | no (files fallback: this week's + last week's exports) |
 | calendar | external-meeting count; Monday lookahead | no (section noted absent) |
-| taamul-connect | the week's deals (`list_deals`, `list_pipelines`); follow-up tasks done this week and due next week (`list_tasks`); customer WhatsApp chats touched this week, chats waiting on us, chats gone quiet (`list_conversations`, `list_messages`) | no (section noted absent) |
+| taamul-connect | the week's deals (`list_deals`, `list_pipelines`); follow-up tasks done this week and due next week (`list_tasks`); customer WhatsApp chats touched this week, chats waiting on us, chats gone quiet (`list_conversations`, `list_messages`); the week's broadcast campaigns and their counts (`list_broadcasts`, needing `broadcasts:read`) | no (section noted absent) |
 | chat | the team-channel post | no (paste-ready text) |
 
 ## Inputs
@@ -74,7 +74,13 @@ so match the rep by `owner.name` (asking once for their name if it
 cannot be matched); chats with no assignee make the counts
 workspace-wide, and say so.
 Tasks (`list_tasks`, the rep's own by `assignee.name`, paged to the
-end): follow-ups done this week and open ones overdue at week end. If every calendar call is
+end): follow-ups done this week and open ones overdue at week end.
+Campaigns (`list_broadcasts` with `since` the week's start; skip and say
+so when the key lacks `broadcasts:read`): each campaign's name, status
+and its sent, delivered, read, replied and failed counts, with the reply
+rate (replied / sent, "not sent yet" for a draft or scheduled one).
+These are workspace-wide, never one rep's, and never name who was
+messaged. If every calendar call is
 refused with a permission error, say plainly at the TOP of the wrap
 that calendar is unavailable and the org's admin needs to enable it (Google Workspace admin for Google Calendar; Microsoft Entra consent or the Claude org's Microsoft 365 tool settings for a Microsoft 365 calendar); keep the connect-your-calendar tile, do not retry in a loop,
 and never show a zero meeting count or an empty Monday row as if the
@@ -92,7 +98,7 @@ date next week (next step is not a Taamul field: say so).
 Closed (won/lost with amounts, net total); moved (stage advances,
 slips with new dates); new (created opps at their stages); activity
 (meeting count; WhatsApp chats touched, waiting on us, gone quiet;
-tasks done and overdue); Monday (meetings, closing-next-week deals,
+tasks done and overdue; the week's campaigns and their reply rates); Monday (meetings, closing-next-week deals,
 next steps and tasks due, and the
 waiting or quiet chats to pick up first). Every deal links its record. The week-over-week
 archive is a Page (or an artifact with an export) - never assume a

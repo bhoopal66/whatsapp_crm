@@ -59,6 +59,7 @@ it. Grant the minimum.
 | `calls:transcripts`          | Read call transcripts (each read is logged against the key's creator) |
 | `conversations:tag`          | Set a conversation's chat tag (runs your chat tag automations) |
 | `broadcasts:send`            | Launch broadcast campaigns                               |
+| `broadcasts:read`            | List broadcast campaigns and their delivery counts       |
 | `webhooks:manage`            | Register and manage outbound webhooks                    |
 | `compass_contacts:read`      | Read customers synced from Taamul Compass                |
 | `compass_contacts:write`     | Sync customers from Taamul Compass                       |
@@ -677,9 +678,33 @@ request creates a campaign.
 `503 unavailable` means the key could not be recorded and nothing was
 created: repeat it with the same key.
 
+### `GET /api/v1/broadcasts`
+
+List campaigns, newest first, keyset-paginated. Scope: `broadcasts:read`
+or `broadcasts:send`. Filters: `status` (`draft` | `scheduled` |
+`sending` | `sent` | `failed` | `stopped`) and `since` (created at or
+after, ISO 8601 with a time zone); a bad or repeated value is
+`400 bad_request`. Each campaign:
+
+```json
+{
+  "id": "…", "name": "July promo",
+  "template_name": "promo_july", "template_language": "en_US",
+  "status": "sent", "scheduled_at": null,
+  "total_recipients": 120, "sent_count": 118, "delivered_count": 112,
+  "read_count": 90, "replied_count": 14, "failed_count": 2,
+  "reply_assignee_id": null,
+  "created_at": "…", "updated_at": "…"
+}
+```
+
+Counts only: the list never names who a campaign went to. A recipient's
+own messages are read through their conversation.
+
 ### `GET /api/v1/broadcasts/{id}`
 
-Broadcast status + counts. Scope: `broadcasts:send`. `status` moves
+Broadcast status + counts, in the shape above. Scope: `broadcasts:read`
+or `broadcasts:send`. `status` moves
 `sending` → `sent`, or `failed` when every recipient failed;
 `delivered_count` / `read_count` keep climbing as delivery webhooks
 arrive. `status` can stay `sending` after a failure of the sending

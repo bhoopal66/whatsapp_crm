@@ -60,7 +60,7 @@ fragment is refused.
 
 - **Reads (always on):** `whoami`, contacts (list/get), conversations
   (list/get, each with its chat tag and sub-tag), messages (list),
-  broadcast status, phone calls, their transcripts and saved analyses (each read is logged), chat tags, pipelines with their stages, deals (list/get, with when each entered its stage and was closed),
+  broadcast campaigns and their counts (`list_broadcasts`, `get_broadcast`), phone calls, their transcripts and saved analyses (each read is logged), chat tags, pipelines with their stages, deals (list/get, with when each entered its stage and was closed),
   follow-up tasks (list/get) and message templates (list).
 - **Writes (opt-in):** send a message, assign or tag a chat, record a customer's opt-out, create or update a deal, create, complete or change a follow-up task, create/update a contact (name,
   email, company, and an optional `lead_source` on create). Contact tags are retired, so the contact tools no

@@ -87,7 +87,8 @@ when their guard is set.
 | `list_conversations` | read      | `conversations:read` | List conversations, filter by status, contact, assignee, chat tag, last message, unread |
 | `get_conversation`   | read      | `conversations:read` | Read one conversation                           |
 | `list_messages`      | read      | `messages:read`      | List a conversation's messages                  |
-| `get_broadcast`      | read      | `broadcasts:send`    | Poll a broadcast's delivery status              |
+| `list_broadcasts`    | read      | `broadcasts:read` or `broadcasts:send` | List campaigns with their sent / delivered / read / replied / failed counts (never the recipients) |
+| `get_broadcast`      | read      | `broadcasts:read` or `broadcasts:send` | Poll a broadcast's delivery status              |
 | `list_pipelines`     | read      | `deals:read`         | List pipelines with their stages in order       |
 | `list_deals`         | read      | `deals:read`         | List deals, filter by status/pipeline/stage/contact/owner, close-date range, time in stage (`stage_entered_before`) and close time (`closed_since`) |
 | `get_deal`           | read      | `deals:read`         | Read one deal, stage and owner named            |
