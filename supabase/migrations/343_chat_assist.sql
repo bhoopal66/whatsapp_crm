@@ -65,10 +65,19 @@ END $$;
 -- ------------------------------------------------------------
 -- One statement, so the table is never without the CHECK. NOT VALID,
 -- then VALIDATE (no long lock).
-ALTER TABLE public.ai_usage_log
-  DROP CONSTRAINT ai_usage_log_mode_check,
-  ADD CONSTRAINT ai_usage_log_mode_check
-    CHECK (mode IN ('auto_reply', 'draft', 'translate', 'hr_agent', 'kb_learn', 'chat_assist')) NOT VALID;
+-- Only while the list lacks 'chat_assist', so re-running this file never narrows
+-- a later file's list (CLAUDE.md: re-running a file must not undo a later one).
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conrelid = to_regclass('public.ai_usage_log')
+                    AND conname = 'ai_usage_log_mode_check' AND contype = 'c'
+                    AND pg_get_constraintdef(oid) LIKE '%chat_assist%') THEN
+    ALTER TABLE public.ai_usage_log
+      DROP CONSTRAINT ai_usage_log_mode_check,
+      ADD CONSTRAINT ai_usage_log_mode_check
+        CHECK (mode IN ('auto_reply', 'draft', 'translate', 'hr_agent', 'kb_learn', 'chat_assist')) NOT VALID;
+  END IF;
+END $$;
 ALTER TABLE public.ai_usage_log VALIDATE CONSTRAINT ai_usage_log_mode_check;
 
 -- ------------------------------------------------------------
