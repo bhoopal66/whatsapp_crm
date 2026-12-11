@@ -2168,3 +2168,11 @@ jobs:
       # no client touches the tables or the job's functions. Rolled back.
       - name: Verify automatic call reviews (413)
         run: supabase db query --local --file supabase/ci/verify-agent-call-reviews.sql
+
+      # Migration 414: only an owner or admin of the active workspace sets
+      # a member's personal WhatsApp number (5-25 digits, blank clears,
+      # one row per person); owners and admins read every number, anyone
+      # else only their own; no client writes the table; the number goes
+      # when the profile is deleted or moved away. Rolled back.
+      - name: Verify member WhatsApp numbers (414)
+        run: supabase db query --local --file supabase/ci/verify-member-whatsapp-numbers.sql
