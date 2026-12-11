@@ -2209,3 +2209,12 @@ jobs:
       # Rolled back.
       - name: Verify agent results report (419)
         run: supabase db query --local --file supabase/ci/verify-agent-results.sql
+
+      # Migration 420: the staff assistant's own switch, off by default.
+      # An admin of the active workspace turns it on and off through
+      # staff_assistant_set_enabled() (an agent, anon and another
+      # workspace's admin cannot); it and 343's switch never move each
+      # other; members read it, other workspaces do not; the usage-mode
+      # CHECK takes 'staff_assist'. Rolled back.
+      - name: Verify staff assistant switch (420)
+        run: supabase db query --local --file supabase/ci/verify-staff-assistant.sql
