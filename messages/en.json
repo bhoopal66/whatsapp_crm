@@ -12619,7 +12619,7 @@
     },
     "roles": {
       "title": "Vault roles",
-      "body": "A vault role counts only while its holder is also a workspace superadmin or admin of this workspace. Only a super admin adds or removes roles, and the last super admin cannot be removed.",
+      "body": "A vault role counts only while its holder is also a superadmin or admin of this workspace. Only a super admin adds or removes roles, and the last super admin cannot be removed.",
       "empty": "Nobody holds a vault role.",
       "add": "Add",
       "remove": "Remove",

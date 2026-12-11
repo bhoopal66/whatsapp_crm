@@ -113,6 +113,11 @@ sign-in bounces back to `/login`.
   viewer > bank_guest`) mirroring the SQL `is_account_member(account_id, min_role)` CASE
   expression. Capability predicates (`canManageMembers`, `canEditSettings`, …)
   are the single source of truth; never compare role strings inline.
+- The `owner` role is **shown as "Superadmin"** (ar المسؤول العام, ko
+  슈퍼관리자; the product owner's call, 2026-12-11). Only the wording: the
+  value stays `owner` in the enum, code, SQL and the v1 API. UI text and
+  internal API errors name the role so; "owner" in UI text means only whose
+  record it is (`src/i18n/role-wording.test.ts`).
 - `bank_guest` (rank 0, migrations 082–083) is a partner bank's login.
   `current_account_id()` is NULL for a guest, so every account-wide
   policy denies them; access is opt-in per table (team chat, deal rooms).

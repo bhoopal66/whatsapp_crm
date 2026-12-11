@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: the Owner role is now called Superadmin
+
+- **Everywhere people see it.** The top role of a workspace shows as **Superadmin** (Arabic المسؤول العام, Korean 슈퍼관리자): next to people's names in Members, Workspaces, team chat and the reports, and in the help texts and error messages that say who may do something. It can do exactly what Owner could.
+- **Unchanged:** the stored value is still `owner` (database, public API `role` fields and errors, API keys), so integrations and the MCP server need nothing. "Owner" still means the person a contact, chat, task, call or company belongs to, and the vault's own *super admin* role keeps its name.
+- No migration.
+
 ### Added: automatic AI reviews of new agents' calls
 
 - **What it does.** Every day the app takes each new agent's three longest calls (at least a minute of talk) from their first 30 days, turns the recordings into text on your own server, and has the workspace's AI score the agent out of 10, with coaching and the usual call report. **Team → Agent reviews** shows each new agent's average, their last 7 days and every reviewed call with its report and recording.
