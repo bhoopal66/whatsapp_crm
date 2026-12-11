@@ -96,6 +96,9 @@ export interface AccountMember {
   may_review_all_calls?: boolean;
   /** The member's personal number, if they have connected one. */
   personal_number?: { id: string; phone: string } | null;
+  /** Migration 414: the member's personal WhatsApp number as digits, set
+   *  by an admin, information only; null when none. */
+  whatsapp_number?: string | null;
   /** Migration 192: the member's department; 'sales' when absent. */
   department?: Department;
 }
