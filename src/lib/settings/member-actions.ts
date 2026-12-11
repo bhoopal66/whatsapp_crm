@@ -22,6 +22,7 @@ export type MemberActionKey =
   | 'personalWhatsapp'
   | 'reviewAllCalls'
   | 'editDetails'
+  | 'whatsappNumber'
   | 'setPassword'
   | 'handover'
   | 'deactivate'
@@ -102,6 +103,11 @@ export function memberActions(input: MemberActionInput): MemberAction[] {
   }
   if (!isSelf && !!viewerRole && canEditDetailsOf(viewerRole, member.role)) {
     out.push({ key: 'editDetails', kind: 'action', disabled });
+  }
+  // Information only (nothing sends to it), so on every row a manager
+  // sees: their own, the owner's and a deactivated member's too.
+  if (manages) {
+    out.push({ key: 'whatsappNumber', kind: 'action', disabled });
   }
   if (!isSelf && !!viewerRole && canChangePasswordOf(viewerRole, member.role)) {
     out.push({ key: 'setPassword', kind: 'action', disabled });
