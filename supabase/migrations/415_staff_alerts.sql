@@ -271,6 +271,13 @@ BEGIN
   END LOOP;
 END $$;
 
+-- A database with the first draft of 415 (a stage, a rehearsal copy) has
+-- the table without the pinned number: CREATE TABLE IF NOT EXISTS skipped
+-- it, and staff_alert_claim_sends would fail on every call.
+ALTER TABLE public.staff_alert_sends
+  ADD COLUMN IF NOT EXISTS channel_id uuid NULL
+  REFERENCES public.whatsapp_config(id) ON DELETE SET NULL;
+
 -- One warning per rule, person and day, however often the check runs.
 CREATE UNIQUE INDEX IF NOT EXISTS staff_alert_sends_once_idx
   ON public.staff_alert_sends (rule_id, user_id, local_date)
@@ -413,6 +420,9 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION private.staff_alert_tz(uuid) FROM PUBLIC, anon, authenticated, service_role;
+
+-- The first draft took no zone argument: a re-run must not leave it.
+DROP FUNCTION IF EXISTS private.staff_alert_people(public.staff_alert_rules, timestamptz);
 
 -- Everyone a rule's "who" covers, with their count from count_from
 -- today until p_now. Set-based: one pass over the account's calls (or
@@ -616,8 +626,11 @@ BEGIN
   FOR r IN SELECT * FROM public.staff_alert_rules x WHERE x.enabled ORDER BY x.account_id, x.id LOOP
     BEGIN
       IF v_acct IS DISTINCT FROM r.account_id THEN
-        v_acct := r.account_id;
+        -- The zone first: if its lookup fails, this workspace's next rule
+        -- looks again instead of running on another workspace's zone (a
+        -- variable is not rolled back with the block).
         v_tz := private.staff_alert_tz(r.account_id);
+        v_acct := r.account_id;
       END IF;
       v_date := (p_now AT TIME ZONE v_tz)::date;
       v_at := (v_date + r.check_time) AT TIME ZONE v_tz;

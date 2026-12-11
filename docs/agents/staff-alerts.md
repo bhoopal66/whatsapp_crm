@@ -60,11 +60,17 @@ operator doc is `docs/staff-alerts.md`.
     (`staff_alert_sends.channel_id`): a retry never moves to a number the
     rule was switched to, and fails `no_channel` once that number is
     gone.
+    Only the number is pinned: a retry reads the rule's current text,
+    template and values. A rule switched between a Meta and a
+    linked-device number in between fails the retry, or sends the stored
+    text through the pinned number; it never sends twice.
   - A run stops sending `STAFF_ALERT_RUN_BUDGET_MS` (5 min) after it
     starts and hands every untried row back as `retry`, due at once. It
     must end before the cron's `singleFlight` (10 min) lets a second run
     start, whose claim would fail those rows `interrupted` while the
-    first run still sent them.
+    first run still sent them. A handed-back row has used an attempt
+    (the claim counts it), so three hand-backs in a row fail it; as the
+    oldest rows they are claimed first on the next run.
 - **Sending never touches the CRM's chats.** No contact, conversation or
   `messages` row is written. Sends go through `provider.ts`
   (`sendText` / `sendTemplate`) with channels from `loadChannels`; the
