@@ -58,10 +58,14 @@ export function renderStaffAlertText(
   );
 }
 
-/** A Meta template's `{{1}}`, `{{2}}` … values, in the rule's order. */
+/**
+ * A Meta template's `{{1}}`, `{{2}}` … values, in the rule's order. Meta
+ * refuses a blank parameter, so a blank value (a person with no name)
+ * goes as '-': otherwise that person would never be warned.
+ */
 export function templateBodyParams(
   params: readonly StaffAlertPlaceholder[],
   vars: StaffAlertVars
 ): string[] {
-  return params.map((key) => vars[key]);
+  return params.map((key) => (vars[key].trim() === '' ? '-' : vars[key]));
 }

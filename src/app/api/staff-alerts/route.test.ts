@@ -235,6 +235,40 @@ describe('POST /api/staff-alerts', () => {
     expect((await res.json()).field).toBe('template_id');
   });
 
+  it('refuses a template whose header needs its own value', async () => {
+    const META = 'cccccccc-0000-4000-8000-00000000000a';
+    const TPL = 'dddddddd-0000-4000-8000-000000000001';
+    mocks.db.tables.whatsapp_config.push({
+      id: META,
+      account_id: ACC,
+      provider: 'meta',
+      is_personal: false,
+    });
+    mocks.db.tables.message_templates = [
+      {
+        id: TPL,
+        account_id: ACC,
+        status: 'APPROVED',
+        category: 'UTILITY',
+        body_text: 'Hi',
+        header_type: 'text',
+        header_content: 'For {{1}}',
+      },
+    ];
+    const res = await post({
+      ...draft,
+      channel_id: META,
+      message_text: '',
+      template_id: TPL,
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      field: 'template_id',
+      error: expect.stringMatching(/header needs a value/),
+    });
+    expect(mocks.db.writes).toEqual([]);
+  });
+
   it("maps the trigger's and CHECKs' refusals", async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const cases: [unknown, number, string | undefined][] = [

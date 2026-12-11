@@ -9,8 +9,12 @@
 import { DEPARTMENTS } from '@/lib/auth/departments';
 import type { WhatsAppProvider } from '@/lib/whatsapp/channels';
 import { extractVariableKeys } from '@/lib/whatsapp/template-validators';
-import type { MessageTemplate } from '@/types';
 
+import {
+  staffAlertTemplateProblem,
+  type StaffAlertTemplateFields,
+  type StaffAlertTemplateProblem,
+} from './template-check';
 import {
   ISO_WEEKDAYS,
   STAFF_ALERT_DEFAULTS,
@@ -264,28 +268,28 @@ export function parseStaffAlertRuleInput(
 }
 
 /** The template a Meta rule names, as the API reads it (`message_templates`). */
-export type StaffAlertTemplateCheck = Pick<
-  MessageTemplate,
-  'status' | 'category' | 'body_text'
-> & {
+export type StaffAlertTemplateCheck = StaffAlertTemplateFields & {
   account_id: string;
 };
 
-/** True for an approved Utility template (status and category any case). */
-export function isApprovedUtility(
-  t: Pick<MessageTemplate, 'status' | 'category'>
-): boolean {
-  return (
-    String(t.status ?? '').toLowerCase() === 'approved' &&
-    String(t.category ?? '').toLowerCase() === 'utility'
-  );
-}
+/** Why a template cannot be used, as one sentence (save refusal and log). */
+export const STAFF_ALERT_TEMPLATE_PROBLEM_TEXT: Record<
+  StaffAlertTemplateProblem,
+  string
+> = {
+  not_approved_utility: 'The template must be an approved Utility template.',
+  header_needs_value:
+    'The template header needs a value of its own (a variable or a missing media file), which a staff alert cannot fill.',
+  button_needs_value:
+    'A link button of the template needs a value of its own, which a staff alert cannot fill.',
+  too_many_variables: `The template has more than ${STAFF_ALERT_LIMITS.templateParamsMax} values.`,
+};
 
 /**
  * The rule against its sending number and template: a company number of
- * this workspace; on Meta an approved Utility template of the workspace
- * with one value per distinct body variable; on a linked-device number a
- * text and no template.
+ * this workspace; on Meta a template of the workspace a staff alert can
+ * send (template-check.ts) with one value per distinct body variable; on
+ * a linked-device number a text and no template.
  */
 export function checkSendConfig(
   input: StaffAlertRuleInput,
@@ -317,11 +321,12 @@ export function checkSendConfig(
           error: 'A Meta number needs a template of this workspace.',
         };
       }
-      if (!isApprovedUtility(template)) {
+      const problem = staffAlertTemplateProblem(template);
+      if (problem) {
         return {
           ok: false,
           field: 'template_id',
-          error: 'The template must be an approved Utility template.',
+          error: STAFF_ALERT_TEMPLATE_PROBLEM_TEXT[problem],
         };
       }
       const variables = extractVariableKeys(template.body_text ?? '').length;

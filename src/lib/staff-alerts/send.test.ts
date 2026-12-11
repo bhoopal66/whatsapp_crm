@@ -122,9 +122,16 @@ describe('sendStaffAlert — before any send', () => {
 
   it('Meta without an approved Utility template of the account → failed template_missing', async () => {
     const meta = channel({ provider: 'meta' });
+    for (const t of [null, { ...template, account_id: 'other' }]) {
+      const { run, deps } = setup({ channel: meta, template: t });
+      expect(await run()).toEqual({
+        outcome: 'failed',
+        text: null,
+        error: 'template_missing',
+      });
+      expect(deps.sendTemplate).not.toHaveBeenCalled();
+    }
     for (const t of [
-      null,
-      { ...template, account_id: 'other' },
       { ...template, status: 'PENDING' as const },
       { ...template, category: 'Marketing' as const },
     ]) {
@@ -132,8 +139,38 @@ describe('sendStaffAlert — before any send', () => {
       expect(await run()).toEqual({
         outcome: 'failed',
         text: null,
-        error: 'template_missing',
+        error:
+          'template_missing: The template must be an approved Utility template.',
       });
+      expect(deps.sendTemplate).not.toHaveBeenCalled();
+    }
+  });
+
+  it('Meta: a template whose header or link button needs its own value → failed template_missing naming why', async () => {
+    const meta = channel({ provider: 'meta' });
+    for (const [t, why] of [
+      [
+        { ...template, header_type: 'text', header_content: 'For {{1}}' },
+        /header needs a value/,
+      ],
+      [{ ...template, header_type: 'document' }, /header needs a value/],
+      [
+        {
+          ...template,
+          buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{1}}' }],
+        },
+        /link button/,
+      ],
+    ] as [StaffAlertTemplate, RegExp][]) {
+      const { run, deps } = setup({
+        channel: meta,
+        template: t,
+        templateParams: ['first_name', 'count'],
+      });
+      const o = await run();
+      expect(o).toMatchObject({ outcome: 'failed', text: null });
+      expect('error' in o && o.error).toMatch(/^template_missing: /);
+      expect('error' in o && o.error).toMatch(why);
       expect(deps.sendTemplate).not.toHaveBeenCalled();
     }
   });
@@ -237,20 +274,21 @@ describe('sendStaffAlert — failure classification', () => {
     expect('error' in o && o.error).toMatch(/^uncertain: /);
   });
 
-  it('pacing or a rate limit → retry gateway_unavailable', async () => {
+  it('pacing or a rate limit → retry gateway_refused (the log names the refusal)', async () => {
     const pacing = new OpenWAError('paced', 429, {
       code: 'SEND_PACING_LIMITED',
     });
-    expect(await failWith(pacing, 'openwa')).toMatchObject({
+    const refusedRetry = {
       outcome: 'retry',
-      error: expect.stringMatching(/^gateway_unavailable: /),
-    });
+      error: expect.stringMatching(/^gateway_refused: /),
+    };
+    expect(await failWith(pacing, 'openwa')).toMatchObject(refusedRetry);
     expect(
       await failWith(new MetaError('throttled', 400, 80007), 'meta')
-    ).toMatchObject({ outcome: 'retry' });
-    expect(await failWith(new WhapiError('Too many', 429))).toMatchObject({
-      outcome: 'retry',
-    });
+    ).toMatchObject(refusedRetry);
+    expect(await failWith(new WhapiError('Too many', 429))).toMatchObject(
+      refusedRetry
+    );
   });
 
   it('any other definite refusal → failed gateway_refused', async () => {
