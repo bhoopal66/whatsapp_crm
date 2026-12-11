@@ -2199,3 +2199,13 @@ jobs:
       # or destination is still refused. Rolled back.
       - name: Verify OpenRouter and Ollama providers (418)
         run: supabase db query --local --file supabase/ci/verify-openrouter-ollama-providers.sql
+
+      # Migration 413: the agent results report is owners/admins only (an
+      # agent or team leader gets NOT_ALLOWED); approved / declined by
+      # closed_at in [from, to), money and commission per case at the
+      # bank's rate; submitted once per case at its first move out of the
+      # pre-submission stages; every live staff member listed (zeros
+      # included), never a bank guest; totals are the sum of the rows.
+      # Rolled back.
+      - name: Verify agent results report (413)
+        run: supabase db query --local --file supabase/ci/verify-agent-results.sql
