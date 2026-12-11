@@ -25,7 +25,11 @@ import {
   type KeyField,
   type KeyFieldEvent,
 } from '@/lib/ai/config-form';
-import type { AiProvider, EmbeddingsProvider } from '@/lib/ai/types';
+import {
+  providerTakesKey,
+  type AiProvider,
+  type EmbeddingsProvider,
+} from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 
 /** A connected number, as GET /api/whatsapp/routes lists it. */
@@ -267,7 +271,11 @@ export function useAiConfigForm() {
         return;
       }
     }
-    if (!configured && apiKeyPayload(values) === undefined) {
+    if (
+      !configured &&
+      providerTakesKey(values.provider) &&
+      apiKeyPayload(values) === undefined
+    ) {
       toast.error(t('missingApiKey'));
       return;
     }

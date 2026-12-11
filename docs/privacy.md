@@ -168,10 +168,16 @@ sweeps once a day:
 
 These features send customer text to providers outside the UAE:
 
-- the AI reply bot, drafts and translation (OpenAI, Anthropic or
-  DeepSeek, your key). **DeepSeek processes and stores data in China**
-  (its privacy policy); it is its own destination in the transfer
-  register (`deepseek`, migration 390), never logged as OpenAI;
+- the AI reply bot, drafts and translation (OpenAI, Anthropic,
+  DeepSeek or OpenRouter, your key). **DeepSeek processes and stores data
+  in China** (its privacy policy); it is its own destination in the
+  transfer register (`deepseek`, migration 390), never logged as OpenAI.
+  **OpenRouter** (US, migration 413) passes the text on to the host of the
+  model you name, which may be in another country; the CRM asks it to use
+  only hosts that do not store or train on prompts, and logs these calls
+  as `openrouter`. A self-hosted **Ollama** server (413) keeps the text on
+  the machine at `OLLAMA_BASE_URL`; its calls are still logged, as
+  `ollama`, since that may be a rented machine;
 - HR AI drafts;
 - semantic search of the knowledge base (OpenAI embeddings, directly or
   through OpenRouter, US, which passes texts to OpenAI or Azure; its own

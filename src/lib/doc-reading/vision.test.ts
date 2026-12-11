@@ -90,6 +90,24 @@ describe('visionRead', () => {
     expect(f).not.toHaveBeenCalled();
   });
 
+  it.each(['openrouter', 'ollama'] as const)(
+    'refuses %s (no picture reading here), even with no key',
+    async (provider) => {
+      const transfer = vi.fn<typeof assertAiTransfer>(async () => {});
+      const f = vi.fn<typeof fetch>();
+      expect(
+        await visionRead({ ...config(provider), apiKey: '' }, JPEG, {
+          prepare,
+          transfer,
+          fetch: f,
+          spendDb: noCap,
+        })
+      ).toEqual({ ok: false, reason: 'unsupported_provider' });
+      expect(transfer).not.toHaveBeenCalled();
+      expect(f).not.toHaveBeenCalled();
+    }
+  );
+
   it('asks the transfer register first, and stops when it refuses', async () => {
     const transfer = vi.fn<typeof assertAiTransfer>(async () => {
       throw new Error('refused');

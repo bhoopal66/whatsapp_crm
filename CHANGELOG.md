@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: OpenRouter and Ollama as AI providers
+
+- **OpenRouter.** Settings → AI Agents → Assistant → Provider can now be **OpenRouter**: one key (`sk-or-v1-…`) for hundreds of models, many far cheaper than the first-party ones. The default models are `openai/gpt-oss-20b` (Small), `openai/gpt-oss-120b` (Standard) and `anthropic/claude-sonnet-4.5` (Large); any OpenRouter model id works. Customer chats are routed only to hosts that do not store or train on them, so most free models will not answer. The daily AI spend cap counts what OpenRouter actually charged for each call.
+- **Ollama (your own server).** Pick **Ollama** to run the assistant on a self-hosted Ollama server: chats stay on that machine and calls cost nothing against the spend cap. There is no key to enter. The server is set in the environment: `OLLAMA_BASE_URL` (e.g. `http://ollama:11434`) and optionally `OLLAMA_API_KEY`, then restart. Every tier defaults to `gemma4:9b`; pull it first (`ollama pull gemma4:9b`). Switching to Ollama forgets the key saved for the previous provider.
+- Both are logged in the privacy transfer register under their own names (`openrouter`, `ollama`). Neither reads pictures, and Ollama has no embeddings (use the separate embeddings key for meaning search). See `docs/ai-agent.md`.
+- **Migration required:** apply `supabase/migrations/413_openrouter_ollama_providers.sql` (needs 390 and 395).
+
 ### Changed: agent reviews include calls without a transcript
 
 - **Team → Agent reviews** now offers a new agent's calls that have a playable recording, not only those with a transcript, so it works in a workspace without call transcripts. Picking a call shows its recording player; listen, then give your score and notes.

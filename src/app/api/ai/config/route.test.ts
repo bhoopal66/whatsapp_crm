@@ -224,6 +224,79 @@ describe('a provider switch needs the new provider key', () => {
   });
 });
 
+// Migration 413: OpenRouter takes its own key like any other provider;
+// Ollama takes none, and a key stored for another provider is dropped,
+// never kept beside it or sent to the Ollama server.
+describe('OpenRouter and Ollama (413)', () => {
+  const noKey = (extra: object) =>
+    POST(
+      new Request('http://x/api/ai/config', {
+        method: 'POST',
+        body: JSON.stringify({ ...BODY, ...extra }),
+      })
+    );
+
+  it('switching to OpenRouter without a key is refused before the stored key is read', async () => {
+    const { table, client } = settingsTable(STORED);
+    ctx.client = client;
+    const res = await noKey({ provider: 'openrouter', model: 'm-1' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Enter an OpenRouter key' });
+    expect(decrypts.count).toBe(0);
+    expect(table.writes).toEqual([]);
+  });
+
+  it('switching to OpenRouter with its key checks that key with OpenRouter', async () => {
+    const { table, client } = settingsTable(STORED);
+    ctx.client = client;
+    const res = await save({
+      provider: 'openrouter',
+      model: 'openai/gpt-oss-120b',
+    });
+    expect(res.status).toBe(200);
+    expect(checks.sent).toEqual([{ provider: 'openrouter', apiKey: 'sk-2' }]);
+    expect(table.row?.provider).toBe('openrouter');
+  });
+
+  it('switching to Ollama needs no key, never reads the stored one, and drops it', async () => {
+    const { table, client } = settingsTable(STORED);
+    ctx.client = client;
+    const res = await noKey({ provider: 'ollama', model: 'gemma4:9b' });
+    expect(res.status).toBe(200);
+    expect(decrypts.count).toBe(0);
+    expect(checks.sent).toEqual([{ provider: 'ollama', apiKey: '' }]);
+    expect(table.row?.provider).toBe('ollama');
+    // The OpenAI key is gone: the row holds an encrypted empty string.
+    expect(table.row?.api_key).not.toBe(STORED.api_key);
+    const { decrypt } = await import('@/lib/whatsapp/encryption');
+    expect(decrypt(table.row?.api_key as string)).toBe('');
+  });
+
+  it('a key sent with Ollama is ignored, never checked or stored', async () => {
+    const { table, client } = settingsTable(STORED);
+    ctx.client = client;
+    const res = await save({ provider: 'ollama', model: 'gemma4:9b' });
+    expect(res.status).toBe(200);
+    expect(checks.sent).toEqual([{ provider: 'ollama', apiKey: '' }]);
+    const { decrypt } = await import('@/lib/whatsapp/encryption');
+    expect(decrypt(table.row?.api_key as string)).toBe('');
+  });
+
+  it('the first save of an Ollama configuration needs no key', async () => {
+    const { table, client } = settingsTable(null);
+    ctx.client = client;
+    const res = await noKey({
+      provider: 'ollama',
+      model: 'gemma4:9b',
+      expectedUpdatedAt: null,
+    });
+    expect(res.status).toBe(200);
+    expect(table.row?.provider).toBe('ollama');
+    const { decrypt } = await import('@/lib/whatsapp/encryption');
+    expect(decrypt(table.row?.api_key as string)).toBe('');
+  });
+});
+
 // Migration 395: the embeddings key may be an OpenRouter key, and like the
 // chat key it is only ever sent to the provider it was entered for.
 describe('the embeddings provider', () => {

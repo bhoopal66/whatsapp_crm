@@ -3,19 +3,37 @@
 //
 // One small provider-agnostic surface so the inbox draft route and the
 // inbound auto-reply bot both talk to `generateReply` without caring
-// whether the account is on OpenAI, Anthropic or DeepSeek.
+// whether the account is on OpenAI, Anthropic, DeepSeek, OpenRouter or
+// a self-hosted Ollama server.
 // ============================================================
 
-/** The chat providers an account can bring a key for. The same list is
- *  every provider CHECK in the database (029, 033, 154; 390 added
- *  'deepseek'): change one, change both. `provider-parity.test.ts`
- *  fails when they differ. */
-export const AI_PROVIDERS = ['openai', 'anthropic', 'deepseek'] as const;
+/** The chat providers an account can pick. The same list is every
+ *  provider CHECK in the database (029, 033, 154; 390 added 'deepseek',
+ *  413 'openrouter' and 'ollama'): change one, change both.
+ *  `provider-parity.test.ts` fails when they differ. */
+export const AI_PROVIDERS = [
+  'openai',
+  'anthropic',
+  'deepseek',
+  'openrouter',
+  'ollama',
+] as const;
 
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 
 export function isAiProvider(value: unknown): value is AiProvider {
   return (AI_PROVIDERS as readonly unknown[]).includes(value);
+}
+
+/**
+ * Whether the provider takes a key from the account (413). Ollama is the
+ * workspace's own server, reached at the server's `OLLAMA_BASE_URL` with
+ * the server's optional `OLLAMA_API_KEY`: the account enters no key, and
+ * a key stored for another provider is never sent to it (its row holds
+ * an encrypted empty string).
+ */
+export function providerTakesKey(provider: AiProvider): boolean {
+  return provider !== 'ollama';
 }
 
 /** Whose key the embeddings key is (migration 395): OpenAI's own API, or
@@ -161,6 +179,10 @@ export interface AiUsage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  /** What the provider says the call cost, in USD micros, when it says
+   *  (OpenRouter's `usage.cost`; 0 for the workspace's own Ollama
+   *  server, 413). Preferred over the price table by `usageMicros`. */
+  costMicros?: number;
 }
 
 /** Raw text + usage a provider adapter returns before handoff parsing. */

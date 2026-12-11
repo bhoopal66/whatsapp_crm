@@ -38,6 +38,50 @@ mode.
   key: the Assistant's own OpenAI key or an OpenAI embeddings key, never
   an OpenRouter one. The conversion score needs one too.
 
+### OpenRouter and Ollama (migration 413)
+
+Two cheaper routes for the Assistant itself:
+
+- **OpenRouter**: one key (`sk-or-v1-…`, from openrouter.ai/keys) in
+  front of hundreds of models, many of them open-weight models far
+  cheaper than the first-party ones. Name a model by its OpenRouter id,
+  maker first: `openai/gpt-oss-120b` (the default), `openai/gpt-oss-20b`
+  (Small), `anthropic/claude-sonnet-4.5` (Large), or any other from
+  openrouter.ai/models. Check a model's tool and language support and its
+  live price there; prices move weekly and vary by host.
+  - The CRM asks OpenRouter to route **only to hosts that do not store or
+    train on prompts** (`data_collection: deny`). A model no such host
+    serves, which includes most `:free` models, answers an error instead
+    of going elsewhere.
+  - Reasoning models are asked for low effort, so a reply fits the output
+    cap, and their reasoning is left out of the answer.
+  - Each call's cost is read from OpenRouter's answer, so the daily spend
+    cap counts what was actually charged.
+  - OpenRouter (US) passes customer chats on to the model's host, which may
+    be in another country; the transfer register logs these calls as
+    `openrouter`. The same key can serve as the embeddings key (pick
+    OpenRouter as the embeddings provider).
+- **Ollama**: your own model server. Set `OLLAMA_BASE_URL` (for example
+  `http://ollama:11434`) in the server environment, and optionally
+  `OLLAMA_API_KEY` for a proxy in front of it, then restart. In Settings
+  pick **Ollama (your own server)**: there is no key field, and **Test
+  connection** checks the server answers. Name a model the server has
+  pulled (`ollama pull gemma4:9b`); every tier defaults to `gemma4:9b`.
+  - The URL is a server setting on purpose: a URL typed into the settings
+    could point the app at any internal address.
+  - Switching to Ollama forgets the key saved for the previous provider;
+    switching back needs that provider's key typed again.
+  - Calls cost nothing against the daily spend cap. The transfer register
+    still logs them as `ollama`, since `OLLAMA_BASE_URL` may name a
+    rented machine rather than your own.
+  - Ollama has no embeddings here: meaning search needs the separate
+    embeddings key, as with DeepSeek. Picture reading (documents) is
+    OpenAI and Anthropic only, as before.
+  - A small local model is weaker than the cloud ones, above all at
+    following the hand-off rules; try it in the Playground before you
+    switch the bot on, and raise `AI_REQUEST_TIMEOUT_MS` if a CPU-only
+    server answers slowly.
+
 ## Model tiers
 
 Settings → AI Agents → Assistant has three models:
@@ -50,7 +94,10 @@ Settings → AI Agents → Assistant has three models:
 
 For a DeepSeek account (migration 390) Small and Standard default to
 `deepseek-flash` (DeepSeek has no smaller model) and Large to
-`deepseek-v4-pro`.
+`deepseek-v4-pro`. An OpenRouter account (413) defaults to
+`openai/gpt-oss-20b`, `openai/gpt-oss-120b` and
+`anthropic/claude-sonnet-4.5`; an Ollama account to `gemma4:9b` in every
+tier.
 
 Migration 077 fills Small and Large once for existing accounts, from the
 provider. An empty tier falls back to the Standard model. A re-run never

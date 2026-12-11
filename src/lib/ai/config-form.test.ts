@@ -171,17 +171,43 @@ describe('aiProviderHints', () => {
   it('warns about China and embeddings for DeepSeek only', () => {
     expect(aiProviderHints('deepseek')).toEqual({
       dataInChina: true,
+      routedToModelHost: false,
+      selfHosted: false,
       needsOpenAiForEmbeddings: true,
       sameKeyForEmbeddings: false,
     });
     expect(aiProviderHints('openai')).toEqual({
       dataInChina: false,
+      routedToModelHost: false,
+      selfHosted: false,
       needsOpenAiForEmbeddings: false,
       sameKeyForEmbeddings: true,
     });
     expect(aiProviderHints('anthropic')).toEqual({
       dataInChina: false,
+      routedToModelHost: false,
+      selfHosted: false,
       needsOpenAiForEmbeddings: false,
+      sameKeyForEmbeddings: false,
+    });
+  });
+
+  it('notes OpenRouter routing on, and reuses its key for embeddings', () => {
+    expect(aiProviderHints('openrouter')).toEqual({
+      dataInChina: false,
+      routedToModelHost: true,
+      selfHosted: false,
+      needsOpenAiForEmbeddings: false,
+      sameKeyForEmbeddings: true,
+    });
+  });
+
+  it('marks Ollama self-hosted, with no embeddings of its own', () => {
+    expect(aiProviderHints('ollama')).toEqual({
+      dataInChina: false,
+      routedToModelHost: false,
+      selfHosted: true,
+      needsOpenAiForEmbeddings: true,
       sameKeyForEmbeddings: false,
     });
   });

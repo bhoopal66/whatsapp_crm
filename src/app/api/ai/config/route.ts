@@ -19,9 +19,11 @@ import {
 } from '@/lib/ai/validate';
 import { embedTexts } from '@/lib/ai/embeddings';
 import {
+  AI_PROVIDERS,
   AiError,
   isAiProvider,
   isEmbeddingsProvider,
+  providerTakesKey,
   type EmbeddingsProvider,
 } from '@/lib/ai/types';
 import { storedEmbeddingsKeyRefusal } from '@/lib/ai/embeddings-provider';
@@ -121,8 +123,13 @@ export async function POST(request: Request) {
 
     const provider: unknown = body.provider;
     if (!isAiProvider(provider)) {
-      return bad('provider must be "openai", "anthropic" or "deepseek"');
+      return bad(`provider must be one of: ${AI_PROVIDERS.join(', ')}`);
     }
+    // Ollama (413) takes no key from the account: a key in the body is
+    // ignored, and the row's key becomes an encrypted empty string, so a
+    // key stored for another provider is dropped rather than kept beside
+    // a provider it was not entered for.
+    const takesKey = providerTakesKey(provider);
     const model = typeof body.model === 'string' ? body.model.trim() : '';
     if (!model) return bad('model is required');
 
@@ -214,7 +221,8 @@ export async function POST(request: Request) {
       handoffAgentId = rawHandoff;
     }
 
-    const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
+    const rawKey =
+      takesKey && typeof body.api_key === 'string' ? body.api_key.trim() : '';
 
     // Embeddings key (optional, for semantic KB search): a non-empty
     // string sets/replaces it; an explicit null clears it; absent leaves
@@ -254,7 +262,7 @@ export async function POST(request: Request) {
 
     // A switch of provider needs that provider's key: the stored one was
     // entered for the stored provider and is never sent anywhere else.
-    if (!rawKey && existing?.api_key) {
+    if (takesKey && !rawKey && existing?.api_key) {
       const refusal = storedKeyProviderRefusal(provider, existing.provider);
       if (refusal) return bad(refusal);
     }
@@ -279,7 +287,9 @@ export async function POST(request: Request) {
     }
 
     let apiKeyPlain: string;
-    if (rawKey) {
+    if (!takesKey) {
+      apiKeyPlain = '';
+    } else if (rawKey) {
       apiKeyPlain = rawKey;
     } else if (existing?.api_key) {
       try {
@@ -363,7 +373,11 @@ export async function POST(request: Request) {
       }
     }
 
-    const encryptedKey = rawKey ? encrypt(rawKey) : null;
+    const encryptedKey = !takesKey
+      ? encrypt('')
+      : rawKey
+        ? encrypt(rawKey)
+        : null;
     const shared: Record<string, unknown> = {
       provider,
       model,
@@ -425,7 +439,8 @@ export async function POST(request: Request) {
         .insert({
           account_id: accountId,
           created_by: userId,
-          api_key: encryptedKey, // guaranteed non-null: rawKey required when no existing row
+          // Non-null: a new row needs rawKey, or is Ollama's empty key.
+          api_key: encryptedKey,
           ...shared,
         })
         .select('updated_at');

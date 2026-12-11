@@ -62,8 +62,11 @@ export function estimateCallMicros(
   return Math.ceil(inputTokens * price.input + maxOutputTokens * price.output);
 }
 
-/** What a finished call cost, from the provider's own usage. */
+/** What a finished call cost, from the provider's own usage: the cost
+ *  it reported (OpenRouter, Ollama; 413) when it did, else the price
+ *  table. */
 export function usageMicros(model: string, usage: AiUsage): number {
+  if (usage.costMicros !== undefined) return usage.costMicros;
   const price = modelPrice(model);
   if (!price) return UNPRICED_CALL_MICROS;
   return Math.ceil(

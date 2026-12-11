@@ -1,4 +1,4 @@
-import { AiError, type ProviderResult } from '../types';
+import { AiError, type AiUsage, type ProviderResult } from '../types';
 import {
   mergeConsecutive,
   normalizeUsage,
@@ -8,9 +8,10 @@ import {
 } from './shared';
 
 // ============================================================
-// The Chat Completions wire format, shared by OpenAI and DeepSeek
-// (which speaks the same format at its own URL, 390). Each adapter
-// names its endpoint and the request fields that differ.
+// The Chat Completions wire format, shared by OpenAI, DeepSeek (390),
+// OpenRouter and Ollama (413), which speak the same format at their
+// own URLs. Each adapter names its endpoint and the request fields
+// that differ.
 // ============================================================
 
 export interface ChatCompletionsEndpoint {
@@ -22,6 +23,11 @@ export interface ChatCompletionsEndpoint {
   extraBody: (args: ProviderArgs) => Record<string, unknown>;
   /** A 402 means the account has no balance (see providerHttpError). */
   noBalanceOn402?: boolean;
+  /** Where a call's cost comes from, when not the price table: `'free'`
+   *  for the workspace's own server (Ollama), `'reported'` for a provider
+   *  that answers its charge in USD as `usage.cost` (OpenRouter). Only an
+   *  endpoint that opts in has a reported cost read. */
+  cost?: 'free' | 'reported';
 }
 
 interface ChatCompletionsResponse {
@@ -35,6 +41,8 @@ interface ChatCompletionsResponse {
     prompt_tokens?: number;
     completion_tokens?: number;
     total_tokens?: number;
+    /** OpenRouter's charge for the call, in USD (413). */
+    cost?: number;
   };
 }
 
@@ -66,10 +74,13 @@ export async function callChatCompletions(
   try {
     res = await fetch(endpoint.url, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
+      // An Ollama server without a token takes no Authorization header.
+      headers: apiKey
+        ? {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          }
+        : { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model,
         messages: [
@@ -95,11 +106,15 @@ export async function callChatCompletions(
     .catch(() => null)) as ChatCompletionsResponse | null;
   const choice = data?.choices?.[0];
   const text = choice?.message?.content;
-  const usage = normalizeUsage({
-    prompt: data?.usage?.prompt_tokens,
-    completion: data?.usage?.completion_tokens,
-    total: data?.usage?.total_tokens,
-  });
+  const usage = withCost(
+    endpoint,
+    normalizeUsage({
+      prompt: data?.usage?.prompt_tokens,
+      completion: data?.usage?.completion_tokens,
+      total: data?.usage?.total_tokens,
+    }),
+    data?.usage?.cost
+  );
   if (!text || typeof text !== 'string' || !text.trim()) {
     throw new AiError(`${endpoint.name} returned an empty response.`, {
       code: 'empty_response',
@@ -111,4 +126,24 @@ export async function callChatCompletions(
     usage,
     truncated: CUT_OFF.has(choice?.finish_reason ?? ''),
   };
+}
+
+/** The provider's own cost of the call, when it is known: none for the
+ *  workspace's own server, OpenRouter's reported USD otherwise. */
+function withCost(
+  endpoint: ChatCompletionsEndpoint,
+  usage: AiUsage | null,
+  reportedUsd: unknown
+): AiUsage | null {
+  if (!usage) return usage;
+  if (endpoint.cost === 'free') return { ...usage, costMicros: 0 };
+  if (
+    endpoint.cost === 'reported' &&
+    typeof reportedUsd === 'number' &&
+    Number.isFinite(reportedUsd) &&
+    reportedUsd >= 0
+  ) {
+    return { ...usage, costMicros: Math.ceil(reportedUsd * 1_000_000) };
+  }
+  return usage;
 }

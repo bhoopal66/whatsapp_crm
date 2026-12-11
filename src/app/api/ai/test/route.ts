@@ -11,7 +11,13 @@ import {
   storedKeyProviderRefusal,
   validateAiCredentials,
 } from '@/lib/ai/validate';
-import { AiError, isAiProvider, isEmbeddingsProvider } from '@/lib/ai/types';
+import {
+  AI_PROVIDERS,
+  AiError,
+  isAiProvider,
+  isEmbeddingsProvider,
+  providerTakesKey,
+} from '@/lib/ai/types';
 import { embedTexts } from '@/lib/ai/embeddings';
 import { storedEmbeddingsKeyRefusal } from '@/lib/ai/embeddings-provider';
 
@@ -44,7 +50,7 @@ export async function POST(request: Request) {
     const provider: unknown = body.provider;
     if (!isAiProvider(provider)) {
       return NextResponse.json(
-        { error: 'provider must be "openai", "anthropic" or "deepseek"' },
+        { error: `provider must be one of: ${AI_PROVIDERS.join(', ')}` },
         { status: 400 }
       );
     }
@@ -53,9 +59,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'model is required' }, { status: 400 });
     }
 
-    const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
+    // Ollama (413) takes no key: the server's own settings reach it, and
+    // no stored key is read for it.
+    const takesKey = providerTakesKey(provider);
+    const rawKey =
+      takesKey && typeof body.api_key === 'string' ? body.api_key.trim() : '';
     let apiKeyPlain = rawKey;
-    if (!apiKeyPlain) {
+    if (takesKey && !apiKeyPlain) {
       const { data: existing } = await supabaseAdmin()
         .from('ai_configs')
         .select('provider, api_key')

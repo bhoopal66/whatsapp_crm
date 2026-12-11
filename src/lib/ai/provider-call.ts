@@ -21,7 +21,9 @@ import {
 export const AI_SPEND_CAP_CODE = 'ai_spend_cap';
 import { generateAnthropic } from './providers/anthropic';
 import { generateDeepSeek } from './providers/deepseek';
+import { generateOllama } from './providers/ollama';
 import { generateOpenAi } from './providers/openai';
+import { generateOpenRouter } from './providers/openrouter';
 import type { ProviderArgs } from './providers/shared';
 import { redactMessages } from './redact-input';
 
@@ -128,6 +130,10 @@ function dispatch(
       return generateAnthropic(providerArgs);
     case 'deepseek':
       return generateDeepSeek(providerArgs);
+    case 'openrouter':
+      return generateOpenRouter(providerArgs);
+    case 'ollama':
+      return generateOllama(providerArgs);
     default: {
       const never: never = provider;
       throw new AiError(`Unsupported AI provider: ${String(never)}`, {

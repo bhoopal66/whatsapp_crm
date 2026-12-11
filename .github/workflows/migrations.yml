@@ -2159,3 +2159,10 @@ jobs:
       # Approved cases and counts those without a rate. Rolled back.
       - name: Verify bank commission rates (411)
         run: supabase db query --local --file supabase/ci/verify-bank-commission.sql
+
+      # Migration 413: 'openrouter' and 'ollama' are chat providers wherever
+      # one is checked (ai_configs, ai_usage_log, message_translations),
+      # 'ollama' is a transfer register destination, and an unknown provider
+      # or destination is still refused. Rolled back.
+      - name: Verify OpenRouter and Ollama providers (413)
+        run: supabase db query --local --file supabase/ci/verify-openrouter-ollama-providers.sql

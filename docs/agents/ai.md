@@ -2,13 +2,22 @@
 
 ### AI (`lib/ai/*`)
 
-Bring-your-own-key: the account stores an OpenAI, Anthropic or
-DeepSeek key (encrypted) plus an optional separate embeddings key, OpenAI
+Bring-your-own-key: the account stores an OpenAI, Anthropic,
+DeepSeek or OpenRouter key (encrypted) plus an optional separate embeddings key, OpenAI
 or OpenRouter (`ai_configs.embeddings_provider`, 395; DeepSeek has none).
 A key is only ever sent to the provider that issued it: TTS and the
-conversion sidecar use an OpenAI key only, never an OpenRouter one. `providers/` holds the HTTP
-clients behind one shape (DeepSeek over `openai-compatible.ts`,
-non-thinking mode); `generate.ts` drafts,
+conversion sidecar use an OpenAI key only, never an OpenRouter one.
+**Ollama (413) takes no key** (`providerTakesKey`): its URL and optional
+token are the server's `OLLAMA_BASE_URL` / `OLLAMA_API_KEY`, never an
+account setting (an admin-typed URL would be an SSRF), the adapter ignores
+`args.apiKey`, and a save for Ollama writes `encrypt('')` over any stored
+key. Anything that gates on a non-empty `apiKey` must use
+`providerTakesKey` instead (`learn-run.ts`, `vision.ts`). `providers/` holds the HTTP
+clients behind one shape (DeepSeek, OpenRouter and Ollama over
+`openai-compatible.ts`; DeepSeek in non-thinking mode, OpenRouter with
+`data_collection: 'deny'`). A cost the provider reports
+(`AiUsage.costMicros`: OpenRouter's `usage.cost`, Ollama's 0, opted into per
+endpoint) wins over the price table in `usageMicros`; `generate.ts` drafts,
 `auto-reply.ts` is the bot (per-conversation reply cap, `handoff.ts`
 hands the thread to a human and stamps `ai_handoff_summary`),
 `usage.ts` logs token spend.

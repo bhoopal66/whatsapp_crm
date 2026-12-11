@@ -214,10 +214,12 @@ export async function visionRead(
   image: Uint8Array,
   deps: VisionDeps = {}
 ): Promise<VisionResult> {
-  if (!config?.apiKey || !config.accountId)
-    return { ok: false, reason: 'no_key' };
+  if (!config?.accountId) return { ok: false, reason: 'no_key' };
+  // Before the key: Ollama's is empty by design (413), and it reads no
+  // pictures here.
   if (!VISION_PROVIDERS.includes(config.provider))
     return { ok: false, reason: 'unsupported_provider' };
+  if (!config.apiKey) return { ok: false, reason: 'no_key' };
   const jpeg = await (deps.prepare ?? prepareForVision)(image);
   if (!jpeg) return { ok: false, reason: 'not_an_image' };
   const model = config.model;
