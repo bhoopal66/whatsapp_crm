@@ -7,6 +7,7 @@ import {
   flagBusyNoResults,
   parseAgentResultsReport,
   type AgentResultsRow,
+  noOutcomes,
 } from './agent-results';
 
 const row = (
@@ -201,13 +202,34 @@ describe('agentResultsCsvRows', () => {
       busyNoResults: 'Busy',
       total: 'Total',
       yes: 'Yes',
+      roleLabel: (role: string) => (role === 'agent' ? 'Agent' : role),
     };
     const { header, rows } = agentResultsCsvRows(report, labels);
     expect(header).toHaveLength(11);
     expect(header[0]).toBe('Person');
     expect(rows).toEqual([
-      ['Amal', 'agent', 0, 1, 1, 50, '100.00', null, 9, null, ''],
+      ['Amal', 'Agent', 0, 1, 1, 50, '100.00', null, 9, null, ''],
       ['Total', '', 0, 1, 1, 50, '100.00', null, null, null, ''],
     ]);
+  });
+});
+
+describe('noOutcomes', () => {
+  const zero = {
+    submitted: 0,
+    approved: 0,
+    declined: 0,
+    approvedAmount: '0.00',
+    expectedCommission: null,
+    messagesSent: 40,
+    callsMade: 3,
+  };
+  it('is true when nothing was submitted, approved or declined', () => {
+    expect(noOutcomes(zero)).toBe(true);
+  });
+  it('is false as soon as any outcome exists', () => {
+    expect(noOutcomes({ ...zero, submitted: 1 })).toBe(false);
+    expect(noOutcomes({ ...zero, approved: 1 })).toBe(false);
+    expect(noOutcomes({ ...zero, declined: 1 })).toBe(false);
   });
 });

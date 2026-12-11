@@ -21,8 +21,11 @@ viewers and bank guests cannot open it.
 
 Every active owner, admin, team leader and agent of the workspace, plus
 anyone credited with an outcome in the period even if they have since
-been deactivated. Viewers and bank guests never appear. Rows are ordered
-by approved amount, then approved cases, then name.
+been deactivated. Viewers and bank guests never appear, even when
+credited: the outcomes of someone since changed to viewer are left out
+of the rows and so of the totals, which are the sum of the rows (the
+funnel report still counts them). Rows are ordered by approved amount,
+then approved cases, then name.
 
 ## Outcomes (the main columns)
 
@@ -30,14 +33,14 @@ A case is credited to **the agent on the case** (`cases.agent_id`) as it
 stands when the report is opened. The period is the chosen days in the
 workspace's time zone, start included, end excluded.
 
-| Column                        | Counts                                                                                                                                                                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Submitted**                 | Cases whose **first** move out of the pre-submission stages happened in the period (the funnel report's notion of submitted). A case is counted once, at that first move; one first submitted earlier never counts again. |
-| **Approved**                  | Cases that closed with the outcome Approved in the period.                                                                                                                                                                |
-| **Declined**                  | Cases that closed with the outcome Declined in the period.                                                                                                                                                                |
-| **Approval rate**             | Approved ÷ (approved + declined). Not shown when both are 0.                                                                                                                                                              |
-| **Approved amount (AED)**     | The financing amount of those Approved cases.                                                                                                                                                                             |
-| **Expected commission (AED)** | Each Approved case's amount × its bank's commission rate (Settings → Cases), rounded per case to 2 decimals, as on the funnel report. Revenue, not profit.                                                                |
+| Column                        | Counts                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Submitted**                 | Cases whose **first** move out of the pre-submission stages happened in the period. This is narrower than the funnel report, which also counts a case that has a submission group or an outcome; a case closed straight from review is approved or declined here but not submitted. A case is counted once, at that first move; one first submitted earlier never counts again. |
+| **Approved**                  | Cases that closed with the outcome Approved in the period.                                                                                                                                                                                                                                                                                                                      |
+| **Declined**                  | Cases that closed with the outcome Declined in the period.                                                                                                                                                                                                                                                                                                                      |
+| **Approval rate**             | Approved ÷ (approved + declined). Not shown when both are 0.                                                                                                                                                                                                                                                                                                                    |
+| **Approved amount (AED)**     | The financing amount of those Approved cases.                                                                                                                                                                                                                                                                                                                                   |
+| **Expected commission (AED)** | Each Approved case's amount × its bank's commission rate (Settings → Cases), rounded per case to 2 decimals, as on the funnel report. Revenue, not profit.                                                                                                                                                                                                                      |
 
 ## Activity (context only)
 

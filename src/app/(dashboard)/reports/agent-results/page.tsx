@@ -19,6 +19,7 @@ import {
   agentResultsColumns,
   approvalRate,
   flagBusyNoResults,
+  noOutcomes,
   type AgentResultsFigures,
   type AgentResultsReport,
 } from '@/lib/reports/agent-results';
@@ -205,14 +206,19 @@ export default function AgentResultsPage() {
         loading ? (
           <Skeleton className="h-[280px] w-full rounded-xl" />
         ) : null
-      ) : report.rows.length === 0 ? (
-        <EmptyState
-          icon={Trophy}
-          title={t('empty.title')}
-          hint={t('empty.hint')}
-        />
       ) : (
-        <ResultsTable report={report} flagged={flagged} loading={loading} />
+        <>
+          {noOutcomes(report.totals) && (
+            <EmptyState
+              icon={Trophy}
+              title={t('empty.title')}
+              hint={t('empty.hint')}
+            />
+          )}
+          {report.rows.length > 0 && (
+            <ResultsTable report={report} flagged={flagged} loading={loading} />
+          )}
+        </>
       )}
     </div>
   );

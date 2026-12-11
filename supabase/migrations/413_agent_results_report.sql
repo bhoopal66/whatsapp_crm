@@ -26,7 +26,8 @@
 --   submitted        cases whose FIRST move out of the pre-submission
 --                    stages (a case_stage_history row into a stage that
 --                    is not case_stage_is_presub and not Withdrawn or
---                    Closed: funnel_report's notion, 254/409/411) falls
+--                    Closed; narrower than funnel_report, 411, which
+--                    also counts a case with a group or an outcome) falls
 --                    in the period. Each case once, at that first move;
 --                    a case first submitted before the period never
 --                    counts again.

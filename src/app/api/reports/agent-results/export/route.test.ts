@@ -14,10 +14,10 @@ vi.mock('@/lib/auth/account', () => ({
 
 vi.mock('next-intl/server', () => ({
   getLocale: vi.fn(async () => 'en'),
-  getTranslations: vi.fn(
-    async ({ namespace }: { namespace: string }) =>
-      (key: string) =>
-        `${namespace}.${key}`
+  getTranslations: vi.fn(async ({ namespace }: { namespace: string }) =>
+    Object.assign((key: string) => `${namespace}.${key}`, {
+      has: (key: string) => key !== 'no_such_role',
+    })
   ),
 }));
 
@@ -107,7 +107,7 @@ describe('GET /api/reports/agent-results/export', () => {
     );
     // Formula cells are neutralised by buildCsv.
     expect(lines[1]).toBe(
-      `"'=HYPERLINK(""x"")","agent","2","1","1","50","1234.50","12.34","30","4",""`
+      `"'=HYPERLINK(""x"")","Settings.roles.agent","2","1","1","50","1234.50","12.34","30","4",""`
     );
     expect(lines[2]).toMatch(/^"AgentResults\.total",""/);
   });

@@ -85,6 +85,11 @@ export function parseAgentResultsReport(raw: unknown): AgentResultsReport {
 }
 
 /** approved / (approved + declined) as a percentage, one decimal; null when both are 0. */
+/** True when nobody submitted, approved or declined anything in the period. */
+export function noOutcomes(f: AgentResultsFigures): boolean {
+  return f.submitted === 0 && f.approved === 0 && f.declined === 0;
+}
+
 export function approvalRate(f: {
   approved: number;
   declined: number;
@@ -164,6 +169,8 @@ export interface AgentResultsCsvLabels {
   busyNoResults: string;
   total: string;
   yes: string;
+  /** The translated name of a role value such as `team_leader`. */
+  roleLabel: (role: string) => string;
 }
 
 /** One row per person and a totals row, for lib/csv/build.ts. */
@@ -199,7 +206,7 @@ export function agentResultsCsvRows(
     rows: [
       ...report.rows.map((r) => [
         r.name,
-        r.role,
+        labels.roleLabel(r.role),
         ...figures(r),
         flagged.has(r.userId) ? labels.yes : '',
       ]),

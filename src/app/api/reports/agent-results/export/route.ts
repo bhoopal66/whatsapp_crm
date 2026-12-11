@@ -24,6 +24,10 @@ export async function GET(request: Request) {
 
     const locale = await getLocale();
     const t = await getTranslations({ locale, namespace: 'AgentResults' });
+    const tRoles = await getTranslations({
+      locale,
+      namespace: 'Settings.roles',
+    });
     const { header, rows } = agentResultsCsvRows(loaded.report, {
       person: t('columns.person'),
       role: t('csv.role'),
@@ -38,6 +42,7 @@ export async function GET(request: Request) {
       busyNoResults: t('busyBadge'),
       total: t('total'),
       yes: t('csv.yes'),
+      roleLabel: (role) => (tRoles.has(role) ? tRoles(role) : role),
     });
     return csvResponse(
       buildCsv(header, rows),
