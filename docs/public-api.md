@@ -1010,8 +1010,11 @@ Scope: `deals:read`. Keyset-paginated, newest first. Filters:
 `contact_id`, `owner` (a user id: deals assigned to that person, or
 created by them and assigned to nobody), `close_from` and `close_to`
 (the expected close date, inclusive, `YYYY-MM-DD`; a deal with no close
-date is left out by either) and `updated_since` (ISO 8601 with a time
-zone). A date that does not exist, `close_from` after `close_to`, or a
+date is left out by either), `updated_since`, `stage_entered_before`
+(in its current stage since before that time) and `closed_since` (won
+or lost at or after that time), each ISO 8601 with a time zone. A deal
+with no recorded `stage_entered_at` or `closed_at` is left out by the
+filter on it. A date that does not exist, `close_from` after `close_to`, or a
 repeated parameter is `400 bad_request`. Each deal:
 
 ```json
@@ -1022,11 +1025,20 @@ repeated parameter is `400 bad_request`. Each deal:
   "pipeline_id": "…", "stage": { "id": "…", "name": "Documents" },
   "contact_id": "…", "conversation_id": null,
   "owner": { "user_id": "…", "name": "Omar Agent" },
-  "created_at": "…", "updated_at": "…"
+  "created_at": "…", "updated_at": "…",
+  "stage_entered_at": "2026-11-20T08:00:00.000Z", "closed_at": null
 }
 ```
 
-The owner is the assignee, else the creator. A user id is the same kind
+The owner is the assignee, else the creator. `stage_entered_at` is when
+the deal arrived at its current stage (created there, or moved there,
+including to another pipeline) and `closed_at` when it was marked won
+or lost (`null` while open; cleared if it is reopened). Taamul writes
+both itself and nobody can set them. Taamul began keeping them with
+migration 416, so a deal that has not moved stage since then has
+`stage_entered_at: null`, and one closed before then `closed_at: null`;
+neither is guessed. `updated_at` changes on any edit and is not a stage
+date. A user id is the same kind
 of id as a conversation's `assigned_agent_id`.
 
 ### `GET /api/v1/deals/{id}`

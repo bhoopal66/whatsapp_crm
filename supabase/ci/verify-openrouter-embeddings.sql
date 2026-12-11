@@ -4,7 +4,7 @@
 -- it (329's column grants) but still not the key columns; the transfer
 -- register (224) logs an OpenRouter call under its own destination and
 -- still refuses an unknown one; the chat provider list still refuses an
--- unknown provider (414 made 'openrouter' a chat provider too).
+-- unknown provider (418 made 'openrouter' a chat provider too).
 --
 -- ONE statement on purpose (the pinned CLI rejects several). Failing
 -- assertions are named in the final exception; fixtures (fresh ids,
@@ -76,7 +76,7 @@ BEGIN
   END IF;
 
   -- The chat provider list still refuses an unknown provider. (395 left
-  -- OpenRouter out of it; 414 added it, verify-openrouter-ollama-providers.sql.)
+  -- OpenRouter out of it; 418 added it, verify-openrouter-ollama-providers.sql.)
   r := pg_temp.or_try(format(
          'UPDATE public.ai_configs SET provider = %L WHERE account_id = %L',
          'foo', a_acct));

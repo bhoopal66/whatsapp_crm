@@ -1757,7 +1757,6 @@ jobs:
       - name: Verify chat-media is private (341)
         run: supabase db query --local --file supabase/ci/verify-chat-media-private.sql
 
-
       # Migration 342: only agents and up of the active workspace write
       # chat-media and flow-media from a session. Rolled back.
       - name: Verify media upload role
@@ -1819,7 +1818,6 @@ jobs:
       # only the author makes one, it is final, its bells and pushes go.
       - name: Verify note tombstones
         run: supabase db query --local --file supabase/ci/verify-note-tombstones.sql
-
 
       # Migration 352: an owner or admin of a submission group's account
       # sends to any ACTIVE group of it unlisted; ENDED groups, unlisted
@@ -2169,9 +2167,35 @@ jobs:
       - name: Verify automatic call reviews (413)
         run: supabase db query --local --file supabase/ci/verify-agent-call-reviews.sql
 
-      # Migration 414: 'openrouter' and 'ollama' are chat providers wherever
+      # Migration 414: only an owner or admin of the active workspace sets
+      # a member's personal WhatsApp number (5-25 digits, blank clears,
+      # one row per person); owners and admins read every number, anyone
+      # else only their own; no client writes the table; the number goes
+      # when the profile is deleted or moved away. Rolled back.
+      - name: Verify member WhatsApp numbers (414)
+        run: supabase db query --local --file supabase/ci/verify-member-whatsapp-numbers.sql
+
+      # Migration 415: staff alert rules are read and written only by the
+      # workspace's owners and admins (CHECKs, channel/template/50-rule
+      # trigger); runs and sends have no client writer; calls, messages
+      # and CRM use are counted per person in the window; a rule's
+      # check queues once per day, only on its days, within 60 minutes of
+      # its time in the workspace zone; sends are handed out at most once.
+      # Rolled back.
+      - name: Verify staff alerts (415)
+        run: supabase db query --local --file supabase/ci/verify-staff-alerts.sql
+
+      # Migration 416: deals.stage_entered_at and closed_at are written
+      # only by zz_deals_stage_dates. A new deal is stamped, a stage move
+      # restamps, an edit keeps the time; won/lost stamps closed_at,
+      # reopening clears it; no member or service-role write sticks.
+      # Rolled back.
+      - name: Verify deal stage dates (416)
+        run: supabase db query --local --file supabase/ci/verify-deal-stage-dates.sql
+
+      # Migration 418: 'openrouter' and 'ollama' are chat providers wherever
       # one is checked (ai_configs, ai_usage_log, message_translations),
       # 'ollama' is a transfer register destination, and an unknown provider
       # or destination is still refused. Rolled back.
-      - name: Verify OpenRouter and Ollama providers (414)
+      - name: Verify OpenRouter and Ollama providers (418)
         run: supabase db query --local --file supabase/ci/verify-openrouter-ollama-providers.sql

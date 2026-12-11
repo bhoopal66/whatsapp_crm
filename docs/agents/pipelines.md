@@ -22,4 +22,5 @@ time, clears before sets (`stage-tag-links.ts`), because a partial
 unique index allows one stage per tag per pipeline.
 
 - 286: `deals_link_guard` (SECURITY INVOKER) asks RLS whether the caller can read a customer, chat, pipeline or stage a session sets or changes on a deal. Definer functions and the service role pass.
+- 416: `deals.stage_entered_at` / `closed_at` are written only by `zz_deals_stage_dates` (BEFORE INSERT OR UPDATE, every role, the service role included: a written value is replaced). A stage move (any `stage_id` change) restamps; won/lost stamps `closed_at`, open clears it. `clock_timestamp()`, not `now()`. Deals from before 416 keep NULL until they next move or close; nothing is backfilled from `updated_at`. Named `zz_` to run after the other BEFORE triggers on deals: a new BEFORE trigger that changes `stage_id` or `status` must sort before it. `verify-deal-stage-dates.sql`.
 - 296: deal values are only added within one currency (`lib/currency-totals.ts`, `dashboard_open_deal_values()`); a deal without one is in the account's default, which `deals_default_currency` also writes on insert.

@@ -187,13 +187,14 @@ module gets its own file and one line here; don't grow this file.
 - **Meeting note taker** (`lib/notetaker/*`, 359) → `notetaker.md`. A self-hosted Vexa bot for Google Meet; settings have no client grant (the key never leaves the server); read the session through RLS before any service-role step; notes claimed once.
 - **Brain sync** (`lib/brain-sync/*`, 384) → `brain-sync.md`. The brain repo's bundle loads into the bot; `brain_apply_bundle` is the only writer of brain-managed state and `diff.ts` mirrors it (change both).
 - **Agent reviews** (`lib/agent-reviews/*`, `/agent-reviews`, 403, 412, 413) → `agent-reviews.md`. Never deleted or changed (triggers refuse every role); only the customer-derived AI text is cleared on erasure or retention; one writer, `agent_review_create` (service role, actor named); the AI part needs its signed pass; the AI text is read only through `agent_review_report`, by someone who can open the reviewed call or chat (`agent_review_can_open_chat` restates `conversations_select`: change both). Automatic AI reviews (413, `auto-run.ts`): a recording goes only to a speech service on our own network, only masked text to the AI, and their rows hold no words.
+- **Staff alerts** (`lib/staff-alerts/*`, 415, 417) → `staff-alerts.md`. Automatic WhatsApp to staff's personal numbers (414); counting lives in SQL (`private.staff_alert_people`, calls restate 397); runs/sends written only by 415's service-role functions; once per rule per day, at most once per message; never a contact, chat or `messages` row; `types.ts` ↔ 415 CHECKs ↔ `validate.ts`.
 - **Video meetings** (`lib/meetings/*`, 106, 111–112, 176) → `meetings.md`. The session owns the call; background effects fail closed; keep the pre-176 fallback.
 - **Calendar and web push** (`lib/calendar/*`, `lib/push/*`, 108–110, 117, 197) → `calendar-push.md`. Only the organiser edits; push routes 503 without VAPID keys.
 - **Smart insights** (`lib/insights/*`, 147–153, 197) → `smart-insights.md`. Off until switched on; ordinal keys and redacted text only; a person always wins.
 - **Release 2026-11-22** (236–253, 257, 404: assignment, response times, worklist, notes, voice library, CSAT, web form, saved views, recycle, drafts, contact sort) → `release-2026-11-22.md`. `assignment_rotate_assign` is the only automatic assigner, bar a Compass case's agent and the person a broadcast names (404); notes never enter `messages`.
 - **Shell and reports** (`nav-items.ts`, 254–255, `lib/csv/build.ts`) → `shell-and-reports.md`. A new screen is added in `nav-items.ts` once; CSV always through `build.ts`.
 - **Flows vs Automations, crons** (`lib/flows/*`, `lib/automations/*`) → `flows-automations.md`. Seven `x-cron-secret` endpoints; a new background job joins the automations cron.
-- **AI** (`lib/ai/*`, 030, 052, 054, 077–079, 081, 154, 290, 390, 414) → `ai.md`. Every dispatch records one outcome; `ai_usage_log.mode` ↔ `LogAiUsageArgs` ↔ `byMode`.
+- **AI** (`lib/ai/*`, 030, 052, 054, 077–079, 081, 154, 290, 390, 418) → `ai.md`. Every dispatch records one outcome; `ai_usage_log.mode` ↔ `LogAiUsageArgs` ↔ `byMode`.
 - **TypeSafe** (`lib/typesafe/*`, 063–064) → `typesafe.md`. `act: false` changes nothing; no database id goes into TypeSafe state.
 - **Outbound webhooks** (`lib/webhooks/*`, 134) → `outbound-webhooks.md`. Signed, SSRF-guarded, at-most-once, never throws; `WEBHOOK_EVENTS` ↔ 134.
 
@@ -353,6 +354,7 @@ after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
   `case-csat.md`, `chat-notes.md`, `voice-library.md`, `web-form.md`,
   `recycle.md`, `funnel-report.md`, `chat-tag-report.md`, `copilot.md`,
   `call-transcripts.md`, `notetaker.md`, `brain-sync.md`,
-  `agent-reviews.md`, `wa-history.md`, `server-monitor.md`.
+  `agent-reviews.md`, `wa-history.md`, `server-monitor.md`,
+  `staff-alerts.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.

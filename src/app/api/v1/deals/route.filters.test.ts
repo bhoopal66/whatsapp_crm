@@ -69,6 +69,38 @@ describe('GET /api/v1/deals date filters', () => {
     ).toBe(true);
   });
 
+  it('filters time in stage and the close time (migration 416)', async () => {
+    const res = await listDeals(
+      new Request(
+        'http://x/api/v1/deals?stage_entered_before=2026-11-27T00:00:00%2B04:00&closed_since=2026-10-01T00:00:00Z'
+      )
+    );
+    expect(res.status).toBe(200);
+    expect(
+      has('deals', 'lt', ['stage_entered_at', '2026-11-26T20:00:00.000Z'])
+    ).toBe(true);
+    expect(has('deals', 'gte', ['closed_at', '2026-10-01T00:00:00.000Z'])).toBe(
+      true
+    );
+    // The two columns are read, so each deal carries them.
+    expect(
+      m.calls.some(
+        ([t, f, a]) =>
+          t === 'deals' &&
+          f === 'select' &&
+          String(a[0]).includes('stage_entered_at, closed_at')
+      )
+    ).toBe(true);
+  });
+
+  it.each(['stage_entered_before=2026-11-27', 'closed_since=yesterday'])(
+    'refuses %s',
+    async (q) => {
+      const res = await listDeals(new Request(`http://x/api/v1/deals?${q}`));
+      expect(res.status).toBe(400);
+    }
+  );
+
   it('refuses a date that does not exist', async () => {
     const res = await listDeals(
       new Request('http://x/api/v1/deals?close_to=2026-02-30')

@@ -153,7 +153,7 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     {
       title: 'List deals',
       description:
-        "List deals, newest first. Each deal has its title, value and currency, status (open/won/lost), expected close date, notes, pipeline, stage (id and name), contact, conversation and owner (the assignee, else the creator: user id and name). Filter by status, pipeline_id, stage_id, contact_id, owner (a user id, e.g. a conversation's assigned_agent_id), close_from / close_to (expected close date range, YYYY-MM-DD, inclusive) and updated_since (an ISO time with a time zone). Filter rather than paging through every deal. Paginated. Needs the deals:read scope.",
+        "List deals, newest first. Each deal has its title, value and currency, status (open/won/lost), expected close date, notes, pipeline, stage (id and name), contact, conversation, owner (the assignee, else the creator: user id and name), stage_entered_at (when it arrived at its stage) and closed_at (when it was won or lost); both are null when Taamul has no record (a deal that has not moved or closed since the dates began to be kept). Filter by status, pipeline_id, stage_id, contact_id, owner (a user id, e.g. a conversation's assigned_agent_id), close_from / close_to (expected close date range, YYYY-MM-DD, inclusive), updated_since, stage_entered_before (in its stage since before then: stuck deals; deals with no record are left out) and closed_since (won or lost since then), each an ISO time with a time zone. Filter rather than paging through every deal. Paginated. Needs the deals:read scope.",
       inputSchema: {
         status: z.enum(['open', 'won', 'lost']).optional().describe('Deal status filter.'),
         pipeline_id: idArg().optional().describe('Only deals in this pipeline.'),
@@ -163,6 +163,8 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
         close_from: z.string().max(64).optional().describe('Expected close date on or after, YYYY-MM-DD.'),
         close_to: z.string().max(64).optional().describe('Expected close date on or before, YYYY-MM-DD.'),
         updated_since: z.string().max(64).optional().describe('Changed at or after this ISO 8601 time with a time zone.'),
+        stage_entered_before: z.string().max(64).optional().describe('In its current stage since before this ISO 8601 time with a time zone.'),
+        closed_since: z.string().max(64).optional().describe('Won or lost at or after this ISO 8601 time with a time zone.'),
         limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
         cursor: z.string().min(1).max(500).optional().describe('Opaque pagination cursor.'),
       },
@@ -175,7 +177,7 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     'get_deal',
     {
       title: 'Get deal',
-      description: 'Read one deal by id, with its stage and owner named. Needs the deals:read scope.',
+      description: 'Read one deal by id, with its stage and owner named, and when it entered that stage and was closed (null when not recorded). Needs the deals:read scope.',
       inputSchema: {
         id: idArg().describe('Deal id.'),
       },

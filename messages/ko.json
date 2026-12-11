@@ -2906,6 +2906,21 @@
         "removeKeysWarning": "{name}님이 만든 API 키 {count, plural, other {#개}}는 제거 후에도 유효합니다. 아무도 쓰지 않는 키는 취소하세요.",
         "strayTitle": "관리자가 없는 API 키 {count, plural, other {#개}}",
         "strayHint": "이 워크스페이스를 떠난 사람이 만든 키입니다. 취소할 때까지 계속 작동합니다."
+      },
+      "whatsappNumber": {
+        "action": "개인 WhatsApp 번호",
+        "title": "개인 WhatsApp 번호",
+        "description": "{name}님의 개인 WhatsApp 번호로, 참고용으로만 보관합니다.",
+        "label": "WhatsApp 번호",
+        "hint": "CRM은 이 번호로 메시지를 보내거나 전화하거나 연결하지 않습니다.",
+        "save": "저장",
+        "remove": "번호 삭제",
+        "cancel": "취소",
+        "saved": "WhatsApp 번호를 저장했습니다",
+        "removed": "WhatsApp 번호를 삭제했습니다",
+        "invalid": "국가 번호를 포함해 입력하세요. 예: +971 50 123 4567",
+        "failed": "WhatsApp 번호를 저장하지 못했습니다.",
+        "rowLabel": "개인 WhatsApp:"
       }
     },
     "invite": {
@@ -3533,6 +3548,7 @@
       "chat-assignment": "채팅 배정",
       "team-chat": "팀 채팅",
       "journey-bot": "여정 봇",
+      "staff-alerts": "직원 알림",
       "insights": "스마트 인사이트",
       "phone-system": "전화 시스템",
       "phone-extensions": "전화 내선",
@@ -3595,6 +3611,7 @@
       "chat-assignment": "브로드캐스트 첫 답장, Compass 채팅, 채팅 한도.",
       "ai": "AI 어시스턴트, 자동 답장, 지식, 안전 점검.",
       "journey-bot": "Welcome to Close 봇의 템플릿과 메시지.",
+      "staff-alerts": "직원의 개인 번호로 보내는 자동 WhatsApp 메시지",
       "insights": "Jev가 채팅을 읽고 리드 평가, 태그 제안, 캠페인 답장 분류, 메시지 점검을 합니다.",
       "cases": "은행, 단계, 작업 템플릿, 서류, SLA 타이머.",
       "case-desk": "Desk codes, bank coordinators, WhatsApp routing and the customer reminder digest.",
@@ -3635,6 +3652,7 @@
       "chat-assignment": "채팅 배정 순환 자동 배정 한도 assign round robin rotation broadcast compass chat limit",
       "ai": "인공지능 봇 챗봇 어시스턴트 자동 답장 지식 베이스 안전 ai bot assistant knowledge openai anthropic",
       "journey-bot": "여정 봇 워크플로 자동화 journey bot",
+      "staff-alerts": "직원 알림 경고 리마인더 통화 개인 번호 whatsapp 자동 알림 staff alert warning reminder",
       "insights": "스마트 인사이트 jev typesafe insights 리드 긴급 태그 제안 캠페인 답장 메시지 점검",
       "cases": "은행 단계 SLA 서류 작업 신청 코디네이터 banks stages documents",
       "case-desk": "case desk desk codes bank code tray routing digest reminder coordinators cover upload sorting",
@@ -3706,7 +3724,12 @@
       "cancel": "취소",
       "signingOut": "로그아웃 중…",
       "signOutEverywhere": "모든 곳에서 로그아웃",
-      "signOutFailed": "로그아웃 실패: {message}"
+      "signOutFailed": "로그아웃 실패: {message}",
+      "whatsappNumber": {
+        "label": "개인 WhatsApp 번호",
+        "notSet": "아직 추가되지 않았습니다. 슈퍼관리자나 관리자가 설정 → 멤버에서 추가할 수 있습니다.",
+        "changeHint": "슈퍼관리자나 관리자만 변경할 수 있습니다."
+      }
     },
     "appearance": {
       "title": "화면 설정",
@@ -13494,6 +13517,130 @@
       "reload": "이 페이지는 오래되었습니다. 새로 고친 후 다시 시도하세요."
     }
   },
+  "StaffAlerts": {
+    "title": "직원 알림",
+    "description": "규칙의 조건이 충족되면 직원의 개인 번호로 WhatsApp 메시지를 자동으로 보냅니다. 번호는 설정 → 멤버에서 추가합니다.",
+    "loadFailed": "직원 알림을 불러오지 못했습니다.",
+    "reloadFailed": "페이지를 새로 고치지 못했습니다. 이전에 불러온 내용을 표시합니다.",
+    "timesIn": "시간은 {zone} 기준입니다",
+    "coverage": "{total}명 중 {n}명이 개인 WhatsApp 번호를 등록했습니다",
+    "noNumbersYet": "개인 WhatsApp 번호를 등록한 사람이 아직 없어 알림을 보낼 수 없습니다. 설정 → 멤버에서 번호를 추가하세요.",
+    "newRule": "새 규칙",
+    "empty": {
+      "title": "아직 규칙이 없습니다",
+      "body": "규칙은 정해진 시각에 확인합니다. 예를 들어 10:30까지 통화를 했는지 확인하고, 하지 않았으면 WhatsApp 메시지를 보냅니다."
+    },
+    "copyName": "{name} (사본)",
+    "enableRule": "{name} 켜기 또는 끄기",
+    "actionsFor": "{name} 작업",
+    "summary": "{days} {time} · {condition}",
+    "days": {
+      "everyDay": "매일",
+      "weekdays": "월–금",
+      "monToSat": "월–토"
+    },
+    "condition": {
+      "calls": "{since} 이후 통화 {n, plural, other {#건}} 미만",
+      "messages": "{since} 이후 WhatsApp 메시지 {n, plural, other {#건}} 미만",
+      "crm": "CRM을 사용하지 않음"
+    },
+    "who": {
+      "everyone": "번호가 있는 모든 사람",
+      "teams": "{n, plural, other {팀 #개}}",
+      "people": "{n, plural, other {#명}}",
+      "excluded": "{n}명 제외",
+      "extension": "전화 내선이 있음",
+      "seenToday": "오늘 CRM을 사용함"
+    },
+    "from": "발신 {number}",
+    "lastRun": {
+      "never": "아직 실행되지 않음",
+      "today": "오늘",
+      "onDate": "{date}",
+      "messages": "{n, plural, other {메시지 #건}}"
+    },
+    "warnings": {
+      "no_channel": "발신 번호 없음",
+      "channel_disconnected": "발신 번호가 연결되지 않음",
+      "template_missing": "이 알림으로 채울 수 있는 승인된 Utility 템플릿 없음",
+      "no_message": "메시지 내용 없음"
+    },
+    "menu": {
+      "edit": "편집",
+      "duplicate": "복제",
+      "preview": "지금 받을 사람 확인",
+      "test": "테스트 보내기",
+      "testNeedsNumber": "먼저 멤버에서 내 번호를 추가하세요",
+      "delete": "삭제"
+    },
+    "toggleFailed": "규칙을 전환하지 못했습니다",
+    "testSent": "내 번호로 테스트 메시지를 보냈습니다",
+    "testFailed": "테스트 메시지를 보내지 못했습니다",
+    "deleteTitle": "{name}을(를) 삭제하시겠습니까?",
+    "deleteBody": "규칙이 중지되고 삭제됩니다. 이미 로그에 있는 메시지는 그대로 남습니다.",
+    "deleted": "{name}을(를) 삭제했습니다",
+    "deleteFailed": "규칙을 삭제하지 못했습니다",
+    "cancel": "취소",
+    "log": {
+      "title": "최근 메시지",
+      "allRules": "모든 규칙",
+      "filterLabel": "규칙별 필터",
+      "refresh": "새로 고침",
+      "loadFailed": "최근 메시지를 불러오지 못했습니다.",
+      "empty": "아직 메시지가 없습니다.",
+      "when": "시각",
+      "rule": "규칙",
+      "person": "사람",
+      "status": "상태",
+      "message": "메시지",
+      "test": "테스트",
+      "unknownPerson": "이전 멤버",
+      "showText": "내용 보기",
+      "hideText": "내용 숨기기"
+    },
+    "status": {
+      "queued": "대기 중",
+      "sending": "전송 중",
+      "sent": "전송됨",
+      "failed": "실패",
+      "skipped": "건너뜀"
+    },
+    "preview": {
+      "title": "지금 받을 사람",
+      "nothingSent": "지금까지의 오늘 기록으로 규칙을 확인할 뿐이며, 아무것도 전송되지 않습니다.",
+      "loading": "확인하는 중…",
+      "empty": "지금은 이 규칙에 해당하는 사람이 없습니다.",
+      "asOf": "기준 시각 ({zone})",
+      "groupSend": "메시지를 받게 됨 ({n})",
+      "groupNoNumber": "받아야 하지만 번호가 없음 ({n})",
+      "groupNotMatched": "이미 규칙을 충족함 ({n})",
+      "nobody": "없음",
+      "callsCount": "{n, plural, other {통화 #건}}",
+      "messagesCount": "{n, plural, other {메시지 #건}}",
+      "openedCrm": "CRM을 사용했음",
+      "notOpenedCrm": "CRM을 사용하지 않음",
+      "close": "닫기"
+    },
+    "errors": {
+      "rule_off": "건너뜀: 메시지가 나가기 전에 규칙이 꺼졌거나 삭제되었습니다.",
+      "not_member": "건너뜀: 해당 사람이 워크스페이스를 떠났거나 비활성화되었습니다.",
+      "no_number": "건너뜀: 해당 사람의 개인 WhatsApp 번호가 삭제되었습니다.",
+      "expired": "건너뜀: 메시지가 대기열에서 너무 오래 기다려 더 이상 유효하지 않습니다.",
+      "number_daily_limit": "건너뜀: 발신 번호가 오늘의 신규 채팅 한도(팀 활동)에 도달했습니다.",
+      "no_channel": "전송 안 됨: 규칙에 발신 번호가 없습니다. 규칙을 편집해 번호를 선택하세요.",
+      "channel_unusable": "전송 안 됨: 발신 번호를 사용할 수 없습니다(개인 번호이거나 다른 워크스페이스의 번호이거나 삭제됨). 회사 번호를 선택하세요.",
+      "number_disconnected": "전송 안 됨: 발신 번호가 연결되어 있지 않습니다. 설정 → 번호 및 접근 권한에서 다시 연결하세요.",
+      "template_missing": "전송 안 됨: Meta 번호에는 이 알림으로 채울 수 있는 승인된 Utility 템플릿이 필요합니다. 규칙에서 템플릿을 선택하세요.",
+      "gateway_refused": "전송 안 됨: WhatsApp 게이트웨이가 메시지를 거부했습니다.",
+      "gateway_unavailable": "전송 안 됨: 여러 번 시도했지만 WhatsApp 게이트웨이가 응답하지 않았습니다.",
+      "uncertain": "게이트웨이의 응답이 불분명하여 다시 보내지 않았습니다.",
+      "interrupted": "응답이 오기 전에 전송이 중단되어 다시 보내지 않았습니다.",
+      "no_own_number": "먼저 설정 → 멤버에서 내 개인 WhatsApp 번호를 추가하세요.",
+      "too_many_tests": "오늘의 테스트 메시지 한도에 도달했습니다. 내일 다시 시도하세요.",
+      "network": "요청이 서버에 도달하지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+      "unknown": "문제가 발생했습니다."
+    }
+  },
   "CommandBar": {
     "title": "명령 막대",
     "inputLabel": "페이지, 사람, 작업 검색",
@@ -16325,6 +16472,159 @@
         "interrupted": "리뷰가 세 번 중단됨"
       },
       "noReason": "저장된 이유가 없음"
+    }
+  },
+  "StaffAlertsEditor": {
+    "title": {
+      "new": "새 규칙",
+      "edit": "규칙 편집"
+    },
+    "description": "무엇을, 언제 확인할지, 누구에게 적용할지, 그리고 개인 WhatsApp 번호로 받을 메시지를 정하세요.",
+    "name": {
+      "label": "이름",
+      "placeholder": "예: 10:30까지 통화 없음"
+    },
+    "what": {
+      "heading": "확인할 항목",
+      "kinds": {
+        "calls": "통화",
+        "callsHint": "통화를 너무 적게 한 사람에게 경고합니다.",
+        "messages": "WhatsApp 메시지",
+        "messagesHint": "고객에게 보낸 WhatsApp 메시지가 너무 적은 사람에게 경고합니다.",
+        "crm": "CRM 사용",
+        "crmHint": "CRM을 사용하지 않은 사람에게 경고합니다. 열어 두기만 한 탭은 사용으로 보지 않습니다."
+      },
+      "callsMinBefore": "누군가 통화를",
+      "callsMinAfter": "회 미만으로 하면 경고",
+      "messagesMinBefore": "누군가 고객에게 보낸 WhatsApp 메시지가",
+      "messagesMinAfter": "건 미만이면 경고",
+      "minimum": "최소 횟수",
+      "countOutgoing": "발신 통화",
+      "countInternal": "내부 통화",
+      "countIncoming": "받은 수신 통화",
+      "countUnanswered": "아무도 받지 않은 통화(걸었지만 연결되지 않음)",
+      "companyNumbersOnly": "회사 번호의 채팅만(개인 번호 제외)",
+      "crmRule": "CRM을 열지 않으면 경고",
+      "countFrom": "집계 시작",
+      "countUntil": "부터 확인 시각까지"
+    },
+    "when": {
+      "heading": "시각",
+      "checkAt": "확인 시각",
+      "hourFor": "시 ({field})",
+      "minuteFor": "분 ({field})",
+      "days": "요일",
+      "dayNames": {
+        "1": "월",
+        "2": "화",
+        "3": "수",
+        "4": "목",
+        "5": "금",
+        "6": "토",
+        "7": "일"
+      },
+      "timezone": "시간은 {zone} 기준입니다.",
+      "startsNext": "오늘 확인 시각 이후에 저장한 규칙은 다음 해당 요일부터 시작됩니다."
+    },
+    "who": {
+      "heading": "받는 사람",
+      "roles": "역할",
+      "teams": "팀",
+      "teamsAny": "모든 팀",
+      "departments": "부서",
+      "departmentsAny": "모든 부서",
+      "people": "이 사람들만",
+      "peopleAll": "필터에 해당하는 모든 사람",
+      "exclude": "절대 보내지 않음",
+      "excludeNone": "제외할 사람 없음",
+      "requireExtension": "내선 번호가 있는 사람만",
+      "onlySeenToday": "오늘 CRM을 사용한 사람만",
+      "audience": "{n, plural, =0 {개인 번호가 있고 조건에 맞는 사람이 없습니다} other {개인 번호가 있고 조건에 맞는 사람이 #명 있습니다}}",
+      "audienceNote": "확인할 때는 내선 번호 필터와 \"오늘 CRM 사용\" 필터도 함께 적용됩니다."
+    },
+    "multi": {
+      "search": "검색",
+      "noMatch": "일치하는 항목이 없습니다",
+      "remove": "{name} 제거",
+      "chosen": "{n}개 선택됨",
+      "unknown": "더 이상 없는 사람"
+    },
+    "send": {
+      "heading": "발신",
+      "number": "발신 번호",
+      "choose": "번호 선택",
+      "noNumbers": "이 워크스페이스에는 아직 회사 WhatsApp 번호가 없습니다.",
+      "notConnected": "연결되지 않음",
+      "providers": {
+        "whapi": "Whapi",
+        "openwa": "OpenWA",
+        "meta": "Meta"
+      },
+      "modeText": "이 번호는 직접 작성한 텍스트를 보냅니다.",
+      "modeTemplate": "Meta 번호는 승인된 Utility 템플릿을 보냅니다.",
+      "message": "메시지",
+      "counter": "{n} / {max}",
+      "insert": "값 삽입",
+      "preview": "미리보기",
+      "previewHint": "내 이름과 오늘 날짜를 샘플 값으로 사용합니다.",
+      "template": "템플릿",
+      "chooseTemplate": "템플릿 선택",
+      "noTemplates": "설정 → 템플릿에서 Utility 템플릿을 만들고 Meta의 승인을 받으세요.",
+      "templateBody": "템플릿 내용",
+      "variables": "각 변수에 채울 값",
+      "variable": "변수 {name}의 값",
+      "chooseValue": "값 선택",
+      "templateProblems": {
+        "not_approved_utility": "이 템플릿은 더 이상 승인된 Utility 템플릿이 아니어서 보낼 수 없습니다. 다른 템플릿을 선택하세요.",
+        "header_needs_value": "이 템플릿의 헤더에는 직원 알림이 채울 수 없는 값(변수 또는 미디어 파일)이 필요합니다. 다른 템플릿을 선택하세요.",
+        "button_needs_value": "이 템플릿에는 직원 알림이 채울 수 없는 변수가 있는 링크 버튼이 있습니다. 다른 템플릿을 선택하세요.",
+        "too_many_variables": "이 템플릿에는 변수가 10개를 넘습니다. 다른 템플릿을 선택하세요."
+      }
+    },
+    "placeholderHints": {
+      "name": "사람의 전체 이름",
+      "first_name": "사람의 이름(성 제외)",
+      "count": "오늘 지금까지 한 횟수",
+      "minimum": "규칙의 최소 횟수",
+      "time": "확인 시각",
+      "since": "집계를 시작한 시각",
+      "date": "오늘 날짜",
+      "rule": "규칙 이름"
+    },
+    "footer": {
+      "on": "켜짐",
+      "preview": "지금 받을 사람 확인",
+      "test": "테스트 보내기",
+      "testing": "보내는 중…",
+      "testNeedsNumber": "먼저 멤버에서 내 번호를 추가하세요",
+      "testSent": "내 번호로 테스트를 보냈습니다:",
+      "testFailed": "테스트를 보내지 못했습니다:",
+      "cancel": "취소",
+      "save": "저장",
+      "saving": "저장 중…",
+      "fixErrors": "위에 표시된 항목을 확인하세요.",
+      "tooManyRules": "이 워크스페이스에는 이미 규칙이 {max}개 있습니다. 새로 추가하려면 하나를 삭제하세요.",
+      "saveFailed": "규칙을 저장하지 못했습니다."
+    },
+    "errors": {
+      "nameRequired": "규칙 이름을 입력하세요.",
+      "nameTooLong": "이름은 80자 이내로 입력하세요.",
+      "minCountRange": "1에서 500 사이의 정수를 입력하세요.",
+      "countsRequired": "발신, 내부, 수신 통화 중 하나 이상을 집계 대상으로 선택하세요.",
+      "windowOrder": "집계 시작은 확인 시각보다 앞이어야 합니다.",
+      "daysRequired": "요일을 하나 이상 선택하세요.",
+      "rolesRequired": "역할을 하나 이상 선택하세요.",
+      "channelRequired": "메시지를 보낼 번호를 선택하세요.",
+      "messageRequired": "메시지를 작성하세요.",
+      "messageTooLong": "메시지는 1,000자 이내로 입력하세요.",
+      "templateRequired": "승인된 Utility 템플릿을 선택하세요.",
+      "templateTooManyVariables": "이 템플릿에는 변수가 10개를 넘습니다. 다른 템플릿을 선택하세요.",
+      "templateParamsIncomplete": "모든 변수의 값을 선택하세요."
+    },
+    "defaultMessages": {
+      "calls": "{first_name}님, 지금 {time}인데 오늘 아직 통화 기록이 없습니다. 지금 바로 통화를 시작해 주세요.",
+      "messages": "{first_name}님, 지금 {time}인데 오늘 고객에게 보낸 WhatsApp 메시지가 {count}건입니다. 진행 중인 채팅을 팔로업해 주세요.",
+      "crm": "{first_name}님, 지금 {time}인데 오늘 아직 CRM에 접속하지 않으셨습니다. 로그인해 주세요."
     }
   }
 }

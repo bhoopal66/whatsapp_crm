@@ -200,6 +200,13 @@ const DepartmentsPanel = dynamic(
     ),
   { loading: PanelLoading }
 );
+const StaffAlertsPanel = dynamic(
+  () =>
+    import('@/components/settings/staff-alerts-panel').then(
+      (m) => m.StaffAlertsPanel
+    ),
+  { loading: PanelLoading }
+);
 const ResponseTimesPanel = dynamic(
   () =>
     import('@/components/settings/response-times-panel').then(
@@ -337,6 +344,7 @@ const PRELOADERS: Record<
   'chat-tags': [() => import('@/components/settings/chat-tags-panel')],
   fields: [() => import('@/components/settings/custom-fields-panel')],
   'journey-bot': [() => import('@/components/settings/journey-bot-settings')],
+  'staff-alerts': [() => import('@/components/settings/staff-alerts-panel')],
   insights: [() => import('@/components/settings/insights-panel')],
   deals: [() => import('@/components/settings/deals-settings')],
   'response-times': [
@@ -570,6 +578,7 @@ function SettingsPageInner() {
     'journey-bot': (
       <JourneyBotSettings onOpenTemplates={() => go('templates')} />
     ),
+    'staff-alerts': <StaffAlertsPanel />,
     insights: <InsightsPanel />,
     deals: <DealsSettings />,
     'response-times': <ResponseTimesPanel />,

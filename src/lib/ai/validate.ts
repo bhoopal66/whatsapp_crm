@@ -27,7 +27,7 @@ export function storedKeyProviderRefusal(
   requested: AiProvider,
   storedProvider: string | null | undefined
 ): string | null {
-  // Ollama uses no stored key at all (414), so none is reused for it.
+  // Ollama uses no stored key at all (418), so none is reused for it.
   if (!providerTakesKey(requested)) return null;
   if (!storedProvider || storedProvider === requested) return null;
   return KEY_PROMPT[requested];

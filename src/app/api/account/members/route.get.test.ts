@@ -30,11 +30,17 @@ const personalCalls = {
   eq: [] as unknown[][],
 };
 
+const numberCalls = {
+  select: [] as unknown[][],
+  eq: [] as unknown[][],
+};
+
 // Table-aware: `profiles` is recorded in `calls`, the personal-number
 // read of `whatsapp_config` (migration 190) in `personalCalls`.
 function ctx(
   result: { data?: Row[] | null; error?: unknown },
-  personal: { data?: Row[] | null; error?: unknown } = { data: [] }
+  personal: { data?: Row[] | null; error?: unknown } = { data: [] },
+  numbers: { data?: Row[] | null; error?: unknown } = { data: [] }
 ) {
   const builder: Record<string, unknown> = {
     select: (...args: unknown[]) => (calls.select.push(args), builder),
@@ -50,10 +56,23 @@ function ctx(
     then: (resolve: (v: unknown) => unknown) =>
       resolve({ data: null, error: null, ...personal }),
   };
+  const numbersBuilder: Record<string, unknown> = {
+    select: (...args: unknown[]) => (
+      numberCalls.select.push(args),
+      numbersBuilder
+    ),
+    eq: (...args: unknown[]) => (numberCalls.eq.push(args), numbersBuilder),
+    then: (resolve: (v: unknown) => unknown) =>
+      resolve({ data: null, error: null, ...numbers }),
+  };
   return {
     supabase: {
       from: (table: string) =>
-        table === 'whatsapp_config' ? personalBuilder : builder,
+        table === 'whatsapp_config'
+          ? personalBuilder
+          : table === 'member_whatsapp_numbers'
+            ? numbersBuilder
+            : builder,
     },
     accountId: 'account-1',
     role: 'admin',
@@ -87,6 +106,8 @@ describe('GET /api/account/members', () => {
     calls.eq.length = 0;
     personalCalls.select.length = 0;
     personalCalls.eq.length = 0;
+    numberCalls.select.length = 0;
+    numberCalls.eq.length = 0;
   });
 
   it("lists the bank's code on a guest and null on staff", async () => {
@@ -223,6 +244,54 @@ describe('GET /api/account/members', () => {
       .spyOn(console, 'error')
       .mockImplementation(() => {});
     mocks.requireRole.mockResolvedValue(ctx({ error: { message: 'boom' } }));
+
+    const res = await GET();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Failed to load members' });
+    consoleError.mockRestore();
+  });
+
+  it('carries the personal WhatsApp number, null when none', async () => {
+    mocks.requireRole.mockResolvedValue(
+      ctx(
+        { data: [STAFF, { ...STAFF, user_id: 'bob' }] },
+        { data: [] },
+        { data: [{ user_id: 'ana', phone: '971501234567' }] }
+      )
+    );
+
+    const { members } = await (await GET()).json();
+
+    expect(members[0].whatsapp_number).toBe('971501234567');
+    expect(members[1].whatsapp_number).toBeNull();
+    expect(numberCalls.select).toEqual([['user_id, phone']]);
+    expect(numberCalls.eq).toEqual([['account_id', 'account-1']]);
+  });
+
+  it('still lists members before migration 414', async () => {
+    for (const code of ['42P01', 'PGRST205']) {
+      mocks.requireRole.mockResolvedValue(
+        ctx({ data: [STAFF] }, { data: [] }, { error: { code } })
+      );
+
+      const res = await GET();
+      expect(res.status).toBe(200);
+      const { members } = await res.json();
+      expect(members[0].whatsapp_number).toBeNull();
+    }
+  });
+
+  it('fails the list rather than show a saved number as none', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    mocks.requireRole.mockResolvedValue(
+      ctx(
+        { data: [STAFF] },
+        { data: [] },
+        { error: { code: '57014', message: 'timeout' } }
+      )
+    );
 
     const res = await GET();
     expect(res.status).toBe(500);

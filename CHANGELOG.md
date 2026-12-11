@@ -17,7 +17,24 @@ and polish.
 - **OpenRouter.** Settings → AI Agents → Assistant → Provider can now be **OpenRouter**: one key (`sk-or-v1-…`) for hundreds of models, many far cheaper than the first-party ones. The default models are `deepseek/deepseek-v4-flash` (Small), `moonshotai/kimi-k2.6` (Standard) and `deepseek/deepseek-v4-pro` (Large); any OpenRouter model id works. Customer chats are routed only to hosts that do not store or train on them, so most free models will not answer. The daily AI spend cap counts what OpenRouter actually charged for each call.
 - **Ollama (your own server).** Pick **Ollama** to run the assistant on a self-hosted Ollama server: chats stay on that machine and calls cost nothing against the spend cap. There is no key to enter. The server is set in the environment: `OLLAMA_BASE_URL` (e.g. `http://ollama:11434`) and optionally `OLLAMA_API_KEY`, then restart. Every tier defaults to `gemma4:9b`; pull it first (`ollama pull gemma4:9b`). Switching to Ollama forgets the key saved for the previous provider.
 - Both are logged in the privacy transfer register under their own names (`openrouter`, `ollama`). Neither reads pictures, and Ollama has no embeddings (use the separate embeddings key for meaning search). See `docs/ai-agent.md`.
-- **Migration required:** apply `supabase/migrations/414_openrouter_ollama_providers.sql` (needs 390 and 395).
+- **Migration required:** apply `supabase/migrations/418_openrouter_ollama_providers.sql` (needs 390 and 395).
+
+### Added: staff alerts, automatic WhatsApp warnings to staff
+
+- **Settings → Staff alerts** (superadmins and admins): rules that send a WhatsApp message to a staff member's personal number (the one recorded in Members) when a condition holds at a set time. For example, *every working day at 10:30, everyone who has made no call yet gets a warning*.
+- **What a rule can check:** too few calls (choose which count: outgoing, internal, incoming answered, dialled but unanswered), too few WhatsApp messages sent to customers, or not having used the CRM (an open tab left unused doesn't count). Each counts from a start time that day until the check.
+- **Everything is chosen per rule:** the time, the days, the minimum, who it covers (roles, teams, departments, chosen people, people to leave out, only people with a phone extension, only people who used the CRM that day), the sending number and the message, with placeholders such as `{first_name}`, `{count}` and `{time}`. Company Whapi or OpenWA numbers send your text; the Meta number sends an approved Utility template (one whose variables are all in its text).
+- **Check who would get it now** lists the people the rule covers and their counts without sending anything. **Send me a test** sends the message to your own number. **Recent messages** shows 90 days of what was sent, failed or skipped, and why.
+- **Safe by default:** new rules start off. A rule runs once a day, and up to an hour late if the server was down. A message is never sent twice. Nothing appears in the inbox. Team activity's daily new-chat limit for a number still applies.
+- **Migration required:** `415_staff_alerts.sql` (needs 414), then `417_staff_alert_rules_session_rows.sql` (the size and date check of 332 on the rules table). Apply them as a superuser or a role with BYPASSRLS. The automations cron sends the messages.
+
+### Added: a personal WhatsApp number for each member
+
+- **Settings → Members:** superadmins and admins record each person's own WhatsApp number from the row menu (*Personal WhatsApp number*) and see it under the person's email. They can set anyone's, their own included; saving an empty field removes it.
+- **Profile:** each person sees their own number there, read-only. Colleagues never see it.
+- **Information only.** The CRM never messages, calls or connects this number. It is separate from *Own WhatsApp*, a personal number connected to the CRM.
+- When someone is removed from a workspace, their number there is deleted.
+- **Migration required:** `414_member_whatsapp_numbers.sql`. Apply it as a superuser or a role with BYPASSRLS. Until it is applied, the Members page shows no numbers and saving one fails.
 
 ### Changed: the Owner role is now called Superadmin
 
@@ -35,6 +52,19 @@ and polish.
 - **Call analysis itself is better.** A long call's report was cut off and refused; it now has the room it needs. The score follows one fixed scale, and a call with nothing to judge (a voicemail, a wrong number) gets no score.
 - **AI usage** has a new line, *Call reviews*. They count towards the daily AI spending limit.
 - **Migration required:** `413_agent_call_reviews.sql` (needs 384, 402 and 403). Until it is applied the page shows only the team leaders' reviews. It also stops an erased recording from getting a new transcript. Then set up the speech service and `CALL_TRANSCRIBE_URL` / `CALL_TRANSCRIBE_API_KEY` (`.env.local.example`, `docs/agent-reviews.md`).
+
+### Added: when a deal entered its stage and when it closed (**Migration required: 416**)
+
+- **Migration required:** apply `supabase/migrations/416_deal_stage_dates.sql` before the new build: the public API reads the two new columns, and a deal list answers `500` until they exist.
+- Taamul now records when a deal arrived at its current stage (`stage_entered_at`) and when it was marked won or lost (`closed_at`, cleared if it is reopened). A database trigger writes both, for every change from the app, an automation or the API, and nobody can set them by hand.
+- Deals that already exist have no record: their dates stay empty until they next move stage or close. Nothing is guessed from the last edit.
+- `GET /api/v1/deals` and `/deals/{id}` carry both. The list filters by `stage_entered_before` (deals stuck in a stage since then) and `closed_since` (won or lost since then). The MCP server (0.11.0) `list_deals` takes the same filters.
+- In the `taamul-sales` plugin:
+  - **crm-hygiene-check** measures stage age.
+  - **deal-signals** flags deals stuck in a stage 30+ days.
+  - **forecast**, **deal-slip-scenario**, **team-pipeline** and **rep-context** count closed-won by the real close time.
+  - **win-loss-review** reads the close time and days in stage.
+  - Each one says when a deal has no recorded date.
 
 ### Changed: agent reviews include calls without a transcript
 

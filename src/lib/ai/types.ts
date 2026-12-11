@@ -9,7 +9,7 @@
 
 /** The chat providers an account can pick. The same list is every
  *  provider CHECK in the database (029, 033, 154; 390 added 'deepseek',
- *  414 'openrouter' and 'ollama'): change one, change both.
+ *  418 'openrouter' and 'ollama'): change one, change both.
  *  `provider-parity.test.ts` fails when they differ. */
 export const AI_PROVIDERS = [
   'openai',
@@ -26,7 +26,7 @@ export function isAiProvider(value: unknown): value is AiProvider {
 }
 
 /**
- * Whether the provider takes a key from the account (414). Ollama is the
+ * Whether the provider takes a key from the account (418). Ollama is the
  * workspace's own server, reached at the server's `OLLAMA_BASE_URL` with
  * the server's optional `OLLAMA_API_KEY`: the account enters no key, and
  * a key stored for another provider is never sent to it (its row holds
@@ -181,7 +181,7 @@ export interface AiUsage {
   totalTokens: number;
   /** What the provider says the call cost, in USD micros, when it says
    *  (OpenRouter's `usage.cost`; 0 for the workspace's own Ollama
-   *  server, 414). Preferred over the price table by `usageMicros`. */
+   *  server, 418). Preferred over the price table by `usageMicros`. */
   costMicros?: number;
 }
 

@@ -65,6 +65,28 @@ describe('deals in the public API', () => {
     });
   });
 
+  it('carries when the deal entered its stage and closed (416), null when unrecorded', () => {
+    expect(serializeDeal(deal, new Map(), people)).toMatchObject({
+      stage_entered_at: null,
+      closed_at: null,
+    });
+    expect(
+      serializeDeal(
+        {
+          ...deal,
+          status: 'won',
+          stage_entered_at: '2026-11-20T08:00:00Z',
+          closed_at: '2026-12-01T09:00:00Z',
+        },
+        new Map(),
+        people
+      )
+    ).toMatchObject({
+      stage_entered_at: '2026-11-20T08:00:00Z',
+      closed_at: '2026-12-01T09:00:00Z',
+    });
+  });
+
   it('lists a pipeline with only its own stages, in board order', () => {
     const p = serializePipeline(
       { id: 'p1', name: 'Business', created_at: 'x' },

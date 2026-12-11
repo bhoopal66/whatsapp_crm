@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'model is required' }, { status: 400 });
     }
 
-    // Ollama (414) takes no key: the server's own settings reach it, and
+    // Ollama (418) takes no key: the server's own settings reach it, and
     // no stored key is read for it.
     const takesKey = providerTakesKey(provider);
     const rawKey =

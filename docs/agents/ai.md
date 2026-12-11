@@ -7,7 +7,7 @@ DeepSeek or OpenRouter key (encrypted) plus an optional separate embeddings key,
 or OpenRouter (`ai_configs.embeddings_provider`, 395; DeepSeek has none).
 A key is only ever sent to the provider that issued it: TTS and the
 conversion sidecar use an OpenAI key only, never an OpenRouter one.
-**Ollama (414) takes no key** (`providerTakesKey`): its URL and optional
+**Ollama (418) takes no key** (`providerTakesKey`): its URL and optional
 token are the server's `OLLAMA_BASE_URL` / `OLLAMA_API_KEY`, never an
 account setting (an admin-typed URL would be an SSRF), the adapter ignores
 `args.apiKey`, and a save for Ollama writes `encrypt('')` over any stored

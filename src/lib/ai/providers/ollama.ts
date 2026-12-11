@@ -7,7 +7,7 @@ import {
 import type { ProviderArgs } from './shared';
 
 /**
- * Ollama (414): the workspace's own model server, through its
+ * Ollama (418): the workspace's own model server, through its
  * OpenAI-compatible endpoint (`<base>/v1/chat/completions`).
  *
  * Where it is and how to reach it are the SERVER's settings, never the

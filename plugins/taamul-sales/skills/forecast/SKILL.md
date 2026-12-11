@@ -54,18 +54,22 @@ owner), plus closed-won this period for the "in the bank" number.
 In Taamul: `list_deals` with `status` open, then won (and lost, for the
 delta), paged to the end, kept where `expected_close_date` falls in the
 period; `owner.name` names the rep for "my forecast", a named rep or a
-rollup. A won deal has no close date of its own: count it in the
-period by `expected_close_date`, or by `updated_at` when that is blank,
-and say which. Bucket into Closed Won / Commit / Best Case / Pipeline.
+rollup. Won deals come from `list_deals` with `status` won and
+`closed_since` the period start, counted by `closed_at`; a won deal with
+no `closed_at` was closed before Taamul kept the date: count it by
+`expected_close_date` (or `updated_at` when that is blank) and say how
+many were counted that way. Bucket into Closed Won / Commit / Best Case / Pipeline.
 
 ## Step 3 - Detect changes
 
 If a prior snapshot was provided, diff it: deals that moved up, slipped
 out, were added, or were lost. Otherwise query opportunity history if
 the CRM exposes it, or skip this section and say so. Taamul has no deal
-history: without a snapshot, list the deals whose `updated_at` falls
-since the last forecast (after paging to the end, since `list_deals` is
-ordered by creation) as "changed, from and to not known".
+history: without a snapshot, list the deals whose `stage_entered_at`
+falls since the last forecast as "moved to [stage], from not known",
+the ones whose `closed_at` does as won or lost, and the other deals
+whose `updated_at` does as "changed, from and to not known" (after
+paging to the end, since `list_deals` is ordered by creation).
 
 ## Step 4 - Per-deal commentary
 

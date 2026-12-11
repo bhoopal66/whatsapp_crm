@@ -9,7 +9,7 @@ import {
 
 // ============================================================
 // The Chat Completions wire format, shared by OpenAI, DeepSeek (390),
-// OpenRouter and Ollama (414), which speak the same format at their
+// OpenRouter and Ollama (418), which speak the same format at their
 // own URLs. Each adapter names its endpoint and the request fields
 // that differ.
 // ============================================================
@@ -41,7 +41,7 @@ interface ChatCompletionsResponse {
     prompt_tokens?: number;
     completion_tokens?: number;
     total_tokens?: number;
-    /** OpenRouter's charge for the call, in USD (414). */
+    /** OpenRouter's charge for the call, in USD (418). */
     cost?: number;
   };
 }

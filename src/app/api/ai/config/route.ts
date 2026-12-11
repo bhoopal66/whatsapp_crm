@@ -125,7 +125,7 @@ export async function POST(request: Request) {
     if (!isAiProvider(provider)) {
       return bad(`provider must be one of: ${AI_PROVIDERS.join(', ')}`);
     }
-    // Ollama (414) takes no key from the account: a key in the body is
+    // Ollama (418) takes no key from the account: a key in the body is
     // ignored, and the row's key becomes an encrypted empty string, so a
     // key stored for another provider is dropped rather than kept beside
     // a provider it was not entered for.
