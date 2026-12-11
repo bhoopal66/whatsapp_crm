@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import en from '../../../messages/en.json';
+import { STAFF_ASSIST_TOOL_SPECS } from '@/lib/staff-assist/tools';
+
 import {
   agentActivitySince,
   groupAgentActivity,
@@ -134,5 +137,15 @@ describe('agent activity', () => {
     expect(isAgentActivityPeriod('1y')).toBe(false);
     expect(isKnownAgentTool('chat_add_note')).toBe(true);
     expect(isKnownAgentTool('case_move')).toBe(false);
+  });
+});
+
+describe('agent activity tool names', () => {
+  it('has words for every staff assistant tool (messages.test.ts keeps ar and ko in step)', () => {
+    const tools = en.AgentActivity.tools as Record<string, string>;
+    for (const name of Object.keys(STAFF_ASSIST_TOOL_SPECS)) {
+      expect(isKnownAgentTool(name)).toBe(true);
+      expect(tools[name]).toBeTruthy();
+    }
   });
 });

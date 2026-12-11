@@ -246,6 +246,15 @@ export const KNOWN_AGENT_TOOLS = [
   'case_add_note',
   'call_read',
   'call_create_task',
+  // The staff assistant's READ tools (lib/staff-assist/tools).
+  'search_contacts',
+  'get_contact',
+  'get_case_status',
+  'list_missing_documents',
+  'list_my_tasks',
+  'get_chat_summary',
+  'search_knowledge',
+  'search_notes',
 ] as const;
 export type KnownAgentTool = (typeof KNOWN_AGENT_TOOLS)[number];
 

@@ -16020,7 +16020,15 @@
       "case_move_stage": "Move the case to another stage",
       "case_add_note": "Add an internal case note",
       "call_read": "Read a call's transcript",
-      "call_create_task": "Create a follow-up task from a call"
+      "call_create_task": "Create a follow-up task from a call",
+      "search_contacts": "Search customers",
+      "get_contact": "Read a customer's details",
+      "get_case_status": "Read a case's status",
+      "list_missing_documents": "List a case's missing documents",
+      "list_my_tasks": "List own tasks",
+      "get_chat_summary": "Read a sales chat's latest messages",
+      "search_knowledge": "Search approved answers",
+      "search_notes": "Search a customer's notes"
     },
     "status": {
       "proposed": "Waiting for confirm",

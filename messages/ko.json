@@ -16020,7 +16020,15 @@
       "case_move_stage": "케이스를 다른 단계로 이동",
       "case_add_note": "케이스 내부 메모 추가",
       "call_read": "통화 녹취록 읽기",
-      "call_create_task": "통화에서 후속 작업 만들기"
+      "call_create_task": "통화에서 후속 작업 만들기",
+      "search_contacts": "고객 검색",
+      "get_contact": "고객 정보 읽기",
+      "get_case_status": "케이스 상태 읽기",
+      "list_missing_documents": "케이스 누락 서류 목록",
+      "list_my_tasks": "본인 작업 목록",
+      "get_chat_summary": "영업 채팅 최근 메시지 읽기",
+      "search_knowledge": "승인된 답변 검색",
+      "search_notes": "고객 메모 검색"
     },
     "status": {
       "proposed": "확인 대기",

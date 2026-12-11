@@ -16020,7 +16020,15 @@
       "case_move_stage": "نقل الملف إلى مرحلة أخرى",
       "case_add_note": "إضافة ملاحظة داخلية على الملف",
       "call_read": "قراءة نص مكالمة",
-      "call_create_task": "إنشاء مهمة متابعة من مكالمة"
+      "call_create_task": "إنشاء مهمة متابعة من مكالمة",
+      "search_contacts": "البحث عن العملاء",
+      "get_contact": "قراءة بيانات عميل",
+      "get_case_status": "قراءة حالة الملف",
+      "list_missing_documents": "عرض المستندات الناقصة للملف",
+      "list_my_tasks": "عرض المهام الخاصة",
+      "get_chat_summary": "قراءة آخر رسائل محادثة المبيعات",
+      "search_knowledge": "البحث في الإجابات المعتمدة",
+      "search_notes": "البحث في ملاحظات عميل"
     },
     "status": {
       "proposed": "بانتظار التأكيد",
