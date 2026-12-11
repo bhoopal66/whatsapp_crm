@@ -15,7 +15,11 @@ import {
 } from '@/lib/assist/middleware.builtin';
 import type { AiConfig } from '@/lib/ai/types';
 
-import { staffAssistModel, type StaffAssistModelState } from './model';
+import {
+  staffAssistModel,
+  type StaffAssistModelState,
+  STAFF_ASSIST_BUDGET_MS,
+} from './model';
 import { buildStaffAssistPrompt } from './prompt';
 import {
   createStaffAssistRouter,
@@ -85,6 +89,7 @@ export async function runStaffAssist(args: {
     maxRounds: STAFF_ASSIST_MAX_ROUNDS,
     priorAssistantTurns: args.history.filter((t) => t.role === 'assistant')
       .length,
+    deadlineAt: Date.now() + STAFF_ASSIST_BUDGET_MS,
     state,
   });
 
