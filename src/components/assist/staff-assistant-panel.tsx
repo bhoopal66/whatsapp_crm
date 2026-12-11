@@ -92,6 +92,7 @@ export function StaffAssistantPanel({
   // Bumped by "New chat": an answer to a cleared chat is dropped.
   const chatGen = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // On each opening: re-read the switch, and take the question handed in.
   const [wasOpen, setWasOpen] = useState(false);
@@ -119,6 +120,12 @@ export function StaffAssistantPanel({
   }, [exchanges, busy]);
 
   const gate = staffAssistGate(settings);
+
+  // The box only exists once the switch is read: move focus into it then,
+  // not leave a keyboard user on the close button.
+  useEffect(() => {
+    if (open && gate === 'ready') inputRef.current?.focus();
+  }, [open, gate]);
 
   async function toggle(enabled: boolean) {
     if (toggling) return;
@@ -289,10 +296,7 @@ export function StaffAssistantPanel({
                   </div>
                   {e.failure && (
                     <div className="flex flex-col items-end gap-2">
-                      <p
-                        role="alert"
-                        className="bg-destructive-soft text-destructive flex max-w-[85%] items-start gap-1.5 rounded-md px-2 py-1.5 text-xs"
-                      >
+                      <p className="bg-destructive-soft text-destructive flex max-w-[85%] items-start gap-1.5 rounded-md px-2 py-1.5 text-xs">
                         <AlertTriangle
                           className="mt-0.5 size-4 shrink-0"
                           aria-hidden="true"
@@ -338,10 +342,7 @@ export function StaffAssistantPanel({
                 </div>
               ))}
               {busy && (
-                <p
-                  role="status"
-                  className="text-muted-foreground flex items-center gap-2 text-sm"
-                >
+                <p className="text-muted-foreground flex items-center gap-2 text-sm">
                   <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                   {t('thinking')}
                 </p>
@@ -354,6 +355,7 @@ export function StaffAssistantPanel({
                 {t('inputLabel')}
               </label>
               <Textarea
+                ref={inputRef}
                 id={inputId}
                 rows={2}
                 dir="auto"
@@ -369,7 +371,7 @@ export function StaffAssistantPanel({
                 disabled={busy || !cleanQuestion(draft)}
                 onClick={() => void send(draft, exchanges)}
               >
-                <Send className="size-4" aria-hidden="true" />
+                <Send className="size-4 rtl:rotate-180" aria-hidden="true" />
                 {t('send')}
               </Button>
             </div>

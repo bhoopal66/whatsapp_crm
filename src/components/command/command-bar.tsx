@@ -76,6 +76,7 @@ export function CommandBar() {
   const router = useRouter();
   const mod = useModifierKeyName();
   const {
+    user,
     accountId,
     accountRole,
     profileLoading,
@@ -138,7 +139,10 @@ export function CommandBar() {
   const mayUseStaffAssistant =
     role !== null && !salesRestricted && canUseChatAssistant(role);
   useEffect(() => {
-    if (!open || !mayUseStaffAssistant || !accountId) return;
+    // At load as well as on each opening, so the entry is already in the
+    // list when the bar opens instead of shifting the rows under the
+    // highlight a round trip later.
+    if (!mayUseStaffAssistant || !accountId) return;
     let live = true;
     cachedQuery(`staff-assist-switch:${accountId}`, 60_000, async () => {
       const res = await fetch('/api/assist/staff/settings');
@@ -493,7 +497,10 @@ export function CommandBar() {
         onOpenChange={setHelpOpen}
         rows={listShortcuts(pageHrefs)}
       />
+      {/* Keyed by person and workspace: a conversation never outlives a
+          change of user in this tab (it is re-sent as history). */}
       <StaffAssistantPanel
+        key={`${accountId ?? ''}:${user?.id ?? ''}`}
         open={assistantOpen}
         onOpenChange={setAssistantOpen}
       />
