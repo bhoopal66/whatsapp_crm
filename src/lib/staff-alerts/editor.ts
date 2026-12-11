@@ -5,6 +5,7 @@
  * so it is tested in node (editor.test.ts).
  */
 import { parseClock } from '@/lib/time-of-day';
+import { extractVariableKeys } from '@/lib/whatsapp/template-validators';
 import {
   STAFF_ALERT_LIMITS,
   STAFF_ALERT_PLACEHOLDERS,
@@ -271,11 +272,68 @@ export function toggleId<T extends string>(
   return [...list, id];
 }
 
-/** The draft as it is sent: the name trimmed, a CRM rule's minimum 1. */
-export function draftForSave(draft: StaffAlertRuleInput): StaffAlertRuleInput {
+/**
+ * The draft as it is sent: the name trimmed, a CRM rule's minimum 1, and
+ * no template unless the number is a Meta one. A linked-device number
+ * (Whapi, OpenWA) is refused with a template set, and switching numbers
+ * keeps the old template in the draft, so it is dropped here. Saving,
+ * the preview and the test all send this one mapping.
+ */
+export function draftForSave(
+  draft: StaffAlertRuleInput,
+  numbers: readonly CompanyNumberOption[]
+): StaffAlertRuleInput {
+  const usesTemplate =
+    numbers.find((n) => n.id === draft.channel_id)?.usesTemplate === true;
   return {
     ...draft,
     name: draft.name.trim(),
     min_count: draft.kind === 'crm' ? 1 : draft.min_count,
+    template_id: usesTemplate ? draft.template_id : null,
+    template_params: usesTemplate ? draft.template_params : [],
   };
+}
+
+/**
+ * The distinct variable keys of a template body in the order the
+ * mapping follows (`{{1}}`, `{{2}}`, then named ones such as
+ * `{{customer_name}}`): the label of each mapping row.
+ */
+export function templateVariableKeys(
+  body: string | null | undefined
+): string[] {
+  return body ? [...new Set(extractVariableKeys(body))] : [];
+}
+
+/**
+ * The API field a 400 names → the editor field to mark and the
+ * `errors.<key>` that says it in the admin's language. Null for a field
+ * the editor has no message for.
+ */
+export function serverFieldError(
+  field: string | null | undefined
+): { field: EditorField; key: EditorErrorKey } | null {
+  switch (field) {
+    case 'name':
+      return { field: 'name', key: 'nameRequired' };
+    case 'min_count':
+      return { field: 'minCount', key: 'minCountRange' };
+    case 'count_from':
+    case 'check_time':
+      return { field: 'window', key: 'windowOrder' };
+    case 'days':
+      return { field: 'days', key: 'daysRequired' };
+    case 'roles':
+      return { field: 'roles', key: 'rolesRequired' };
+    case 'channel_id':
+      return { field: 'channel', key: 'channelRequired' };
+    case 'message_text':
+      return { field: 'message', key: 'messageRequired' };
+    case 'template_id':
+      return { field: 'template', key: 'templateRequired' };
+    case 'template_params':
+      return { field: 'templateParams', key: 'templateParamsIncomplete' };
+    default:
+      return null;
+  }
 }
