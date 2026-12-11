@@ -16341,5 +16341,152 @@
       },
       "noReason": "no reason was saved"
     }
+  },
+  "StaffAlertsEditor": {
+    "title": {
+      "new": "New rule",
+      "edit": "Edit rule"
+    },
+    "description": "Choose what to check, when, who it covers and the message they get on their personal WhatsApp number.",
+    "name": {
+      "label": "Name",
+      "placeholder": "e.g. No calls by 10:30"
+    },
+    "what": {
+      "heading": "What to check",
+      "kinds": {
+        "calls": "Calls",
+        "callsHint": "Warn people who have made too few calls.",
+        "messages": "WhatsApp messages",
+        "messagesHint": "Warn people who have sent too few WhatsApp messages to customers.",
+        "crm": "CRM use",
+        "crmHint": "Warn people who haven't opened the CRM."
+      },
+      "callsMinBefore": "Warn when someone has made fewer than",
+      "callsMinAfter": "calls",
+      "messagesMinBefore": "Warn when someone has sent fewer than",
+      "messagesMinAfter": "WhatsApp messages to customers",
+      "minimum": "Minimum",
+      "countOutgoing": "Outgoing calls",
+      "countInternal": "Internal calls",
+      "countIncoming": "Incoming calls they answered",
+      "countUnanswered": "Calls nobody answered (dialled but not connected)",
+      "companyNumbersOnly": "Only chats on company numbers (leave out personal numbers)",
+      "crmRule": "Warn when someone hasn't opened the CRM",
+      "countFrom": "Count from",
+      "countUntil": "until the check time"
+    },
+    "when": {
+      "heading": "When",
+      "checkAt": "Check at",
+      "hour": "Hour",
+      "minute": "Minute",
+      "days": "Days",
+      "dayNames": {
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat",
+        "7": "Sun"
+      },
+      "timezone": "Times are in {zone}.",
+      "startsNext": "A rule saved after today's check time starts on its next day."
+    },
+    "who": {
+      "heading": "Who gets it",
+      "roles": "Roles",
+      "teams": "Teams",
+      "teamsAny": "Any team",
+      "departments": "Departments",
+      "departmentsAny": "Any department",
+      "people": "Only these people",
+      "peopleAll": "Everyone the filters match",
+      "exclude": "Never send to",
+      "excludeNone": "Nobody left out",
+      "requireExtension": "Only people with a phone extension",
+      "onlySeenToday": "Only people who opened the CRM today",
+      "audience": "{n, plural, =0 {No one with a personal number matches} one {# person with a personal number matches} other {# people with a personal number match}}",
+      "audienceNote": "The check also applies the phone-extension and online filters."
+    },
+    "multi": {
+      "search": "Search",
+      "noMatch": "Nothing matches",
+      "remove": "Remove {name}",
+      "chosen": "{n} chosen",
+      "unknown": "Someone no longer here"
+    },
+    "send": {
+      "heading": "Send from",
+      "number": "Sending number",
+      "choose": "Choose a number",
+      "noNumbers": "This workspace has no company WhatsApp number yet.",
+      "notConnected": "Not connected",
+      "providers": {
+        "whapi": "Whapi",
+        "openwa": "OpenWA",
+        "meta": "Meta"
+      },
+      "modeText": "This number sends your own text.",
+      "modeTemplate": "A Meta number sends an approved Utility template.",
+      "message": "Message",
+      "counter": "{n} / {max}",
+      "insert": "Insert a value",
+      "preview": "Preview",
+      "previewHint": "With your name and today's date as sample values.",
+      "template": "Template",
+      "chooseTemplate": "Choose a template",
+      "noTemplates": "Create a Utility template in Settings → Templates and get it approved by Meta.",
+      "templateBody": "Template text",
+      "variables": "What fills each variable",
+      "variable": "Value for variable {n}",
+      "chooseValue": "Choose a value"
+    },
+    "placeholderHints": {
+      "name": "The person's full name",
+      "first_name": "The person's first name",
+      "count": "What they did so far today",
+      "minimum": "The rule's minimum",
+      "time": "The check time",
+      "since": "When the counting starts",
+      "date": "Today's date",
+      "rule": "The rule's name"
+    },
+    "footer": {
+      "on": "On",
+      "preview": "Check who would get it now",
+      "test": "Send me a test",
+      "testing": "Sending…",
+      "testNeedsNumber": "Add your own number in Members first",
+      "testSent": "Test sent to your number:",
+      "testFailed": "The test was not sent:",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…",
+      "fixErrors": "Check the fields marked above.",
+      "tooManyRules": "This workspace already has {max} rules. Delete one before adding another.",
+      "saveFailed": "Could not save the rule."
+    },
+    "errors": {
+      "nameRequired": "Give the rule a name.",
+      "nameTooLong": "Keep the name to 80 characters.",
+      "minCountRange": "Enter a whole number from 1 to 500.",
+      "countsRequired": "Count outgoing, internal or incoming calls (at least one).",
+      "windowOrder": "Counting must start before the check time.",
+      "daysRequired": "Choose at least one day.",
+      "rolesRequired": "Choose at least one role.",
+      "channelRequired": "Choose the number the message goes from.",
+      "messageRequired": "Write the message.",
+      "messageTooLong": "Keep the message to 1,000 characters.",
+      "templateRequired": "Choose an approved Utility template.",
+      "templateTooManyVariables": "This template has more than 10 variables. Choose another.",
+      "templateParamsIncomplete": "Choose a value for every variable."
+    },
+    "defaultMessages": {
+      "calls": "Hi {first_name}, it's {time} and you haven't made a call today. Please start your calls now.",
+      "messages": "Hi {first_name}, it's {time} and you have sent {count} WhatsApp messages to customers today. Please follow up with your chats.",
+      "crm": "Hi {first_name}, it's {time} and you haven't opened the CRM today. Please log in."
+    }
   }
 }
