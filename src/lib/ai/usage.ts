@@ -16,7 +16,8 @@ export interface LogAiUsageArgs {
     | 'meeting_notes'
     | 'call_transcribe'
     | 'brain_test'
-    | 'call_review';
+    | 'call_review'
+    | 'staff_assist';
   provider: AiProvider;
   model: string;
   /** Provider usage; a no-op when null (nothing worth recording). */

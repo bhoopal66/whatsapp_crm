@@ -14,6 +14,7 @@ import {
   NotebookPen,
   AudioLines,
   ClipboardCheck,
+  Command,
   FlaskConical,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
@@ -72,6 +73,9 @@ interface UsageResponse {
     // Automatic reviews of new agents' calls (migration 413); absent
     // from older servers.
     call_review?: { calls: number; tokens: number };
+    // The staff assistant in the command bar (migration 420); absent
+    // from older servers.
+    staff_assist?: { calls: number; tokens: number };
   };
   by_model: {
     model: string;
@@ -256,6 +260,13 @@ export function AiUsageCard() {
                   data.by_mode.call_review?.tokens ?? 0
                 )}
                 icon={ClipboardCheck}
+              />
+              <Stat
+                label={t('staffAssistant')}
+                value={formatCompactNumber(
+                  data.by_mode.staff_assist?.tokens ?? 0
+                )}
+                icon={Command}
               />
             </div>
 

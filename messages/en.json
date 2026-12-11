@@ -15714,6 +15714,7 @@
     "callTranscription": "Call transcription",
     "brainTests": "Chat tests",
     "callReviews": "Call reviews",
+    "staffAssistant": "Staff assistant",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
