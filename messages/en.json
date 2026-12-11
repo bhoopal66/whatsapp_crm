@@ -2906,6 +2906,21 @@
         "removeKeysWarning": "{name} made {count, plural, one {# API key} other {# API keys}} that stay live after they are removed: revoke the ones nobody needs.",
         "strayTitle": "{count, plural, one {# API key} other {# API keys}} with no admin behind {count, plural, one {it} other {them}}",
         "strayHint": "Made by someone who is no longer in this workspace. They keep working until revoked."
+      },
+      "whatsappNumber": {
+        "action": "Personal WhatsApp number",
+        "title": "Personal WhatsApp number",
+        "description": "{name}’s own WhatsApp number, kept for information only.",
+        "label": "WhatsApp number",
+        "hint": "The CRM never messages, calls or connects this number.",
+        "save": "Save",
+        "remove": "Remove number",
+        "cancel": "Cancel",
+        "saved": "WhatsApp number saved",
+        "removed": "WhatsApp number removed",
+        "invalid": "Enter the number with its country code, for example +971 50 123 4567.",
+        "failed": "Could not save the WhatsApp number.",
+        "rowLabel": "Personal WhatsApp:"
       }
     },
     "invite": {
@@ -3706,7 +3721,12 @@
       "cancel": "Cancel",
       "signingOut": "Signing out…",
       "signOutEverywhere": "Sign out everywhere",
-      "signOutFailed": "Sign-out failed: {message}"
+      "signOutFailed": "Sign-out failed: {message}",
+      "whatsappNumber": {
+        "label": "Personal WhatsApp number",
+        "notSet": "Not added yet. A superadmin or admin can add it in Settings → Members.",
+        "changeHint": "Only a superadmin or admin can change it."
+      }
     },
     "appearance": {
       "title": "Appearance",
