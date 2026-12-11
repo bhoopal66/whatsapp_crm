@@ -141,8 +141,9 @@ Older entries are deleted.
 
 ## Setting it up
 
-Apply `supabase/migrations/415_staff_alerts.sql` as a superuser or a
-role with BYPASSRLS. It needs 414, the personal numbers. The messages
+Apply `supabase/migrations/415_staff_alerts.sql`, then
+`417_staff_alert_rules_session_rows.sql`, as a superuser or a role with
+BYPASSRLS. 415 needs 414, the personal numbers. The messages
 are sent by the automations cron, so it must be running
 (`AUTOMATION_CRON_SECRET`, `docs/docker.md`).
 

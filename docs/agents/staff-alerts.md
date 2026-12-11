@@ -32,6 +32,9 @@ operator doc is `docs/staff-alerts.md`.
   - Rules are written by admins through RLS (rank ≥ 4, active account).
     A BEFORE trigger stamps `updated_by`/`updated_at` and refuses a
     personal or foreign number, a foreign template, and a 51st rule.
+    417 adds 332's `aa_session_row_sane` (64 kB cap; roles and
+    departments may repeat a value): `verify-session-rows.sql` refuses a
+    session-writable table without it.
     Fired by a cascade (a number, template or login deleted,
     `pg_trigger_depth() > 1`) it keeps the stamps; a by-column may only
     stay or become NULL.

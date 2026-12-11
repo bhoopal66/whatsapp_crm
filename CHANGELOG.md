@@ -19,7 +19,7 @@ and polish.
 - **Everything is chosen per rule:** the time, the days, the minimum, who it covers (roles, teams, departments, chosen people, people to leave out, only people with a phone extension, only people who used the CRM that day), the sending number and the message, with placeholders such as `{first_name}`, `{count}` and `{time}`. Company Whapi or OpenWA numbers send your text; the Meta number sends an approved Utility template (one whose variables are all in its text).
 - **Check who would get it now** lists the people the rule covers and their counts without sending anything. **Send me a test** sends the message to your own number. **Recent messages** shows 90 days of what was sent, failed or skipped, and why.
 - **Safe by default:** new rules start off. A rule runs once a day, and up to an hour late if the server was down. A message is never sent twice. Nothing appears in the inbox. Team activity's daily new-chat limit for a number still applies.
-- **Migration required:** `415_staff_alerts.sql` (needs 414). Apply it as a superuser or a role with BYPASSRLS. The automations cron sends the messages.
+- **Migration required:** `415_staff_alerts.sql` (needs 414), then `417_staff_alert_rules_session_rows.sql` (the size and date check of 332 on the rules table). Apply them as a superuser or a role with BYPASSRLS. The automations cron sends the messages.
 
 ### Added: a personal WhatsApp number for each member
 
