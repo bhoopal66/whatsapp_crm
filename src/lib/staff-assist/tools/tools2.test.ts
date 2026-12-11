@@ -268,6 +268,58 @@ describe('get_chat_summary', () => {
       h().get_chat_summary({ contactId: CONTACT }, ctx)
     ).rejects.toThrow('chat not found');
   });
+
+  /** The service role: no HR row, and `hr_is_line` per channel. */
+  const lineAdmin = (lines: Record<string, boolean | 'error'>) => {
+    const calls: unknown[] = [];
+    const admin = fakeRls({}) as unknown as Record<string, unknown>;
+    admin.rpc = async (fn: string, args: { p_channel: string }) => {
+      calls.push([fn, args.p_channel]);
+      const v = lines[args.p_channel];
+      return v === 'error'
+        ? { data: null, error: { code: 'XX000' } }
+        : { data: v === true, error: null };
+    };
+    return { admin: admin as unknown as SupabaseClient, calls };
+  };
+  const twoLines = () =>
+    fakeRls({
+      conversations: { id: 'conv1', status: 'open', inbox_department: 'sales' },
+      messages: [
+        {
+          sender_type: 'customer',
+          content_text: 'about my salary slip',
+          channel_id: 'line-hr',
+        },
+        {
+          sender_type: 'customer',
+          content_text: 'about my card',
+          channel_id: 'line-sales',
+        },
+      ],
+    });
+  it('leaves out a message that came in on an HR line', async () => {
+    const { admin, calls } = lineAdmin({
+      'line-hr': true,
+      'line-sales': false,
+    });
+    const out = (await h(twoLines(), admin).get_chat_summary(
+      { contactId: CONTACT },
+      ctx
+    )) as { messages: Record<string, unknown>[] };
+    expect(out.messages.map((x) => x.text)).toEqual(['about my card']);
+    expect(JSON.stringify(out)).not.toContain('salary');
+    expect(calls).toEqual([
+      ['hr_is_line', 'line-sales'],
+      ['hr_is_line', 'line-hr'],
+    ]);
+  });
+  it('gives no messages when an HR line check cannot be read', async () => {
+    const { admin } = lineAdmin({ 'line-hr': 'error', 'line-sales': false });
+    await expect(
+      h(twoLines(), admin).get_chat_summary({ contactId: CONTACT }, ctx)
+    ).rejects.toThrow('lookup failed');
+  });
 });
 
 describe('search_knowledge', () => {
