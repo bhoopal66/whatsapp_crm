@@ -108,5 +108,5 @@ export function staffAlertLog(opts: {
   if (opts.ruleId) q.set('rule_id', opts.ruleId);
   if (opts.limit) q.set('limit', String(opts.limit));
   const qs = q.toString();
-  return call<StaffAlertLogResponse>(`${BASE}/log${qs ? `?${qs}` : ''}`);
+  return call<StaffAlertLogResponse>(qs ? `${BASE}/log?${qs}` : `${BASE}/log`);
 }
