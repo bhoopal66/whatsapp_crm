@@ -37,6 +37,7 @@ import {
   Filter,
   Tags,
   Bot,
+  Trophy,
   Sparkles,
   NotebookPen,
 } from 'lucide-react';
@@ -418,6 +419,14 @@ export const NAV_GROUPS: NavGroup[] = [
         href: '/reports/funnel',
         labelKey: 'funnelReport',
         icon: Filter,
+        minRole: 'admin',
+        guarded: true,
+      },
+      // Each person's outcomes, activity as context (migration 413).
+      {
+        href: '/reports/agent-results',
+        labelKey: 'agentResults',
+        icon: Trophy,
         minRole: 'admin',
         guarded: true,
       },
