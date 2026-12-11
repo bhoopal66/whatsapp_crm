@@ -16671,5 +16671,57 @@
       "messages": "{first_name}님, 지금 {time}인데 오늘 고객에게 보낸 WhatsApp 메시지가 {count}건입니다. 진행 중인 채팅을 팔로업해 주세요.",
       "crm": "{first_name}님, 지금 {time}인데 오늘 아직 CRM에 접속하지 않으셨습니다. 로그인해 주세요."
     }
+  },
+  "StaffAssistant": {
+    "title": "직원 어시스턴트",
+    "readOnly": "읽기 전용: 조회만 하며 전송, 변경, 내보내기는 할 수 없습니다.",
+    "newChat": "새 대화",
+    "conversation": "대화",
+    "empty": "고객, 케이스 또는 내 작업에 대해 물어보세요. 본인이 열람할 수 있는 기록으로만 답합니다. 예시:",
+    "example1": "Acme의 Asha를 찾아 케이스 진행 상황을 알려줘",
+    "example2": "이 고객에게 아직 필요한 서류는 무엇인가요?",
+    "example3": "오늘 마감인 내 작업은 무엇인가요?",
+    "you": "나",
+    "assistant": "어시스턴트",
+    "lookedAt": "조회한 항목:",
+    "toolNotRead": "읽지 못함",
+    "limited": "안전 한도에서 멈췄으므로 답이 불완전할 수 있습니다.",
+    "thinking": "조회 중…",
+    "inputLabel": "질문",
+    "placeholder": "질문을 입력하세요. Enter는 전송, Shift+Enter는 줄바꿈입니다.",
+    "send": "보내기",
+    "retry": "다시 시도",
+    "privacy": "질문과 조회한 기록은 워크스페이스의 AI 제공업체로 전송됩니다. 신분증이나 카드 번호는 붙여넣지 마세요.",
+    "loading": "불러오는 중…",
+    "loadFailed": "직원 어시스턴트를 불러오지 못했습니다. 닫았다가 다시 시도하세요.",
+    "offToggle": "직원 어시스턴트가 꺼져 있습니다. 켜면 직원이 고객, 케이스, 자신의 작업에 대해 물어볼 수 있습니다.",
+    "offNotice": "직원 어시스턴트가 꺼져 있습니다. 관리자가 켤 수 있습니다.",
+    "notForRole": "직원 어시스턴트는 내 역할에서 사용할 수 없습니다.",
+    "toggleFailed": "설정을 변경하지 못했습니다.",
+    "switch": {
+      "label": "이 워크스페이스의 직원 어시스턴트",
+      "hint": "기본값은 꺼짐입니다. 각 직원이 열람할 수 있는 기록으로 질문에 답하며, 워크스페이스의 AI 키를 사용합니다(AI 에이전트 → 어시스턴트)."
+    },
+    "tools": {
+      "search_contacts": "연락처 검색",
+      "get_contact": "연락처",
+      "get_case_status": "케이스 상태",
+      "list_missing_documents": "누락 서류",
+      "list_my_tasks": "내 작업",
+      "get_chat_summary": "최근 메시지",
+      "search_knowledge": "승인된 답변",
+      "search_notes": "직원 메모"
+    },
+    "errors": {
+      "bad_request": "이 질문을 보낼 수 없습니다. 질문을 줄이거나 새 대화를 시작한 후 다시 시도하세요.",
+      "staff_assist_role": "직원 어시스턴트는 내 역할에서 사용할 수 없습니다.",
+      "staff_assist_off": "직원 어시스턴트가 꺼져 있습니다. 관리자가 켤 수 있습니다.",
+      "rate_limited": "질문이 너무 많습니다. 잠시 후 다시 시도하세요.",
+      "ai_not_configured": "AI가 아직 설정되지 않았습니다. 관리자가 AI 에이전트 → 어시스턴트에서 키를 추가할 수 있습니다.",
+      "key_decrypt_failed": "워크스페이스의 AI 키를 읽을 수 없습니다. 관리자가 AI 에이전트 → 어시스턴트에서 다시 입력해야 합니다.",
+      "ai_spend_cap": "이 워크스페이스의 오늘 AI 사용 한도에 도달했습니다. 내일 다시 시도하세요.",
+      "ai_failed": "이번에는 AI가 답하지 못했습니다. 다시 시도하세요.",
+      "generic": "직원 어시스턴트가 답하지 못했습니다. 다시 시도하세요."
+    }
   }
 }
