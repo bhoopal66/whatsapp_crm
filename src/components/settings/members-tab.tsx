@@ -42,6 +42,7 @@ import {
   Mail,
   MailX,
   MoreHorizontal,
+  Phone,
   Plus,
   Search,
   Smartphone,
@@ -138,6 +139,8 @@ import {
   useWorkText,
 } from './member-handover-dialog';
 import { MemberPasswordDialog } from './member-password-dialog';
+import { MemberWhatsappNumberDialog } from './member-whatsapp-number-dialog';
+import { memberWhatsappDisplay } from '@/lib/settings/member-whatsapp-number';
 import { ErrorState } from '@/components/dashboard/error-state';
 import { SettingsPanelHead } from './settings-panel-head';
 import { filterMembers, inactiveLast } from './member-search';
@@ -168,6 +171,8 @@ interface Member {
   may_review_all_calls?: boolean;
   /** Migration 192; sales when absent. */
   department?: Department;
+  /** Their own WhatsApp number, information only: digits, no '+'. */
+  whatsapp_number?: string | null;
 }
 
 interface Invitation {
@@ -211,6 +216,7 @@ const ACTION_ICON: Record<MemberActionKey, LucideIcon> = {
   personalWhatsapp: Smartphone,
   reviewAllCalls: Headphones,
   editDetails: UserPen,
+  whatsappNumber: Phone,
   setPassword: KeyRound,
   handover: ArrowRightLeft,
   deactivate: UserX,
@@ -252,6 +258,7 @@ export function MembersTab() {
   const [editingBanks, setEditingBanks] = useState<Member | null>(null);
   const [passwordMember, setPasswordMember] = useState<Member | null>(null);
   const [detailsMember, setDetailsMember] = useState<Member | null>(null);
+  const [whatsappMember, setWhatsappMember] = useState<Member | null>(null);
   const [handoverMember, setHandoverMember] = useState<Member | null>(null);
   // What people who left still hold (266); a failed read costs the hints.
   const [leftWork, setLeftWork] = useState<ReadonlyMap<string, WorkCounts>>(
@@ -720,6 +727,8 @@ export function MembersTab() {
         return t('reviewCalls.allow');
       case 'editDetails':
         return t('details.button');
+      case 'whatsappNumber':
+        return t('whatsappNumber.action');
       case 'setPassword':
         return t('password.button');
       case 'handover':
@@ -756,6 +765,9 @@ export function MembersTab() {
         return;
       case 'editDetails':
         setDetailsMember(member);
+        return;
+      case 'whatsappNumber':
+        setWhatsappMember(member);
         return;
       case 'setPassword':
         setPasswordMember(member);
@@ -1054,6 +1066,14 @@ export function MembersTab() {
                         {member.email && (
                           <p className="text-muted-foreground truncate text-xs">
                             {member.email}
+                          </p>
+                        )}
+                        {member.whatsapp_number && (
+                          <p className="text-muted-foreground truncate text-xs">
+                            {t('whatsappNumber.rowLabel')}{' '}
+                            <span dir="ltr">
+                              {memberWhatsappDisplay(member.whatsapp_number)}
+                            </span>
                           </p>
                         )}
                       </div>
@@ -1379,6 +1399,20 @@ export function MembersTab() {
               m.user_id === saved.user_id
                 ? { ...m, full_name: saved.full_name, email: saved.email }
                 : m
+            )
+          );
+        }}
+      />
+
+      <MemberWhatsappNumberDialog
+        member={whatsappMember}
+        onClose={() => setWhatsappMember(null)}
+        onSaved={(userId, phone) => {
+          // Patched in place, as the details dialog does.
+          invalidateCached(MEMBERS_CACHE_KEY);
+          setMembers((prev) =>
+            prev.map((m) =>
+              m.user_id === userId ? { ...m, whatsapp_number: phone } : m
             )
           );
         }}

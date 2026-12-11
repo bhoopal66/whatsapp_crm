@@ -27,24 +27,27 @@ function input(
 const keys = (i: MemberActionInput) => memberActions(i).map((a) => a.key);
 
 describe('memberActions', () => {
-  it('owner row: only the own-WhatsApp switch, never edit, deactivate or remove', () => {
+  it('owner row: only the own-WhatsApp switch and number, never edit, deactivate or remove', () => {
     expect(keys(input('admin', { role: 'owner' }))).toEqual([
       'personalWhatsapp',
+      'whatsappNumber',
     ]);
     expect(keys(input('owner', { role: 'owner', user_id: 'other' }))).toEqual([
       'personalWhatsapp',
+      'whatsappNumber',
     ]);
   });
 
-  it('own row: nothing that acts on yourself', () => {
+  it('own row: nothing that acts on yourself beyond the WhatsApp number', () => {
     expect(keys(input('admin', { role: 'admin', user_id: VIEWER }))).toEqual([
       'personalWhatsapp',
+      'whatsappNumber',
     ]);
     expect(
       keys(
         input('owner', { role: 'owner', user_id: VIEWER }, { holdsKeys: true })
       )
-    ).toEqual(['personalWhatsapp', 'handover']);
+    ).toEqual(['personalWhatsapp', 'whatsappNumber', 'handover']);
   });
 
   it('a switch shows the state the member holds, both ways', () => {
@@ -91,6 +94,7 @@ describe('memberActions', () => {
         disabled: false,
       },
       { key: 'editDetails', kind: 'action', disabled: false },
+      { key: 'whatsappNumber', kind: 'action', disabled: false },
       { key: 'setPassword', kind: 'action', disabled: false },
       { key: 'deactivate', kind: 'action', disabled: false },
       { key: 'remove', kind: 'danger', disabled: false },
@@ -108,6 +112,7 @@ describe('memberActions', () => {
     expect(keys(input('admin', { role: 'viewer' }))).toEqual([
       'reviewAllCalls',
       'editDetails',
+      'whatsappNumber',
       'setPassword',
       'deactivate',
       'remove',
@@ -117,6 +122,7 @@ describe('memberActions', () => {
   it('admin viewing an admin: no edit, password or remove; deactivate stays', () => {
     expect(keys(input('admin', { role: 'admin' }))).toEqual([
       'personalWhatsapp',
+      'whatsappNumber',
       'deactivate',
     ]);
   });
@@ -125,6 +131,7 @@ describe('memberActions', () => {
     expect(keys(input('owner', { role: 'admin' }))).toEqual([
       'personalWhatsapp',
       'editDetails',
+      'whatsappNumber',
       'setPassword',
       'deactivate',
       'remove',
@@ -134,6 +141,7 @@ describe('memberActions', () => {
   it('bank guest row: no banks, WhatsApp or call review', () => {
     expect(keys(input('admin', { role: 'bank_guest' }))).toEqual([
       'editDetails',
+      'whatsappNumber',
       'setPassword',
       'deactivate',
       'remove',
@@ -144,6 +152,7 @@ describe('memberActions', () => {
     const gone = { role: 'agent' as const, deactivated_at: '2026-12-01' };
     expect(keys(input('admin', gone))).toEqual([
       'editDetails',
+      'whatsappNumber',
       'setPassword',
       'reactivate',
       'remove',
@@ -151,6 +160,7 @@ describe('memberActions', () => {
     // Hand over only once they left holding work, or made live keys.
     expect(keys(input('admin', gone, { holdsLeftWork: true }))).toEqual([
       'editDetails',
+      'whatsappNumber',
       'setPassword',
       'handover',
       'reactivate',
@@ -172,6 +182,61 @@ describe('memberActions', () => {
       'handover',
       'deactivate',
     ]);
+  });
+
+  describe('personal WhatsApp number', () => {
+    const offered = (i: MemberActionInput) =>
+      keys(i).includes('whatsappNumber');
+
+    it.each(['owner', 'admin'] as const)(
+      '%s viewer: offered on a self row, an owner row and an inactive row',
+      (viewer) => {
+        expect(offered(input(viewer, { role: viewer, user_id: VIEWER }))).toBe(
+          true
+        );
+        expect(
+          offered(input(viewer, { role: 'owner', user_id: 'other-owner' }))
+        ).toBe(true);
+        expect(
+          offered(
+            input(viewer, { role: 'agent', deactivated_at: '2026-12-01' })
+          )
+        ).toBe(true);
+      }
+    );
+
+    it.each(['team_leader', 'agent', 'viewer'] as const)(
+      '%s viewer: never offered',
+      (viewer) => {
+        for (const role of ['owner', 'admin', 'agent'] as const) {
+          expect(offered(input(viewer, { role }))).toBe(false);
+        }
+        expect(offered(input(viewer, { role: viewer, user_id: VIEWER }))).toBe(
+          false
+        );
+      }
+    );
+
+    it('a one-shot action, disabled while the row is busy', () => {
+      const pick = (busy: boolean) =>
+        memberActions(input('admin', { role: 'agent' }, { busy })).find(
+          (a) => a.key === 'whatsappNumber'
+        );
+      expect(pick(false)).toEqual({
+        key: 'whatsappNumber',
+        kind: 'action',
+        disabled: false,
+      });
+      expect(pick(true)?.disabled).toBe(true);
+    });
+
+    it('sits right after edit details when both are there', () => {
+      for (const viewer of ['owner', 'admin'] as const) {
+        const k = keys(input(viewer, { role: 'agent' }));
+        expect(k).toContain('editDetails');
+        expect(k.indexOf('whatsappNumber')).toBe(k.indexOf('editDetails') + 1);
+      }
+    });
   });
 
   it('a busy row disables every item', () => {
@@ -201,11 +266,13 @@ describe('separatorBefore', () => {
     );
     expect(gone.map((a) => a.key)).toEqual([
       'editDetails',
+      'whatsappNumber',
       'setPassword',
       'reactivate',
       'remove',
     ]);
     expect(gone.map((_, i) => separatorBefore(gone, i))).toEqual([
+      false,
       false,
       false,
       true,
