@@ -361,7 +361,8 @@
     "groupWall": "Group wall",
     "agentActivity": "Agent activity",
     "copilot": "Copilot",
-    "meetingNotes": "Meeting notes"
+    "meetingNotes": "Meeting notes",
+    "agentResults": "Agent results"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -8885,6 +8886,10 @@
       "agent_activity": {
         "name": "Agent activity",
         "description": "Every Assistant proposal and action: who asked, what they decided, and whether it ran."
+      },
+      "agent_results": {
+        "name": "Agent results",
+        "description": "What each person achieved: cases submitted, approved and the money, with activity only as context."
       }
     }
   },
@@ -16234,5 +16239,44 @@
     "listen": "Listen to the call",
     "noTranscriptNote": "This call has no transcript, so the AI can't analyse it. Listen to the recording, then give your score and notes.",
     "recordingOnly": "recording only"
+  },
+  "AgentResults": {
+    "title": "Agent results",
+    "period": "Period",
+    "refresh": "Refresh",
+    "download": "Download CSV",
+    "retry": "Retry",
+    "periods": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "90d": "Last 90 days"
+    },
+    "intro": "Outcomes first: cases submitted, approved and declined in the period, credited to the case’s agent. Messages and calls are context only.",
+    "busyNote": "“Busy, no results” marks someone whose messages and calls are at or above the team’s median but who submitted and got approved nothing in the period.",
+    "busyBadge": "Busy, no results",
+    "total": "Total",
+    "columns": {
+      "person": "Person",
+      "submitted": "Submitted",
+      "approved": "Approved",
+      "declined": "Declined",
+      "approvalRate": "Approval rate",
+      "approvedAmount": "Approved amount (AED)",
+      "expectedCommission": "Expected commission (AED)",
+      "messagesSent": "Messages sent",
+      "callsMade": "Calls made"
+    },
+    "csv": {
+      "role": "Role",
+      "yes": "Yes"
+    },
+    "empty": {
+      "title": "No results in this period",
+      "hint": "Nobody submitted, approved or declined a case in this period. Try a longer one."
+    },
+    "loadFailed": "The report could not be loaded.",
+    "notMigrated": "This report needs database migration 413. Ask your administrator to apply it."
   }
 }

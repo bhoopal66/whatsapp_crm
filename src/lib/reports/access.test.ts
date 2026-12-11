@@ -132,21 +132,28 @@ describe('reportsFor', () => {
   it('gives the owner both reports', () => {
     expect(keysOf('owner', ['chat_tags'])).toEqual([
       'funnel',
+      'agent_results',
       'agent_activity',
       'chat_tags',
     ]);
     // The owner opens the tag report even if the key list failed.
     expect(keysOf('owner', [])).toEqual([
       'funnel',
+      'agent_results',
       'agent_activity',
       'chat_tags',
     ]);
   });
 
-  it('gives an admin the funnel and agent activity, and the tag report only with a grant', () => {
-    expect(keysOf('admin', [])).toEqual(['funnel', 'agent_activity']);
+  it('gives an admin the funnel, agent results and agent activity, and the tag report only with a grant', () => {
+    expect(keysOf('admin', [])).toEqual([
+      'funnel',
+      'agent_results',
+      'agent_activity',
+    ]);
     expect(keysOf('admin', ['chat_tags'])).toEqual([
       'funnel',
+      'agent_results',
       'agent_activity',
       'chat_tags',
     ]);
@@ -165,6 +172,7 @@ describe('reportsFor', () => {
   it('links each entry to its page', () => {
     expect(reportsFor('owner', []).map((e) => e.href)).toEqual([
       '/reports/funnel',
+      '/reports/agent-results',
       '/reports/agent-activity',
       '/reports/tags',
     ]);

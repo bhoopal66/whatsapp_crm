@@ -113,12 +113,18 @@ describe('visibleNavGroups', () => {
   it.each([
     [
       'admin',
-      ['/reports/funnel', '/reports/agent-activity', '/reports/copilot'],
+      [
+        '/reports/funnel',
+        '/reports/agent-results',
+        '/reports/agent-activity',
+        '/reports/copilot',
+      ],
     ],
     [
       'owner',
       [
         '/reports/funnel',
+        '/reports/agent-results',
         '/reports/agent-activity',
         '/reports/copilot',
         '/reports/tags',
@@ -424,6 +430,7 @@ describe('visibleNavGroups', () => {
       expect(slot!.labelKey).toBe('groups.reports');
       expect(slot!.items.map((i) => i.href)).toEqual([
         '/reports/funnel',
+        '/reports/agent-results',
         '/reports/agent-activity',
         '/reports/copilot',
         '/reports/tags',
