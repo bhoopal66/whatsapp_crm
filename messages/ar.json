@@ -11550,7 +11550,7 @@
       "role": "الدور",
       "when": "الوقت",
       "roles": {
-        "super_admin": "مسؤول أعلى",
+        "super_admin": "المسؤول العام",
         "admin": "المسؤول",
         "team_lead": "قائد الفريق",
         "coordinator": "المنسق",

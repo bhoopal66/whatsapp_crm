@@ -11550,7 +11550,7 @@
       "role": "역할",
       "when": "시각",
       "roles": {
-        "super_admin": "최고 관리자",
+        "super_admin": "슈퍼관리자",
         "admin": "관리자",
         "team_lead": "팀 리더",
         "coordinator": "코디네이터",

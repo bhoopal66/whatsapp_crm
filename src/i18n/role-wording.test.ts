@@ -47,10 +47,13 @@ const RECORD_OWNER_KEYS = new Set([
   'Settings.numbers.openwa.loggedOut',
 ]);
 
-const OWNER_WORDS: Record<string, RegExp> = {
-  en: /\bowners?\b|\bownership\b/i,
-  ar: /مالك|ملكية/,
-  ko: /소유자|오너|소유권/,
+// Some ar and ko strings are still untranslated English, so the English
+// words are looked for there too.
+const ENGLISH_OWNER = /\bowners?\b|\bownership\b/i;
+const OWNER_WORDS: Record<string, RegExp[]> = {
+  en: [ENGLISH_OWNER],
+  ar: [/مالك|ملكية/, ENGLISH_OWNER],
+  ko: [/소유자|오너|소유권/, ENGLISH_OWNER],
 };
 
 function strings(locale: string): Array<[string, string]> {
@@ -79,7 +82,8 @@ describe('the owner role is called Superadmin', () => {
       const offenders = strings(locale)
         .filter(
           ([key, value]) =>
-            !RECORD_OWNER_KEYS.has(key) && words.test(withoutArguments(value))
+            !RECORD_OWNER_KEYS.has(key) &&
+            words.some((w) => w.test(withoutArguments(value)))
         )
         .map(([key]) => key);
       expect(offenders).toEqual([]);
@@ -94,11 +98,20 @@ describe('the owner role is called Superadmin', () => {
   it('the role labels say Superadmin', () => {
     const label = (locale: string, key: string) =>
       new Map(strings(locale)).get(key);
-    for (const key of ['Sidebar.roleOwner', 'Settings.roles.owner']) {
+    // The case role `super_admin` is what `owner` becomes on a case.
+    const keys = [
+      'Sidebar.roleOwner',
+      'Settings.roles.owner',
+      'CasePage.audit.roles.super_admin',
+    ];
+    for (const key of keys) {
       expect(label('en', key)).toBe('Superadmin');
       expect(label('ko', key)).toBe('슈퍼관리자');
     }
     expect(label('ar', 'Settings.roles.owner')).toBe('مسؤول عام');
     expect(label('ar', 'Sidebar.roleOwner')).toBe('المسؤول العام');
+    expect(label('ar', 'CasePage.audit.roles.super_admin')).toBe(
+      'المسؤول العام'
+    );
   });
 });

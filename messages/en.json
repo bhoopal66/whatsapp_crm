@@ -11550,7 +11550,7 @@
       "role": "Role",
       "when": "When",
       "roles": {
-        "super_admin": "Super admin",
+        "super_admin": "Superadmin",
         "admin": "Admin",
         "team_lead": "Team lead",
         "coordinator": "Coordinator",
@@ -12619,7 +12619,7 @@
     },
     "roles": {
       "title": "Vault roles",
-      "body": "A vault role counts only while its holder is also a superadmin or admin of this workspace. Only a super admin adds or removes roles, and the last super admin cannot be removed.",
+      "body": "A vault role counts only while its holder is also a workspace superadmin or admin. Only a vault super admin adds or removes roles, and the last vault super admin cannot be removed.",
       "empty": "Nobody holds a vault role.",
       "add": "Add",
       "remove": "Remove",
@@ -12628,7 +12628,7 @@
         "super_admin": "Super admin",
         "admin": "Vault admin"
       },
-      "notActive": "Not active — no longer a superadmin / admin",
+      "notActive": "Not active — no longer a workspace superadmin / admin",
       "grantedBy": "Granted by {name}, {date}",
       "grantedOn": "Granted {date}",
       "removeLabel": "Remove the {role} role from {name}",
@@ -12641,13 +12641,13 @@
     },
     "addRole": {
       "title": "Add a vault role",
-      "body": "Only superadmins and admins of this workspace can hold a vault role.",
+      "body": "Only workspace superadmins and admins can hold a vault role.",
       "person": "Person",
       "personPlaceholder": "Choose a person",
       "role": "Role",
       "adminHelp": "Can reveal and erase stored values.",
       "superHelp": "Can also add and remove vault roles.",
-      "noCandidates": "There are no superadmins or admins to choose from.",
+      "noCandidates": "There are no workspace superadmins or admins to choose from.",
       "submit": "Add"
     },
     "form": {
@@ -12715,7 +12715,7 @@
     },
     "errors": {
       "notConfigured": "The vault is not set up on this server.",
-      "roleDenied": "That role change is not allowed. Only a vault super admin changes roles, the person must be a superadmin or admin here, and the last super admin cannot be removed.",
+      "roleDenied": "That role change is not allowed. Only a vault super admin changes roles, the person must be a workspace superadmin or admin here, and the last vault super admin cannot be removed.",
       "bootstrapDenied": "The vault already has a role holder. Ask a vault super admin to add you.",
       "denied": "You are not allowed to do this.",
       "notFound": "There is no such value in the vault.",
