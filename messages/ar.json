@@ -15714,6 +15714,7 @@
     "callTranscription": "نسخ المكالمات",
     "brainTests": "اختبارات المحادثة",
     "callReviews": "تقييم المكالمات",
+    "staffAssistant": "مساعد الموظفين",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {

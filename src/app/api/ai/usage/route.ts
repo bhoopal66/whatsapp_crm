@@ -104,6 +104,7 @@ export async function GET(request: Request) {
       call_transcribe: { calls: 0, tokens: 0 },
       brain_test: { calls: 0, tokens: 0 },
       call_review: { calls: 0, tokens: 0 },
+      staff_assist: { calls: 0, tokens: 0 },
     };
     const modelMap = new Map<
       string,

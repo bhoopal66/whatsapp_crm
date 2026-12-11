@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a switch for the staff assistant (**Migration required: 420**)
+
+- **Its own switch, off by default.** The staff assistant (answers staff questions from CRM data, opened from the Ctrl+K command bar) is turned on and off separately from the Assistant panels in chats, cases and calls; turning those on does not turn it on. Superadmins and admins change it; agents and up may use it while it is on, except in a department whose sales screens are restricted.
+- **AI usage** gets a line of its own, *Staff assistant*.
+- **Migration required:** `420_staff_assistant.sql` (needs 343 and 413). Apply it before the new build is started. It is safe to run twice.
+
 ### Added: staff alerts, automatic WhatsApp warnings to staff
 
 - **Settings → Staff alerts** (superadmins and admins): rules that send a WhatsApp message to a staff member's personal number (the one recorded in Members) when a condition holds at a set time. For example, *every working day at 10:30, everyone who has made no call yet gets a warning*.

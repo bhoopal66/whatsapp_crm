@@ -15714,6 +15714,7 @@
     "callTranscription": "통화 전사",
     "brainTests": "채팅 테스트",
     "callReviews": "통화 평가",
+    "staffAssistant": "직원 도우미",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
