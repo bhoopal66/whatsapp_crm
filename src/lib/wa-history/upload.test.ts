@@ -647,6 +647,16 @@ describe('upload token renewal', () => {
       true
     );
     expect(isTokenRejected(expired(400, 'invalid signature'))).toBe(true);
+    // storage-api v1.68.10's own answers, read off a running server.
+    expect(
+      isTokenRejected(
+        expired(400, '{"message":"\\"exp\\" claim timestamp check failed"}')
+      )
+    ).toBe(true);
+    expect(isTokenRejected(expired(400, 'Invalid signature'))).toBe(true);
+    expect(
+      isTokenRejected(expired(400, 'JWS Protected Header is invalid'))
+    ).toBe(true);
     expect(isTokenRejected(expired(400, 'Upload-Length too large'))).toBe(
       false
     );
@@ -674,6 +684,26 @@ describe('upload token renewal', () => {
       return null;
     });
   }
+
+  it("renews on storage-api's real expired-token answer", async () => {
+    const server = expiringServer(
+      400,
+      '{"statusCode":"400","error":"Bad Request","message":"\\"exp\\" claim timestamp check failed"}'
+    );
+    const refreshToken = vi.fn(async () => 'second');
+    await resumableUpload({
+      endpoint: ENDPOINT,
+      bucket: 'b',
+      path: 'p',
+      file: fileOf(size),
+      auth: { ...AUTH, token: 'first' },
+      send: server.send,
+      sleep: noSleep,
+      refreshToken,
+    });
+    expect(refreshToken).toHaveBeenCalledTimes(1);
+    expect(server.held()).toBe(size);
+  });
 
   it('renews a token the server refuses, re-reads the offset and finishes', async () => {
     const server = expiringServer();

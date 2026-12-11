@@ -59,6 +59,10 @@ and polish.
   - **win-loss-review** reads the close time and days in stage.
   - Each one says when a deal has no recorded date.
 
+### Fixed: a WhatsApp history upload whose link expires mid-file renews instead of failing
+
+Supabase Storage refuses an expired upload link with `"exp" claim timestamp check failed`, which the uploader did not read as an expired link, so a backup or media upload that outlived its link failed instead of fetching a new one. Checked end to end against a local Supabase stack, the extractor image and a real browser, with 30-second links and a slowed upload.
+
 ### Changed: agent reviews include calls without a transcript
 
 - **Team → Agent reviews** now offers a new agent's calls that have a playable recording, not only those with a transcript, so it works in a workspace without call transcripts. Picking a call shows its recording player; listen, then give your score and notes.

@@ -194,6 +194,19 @@ address failed (no route, no DNS), the log line held counts only, and
 `/work` was empty after the job. `docker compose --profile wa-extractor`
 itself was not run.
 
+On 2026-12-11 the image was rebuilt with `procguard.py` and checked again
+the same way, and this time also started through
+`docker compose --env-file … --profile wa-extractor up -d wa-extractor`.
+The container came up with every lock from `docker-compose.yml` on the
+internal `wa-extract` network at 172.31.91.2, with no published port, and
+`/extract` worked through it. Inside the image, with the worker's guards
+installed, `os.system`, `subprocess`, `fork`, `exec`, a DNS lookup, an
+outside connection and `import _xxsubinterpreters` were all refused. The
+whole import was then run in Chromium against a local Supabase stack
+(CLI 2.113.0, storage-api v1.68.10) and this container: sign-in, upload,
+extraction, the history shown on the customer page, and, with 30-second
+upload links and a throttled upload, two link renewals within one file.
+
 Not yet checked: a real encrypted backup (crypt12, crypt14, crypt15), a
 customer WhatsApp identifies by an `@lid` id, `wa.db` names, and old
 backups without `jid_map`. Those need a test phone's backup and key.
