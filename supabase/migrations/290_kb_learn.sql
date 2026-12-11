@@ -100,6 +100,11 @@ DECLARE
                     AND conname = 'ai_usage_log_mode_check');
   v_modes text;
 BEGIN
+  -- Already in the list: a re-run leaves it alone. Rebuilding it would
+  -- move 'kb_learn' to the end and re-check every row for nothing.
+  IF v_def LIKE '%''kb_learn''%' THEN
+    RETURN;
+  END IF;
   SELECT string_agg(quote_literal(x.mode), ', ' ORDER BY x.n) INTO v_modes
     FROM (SELECT m[1] AS mode, n
             FROM regexp_matches(v_def, '''([^'']+)''', 'g') WITH ORDINALITY AS r(m, n)

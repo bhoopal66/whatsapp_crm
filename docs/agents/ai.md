@@ -151,8 +151,10 @@ per run; `kb_learn_case_names` for tables the service role may not read) before 
 (purpose `kb_learn`, so `assertAiTransfer` runs), fail closed; the
 model's question and both answers are screened with the same
 (`screenText`). Usage mode
-`kb_learn`: 290 adds it to the CHECK list it finds in the catalog; a
-re-run of 202 drops it, so apply in order, once. A failed call that was
+`kb_learn`: 290 adds it to the CHECK list it finds in the catalog, only
+while it is missing. Every file that restates the list (154, 202, 343,
+359, 369, 384, 413, 420) does so only while its own mode is missing, so
+a re-run never narrows or reorders it (`usage-mode-migrations.test.ts`). A failed call that was
 billed is logged too (`AiError.usage`).
 The bot's reply path and `kb_shortlist` are unchanged.
 

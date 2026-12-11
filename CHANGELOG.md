@@ -19,7 +19,7 @@ and polish.
 - **Its own switch, off by default.** Turned on and off in its panel, separately from the Assistant panels in chats, cases and calls; turning those on does not turn it on. Superadmins and admins change it; agents and up may use it while it is on, except in a department whose sales screens are restricted.
 - **Limits:** at most six look-up rounds and 50 seconds a question, the AI spend cap, and the Assistant's own rate limits. An answer cut short says so.
 - **Nothing is kept** of the questions or answers. Reports → Agent activity lists each look-up (who, which, the outcome), and AI usage gets a line of its own, *Staff assistant*.
-- **Migration required:** `420_staff_assistant.sql` (needs 343 and 413). Apply it before the new build is started. It is safe to run twice. It also makes the older migrations that restate the AI usage list (154, 202, 343, 359, 369) safe to re-run: a re-run no longer narrows the list.
+- **Migration required:** `420_staff_assistant.sql` (needs 343 and 413). Apply it before the new build is started. It is safe to run twice. It also makes the older migrations that change the AI usage list (154, 202, 290, 343, 359, 369) safe to re-run: a re-run no longer narrows or reorders the list.
 
 ### Added: staff alerts, automatic WhatsApp warnings to staff
 

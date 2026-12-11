@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 // Every migration that restates ai_usage_log's mode CHECK does it only
 // while the list lacks the mode that file adds; 290 instead adds its mode
-// to whatever list it finds. Files are re-runnable and applied by hand, so
+// to whatever list it finds, and likewise only while it is missing (a
+// re-run moved 'kb_learn' to the end of the list, rebuilding the CHECK
+// over the whole table for nothing). Files are re-runnable and applied by hand, so
 // an unguarded restatement re-run on a live database narrows a later
 // file's list: NOT VALID lets the narrower CHECK in, its VALIDATE then
 // fails, and every later mode's usage row is refused from then on
@@ -33,6 +35,9 @@ describe('ai_usage_log mode list restatements', () => {
       // Adds 'kb_learn' to the modes the current CHECK already names.
       expect(sql).toMatch(/regexp_matches\(v_def/);
       expect(sql).toContain("UNION ALL SELECT 'kb_learn'");
+      expect(sql).toMatch(
+        /BEGIN\s+(--[^\n]*\n\s*)*IF v_def LIKE '%''kb_learn''%' THEN\s+RETURN;/
+      );
       return;
     }
     const m = ADD.exec(sql);
