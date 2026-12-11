@@ -57,8 +57,10 @@ is ordered by creation, reading `stage.name`, `value` and `currency`,
 `list_pipelines` once for stage order. Forecast category, probability
 and next step are not in Taamul: say so, put each deal in a bucket by
 the stage-to-bucket mapping from Step 1, and never invent a category.
-Taamul records no won date: count a won deal in the quarter by its
-`expected_close_date`, and say so. Another connected CRM or the
+Closed-won in the quarter is `list_deals` with `status` won and
+`closed_since` the quarter's start, by `closed_at`; a won deal with no
+`closed_at` (closed before Taamul kept the date) is counted by its
+`expected_close_date`, and say how many. Another connected CRM or the
 uploaded export is the fallback, or an addition when the user keeps
 deals there; say which was used. Compute:
 

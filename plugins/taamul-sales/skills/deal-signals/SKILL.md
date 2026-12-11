@@ -48,8 +48,8 @@ Open opps in scope come first from Taamul Connect: `list_deals` with
 is ordered by creation, not by last update, so never stop paging early
 and filter on `updated_at` for "changed since" - reading `stage.name`,
 `value` and `currency`, `expected_close_date`, `owner.name`, `notes`,
-`contact_id`, `conversation_id` and `updated_at`, with `list_pipelines`
-once for stage order, and the open tasks on those deals (`list_tasks`
+`contact_id`, `conversation_id`, `updated_at` and `stage_entered_at`,
+with `list_pipelines` once for stage order, and the open tasks on those deals (`list_tasks`
 with `status` open). Next step, last activity and forecast category are
 not in Taamul: say so and read them from the tasks, the deal's `notes`
 and the chat. Another connected CRM is the fallback (open opps with
@@ -66,6 +66,7 @@ set:
 | Gone quiet | no activity in 14+ days on a deal closing this quarter |
 | Chat gone quiet | we wrote last in the customer's WhatsApp chat and no reply in 2+ days, on an open deal |
 | Close date in the danger zone | closing within 21 days, stage still early |
+| Stuck in stage | in the same stage 30+ days by `stage_entered_at` (a Taamul deal with it null has not moved since the date began to be kept: skip it and say how many) |
 | Slipped | close date moved out since the last sweep (a Taamul deal keeps no close-date history: compare with the previous run's output when it is in this conversation or uploaded, otherwise skip and say so) |
 | Champion risk | primary contact changed, left, or went silent (no inbound WhatsApp message across the last two touches) |
 | Contact opted out | a deal contact's Taamul record shows opted out or do-not-contact - no WhatsApp touch is possible |

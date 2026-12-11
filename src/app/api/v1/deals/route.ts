@@ -7,8 +7,10 @@
 // user id: deals assigned to them, or created by them and assigned to
 // nobody, as the app's `deal_owner()` decides), `?close_from=` and
 // `?close_to=` (expected close date, inclusive, YYYY-MM-DD) and
-// `?updated_since=` (an ISO time with a zone). Each deal names its
-// stage and its owner.
+// `?updated_since=`, `?stage_entered_before=` (in its stage since before
+// then) and `?closed_since=` (won or lost since then), each an ISO time
+// with a zone. Each deal names its stage and its owner, and when it
+// entered that stage and was closed (migration 414).
 // ============================================================
 
 import { requireApiKey } from '@/lib/auth/api-context';
@@ -65,6 +67,9 @@ export async function GET(request: Request) {
     if (d.close_from) query = query.gte('expected_close_date', d.close_from);
     if (d.close_to) query = query.lte('expected_close_date', d.close_to);
     if (d.updated_since) query = query.gte('updated_at', d.updated_since);
+    if (d.stage_entered_before)
+      query = query.lt('stage_entered_at', d.stage_entered_before);
+    if (d.closed_since) query = query.gte('closed_at', d.closed_since);
     if (ids.owner) {
       const { data: profile, error } = await ctx.supabase
         .from('profiles')

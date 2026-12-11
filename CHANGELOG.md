@@ -29,6 +29,19 @@ and polish.
 - **AI usage** has a new line, *Call reviews*. They count towards the daily AI spending limit.
 - **Migration required:** `413_agent_call_reviews.sql` (needs 384, 402 and 403). Until it is applied the page shows only the team leaders' reviews. It also stops an erased recording from getting a new transcript. Then set up the speech service and `CALL_TRANSCRIBE_URL` / `CALL_TRANSCRIBE_API_KEY` (`.env.local.example`, `docs/agent-reviews.md`).
 
+### Added: when a deal entered its stage and when it closed (**Migration required: 414**)
+
+- **Migration required:** apply `supabase/migrations/414_deal_stage_dates.sql` before the new build: the public API reads the two new columns, and a deal list answers `500` until they exist.
+- Taamul now records when a deal arrived at its current stage (`stage_entered_at`) and when it was marked won or lost (`closed_at`, cleared if it is reopened). A database trigger writes both, for every change from the app, an automation or the API, and nobody can set them by hand.
+- Deals that already exist have no record: their dates stay empty until they next move stage or close. Nothing is guessed from the last edit.
+- `GET /api/v1/deals` and `/deals/{id}` carry both. The list filters by `stage_entered_before` (deals stuck in a stage since then) and `closed_since` (won or lost since then). The MCP server (0.11.0) `list_deals` takes the same filters.
+- In the `taamul-sales` plugin:
+  - **crm-hygiene-check** measures stage age.
+  - **deal-signals** flags deals stuck in a stage 30+ days.
+  - **forecast**, **deal-slip-scenario**, **team-pipeline** and **rep-context** count closed-won by the real close time.
+  - **win-loss-review** reads the close time and days in stage.
+  - Each one says when a deal has no recorded date.
+
 ### Changed: agent reviews include calls without a transcript
 
 - **Team → Agent reviews** now offers a new agent's calls that have a playable recording, not only those with a transcript, so it works in a workspace without call transcripts. Picking a call shows its recording player; listen, then give your score and notes.

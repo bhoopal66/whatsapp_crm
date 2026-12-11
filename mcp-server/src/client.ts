@@ -360,6 +360,8 @@ export class TaamulClient {
     close_from?: string;
     close_to?: string;
     updated_since?: string;
+    stage_entered_before?: string;
+    closed_since?: string;
   }): Promise<Paginated<unknown>> {
     return this.list('/deals', query);
   }

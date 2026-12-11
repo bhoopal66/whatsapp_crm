@@ -15,7 +15,7 @@ export const DEAL_STATUSES = ['open', 'won', 'lost'] as const;
 export type DealStatus = (typeof DEAL_STATUSES)[number];
 
 export const DEAL_COLUMNS =
-  'id, title, value, currency, status, expected_close_date, notes, pipeline_id, stage_id, contact_id, conversation_id, assigned_to, user_id, created_at, updated_at';
+  'id, title, value, currency, status, expected_close_date, notes, pipeline_id, stage_id, contact_id, conversation_id, assigned_to, user_id, created_at, updated_at, stage_entered_at, closed_at';
 
 export const TASK_COLUMNS =
   'id, kind, title, note, status, due_at, contact_id, conversation_id, deal_id, assigned_to, source, created_by, created_at, updated_at, completed_at';
@@ -68,6 +68,12 @@ export interface ApiDeal {
   owner: ApiPerson | null;
   created_at: string;
   updated_at: string;
+  /** When the deal arrived at its stage (migration 414); null for a
+   *  deal that has not moved since before then. */
+  stage_entered_at: string | null;
+  /** When it was marked won or lost; null while open, and for a deal
+   *  closed before migration 414. */
+  closed_at: string | null;
 }
 
 export interface ApiTask {
@@ -191,6 +197,8 @@ export function serializeDeal(
     owner: person(dealOwnerUserId(d, people), people),
     created_at: d.created_at as string,
     updated_at: d.updated_at as string,
+    stage_entered_at: str(d.stage_entered_at),
+    closed_at: str(d.closed_at),
   };
 }
 
