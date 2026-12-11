@@ -9,6 +9,7 @@ import {
 } from './protocol';
 import { buildStaffAssistPrompt, FINAL_ROUND_SUFFIX } from './prompt';
 import { STAFF_ASSIST_TOOL_DEFS } from './tools/defs';
+import { STAFF_ASSIST_TOOL_SPECS } from './tools';
 
 describe('parseStaffTurn', () => {
   it('reads an answer', () => {
@@ -113,6 +114,12 @@ describe('toChatMessages', () => {
 });
 
 describe('buildStaffAssistPrompt', () => {
+  it('describes exactly the registered tools', () => {
+    expect(STAFF_ASSIST_TOOL_DEFS.map((d) => d.name).sort()).toEqual(
+      Object.keys(STAFF_ASSIST_TOOL_SPECS).sort()
+    );
+  });
+
   it('lists every tool with its args and the reply contract', () => {
     const p = buildStaffAssistPrompt();
     for (const d of STAFF_ASSIST_TOOL_DEFS) {

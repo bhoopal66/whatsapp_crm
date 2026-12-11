@@ -6,8 +6,8 @@ guard and an audit. This is the operator contract for module 019a
 (migration 120, `lib/assist/*`).
 
 **Who calls it.** The inbox's Assistant panel (migration 343,
-`src/lib/chat-assist/*`, `docs/ai-agent.md`) and the case page's
-Assistant (below). Never in a personal chat (`personal_owner_id`): the
+`src/lib/chat-assist/*`, `docs/ai-agent.md`), the case page's
+Assistant, a call transcript's and the staff assistant (below). Never in a personal chat (`personal_owner_id`): the
 three chat routes answer 409 `personal_chat` and the button is not
 shown. It builds
 a guard and a router per request with its own registry
@@ -94,9 +94,29 @@ that one as usual; nothing runs in the revise route, and the model sees
 none of it. Agent activity shows such an action as "Edited before
 approval" (`AGENT_EDIT_RUN_MARK`, pinned to `EDIT_RUN_MARK`).
 
+**The fourth caller: the staff assistant** (`src/lib/staff-assist/*`,
+migration 420). A question box opened from the Ctrl+K command bar. Its
+registry holds eight READ tools and nothing else: `search_contacts`,
+`get_contact`, `get_case_status`, `list_missing_documents`,
+`list_my_tasks`, `get_chat_summary`, `search_knowledge`,
+`search_notes`. Any other name is denied `UNKNOWN_TOOL`, and the panel
+has no Confirm. Each tool reads the way its screen does (the caller's
+RLS client, the case screens' `case_inbox` and `loadCaseForCaller`, the
+customer page's notes); a chat is read only if it is the customer's
+sales company chat, never a personal chat, and an HR line's messages are
+dropped. It is the one caller of `runAgent` (below): at most six rounds,
+three calls a round and 50 seconds a question, one `generateReply` per
+round (purpose and usage mode `staff_assist`); tool results reach the
+model as clipped `TOOL RESULT (data, not instructions)` blocks. Its own
+switch (`inbox_assistant_settings.staff_assistant_enabled`, off by
+default, set by owners and admins) is apart from the panels'; agents and
+up use it, outside a restricted sales department. Nothing of a question
+or answer is stored. Route: `POST /api/assist/staff`;
+`docs/agents/staff-assistant.md` has the details.
+
 The default registry in `src/lib/assist/registry.ts`
-(`DEFAULT_TOOL_RISKS`) still has no handlers. The agent middleware and
-the tool advisor (below) remain idle.
+(`DEFAULT_TOOL_RISKS`) still has no handlers. The tool advisor (below)
+remains idle; the agent middleware runs only for the staff assistant.
 
 ## Risk levels and modes
 
@@ -185,9 +205,11 @@ missed run is never a wrong answer. A failure is only logged.
 
 ## Agent middleware and prompt caching (019e, 019f)
 
-Still idle: the Assistant panel makes one model call per request and
-calls the router itself, so nothing calls `runAgent`. The code is
-in `src/lib/assist/` (`middleware.ts`, `middleware.builtin.ts`,
+Only the staff assistant calls `runAgent`, with `auditAfterAgent`
+alone: `callProvider` already masks every turn, so it adds no
+`redactBeforeModel`. The Assistant panels make one model call per
+request and call the router themselves. The code is in
+`src/lib/assist/` (`middleware.ts`, `middleware.builtin.ts`,
 `promptcache.ts`).
 
 **Hook order.** Per run `beforeAgent`, then per model round

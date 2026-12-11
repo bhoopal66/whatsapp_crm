@@ -5,7 +5,7 @@
 The gate for a future AI assistant's tool calls. `docs/assistant-safety.md`
 is the contract.
 
-- **Three callers: the inbox Assistant panel (343, `lib/chat-assist/*`), the case page's (`lib/case-assist/*`: `case_read`, `case_move_stage` never to a final stage and only from the stage seen, `case_add_note`; facts only, no names, amounts, notes or chat), and a call transcript's (`lib/call-assist/*`: `call_read` logs a `transcript` access first; `call_create_task` the person's own follow_up; transcript masked, no identity).** Never in a personal chat (`personal_owner_id`): the three chat routes answer 409 `personal_chat` and the button is not shown. Edit before Confirm (`revise.ts`): only a note's body or a task's title, never in place; the old pending action is denied and the edited one held anew under an `-edit:` run, then confirmed as usual. Below, the inbox panel's details.
+- **Four callers: the inbox Assistant panel (343, `lib/chat-assist/*`), the staff assistant (420, `lib/staff-assist/*`: eight READ tools, nothing else; `staff-assistant.md`), the case page's (`lib/case-assist/*`: `case_read`, `case_move_stage` never to a final stage and only from the stage seen, `case_add_note`; facts only, no names, amounts, notes or chat), and a call transcript's (`lib/call-assist/*`: `call_read` logs a `transcript` access first; `call_create_task` the person's own follow_up; transcript masked, no identity).** Never in a personal chat (`personal_owner_id`): the three chat routes answer 409 `personal_chat` and the button is not shown. Edit before Confirm (`revise.ts`): only a note's body or a task's title, never in place; the old pending action is denied and the edited one held anew under an `-edit:` run, then confirmed as usual. Below, the inbox panel's details.
   Its own registry (`CHAT_ASSIST_TOOL_SPECS`: `chat_read` and
   `brain_search` READ; tag, task, assign, note and `brain_remember`
   WRITE; nothing DANGEROUS, nothing that sends), a
@@ -37,8 +37,10 @@ is the contract.
 - `assist_audit` is append-only, owner included. Crons: pending sweep
   every minute, rate prune hourly (automations cron).
   `verify-assistant-safety.sql`.
-- **Middleware (019e, 019f; migration 132).** Still idle (the panel
-  calls the router itself, one model call per request). `middleware.ts`
+- **Middleware (019e, 019f; migration 132).** Only the staff assistant
+  runs it (`runAgent` with `auditAfterAgent` alone; `callProvider` masks
+  every turn); the three panels call the router themselves, one model
+  call per request. `middleware.ts`
   runs hooks in a fixed order and the 019a router stays the only tool
   layer; redaction is terminal, applied to every message just before the
   model. `promptcache.ts` lays out STATIC, WORKSPACE, VOLATILE tiers and

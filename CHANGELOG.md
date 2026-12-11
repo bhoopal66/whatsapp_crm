@@ -12,11 +12,14 @@ and polish.
 
 ## [Unreleased]
 
-### Added: a switch for the staff assistant (**Migration required: 420**)
+### Added: the staff assistant, questions answered from the CRM (**Migration required: 420**)
 
-- **Its own switch, off by default.** The staff assistant (answers staff questions from CRM data, opened from the Ctrl+K command bar) is turned on and off separately from the Assistant panels in chats, cases and calls; turning those on does not turn it on. Superadmins and admins change it; agents and up may use it while it is on, except in a department whose sales screens are restricted.
-- **AI usage** gets a line of its own, *Staff assistant*.
-- **Migration required:** `420_staff_assistant.sql` (needs 343 and 413). Apply it before the new build is started. It is safe to run twice.
+- **Ask the staff assistant** from the Ctrl+K command bar: a question box that answers from CRM data, for example *which documents is this customer's case still missing?*, *what are my tasks today?* or *what did this customer last say?* It looks things up the way the screens do, so it never shows a person more than they can already open, and it changes nothing: it cannot send, tag, assign, note or move anything.
+- **What it can look up:** customers (search and details), a customer's case status and missing documents, the person's own tasks, the latest messages of a customer's sales chat (never a personal chat, never an HR line's messages), approved answers, and a customer's notes.
+- **Its own switch, off by default.** Turned on and off in its panel, separately from the Assistant panels in chats, cases and calls; turning those on does not turn it on. Superadmins and admins change it; agents and up may use it while it is on, except in a department whose sales screens are restricted.
+- **Limits:** at most six look-up rounds and 50 seconds a question, the AI spend cap, and the Assistant's own rate limits. An answer cut short says so.
+- **Nothing is kept** of the questions or answers. Reports → Agent activity lists each look-up (who, which, the outcome), and AI usage gets a line of its own, *Staff assistant*.
+- **Migration required:** `420_staff_assistant.sql` (needs 343 and 413). Apply it before the new build is started. It is safe to run twice. It also makes the older migrations that restate the AI usage list (154, 202, 343, 359, 369) safe to re-run: a re-run no longer narrows the list.
 
 ### Added: staff alerts, automatic WhatsApp warnings to staff
 
