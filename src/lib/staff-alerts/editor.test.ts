@@ -10,7 +10,9 @@ import {
   resizeTemplateParams,
   seedMessage,
   setTemplateParam,
+  serverFieldError,
   switchKind,
+  templateVariableKeys,
   toggleId,
   validateDraft,
   type EditorTemplate,
@@ -326,10 +328,59 @@ describe('toggleId', () => {
 describe('draftForSave', () => {
   it('trims the name and fixes the CRM minimum', () => {
     const out = draftForSave(
-      draft({ name: '  X ', kind: 'crm', min_count: 4 })
+      draft({ name: '  X ', kind: 'crm', min_count: 4 }),
+      NUMBERS
     );
     expect(out.name).toBe('X');
     expect(out.min_count).toBe(1);
+  });
+
+  it('drops the template of a rule moved to a linked-device number', () => {
+    const out = draftForSave(
+      draft({
+        channel_id: 'w1',
+        template_id: 't1',
+        template_params: ['first_name', 'time'],
+      }),
+      NUMBERS
+    );
+    expect(out.template_id).toBeNull();
+    expect(out.template_params).toEqual([]);
+  });
+
+  it('keeps the template on a Meta number', () => {
+    const out = draftForSave(
+      draft({
+        channel_id: 'm1',
+        template_id: 't1',
+        template_params: ['first_name', 'time'],
+      }),
+      NUMBERS
+    );
+    expect(out.template_id).toBe('t1');
+    expect(out.template_params).toEqual(['first_name', 'time']);
+  });
+});
+
+describe('templateVariableKeys', () => {
+  it('lists positional then named keys once each, in mapping order', () => {
+    expect(templateVariableKeys('Hi {{1}} {{2}} {{1}}')).toEqual(['1', '2']);
+    expect(
+      templateVariableKeys('Hi {{customer_name}}, due {{due_date}}')
+    ).toEqual(['customer_name', 'due_date']);
+    expect(templateVariableKeys('')).toEqual([]);
+  });
+});
+
+describe('serverFieldError', () => {
+  it('maps the API field to an editor field and message key', () => {
+    expect(serverFieldError('template_id')).toEqual({
+      field: 'template',
+      key: 'templateRequired',
+    });
+    expect(serverFieldError('check_time')?.field).toBe('window');
+    expect(serverFieldError('body')).toBeNull();
+    expect(serverFieldError(undefined)).toBeNull();
   });
 });
 

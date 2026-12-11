@@ -16484,7 +16484,7 @@
         "messages": "WhatsApp 메시지",
         "messagesHint": "고객에게 보낸 WhatsApp 메시지가 너무 적은 사람에게 경고합니다.",
         "crm": "CRM 사용",
-        "crmHint": "CRM을 열지 않은 사람에게 경고합니다."
+        "crmHint": "CRM을 사용하지 않은 사람에게 경고합니다. 열어 두기만 한 탭은 사용으로 보지 않습니다."
       },
       "callsMinBefore": "누군가 통화를",
       "callsMinAfter": "회 미만으로 하면 경고",
@@ -16503,8 +16503,8 @@
     "when": {
       "heading": "시각",
       "checkAt": "확인 시각",
-      "hour": "시",
-      "minute": "분",
+      "hourFor": "시 ({field})",
+      "minuteFor": "분 ({field})",
       "days": "요일",
       "dayNames": {
         "1": "월",
@@ -16530,9 +16530,9 @@
       "exclude": "절대 보내지 않음",
       "excludeNone": "제외할 사람 없음",
       "requireExtension": "내선 번호가 있는 사람만",
-      "onlySeenToday": "오늘 CRM을 연 사람만",
+      "onlySeenToday": "오늘 CRM을 사용한 사람만",
       "audience": "{n, plural, =0 {개인 번호가 있고 조건에 맞는 사람이 없습니다} other {개인 번호가 있고 조건에 맞는 사람이 #명 있습니다}}",
-      "audienceNote": "확인할 때는 내선 번호와 온라인 필터도 함께 적용됩니다."
+      "audienceNote": "확인할 때는 내선 번호 필터와 \"오늘 CRM 사용\" 필터도 함께 적용됩니다."
     },
     "multi": {
       "search": "검색",
@@ -16564,8 +16564,14 @@
       "noTemplates": "설정 → 템플릿에서 Utility 템플릿을 만들고 Meta의 승인을 받으세요.",
       "templateBody": "템플릿 내용",
       "variables": "각 변수에 채울 값",
-      "variable": "변수 {n}의 값",
-      "chooseValue": "값 선택"
+      "variable": "변수 {name}의 값",
+      "chooseValue": "값 선택",
+      "templateProblems": {
+        "not_approved_utility": "이 템플릿은 더 이상 승인된 Utility 템플릿이 아니어서 보낼 수 없습니다. 다른 템플릿을 선택하세요.",
+        "header_needs_value": "이 템플릿의 헤더에는 직원 알림이 채울 수 없는 값(변수 또는 미디어 파일)이 필요합니다. 다른 템플릿을 선택하세요.",
+        "button_needs_value": "이 템플릿에는 직원 알림이 채울 수 없는 변수가 있는 링크 버튼이 있습니다. 다른 템플릿을 선택하세요.",
+        "too_many_variables": "이 템플릿에는 변수가 10개를 넘습니다. 다른 템플릿을 선택하세요."
+      }
     },
     "placeholderHints": {
       "name": "사람의 전체 이름",

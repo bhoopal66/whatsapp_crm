@@ -16484,7 +16484,7 @@
         "messages": "WhatsApp messages",
         "messagesHint": "Warn people who have sent too few WhatsApp messages to customers.",
         "crm": "CRM use",
-        "crmHint": "Warn people who haven't opened the CRM."
+        "crmHint": "Warn people who haven't used the CRM. A tab left open without being used doesn't count."
       },
       "callsMinBefore": "Warn when someone has made fewer than",
       "callsMinAfter": "calls",
@@ -16503,8 +16503,8 @@
     "when": {
       "heading": "When",
       "checkAt": "Check at",
-      "hour": "Hour",
-      "minute": "Minute",
+      "hourFor": "Hour ({field})",
+      "minuteFor": "Minute ({field})",
       "days": "Days",
       "dayNames": {
         "1": "Mon",
@@ -16530,9 +16530,9 @@
       "exclude": "Never send to",
       "excludeNone": "Nobody left out",
       "requireExtension": "Only people with a phone extension",
-      "onlySeenToday": "Only people who opened the CRM today",
+      "onlySeenToday": "Only people who have used the CRM today",
       "audience": "{n, plural, =0 {No one with a personal number matches} one {# person with a personal number matches} other {# people with a personal number match}}",
-      "audienceNote": "The check also applies the phone-extension and online filters."
+      "audienceNote": "The check also applies the phone-extension filter and the \"used the CRM today\" filter."
     },
     "multi": {
       "search": "Search",
@@ -16564,8 +16564,14 @@
       "noTemplates": "Create a Utility template in Settings → Templates and get it approved by Meta.",
       "templateBody": "Template text",
       "variables": "What fills each variable",
-      "variable": "Value for variable {n}",
-      "chooseValue": "Choose a value"
+      "variable": "Value for variable {name}",
+      "chooseValue": "Choose a value",
+      "templateProblems": {
+        "not_approved_utility": "This template is no longer an approved Utility template, so it can't be sent. Choose another.",
+        "header_needs_value": "This template's header needs a value (a variable or a media file) that a staff alert can't fill. Choose another.",
+        "button_needs_value": "This template has a link button with a variable, which a staff alert can't fill. Choose another.",
+        "too_many_variables": "This template has more than 10 variables. Choose another."
+      }
     },
     "placeholderHints": {
       "name": "The person's full name",

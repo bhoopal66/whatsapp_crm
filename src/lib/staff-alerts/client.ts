@@ -15,7 +15,8 @@ import type {
 } from './types';
 
 export type StaffAlertApiResult<T> =
-  { ok: true; data: T } | { ok: false; status: number; error: string };
+  | { ok: true; data: T }
+  | { ok: false; status: number; error: string; field?: string };
 
 const BASE = '/api/staff-alerts';
 
@@ -48,7 +49,16 @@ async function call<T>(
       json && typeof json === 'object' && 'error' in json
         ? String((json as { error: unknown }).error)
         : `HTTP ${res.status}`;
-    return { ok: false, status: res.status, error };
+    const field =
+      json && typeof json === 'object' && 'field' in json
+        ? String((json as { field: unknown }).field)
+        : undefined;
+    return {
+      ok: false,
+      status: res.status,
+      error,
+      ...(field ? { field } : {}),
+    };
   }
   return { ok: true, data: json as T };
 }

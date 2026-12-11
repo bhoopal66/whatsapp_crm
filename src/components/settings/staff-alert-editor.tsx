@@ -50,12 +50,20 @@ import {
   draftForSave,
   hasErrors,
   seedMessage,
+  serverFieldError,
   setTemplateParam,
   switchKind,
+  templateVariableKeys,
   toggleId,
   validateDraft,
+  type EditorErrorKey,
   type EditorField,
 } from '@/lib/staff-alerts/editor';
+import {
+  isStaffAlertTemplateUsable,
+  staffAlertTemplateProblem,
+  type StaffAlertTemplateFields,
+} from '@/lib/staff-alerts/template-check';
 import {
   ISO_WEEKDAYS,
   STAFF_ALERT_KINDS,
@@ -72,10 +80,8 @@ import {
   companyNumberOptions,
   errorMessageKey,
   insertPlaceholder,
-  isApprovedUtility,
   renderPreview,
   sampleVars,
-  templateVariableCount,
   toggleDay,
   type AudienceMember,
   type ChannelLike,
@@ -97,8 +103,15 @@ export interface StaffAlertEditorTeam {
   member_ids: string[];
 }
 
-/** A message_templates row; the editor offers approved Utility ones. */
-export interface StaffAlertEditorTemplate {
+/**
+ * A message_templates row; the editor offers the ones a staff alert can
+ * send (template-check.ts). The header and buttons are optional: the
+ * check treats a missing one as absent.
+ */
+export interface StaffAlertEditorTemplate extends Pick<
+  StaffAlertTemplateFields,
+  'header_type' | 'header_content' | 'header_media_url' | 'buttons'
+> {
   id: string;
   name: string;
   language: string | null;
@@ -178,10 +191,6 @@ function EditorBody({
     () => companyNumberOptions(context.channels),
     [context.channels]
   );
-  const templates = useMemo(
-    () => context.templates.filter(isApprovedUtility),
-    [context.templates]
-  );
   const teamMembers = useMemo(
     () => new Map(context.teams.map((team) => [team.id, team.member_ids])),
     [context.teams]
@@ -208,6 +217,13 @@ function EditorBody({
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [formDetail, setFormDetail] = useState<string | null>(null);
+  // A 400's field, kept only while the draft it answered is unchanged.
+  const [serverError, setServerError] = useState<{
+    draft: StaffAlertRuleInput;
+    field: EditorField;
+    key: EditorErrorKey;
+  } | null>(null);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -218,9 +234,21 @@ function EditorBody({
     value: StaffAlertRuleInput[K]
   ) => setDraft((d) => ({ ...d, [key]: value }));
 
+  // What the list offers: the templates a staff alert can send, plus the
+  // rule's own template if it no longer qualifies (kept, with a warning).
+  const templates = context.templates.filter(
+    (x) =>
+      isStaffAlertTemplateUsable(asCheckFields(x)) || x.id === draft.template_id
+  );
   const errors = validateDraft(draft, numbers, templates);
+  const serverKey =
+    serverError && serverError.draft === draft ? serverError : null;
   const errorFor = (field: EditorField) =>
-    attempted || LIVE_FIELDS.includes(field) ? errors[field] : undefined;
+    serverKey?.field === field
+      ? serverKey.key
+      : attempted || LIVE_FIELDS.includes(field)
+        ? errors[field]
+        : undefined;
   const fieldError = (field: EditorField) => {
     const key = errorFor(field);
     return key ? (
@@ -238,10 +266,14 @@ function EditorBody({
 
   const number = numbers.find((n) => n.id === draft.channel_id);
   const template = templates.find((x) => x.id === draft.template_id);
-  const variableCount = Math.min(
-    templateVariableCount(template?.body_text),
+  const variableKeys = templateVariableKeys(template?.body_text).slice(
+    0,
     STAFF_ALERT_LIMITS.templateParamsMax
   );
+  const variableCount = variableKeys.length;
+  const templateProblem = template
+    ? staffAlertTemplateProblem(asCheckFields(template))
+    : null;
   const audience = audienceCount(draft, context.members, teamMembers);
   const preview = renderPreview(
     draft.message_text,
@@ -267,6 +299,7 @@ function EditorBody({
   /** Marks every field; true when the draft may go to the API. */
   function checkAll(): boolean {
     setAttempted(true);
+    setFormDetail(null);
     if (hasErrors(errors)) {
       setFormError(t('footer.fixErrors'));
       return false;
@@ -278,7 +311,7 @@ function EditorBody({
   async function save() {
     if (!checkAll()) return;
     setSaving(true);
-    const input = draftForSave(draft);
+    const input = draftForSave(draft, numbers);
     const res = ruleId
       ? await updateStaffAlert(ruleId, input)
       : await createStaffAlert(input);
@@ -293,15 +326,21 @@ function EditorBody({
         t('footer.tooManyRules', { max: STAFF_ALERT_LIMITS.rulesPerWorkspace })
       );
     else if (res.status === 0) setFormError(tSa('errors.network'));
-    // A 400 names the field in English: the fallback behind the checks above.
-    else setFormError(res.error || t('footer.saveFailed'));
+    else {
+      // A 400 names the field and words it in English: show the editor's
+      // own message for that field, the API's text only as a muted detail.
+      const known = serverFieldError(res.field);
+      if (known) setServerError({ draft, ...known });
+      setFormError(known ? t(`errors.${known.key}`) : t('footer.saveFailed'));
+      setFormDetail(res.error || null);
+    }
   }
 
   async function sendTest() {
     if (!checkAll()) return;
     setTesting(true);
     setTestResult(null);
-    const res = await testStaffAlert(draftForSave(draft), ruleId);
+    const res = await testStaffAlert(draftForSave(draft, numbers), ruleId);
     setTesting(false);
     setTestResult(
       res.ok
@@ -446,8 +485,10 @@ function EditorBody({
                 value={draft.count_from}
                 fallback="00:00"
                 onChange={(v) => set('count_from', v)}
-                hourLabel={t('when.hour')}
-                minuteLabel={t('when.minute')}
+                hourLabel={t('when.hourFor', { field: t('what.countFrom') })}
+                minuteLabel={t('when.minuteFor', {
+                  field: t('what.countFrom'),
+                })}
               />
               <span>{t('what.countUntil')}</span>
             </div>
@@ -462,8 +503,8 @@ function EditorBody({
               value={draft.check_time}
               fallback="10:30"
               onChange={(v) => set('check_time', v)}
-              hourLabel={t('when.hour')}
-              minuteLabel={t('when.minute')}
+              hourLabel={t('when.hourFor', { field: t('when.checkAt') })}
+              minuteLabel={t('when.minuteFor', { field: t('when.checkAt') })}
             />
           </div>
           <div className="space-y-1">
@@ -718,6 +759,14 @@ function EditorBody({
                     </SelectContent>
                   </Select>
                   {fieldError('template')}
+                  {templateProblem && (
+                    <p
+                      className="bg-warning-soft text-warning rounded-md px-3 py-2 text-sm"
+                      role="alert"
+                    >
+                      {t(`send.templateProblems.${templateProblem}`)}
+                    </p>
+                  )}
                 </div>
                 {template && (
                   <>
@@ -737,15 +786,15 @@ function EditorBody({
                         <p className="text-sm font-medium">
                           {t('send.variables')}
                         </p>
-                        {Array.from({ length: variableCount }, (_, i) => {
+                        {variableKeys.map((key, i) => {
                           const value = draft.template_params[i];
                           return (
-                            <div key={i} className="flex items-center gap-2">
+                            <div key={key} className="flex items-center gap-2">
                               <span
                                 dir="ltr"
-                                className="text-muted-foreground w-12 font-mono text-sm"
+                                className="text-muted-foreground min-w-12 font-mono text-sm break-all"
                               >
-                                {`{{${i + 1}}}`}
+                                {`{{${key}}}`}
                               </span>
                               <Select
                                 value={value ?? null}
@@ -764,7 +813,7 @@ function EditorBody({
                               >
                                 <SelectTrigger
                                   className="w-full sm:max-w-xs"
-                                  aria-label={t('send.variable', { n: i + 1 })}
+                                  aria-label={t('send.variable', { name: key })}
                                 >
                                   <SelectValue>
                                     {value
@@ -830,6 +879,14 @@ function EditorBody({
           className="bg-destructive-soft text-destructive shrink-0 rounded-md px-3 py-2 text-sm"
         >
           {formError}
+          {formDetail && (
+            <span
+              dir="auto"
+              className="text-muted-foreground mt-0.5 block text-xs"
+            >
+              {formDetail}
+            </span>
+          )}
         </p>
       )}
 
@@ -882,11 +939,16 @@ function EditorBody({
       <StaffAlertPreviewDialog
         open={previewOpen}
         onOpenChange={setPreviewOpen}
-        input={previewOpen ? draftForSave(draft) : null}
+        input={previewOpen ? draftForSave(draft, numbers) : null}
         timezone={context.timezone}
       />
     </DialogContent>
   );
+}
+
+/** The row's text status and category are the same values the check reads. */
+function asCheckFields(x: StaffAlertEditorTemplate): StaffAlertTemplateFields {
+  return x as StaffAlertTemplateFields;
 }
 
 function templateLabel(x: StaffAlertEditorTemplate): string {
