@@ -3548,6 +3548,7 @@
       "chat-assignment": "Chat assignment",
       "team-chat": "Team chat",
       "journey-bot": "Journey bot",
+      "staff-alerts": "Staff alerts",
       "insights": "Smart insights",
       "phone-system": "Phone system",
       "phone-extensions": "Phone extensions",
@@ -3610,6 +3611,7 @@
       "chat-assignment": "Broadcast first replies, Compass chats and chat limits.",
       "ai": "The AI assistant, auto-reply, knowledge and safety checks.",
       "journey-bot": "The Welcome to Close bot: its templates and messages.",
+      "staff-alerts": "Automatic WhatsApp messages to staff's personal numbers",
       "insights": "Jev reads chats to rate leads, suggest tags, sort campaign replies and check messages.",
       "cases": "Banks, stages, task templates, documents and SLA timers.",
       "case-desk": "Desk codes, bank coordinators, WhatsApp routing and the customer reminder digest.",
@@ -3650,6 +3652,7 @@
       "chat-assignment": "assign assignment round robin rotation auto assign take turns broadcast compass chat limit workload capacity",
       "ai": "artificial intelligence bot chatbot assistant auto reply knowledge base openai anthropic model gpt claude safety typesafe guardrail playground usage approved answers",
       "journey-bot": "journey bot welcome to close workflow automation",
+      "staff-alerts": "warning reminder calls personal number whatsapp staff automatic alert",
       "insights": "jev typesafe insights signals lead hot urgent upset intent tag suggestions auto tag campaign replies message check meaning triggers",
       "cases": "bank banks stages sla documents tasks submissions applications coordinators",
       "case-desk": "case desk desk codes bank code tray routing digest reminder coordinators cover upload sorting",
@@ -13509,6 +13512,130 @@
       "reload": "This page is out of date. Reload it and try again."
     }
   },
+  "StaffAlerts": {
+    "title": "Staff alerts",
+    "description": "Automatic WhatsApp messages to your staff's personal numbers when a rule's condition is met. Numbers are added in Settings → Members.",
+    "loadFailed": "Couldn't load staff alerts.",
+    "reloadFailed": "Couldn't refresh the page. Showing what was loaded before.",
+    "timesIn": "Times are in {zone}",
+    "coverage": "{n} of {total} people have a personal WhatsApp number",
+    "noNumbersYet": "Nobody has a personal WhatsApp number yet, so no alert can be sent. Add numbers in Settings → Members.",
+    "newRule": "New rule",
+    "empty": {
+      "title": "No rules yet",
+      "body": "A rule checks at a set time, for example whether someone has made a call by 10:30, and sends them a WhatsApp message if not."
+    },
+    "copyName": "{name} (copy)",
+    "enableRule": "Turn {name} on or off",
+    "actionsFor": "Actions for {name}",
+    "summary": "{days} at {time} · {condition}",
+    "days": {
+      "everyDay": "Every day",
+      "weekdays": "Mon–Fri",
+      "monToSat": "Mon–Sat"
+    },
+    "condition": {
+      "calls": "fewer than {n, plural, one {# call} other {# calls}} since {since}",
+      "messages": "fewer than {n, plural, one {# WhatsApp message} other {# WhatsApp messages}} since {since}",
+      "crm": "hasn't used the CRM"
+    },
+    "who": {
+      "everyone": "Everyone with a number",
+      "teams": "{n, plural, one {# team} other {# teams}}",
+      "people": "{n, plural, one {# person} other {# people}}",
+      "excluded": "{n} left out",
+      "extension": "with a phone extension",
+      "seenToday": "who used the CRM today"
+    },
+    "from": "From {number}",
+    "lastRun": {
+      "never": "Not run yet",
+      "today": "Today at",
+      "onDate": "{date} at",
+      "messages": "{n, plural, one {# message} other {# messages}}"
+    },
+    "warnings": {
+      "no_channel": "No sending number",
+      "channel_disconnected": "Sending number not connected",
+      "template_missing": "No approved Utility template this alert can fill",
+      "no_message": "No message text"
+    },
+    "menu": {
+      "edit": "Edit",
+      "duplicate": "Duplicate",
+      "preview": "Check who would get it now",
+      "test": "Send me a test",
+      "testNeedsNumber": "Add your own number in Members first",
+      "delete": "Delete"
+    },
+    "toggleFailed": "Couldn't switch the rule",
+    "testSent": "Test message sent to your number",
+    "testFailed": "The test message was not sent",
+    "deleteTitle": "Delete {name}?",
+    "deleteBody": "The rule stops and is removed. Messages already in the log stay there.",
+    "deleted": "{name} deleted",
+    "deleteFailed": "Couldn't delete the rule",
+    "cancel": "Cancel",
+    "log": {
+      "title": "Recent messages",
+      "allRules": "All rules",
+      "filterLabel": "Filter by rule",
+      "refresh": "Refresh",
+      "loadFailed": "Couldn't load recent messages.",
+      "empty": "No messages yet.",
+      "when": "When",
+      "rule": "Rule",
+      "person": "Person",
+      "status": "Status",
+      "message": "Message",
+      "test": "Test",
+      "unknownPerson": "Former member",
+      "showText": "Show text",
+      "hideText": "Hide text"
+    },
+    "status": {
+      "queued": "Queued",
+      "sending": "Sending",
+      "sent": "Sent",
+      "failed": "Failed",
+      "skipped": "Skipped"
+    },
+    "preview": {
+      "title": "Who would get it now",
+      "nothingSent": "This only checks the rule against today so far. Nothing is sent.",
+      "loading": "Checking…",
+      "empty": "The rule covers nobody right now.",
+      "asOf": "As of ({zone})",
+      "groupSend": "Would get a message ({n})",
+      "groupNoNumber": "Would get it but have no number ({n})",
+      "groupNotMatched": "Already met the rule ({n})",
+      "nobody": "Nobody",
+      "callsCount": "{n, plural, one {# call} other {# calls}}",
+      "messagesCount": "{n, plural, one {# message} other {# messages}}",
+      "openedCrm": "Used the CRM",
+      "notOpenedCrm": "Hasn't used the CRM",
+      "close": "Close"
+    },
+    "errors": {
+      "rule_off": "Skipped: the rule was switched off or deleted before the message went out.",
+      "not_member": "Skipped: the person left the workspace or was deactivated.",
+      "no_number": "Skipped: the person's personal WhatsApp number was removed.",
+      "expired": "Skipped: the message waited too long in the queue and was no longer current.",
+      "number_daily_limit": "Skipped: the sending number reached today's limit of new chats (Team activity).",
+      "no_channel": "Not sent: the rule has no sending number. Edit the rule and pick one.",
+      "channel_unusable": "Not sent: the sending number can't be used (it is personal, belongs to another workspace or was removed). Pick a company number.",
+      "number_disconnected": "Not sent: the sending number is not connected. Reconnect it in Settings → Numbers.",
+      "template_missing": "Not sent: a Meta number needs an approved Utility template this alert can fill. Pick one in the rule.",
+      "gateway_refused": "Not sent: the WhatsApp gateway refused the message.",
+      "gateway_unavailable": "Not sent: the WhatsApp gateway did not answer after several tries.",
+      "uncertain": "The gateway's answer was unclear, so it was not sent again.",
+      "interrupted": "The send was interrupted before an answer came back, so it was not sent again.",
+      "no_own_number": "Add your own personal WhatsApp number in Settings → Members first.",
+      "too_many_tests": "Today's limit of test messages is reached. Try again tomorrow.",
+      "network": "The request didn't reach the server. Check your connection and try again.",
+      "unknown": "Something went wrong."
+    }
+  },
   "CommandBar": {
     "title": "Command bar",
     "inputLabel": "Search pages, people and actions",
@@ -16340,6 +16467,159 @@
         "interrupted": "the review was interrupted three times"
       },
       "noReason": "no reason was saved"
+    }
+  },
+  "StaffAlertsEditor": {
+    "title": {
+      "new": "New rule",
+      "edit": "Edit rule"
+    },
+    "description": "Choose what to check, when, who it covers and the message they get on their personal WhatsApp number.",
+    "name": {
+      "label": "Name",
+      "placeholder": "e.g. No calls by 10:30"
+    },
+    "what": {
+      "heading": "What to check",
+      "kinds": {
+        "calls": "Calls",
+        "callsHint": "Warn people who have made too few calls.",
+        "messages": "WhatsApp messages",
+        "messagesHint": "Warn people who have sent too few WhatsApp messages to customers.",
+        "crm": "CRM use",
+        "crmHint": "Warn people who haven't used the CRM. A tab left open without being used doesn't count."
+      },
+      "callsMinBefore": "Warn when someone has made fewer than",
+      "callsMinAfter": "calls",
+      "messagesMinBefore": "Warn when someone has sent fewer than",
+      "messagesMinAfter": "WhatsApp messages to customers",
+      "minimum": "Minimum",
+      "countOutgoing": "Outgoing calls",
+      "countInternal": "Internal calls",
+      "countIncoming": "Incoming calls they answered",
+      "countUnanswered": "Calls nobody answered (dialled but not connected)",
+      "companyNumbersOnly": "Only chats on company numbers (leave out personal numbers)",
+      "crmRule": "Warn when someone hasn't opened the CRM",
+      "countFrom": "Count from",
+      "countUntil": "until the check time"
+    },
+    "when": {
+      "heading": "When",
+      "checkAt": "Check at",
+      "hourFor": "Hour ({field})",
+      "minuteFor": "Minute ({field})",
+      "days": "Days",
+      "dayNames": {
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat",
+        "7": "Sun"
+      },
+      "timezone": "Times are in {zone}.",
+      "startsNext": "A rule saved after today's check time starts on its next day."
+    },
+    "who": {
+      "heading": "Who gets it",
+      "roles": "Roles",
+      "teams": "Teams",
+      "teamsAny": "Any team",
+      "departments": "Departments",
+      "departmentsAny": "Any department",
+      "people": "Only these people",
+      "peopleAll": "Everyone the filters match",
+      "exclude": "Never send to",
+      "excludeNone": "Nobody left out",
+      "requireExtension": "Only people with a phone extension",
+      "onlySeenToday": "Only people who have used the CRM today",
+      "audience": "{n, plural, =0 {No one with a personal number matches} one {# person with a personal number matches} other {# people with a personal number match}}",
+      "audienceNote": "The check also applies the phone-extension filter and the \"used the CRM today\" filter."
+    },
+    "multi": {
+      "search": "Search",
+      "noMatch": "Nothing matches",
+      "remove": "Remove {name}",
+      "chosen": "{n} chosen",
+      "unknown": "Someone no longer here"
+    },
+    "send": {
+      "heading": "Send from",
+      "number": "Sending number",
+      "choose": "Choose a number",
+      "noNumbers": "This workspace has no company WhatsApp number yet.",
+      "notConnected": "Not connected",
+      "providers": {
+        "whapi": "Whapi",
+        "openwa": "OpenWA",
+        "meta": "Meta"
+      },
+      "modeText": "This number sends your own text.",
+      "modeTemplate": "A Meta number sends an approved Utility template.",
+      "message": "Message",
+      "counter": "{n} / {max}",
+      "insert": "Insert a value",
+      "preview": "Preview",
+      "previewHint": "With your name and today's date as sample values.",
+      "template": "Template",
+      "chooseTemplate": "Choose a template",
+      "noTemplates": "Create a Utility template in Settings → Templates and get it approved by Meta.",
+      "templateBody": "Template text",
+      "variables": "What fills each variable",
+      "variable": "Value for variable {name}",
+      "chooseValue": "Choose a value",
+      "templateProblems": {
+        "not_approved_utility": "This template is no longer an approved Utility template, so it can't be sent. Choose another.",
+        "header_needs_value": "This template's header needs a value (a variable or a media file) that a staff alert can't fill. Choose another.",
+        "button_needs_value": "This template has a link button with a variable, which a staff alert can't fill. Choose another.",
+        "too_many_variables": "This template has more than 10 variables. Choose another."
+      }
+    },
+    "placeholderHints": {
+      "name": "The person's full name",
+      "first_name": "The person's first name",
+      "count": "What they did so far today",
+      "minimum": "The rule's minimum",
+      "time": "The check time",
+      "since": "When the counting starts",
+      "date": "Today's date",
+      "rule": "The rule's name"
+    },
+    "footer": {
+      "on": "On",
+      "preview": "Check who would get it now",
+      "test": "Send me a test",
+      "testing": "Sending…",
+      "testNeedsNumber": "Add your own number in Members first",
+      "testSent": "Test sent to your number:",
+      "testFailed": "The test was not sent:",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…",
+      "fixErrors": "Check the fields marked above.",
+      "tooManyRules": "This workspace already has {max} rules. Delete one before adding another.",
+      "saveFailed": "Could not save the rule."
+    },
+    "errors": {
+      "nameRequired": "Give the rule a name.",
+      "nameTooLong": "Keep the name to 80 characters.",
+      "minCountRange": "Enter a whole number from 1 to 500.",
+      "countsRequired": "Count outgoing, internal or incoming calls (at least one).",
+      "windowOrder": "Counting must start before the check time.",
+      "daysRequired": "Choose at least one day.",
+      "rolesRequired": "Choose at least one role.",
+      "channelRequired": "Choose the number the message goes from.",
+      "messageRequired": "Write the message.",
+      "messageTooLong": "Keep the message to 1,000 characters.",
+      "templateRequired": "Choose an approved Utility template.",
+      "templateTooManyVariables": "This template has more than 10 variables. Choose another.",
+      "templateParamsIncomplete": "Choose a value for every variable."
+    },
+    "defaultMessages": {
+      "calls": "Hi {first_name}, it's {time} and you haven't made a call today. Please start your calls now.",
+      "messages": "Hi {first_name}, it's {time} and you have sent {count} WhatsApp messages to customers today. Please follow up with your chats.",
+      "crm": "Hi {first_name}, it's {time} and you haven't opened the CRM today. Please log in."
     }
   }
 }

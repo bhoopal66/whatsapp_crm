@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: staff alerts, automatic WhatsApp warnings to staff
+
+- **Settings → Staff alerts** (superadmins and admins): rules that send a WhatsApp message to a staff member's personal number (the one recorded in Members) when a condition holds at a set time. For example, *every working day at 10:30, everyone who has made no call yet gets a warning*.
+- **What a rule can check:** too few calls (choose which count: outgoing, internal, incoming answered, dialled but unanswered), too few WhatsApp messages sent to customers, or not having used the CRM (an open tab left unused doesn't count). Each counts from a start time that day until the check.
+- **Everything is chosen per rule:** the time, the days, the minimum, who it covers (roles, teams, departments, chosen people, people to leave out, only people with a phone extension, only people who used the CRM that day), the sending number and the message, with placeholders such as `{first_name}`, `{count}` and `{time}`. Company Whapi or OpenWA numbers send your text; the Meta number sends an approved Utility template (one whose variables are all in its text).
+- **Check who would get it now** lists the people the rule covers and their counts without sending anything. **Send me a test** sends the message to your own number. **Recent messages** shows 90 days of what was sent, failed or skipped, and why.
+- **Safe by default:** new rules start off. A rule runs once a day, and up to an hour late if the server was down. A message is never sent twice. Nothing appears in the inbox. Team activity's daily new-chat limit for a number still applies.
+- **Migration required:** `415_staff_alerts.sql` (needs 414). Apply it as a superuser or a role with BYPASSRLS. The automations cron sends the messages.
+
 ### Added: a personal WhatsApp number for each member
 
 - **Settings → Members:** superadmins and admins record each person's own WhatsApp number from the row menu (*Personal WhatsApp number*) and see it under the person's email. They can set anyone's, their own included; saving an empty field removes it.

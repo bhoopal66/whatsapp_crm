@@ -56,6 +56,7 @@ import { runChatFileSweep } from '@/lib/chat/file-cleanup';
 import { runPersonalHistoryImportTick } from '@/lib/whatsapp/personal-history-import';
 import { runPersonalGroupImportTick } from '@/lib/groups/personal-group-import';
 import { runReconnectReminders } from '@/lib/whatsapp/reconnect-reminders';
+import { runStaffAlerts } from '@/lib/staff-alerts/runner';
 import { runStagedMediaSweep } from '@/lib/storage/staged-media-sweep';
 import { retentionRunner } from '@/lib/privacy/retention';
 import { runCaseReviewTick } from '@/lib/case-review/review';
@@ -1316,6 +1317,54 @@ function scheduleReconnectReminders() {
 }
 
 /**
+ * Staff alerts (415): a rule's warnings to staff members' personal numbers
+ * at its check time. Every minute, so a 10:30 check sends at 10:30; the
+ * SQL queues each rule once per day and claims each send once (this gate
+ * only spares idle ticks). Never throws; a failure is only logged.
+ */
+const staffAlertsDue = everyInterval(60_000);
+// One run at a time: a slow gateway can stretch a run of 20 sends past a
+// minute, and a second run beside it would break the gap between two
+// sends on one number. Stale after 10 minutes, when 415 fails a claimed
+// send that has no outcome yet ('interrupted').
+const staffAlertsOnce = singleFlight(
+  () => runStaffAlerts(supabaseAdmin()),
+  null,
+  { staleAfterMs: 10 * 60_000 }
+);
+
+function scheduleStaffAlerts() {
+  try {
+    if (!staffAlertsDue()) return;
+    after(async () => {
+      try {
+        const out = await staffAlertsOnce();
+        if (
+          out &&
+          (out.queued > 0 ||
+            out.sent > 0 ||
+            out.failed > 0 ||
+            out.skipped > 0 ||
+            out.retried > 0)
+        ) {
+          console.log('[automations-cron] staff alerts:', out);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] staff alerts failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the staff alerts:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * The personal-number history import (one slice per tick) rides along at
  * most once a minute per process, inside after(). The slice stops taking
  * chats after 40 s, which fits the 45 s the other long jobs (PBX) allow
@@ -1665,6 +1714,7 @@ export async function GET(request: Request) {
   scheduleAssistHousekeeping();
   schedulePersonalImports();
   scheduleReconnectReminders();
+  scheduleStaffAlerts();
   scheduleWaHistoryHousekeeping();
   scheduleHrSweep();
   scheduleDeskTrayEscalation();

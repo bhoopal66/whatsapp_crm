@@ -1,0 +1,106 @@
+> Read this file before changing this area.
+
+### Staff alerts (`lib/staff-alerts/*`, migration 415)
+
+Automatic WhatsApp messages to a staff member's personal number
+(`member_whatsapp_numbers`, 414) when a rule's condition holds at its
+check time. The rules are owners'/admins' (Settings → Staff alerts); the
+operator doc is `docs/staff-alerts.md`.
+
+- **One contract, three mirrors.** The lists, limits, defaults, error
+  codes and API shapes live in `lib/staff-alerts/types.ts`.
+  - 415's CHECK constraints, `validate.ts` and the Settings editor all
+    restate them.
+  - A list changes in all of them together: kinds, roles, placeholders,
+    days, departments, limits.
+  - `STAFF_ALERT_DEFAULTS` equals 415's column defaults.
+- **Counting lives in SQL.** `private.staff_alert_people` decides who a
+  rule covers and each person's count; preview and the queue both use
+  it.
+  - Calls restate 397's who-took-part rule (`pbx_call_work_times`). A
+    change to one is a change to both.
+  - It is set-based: one pass over the account's calls or messages in
+    the window, each count step `AS MATERIALIZED`. Read once inside the
+    per-person SELECT, a plain CTE is inlined there and re-run for every
+    person: 870 ms against 20 ms for 66 people on the production copy
+    (2026-12-11). The verify file pins it.
+  - CRM use and `only_if_seen_today` read `member_presence.last_online_at`,
+    which 415's trigger stamps on an `'online'` heartbeat only (a tab on
+    screen and used in the last `IDLE_AFTER_MS`). `last_seen_at` is no
+    use here: an open background tab (`'away'`) keeps it fresh.
+- **Writers.**
+  - Rules are written by admins through RLS (rank ≥ 4, active account).
+    A BEFORE trigger stamps `updated_by`/`updated_at` and refuses a
+    personal or foreign number, a foreign template, and a 51st rule.
+    Fired by a cascade (a number, template or login deleted,
+    `pg_trigger_depth() > 1`) it keeps the stamps; a by-column may only
+    stay or become NULL.
+  - Runs and sends are written only by 415's service-role functions:
+    - `staff_alert_claim_due` (the queue);
+    - `staff_alert_claim_sends` (the hand-out);
+    - `staff_alert_finish`;
+    - `staff_alert_record_test` (tests).
+  - No client role writes runs or sends.
+- **Once per rule per day.** The claim is the `staff_alert_runs` primary
+  key (rule, local date); only the call that inserted it queues. A check
+  runs only inside `graceMinutes` after its moment, and only when the
+  moment is at or after the rule's `updated_at`: a rule saved after
+  today's check starts the next day.
+- **At most once per message.**
+  - A claimed send with no outcome after `sendingStaleMinutes` is failed
+    `interrupted`, never resent.
+  - An unclear gateway answer is failed `uncertain`.
+  - Only an OpenWA 503 (`gateway_unavailable`), a transient refusal
+    such as a rate limit (`gateway_refused`), a channel list that did not
+    load, or a run out of time is retried: `retry`, up to `maxAttempts`.
+    A Whapi 503 is `uncertain`.
+  - A queued warning older than `queueExpiryMinutes` is skipped
+    `expired`.
+  - A send keeps the number of its first claim
+    (`staff_alert_sends.channel_id`): a retry never moves to a number the
+    rule was switched to, and fails `no_channel` once that number is
+    gone.
+    Only the number is pinned: a retry reads the rule's current text,
+    template and values. A rule switched between a Meta and a
+    linked-device number in between fails the retry, or sends the stored
+    text through the pinned number; it never sends twice.
+  - A run stops sending `STAFF_ALERT_RUN_BUDGET_MS` (5 min) after it
+    starts and hands every untried row back as `retry`, due at once. It
+    must end before the cron's `singleFlight` (10 min) lets a second run
+    start, whose claim would fail those rows `interrupted` while the
+    first run still sent them. A handed-back row has used an attempt
+    (the claim counts it), so three hand-backs in a row fail it; as the
+    oldest rows they are claimed first on the next run.
+- **Sending never touches the CRM's chats.** No contact, conversation or
+  `messages` row is written. Sends go through `provider.ts`
+  (`sendText` / `sendTemplate`) with channels from `loadChannels`; the
+  module never touches a gateway or decrypts itself.
+  - Linked-device numbers call `checkAutoStartAllowed` first: Team
+    activity's daily new-chat limit, which fails open.
+  - Meta numbers send only an approved Utility template of the account
+    that `template-check.ts` passes: no header or link-button variable, a
+    media header with a stored link, at most `templateParamsMax` body
+    values. The API (save), the sender, the editor's list and the rule
+    card all use it. A blank value goes as `-` (Meta refuses a blank).
+  - Personal numbers never send.
+- **Tests and the time zone.**
+  - "Send me a test" goes only to the caller's own number, at most
+    `testsPerDay` per workspace, and is logged with `is_test`. The limit
+    is counted, then the test is sent and recorded, so two admins at the
+    same moment can send one over it; it only stops a runaway button.
+  - The workspace clock is `team_activity_settings.timezone`, else
+    Asia/Dubai: `private.staff_alert_tz` in SQL and the API's zone
+    helper. Change both. The SQL validates the zone by converting with
+    it, never by scanning `pg_timezone_names`, and `claim_due` works it
+    out once per workspace per run.
+- **One rule cannot stop the others.** `staff_alert_claim_due` runs each
+  rule in its own `BEGIN … EXCEPTION` block: a failure is a WARNING with
+  the rule id and SQLSTATE (never the row's text), its run row is undone,
+  and it is tried again next minute within the grace.
+- **Retention and privacy.** `staff_alert_claim_due` deletes sends and
+  runs older than `retentionDays`, through the indexes on
+  `staff_alert_sends.created_at` and `staff_alert_runs.ran_at`. The tables are staff data in
+  `lib/privacy/data-map.ts`.
+- **Cron.** `scheduleStaffAlerts` in the automations cron runs every
+  60 s: claim due, then up to 20 sends, sequentially, about 1 s apart
+  per linked-device number.
