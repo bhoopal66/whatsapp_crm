@@ -224,13 +224,17 @@ function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
 /**
  * An answer meaning the upload token is no longer good: storage-api
  * answers a bad or expired `x-signature` with 401/403, or with a 400 whose
- * message names the JWT or signature ("jwt expired", "invalid
- * signature"). Any other 400 (a size limit, a bad offset) is not.
+ * message names the JWT, its claims or signature. storage-api v1.68.10
+ * answers an expired token with 400 `"exp" claim timestamp check failed`
+ * on POST and PATCH (and a bodiless 400 on HEAD, handled in `resync`),
+ * a token for another object with 400 `Invalid signature`, and a
+ * malformed one with 400 `JWS Protected Header is invalid`. Any other
+ * 400 (a size limit, a bad offset) is not.
  */
 export function isTokenRejected(res: TusResponse): boolean {
   if (res.status === 401 || res.status === 403) return true;
   if (res.status !== 400) return false;
-  return /expir|signature|jwt/i.test(res.body?.() ?? '');
+  return /expir|signature|jwt|jws|claim/i.test(res.body?.() ?? '');
 }
 
 /** When the token's `exp` claim says it expires (ms), unverified; null if unknown. */
