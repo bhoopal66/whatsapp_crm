@@ -1,6 +1,6 @@
 // ============================================================
 // GET /api/v1/broadcasts/{id} — broadcast status + counts
-// (scope: broadcasts:send).
+// (scope: broadcasts:read or broadcasts:send).
 //
 // Poll this after POST /api/v1/broadcasts to watch the fan-out
 // progress. `status` moves 'sending' → 'sent', or 'failed' when every
@@ -17,21 +17,22 @@
 // ============================================================
 
 import { requireApiKey } from '@/lib/auth/api-context';
-import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { ok, fail, forbidden, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { BROADCAST_COLUMNS, mayReadBroadcasts } from '@/lib/api/v1/broadcasts';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const ctx = await requireApiKey(request, 'broadcasts:send');
+    const ctx = await requireApiKey(request);
+    if (!mayReadBroadcasts(ctx.scopes))
+      throw forbidden("This API key is missing the 'broadcasts:read' scope");
     const { id } = await params;
 
     const { data, error } = await ctx.supabase
       .from('broadcasts')
-      .select(
-        'id, name, template_name, template_language, status, total_recipients, sent_count, delivered_count, read_count, replied_count, failed_count, reply_assignee_id, created_at, updated_at'
-      )
+      .select(BROADCAST_COLUMNS)
       .eq('id', id)
       .eq('account_id', ctx.accountId)
       .maybeSingle();

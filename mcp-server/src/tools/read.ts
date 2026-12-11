@@ -127,13 +127,30 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
     {
       title: 'Get broadcast status',
       description:
-        'Read a broadcast campaign by id — its status, delivered / read / rejected counts, and reply_assignee_id (who its first replies go to, or null). Use this to poll progress after launching one.',
+        'Read a broadcast campaign by id — its status, scheduled_at, total / sent / delivered / read / replied / failed counts, and reply_assignee_id (who its first replies go to, or null). Use this to poll progress after launching one. Needs the broadcasts:read or broadcasts:send scope.',
       inputSchema: {
         id: idArg().describe('Broadcast id.'),
       },
       annotations: { ...READ_ONLY, title: 'Get broadcast status' },
     },
     handle(async ({ id }) => jsonResult(await client.getBroadcast(id))),
+  );
+
+  server.registerTool(
+    'list_broadcasts',
+    {
+      title: 'List broadcasts',
+      description:
+        "List broadcast campaigns, newest first: name, template and language, status (draft / scheduled / sending / sent / failed / stopped), scheduled_at, and the total, sent, delivered, read, replied and failed counts, with reply_assignee_id. Counts only: never who was messaged. Filter by status and since (created at or after an ISO 8601 time with a time zone). Paginated. Needs the broadcasts:read or broadcasts:send scope.",
+      inputSchema: {
+        status: z.enum(['draft', 'scheduled', 'sending', 'sent', 'failed', 'stopped']).optional().describe('Only campaigns in this status.'),
+        since: z.string().max(64).optional().describe('Created at or after this ISO 8601 time with a time zone.'),
+        limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
+        cursor: z.string().min(1).max(500).optional().describe('Opaque pagination cursor.'),
+      },
+      annotations: { ...READ_ONLY, title: 'List broadcasts' },
+    },
+    handle(async (args) => jsonResult(await client.listBroadcasts(args))),
   );
 
   server.registerTool(

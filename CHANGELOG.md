@@ -29,6 +29,13 @@ and polish.
 - When someone is removed from a workspace, their number there is deleted.
 - **Migration required:** `414_member_whatsapp_numbers.sql`. Apply it as a superuser or a role with BYPASSRLS. Until it is applied, the Members page shows no numbers and saving one fails.
 
+### Added: list broadcast campaigns through the public API and the MCP server
+
+- `GET /api/v1/broadcasts` lists campaigns, newest first, with their status, schedule and total, sent, delivered, read, replied and failed counts. Filter by `status` and `since`. It never lists who a campaign went to.
+- A new **`broadcasts:read`** scope reads campaigns without being able to launch one. `broadcasts:send` keys read them too, and `GET /api/v1/broadcasts/{id}` takes either scope (it now also answers `scheduled_at`).
+- The MCP server (0.12.0) gains `list_broadcasts`. In the `taamul-sales` plugin, **weekly-wrap** reports the week's campaigns and their reply rates.
+- No migration.
+
 ### Changed: the Owner role is now called Superadmin
 
 - **Everywhere people see it.** The top role of a workspace shows as **Superadmin** (Arabic المسؤول العام, Korean 슈퍼관리자): next to people's names in Members, Workspaces, team chat and the reports, and in the help texts and error messages that say who may do something. It can do exactly what Owner could.

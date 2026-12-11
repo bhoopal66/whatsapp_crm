@@ -43,7 +43,13 @@ beforeEach(() => {
 
 describe('a malformed id', () => {
   const calls: [string, () => Promise<Response>][] = [
-    ['GET broadcasts/[id]', () => broadcast(req(), params)],
+    [
+      'GET broadcasts/[id]',
+      () => {
+        m.scopes = ['broadcasts:read'];
+        return broadcast(req(), params);
+      },
+    ],
     ['GET conversations/[id]', () => conversation(req(), params)],
     ['GET webhooks/[id]', () => hook(req(), params)],
     ['PATCH webhooks/[id]', () => patchHook(patch(), params)],

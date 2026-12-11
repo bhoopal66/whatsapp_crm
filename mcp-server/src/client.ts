@@ -507,6 +507,15 @@ export class TaamulClient {
     return answer;
   }
 
+  listBroadcasts(query: {
+    limit?: number;
+    cursor?: string;
+    status?: string;
+    since?: string;
+  }): Promise<Paginated<unknown>> {
+    return this.list('/broadcasts', query);
+  }
+
   getBroadcast(id: string): Promise<{ data: unknown }> {
     return this.request('GET', `/broadcasts/${segment(id)}`);
   }

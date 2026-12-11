@@ -1,4 +1,8 @@
 // ============================================================
+// GET  /api/v1/broadcasts — list campaigns, newest first (scope
+//      broadcasts:read or broadcasts:send). Filters: `?status=` and
+//      `?since=` (created at or after, an ISO time with a zone).
+//      Counts only: never a campaign's recipients.
 // POST /api/v1/broadcasts — launch a template broadcast
 // (scope: broadcasts:send).
 //
@@ -52,12 +56,65 @@ import {
   type BroadcastAnswer,
   type BroadcastClaim,
 } from '@/lib/api/v1/message-keys';
-import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import {
+  ok,
+  okList,
+  fail,
+  forbidden,
+  toApiErrorResponse,
+} from '@/lib/api/v1/respond';
+import {
+  parseListParams,
+  keysetFilter,
+  buildPage,
+} from '@/lib/api/v1/pagination';
+import {
+  BROADCAST_COLUMNS,
+  mayReadBroadcasts,
+  parseBroadcastFilters,
+} from '@/lib/api/v1/broadcasts';
 import { readTemplateValues } from '@/lib/api/v1/template-params';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
 import { createBroadcast, BroadcastError } from '@/lib/whatsapp/broadcast-core';
 import { runBroadcastPass } from '@/lib/whatsapp/broadcast-pass';
 import { claimBroadcastDelivery } from '@/lib/whatsapp/broadcast-resume';
+
+type Row = { id: string; created_at: string } & Record<string, unknown>;
+
+export async function GET(request: Request) {
+  try {
+    const ctx = await requireApiKey(request);
+    if (!mayReadBroadcasts(ctx.scopes))
+      throw forbidden("This API key is missing the 'broadcasts:read' scope");
+    const { limit, cursor } = parseListParams(request);
+    const parsed = parseBroadcastFilters(new URL(request.url).searchParams);
+    if (!parsed.ok) return fail('bad_request', parsed.message, 400);
+    const f = parsed.filters;
+
+    let query = ctx.supabase
+      .from('broadcasts')
+      .select(BROADCAST_COLUMNS)
+      .eq('account_id', ctx.accountId);
+    if (f.status) query = query.eq('status', f.status);
+    if (f.since) query = query.gte('created_at', f.since);
+    query = query
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(limit + 1);
+    const kf = keysetFilter(cursor);
+    if (kf) query = query.or(kf);
+
+    const { data, error } = await query;
+    if (error) {
+      console.error('[api/v1/broadcasts] list error:', error.code);
+      return fail('internal', 'Failed to list broadcasts', 500);
+    }
+    const { items, nextCursor } = buildPage((data ?? []) as Row[], limit);
+    return okList(items, nextCursor);
+  } catch (err) {
+    return toApiErrorResponse(err);
+  }
+}
 
 export async function POST(request: Request) {
   let claim: BroadcastClaim | null = null;
