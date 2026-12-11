@@ -134,7 +134,7 @@ BEGIN
   EXECUTE $fn$
     CREATE FUNCTION pg_temp.sa_obs(p_rule public.staff_alert_rules, p_now timestamptz, p_uid uuid)
     RETURNS text LANGUAGE sql AS $body$
-      SELECT coalesce((SELECT p.observed::text FROM private.staff_alert_people(p_rule, p_now) p
+      SELECT coalesce((SELECT p.observed::text FROM private.staff_alert_people(p_rule, p_now, private.staff_alert_tz(p_rule.account_id)) p
                         WHERE p.user_id = p_uid), 'out')
     $body$
   $fn$;
@@ -231,10 +231,16 @@ BEGIN
     (cv_co, 'agent', m1, 'sent', pg_temp.sa_at(d - 1, '22:00'));
 
   -- Opened the CRM: m1 on D, p2 the day before.
-  INSERT INTO member_presence (user_id, account_id, status, last_seen_at) VALUES
-    (m1, a_acct, 'online', pg_temp.sa_at(d, '09:00')),
-    (p2, a_acct, 'online', pg_temp.sa_at(d - 1, '20:00'))
-  ON CONFLICT (user_id, account_id) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at;
+  -- p3 only left a tab open ('away' heartbeats keep last_seen_at fresh).
+  -- The trigger stamps now(); D is days ahead, so set the stamps here.
+  ALTER TABLE member_presence DISABLE TRIGGER member_presence_last_online;
+  INSERT INTO member_presence (user_id, account_id, status, last_seen_at, last_online_at) VALUES
+    (m1, a_acct, 'online', pg_temp.sa_at(d, '09:00'), pg_temp.sa_at(d, '09:00')),
+    (p2, a_acct, 'online', pg_temp.sa_at(d - 1, '20:00'), pg_temp.sa_at(d - 1, '20:00')),
+    (p3, a_acct, 'away', pg_temp.sa_at(d, '09:00'), NULL)
+  ON CONFLICT (user_id, account_id) DO UPDATE
+    SET status = EXCLUDED.status, last_seen_at = EXCLUDED.last_seen_at, last_online_at = EXCLUDED.last_online_at;
+  ALTER TABLE member_presence ENABLE TRIGGER member_presence_last_online;
 
   INSERT INTO staff_alert_rules (id, account_id, name) VALUES (r0_id, a_acct, 'sa415 r0');
   INSERT INTO staff_alert_rules (id, account_id, name, enabled, user_ids)
@@ -329,7 +335,7 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.sa_ok(q = '2,out,out', format('only_if_seen_today: %s', q));
   -- has_number
   q := (SELECT string_agg(p.has_number::text, ',' ORDER BY p.full_name)
-          FROM private.staff_alert_people(r0, ts) p WHERE p.user_id IN (p1, u_nonum));
+          FROM private.staff_alert_people(r0, ts, 'Asia/Dubai') p WHERE p.user_id IN (p1, u_nonum));
   n := n + 1; failed := failed || pg_temp.sa_ok(q = 'false,true', format('has_number (nonum, p1): %s', q));
 
   -- ---------- 5. preview ----------
