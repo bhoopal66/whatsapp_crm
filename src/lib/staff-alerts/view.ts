@@ -6,6 +6,7 @@ import type { Department } from '@/lib/auth/departments';
 import { extractVariableKeys } from '@/lib/whatsapp/template-validators';
 import {
   STAFF_ALERT_DEFAULTS,
+  STAFF_ALERT_ERRORS,
   STAFF_ALERT_PLACEHOLDERS,
   type IsoWeekday,
   type StaffAlertRule,
@@ -316,4 +317,30 @@ export function audienceCount(
       return false;
     return !rule.exclude_user_ids.includes(m.user_id);
   }).length;
+}
+
+/** Codes besides STAFF_ALERT_ERRORS that the API or the client return. */
+export const STAFF_ALERT_EXTRA_ERRORS = [
+  'no_own_number',
+  'too_many_tests',
+  'network',
+] as const;
+
+/**
+ * The catalogue key (under `StaffAlerts.errors`) for an error a send,
+ * the log or an API call returned, and its detail. A code the page does
+ * not know becomes `unknown`, with the whole text as the detail.
+ */
+export function errorMessageKey(raw: string | null | undefined): {
+  key: string;
+  detail: string | null;
+} {
+  const { code, detail } = splitError(raw);
+  const known: readonly string[] = [
+    ...STAFF_ALERT_ERRORS,
+    ...STAFF_ALERT_EXTRA_ERRORS,
+  ];
+  if (known.includes(code)) return { key: code, detail };
+  const whole = (raw ?? '').trim();
+  return { key: 'unknown', detail: whole || null };
 }

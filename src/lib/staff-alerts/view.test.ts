@@ -6,6 +6,7 @@ import {
   companyNumberOptions,
   daysSummary,
   duplicateInput,
+  errorMessageKey,
   insertPlaceholder,
   newDraft,
   renderPreview,
@@ -220,5 +221,25 @@ describe('audienceCount', () => {
     expect(
       audienceCount({ ...rule, exclude_user_ids: ['u1'] }, members, teams)
     ).toBe(1);
+  });
+});
+
+describe('errorMessageKey', () => {
+  it('keeps a known code and its detail', () => {
+    expect(errorMessageKey('gateway_refused: 131026 not on WhatsApp')).toEqual({
+      key: 'gateway_refused',
+      detail: '131026 not on WhatsApp',
+    });
+    expect(errorMessageKey('no_own_number')).toEqual({
+      key: 'no_own_number',
+      detail: null,
+    });
+  });
+  it('turns anything else into unknown with the whole text', () => {
+    expect(errorMessageKey('Invalid member id')).toEqual({
+      key: 'unknown',
+      detail: 'Invalid member id',
+    });
+    expect(errorMessageKey(null)).toEqual({ key: 'unknown', detail: null });
   });
 });
