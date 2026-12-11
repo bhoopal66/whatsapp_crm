@@ -91,7 +91,7 @@ export function requireConsentOverride(role: AccountRole) {
     throw new GroupHttpError(
       403,
       'not_allowed',
-      'Only owners and admins can add people who opted out'
+      'Only superadmins and admins can add people who opted out'
     );
   }
 }

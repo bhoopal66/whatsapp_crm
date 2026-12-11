@@ -1,11 +1,11 @@
--- Migration 413: deals.stage_entered_at and deals.closed_at are written
+-- Migration 414: deals.stage_entered_at and deals.closed_at are written
 -- only by zz_deals_stage_dates. A new deal is stamped; a stage move
 -- restamps; an edit that keeps the stage keeps it; won/lost stamps
 -- closed_at, reopening clears it; nobody (a member or the service role)
 -- can write either column. Rolled back.
 DO $verify$
 DECLARE
-  u_own  uuid := '00000000-0000-4000-8000-000000413001';
+  u_own  uuid := '00000000-0000-4000-8000-000000414001';
   a_acct uuid;
   p_id   uuid;
   s1     uuid;
@@ -19,13 +19,13 @@ DECLARE
   failed text[] := '{}';
 BEGIN
   BEGIN
-  INSERT INTO auth.users (id, email) VALUES (u_own, 'ds413-own@example.invalid')
+  INSERT INTO auth.users (id, email) VALUES (u_own, 'ds414-own@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT id INTO a_acct FROM accounts WHERE owner_user_id = u_own;
   IF a_acct IS NULL THEN
     RAISE EXCEPTION 'fixture: auth.users trigger did not provision an account';
   END IF;
-  INSERT INTO pipelines (account_id, user_id, name) VALUES (a_acct, u_own, 'DS413') RETURNING id INTO p_id;
+  INSERT INTO pipelines (account_id, user_id, name) VALUES (a_acct, u_own, 'DS414') RETURNING id INTO p_id;
   INSERT INTO pipeline_stages (pipeline_id, name, position) VALUES (p_id, 'Lead', 0) RETURNING id INTO s1;
   INSERT INTO pipeline_stages (pipeline_id, name, position) VALUES (p_id, 'Offer', 1) RETURNING id INTO s2;
 
@@ -103,8 +103,8 @@ BEGIN
     failed := failed || 'a member wrote a stage date'::text;
   END IF;
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT413', MESSAGE = 'verify-deal-stage-dates rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT413' THEN NULL;
+  RAISE EXCEPTION USING ERRCODE = 'ZT414', MESSAGE = 'verify-deal-stage-dates rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT414' THEN NULL;
   END;
   IF array_length(failed, 1) > 0 THEN
     RAISE EXCEPTION 'deal stage dates verification: % of % checks failed: %',

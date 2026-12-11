@@ -233,7 +233,7 @@ export interface DealFilters {
   /** updated_at at or after this instant. */
   updated_since?: string;
   /** stage_entered_at before this instant: deals sitting in their stage
-   *  since then. Deals with no recorded time (before 413) are left out. */
+   *  since then. Deals with no recorded time (before 414) are left out. */
   stage_entered_before?: string;
   /** closed_at at or after this instant: deals won or lost since then. */
   closed_since?: string;

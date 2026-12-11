@@ -1035,7 +1035,7 @@ the deal arrived at its current stage (created there, or moved there,
 including to another pipeline) and `closed_at` when it was marked won
 or lost (`null` while open; cleared if it is reopened). Taamul writes
 both itself and nobody can set them. Taamul began keeping them with
-migration 413, so a deal that has not moved stage since then has
+migration 414, so a deal that has not moved stage since then has
 `stage_entered_at: null`, and one closed before then `closed_at: null`;
 neither is guessed. `updated_at` changes on any edit and is not a stage
 date. A user id is the same kind

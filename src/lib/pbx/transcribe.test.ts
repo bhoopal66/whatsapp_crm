@@ -2,8 +2,16 @@
 // recordings are due, and the cron step's rules: off until configured
 // and switched on, the playback rule decides, one per run, a failure is
 // a code (never the service's words), OpenAI passes the transfer rule.
-import { describe, expect, it, vi } from 'vitest';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { createServer as createHttpServer } from 'node:http';
+import {
+  createServer,
+  type AddressInfo,
+  type Server,
+  type Socket,
+} from 'node:net';
+
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AiError } from '@/lib/ai/types';
 
@@ -16,9 +24,13 @@ import {
   transcribeCostUsd,
   normaliseLanguage,
   readTranscribeConfig,
+  serviceAnswers,
+  staysInHouse,
   tidyTranscript,
   transcribeAudio,
   transcribePendingRecordings,
+  transcribeRecording,
+  type TranscribeConfig,
 } from './transcribe';
 
 const ENV = {
@@ -68,6 +80,18 @@ describe('readTranscribeConfig', () => {
         ?.baseUrl
     ).toBe('http://192.168.1.20:9000');
   });
+
+  it.each([
+    ['http://127.0.0.1:8092', true],
+    ['http://speech:8092', true],
+    ['http://10.0.0.5:9000', true],
+    ['https://192.168.1.20', true],
+    ['https://stt.example.com', false],
+    ['https://api.openai.com', false],
+  ])('knows whether %s is on our own network', (url, inHouse) => {
+    const cfg = readTranscribeConfig({ CALL_TRANSCRIBE_URL: url })!;
+    expect(staysInHouse(cfg)).toBe(inHouse);
+  });
 });
 
 describe('transcribeAudio', () => {
@@ -115,7 +139,7 @@ describe('transcribeAudio', () => {
     });
     expect(await run(as(new Response('busy', { status: 503 })))).toEqual({
       ok: false,
-      code: 'rejected',
+      code: 'unavailable',
       retry: true,
     });
     expect(await run(as(new Response('bad', { status: 400 })))).toEqual({
@@ -126,6 +150,13 @@ describe('transcribeAudio', () => {
     expect(await run(as(new TypeError('fetch failed')))).toEqual({
       ok: false,
       code: 'unreachable',
+      retry: true,
+    });
+    // Connected, then silent for as long as Node waits by itself.
+    const cause = { code: 'UND_ERR_HEADERS_TIMEOUT' };
+    expect(await run(as(new TypeError('fetch failed', { cause })))).toEqual({
+      ok: false,
+      code: 'timeout',
       retry: true,
     });
     expect(await run(as(Response.json({ text: '   ' })))).toEqual({
@@ -146,6 +177,118 @@ describe('transcribeAudio', () => {
         { timeoutMs: 5000 }
       )
     ).toEqual({ ok: false, code: 'too_large', retry: false });
+  });
+
+  it('reads an error told in a 200, as our speech server does after 5 seconds', async () => {
+    const run = (body: unknown) =>
+      transcribeAudio(cfg, audio, 'a.mp3', {
+        timeoutMs: 5000,
+        fetcher: (async () => Response.json(body)) as typeof fetch,
+      });
+    expect(await run({ error: 'unreadable_audio' })).toEqual({
+      ok: false,
+      code: 'rejected',
+      retry: false,
+    });
+    expect(await run({ error: 'model_failed' })).toEqual({
+      ok: false,
+      code: 'bad_answer',
+      retry: true,
+    });
+  });
+
+  // Real sockets: the codes behind "fetch failed" are Node's own.
+  describe('over the network', () => {
+    const servers: Server[] = [];
+    afterEach(() => servers.splice(0).forEach((s) => s.close()));
+    /** A service whose connections `on` treats as it likes. */
+    const service = async (on: (c: Socket) => void) => {
+      const server = createServer((c) => {
+        c.on('error', () => {});
+        on(c);
+      });
+      servers.push(server);
+      await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+      const { port } = server.address() as AddressInfo;
+      return readTranscribeConfig({
+        CALL_TRANSCRIBE_URL: `http://127.0.0.1:${port}`,
+      })!;
+    };
+    const send = (
+      to: TranscribeConfig,
+      opts: { timeoutMs?: number; signal?: AbortSignal } = {}
+    ) => transcribeAudio(to, audio, 'a.mp3', { timeoutMs: 5000, ...opts });
+    const HEAD =
+      'HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n' +
+      'transfer-encoding: chunked\r\n\r\n1\r\n \r\n';
+    const failure = (code: string) => ({ ok: false, code, retry: true });
+    const answered = { answered: true };
+
+    it('tells a service that breaks down from one that is not there', async () => {
+      const closes = await service((c) => c.once('data', () => c.destroy()));
+      const resets = await service((c) =>
+        c.once('data', () => c.resetAndDestroy())
+      );
+      expect(await send(closes)).toEqual(failure('cut_off'));
+      expect(await send(resets)).toEqual(failure('cut_off'));
+      expect(await serviceAnswers(closes)).toBe(false);
+      const gone = await service(() => {});
+      await new Promise((r) => servers.pop()!.close(r));
+      expect(await send(gone)).toEqual(failure('unreachable'));
+      expect(await serviceAnswers(gone)).toBe(false);
+    });
+
+    it('takes any answer for a sign of life', async () => {
+      const at = await service((c) =>
+        c.once('data', () =>
+          c.end('HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n')
+        )
+      );
+      expect(await serviceAnswers(at)).toBe(true);
+    });
+
+    it('an answer that breaks off, or does not end in time', async () => {
+      const breaks = await service((c) =>
+        c.once('data', () => {
+          c.write(HEAD);
+          setTimeout(() => c.destroy(), 20);
+        })
+      );
+      expect(await send(breaks)).toEqual({
+        ...failure('bad_answer'),
+        ...answered,
+      });
+      const hangs = await service((c) => c.once('data', () => c.write(HEAD)));
+      expect(await send(hangs, { timeoutMs: 150 })).toEqual({
+        ...failure('timeout'),
+        ...answered,
+      });
+    });
+
+    it.each([
+      ['before the answer', '', {}],
+      ['in the middle of it', HEAD, answered],
+    ])('hangs up when told to stop %s', async (_, start, more) => {
+      const stop = new AbortController();
+      const hungUp = vi.fn();
+      const at = await service((c) => {
+        c.on('close', hungUp);
+        c.once('data', () => {
+          if (start) c.write(start);
+          setTimeout(() => stop.abort(), 50);
+        });
+      });
+      expect(await send(at, { signal: stop.signal })).toEqual({
+        ...failure('stopped'),
+        ...more,
+      });
+      await vi.waitFor(() => expect(hungUp).toHaveBeenCalled());
+      // Nothing is sent once stopped.
+      expect(await send(at, { signal: stop.signal })).toEqual(
+        failure('stopped')
+      );
+      expect(hungUp).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('tidies and names languages', () => {
@@ -840,6 +983,20 @@ describe('transcription usage', () => {
     expect(refused.writes.at(-1)?.row).toMatchObject({ error: 'rejected' });
   });
 
+  it('logs a row when OpenAI answered 200 and the text came too late', async () => {
+    const { db, usageRows, writes } = fakeDb({ recordings: RECS });
+    const late = new ReadableStream({
+      start: (c) => c.error(new DOMException('late', 'TimeoutError')),
+    });
+    expect(await run(db, OPENAI, () => new Response(late))).toEqual({
+      done: 0,
+      failed: 1,
+      skipped: 0,
+    });
+    expect(writes.at(-1)?.row).toMatchObject({ error: 'timeout' });
+    expect(usageRows).toHaveLength(1);
+  });
+
   it("logs nothing for the operator's own service", async () => {
     const { db, usageRows } = fakeDb({ recordings: RECS });
     const out = await run(db, ENV, () =>
@@ -862,5 +1019,128 @@ describe('transcription usage', () => {
       op: 'update',
       row: { status: 'done', body: 'Marhaba' },
     });
+  });
+});
+
+describe('transcribeRecording', () => {
+  const cfg = readTranscribeConfig(ENV)!;
+  const recording = {
+    callId: CALL_A,
+    accountId: ACC,
+    storagePath: `account-${ACC}/2026/a.mp3`,
+    bytes: 1000,
+    attempts: 0,
+  };
+  const answer = (r: () => Response) => vi.fn(async () => r()) as typeof fetch;
+
+  /** fakeDb, with the claim refused by the database. */
+  const refusing = (code: string) => {
+    const fake = fakeDb({ recordings: RECS.slice(0, 1) });
+    const from = fake.db.from.bind(fake.db);
+    fake.db.from = ((table: string) => {
+      const q = from(table);
+      if (table === 'call_transcripts')
+        Object.assign(q, { upsert: async () => ({ error: { code } }) });
+      return q;
+    }) as typeof fake.db.from;
+    return fake;
+  };
+
+  it('asks for the time left only once the audio is here', async () => {
+    const { db, download } = fakeDb({});
+    const timeoutMs = vi.fn(() => {
+      expect(download).toHaveBeenCalledTimes(1);
+      return 5000;
+    });
+    expect(
+      await transcribeRecording(db, cfg, recording, {
+        timeoutMs,
+        fetcher: answer(() => Response.json({ text: 'Marhaba' })),
+      })
+    ).toEqual({ ok: true });
+    expect(timeoutMs).toHaveBeenCalledTimes(1);
+  });
+
+  // Storage's own client against a server that stops sending.
+  it.each([
+    ['before the file', false],
+    ['in the middle of it', true],
+  ])('hangs up on Storage when told to stop %s', async (_, begun) => {
+    const stop = new AbortController();
+    const saved: unknown[] = [];
+    const server = createHttpServer((req, res) => {
+      if (req.url!.startsWith('/storage/')) {
+        if (begun) res.writeHead(200).write('audio');
+        setTimeout(() => stop.abort(), 50);
+        return;
+      }
+      let body = '';
+      req.on('data', (d) => (body += d));
+      req.on('end', () => {
+        saved.push(JSON.parse(body));
+        res.writeHead(201).end();
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const { port } = server.address() as AddressInfo;
+    const fetcher = vi.fn();
+    expect(
+      await transcribeRecording(
+        createClient(`http://127.0.0.1:${port}`, 'key'),
+        cfg,
+        recording,
+        { timeoutMs: () => 5000, fetcher, signal: stop.signal }
+      )
+    ).toEqual({ ok: false, code: 'stopped', retry: true });
+    server.closeAllConnections();
+    server.close();
+    expect(fetcher).not.toHaveBeenCalled();
+    // Not left as 'working', which would keep it waiting for half an hour.
+    expect(saved).toMatchObject([
+      { status: 'working' },
+      { status: 'failed', error: 'stopped' },
+    ]);
+  });
+
+  it('never writes more tries than the column holds', async () => {
+    const { db, writes } = fakeDb({});
+    expect(
+      await transcribeRecording(
+        db,
+        cfg,
+        { ...recording, attempts: 10 },
+        {
+          timeoutMs: () => 5000,
+          fetcher: answer(() => new Response('busy', { status: 503 })),
+        }
+      )
+    ).toEqual({ ok: false, code: 'unavailable', retry: true });
+    expect(writes.map((w) => w.row.attempts)).toEqual([10, 10]);
+  });
+
+  it.each([
+    ['an erased recording', '23503', false],
+    ['a database that does not answer', '57014', true],
+  ])('sends nothing when the claim fails for %s', async (_, code, retry) => {
+    const { db, download } = refusing(code);
+    const fetcher = vi.fn();
+    expect(
+      await transcribeRecording(db, cfg, recording, {
+        timeoutMs: () => 5000,
+        fetcher,
+      })
+    ).toEqual({ ok: false, code: 'gone', retry });
+    expect(download).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+    // The phone system's step passes over either and goes on.
+    expect(
+      await transcribePendingRecordings({
+        db,
+        now: () => NOW,
+        deadline: NOW + 45_000,
+        env: ENV,
+        fetcher,
+      })
+    ).toEqual({ done: 0, failed: 0, skipped: 1 });
   });
 });

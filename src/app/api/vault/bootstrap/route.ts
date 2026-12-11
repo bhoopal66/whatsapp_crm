@@ -19,7 +19,7 @@ export async function POST() {
   try {
     const ctx = await requireRole('admin');
     if (!isOwner(ctx.role))
-      throw new ForbiddenError('Only the workspace owner can set up the vault');
+      throw new ForbiddenError('Only a superadmin can set up the vault');
     const store = requireVaultStore();
     const status = await store.bootstrap(ctx.userId, ctx.accountId, ctx.userId);
     if (status === 'DENIED')

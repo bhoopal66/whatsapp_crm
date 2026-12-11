@@ -13,8 +13,9 @@
 --             what to change. Shown only to a team leader and up or a
 --             call reviewer; the app never sends it to anyone else.
 --
--- One row per call, made on demand, never by a cron. It is derived
--- from the transcript, so it lives and dies with it:
+-- One row per call, made on demand, or by the automatic reviews of new
+-- agents' calls (413). It is derived from the transcript, so it lives and
+-- dies with it:
 --   * the row references call_transcripts ON DELETE CASCADE, so the
 --     retention period (357's trigger), a customer's or the phone
 --     system's erasure and a deleted call all take it;

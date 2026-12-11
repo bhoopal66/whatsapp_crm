@@ -37,7 +37,7 @@ export async function PUT(request: Request) {
     const { supabase, role } = await getCurrentAccount();
     if (!canToggleChatAssist(role))
       return NextResponse.json(
-        { error: 'Only an owner or admin can change this.' },
+        { error: 'Only a superadmin or admin can change this.' },
         { status: 403 }
       );
     const body = (await request.json().catch(() => null)) as {
@@ -54,7 +54,7 @@ export async function PUT(request: Request) {
         {
           error:
             res.reason === 'forbidden'
-              ? 'Only an owner or admin can change this.'
+              ? 'Only a superadmin or admin can change this.'
               : 'Failed to save the setting',
         },
         { status: res.reason === 'forbidden' ? 403 : 500 }

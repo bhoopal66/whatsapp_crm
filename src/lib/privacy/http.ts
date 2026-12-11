@@ -18,7 +18,7 @@ import {
 export const PRIVACY_REFUSAL_HTTP: Readonly<
   Record<PrivacyRefusal, { status: number; text: string }>
 > = {
-  NOT_ALLOWED: { status: 403, text: 'Owners and admins only' },
+  NOT_ALLOWED: { status: 403, text: 'Superadmins and admins only' },
   NOT_FOUND: { status: 404, text: 'Customer not found' },
   INVALID: { status: 422, text: 'That request is not valid' },
   CONFIRM_REQUIRED: {

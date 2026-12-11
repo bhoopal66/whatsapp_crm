@@ -16,6 +16,9 @@ export interface GenerateArgs {
    *  the auto-reply dispatcher passes less when its budget is running
    *  out. */
   timeoutMs?: number;
+  /** Output token cap. Defaults to the adapters' own, sized for a chat
+   *  reply. */
+  maxTokens?: number;
   /** What the call is for, in the AI transfer register (migration 224). */
   purpose?: string;
 }
@@ -37,6 +40,7 @@ export async function generateReply(
     systemPrompt: args.systemPrompt,
     messages: args.messages,
     timeoutMs: args.timeoutMs,
+    maxTokens: args.maxTokens,
   });
   assertComplete(result);
   return parseGeneration(result.text, result.usage);

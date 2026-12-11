@@ -45,7 +45,10 @@ export async function PUT(
   try {
     const ctx = await requireRole('viewer');
     if (!canPlaceLegalHold(ctx.role))
-      return fail('Only an owner or admin can place or lift a legal hold', 403);
+      return fail(
+        'Only a superadmin or admin can place or lift a legal hold',
+        403
+      );
     const { id } = await context.params;
     if (!UUID.test(id)) return fail('Call not found', 404);
     const b = await jsonObject(request);

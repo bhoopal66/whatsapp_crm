@@ -10,7 +10,7 @@
 // `?updated_since=`, `?stage_entered_before=` (in its stage since before
 // then) and `?closed_since=` (won or lost since then), each an ISO time
 // with a zone. Each deal names its stage and its owner, and when it
-// entered that stage and was closed (migration 413).
+// entered that stage and was closed (migration 414).
 // ============================================================
 
 import { requireApiKey } from '@/lib/auth/api-context';

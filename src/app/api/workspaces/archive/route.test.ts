@@ -129,7 +129,7 @@ describe('POST /api/workspaces/archive', () => {
       const res = await POST(request({ accountId: T, archived: true }));
       expect(res.status).toBe(403);
       expect(await res.json()).toEqual({
-        error: 'Only an owner of that workspace can archive or restore it',
+        error: 'Only a superadmin of that workspace can archive or restore it',
         code: 'forbidden',
       });
       expect(mocks.rpc).not.toHaveBeenCalledWith(
