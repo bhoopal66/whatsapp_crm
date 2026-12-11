@@ -19,16 +19,20 @@ import type { MessageTemplate } from '@/types';
 
 import { STAFF_ALERT_LIMITS } from './types';
 
-export type StaffAlertTemplateFields = Pick<
-  MessageTemplate,
-  'status' | 'category' | 'body_text'
-> &
-  Partial<
-    Pick<
-      MessageTemplate,
-      'header_type' | 'header_content' | 'header_media_url' | 'buttons'
-    >
-  >;
+/**
+ * What the check reads of a template. Status and category are plain
+ * strings, in any case: the Settings page reads them as stored.
+ */
+export interface StaffAlertTemplateFields extends Partial<
+  Pick<
+    MessageTemplate,
+    'header_type' | 'header_content' | 'header_media_url' | 'buttons'
+  >
+> {
+  status: string;
+  category: string;
+  body_text?: string | null;
+}
 
 export const STAFF_ALERT_TEMPLATE_PROBLEMS = [
   'not_approved_utility',

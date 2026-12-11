@@ -234,6 +234,18 @@ describe('company numbers and warnings', () => {
         { id: 't1', status: 'approved', category: 'Utility' },
       ])
     ).toEqual(['channel_disconnected']);
+    // Meta would refuse it on every send: its header needs a value.
+    expect(
+      ruleWarnings({ ...rule, channel_id: 'c2', template_id: 't1' }, options, [
+        {
+          id: 't1',
+          status: 'APPROVED',
+          category: 'UTILITY',
+          header_type: 'TEXT',
+          header_content: 'Order {{1}}',
+        },
+      ])
+    ).toEqual(['channel_disconnected', 'template_missing']);
   });
 });
 

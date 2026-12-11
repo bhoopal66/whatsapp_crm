@@ -13557,7 +13557,7 @@
     "warnings": {
       "no_channel": "발신 번호 없음",
       "channel_disconnected": "발신 번호가 연결되지 않음",
-      "template_missing": "승인된 Utility 템플릿 없음",
+      "template_missing": "이 알림으로 채울 수 있는 승인된 Utility 템플릿 없음",
       "no_message": "메시지 내용 없음"
     },
     "menu": {
@@ -13625,7 +13625,7 @@
       "no_channel": "전송 안 됨: 규칙에 발신 번호가 없습니다. 규칙을 편집해 번호를 선택하세요.",
       "channel_unusable": "전송 안 됨: 발신 번호를 사용할 수 없습니다(개인 번호이거나 다른 워크스페이스의 번호이거나 삭제됨). 회사 번호를 선택하세요.",
       "number_disconnected": "전송 안 됨: 발신 번호가 연결되어 있지 않습니다. 설정 → 번호 및 접근 권한에서 다시 연결하세요.",
-      "template_missing": "전송 안 됨: Meta 번호에는 승인된 Utility 템플릿이 필요합니다. 규칙에서 템플릿을 선택하세요.",
+      "template_missing": "전송 안 됨: Meta 번호에는 이 알림으로 채울 수 있는 승인된 Utility 템플릿이 필요합니다. 규칙에서 템플릿을 선택하세요.",
       "gateway_refused": "전송 안 됨: WhatsApp 게이트웨이가 메시지를 거부했습니다.",
       "gateway_unavailable": "전송 안 됨: 여러 번 시도했지만 WhatsApp 게이트웨이가 응답하지 않았습니다.",
       "uncertain": "게이트웨이의 응답이 불분명하여 다시 보내지 않았습니다.",

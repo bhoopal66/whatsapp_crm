@@ -4,6 +4,11 @@
  */
 import type { Department } from '@/lib/auth/departments';
 import { extractVariableKeys } from '@/lib/whatsapp/template-validators';
+
+import {
+  isStaffAlertTemplateUsable,
+  type StaffAlertTemplateFields,
+} from './template-check';
 import {
   STAFF_ALERT_DEFAULT_TIME_ZONE,
   STAFF_ALERT_DEFAULTS,
@@ -399,18 +404,8 @@ export function companyNumberOptions(
 export type RuleWarning =
   'no_channel' | 'channel_disconnected' | 'template_missing' | 'no_message';
 
-export interface TemplateLike {
+export interface TemplateLike extends StaffAlertTemplateFields {
   id: string;
-  status: string;
-  category: string;
-}
-
-/** Is this an approved Utility template (case-insensitive)? */
-export function isApprovedUtility(t: TemplateLike): boolean {
-  return (
-    t.status.toUpperCase() === 'APPROVED' &&
-    t.category.toUpperCase() === 'UTILITY'
-  );
 }
 
 /** What stops a rule from sending, as the card shows it. */
@@ -428,7 +423,8 @@ export function ruleWarnings(
   if (!channel.connected) out.push('channel_disconnected');
   if (channel.usesTemplate) {
     const t = templates.find((x) => x.id === rule.template_id);
-    if (!t || !isApprovedUtility(t)) out.push('template_missing');
+    // The sender's rule (template-check.ts): Meta refuses the rest.
+    if (!t || !isStaffAlertTemplateUsable(t)) out.push('template_missing');
   } else if (!rule.message_text.trim()) {
     out.push('no_message');
   }

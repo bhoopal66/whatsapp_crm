@@ -13,8 +13,8 @@ import {
   type StaffAlertPlaceholder,
   type StaffAlertRuleInput,
 } from './types';
+import { staffAlertTemplateProblem } from './template-check';
 import {
-  isApprovedUtility,
   templateVariableCount,
   type CompanyNumberOption,
   type TemplateLike,
@@ -107,9 +107,13 @@ export function validateDraft(
   if (!number) {
     out.channel = 'channelRequired';
   } else if (number.usesTemplate) {
-    const template = templates.find(
-      (t) => t.id === draft.template_id && isApprovedUtility(t)
-    );
+    const template = templates.find((t) => {
+      if (t.id !== draft.template_id) return false;
+      // The sender's rule (template-check.ts); too many variables has
+      // its own message below.
+      const problem = staffAlertTemplateProblem(t);
+      return problem === null || problem === 'too_many_variables';
+    });
     if (!template) {
       out.template = 'templateRequired';
     } else {

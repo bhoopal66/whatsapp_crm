@@ -237,8 +237,7 @@ function EditorBody({
   // What the list offers: the templates a staff alert can send, plus the
   // rule's own template if it no longer qualifies (kept, with a warning).
   const templates = context.templates.filter(
-    (x) =>
-      isStaffAlertTemplateUsable(asCheckFields(x)) || x.id === draft.template_id
+    (x) => isStaffAlertTemplateUsable(x) || x.id === draft.template_id
   );
   const errors = validateDraft(draft, numbers, templates);
   const serverKey =
@@ -271,9 +270,7 @@ function EditorBody({
     STAFF_ALERT_LIMITS.templateParamsMax
   );
   const variableCount = variableKeys.length;
-  const templateProblem = template
-    ? staffAlertTemplateProblem(asCheckFields(template))
-    : null;
+  const templateProblem = template ? staffAlertTemplateProblem(template) : null;
   const audience = audienceCount(draft, context.members, teamMembers);
   const preview = renderPreview(
     draft.message_text,
@@ -947,10 +944,6 @@ function EditorBody({
 }
 
 /** The row's text status and category are the same values the check reads. */
-function asCheckFields(x: StaffAlertEditorTemplate): StaffAlertTemplateFields {
-  return x as StaffAlertTemplateFields;
-}
-
 function templateLabel(x: StaffAlertEditorTemplate): string {
   return x.language ? `${x.name} (${x.language})` : x.name;
 }

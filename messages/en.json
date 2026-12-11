@@ -13557,7 +13557,7 @@
     "warnings": {
       "no_channel": "No sending number",
       "channel_disconnected": "Sending number not connected",
-      "template_missing": "No approved Utility template",
+      "template_missing": "No approved Utility template this alert can fill",
       "no_message": "No message text"
     },
     "menu": {
@@ -13625,7 +13625,7 @@
       "no_channel": "Not sent: the rule has no sending number. Edit the rule and pick one.",
       "channel_unusable": "Not sent: the sending number can't be used (it is personal, belongs to another workspace or was removed). Pick a company number.",
       "number_disconnected": "Not sent: the sending number is not connected. Reconnect it in Settings → Numbers.",
-      "template_missing": "Not sent: a Meta number needs an approved Utility template. Pick one in the rule.",
+      "template_missing": "Not sent: a Meta number needs an approved Utility template this alert can fill. Pick one in the rule.",
       "gateway_refused": "Not sent: the WhatsApp gateway refused the message.",
       "gateway_unavailable": "Not sent: the WhatsApp gateway did not answer after several tries.",
       "uncertain": "The gateway's answer was unclear, so it was not sent again.",

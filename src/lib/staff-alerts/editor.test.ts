@@ -166,6 +166,20 @@ describe('validateDraft', () => {
     expect(onMeta({}).template).toBe('templateRequired');
     expect(onMeta({}).message).toBeUndefined();
     expect(onMeta({ template_id: 't2' }).template).toBe('templateRequired');
+    // An approved Utility template whose link button needs its own value
+    // is refused by Meta on every send.
+    const withButton: EditorTemplate = {
+      ...utility,
+      id: 't3',
+      buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{1}}' }],
+    };
+    expect(
+      validateDraft(
+        draft({ channel_id: 'm1', message_text: '', template_id: 't3' }),
+        NUMBERS,
+        [...TEMPLATES, withButton]
+      ).template
+    ).toBe('templateRequired');
     expect(
       onMeta({ template_id: 't1', template_params: ['first_name'] })
         .templateParams
