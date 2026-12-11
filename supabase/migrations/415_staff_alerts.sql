@@ -137,6 +137,22 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
+  -- Fired by a cascade (a deleted channel, template or login: ON DELETE
+  -- SET NULL is an UPDATE run by the foreign key's own trigger): nobody
+  -- saved the rule, so its stamps stay, and a by-column may only become
+  -- NULL (putting back a deleted login would break the foreign key).
+  -- The channel/template checks cannot apply to a NULL, nor the 50-rule
+  -- count to an update.
+  IF TG_OP = 'UPDATE' AND pg_trigger_depth() > 1 THEN
+    NEW.id := OLD.id;
+    NEW.account_id := OLD.account_id;
+    NEW.created_at := OLD.created_at;
+    NEW.updated_at := OLD.updated_at;
+    NEW.created_by := CASE WHEN NEW.created_by IS NULL THEN NULL ELSE OLD.created_by END;
+    NEW.updated_by := CASE WHEN NEW.updated_by IS NULL THEN NULL ELSE OLD.updated_by END;
+    RETURN NEW;
+  END IF;
+
   IF TG_OP = 'INSERT' THEN
     NEW.created_by := auth.uid();
     NEW.created_at := now();
@@ -204,6 +220,7 @@ CREATE TABLE IF NOT EXISTS public.staff_alert_runs (
 );
 
 CREATE INDEX IF NOT EXISTS staff_alert_runs_account_idx ON public.staff_alert_runs (account_id);
+CREATE INDEX IF NOT EXISTS staff_alert_runs_ran_idx ON public.staff_alert_runs (ran_at);
 
 -- ---------- 3. Sends: one message (or test) and its outcome ----------
 
@@ -222,6 +239,10 @@ CREATE TABLE IF NOT EXISTS public.staff_alert_sends (
   message_text        text NULL,
   error               text NULL,
   provider_message_id text NULL,
+  -- The number the send first went out through, pinned at its first
+  -- claim: a retry after an unknown outcome (a 503) must not go out
+  -- through another number the rule was switched to meanwhile.
+  channel_id          uuid NULL REFERENCES public.whatsapp_config(id) ON DELETE SET NULL,
   next_attempt_at     timestamptz NOT NULL DEFAULT now(),
   claimed_at          timestamptz NULL,
   created_at          timestamptz NOT NULL DEFAULT now(),
@@ -259,6 +280,9 @@ CREATE INDEX IF NOT EXISTS staff_alert_sends_queue_idx
   WHERE status IN ('queued', 'sending');
 CREATE INDEX IF NOT EXISTS staff_alert_sends_account_idx
   ON public.staff_alert_sends (account_id, created_at DESC);
+-- claim_due's every-minute 90-day retention reads these, not the table.
+CREATE INDEX IF NOT EXISTS staff_alert_sends_created_idx
+  ON public.staff_alert_sends (created_at);
 
 -- ---------- 4. Row-level security ----------
 
@@ -324,28 +348,82 @@ COMMENT ON TABLE public.staff_alert_runs IS
 COMMENT ON TABLE public.staff_alert_sends IS
   'Staff alert warnings and editor tests, with their outcome. Owners/admins read; written only by the service-role staff_alert_* functions. Kept 90 days. Migration 415.';
 
+-- ---------- 4b. Presence: when someone last used the CRM ----------
+
+-- "Opened the CRM today" (kind crm, only_if_seen_today) means active
+-- use. last_seen_at is no measure of it: a tab left open in the
+-- background heartbeats 'away' every 30 s and keeps it fresh all night.
+-- The client reports 'online' only while a tab is on screen and was used
+-- recently (presence-heartbeat.tsx), so last_online_at is stamped on
+-- each 'online' write and kept on an 'away' one. A trigger rather than
+-- a change to touch_presence: it survives a re-run of 024/083, which a
+-- replaced function would not.
+ALTER TABLE public.member_presence ADD COLUMN IF NOT EXISTS last_online_at timestamptz NULL;
+
+CREATE OR REPLACE FUNCTION private.member_presence_last_online()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.status = 'online' THEN
+    NEW.last_online_at := now();
+  ELSIF TG_OP = 'UPDATE' THEN
+    NEW.last_online_at := OLD.last_online_at;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.member_presence_last_online() FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS member_presence_last_online ON public.member_presence;
+CREATE TRIGGER member_presence_last_online
+  BEFORE INSERT OR UPDATE ON public.member_presence
+  FOR EACH ROW EXECUTE FUNCTION private.member_presence_last_online();
+
 -- ---------- 5. Helpers (no client executes them) ----------
 
--- The workspace clock: Team activity's zone when it is a real one.
+-- The workspace clock: Team activity's zone when it is a real one, else
+-- Asia/Dubai. Asking Postgres to convert is the check, as 119 and 397
+-- do: a pg_timezone_names lookup reads every zone file (~55 ms). 068's
+-- trigger stores only names from pg_timezone_names, and the leading
+-- letter keeps out POSIX strings such as '+04' (read with the opposite
+-- sign), so the answer is the same as that lookup's.
 CREATE OR REPLACE FUNCTION private.staff_alert_tz(p_account uuid)
 RETURNS text
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SET search_path = ''
 AS $$
-  SELECT coalesce(
-    (SELECT s.timezone FROM public.team_activity_settings s
-      WHERE s.account_id = p_account
-        AND EXISTS (SELECT 1 FROM pg_catalog.pg_timezone_names z WHERE z.name = s.timezone)),
-    'Asia/Dubai');
+DECLARE
+  v text;
+BEGIN
+  SELECT s.timezone INTO v FROM public.team_activity_settings s WHERE s.account_id = p_account;
+  IF v IS NULL OR v !~ '^[A-Za-z]' OR char_length(v) > 64 THEN
+    RETURN 'Asia/Dubai';
+  END IF;
+  BEGIN
+    PERFORM now() AT TIME ZONE v;
+  EXCEPTION WHEN invalid_parameter_value THEN
+    RETURN 'Asia/Dubai';
+  END;
+  RETURN v;
+END;
 $$;
 
 REVOKE ALL ON FUNCTION private.staff_alert_tz(uuid) FROM PUBLIC, anon, authenticated, service_role;
 
 -- Everyone a rule's "who" covers, with their count from count_from
 -- today until p_now. Set-based: one pass over the account's calls (or
--- the people's messages) in the window, grouped by person.
-CREATE OR REPLACE FUNCTION private.staff_alert_people(p_rule public.staff_alert_rules, p_now timestamptz)
+-- the people's messages) in the window, grouped by person. Each count
+-- step is AS MATERIALIZED: it is read once, inside the per-person SELECT
+-- at the end, where Postgres would otherwise inline it and run it again
+-- for every person (a calls rule took 870 ms against 20 ms for 66 people
+-- on the production copy, 2026-12-11). p_tz is
+-- private.staff_alert_tz(p_rule.account_id), worked out by the caller
+-- (claim_due once per workspace per run).
+CREATE OR REPLACE FUNCTION private.staff_alert_people(p_rule public.staff_alert_rules, p_now timestamptz, p_tz text)
 RETURNS TABLE (user_id uuid, full_name text, has_number boolean, observed integer)
 LANGUAGE plpgsql
 STABLE
@@ -353,7 +431,7 @@ SET search_path = ''
 AS $$
 #variable_conflict use_column
 DECLARE
-  v_tz       text := private.staff_alert_tz(p_rule.account_id);
+  v_tz       text := p_tz;
   v_date     date := (p_now AT TIME ZONE v_tz)::date;
   v_midnight timestamptz := v_date::timestamp AT TIME ZONE v_tz;
   v_from     timestamptz := (v_date + p_rule.count_from) AT TIME ZONE v_tz;
@@ -380,10 +458,10 @@ BEGIN
        AND (p_rule.kind NOT IN ('calls', 'messages') OR NOT p_rule.only_if_seen_today
             OR EXISTS (SELECT 1 FROM public.member_presence mp
                         WHERE mp.account_id = p_rule.account_id AND mp.user_id = p.user_id
-                          AND mp.last_seen_at >= v_midnight))
+                          AND mp.last_online_at >= v_midnight))
   ),
   -- Who took part in a call: 397's pbx_call_work_times rule.
-  call_counts AS (
+  call_counts AS MATERIALIZED (
     SELECT w.u, count(DISTINCT k.id)::integer AS n
       FROM public.calls k
      CROSS JOIN LATERAL (
@@ -417,7 +495,7 @@ BEGIN
        AND w.u IS NOT NULL
      GROUP BY w.u
   ),
-  message_counts AS (
+  message_counts AS MATERIALIZED (
     SELECT m.sender_id AS u, count(*)::integer AS n
       FROM public.messages m
       JOIN public.conversations c ON c.id = m.conversation_id
@@ -440,14 +518,14 @@ BEGIN
            WHEN 'messages' THEN coalesce((SELECT mc.n FROM message_counts mc WHERE mc.u = who.uid), 0)
            ELSE CASE WHEN EXISTS (SELECT 1 FROM public.member_presence mp
                                    WHERE mp.account_id = p_rule.account_id AND mp.user_id = who.uid
-                                     AND mp.last_seen_at >= v_from)
+                                     AND mp.last_online_at >= v_from)
                      THEN 1 ELSE 0 END
          END
     FROM who;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION private.staff_alert_people(public.staff_alert_rules, timestamptz)
+REVOKE ALL ON FUNCTION private.staff_alert_people(public.staff_alert_rules, timestamptz, text)
   FROM PUBLIC, anon, authenticated, service_role;
 
 -- ---------- 6. Preview (owners and admins) ----------
@@ -495,7 +573,7 @@ BEGIN
 
   RETURN QUERY
   SELECT p.user_id, p.full_name, p.has_number, p.observed, p.observed < r.min_count
-    FROM private.staff_alert_people(r, now()) p
+    FROM private.staff_alert_people(r, now(), private.staff_alert_tz(v_acct)) p
    ORDER BY (p.observed < r.min_count) DESC, p.full_name, p.user_id;
 END;
 $$;
@@ -519,6 +597,7 @@ SET search_path = ''
 AS $$
 DECLARE
   r       public.staff_alert_rules;
+  v_acct  uuid;
   v_tz    text;
   v_date  date;
   v_at    timestamptz;
@@ -530,32 +609,43 @@ BEGIN
   DELETE FROM public.staff_alert_sends s WHERE s.created_at < p_now - interval '90 days';
   DELETE FROM public.staff_alert_runs u WHERE u.ran_at < p_now - interval '90 days';
 
-  FOR r IN SELECT * FROM public.staff_alert_rules x WHERE x.enabled ORDER BY x.id LOOP
-    v_tz := private.staff_alert_tz(r.account_id);
-    v_date := (p_now AT TIME ZONE v_tz)::date;
-    v_at := (v_date + r.check_time) AT TIME ZONE v_tz;
-    CONTINUE WHEN NOT (extract(isodow FROM v_date)::smallint = ANY (r.days))
-               OR p_now < v_at
-               OR p_now >= v_at + interval '60 minutes'
-               OR v_at < r.updated_at;
+  -- By workspace, so its zone is worked out once a run. Each rule in a
+  -- block of its own: one rule's error is logged (its id and SQLSTATE,
+  -- never the row) and undone, and the others still run; the rule is
+  -- tried again next minute, within its grace.
+  FOR r IN SELECT * FROM public.staff_alert_rules x WHERE x.enabled ORDER BY x.account_id, x.id LOOP
+    BEGIN
+      IF v_acct IS DISTINCT FROM r.account_id THEN
+        v_acct := r.account_id;
+        v_tz := private.staff_alert_tz(r.account_id);
+      END IF;
+      v_date := (p_now AT TIME ZONE v_tz)::date;
+      v_at := (v_date + r.check_time) AT TIME ZONE v_tz;
+      CONTINUE WHEN NOT (extract(isodow FROM v_date)::smallint = ANY (r.days))
+                 OR p_now < v_at
+                 OR p_now >= v_at + interval '60 minutes'
+                 OR v_at < r.updated_at;
 
-    INSERT INTO public.staff_alert_runs (rule_id, account_id, local_date, ran_at)
-    VALUES (r.id, r.account_id, v_date, p_now)
-    ON CONFLICT DO NOTHING;
-    GET DIAGNOSTICS v_n = ROW_COUNT;
-    CONTINUE WHEN v_n = 0;
+      INSERT INTO public.staff_alert_runs (rule_id, account_id, local_date, ran_at)
+      VALUES (r.id, r.account_id, v_date, p_now)
+      ON CONFLICT DO NOTHING;
+      GET DIAGNOSTICS v_n = ROW_COUNT;
+      CONTINUE WHEN v_n = 0;
 
-    INSERT INTO public.staff_alert_sends
-      (account_id, rule_id, rule_name, user_id, local_date, observed_count, next_attempt_at, created_at)
-    SELECT r.account_id, r.id, r.name, p.user_id, v_date, p.observed, p_now, p_now
-      FROM private.staff_alert_people(r, p_now) p
-     WHERE p.has_number AND p.observed < r.min_count
-    ON CONFLICT DO NOTHING;
-    GET DIAGNOSTICS v_n = ROW_COUNT;
+      INSERT INTO public.staff_alert_sends
+        (account_id, rule_id, rule_name, user_id, local_date, observed_count, next_attempt_at, created_at)
+      SELECT r.account_id, r.id, r.name, p.user_id, v_date, p.observed, p_now, p_now
+        FROM private.staff_alert_people(r, p_now, v_tz) p
+       WHERE p.has_number AND p.observed < r.min_count
+      ON CONFLICT DO NOTHING;
+      GET DIAGNOSTICS v_n = ROW_COUNT;
 
-    UPDATE public.staff_alert_runs u SET matched = v_n
-     WHERE u.rule_id = r.id AND u.local_date = v_date;
-    v_total := v_total + v_n;
+      UPDATE public.staff_alert_runs u SET matched = v_n
+       WHERE u.rule_id = r.id AND u.local_date = v_date;
+      v_total := v_total + v_n;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'staff_alert_claim_due: rule % failed (SQLSTATE %)', r.id, SQLSTATE;
+    END;
   END LOOP;
 
   RETURN v_total;
@@ -623,8 +713,14 @@ BEGIN
       CONTINUE;
     END IF;
 
+    -- The first claim pins the rule's number; a retry keeps it (NULL
+    -- once that number is deleted: the app fails it no_channel).
+    IF s.attempts = 0 THEN
+      s.channel_id := r.channel_id;
+    END IF;
     UPDATE public.staff_alert_sends x
-       SET status = 'sending', claimed_at = p_now, attempts = x.attempts + 1
+       SET status = 'sending', claimed_at = p_now, attempts = x.attempts + 1,
+           channel_id = s.channel_id
      WHERE x.id = s.id;
 
     send_id := s.id; account_id := s.account_id; user_id := s.user_id;
@@ -632,7 +728,7 @@ BEGIN
     local_date := s.local_date; attempts := s.attempts + 1;
     rule_id := r.id; rule_name := r.name; kind := r.kind;
     check_time := r.check_time; count_from := r.count_from; min_count := r.min_count;
-    channel_id := r.channel_id; message_text := r.message_text;
+    channel_id := s.channel_id; message_text := r.message_text;
     template_id := r.template_id; template_params := r.template_params;
     RETURN NEXT;
   END LOOP;

@@ -8,7 +8,12 @@
 -- audience filters, the timing of staff_alert_claim_due (days, the
 -- check moment and its 60-minute grace, once per day, a rule saved
 -- after the moment, the workspace zone), staff_alert_claim_sends,
--- staff_alert_finish, staff_alert_record_test and the grants.
+-- staff_alert_finish, staff_alert_record_test and the grants. The
+-- review fixes: CRM use is an 'online' heartbeat (last_online_at), no
+-- pg_timezone_names scan, a send keeps its first claim's number, a
+-- cascade keeps a rule's stamps (and a deleted login can go), one
+-- failing rule does not stop claim_due, the retention indexes, the
+-- count steps computed once (not once per person).
 --
 -- ONE statement on purpose, as verify-member-whatsapp-numbers.sql: the
 -- fixtures are rolled back by a sentinel exception and the collected
@@ -39,6 +44,7 @@ DECLARE
   u_off   UUID := '00000000-0000-4000-8000-000000415033';  -- deactivated
   u_hr    UUID := '00000000-0000-4000-8000-000000415034';  -- department hr
   u_lead  UUID := '00000000-0000-4000-8000-000000415035';  -- team leader, team T1
+  u_cr    UUID := '00000000-0000-4000-8000-000000415036';  -- a login that saved a rule, then deleted
   t1      UUID := '00000000-0000-4000-8000-000000415101';
   conn    UUID := '00000000-0000-4000-8000-000000415102';
   wc_ok   UUID := '00000000-0000-4000-8000-000000415103';
@@ -46,6 +52,7 @@ DECLARE
   wc_b    UUID := '00000000-0000-4000-8000-000000415105';
   tp_a    UUID := '00000000-0000-4000-8000-000000415106';
   tp_b    UUID := '00000000-0000-4000-8000-000000415107';
+  wc_ok2  UUID := '00000000-0000-4000-8000-000000415111';  -- A's second company number
   ct      UUID := '00000000-0000-4000-8000-000000415108';
   cv_co   UUID := '00000000-0000-4000-8000-000000415109';
   cv_pers UUID := '00000000-0000-4000-8000-000000415110';
@@ -53,6 +60,9 @@ DECLARE
   rt_id   UUID := '00000000-0000-4000-8000-000000415202';  -- the timing rule (A, Dubai)
   rb_id   UUID := '00000000-0000-4000-8000-000000415203';  -- B's rule (Kolkata)
   rx_id   UUID := '00000000-0000-4000-8000-000000415204';  -- written through RLS
+  rf_id   UUID := '00000000-0000-4000-8000-000000415205';  -- its number and template deleted
+  rc_id   UUID := '00000000-0000-4000-8000-000000415206';  -- its author's login deleted
+  re_id   UUID := '00000000-0000-4000-8000-000000415207';  -- fails inside claim_due
   s_off  UUID := '00000000-0000-4000-8000-000000415301';
   s_del  UUID := '00000000-0000-4000-8000-000000415302';
   s_nm   UUID := '00000000-0000-4000-8000-000000415303';
@@ -66,8 +76,10 @@ DECLARE
   s_s    UUID := '00000000-0000-4000-8000-000000415311';
   s_old  UUID := '00000000-0000-4000-8000-000000415312';
   s_ok   UUID := '00000000-0000-4000-8000-000000415313';
+  s_pin  UUID := '00000000-0000-4000-8000-000000415314';
   a_acct UUID;
   b_acct UUID;
+  c_acct UUID;
   d      DATE;
   ts     TIMESTAMPTZ;
   r0     public.staff_alert_rules;
@@ -134,7 +146,7 @@ BEGIN
   EXECUTE $fn$
     CREATE FUNCTION pg_temp.sa_obs(p_rule public.staff_alert_rules, p_now timestamptz, p_uid uuid)
     RETURNS text LANGUAGE sql AS $body$
-      SELECT coalesce((SELECT p.observed::text FROM private.staff_alert_people(p_rule, p_now) p
+      SELECT coalesce((SELECT p.observed::text FROM private.staff_alert_people(p_rule, p_now, private.staff_alert_tz(p_rule.account_id)) p
                         WHERE p.user_id = p_uid), 'out')
     $body$
   $fn$;
@@ -231,10 +243,16 @@ BEGIN
     (cv_co, 'agent', m1, 'sent', pg_temp.sa_at(d - 1, '22:00'));
 
   -- Opened the CRM: m1 on D, p2 the day before.
-  INSERT INTO member_presence (user_id, account_id, status, last_seen_at) VALUES
-    (m1, a_acct, 'online', pg_temp.sa_at(d, '09:00')),
-    (p2, a_acct, 'online', pg_temp.sa_at(d - 1, '20:00'))
-  ON CONFLICT (user_id, account_id) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at;
+  -- p3 only left a tab open ('away' heartbeats keep last_seen_at fresh).
+  -- The trigger stamps now(); D is days ahead, so set the stamps here.
+  ALTER TABLE member_presence DISABLE TRIGGER member_presence_last_online;
+  INSERT INTO member_presence (user_id, account_id, status, last_seen_at, last_online_at) VALUES
+    (m1, a_acct, 'online', pg_temp.sa_at(d, '09:00'), pg_temp.sa_at(d, '09:00')),
+    (p2, a_acct, 'online', pg_temp.sa_at(d - 1, '20:00'), pg_temp.sa_at(d - 1, '20:00')),
+    (p3, a_acct, 'away', pg_temp.sa_at(d, '09:00'), NULL)
+  ON CONFLICT (user_id, account_id) DO UPDATE
+    SET status = EXCLUDED.status, last_seen_at = EXCLUDED.last_seen_at, last_online_at = EXCLUDED.last_online_at;
+  ALTER TABLE member_presence ENABLE TRIGGER member_presence_last_online;
 
   INSERT INTO staff_alert_rules (id, account_id, name) VALUES (r0_id, a_acct, 'sa415 r0');
   INSERT INTO staff_alert_rules (id, account_id, name, enabled, user_ids)
@@ -329,7 +347,7 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.sa_ok(q = '2,out,out', format('only_if_seen_today: %s', q));
   -- has_number
   q := (SELECT string_agg(p.has_number::text, ',' ORDER BY p.full_name)
-          FROM private.staff_alert_people(r0, ts) p WHERE p.user_id IN (p1, u_nonum));
+          FROM private.staff_alert_people(r0, ts, 'Asia/Dubai') p WHERE p.user_id IN (p1, u_nonum));
   n := n + 1; failed := failed || pg_temp.sa_ok(q = 'false,true', format('has_number (nonum, p1): %s', q));
 
   -- ---------- 5. preview ----------
@@ -654,6 +672,123 @@ BEGIN
     'ERROR 22023 too_many_rules:%');
   n := n + 1; failed := failed || pg_temp.sa_check('the 50 rules were not kept',
     NULL, NULL, format('SELECT count(*)::text FROM staff_alert_rules WHERE account_id = %L', b_acct), '50');
+
+  -- ---------- 16. CRM use is an 'online' heartbeat, not an open tab ----------
+  -- The trigger stamps last_online_at on 'online' and keeps it on 'away';
+  -- whatever the writer passes is ignored.
+  INSERT INTO member_presence (user_id, account_id, status, last_seen_at, last_online_at)
+  VALUES (u_agent, a_acct, 'online', now(), '2000-01-01');
+  n := n + 1; failed := failed || pg_temp.sa_check('an online heartbeat did not stamp last_online_at with now()',
+    NULL, NULL, format('SELECT (last_online_at = now())::text FROM member_presence WHERE user_id = %L AND account_id = %L', u_agent, a_acct), 'true');
+  UPDATE member_presence SET status = 'away', last_online_at = '2000-01-01'
+   WHERE user_id = u_agent AND account_id = a_acct;
+  n := n + 1; failed := failed || pg_temp.sa_check('an away heartbeat did not keep last_online_at',
+    NULL, NULL, format('SELECT (last_online_at = now())::text FROM member_presence WHERE user_id = %L AND account_id = %L', u_agent, a_acct), 'true');
+  -- p3 only left a tab open on D: last_seen_at is fresh, last_online_at is not.
+  rr := r0; rr.kind := 'crm';
+  q := pg_temp.sa_obs(rr, pg_temp.sa_at(d, '10:35'), p3);
+  n := n + 1; failed := failed || pg_temp.sa_ok(q = '0', format('crm: a tab left open counted as using the CRM: %s', q));
+  rr := r0; rr.only_if_seen_today := true;
+  q := pg_temp.sa_obs(rr, pg_temp.sa_at(d, '10:35'), p3);
+  n := n + 1; failed := failed || pg_temp.sa_ok(q = 'out', format('only_if_seen_today: a tab left open counted as seen today: %s', q));
+
+  -- ---------- 17. the zone is not looked up in pg_timezone_names ----------
+  n := n + 1; failed := failed || pg_temp.sa_ok(NOT EXISTS (
+      SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'private'::regnamespace
+         AND p.proname LIKE 'staff_alert%' AND p.prosrc ILIKE '%pg_timezone_names%'),
+    'a private staff_alert function scans pg_timezone_names');
+
+  -- ---------- 17b. the count steps run once, not once per person ----------
+  -- Read once inside the per-person SELECT, an inlined CTE re-runs for
+  -- every person (870 ms against 20 ms for 66 people, production copy).
+  n := n + 1; failed := failed || pg_temp.sa_ok(EXISTS (
+      SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'private'::regnamespace
+         AND p.proname = 'staff_alert_people'
+         AND p.prosrc ~ 'call_counts AS MATERIALIZED \('
+         AND p.prosrc ~ 'message_counts AS MATERIALIZED \('),
+    'staff_alert_people: a count step is not MATERIALIZED (it would run once per person)');
+
+  -- ---------- 18. a send keeps the number of its first claim ----------
+  -- The older queued sends have expired by D+3, so only s_pin is due.
+  ALTER TABLE whatsapp_config DISABLE TRIGGER whatsapp_config_personal_guard;
+  INSERT INTO whatsapp_config (id, user_id, account_id, phone_number_id, access_token, is_personal, is_primary, provider)
+  VALUES (wc_ok2, u_owner, a_acct, 'sa415-ok2', 'x', false, false, 'whapi');
+  ALTER TABLE whatsapp_config ENABLE TRIGGER whatsapp_config_personal_guard;
+  UPDATE staff_alert_rules SET channel_id = wc_ok WHERE id = rt_id;
+  ts := pg_temp.sa_at(d + 3, '10:35');
+  INSERT INTO staff_alert_sends (id, account_id, rule_id, rule_name, user_id, local_date, status, attempts, next_attempt_at, created_at)
+  VALUES (s_pin, a_acct, rt_id, 'x', p4, d + 3, 'queued', 0, ts, ts);
+  q := 'SELECT coalesce(string_agg(send_id || '':'' || coalesce(channel_id::text, ''-''), '',''), ''none'') FROM staff_alert_claim_sends(20, %L)';
+  x := 'SELECT staff_alert_finish(%L, ''retry'', NULL, NULL, ''gateway_unavailable'', %L)';
+  n := n + 1; failed := failed || pg_temp.sa_check('the first claim did not hand out the rule''s number',
+    'service_role', NULL, format(q, ts + interval '1 minute'), s_pin::text || ':' || wc_ok::text);
+  n := n + 1; failed := failed || pg_temp.sa_check('the first claim did not pin the number on the send',
+    NULL, NULL, format('SELECT coalesce(channel_id::text, ''-'') FROM staff_alert_sends WHERE id = %L', s_pin), wc_ok::text);
+  n := n + 1; failed := failed || pg_temp.sa_check('a retry after the first claim was not requeued',
+    'service_role', NULL, format(x, s_pin, ts + interval '2 minutes'), 'queued');
+  UPDATE staff_alert_rules SET channel_id = wc_ok2 WHERE id = rt_id;
+  n := n + 1; failed := failed || pg_temp.sa_check('a retry went out through the number the rule was switched to',
+    'service_role', NULL, format(q, ts + interval '3 minutes'), s_pin::text || ':' || wc_ok::text);
+  n := n + 1; failed := failed || pg_temp.sa_check('a second retry was not requeued',
+    'service_role', NULL, format(x, s_pin, ts + interval '4 minutes'), 'queued');
+  DELETE FROM whatsapp_config WHERE id = wc_ok;
+  n := n + 1; failed := failed || pg_temp.sa_check('a retry after its number was deleted did not hand out no number',
+    'service_role', NULL, format(q, ts + interval '5 minutes'), s_pin::text || ':-');
+
+  -- ---------- 19. a cascade keeps the rule's stamps ----------
+  n := n + 1; failed := failed || pg_temp.sa_check('an admin could not save a rule with a number and a template',
+    'authenticated', u_admin,
+    format('INSERT INTO staff_alert_rules (id, account_id, name, channel_id, template_id) VALUES (%L, %L, ''sa415 cascade'', %L, %L)',
+      rf_id, a_acct, wc_ok2, tp_a), 'ok');
+  DELETE FROM whatsapp_config WHERE id = wc_ok2;
+  DELETE FROM message_templates WHERE id = tp_a;
+  n := n + 1; failed := failed || pg_temp.sa_check('deleting the rule''s number and template changed who saved it',
+    NULL, NULL, format('SELECT (created_by = %L AND updated_by = %L AND channel_id IS NULL AND template_id IS NULL)::text FROM staff_alert_rules WHERE id = %L',
+      u_admin, u_admin, rf_id), 'true');
+  -- A deleted login that saved a rule: its by-columns become NULL.
+  INSERT INTO auth.users (id, email) VALUES (u_cr, 'sa415-creator@example.invalid');
+  -- Its own provisioned workspace goes first (accounts.owner_user_id).
+  SELECT account_id INTO c_acct FROM profiles WHERE user_id = u_cr;
+  UPDATE profiles SET account_id = a_acct, account_role = 'admin' WHERE user_id = u_cr;
+  DELETE FROM accounts WHERE id = c_acct;
+  n := n + 1; failed := failed || pg_temp.sa_check('a second admin could not save a rule',
+    'authenticated', u_cr, format('INSERT INTO staff_alert_rules (id, account_id, name) VALUES (%L, %L, ''sa415 author'')', rc_id, a_acct), 'ok');
+  n := n + 1; failed := failed || pg_temp.sa_check('deleting the login that saved a rule failed',
+    NULL, NULL, format('DELETE FROM auth.users WHERE id = %L', u_cr), 'ok');
+  n := n + 1; failed := failed || pg_temp.sa_check('a deleted login stayed as the rule''s created_by/updated_by',
+    NULL, NULL, format('SELECT (created_by IS NULL AND updated_by IS NULL)::text FROM staff_alert_rules WHERE id = %L', rc_id), 'true');
+
+  -- ---------- 20. one failing rule does not stop the others ----------
+  INSERT INTO staff_alert_rules (id, account_id, name, enabled) VALUES (re_id, a_acct, 'sa415 fails', true);
+  EXECUTE $fn$
+    CREATE FUNCTION public.sa415_test_raise() RETURNS trigger LANGUAGE plpgsql AS $body$
+    BEGIN RAISE EXCEPTION 'sa415 test failure' USING ERRCODE = 'ZT416'; END $body$
+  $fn$;
+  EXECUTE format('CREATE TRIGGER sa415_test_raise BEFORE INSERT ON public.staff_alert_runs FOR EACH ROW WHEN (NEW.rule_id = %L::uuid) EXECUTE FUNCTION public.sa415_test_raise()', re_id);
+  -- D+5 is a Monday; p4 and p1 have made no call.
+  n := n + 1; failed := failed || pg_temp.sa_check('one failing rule stopped claim_due',
+    'service_role', NULL, format('SELECT staff_alert_claim_due(%L)::text', pg_temp.sa_at(d + 5, '10:35')), '2');
+  n := n + 1; failed := failed || pg_temp.sa_check('the other rule did not run beside a failing one',
+    NULL, NULL, format('SELECT string_agg(rule_id || '':'' || matched, '','') FROM staff_alert_runs WHERE rule_id IN (%L, %L) AND local_date = %L', rt_id, re_id, d + 5),
+    rt_id::text || ':2');
+  DROP TRIGGER sa415_test_raise ON public.staff_alert_runs;
+  DROP FUNCTION public.sa415_test_raise();
+
+  -- ---------- 21. the retention deletes use an index ----------
+  PERFORM set_config('enable_seqscan', 'off', true);
+  q := '';
+  FOR x IN EXECUTE format('EXPLAIN DELETE FROM public.staff_alert_sends s WHERE s.created_at < %L::timestamptz', ts) LOOP
+    q := q || x || ' ';
+  END LOOP;
+  n := n + 1; failed := failed || pg_temp.sa_ok(q LIKE '%staff_alert_sends_created_idx%',
+    format('the sends retention does not use staff_alert_sends_created_idx: %s', q));
+  q := '';
+  FOR x IN EXECUTE format('EXPLAIN DELETE FROM public.staff_alert_runs u WHERE u.ran_at < %L::timestamptz', ts) LOOP
+    q := q || x || ' ';
+  END LOOP;
+  n := n + 1; failed := failed || pg_temp.sa_ok(q LIKE '%staff_alert_runs_ran_idx%',
+    format('the runs retention does not use staff_alert_runs_ran_idx: %s', q));
+  PERFORM set_config('enable_seqscan', 'on', true);
 
   -- Undo every fixture; `failed` and `n` survive the rollback.
   RAISE EXCEPTION USING ERRCODE = 'ZT415', MESSAGE = 'verify-staff-alerts rollback';
