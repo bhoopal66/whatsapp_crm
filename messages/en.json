@@ -16670,5 +16670,57 @@
       "messages": "Hi {first_name}, it's {time} and you have sent {count} WhatsApp messages to customers today. Please follow up with your chats.",
       "crm": "Hi {first_name}, it's {time} and you haven't opened the CRM today. Please log in."
     }
+  },
+  "StaffAssistant": {
+    "title": "Staff assistant",
+    "readOnly": "Read-only: it looks things up but cannot send, change or export anything.",
+    "newChat": "New chat",
+    "conversation": "Conversation",
+    "empty": "Ask about a customer, a case or your tasks. It answers from the records you can open yourself. Try:",
+    "example1": "Find Asha from Acme and tell me where her case stands",
+    "example2": "Which documents are still missing for this customer?",
+    "example3": "What tasks do I have due today?",
+    "you": "You",
+    "assistant": "Assistant",
+    "lookedAt": "Looked at:",
+    "toolNotRead": "could not be read",
+    "limited": "It stopped at a safety limit, so this answer may be incomplete.",
+    "thinking": "Looking it up…",
+    "inputLabel": "Your question",
+    "placeholder": "Ask a question. Enter sends, Shift+Enter adds a line.",
+    "send": "Send",
+    "retry": "Try again",
+    "privacy": "Your question and the records it looks up are sent to your workspace's AI provider. Don't paste ID numbers or card numbers.",
+    "loading": "Loading…",
+    "loadFailed": "The staff assistant couldn't be loaded. Close it and try again.",
+    "offToggle": "The staff assistant is off. Switch it on to let staff ask it about customers, cases and their tasks.",
+    "offNotice": "The staff assistant is off. An admin can switch it on.",
+    "notForRole": "The staff assistant isn't available for your role.",
+    "toggleFailed": "Couldn't change the setting.",
+    "switch": {
+      "label": "Staff assistant for this workspace",
+      "hint": "Off by default. Answers staff questions from the records each person can open, using the workspace's own AI key (AI Agents → Assistant)."
+    },
+    "tools": {
+      "search_contacts": "Searched contacts",
+      "get_contact": "Contact",
+      "get_case_status": "Case status",
+      "list_missing_documents": "Missing documents",
+      "list_my_tasks": "Your tasks",
+      "get_chat_summary": "Recent messages",
+      "search_knowledge": "Approved answers",
+      "search_notes": "Staff notes"
+    },
+    "errors": {
+      "bad_request": "That question couldn't be sent. Shorten it, or start a new chat, and try again.",
+      "staff_assist_role": "The staff assistant isn't available for your role.",
+      "staff_assist_off": "The staff assistant is off. An admin can switch it on.",
+      "rate_limited": "Too many questions at once. Wait a minute and try again.",
+      "ai_not_configured": "AI isn't set up yet. An admin can add a key in AI Agents → Assistant.",
+      "key_decrypt_failed": "The workspace's AI key can't be read. An admin needs to enter it again in AI Agents → Assistant.",
+      "ai_spend_cap": "Today's AI spend limit for this workspace has been reached. Try again tomorrow.",
+      "ai_failed": "The AI couldn't answer this time. Try again.",
+      "generic": "The staff assistant couldn't answer. Try again."
+    }
   }
 }
