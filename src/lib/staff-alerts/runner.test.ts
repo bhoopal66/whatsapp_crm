@@ -1,0 +1,342 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
+
+import {
+  runStaffAlerts,
+  type ClaimedStaffAlertSend,
+  type RunnerDeps,
+} from './runner';
+import type { StaffAlertSendOutcome, StaffAlertSendRequest } from './send';
+
+const NOW = new Date('2026-12-11T06:30:00Z');
+
+function row(over: Partial<ClaimedStaffAlertSend> = {}): ClaimedStaffAlertSend {
+  return {
+    send_id: 's1',
+    account_id: 'acc-1',
+    user_id: 'u1',
+    full_name: 'Sara Ali',
+    phone: '971501234567',
+    observed_count: 0,
+    local_date: '2026-12-11',
+    attempts: 0,
+    rule_id: 'r1',
+    rule_name: 'Calls',
+    kind: 'calls',
+    check_time: '10:30:00',
+    count_from: '00:00:00',
+    min_count: 1,
+    channel_id: 'ch-1',
+    message_text: 'Hi {first_name}',
+    template_id: null,
+    template_params: [],
+    ...over,
+  };
+}
+
+function channel(
+  id: string,
+  accountId: string,
+  provider: WhatsAppChannel['provider'] = 'whapi'
+) {
+  return {
+    id,
+    accountId,
+    provider,
+    status: 'connected',
+    isPersonal: false,
+  } as WhatsAppChannel;
+}
+
+function fakeDb(opts: {
+  rows: ClaimedStaffAlertSend[];
+  dueError?: boolean;
+  sendsError?: boolean;
+  finishError?: string;
+  templates?: unknown[];
+  templateError?: boolean;
+}) {
+  const finishes: Record<string, unknown>[] = [];
+  const templateReads: unknown[] = [];
+  const rpc = vi.fn(async (fn: string, args: Record<string, unknown>) => {
+    if (fn === 'staff_alert_claim_due')
+      return opts.dueError
+        ? { data: null, error: { message: 'boom' } }
+        : { data: 2, error: null };
+    if (fn === 'staff_alert_claim_sends')
+      return opts.sendsError
+        ? { data: null, error: { message: 'boom' } }
+        : { data: opts.rows, error: null };
+    if (fn === 'staff_alert_finish') {
+      finishes.push(args);
+      if (args.p_send_id === opts.finishError)
+        return { data: null, error: { message: 'nope' } };
+      return { data: 'ok', error: null };
+    }
+    throw new Error(`unexpected rpc ${fn}`);
+  });
+  const from = vi.fn((table: string) => {
+    expect(table).toBe('message_templates');
+    return {
+      select: () => ({
+        in: async (_c: string, ids: unknown) => {
+          templateReads.push(ids);
+          return opts.templateError
+            ? { data: null, error: { message: 'down' } }
+            : { data: opts.templates ?? [], error: null };
+        },
+      }),
+    };
+  });
+  return {
+    db: { rpc, from } as unknown as SupabaseClient,
+    rpc,
+    from,
+    finishes,
+    templateReads,
+  };
+}
+
+function deps(over: Partial<RunnerDeps> = {}) {
+  const sent: StaffAlertSendRequest[] = [];
+  const d: RunnerDeps = {
+    now: () => NOW,
+    sleep: vi.fn(async () => {}),
+    loadChannels: vi.fn(async (_db, accountId: string) =>
+      [channel('ch-1', 'acc-1'), channel('ch-2', 'acc-2', 'meta')].filter(
+        (c) => c.accountId === accountId
+      )
+    ),
+    send: vi.fn(
+      async (req: StaffAlertSendRequest): Promise<StaffAlertSendOutcome> => {
+        sent.push(req);
+        return { outcome: 'sent', text: 'Hi', messageId: `wa-${sent.length}` };
+      }
+    ),
+    ...over,
+  };
+  return { d, sent };
+}
+
+describe('runStaffAlerts', () => {
+  it('claims due rules, then sends, and finishes each send', async () => {
+    const f = fakeDb({ rows: [row()] });
+    const { d, sent } = deps();
+    expect(await runStaffAlerts(f.db, d)).toEqual({
+      queued: 2,
+      sent: 1,
+      failed: 0,
+      skipped: 0,
+      retried: 0,
+    });
+    expect(f.rpc.mock.calls.map((c) => c[0])).toEqual([
+      'staff_alert_claim_due',
+      'staff_alert_claim_sends',
+      'staff_alert_finish',
+    ]);
+    expect(f.rpc.mock.calls[1][1]).toEqual({
+      p_limit: 20,
+      p_now: NOW.toISOString(),
+    });
+    expect(sent[0]).toMatchObject({
+      accountId: 'acc-1',
+      phone: '971501234567',
+      idempotencyKey: 'staff-alert:s1',
+      vars: expect.objectContaining({
+        first_name: 'Sara',
+        time: '10:30',
+        date: '11/12/2026',
+      }),
+    });
+    expect(f.finishes[0]).toEqual({
+      p_send_id: 's1',
+      p_outcome: 'sent',
+      p_message_text: 'Hi',
+      p_provider_message_id: 'wa-1',
+      p_error: null,
+      p_retry_at: null,
+    });
+  });
+
+  it('a failed claim throws', async () => {
+    await expect(
+      runStaffAlerts(fakeDb({ rows: [], dueError: true }).db, deps().d)
+    ).rejects.toThrow(/claim_due/);
+    await expect(
+      runStaffAlerts(fakeDb({ rows: [], sendsError: true }).db, deps().d)
+    ).rejects.toThrow(/claim_sends/);
+  });
+
+  it('loads channels once per account and templates once', async () => {
+    const rows = [
+      row({ send_id: 'a', template_id: null }),
+      row({
+        send_id: 'b',
+        account_id: 'acc-2',
+        channel_id: 'ch-2',
+        template_id: 'tpl-1',
+        template_params: ['name'],
+      }),
+      row({ send_id: 'c' }),
+      row({
+        send_id: 'd',
+        account_id: 'acc-2',
+        channel_id: 'ch-2',
+        template_id: 'tpl-1',
+      }),
+    ];
+    const f = fakeDb({
+      rows,
+      templates: [{ id: 'tpl-1', account_id: 'acc-2' }],
+    });
+    const { d, sent } = deps();
+    await runStaffAlerts(f.db, d);
+    expect(d.loadChannels).toHaveBeenCalledTimes(2);
+    expect(f.templateReads).toEqual([['tpl-1']]);
+    expect(sent.map((s) => s.accountId)).toEqual([
+      'acc-1',
+      'acc-1',
+      'acc-2',
+      'acc-2',
+    ]);
+    expect(sent[2].template).toMatchObject({ id: 'tpl-1' });
+    expect(sent[2].templateParams).toEqual(['name']);
+  });
+
+  it('waits between two sends on one linked-device number only', async () => {
+    const rows = [
+      row({ send_id: 'a' }),
+      row({ send_id: 'b' }),
+      row({ send_id: 'm1', account_id: 'acc-2', channel_id: 'ch-2' }),
+      row({ send_id: 'm2', account_id: 'acc-2', channel_id: 'ch-2' }),
+    ];
+    const { d } = deps();
+    await runStaffAlerts(fakeDb({ rows }).db, d);
+    expect(d.sleep).toHaveBeenCalledTimes(1);
+    expect(d.sleep).toHaveBeenCalledWith(1000);
+  });
+
+  it('a retry is requeued two minutes on', async () => {
+    const f = fakeDb({ rows: [row()] });
+    const { d } = deps({
+      send: async () => ({
+        outcome: 'retry',
+        text: 'Hi',
+        error: 'gateway_unavailable: down',
+      }),
+    });
+    expect(await runStaffAlerts(f.db, d)).toMatchObject({ retried: 1 });
+    expect(f.finishes[0]).toMatchObject({
+      p_outcome: 'retry',
+      p_error: 'gateway_unavailable: down',
+      p_provider_message_id: null,
+      p_retry_at: new Date(NOW.getTime() + 120_000).toISOString(),
+    });
+  });
+
+  it('one failure never stops the others', async () => {
+    const rows = [
+      row({ send_id: 'a' }),
+      row({ send_id: 'b' }),
+      row({ send_id: 'c' }),
+    ];
+    const f = fakeDb({ rows, finishError: 'a' });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let n = 0;
+    const { d } = deps({
+      send: async () => {
+        n += 1;
+        if (n === 2) throw new Error('kaboom');
+        return { outcome: 'skipped', text: null, error: 'number_daily_limit' };
+      },
+    });
+    expect(await runStaffAlerts(f.db, d)).toMatchObject({
+      skipped: 2,
+      failed: 1,
+    });
+    expect(f.finishes.map((x) => [x.p_send_id, x.p_outcome])).toEqual([
+      ['a', 'skipped'],
+      ['b', 'failed'],
+      ['c', 'skipped'],
+    ]);
+    expect(f.finishes[1].p_error).toMatch(/^uncertain: /);
+    expect(error).toHaveBeenCalledWith(
+      '[staff-alerts] could not record send',
+      'a',
+      'nope'
+    );
+    error.mockRestore();
+  });
+
+  it('an account whose channels will not load fails its rows as channel_unusable', async () => {
+    const rows = [
+      row({ send_id: 'a' }),
+      row({ send_id: 'b', account_id: 'acc-2', channel_id: 'ch-2' }),
+    ];
+    const f = fakeDb({ rows });
+    const { d } = deps({
+      loadChannels: vi.fn(async (_db, accountId: string) => {
+        if (accountId === 'acc-1')
+          throw new Error('Could not load WhatsApp channels.');
+        return [channel('ch-2', 'acc-2', 'meta')];
+      }),
+    });
+    expect(await runStaffAlerts(f.db, d)).toMatchObject({ failed: 1, sent: 1 });
+    expect(f.finishes[0]).toMatchObject({
+      p_send_id: 'a',
+      p_outcome: 'failed',
+      p_error: 'channel_unusable: Could not load WhatsApp channels.',
+    });
+  });
+
+  it('a number that is gone fails channel_unusable; no number at all reaches the sender', async () => {
+    const rows = [
+      row({ send_id: 'a', channel_id: 'ch-9' }),
+      row({ send_id: 'b', channel_id: null }),
+    ];
+    const f = fakeDb({ rows });
+    const { d, sent } = deps();
+    await runStaffAlerts(f.db, d);
+    expect(f.finishes[0]).toMatchObject({
+      p_outcome: 'failed',
+      p_error: 'channel_unusable: the number is gone',
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].channel).toBeNull();
+  });
+
+  it('templates that cannot be read retry the rows that need one', async () => {
+    const rows = [
+      row({
+        send_id: 'a',
+        channel_id: 'ch-2',
+        account_id: 'acc-2',
+        template_id: 'tpl-1',
+      }),
+      row({ send_id: 'b' }),
+    ];
+    const f = fakeDb({ rows, templateError: true });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { d, sent } = deps();
+    expect(await runStaffAlerts(f.db, d)).toMatchObject({
+      retried: 1,
+      sent: 1,
+    });
+    expect(sent.map((s) => s.idempotencyKey)).toEqual(['staff-alert:b']);
+    error.mockRestore();
+  });
+
+  it('does nothing more when no send is claimed', async () => {
+    const f = fakeDb({ rows: [] });
+    expect(await runStaffAlerts(f.db, deps().d)).toEqual({
+      queued: 2,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      retried: 0,
+    });
+    expect(f.from).not.toHaveBeenCalled();
+  });
+});

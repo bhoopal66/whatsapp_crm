@@ -41,6 +41,7 @@ const h = vi.hoisted(() => ({
   notetaker: vi.fn(),
   docTick: vi.fn(),
   autoReviews: vi.fn(),
+  staffAlerts: vi.fn(),
   groupRetry: vi.fn(),
   personalHistory: vi.fn(),
   personalGroups: vi.fn(),
@@ -192,6 +193,9 @@ vi.mock('@/lib/doc-reading/server', () => ({
 vi.mock('@/lib/agent-reviews/auto-server', () => ({
   runAutoReviewsNow: h.autoReviews,
 }));
+vi.mock('@/lib/staff-alerts/runner', () => ({
+  runStaffAlerts: h.staffAlerts,
+}));
 vi.mock('@/lib/chat/file-cleanup', () => ({ runChatFileSweep: h.chatFiles }));
 vi.mock('@/lib/whatsapp/inbound-media-retry', () => ({
   runInboundMediaRetry: h.mediaRetry,
@@ -240,6 +244,7 @@ async function runAfter() {
 }
 
 const NO_REVIEWS = { done: 0, skipped: 0, retried: 0, failed: 0, paused: [] };
+const NO_ALERTS = { queued: 0, sent: 0, failed: 0, skipped: 0, retried: 0 };
 
 beforeEach(() => {
   process.env.AUTOMATION_CRON_SECRET = 's3cret';
@@ -278,6 +283,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ claimed: 0, settled: {}, stoppedEarly: false });
   h.autoReviews.mockReset().mockResolvedValue(NO_REVIEWS);
+  h.staffAlerts.mockReset().mockResolvedValue(NO_ALERTS);
   h.automsgNudges.mockReset().mockResolvedValue(0);
   h.personalHistory.mockReset().mockResolvedValue(undefined);
   h.personalGroups.mockReset().mockResolvedValue(undefined);
@@ -1993,6 +1999,54 @@ describe('GET /api/automations/cron — agent call reviews', () => {
     expect(error).toHaveBeenCalledWith(
       '[automations-cron] agent call reviews failed:',
       'TypeError'
+    );
+    log.mockRestore();
+    error.mockRestore();
+  });
+});
+
+describe('GET /api/automations/cron — staff alerts', () => {
+  it('runs after the response, at most once a minute', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    await GET(req());
+    expect(h.staffAlerts).not.toHaveBeenCalled();
+    await runAfter();
+    expect(h.staffAlerts).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:00:30Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.staffAlerts).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:01:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.staffAlerts).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs only when something happened, and never throws', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const lines = () =>
+      log.mock.calls.filter((c) => String(c[0]).includes('staff alerts'));
+    const tick = async (minute: string) => {
+      vi.setSystemTime(new Date(`2026-09-29T13:${minute}:00Z`));
+      await GET(req());
+      await runAfter();
+    };
+    await tick('00');
+    expect(lines()).toHaveLength(0);
+    h.staffAlerts.mockResolvedValueOnce({ ...NO_ALERTS, sent: 2 });
+    await tick('01');
+    expect(lines()).toHaveLength(1);
+    h.staffAlerts.mockRejectedValueOnce(new Error('claim failed'));
+    await tick('02');
+    expect(error).toHaveBeenCalledWith(
+      '[automations-cron] staff alerts failed:',
+      'claim failed'
     );
     log.mockRestore();
     error.mockRestore();
