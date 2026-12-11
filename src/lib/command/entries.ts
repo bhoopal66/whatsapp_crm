@@ -1,6 +1,7 @@
 import {
   Keyboard,
   Megaphone,
+  Sparkles,
   UserPlus,
   Video,
   type LucideIcon,
@@ -22,8 +23,10 @@ import {
 import {
   canCreateMeetings,
   canSendMessages,
+  canUseChatAssistant,
   type AccountRole,
 } from '@/lib/auth/roles';
+import { canToggleChatAssist } from '@/lib/chat-assist/gate';
 
 /** Which message namespace a label key lives in. */
 export type LabelNs = 'Sidebar' | 'Settings' | 'CommandBar';
@@ -41,7 +44,7 @@ export interface CommandEntry {
   /** Where it goes. Absent for in-app commands (see `run`). */
   href?: string;
   /** An in-app command instead of a link. */
-  run?: 'shortcuts';
+  run?: 'shortcuts' | 'staffAssistant';
   /** Shown only once the person has typed something. */
   searchOnly?: boolean;
 }
@@ -157,19 +160,53 @@ export function settingEntries(
 }
 
 /**
+ * Whether the bar offers the staff assistant (`lib/staff-assist`): a role
+ * that may use the Assistant panels (agent and up, never a bank guest),
+ * outside a restricted department, and only while the workspace's switch
+ * is on. Owners and admins see it either way: the panel is where they
+ * switch it on. `switchOn` is null while unknown, so only they see it then.
+ * The route refuses all the same; this only keeps a dead end off the bar.
+ */
+export function staffAssistantEntryVisible(
+  role: AccountRole | null,
+  salesRestricted: boolean,
+  switchOn: boolean | null
+): boolean {
+  if (!role || salesRestricted || !canUseChatAssistant(role)) return false;
+  return switchOn === true || canToggleChatAssist(role);
+}
+
+/**
  * Everything the bar can offer this person: pages, then actions, then
  * Settings sections. Nothing the role cannot open is ever built, so the
  * component has no filtering of its own to get wrong.
  */
 export function buildCommandEntries(
   ctx: CommandRoleContext,
-  salesRestricted: boolean
+  salesRestricted: boolean,
+  staffAssistantOn: boolean | null = null
 ): CommandEntry[] {
   const pages = visibleNavEntries(ctx);
   const hrefs = new Set(pages.map((p) => p.href as string));
+  const staffAssistant: CommandEntry[] = staffAssistantEntryVisible(
+    ctx.role,
+    salesRestricted,
+    staffAssistantOn
+  )
+    ? [
+        {
+          id: 'action:staff-assistant',
+          kind: 'action',
+          label: { ns: 'CommandBar', key: 'actions.staffAssistant' },
+          icon: Sparkles,
+          run: 'staffAssistant',
+        },
+      ]
+    : [];
   return [
     ...pages,
     ...actionEntries(ctx, hrefs),
+    ...staffAssistant,
     ...settingEntries(ctx.role, salesRestricted),
     // Help is for everyone who can open the bar.
     {

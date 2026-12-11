@@ -283,6 +283,48 @@ describe('role gating', () => {
   });
 });
 
+describe('staff assistant entry', () => {
+  const has = (
+    role: AccountRole | null,
+    on: boolean | null,
+    restricted = false
+  ) =>
+    buildCommandEntries(
+      { role, nav: { salesRestricted: restricted } },
+      restricted,
+      on
+    ).some((e) => e.id === 'action:staff-assistant');
+
+  it('is offered to agents and up while the switch is on', () => {
+    for (const role of ['agent', 'team_leader', 'admin', 'owner'] as const)
+      expect(has(role, true)).toBe(true);
+  });
+
+  it('never to a viewer, a bank guest, a restricted department, or while loading', () => {
+    expect(has('viewer', true)).toBe(false);
+    expect(has('bank_guest', true)).toBe(false);
+    expect(has('agent', true, true)).toBe(false);
+    expect(has(null, true)).toBe(false);
+  });
+
+  it('while off or unknown, only to those who can switch it on', () => {
+    expect(has('agent', false)).toBe(false);
+    expect(has('team_leader', null)).toBe(false);
+    expect(has('admin', false)).toBe(true);
+    expect(has('owner', null)).toBe(true);
+  });
+
+  it('opens the panel in place, not a page', () => {
+    const entry = buildCommandEntries(
+      { role: 'agent', nav: {} },
+      false,
+      true
+    ).find((e) => e.id === 'action:staff-assistant');
+    expect(entry?.run).toBe('staffAssistant');
+    expect(entry?.href).toBeUndefined();
+  });
+});
+
 describe('contact search helpers', () => {
   it('needs two characters', () => {
     expect(isSearchable('a')).toBe(false);

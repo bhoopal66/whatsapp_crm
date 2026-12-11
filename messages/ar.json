@@ -13662,7 +13662,8 @@
       "newBroadcast": "حملة جديدة",
       "addContact": "إضافة جهة اتصال",
       "newMeeting": "اجتماع جديد",
-      "shortcuts": "اختصارات لوحة المفاتيح"
+      "shortcuts": "اختصارات لوحة المفاتيح",
+      "staffAssistant": "اسأل مساعد الموظفين"
     },
     "unnamed": "جهة اتصال بلا اسم",
     "chatWith": "فتح محادثة مع {name}",

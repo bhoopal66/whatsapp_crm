@@ -6,6 +6,7 @@ import { CornerDownLeft, MessageSquare, Search, UserRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+import { StaffAssistantPanel } from '@/components/assist/staff-assistant-panel';
 import { ShortcutsDialog } from '@/components/command/shortcuts-dialog';
 import { useModifierKeyName } from '@/components/command/use-modifier-key';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -15,6 +16,8 @@ import { useBrainNav } from '@/hooks/use-brain-nav';
 import { useCallsNav } from '@/hooks/use-calls-nav';
 import { useHrTeamNav } from '@/hooks/use-hr-team-nav';
 import { useReportNav } from '@/hooks/use-report-nav';
+import { canUseChatAssistant } from '@/lib/auth/roles';
+import { cachedQuery } from '@/lib/client-cache';
 import {
   chatHref,
   COMMAND_SEARCH_DEBOUNCE_MS,
@@ -49,7 +52,7 @@ interface Row {
   label: string;
   caption?: string;
   href?: string;
-  run?: 'shortcuts';
+  run?: 'shortcuts' | 'staffAssistant';
 }
 
 function anotherDialogIsOpen(): boolean {
@@ -73,6 +76,7 @@ export function CommandBar() {
   const router = useRouter();
   const mod = useModifierKeyName();
   const {
+    accountId,
     accountRole,
     profileLoading,
     salesRestricted,
@@ -85,6 +89,13 @@ export function CommandBar() {
   const reportKeys = useReportNav();
 
   const role = profileLoading ? null : accountRole;
+  // The staff assistant's switch, only to decide whether the bar offers
+  // it (`staffAssistantEntryVisible`); null while unknown. Read once a
+  // minute per workspace at most, and only the workspace-wide flag is
+  // kept, so the cache key names the whole question.
+  const [staffAssistantOn, setStaffAssistantOn] = useState<boolean | null>(
+    null
+  );
   const entries = useMemo(
     () =>
       buildCommandEntries(
@@ -99,10 +110,12 @@ export function CommandBar() {
             reportKeys,
           },
         },
-        salesRestricted
+        salesRestricted,
+        staffAssistantOn
       ),
     [
       role,
+      staffAssistantOn,
       callsNav.visible,
       brainOn,
       salesRestricted,
@@ -121,6 +134,29 @@ export function CommandBar() {
 
   const [open, setOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const mayUseStaffAssistant =
+    role !== null && !salesRestricted && canUseChatAssistant(role);
+  useEffect(() => {
+    if (!open || !mayUseStaffAssistant || !accountId) return;
+    let live = true;
+    cachedQuery(`staff-assist-switch:${accountId}`, 60_000, async () => {
+      const res = await fetch('/api/assist/staff/settings');
+      if (!res.ok) throw new Error(`staff assistant switch: ${res.status}`);
+      const body = (await res.json()) as { enabled?: unknown };
+      return body.enabled === true;
+    }).then(
+      (on) => {
+        if (live) setStaffAssistantOn(on);
+      },
+      () => {
+        if (live) setStaffAssistantOn(null);
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, mayUseStaffAssistant, accountId]);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [contacts, setContacts] = useState<ContactResult[]>([]);
@@ -291,6 +327,7 @@ export function CommandBar() {
   function choose(row: Row) {
     setOpen(false);
     if (row.run === 'shortcuts') setHelpOpen(true);
+    else if (row.run === 'staffAssistant') setAssistantOpen(true);
     else if (row.href) router.push(row.href);
   }
 
@@ -455,6 +492,10 @@ export function CommandBar() {
         open={helpOpen}
         onOpenChange={setHelpOpen}
         rows={listShortcuts(pageHrefs)}
+      />
+      <StaffAssistantPanel
+        open={assistantOpen}
+        onOpenChange={setAssistantOpen}
       />
     </>
   );

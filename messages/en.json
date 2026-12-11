@@ -13662,7 +13662,8 @@
       "newBroadcast": "New broadcast",
       "addContact": "Add contact",
       "newMeeting": "New meeting",
-      "shortcuts": "Keyboard shortcuts"
+      "shortcuts": "Keyboard shortcuts",
+      "staffAssistant": "Ask the staff assistant"
     },
     "unnamed": "Unnamed contact",
     "chatWith": "Open chat with {name}",

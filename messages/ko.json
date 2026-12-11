@@ -13662,7 +13662,8 @@
       "newBroadcast": "새 브로드캐스트",
       "addContact": "연락처 추가",
       "newMeeting": "새 회의",
-      "shortcuts": "키보드 단축키"
+      "shortcuts": "키보드 단축키",
+      "staffAssistant": "직원 어시스턴트에게 묻기"
     },
     "unnamed": "이름 없는 연락처",
     "chatWith": "{name}님과의 채팅 열기",
@@ -15714,7 +15715,7 @@
     "callTranscription": "통화 전사",
     "brainTests": "채팅 테스트",
     "callReviews": "통화 평가",
-    "staffAssistant": "직원 도우미",
+    "staffAssistant": "직원 어시스턴트",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
