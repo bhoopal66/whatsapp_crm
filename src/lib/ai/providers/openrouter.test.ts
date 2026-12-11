@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_OUTPUT_TOKENS } from '../defaults';
+import { MAX_OUTPUT_TOKENS, OPENAI_REASONING_TOKENS } from '../defaults';
 import { usageMicros } from '../model-prices';
 import { generateOpenRouter, OPENROUTER_CHAT_URL } from './openrouter';
 import type { ProviderArgs } from './shared';
@@ -80,12 +80,16 @@ describe('the OpenRouter request', () => {
     expect(sent().body.reasoning).toEqual({ effort: 'low', exclude: true });
   });
 
-  it('caps the output with max_tokens', async () => {
+  it('caps the output with max_tokens, plus room for reasoning', async () => {
     await generateOpenRouter(base);
-    expect(sent().body.max_tokens).toBe(MAX_OUTPUT_TOKENS);
-    fetchMock.mockClear();
-    await generateOpenRouter({ ...base, maxTokens: 300 });
-    expect(sent().body.max_tokens).toBe(300);
+    expect(sent().body.max_tokens).toBe(
+      MAX_OUTPUT_TOKENS + OPENAI_REASONING_TOKENS
+    );
+  });
+
+  it('a tiny cap (the HR classifier) still leaves a reasoning model room to answer', async () => {
+    await generateOpenRouter({ ...base, maxTokens: 20 });
+    expect(sent().body.max_tokens).toBe(20 + OPENAI_REASONING_TOKENS);
   });
 
   it('sends the model id as given, the system prompt first', async () => {

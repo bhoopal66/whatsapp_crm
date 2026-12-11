@@ -14,7 +14,7 @@ export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
   openai: 'gpt-5.4-mini',
   anthropic: 'claude-haiku-4-5-20251001',
   deepseek: 'deepseek-flash',
-  openrouter: 'openai/gpt-oss-120b',
+  openrouter: 'moonshotai/kimi-k2.6',
   ollama: 'gemma4:9b',
 };
 
@@ -32,11 +32,15 @@ export const AI_TIER_DEFAULT_MODELS: Record<
   // DeepSeek has no smaller model than Flash, so the cheap tier is the
   // standard one (390).
   deepseek: { small: 'deepseek-flash', large: 'deepseek-v4-pro' },
-  // OpenRouter (413): open-weight models for the everyday tiers, Claude
-  // for the hard turns the router sends to the large one.
+  // OpenRouter (413): open-weight models, cheapest first. DeepSeek V4
+  // Flash for greetings and thanks, Kimi K2.6 for ordinary questions,
+  // DeepSeek V4 Pro (a reasoning model: the adapter asks for low effort
+  // and keeps the reasoning out of the answer) for the multi-part and
+  // negotiation turns the router sends to the large tier. OpenRouter's
+  // ids, which differ from other hosts' (`deepseek-ai/…` is not one).
   openrouter: {
-    small: 'openai/gpt-oss-20b',
-    large: 'anthropic/claude-sonnet-4.5',
+    small: 'deepseek/deepseek-v4-flash',
+    large: 'deepseek/deepseek-v4-pro',
   },
   // Ollama (413) usually serves one model: every tier is it until the
   // admin pulls and names others.

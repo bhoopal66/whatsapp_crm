@@ -69,8 +69,12 @@ export async function callProvider(
 
   // The owner's daily AI spend cap (360). A config without an account
   // (tests, a key check) is not checked, as with the transfer register.
+  // Nor is Ollama (413): the workspace's own server costs nothing per
+  // call, so a cap spent on cloud calls (or a cap check that fails) must
+  // not stop it, and nothing is held for it.
   const accountId = config.accountId;
-  if (!accountId) return dispatch(config.provider, providerArgs);
+  if (!accountId || config.provider === 'ollama')
+    return dispatch(config.provider, providerArgs);
   let db: SpendRpcClient;
   let decision: AiSpendDecision;
   try {

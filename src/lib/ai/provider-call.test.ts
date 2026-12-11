@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   openai: vi.fn(),
   anthropic: vi.fn(),
   deepseek: vi.fn(),
+  ollama: vi.fn(),
   assertAiTransfer: vi.fn(),
   rpc: vi.fn(),
 }));
@@ -17,6 +18,7 @@ vi.mock('./providers/anthropic', () => ({
 vi.mock('./providers/deepseek', () => ({
   generateDeepSeek: mocks.deepseek,
 }));
+vi.mock('./providers/ollama', () => ({ generateOllama: mocks.ollama }));
 vi.mock('./admin-client', () => ({
   supabaseAdmin: () => ({ rpc: mocks.rpc }),
 }));
@@ -164,6 +166,19 @@ describe('the daily AI spend cap', () => {
       ['send_protection_spend_add', 1_000, null],
       ['send_protection_spend_refund', 1_000, undefined],
     ]);
+  });
+
+  it('Ollama costs nothing: no cap read, nothing held, even when the cap is spent', async () => {
+    mocks.ollama
+      .mockReset()
+      .mockResolvedValue({ text: 'ok', usage: null, truncated: false });
+    mocks.rpc.mockImplementation(capped(false));
+    const config = { ...CONFIG, provider: 'ollama' as const, apiKey: '' };
+    await call({ config, model: 'gemma4:9b' });
+    expect(mocks.ollama).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    // Still asked of the transfer register, under 'ollama'.
+    expect(mocks.assertAiTransfer.mock.calls[0][0].provider).toBe('ollama');
   });
 
   it('a config without an account is not checked', async () => {

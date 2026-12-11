@@ -45,8 +45,8 @@ Two cheaper routes for the Assistant itself:
 - **OpenRouter**: one key (`sk-or-v1-…`, from openrouter.ai/keys) in
   front of hundreds of models, many of them open-weight models far
   cheaper than the first-party ones. Name a model by its OpenRouter id,
-  maker first: `openai/gpt-oss-120b` (the default), `openai/gpt-oss-20b`
-  (Small), `anthropic/claude-sonnet-4.5` (Large), or any other from
+  maker first: `moonshotai/kimi-k2.6` (the default), `deepseek/deepseek-v4-flash`
+  (Small), `deepseek/deepseek-v4-pro` (Large), or any other from
   openrouter.ai/models. Check a model's tool and language support and its
   live price there; prices move weekly and vary by host.
   - The CRM asks OpenRouter to route **only to hosts that do not store or
@@ -95,8 +95,8 @@ Settings → AI Agents → Assistant has three models:
 For a DeepSeek account (migration 390) Small and Standard default to
 `deepseek-flash` (DeepSeek has no smaller model) and Large to
 `deepseek-v4-pro`. An OpenRouter account (413) defaults to
-`openai/gpt-oss-20b`, `openai/gpt-oss-120b` and
-`anthropic/claude-sonnet-4.5`; an Ollama account to `gemma4:9b` in every
+`deepseek/deepseek-v4-flash`, `moonshotai/kimi-k2.6` and
+`deepseek/deepseek-v4-pro`; an Ollama account to `gemma4:9b` in every
 tier.
 
 Migration 077 fills Small and Large once for existing accounts, from the
