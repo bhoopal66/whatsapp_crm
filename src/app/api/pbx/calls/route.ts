@@ -118,7 +118,7 @@ export async function GET(request: Request) {
     const q = parseCallListQuery(new URL(request.url).searchParams);
     if (typeof q === 'string') return fail(q);
     if (!canListCallScope(ctx.role, q.scope))
-      return fail('Only an owner or admin can list unrouted calls', 403);
+      return fail('Only a superadmin or admin can list unrouted calls', 403);
 
     // The Calls page shows people's calls: an agent their own, a team
     // leader their teams', an admin or a call reviewer (198) everyone's.

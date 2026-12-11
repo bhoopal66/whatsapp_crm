@@ -74,7 +74,7 @@ const IGNORABLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu;
 const ndCache = new Map<number, string>();
 /** ASCII value of a \p{Nd} code point. Unicode assigns decimal digits only in contiguous runs of whole groups of ten
  *  (0..9 ascending), so the value is the offset from the start of the run, mod 10. */
-function asciiDigit(cp: number): string {
+export function asciiDigit(cp: number): string {
   let d = ndCache.get(cp);
   if (d === undefined) {
     let start = cp;

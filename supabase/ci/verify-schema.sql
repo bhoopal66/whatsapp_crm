@@ -327,6 +327,16 @@ BEGIN
     RAISE EXCEPTION 'case_bank_commission is missing or its RLS is not forced — migration 411 did not apply';
   END IF;
 
+  -- 413: automatic call reviews are read through functions only.
+  IF (SELECT count(*) FROM pg_class
+      WHERE oid IN (to_regclass('public.agent_call_reviews'),
+                    to_regclass('public.agent_call_review_settings'))
+        AND relrowsecurity
+        AND NOT has_table_privilege('authenticated', oid,
+              'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')) <> 2 THEN
+    RAISE EXCEPTION 'agent_call_reviews or agent_call_review_settings is missing, has no RLS or is granted to authenticated — migration 413 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

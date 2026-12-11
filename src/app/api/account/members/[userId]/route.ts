@@ -153,7 +153,7 @@ export async function PATCH(
       return NextResponse.json(
         {
           error:
-            "Use POST /api/account/transfer-ownership to promote a member to owner",
+            "Use POST /api/account/transfer-ownership to promote a member to superadmin",
         },
         { status: 400 },
       );

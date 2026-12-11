@@ -2159,3 +2159,12 @@ jobs:
       # Approved cases and counts those without a rate. Rolled back.
       - name: Verify bank commission rates (411)
         run: supabase db query --local --file supabase/ci/verify-bank-commission.sql
+
+      # Migration 413: automatic AI reviews of new agents' calls are off
+      # until an owner or admin switches them on; the sample is the three
+      # longest playable calls of a completed Dubai day in the first 30
+      # days; only the run holding a claim settles it; owners, admins, HR
+      # roles and the agent's leader read the scores, never the agent, and
+      # no client touches the tables or the job's functions. Rolled back.
+      - name: Verify automatic call reviews (413)
+        run: supabase db query --local --file supabase/ci/verify-agent-call-reviews.sql

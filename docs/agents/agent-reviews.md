@@ -1,6 +1,6 @@
 > Read this file before changing this area.
 
-### Agent reviews (`lib/agent-reviews/*`, `/agent-reviews`, 403)
+### Agent reviews (`lib/agent-reviews/*`, `/agent-reviews`, 403, 412, 413)
 
 - **Who.** A *new agent* is any live staff profile (not a bank guest)
   whose `profiles.created_at` is within 30 days. Their *team leader*
@@ -81,4 +81,63 @@
   transcript only when the review carries AI text; without it the call's
   recording must be playable (or its transcript readable), else
   `recording_unavailable`. 403 carries 412's two function bodies, so
-  re-applying 403 never undoes 412: change both together.
+  re-applying 403 never undoes 412: change both together. The screen's
+  order is `pickList`: calls of under a minute last. Both lists sort
+  first (`OFFSET 0`) and ask `pbx_can_view_call` /
+  `agent_review_can_open_chat` only until 50 pass: at about 3 ms a call,
+  asking about every call took 3 s on real data.
+
+#### Automatic AI reviews (413, `lib/agent-reviews/auto-*.ts`)
+
+- **Two promises the owner was given.** A recording goes only to a
+  speech-to-text service on our own network: `readAutoReviewSetup` is the
+  job's only source of one, and `staysInHouse` refuses any public host
+  (`destination: 'own'` is just "not OpenAI"). Only masked text goes to the
+  AI: `buildCallAnalysisPrompt` masks it (`transcriptForModel`, which
+  starts with `maskSpokenNumbers`). Don't add a path around either.
+- **The job** (`runAutoReviews`, automations cron, every 5 minutes, one run
+  and one call at a time) picks, claims, writes down, scores and settles
+  through `agent_call_reviews_*` on the service role. It reads a transcript
+  without a `call_access_log` row because no person sees it; a person opens
+  the report through `/api/pbx/calls/{id}/analysis`, which logs first.
+- **The sample lives in SQL** (`agent_call_reviews_pick`): completed Dubai
+  days, 7 back, the three longest calls of 60 s or more per agent and day. A
+  skipped call is replaced, a failed one is not. `auto-types.ts` quotes the
+  figures for the screen: change both.
+- **`agent_call_reviews` holds no word of a call:** state, score, short
+  codes. The text is `call_transcripts` (357) and the report
+  `call_analyses` (402, `created_by` NULL), so both go with the recording.
+- **Whose fault.** What is not the call's fault (service down, key refused,
+  no balance, spend cap, transfer rule) gives the try back and stops the run
+  with a pause code the screen shows; what may be the call's counts as a
+  try, and three in a row stop the run too. Those calls then wait half an
+  hour or more, so `stillFailing` keeps that reason until a call gets
+  through: a run with nothing due proves nothing. The codes are in
+  `auto-types.ts`; each needs words in the three catalogues.
+- **Crashed over this recording, or not there?** A connection that breaks
+  off costs the call a try, because `serviceAnswers` asked first: while a
+  container starts, Docker resets connections to its port in the same way.
+  Before this a recording that crashed the service was first in every run.
+- **A restart waits for this job.** Next's exit waits for `after()` work and
+  the site is down meanwhile (systemd kills it after 90 s), so the job takes
+  `shutdownSignal()`, gives up on the speech service or the AI, and puts the
+  call back with its try. Whatever else it comes to wait for must do the same.
+- **No transcript of an erased recording.** `call_transcripts_refuse_erased`
+  (413) raises the foreign key's 23503, which `transcribeRecording` reads as
+  `gone`. Its row locks close the race with an erasure. They are taken as
+  every eraser and the legal hold take them, call, then recording, then
+  transcript: any other order deadlocks, and it is the erasure that fails.
+- **14 days, twice in 413.** `agent_call_review_overview()` counts as failed
+  only what `agent_call_review_retry_failed()` still puts back.
+- **Times that depend on each other.** A claim lasts 45 minutes (413), the
+  single-flight guard as long, and the run's last call must settle within
+  it: no call is claimed after 10 minutes, speech gets at most 25, the AI 2.
+  Speech also stays under the 30 minutes after which the phone-system step
+  takes a `working` transcript for abandoned.
+- **The score shown is the first one.** A person may analyse the call again,
+  which replaces the report; `agent_call_reviews.score` and the average do
+  not move, and the screen says so beside the newer report.
+- **Readers:** 403's readers of that agent's reviews, through
+  `agent_call_review_overview()` and `agent_call_review_calls()`; no call id
+  without `pbx_can_view_call`. Purpose and usage mode `call_review`.
+  `verify-agent-call-reviews.sql`.

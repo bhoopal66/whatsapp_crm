@@ -1053,6 +1053,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'conversion_settings',
             // 343: the in-chat AI assistant's per-workspace switch.
             'inbox_assistant_settings',
+            // 413: the automatic call reviews switch and why the job stopped.
+            'agent_call_review_settings',
             // 359: the workspace's Vexa server (URL, encrypted key, bot name).
             'notetaker_settings',
             'assignment_settings',
@@ -1175,6 +1177,11 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
           [
             'accounts',
             'account_invitations',
+            // 413: which of a new agent's calls were reviewed and the
+            // agent's scores. No word of the call and no customer: the
+            // text and the report are call_transcripts and call_analyses,
+            // erased with the recording.
+            'agent_call_reviews',
             'api_keys',
             'assignment_chat_limits',
             'assignment_rotation_state',

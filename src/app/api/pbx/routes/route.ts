@@ -123,7 +123,7 @@ export async function PUT(request: Request) {
       if (before.get(r.didNumber) === r.accountId) continue;
       if (!adminIds.has(r.accountId)) {
         return fail(
-          `${r.didNumber}: you can only route a number to a workspace where you are an owner or admin`,
+          `${r.didNumber}: you can only route a number to a workspace where you are a superadmin or admin`,
           403
         );
       }

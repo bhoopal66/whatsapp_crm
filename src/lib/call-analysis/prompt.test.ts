@@ -18,6 +18,29 @@ describe('buildCallAnalysisPrompt', () => {
     expect(sent).not.toContain('a@b.com');
   });
 
+  it('masks a number read out digit by digit', () => {
+    const p = buildCallAnalysisPrompt({
+      facts: FACTS,
+      transcript:
+        'मेरा नंबर ज़ीरो फाइव ज़ीरो वन टू थ्री फोर फाइव सिक्स सेवन है, पचास हज़ार दिरहम',
+      locale: 'en',
+    });
+    const sent = p.messages[0].content;
+    expect(sent).toContain('मेरा नंबर [NUMBER] है, पचास हज़ार दिरहम');
+    expect(sent).not.toContain('फाइव');
+  });
+
+  it('asks for no score when there is nothing to judge, on one fixed scale', () => {
+    const p = buildCallAnalysisPrompt({
+      facts: FACTS,
+      transcript: 'hello',
+      locale: 'en',
+    });
+    expect(p.messages[0].content).toContain('coaching is null when');
+    expect(p.messages[0].content).toContain('whatever the customer decided');
+    expect(p.systemPrompt).toContain('does not say who is speaking');
+  });
+
   it('describes the call by direction, day and length only', () => {
     const p = buildCallAnalysisPrompt({
       facts: FACTS,
@@ -64,5 +87,8 @@ describe('buildChatAnalysisPrompt', () => {
     expect(sent).toContain('Channel: WhatsApp');
     expect(sent).not.toContain('123 4567');
     expect(p.systemPrompt).toContain('marked "Agent"');
+    // A chat names its speakers, and the one picked is always judged.
+    expect(p.systemPrompt).not.toContain('does not say who is speaking');
+    expect(sent).not.toContain('coaching is null when');
   });
 });

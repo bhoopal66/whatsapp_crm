@@ -12,10 +12,30 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: the Owner role is now called Superadmin
+
+- **Everywhere people see it.** The top role of a workspace shows as **Superadmin** (Arabic المسؤول العام, Korean 슈퍼관리자): next to people's names in Members, Workspaces, team chat and the reports, and in the help texts and error messages that say who may do something. It can do exactly what Owner could.
+- **Unchanged:** the stored value is still `owner` (database, public API `role` fields and errors, API keys), so integrations and the MCP server need nothing. "Owner" still means the person a contact, chat, task, call or company belongs to, and the vault's own *super admin* role keeps its name.
+- No migration.
+
+### Added: automatic AI reviews of new agents' calls
+
+- **What it does.** Every day the app takes each new agent's three longest calls (at least a minute of talk) from their first 30 days, turns the recordings into text on your own server, and has the workspace's AI score the agent out of 10, with coaching and the usual call report. **Team → Agent reviews** shows each new agent's average, their last 7 days and every reviewed call with its report and recording.
+- **Switch it on there:** *Review new agents' calls automatically* (owners and admins; off by default). It starts with the last 7 days. The page says what is missing, and later what stopped the reviews and since when; they go on by themselves once that is put right.
+- **Who sees the scores:** owners, admins, HR, and team leaders for the agents of their teams. Never the agent. A report or recording opens only for someone who can open that call.
+- **A speech-to-text service of your own.** `scripts/speech-server` is new: English, Arabic, Hindi, Urdu, Malayalam, Tamil and calls that mix them, on the server's processor, in a container with no way out to the internet. Its README has the commands. Recordings never leave your network: automatic reviews refuse a service outside it.
+- **What the AI gets:** the text, without the customer's name or number from the CRM, and with phone and ID numbers masked, now also when they are read out in words; amounts, rates and dates stay readable. The same masking applies to **Summarise and suggest tasks** and **Analyse call**.
+- **Call analysis itself is better.** A long call's report was cut off and refused; it now has the room it needs. The score follows one fixed scale, and a call with nothing to judge (a voicemail, a wrong number) gets no score.
+- **AI usage** has a new line, *Call reviews*. They count towards the daily AI spending limit.
+- **Migration required:** `413_agent_call_reviews.sql` (needs 384, 402 and 403). Until it is applied the page shows only the team leaders' reviews. It also stops an erased recording from getting a new transcript. Then set up the speech service and `CALL_TRANSCRIBE_URL` / `CALL_TRANSCRIBE_API_KEY` (`.env.local.example`, `docs/agent-reviews.md`).
+
 ### Changed: agent reviews include calls without a transcript
 
 - **Team → Agent reviews** now offers a new agent's calls that have a playable recording, not only those with a transcript, so it works in a workspace without call transcripts. Picking a call shows its recording player; listen, then give your score and notes.
+- Calls of under a minute come last in the list, and each call shows its exact length.
+- An empty list no longer says that nobody has joined: a team leader sees only the new agents of their own teams.
 - **Analyse with AI** is offered for a call only when it has a transcript; a call without one is marked *recording only*. A review that carries the AI report still needs the transcript.
+- In Arabic, English names and the lists of a call's analysis stay beside their own lines.
 - **Migration required:** apply `supabase/migrations/412_agent_review_calls_without_transcript.sql` (needs 403).
 
 ### Changed: adding a contact asks for a name, and the phone starts with +971 5

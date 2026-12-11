@@ -158,6 +158,62 @@ BEGIN
        OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(r::jsonb -> 'calls') e
                        WHERE e ->> 'id' = k_none::text AND (e ->> 'has_transcript')::boolean IS FALSE) THEN
       failed := failed || ('412: the calls offered without a transcript are wrong: ' || r); END IF;
+    -- 412: 50 newer short calls do not push a call of a minute off the list.
+    BEGIN
+      INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at, talk_seconds)
+        SELECT a, 'var403-s' || i, 'outbound', u_new, 'answered', 'fetched', c_id, now() - make_interval(mins => i), 59 FROM generate_series(1, 50) i;
+      UPDATE calls SET talk_seconds = 60 WHERE id = k_none;
+      INSERT INTO call_recordings (call_id, account_id, storage_path, announcement_played)
+        SELECT c.id, a, 'account-' || a || '/var403/' || c.id || '.mp3', true FROM calls c
+         WHERE c.account_id = a AND c.pbx_call_id LIKE 'var403-s%';
+      r := pg_temp.var_try(u_tl, format('SELECT public.agent_review_candidates(%L)::text', u_new));
+      RAISE EXCEPTION 'VAR412_UNDO';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'VAR412_UNDO' THEN RAISE; END IF;
+    END;
+    n := n + 1;
+    IF jsonb_array_length(r::jsonb -> 'calls') <> 50 OR r NOT LIKE '%' || k_none || '%' THEN
+      failed := failed || ('412: short calls push a call of a minute off the list: ' || r); END IF;
+    -- 412: whether the leader may open a call or a chat takes milliseconds
+    -- each, so it is asked only until the list is full: 50 times here, with
+    -- more than 60 calls and 60 chats to choose from.
+    BEGIN
+      INSERT INTO calls (account_id, pbx_call_id, direction, user_id, status, recording_state, contact_id, started_at, talk_seconds)
+        SELECT a, 'var403-t' || i, 'outbound', u_new, 'answered', 'fetched', c_id, now() - make_interval(mins => i), 90 FROM generate_series(1, 60) i;
+      INSERT INTO call_recordings (call_id, account_id, storage_path, announcement_played)
+        SELECT c.id, a, 'account-' || a || '/var403/' || c.id || '.mp3', true FROM calls c
+         WHERE c.account_id = a AND c.pbx_call_id LIKE 'var403-t%';
+      INSERT INTO contacts (account_id, user_id, phone, name)
+        SELECT a, u_new, '9715011' || (40300 + i), 'var403 customer t' || i FROM generate_series(1, 60) i;
+      INSERT INTO conversations (account_id, user_id, contact_id)
+        SELECT a, u_new, c.id FROM contacts c WHERE c.account_id = a AND c.name LIKE 'var403 customer t%';
+      INSERT INTO messages (conversation_id, sender_type, sender_id, content_text)
+        SELECT x.id, 'agent', u_new, 'var403 t' FROM conversations x JOIN contacts c ON c.id = x.contact_id
+         WHERE x.account_id = a AND c.name LIKE 'var403 customer t%';
+      EXECUTE $fn$
+        CREATE OR REPLACE FUNCTION public.pbx_can_view_call(p_call public.calls) RETURNS boolean LANGUAGE plpgsql STABLE AS $body$
+        BEGIN
+          PERFORM set_config('var412.calls', (coalesce(nullif(current_setting('var412.calls', true), ''), '0')::int + 1)::text, true);
+          RETURN true;
+        END $body$
+      $fn$;
+      EXECUTE $fn$
+        CREATE OR REPLACE FUNCTION public.agent_review_can_open_chat(p_conversation uuid) RETURNS boolean LANGUAGE plpgsql STABLE AS $body$
+        BEGIN
+          PERFORM set_config('var412.chats', (coalesce(nullif(current_setting('var412.chats', true), ''), '0')::int + 1)::text, true);
+          RETURN true;
+        END $body$
+      $fn$;
+      r := pg_temp.var_try(u_tl, format('SELECT jsonb_array_length(j -> ''calls'') || '' '' || jsonb_array_length(j -> ''chats'')'
+        || ' FROM public.agent_review_candidates(%L) j', u_new));
+      r := r || ', asked ' || current_setting('var412.calls', true) || ' ' || current_setting('var412.chats', true);
+      RAISE EXCEPTION 'VAR412_UNDO';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'VAR412_UNDO' THEN RAISE; END IF;
+    END;
+    n := n + 1;
+    IF r IS DISTINCT FROM '50 50, asked 50 50' THEN
+      failed := failed || ('412: every call or chat is asked about, not only until the list is full: ' || coalesce(r, 'null')); END IF;
     n := n + 1;
     r := pg_temp.var_create(u_tl, a, u_new, 'call', k_norec);
     IF r <> 'recording_unavailable' THEN failed := failed || ('412: a call with nothing to play was reviewed: ' || r); END IF;
@@ -455,7 +511,7 @@ BEGIN
     IF SQLERRM <> 'VAR403_ROLLBACK' THEN RAISE; END IF;
   END;
 
-  IF n <> 55 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
+  IF n <> 57 THEN RAISE EXCEPTION 'verify-agent-reviews: only % checks ran', n; END IF;
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-agent-reviews: % failed: %', cardinality(failed), array_to_string(failed, '; ');
   END IF;

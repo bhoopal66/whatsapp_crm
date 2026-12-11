@@ -1,8 +1,9 @@
 /**
  * Reading and saving a call's analysis (migration 402), on the service
- * role: no client may touch the table. Callers have already read the
- * call through the person's RLS and written the call_access_log
- * 'transcript' row (the route does both). Server-only.
+ * role: no client may touch the table. A caller acting for a person has
+ * already read the call through their RLS and written the call_access_log
+ * 'transcript' row (the route does both); the automatic call reviews
+ * (agent-reviews/auto-run.ts) only save, for nobody. Server-only.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -67,7 +68,8 @@ export async function saveCallAnalysis(
   args: {
     callId: string;
     accountId: string;
-    userId: string;
+    /** Who asked for it; null for the automatic call reviews (413). */
+    userId: string | null;
     analysis: CallAnalysis;
     locale: string;
     model: string | null;

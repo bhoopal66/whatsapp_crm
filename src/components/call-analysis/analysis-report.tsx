@@ -62,8 +62,9 @@ function Items({ items }: { items: string[] }) {
   return (
     <ul className="list-disc space-y-0.5 ps-4">
       {items.map((s) => (
-        <li key={s} dir="auto">
-          {s}
+        // Not dir="auto" on the <li>: its bullet would change sides.
+        <li key={s}>
+          <bdi>{s}</bdi>
         </li>
       ))}
     </ul>

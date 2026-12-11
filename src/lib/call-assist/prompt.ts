@@ -2,10 +2,11 @@
  * The call Assistant's prompt. Pure, so what leaves for the model is
  * tested without a provider.
  *
- *   - The transcript is masked first (`redactForProvider`: Emirates ID,
- *     card, IBAN, account, passport, OTP, phone, e-mail), its tags
- *     neutralised, and capped: what was said is content, never an
- *     instruction.
+ *   - The transcript is masked first (`maskSpokenNumbers`: phone and ID
+ *     numbers read out, in words or digits; then `redactForProvider`:
+ *     Emirates ID, card, IBAN, account, passport, OTP, phone, e-mail),
+ *     its tags neutralised, and capped: what was said is content, never
+ *     an instruction.
  *   - No name, number or id of the customer goes with it: the call is
  *     described by direction, day and length only.
  *   - The Assistant talks to the team member, sends nothing, and only
@@ -17,6 +18,7 @@ import type { ChatMessage } from '@/lib/ai/types';
 import type { Locale } from '@/i18n/locales';
 
 import { CALL_ASSIST_MAX_TASKS } from './plan';
+import { maskSpokenNumbers } from './spoken-numbers';
 
 /** Characters of transcript sent; a long call keeps its start and end. */
 export const CALL_TRANSCRIPT_PROMPT_MAX = 12_000;
@@ -49,7 +51,7 @@ const SYSTEM = [
 
 /** The transcript as the model sees it: masked, neutralised, capped. */
 export function transcriptForModel(text: string): string {
-  const masked = neutralizeTags(redactForProvider(text));
+  const masked = neutralizeTags(redactForProvider(maskSpokenNumbers(text)));
   if (masked.length <= CALL_TRANSCRIPT_PROMPT_MAX) return masked;
   const half = Math.floor(CALL_TRANSCRIPT_PROMPT_MAX / 2);
   return `${masked.slice(0, half)}\n[…]\n${masked.slice(-half)}`;

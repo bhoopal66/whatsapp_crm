@@ -60,6 +60,7 @@ import { runStagedMediaSweep } from '@/lib/storage/staged-media-sweep';
 import { retentionRunner } from '@/lib/privacy/retention';
 import { runCaseReviewTick } from '@/lib/case-review/review';
 import { runDocReadingTickNow } from '@/lib/doc-reading/server';
+import { runAutoReviewsNow } from '@/lib/agent-reviews/auto-server';
 import { dispatchPush } from '@/lib/push/dispatch';
 import { runRecurringReminders } from '@/lib/calendar/reminders';
 import { ConfirmationGate } from '@/lib/assist/confirm';
@@ -428,6 +429,45 @@ function scheduleDocReading() {
     console.error(
       '[automations-cron] could not schedule document reading:',
       err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
+ * Automatic AI reviews of new agents' calls (migration 413): the calls due
+ * in each workspace that switched them on. Every five minutes per process,
+ * inside after(); no call is started once a run is ten minutes old.
+ */
+const agentCallReviewsDue = everyInterval(5 * 60_000);
+// One long call can take most of half an hour to write down, and the
+// speech service works on our own processors: no second run beside it. A
+// claim is held for 45 minutes, so a run stuck for longer has lost its call.
+const agentCallReviewsOnce = singleFlight(() => runAutoReviewsNow(), null, {
+  staleAfterMs: 45 * 60_000,
+});
+
+function scheduleAgentCallReviews() {
+  try {
+    if (!agentCallReviewsDue()) return;
+    after(async () => {
+      try {
+        const out = await agentCallReviewsOnce();
+        if (
+          out &&
+          (out.done + out.skipped + out.failed > 0 || out.paused.length > 0)
+        )
+          console.log('[automations-cron] agent call reviews', out);
+      } catch (err) {
+        console.error(
+          '[automations-cron] agent call reviews failed:',
+          err instanceof Error ? err.name : 'error'
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the agent call reviews:',
+      err instanceof Error ? err.name : 'error'
     );
   }
 }
@@ -1603,6 +1643,7 @@ export async function GET(request: Request) {
   scheduleRetentionSweep();
   scheduleCaseReview();
   scheduleDocReading();
+  scheduleAgentCallReviews();
   scheduleJourneyTick();
   scheduleTimeBasedAutomations();
   scheduleTimeRunsPurge();

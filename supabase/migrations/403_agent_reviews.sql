@@ -438,42 +438,56 @@ BEGIN
         -- A call the leader can listen to (a playable recording) or read (a
         -- finished transcript), 412: the AI report needs the transcript, a
         -- review does not.
-        FROM (SELECT c.*,
-                     EXISTS (SELECT 1 FROM call_transcripts t
-                              WHERE t.call_id = c.id AND t.account_id = c.account_id
-                                AND t.status = 'done') AS has_transcript
-                FROM calls c
-               WHERE c.account_id = v_account AND c.user_id = p_agent
-                 AND c.direction <> 'internal'
-                 AND (pbx_recording_playable(c.id)
-                      OR EXISTS (SELECT 1 FROM call_transcripts t
-                                  WHERE t.call_id = c.id AND t.account_id = c.account_id
-                                    AND t.status = 'done'))
-                 AND c.started_at >= v_from AND c.started_at < v_from + interval '30 days'
-                 AND NOT EXISTS (SELECT 1 FROM agent_reviews r
-                                  WHERE r.account_id = v_account AND r.agent_id = p_agent
-                                    AND r.call_id = c.id)
-                 -- Only what the leader could open, before the LIMIT.
-                 AND pbx_can_view_call(c)
-               ORDER BY c.started_at DESC LIMIT 50) c), '[]'::jsonb),
+        FROM (SELECT y.*
+                FROM (SELECT c.*, c AS call_row,
+                             EXISTS (SELECT 1 FROM call_transcripts t
+                                      WHERE t.call_id = c.id AND t.account_id = c.account_id
+                                        AND t.status = 'done') AS has_transcript,
+                             coalesce(c.talk_seconds, 0) >= 60 AS a_minute
+                        FROM calls c
+                       WHERE c.account_id = v_account AND c.user_id = p_agent
+                         AND c.direction <> 'internal'
+                         AND (pbx_recording_playable(c.id)
+                              OR EXISTS (SELECT 1 FROM call_transcripts t
+                                          WHERE t.call_id = c.id AND t.account_id = c.account_id
+                                            AND t.status = 'done'))
+                         AND c.started_at >= v_from AND c.started_at < v_from + interval '30 days'
+                         AND NOT EXISTS (SELECT 1 FROM agent_reviews r
+                                          WHERE r.account_id = v_account AND r.agent_id = p_agent
+                                            AND r.call_id = c.id)
+                       -- Calls of a minute or more first: most recordings are
+                       -- shorter, and the newest of those alone would fill the
+                       -- list. OFFSET 0 keeps the sort below the next question,
+                       -- which takes about 3 ms a call: it is asked until 50
+                       -- pass, not for an agent's thousands of calls.
+                       ORDER BY a_minute DESC, c.started_at DESC
+                      OFFSET 0) y
+               -- Only what the leader could open, before the LIMIT.
+               WHERE pbx_can_view_call(y.call_row)
+               ORDER BY y.a_minute DESC, y.started_at DESC
+               LIMIT 50) c), '[]'::jsonb),
     'chats', coalesce((
       SELECT jsonb_agg(jsonb_build_object(
                'id', x.conversation_id, 'happened_at', x.last_at,
                'agent_messages', x.n) ORDER BY x.last_at DESC)
-        FROM (SELECT m.conversation_id, max(m.created_at) AS last_at, count(*) AS n
-                FROM messages m
-                JOIN conversations cv ON cv.id = m.conversation_id AND cv.account_id = v_account
-               WHERE m.sender_id = p_agent
-                 AND m.created_at >= v_from AND m.created_at < v_from + interval '30 days'
-                 AND NOT EXISTS (SELECT 1 FROM agent_reviews r
-                                  WHERE r.account_id = v_account AND r.agent_id = p_agent
-                                    AND r.conversation_id = m.conversation_id)
-               GROUP BY m.conversation_id
+        FROM (SELECT y.*
+                FROM (SELECT m.conversation_id, max(m.created_at) AS last_at, count(*) AS n
+                        FROM messages m
+                        JOIN conversations cv ON cv.id = m.conversation_id AND cv.account_id = v_account
+                       WHERE m.sender_id = p_agent
+                         AND m.created_at >= v_from AND m.created_at < v_from + interval '30 days'
+                         AND NOT EXISTS (SELECT 1 FROM agent_reviews r
+                                          WHERE r.account_id = v_account AND r.agent_id = p_agent
+                                            AND r.conversation_id = m.conversation_id)
+                       GROUP BY m.conversation_id
+                       ORDER BY last_at DESC
+                      OFFSET 0) y
                -- Only what the leader could open (e.g. not another person's
                -- personal chat the agent wrote in), once per chat, before
-               -- the LIMIT.
-               HAVING agent_review_can_open_chat(m.conversation_id)
-               ORDER BY max(m.created_at) DESC LIMIT 50) x), '[]'::jsonb),
+               -- the LIMIT, and asked only until 50 pass, as for the calls.
+               WHERE agent_review_can_open_chat(y.conversation_id)
+               ORDER BY y.last_at DESC
+               LIMIT 50) x), '[]'::jsonb),
     'window_starts_at', v_from,
     'reviews', (SELECT count(*) FROM agent_reviews r
                  WHERE r.account_id = v_account AND r.agent_id = p_agent));
