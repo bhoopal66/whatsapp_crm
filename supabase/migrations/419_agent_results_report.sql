@@ -65,12 +65,27 @@
 
 SET lock_timeout = '5s';
 
-DO $$ BEGIN
+-- A plain `psql -f` carries on after an error, so a refusal also makes
+-- the rest of the session read-only (as 130 and 418 do), then raises in
+-- its own statement: nothing below runs.
+DO $$
+DECLARE
+  v_refusal text := '';
+BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
-    RAISE EXCEPTION '419 must be applied by a superuser or BYPASSRLS role';
+    v_refusal := '419 must be applied by a superuser or BYPASSRLS role';
+  ELSIF to_regclass('public.case_bank_commission') IS NULL THEN
+    v_refusal := '419: apply 411_bank_commission_rates.sql first';
   END IF;
-  IF to_regclass('public.case_bank_commission') IS NULL THEN
-    RAISE EXCEPTION '419: apply 411_bank_commission_rates.sql first';
+  PERFORM set_config('ar419.refusal', v_refusal, false);
+  IF v_refusal <> '' THEN
+    PERFORM set_config('default_transaction_read_only', 'on', false);
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF coalesce(current_setting('ar419.refusal', true), '') <> '' THEN
+    RAISE EXCEPTION '%', current_setting('ar419.refusal');
   END IF;
 END $$;
 
