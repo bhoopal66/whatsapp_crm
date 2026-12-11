@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The Agent results report is owners and admins only (migration 413):
+// The Agent results report is owners and admins only (migration 419):
 // the route asks requireRole('admin') before any query and computes the
 // period in the account's zone like the funnel report.
 
@@ -86,7 +86,7 @@ describe('GET /api/reports/agent-results', () => {
       reportReturns({ data: null, error: { code, message: 'x' } });
       const missing = await GET(url());
       expect(missing.status).toBe(503);
-      expect((await missing.json()).error).toMatch(/migration 413/);
+      expect((await missing.json()).error).toMatch(/migration 419/);
     }
     reportReturns({ data: null, error: { code: 'XX000', message: 'x' } });
     expect((await GET(url())).status).toBe(500);

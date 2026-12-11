@@ -16516,7 +16516,7 @@
       "hint": "Nobody submitted, approved or declined a case in this period. Try a longer one."
     },
     "loadFailed": "The report could not be loaded.",
-    "notMigrated": "This report needs database migration 413. Ask your administrator to apply it."
+    "notMigrated": "This report needs database migration 419. Ask your administrator to apply it."
   },
   "StaffAlertsEditor": {
     "title": {

@@ -422,7 +422,7 @@ export const NAV_GROUPS: NavGroup[] = [
         minRole: 'admin',
         guarded: true,
       },
-      // Each person's outcomes, activity as context (migration 413).
+      // Each person's outcomes, activity as context (migration 419).
       {
         href: '/reports/agent-results',
         labelKey: 'agentResults',

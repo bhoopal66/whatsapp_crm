@@ -68,7 +68,7 @@ describe('GET /api/reports/agent-results/export', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it('answers 503 when the database lacks 413', async () => {
+  it('answers 503 when the database lacks 419', async () => {
     mocks.rpc.mockImplementation((fn: string) =>
       Promise.resolve(
         fn === 'team_activity_limits'

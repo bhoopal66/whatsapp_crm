@@ -1,5 +1,5 @@
 -- Behavioural regression suite for the agent results report
--- (migration 413).
+-- (migration 419).
 --
 -- Owners and admins of the ACTIVE account only (an agent or team
 -- leader gets NOT_ALLOWED). Outcomes are credited to the case's
@@ -70,17 +70,17 @@ BEGIN
   $fn$;
 
   INSERT INTO auth.users (id, email) VALUES
-    (u_owner, 'ar413-owner@example.invalid'),
-    (u_admin, 'ar413-admin@example.invalid'),
-    (u_lead,  'ar413-lead@example.invalid'),
-    (u_agent, 'ar413-agent@example.invalid'),
-    (u_idle,  'ar413-idle@example.invalid'),
-    (u_guest, 'ar413-guest@example.invalid'),
-    (u_other, 'ar413-other@example.invalid'),
-    (u_gone,  'ar413-gone@example.invalid'),
-    (u_demot, 'ar413-demoted@example.invalid'),
-    (u_view,  'ar413-viewer@example.invalid'),
-    (u_edge,  'ar413-edge@example.invalid')
+    (u_owner, 'ar419-owner@example.invalid'),
+    (u_admin, 'ar419-admin@example.invalid'),
+    (u_lead,  'ar419-lead@example.invalid'),
+    (u_agent, 'ar419-agent@example.invalid'),
+    (u_idle,  'ar419-idle@example.invalid'),
+    (u_guest, 'ar419-guest@example.invalid'),
+    (u_other, 'ar419-other@example.invalid'),
+    (u_gone,  'ar419-gone@example.invalid'),
+    (u_demot, 'ar419-demoted@example.invalid'),
+    (u_view,  'ar419-viewer@example.invalid'),
+    (u_edge,  'ar419-edge@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_owner;
   SELECT account_id INTO b_acct FROM profiles WHERE user_id = u_other;
@@ -89,14 +89,14 @@ BEGIN
   END IF;
 
   INSERT INTO case_banks (account_id, code, name)
-  VALUES (a_acct, 'AR413A', 'Bank A'), (a_acct, 'AR413B', 'Bank B'), (b_acct, 'AR413A', 'Other bank A')
+  VALUES (a_acct, 'AR419A', 'Bank A'), (a_acct, 'AR419B', 'Bank B'), (b_acct, 'AR419A', 'Other bank A')
   ON CONFLICT DO NOTHING;
 
   UPDATE profiles SET account_id = a_acct, account_role = 'admin'       WHERE user_id = u_admin;
   UPDATE profiles SET account_id = a_acct, account_role = 'team_leader' WHERE user_id = u_lead;
   UPDATE profiles SET account_id = a_acct, account_role = 'agent'       WHERE user_id = u_agent;
   UPDATE profiles SET account_id = a_acct, account_role = 'agent'       WHERE user_id = u_idle;
-  UPDATE profiles SET account_id = a_acct, account_role = 'bank_guest', bank_code = 'AR413A'
+  UPDATE profiles SET account_id = a_acct, account_role = 'bank_guest', bank_code = 'AR419A'
    WHERE user_id = u_guest;
   -- A deactivated agent, a person now a viewer (both credited below), an
   -- active viewer with nothing, and an agent for the period's edges.
@@ -106,10 +106,10 @@ BEGIN
   UPDATE profiles SET account_id = a_acct, account_role = 'viewer' WHERE user_id = u_view;
   UPDATE profiles SET account_id = a_acct, account_role = 'agent'  WHERE user_id = u_edge;
 
-  -- Bank A pays 1%; Bank B has no rate. Account B's own AR413A pays 10%:
+  -- Bank A pays 1%; Bank B has no rate. Account B's own AR419A pays 10%:
   -- a commission join that lost its account condition would show it.
   INSERT INTO case_bank_commission (account_id, bank_code, rate_percent)
-  VALUES (a_acct, 'AR413A', 1), (b_acct, 'AR413A', 10) ON CONFLICT DO NOTHING;
+  VALUES (a_acct, 'AR419A', 1), (b_acct, 'AR419A', 10) ON CONFLICT DO NOTHING;
 
   INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_agent, '971500413001', 'AR one') RETURNING id INTO c1;
   INSERT INTO contacts (account_id, user_id, phone, name) VALUES (a_acct, u_lead,  '971500413002', 'AR two') RETURNING id INTO c2;
@@ -117,34 +117,34 @@ BEGIN
   -- The agent: Approved 1000 and 500 at Bank A and Declined, closed in
   -- the period; Approved 777 closed 30 days ago (outside).
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
-  VALUES (a_acct, u_agent, c1, 'AR413A', 'Closed', 'Approved', now() - interval '1 day', 1000.00)
+  VALUES (a_acct, u_agent, c1, 'AR419A', 'Closed', 'Approved', now() - interval '1 day', 1000.00)
   RETURNING id INTO k_x;
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
-  VALUES (a_acct, u_agent, c1, 'AR413A', 'Closed', 'Approved', now() - interval '1 day', 500.00)
+  VALUES (a_acct, u_agent, c1, 'AR419A', 'Closed', 'Approved', now() - interval '1 day', 500.00)
   RETURNING id INTO k_y;
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
-  VALUES (a_acct, u_agent, c1, 'AR413A', 'Closed', 'Declined', now() - interval '1 day', 9999.00)
+  VALUES (a_acct, u_agent, c1, 'AR419A', 'Closed', 'Declined', now() - interval '1 day', 9999.00)
   RETURNING id INTO k_z;
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
-  VALUES (a_acct, u_agent, c1, 'AR413A', 'Closed', 'Approved', now() - interval '30 days', 777.00);
+  VALUES (a_acct, u_agent, c1, 'AR419A', 'Closed', 'Approved', now() - interval '30 days', 777.00);
   -- The team leader: Approved 200 at Bank B (no rate), in the period.
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
-  VALUES (a_acct, u_lead, c2, 'AR413B', 'Closed', 'Approved', now() - interval '2 days', 200.00);
+  VALUES (a_acct, u_lead, c2, 'AR419B', 'Closed', 'Approved', now() - interval '2 days', 200.00);
 
   -- The deactivated agent: Approved 100 at Bank B, in the period (listed,
   -- after the leader's 200). The person now a viewer: Approved 50, in the
   -- period (not listed, and not in the totals).
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
-  VALUES (a_acct, u_gone, c2, 'AR413B', 'Closed', 'Approved', now() - interval '2 days', 100.00);
+  VALUES (a_acct, u_gone, c2, 'AR419B', 'Closed', 'Approved', now() - interval '2 days', 100.00);
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
-  VALUES (a_acct, u_demot, c2, 'AR413B', 'Closed', 'Approved', now() - interval '2 days', 50.00);
+  VALUES (a_acct, u_demot, c2, 'AR419B', 'Closed', 'Approved', now() - interval '2 days', 50.00);
   -- The edges: k_e1 is Declined and first submitted exactly at from
   -- (both count); k_e2 exactly at to (neither counts).
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
-  VALUES (a_acct, u_edge, c2, 'AR413B', 'Closed', 'Declined', v_from::timestamptz, 10.00)
+  VALUES (a_acct, u_edge, c2, 'AR419B', 'Closed', 'Declined', v_from::timestamptz, 10.00)
   RETURNING id INTO k_e1;
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
-  VALUES (a_acct, u_edge, c2, 'AR413B', 'Closed', 'Declined', v_to::timestamptz, 10.00)
+  VALUES (a_acct, u_edge, c2, 'AR419B', 'Closed', 'Declined', v_to::timestamptz, 10.00)
   RETURNING id INTO k_e2;
   INSERT INTO case_stage_history (case_id, account_id, from_stage, to_stage, actor_id, actor_role, changed_at) VALUES
     (k_e1, a_acct, 'Review', 'Submitted', u_edge, 'agent', v_from::timestamptz),
@@ -170,11 +170,11 @@ BEGIN
   INSERT INTO conversations (account_id, user_id, contact_id, personal_owner_id)
   VALUES (a_acct, u_agent, c1, u_agent) RETURNING id INTO conv_pe;
   INSERT INTO messages (conversation_id, sender_type, sender_id, content_text, status) VALUES
-    (conv_co, 'agent', u_agent, 'ar413 one', 'sent'),
-    (conv_co, 'agent', u_agent, 'ar413 two', 'delivered'),
-    (conv_co, 'agent', u_agent, 'ar413 failed', 'failed'),
-    (conv_co, 'bot',   NULL,    'ar413 bot', 'sent'),
-    (conv_pe, 'agent', u_agent, 'ar413 personal', 'sent');
+    (conv_co, 'agent', u_agent, 'ar419 one', 'sent'),
+    (conv_co, 'agent', u_agent, 'ar419 two', 'delivered'),
+    (conv_co, 'agent', u_agent, 'ar419 failed', 'failed'),
+    (conv_co, 'bot',   NULL,    'ar419 bot', 'sent'),
+    (conv_pe, 'agent', u_agent, 'ar419 personal', 'sent');
   -- A company chat (personal_owner_id NULL) on a personal number, and a
   -- company-chat message sent through that number: neither counts. The
   -- guards refuse such a chat (and a number nobody was allowed), so
@@ -183,19 +183,19 @@ BEGIN
   ALTER TABLE conversations DISABLE TRIGGER USER;
   ALTER TABLE messages DISABLE TRIGGER USER;
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, is_personal, is_primary)
-  VALUES (u_agent, a_acct, 'openwa', 'ar413-pn', 't', true, false) RETURNING id INTO w_pn;
+  VALUES (u_agent, a_acct, 'openwa', 'ar419-pn', 't', true, false) RETURNING id INTO w_pn;
   INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id, channel_id)
   VALUES (a_acct, u_agent, c2, u_agent, w_pn) RETURNING id INTO conv_pn;
   INSERT INTO messages (conversation_id, channel_id, sender_type, sender_id, content_text, status) VALUES
-    (conv_pn, w_pn, 'agent', u_agent, 'ar413 on a personal number', 'sent'),
-    (conv_co, w_pn, 'agent', u_agent, 'ar413 through a personal number', 'sent');
+    (conv_pn, w_pn, 'agent', u_agent, 'ar419 on a personal number', 'sent'),
+    (conv_co, w_pn, 'agent', u_agent, 'ar419 through a personal number', 'sent');
   ALTER TABLE messages ENABLE TRIGGER USER;
   ALTER TABLE conversations ENABLE TRIGGER USER;
   ALTER TABLE whatsapp_config ENABLE TRIGGER USER;
   INSERT INTO calls (account_id, pbx_call_id, direction, user_id, started_at) VALUES
-    (a_acct, 'ar413-out', 'outbound', u_agent, now() - interval '1 day'),
-    (a_acct, 'ar413-in',  'inbound',  u_agent, now() - interval '1 day'),
-    (a_acct, 'ar413-old', 'outbound', u_agent, now() - interval '30 days');
+    (a_acct, 'ar419-out', 'outbound', u_agent, now() - interval '1 day'),
+    (a_acct, 'ar419-in',  'inbound',  u_agent, now() - interval '1 day'),
+    (a_acct, 'ar419-old', 'outbound', u_agent, now() - interval '30 days');
 
   -- An agent and a team leader are refused.
   FOREACH r IN ARRAY ARRAY[u_agent::text, u_lead::text] LOOP
@@ -326,8 +326,8 @@ BEGIN
     failed := array_append(failed, 'another account''s owner saw A''s figures: ' || r);
   END IF;
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT413', MESSAGE = 'verify-agent-results rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT413' THEN
+  RAISE EXCEPTION USING ERRCODE = 'ZT419', MESSAGE = 'verify-agent-results rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT419' THEN
     NULL;
   END;
 

@@ -83,7 +83,7 @@ Supabase Storage refuses an expired upload link with `"exp" claim timestamp chec
 - **Activity stays beside it, not in front of it.** Messages sent and calls made are shown muted to the right, as context for the results, never as the score.
 - **Busy, no results.** A person whose activity is at or above the team's median but who has nothing submitted and nothing approved in the period is flagged, so busy work is not mistaken for progress.
 - A case is credited to the agent on the case; submitted counts a case once, at its first move out of the pre-submission stages. CSV export included. See `docs/agent-results.md`.
-- **Migration required:** `413_agent_results_report.sql`. Apply it after 411, as a superuser or a role with BYPASSRLS, before the new build is started.
+- **Migration required:** `419_agent_results_report.sql`. Apply it after 411, as a superuser or a role with BYPASSRLS, before the new build is started.
 
 ### Changed: agent reviews include calls without a transcript
 

@@ -1,5 +1,5 @@
 -- ============================================================
--- 413_agent_results_report.sql — results per person: outcomes first,
+-- 419_agent_results_report.sql — results per person: outcomes first,
 -- activity only as context.
 --
 -- "Real progress, not activity": one row per person of the ACTIVE
@@ -67,10 +67,10 @@ SET lock_timeout = '5s';
 
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
-    RAISE EXCEPTION '413 must be applied by a superuser or BYPASSRLS role';
+    RAISE EXCEPTION '419 must be applied by a superuser or BYPASSRLS role';
   END IF;
   IF to_regclass('public.case_bank_commission') IS NULL THEN
-    RAISE EXCEPTION '413: apply 411_bank_commission_rates.sql first';
+    RAISE EXCEPTION '419: apply 411_bank_commission_rates.sql first';
   END IF;
 END $$;
 

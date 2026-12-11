@@ -2,7 +2,7 @@
 // The Agent results report's server half, shared by
 // GET /api/reports/agent-results and its CSV export (route files may
 // export only handlers). Owners and admins only: the routes call
-// requireRole('admin') first, and agent_results_report (413) refuses
+// requireRole('admin') first, and agent_results_report (419) refuses
 // anyone else with HINT NOT_ALLOWED. The period is the shared report
 // period (resolveReportPeriod: the account's zone, as Team activity).
 // ============================================================
@@ -19,7 +19,7 @@ import { isMissingFunction } from '@/lib/team-activity/db-errors';
 import type { RangePreset } from '@/lib/team-activity/range';
 
 export const AGENT_RESULTS_NOT_MIGRATED_MESSAGE =
-  'The agent results report needs database migration 413.';
+  'The agent results report needs database migration 419.';
 
 export type AgentResultsLoad =
   | {
