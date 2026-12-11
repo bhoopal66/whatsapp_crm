@@ -53,7 +53,11 @@ name with `list_members` (`members:read`), which also gives their team
 and its leader; without it, in the deals' `owner.name` (and the tasks'
 `assignee.name`). Two people with that name: ask once, never guess.
 Take their `user_id` (the deals' `owner.user_id`), then `list_deals` with that `owner` and status
-open, and won, paged to the end; stage order from `list_pipelines`.
+open, and won with `closed_since` the quarter's start (by `closed_at`;
+one with no `closed_at` closed before Taamul kept the date, so say how
+many are counted by `expected_close_date` instead), paged to the end;
+days each open deal has sat in its stage from `stage_entered_at`
+("not recorded" when null); stage order from `list_pipelines`.
 Next step is not in Taamul: say so and use the deal's `notes`. Another
 connected CRM or an export is the fallback; say which was used.
 

@@ -47,8 +47,11 @@ size), stage, amount, close and created dates, lead source, type,
 owner, won/lost, loss reason where recorded. Plus opportunity history
 where the CRM exposes it, to find the stage each loss died at. In
 Taamul: `list_deals` with `status` won, then lost (and `owner` for one
-rep), paged to the end, kept where `updated_at` falls in the period
-(Taamul records no close date: `updated_at` stands in, and say so).
+rep) and `closed_since` the period start, paged to the end, kept where
+`closed_at` falls in the period; a deal with no `closed_at` was closed
+before Taamul kept the date: `updated_at` stands in for it, and say
+how many. Days in stage at the close is `closed_at` minus
+`stage_entered_at` when both are recorded, else "not recorded".
 Each deal gives title, `value`, `currency`, `stage.name` (for a lost
 deal, the stage it was in when lost), `created_at`, `notes` and
 `owner.name`. Industry, lead source, type and loss reason are not deal

@@ -12,6 +12,19 @@ and polish.
 
 ## [Unreleased]
 
+### Added: when a deal entered its stage and when it closed (**Migration required: 413**)
+
+- **Migration required:** apply `supabase/migrations/413_deal_stage_dates.sql` before the new build: the public API reads the two new columns, and a deal list answers `500` until they exist.
+- Taamul now records when a deal arrived at its current stage (`stage_entered_at`) and when it was marked won or lost (`closed_at`, cleared if it is reopened). A database trigger writes both, for every change from the app, an automation or the API, and nobody can set them by hand.
+- Deals that already exist have no record: their dates stay empty until they next move stage or close. Nothing is guessed from the last edit.
+- `GET /api/v1/deals` and `/deals/{id}` carry both. The list filters by `stage_entered_before` (deals stuck in a stage since then) and `closed_since` (won or lost since then). The MCP server (0.11.0) `list_deals` takes the same filters.
+- In the `taamul-sales` plugin:
+  - **crm-hygiene-check** measures stage age.
+  - **deal-signals** flags deals stuck in a stage 30+ days.
+  - **forecast**, **deal-slip-scenario**, **team-pipeline** and **rep-context** count closed-won by the real close time.
+  - **win-loss-review** reads the close time and days in stage.
+  - Each one says when a deal has no recorded date.
+
 ### Changed: agent reviews include calls without a transcript
 
 - **Team → Agent reviews** now offers a new agent's calls that have a playable recording, not only those with a transcript, so it works in a workspace without call transcripts. Picking a call shows its recording player; listen, then give your score and notes.

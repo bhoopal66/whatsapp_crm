@@ -89,7 +89,7 @@ when their guard is set.
 | `list_messages`      | read      | `messages:read`      | List a conversation's messages                  |
 | `get_broadcast`      | read      | `broadcasts:send`    | Poll a broadcast's delivery status              |
 | `list_pipelines`     | read      | `deals:read`         | List pipelines with their stages in order       |
-| `list_deals`         | read      | `deals:read`         | List deals, filter by status/pipeline/stage/contact/owner and close-date range |
+| `list_deals`         | read      | `deals:read`         | List deals, filter by status/pipeline/stage/contact/owner, close-date range, time in stage (`stage_entered_before`) and close time (`closed_since`) |
 | `get_deal`           | read      | `deals:read`         | Read one deal, stage and owner named            |
 | `list_templates`     | read      | `templates:read`     | List message templates, sendable ones first, with their variables in send order |
 | `list_calls`         | read      | `calls:read`         | List calls with customers: missed or answered, agent, outcome, links |

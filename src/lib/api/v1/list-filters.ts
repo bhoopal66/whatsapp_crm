@@ -232,6 +232,11 @@ export interface DealFilters {
   close_to?: string;
   /** updated_at at or after this instant. */
   updated_since?: string;
+  /** stage_entered_at before this instant: deals sitting in their stage
+   *  since then. Deals with no recorded time (before 413) are left out. */
+  stage_entered_before?: string;
+  /** closed_at at or after this instant: deals won or lost since then. */
+  closed_since?: string;
 }
 
 /** Date filters for GET /api/v1/deals (the id filters stay in the route). */
@@ -248,6 +253,12 @@ export function parseDealFilters(params: URLSearchParams): Parsed<DealFilters> {
   const since = instant(params, 'updated_since');
   if (!since.ok) return since;
   if (since.value) f.updated_since = since.value;
+  const entered = instant(params, 'stage_entered_before');
+  if (!entered.ok) return entered;
+  if (entered.value) f.stage_entered_before = entered.value;
+  const closed = instant(params, 'closed_since');
+  if (!closed.ok) return closed;
+  if (closed.value) f.closed_since = closed.value;
   return { ok: true, filters: f };
 }
 

@@ -58,8 +58,9 @@ the user's id for "my opps" when it is known, otherwise match
 `owner.name` to the user), paged to the end, and `list_pipelines` once
 for stage order. Each deal gives `title`, `value` and `currency`,
 `stage.name`, `expected_close_date`, `notes`, `contact_id`,
-`conversation_id`, `owner.name`, `created_at` and `updated_at`. Taamul
-has no next-step field, no stage-entry date, no activity log and one
+`conversation_id`, `owner.name`, `created_at`, `updated_at`,
+`stage_entered_at` (when it arrived at its stage) and `closed_at`. Taamul
+has no next-step field, no activity log and one
 linked contact per deal: say which checks below are therefore read
 differently, and never invent those values. Say whether the audit ran on
 Taamul, another CRM or an upload. Empty personal scope: fail fast and
@@ -85,9 +86,11 @@ tune to org context.
 
 On Taamul deals: **Next step** reads as "no open task on the deal"
 (`list_tasks` with `deal_id` and `status` open), and an overdue `due_at`
-counts as stale; **Stage age** has no stage-entry date, so flag only
-`updated_at` older than the threshold and say it is the last edit of any
-field; **Activity** is the deal's chat (`conversation_id`, else the
+counts as stale; **Stage age** is now minus `stage_entered_at`,
+against the median of the open deals in the same stage (a stage with
+fewer than 5 such deals uses 30 days instead, said once); a deal whose
+`stage_entered_at` is null has not moved since Taamul began keeping the
+date, so its age is "not recorded", never estimated from `updated_at`; **Activity** is the deal's chat (`conversation_id`, else the
 contact's chats): the last WhatsApp message time; **Contacts** is
 single-threaded by design (one `contact_id`), so flag a missing contact
 only, and name other contacts at the same company from `list_contacts`

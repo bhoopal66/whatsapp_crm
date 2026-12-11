@@ -60,8 +60,10 @@ Team opps closing this period (account, owner, stage, forecast
 category, amount, close date, next step, last activity, created date),
 plus closed-won this period per rep. In Taamul: `list_pipelines` once
 for stage order, then `list_deals` with each rep's `owner` (their
-`owner.user_id`) and status open, and won, paged to the end, kept where
-`expected_close_date` falls in the period. Forecast category,
+`owner.user_id`) and status open, kept where `expected_close_date` falls
+in the period, and won with `closed_since` the period start (by
+`closed_at`; one with no `closed_at` was closed before Taamul kept the
+date: by `expected_close_date`, and say so), each paged to the end. Forecast category,
 probability and next step are not in Taamul: say so, bucket by stage
 under the grounded mapping, and use the deal's `notes` as evidence.
 

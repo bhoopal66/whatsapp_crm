@@ -203,6 +203,14 @@ describe('parseDealFilters', () => {
       "'updated_since' must be an ISO 8601 time with a time zone",
     ],
     [
+      'stage_entered_before=2026-12-01',
+      "'stage_entered_before' must be an ISO 8601 time with a time zone",
+    ],
+    [
+      'closed_since=x+0400',
+      "'closed_since' must be an ISO 8601 time with a time zone",
+    ],
+    [
       'close_from=2026-12-01&close_from=2026-12-02',
       "'close_from' must be given once",
     ],
