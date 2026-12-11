@@ -184,7 +184,7 @@ export async function PATCH(
         return NextResponse.json(
           {
             error:
-              'Only its person or the workspace owner can change a personal WhatsApp number.',
+              'Only its person or a superadmin can change a personal WhatsApp number.',
           },
           { status: 403 }
         );

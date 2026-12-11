@@ -58,7 +58,10 @@ export async function POST(request: Request) {
   try {
     const ctx = assertSalesAccess(await getCurrentAccount());
     if (!canCreateBankWorkspace(ctx.role))
-      throw new CaseHttpError(403, 'Only owners and admins can add a bank');
+      throw new CaseHttpError(
+        403,
+        'Only superadmins and admins can add a bank'
+      );
     const bankCode = parseText((await readJsonObject(request))?.bank_code, 32);
     if (bankCode === null) throw badRequest('bank_code is required');
 

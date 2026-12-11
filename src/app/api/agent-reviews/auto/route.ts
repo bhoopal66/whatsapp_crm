@@ -84,7 +84,10 @@ export async function PUT(request: Request) {
     );
     if (error?.code === '42501')
       return answer(
-        { error: 'Only an owner or admin can switch automatic call reviews.' },
+        {
+          error:
+            'Only a superadmin or admin can switch automatic call reviews.',
+        },
         403
       );
     if (error) {

@@ -104,7 +104,7 @@ export async function loadFunnelReport(
   if (error) {
     if (isMissingFunction(error)) return fail(FUNNEL_NOT_MIGRATED_MESSAGE, 503);
     const hint = hintOf(error);
-    if (hint === 'NOT_ALLOWED') return fail('Owners and admins only', 403);
+    if (hint === 'NOT_ALLOWED') return fail('Superadmins and admins only', 403);
     if (hint === 'BAD_RANGE') return fail('The period is not valid', 400);
     if (hint === 'BAD_FILTER') return fail('Unknown filter', 400);
     console.error('[funnel-report] report failed:', error.message);

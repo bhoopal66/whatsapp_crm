@@ -98,7 +98,7 @@ export async function PATCH(
     const adminIds = new Set(workspaces.map((w) => w.accountId));
     if (!adminIds.has(target)) {
       return fail(
-        'You can only map extensions in a workspace where you are an owner or admin',
+        'You can only map extensions in a workspace where you are a superadmin or admin',
         403
       );
     }
@@ -116,7 +116,7 @@ export async function PATCH(
       const p = person as { account_role?: unknown; deactivated_at?: unknown };
       if (!p || p.deactivated_at || !canHoldExtension(p.account_role)) {
         return fail(
-          'That person is not an active owner, admin, team leader or agent of the workspace'
+          'That person is not an active superadmin, admin, team leader or agent of the workspace'
         );
       }
     }
