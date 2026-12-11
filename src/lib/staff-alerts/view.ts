@@ -106,7 +106,8 @@ export function toggleDay(
 }
 
 export interface WhoSummary {
-  /** No narrowing at all: every staff role, no team/department/person. */
+  /** No who-filter: every staff role, no team/department/person/exclusion
+   *  (the extension and seen-today conditions are reported separately). */
   everyone: boolean;
   /** Roles named only when not all of them are chosen. */
   roles: StaffAlertRole[];
@@ -114,13 +115,24 @@ export interface WhoSummary {
   departments: Department[];
   people: number;
   excluded: number;
+  /** A calls rule that skips people without a phone extension. */
+  extensionOnly: boolean;
+  /** Only people who used the CRM today. */
+  seenTodayOnly: boolean;
 }
 
 /** The data behind "Everyone with a number" or the filters chosen. */
 export function whoSummary(
   rule: Pick<
     StaffAlertRuleInput,
-    'roles' | 'team_ids' | 'departments' | 'user_ids' | 'exclude_user_ids'
+    | 'roles'
+    | 'team_ids'
+    | 'departments'
+    | 'user_ids'
+    | 'exclude_user_ids'
+    | 'kind'
+    | 'require_extension'
+    | 'only_if_seen_today'
   >,
   allRoles: readonly StaffAlertRole[] = STAFF_ALERT_DEFAULTS.roles
 ): WhoSummary {
@@ -132,6 +144,9 @@ export function whoSummary(
     departments: [...rule.departments],
     people: rule.user_ids.length,
     excluded: rule.exclude_user_ids.length,
+    // The extension check only applies to a calls rule.
+    extensionOnly: rule.kind === 'calls' && rule.require_extension,
+    seenTodayOnly: rule.only_if_seen_today,
   };
   return {
     ...out,
@@ -349,6 +364,8 @@ export interface ChannelLike {
   label: string | null;
   is_personal: boolean;
   status: string;
+  /** Whapi/OpenWA: the number the session runs on; Meta: an opaque id. */
+  phone_number_id?: string | null;
   waba_id?: string | null;
 }
 
@@ -371,7 +388,7 @@ export function companyNumberOptions(
       id: c.id,
       label:
         c.label?.trim() ||
-        (c.provider === 'meta' ? '' : (c.waba_id ?? '')) ||
+        (c.provider === 'meta' ? '' : (c.phone_number_id?.trim() ?? '')) ||
         c.id.slice(0, 8),
       provider: c.provider,
       connected: c.status === 'connected',
@@ -434,7 +451,14 @@ export interface AudienceMember {
 export function audienceCount(
   rule: Pick<
     StaffAlertRuleInput,
-    'roles' | 'team_ids' | 'departments' | 'user_ids' | 'exclude_user_ids'
+    | 'roles'
+    | 'team_ids'
+    | 'departments'
+    | 'user_ids'
+    | 'exclude_user_ids'
+    | 'kind'
+    | 'require_extension'
+    | 'only_if_seen_today'
   >,
   members: readonly AudienceMember[],
   teamMembers: ReadonlyMap<string, readonly string[]>

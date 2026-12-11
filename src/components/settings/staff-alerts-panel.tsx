@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -119,7 +120,9 @@ async function loadAll(accountId: string): Promise<Loaded> {
     fetchJson<{ channels: ChannelLike[] }>('/api/whatsapp/channels'),
     createClient()
       .from('message_templates')
-      .select('id, name, language, category, status, body_text')
+      .select(
+        'id, name, language, category, status, body_text, header_type, header_content, header_media_url, buttons'
+      )
       .eq('account_id', accountId)
       .order('name'),
   ]);
@@ -159,6 +162,7 @@ export function StaffAlertsPanel() {
   const workspaceTeams = useWorkspaceTeams();
 
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const loadedRef = useRef(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [logNonce, setLogNonce] = useState(0);
@@ -173,6 +177,9 @@ export function StaffAlertsPanel() {
   );
   const [deleting, setDeleting] = useState<StaffAlertRule | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
+  const [toggling, setToggling] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
 
   useEffect(() => {
     if (!accountId) return;
@@ -185,13 +192,20 @@ export function StaffAlertsPanel() {
         setFailed(false);
       } catch {
         if (cancelled) return;
-        setFailed(true);
+        // A reload after a save keeps the page it has; only a first
+        // load that never produced data shows the full error state.
+        if (loadedRef.current) toast.error(t('reloadFailed'));
+        else setFailed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [accountId, attempt]);
+  }, [accountId, attempt, t]);
+
+  useEffect(() => {
+    loadedRef.current = loaded !== null;
+  }, [loaded]);
 
   const reload = useCallback(() => {
     setAttempt((n) => n + 1);
@@ -241,7 +255,7 @@ export function StaffAlertsPanel() {
     />
   );
 
-  if (failed) {
+  if (failed && !loaded) {
     return (
       <div>
         {head()}
@@ -292,16 +306,23 @@ export function StaffAlertsPanel() {
     );
 
   const toggle = async (rule: StaffAlertRule, enabled: boolean) => {
+    if (toggling.has(rule.id)) return;
+    setToggling((s) => new Set(s).add(rule.id));
     setRules((rs) => rs.map((r) => (r.id === rule.id ? { ...r, enabled } : r)));
     const res = await setStaffAlertEnabled(rule.id, enabled);
     if (res.ok) {
       setRules((rs) => rs.map((r) => (r.id === rule.id ? res.data.rule : r)));
-      return;
+    } else {
+      setRules((rs) =>
+        rs.map((r) => (r.id === rule.id ? { ...r, enabled: rule.enabled } : r))
+      );
+      toast.error(t('toggleFailed'), { description: errorSentence(res.error) });
     }
-    setRules((rs) =>
-      rs.map((r) => (r.id === rule.id ? { ...r, enabled: rule.enabled } : r))
-    );
-    toast.error(t('toggleFailed'), { description: errorSentence(res.error) });
+    setToggling((s) => {
+      const next = new Set(s);
+      next.delete(rule.id);
+      return next;
+    });
   };
 
   const sendTest = async (rule: StaffAlertRule) => {
@@ -320,6 +341,7 @@ export function StaffAlertsPanel() {
     const rule = deleting;
     if (!rule) return;
     const res = await deleteStaffAlert(rule.id);
+    setDeleting(null);
     if (res.ok) {
       toast.success(t('deleted', { name: rule.name }));
       reload();
@@ -347,8 +369,8 @@ export function StaffAlertsPanel() {
   };
   const whoText = (rule: StaffAlertRule) => {
     const w = whoSummary(rule);
-    if (w.everyone) return t('who.everyone');
     const parts: string[] = [];
+    if (w.everyone) parts.push(t('who.everyone'));
     if (w.roles.length) parts.push(w.roles.map((r) => tRoles(r)).join(', '));
     if (w.teams) parts.push(t('who.teams', { n: w.teams }));
     if (w.departments.length) {
@@ -356,6 +378,8 @@ export function StaffAlertsPanel() {
     }
     if (w.people) parts.push(t('who.people', { n: w.people }));
     if (w.excluded) parts.push(t('who.excluded', { n: w.excluded }));
+    if (w.extensionOnly) parts.push(t('who.extension'));
+    if (w.seenTodayOnly) parts.push(t('who.seenToday'));
     return parts.join(' · ');
   };
   const lastRunText = (rule: StaffAlertRule) => {
@@ -433,6 +457,7 @@ export function StaffAlertsPanel() {
               >
                 <Switch
                   checked={rule.enabled}
+                  disabled={toggling.has(rule.id)}
                   onCheckedChange={(v) => void toggle(rule, v)}
                   aria-label={t('enableRule', { name: rule.name })}
                   className="mt-0.5"
@@ -590,7 +615,11 @@ function StaffAlertLogSection({
   const [ruleFilter, setRuleFilter] = useState(ALL_RULES);
   const [result, setResult] = useState<LogResult | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const requestKey = `${ruleFilter}|${nonce}`;
+  // A filter on a rule that has since been deleted shows all rules.
+  const filterGone =
+    ruleFilter !== ALL_RULES && !rules.some((r) => r.id === ruleFilter);
+  const activeFilter = filterGone ? ALL_RULES : ruleFilter;
+  const requestKey = `${activeFilter}|${nonce}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -744,7 +773,7 @@ function StaffAlertLogSection({
         <div className="flex items-center gap-2">
           <Select
             items={filterItems}
-            value={ruleFilter}
+            value={activeFilter}
             onValueChange={(v) => setRuleFilter(v ?? ALL_RULES)}
           >
             <SelectTrigger aria-label={t('log.filterLabel')} className="w-48">

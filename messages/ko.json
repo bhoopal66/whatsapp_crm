@@ -13516,6 +13516,7 @@
     "title": "직원 알림",
     "description": "규칙의 조건이 충족되면 직원의 개인 번호로 WhatsApp 메시지를 자동으로 보냅니다. 번호는 설정 → 멤버에서 추가합니다.",
     "loadFailed": "직원 알림을 불러오지 못했습니다.",
+    "reloadFailed": "페이지를 새로 고치지 못했습니다. 이전에 불러온 내용을 표시합니다.",
     "timesIn": "시간은 {zone} 기준입니다",
     "coverage": "{total}명 중 {n}명이 개인 WhatsApp 번호를 등록했습니다",
     "noNumbersYet": "개인 WhatsApp 번호를 등록한 사람이 아직 없어 알림을 보낼 수 없습니다. 설정 → 멤버에서 번호를 추가하세요.",
@@ -13536,13 +13537,15 @@
     "condition": {
       "calls": "{since} 이후 통화 {n, plural, other {#건}} 미만",
       "messages": "{since} 이후 WhatsApp 메시지 {n, plural, other {#건}} 미만",
-      "crm": "CRM을 열지 않음"
+      "crm": "CRM을 사용하지 않음"
     },
     "who": {
       "everyone": "번호가 있는 모든 사람",
       "teams": "{n, plural, other {팀 #개}}",
       "people": "{n, plural, other {#명}}",
-      "excluded": "{n}명 제외"
+      "excluded": "{n}명 제외",
+      "extension": "전화 내선이 있음",
+      "seenToday": "오늘 CRM을 사용함"
     },
     "from": "발신 {number}",
     "lastRun": {
@@ -13609,8 +13612,8 @@
       "nobody": "없음",
       "callsCount": "{n, plural, other {통화 #건}}",
       "messagesCount": "{n, plural, other {메시지 #건}}",
-      "openedCrm": "CRM을 열었음",
-      "notOpenedCrm": "CRM을 열지 않음",
+      "openedCrm": "CRM을 사용했음",
+      "notOpenedCrm": "CRM을 사용하지 않음",
       "close": "닫기"
     },
     "errors": {

@@ -82,6 +82,38 @@ describe('whoSummary', () => {
   });
 });
 
+describe('whoSummary conditions', () => {
+  it('a calls rule that requires an extension says so', () => {
+    expect(
+      whoSummary({ ...rule, kind: 'calls', require_extension: true })
+        .extensionOnly
+    ).toBe(true);
+    expect(
+      whoSummary({ ...rule, kind: 'calls', require_extension: false })
+        .extensionOnly
+    ).toBe(false);
+  });
+  it('the extension check is a calls-rule thing only', () => {
+    expect(
+      whoSummary({ ...rule, kind: 'messages', require_extension: true })
+        .extensionOnly
+    ).toBe(false);
+  });
+  it('only_if_seen_today is reported, and everyone stays about filters', () => {
+    const s = whoSummary({
+      ...rule,
+      kind: 'crm',
+      require_extension: false,
+      only_if_seen_today: true,
+    });
+    expect(s.seenTodayOnly).toBe(true);
+    expect(s.everyone).toBe(true);
+    expect(
+      whoSummary({ ...rule, only_if_seen_today: false }).seenTodayOnly
+    ).toBe(false);
+  });
+});
+
 describe('insertPlaceholder', () => {
   it('inserts at the caret and moves it past the token', () => {
     expect(insertPlaceholder('Hi ,', 'name', 3)).toEqual({
@@ -151,6 +183,36 @@ describe('company numbers and warnings', () => {
       status: 'connected',
     },
   ]);
+  it('labels an unnamed non-Meta number by its phone number', () => {
+    const [a, b, c] = companyNumberOptions([
+      {
+        id: 'abcdef123456',
+        provider: 'openwa',
+        label: ' ',
+        is_personal: false,
+        status: 'connected',
+        phone_number_id: '971501234567',
+      },
+      {
+        id: 'ffffffff0000',
+        provider: 'whapi',
+        label: null,
+        is_personal: false,
+        status: 'connected',
+      },
+      {
+        id: 'eeeeeeee1111',
+        provider: 'meta',
+        label: null,
+        is_personal: false,
+        status: 'connected',
+        phone_number_id: '1098765',
+      },
+    ]);
+    expect(a.label).toBe('971501234567');
+    expect(b.label).toBe('ffffffff');
+    expect(c.label).toBe('eeeeeeee');
+  });
   it('offers company numbers only, marking Meta and disconnected ones', () => {
     expect(options.map((o) => o.id)).toEqual(['c1', 'c2']);
     expect(options[1]).toMatchObject({ usesTemplate: true, connected: false });

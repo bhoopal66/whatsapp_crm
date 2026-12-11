@@ -13516,6 +13516,7 @@
     "title": "Staff alerts",
     "description": "Automatic WhatsApp messages to your staff's personal numbers when a rule's condition is met. Numbers are added in Settings → Members.",
     "loadFailed": "Couldn't load staff alerts.",
+    "reloadFailed": "Couldn't refresh the page. Showing what was loaded before.",
     "timesIn": "Times are in {zone}",
     "coverage": "{n} of {total} people have a personal WhatsApp number",
     "noNumbersYet": "Nobody has a personal WhatsApp number yet, so no alert can be sent. Add numbers in Settings → Members.",
@@ -13536,13 +13537,15 @@
     "condition": {
       "calls": "fewer than {n, plural, one {# call} other {# calls}} since {since}",
       "messages": "fewer than {n, plural, one {# WhatsApp message} other {# WhatsApp messages}} since {since}",
-      "crm": "hasn't opened the CRM"
+      "crm": "hasn't used the CRM"
     },
     "who": {
       "everyone": "Everyone with a number",
       "teams": "{n, plural, one {# team} other {# teams}}",
       "people": "{n, plural, one {# person} other {# people}}",
-      "excluded": "{n} left out"
+      "excluded": "{n} left out",
+      "extension": "with a phone extension",
+      "seenToday": "who used the CRM today"
     },
     "from": "From {number}",
     "lastRun": {
@@ -13609,8 +13612,8 @@
       "nobody": "Nobody",
       "callsCount": "{n, plural, one {# call} other {# calls}}",
       "messagesCount": "{n, plural, one {# message} other {# messages}}",
-      "openedCrm": "Opened the CRM",
-      "notOpenedCrm": "Hasn't opened the CRM",
+      "openedCrm": "Used the CRM",
+      "notOpenedCrm": "Hasn't used the CRM",
       "close": "Close"
     },
     "errors": {

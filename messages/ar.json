@@ -13516,6 +13516,7 @@
     "title": "تنبيهات الموظفين",
     "description": "رسائل WhatsApp تلقائية إلى أرقام موظفيك الشخصية عند تحقق شرط القاعدة. تُضاف الأرقام من الإعدادات ← الأعضاء.",
     "loadFailed": "تعذّر تحميل تنبيهات الموظفين.",
+    "reloadFailed": "تعذّر تحديث الصفحة. يُعرض ما تم تحميله سابقًا.",
     "timesIn": "الأوقات بتوقيت {zone}",
     "coverage": "{n} من {total} لديهم رقم WhatsApp شخصي",
     "noNumbersYet": "لا أحد لديه رقم WhatsApp شخصي بعد، لذا لا يمكن إرسال أي تنبيه. أضف الأرقام من الإعدادات ← الأعضاء.",
@@ -13536,13 +13537,15 @@
     "condition": {
       "calls": "أقل من {n, plural, one {مكالمة واحدة} two {مكالمتين} few {# مكالمات} many {# مكالمة} other {# مكالمة}} منذ {since}",
       "messages": "أقل من {n, plural, one {رسالة WhatsApp واحدة} two {رسالتي WhatsApp} few {# رسائل WhatsApp} many {# رسالة WhatsApp} other {# رسالة WhatsApp}} منذ {since}",
-      "crm": "لم يفتح CRM"
+      "crm": "لم يستخدم CRM"
     },
     "who": {
       "everyone": "كل من لديه رقم",
       "teams": "{n, plural, one {فريق واحد} two {فريقان} few {# فرق} many {# فريقًا} other {# فريق}}",
       "people": "{n, plural, one {شخص واحد} two {شخصان} few {# أشخاص} many {# شخصًا} other {# شخص}}",
-      "excluded": "{n} مستثنى"
+      "excluded": "{n} مستثنى",
+      "extension": "لديه تحويلة هاتفية",
+      "seenToday": "استخدم CRM اليوم"
     },
     "from": "من {number}",
     "lastRun": {
@@ -13609,8 +13612,8 @@
       "nobody": "لا أحد",
       "callsCount": "{n, plural, one {مكالمة واحدة} two {مكالمتين} few {# مكالمات} many {# مكالمة} other {# مكالمة}}",
       "messagesCount": "{n, plural, one {رسالة واحدة} two {رسالتان} few {# رسائل} many {# رسالة} other {# رسالة}}",
-      "openedCrm": "فتح CRM",
-      "notOpenedCrm": "لم يفتح CRM",
+      "openedCrm": "استخدم CRM",
+      "notOpenedCrm": "لم يستخدم CRM",
       "close": "إغلاق"
     },
     "errors": {
