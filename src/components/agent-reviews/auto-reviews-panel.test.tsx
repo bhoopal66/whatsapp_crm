@@ -148,7 +148,9 @@ describe('the panel', () => {
     const html = card(
       ready({ enabled: false, can_manage: false }, { provider: null })
     );
-    expect(words(html)).toContain('Off. An owner or admin can switch it on.');
+    expect(words(html)).toContain(
+      'Off. A superadmin or admin can switch it on.'
+    );
     expect(html).not.toContain('role="switch"');
     expect(words(html)).not.toContain('Recordings are turned into text');
   });
