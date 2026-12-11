@@ -7,9 +7,13 @@
 -- the Approved ones, commission per case at the bank's rate (411);
 -- submitted counts a case once, at its FIRST move out of the
 -- pre-submission stages, and only when that move is in the period.
--- Every live staff member appears (zeros included), never a bank
--- guest; totals are the sum of the rows. Messages are the person's own
--- sends in company chats; calls their outbound PBX calls. ONE statement
+-- Every live staff member appears (zeros included), plus anyone
+-- credited in the period even if deactivated; never a viewer (a
+-- credited one included) or a bank guest; totals are the sum of the
+-- rows. Messages are the person's own sends in company chats on no
+-- personal number; calls their outbound PBX calls. The period is
+-- [from, to): a first move or a closed_at exactly at from counts,
+-- exactly at to does not. ONE statement
 -- on purpose (the pinned CLI rejects several); fixtures are rolled back
 -- through a sentinel. Each read is its own statement after the writes.
 
@@ -22,11 +26,16 @@ DECLARE
   u_idle  UUID := '00000000-0000-4000-8000-000000413005';
   u_guest UUID := '00000000-0000-4000-8000-000000413006';
   u_other UUID := '00000000-0000-4000-8000-000000413007';
+  u_gone  UUID := '00000000-0000-4000-8000-000000413008';
+  u_demot UUID := '00000000-0000-4000-8000-000000413009';
+  u_view  UUID := '00000000-0000-4000-8000-000000413010';
+  u_edge  UUID := '00000000-0000-4000-8000-000000413011';
   a_acct  UUID;
   b_acct  UUID;
   c1 UUID; c2 UUID;
-  conv_co UUID; conv_pe UUID;
-  k_x UUID; k_y UUID; k_z UUID;
+  conv_co UUID; conv_pe UUID; conv_pn UUID;
+  w_pn UUID;
+  k_x UUID; k_y UUID; k_z UUID; k_e1 UUID; k_e2 UUID;
   r       TEXT;
   j       JSONB;
   ag      JSONB;
@@ -67,7 +76,11 @@ BEGIN
     (u_agent, 'ar413-agent@example.invalid'),
     (u_idle,  'ar413-idle@example.invalid'),
     (u_guest, 'ar413-guest@example.invalid'),
-    (u_other, 'ar413-other@example.invalid')
+    (u_other, 'ar413-other@example.invalid'),
+    (u_gone,  'ar413-gone@example.invalid'),
+    (u_demot, 'ar413-demoted@example.invalid'),
+    (u_view,  'ar413-viewer@example.invalid'),
+    (u_edge,  'ar413-edge@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_owner;
   SELECT account_id INTO b_acct FROM profiles WHERE user_id = u_other;
@@ -85,6 +98,13 @@ BEGIN
   UPDATE profiles SET account_id = a_acct, account_role = 'agent'       WHERE user_id = u_idle;
   UPDATE profiles SET account_id = a_acct, account_role = 'bank_guest', bank_code = 'AR413A'
    WHERE user_id = u_guest;
+  -- A deactivated agent, a person now a viewer (both credited below), an
+  -- active viewer with nothing, and an agent for the period's edges.
+  UPDATE profiles SET account_id = a_acct, account_role = 'agent', deactivated_at = now() - interval '1 hour'
+   WHERE user_id = u_gone;
+  UPDATE profiles SET account_id = a_acct, account_role = 'viewer' WHERE user_id = u_demot;
+  UPDATE profiles SET account_id = a_acct, account_role = 'viewer' WHERE user_id = u_view;
+  UPDATE profiles SET account_id = a_acct, account_role = 'agent'  WHERE user_id = u_edge;
 
   -- Bank A pays 1%; Bank B has no rate. Account B's own AR413A pays 10%:
   -- a commission join that lost its account condition would show it.
@@ -111,6 +131,25 @@ BEGIN
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
   VALUES (a_acct, u_lead, c2, 'AR413B', 'Closed', 'Approved', now() - interval '2 days', 200.00);
 
+  -- The deactivated agent: Approved 100 at Bank B, in the period (listed,
+  -- after the leader's 200). The person now a viewer: Approved 50, in the
+  -- period (not listed, and not in the totals).
+  INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
+  VALUES (a_acct, u_gone, c2, 'AR413B', 'Closed', 'Approved', now() - interval '2 days', 100.00);
+  INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
+  VALUES (a_acct, u_demot, c2, 'AR413B', 'Closed', 'Approved', now() - interval '2 days', 50.00);
+  -- The edges: k_e1 is Declined and first submitted exactly at from
+  -- (both count); k_e2 exactly at to (neither counts).
+  INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
+  VALUES (a_acct, u_edge, c2, 'AR413B', 'Closed', 'Declined', v_from::timestamptz, 10.00)
+  RETURNING id INTO k_e1;
+  INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
+  VALUES (a_acct, u_edge, c2, 'AR413B', 'Closed', 'Declined', v_to::timestamptz, 10.00)
+  RETURNING id INTO k_e2;
+  INSERT INTO case_stage_history (case_id, account_id, from_stage, to_stage, actor_id, actor_role, changed_at) VALUES
+    (k_e1, a_acct, 'Review', 'Submitted', u_edge, 'agent', v_from::timestamptz),
+    (k_e2, a_acct, 'Review', 'Submitted', u_edge, 'agent', v_to::timestamptz);
+
   -- Submitted: k_x left the pre-submission stages in the period and then
   -- moved to a second submitted stage (counts once); k_y first left them
   -- 20 days ago and moved again in the period (does not count); k_z
@@ -136,6 +175,23 @@ BEGIN
     (conv_co, 'agent', u_agent, 'ar413 failed', 'failed'),
     (conv_co, 'bot',   NULL,    'ar413 bot', 'sent'),
     (conv_pe, 'agent', u_agent, 'ar413 personal', 'sent');
+  -- A company chat (personal_owner_id NULL) on a personal number, and a
+  -- company-chat message sent through that number: neither counts. The
+  -- guards refuse such a chat (and a number nobody was allowed), so
+  -- they are off for the fixture.
+  ALTER TABLE whatsapp_config DISABLE TRIGGER USER;
+  ALTER TABLE conversations DISABLE TRIGGER USER;
+  ALTER TABLE messages DISABLE TRIGGER USER;
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, is_personal, is_primary)
+  VALUES (u_agent, a_acct, 'openwa', 'ar413-pn', 't', true, false) RETURNING id INTO w_pn;
+  INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id, channel_id)
+  VALUES (a_acct, u_agent, c2, u_agent, w_pn) RETURNING id INTO conv_pn;
+  INSERT INTO messages (conversation_id, channel_id, sender_type, sender_id, content_text, status) VALUES
+    (conv_pn, w_pn, 'agent', u_agent, 'ar413 on a personal number', 'sent'),
+    (conv_co, w_pn, 'agent', u_agent, 'ar413 through a personal number', 'sent');
+  ALTER TABLE messages ENABLE TRIGGER USER;
+  ALTER TABLE conversations ENABLE TRIGGER USER;
+  ALTER TABLE whatsapp_config ENABLE TRIGGER USER;
   INSERT INTO calls (account_id, pbx_call_id, direction, user_id, started_at) VALUES
     (a_acct, 'ar413-out', 'outbound', u_agent, now() - interval '1 day'),
     (a_acct, 'ar413-in',  'inbound',  u_agent, now() - interval '1 day'),
@@ -183,7 +239,7 @@ BEGIN
       END IF;
       n := n + 1;
       IF (ag->>'messages_sent')::int IS DISTINCT FROM 2 OR (ag->>'calls_made')::int IS DISTINCT FROM 1 THEN
-        failed := array_append(failed, 'the agent''s activity is not 2 messages, 1 call: ' || ag::text);
+        failed := array_append(failed, 'the agent''s activity is not 2 messages (none on a personal number), 1 call: ' || ag::text);
       END IF;
       n := n + 1;
       IF ag->>'role' IS DISTINCT FROM 'agent' OR NOT (ag ? 'name') THEN
@@ -199,11 +255,37 @@ BEGIN
        OR (ag->>'messages_sent')::int <> 0 OR (ag->>'calls_made')::int <> 0 THEN
       failed := array_append(failed, 'the idle agent is missing or not all zeros: ' || coalesce(ag::text, 'null'));
     END IF;
-    -- No bank guest, no one from another account.
+    -- No bank guest, no one from another account, no viewer (credited
+    -- or not).
     n := n + 1;
     IF EXISTS (SELECT 1 FROM jsonb_array_elements(j->'rows') x
                 WHERE x->>'user_id' IN (u_guest::text, u_other::text)) THEN
       failed := array_append(failed, 'a bank guest or another account''s person appears');
+    END IF;
+    n := n + 1;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(j->'rows') x
+                WHERE x->>'user_id' IN (u_demot::text, u_view::text)) THEN
+      failed := array_append(failed, 'a viewer appears (one credited with an Approved case, or an active one)');
+    END IF;
+    -- The deactivated agent is listed with their outcome.
+    SELECT x INTO ag FROM jsonb_array_elements(j->'rows') x WHERE x->>'user_id' = u_gone::text;
+    n := n + 1;
+    IF ag IS NULL OR (ag->>'approved')::int IS DISTINCT FROM 1
+       OR ag->>'approved_amount' IS DISTINCT FROM '100.00' OR ag->>'role' IS DISTINCT FROM 'agent' THEN
+      failed := array_append(failed, 'a deactivated agent credited in the period is not listed with 1 approved / 100.00: '
+        || coalesce(ag::text, 'null'));
+    END IF;
+    -- The period's edges: exactly at from counts, exactly at to does not.
+    SELECT x INTO ag FROM jsonb_array_elements(j->'rows') x WHERE x->>'user_id' = u_edge::text;
+    n := n + 1;
+    IF ag IS NULL OR (ag->>'submitted')::int IS DISTINCT FROM 1 THEN
+      failed := array_append(failed, 'submitted is not 1 (a first move at from counts, at to does not): '
+        || coalesce(ag::text, 'null'));
+    END IF;
+    n := n + 1;
+    IF ag IS NULL OR (ag->>'declined')::int IS DISTINCT FROM 1 THEN
+      failed := array_append(failed, 'declined is not 1 (closed_at at from counts, at to does not): '
+        || coalesce(ag::text, 'null'));
     END IF;
     -- Approved money first: the agent (1500) before the leader (200).
     n := n + 1;
@@ -213,12 +295,13 @@ BEGIN
     END IF;
     -- Totals are the sum of the rows, and the expected figures.
     n := n + 1;
-    IF (j->'totals'->>'approved')::int IS DISTINCT FROM 3
-       OR (j->'totals'->>'declined')::int IS DISTINCT FROM 1
-       OR (j->'totals'->>'submitted')::int IS DISTINCT FROM 1
-       OR j->'totals'->>'approved_amount' IS DISTINCT FROM '1700.00'
+    -- (The viewer's Approved 50 is in no row, so not in the totals.)
+    IF (j->'totals'->>'approved')::int IS DISTINCT FROM 4
+       OR (j->'totals'->>'declined')::int IS DISTINCT FROM 2
+       OR (j->'totals'->>'submitted')::int IS DISTINCT FROM 2
+       OR j->'totals'->>'approved_amount' IS DISTINCT FROM '1800.00'
        OR j->'totals'->>'expected_commission' IS DISTINCT FROM '15.00' THEN
-      failed := array_append(failed, 'totals are not 3 / 1 / 1 / 1700.00 / 15.00: ' || (j->'totals')::text);
+      failed := array_append(failed, 'totals are not 4 / 2 / 2 / 1800.00 / 15.00: ' || (j->'totals')::text);
     END IF;
     n := n + 1;
     IF (SELECT sum((x->>'approved')::int) FROM jsonb_array_elements(j->'rows') x)
