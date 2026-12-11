@@ -5,10 +5,15 @@
 import type { Department } from '@/lib/auth/departments';
 import { extractVariableKeys } from '@/lib/whatsapp/template-validators';
 import {
+  STAFF_ALERT_DEFAULT_TIME_ZONE,
   STAFF_ALERT_DEFAULTS,
   STAFF_ALERT_ERRORS,
   STAFF_ALERT_PLACEHOLDERS,
+  STAFF_ALERT_ROLES,
   type IsoWeekday,
+  type StaffAlertPreviewPerson,
+  type StaffAlertRun,
+  type StaffAlertSend,
   type StaffAlertRule,
   type StaffAlertRuleInput,
   type StaffAlertRole,
@@ -137,6 +142,139 @@ export function whoSummary(
       out.people === 0 &&
       out.excluded === 0,
   };
+}
+
+// ---- The Settings panel: last run, log, preview groups --------------------
+
+/** The zone if Intl knows it, else the workspace default. */
+export function safeTimeZone(timeZone: string | null | undefined): string {
+  if (!timeZone) return STAFF_ALERT_DEFAULT_TIME_ZONE;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone });
+    return timeZone;
+  } catch {
+    return STAFF_ALERT_DEFAULT_TIME_ZONE;
+  }
+}
+
+function zonedParts(at: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: safeTimeZone(timeZone),
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(at);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value;
+  return {
+    date: `${get('year')}-${get('month')}-${get('day')}`,
+    time: `${get('hour')}:${get('minute')}`,
+  };
+}
+
+/** The workspace-local day of an instant, 'YYYY-MM-DD'. */
+export function zonedDate(at: Date, timeZone: string): string {
+  return zonedParts(at, timeZone).date;
+}
+
+/** The workspace-local time of an instant, 'HH:MM' (24-hour). */
+export function zonedTime(at: Date, timeZone: string): string {
+  return zonedParts(at, timeZone).time;
+}
+
+export type LastRunSummary =
+  | { key: 'never' }
+  | { key: 'today'; time: string; count: number }
+  | { key: 'onDate'; at: string; time: string; count: number };
+
+/** "Today at 10:31 · 4 messages", "<date> at …" or "Not run yet". */
+export function lastRunSummary(
+  run: Pick<StaffAlertRun, 'ran_at' | 'matched'> | null | undefined,
+  now: Date,
+  timeZone: string
+): LastRunSummary {
+  const at = run ? new Date(run.ran_at) : null;
+  if (!run || !at || Number.isNaN(at.getTime())) return { key: 'never' };
+  const time = zonedTime(at, timeZone);
+  if (zonedDate(at, timeZone) === zonedDate(now, timeZone)) {
+    return { key: 'today', time, count: run.matched };
+  }
+  return { key: 'onDate', at: run.ran_at, time, count: run.matched };
+}
+
+/** The log newest first (created_at, then id for a stable order). */
+export function sortSendsNewestFirst<
+  T extends Pick<StaffAlertSend, 'id' | 'created_at'>,
+>(sends: readonly T[]): T[] {
+  return [...sends].sort((a, b) => {
+    const d = Date.parse(b.created_at) - Date.parse(a.created_at);
+    if (d !== 0 && !Number.isNaN(d)) return d;
+    return b.id.localeCompare(a.id);
+  });
+}
+
+/** Why a send failed or was skipped, as an error key; null otherwise. */
+export function sendReason(
+  send: Pick<StaffAlertSend, 'status' | 'error'>
+): { key: string; detail: string | null } | null {
+  if (send.status !== 'failed' && send.status !== 'skipped') return null;
+  return errorMessageKey(send.error);
+}
+
+export interface PreviewGroups<T> {
+  /** The condition holds and they have a number: a message would go. */
+  send: T[];
+  /** The condition holds but they have no personal number. */
+  noNumber: T[];
+  /** They already met the rule. */
+  notMatched: T[];
+}
+
+/** The preview's three groups, each by name. */
+export function previewGroups<
+  T extends Pick<
+    StaffAlertPreviewPerson,
+    'matched' | 'has_number' | 'full_name'
+  >,
+>(people: readonly T[]): PreviewGroups<T> {
+  const byName = (a: T, b: T) => a.full_name.localeCompare(b.full_name);
+  return {
+    send: people.filter((p) => p.matched && p.has_number).sort(byName),
+    noNumber: people.filter((p) => p.matched && !p.has_number).sort(byName),
+    notMatched: people.filter((p) => !p.matched).sort(byName),
+  };
+}
+
+/** Members a rule can reach: active, with a staff role (never a bank guest). */
+export function activeStaffMembers<T extends AudienceMember>(
+  members: readonly T[]
+): T[] {
+  const staff: readonly string[] = STAFF_ALERT_ROLES;
+  return members.filter((m) => !m.deactivated_at && staff.includes(m.role));
+}
+
+/** "{n} of {total} people have a personal WhatsApp number". */
+export function numberCoverage(members: readonly AudienceMember[]): {
+  withNumber: number;
+  total: number;
+} {
+  const active = activeStaffMembers(members);
+  return {
+    withNumber: active.filter((m) => !!m.whatsapp_number?.trim()).length,
+    total: active.length,
+  };
+}
+
+/** A weekday's short name in a locale (1 Monday … 7 Sunday). */
+export function weekdayLabel(day: IsoWeekday, locale: string): string {
+  // 2024-01-01 was a Monday.
+  const at = new Date(Date.UTC(2024, 0, day));
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    timeZone: 'UTC',
+  }).format(at);
 }
 
 /** Insert `{key}` at the caret (or over the selection); the new caret. */
