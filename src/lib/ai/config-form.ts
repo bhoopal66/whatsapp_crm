@@ -350,18 +350,27 @@ export function embeddingsKeyPayload(
 export interface AiProviderHints {
   /** The provider processes and stores data in China (DeepSeek, 390). */
   dataInChina: boolean;
+  /** The provider passes text on to the model's own host (OpenRouter,
+   *  414). */
+  routedToModelHost: boolean;
+  /** The provider is the server's own Ollama (414): no key field. */
+  selfHosted: boolean;
   /** The provider has no embeddings: meaning search needs a separate
    *  OpenAI key, else retrieval is keyword-only. */
   needsOpenAiForEmbeddings: boolean;
-  /** The chat key itself can serve as the embeddings key. */
+  /** The chat key itself can serve as the embeddings key, when the
+   *  embeddings provider is the same company (OpenAI, or OpenRouter
+   *  since 414). */
   sameKeyForEmbeddings: boolean;
 }
 
 export function aiProviderHints(provider: AiProvider): AiProviderHints {
   return {
     dataInChina: provider === 'deepseek',
-    needsOpenAiForEmbeddings: provider === 'deepseek',
-    sameKeyForEmbeddings: provider === 'openai',
+    routedToModelHost: provider === 'openrouter',
+    selfHosted: provider === 'ollama',
+    needsOpenAiForEmbeddings: provider === 'deepseek' || provider === 'ollama',
+    sameKeyForEmbeddings: provider === 'openai' || provider === 'openrouter',
   };
 }
 

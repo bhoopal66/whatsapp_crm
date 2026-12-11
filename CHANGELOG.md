@@ -36,6 +36,13 @@ and polish.
 - The MCP server (0.12.0) gains `list_broadcasts`. In the `taamul-sales` plugin, **weekly-wrap** reports the week's campaigns and their reply rates.
 - No migration.
 
+### Added: OpenRouter and Ollama as AI providers
+
+- **OpenRouter.** Settings → AI Agents → Assistant → Provider can now be **OpenRouter**: one key (`sk-or-v1-…`) for hundreds of models, many far cheaper than the first-party ones. The default models are `deepseek/deepseek-v4-flash` (Small), `moonshotai/kimi-k2.6` (Standard) and `deepseek/deepseek-v4-pro` (Large); any OpenRouter model id works. Customer chats are routed only to hosts that do not store or train on them, so most free models will not answer. The daily AI spend cap counts what OpenRouter actually charged for each call.
+- **Ollama (your own server).** Pick **Ollama** to run the assistant on a self-hosted Ollama server: chats stay on that machine and calls cost nothing against the spend cap. There is no key to enter. The server is set in the environment: `OLLAMA_BASE_URL` (e.g. `http://ollama:11434`) and optionally `OLLAMA_API_KEY`, then restart. Every tier defaults to `gemma4:9b`; pull it first (`ollama pull gemma4:9b`). Switching to Ollama forgets the key saved for the previous provider.
+- Both are logged in the privacy transfer register under their own names (`openrouter`, `ollama`). Neither reads pictures, and Ollama has no embeddings (use the separate embeddings key for meaning search). See `docs/ai-agent.md`.
+- **Migration required:** apply `supabase/migrations/414_openrouter_ollama_providers.sql` (needs 390 and 395).
+
 ### Changed: the Owner role is now called Superadmin
 
 - **Everywhere people see it.** The top role of a workspace shows as **Superadmin** (Arabic المسؤول العام, Korean 슈퍼관리자): next to people's names in Members, Workspaces, team chat and the reports, and in the help texts and error messages that say who may do something. It can do exactly what Owner could.

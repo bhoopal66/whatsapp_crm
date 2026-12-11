@@ -18,15 +18,19 @@ import { AiError } from '@/lib/ai/types';
 /** Where customer text goes. Each chat provider is its own destination:
  *  DeepSeek (390) processes and stores data in China, so it is never
  *  logged as 'openai' although it speaks OpenAI's format. OpenRouter
- *  (395) carries knowledge-base embeddings on an OpenRouter key and is
- *  its own destination too. The list is 224's
- *  `ai_transfer_log_destination_check` (widened by 390 and 395): change
- *  one, change both (`src/lib/ai/provider-parity.test.ts`). */
+ *  (395) carries knowledge-base embeddings on an OpenRouter key, and
+ *  since 414 chat too; it passes text on to the model's host. Ollama
+ *  (414) is the server's own OLLAMA_BASE_URL: usually the workspace's
+ *  own machine, but logged all the same, since that URL may name a
+ *  rented one. The list is 224's `ai_transfer_log_destination_check`
+ *  (widened by 390, 395 and 414): change one, change both
+ *  (`src/lib/ai/provider-parity.test.ts`). */
 export const AI_DESTINATIONS = [
   'openai',
   'anthropic',
   'deepseek',
   'openrouter',
+  'ollama',
   'typesafe',
 ] as const;
 
@@ -37,6 +41,7 @@ const PROVIDER_DESTINATIONS: readonly string[] = [
   'anthropic',
   'deepseek',
   'openrouter',
+  'ollama',
 ] satisfies readonly AiDestination[];
 
 export interface TransferInput {

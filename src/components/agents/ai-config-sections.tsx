@@ -68,12 +68,17 @@ const PROVIDER_LABEL: Record<AiProvider, string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic (Claude)',
   deepseek: 'DeepSeek',
+  openrouter: 'OpenRouter',
+  ollama: 'Ollama',
 };
 
 const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   openai: 'sk-...',
   anthropic: 'sk-ant-...',
   deepseek: 'sk-...',
+  openrouter: 'sk-or-v1-...',
+  // Ollama shows no key field (414).
+  ollama: '',
 };
 
 const EMBEDDINGS_PROVIDER_LABEL: Record<EmbeddingsProvider, string> = {
@@ -217,6 +222,10 @@ export function AssistantSection({
                   <SelectItem value="deepseek">
                     {t('deepseekOption')}
                   </SelectItem>
+                  <SelectItem value="openrouter">
+                    {t('openrouterOption')}
+                  </SelectItem>
+                  <SelectItem value="ollama">{t('ollamaOption')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -238,6 +247,18 @@ export function AssistantSection({
               <span>{t('deepseekChinaNote')}</span>
             </p>
           ) : null}
+          {hints.routedToModelHost ? (
+            <p className="bg-info-soft text-info flex items-start gap-2 rounded-md px-3 py-2 text-xs">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{t('openrouterNote')}</span>
+            </p>
+          ) : null}
+          {hints.selfHosted ? (
+            <p className="text-muted-foreground flex items-start gap-2 text-xs">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{t('ollamaNote')}</span>
+            </p>
+          ) : null}
           {hints.needsOpenAiForEmbeddings ? (
             <p className="text-muted-foreground flex items-start gap-2 text-xs">
               <Info className="mt-0.5 h-4 w-4 shrink-0" />
@@ -245,53 +266,68 @@ export function AssistantSection({
             </p>
           ) : null}
 
-          <div className="space-y-2">
-            <Label htmlFor="ai-key">{t('apiKey')}</Label>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Input
-                  id="ai-key"
-                  type={showKey ? 'text' : 'password'}
-                  value={v.apiKey}
-                  onChange={(e) =>
-                    form.keyEvent('apiKey', {
-                      type: 'input',
-                      value: e.target.value,
-                    })
-                  }
-                  onBlur={() => form.keyEvent('apiKey', { type: 'blur' })}
-                  placeholder={KEY_PLACEHOLDER[v.provider]}
-                  disabled={disabled}
-                  autoComplete="off"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowKey((s) => !s)}
-                  aria-label={t(showKey ? 'hideKey' : 'showKey')}
-                  className="text-muted-foreground hover:text-foreground absolute end-2 top-1/2 -translate-y-1/2"
-                  tabIndex={-1}
+          {hints.selfHosted ? (
+            <Button
+              variant="outline"
+              onClick={() => void form.test()}
+              disabled={disabled || form.testing}
+            >
+              {form.testing ? (
+                <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="me-2 h-4 w-4" />
+              )}
+              {t('testConnection')}
+            </Button>
+          ) : (
+            <div className="space-y-2">
+              <Label htmlFor="ai-key">{t('apiKey')}</Label>
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Input
+                    id="ai-key"
+                    type={showKey ? 'text' : 'password'}
+                    value={v.apiKey}
+                    onChange={(e) =>
+                      form.keyEvent('apiKey', {
+                        type: 'input',
+                        value: e.target.value,
+                      })
+                    }
+                    onBlur={() => form.keyEvent('apiKey', { type: 'blur' })}
+                    placeholder={KEY_PLACEHOLDER[v.provider]}
+                    disabled={disabled}
+                    autoComplete="off"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey((s) => !s)}
+                    aria-label={t(showKey ? 'hideKey' : 'showKey')}
+                    className="text-muted-foreground hover:text-foreground absolute end-2 top-1/2 -translate-y-1/2"
+                    tabIndex={-1}
+                  >
+                    {showKey ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+                <Button
+                  variant="outline"
+                  onClick={() => void form.test()}
+                  disabled={disabled || form.testing}
                 >
-                  {showKey ? (
-                    <EyeOff className="h-4 w-4" />
+                  {form.testing ? (
+                    <Loader2 className="me-2 h-4 w-4 animate-spin" />
                   ) : (
-                    <Eye className="h-4 w-4" />
+                    <CheckCircle2 className="me-2 h-4 w-4" />
                   )}
-                </button>
+                  {t('testKey')}
+                </Button>
               </div>
-              <Button
-                variant="outline"
-                onClick={() => void form.test()}
-                disabled={disabled || form.testing}
-              >
-                {form.testing ? (
-                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="me-2 h-4 w-4" />
-                )}
-                {t('testKey')}
-              </Button>
             </div>
-          </div>
+          )}
         </CardContent>
       </Card>
 
@@ -964,7 +1000,7 @@ export function KnowledgeSection({
               {t('embeddingsHint', {
                 sameKeyText:
                   aiProviderHints(v.provider).sameKeyForEmbeddings &&
-                  v.embeddingsProvider === 'openai'
+                  v.embeddingsProvider === v.provider
                     ? t('sameKeyText')
                     : '',
               })}

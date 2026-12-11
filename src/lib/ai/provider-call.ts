@@ -21,7 +21,9 @@ import {
 export const AI_SPEND_CAP_CODE = 'ai_spend_cap';
 import { generateAnthropic } from './providers/anthropic';
 import { generateDeepSeek } from './providers/deepseek';
+import { generateOllama } from './providers/ollama';
 import { generateOpenAi } from './providers/openai';
+import { generateOpenRouter } from './providers/openrouter';
 import type { ProviderArgs } from './providers/shared';
 import { redactMessages } from './redact-input';
 
@@ -67,8 +69,12 @@ export async function callProvider(
 
   // The owner's daily AI spend cap (360). A config without an account
   // (tests, a key check) is not checked, as with the transfer register.
+  // Nor is Ollama (414): the workspace's own server costs nothing per
+  // call, so a cap spent on cloud calls (or a cap check that fails) must
+  // not stop it, and nothing is held for it.
   const accountId = config.accountId;
-  if (!accountId) return dispatch(config.provider, providerArgs);
+  if (!accountId || config.provider === 'ollama')
+    return dispatch(config.provider, providerArgs);
   let db: SpendRpcClient;
   let decision: AiSpendDecision;
   try {
@@ -128,6 +134,10 @@ function dispatch(
       return generateAnthropic(providerArgs);
     case 'deepseek':
       return generateDeepSeek(providerArgs);
+    case 'openrouter':
+      return generateOpenRouter(providerArgs);
+    case 'ollama':
+      return generateOllama(providerArgs);
     default: {
       const never: never = provider;
       throw new AiError(`Unsupported AI provider: ${String(never)}`, {

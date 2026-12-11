@@ -39,7 +39,7 @@ import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { loadAiConfig } from '@/lib/ai/config';
 import { aiRequestTimeoutMs } from '@/lib/ai/defaults';
 import { generateReply } from '@/lib/ai/generate';
-import { AiError, type AiConfig } from '@/lib/ai/types';
+import { AiError, providerTakesKey, type AiConfig } from '@/lib/ai/types';
 import { notSalesChat } from '@/lib/ai/not-sales-chat';
 import { logAiUsage, type LogAiUsageArgs } from '@/lib/ai/usage';
 import { TRANSFER_REFUSED_CODE } from '@/lib/privacy/ai-transfer';
@@ -751,9 +751,11 @@ export async function runKbLearning(
         continue;
       }
       accounts++;
-      const res: AccountRun = config?.apiKey
-        ? await learnAccount(deps, accountId, config, passDeadline)
-        : { drafted: 0, tried: 0, error: configError };
+      // Ollama's key is empty by design (414): the server reaches it.
+      const res: AccountRun =
+        config && (config.apiKey || !providerTakesKey(config.provider))
+          ? await learnAccount(deps, accountId, config, passDeadline)
+          : { drafted: 0, tried: 0, error: configError };
       drafted += res.drafted;
       try {
         await deps.store.finishRun(accountId, res.drafted, res.error);

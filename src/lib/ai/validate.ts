@@ -1,10 +1,18 @@
 import { generateReply } from './generate';
-import { AiError, type AiConfig, type AiProvider } from './types';
+import {
+  AiError,
+  providerTakesKey,
+  type AiConfig,
+  type AiProvider,
+} from './types';
 
 const KEY_PROMPT: Record<AiProvider, string> = {
   openai: 'Enter an OpenAI key',
   anthropic: 'Enter an Anthropic key',
   deepseek: 'Enter a DeepSeek key',
+  openrouter: 'Enter an OpenRouter key',
+  // Never shown: Ollama takes no key, so nothing stored is reused for it.
+  ollama: 'Ollama needs no key',
 };
 
 /**
@@ -19,6 +27,8 @@ export function storedKeyProviderRefusal(
   requested: AiProvider,
   storedProvider: string | null | undefined
 ): string | null {
+  // Ollama uses no stored key at all (414), so none is reused for it.
+  if (!providerTakesKey(requested)) return null;
   if (!storedProvider || storedProvider === requested) return null;
   return KEY_PROMPT[requested];
 }

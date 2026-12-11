@@ -3,7 +3,8 @@
 -- 'openrouter' and refuses anything else; a signed-in session may read
 -- it (329's column grants) but still not the key columns; the transfer
 -- register (224) logs an OpenRouter call under its own destination and
--- still refuses an unknown one; the chat provider list is unchanged.
+-- still refuses an unknown one; the chat provider list still refuses an
+-- unknown provider (414 made 'openrouter' a chat provider too).
 --
 -- ONE statement on purpose (the pinned CLI rejects several). Failing
 -- assertions are named in the final exception; fixtures (fresh ids,
@@ -74,13 +75,14 @@ BEGIN
     failed := array_append(failed, ('ai_configs accepted a NULL embeddings_provider: ' || r)::text);
   END IF;
 
-  -- OpenRouter is not a chat provider.
+  -- The chat provider list still refuses an unknown provider. (395 left
+  -- OpenRouter out of it; 414 added it, verify-openrouter-ollama-providers.sql.)
   r := pg_temp.or_try(format(
          'UPDATE public.ai_configs SET provider = %L WHERE account_id = %L',
-         'openrouter', a_acct));
+         'foo', a_acct));
   n := n + 1;
   IF r NOT LIKE 'ERROR 23514%' THEN
-    failed := array_append(failed, ('ai_configs accepted chat provider openrouter: ' || r)::text);
+    failed := array_append(failed, ('ai_configs accepted chat provider foo: ' || r)::text);
   END IF;
 
   -- 329: the column is readable by a signed-in session, the keys are not.

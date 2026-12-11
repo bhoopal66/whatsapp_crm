@@ -182,3 +182,30 @@ describe('Test key never sends the stored key to another provider', () => {
     expect(checks.sent).toEqual([]);
   });
 });
+
+// 414: Ollama takes no key, so Test never reads or sends a stored one.
+describe('Test connection for Ollama', () => {
+  it('tests Ollama without reading the stored OpenAI key', async () => {
+    const res = await testKey({ provider: 'ollama', model: 'gemma4:9b' });
+    expect(res.status).toBe(200);
+    expect(decrypts.count).toBe(0);
+    expect(checks.sent).toEqual([{ provider: 'ollama', apiKey: '' }]);
+  });
+
+  it('ignores a key sent with Ollama', async () => {
+    const res = await testKey({
+      provider: 'ollama',
+      model: 'gemma4:9b',
+      api_key: 'sk-typed',
+    });
+    expect(res.status).toBe(200);
+    expect(checks.sent).toEqual([{ provider: 'ollama', apiKey: '' }]);
+  });
+
+  it('works with no configuration saved yet', async () => {
+    ctx.client = settingsTable(null).client;
+    const res = await testKey({ provider: 'ollama', model: 'gemma4:9b' });
+    expect(res.status).toBe(200);
+    expect(checks.sent).toEqual([{ provider: 'ollama', apiKey: '' }]);
+  });
+});

@@ -2192,3 +2192,10 @@ jobs:
       # Rolled back.
       - name: Verify deal stage dates (416)
         run: supabase db query --local --file supabase/ci/verify-deal-stage-dates.sql
+
+      # Migration 414: 'openrouter' and 'ollama' are chat providers wherever
+      # one is checked (ai_configs, ai_usage_log, message_translations),
+      # 'ollama' is a transfer register destination, and an unknown provider
+      # or destination is still refused. Rolled back.
+      - name: Verify OpenRouter and Ollama providers (414)
+        run: supabase db query --local --file supabase/ci/verify-openrouter-ollama-providers.sql
