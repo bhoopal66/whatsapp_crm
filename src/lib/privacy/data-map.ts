@@ -1194,6 +1194,12 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // 414: a member's own WhatsApp number, recorded for
             // information only (owners/admins and the person read it).
             'member_whatsapp_numbers',
+            // 415: staff alert rules, their daily runs and the warnings
+            // sent to a member's own number. Staff and their activity
+            // counts only; no customer and no chat text.
+            'staff_alert_rules',
+            'staff_alert_runs',
+            'staff_alert_sends',
             'pbx_extensions',
             'pbx_presence',
             'profiles',
