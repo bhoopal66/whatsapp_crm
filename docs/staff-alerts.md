@@ -13,15 +13,15 @@ Only superadmins and admins see the page and the log.
 
 ## A rule
 
-| Part          | What it sets                                                                                                                                                                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What to check | **Calls:** fewer than N calls. **WhatsApp messages:** fewer than N messages sent to customers. **CRM use:** has not opened the CRM.                                                                                                                                 |
-| Counting      | From a start time that day (00:00 by default) until the check. Calls: which calls count (outgoing, internal, incoming answered, and dialled calls nobody answered). Messages: all chats, or company numbers only.                                                   |
-| When          | The check time (10:30 by default) and the days it runs (Monday to Saturday by default).                                                                                                                                                                             |
-| Who           | Roles (all ticked by default), teams, departments, only these people, never these people. Call rules can be limited to people with a phone extension (on by default). Call and message rules can be limited to people who opened the CRM that day (off by default). |
-| Send from     | One company number. On a Whapi or OpenWA number you write the message. On the Meta number you pick an approved Utility template and say what fills each `{{1}}`, `{{2}}`.                                                                                           |
-| Message       | Text with placeholders (below), up to 1,000 characters.                                                                                                                                                                                                             |
-| On / off      | New rules start off.                                                                                                                                                                                                                                                |
+| Part          | What it sets                                                                                                                                                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What to check | **Calls:** fewer than N calls. **WhatsApp messages:** fewer than N messages sent to customers. **CRM use:** has not used the CRM.                                                                                                                                 |
+| Counting      | From a start time that day (00:00 by default) until the check. Calls: which calls count (outgoing, internal, incoming answered, and dialled calls nobody answered). Messages: all chats, or company numbers only.                                                 |
+| When          | The check time (10:30 by default) and the days it runs (Monday to Saturday by default).                                                                                                                                                                           |
+| Who           | Roles (all ticked by default), teams, departments, only these people, never these people. Call rules can be limited to people with a phone extension (on by default). Call and message rules can be limited to people who used the CRM that day (off by default). |
+| Send from     | One company number. On a Whapi or OpenWA number you write the message. On the Meta number you pick an approved Utility template and say what fills each `{{1}}`, `{{2}}`.                                                                                         |
+| Message       | Text with placeholders (below), up to 1,000 characters.                                                                                                                                                                                                           |
+| On / off      | New rules start off.                                                                                                                                                                                                                                              |
 
 A workspace can have up to 50 rules. **Duplicate** copies a rule, for
 example to warn again at 12:00 with other wording.
@@ -81,8 +81,10 @@ Partner-bank guests are never included.
   sends, notes, group chats, and messages sent by automations or
   broadcasts are not counted. _Company numbers only_ leaves out chats on
   personal numbers.
-- **CRM use**: the CRM was open in the person's browser at some point
-  since the start of the window.
+- **CRM use**: the person used the CRM at some point since the start of
+  the window: a CRM tab on their screen that they were using. A tab left
+  open in the background, or a screen left alone for 5 minutes, does
+  not count.
 
 ## Sending
 
@@ -95,12 +97,21 @@ Partner-bank guests are never included.
   limit of new chats per number applies, when its enforcement is on: a
   warning over the limit is skipped, and the log says so. Keep these
   rules to the people who need them, or send from the Meta number.
-- **The Meta number** sends only an approved **Utility** template. Create
-  one in Settings → Templates and wait for Meta's approval.
+- **The Meta number** sends only an approved **Utility** template whose
+  variables are all in its text. A template whose header or link button
+  needs a value of its own, or whose image, video or document header has
+  no stored file, can't be filled, so the editor doesn't offer it; nor
+  one with more than 10 variables. Create one in Settings → Templates
+  and wait for Meta's approval. An empty value, such as a person with
+  no name, is sent as `-`.
 - **When a send fails:**
   - A number that is not connected fails the message.
-  - A gateway that does not answer is tried up to 3 times, 2 minutes
-    apart.
+  - An OpenWA gateway that is not ready, a WhatsApp rate limit, or a
+    list of numbers that could not be loaded is tried up to 3 times,
+    2 minutes apart. A retry goes from the same number as the first try,
+    even if the rule was changed in between.
+  - One round of sending stops after 5 minutes; what it did not reach
+    is tried again at once.
   - A warning not sent within 3 hours is dropped; it would be out of
     date.
   - A message whose outcome is unclear is never sent again, so nobody
@@ -134,3 +145,7 @@ Apply `supabase/migrations/415_staff_alerts.sql` as a superuser or a
 role with BYPASSRLS. It needs 414, the personal numbers. The messages
 are sent by the automations cron, so it must be running
 (`AUTOMATION_CRON_SECRET`, `docs/docker.md`).
+
+CRM use is recorded from the moment 415 is applied: until a person
+first uses the CRM after that, they count as not having used it. New
+rules start off, so nothing is sent before an admin switches one on.
