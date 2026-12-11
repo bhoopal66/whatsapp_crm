@@ -5,9 +5,17 @@ import {
   type ChatMessage,
   type ProviderResult,
 } from './types';
-import { aiRequestTimeoutMs, MAX_OUTPUT_TOKENS } from './defaults';
+import {
+  aiRequestTimeoutMs,
+  MAX_OUTPUT_TOKENS,
+  OPENAI_REASONING_TOKENS,
+} from './defaults';
 import { supabaseAdmin } from './admin-client';
-import { estimateCallMicros, usageMicros } from './model-prices';
+import {
+  estimateCallMicros,
+  estimateOpenRouterCallMicros,
+  usageMicros,
+} from './model-prices';
 import {
   recordAiSpend,
   refundAiSpend,
@@ -79,14 +87,22 @@ export async function callProvider(
   let decision: AiSpendDecision;
   try {
     db = supabaseAdmin();
+    const promptChars = promptSize(
+      providerArgs.systemPrompt,
+      providerArgs.messages
+    );
+    const maxOutput = providerArgs.maxTokens ?? MAX_OUTPUT_TOKENS;
     decision = await reserveAiSpend(
       db,
       accountId,
-      estimateCallMicros(
-        providerArgs.model,
-        promptSize(providerArgs.systemPrompt, providerArgs.messages),
-        providerArgs.maxTokens ?? MAX_OUTPUT_TOKENS
-      )
+      config.provider === 'openrouter'
+        ? // openrouter.ts asks for OPENAI_REASONING_TOKENS above the cap.
+          estimateOpenRouterCallMicros(
+            providerArgs.model,
+            promptChars,
+            maxOutput + OPENAI_REASONING_TOKENS
+          )
+        : estimateCallMicros(providerArgs.model, promptChars, maxOutput)
     );
   } catch {
     decision = { allowed: false, degraded: true, reservation: null };

@@ -17,7 +17,13 @@ clients behind one shape (DeepSeek, OpenRouter and Ollama over
 `openai-compatible.ts`; DeepSeek in non-thinking mode, OpenRouter with
 `data_collection: 'deny'`). A cost the provider reports
 (`AiUsage.costMicros`: OpenRouter's `usage.cost`, Ollama's 0, opted into per
-endpoint) wins over the price table in `usageMicros`; `generate.ts` drafts,
+endpoint) wins over the price table in `usageMicros`. The daily spend
+cap holds an estimate before each call: an OpenRouter id is priced by its
+name after the vendor (`deepseek/deepseek-v4-pro`), a model the table does
+not know is held at the table's dearest price (not the $0.001 floor), and
+its 4,096 reasoning tokens are counted. Ollama is outside the cap because
+it is assumed to be the workspace's own server: a paid proxy behind
+`OLLAMA_API_KEY` would not be capped. `generate.ts` drafts,
 `auto-reply.ts` is the bot (per-conversation reply cap, `handoff.ts`
 hands the thread to a human and stamps `ai_handoff_summary`),
 `usage.ts` logs token spend.

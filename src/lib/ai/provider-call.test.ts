@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   anthropic: vi.fn(),
   deepseek: vi.fn(),
   ollama: vi.fn(),
+  openrouter: vi.fn(),
   assertAiTransfer: vi.fn(),
   rpc: vi.fn(),
 }));
@@ -19,6 +20,9 @@ vi.mock('./providers/deepseek', () => ({
   generateDeepSeek: mocks.deepseek,
 }));
 vi.mock('./providers/ollama', () => ({ generateOllama: mocks.ollama }));
+vi.mock('./providers/openrouter', () => ({
+  generateOpenRouter: mocks.openrouter,
+}));
 vi.mock('./admin-client', () => ({
   supabaseAdmin: () => ({ rpc: mocks.rpc }),
 }));
@@ -95,6 +99,11 @@ const ANTHROPIC = {
   model: 'claude-opus-5-5',
 } as AiConfig;
 const USAGE = { promptTokens: 100, completionTokens: 50, totalTokens: 150 };
+const OPENROUTER = {
+  ...CONFIG,
+  provider: 'openrouter',
+  model: 'deepseek/deepseek-v4-pro',
+} as AiConfig;
 
 describe('the daily AI spend cap', () => {
   it('no cap: one read, the call runs, the ledger is never touched', async () => {
@@ -179,6 +188,50 @@ describe('the daily AI spend cap', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
     // Still asked of the transfer register, under 'ollama'.
     expect(mocks.assertAiTransfer.mock.calls[0][0].provider).toBe('ollama');
+  });
+
+  it('OpenRouter holds the family price with its reasoning headroom (418)', async () => {
+    mocks.rpc.mockImplementation(capped(true));
+    mocks.openrouter.mockResolvedValue({
+      text: 'ok',
+      usage: { ...USAGE, costMicros: 777 },
+    });
+    await call({
+      config: OPENROUTER,
+      model: 'deepseek/deepseek-v4-pro',
+      systemPrompt: 'abc',
+      messages: [{ role: 'user', content: 'abcdef' }],
+      maxTokens: 100,
+    });
+    // 3 input tokens × 1.32 + (100 + 4096 reasoning) × 3.96 = 16,620.12
+    // held; settled at the 777 OpenRouter reported.
+    expect(rpcCalls().slice(1)).toEqual([
+      ['send_protection_spend_add', 16_621, 5_000_000],
+      ['send_protection_spend_add', 777, null],
+      ['send_protection_spend_refund', 16_621, undefined],
+    ]);
+  });
+
+  it('an OpenRouter model the table does not know holds the dearest price, not the floor', async () => {
+    mocks.rpc.mockImplementation(capped(true));
+    mocks.openrouter.mockResolvedValue({
+      text: 'ok',
+      usage: { ...USAGE, costMicros: 2_500 },
+    });
+    await call({
+      config: { ...OPENROUTER, model: 'moonshotai/kimi-k2.6' } as AiConfig,
+      model: 'moonshotai/kimi-k2.6',
+      systemPrompt: 'abc',
+      messages: [{ role: 'user', content: 'abcdef' }],
+      maxTokens: 100,
+    });
+    // The dearest prices in the table are 10 in and 50 out:
+    // 3 × 10 + (100 + 4096) × 50 = 209,830 held.
+    expect(rpcCalls().slice(1)).toEqual([
+      ['send_protection_spend_add', 209_830, 5_000_000],
+      ['send_protection_spend_add', 2_500, null],
+      ['send_protection_spend_refund', 209_830, undefined],
+    ]);
   });
 
   it('a config without an account is not checked', async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   estimateCallMicros,
+  estimateOpenRouterCallMicros,
   modelPrice,
   UNPRICED_CALL_MICROS,
   usageMicros,
@@ -41,5 +42,24 @@ describe('DeepSeek prices (390)', () => {
     expect(estimateCallMicros('deepseek-flash', 3000, 1024)).not.toBe(
       UNPRICED_CALL_MICROS
     );
+  });
+});
+
+describe('OpenRouter ids (418)', () => {
+  it('are priced by the name after the vendor', () => {
+    expect(modelPrice('deepseek/deepseek-v4-pro')).toEqual(
+      modelPrice('deepseek-v4-pro')
+    );
+    expect(modelPrice('deepseek/deepseek-v4-pro')).not.toBeNull();
+    expect(modelPrice('moonshotai/kimi-k2.6')).toBeNull();
+  });
+
+  it('reserve the dearest price for a model the table does not know', () => {
+    expect(estimateOpenRouterCallMicros('moonshotai/kimi-k2.6', 3, 100)).toBe(
+      10 + 100 * 50
+    );
+    expect(
+      estimateOpenRouterCallMicros('deepseek/deepseek-v4-pro', 3, 100)
+    ).toBe(estimateCallMicros('deepseek-v4-pro', 3, 100));
   });
 });
