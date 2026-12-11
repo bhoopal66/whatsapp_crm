@@ -39,7 +39,8 @@ import type {
   StaffAlertPlaceholder,
   StaffAlertVars,
 } from './types';
-import { isApprovedUtility } from './validate';
+import { staffAlertTemplateProblem } from './template-check';
+import { STAFF_ALERT_TEMPLATE_PROBLEM_TEXT } from './validate';
 
 export type StaffAlertSendOutcome =
   | { outcome: 'sent'; text: string; messageId: string }
@@ -113,14 +114,19 @@ function classify(
   provider: WhatsAppChannel['provider']
 ): StaffAlertSendOutcome {
   const detail = describeSendFailure(err);
-  if (
-    (isGatewayUnavailable(err) && provider === 'openwa') ||
-    (isDefiniteSendRefusal(err) && isTransientRefusal(err))
-  ) {
+  if (isGatewayUnavailable(err) && provider === 'openwa') {
     return {
       outcome: 'retry',
       text,
       error: staffAlertError('gateway_unavailable', detail, phone),
+    };
+  }
+  // A refusal, retried: after the last attempt the log names the cause.
+  if (isDefiniteSendRefusal(err) && isTransientRefusal(err)) {
+    return {
+      outcome: 'retry',
+      text,
+      error: staffAlertError('gateway_refused', detail, phone),
     };
   }
   if (isDefiniteSendRefusal(err)) {
@@ -156,12 +162,21 @@ export async function sendStaffAlert(
   switch (provider) {
     case 'meta': {
       const template = req.template;
-      if (
-        !template ||
-        template.account_id !== accountId ||
-        !isApprovedUtility(template)
-      ) {
+      if (!template || template.account_id !== accountId) {
         return { outcome: 'failed', text: null, error: 'template_missing' };
+      }
+      // Meta would refuse it on every send (template-check.ts).
+      const problem = staffAlertTemplateProblem(template);
+      if (problem) {
+        return {
+          outcome: 'failed',
+          text: null,
+          error: staffAlertError(
+            'template_missing',
+            STAFF_ALERT_TEMPLATE_PROBLEM_TEXT[problem],
+            phone
+          ),
+        };
       }
       const bodyParams = templateBodyParams(req.templateParams, req.vars);
       text = renderTemplateBody(template.body_text, bodyParams);

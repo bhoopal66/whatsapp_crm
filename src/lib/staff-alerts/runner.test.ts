@@ -270,7 +270,7 @@ describe('runStaffAlerts', () => {
     error.mockRestore();
   });
 
-  it('an account whose channels will not load fails its rows as channel_unusable', async () => {
+  it('an account whose channels will not load retries its rows: nothing was sent', async () => {
     const rows = [
       row({ send_id: 'a' }),
       row({ send_id: 'b', account_id: 'acc-2', channel_id: 'ch-2' }),
@@ -283,12 +283,76 @@ describe('runStaffAlerts', () => {
         return [channel('ch-2', 'acc-2', 'meta')];
       }),
     });
-    expect(await runStaffAlerts(f.db, d)).toMatchObject({ failed: 1, sent: 1 });
+    expect(await runStaffAlerts(f.db, d)).toMatchObject({
+      retried: 1,
+      failed: 0,
+      sent: 1,
+    });
     expect(f.finishes[0]).toMatchObject({
       p_send_id: 'a',
-      p_outcome: 'failed',
+      p_outcome: 'retry',
       p_error: 'channel_unusable: Could not load WhatsApp channels.',
     });
+  });
+
+  it('stops sending after five minutes and hands the untried rows back at once', async () => {
+    const rows = [
+      row({ send_id: 'a' }),
+      row({ send_id: 'b' }),
+      row({ send_id: 'c' }),
+      row({ send_id: 'd', account_id: 'acc-2', channel_id: 'ch-2' }),
+    ];
+    const f = fakeDb({ rows });
+    let clock = NOW.getTime();
+    const { d, sent } = deps({ now: () => new Date(clock) });
+    const send = d.send;
+    // Each send takes three minutes: 'c' would start at minute six.
+    d.send = async (req) => {
+      const o = await send(req);
+      clock += 3 * 60_000;
+      return o;
+    };
+    expect(await runStaffAlerts(f.db, d)).toMatchObject({
+      sent: 2,
+      retried: 2,
+      failed: 0,
+    });
+    expect(sent.map((s) => s.idempotencyKey)).toEqual([
+      'staff-alert:a',
+      'staff-alert:b',
+    ]);
+    expect(d.loadChannels).toHaveBeenCalledTimes(1);
+    const sixMinutes = new Date(NOW.getTime() + 6 * 60_000).toISOString();
+    for (const id of ['c', 'd']) {
+      expect(f.finishes.find((x) => x.p_send_id === id)).toEqual({
+        p_send_id: id,
+        p_outcome: 'retry',
+        p_message_text: null,
+        p_provider_message_id: null,
+        p_error: expect.stringMatching(
+          /^gateway_unavailable: .*ran out of time/
+        ),
+        p_retry_at: sixMinutes,
+      });
+    }
+  });
+
+  it('checks the time again after the pause between two sends', async () => {
+    const rows = [row({ send_id: 'a' }), row({ send_id: 'b' })];
+    const f = fakeDb({ rows });
+    let clock = NOW.getTime();
+    const { d, sent } = deps({
+      now: () => new Date(clock),
+      sleep: vi.fn(async () => {
+        clock += 5 * 60_000;
+      }),
+    });
+    expect(await runStaffAlerts(f.db, d)).toMatchObject({
+      sent: 1,
+      retried: 1,
+    });
+    expect(sent).toHaveLength(1);
+    expect(f.finishes[1]).toMatchObject({ p_send_id: 'b', p_outcome: 'retry' });
   });
 
   it('a number that is gone fails channel_unusable; no number at all reaches the sender', async () => {

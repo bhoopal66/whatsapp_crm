@@ -57,4 +57,21 @@ describe('templateBodyParams', () => {
       templateBodyParams(['first_name', 'time', 'first_name'], vars)
     ).toEqual(['Sara', '10:30', 'Sara']);
   });
+
+  it('sends a blank value as "-": Meta refuses a blank parameter', () => {
+    const nameless = staffAlertVars({
+      fullName: '  ',
+      observed: 0,
+      rule: {
+        name: 'Calls',
+        min_count: 1,
+        check_time: '10:30',
+        count_from: '00:00',
+      },
+      localDate: '2026-12-11',
+    });
+    expect(
+      templateBodyParams(['name', 'first_name', 'count'], nameless)
+    ).toEqual(['-', '-', '0']);
+  });
 });

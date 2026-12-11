@@ -7,7 +7,9 @@
  * A claimed send is finished exactly once and never sent again unless its
  * outcome is 'retry' (nothing went out); one left without an outcome is
  * failed 'interrupted' by the SQL, never resent. One row's failure never
- * stops the others; a failed claim throws (the cron logs it).
+ * stops the others; a failed claim throws (the cron logs it). Past
+ * STAFF_ALERT_RUN_BUDGET_MS the run stops sending and hands each row it
+ * has not tried back to the queue ('retry', due at once).
  *
  * Never logs a phone number or a message: ids only.
  *
@@ -37,6 +39,13 @@ import { STAFF_ALERT_LIMITS, type StaffAlertPlaceholder } from './types';
 export const STAFF_ALERT_CLAIM_LIMIT = 20;
 /** Pause between two sends on one linked-device number. */
 export const STAFF_ALERT_SEND_GAP_MS = 1_000;
+/**
+ * A run sends nothing after this long from its start. It must end well
+ * before the two 10-minute marks: the cron's singleFlight lets a second
+ * run start then, and its claim fails a row still 'sending' as
+ * 'interrupted', which this run would otherwise go on to send.
+ */
+export const STAFF_ALERT_RUN_BUDGET_MS = 5 * 60_000;
 
 /** A row of staff_alert_claim_sends. */
 export interface ClaimedStaffAlertSend {
@@ -119,6 +128,16 @@ export async function runStaffAlerts(
   overrides: Partial<RunnerDeps> = {}
 ): Promise<StaffAlertRunResult> {
   const deps = { ...defaultDeps(admin), ...overrides };
+  const startedAt = deps.now().getTime();
+  const outOfTime = () =>
+    deps.now().getTime() - startedAt >= STAFF_ALERT_RUN_BUDGET_MS;
+  // Nothing went out: queued again at once. The claim counted an attempt.
+  const notTried: StaffAlertSendOutcome = {
+    outcome: 'retry',
+    text: null,
+    error:
+      'gateway_unavailable: the run ran out of time before this send; nothing went out',
+  };
   const out: StaffAlertRunResult = {
     queued: 0,
     sent: 0,
@@ -147,7 +166,8 @@ export async function runStaffAlerts(
 
   const finish = async (
     row: ClaimedStaffAlertSend,
-    o: StaffAlertSendOutcome
+    o: StaffAlertSendOutcome,
+    retryNow = false
   ) => {
     const counter = {
       sent: 'sent',
@@ -159,7 +179,8 @@ export async function runStaffAlerts(
     const retryAt =
       o.outcome === 'retry'
         ? new Date(
-            deps.now().getTime() + STAFF_ALERT_LIMITS.retryDelayMinutes * 60_000
+            deps.now().getTime() +
+              (retryNow ? 0 : STAFF_ALERT_LIMITS.retryDelayMinutes * 60_000)
           ).toISOString()
         : null;
     try {
@@ -196,16 +217,21 @@ export async function runStaffAlerts(
 
   const usedChannels = new Set<string>();
   for (const [accountId, accountRows] of byAccount) {
+    if (outOfTime()) {
+      for (const row of accountRows) await finish(row, notTried, true);
+      continue;
+    }
     let channels: Map<string, WhatsAppChannel>;
     try {
       channels = new Map(
         (await deps.loadChannels(admin, accountId)).map((c) => [c.id, c])
       );
     } catch (err) {
+      // Nothing was sent: try again next time.
       const detail = err instanceof Error ? err.message : String(err);
       for (const row of accountRows) {
         await finish(row, {
-          outcome: 'failed',
+          outcome: 'retry',
           text: null,
           error: staffAlertError('channel_unusable', detail, row.phone),
         });
@@ -214,6 +240,10 @@ export async function runStaffAlerts(
     }
 
     for (const row of accountRows) {
+      if (outOfTime()) {
+        await finish(row, notTried, true);
+        continue;
+      }
       let outcome: StaffAlertSendOutcome;
       const channel = row.channel_id
         ? (channels.get(row.channel_id) ?? null)
@@ -238,6 +268,10 @@ export async function runStaffAlerts(
           usedChannels.has(channel.id)
         ) {
           await deps.sleep(STAFF_ALERT_SEND_GAP_MS);
+          if (outOfTime()) {
+            await finish(row, notTried, true);
+            continue;
+          }
         }
         try {
           outcome = await deps.send({

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkSendConfig, parseStaffAlertRuleInput } from './validate';
+import {
+  checkSendConfig,
+  parseStaffAlertRuleInput,
+  type StaffAlertTemplateCheck,
+} from './validate';
 import type { StaffAlertRuleInput } from './types';
 
 const CH = '11111111-1111-4111-8111-111111111111';
@@ -245,6 +249,47 @@ describe('checkSendConfig', () => {
         { channel: meta, template: tpl, accountId: ACC }
       )
     ).toMatchObject({ field: 'template_params' });
+  });
+
+  it('Meta: refuses a template Meta would refuse on every send, naming why', () => {
+    const one = {
+      ...input,
+      message_text: '',
+      template_params: ['name'] as StaffAlertRuleInput['template_params'],
+    };
+    const oneVar = { ...tpl, body_text: 'Hi {{1}}' };
+    const check = (template: StaffAlertTemplateCheck) =>
+      checkSendConfig(one, { channel: meta, template, accountId: ACC });
+    expect(check(oneVar)).toEqual({ ok: true });
+    expect(
+      check({ ...oneVar, header_type: 'text', header_content: 'For {{1}}' })
+    ).toMatchObject({
+      field: 'template_id',
+      error: expect.stringMatching(/header needs a value/),
+    });
+    expect(
+      check({ ...oneVar, header_type: 'image', header_media_url: undefined })
+    ).toMatchObject({
+      field: 'template_id',
+      error: expect.stringMatching(/header needs a value/),
+    });
+    expect(
+      check({
+        ...oneVar,
+        buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/{{1}}' }],
+      } as StaffAlertTemplateCheck)
+    ).toMatchObject({
+      field: 'template_id',
+      error: expect.stringMatching(/link button/),
+    });
+    expect(
+      check({
+        ...oneVar,
+        header_type: 'image',
+        header_media_url: 'https://x.test/a.png',
+        buttons: [{ type: 'URL', text: 'Open', url: 'https://x.test/' }],
+      } as StaffAlertTemplateCheck)
+    ).toEqual({ ok: true });
   });
 
   it('linked device: a text and no template', () => {
