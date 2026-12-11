@@ -102,7 +102,7 @@ describe('whoSummary conditions', () => {
   it('only_if_seen_today is reported, and everyone stays about filters', () => {
     const s = whoSummary({
       ...rule,
-      kind: 'crm',
+      kind: 'messages',
       require_extension: false,
       only_if_seen_today: true,
     });
@@ -110,6 +110,14 @@ describe('whoSummary conditions', () => {
     expect(s.everyone).toBe(true);
     expect(
       whoSummary({ ...rule, only_if_seen_today: false }).seenTodayOnly
+    ).toBe(false);
+  });
+  it('only_if_seen_today is not reported on a CRM rule, which ignores it', () => {
+    // A rule switched from calls to CRM keeps the flag; the check does not
+    // apply it, so the card must not say so.
+    expect(
+      whoSummary({ ...rule, kind: 'crm', only_if_seen_today: true })
+        .seenTodayOnly
     ).toBe(false);
   });
 });
@@ -241,7 +249,7 @@ describe('company numbers and warnings', () => {
           id: 't1',
           status: 'APPROVED',
           category: 'UTILITY',
-          header_type: 'TEXT',
+          header_type: 'text',
           header_content: 'Order {{1}}',
         },
       ])

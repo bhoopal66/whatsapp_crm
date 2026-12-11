@@ -29,7 +29,7 @@ export interface StaffAlertTemplateFields extends Partial<
     'header_type' | 'header_content' | 'header_media_url' | 'buttons'
   >
 > {
-  status: string;
+  status?: string | null;
   category: string;
   body_text?: string | null;
 }

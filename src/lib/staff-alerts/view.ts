@@ -151,7 +151,8 @@ export function whoSummary(
     excluded: rule.exclude_user_ids.length,
     // The extension check only applies to a calls rule.
     extensionOnly: rule.kind === 'calls' && rule.require_extension,
-    seenTodayOnly: rule.only_if_seen_today,
+    // The SQL ignores it on a CRM rule (a switched kind keeps the flag).
+    seenTodayOnly: rule.kind !== 'crm' && rule.only_if_seen_today,
   };
   return {
     ...out,
