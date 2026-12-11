@@ -6,6 +6,17 @@
   viewer > bank_guest`) mirroring the SQL `is_account_member(account_id, min_role)` CASE
   expression. Capability predicates (`canManageMembers`, `canEditSettings`, …)
   are the single source of truth; never compare role strings inline.
+- **What people see.** The `owner` role is shown as **Superadmin** (ar
+  المسؤول العام / مسؤول عام, ko 슈퍼관리자) since 2026-12-11: the product
+  owner found "Owner" awkward. Only the wording changed: the value stays
+  `owner` in `account_role_enum`, the code, SQL, the v1 API and its error
+  texts. UI text and internal API errors name the role "superadmin";
+  "owner" in UI text means only a record's owner (whose contact, chat,
+  task, call or company it is). `src/i18n/role-wording.test.ts` fails on a
+  catalogue string that says owner outside its record-owner keys. Not to be
+  confused with the vault's `super_admin` grant role ("vault super admin",
+  ar مسؤول أعلى, ko 최고 관리자) or the case role `super_admin` (what
+  `owner` translates to).
 - `bank_guest` (rank 0, migrations 082–083) is a partner bank's login.
   `current_account_id()` is NULL for a guest, so every account-wide
   policy denies them; access is opt-in per table (team chat, deal rooms).

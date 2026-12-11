@@ -7,7 +7,7 @@ import {
 import type { ProviderArgs } from './shared';
 
 /**
- * OpenRouter (413): one key (sk-or-…) in front of many models, in the
+ * OpenRouter (414): one key (sk-or-…) in front of many models, in the
  * Chat Completions format. Model ids name their maker
  * (`deepseek/deepseek-v4-flash`, `moonshotai/kimi-k2.6`).
  *

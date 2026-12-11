@@ -104,7 +104,7 @@ describe('LiveView', () => {
       render({ view: parseLiveTeamView({ people: [], scope: 'team' }) })
     ).toContain('Nobody to show yet');
     expect(render({ view: null, error: 'not_allowed' })).toContain(
-      'Only team leaders, admins and owners can open the live view.'
+      'Only team leaders, admins and superadmins can open the live view.'
     );
     const failed = render({ error: 'failed' });
     expect(failed).toContain('could not be loaded');

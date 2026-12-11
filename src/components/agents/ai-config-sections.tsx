@@ -77,7 +77,7 @@ const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   anthropic: 'sk-ant-...',
   deepseek: 'sk-...',
   openrouter: 'sk-or-v1-...',
-  // Ollama shows no key field (413).
+  // Ollama shows no key field (414).
   ollama: '',
 };
 

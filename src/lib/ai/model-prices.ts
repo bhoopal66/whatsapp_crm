@@ -63,7 +63,7 @@ export function estimateCallMicros(
 }
 
 /** What a finished call cost, from the provider's own usage: the cost
- *  it reported (OpenRouter, Ollama; 413) when it did, else the price
+ *  it reported (OpenRouter, Ollama; 414) when it did, else the price
  *  table. */
 export function usageMicros(model: string, usage: AiUsage): number {
   if (usage.costMicros !== undefined) return usage.costMicros;

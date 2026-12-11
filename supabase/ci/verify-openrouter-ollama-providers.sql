@@ -1,5 +1,5 @@
 -- Behavioural regression suite for OpenRouter and Ollama as chat
--- providers (migration 413): ai_configs, ai_usage_log and
+-- providers (migration 414): ai_configs, ai_usage_log and
 -- message_translations take provider 'openrouter' and 'ollama' and
 -- still refuse an unknown one; the transfer register (224) logs an
 -- Ollama call under its own destination 'ollama' (and an OpenRouter
@@ -8,7 +8,7 @@
 --
 -- ONE statement on purpose (the pinned CLI rejects several). Failing
 -- assertions are named in the final exception; fixtures (fresh ids,
--- emails prefixed pr413-, so the block can run twice) are undone by a
+-- emails prefixed pr414-, so the block can run twice) are undone by a
 -- sentinel exception while the collected results survive.
 
 DO $verify$
@@ -39,7 +39,7 @@ BEGIN
   $fn$;
 
   INSERT INTO auth.users (id, email)
-  VALUES (u_a, 'pr413-a-' || u_a || '@example.invalid');
+  VALUES (u_a, 'pr414-a-' || u_a || '@example.invalid');
   SELECT id INTO a_acct FROM accounts WHERE owner_user_id = u_a;
   IF a_acct IS NULL THEN
     RAISE EXCEPTION 'fixture: auth.users trigger did not provision an account';
@@ -48,7 +48,7 @@ BEGIN
   -- ai_configs.provider: both new providers, and no unknown one.
   r := pg_temp.pr_try(format(
          'INSERT INTO public.ai_configs (account_id, provider, model, api_key) VALUES (%L, %L, %L, %L)',
-         a_acct, 'openrouter', 'openai/gpt-oss-120b', 'pr413-not-a-key'));
+         a_acct, 'openrouter', 'openai/gpt-oss-120b', 'pr414-not-a-key'));
   n := n + 1;
   IF r <> '1' THEN
     failed := array_append(failed, ('ai_configs refused provider openrouter: ' || r)::text);
@@ -74,7 +74,7 @@ BEGIN
   FOREACH v_prov IN ARRAY ARRAY['openrouter', 'ollama'] LOOP
     r := pg_temp.pr_try(format(
            'INSERT INTO public.ai_usage_log (account_id, mode, provider, model) VALUES (%L, %L, %L, %L)',
-           a_acct, 'draft', v_prov, 'pr413-model'));
+           a_acct, 'draft', v_prov, 'pr414-model'));
     n := n + 1;
     IF r <> '1' THEN
       failed := array_append(failed, ('ai_usage_log refused provider ' || v_prov || ': ' || r)::text);
@@ -112,7 +112,7 @@ BEGIN
   FOREACH v_prov IN ARRAY ARRAY['openrouter', 'ollama'] LOOP
     r := pg_temp.pr_try(format(
            'SELECT public.ai_transfer_check(%L, %L, %L, %L, %s)',
-           a_acct, v_prov, 'reply', 'pr413-' || v_prov, 10));
+           a_acct, v_prov, 'reply', 'pr414-' || v_prov, 10));
     n := n + 1;
     IF r <> '1' THEN
       failed := array_append(failed, ('ai_transfer_check refused destination ' || v_prov || ': ' || r)::text);
@@ -121,7 +121,7 @@ BEGIN
 
   FOREACH v_prov IN ARRAY ARRAY['openrouter', 'ollama'] LOOP
     SELECT l.destination INTO v_dest FROM public.ai_transfer_log l
-     WHERE l.account_id = a_acct AND l.model = 'pr413-' || v_prov;
+     WHERE l.account_id = a_acct AND l.model = 'pr414-' || v_prov;
     n := n + 1;
     IF v_dest IS DISTINCT FROM v_prov THEN
       failed := array_append(failed, ('transfer log destination is not ' || v_prov || ': ' || coalesce(v_dest, 'no row'))::text);
@@ -136,8 +136,8 @@ BEGIN
     failed := array_append(failed, ('ai_transfer_check accepted destination foo: ' || r)::text);
   END IF;
 
-  RAISE EXCEPTION USING ERRCODE = 'ZT413', MESSAGE = 'verify-openrouter-ollama-providers rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT413' THEN
+  RAISE EXCEPTION USING ERRCODE = 'ZT414', MESSAGE = 'verify-openrouter-ollama-providers rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT414' THEN
     NULL;
   END;
 

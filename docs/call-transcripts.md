@@ -12,12 +12,25 @@ It is off until two things are true:
 2. **An owner or admin switches it on** for the workspace: Settings →
    Phone system → **Call transcripts**.
 
+Automatic call reviews ([agent-reviews.md](agent-reviews.md)) use the same
+service and leave a transcript on each call they review, whether or not
+this switch is on.
+
 ## The speech-to-text service
 
-Any server that answers the OpenAI-compatible
+**The one in this repository** (`scripts/speech-server`; its README has
+the commands and the measured accuracy) runs on the processor of your own
+machine, in a container with no way out to the internet. It writes down
+English, Arabic, Hindi, Urdu, Malayalam, Tamil and calls that mix them. A
+call takes between a tenth and a third of its length. That suits automatic
+call reviews, which wait for it. It does not suit this page's switch on a
+busy team: the cron below gives a recording at most 40 seconds, so calls
+over about two minutes would fail.
+
+Any other server that answers the OpenAI-compatible
 `POST /v1/audio/transcriptions` (multipart `file` and `model`, JSON
-`{ text, language }` back) works. Open models we suggest, by accuracy on
-Gulf Arabic and English calls:
+`{ text, language }` back) works too. Open models we suggest, by accuracy
+on Gulf Arabic and English calls:
 
 - **Cohere Transcribe Arabic** (2B, open weights, July 2026): the most
   accurate open model on the Open Universal Arabic ASR leaderboard by
@@ -62,8 +75,9 @@ only with at least 20 seconds of the run's budget left. Only recordings:
 
 A failure is retried after an hour, three tries in all; one the service
 refused outright (a bad key, a file it rejects) is not retried. A failed
-transcript stores a short code only (`unreachable`, `rejected`,
-`timeout`, …), never the service's message, which may repeat the words.
+transcript stores a short code only (`unreachable`, `cut_off`,
+`unavailable`, `rejected`, `timeout`, …), never the service's message,
+which may repeat the words.
 A failed transcript whose recording was erased or has aged past the
 14 days is given up on (`gone`, `expired`).
 
@@ -90,7 +104,8 @@ listen to the recordings.
 
 - A transcript is deleted with its recording: under the retention period,
   by a customer's erasure (Settings → Privacy) or the phone system's own
-  erasure, and when its call is deleted.
+  erasure, and when its call is deleted. From migration **413** on, an
+  erased recording can't get a new one either.
 - A customer's data export includes the transcripts of their calls.
 - With your own service, call audio never leaves your infrastructure.
 - A transcript is machine-made: the screen says so, and it can be wrong,
@@ -112,10 +127,19 @@ Assistants, agents and up) for:
 What the model sees: the transcript with identifiers masked (Emirates
 ID, card, IBAN, account and passport numbers, OTPs, phone numbers,
 e-mails), and only the call's direction, day and length: never the
-customer's name, number or any id. Asking is a logged transcript read
-(refused the same way when the recording is not playable), the call goes
-through the workspace's AI transfer rule, and every proposal and
-confirmation is in Reports → Agent activity.
+customer's name, number or any id. A phone or ID number read out in words
+("zero five zero…", "ज़ीरो फाइव ज़ीरो…") is masked too, in every language
+the service above writes, unless it was misheard too badly to be
+recognised. Amounts, rates, dates and times are kept where the words
+around them show what they are ("salary 14350", "12, 24 or 36 months").
+In doubt a figure is masked, so a row of small numbers ("nine to six, ten
+to two, four to eight") can be lost. A phone number that sounds like a row
+of amounts ("fifty five, two hundred, thirty four, fifty six") is masked
+only after words such as "my number is" or "call me on".
+Asking is a logged transcript read (refused the same way when the
+recording is not playable), the call goes through the workspace's AI
+transfer rule, and every proposal and confirmation is in Reports → Agent
+activity.
 
 ## Call analysis
 

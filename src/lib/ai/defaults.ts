@@ -32,7 +32,7 @@ export const AI_TIER_DEFAULT_MODELS: Record<
   // DeepSeek has no smaller model than Flash, so the cheap tier is the
   // standard one (390).
   deepseek: { small: 'deepseek-flash', large: 'deepseek-v4-pro' },
-  // OpenRouter (413): open-weight models, cheapest first. DeepSeek V4
+  // OpenRouter (414): open-weight models, cheapest first. DeepSeek V4
   // Flash for greetings and thanks, Kimi K2.6 for ordinary questions,
   // DeepSeek V4 Pro (a reasoning model: the adapter asks for low effort
   // and keeps the reasoning out of the answer) for the multi-part and
@@ -42,7 +42,7 @@ export const AI_TIER_DEFAULT_MODELS: Record<
     small: 'deepseek/deepseek-v4-flash',
     large: 'deepseek/deepseek-v4-pro',
   },
-  // Ollama (413) usually serves one model: every tier is it until the
+  // Ollama (414) usually serves one model: every tier is it until the
   // admin pulls and names others.
   ollama: { small: 'gemma4:9b', large: 'gemma4:9b' },
 };

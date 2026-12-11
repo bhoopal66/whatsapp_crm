@@ -90,7 +90,7 @@ export async function POST(request: Request, { params }: Params) {
       // contacts_opt_out_guard: only an admin of the contact's account.
       if (error.code === '42501')
         return NextResponse.json(
-          { error: 'Only an owner or admin can clear an opt-out' },
+          { error: 'Only a superadmin or admin can clear an opt-out' },
           { status: 403 }
         );
       console.error('[contacts/opt-out/clear] update error:', error.code);

@@ -224,10 +224,10 @@ describe('a provider switch needs the new provider key', () => {
   });
 });
 
-// Migration 413: OpenRouter takes its own key like any other provider;
+// Migration 414: OpenRouter takes its own key like any other provider;
 // Ollama takes none, and a key stored for another provider is dropped,
 // never kept beside it or sent to the Ollama server.
-describe('OpenRouter and Ollama (413)', () => {
+describe('OpenRouter and Ollama (414)', () => {
   const noKey = (extra: object) =>
     POST(
       new Request('http://x/api/ai/config', {

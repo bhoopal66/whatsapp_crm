@@ -44,7 +44,7 @@
     "blocked": {
       "personal": "개인 채팅은 평가하지 않습니다.",
       "not_sales": "영업 채팅만 평가합니다.",
-      "disabled": "전환 가능성이 꺼져 있습니다. 소유자나 관리자가 설정 → 스마트 인사이트에서 켤 수 있습니다.",
+      "disabled": "전환 가능성이 꺼져 있습니다. 슈퍼관리자나 관리자가 설정 → 스마트 인사이트에서 켤 수 있습니다.",
       "not_configured": "전환 모델 서버가 아직 설정되지 않았습니다.",
       "no_openai_key": "AI 에이전트 → 어시스턴트에 OpenAI 키가 필요합니다.",
       "no_permission": "에이전트 이상만 전환 가능성을 확인할 수 있습니다."
@@ -69,7 +69,7 @@
       "enabledHint": "기본값은 꺼짐입니다. 에이전트 이상은 채팅 사이드 패널에서 전환 가능성 확인 버튼을 볼 수 있습니다.",
       "on": "켜짐",
       "off": "꺼짐",
-      "readOnly": "소유자나 관리자만 변경할 수 있습니다.",
+      "readOnly": "슈퍼관리자나 관리자만 변경할 수 있습니다.",
       "save": "저장",
       "saved": "전환 가능성 설정을 저장했습니다.",
       "saveFailed": "설정을 저장하지 못했습니다.",
@@ -198,7 +198,7 @@
       "saveFailed": "Couldn't save.",
       "loadFailed": "Couldn't load these settings.",
       "retry": "Try again",
-      "readOnly": "Only owners and admins can change these."
+      "readOnly": "Only superadmins and admins can change these."
     }
   },
   "LoginPage": {
@@ -288,7 +288,7 @@
     "unreadConversations": "읽지 않은 대화 {count}건",
     "teamInboxUnread": "팀 받은편지함: 읽지 않음 {count}건",
     "groupBadgeTotal": "이 그룹에 확인할 항목 {count}건",
-    "roleOwner": "소유자",
+    "roleOwner": "슈퍼관리자",
     "roleAdmin": "관리자",
     "roleAgent": "상담원",
     "roleViewer": "뷰어",
@@ -460,7 +460,7 @@
   },
   "AccountAccess": {
     "unlinkedTitle": "이 사용자가 계정에 연결되어 있지 않음",
-    "unlinkedBody": "이 문제가 해결되기 전에는 변경 사항이 저장되지 않습니다. 계정이나 역할이 없는 사용자의 모든 쓰기 요청은 데이터베이스가 거부합니다. 팀에 초대된 경우 소유자에게 초대를 다시 보내달라고 요청하세요. 자체 호스팅 환경이라면 이 사용자에 대해 계정 부트스트랩 마이그레이션이 실행되었는지 확인하세요.",
+    "unlinkedBody": "이 문제가 해결되기 전에는 변경 사항이 저장되지 않습니다. 계정이나 역할이 없는 사용자의 모든 쓰기 요청은 데이터베이스가 거부합니다. 팀에 초대된 경우 슈퍼관리자에게 초대를 다시 보내달라고 요청하세요. 자체 호스팅 환경이라면 이 사용자에 대해 계정 부트스트랩 마이그레이션이 실행되었는지 확인하세요.",
     "errorTitle": "권한을 불러올 수 없음",
     "errorBody": "계정 역할을 불러오지 못해 모든 작업이 읽기 전용으로 처리되며 변경 사항은 저장되지 않습니다. 연결을 확인한 후 다시 시도하세요.",
     "retry": "다시 시도",
@@ -2697,16 +2697,16 @@
       "loading": "불러오는 중…",
       "archive": {
         "title": "이 워크스페이스 보관",
-        "description": "아무것도 삭제하지 않고 이 워크스페이스를 닫습니다. 소유자가 복원할 때까지 아무도 열 수 없습니다.",
+        "description": "아무것도 삭제하지 않고 이 워크스페이스를 닫습니다. 슈퍼관리자가 복원할 때까지 아무도 열 수 없습니다.",
         "open": "워크스페이스 보관…",
         "dialogTitle": "{name}을(를) 보관할까요?",
-        "dialogDescription": "삭제되는 것은 없습니다. 소유자는 나중에 다른 워크스페이스의 설정 → 워크스페이스 → 일반에서 복원할 수 있습니다.",
+        "dialogDescription": "삭제되는 것은 없습니다. 슈퍼관리자는 나중에 다른 워크스페이스의 설정 → 워크스페이스 → 일반에서 복원할 수 있습니다.",
         "happensTitle": "보관하면",
         "happens": {
           "moved": "여기서 일하는 모든 사람(본인 포함)이 각자의 다른 워크스페이스로 이동됩니다.",
           "invitations": "대기 중인 초대 링크가 더 이상 작동하지 않으며, 복원한 뒤에도 취소된 상태로 남습니다.",
           "apiKeys": "복원할 때까지 이 워크스페이스의 API 키가 작동하지 않으며, 이 키를 쓰는 연동도 함께 멈춥니다.",
-          "closed": "소유자가 복원할 때까지 아무도 열 수 없습니다."
+          "closed": "슈퍼관리자가 복원할 때까지 아무도 열 수 없습니다."
         },
         "firstTitle": "먼저 해야 할 일",
         "first": {
@@ -2718,7 +2718,7 @@
         "confirm": "워크스페이스 보관",
         "archiving": "보관 중…",
         "errors": {
-          "forbidden": "이 워크스페이스의 소유자만 보관하거나 복원할 수 있습니다.",
+          "forbidden": "이 워크스페이스의 슈퍼관리자만 보관하거나 복원할 수 있습니다.",
           "no_other_workspace": "이동할 다른 워크스페이스가 없습니다. 먼저 다른 워크스페이스를 만들거나 참여하세요.",
           "channels_connected": "이 워크스페이스에 아직 WhatsApp 번호나 전화 시스템이 연결되어 있습니다. 먼저 연결을 해제하세요.",
           "calls_routed_here": "다른 워크스페이스의 전화 시스템이 아직 이곳으로 전화를 보냅니다. 먼저 그 워크스페이스의 전화 설정에서 해당 번호와 내선을 제거하세요.",
@@ -2727,7 +2727,7 @@
           "failed": "문제가 발생했습니다. 다시 시도하세요."
         },
         "archivedTitle": "보관된 워크스페이스",
-        "archivedDescription": "소유자에게만 표시됩니다. 복원하면 워크스페이스가 다시 열립니다. 멤버는 각자 직접 전환해 들어오며, 취소된 초대 링크는 그대로 취소된 상태로 남습니다.",
+        "archivedDescription": "슈퍼관리자에게만 표시됩니다. 복원하면 워크스페이스가 다시 열립니다. 멤버는 각자 직접 전환해 들어오며, 취소된 초대 링크는 그대로 취소된 상태로 남습니다.",
         "restore": "복원",
         "restoring": "복원 중…",
         "restored": "{name}을(를) 복원했습니다",
@@ -2736,7 +2736,7 @@
     },
     "departments": {
       "title": "부서",
-      "description": "각 사용자는 하나의 부서에서 일합니다(멤버에서 설정). 부서는 별도 받은편지함을 가질 수 있고 영업 영역에서 제외될 수 있습니다. 소유자와 관리자는 제한되지 않습니다.",
+      "description": "각 사용자는 하나의 부서에서 일합니다(멤버에서 설정). 부서는 별도 받은편지함을 가질 수 있고 영업 영역에서 제외될 수 있습니다. 슈퍼관리자와 관리자는 제한되지 않습니다.",
       "names": {
         "sales": "영업",
         "hr": "인사",
@@ -2744,7 +2744,7 @@
         "accounts": "회계"
       },
       "ownInbox": "별도 받은편지함",
-      "ownInboxHint": "이 부서 사람이 소유하거나 배정된 채팅은 소유자와 관리자만 보는 별도 받은편지함으로 이동합니다.",
+      "ownInboxHint": "이 부서 사람이 소유하거나 배정된 채팅은 슈퍼관리자와 관리자만 보는 별도 받은편지함으로 이동합니다.",
       "restricted": "영업 영역 접근 제한",
       "restrictedHint": "이 사람들은 파이프라인, 케이스, 브로드캐스트, 자동화, 회사 채팅, 전체 연락처 목록, 그룹, Compass, OpenDesk를 열 수 없습니다.",
       "customised": "(기본값에서 변경됨)",
@@ -3134,7 +3134,7 @@
       "agentHint": "기능 사용 가능; 설정 접근 불가",
       "viewer": "뷰어",
       "viewerHint": "앱 전체를 읽기 전용으로 열람",
-      "owner": "소유자",
+      "owner": "슈퍼관리자",
       "ownerHint": "계정과 결제에 대한 전체 권한",
       "team_leader": "팀 리더",
       "team_leaderHint": "팀의 대화를 보고 배정합니다. 설정은 불가",
@@ -3358,7 +3358,7 @@
       "addNumber": "Whapi 번호 추가",
       "howShared": "아무도 배정되지 않은 번호는 공유 번호입니다. 이전과 똑같이 동작하며, 상담원은 자신이 소유하거나 배정받은 채팅만 봅니다.",
       "howAllocated": "번호에 사람을 배정하면 그 번호로 메시지를 보낼 수 있고, 새 채팅도 그 번호로 시작합니다. 볼 수 있는 채팅은 여전히 본인이 맡았거나 배정받은 채팅뿐입니다(팀장은 팀의 채팅도 볼 수 있습니다).",
-      "howAdmins": "관리자와 소유자는 항상 모든 번호의 모든 채팅을 볼 수 있습니다.",
+      "howAdmins": "관리자와 슈퍼관리자는 항상 모든 번호의 모든 채팅을 볼 수 있습니다.",
       "loadFailed": "WhatsApp 번호를 불러오지 못했습니다",
       "saveFailed": "변경 사항을 저장하지 못했습니다",
       "emptyTitle": "아직 WhatsApp 번호가 없습니다",
@@ -3393,8 +3393,8 @@
       "accessGone": "{name}의 연결이 해제되어 변경 내용이 저장되지 않았습니다.",
       "storedPeople": "사람: {names}",
       "storedTeams": "팀: {names}",
-      "leftToAdmins": "소유자와 관리자만 사용할 수 있게 됩니다: {names}",
-      "teamsEmptyShared": "배정된 팀에 아무도 없어 소유자와 관리자만 사용할 수 있습니다.",
+      "leftToAdmins": "슈퍼관리자와 관리자만 사용할 수 있게 됩니다: {names}",
+      "teamsEmptyShared": "배정된 팀에 아무도 없어 슈퍼관리자와 관리자만 사용할 수 있습니다.",
       "manageAccess": "접근 권한 관리",
       "accessTitle": "{name} 담당자",
       "accessDesc": "선택한 사람과 선택한 팀의 모든 구성원(팀장 포함)은 이 번호로 메시지를 보낼 수 있고, 새 채팅도 이 번호로 시작합니다. 볼 수 있는 채팅은 여전히 본인이 맡았거나 배정받은 채팅뿐입니다(팀장은 팀의 채팅도 볼 수 있습니다). 선택한 팀에 들어오거나 나가면 이 번호에 대한 접근 권한도 자동으로 생기거나 사라집니다. 아무도 선택하지 않으면 모두와 공유됩니다.",
@@ -3410,13 +3410,13 @@
       "viaTeam": "{names} 팀을 통해 배정됨",
       "draftShared": "선택된 사람이 없습니다 — 이 번호는 모두와 공유됩니다.",
       "draftAllocated": "{count}명 선택됨.",
-      "draftAdminsOnly": "선택된 사람 중 로그인할 수 있는 사람이 없어 소유자와 관리자만 이 번호를 사용할 수 있습니다.",
-      "draftTeamsEmptyShared": "선택한 팀에 아직 아무도 없습니다. 팀원이 생길 때까지 소유자와 관리자만 이 번호를 사용할 수 있습니다.",
+      "draftAdminsOnly": "선택된 사람 중 로그인할 수 있는 사람이 없어 슈퍼관리자와 관리자만 이 번호를 사용할 수 있습니다.",
+      "draftTeamsEmptyShared": "선택한 팀에 아직 아무도 없습니다. 팀원이 생길 때까지 슈퍼관리자와 관리자만 이 번호를 사용할 수 있습니다.",
       "draftTeamsEmpty": "선택한 팀에 아직 구성원이 없어, 구성원이 생길 때까지 팀을 통해 추가되는 사람은 없습니다.",
       "clearAll": "모두 해제",
       "saveAccess": "접근 권한 저장",
       "accessShared": "{name}이(가) 이제 모두와 공유됩니다",
-      "accessAdminsOnly": "이제 소유자와 관리자만 {name}을(를) 사용할 수 있습니다",
+      "accessAdminsOnly": "이제 슈퍼관리자와 관리자만 {name}을(를) 사용할 수 있습니다",
       "accessSaved": "{name}이(가) {count}명에게 배정되었습니다",
       "addTitle": "Whapi 번호 추가",
       "addDesc": "Whapi 채널 하나가 하나의 WhatsApp 번호입니다. panel.whapi.cloud에서 채널을 만들고 휴대폰으로 QR 코드를 스캔한 뒤 토큰을 여기에 붙여넣으세요.",
@@ -3831,7 +3831,7 @@
       "showKey": "API 키 표시",
       "hideKey": "API 키 숨기기",
       "description": "직접 발급받은 OpenAI 또는 Anthropic 키를 사용하세요. Taamul Connect는 회원님의 키로 공급자에 직접 요청하므로 좌석당 AI 비용이 없고 데이터도 온전히 회원님의 것입니다. 인박스의 AI 답장 초안, 자동 응답 봇, 플레이그라운드에 사용됩니다.",
-      "adminOnlyConfig": "관리자와 소유자만 AI 설정을 변경할 수 있습니다.",
+      "adminOnlyConfig": "관리자와 슈퍼관리자만 AI 설정을 변경할 수 있습니다.",
       "loadFailed": "AI 설정을 불러오지 못했습니다",
       "providerAndKey": "공급자 & 키",
       "encryptionNotice": "키는 저장 시 암호화되며(AES-256-GCM), 저장 후에는 다시 표시되지 않습니다.",
@@ -4091,7 +4091,7 @@
       "noNumbers": "배정된 번호 없음 — 공유 번호 사용",
       "memberCount": "{count, plural, =0 {구성원 없음} other {구성원 #명}}",
       "unassignedTitle": "팀에 속하지 않은 사람",
-      "unassignedHint": "어느 팀에도 속하지 않은 활성 상담원, 팀 리더, 뷰어입니다. 소유자와 관리자는 모든 것을 볼 수 있으므로 표시하지 않습니다.",
+      "unassignedHint": "어느 팀에도 속하지 않은 활성 상담원, 팀 리더, 뷰어입니다. 슈퍼관리자와 관리자는 모든 것을 볼 수 있으므로 표시하지 않습니다.",
       "editTitle": "{name} 편집",
       "editDesc": "변경 사항 저장을 누르면 모든 변경이 한 번에 저장됩니다.",
       "leaderLabel": "팀 리더",
@@ -4109,7 +4109,7 @@
       "numbersHint": "이 번호들은 이 팀의 모든 구성원과 리더가 사용합니다. 해당 번호로 메시지를 보낼 수 있고, 새 대화도 그 번호로 시작합니다. 볼 수 있는 대화는 여전히 본인이 맡았거나 배정받은 대화뿐입니다(팀장은 팀의 대화도 볼 수 있습니다). 팀에 합류하거나 떠나면 자동으로 부여되거나 해제됩니다.",
       "providerWhapi": "Whapi",
       "providerMeta": "Meta Cloud API",
-      "emptyTeamShared": "이 팀에는 아직 구성원이나 리더가 없어, 이 팀에만 배정된 번호는 누군가 합류할 때까지 소유자와 관리자만 사용할 수 있습니다.",
+      "emptyTeamShared": "이 팀에는 아직 구성원이나 리더가 없어, 이 팀에만 배정된 번호는 누군가 합류할 때까지 슈퍼관리자와 관리자만 사용할 수 있습니다.",
       "membersChanged": "다른 관리자가 {name}의 구성원을 변경하여 변경 내용이 저장되지 않았습니다. 팀을 다시 열어 저장된 내용을 확인하세요.",
       "membersChangedStored": "다른 관리자가 이 팀의 구성원을 변경하여 변경 내용이 저장되지 않았습니다. 현재 저장된 구성원: {names}. 새로고침하면 저장된 내용이 표시되고 변경 내용은 사라집니다.",
       "membersChangedUnread": "다른 관리자가 이 팀의 구성원을 변경하여 변경 내용이 저장되지 않았습니다. 현재 저장된 내용을 읽지 못했습니다.",
@@ -4485,19 +4485,19 @@
       "retention": "팀 채팅은 자동 삭제 없이 보관됩니다(결정 D-4). 법적 요청에는 삭제 기능을 사용하세요. 비공개 열람과 삭제는 감사 로그에 기록됩니다.",
       "switch": {
         "title": "이 워크스페이스의 팀 채팅",
-        "description": "끄면 모든 사람이 새 채널과 메시지를 만들 수 없습니다. 기록은 소유자와 관리자가 계속 열람할 수 있습니다.",
+        "description": "끄면 모든 사람이 새 채널과 메시지를 만들 수 없습니다. 기록은 슈퍼관리자와 관리자가 계속 열람할 수 있습니다.",
         "on": "켜짐",
         "off": "꺼짐",
         "loading": "불러오는 중…",
         "loadFailed": "팀 채팅 설정을 불러오지 못했습니다.",
         "saveFailed": "팀 채팅 설정을 저장하지 못했습니다.",
         "turnedOn": "팀 채팅이 켜졌습니다.",
-        "turnedOff": "팀 채팅이 꺼졌습니다. 기록은 소유자와 관리자가 계속 열람할 수 있습니다."
+        "turnedOff": "팀 채팅이 꺼졌습니다. 기록은 슈퍼관리자와 관리자가 계속 열람할 수 있습니다."
       },
       "dm": {
         "title": "다이렉트 메시지",
         "description": "역할별로 누가 누구와 다이렉트 메시지를 시작하거나 이어갈 수 있는지 정합니다. 규칙은 양방향으로 적용됩니다. 상담원 → 팀장을 바꾸면 팀장 → 상담원도 바뀝니다.",
-        "ownerNote": "소유자는 언제나 모든 사람에게 메시지를 보낼 수 있습니다. 규칙으로 막힌 DM은 참여자에게 숨겨지고 작성할 수 없지만 삭제되지는 않습니다. 규칙을 완화하면 다시 보입니다.",
+        "ownerNote": "슈퍼관리자는 언제나 모든 사람에게 메시지를 보낼 수 있습니다. 규칙으로 막힌 DM은 참여자에게 숨겨지고 작성할 수 없지만 삭제되지는 않습니다. 규칙을 완화하면 다시 보입니다.",
         "canMessage": "메시지 가능 대상:",
         "classes": {
           "admin": "관리자",
@@ -4588,8 +4588,8 @@
         "notApplicable": "해당 없음: 은행 게스트에게는 이 권한이 없습니다",
         "channelsNever": "뷰어는 채널을 만들 수 없습니다",
         "coordinatorsOnly": "코디네이터만",
-        "ownerNote": "소유자는 항상 모든 것을 할 수 있으며 이 표에 포함되지 않습니다.",
-        "channelsNote": "팀 채널과 비공개 채널은 소유자, 관리자, 팀 리더, 코디네이터만 만들 수 있습니다. 뷰어는 만들 수 없고, 상담원은 코디네이터인 동안에만 만들 수 있습니다. 이 두 항목의 상담원 체크박스는 코디네이터에게 적용됩니다.",
+        "ownerNote": "슈퍼관리자는 항상 모든 것을 할 수 있으며 이 표에 포함되지 않습니다.",
+        "channelsNote": "팀 채널과 비공개 채널은 슈퍼관리자, 관리자, 팀 리더, 코디네이터만 만들 수 있습니다. 뷰어는 만들 수 없고, 상담원은 코디네이터인 동안에만 만들 수 있습니다. 이 두 항목의 상담원 체크박스는 코디네이터에게 적용됩니다.",
         "guestNote": "은행 게스트는 파일 업로드, 음성 메시지, 고정, 전달, @channel / @here, 내 메시지 수정·삭제만 제한할 수 있습니다. 대시(—)는 해당 권한이 원래 없다는 뜻입니다.",
         "savedNote": "저장하기 전에는 아무것도 제한되지 않습니다.",
         "recommended": "권장값 사용",
@@ -4625,7 +4625,7 @@
         },
         "minutes": "분",
         "invalid": "{min}에서 {max} 사이의 정수(분)를 입력하거나, 제한 없음은 비워 두세요.",
-        "exemptNote": "관리자는 이 시간 제한을 받지 않으며, 소유자는 시간 제한이 없습니다. 자신의 메시지를 수정하거나 삭제할 때에만 적용됩니다.",
+        "exemptNote": "관리자는 이 시간 제한을 받지 않으며, 슈퍼관리자는 시간 제한이 없습니다. 자신의 메시지를 수정하거나 삭제할 때에만 적용됩니다.",
         "save": "저장",
         "saved": "메시지 시간 제한을 저장했습니다.",
         "saveFailed": "메시지 시간 제한을 저장하지 못했습니다.",
@@ -4655,7 +4655,7 @@
         },
         "scopeWhenOff": "보호 기능이 꺼져 있어 켜기 전까지는 이 설정이 적용되지 않습니다.",
         "detectsNote": "메시지 텍스트만 검사하며 첨부 파일의 내용은 검사하지 않습니다.",
-        "ownersNote": "소유자를 포함한 모든 사람에게 적용됩니다.",
+        "ownersNote": "슈퍼관리자를 포함한 모든 사람에게 적용됩니다.",
         "save": "저장",
         "saved": "민감 정보 보호 설정을 저장했습니다.",
         "saveFailed": "민감 정보 보호 설정을 저장하지 못했습니다.",
@@ -4696,7 +4696,7 @@
       },
       "read": {
         "title": "비공개 채널 열람(감사 기록)",
-        "description": "내가 속하지 않은 비공개 채널, DM, 딜 룸은 보이지 않습니다. 소유자나 관리자는 사유를 남기고 열람할 수 있습니다.",
+        "description": "내가 속하지 않은 비공개 채널, DM, 딜 룸은 보이지 않습니다. 슈퍼관리자나 관리자는 사유를 남기고 열람할 수 있습니다.",
         "channelLabel": "채널 또는 DM",
         "filterPlaceholder": "이름으로 필터",
         "loading": "채널을 불러오는 중…",
@@ -4727,7 +4727,7 @@
       },
       "erase": {
         "title": "한 사람의 메시지 삭제",
-        "description": "소유자 전용. 이 사람이 이 워크스페이스에서 쓴 모든 팀 채팅 메시지를 [erased]로 바꾸고, 수정 기록, 첨부 파일, 반응, 멘션을 삭제합니다. 되돌릴 수 없습니다.",
+        "description": "슈퍼관리자 전용. 이 사람이 이 워크스페이스에서 쓴 모든 팀 채팅 메시지를 [erased]로 바꾸고, 수정 기록, 첨부 파일, 반응, 멘션을 삭제합니다. 되돌릴 수 없습니다.",
         "personLabel": "사람",
         "personPlaceholder": "사람 선택",
         "loadingPeople": "사람을 불러오는 중…",
@@ -5162,7 +5162,7 @@
       },
       "erase": {
         "title": "고객의 통화 녹음 삭제",
-        "description": "소유자 전용입니다. 고객 통화의 모든 녹음을 삭제하고 통화 메모와 결과를 지웁니다. 통화는 삭제됨으로 기록에 남습니다. 되돌릴 수 없습니다.",
+        "description": "슈퍼관리자 전용입니다. 고객 통화의 모든 녹음을 삭제하고 통화 메모와 결과를 지웁니다. 통화는 삭제됨으로 기록에 남습니다. 되돌릴 수 없습니다.",
         "contactLabel": "고객",
         "contactPlaceholder": "이름 또는 전화번호로 검색",
         "reasonLabel": "사유",
@@ -5171,7 +5171,7 @@
         "warning": "삭제와 사유는 감사 로그에 기록됩니다. 되돌릴 수 없습니다.",
         "submit": "녹음 삭제",
         "failed": "삭제에 실패했습니다. 다시 시도하기 전에 감사 로그를 확인하세요.",
-        "forbidden": "워크스페이스 소유자만 통화 기록을 삭제할 수 있습니다.",
+        "forbidden": "슈퍼관리자만 통화 기록을 삭제할 수 있습니다.",
         "notFound": "해당 고객을 찾을 수 없습니다.",
         "legalHold": "이 고객의 녹음이 법적 보존 중이므로 아무것도 삭제되지 않았습니다.",
         "doneTitle": "{name}의 통화 기록을 삭제했습니다",
@@ -5217,7 +5217,7 @@
           "bank_changed": "은행 게스트의 은행 변경",
           "workspace_renamed": "워크스페이스 이름 변경",
           "short_name_changed": "약칭 변경",
-          "ownership_transferred": "소유권 이전",
+          "ownership_transferred": "슈퍼관리자 역할 이전",
           "team_chat_enabled": "팀 채팅 켜기",
           "team_chat_disabled": "팀 채팅 끄기",
           "workspace_archived": "워크스페이스 보관",
@@ -5456,7 +5456,7 @@
       "enforceLabel": "적용",
       "enforceOn": "켜짐: 가드가 거부할 발송을 보류합니다.",
       "enforceOff": "꺼짐(모니터링 전용): 모든 발송이 진행되며 결정만 기록됩니다.",
-      "ownerOnly": "계정 소유자만 변경할 수 있습니다.",
+      "ownerOnly": "슈퍼관리자만 변경할 수 있습니다.",
       "warning": "켜면 가드가 마케팅 발송과, 차단되거나 일시 중지된 번호의 모든 템플릿을 보류할 수 있습니다. 최근 24시간 안에 메시지를 보낸 고객에 대한 답장은 고객이 수신 거부했거나 번호가 차단된 경우에만 보류됩니다. 검사 항목:",
       "checks": {
         "optOut": "고객이 수신을 거부함",
@@ -5713,15 +5713,15 @@
       "messagesSent": "보낸 메시지",
       "seeDetails": "자세히 보기",
       "formerMember": "이전 멤버",
-      "automaticTitle": "자동 메시지 (소유자용)",
-      "automaticDescription": "사람이 아니라 시스템이 보낸 메시지입니다. 소유자나 관리자만 바꿀 수 있습니다.",
+      "automaticTitle": "자동 메시지 (슈퍼관리자용)",
+      "automaticDescription": "사람이 아니라 시스템이 보낸 메시지입니다. 슈퍼관리자나 관리자만 바꿀 수 있습니다.",
       "automaticFine": "바꿀 것이 없습니다.",
       "automaticApi": "자동 알림 (Compass / API)",
       "automaticBot": "AI 어시스턴트",
       "automaticApiHint": "Compass 등 연결된 시스템이 자동으로 보낸 알림입니다.",
       "automaticBotHint": "AI 어시스턴트, 플로우, 자동화가 보낸 메시지입니다.",
       "role": {
-        "owner": "소유자",
+        "owner": "슈퍼관리자",
         "admin": "관리자",
         "team_leader": "팀 리더",
         "agent": "상담원",
@@ -5871,7 +5871,7 @@
       },
       "notify": {
         "label": "알림",
-        "help": "누군가 하루 한도에 도달하거나 번호가 한도에 도달하면 소유자, 관리자, 팀 리더, 본인에게 알립니다. 각각 하루 한 번입니다."
+        "help": "누군가 하루 한도에 도달하거나 번호가 한도에 도달하면 슈퍼관리자, 관리자, 팀 리더, 본인에게 알립니다. 각각 하루 한 번입니다."
       },
       "reset": "권장값 사용",
       "cancel": "취소",
@@ -5881,7 +5881,7 @@
       "restrictions": {
         "master": {
           "label": "강력 제한",
-          "help": "WhatsApp 차단 위험이 있는 발송을 거부합니다. 소유자는 막히지 않으며 개인 번호는 모니터링만 합니다."
+          "help": "WhatsApp 차단 위험이 있는 발송을 거부합니다. 슈퍼관리자는 막히지 않으며 개인 번호는 모니터링만 합니다."
         },
         "enforceChase": {
           "label": "후속 메시지",
@@ -6035,19 +6035,19 @@
       },
       "auto_review": {
         "title": "자동 메시지 검토 필요",
-        "body": "{who, select, bot {AI 어시스턴트} other {자동 알림(Compass / API)}}가 대화 {count}개를 시작했고 답장률은 {rate}%이며 첫 메시지에 링크를 보냈습니다. 소유자에게 해당 메시지 검토를 요청하세요."
+        "body": "{who, select, bot {AI 어시스턴트} other {자동 알림(Compass / API)}}가 대화 {count}개를 시작했고 답장률은 {rate}%이며 첫 메시지에 링크를 보냈습니다. 슈퍼관리자에게 해당 메시지 검토를 요청하세요."
       },
       "auto_low_reply": {
         "title": "자동 메시지에 답장이 적음",
-        "body": "{who, select, bot {AI 어시스턴트} other {자동 알림(Compass / API)}}가 대화 {count}개를 시작했고 답장률은 {rate}%입니다. 소유자에게 해당 메시지 검토를 요청하세요."
+        "body": "{who, select, bot {AI 어시스턴트} other {자동 알림(Compass / API)}}가 대화 {count}개를 시작했고 답장률은 {rate}%입니다. 슈퍼관리자에게 해당 메시지 검토를 요청하세요."
       },
       "auto_links_first": {
         "title": "자동 첫 메시지에 링크",
-        "body": "{who, select, bot {AI 어시스턴트} other {자동 알림(Compass / API)}}가 {count}명에게 첫 메시지부터 링크를 보냈습니다. 소유자에게 해당 메시지 검토를 요청하세요."
+        "body": "{who, select, bot {AI 어시스턴트} other {자동 알림(Compass / API)}}가 {count}명에게 첫 메시지부터 링크를 보냈습니다. 슈퍼관리자에게 해당 메시지 검토를 요청하세요."
       },
       "auto_chasing": {
         "title": "답 없는 자동 메시지",
-        "body": "{who, select, bot {AI 어시스턴트} other {자동 알림(Compass / API)}}가 답하지 않는 {count}명에게 계속 메시지를 보냈습니다. 소유자에게 해당 메시지 검토를 요청하세요."
+        "body": "{who, select, bot {AI 어시스턴트} other {자동 알림(Compass / API)}}가 답하지 않는 {count}명에게 계속 메시지를 보냈습니다. 슈퍼관리자에게 해당 메시지 검토를 요청하세요."
       }
     },
     "advice": {
@@ -6781,7 +6781,7 @@
       "guestRestricted": "은행 게스트는 이 작업을 할 수 없습니다.",
       "messageDeleted": "삭제된 메시지입니다.",
       "notAuthor": "작성자만 이 메시지를 수정할 수 있습니다.",
-      "adminRequired": "소유자 또는 관리자만 할 수 있습니다.",
+      "adminRequired": "슈퍼관리자 또는 관리자만 할 수 있습니다.",
       "cannotShare": "이 대화를 공유할 수 없습니다.",
       "attachmentMissing": "첨부 파일 업로드가 끝나지 않았습니다. 다시 시도하세요.",
       "attachmentInvalid": "유효하지 않은 첨부 파일이 있습니다.",
@@ -6964,7 +6964,7 @@
       "nobody": "추가할 수 있는 사람이 모두 이미 채널에 있습니다.",
       "noMatch": "“{q}”와 일치하는 사람이 없습니다.",
       "blockGuestTeam": "은행 게스트는 팀 채널에 참여할 수 없습니다.",
-      "blockGuestRole": "은행 게스트는 소유자, 관리자 또는 팀 리더만 추가할 수 있습니다.",
+      "blockGuestRole": "은행 게스트는 슈퍼관리자, 관리자 또는 팀 리더만 추가할 수 있습니다.",
       "blockStaffRole": "직원은 채널 관리자만 추가할 수 있습니다.",
       "menu": "{name} 작업",
       "makeAdmin": "관리자로 지정",
@@ -7445,8 +7445,8 @@
       "deleted": "채널이 삭제되었습니다",
       "unarchived": "채널 보관이 해제되었습니다",
       "errors": {
-        "adminRequired": "채널 관리자 또는 워크스페이스 소유자나 관리자만 이 채널을 관리할 수 있습니다.",
-        "notChannelMember": "비공개 채널은 소유자와 관리자를 포함해 멤버만 관리할 수 있습니다.",
+        "adminRequired": "채널 관리자 또는 슈퍼관리자나 관리자만 이 채널을 관리할 수 있습니다.",
+        "notChannelMember": "비공개 채널은 슈퍼관리자와 관리자를 포함해 멤버만 관리할 수 있습니다.",
         "archived": "보관된 채널입니다. 먼저 보관을 해제하세요.",
         "unarchiveNameTaken": "다른 채널이 지금 이 이름을 사용하고 있습니다. 그 채널의 이름을 먼저 바꾼 다음 보관을 해제하세요."
       }
@@ -7509,7 +7509,7 @@
       "policyMenu": "게시 권한…",
       "audienceMenu": "이 채널을 볼 수 있는 사람…",
       "policyTitle": "게시 권한",
-      "policyBody": "채널 관리자에는 워크스페이스 소유자와 관리자가 포함됩니다. 게시를 “채널 관리자만”으로 설정하면 공지 채널이 됩니다.",
+      "policyBody": "채널 관리자에는 슈퍼관리자와 관리자가 포함됩니다. 게시를 “채널 관리자만”으로 설정하면 공지 채널이 됩니다.",
       "field": {
         "posting": "게시할 수 있는 사람",
         "threadReplies": "스레드에 답글을 달 수 있는 사람",
@@ -7519,7 +7519,7 @@
       "admins": "채널 관리자만",
       "policySaved": "게시 권한이 업데이트되었습니다",
       "audienceTitle": "이 채널을 볼 수 있는 사람",
-      "audienceBody": "소유자와 관리자는 항상 모든 팀 채널을 볼 수 있습니다. 그 외의 사람은 최소 역할 이상이어야 하며, 팀을 선택한 경우 그중 한 팀에 속해야 합니다.",
+      "audienceBody": "슈퍼관리자와 관리자는 항상 모든 팀 채널을 볼 수 있습니다. 그 외의 사람은 최소 역할 이상이어야 하며, 팀을 선택한 경우 그중 한 팀에 속해야 합니다.",
       "minRole": "최소 역할",
       "role": {
         "all": "모든 직원",
@@ -7534,12 +7534,12 @@
       "noTeamMatch": "일치하는 팀이 없습니다.",
       "teamsFailed": "팀을 불러오지 못했습니다.",
       "summaryEveryone": "모든 직원에게 표시",
-      "summaryAdminsOnly": "소유자와 관리자에게만 표시",
-      "summaryRole": "{role, select, agent {상담원 이상} other {팀 리더 이상}}과 소유자 및 관리자에게 표시",
-      "summaryRoleTeams": "{teams} 팀의 {role, select, agent {상담원 이상} other {팀 리더 이상}}과 소유자 및 관리자에게 표시",
-      "summaryTeams": "{teams} 팀 멤버와 소유자 및 관리자에게 표시",
-      "summaryTeamsDeleted": "소유자와 관리자에게만 표시 (선택한 팀이 삭제됨)",
-      "teamsDeletedNotice": "이 채널에 선택한 팀이 모두 삭제되어 소유자와 관리자만 볼 수 있습니다. 팀을 선택하거나, 팀 없이 저장하면 위의 최소 역할에게 공개됩니다.",
+      "summaryAdminsOnly": "슈퍼관리자와 관리자에게만 표시",
+      "summaryRole": "{role, select, agent {상담원 이상} other {팀 리더 이상}}과 슈퍼관리자 및 관리자에게 표시",
+      "summaryRoleTeams": "{teams} 팀의 {role, select, agent {상담원 이상} other {팀 리더 이상}}과 슈퍼관리자 및 관리자에게 표시",
+      "summaryTeams": "{teams} 팀 멤버와 슈퍼관리자 및 관리자에게 표시",
+      "summaryTeamsDeleted": "슈퍼관리자와 관리자에게만 표시 (선택한 팀이 삭제됨)",
+      "teamsDeletedNotice": "이 채널에 선택한 팀이 모두 삭제되어 슈퍼관리자와 관리자만 볼 수 있습니다. 팀을 선택하거나, 팀 없이 저장하면 위의 최소 역할에게 공개됩니다.",
       "audienceSaved": "채널 공개 범위가 업데이트되었습니다",
       "announcements": "공지",
       "announcementsHint": "채널 관리자만 여기에 게시할 수 있습니다",
@@ -7709,7 +7709,7 @@
       "pool_too_large": "At most 500 people can take turns.",
       "pool_changed": "이 페이지를 연 뒤 다른 사람이 순번 대상자를 변경했습니다. 저장된 내용이 없습니다. 페이지를 새로 고친 후 다시 시도하세요.",
       "no_such_member": "That person is no longer in this workspace.",
-      "not_allowed": "Only an owner or admin can change chat assignment.",
+      "not_allowed": "Only a superadmin or admin can change chat assignment.",
       "not_available": "Chat assignment needs a database update (migration 236).",
       "invalid_body": "Something in the form was not valid. Refresh and try again.",
       "reload": "이 페이지는 오래되었습니다. 새로 고친 후 다시 시도하세요."
@@ -7748,7 +7748,7 @@
       "numberSkip": "나중에 하기",
       "numberHint": "하나의 번호는 하나의 워크스페이스에만 속합니다. 딜룸에는 인증된(녹색 체크) 비즈니스 계정이 필요합니다.",
       "inviteHeading": "사람 초대",
-      "youAreOwner": "내가 소유자입니다",
+      "youAreOwner": "내가 슈퍼관리자입니다",
       "emailLabel": "이메일",
       "emailPlaceholder": "name@company.com",
       "roleLabel": "역할",
@@ -8284,7 +8284,7 @@
       "noOutcome": "결과 없음",
       "empty": "이 기간에 통화가 없습니다",
       "loadFailed": "보고서를 불러오지 못했습니다",
-      "forbidden": "팀 리더, 관리자, 소유자만 이 보고서를 볼 수 있습니다",
+      "forbidden": "팀 리더, 관리자, 슈퍼관리자만 이 보고서를 볼 수 있습니다",
       "range": "{from} – {to}, {zone} 기준 날짜, 주는 월요일부터",
       "footnoteMissed": "부재중: 본인 내선으로 걸려 온 수신 전화를 받지 못하면 그 사람의 부재중으로 집계됩니다. 링 그룹이나 대기열로 걸려 온 전화는 여러 사람에게 동시에 울리므로, 아무도 받지 않으면 담당자가 없습니다. 이런 전화는 CRM 로그인이 없는 내선으로 걸려 온 전화와 마찬가지로 담당자 없음에 한 번만 집계됩니다.",
       "footnoteFigures": "응답, 부재중, 대기 시간은 수신 전화 기준이며, 발신은 연결 여부와 관계없이 건 모든 전화입니다. 통화 시간과 결과 없음은 연결된 통화 기준이고, 평균 대기는 응답한 수신 전화가 울린 시간입니다. 동료 간 통화는 제외됩니다.",
@@ -8632,7 +8632,7 @@
         "overCap": "{count}명은 추가되지 않았습니다: 한도는 {max}명입니다"
       },
       "openToWorkspace": "워크스페이스의 누구나 참여할 수 있음",
-      "openToWorkspaceHint": "끄면 초대한 사람과 소유자, 관리자만 참여할 수 있습니다.",
+      "openToWorkspaceHint": "끄면 초대한 사람과 슈퍼관리자, 관리자만 참여할 수 있습니다.",
       "cancel": "취소",
       "create": "예약",
       "createAndJoin": "회의 시작",
@@ -8830,7 +8830,7 @@
     },
     "settings": {
       "title": "Recycling settings",
-      "hint": "Only owners and admins can change these.",
+      "hint": "Only superadmins and admins can change these.",
       "days": "Days since the ending ({min} to {max})",
       "outcomes": "Case outcomes that count",
       "declined": "Declined",
@@ -8877,7 +8877,7 @@
   "Reports": {
     "intro": "열 수 있는 보고서입니다. 모두 채팅과 케이스의 수만 세며, 채팅 내용은 보여주지 않습니다.",
     "emptyTitle": "아직 열 수 있는 보고서가 없습니다",
-    "emptyHint": "각 보고서를 누가 열 수 있는지는 워크스페이스 소유자가 정합니다.",
+    "emptyHint": "각 보고서를 누가 열 수 있는지는 슈퍼관리자가 정합니다.",
     "entries": {
       "funnel": {
         "name": "영업 퍼널",
@@ -10013,7 +10013,7 @@
         "loadFailed": "참여 요청을 불러오지 못했습니다."
       },
       "managersTab": {
-        "about": "관리자는 소유자나 관리자가 아니어도 이 그룹(채팅, 멤버, 초대, 요청)을 보고 운영할 수 있습니다.",
+        "about": "관리자는 슈퍼관리자나 관리자가 아니어도 이 그룹(채팅, 멤버, 초대, 요청)을 보고 운영할 수 있습니다.",
         "creator": "만든 사람",
         "unnamed": "이름 없음",
         "creatorKept": "만든 사람은 항상 관리자로 유지됩니다.",
@@ -10181,7 +10181,7 @@
         "cancel": "Cancel",
         "saved": "Link saved",
         "refusals": {
-          "NOT_ALLOWED": "Only owners, admins and team leaders can link a group",
+          "NOT_ALLOWED": "Only superadmins, admins and team leaders can link a group",
           "GROUP_NOT_FOUND": "This group cannot be linked, or you cannot see it",
           "BANK_NOT_FOUND": "That bank is no longer on the desk",
           "GROUP_ALREADY_LINKED": "This group is already linked through another of our numbers. Unlink it there first.",
@@ -11021,7 +11021,7 @@
     "errors": {
       "NAME_INVALID": "보기 이름을 입력하세요.",
       "FILTER_INVALID": "이 필터는 보기로 저장할 수 없습니다.",
-      "NOT_ALLOWED": "소유자와 관리자만 이 보기를 공유하거나 삭제할 수 있습니다.",
+      "NOT_ALLOWED": "슈퍼관리자와 관리자만 이 보기를 공유하거나 삭제할 수 있습니다.",
       "VIEW_NOT_FOUND": "해당 보기가 더 이상 존재하지 않습니다.",
       "FAILED": "문제가 발생했습니다. 다시 시도하세요."
     }
@@ -11555,7 +11555,7 @@
       "role": "역할",
       "when": "시각",
       "roles": {
-        "super_admin": "최고 관리자",
+        "super_admin": "슈퍼관리자",
         "admin": "관리자",
         "team_lead": "팀 리더",
         "coordinator": "코디네이터",
@@ -12038,7 +12038,7 @@
       "moveDown": "{step}단계를 아래로 이동",
       "remove": "{step}단계 삭제",
       "shareLabel": "팀과 공유",
-      "shareHelp": "공유된 매크로는 워크스페이스의 모든 사람이 적용할 수 있습니다. 소유자와 관리자만 공유할 수 있습니다.",
+      "shareHelp": "공유된 매크로는 워크스페이스의 모든 사람이 적용할 수 있습니다. 슈퍼관리자와 관리자만 공유할 수 있습니다.",
       "cancel": "취소",
       "save": "저장"
     },
@@ -12113,7 +12113,7 @@
     "compass": {
       "label": "제출된 케이스는 Compass에서 관리됩니다",
       "help": "켜면 제출된 케이스의 단계, 은행, 상품, 금액 및 서류 상태는 Compass만 설정할 수 있습니다. 메모, 작업, 우선순위, 마감일 및 서류 요청은 계속 사용할 수 있습니다. 리드에는 영향이 없습니다.",
-      "readOnly": "소유자와 관리자만 변경할 수 있습니다.",
+      "readOnly": "슈퍼관리자와 관리자만 변경할 수 있습니다.",
       "loadFailed": "이 설정을 불러오지 못했습니다. 페이지를 새로고침한 후 다시 시도하세요.",
       "turnedOn": "이제 제출된 케이스는 Compass에서 관리됩니다.",
       "turnedOff": "제출된 케이스를 CRM에서 다시 변경할 수 있습니다."
@@ -12121,7 +12121,7 @@
     "whatsappGroups": {
       "label": "제출마다 WhatsApp 그룹 열기",
       "help": "끄면 Compass에서 들어온 제출은 케이스만 엽니다. 켜면 새 제출마다 Whapi 번호로 WhatsApp 그룹도 만듭니다. 기존 케이스는 그대로 유지됩니다.",
-      "readOnly": "소유자와 관리자만 변경할 수 있습니다.",
+      "readOnly": "슈퍼관리자와 관리자만 변경할 수 있습니다.",
       "loadFailed": "이 설정을 불러오지 못했습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
       "turnedOn": "이제 새 제출마다 WhatsApp 그룹이 만들어집니다.",
       "turnedOff": "이제 새 제출은 WhatsApp 그룹 없이 케이스만 엽니다."
@@ -12129,7 +12129,7 @@
     "brain": {
       "label": "세컨드 브레인",
       "help": "케이스 메모, 답장, 은행 게시물을 검색하고 요약과 일일 목록을 제공합니다. 기본값은 꺼짐입니다.",
-      "readOnly": "소유자와 관리자만 변경할 수 있습니다.",
+      "readOnly": "슈퍼관리자와 관리자만 변경할 수 있습니다.",
       "loadFailed": "이 설정을 불러오지 못했습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
       "turnedOn": "세컨드 브레인이 켜졌습니다.",
       "turnedOff": "세컨드 브레인이 꺼졌습니다."
@@ -12156,7 +12156,7 @@
     },
     "commission": {
       "title": "수수료율",
-      "help": "승인 금액에 대한 Taamul의 수수료를 은행별 비율(%)로 정합니다. 비워 두면 수수료율이 없는 것입니다. 소유자와 관리자만 볼 수 있습니다.",
+      "help": "승인 금액에 대한 Taamul의 수수료를 은행별 비율(%)로 정합니다. 비워 두면 수수료율이 없는 것입니다. 슈퍼관리자와 관리자만 볼 수 있습니다.",
       "label": "수수료율 (%)",
       "placeholder": "예: 1.5",
       "save": "저장",
@@ -12288,7 +12288,7 @@
       "duplicate": "목록에 같은 단계가 두 번 있습니다.",
       "stageNotConfigured": "그 단계는 이제 이 은행의 목록에 없습니다. 새로고침 후 다시 시도하세요.",
       "invalid": "허용되지 않는 값입니다.",
-      "notAllowed": "소유자와 관리자만 이 설정을 바꿀 수 있습니다.",
+      "notAllowed": "슈퍼관리자와 관리자만 이 설정을 바꿀 수 있습니다.",
       "generic": "저장하지 못했습니다: {error}",
       "stagesChanged": "다른 관리자가 이 목록을 변경했습니다. 새로고침하여 확인한 뒤 다시 변경하세요."
     },
@@ -12302,7 +12302,7 @@
       "add": "규칙 추가",
       "empty": "아직 규칙이 없습니다. 규칙이 없으면 자동으로 아무 일도 일어나지 않습니다.",
       "loadFailed": "규칙을 불러오지 못했습니다.",
-      "readOnly": "소유자와 관리자만 규칙을 변경할 수 있습니다.",
+      "readOnly": "슈퍼관리자와 관리자만 규칙을 변경할 수 있습니다.",
       "toggle": "{name} 켜기 또는 끄기",
       "edit": "편집",
       "delete": "삭제",
@@ -12484,7 +12484,7 @@
     },
     "errors": {
       "RULE_INVALID": "유효하지 않은 규칙입니다.",
-      "NOT_ALLOWED": "소유자와 관리자만 규칙을 변경할 수 있습니다.",
+      "NOT_ALLOWED": "슈퍼관리자와 관리자만 규칙을 변경할 수 있습니다.",
       "RULE_NOT_FOUND": "이 규칙은 더 이상 존재하지 않습니다.",
       "generic": "문제가 발생했습니다. 다시 시도하세요."
     }
@@ -12494,7 +12494,7 @@
     "description": "고객 서류 파일을 검사하면서 자동으로 처리되는 작업입니다. 모든 스위치는 꺼진 상태로 시작합니다.",
     "compassNote": "Compass가 관리하는 케이스는 이 스위치와 관계없이 자동으로 이동하거나 변경되지 않습니다.",
     "loadFailed": "케이스 파일 설정을 불러오지 못했습니다.",
-    "readOnly": "소유자와 관리자만 이 설정을 변경할 수 있습니다.",
+    "readOnly": "슈퍼관리자와 관리자만 이 설정을 변경할 수 있습니다.",
     "save": "저장",
     "discard": "변경 취소",
     "saved": "케이스 파일 설정을 저장했습니다",
@@ -12515,15 +12515,15 @@
     },
     "wording": {
       "title": "메시지 문구",
-      "note": "스위치를 켜고 모든 메시지를 소유자가 승인하기 전까지는 아무것도 전송되지 않습니다.",
+      "note": "스위치를 켜고 모든 메시지를 슈퍼관리자가 승인하기 전까지는 아무것도 전송되지 않습니다.",
       "approved": "승인됨",
-      "waiting": "소유자 승인 대기 중",
+      "waiting": "슈퍼관리자 승인 대기 중",
       "noWording": "아직 문구 없음",
       "storedNow": "현재 저장된 문구: {body}",
       "placeholders": "사용 가능: {list}",
       "save": "문구 저장",
       "approve": "승인",
-      "saved": "문구를 저장했습니다. 소유자의 승인이 필요합니다.",
+      "saved": "문구를 저장했습니다. 슈퍼관리자의 승인이 필요합니다.",
       "approvedToast": "문구를 승인했습니다",
       "problems": {
         "blank": "먼저 메시지를 작성하세요.",
@@ -12546,8 +12546,8 @@
       "docsInvalid": "이 상품의 서류 목록에 없는 서류가 규격에 있습니다. 새로고침 후 다시 시도하세요.",
       "bankUnknown": "이 워크스페이스에 설정되지 않은 은행입니다.",
       "settingInvalid": "이 단계는 이동에 사용할 수 없습니다. 제출 이후의, 최종이 아닌 단계를 순서대로 선택하세요.",
-      "notAllowed": "소유자와 관리자만 변경할 수 있습니다.",
-      "selfApproval": "직접 수정한 문구는 다른 소유자가 승인해야 합니다.",
+      "notAllowed": "슈퍼관리자와 관리자만 변경할 수 있습니다.",
+      "selfApproval": "직접 수정한 문구는 다른 슈퍼관리자가 승인해야 합니다.",
       "templateInvalid": "문구가 올바르지 않습니다. 1자에서 1,000자 사이로 작성하세요.",
       "generic": "저장하지 못했습니다 ({error}).",
       "specChanged": "다른 관리자가 이 사양을 변경했습니다. 새로고침하여 확인한 뒤 다시 변경하세요.",
@@ -12584,7 +12584,7 @@
       "resetTitle": "기본값으로 재설정할까요?",
       "resetBody": "{product}에 저장된 파일 규격이 삭제되고 해당 케이스는 기본 검사와 이름을 사용합니다.",
       "resetDone": "파일 규격을 기본값으로 재설정했습니다",
-      "readOnly": "소유자와 관리자만 파일 규격을 변경할 수 있습니다.",
+      "readOnly": "슈퍼관리자와 관리자만 파일 규격을 변경할 수 있습니다.",
       "problems": {
         "unknownDoc": "{doc}은(는) 이 상품의 서류 목록에 없습니다.",
         "duplicateDoc": "{doc}이(가) 두 번 있습니다.",
@@ -12614,8 +12614,8 @@
     },
     "setup": {
       "title": "첫 최고 관리자",
-      "body": "아직 보관소 역할을 가진 사람이 없습니다. 워크스페이스 소유자가 첫 보관소 최고 관리자가 되면 다른 사람을 추가할 수 있습니다.",
-      "ownerOnly": "워크스페이스 소유자만 할 수 있습니다.",
+      "body": "아직 보관소 역할을 가진 사람이 없습니다. 워크스페이스 슈퍼관리자가 첫 보관소 최고 관리자가 되면 다른 사람을 추가할 수 있습니다.",
+      "ownerOnly": "워크스페이스 슈퍼관리자만 할 수 있습니다.",
       "become": "보관소 최고 관리자 되기",
       "confirmTitle": "보관소 최고 관리자가 되시겠습니까?",
       "confirmBody": "저장된 값을 열람하고 삭제할 수 있으며, 보관소 역할을 추가하고 제거할 수 있습니다. 보관소에서 하는 모든 일은 기록됩니다.",
@@ -12624,7 +12624,7 @@
     },
     "roles": {
       "title": "보관소 역할",
-      "body": "보관소 역할은 그 사람이 이 워크스페이스의 소유자나 관리자인 동안에만 유효합니다. 역할은 최고 관리자만 추가하거나 제거할 수 있으며, 마지막 최고 관리자는 제거할 수 없습니다.",
+      "body": "보관소 역할은 그 사람이 이 워크스페이스의 슈퍼관리자나 관리자인 동안에만 유효합니다. 역할은 최고 관리자만 추가하거나 제거할 수 있으며, 마지막 최고 관리자는 제거할 수 없습니다.",
       "empty": "보관소 역할을 가진 사람이 없습니다.",
       "add": "추가",
       "remove": "제거",
@@ -12633,7 +12633,7 @@
         "super_admin": "최고 관리자",
         "admin": "보관소 관리자"
       },
-      "notActive": "비활성 — 더 이상 소유자/관리자가 아님",
+      "notActive": "비활성 — 더 이상 워크스페이스 슈퍼관리자/관리자가 아님",
       "grantedBy": "{name} 님이 부여, {date}",
       "grantedOn": "부여일 {date}",
       "removeLabel": "{name} 님의 {role} 역할 제거",
@@ -12646,13 +12646,13 @@
     },
     "addRole": {
       "title": "보관소 역할 추가",
-      "body": "이 워크스페이스의 소유자와 관리자만 보관소 역할을 가질 수 있습니다.",
+      "body": "이 워크스페이스의 슈퍼관리자와 관리자만 보관소 역할을 가질 수 있습니다.",
       "person": "사람",
       "personPlaceholder": "사람 선택",
       "role": "역할",
       "adminHelp": "저장된 값을 열람하고 삭제할 수 있습니다.",
       "superHelp": "보관소 역할도 추가하고 제거할 수 있습니다.",
-      "noCandidates": "선택할 수 있는 소유자나 관리자가 없습니다.",
+      "noCandidates": "선택할 수 있는 워크스페이스 슈퍼관리자나 관리자가 없습니다.",
       "submit": "추가"
     },
     "form": {
@@ -12720,7 +12720,7 @@
     },
     "errors": {
       "notConfigured": "이 서버에는 보관소가 설정되어 있지 않습니다.",
-      "roleDenied": "허용되지 않는 역할 변경입니다. 역할은 보관소 최고 관리자만 바꿀 수 있고, 대상은 이곳의 소유자나 관리자여야 하며, 마지막 최고 관리자는 제거할 수 없습니다.",
+      "roleDenied": "허용되지 않는 역할 변경입니다. 역할은 보관소 최고 관리자만 바꿀 수 있고, 대상은 이곳의 슈퍼관리자나 관리자여야 하며, 마지막 최고 관리자는 제거할 수 없습니다.",
       "bootstrapDenied": "보관소에 이미 역할을 가진 사람이 있습니다. 보관소 최고 관리자에게 추가해 달라고 요청하세요.",
       "denied": "이 작업을 할 권한이 없습니다.",
       "notFound": "보관소에 그런 값이 없습니다.",
@@ -13326,7 +13326,7 @@
     "downloadCsv": "CSV 다운로드",
     "loadFailed": "채팅 태그 보고서를 불러오지 못했습니다.",
     "deniedTitle": "이 보고서를 열 수 없습니다",
-    "deniedHint": "채팅 태그 보고서를 볼 수 있는 사람은 워크스페이스 소유자가 정합니다.",
+    "deniedHint": "채팅 태그 보고서를 볼 수 있는 사람은 슈퍼관리자가 정합니다.",
     "historySince": "이동은 태그 기록이 시작된 {date}부터 집계됩니다.",
     "historyUnknown": "이동은 태그 기록이 시작된 날부터 집계됩니다.",
     "countsOnly": "워크스페이스의 모든 회사 채팅을 집계하며, 채팅 내용, 이름, 번호는 표시하지 않습니다.",
@@ -13384,7 +13384,7 @@
       "retry": "다시 시도"
     },
     "roles": {
-      "owner": "소유자",
+      "owner": "슈퍼관리자",
       "admin": "관리자",
       "team_leader": "팀 리더",
       "agent": "상담원",
@@ -13456,7 +13456,7 @@
   },
   "ResponseTimes": {
     "title": "응답 시간",
-    "description": "고객 채팅의 영업시간과 응답 목표입니다. 켜면 목표 시간을 넘겨 기다리는 고객이 있을 때 담당자에게, 목표의 두 배를 넘기면 팀 리더(없으면 소유자와 관리자)에게, 담당자가 없는 채팅은 소유자와 관리자에게 알립니다.",
+    "description": "고객 채팅의 영업시간과 응답 목표입니다. 켜면 목표 시간을 넘겨 기다리는 고객이 있을 때 담당자에게, 목표의 두 배를 넘기면 팀 리더(없으면 슈퍼관리자와 관리자)에게, 담당자가 없는 채팅은 슈퍼관리자와 관리자에게 알립니다.",
     "notAvailable": "응답 시간 기능에는 데이터베이스 마이그레이션 237이 필요합니다. 서버 관리자에게 적용을 요청하세요.",
     "enabled": "고객이 너무 오래 기다리면 알림",
     "enabledHint": "기본값은 꺼짐입니다. 회사 채팅만, 영업시간 안의 시간만 셉니다. 한 번의 대기에 사람마다 한 번만 알립니다.",
@@ -13490,7 +13490,7 @@
       "invalid_timezone": "목록에서 시간대를 선택하세요.",
       "invalid_hours": "영업시간을 확인하세요. 시작은 종료보다 빨라야 하고, 하루 안의 시간이 겹치면 안 됩니다.",
       "invalid_target": "목표는 1~1440 사이의 정수(분)여야 합니다.",
-      "not_allowed": "소유자와 관리자만 응답 시간을 바꿀 수 있습니다.",
+      "not_allowed": "슈퍼관리자와 관리자만 응답 시간을 바꿀 수 있습니다.",
       "reload": "이 페이지는 오래되었습니다. 새로 고친 후 다시 시도하세요."
     }
   },
@@ -13638,7 +13638,7 @@
       "statusFinal": "최종 상태입니다. 항상 케이스를 종료하며 매핑할 수 없습니다.",
       "stageNotAllowed": "이 단계는 대상이 될 수 없습니다. 제출 전 단계와 최종 단계는 허용되지 않습니다.",
       "stageNotConfigured": "이 단계는 어떤 은행의 단계 목록에도 없습니다.",
-      "notAllowed": "소유자와 관리자만 상태 매핑을 변경할 수 있습니다.",
+      "notAllowed": "슈퍼관리자와 관리자만 상태 매핑을 변경할 수 있습니다.",
       "generic": "저장하지 못했습니다: {error}"
     }
   },
@@ -13726,7 +13726,7 @@
     "updated": "Updated {time}",
     "loading": "Loading the live view...",
     "failed": "The live view could not be loaded. It will try again in 30 seconds.",
-    "notAllowed": "Only team leaders, admins and owners can open the live view.",
+    "notAllowed": "Only team leaders, admins and superadmins can open the live view.",
     "unassignedWaiting": "{count, plural, =0 {No unassigned customer is waiting} one {# unassigned customer is waiting} other {# unassigned customers are waiting}}",
     "list": "People",
     "person": "Person",
@@ -13748,7 +13748,7 @@
       "offline": "Offline"
     },
     "roles": {
-      "owner": "Owner",
+      "owner": "Superadmin",
       "admin": "Admin",
       "team_leader": "Team leader",
       "agent": "Agent",
@@ -14255,7 +14255,7 @@
       "team": {
         "title": "HR 팀",
         "description": "각 HR 받은편지함을 담당하는 사람입니다. 팀에 속해도 더 많은 채팅이 보이지는 않습니다.",
-        "readOnly": "소유자와 관리자만 팀을 변경할 수 있습니다.",
+        "readOnly": "슈퍼관리자와 관리자만 팀을 변경할 수 있습니다.",
         "lead": "리드",
         "member": "멤버",
         "remove": "제거",
@@ -14293,7 +14293,7 @@
         "title": "채용 AI 초안",
         "description": "AI가 채용 받은편지함의 지원자에게 보낼 답장을 제안합니다. 모든 초안은 담당자가 승인해야 하며, 자동으로 발송되는 메시지는 없습니다. 이 워크스페이스의 AI 키(설정 → AI)를 사용합니다.",
         "legal": "켜기 전에 법무팀(UAE PDPL)에 확인하세요.",
-        "readOnly": "소유자, 관리자, 채용 리드만 이 스위치를 변경할 수 있습니다.",
+        "readOnly": "슈퍼관리자, 관리자, 채용 리드만 이 스위치를 변경할 수 있습니다.",
         "loadFailed": "AI 초안 스위치를 불러오지 못했습니다.",
         "autoSend": "자동 발송: 꺼짐(사용할 수 없음)",
         "masterOff": "나머지를 사용하려면 \"답장 초안\"을 먼저 켜세요.",
@@ -14914,7 +14914,7 @@
     "empty": {
       "mine": "업로드가 없습니다.",
       "queue": "모두 분류했습니다. 기다리는 항목이 없습니다.",
-      "notSorter": "분류하는 은행 대기열이 없습니다. 소유자, 관리자, 팀 리더는 모든 대기열을, 코디네이터는 담당 은행만 분류합니다."
+      "notSorter": "분류하는 은행 대기열이 없습니다. 슈퍼관리자, 관리자, 팀 리더는 모든 대기열을, 코디네이터는 담당 은행만 분류합니다."
     },
     "queueOf": "{bank} 대기열",
     "rejectedBecause": "거부됨: {reason}",
@@ -15147,7 +15147,7 @@
     "settingsChanged": "여는 동안 다른 사람이 이 설정을 변경했습니다. 변경 내용은 저장되지 않았습니다.",
     "ready": {
       "title": "준비",
-      "intro": "준비됨은 모든 필수 문서가 승인되고 은행의 최소 유효 기간을 충족하며, 가장 최근 파일 이후에 담당자가 케이스 검토를 승인했다는 뜻입니다. 소유자와 관리자는 케이스 파일을 만들기 전에 이를 요구할 수 있습니다(설정 → 케이스 데스크).",
+      "intro": "준비됨은 모든 필수 문서가 승인되고 은행의 최소 유효 기간을 충족하며, 가장 최근 파일 이후에 담당자가 케이스 검토를 승인했다는 뜻입니다. 슈퍼관리자와 관리자는 케이스 파일을 만들기 전에 이를 요구할 수 있습니다(설정 → 케이스 데스크).",
       "yes": "준비됨",
       "no": "준비 안 됨",
       "reviewerOff": "승인을 요청하지 않음: 케이스 파일 검토가 꺼져 있습니다",
@@ -15390,7 +15390,7 @@
       "lastDryRun": "마지막 실행 {at}: 미리보기. {rows, plural, one {#개 행} other {#개 행}}과 {files, plural, one {#개 파일} other {#개 파일}}을 삭제하거나 비우게 됩니다.",
       "lastApply": "마지막 실행 {at}: {rows, plural, one {#개 행} other {#개 행}}을 삭제하거나 비웠고, {files, plural, one {#개 파일} other {#개 파일}}이 삭제 대기 중입니다.",
       "lastMore": "남은 데이터가 있으며 자동으로 계속됩니다.",
-      "lastFailed": "마지막 실행 {at}이 실패했습니다({code}). 자동으로 다시 시도하며 소유자에게 알렸습니다.",
+      "lastFailed": "마지막 실행 {at}이 실패했습니다({code}). 자동으로 다시 시도하며 슈퍼관리자에게 알렸습니다.",
       "confirmTitle": "삭제를 켤까요?",
       "confirmBody": "다음 일일 정리부터 아래 데이터가 영구히 제거되며 되돌릴 수 없습니다:",
       "confirmNone": "아직 선택한 데이터 종류가 없어 지금은 아무것도 제거되지 않습니다. 나중에 선택하는 종류는 미리보기 없이 제거됩니다.",
@@ -15423,7 +15423,7 @@
     "errors": {
       "generic": "문제가 발생했습니다. 다시 시도해 주세요.",
       "network": "서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도해 주세요.",
-      "NOT_ALLOWED": "소유자와 관리자만 할 수 있습니다.",
+      "NOT_ALLOWED": "슈퍼관리자와 관리자만 할 수 있습니다.",
       "NOT_FOUND": "고객을 찾을 수 없습니다.",
       "INVALID": "올바르지 않은 요청입니다.",
       "CONFIRM_REQUIRED": "삭제하려면 확인 문구를 정확히 입력하세요.",
@@ -15561,6 +15561,7 @@
     "meetingNotes": "회의록",
     "callTranscription": "통화 전사",
     "brainTests": "채팅 테스트",
+    "callReviews": "통화 평가",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
@@ -15571,7 +15572,7 @@
       "label": "이 워크스페이스의 도우미",
       "hint": "채팅과 케이스에 사용됩니다. 기본값은 꺼짐입니다. 워크스페이스의 AI 키를 사용합니다(AI 에이전트 → 어시스턴트)."
     },
-    "offNotice": "이 워크스페이스에서는 도우미가 꺼져 있습니다. 소유자나 관리자가 켤 수 있습니다.",
+    "offNotice": "이 워크스페이스에서는 도우미가 꺼져 있습니다. 슈퍼관리자나 관리자가 켤 수 있습니다.",
     "summarise": "요약",
     "draft": "답장 초안",
     "suggest": "작업 제안",
@@ -16190,7 +16191,7 @@
     "loadFailed": "상담원 리뷰를 불러오지 못했습니다. 다시 시도하세요.",
     "unknownPerson": "이전 구성원",
     "newAgents": "신규 상담원",
-    "noNewAgents": "최근 30일 동안 합류한 사람이 없습니다.",
+    "noNewAgents": "표시할 신규 상담원이 없습니다. 상담원은 합류 후 30일 동안 여기에 표시됩니다.",
     "joined": "{when} 합류",
     "daysLeft": "{days, plural, one {#일 남음} other {#일 남음}}",
     "reviewed": "{total}개 중 {done}개 리뷰 완료",
@@ -16213,7 +16214,6 @@
     "candidatesFailed": "대화를 불러오지 못했습니다. 다시 시도하세요.",
     "inbound": "고객이 전화함",
     "outbound": "우리가 전화함",
-    "minutes": "약 {minutes}분",
     "agentMessages": "{count, plural, one {상담원 메시지 #개} other {상담원 메시지 #개}}",
     "analyse": "AI로 분석",
     "analyseAgain": "다시 분석",
@@ -16238,6 +16238,93 @@
     },
     "listen": "통화 듣기",
     "noTranscriptNote": "이 통화는 녹취록이 없어 AI가 분석할 수 없습니다. 녹음을 듣고 점수와 메모를 남기세요.",
-    "recordingOnly": "녹음만 있음"
+    "recordingOnly": "녹음만 있음",
+    "auto": {
+      "title": "자동 통화 리뷰",
+      "switchLabel": "신규 상담원의 통화를 자동으로 리뷰",
+      "what": "AI가 매일 입사 후 30일 이내인 상담원마다 통화를 최대 {count}개 리뷰합니다. 1분 이상 대화한 통화 중 가장 긴 것을 고릅니다. 상담원을 10점 만점으로 평가하고 코칭 메모를 작성합니다.",
+      "privacy": "녹음은 자체 서버에서 텍스트로 변환되며 서버 밖으로 나가지 않습니다. 텍스트는 점수를 매기기 위해 {provider}에 전송되며, 인식된 전화번호와 신분증 번호는 가려집니다.",
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic (Claude)",
+        "deepseek": "DeepSeek(중국에서 호스팅)",
+        "none": "사용 중인 AI 제공업체"
+      },
+      "loading": "자동 통화 리뷰를 불러오는 중…",
+      "loadFailed": "자동 통화 리뷰를 불러오지 못했습니다.",
+      "tryAgain": "다시 시도",
+      "saveFailed": "변경 사항을 저장하지 못했습니다. 다시 시도하세요.",
+      "status": {
+        "off": "꺼져 있습니다. 리뷰 중인 통화가 없습니다.",
+        "offAsk": "꺼져 있습니다. 슈퍼관리자나 관리자가 켤 수 있습니다.",
+        "beforeOn": "켜기 전에 확인하세요: {reason}",
+        "pausedSince": "{when}부터 일시 중지되었습니다.",
+        "goesOn": "문제가 해결되면 자동으로 다시 시작됩니다.",
+        "starting": "켜져 있습니다. 5분 안에 첫 확인이 시작됩니다. 최근 7일을 최신 날짜부터 먼저 리뷰하므로 앞으로 몇 시간에 걸쳐 점수가 표시됩니다.",
+        "stalled": "{when} 이후로 실행된 작업이 없습니다. 서버의 백그라운드 작업이 중단되었을 수 있습니다.",
+        "running": "켜져 있습니다. 마지막 확인: {when}."
+      },
+      "waiting": "{count, plural, one {통화 #개 대기 중} other {통화 #개 대기 중}}",
+      "failed": "{count, plural, one {통화 #개를 리뷰하지 못함} other {통화 #개를 리뷰하지 못함}}",
+      "retry": "다시 시도하기",
+      "retryFailed": "통화를 대기열에 다시 넣지 못했습니다. 다시 시도하세요.",
+      "lowestFirst": "평균이 낮은 순입니다.",
+      "noAgents": "표시할 신규 상담원이 없습니다. 상담원은 합류하면 여기에 표시됩니다.",
+      "joinedDay": "{date} 합류, 30일 중 {day}일째",
+      "joinedOver": "{date} 합류, 첫 30일 종료",
+      "calls": "{count, plural, one {통화 #개} other {통화 #개}}",
+      "recent": "최근 7일:",
+      "agentWaiting": "{count}개 대기 중",
+      "noScore": "아직 리뷰된 통화가 없습니다",
+      "callsLoading": "통화를 불러오는 중…",
+      "callsFailed": "이 상담원의 통화를 불러오지 못했습니다.",
+      "noCalls": "아직 선택된 통화가 없습니다.",
+      "scoresOnly": "점수는 볼 수 있습니다. 보고서와 녹음은 해당 통화를 열 수 있는 사람만 열 수 있습니다.",
+      "states": {
+        "queued": "대기 중",
+        "working": "리뷰 중",
+        "failed": "리뷰하지 못함: {reason}",
+        "skipped": "제외됨: {reason}"
+      },
+      "report": "보고서",
+      "listen": "듣기",
+      "reportFailed": "AI 보고서를 불러오지 못했습니다.",
+      "reportGone": "보고서가 녹음과 함께 삭제되었습니다.",
+      "laterScore": "이 통화는 나중에 다시 분석되었으며 그 보고서의 점수는 {report}점입니다. 평균에는 첫 점수인 {score}점이 반영됩니다.",
+      "pauses": {
+        "speech_not_set_up": "이 서버에 음성 텍스트 변환 서비스가 아직 설정되지 않았습니다.",
+        "speech_not_own": "음성 텍스트 변환 주소가 자체 네트워크 밖에 있습니다. 녹음은 네트워크 안에만 있어야 합니다.",
+        "speech_unreachable": "음성 텍스트 변환 서비스가 응답하지 않습니다.",
+        "speech_refused": "음성 텍스트 변환 서비스가 키를 거부했습니다.",
+        "speech_failing": "음성 텍스트 변환 서비스가 통화 3개를 연속으로 처리하지 못했습니다.",
+        "ai_off": "AI 상담원 설정에서 AI가 꺼져 있습니다.",
+        "ai_key": "AI 상담원 설정에 저장된 AI 키가 작동하지 않습니다.",
+        "ai_balance": "AI 계정에 잔액이 없습니다. 제공업체에서 충전하세요.",
+        "ai_spend_cap": "오늘의 AI 지출 한도에 도달했습니다.",
+        "ai_transfer": "개인정보 설정에서 이 AI 제공업체로 고객 텍스트를 보내는 것이 허용되지 않았습니다.",
+        "ai_failing": "AI가 통화 3개를 연속으로 처리하지 못했습니다.",
+        "internal": "시스템에 문제가 발생했습니다."
+      },
+      "skips": {
+        "no_speech": "녹음에 말소리가 없음",
+        "too_few_words": "대화 내용이 너무 적음",
+        "no_conversation": "평가할 만한 실제 대화가 없음",
+        "too_large": "녹음 파일이 너무 큼",
+        "unreadable": "녹음을 읽을 수 없음",
+        "call_gone": "녹음이 삭제됨",
+        "call_moved": "통화 담당자가 다른 사람으로 바뀜",
+        "not_playable": "녹음을 재생할 수 없음",
+        "agent_left": "상담원이 퇴사함",
+        "expired": "14일 넘게 대기함"
+      },
+      "failures": {
+        "speech_failed": "녹음을 텍스트로 변환하지 못함",
+        "ai_failed": "AI가 응답하지 않음",
+        "bad_answer": "AI의 답변을 사용할 수 없음",
+        "internal": "시스템에 문제가 발생함",
+        "interrupted": "리뷰가 세 번 중단됨"
+      },
+      "noReason": "저장된 이유가 없음"
+    }
   }
 }

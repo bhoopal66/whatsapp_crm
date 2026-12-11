@@ -160,7 +160,7 @@ describe('POST /api/contacts/[id]/opt-out/clear', () => {
     const res = await post();
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({
-      error: 'Only an owner or admin can clear an opt-out',
+      error: 'Only a superadmin or admin can clear an opt-out',
     });
   });
 

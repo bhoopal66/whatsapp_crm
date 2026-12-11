@@ -44,7 +44,7 @@
     "blocked": {
       "personal": "Personal chats are never scored.",
       "not_sales": "Only sales chats are scored.",
-      "disabled": "Conversion chance is off. An owner or admin can switch it on in Settings → Smart insights.",
+      "disabled": "Conversion chance is off. A superadmin or admin can switch it on in Settings → Smart insights.",
       "not_configured": "The conversion model server is not set up yet.",
       "no_openai_key": "Needs an OpenAI key in AI Agents → Assistant.",
       "no_permission": "Agents and above can check the conversion chance."
@@ -69,7 +69,7 @@
       "enabledHint": "Off by default. Agents and above see a Check conversion chance button in the chat's side panel.",
       "on": "On",
       "off": "Off",
-      "readOnly": "Only an owner or admin can change this.",
+      "readOnly": "Only a superadmin or admin can change this.",
       "save": "Save",
       "saved": "Conversion chance settings saved.",
       "saveFailed": "Could not save the settings.",
@@ -198,7 +198,7 @@
       "saveFailed": "Couldn't save.",
       "loadFailed": "Couldn't load these settings.",
       "retry": "Try again",
-      "readOnly": "Only owners and admins can change these."
+      "readOnly": "Only superadmins and admins can change these."
     }
   },
   "LoginPage": {
@@ -288,7 +288,7 @@
     "unreadConversations": "{count} unread {count, plural, =1 {conversation} other {conversations}}",
     "teamInboxUnread": "Team inbox: {count} unread",
     "groupBadgeTotal": "{count} unread or due in this group",
-    "roleOwner": "Owner",
+    "roleOwner": "Superadmin",
     "roleAdmin": "Admin",
     "roleAgent": "Agent",
     "roleViewer": "Viewer",
@@ -460,7 +460,7 @@
   },
   "AccountAccess": {
     "unlinkedTitle": "This user is not linked to an account",
-    "unlinkedBody": "Nothing you change will be saved while this is unresolved — the database rejects every write from a user with no account or role. If you were invited to a team, ask the owner to re-send the invitation. On a self-hosted install, check that the account-bootstrap migration ran for this user.",
+    "unlinkedBody": "Nothing you change will be saved while this is unresolved — the database rejects every write from a user with no account or role. If you were invited to a team, ask a superadmin to re-send the invitation. On a self-hosted install, check that the account-bootstrap migration ran for this user.",
     "errorTitle": "Could not load your permissions",
     "errorBody": "Your account role did not load, so every action is treated as read-only and changes will not save. Check your connection and try again.",
     "retry": "Retry",
@@ -2697,16 +2697,16 @@
       "loading": "Loading…",
       "archive": {
         "title": "Archive this workspace",
-        "description": "Close this workspace without deleting anything. Nobody can open it until an owner restores it.",
+        "description": "Close this workspace without deleting anything. Nobody can open it until a superadmin restores it.",
         "open": "Archive workspace…",
         "dialogTitle": "Archive {name}?",
-        "dialogDescription": "Nothing is deleted. An owner can restore it later from Settings → Workspace → General in another workspace.",
+        "dialogDescription": "Nothing is deleted. A superadmin can restore it later from Settings → Workspace → General in another workspace.",
         "happensTitle": "What happens",
         "happens": {
           "moved": "Everyone working here, you included, is moved to another of their workspaces.",
           "invitations": "Pending invitation links stop working, and stay revoked after a restore.",
           "apiKeys": "Its API keys stop working until it is restored, and the integrations that use them stop with them.",
-          "closed": "Nobody can open it until an owner restores it."
+          "closed": "Nobody can open it until a superadmin restores it."
         },
         "firstTitle": "Do these first",
         "first": {
@@ -2718,7 +2718,7 @@
         "confirm": "Archive workspace",
         "archiving": "Archiving…",
         "errors": {
-          "forbidden": "Only an owner of this workspace can archive or restore it.",
+          "forbidden": "Only a superadmin of this workspace can archive or restore it.",
           "no_other_workspace": "You have no other workspace to move to. Create or join another workspace first.",
           "channels_connected": "This workspace still has a WhatsApp number or the phone system connected. Disconnect them first.",
           "calls_routed_here": "Another workspace's phone system still sends calls here. Remove those numbers and extensions in its phone settings first.",
@@ -2727,7 +2727,7 @@
           "failed": "Something went wrong. Try again."
         },
         "archivedTitle": "Archived workspaces",
-        "archivedDescription": "Only owners see these. Restoring reopens a workspace: its members switch back in themselves, and revoked invitation links stay revoked.",
+        "archivedDescription": "Only superadmins see these. Restoring reopens a workspace: its members switch back in themselves, and revoked invitation links stay revoked.",
         "restore": "Restore",
         "restoring": "Restoring…",
         "restored": "{name} restored",
@@ -2736,7 +2736,7 @@
     },
     "departments": {
       "title": "Departments",
-      "description": "Each person works in one department (set in Members). A department can have its own inbox and can be kept out of the sales areas. Owners and admins are never restricted.",
+      "description": "Each person works in one department (set in Members). A department can have its own inbox and can be kept out of the sales areas. Superadmins and admins are never restricted.",
       "names": {
         "sales": "Sales",
         "hr": "HR",
@@ -2744,7 +2744,7 @@
         "accounts": "Accounts"
       },
       "ownInbox": "Own inbox",
-      "ownInboxHint": "Chats owned by or assigned to this department's people go to a separate inbox that only owners and admins see.",
+      "ownInboxHint": "Chats owned by or assigned to this department's people go to a separate inbox that only superadmins and admins see.",
       "restricted": "Restricted from sales areas",
       "restrictedHint": "These people cannot open pipelines, cases, broadcasts, automations, company chats, the all-contacts list, groups, Compass or OpenDesk.",
       "customised": "(changed from the default)",
@@ -3134,7 +3134,7 @@
       "agentHint": "Use features; no settings",
       "viewer": "Viewer",
       "viewerHint": "Read-only across the app",
-      "owner": "Owner",
+      "owner": "Superadmin",
       "ownerHint": "Full control over account and billing",
       "team_leader": "Team leader",
       "team_leaderHint": "Sees and assigns their team's chats; no settings",
@@ -3358,7 +3358,7 @@
       "addNumber": "Add Whapi number",
       "howShared": "A number with nobody allocated is shared: it works exactly as before, and agents see only the chats they own or are assigned.",
       "howAllocated": "Allocate people to a number and they can send from it, and their new chats start from it. They still see only their own and assigned chats (team leaders also their team's).",
-      "howAdmins": "Admins and owners always see every chat on every number.",
+      "howAdmins": "Admins and superadmins always see every chat on every number.",
       "loadFailed": "Failed to load WhatsApp numbers",
       "saveFailed": "Failed to save changes",
       "emptyTitle": "No WhatsApp numbers yet",
@@ -3393,8 +3393,8 @@
       "accessGone": "{name} is no longer connected, so your change was not saved.",
       "storedPeople": "people: {names}",
       "storedTeams": "teams: {names}",
-      "leftToAdmins": "Only owners and admins will be able to use: {names}",
-      "teamsEmptyShared": "Its teams have nobody in them, so only owners and admins can use it.",
+      "leftToAdmins": "Only superadmins and admins will be able to use: {names}",
+      "teamsEmptyShared": "Its teams have nobody in them, so only superadmins and admins can use it.",
       "manageAccess": "Manage access",
       "accessTitle": "Who works {name}?",
       "accessDesc": "The people you tick, and everyone in the teams you tick (leaders included), can send from this number, and their new chats start from it. They still see only their own and assigned chats (team leaders also their team's). Joining or leaving a ticked team gives or takes away the number automatically. Tick nobody to share it with everyone.",
@@ -3410,13 +3410,13 @@
       "viaTeam": "via {names}",
       "draftShared": "Nobody selected — this number will be shared with everyone.",
       "draftAllocated": "{count} {count, plural, =1 {person} other {people}} selected.",
-      "draftAdminsOnly": "Nobody selected can sign in any more, so only owners and admins can use this number.",
-      "draftTeamsEmptyShared": "The selected teams have nobody in them yet. Until they have members, only owners and admins can use this number.",
+      "draftAdminsOnly": "Nobody selected can sign in any more, so only superadmins and admins can use this number.",
+      "draftTeamsEmptyShared": "The selected teams have nobody in them yet. Until they have members, only superadmins and admins can use this number.",
       "draftTeamsEmpty": "The selected teams have nobody in them yet, so they add nobody until they have members.",
       "clearAll": "Clear all",
       "saveAccess": "Save access",
       "accessShared": "{name} is now shared with everyone",
-      "accessAdminsOnly": "Only owners and admins can use {name} now",
+      "accessAdminsOnly": "Only superadmins and admins can use {name} now",
       "accessSaved": "{name} is allocated to {count} {count, plural, =1 {person} other {people}}",
       "addTitle": "Add a Whapi number",
       "addDesc": "Each Whapi channel is its own WhatsApp number. Create the channel at panel.whapi.cloud, scan its QR code with the phone, then paste its token here.",
@@ -3831,7 +3831,7 @@
       "showKey": "Show API key",
       "hideKey": "Hide API key",
       "description": "Bring your own OpenAI or Anthropic key. Taamul Connect calls the provider directly with your key — no per-seat AI fees, and your data stays yours. This powers AI-drafted replies in the inbox, the auto-reply bot, and the Playground.",
-      "adminOnlyConfig": "Only admins and owners can change the AI configuration.",
+      "adminOnlyConfig": "Only admins and superadmins can change the AI configuration.",
       "loadFailed": "Failed to load AI configuration",
       "providerAndKey": "Provider & key",
       "encryptionNotice": "Your key is encrypted at rest (AES-256-GCM) and never shown again after saving.",
@@ -4091,7 +4091,7 @@
       "noNumbers": "No numbers — uses shared numbers",
       "memberCount": "{count, plural, =0 {No members} =1 {1 member} other {# members}}",
       "unassignedTitle": "Not in a team",
-      "unassignedHint": "Active agents, team leaders and viewers who are in no team. Owners and admins see everything, so they are not listed.",
+      "unassignedHint": "Active agents, team leaders and viewers who are in no team. Superadmins and admins see everything, so they are not listed.",
       "editTitle": "Edit {name}",
       "editDesc": "Changes are saved together when you select Save changes.",
       "leaderLabel": "Team leader",
@@ -4109,7 +4109,7 @@
       "numbersHint": "Everyone in this team, and its leader, works these numbers: they can send from them and start new chats from them. They still see only their own and assigned chats (leaders also their team’s). Joining or leaving the team grants or removes this automatically.",
       "providerWhapi": "Whapi",
       "providerMeta": "Meta Cloud API",
-      "emptyTeamShared": "This team has no members or leader yet, so a number allocated only to it is for owners and admins until someone joins.",
+      "emptyTeamShared": "This team has no members or leader yet, so a number allocated only to it is for superadmins and admins until someone joins.",
       "membersChanged": "Another admin changed the members of {name}, so your change was not saved. Open the team again to see what is stored.",
       "membersChangedStored": "Another admin changed this team's members, so your change was not saved. Members stored now: {names}. Reload shows that and drops your changes.",
       "membersChangedUnread": "Another admin changed this team's members, so your change was not saved. What is stored now could not be read.",
@@ -4485,19 +4485,19 @@
       "retention": "Team chat is kept with no automatic deletion (decision D-4). Use erasure for a lawful request; private reads and erasures are audited.",
       "switch": {
         "title": "Team chat for this workspace",
-        "description": "Off stops new channels and messages for everyone. History stays readable for owners and admins.",
+        "description": "Off stops new channels and messages for everyone. History stays readable for superadmins and admins.",
         "on": "On",
         "off": "Off",
         "loading": "Loading…",
         "loadFailed": "Couldn't load the team chat setting.",
         "saveFailed": "Couldn't save the team chat setting.",
         "turnedOn": "Team chat is on.",
-        "turnedOff": "Team chat is off. History stays readable for owners and admins."
+        "turnedOff": "Team chat is off. History stays readable for superadmins and admins."
       },
       "dm": {
         "title": "Direct messages",
         "description": "Choose who may start or keep a direct message with whom, by role. A rule works both ways: changing Agents → Team leaders also changes Team leaders → Agents.",
-        "ownerNote": "Owners can always message everyone. A DM that a rule now blocks is hidden from its members and can't be written in, but it isn't deleted: relaxing the rule shows it again.",
+        "ownerNote": "Superadmins can always message everyone. A DM that a rule now blocks is hidden from its members and can't be written in, but it isn't deleted: relaxing the rule shows it again.",
         "canMessage": "Can message:",
         "classes": {
           "admin": "Admins",
@@ -4588,8 +4588,8 @@
         "notApplicable": "Not applicable: bank guests never have this",
         "channelsNever": "Viewers never create channels",
         "coordinatorsOnly": "Coordinators only",
-        "ownerNote": "Owners can always do everything; they are not in this table.",
-        "channelsNote": "Only owners, admins, team leaders and coordinators can create team and private channels. Viewers never can, and an agent only while they are a coordinator: the Agent box for these two applies to coordinators.",
+        "ownerNote": "Superadmins can always do everything; they are not in this table.",
+        "channelsNote": "Only superadmins, admins, team leaders and coordinators can create team and private channels. Viewers never can, and an agent only while they are a coordinator: the Agent box for these two applies to coordinators.",
         "guestNote": "Bank guests can only be restricted in uploading files, voice notes, pinning, forwarding, @channel / @here and editing or deleting their own messages. A dash (—) means they never have that permission.",
         "savedNote": "Nothing is restricted until you save.",
         "recommended": "Use recommended",
@@ -4625,7 +4625,7 @@
         },
         "minutes": "minutes",
         "invalid": "Enter whole minutes from {min} to {max}, or leave blank for no limit.",
-        "exemptNote": "Admins are exempt from these windows, and owners are never time-limited. The windows apply only to editing or deleting one's own messages.",
+        "exemptNote": "Admins are exempt from these windows, and superadmins are never time-limited. The windows apply only to editing or deleting one's own messages.",
         "save": "Save",
         "saved": "Message time windows saved.",
         "saveFailed": "Couldn't save the message time windows.",
@@ -4655,7 +4655,7 @@
         },
         "scopeWhenOff": "The guard is off, so this setting has no effect until you turn it on.",
         "detectsNote": "It checks the text of messages only, not the contents of attached files.",
-        "ownersNote": "It applies to everyone, owners included.",
+        "ownersNote": "It applies to everyone, superadmins included.",
         "save": "Save",
         "saved": "Sensitive data guard saved.",
         "saveFailed": "Couldn't save the sensitive data guard.",
@@ -4696,7 +4696,7 @@
       },
       "read": {
         "title": "Read a private channel (audited)",
-        "description": "Private channels, DMs and deal rooms you are not in are hidden from you. An owner or admin can read one with a reason.",
+        "description": "Private channels, DMs and deal rooms you are not in are hidden from you. A superadmin or admin can read one with a reason.",
         "channelLabel": "Channel or DM",
         "filterPlaceholder": "Filter by name",
         "loading": "Loading channels…",
@@ -4727,7 +4727,7 @@
       },
       "erase": {
         "title": "Erase a person's messages",
-        "description": "Owner only. Replaces every team chat message the person wrote in this workspace with [erased], deletes their edit history, attachments, reactions and mentions, and cannot be undone.",
+        "description": "Superadmin only. Replaces every team chat message the person wrote in this workspace with [erased], deletes their edit history, attachments, reactions and mentions, and cannot be undone.",
         "personLabel": "Person",
         "personPlaceholder": "Choose a person",
         "loadingPeople": "Loading people…",
@@ -5162,7 +5162,7 @@
       },
       "erase": {
         "title": "Erase a customer's call recordings",
-        "description": "Owner only. Deletes every recording of the customer's calls and clears their call notes and outcomes; the calls stay in the history as erased. Cannot be undone.",
+        "description": "Superadmin only. Deletes every recording of the customer's calls and clears their call notes and outcomes; the calls stay in the history as erased. Cannot be undone.",
         "contactLabel": "Customer",
         "contactPlaceholder": "Search by name or phone",
         "reasonLabel": "Reason",
@@ -5171,7 +5171,7 @@
         "warning": "The erasure and its reason are recorded in the audit log. It cannot be undone.",
         "submit": "Erase recordings",
         "failed": "The erasure failed. Check the audit log before trying again.",
-        "forbidden": "Only the workspace owner can erase call records.",
+        "forbidden": "Only a superadmin can erase call records.",
         "notFound": "That customer wasn't found.",
         "legalHold": "A recording of this customer is under legal hold, so nothing was erased.",
         "doneTitle": "Erased {name}'s call records",
@@ -5217,7 +5217,7 @@
           "bank_changed": "Changed a bank guest's bank",
           "workspace_renamed": "Renamed the workspace",
           "short_name_changed": "Changed the short name",
-          "ownership_transferred": "Transferred ownership",
+          "ownership_transferred": "Transferred the superadmin role",
           "team_chat_enabled": "Turned team chat on",
           "team_chat_disabled": "Turned team chat off",
           "workspace_archived": "Archived the workspace",
@@ -5456,7 +5456,7 @@
       "enforceLabel": "Enforce",
       "enforceOn": "On: the guard holds sends it would refuse.",
       "enforceOff": "Off (watch-only): every send goes ahead; decisions are only recorded.",
-      "ownerOnly": "Only the account owner can change this.",
+      "ownerOnly": "Only a superadmin can change this.",
       "warning": "Turning this on lets the guard hold marketing sends, and any template on a blocked or paused number. Replies to a customer who wrote in the last 24 hours are held only if the customer opted out or the number is blocked. It checks:",
       "checks": {
         "optOut": "the customer opted out",
@@ -5713,15 +5713,15 @@
       "messagesSent": "messages sent",
       "seeDetails": "See details",
       "formerMember": "Former member",
-      "automaticTitle": "Automatic messages (for the owner)",
-      "automaticDescription": "Messages sent by the system, not by a person. Only the owner or an admin can change them.",
+      "automaticTitle": "Automatic messages (for a superadmin)",
+      "automaticDescription": "Messages sent by the system, not by a person. Only a superadmin or an admin can change them.",
       "automaticFine": "Nothing to change.",
       "automaticApi": "Automatic notifications (Compass / API)",
       "automaticBot": "AI assistant",
       "automaticApiHint": "Notifications sent automatically by Compass and other connected systems.",
       "automaticBotHint": "Messages sent by the AI assistant, flows and automations.",
       "role": {
-        "owner": "Owner",
+        "owner": "Superadmin",
         "admin": "Admin",
         "team_leader": "Team leader",
         "agent": "Agent",
@@ -5871,7 +5871,7 @@
       },
       "notify": {
         "label": "Bell alerts",
-        "help": "Tell owners, admins, the team leader and the person when someone reaches their daily limit, or a number reaches its own. Once a day each."
+        "help": "Tell superadmins, admins, the team leader and the person when someone reaches their daily limit, or a number reaches its own. Once a day each."
       },
       "reset": "Use recommended",
       "cancel": "Cancel",
@@ -5881,7 +5881,7 @@
       "restrictions": {
         "master": {
           "label": "Hard restrictions",
-          "help": "Refuse sends that put a company number at risk of a WhatsApp ban. The owner is never blocked; personal numbers are only monitored."
+          "help": "Refuse sends that put a company number at risk of a WhatsApp ban. A superadmin is never blocked; personal numbers are only monitored."
         },
         "enforceChase": {
           "label": "Follow-ups",
@@ -6035,19 +6035,19 @@
       },
       "auto_review": {
         "title": "Automatic messages need a review",
-        "body": "{who, select, bot {The AI assistant} other {Automatic notifications (Compass / API)}} started {count} chats with a {rate}% reply rate and sent links first. Ask the owner to review those messages."
+        "body": "{who, select, bot {The AI assistant} other {Automatic notifications (Compass / API)}} started {count} chats with a {rate}% reply rate and sent links first. Ask a superadmin to review those messages."
       },
       "auto_low_reply": {
         "title": "Few replies to automatic messages",
-        "body": "{who, select, bot {The AI assistant} other {Automatic notifications (Compass / API)}} started {count} chats with a {rate}% reply rate. Ask the owner to review those messages."
+        "body": "{who, select, bot {The AI assistant} other {Automatic notifications (Compass / API)}} started {count} chats with a {rate}% reply rate. Ask a superadmin to review those messages."
       },
       "auto_links_first": {
         "title": "Links in automatic first messages",
-        "body": "{who, select, bot {The AI assistant} other {Automatic notifications (Compass / API)}} sent a link in the first message to {count} people. Ask the owner to review those messages."
+        "body": "{who, select, bot {The AI assistant} other {Automatic notifications (Compass / API)}} sent a link in the first message to {count} people. Ask a superadmin to review those messages."
       },
       "auto_chasing": {
         "title": "Automatic messages without an answer",
-        "body": "{who, select, bot {The AI assistant} other {Automatic notifications (Compass / API)}} kept messaging {count} people who did not answer. Ask the owner to review those messages."
+        "body": "{who, select, bot {The AI assistant} other {Automatic notifications (Compass / API)}} kept messaging {count} people who did not answer. Ask a superadmin to review those messages."
       }
     },
     "advice": {
@@ -6781,7 +6781,7 @@
       "guestRestricted": "Bank guests can't do that.",
       "messageDeleted": "That message was deleted.",
       "notAuthor": "Only the author can edit this message.",
-      "adminRequired": "Only an owner or admin can do that.",
+      "adminRequired": "Only a superadmin or admin can do that.",
       "cannotShare": "You can't share this conversation.",
       "attachmentMissing": "An attachment didn't finish uploading. Try again.",
       "attachmentInvalid": "One of the attachments isn't valid.",
@@ -6964,7 +6964,7 @@
       "nobody": "Everyone you can add is already here.",
       "noMatch": "No one matches “{q}”.",
       "blockGuestTeam": "Bank guests can’t join team channels.",
-      "blockGuestRole": "Only an owner, admin or team leader can add bank guests.",
+      "blockGuestRole": "Only a superadmin, admin or team leader can add bank guests.",
       "blockStaffRole": "Only a channel admin can add staff.",
       "menu": "Actions for {name}",
       "makeAdmin": "Make admin",
@@ -7445,8 +7445,8 @@
       "deleted": "Channel deleted",
       "unarchived": "Channel unarchived",
       "errors": {
-        "adminRequired": "Only a channel admin, or a workspace owner or admin, can manage this channel.",
-        "notChannelMember": "Only members can manage a private channel, owners and admins included.",
+        "adminRequired": "Only a channel admin, or a workspace superadmin or admin, can manage this channel.",
+        "notChannelMember": "Only members can manage a private channel, superadmins and admins included.",
         "archived": "This channel is archived. Unarchive it first.",
         "unarchiveNameTaken": "Another channel now has this name. Rename that one first, then unarchive this one."
       }
@@ -7509,7 +7509,7 @@
       "policyMenu": "Posting permissions…",
       "audienceMenu": "Who can see this channel…",
       "policyTitle": "Posting permissions",
-      "policyBody": "Channel admins include the workspace’s owners and admins. Choosing “Only channel admins” for posting makes this an announcement channel.",
+      "policyBody": "Channel admins include the workspace’s superadmins and admins. Choosing “Only channel admins” for posting makes this an announcement channel.",
       "field": {
         "posting": "Who can post",
         "threadReplies": "Who can reply in threads",
@@ -7519,7 +7519,7 @@
       "admins": "Only channel admins",
       "policySaved": "Posting permissions updated",
       "audienceTitle": "Who can see this channel",
-      "audienceBody": "Owners and admins always see every team channel. Everyone else needs the minimum role and, if you pick teams, to be in one of them.",
+      "audienceBody": "Superadmins and admins always see every team channel. Everyone else needs the minimum role and, if you pick teams, to be in one of them.",
       "minRole": "Minimum role",
       "role": {
         "all": "All staff",
@@ -7534,12 +7534,12 @@
       "noTeamMatch": "No team matches.",
       "teamsFailed": "Teams couldn’t be loaded.",
       "summaryEveryone": "Visible to all staff",
-      "summaryAdminsOnly": "Visible only to owners and admins",
-      "summaryRole": "Visible to {role, select, agent {agents and up} other {team leaders and up}}, plus owners and admins",
-      "summaryRoleTeams": "Visible to {role, select, agent {agents and up} other {team leaders and up}} in {teams}, plus owners and admins",
-      "summaryTeams": "Visible to members of {teams}, plus owners and admins",
-      "summaryTeamsDeleted": "Visible only to owners and admins (its teams were deleted)",
-      "teamsDeletedNotice": "The teams chosen for this channel were all deleted, so only owners and admins can see it. Choose teams, or save with none to open it to the minimum role above.",
+      "summaryAdminsOnly": "Visible only to superadmins and admins",
+      "summaryRole": "Visible to {role, select, agent {agents and up} other {team leaders and up}}, plus superadmins and admins",
+      "summaryRoleTeams": "Visible to {role, select, agent {agents and up} other {team leaders and up}} in {teams}, plus superadmins and admins",
+      "summaryTeams": "Visible to members of {teams}, plus superadmins and admins",
+      "summaryTeamsDeleted": "Visible only to superadmins and admins (its teams were deleted)",
+      "teamsDeletedNotice": "The teams chosen for this channel were all deleted, so only superadmins and admins can see it. Choose teams, or save with none to open it to the minimum role above.",
       "audienceSaved": "Channel audience updated",
       "announcements": "Announcements",
       "announcementsHint": "Only channel admins can post here",
@@ -7709,7 +7709,7 @@
       "pool_too_large": "At most 500 people can take turns.",
       "pool_changed": "Someone else has changed who takes turns since this page was opened. Nothing was saved. Reload the page and try again.",
       "no_such_member": "That person is no longer in this workspace.",
-      "not_allowed": "Only an owner or admin can change chat assignment.",
+      "not_allowed": "Only a superadmin or admin can change chat assignment.",
       "not_available": "Chat assignment needs a database update (migration 236).",
       "invalid_body": "Something in the form was not valid. Refresh and try again.",
       "reload": "This page is out of date. Reload it and try again."
@@ -7748,7 +7748,7 @@
       "numberSkip": "Skip for now",
       "numberHint": "One number belongs to one workspace. Deal rooms need a verified (green-tick) business account.",
       "inviteHeading": "Invite people",
-      "youAreOwner": "You are the owner",
+      "youAreOwner": "You are the superadmin",
       "emailLabel": "Email",
       "emailPlaceholder": "name@company.com",
       "roleLabel": "Role",
@@ -8284,7 +8284,7 @@
       "noOutcome": "No outcome",
       "empty": "No calls in this period",
       "loadFailed": "Couldn't load the report",
-      "forbidden": "Only team leaders, admins and owners can see this report",
+      "forbidden": "Only team leaders, admins and superadmins can see this report",
       "range": "{from} – {to}, days in {zone}; weeks start on Monday",
       "footnoteMissed": "Missed: an incoming call that rang someone's own extension and was not answered counts for them. A call to a ring group or queue rings several people at once, so when nobody answers it has no person: it is counted once, under No person, as is a call to an extension with no CRM login.",
       "footnoteFigures": "Answered, missed and ring time are incoming calls; outbound counts every call placed, answered or not. Talk time and No outcome count answered calls; Avg ring is how long answered incoming calls rang. Calls between colleagues are left out.",
@@ -8632,7 +8632,7 @@
         "overCap": "{count} not added: the limit is {max}"
       },
       "openToWorkspace": "Anyone in the workspace can join",
-      "openToWorkspaceHint": "Otherwise only the people you invite, and owners and admins.",
+      "openToWorkspaceHint": "Otherwise only the people you invite, and superadmins and admins.",
       "cancel": "Cancel",
       "create": "Schedule",
       "createAndJoin": "Start meeting",
@@ -8830,7 +8830,7 @@
     },
     "settings": {
       "title": "Recycling settings",
-      "hint": "Only owners and admins can change these.",
+      "hint": "Only superadmins and admins can change these.",
       "days": "Days since the ending ({min} to {max})",
       "outcomes": "Case outcomes that count",
       "declined": "Declined",
@@ -8877,7 +8877,7 @@
   "Reports": {
     "intro": "The reports you can open. Each counts chats and cases; none shows a chat's contents.",
     "emptyTitle": "No reports for you yet",
-    "emptyHint": "The workspace owner decides who can open each report.",
+    "emptyHint": "A superadmin decides who can open each report.",
     "entries": {
       "funnel": {
         "name": "Sales funnel",
@@ -10013,7 +10013,7 @@
         "loadFailed": "Couldn't load the join requests."
       },
       "managersTab": {
-        "about": "Managers can see and work this group (chat, members, invites, requests) without being owners or admins.",
+        "about": "Managers can see and work this group (chat, members, invites, requests) without being superadmins or admins.",
         "creator": "Creator",
         "unnamed": "Unnamed",
         "creatorKept": "The creator always stays a manager.",
@@ -10181,7 +10181,7 @@
         "cancel": "Cancel",
         "saved": "Link saved",
         "refusals": {
-          "NOT_ALLOWED": "Only owners, admins and team leaders can link a group",
+          "NOT_ALLOWED": "Only superadmins, admins and team leaders can link a group",
           "GROUP_NOT_FOUND": "This group cannot be linked, or you cannot see it",
           "BANK_NOT_FOUND": "That bank is no longer on the desk",
           "GROUP_ALREADY_LINKED": "This group is already linked through another of our numbers. Unlink it there first.",
@@ -11021,7 +11021,7 @@
     "errors": {
       "NAME_INVALID": "Enter a name for the view.",
       "FILTER_INVALID": "These filters can't be saved as a view.",
-      "NOT_ALLOWED": "Only owners and admins can share or delete this view.",
+      "NOT_ALLOWED": "Only superadmins and admins can share or delete this view.",
       "VIEW_NOT_FOUND": "That view no longer exists.",
       "FAILED": "Something went wrong. Try again."
     }
@@ -11555,7 +11555,7 @@
       "role": "Role",
       "when": "When",
       "roles": {
-        "super_admin": "Super admin",
+        "super_admin": "Superadmin",
         "admin": "Admin",
         "team_lead": "Team lead",
         "coordinator": "Coordinator",
@@ -12038,7 +12038,7 @@
       "moveDown": "Move step {step} down",
       "remove": "Remove step {step}",
       "shareLabel": "Share with the team",
-      "shareHelp": "Everyone in the workspace can apply a shared macro. Only owners and admins can share.",
+      "shareHelp": "Everyone in the workspace can apply a shared macro. Only superadmins and admins can share.",
       "cancel": "Cancel",
       "save": "Save"
     },
@@ -12113,7 +12113,7 @@
     "compass": {
       "label": "Submitted cases are managed in Compass",
       "help": "When on, stage, bank, product, amount and document status of a submitted case are set only by Compass. Notes, tasks, priority, due date and document requests stay open. Leads are not affected.",
-      "readOnly": "Only owners and admins can change this.",
+      "readOnly": "Only superadmins and admins can change this.",
       "loadFailed": "Could not load this setting. Reload the page to try again.",
       "turnedOn": "Submitted cases are now managed in Compass.",
       "turnedOff": "Submitted cases can be changed in the CRM again."
@@ -12121,7 +12121,7 @@
     "whatsappGroups": {
       "label": "Open a WhatsApp group for each submission",
       "help": "When off, a submission from Compass opens a case only. When on, each new submission also gets a WhatsApp group on a Whapi number. Existing cases keep what they have.",
-      "readOnly": "Only owners and admins can change this.",
+      "readOnly": "Only superadmins and admins can change this.",
       "loadFailed": "Could not load this setting. Reload the page to try again.",
       "turnedOn": "New submissions will get a WhatsApp group.",
       "turnedOff": "New submissions will open a case only, without a WhatsApp group."
@@ -12129,7 +12129,7 @@
     "brain": {
       "label": "Second brain",
       "help": "Search case notes, replies and bank posts; summaries and a daily list. Off by default.",
-      "readOnly": "Only owners and admins can change this.",
+      "readOnly": "Only superadmins and admins can change this.",
       "loadFailed": "Could not load this setting. Reload the page to try again.",
       "turnedOn": "The second brain is on.",
       "turnedOff": "The second brain is off."
@@ -12156,7 +12156,7 @@
     },
     "commission": {
       "title": "Commission rates",
-      "help": "Taamul's commission as a percentage of the approved amount, per bank. Leave empty for no rate. Only owners and admins see this.",
+      "help": "Taamul's commission as a percentage of the approved amount, per bank. Leave empty for no rate. Only superadmins and admins see this.",
       "label": "Commission rate (%)",
       "placeholder": "e.g. 1.5",
       "save": "Save",
@@ -12288,7 +12288,7 @@
       "duplicate": "A stage appears twice in the list.",
       "stageNotConfigured": "That stage is no longer in this bank’s list. Reload and try again.",
       "invalid": "That value is not allowed.",
-      "notAllowed": "Only owners and admins can change these settings.",
+      "notAllowed": "Only superadmins and admins can change these settings.",
       "generic": "Could not save: {error}",
       "stagesChanged": "Another admin changed this list. Reload to see it, then make your change again."
     },
@@ -12302,7 +12302,7 @@
       "add": "Add rule",
       "empty": "No rules yet. With no rules, nothing happens automatically.",
       "loadFailed": "Couldn't load the rules.",
-      "readOnly": "Only owners and admins can change rules.",
+      "readOnly": "Only superadmins and admins can change rules.",
       "toggle": "Turn {name} on or off",
       "edit": "Edit",
       "delete": "Delete",
@@ -12484,7 +12484,7 @@
     },
     "errors": {
       "RULE_INVALID": "That rule is not valid.",
-      "NOT_ALLOWED": "Only owners and admins can change rules.",
+      "NOT_ALLOWED": "Only superadmins and admins can change rules.",
       "RULE_NOT_FOUND": "That rule no longer exists.",
       "generic": "Something went wrong. Try again."
     }
@@ -12494,7 +12494,7 @@
     "description": "What happens automatically as customers' document files are checked. Every switch starts off.",
     "compassNote": "Cases managed by Compass are never moved or changed automatically, whatever these switches say.",
     "loadFailed": "Couldn't load the case file settings.",
-    "readOnly": "Only owners and admins can change these settings.",
+    "readOnly": "Only superadmins and admins can change these settings.",
     "save": "Save",
     "discard": "Discard changes",
     "saved": "Case file settings saved",
@@ -12515,15 +12515,15 @@
     },
     "wording": {
       "title": "Message wording",
-      "note": "Nothing is sent until the switch is on and every message is approved by an owner.",
+      "note": "Nothing is sent until the switch is on and every message is approved by a superadmin.",
       "approved": "Approved",
-      "waiting": "Waiting for an owner's approval",
+      "waiting": "Waiting for a superadmin's approval",
       "noWording": "No wording yet",
       "storedNow": "Stored now: {body}",
       "placeholders": "You can use: {list}",
       "save": "Save wording",
       "approve": "Approve",
-      "saved": "Wording saved. An owner needs to approve it.",
+      "saved": "Wording saved. A superadmin needs to approve it.",
       "approvedToast": "Wording approved",
       "problems": {
         "blank": "Write the message first.",
@@ -12546,8 +12546,8 @@
       "docsInvalid": "The spec names a document that is not on this product's list. Reload and try again.",
       "bankUnknown": "That bank is not set up in this workspace.",
       "settingInvalid": "Those stages can't be used for the move. Pick stages after submission, not final, in order.",
-      "notAllowed": "Only owners and admins can change this.",
-      "selfApproval": "Another owner must approve wording you edited.",
+      "notAllowed": "Only superadmins and admins can change this.",
+      "selfApproval": "Another superadmin must approve wording you edited.",
       "templateInvalid": "That wording is not valid. Write 1 to 1,000 characters.",
       "generic": "Couldn't save ({error}).",
       "specChanged": "Another admin changed this spec. Reload to see it, then make your change again.",
@@ -12584,7 +12584,7 @@
       "resetTitle": "Reset to defaults?",
       "resetBody": "The stored file spec for {product} is removed and its cases use the default checks and names.",
       "resetDone": "File spec reset to defaults",
-      "readOnly": "Only owners and admins can change the file spec.",
+      "readOnly": "Only superadmins and admins can change the file spec.",
       "problems": {
         "unknownDoc": "{doc} is not on this product's document list.",
         "duplicateDoc": "{doc} appears twice.",
@@ -12614,8 +12614,8 @@
     },
     "setup": {
       "title": "First super admin",
-      "body": "Nobody holds a vault role yet. The workspace owner becomes the first vault super admin, who can then add others.",
-      "ownerOnly": "Only the workspace owner can do this.",
+      "body": "Nobody holds a vault role yet. A workspace superadmin becomes the first vault super admin, who can then add others.",
+      "ownerOnly": "Only a workspace superadmin can do this.",
       "become": "Become the vault's super admin",
       "confirmTitle": "Become the vault's super admin?",
       "confirmBody": "You will be able to reveal and erase stored values and to add and remove vault roles. Everything you do in the vault is recorded.",
@@ -12624,7 +12624,7 @@
     },
     "roles": {
       "title": "Vault roles",
-      "body": "A vault role counts only while its holder is also an owner or admin of this workspace. Only a super admin adds or removes roles, and the last super admin cannot be removed.",
+      "body": "A vault role counts only while its holder is also a workspace superadmin or admin. Only a vault super admin adds or removes roles, and the last vault super admin cannot be removed.",
       "empty": "Nobody holds a vault role.",
       "add": "Add",
       "remove": "Remove",
@@ -12633,7 +12633,7 @@
         "super_admin": "Super admin",
         "admin": "Vault admin"
       },
-      "notActive": "Not active — no longer an owner / admin",
+      "notActive": "Not active — no longer a workspace superadmin / admin",
       "grantedBy": "Granted by {name}, {date}",
       "grantedOn": "Granted {date}",
       "removeLabel": "Remove the {role} role from {name}",
@@ -12646,13 +12646,13 @@
     },
     "addRole": {
       "title": "Add a vault role",
-      "body": "Only owners and admins of this workspace can hold a vault role.",
+      "body": "Only workspace superadmins and admins can hold a vault role.",
       "person": "Person",
       "personPlaceholder": "Choose a person",
       "role": "Role",
       "adminHelp": "Can reveal and erase stored values.",
       "superHelp": "Can also add and remove vault roles.",
-      "noCandidates": "There are no owners or admins to choose from.",
+      "noCandidates": "There are no workspace superadmins or admins to choose from.",
       "submit": "Add"
     },
     "form": {
@@ -12720,7 +12720,7 @@
     },
     "errors": {
       "notConfigured": "The vault is not set up on this server.",
-      "roleDenied": "That role change is not allowed. Only a vault super admin changes roles, the person must be an owner or admin here, and the last super admin cannot be removed.",
+      "roleDenied": "That role change is not allowed. Only a vault super admin changes roles, the person must be a workspace superadmin or admin here, and the last vault super admin cannot be removed.",
       "bootstrapDenied": "The vault already has a role holder. Ask a vault super admin to add you.",
       "denied": "You are not allowed to do this.",
       "notFound": "There is no such value in the vault.",
@@ -13326,7 +13326,7 @@
     "downloadCsv": "Download CSV",
     "loadFailed": "Could not load the chat tag report.",
     "deniedTitle": "You cannot open this report",
-    "deniedHint": "The workspace owner decides who can see the chat tag report.",
+    "deniedHint": "A superadmin decides who can see the chat tag report.",
     "historySince": "Movement is counted from {date}, when the tag log began.",
     "historyUnknown": "Movement is counted from the day the tag log began.",
     "countsOnly": "Counts cover every company chat in the workspace; no chat contents, names or numbers are shown.",
@@ -13384,7 +13384,7 @@
       "retry": "Try again"
     },
     "roles": {
-      "owner": "Owner",
+      "owner": "Superadmin",
       "admin": "Admin",
       "team_leader": "Team leader",
       "agent": "Agent",
@@ -13456,7 +13456,7 @@
   },
   "ResponseTimes": {
     "title": "Response times",
-    "description": "Business hours and a response target for customer chats. When it is on, a customer left waiting past the target rings the assigned person, past twice the target their team leader (or the owners and admins), and a chat with nobody assigned rings the owners and admins.",
+    "description": "Business hours and a response target for customer chats. When it is on, a customer left waiting past the target rings the assigned person, past twice the target their team leader (or the superadmins and admins), and a chat with nobody assigned rings the superadmins and admins.",
     "notAvailable": "Response times need database migration 237. Ask whoever runs the server to apply it.",
     "enabled": "Ring when customers wait too long",
     "enabledHint": "Off by default. Only company chats count, and only time inside business hours. Each person is rung once per wait.",
@@ -13490,7 +13490,7 @@
       "invalid_timezone": "Pick a time zone from the list.",
       "invalid_hours": "Check the business hours: each start must be before its end, and hours in one day must not overlap.",
       "invalid_target": "The target must be a whole number of minutes from 1 to 1440.",
-      "not_allowed": "Only owners and admins can change response times.",
+      "not_allowed": "Only superadmins and admins can change response times.",
       "reload": "This page is out of date. Reload it and try again."
     }
   },
@@ -13638,7 +13638,7 @@
       "statusFinal": "That is a final status: it always closes the case and cannot be mapped.",
       "stageNotAllowed": "That stage cannot be a target. Pre-submission and final stages are not allowed.",
       "stageNotConfigured": "That stage is not in any bank's stage list.",
-      "notAllowed": "Only owners and admins can change the status mapping.",
+      "notAllowed": "Only superadmins and admins can change the status mapping.",
       "generic": "Could not save: {error}"
     }
   },
@@ -13726,7 +13726,7 @@
     "updated": "Updated {time}",
     "loading": "Loading the live view...",
     "failed": "The live view could not be loaded. It will try again in 30 seconds.",
-    "notAllowed": "Only team leaders, admins and owners can open the live view.",
+    "notAllowed": "Only team leaders, admins and superadmins can open the live view.",
     "unassignedWaiting": "{count, plural, =0 {No unassigned customer is waiting} one {# unassigned customer is waiting} other {# unassigned customers are waiting}}",
     "list": "People",
     "person": "Person",
@@ -13748,7 +13748,7 @@
       "offline": "Offline"
     },
     "roles": {
-      "owner": "Owner",
+      "owner": "Superadmin",
       "admin": "Admin",
       "team_leader": "Team leader",
       "agent": "Agent",
@@ -14255,7 +14255,7 @@
       "team": {
         "title": "HR team",
         "description": "Who works each HR inbox. Being on the team does not show anyone more chats.",
-        "readOnly": "Only owners and admins can change the team.",
+        "readOnly": "Only superadmins and admins can change the team.",
         "lead": "Lead",
         "member": "Member",
         "remove": "Remove",
@@ -14293,7 +14293,7 @@
         "title": "Recruiter AI drafts",
         "description": "The AI suggests replies to candidates in the Recruitment inbox. A person approves every draft; nothing is sent automatically. It uses this workspace's AI key (Settings → AI).",
         "legal": "Check with legal (UAE PDPL) before switching this on.",
-        "readOnly": "Only owners, admins and recruiter leads can change these switches.",
+        "readOnly": "Only superadmins, admins and recruiter leads can change these switches.",
         "loadFailed": "Could not load the AI draft switches.",
         "autoSend": "Auto-send: off (not available)",
         "masterOff": "Switch on \"Draft replies\" to use the others.",
@@ -14914,7 +14914,7 @@
     "empty": {
       "mine": "No uploads here.",
       "queue": "All sorted. Nothing is waiting.",
-      "notSorter": "You do not sort any bank's queue. Owners, admins and team leaders sort every queue; a coordinator sorts the banks they hold."
+      "notSorter": "You do not sort any bank's queue. Superadmins, admins and team leaders sort every queue; a coordinator sorts the banks they hold."
     },
     "queueOf": "in the {bank} queue",
     "rejectedBecause": "Rejected: {reason}",
@@ -15147,7 +15147,7 @@
     "settingsChanged": "Someone else changed these settings since you opened them. Yours were not saved.",
     "ready": {
       "title": "Ready",
-      "intro": "Ready means every required document is accepted and valid for the bank's minimum, and a person signed off the case review after its newest file. Owners and admins can require it before the case file is built (Settings → Case desk).",
+      "intro": "Ready means every required document is accepted and valid for the bank's minimum, and a person signed off the case review after its newest file. Superadmins and admins can require it before the case file is built (Settings → Case desk).",
       "yes": "Ready",
       "no": "Not ready",
       "reviewerOff": "Sign-off not asked: the case file reviewer is off",
@@ -15390,7 +15390,7 @@
       "lastDryRun": "Last run {at}: a preview. It would remove or blank {rows, plural, one {# row} other {# rows}} and {files, plural, one {# file} other {# files}}.",
       "lastApply": "Last run {at}: {rows, plural, one {# row} other {# rows}} removed or blanked, {files, plural, one {# file} other {# files}} queued for deletion.",
       "lastMore": "More is left; it continues automatically.",
-      "lastFailed": "Last run {at} failed ({code}). It is tried again automatically; the owners were told.",
+      "lastFailed": "Last run {at} failed ({code}). It is tried again automatically; the superadmins were told.",
       "confirmTitle": "Turn on deleting?",
       "confirmBody": "From the next daily sweep this data is removed for good and cannot be brought back:",
       "confirmNone": "No kind of data is chosen yet, so nothing is removed now. Every kind you choose later is removed without a preview.",
@@ -15423,7 +15423,7 @@
     "errors": {
       "generic": "Something went wrong. Try again.",
       "network": "Could not reach the server. Check your connection and try again.",
-      "NOT_ALLOWED": "Only owners and admins can do this.",
+      "NOT_ALLOWED": "Only superadmins and admins can do this.",
       "NOT_FOUND": "Customer not found.",
       "INVALID": "That request is not valid.",
       "CONFIRM_REQUIRED": "Type the confirmation exactly to erase.",
@@ -15561,6 +15561,7 @@
     "meetingNotes": "Meeting notes",
     "callTranscription": "Call transcription",
     "brainTests": "Chat tests",
+    "callReviews": "Call reviews",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {
@@ -15571,7 +15572,7 @@
       "label": "Assistant for this workspace",
       "hint": "For chats and cases. Off by default. Uses the workspace's own AI key (AI Agents → Assistant)."
     },
-    "offNotice": "The assistant is off for this workspace. An owner or admin can switch it on.",
+    "offNotice": "The assistant is off for this workspace. A superadmin or admin can switch it on.",
     "summarise": "Summarise",
     "draft": "Draft a reply",
     "suggest": "Suggest actions",
@@ -16190,7 +16191,7 @@
     "loadFailed": "Couldn't load agent reviews. Try again.",
     "unknownPerson": "Former member",
     "newAgents": "New agents",
-    "noNewAgents": "No one has joined in the last 30 days.",
+    "noNewAgents": "No new agents to show. Agents appear here for their first 30 days.",
     "joined": "Joined {when}",
     "daysLeft": "{days, plural, one {# day left} other {# days left}}",
     "reviewed": "{done} of {total} reviewed",
@@ -16213,7 +16214,6 @@
     "candidatesFailed": "Couldn't load their conversations. Try again.",
     "inbound": "they called us",
     "outbound": "we called",
-    "minutes": "about {minutes} min",
     "agentMessages": "{count, plural, one {# message from them} other {# messages from them}}",
     "analyse": "Analyse with AI",
     "analyseAgain": "Analyse again",
@@ -16238,6 +16238,93 @@
     },
     "listen": "Listen to the call",
     "noTranscriptNote": "This call has no transcript, so the AI can't analyse it. Listen to the recording, then give your score and notes.",
-    "recordingOnly": "recording only"
+    "recordingOnly": "recording only",
+    "auto": {
+      "title": "Automatic call reviews",
+      "switchLabel": "Review new agents' calls automatically",
+      "what": "Every day the AI reviews up to {count} calls of each agent in their first 30 days: the longest ones, at least a minute of talk. It scores the agent out of 10 and writes coaching notes.",
+      "privacy": "Recordings are turned into text on your own server and never leave it. The text goes to {provider} for the score, with phone and ID numbers hidden where they are recognised.",
+      "providers": {
+        "openai": "OpenAI",
+        "anthropic": "Anthropic (Claude)",
+        "deepseek": "DeepSeek (hosted in China)",
+        "none": "your AI provider"
+      },
+      "loading": "Loading automatic call reviews…",
+      "loadFailed": "Couldn't load the automatic call reviews.",
+      "tryAgain": "Try again",
+      "saveFailed": "The change couldn't be saved. Try again.",
+      "status": {
+        "off": "Off. No calls are being reviewed.",
+        "offAsk": "Off. A superadmin or admin can switch it on.",
+        "beforeOn": "Before you switch it on: {reason}",
+        "pausedSince": "Paused since {when}.",
+        "goesOn": "It goes on by itself once this is fixed.",
+        "starting": "On. The first check starts within 5 minutes. The last 7 days are reviewed first, newest day first, so scores come in over the next hours.",
+        "stalled": "Nothing has run since {when}. The server's background jobs may have stopped.",
+        "running": "On. Last checked {when}."
+      },
+      "waiting": "{count, plural, one {# call waiting} other {# calls waiting}}",
+      "failed": "{count, plural, one {# call couldn't be reviewed} other {# calls couldn't be reviewed}}",
+      "retry": "Try them again",
+      "retryFailed": "The calls couldn't be put back in the queue. Try again.",
+      "lowestFirst": "Lowest average first.",
+      "noAgents": "No new agents to show. New agents appear here when they join.",
+      "joinedDay": "Joined {date}, day {day} of 30",
+      "joinedOver": "Joined {date}, first 30 days over",
+      "calls": "{count, plural, one {# call} other {# calls}}",
+      "recent": "Last 7 days:",
+      "agentWaiting": "{count} waiting",
+      "noScore": "No calls reviewed yet",
+      "callsLoading": "Loading the calls…",
+      "callsFailed": "Couldn't load this agent's calls.",
+      "noCalls": "No calls picked yet.",
+      "scoresOnly": "You see the scores. A report or recording opens only for people who can open that call.",
+      "states": {
+        "queued": "Waiting",
+        "working": "Being reviewed",
+        "failed": "Not reviewed: {reason}",
+        "skipped": "Left out: {reason}"
+      },
+      "report": "Report",
+      "listen": "Listen",
+      "reportFailed": "Couldn't load the AI report.",
+      "reportGone": "The report was deleted with the recording.",
+      "laterScore": "This call was analysed again later and that report gives {report}. The average counts the first score, {score}.",
+      "pauses": {
+        "speech_not_set_up": "The speech-to-text service isn't set up on this server yet.",
+        "speech_not_own": "The speech-to-text address is outside your own network, and recordings must stay inside it.",
+        "speech_unreachable": "The speech-to-text service isn't answering.",
+        "speech_refused": "The speech-to-text service refused our key.",
+        "speech_failing": "The speech-to-text service failed on three calls in a row.",
+        "ai_off": "AI is switched off in AI agent settings.",
+        "ai_key": "The AI key saved in AI agent settings doesn't work.",
+        "ai_balance": "The AI account has no balance left. Top it up with the provider.",
+        "ai_spend_cap": "Today's AI spending limit is reached.",
+        "ai_transfer": "Sending customer text to this AI provider isn't allowed in Privacy settings.",
+        "ai_failing": "The AI failed on three calls in a row.",
+        "internal": "Something went wrong on our side."
+      },
+      "skips": {
+        "no_speech": "nobody speaks in the recording",
+        "too_few_words": "too little is said",
+        "no_conversation": "no real conversation to score",
+        "too_large": "the recording is too large",
+        "unreadable": "the recording can't be read",
+        "call_gone": "the recording was deleted",
+        "call_moved": "the call belongs to someone else now",
+        "not_playable": "the recording can't be played",
+        "agent_left": "the agent has left",
+        "expired": "it waited more than 14 days"
+      },
+      "failures": {
+        "speech_failed": "the recording couldn't be written down",
+        "ai_failed": "the AI didn't answer",
+        "bad_answer": "the AI's answer couldn't be used",
+        "internal": "something went wrong on our side",
+        "interrupted": "the review was interrupted three times"
+      },
+      "noReason": "no reason was saved"
+    }
   }
 }

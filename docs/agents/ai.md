@@ -7,7 +7,7 @@ DeepSeek or OpenRouter key (encrypted) plus an optional separate embeddings key,
 or OpenRouter (`ai_configs.embeddings_provider`, 395; DeepSeek has none).
 A key is only ever sent to the provider that issued it: TTS and the
 conversion sidecar use an OpenAI key only, never an OpenRouter one.
-**Ollama (413) takes no key** (`providerTakesKey`): its URL and optional
+**Ollama (414) takes no key** (`providerTakesKey`): its URL and optional
 token are the server's `OLLAMA_BASE_URL` / `OLLAMA_API_KEY`, never an
 account setting (an admin-typed URL would be an SSRF), the adapter ignores
 `args.apiKey`, and a save for Ollama writes `encrypt('')` over any stored
@@ -104,10 +104,11 @@ re-translated when `source_hash` (sha256 of the text) differs.
 `verify-message-translations.sql`. `ai_usage_log.mode` (154),
 `LogAiUsageArgs.mode` and the usage route's `byMode` change together:
 the route indexes `byMode[r.mode]`, so an unlisted mode crashes the
-panel. The list, as 369 last restated it: `auto_reply`, `draft`,
+panel. The list, as 413 last restated it: `auto_reply`, `draft`,
 `translate`, `hr_agent`, `kb_learn`, `chat_assist`, `meeting_notes`,
 `call_transcribe` (call transcripts sent to OpenAI, priced per audio
-minute into `cost_usd` by `TRANSCRIBE_PRICES` in `lib/pbx/transcribe.ts`). The bubble text never gets `dir="auto"`, because the time overlay
+minute into `cost_usd` by `TRANSCRIBE_PRICES` in `lib/pbx/transcribe.ts`),
+`brain_test`, `call_review` (automatic call reviews). The bubble text never gets `dir="auto"`, because the time overlay
 reserves room at the end of the last line; the composer textarea does
 get it. Anything under a bubble goes after the reactions chip, which
 overlaps the bubble (`-mt-1.5`).

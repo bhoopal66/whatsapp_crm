@@ -57,7 +57,7 @@ export interface RpcError {
 }
 
 export const NOT_AN_OWNER =
-  'Only an owner of that workspace can archive or restore it';
+  'Only a superadmin of that workspace can archive or restore it';
 
 function count(v: unknown): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null;

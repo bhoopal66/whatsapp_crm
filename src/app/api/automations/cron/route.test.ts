@@ -40,6 +40,7 @@ const h = vi.hoisted(() => ({
   automsgDrain: vi.fn(),
   notetaker: vi.fn(),
   docTick: vi.fn(),
+  autoReviews: vi.fn(),
   groupRetry: vi.fn(),
   personalHistory: vi.fn(),
   personalGroups: vi.fn(),
@@ -188,6 +189,9 @@ vi.mock('@/lib/pbx/housekeeping', () => ({ runPbxCron: h.pbx }));
 vi.mock('@/lib/doc-reading/server', () => ({
   runDocReadingTickNow: h.docTick,
 }));
+vi.mock('@/lib/agent-reviews/auto-server', () => ({
+  runAutoReviewsNow: h.autoReviews,
+}));
 vi.mock('@/lib/chat/file-cleanup', () => ({ runChatFileSweep: h.chatFiles }));
 vi.mock('@/lib/whatsapp/inbound-media-retry', () => ({
   runInboundMediaRetry: h.mediaRetry,
@@ -235,6 +239,8 @@ async function runAfter() {
   for (const cb of callbacks) await cb();
 }
 
+const NO_REVIEWS = { done: 0, skipped: 0, retried: 0, failed: 0, paused: [] };
+
 beforeEach(() => {
   process.env.AUTOMATION_CRON_SECRET = 's3cret';
   h.due = [];
@@ -271,6 +277,7 @@ beforeEach(() => {
   h.docTick
     .mockReset()
     .mockResolvedValue({ claimed: 0, settled: {}, stoppedEarly: false });
+  h.autoReviews.mockReset().mockResolvedValue(NO_REVIEWS);
   h.automsgNudges.mockReset().mockResolvedValue(0);
   h.personalHistory.mockReset().mockResolvedValue(undefined);
   h.personalGroups.mockReset().mockResolvedValue(undefined);
@@ -1908,5 +1915,86 @@ describe('GET /api/automations/cron — document reading', () => {
     await GET(req());
     await runAfter();
     expect(h.docTick).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('GET /api/automations/cron — agent call reviews', () => {
+  it('runs after the response, at most once per five minutes', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    await GET(req());
+    expect(h.autoReviews).not.toHaveBeenCalled();
+    await runAfter();
+    expect(h.autoReviews).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:04:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.autoReviews).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:05:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.autoReviews).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts no second run beside one still going', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    let finish!: () => void;
+    h.autoReviews.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          finish = () => done(NO_REVIEWS);
+        })
+    );
+    // The first run hangs, so its callback is started, not awaited.
+    await GET(req());
+    h.afterCallbacks.splice(0).forEach((cb) => void cb());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.autoReviews).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-09-29T13:05:00Z'));
+    await GET(req());
+    h.afterCallbacks.splice(0).forEach((cb) => void cb());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.autoReviews).toHaveBeenCalledTimes(1);
+
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(new Date('2026-09-29T13:10:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.autoReviews).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs only a settled call or a pause, and a failure by its name', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const lines = () =>
+      log.mock.calls.filter((c) => String(c[0]).includes('agent call reviews'));
+    const tick = async (minute: string) => {
+      vi.setSystemTime(new Date(`2026-09-29T13:${minute}:00Z`));
+      await GET(req());
+      await runAfter();
+    };
+    await tick('00');
+    expect(lines()).toHaveLength(0);
+    h.autoReviews.mockResolvedValueOnce({ ...NO_REVIEWS, done: 1 });
+    await tick('05');
+    expect(lines()).toHaveLength(1);
+    h.autoReviews.mockResolvedValueOnce({ ...NO_REVIEWS, paused: ['ai_off'] });
+    await tick('10');
+    expect(lines()).toHaveLength(2);
+    h.autoReviews.mockRejectedValueOnce(new TypeError('secret words'));
+    await tick('15');
+    expect(error).toHaveBeenCalledWith(
+      '[automations-cron] agent call reviews failed:',
+      'TypeError'
+    );
+    log.mockRestore();
+    error.mockRestore();
   });
 });

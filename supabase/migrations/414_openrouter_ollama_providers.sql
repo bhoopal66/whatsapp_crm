@@ -1,5 +1,5 @@
 -- ============================================================
--- 413: OpenRouter and Ollama as chat providers.
+-- 414: OpenRouter and Ollama as chat providers.
 --
 -- An account can now pick two more providers for the bot, drafts and
 -- every other chat call:
@@ -53,28 +53,28 @@ BEGIN
                       WHERE k.conrelid = to_regclass('public.' || want.t)
                         AND k.conname = want.c AND k.contype = 'c');
   IF v_missing IS NOT NULL THEN
-    v_refusal := '413: table or CHECK constraint missing (' || v_missing
+    v_refusal := '414: table or CHECK constraint missing (' || v_missing
                  || '); apply 029, 033, 154 and 224 first';
   ELSIF NOT EXISTS (SELECT 1 FROM pg_constraint
                      WHERE conrelid = 'public.ai_configs'::regclass
                        AND conname = 'ai_configs_provider_check'
                        AND pg_get_constraintdef(oid) LIKE '%deepseek%') THEN
-    v_refusal := '413: ai_configs_provider_check does not list deepseek; apply 390 first';
+    v_refusal := '414: ai_configs_provider_check does not list deepseek; apply 390 first';
   ELSIF NOT EXISTS (SELECT 1 FROM pg_constraint
                      WHERE conrelid = 'public.ai_transfer_log'::regclass
                        AND conname = 'ai_transfer_log_destination_check'
                        AND pg_get_constraintdef(oid) LIKE '%openrouter%') THEN
-    v_refusal := '413: ai_transfer_log_destination_check does not list openrouter; apply 395 first';
+    v_refusal := '414: ai_transfer_log_destination_check does not list openrouter; apply 395 first';
   END IF;
-  PERFORM set_config('pr413.refusal', v_refusal, false);
+  PERFORM set_config('pr414.refusal', v_refusal, false);
   IF v_refusal <> '' THEN
     PERFORM set_config('default_transaction_read_only', 'on', false);
   END IF;
 END $$;
 
 DO $$ BEGIN
-  IF coalesce(current_setting('pr413.refusal', true), '') <> '' THEN
-    RAISE EXCEPTION '%', current_setting('pr413.refusal');
+  IF coalesce(current_setting('pr414.refusal', true), '') <> '' THEN
+    RAISE EXCEPTION '%', current_setting('pr414.refusal');
   END IF;
 END $$;
 

@@ -172,10 +172,10 @@ These features send customer text to providers outside the UAE:
   DeepSeek or OpenRouter, your key). **DeepSeek processes and stores data
   in China** (its privacy policy); it is its own destination in the
   transfer register (`deepseek`, migration 390), never logged as OpenAI.
-  **OpenRouter** (US, migration 413) passes the text on to the host of the
+  **OpenRouter** (US, migration 414) passes the text on to the host of the
   model you name, which may be in another country; the CRM asks it to use
   only hosts that do not store or train on prompts, and logs these calls
-  as `openrouter`. A self-hosted **Ollama** server (413) keeps the text on
+  as `openrouter`. A self-hosted **Ollama** server (414) keeps the text on
   the machine at `OLLAMA_BASE_URL`; its calls are still logged, as
   `ollama`, since that may be a rented machine;
 - HR AI drafts;
@@ -185,6 +185,10 @@ These features send customer text to providers outside the UAE:
 - the safety checks and insights (Jev / TypeSafe, US);
 - call transcripts, only when `CALL_TRANSCRIBE_URL` points at OpenAI
   rather than your own service (see [call-transcripts.md](call-transcripts.md));
+- automatic reviews of new agents' calls, once switched on: the text of up
+  to three calls per new agent and day, numbers masked, to the same
+  provider as the reply bot. The recordings stay on your own network (see
+  [agent-reviews.md](agent-reviews.md));
 - the Copilot (Anthropic; what it reads from the CRM, see
   [copilot.md](copilot.md)), and its memory (Supermemory) only if
   `COPILOT_MEMORY_CAPTURE` is switched on.

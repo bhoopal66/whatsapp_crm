@@ -264,6 +264,21 @@ describe('generateReply — model override (tier routing)', () => {
     expect(timeout.mock.calls.map((c) => c[0])).toEqual([12_000, 30_000]);
     timeout.mockRestore();
   });
+
+  it('passes an output cap to the provider', async () => {
+    const fetchMock = ok();
+    vi.stubGlobal('fetch', fetchMock);
+    const args = {
+      config: config({ provider: 'deepseek' }),
+      systemPrompt: 'sys',
+      messages: [{ role: 'user' as const, content: 'Hi' }],
+    };
+    await generateReply({ ...args, maxTokens: 3000 });
+    await generateReply(args);
+    expect(
+      fetchMock.mock.calls.map((c) => JSON.parse(c[1].body).max_tokens)
+    ).toEqual([3000, 1024]);
+  });
 });
 
 describe('what the provider is shown', () => {

@@ -113,6 +113,11 @@ sign-in bounces back to `/login`.
   viewer > bank_guest`) mirroring the SQL `is_account_member(account_id, min_role)` CASE
   expression. Capability predicates (`canManageMembers`, `canEditSettings`, …)
   are the single source of truth; never compare role strings inline.
+- The `owner` role is **shown as "Superadmin"** (ar المسؤول العام, ko
+  슈퍼관리자; the product owner's call, 2026-12-11). Only the wording: the
+  value stays `owner` in the enum, code, SQL and the v1 API. UI text and
+  internal API errors name the role so; "owner" in UI text means only whose
+  record it is (`src/i18n/role-wording.test.ts`).
 - `bank_guest` (rank 0, migrations 082–083) is a partner bank's login.
   `current_account_id()` is NULL for a guest, so every account-wide
   policy denies them; access is opt-in per table (team chat, deal rooms).
@@ -158,7 +163,7 @@ module gets its own file and one line here; don't grow this file.
 - **Journey bot** (`lib/journeys/*`, 086) → `journey-bot.md`. `journey_commit` is the only writer; only SEND is at-most-once.
 - **Team chat** (`lib/chat/*`, 087, 143, 156–160, 172) → `team-chat.md`. Writes are `chat_*` RPCs with their own GRANT; apply 156–160 in order, once.
 - **Deal rooms** (`lib/deal-rooms/*`, 088) → `deal-rooms.md`. Guests never read `deal_rooms`; `deal_room_admit_block` is the one admit rule.
-- **Phone system** (`lib/pbx/*`, `lib/call-analysis/*`, 089, 103–104, 113, 119, 340, 357, 402) → `pbx.md`. Never log or store recording/socket URLs; `pbx_can_view_call` decides who sees a call; a transcript is read only after a `transcript` access-log row.
+- **Phone system** (`lib/pbx/*`, `lib/call-analysis/*`, 089, 103–104, 113, 119, 340, 357, 402) → `pbx.md`. Never log or store recording/socket URLs; `pbx_can_view_call` decides who sees a call; a transcript is read only after a `transcript` access-log row (the automatic review job aside: no person sees it).
 - **WhatsApp groups** (`lib/groups/*`, 114, 173, 208, 219, 388, 389) → `whatsapp-groups.md`. Group traffic never enters `messages`; access lives in SQL and `access.ts`; personal-number groups are read + reply only.
 - **Submission groups** (`lib/submission-groups/*`, 115, 136, 141, 173–174) → `submission-groups.md`. Writes are `sg_*` RPCs only; `sg_rule_can_read` ↔ `rules.ts`.
 - **Customer documents** (`lib/customer-docs/*`, 178) → `customer-documents.md`. Recording never throws; the NAS copier never runs in the app.
@@ -181,14 +186,14 @@ module gets its own file and one line here; don't grow this file.
 - **Copilot** (`copilot/`, `lib/copilot/*`, `/api/copilot/*`) → `copilot.md`. A separate eve service on a read-only v1 key; owners/admins only; the app mints every token and seals each session to its person; every message passes `assertAiTransfer`.
 - **Meeting note taker** (`lib/notetaker/*`, 359) → `notetaker.md`. A self-hosted Vexa bot for Google Meet; settings have no client grant (the key never leaves the server); read the session through RLS before any service-role step; notes claimed once.
 - **Brain sync** (`lib/brain-sync/*`, 384) → `brain-sync.md`. The brain repo's bundle loads into the bot; `brain_apply_bundle` is the only writer of brain-managed state and `diff.ts` mirrors it (change both).
-- **Agent reviews** (`lib/agent-reviews/*`, `/agent-reviews`, 403, 412) → `agent-reviews.md`. Never deleted or changed (triggers refuse every role); only the customer-derived AI text is cleared on erasure or retention; one writer, `agent_review_create` (service role, actor named); the AI part needs its signed pass; the AI text is read only through `agent_review_report`, by someone who can open the reviewed call or chat (`agent_review_can_open_chat` restates `conversations_select`: change both).
+- **Agent reviews** (`lib/agent-reviews/*`, `/agent-reviews`, 403, 412, 413) → `agent-reviews.md`. Never deleted or changed (triggers refuse every role); only the customer-derived AI text is cleared on erasure or retention; one writer, `agent_review_create` (service role, actor named); the AI part needs its signed pass; the AI text is read only through `agent_review_report`, by someone who can open the reviewed call or chat (`agent_review_can_open_chat` restates `conversations_select`: change both). Automatic AI reviews (413, `auto-run.ts`): a recording goes only to a speech service on our own network, only masked text to the AI, and their rows hold no words.
 - **Video meetings** (`lib/meetings/*`, 106, 111–112, 176) → `meetings.md`. The session owns the call; background effects fail closed; keep the pre-176 fallback.
 - **Calendar and web push** (`lib/calendar/*`, `lib/push/*`, 108–110, 117, 197) → `calendar-push.md`. Only the organiser edits; push routes 503 without VAPID keys.
 - **Smart insights** (`lib/insights/*`, 147–153, 197) → `smart-insights.md`. Off until switched on; ordinal keys and redacted text only; a person always wins.
 - **Release 2026-11-22** (236–253, 257, 404: assignment, response times, worklist, notes, voice library, CSAT, web form, saved views, recycle, drafts, contact sort) → `release-2026-11-22.md`. `assignment_rotate_assign` is the only automatic assigner, bar a Compass case's agent and the person a broadcast names (404); notes never enter `messages`.
 - **Shell and reports** (`nav-items.ts`, 254–255, `lib/csv/build.ts`) → `shell-and-reports.md`. A new screen is added in `nav-items.ts` once; CSV always through `build.ts`.
 - **Flows vs Automations, crons** (`lib/flows/*`, `lib/automations/*`) → `flows-automations.md`. Seven `x-cron-secret` endpoints; a new background job joins the automations cron.
-- **AI** (`lib/ai/*`, 030, 052, 054, 077–079, 081, 154, 290, 390, 413) → `ai.md`. Every dispatch records one outcome; `ai_usage_log.mode` ↔ `LogAiUsageArgs` ↔ `byMode`.
+- **AI** (`lib/ai/*`, 030, 052, 054, 077–079, 081, 154, 290, 390, 414) → `ai.md`. Every dispatch records one outcome; `ai_usage_log.mode` ↔ `LogAiUsageArgs` ↔ `byMode`.
 - **TypeSafe** (`lib/typesafe/*`, 063–064) → `typesafe.md`. `act: false` changes nothing; no database id goes into TypeSafe state.
 - **Outbound webhooks** (`lib/webhooks/*`, 134) → `outbound-webhooks.md`. Signed, SSRF-guarded, at-most-once, never throws; `WEBHOOK_EVENTS` ↔ 134.
 

@@ -34,7 +34,7 @@ const row = (mode: string, total: number) => ({
 beforeEach(() => mocks.requireRole.mockReset());
 
 describe('GET /api/ai/usage', () => {
-  it('tallies translate, hr_agent, kb_learn, chat_assist, meeting_notes, call_transcribe and brain_test rows in their own buckets', async () => {
+  it('tallies translate, hr_agent, kb_learn, chat_assist, meeting_notes, call_transcribe, brain_test and call_review rows in their own buckets', async () => {
     mocks.requireRole.mockResolvedValue({
       supabase: fakeClient([
         row('translate', 7),
@@ -46,6 +46,7 @@ describe('GET /api/ai/usage', () => {
         row('meeting_notes', 9),
         row('call_transcribe', 1),
         row('brain_test', 8),
+        row('call_review', 10),
       ]),
       accountId: 'account-1',
     });
@@ -62,8 +63,9 @@ describe('GET /api/ai/usage', () => {
       meeting_notes: { calls: 1, tokens: 9 },
       call_transcribe: { calls: 1, tokens: 1, cost_usd: 0 },
       brain_test: { calls: 1, tokens: 8 },
+      call_review: { calls: 1, tokens: 10 },
     });
-    expect(body.totals.total_tokens).toBe(45);
+    expect(body.totals.total_tokens).toBe(55);
   });
 
   it('adds up the cost of transcription calls, given as a number or a string', async () => {

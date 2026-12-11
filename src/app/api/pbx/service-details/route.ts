@@ -39,7 +39,7 @@ function rpcFailure(what: string, error: RpcError) {
     );
   if (error.hint === 'NOT_ALLOWED' || error.code === '42501')
     return NextResponse.json(
-      { error: 'Owners and admins only' },
+      { error: 'Superadmins and admins only' },
       { status: 403 }
     );
   throw new Error(`${what} failed ${error.code ?? ''}`.trim());

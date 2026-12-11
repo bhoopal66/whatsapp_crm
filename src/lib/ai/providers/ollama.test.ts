@@ -4,7 +4,7 @@ import { usageMicros } from '../model-prices';
 import { generateOllama, ollamaChatUrl } from './ollama';
 import type { ProviderArgs } from './shared';
 
-// Ollama (413): the server's own OLLAMA_BASE_URL, through the
+// Ollama (414): the server's own OLLAMA_BASE_URL, through the
 // OpenAI-compatible endpoint. The account's key is never sent there; an
 // optional OLLAMA_API_KEY is. No real server: fetch is mocked.
 

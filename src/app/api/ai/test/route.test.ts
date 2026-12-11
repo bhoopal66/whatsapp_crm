@@ -183,7 +183,7 @@ describe('Test key never sends the stored key to another provider', () => {
   });
 });
 
-// 413: Ollama takes no key, so Test never reads or sends a stored one.
+// 414: Ollama takes no key, so Test never reads or sends a stored one.
 describe('Test connection for Ollama', () => {
   it('tests Ollama without reading the stored OpenAI key', async () => {
     const res = await testKey({ provider: 'ollama', model: 'gemma4:9b' });

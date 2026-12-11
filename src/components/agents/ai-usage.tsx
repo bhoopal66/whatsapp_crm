@@ -13,6 +13,7 @@ import {
   PencilLine,
   NotebookPen,
   AudioLines,
+  ClipboardCheck,
   FlaskConical,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
@@ -68,6 +69,9 @@ interface UsageResponse {
     // Brain chat tests: the bot's reply and the judge (migration 384);
     // absent from older servers.
     brain_test?: { calls: number; tokens: number };
+    // Automatic reviews of new agents' calls (migration 413); absent
+    // from older servers.
+    call_review?: { calls: number; tokens: number };
   };
   by_model: {
     model: string;
@@ -245,6 +249,13 @@ export function AiUsageCard() {
                   data.by_mode.brain_test?.tokens ?? 0
                 )}
                 icon={FlaskConical}
+              />
+              <Stat
+                label={t('callReviews')}
+                value={formatCompactNumber(
+                  data.by_mode.call_review?.tokens ?? 0
+                )}
+                icon={ClipboardCheck}
               />
             </div>
 

@@ -136,7 +136,7 @@ export async function PATCH(request: Request) {
     }
     if (enforce !== undefined && !canEnforceSendProtection(role)) {
       return NextResponse.json(
-        { error: 'Only the owner can switch enforcement' },
+        { error: 'Only a superadmin can switch enforcement' },
         { status: 403 }
       );
     }

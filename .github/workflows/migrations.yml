@@ -2160,9 +2160,18 @@ jobs:
       - name: Verify bank commission rates (411)
         run: supabase db query --local --file supabase/ci/verify-bank-commission.sql
 
-      # Migration 413: 'openrouter' and 'ollama' are chat providers wherever
+      # Migration 413: automatic AI reviews of new agents' calls are off
+      # until an owner or admin switches them on; the sample is the three
+      # longest playable calls of a completed Dubai day in the first 30
+      # days; only the run holding a claim settles it; owners, admins, HR
+      # roles and the agent's leader read the scores, never the agent, and
+      # no client touches the tables or the job's functions. Rolled back.
+      - name: Verify automatic call reviews (413)
+        run: supabase db query --local --file supabase/ci/verify-agent-call-reviews.sql
+
+      # Migration 414: 'openrouter' and 'ollama' are chat providers wherever
       # one is checked (ai_configs, ai_usage_log, message_translations),
       # 'ollama' is a transfer register destination, and an unknown provider
       # or destination is still refused. Rolled back.
-      - name: Verify OpenRouter and Ollama providers (413)
+      - name: Verify OpenRouter and Ollama providers (414)
         run: supabase db query --local --file supabase/ci/verify-openrouter-ollama-providers.sql
