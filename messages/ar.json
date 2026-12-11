@@ -2906,6 +2906,21 @@
         "removeKeysWarning": "أنشأ {name} {count, plural, one {مفتاح API واحدًا} two {مفتاحَي API} few {# مفاتيح API} many {# مفتاح API} other {# مفتاح API}} تبقى فعالة بعد إزالته: ألغِ ما لا يحتاجه أحد.",
         "strayTitle": "{count, plural, one {مفتاح API واحد} two {مفتاحا API} few {# مفاتيح API} many {# مفتاح API} other {# مفتاح API}} بلا مسؤول وراءها",
         "strayHint": "أنشأها شخص لم يعد في مساحة العمل هذه. تبقى تعمل حتى تُلغى."
+      },
+      "whatsappNumber": {
+        "action": "رقم WhatsApp الشخصي",
+        "title": "رقم WhatsApp الشخصي",
+        "description": "رقم WhatsApp الخاص بـ {name}، محفوظ للعلم فقط.",
+        "label": "رقم WhatsApp",
+        "hint": "لا يرسل النظام أي رسالة إلى هذا الرقم، ولا يتصل به، ولا يربطه.",
+        "save": "حفظ",
+        "remove": "إزالة الرقم",
+        "cancel": "إلغاء",
+        "saved": "تم حفظ رقم WhatsApp",
+        "removed": "تمت إزالة رقم WhatsApp",
+        "invalid": "أدخل الرقم مع رمز الدولة، مثل +971 50 123 4567.",
+        "failed": "تعذّر حفظ رقم WhatsApp.",
+        "rowLabel": "WhatsApp الشخصي:"
       }
     },
     "invite": {
@@ -3706,7 +3721,12 @@
       "cancel": "إلغاء",
       "signingOut": "جارٍ تسجيل الخروج…",
       "signOutEverywhere": "تسجيل الخروج من كل مكان",
-      "signOutFailed": "فشل تسجيل الخروج: {message}"
+      "signOutFailed": "فشل تسجيل الخروج: {message}",
+      "whatsappNumber": {
+        "label": "رقم WhatsApp الشخصي",
+        "notSet": "لم يُضف بعد. يمكن للمسؤول العام أو المسؤول إضافته من الإعدادات ← الأعضاء.",
+        "changeHint": "لا يغيّره إلا المسؤول العام أو المسؤول."
+      }
     },
     "appearance": {
       "title": "المظهر",

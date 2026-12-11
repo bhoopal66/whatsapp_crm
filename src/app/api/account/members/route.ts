@@ -136,6 +136,34 @@ export async function GET() {
       }
     }
 
+    // Personal WhatsApp numbers (414), information only. No table yet
+    // (42P01, or PGRST205 through PostgREST) is "none"; any other failed
+    // read is not, or a saved number would show as no number at all.
+    const numberByUser = new Map<string, string>();
+    const { data: numbers, error: numbersError } = await ctx.supabase
+      .from('member_whatsapp_numbers')
+      .select('user_id, phone')
+      .eq('account_id', ctx.accountId);
+    if (
+      numbersError &&
+      numbersError.code !== '42P01' &&
+      numbersError.code !== 'PGRST205'
+    ) {
+      console.error(
+        '[GET /api/account/members] whatsapp numbers error:',
+        numbersError
+      );
+      return NextResponse.json(
+        { error: 'Failed to load members' },
+        { status: 500 }
+      );
+    }
+    if (Array.isArray(numbers)) {
+      for (const n of numbers as { user_id: string; phone: string | null }[]) {
+        if (n.phone) numberByUser.set(n.user_id, n.phone);
+      }
+    }
+
     const canSeeEmails = canManageMembers(ctx.role);
 
     const members: AccountMember[] = (data as ProfileRow[]).flatMap((row) => {
@@ -157,6 +185,7 @@ export async function GET() {
             row.may_connect_personal_whatsapp ?? false,
           may_review_all_calls: row.may_review_all_calls ?? false,
           personal_number: personalByUser.get(row.user_id) ?? null,
+          whatsapp_number: numberByUser.get(row.user_id) ?? null,
           department: toDepartment(row.department),
         },
       ];

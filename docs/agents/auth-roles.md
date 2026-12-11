@@ -106,6 +106,19 @@
   its `expected_*` (what the form showed); a stored value that moved is a
   409, and an email without `expected_email` never changes a login.
   `verify-member-details.sql`.
+- **A member's personal WhatsApp number (migration 414)** is information
+  only: nothing sends to, calls, connects or matches it, and it is not
+  190's connected personal number. It lives in `member_whatsapp_numbers`
+  (one row per person per workspace, digits), not on `profiles`, because
+  every member reads every profile: owners and admins read every row of
+  the active workspace, a person only their own (Profile shows it
+  read-only). The one writer is `set_member_whatsapp_number` (an owner or
+  admin of the active workspace, for anyone in it, themselves included;
+  blank clears), behind PUT `/api/account/members/[id]/whatsapp-number`;
+  GET `/api/account/members` returns it as `whatsapp_number`. The row goes
+  when the profile leaves the workspace, by 414's own trigger, not a line
+  in 330's `profiles_left_workspace` (a re-run of 330 would drop it).
+  `verify-member-whatsapp-numbers.sql`.
 - **Guards (migration 265).** Both checks refuse an admin, not the owner,
   for someone another person lowered from admin or owner in the last 7
   days (`member_lately_admin`, read from `workspace_audit`): lowering a

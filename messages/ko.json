@@ -2906,6 +2906,21 @@
         "removeKeysWarning": "{name}님이 만든 API 키 {count, plural, other {#개}}는 제거 후에도 유효합니다. 아무도 쓰지 않는 키는 취소하세요.",
         "strayTitle": "관리자가 없는 API 키 {count, plural, other {#개}}",
         "strayHint": "이 워크스페이스를 떠난 사람이 만든 키입니다. 취소할 때까지 계속 작동합니다."
+      },
+      "whatsappNumber": {
+        "action": "개인 WhatsApp 번호",
+        "title": "개인 WhatsApp 번호",
+        "description": "{name}님의 개인 WhatsApp 번호로, 참고용으로만 보관합니다.",
+        "label": "WhatsApp 번호",
+        "hint": "CRM은 이 번호로 메시지를 보내거나 전화하거나 연결하지 않습니다.",
+        "save": "저장",
+        "remove": "번호 삭제",
+        "cancel": "취소",
+        "saved": "WhatsApp 번호를 저장했습니다",
+        "removed": "WhatsApp 번호를 삭제했습니다",
+        "invalid": "국가 번호를 포함해 입력하세요. 예: +971 50 123 4567",
+        "failed": "WhatsApp 번호를 저장하지 못했습니다.",
+        "rowLabel": "개인 WhatsApp:"
       }
     },
     "invite": {
@@ -3706,7 +3721,12 @@
       "cancel": "취소",
       "signingOut": "로그아웃 중…",
       "signOutEverywhere": "모든 곳에서 로그아웃",
-      "signOutFailed": "로그아웃 실패: {message}"
+      "signOutFailed": "로그아웃 실패: {message}",
+      "whatsappNumber": {
+        "label": "개인 WhatsApp 번호",
+        "notSet": "아직 추가되지 않았습니다. 슈퍼관리자나 관리자가 설정 → 멤버에서 추가할 수 있습니다.",
+        "changeHint": "슈퍼관리자나 관리자만 변경할 수 있습니다."
+      }
     },
     "appearance": {
       "title": "화면 설정",

@@ -12,6 +12,14 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a personal WhatsApp number for each member
+
+- **Settings → Members:** superadmins and admins record each person's own WhatsApp number from the row menu (*Personal WhatsApp number*) and see it under the person's email. They can set anyone's, their own included; saving an empty field removes it.
+- **Profile:** each person sees their own number there, read-only. Colleagues never see it.
+- **Information only.** The CRM never messages, calls or connects this number. It is separate from *Own WhatsApp*, a personal number connected to the CRM.
+- When someone is removed from a workspace, their number there is deleted.
+- **Migration required:** `414_member_whatsapp_numbers.sql`. Apply it as a superuser or a role with BYPASSRLS. Until it is applied, the Members page shows no numbers and saving one fails.
+
 ### Changed: the Owner role is now called Superadmin
 
 - **Everywhere people see it.** The top role of a workspace shows as **Superadmin** (Arabic المسؤول العام, Korean 슈퍼관리자): next to people's names in Members, Workspaces, team chat and the reports, and in the help texts and error messages that say who may do something. It can do exactly what Owner could.
