@@ -119,6 +119,12 @@ export function MemberWhatsappNumberDialog({
       setError(t('invalid'));
       return;
     }
+    // Blank with nothing saved: there is nothing to remove, so no request
+    // and no "removed" message.
+    if (checked.phone === null && !hasSaved) {
+      close();
+      return;
+    }
     void send(checked.phone);
   }
 

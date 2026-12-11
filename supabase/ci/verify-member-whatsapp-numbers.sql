@@ -29,6 +29,7 @@ DECLARE
   u_leaver   UUID := '00000000-0000-4000-8000-000000414010';  -- profile deleted
   u_mover    UUID := '00000000-0000-4000-8000-000000414011';  -- profile moved away
   u_stayer   UUID := '00000000-0000-4000-8000-000000414012';  -- profile renamed
+  u_guest    UUID := '00000000-0000-4000-8000-000000414013';  -- a partner bank's guest
   a_acct     UUID;
   b_acct     UUID;
   q_phone    TEXT;
@@ -224,6 +225,31 @@ BEGIN
     'authenticated', u_away, 'SELECT count(*)::text FROM member_whatsapp_numbers', '1');
   n := n + 1; failed := failed || pg_temp.mwn_check('anon could read the numbers',
     'anon', NULL, 'SELECT count(*)::text FROM member_whatsapp_numbers', 'ERROR 42501 %');
+
+  -- ---------- 6b. two workspaces, and a bank guest ----------
+  -- The agent is also an admin of the other workspace, not the active one:
+  -- the active workspace decides, so they still read only their own number
+  -- and cannot set any (a per-row "admin of any workspace" rule would fail).
+  INSERT INTO profiles (user_id, full_name, email, account_id, account_role, is_active)
+  VALUES (u_agent, 'MWN agent, admin elsewhere', 'mwn414-agent@example.invalid', b_acct, 'admin', false);
+  n := n + 1; failed := failed || pg_temp.mwn_check('an agent who is admin of an inactive workspace reads more than their own number',
+    'authenticated', u_agent, 'SELECT count(*)::text || '':'' || string_agg(user_id::text, '','') FROM member_whatsapp_numbers',
+    '1:' || u_agent::text);
+  n := n + 1; failed := failed || pg_temp.mwn_check('an agent who is admin of an inactive workspace could set a number there',
+    'authenticated', u_agent, format(q_set, u_awayadm, '971504140030'), 'ERROR 42501 %');
+  -- A partner bank's guest has no active workspace: an admin may record
+  -- their number, but the guest reads nothing (not even their own) and
+  -- sets nothing.
+  INSERT INTO auth.users (id, email) VALUES (u_guest, 'mwn414-guest@example.invalid') ON CONFLICT DO NOTHING;
+  UPDATE profiles SET account_id = a_acct, account_role = 'bank_guest', bank_code = 'ADCB' WHERE user_id = u_guest;
+  r := pg_temp.mwn_try('authenticated', u_admin, format(q_set, u_guest, '971504140031'));
+  n := n + 1; failed := failed || pg_temp.mwn_ok(r = '971504140031', format('an admin could not record a bank guest''s number (%s)', r));
+  n := n + 1; failed := failed || pg_temp.mwn_check('a bank guest reads a number',
+    'authenticated', u_guest, 'SELECT count(*)::text FROM member_whatsapp_numbers', '0');
+  n := n + 1; failed := failed || pg_temp.mwn_check('a bank guest could set a number',
+    'authenticated', u_guest, format(q_set, u_guest, '971504140032'), 'ERROR 42501 %');
+  n := n + 1; failed := failed || pg_temp.mwn_check('the bank guest''s refused call changed their number',
+    NULL, NULL, format(q_phone, u_guest), '971504140031');
 
   -- ---------- 7. no client writes ----------
   n := n + 1; failed := failed || pg_temp.mwn_check('the owner could insert a number directly',
