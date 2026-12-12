@@ -182,7 +182,7 @@ BEGIN
     format('overview listed a status the name rule resolves, or a mapping that does not exist (%s)', j));
   n := n + 1; failed := failed || pg_temp.cs_ok(j -> 'stages' ->> 0 = 'Submitted'
       AND j -> 'stages' ? 'Bank review' AND j -> 'stages' ? 'Query answered'
-      AND NOT (j -> 'stages' ? 'Review') AND NOT (j -> 'stages' ? 'Approved')
+      AND NOT (j -> 'stages' ? 'Review') AND (j -> 'stages' ? 'Approved') AND NOT (j -> 'stages' ? 'Funded')  -- 424: Approved is open
       AND NOT (j -> 'stages' ? 'Closed'),
     format('overview stages are not the allowed targets, default order first (%s)', j -> 'stages'));
 

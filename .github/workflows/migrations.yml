@@ -1852,6 +1852,12 @@ jobs:
       - name: Verify case Funded / Unfunded (423)
         run: supabase db query --local --file supabase/ci/verify-case-funded-unfunded.sql
 
+      # Migration 424: the status map, rule advance, File ready, the
+      # Compass reason and macros stop treating Approved as closing; CSAT
+      # asks once across Approved -> Funded. Rolled back.
+      - name: Verify case Funded / Unfunded follow-ups (424)
+        run: supabase db query --local --file supabase/ci/verify-case-funded-followups.sql
+
       # Migration 358: a case suggestion is recorded only for an open tray
       # item the actor may sort; its outcome (same, different or new case,
       # rejected) is read from the tray for the person who sorted it; the
