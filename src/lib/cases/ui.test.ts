@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  caseNotFunded,
   caseStatusView,
   contactPersonLine,
   STAGE_CHIP,
@@ -504,5 +505,17 @@ describe('snoozed cases while searching', () => {
     expect(filtersFromSearch(search('q=acme&snoozed=hide'))).toEqual(hide);
     expect(activeFilterCount(hide)).toBe(2);
     expect(moreFiltersCount(hide)).toBe(1);
+  });
+});
+
+describe('caseNotFunded', () => {
+  it('is an open case at Approved only', () => {
+    expect(caseNotFunded({ stage: 'Approved', closedAt: null })).toBe(true);
+    expect(
+      caseNotFunded({ stage: 'Approved', closedAt: '2026-12-01T10:00:00Z' })
+    ).toBe(false);
+    expect(caseNotFunded({ stage: 'Submitted', closedAt: null })).toBe(false);
+    expect(caseNotFunded({ stage: 'Funded', closedAt: null })).toBe(false);
+    expect(caseNotFunded({ stage: 'approved', closedAt: null })).toBe(false);
   });
 });

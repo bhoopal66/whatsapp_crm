@@ -104,7 +104,19 @@ describe('mergeGroupList', () => {
       can_manage: false,
       unread: 3,
       customer_absent: false,
+      not_funded: false,
     });
+  });
+
+  it('marks a submission row not funded only when approved', () => {
+    const [approved, never] = merge({
+      submissionRows: [
+        submission({ id: 'a', approved_at: '2026-12-01T10:00:00Z' }),
+        submission({ id: 'n', approved_at: null }),
+      ],
+    }).sort((x, y) => x.id.localeCompare(y.id));
+    expect(approved.not_funded).toBe(true);
+    expect(never.not_funded).toBe(false);
   });
 
   it('never carries a WhatsApp id to the client', () => {

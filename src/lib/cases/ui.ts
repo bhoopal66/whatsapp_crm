@@ -169,6 +169,18 @@ export function caseStatusView(
 }
 
 /**
+ * The "Not funded" tag on a case (2026-12-12): approved by the bank and
+ * still open, waiting for Funded or Unfunded. A case closed at Approved
+ * (before that change) shows none. Stage names are exact (122's CHECK).
+ */
+export function caseNotFunded(c: {
+  stage: string;
+  closedAt: string | Date | null;
+}): boolean {
+  return c.stage === 'Approved' && c.closedAt === null;
+}
+
+/**
  * 130's case_presub_stages(): a lead's stages, before any submission.
  * Every stage list starts with exactly these, in this order.
  */

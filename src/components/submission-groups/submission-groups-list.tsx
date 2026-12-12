@@ -43,6 +43,7 @@ import {
   pageAfterReads,
   parseSgList,
   shortRef,
+  notFundedTag,
   trackerStatusChip,
   type SgListItem,
   customerNotInGroup,
@@ -53,6 +54,7 @@ import { cn } from '@/lib/utils';
 
 import { BankSwatch, BankTag } from './bank-tag';
 import { useSubmissionGroupsList } from './list-context';
+import { NotFundedTag } from './not-funded-tag';
 
 type Tab = 'active' | 'ended';
 
@@ -575,6 +577,9 @@ function Row({
               >
                 {chip.text}
               </span>
+            )}
+            {notFundedTag(g) && (
+              <NotFundedTag className="px-1.5 py-px text-xs" />
             )}
             {when && (
               <span className="text-muted-foreground ms-auto shrink-0 ps-1 text-xs whitespace-nowrap">

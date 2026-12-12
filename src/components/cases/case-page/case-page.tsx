@@ -1,6 +1,7 @@
 'use client';
 
 import { CaseRefTag } from '@/components/cases/case-ref-tag';
+import { NotFundedTag } from '@/components/submission-groups/not-funded-tag';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useStageLabel } from '@/hooks/use-stage-label';
@@ -55,7 +56,12 @@ import {
   type CaseTab,
   type CaseTabProps,
 } from '@/lib/cases/case-page';
-import { caseStatusView, contactPersonLine, formatAed } from '@/lib/cases/ui';
+import {
+  caseNotFunded,
+  caseStatusView,
+  contactPersonLine,
+  formatAed,
+} from '@/lib/cases/ui';
 import { canSnoozeCase } from '@/lib/cases/views-ui';
 import { captionCodeOf } from '@/lib/desk/case-number';
 import { cn } from '@/lib/utils';
@@ -500,6 +506,9 @@ export function CasePage({ caseId }: { caseId: string }) {
               >
                 {caseStatusView(c, showStage).text}
               </span>
+              {caseNotFunded(c) && (
+                <NotFundedTag className="px-2.5 py-0.5 text-xs" />
+              )}
               {closed && (
                 <Badge variant="outline">
                   {c.outcome

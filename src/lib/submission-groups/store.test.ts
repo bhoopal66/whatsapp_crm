@@ -1,7 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 
-import { SubmissionGroupDbError, SubmissionGroupStore, toGroup } from './store';
+import {
+  GROUP_COLUMNS,
+  SubmissionGroupDbError,
+  SubmissionGroupStore,
+  toGroup,
+} from './store';
 import type { SubmissionGroup } from './store';
 import { fakeSupabase } from './test-db';
 
@@ -78,6 +83,26 @@ describe('the 1:1 invite (118)', () => {
     });
     expect(g.inviteSentAt).toEqual(new Date('2026-10-16T10:05:00Z'));
     expect(g.inviteSendError).toBeNull();
+  });
+});
+
+describe('approved_at (422)', () => {
+  const r = {
+    id: 'g1',
+    account_id: 'a',
+    submission_ref: 'S',
+    status: 'ACTIVE',
+    created_at: '2026-12-12T10:00:00Z',
+    last_activity_at: '2026-12-12T10:00:00Z',
+  };
+
+  it('is selected and read by toGroup; absent or NULL is null', () => {
+    expect(GROUP_COLUMNS.split(', ')).toContain('approved_at');
+    expect(
+      toGroup({ ...r, approved_at: '2026-12-12T09:00:00Z' }).approvedAt
+    ).toEqual(new Date('2026-12-12T09:00:00Z'));
+    expect(toGroup({ ...r, approved_at: null }).approvedAt).toBeNull();
+    expect(toGroup(r).approvedAt).toBeNull();
   });
 });
 
