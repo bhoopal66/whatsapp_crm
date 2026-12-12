@@ -34,6 +34,7 @@ export async function GET(request: Request) {
       submitted: t('columns.submitted'),
       approved: t('columns.approved'),
       declined: t('columns.declined'),
+      unfunded: t('columns.unfunded'),
       approvalRate: t('columns.approvalRate'),
       approvedAmount: t('columns.approvedAmount'),
       expectedCommission: t('columns.expectedCommission'),

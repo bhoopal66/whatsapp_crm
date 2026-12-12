@@ -15,6 +15,8 @@ export interface AgentResultsFigures {
   submitted: number;
   approved: number;
   declined: number;
+  /** Lost after a bank approval (Compass said Unfunded); its own figure, never part of declined. */
+  unfunded: number;
   /** AED, the SQL's text with up to two decimals; null when junk. */
   approvedAmount: string | null;
   /** AED; null without migration 411 or when junk. */
@@ -60,6 +62,8 @@ function figuresOf(o: Record<string, unknown>): AgentResultsFigures {
     submitted: wholeOrNull(o.submitted) ?? 0,
     approved: wholeOrNull(o.approved) ?? 0,
     declined: wholeOrNull(o.declined) ?? 0,
+    // Missing before the SQL change that adds it reads as 0.
+    unfunded: wholeOrNull(o.unfunded) ?? 0,
     approvedAmount: amountOrNull(o.approved_amount),
     expectedCommission: amountOrNull(o.expected_commission),
     messagesSent: wholeOrNull(o.messages_sent),
@@ -84,17 +88,26 @@ export function parseAgentResultsReport(raw: unknown): AgentResultsReport {
   return { rows, totals: figuresOf(record(doc.totals)) };
 }
 
-/** approved / (approved + declined) as a percentage, one decimal; null when both are 0. */
-/** True when nobody submitted, approved or declined anything in the period. */
+/** True when nobody submitted, approved, declined or lost (unfunded) anything in the period. */
 export function noOutcomes(f: AgentResultsFigures): boolean {
-  return f.submitted === 0 && f.approved === 0 && f.declined === 0;
+  return (
+    f.submitted === 0 &&
+    f.approved === 0 &&
+    f.declined === 0 &&
+    f.unfunded === 0
+  );
 }
 
+/**
+ * Funded rate: approved (funded) / (funded + declined + unfunded) as a
+ * percentage, one decimal; null when all three are 0.
+ */
 export function approvalRate(f: {
   approved: number;
   declined: number;
+  unfunded: number;
 }): number | null {
-  const closed = f.approved + f.declined;
+  const closed = f.approved + f.declined + f.unfunded;
   if (!(closed > 0)) return null;
   return Math.round((f.approved / closed) * 1000) / 10;
 }
@@ -161,6 +174,7 @@ export interface AgentResultsCsvLabels {
   submitted: string;
   approved: string;
   declined: string;
+  unfunded: string;
   approvalRate: string;
   approvedAmount: string;
   expectedCommission: string;
@@ -183,6 +197,7 @@ export function agentResultsCsvRows(
     f.submitted,
     f.approved,
     f.declined,
+    f.unfunded,
     approvalRate(f),
     f.approvedAmount,
     f.expectedCommission,
@@ -196,6 +211,7 @@ export function agentResultsCsvRows(
       labels.submitted,
       labels.approved,
       labels.declined,
+      labels.unfunded,
       labels.approvalRate,
       labels.approvedAmount,
       labels.expectedCommission,

@@ -45,7 +45,7 @@ const GOOD = {
   total_cases: 5,
   cases_by_stage: { Submitted: 2, Approved: 2, Declined: 1 },
   avg_days_per_stage: { Submitted: { avg_days: 1.5, intervals: 4 } },
-  approval: { approved: 2, declined: 1, withdrawn: 0, rate: 0.6667 },
+  approval: { approved: 2, declined: 1, unfunded: 1, withdrawn: 0, rate: 0.5 },
   declined_reasons: { CREDIT_POLICY: 1 },
   withdrawn_reasons: {},
   overdue_count: 1,
@@ -61,7 +61,7 @@ const EMPTY = {
   totalCases: 0,
   casesByStage: {},
   avgDaysPerStage: {},
-  approval: { approved: 0, declined: 0, withdrawn: 0, rate: null },
+  approval: { approved: 0, declined: 0, unfunded: 0, withdrawn: 0, rate: null },
   declinedReasons: {},
   withdrawnReasons: {},
   overdueCount: 0,
@@ -79,7 +79,13 @@ describe('parseBankDashboard', () => {
       totalCases: 5,
       casesByStage: { Submitted: 2, Approved: 2, Declined: 1 },
       avgDaysPerStage: { Submitted: { avgDays: 1.5, intervals: 4 } },
-      approval: { approved: 2, declined: 1, withdrawn: 0, rate: 0.6667 },
+      approval: {
+        approved: 2,
+        declined: 1,
+        unfunded: 1,
+        withdrawn: 0,
+        rate: 0.5,
+      },
       declinedReasons: { CREDIT_POLICY: 1 },
       withdrawnReasons: {},
       overdueCount: 1,
@@ -152,6 +158,7 @@ describe('parseBankDashboard', () => {
         approval: {
           approved: null,
           declined: 1,
+          unfunded: 'x',
           withdrawn: Infinity,
           rate: '0.5',
         },
@@ -165,7 +172,13 @@ describe('parseBankDashboard', () => {
       totalCases: 0,
       casesByStage: { Approved: 2 },
       avgDaysPerStage: { Bank: { avgDays: 2, intervals: 0 } },
-      approval: { approved: 0, declined: 1, withdrawn: 0, rate: null },
+      approval: {
+        approved: 0,
+        declined: 1,
+        unfunded: 0,
+        withdrawn: 0,
+        rate: null,
+      },
       declinedReasons: { CREDIT_POLICY: 2 },
       withdrawnReasons: {},
       overdueCount: 0,
@@ -183,14 +196,42 @@ describe('parseBankDashboard', () => {
   it('a null rate (no approved or declined case) stays null', () => {
     const p = parseBankDashboard({
       ...GOOD,
-      approval: { approved: 0, declined: 0, withdrawn: 3, rate: null },
+      approval: {
+        approved: 0,
+        declined: 0,
+        unfunded: 0,
+        withdrawn: 3,
+        rate: null,
+      },
     });
     expect(p.approval).toEqual({
       approved: 0,
       declined: 0,
+      unfunded: 0,
       withdrawn: 3,
       rate: null,
     });
+  });
+});
+
+describe('parseBankDashboard unfunded', () => {
+  it('reads approval.unfunded as its own figure', () => {
+    const p = parseBankDashboard(GOOD);
+    expect(p.approval).toEqual({
+      approved: 2,
+      declined: 1,
+      unfunded: 1,
+      withdrawn: 0,
+      rate: 0.5,
+    });
+  });
+
+  it('reads a missing unfunded (SQL not yet changed) as 0', () => {
+    const p = parseBankDashboard({
+      ...GOOD,
+      approval: { approved: 2, declined: 1, withdrawn: 0, rate: 0.6667 },
+    });
+    expect(p.approval.unfunded).toBe(0);
   });
 });
 

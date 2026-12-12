@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import {
   AlertTriangle,
+  Ban,
   BarChart3,
   CheckCircle2,
   Hourglass,
@@ -57,9 +58,12 @@ export function BankDashboardTab({ bankWsId }: { bankWsId: string }) {
     const mine = ++seq.current;
     setRefreshing(true);
     try {
-      const res = await fetch(`/api/banks/${encodeURIComponent(bankWsId)}/dashboard`, {
-        cache: 'no-store',
-      });
+      const res = await fetch(
+        `/api/banks/${encodeURIComponent(bankWsId)}/dashboard`,
+        {
+          cache: 'no-store',
+        }
+      );
       if (!res.ok) throw new Error(String(res.status));
       const d = parseDashboard(await res.json());
       if (!d) throw new Error('unusable');
@@ -178,7 +182,14 @@ export function BankDashboardTab({ bankWsId }: { bankWsId: string }) {
             value={count(approval.declined)}
           />
           <Tile
-            icon={<Undo2 className="text-muted-foreground size-4 rtl:rotate-180" />}
+            icon={<Ban className="text-destructive size-4" />}
+            label={t('tiles.unfunded')}
+            value={count(approval.unfunded)}
+          />
+          <Tile
+            icon={
+              <Undo2 className="text-muted-foreground size-4 rtl:rotate-180" />
+            }
             label={t('tiles.withdrawn')}
             value={count(approval.withdrawn)}
           />

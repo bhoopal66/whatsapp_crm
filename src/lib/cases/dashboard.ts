@@ -65,10 +65,12 @@ export interface BankDashboardData {
   casesByStage: Record<string, number>;
   /** Working stages only; an open case's current stage counts up to `now`. */
   avgDaysPerStage: Record<string, { avgDays: number; intervals: number }>;
-  /** rate = approved / (approved + declined), NULL when both are 0. */
+  /** rate = approved (funded) / (approved + declined + unfunded), NULL when all are 0. */
   approval: {
     approved: number;
     declined: number;
+    /** Approved by the bank, then lost; its own figure, never part of declined. */
+    unfunded: number;
     withdrawn: number;
     rate: number | null;
   };
@@ -140,6 +142,8 @@ export function parseBankDashboard(raw: unknown): BankDashboardData {
     approval: {
       approved: count(a.approved),
       declined: count(a.declined),
+      // Missing before the SQL change that adds it reads as 0.
+      unfunded: count(a.unfunded),
       withdrawn: count(a.withdrawn),
       rate: num(a.rate),
     },

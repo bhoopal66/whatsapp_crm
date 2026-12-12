@@ -11880,10 +11880,11 @@
       "howCalculated": "How {label} is calculated",
       "tiles": {
         "total": "Total cases",
-        "approvalRate": "Approval rate",
-        "approvalRateHint": "approved ÷ (approved + declined); withdrawn not counted",
-        "approved": "Approved",
+        "approvalRate": "Funded rate",
+        "approvalRateHint": "funded ÷ (funded + declined + unfunded); withdrawn not counted",
+        "approved": "Funded",
         "declined": "Declined",
+        "unfunded": "Unfunded",
         "withdrawn": "Withdrawn",
         "overdue": "Overdue cases",
         "overdueHint": "Cases with an overdue SLA timer or an overdue open task, each counted once.",
@@ -16505,17 +16506,18 @@
       "30d": "Last 30 days",
       "90d": "Last 90 days"
     },
-    "intro": "Outcomes first: cases submitted, approved and declined in the period, credited to the case’s agent. Messages and calls are context only.",
-    "busyNote": "“Busy, no results” marks someone whose messages and calls are at or above the team’s median but who submitted and got approved nothing in the period.",
+    "intro": "Outcomes first: cases submitted, funded, declined and unfunded in the period, credited to the case’s agent. Messages and calls are context only.",
+    "busyNote": "“Busy, no results” marks someone whose messages and calls are at or above the team’s median but who submitted and got nothing funded in the period.",
     "busyBadge": "Busy, no results",
     "total": "Total",
     "columns": {
       "person": "Person",
       "submitted": "Submitted",
-      "approved": "Approved",
+      "approved": "Funded",
       "declined": "Declined",
-      "approvalRate": "Approval rate",
-      "approvedAmount": "Approved amount (AED)",
+      "unfunded": "Unfunded",
+      "approvalRate": "Funded rate",
+      "approvedAmount": "Funded amount (AED)",
       "expectedCommission": "Expected commission (AED)",
       "messagesSent": "Messages sent",
       "callsMade": "Calls made"
@@ -16526,7 +16528,7 @@
     },
     "empty": {
       "title": "No results in this period",
-      "hint": "Nobody submitted, approved or declined a case in this period. Try a longer one."
+      "hint": "Nobody submitted, funded, declined or lost a case in this period. Try a longer one."
     },
     "loadFailed": "The report could not be loaded.",
     "notMigrated": "This report needs database migration 419. Ask your administrator to apply it."

@@ -20,6 +20,7 @@ const row = (
   submitted: 0,
   approved: 0,
   declined: 0,
+  unfunded: 0,
   approvedAmount: '0.00',
   expectedCommission: null,
   messagesSent: null,
@@ -38,6 +39,7 @@ describe('parseAgentResultsReport', () => {
           submitted: 3,
           approved: 2,
           declined: 1,
+          unfunded: 4,
           approved_amount: '1234.50',
           expected_commission: '12.34',
           messages_sent: 40,
@@ -54,6 +56,7 @@ describe('parseAgentResultsReport', () => {
         submitted: 3,
         approved: 2,
         declined: 1,
+        unfunded: 4,
         approvedAmount: '1234.50',
         expectedCommission: '12.34',
         messagesSent: 40,
@@ -61,6 +64,8 @@ describe('parseAgentResultsReport', () => {
       },
     ]);
     expect(r.totals.declined).toBe(0);
+    // A report from before the SQL change has no unfunded key: reads 0.
+    expect(r.totals.unfunded).toBe(0);
     expect(r.totals.expectedCommission).toBeNull();
     expect(r.totals.messagesSent).toBeNull();
   });
@@ -91,6 +96,7 @@ describe('parseAgentResultsReport', () => {
       submitted: 0,
       approved: 0,
       declined: 0,
+      unfunded: 0,
       approvedAmount: null,
       expectedCommission: null,
       messagesSent: null,
@@ -108,13 +114,19 @@ describe('parseAgentResultsReport', () => {
 });
 
 describe('approvalRate', () => {
+  it('counts unfunded in the denominator, never as declined', () => {
+    expect(approvalRate({ approved: 1, declined: 1, unfunded: 2 })).toBe(25);
+    expect(approvalRate({ approved: 3, declined: 0, unfunded: 1 })).toBe(75);
+  });
+
   it('is approved over approved plus declined', () => {
-    expect(approvalRate({ approved: 2, declined: 1 })).toBe(66.7);
-    expect(approvalRate({ approved: 0, declined: 4 })).toBe(0);
-    expect(approvalRate({ approved: 3, declined: 0 })).toBe(100);
+    expect(approvalRate({ approved: 2, declined: 1, unfunded: 0 })).toBe(66.7);
+    expect(approvalRate({ approved: 0, declined: 4, unfunded: 0 })).toBe(0);
+    expect(approvalRate({ approved: 3, declined: 0, unfunded: 0 })).toBe(100);
   });
   it('is null when nothing closed', () => {
-    expect(approvalRate({ approved: 0, declined: 0 })).toBeNull();
+    expect(approvalRate({ approved: 0, declined: 0, unfunded: 0 })).toBeNull();
+    expect(approvalRate({ approved: 0, declined: 0, unfunded: 2 })).toBe(0);
   });
 });
 
@@ -182,11 +194,17 @@ describe('agentResultsCsvRows', () => {
           role: 'agent',
           approved: 1,
           declined: 1,
+          unfunded: 2,
           approved_amount: '100.00',
           messages_sent: 9,
         },
       ],
-      totals: { approved: 1, declined: 1, approved_amount: '100.00' },
+      totals: {
+        approved: 1,
+        declined: 1,
+        unfunded: 2,
+        approved_amount: '100.00',
+      },
     });
     const labels = {
       person: 'Person',
@@ -194,6 +212,7 @@ describe('agentResultsCsvRows', () => {
       submitted: 'Submitted',
       approved: 'Approved',
       declined: 'Declined',
+      unfunded: 'Unfunded',
       approvalRate: 'Rate',
       approvedAmount: 'Amount',
       expectedCommission: 'Commission',
@@ -205,11 +224,11 @@ describe('agentResultsCsvRows', () => {
       roleLabel: (role: string) => (role === 'agent' ? 'Agent' : role),
     };
     const { header, rows } = agentResultsCsvRows(report, labels);
-    expect(header).toHaveLength(11);
+    expect(header).toHaveLength(12);
     expect(header[0]).toBe('Person');
     expect(rows).toEqual([
-      ['Amal', 'Agent', 0, 1, 1, 50, '100.00', null, 9, null, ''],
-      ['Total', '', 0, 1, 1, 50, '100.00', null, null, null, ''],
+      ['Amal', 'Agent', 0, 1, 1, 2, 25, '100.00', null, 9, null, ''],
+      ['Total', '', 0, 1, 1, 2, 25, '100.00', null, null, null, ''],
     ]);
   });
 });
@@ -219,6 +238,7 @@ describe('noOutcomes', () => {
     submitted: 0,
     approved: 0,
     declined: 0,
+    unfunded: 0,
     approvedAmount: '0.00',
     expectedCommission: null,
     messagesSent: 40,
@@ -231,5 +251,6 @@ describe('noOutcomes', () => {
     expect(noOutcomes({ ...zero, submitted: 1 })).toBe(false);
     expect(noOutcomes({ ...zero, approved: 1 })).toBe(false);
     expect(noOutcomes({ ...zero, declined: 1 })).toBe(false);
+    expect(noOutcomes({ ...zero, unfunded: 1 })).toBe(false);
   });
 });

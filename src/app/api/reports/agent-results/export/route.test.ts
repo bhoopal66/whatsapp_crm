@@ -95,6 +95,7 @@ describe('GET /api/reports/agent-results/export', () => {
         'columns.submitted',
         'columns.approved',
         'columns.declined',
+        'columns.unfunded',
         'columns.approvalRate',
         'columns.approvedAmount',
         'columns.expectedCommission',
@@ -107,7 +108,7 @@ describe('GET /api/reports/agent-results/export', () => {
     );
     // Formula cells are neutralised by buildCsv.
     expect(lines[1]).toBe(
-      `"'=HYPERLINK(""x"")","Settings.roles.agent","2","1","1","50","1234.50","12.34","30","4",""`
+      `"'=HYPERLINK(""x"")","Settings.roles.agent","2","1","1","0","50","1234.50","12.34","30","4",""`
     );
     expect(lines[2]).toMatch(/^"AgentResults\.total",""/);
   });

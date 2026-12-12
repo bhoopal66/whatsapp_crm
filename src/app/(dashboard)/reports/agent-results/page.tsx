@@ -244,6 +244,7 @@ function ResultsTable({
       <td className="px-3 py-2 text-end tabular-nums">{count(f.submitted)}</td>
       <td className="px-3 py-2 text-end tabular-nums">{count(f.approved)}</td>
       <td className="px-3 py-2 text-end tabular-nums">{count(f.declined)}</td>
+      <td className="px-3 py-2 text-end tabular-nums">{count(f.unfunded)}</td>
       <td className="px-3 py-2 text-end tabular-nums">{rate(f)}</td>
       <td className="px-3 py-2 text-end font-medium tabular-nums">
         {amount(f.approvedAmount)}
@@ -284,7 +285,7 @@ function ResultsTable({
       )}
       aria-busy={loading}
     >
-      <table className="w-full min-w-[760px] text-sm">
+      <table className="w-full min-w-[820px] text-sm">
         <thead>
           <tr className="border-border text-muted-foreground border-b text-start text-xs">
             <th scope="col" className="px-4 py-2 text-start font-medium">
@@ -298,6 +299,9 @@ function ResultsTable({
             </th>
             <th scope="col" className={head}>
               {t('columns.declined')}
+            </th>
+            <th scope="col" className={head}>
+              {t('columns.unfunded')}
             </th>
             <th scope="col" className={head}>
               {t('columns.approvalRate')}
