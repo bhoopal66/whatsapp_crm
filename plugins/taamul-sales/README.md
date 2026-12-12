@@ -134,7 +134,7 @@ The ones that changed most:
 | `inbox-sweep` | Open chats where the customer is waiting, ranked, with a proposed reply for each |
 | `draft-outreach` | A short WhatsApp message or up to three touches; a template when the window is closed |
 | `call-summary` | The follow-up goes to the customer's WhatsApp chat |
-| `deal-signals` | Adds "chat gone quiet": we wrote last and no reply for two days or more |
+| `deal-signals` | Adds "chat gone quiet" (we wrote last and no reply for two days or more), and pipeline hygiene: negative sentiment in recent chats and analysed calls, a champion who left, and deals with no meeting booked |
 | `schedule-meeting` | Books on the calendar; the times or the booking link go on WhatsApp |
 | `log-activity` | Writes to a connected CRM, or gives a note to paste into Taamul |
 | `setup` | Checks the Taamul connection and learns your style from your own chat messages |

@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Added: pipeline hygiene in the sales plugin's deal-signals
+
+- **deal-signals** (`taamul-sales` plugin) now also flags three pipeline-hygiene red flags on open deals: **negative sentiment** (a clear negative turn in the customer's recent WhatsApp messages, or a Taamul call analysis with negative sentiment, each quoted with its time), **champion left** (departure wording, a "no longer with" auto-reply or someone else writing in their place in the champion's chat or the deal's notes; silence alone stays "champion silent"; a job-change check through a connected enrichment tool runs only when you turn it on) and **no meeting booked** (no future meeting-like task on the deal and, when a calendar is connected, no event with the contact). Say "run pipeline hygiene", or schedule it on weekday mornings. No API or MCP change.
+
 ### Changed: an application ends at Funded or Unfunded, not at Approved (**Migration required: 421-426**)
 
 - **A submission group is deleted only once it is Funded or Unfunded.** Compass's `APPROVED` no longer ends the group or closes its WhatsApp group: the group stays active until Compass sends `FUNDED` or `UNFUNDED`. `TERMINATED` is read as a withdrawal and ends the group; `DECLINED`, `WITHDRAWN`, `CUSTOMER WITHDRAWN`, `AGENCY WITHDRAWN` and `CLOSED` work as before. The WhatsApp group is still closed 2 days after the group ends.
