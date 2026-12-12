@@ -959,6 +959,27 @@ active and ended groups alike, and the answer adds
 The rules, reason codes and document handling are in
 [`compass.md`](compass.md#7-status-details-and-document-sync).
 
+### `GET /api/v1/case-withdrawals`
+
+Scope `submission_groups:read` (migration 427). Customer withdrawals that a
+team leader approved and a coordinator submitted in the CRM, not yet
+recorded by Compass, oldest first, at most 50:
+
+```json
+{ "data": [ { "id": "uuid", "submission_id": "the Compass case id",
+  "reason": "text", "submitted_at": "ISO time",
+  "submitted_by_email": "coordinator@…", "approved_by_email": "leader@…",
+  "last_error": null } ] }
+```
+
+### `POST /api/v1/case-withdrawals/{id}`
+
+Scope `submission_groups:write`. Compass's answer for one pulled
+withdrawal: `{ "applied": true }` when it recorded Customer Withdrawn (the
+request is done), or `{ "applied": false, "error": "why" }` when it refused
+(the error is kept and the withdrawal is listed again). `404 not_found` for
+an unknown id, another workspace's, or one no longer waiting.
+
 ### `GET /api/v1/submission-groups/{submission_id}/case-file`
 
 Scope: `submission_groups:read`. Read-only (migration 184). The case

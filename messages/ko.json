@@ -362,7 +362,8 @@
     "agentActivity": "에이전트 활동",
     "copilot": "코파일럿",
     "meetingNotes": "회의록",
-    "agentResults": "담당자 성과"
+    "agentResults": "담당자 성과",
+    "caseQuestions": "케이스 질문"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -426,7 +427,8 @@
     "copilot": "코파일럿",
     "meetingNotes": "회의록",
     "myWhatsAppDisconnected": "WhatsApp 연결 끊김",
-    "myWhatsAppDisconnectedHint": "WhatsApp 연결 끊김. 휴대폰이 더 이상 연결되어 있지 않습니다. 클릭하여 QR 코드를 다시 스캔하세요."
+    "myWhatsAppDisconnectedHint": "WhatsApp 연결 끊김. 휴대폰이 더 이상 연결되어 있지 않습니다. 클릭하여 QR 코드를 다시 스캔하세요.",
+    "caseQuestions": "케이스 질문"
   },
   "Notifications": {
     "title": "알림",
@@ -16734,5 +16736,58 @@
       "ai_failed": "이번에는 AI가 답하지 못했습니다. 다시 시도하세요.",
       "generic": "직원 어시스턴트가 답하지 못했습니다. 다시 시도하세요."
     }
+  },
+  "Withdrawals": {
+    "caseTitle": "고객 철회",
+    "state": {
+      "interview": "에이전트가 코디네이터에게 질문 중",
+      "feedback": "RO와 팀장 의견 수집 중",
+      "awaiting_leader": "팀장 결정 대기",
+      "approved": "승인됨: 제출 가능",
+      "rejected": "거절됨",
+      "submitted": "제출됨: Compass 대기",
+      "applied": "Compass에 기록됨",
+      "cancelled": "취소됨"
+    },
+    "reasonLine": "사유: {reason}",
+    "decisionLine": "팀장 메모: {note}",
+    "syncError": "Compass가 마지막 시도를 거부했습니다: {error}. 자동으로 다시 시도합니다.",
+    "askedRole": {
+      "coordinator": "코디네이터",
+      "agent": "RO",
+      "team_lead": "팀장"
+    },
+    "notAnswered": "아직 답변 없음",
+    "reasonPlaceholder": "고객이 철회하는 이유는? (10자 이상)",
+    "ask": "철회 요청",
+    "askHelp": "에이전트가 귀하, RO, 팀장에게 질문합니다. 팀장이 승인하고 귀하가 제출한 후에만 Compass에 철회가 기록됩니다.",
+    "notePlaceholder": "메모 (거절 시 필수)",
+    "approve": "철회 승인",
+    "reject": "거절",
+    "submit": "Compass에 제출",
+    "submitHelp": "몇 분 안에 Compass에 고객 철회가 기록됩니다.",
+    "cancel": "요청 취소",
+    "failed": "문제가 발생했습니다. 다시 시도하세요.",
+    "saved": "저장됨",
+    "pageTitle": "케이스 질문",
+    "pageHelp": "철회 및 일일 후속 조치 에이전트가 답변을 요청한 질문입니다. 당일에 모두 답변하세요.",
+    "none": "대기 중인 질문이 없습니다.",
+    "purpose": {
+      "withdrawal_interview": "철회: 코디네이터",
+      "withdrawal_feedback": "철회: 의견",
+      "daily_followup": "일일 후속 조치",
+      "no_contact": "연락 없음",
+      "abroad_return": "고객 귀국 예정"
+    },
+    "openCase": "케이스 열기",
+    "answerPlaceholder": "답변",
+    "answer": "답변 보내기",
+    "abroadLabel": "고객이 UAE에 없나요? 귀국 예정일:",
+    "abroadSave": "귀국일 저장",
+    "verifyHelp": "먼저 통화 녹음을 들으세요.",
+    "openCalls": "통화 열기",
+    "verifyNote": "녹음 내용 (확인 불가 시 필수)",
+    "verified": "통화 확인됨",
+    "notVerified": "확인 불가"
   }
 }

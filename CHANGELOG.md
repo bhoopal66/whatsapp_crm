@@ -12,6 +12,15 @@ and polish.
 
 ## [Unreleased]
 
+### Added: customer withdrawals need approval, and a daily 9:00 follow-up agent (**Migration required: 427**)
+
+- **A customer withdrawal is approved in the CRM before Compass records it.** On a case's Overview the coordinator presses **Ask to withdraw** with a reason. An agent reads the coordinator's WhatsApp chat with the customer (redacted first; with no AI key, or if the AI transfer is refused, it asks a fixed set of questions) and puts up to three questions to the coordinator; once answered, it asks the RO handling the case and the RO's team leader. When every question is answered the team leader approves or rejects (a rejection needs a note; the person who asked can never decide). The coordinator then presses **Submit to Compass**, and Compass records Customer Withdrawn within minutes, acting as the coordinator. Agency withdrawals are not covered.
+- **Daily follow-up at 9:00 (Dubai).** Every open case that has not changed stage for 7 days gets a check: the agent looks for an answered call or a WhatsApp from us to the customer in the window, asks the RO and the team leader what they have done and what is next, asks the RO why when there was no contact, and asks the team leader to listen to the recording and verify a call that was made. If the customer is not in the UAE, the RO or leader gives the expected return date: the case is not chased before it and is chased on that day. A digest of every stalled case goes to the chosen person's WhatsApp.
+- **Case questions** (sidebar): every question the agents put to you, answered there, with the return date and call verification on follow-up questions. Each new question is also sent once to the person's WhatsApp number (Settings → Members) on the chosen number.
+- **Off until switched on:** `PUT /api/withdrawals/settings` (owners/admins) sets the switch, run time, idle days, the WhatsApp number staff messages go out on and the digest person. The withdrawal approval works without it; the follow-up, the digest and the WhatsApp nudges need it.
+- **Public API (v1), for Compass:** `GET /api/v1/case-withdrawals` (scope `submission_groups:read`) lists submitted withdrawals; `POST /api/v1/case-withdrawals/{id}` (scope `submission_groups:write`) acks one. Documented in `docs/public-api.md`.
+- **Migration required:** `427_case_withdrawal_agents.sql`, as `postgres` or another role that bypasses row-level security, with `psql -v ON_ERROR_STOP=1`. Re-runnable.
+
 ### Changed: an application ends at Funded or Unfunded, not at Approved (**Migration required: 421-426**)
 
 - **A submission group is deleted only once it is Funded or Unfunded.** Compass's `APPROVED` no longer ends the group or closes its WhatsApp group: the group stays active until Compass sends `FUNDED` or `UNFUNDED`. `TERMINATED` is read as a withdrawal and ends the group; `DECLINED`, `WITHDRAWN`, `CUSTOMER WITHDRAWN`, `AGENCY WITHDRAWN` and `CLOSED` work as before. The WhatsApp group is still closed 2 days after the group ends.

@@ -1,0 +1,431 @@
+/**
+ * The withdrawal agents and the 9 o'clock follow-up agent (migration 427),
+ * run by the automations cron. Server-only; `admin` is the service role.
+ *
+ * - Interview agent: for a new request, reads the coordinator's chat with
+ *   the customer (redacted first; fail closed: any refusal falls back to
+ *   the fixed questions) and puts up to three questions to the coordinator.
+ * - Feedback agent: once the coordinator has answered, asks the RO and the
+ *   RO's team leader. The SQL moves the request to awaiting_leader when the
+ *   last answer lands.
+ * - Follow-up agent: once a day per workspace (after its run time, Dubai),
+ *   records a check for every open case idle for the limit, with the
+ *   contact the CRM saw and the day's questions, and WhatsApps the digest.
+ * - Notifier: every question not yet sent goes once to its person's
+ *   WhatsApp (member_whatsapp_numbers) on the workspace's chosen number.
+ *
+ * Nothing here contacts a customer, changes a stage or decides anything.
+ * Never logs a phone number, a question or a message: ids and codes only.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+import { loadAiConfig } from '@/lib/ai/config';
+import { generateReply } from '@/lib/ai/generate';
+import type { AiConfig } from '@/lib/ai/types';
+import { redact } from '@/lib/memory/redact';
+import {
+  sendStaffAlert,
+  type StaffAlertSendOutcome,
+  type StaffAlertSendRequest,
+} from '@/lib/staff-alerts/send';
+import type { StaffAlertVars } from '@/lib/staff-alerts/types';
+import { checkAutoStartAllowed } from '@/lib/team-activity/auto-guard';
+import { loadChannels, type WhatsAppChannel } from '@/lib/whatsapp/channels';
+import { sendTemplate, sendText } from '@/lib/whatsapp/provider';
+
+import {
+  caseLabel,
+  dailyQuestions,
+  digestMessage,
+  fallbackCoordinatorQuestions,
+  feedbackQuestions,
+  INTERVIEW_SYSTEM_PROMPT,
+  interviewPrompt,
+  parseModelQuestions,
+  questionMessage,
+  type AskedQuestion,
+  type ContactKind,
+  type DigestRow,
+  type DueCase,
+} from './questions';
+
+export const AGENT_PURPOSE = 'case_withdrawal_interview';
+
+export interface WithdrawalRunDeps {
+  now: () => Date;
+  loadConfig: (
+    db: SupabaseClient,
+    accountId: string
+  ) => Promise<AiConfig | null>;
+  generate: typeof generateReply;
+  loadChannels: (
+    db: SupabaseClient,
+    accountId: string
+  ) => Promise<WhatsAppChannel[]>;
+  send: (req: StaffAlertSendRequest) => Promise<StaffAlertSendOutcome>;
+  appUrl: string;
+}
+
+export function defaultWithdrawalDeps(
+  admin: SupabaseClient
+): WithdrawalRunDeps {
+  return {
+    now: () => new Date(),
+    loadConfig: (d, a) => loadAiConfig(d, a, { requireActive: false }),
+    generate: generateReply,
+    loadChannels,
+    send: (req) =>
+      sendStaffAlert(
+        { admin, sendText, sendTemplate, checkAutoStartAllowed },
+        req
+      ),
+    appUrl: (process.env.NEXT_PUBLIC_SITE_URL ?? '').replace(/\/+$/, ''),
+  };
+}
+
+async function rpc<T>(
+  admin: SupabaseClient,
+  fn: string,
+  args: Record<string, unknown>
+): Promise<T> {
+  const { data, error } = await admin.rpc(fn, args);
+  if (error) throw new Error(`${fn}: ${error.code ?? 'error'}`);
+  return data as T;
+}
+
+interface WorkRow {
+  request_id: string;
+  account_id: string;
+  case_id: string;
+  step: 'ask_coordinator' | 'ask_feedback';
+  reason: string;
+  agent_id: string;
+  coordinator_id: string | null;
+  leader_id: string | null;
+  requested_by: string;
+}
+
+/** The coordinator's questions: the model's when it answers usably, else the fixed set. */
+export async function interviewQuestions(
+  admin: SupabaseClient,
+  deps: WithdrawalRunDeps,
+  row: WorkRow
+): Promise<{ questions: string[]; source: 'model' | 'fixed' }> {
+  const fixed = {
+    questions: fallbackCoordinatorQuestions(),
+    source: 'fixed' as const,
+  };
+  const config = await deps.loadConfig(admin, row.account_id).catch(() => null);
+  if (!config) return fixed;
+  const chat = await rpc<
+    Array<{ sender: string; body: string; sent_at: string }>
+  >(admin, 'case_withdrawal_chat', {
+    p_request: row.request_id,
+    p_limit: 60,
+  }).catch(() => null);
+  if (!chat) return fixed;
+  const reason = redact(row.reason);
+  if (!reason.ok) return fixed;
+  const lines: Array<{ sender: string; body: string; sentAt: string }> = [];
+  for (const m of chat) {
+    const r = redact(m.body);
+    if (!r.ok) return fixed; // fail closed
+    lines.push({ sender: m.sender, body: r.text, sentAt: String(m.sent_at) });
+  }
+  try {
+    const out = await deps.generate({
+      config,
+      systemPrompt: INTERVIEW_SYSTEM_PROMPT,
+      messages: [
+        { role: 'user', content: interviewPrompt(reason.text, lines) },
+      ],
+      model: config.model,
+      purpose: AGENT_PURPOSE,
+    });
+    const qs = parseModelQuestions(out.text);
+    return qs ? { questions: qs, source: 'model' } : fixed;
+  } catch {
+    return fixed;
+  }
+}
+
+export interface WithdrawalTickResult {
+  asked: number;
+  failed: number;
+}
+
+export async function runWithdrawalAgents(
+  admin: SupabaseClient,
+  deps: WithdrawalRunDeps = defaultWithdrawalDeps(admin)
+): Promise<WithdrawalTickResult> {
+  const rows = await rpc<WorkRow[]>(admin, 'case_withdrawal_agent_work', {
+    p_limit: 20,
+  });
+  let asked = 0;
+  let failed = 0;
+  for (const row of rows ?? []) {
+    try {
+      let questions: AskedQuestion[];
+      if (row.step === 'ask_coordinator') {
+        const who = row.coordinator_id ?? row.requested_by;
+        const { questions: qs } = await interviewQuestions(admin, deps, row);
+        questions = qs.map((q) => ({
+          role: 'coordinator',
+          user: who,
+          question: q,
+        }));
+      } else {
+        questions = feedbackQuestions({
+          agentId: row.agent_id,
+          leaderId: row.leader_id,
+        });
+      }
+      await rpc<number>(admin, 'case_withdrawal_agent_ask', {
+        p_request: row.request_id,
+        p_step: row.step,
+        p_questions: questions,
+      });
+      asked += 1;
+    } catch (err) {
+      failed += 1;
+      const code = err instanceof Error ? err.message.slice(0, 200) : 'error';
+      console.error('[withdrawals] agent step failed:', row.request_id, code);
+      await admin
+        .rpc('case_withdrawal_agent_error', {
+          p_request: row.request_id,
+          p_error: code,
+        })
+        .then(
+          () => undefined,
+          () => undefined
+        );
+    }
+  }
+  return { asked, failed };
+}
+
+/** YYYY-MM-DD of `now` in Dubai (UTC+4, no daylight saving). */
+export function dubaiDay(now: Date): string {
+  return new Date(now.getTime() + 4 * 3_600_000).toISOString().slice(0, 10);
+}
+
+interface DueRow {
+  case_id: string;
+  agent_id: string;
+  coordinator_id: string | null;
+  leader_id: string | null;
+  contact_id: string | null;
+  submission_ref: string | null;
+  bank_code: string | null;
+  idle_days: number;
+  returning_today: boolean;
+}
+
+export interface FollowupRunResult {
+  workspaces: number;
+  checked: number;
+  digests: number;
+}
+
+export async function runDailyFollowups(
+  admin: SupabaseClient,
+  deps: WithdrawalRunDeps = defaultWithdrawalDeps(admin)
+): Promise<FollowupRunResult> {
+  const runs = await rpc<
+    Array<{
+      account_id: string;
+      idle_days: number;
+      channel_id: string | null;
+      digest_user_id: string | null;
+      run_on: string;
+    }>
+  >(admin, 'case_followup_claim_runs', {});
+  let checked = 0;
+  let digests = 0;
+  for (const run of runs ?? []) {
+    const day = String(run.run_on);
+    const due = await rpc<DueRow[]>(admin, 'case_followup_due', {
+      p_account: run.account_id,
+      p_idle_days: run.idle_days,
+      p_today: day,
+    });
+    const digest: DigestRow[] = [];
+    for (const d of due ?? []) {
+      try {
+        const since = new Date(
+          deps.now().getTime() - Math.max(d.idle_days, 1) * 86_400_000
+        );
+        const contact = (
+          await rpc<
+            Array<{
+              kind: ContactKind;
+              call_id: string | null;
+              at: string | null;
+            }>
+          >(admin, 'case_followup_contact', {
+            p_account: run.account_id,
+            p_contact: d.contact_id,
+            p_since: since.toISOString(),
+          })
+        )?.[0] ?? { kind: 'none' as const, call_id: null, at: null };
+        const c: DueCase = {
+          caseId: d.case_id,
+          agentId: d.agent_id,
+          leaderId: d.leader_id,
+          submissionRef: d.submission_ref,
+          bankCode: d.bank_code,
+          idleDays: d.idle_days,
+          returningToday: d.returning_today,
+        };
+        await rpc(admin, 'case_followup_record', {
+          p_account: run.account_id,
+          p_case: d.case_id,
+          p_day: day,
+          p_idle: d.idle_days,
+          p_kind: contact.kind,
+          p_call: contact.call_id,
+          p_questions: dailyQuestions(c, {
+            kind: contact.kind,
+            at: contact.at,
+          }),
+        });
+        checked += 1;
+        digest.push({
+          label: caseLabel(c),
+          idleDays: d.idle_days,
+          contact: contact.kind,
+          returningToday: d.returning_today,
+        });
+      } catch (err) {
+        console.error(
+          '[withdrawals] follow-up check failed:',
+          d.case_id,
+          err instanceof Error ? err.message.slice(0, 200) : 'error'
+        );
+      }
+    }
+    if (run.digest_user_id && run.channel_id) {
+      const sent = await sendToMember(admin, deps, {
+        accountId: run.account_id,
+        channelId: run.channel_id,
+        userId: run.digest_user_id,
+        text: digestMessage(day, digest),
+        key: `case-followup-digest:${run.account_id}:${day}`,
+      });
+      if (sent) digests += 1;
+    }
+  }
+  return { workspaces: runs?.length ?? 0, checked, digests };
+}
+
+function vars(fullName: string, day: string): StaffAlertVars {
+  const name = fullName.trim();
+  return {
+    name,
+    first_name: name.split(/\s+/)[0] ?? '',
+    count: '',
+    minimum: '',
+    time: '',
+    since: '',
+    date: day,
+    rule: 'Case follow-up',
+  };
+}
+
+async function sendToMember(
+  admin: SupabaseClient,
+  deps: WithdrawalRunDeps,
+  args: {
+    accountId: string;
+    channelId: string;
+    userId: string;
+    text: string;
+    key: string;
+    phone?: string | null;
+    name?: string | null;
+  }
+): Promise<boolean> {
+  let phone = args.phone ?? null;
+  let name = args.name ?? '';
+  if (!phone) {
+    const p = (
+      await rpc<Array<{ full_name: string | null; phone: string | null }>>(
+        admin,
+        'case_followup_person',
+        {
+          p_account: args.accountId,
+          p_user: args.userId,
+        }
+      )
+    )?.[0];
+    phone = p?.phone ?? null;
+    name = p?.full_name ?? '';
+  }
+  if (!phone) return false;
+  const channel =
+    (await deps.loadChannels(admin, args.accountId)).find(
+      (c) => c.id === args.channelId
+    ) ?? null;
+  const out = await deps.send({
+    accountId: args.accountId,
+    channel,
+    template: null,
+    phone,
+    messageText: args.text,
+    templateParams: [],
+    vars: vars(name ?? '', dubaiDay(deps.now())),
+    idempotencyKey: args.key,
+  });
+  if (out.outcome !== 'sent')
+    console.error('[withdrawals] staff WhatsApp not sent:', out.error);
+  return out.outcome === 'sent';
+}
+
+/** Sends each new question once to its person (claimed = marked, never resent). */
+export async function runQuestionNotifications(
+  admin: SupabaseClient,
+  deps: WithdrawalRunDeps = defaultWithdrawalDeps(admin)
+): Promise<{ sent: number; skipped: number }> {
+  const accounts = await rpc<
+    Array<{ account_id: string; channel_id: string | null }>
+  >(admin, 'case_followup_enabled_accounts', {});
+  let sent = 0;
+  let skipped = 0;
+  for (const a of accounts ?? []) {
+    if (!a.channel_id) continue;
+    const rows = await rpc<
+      Array<{
+        question_id: string;
+        asked_user: string;
+        full_name: string | null;
+        phone: string | null;
+        question: string;
+      }>
+    >(admin, 'case_questions_claim_notify', {
+      p_account: a.account_id,
+      p_limit: 50,
+    });
+    for (const q of rows ?? []) {
+      if (!q.phone) {
+        skipped += 1;
+        continue;
+      }
+      const ok = await sendToMember(admin, deps, {
+        accountId: a.account_id,
+        channelId: a.channel_id,
+        userId: q.asked_user,
+        phone: q.phone,
+        name: q.full_name,
+        key: `case-question:${q.question_id}`,
+        text: questionMessage({
+          firstName: (q.full_name ?? '').trim().split(/\s+/)[0] ?? '',
+          question: q.question,
+          link: `${deps.appUrl}/withdrawals`,
+        }),
+      }).catch(() => false);
+      if (ok) sent += 1;
+      else skipped += 1;
+    }
+  }
+  return { sent, skipped };
+}

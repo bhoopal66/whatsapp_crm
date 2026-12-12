@@ -57,6 +57,11 @@ import { runPersonalHistoryImportTick } from '@/lib/whatsapp/personal-history-im
 import { runPersonalGroupImportTick } from '@/lib/groups/personal-group-import';
 import { runReconnectReminders } from '@/lib/whatsapp/reconnect-reminders';
 import { runStaffAlerts } from '@/lib/staff-alerts/runner';
+import {
+  runDailyFollowups,
+  runQuestionNotifications,
+  runWithdrawalAgents,
+} from '@/lib/withdrawals/run';
 import { runStagedMediaSweep } from '@/lib/storage/staged-media-sweep';
 import { retentionRunner } from '@/lib/privacy/retention';
 import { runCaseReviewTick } from '@/lib/case-review/review';
@@ -1365,6 +1370,59 @@ function scheduleStaffAlerts() {
 }
 
 /**
+ * Withdrawal agents and the 9 o'clock follow-up (427): every minute, one
+ * run at a time. The agents write questions; the follow-up claims each
+ * workspace once a day after its run time (Dubai); the notifier sends each
+ * new question once to its person's WhatsApp. Never throws; a failure is
+ * only logged, per part, so one part's failure never stops the others.
+ */
+const withdrawalsDue = everyInterval(60_000);
+const withdrawalsOnce = singleFlight(
+  async () => {
+    const admin = supabaseAdmin();
+    const parts: Record<string, unknown> = {};
+    for (const [name, run] of [
+      ['agents', () => runWithdrawalAgents(admin)],
+      ['followups', () => runDailyFollowups(admin)],
+      ['notify', () => runQuestionNotifications(admin)],
+    ] as const) {
+      try {
+        parts[name] = await run();
+      } catch (err) {
+        console.error(
+          `[automations-cron] withdrawals ${name} failed:`,
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
+    return parts;
+  },
+  null,
+  { staleAfterMs: 10 * 60_000 }
+);
+
+function scheduleWithdrawals() {
+  try {
+    if (!withdrawalsDue()) return;
+    after(async () => {
+      try {
+        await withdrawalsOnce();
+      } catch (err) {
+        console.error(
+          '[automations-cron] withdrawals failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the withdrawals:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * The personal-number history import (one slice per tick) rides along at
  * most once a minute per process, inside after(). The slice stops taking
  * chats after 40 s, which fits the 45 s the other long jobs (PBX) allow
@@ -1715,6 +1773,7 @@ export async function GET(request: Request) {
   schedulePersonalImports();
   scheduleReconnectReminders();
   scheduleStaffAlerts();
+  scheduleWithdrawals();
   scheduleWaHistoryHousekeeping();
   scheduleHrSweep();
   scheduleDeskTrayEscalation();

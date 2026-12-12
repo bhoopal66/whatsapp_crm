@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   ListChecks,
   ListOrdered,
+  MessageCircleQuestionMark,
   MessageSquare,
   MessagesSquare,
   Phone,
@@ -212,6 +213,12 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/dashboard', labelKey: 'dashboard', icon: LayoutDashboard },
       // My worklist (029c): read-only ranked list, open to every staff role.
       { href: '/worklist', labelKey: 'worklist', icon: ListOrdered },
+      // Case questions (427): what the withdrawal and follow-up agents ask me.
+      {
+        href: '/withdrawals',
+        labelKey: 'caseQuestions',
+        icon: MessageCircleQuestionMark,
+      },
       // A person's own Team-activity figures against the send limits,
       // their blocked sends and unlock requests (migration 205). Sits
       // beside the worklist: it is the agent's own daily page. The

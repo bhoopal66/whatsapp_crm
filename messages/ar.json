@@ -362,7 +362,8 @@
     "agentActivity": "نشاط المساعد",
     "copilot": "المساعد الذكي",
     "meetingNotes": "ملاحظات الاجتماعات",
-    "agentResults": "نتائج الموظفين"
+    "agentResults": "نتائج الموظفين",
+    "caseQuestions": "أسئلة الحالات"
   },
   "Header": {
     "dashboard": "لوحة المعلومات",
@@ -426,7 +427,8 @@
     "copilot": "المساعد الذكي",
     "meetingNotes": "ملاحظات الاجتماعات",
     "myWhatsAppDisconnected": "انقطع اتصال WhatsApp",
-    "myWhatsAppDisconnectedHint": "انقطع اتصال WhatsApp. هاتفك لم يعد مرتبطًا: انقر لمسح رمز QR مرة أخرى."
+    "myWhatsAppDisconnectedHint": "انقطع اتصال WhatsApp. هاتفك لم يعد مرتبطًا: انقر لمسح رمز QR مرة أخرى.",
+    "caseQuestions": "أسئلة الحالات"
   },
   "Notifications": {
     "title": "الإشعارات",
@@ -16734,5 +16736,58 @@
       "ai_failed": "تعذّر على الذكاء الاصطناعي الإجابة هذه المرة. حاول مرة أخرى.",
       "generic": "تعذّر على مساعد الموظفين الإجابة. حاول مرة أخرى."
     }
+  },
+  "Withdrawals": {
+    "caseTitle": "انسحاب العميل",
+    "state": {
+      "interview": "الوكيل يستجوب المنسق",
+      "feedback": "جمع ملاحظات مسؤول العلاقة وقائد الفريق",
+      "awaiting_leader": "بانتظار قائد الفريق",
+      "approved": "تمت الموافقة: جاهز للإرسال",
+      "rejected": "مرفوض",
+      "submitted": "تم الإرسال: بانتظار Compass",
+      "applied": "مسجل في Compass",
+      "cancelled": "ملغى"
+    },
+    "reasonLine": "السبب: {reason}",
+    "decisionLine": "ملاحظة قائد الفريق: {note}",
+    "syncError": "رفض Compass المحاولة الأخيرة: {error}. ستتم إعادة المحاولة تلقائيًا.",
+    "askedRole": {
+      "coordinator": "المنسق",
+      "agent": "مسؤول العلاقة",
+      "team_lead": "قائد الفريق"
+    },
+    "notAnswered": "لم تتم الإجابة بعد",
+    "reasonPlaceholder": "لماذا ينسحب العميل؟ (10 أحرف على الأقل)",
+    "ask": "طلب الانسحاب",
+    "askHelp": "سيطرح الوكلاء أسئلة عليك وعلى مسؤول العلاقة وقائد الفريق. لا يسجل Compass الانسحاب إلا بعد موافقة قائد الفريق وإرسالك.",
+    "notePlaceholder": "ملاحظتك (مطلوبة للرفض)",
+    "approve": "الموافقة على الانسحاب",
+    "reject": "رفض",
+    "submit": "إرسال إلى Compass",
+    "submitHelp": "يسجل Compass انسحاب العميل خلال دقائق.",
+    "cancel": "إلغاء الطلب",
+    "failed": "حدث خطأ. حاول مرة أخرى.",
+    "saved": "تم الحفظ",
+    "pageTitle": "أسئلة الحالات",
+    "pageHelp": "أسئلة يحتاج وكلاء الانسحاب والمتابعة اليومية إلى إجابتك عنها. أجب عن كل سؤال في اليوم نفسه.",
+    "none": "لا توجد أسئلة بانتظارك.",
+    "purpose": {
+      "withdrawal_interview": "انسحاب: المنسق",
+      "withdrawal_feedback": "انسحاب: ملاحظات",
+      "daily_followup": "متابعة يومية",
+      "no_contact": "لم يتم التواصل",
+      "abroad_return": "موعد عودة العميل"
+    },
+    "openCase": "فتح الحالة",
+    "answerPlaceholder": "إجابتك",
+    "answer": "إرسال الإجابة",
+    "abroadLabel": "العميل خارج الإمارات؟ تاريخ العودة المتوقع:",
+    "abroadSave": "حفظ تاريخ العودة",
+    "verifyHelp": "استمع إلى تسجيل المكالمة أولًا.",
+    "openCalls": "فتح المكالمات",
+    "verifyNote": "ما أظهره التسجيل (مطلوب إذا لم يتم التحقق)",
+    "verified": "تم التحقق من المكالمة",
+    "notVerified": "لم يتم التحقق"
   }
 }

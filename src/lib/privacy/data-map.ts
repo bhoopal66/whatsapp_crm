@@ -997,6 +997,30 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     reason: KYC,
     exported: false,
   },
+  // 427: customer-withdrawal requests (reason, decisions), the agents'
+  // questions to staff with their answers (may describe the customer), and
+  // the daily follow-up checks. Part of the bank case record.
+  case_withdrawal_requests: {
+    link: 'case',
+    class: 'content',
+    erase: 'retain',
+    reason: KYC,
+    exported: false,
+  },
+  case_agent_questions: {
+    link: 'case',
+    class: 'content',
+    erase: 'retain',
+    reason: KYC,
+    exported: false,
+  },
+  case_followup_checks: {
+    link: 'case',
+    class: 'identifier',
+    erase: 'retain',
+    reason: KYC,
+    exported: false,
+  },
   // Case CSAT (246): the rating requests and the customer's 1-5 ratings
   case_csat_requests: {
     link: 'contact',
@@ -1311,6 +1335,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // (ON DELETE CASCADE).
             'automation_time_runs',
             'case_review_queue',
+            // 427: the daily follow-up's switch, run time and digest person.
+            'case_followup_settings',
             'ai_transfer_basis',
             'ai_transfer_log',
             // 255: the chat tag change log holds ids and a time only

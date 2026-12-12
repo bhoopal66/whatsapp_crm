@@ -362,7 +362,8 @@
     "agentActivity": "Agent activity",
     "copilot": "Copilot",
     "meetingNotes": "Meeting notes",
-    "agentResults": "Agent results"
+    "agentResults": "Agent results",
+    "caseQuestions": "Case questions"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -426,7 +427,8 @@
     "copilot": "Copilot",
     "meetingNotes": "Meeting notes",
     "myWhatsAppDisconnected": "WhatsApp disconnected",
-    "myWhatsAppDisconnectedHint": "WhatsApp disconnected. Your phone is no longer linked: click to scan the QR code again."
+    "myWhatsAppDisconnectedHint": "WhatsApp disconnected. Your phone is no longer linked: click to scan the QR code again.",
+    "caseQuestions": "Case questions"
   },
   "Notifications": {
     "title": "Notifications",
@@ -16734,5 +16736,58 @@
       "ai_failed": "The AI couldn't answer this time. Try again.",
       "generic": "The staff assistant couldn't answer. Try again."
     }
+  },
+  "Withdrawals": {
+    "caseTitle": "Customer withdrawal",
+    "state": {
+      "interview": "Agent questioning the coordinator",
+      "feedback": "Collecting RO and team leader feedback",
+      "awaiting_leader": "Waiting for the team leader",
+      "approved": "Approved: ready to submit",
+      "rejected": "Rejected",
+      "submitted": "Submitted: waiting for Compass",
+      "applied": "Recorded in Compass",
+      "cancelled": "Cancelled"
+    },
+    "reasonLine": "Reason: {reason}",
+    "decisionLine": "Team leader's note: {note}",
+    "syncError": "Compass refused the last attempt: {error}. It is retried automatically.",
+    "askedRole": {
+      "coordinator": "Coordinator",
+      "agent": "RO",
+      "team_lead": "Team leader"
+    },
+    "notAnswered": "Not answered yet",
+    "reasonPlaceholder": "Why is the customer withdrawing? (at least 10 characters)",
+    "ask": "Ask to withdraw",
+    "askHelp": "Agents will question you, the RO and the team leader. Compass records the withdrawal only after the team leader approves and you submit.",
+    "notePlaceholder": "Your note (needed to reject)",
+    "approve": "Approve withdrawal",
+    "reject": "Reject",
+    "submit": "Submit to Compass",
+    "submitHelp": "Compass records Customer Withdrawn within a few minutes.",
+    "cancel": "Cancel request",
+    "failed": "Something went wrong. Try again.",
+    "saved": "Saved",
+    "pageTitle": "Case questions",
+    "pageHelp": "Questions the withdrawal and daily follow-up agents need you to answer. Answer every one the same day.",
+    "none": "No questions are waiting for you.",
+    "purpose": {
+      "withdrawal_interview": "Withdrawal: coordinator",
+      "withdrawal_feedback": "Withdrawal: feedback",
+      "daily_followup": "Daily follow-up",
+      "no_contact": "No contact made",
+      "abroad_return": "Customer due back"
+    },
+    "openCase": "Open case",
+    "answerPlaceholder": "Your answer",
+    "answer": "Send answer",
+    "abroadLabel": "Customer not in the UAE? Expected return date:",
+    "abroadSave": "Save return date",
+    "verifyHelp": "Listen to the call recording first.",
+    "openCalls": "Open calls",
+    "verifyNote": "What the recording showed (needed if not verified)",
+    "verified": "Call verified",
+    "notVerified": "Not verified"
   }
 }
