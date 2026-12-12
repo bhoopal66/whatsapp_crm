@@ -1,0 +1,153 @@
+-- Behavioural regression suite for migration 424: the SQL that still
+-- treated Approved as closing after 423. The status map refuses a status
+-- 423 closes on, a closing target and Approved (never a target); a rule's
+-- advance into a closing stage is FINAL_STAGE (never the raw
+-- cases_closed_when_final 23514) and an open Approved case is not
+-- refused as closed; File ready refuses Funded; an Unfunded close from
+-- Compass drops an outcome reason; a macro may set Unfunded; CSAT asks
+-- once across Approved -> Funded. One statement, rolled back by a
+-- sentinel (as verify-case-funded-unfunded.sql); every row is read back
+-- in a statement after the call that wrote it.
+
+DO $verify$
+DECLARE
+  u_owner  UUID := '00000000-0000-4000-8000-000000424001';
+  u_agent  UUID := '00000000-0000-4000-8000-000000424002';
+  a_acct   UUID;
+  w1       UUID;
+  ct       UUID;
+  g        UUID[] := '{}';
+  k        UUID[] := '{}';
+  j        JSONB;
+  st       TEXT;
+  i        INT;
+  n        INT := 0;
+  failed   TEXT[] := '{}';
+BEGIN
+  BEGIN
+  EXECUTE $fn$
+    CREATE FUNCTION pg_temp.vf_ok(p_cond boolean, p_name text)
+    RETURNS text LANGUAGE sql AS $body$ SELECT CASE WHEN p_cond IS TRUE THEN NULL ELSE p_name END $body$
+  $fn$;
+  -- Run a statement: 'ok', or 'ERROR <sqlstate> <hint or constraint>'.
+  EXECUTE $fn$
+    CREATE FUNCTION pg_temp.vf_try(p_sql text)
+    RETURNS text LANGUAGE plpgsql AS $body$
+    DECLARE h text; c text;
+    BEGIN
+      EXECUTE p_sql;
+      RETURN 'ok';
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS h = PG_EXCEPTION_HINT, c = CONSTRAINT_NAME;
+      RETURN 'ERROR ' || SQLSTATE || ' ' || coalesce(nullif(h, ''), nullif(c, ''), '-');
+    END $body$
+  $fn$;
+
+  -- ---------- fixture ----------
+  INSERT INTO auth.users (id, email) VALUES
+    (u_owner, 'vf424-owner@example.invalid'), (u_agent, 'vf424-agent@example.invalid')
+  ON CONFLICT DO NOTHING;
+  SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_owner;
+  IF a_acct IS NULL THEN
+    RAISE EXCEPTION 'fixture: auth.users trigger did not provision an account';
+  END IF;
+  UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id = u_agent;
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
+  VALUES (u_owner, a_acct, 'whapi', 'VF424-A1', 'x', 'connected', true) RETURNING id INTO w1;
+  INSERT INTO case_banks (account_id, code, name) VALUES (a_acct, 'ENBD', 'Emirates NBD'), (a_acct, 'VF424X', 'Funded early')
+  ON CONFLICT DO NOTHING;
+  -- Funded right after an open custom stage.
+  INSERT INTO case_bank_stages (account_id, bank_code, position, stage)
+  SELECT a_acct, 'VF424X', o, s FROM unnest(ARRAY['Interested', 'Data collection', 'Review', 'Submitted', 'Bank check',
+    'Funded', 'Approved', 'Unfunded', 'Declined', 'Withdrawn', 'Closed']) WITH ORDINALITY x(s, o);
+  SET CONSTRAINTS ALL IMMEDIATE;
+  FOR i IN 1 .. 5 LOOP
+    INSERT INTO contacts (account_id, user_id, phone, name)
+    VALUES (a_acct, u_agent, '97150042400' || i, 'VF424 ' || i) RETURNING id INTO ct;
+    g := g || (SELECT x.group_id FROM sg_open(a_acct, 'VF424-' || i, ct, w1, 'case ' || i, NULL,
+                 jsonb_build_array(jsonb_build_object('user_id', u_agent, 'label', 'agent')), NULL) x);
+    k := k || (SELECT x.case_id FROM case_open(g[i], CASE WHEN i = 2 THEN 'VF424X' ELSE 'ENBD' END, NULL, 'Card', NULL, NULL) x);
+  END LOOP;
+  IF array_position(k, NULL) IS NOT NULL OR array_length(k, 1) IS DISTINCT FROM 5 THEN
+    RAISE EXCEPTION 'fixture: five cases were not opened';
+  END IF;
+
+  -- ---------- 1. Status map (151) ----------
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    pg_temp.vf_try(format('SELECT case_status_map_set(%L, ''To Submit'', ''Funded'', ''admin'', NULL)', u_owner)) = 'ERROR 23514 STAGE_NOT_ALLOWED'
+    AND pg_temp.vf_try(format('SELECT case_status_map_set(%L, ''To Submit'', ''Unfunded'', ''admin'', NULL)', u_owner)) = 'ERROR 23514 STAGE_NOT_ALLOWED',
+    'a status was mapped to Funded or Unfunded');
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    pg_temp.vf_try(format('SELECT case_status_map_set(%L, ''Terminated'', ''Submitted'', ''admin'', NULL)', u_owner)) = 'ERROR 23514 STATUS_FINAL'
+    AND pg_temp.vf_try(format('SELECT case_status_map_set(%L, ''funded'', ''Submitted'', ''admin'', NULL)', u_owner)) = 'ERROR 23514 STATUS_FINAL',
+    'a status 423 closes on was mapped');
+  st := pg_temp.vf_try(format('SELECT case_status_map_set(%L, ''Sanctioned'', ''Approved'', ''admin'', NULL)', u_owner));
+  n := n + 1; failed := failed || pg_temp.vf_ok(st = 'ERROR 23514 STAGE_NOT_ALLOWED'
+    AND NOT EXISTS (SELECT 1 FROM case_status_stage_map WHERE account_id = a_acct AND status_key = 'SANCTIONED')
+    AND NOT ('Approved' = ANY (case_status_map_targets(a_acct))) AND NOT ('Funded' = ANY (case_status_map_targets(a_acct))),
+    format('a status was mapped to Approved, or Approved was offered as a target (%s)', st));
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    pg_temp.vf_try(format('INSERT INTO case_status_stage_map (account_id, status_key, status_label, stage, source) VALUES (%L, ''X'', ''x'', ''Funded'', ''admin'')', a_acct))
+      = 'ERROR 23514 case_status_stage_map_stage_not_final',
+    'the map table took a closing stage');
+
+  -- ---------- 2. Rule advance (214) ----------
+  PERFORM case_set_stage(k[2], u_owner, 'Bank check');
+  st := pg_temp.vf_try(format('SELECT case_rule_act_advance_stage(%L, now())', k[2]));
+  n := n + 1; failed := failed || pg_temp.vf_ok(st = 'ERROR 23514 FINAL_STAGE'
+    AND EXISTS (SELECT 1 FROM cases WHERE id = k[2] AND stage = 'Bank check' AND closed_at IS NULL),
+    format('advancing into Funded after an open stage was not FINAL_STAGE (%s)', st));
+  PERFORM case_set_stage(k[3], u_owner, 'Approved');
+  st := pg_temp.vf_try(format('SELECT case_rule_act_advance_stage(%L, now())', k[3]));
+  n := n + 1; failed := failed || pg_temp.vf_ok(st = 'ERROR 23514 FINAL_STAGE'
+    AND EXISTS (SELECT 1 FROM cases WHERE id = k[3] AND stage = 'Approved' AND closed_at IS NULL),
+    format('an open Approved case advanced into Funded (%s)', st));
+
+  -- ---------- 3. File ready stages (181) ----------
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    pg_temp.vf_try(format('SELECT case_settings_set_files_ready_stages(%L, %L, ''Under review'', ''Funded'')', u_owner, a_acct)) = 'ERROR 23514 SETTING_INVALID'
+    AND pg_temp.vf_try(format('SELECT case_settings_set_files_ready_stages(%L, %L, ''Submitted'', ''Under review'')', u_owner, a_acct)) = 'ok',
+    'File ready took Funded, or refused two open stages');
+
+  -- ---------- 4. Unfunded close with a reason (sync) ----------
+  j := case_sync_from_submission(g[4], now(), '{"stage": "Unfunded", "outcome_code": "CREDIT_POLICY"}');
+  n := n + 1; failed := failed || pg_temp.vf_ok((j ->> 'applied')::boolean AND j -> 'rejected' = '[]'::jsonb
+    AND EXISTS (SELECT 1 FROM cases WHERE id = k[4] AND stage = 'Unfunded' AND outcome = 'Unfunded' AND closed_at IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM case_outcome_reasons WHERE case_id = k[4]),
+    format('an Unfunded close with a reason did not close cleanly (%s)', j));
+  j := case_sync_from_submission(g[5], now(), '{"stage": "Declined", "outcome_code": "CREDIT_POLICY"}');
+  n := n + 1; failed := failed || pg_temp.vf_ok(j -> 'rejected' = '[]'::jsonb
+    AND EXISTS (SELECT 1 FROM case_outcome_reasons WHERE case_id = k[5] AND reason_code = 'CREDIT_POLICY'),
+    format('a Declined close lost its reason (%s)', j));
+
+  -- ---------- 5. Macros (186) ----------
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    pg_temp.vf_try($q$SELECT case_macro_validate_actions('[{"kind": "set_stage", "stage": "Unfunded", "outcome": "Unfunded"}]')$q$) = 'ok'
+    AND pg_temp.vf_try($q$SELECT case_macro_validate_actions('[{"kind": "set_stage", "stage": "X", "outcome": "Lost"}]')$q$) <> 'ok',
+    'a macro could not set the outcome Unfunded, or took any outcome');
+
+  -- ---------- 6. CSAT once across Approved -> Funded (246/281) ----------
+  st := pg_temp.vf_try(format('SELECT case_csat_settings_set(%L, %L, true, true, true, ''case_csat_submitted'', ''case_csat_approved'', ''en'', 7, 9, 20, NULL)', u_owner, a_acct));
+  PERFORM case_set_stage(k[1], u_owner, 'Approved');
+  n := n + 1; failed := failed || pg_temp.vf_ok(st = 'ok'
+    AND (SELECT count(*) FROM case_csat_requests WHERE case_id = k[1] AND trigger = 'approved') = 1,
+    format('CSAT (%s) did not ask once on reaching Approved', st));
+  st := pg_temp.vf_try(format('SELECT case_set_stage(%L, %L, ''Funded'', ''Approved'')', k[1], u_owner));
+  n := n + 1; failed := failed || pg_temp.vf_ok(st = 'ok'
+    AND (SELECT count(*) FROM case_csat_requests WHERE case_id = k[1]) = 1
+    AND EXISTS (SELECT 1 FROM cases WHERE id = k[1] AND stage = 'Funded' AND closed_at IS NOT NULL),
+    format('Approved -> Funded failed or asked CSAT twice (%s)', st));
+
+  RAISE EXCEPTION USING ERRCODE = 'ZT424', MESSAGE = 'verify-case-funded-followups rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT424' THEN
+    NULL;
+  END;
+
+  failed := array_remove(failed, NULL);
+  IF array_length(failed, 1) > 0 THEN
+    RAISE EXCEPTION 'case funded follow-ups verification: % of % checks failed: %',
+      array_length(failed, 1), n, array_to_string(failed, ' | ');
+  END IF;
+  RAISE NOTICE 'case funded follow-ups verification passed (% checks)', n;
+END
+$verify$;
