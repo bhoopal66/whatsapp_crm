@@ -16,19 +16,32 @@ export const CASE_ROLES: readonly CaseRole[] = [
   'agent',
 ];
 
-/** 122's `cases_closed_when_final`: a case at one of these is closed. */
+/**
+ * 423's case_stage_is_final (and `cases_closed_when_final`): a case at one
+ * of these is closed. Approved is open since 423 (the owner, 2026-12-12),
+ * bar a legacy approval closed there before it: read `closedAt`, not the
+ * stage, to tell whether a case is closed. access.test.ts reads 423.
+ */
 export const FINAL_STAGES: readonly string[] = [
-  'Approved',
+  'Funded',
+  'Unfunded',
   'Declined',
   'Withdrawn',
   'Closed',
 ];
-/** 122's `cases_outcome_valid`: the stages that set an outcome. */
-export const OUTCOME_STAGES: readonly string[] = [
-  'Approved',
-  'Declined',
-  'Withdrawn',
-];
+/**
+ * 423's case_outcome_for_stage: the outcome closing at a stage sets.
+ * Funded is the win, so its outcome is Approved; Closed keeps the
+ * previous one. access.test.ts reads 423.
+ */
+export const STAGE_OUTCOMES: Readonly<Record<string, string>> = {
+  Funded: 'Approved',
+  Unfunded: 'Unfunded',
+  Declined: 'Declined',
+  Withdrawn: 'Withdrawn',
+};
+/** The stages that set an outcome: the keys of STAGE_OUTCOMES (423). */
+export const OUTCOME_STAGES: readonly string[] = Object.keys(STAGE_OUTCOMES);
 
 export type CasePriority = 'low' | 'normal' | 'high' | 'urgent';
 export const PRIORITIES: readonly CasePriority[] = [

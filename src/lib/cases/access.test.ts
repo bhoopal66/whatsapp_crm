@@ -13,7 +13,13 @@ import {
   isManagedExternally,
 } from './access';
 import { BANK_DASHBOARD_REFUSALS } from './dashboard';
-import { CASE_REFUSALS, CASE_ROLES } from './types';
+import {
+  CASE_REFUSALS,
+  CASE_ROLES,
+  FINAL_STAGES,
+  OUTCOME_STAGES,
+  STAGE_OUTCOMES,
+} from './types';
 
 const SQL = readFileSync(
   join(process.cwd(), 'supabase/migrations/122_cases.sql'),
@@ -176,6 +182,18 @@ describe('isManagedExternally matches migration 134', () => {
     );
   });
 
+  it("423's restated case_set_stage keeps the lock", () => {
+    const sql423 = readFileSync(
+      join(process.cwd(), 'supabase/migrations/423_case_funded_unfunded.sql'),
+      'utf8'
+    );
+    const start = sql423.indexOf('FUNCTION public.case_set_stage(');
+    expect(start).toBeGreaterThan(-1);
+    const open = sql423.indexOf('$function$', start);
+    const close = sql423.indexOf('$function$', open + 10);
+    expect(sql423.slice(open, close)).toContain(LOCK);
+  });
+
   it('is on only for a submitted case of an account with the setting on', () => {
     const on = { managedExternally: true };
     const off = { managedExternally: false };
@@ -183,5 +201,56 @@ describe('isManagedExternally matches migration 134', () => {
     expect(isManagedExternally(on, { groupId: null })).toBe(false);
     expect(isManagedExternally(off, { groupId: 'g' })).toBe(false);
     expect(isManagedExternally(null, { groupId: 'g' })).toBe(false);
+  });
+});
+
+describe('stage and outcome mirrors match migration 423', () => {
+  const SQL423 = readFileSync(
+    join(process.cwd(), 'supabase/migrations/423_case_funded_unfunded.sql'),
+    'utf8'
+  );
+  const fn = (name: string): string => {
+    const m = new RegExp(
+      `FUNCTION public\\.${name}\\(p_stage text\\)[\\s\\S]*?\\$\\$([\\s\\S]*?)\\$\\$`
+    ).exec(SQL423);
+    if (!m) throw new Error(`${name} not in 423`);
+    return m[1]!;
+  };
+  const list = (s: string): string[] =>
+    [...s.matchAll(/'([A-Za-z ]+)'/g)].map((m) => m[1]!);
+  const check = (name: string): string => {
+    const m = new RegExp(`ADD CONSTRAINT ${name}\\s+CHECK ([\\s\\S]*?);`).exec(
+      SQL423
+    );
+    if (!m) throw new Error(`${name} not in 423`);
+    return m[1]!;
+  };
+
+  it('FINAL_STAGES are case_stage_is_final', () => {
+    const m = /p_stage IN \(([^)]*)\)/.exec(fn('case_stage_is_final'));
+    expect(list(m![1]!)).toEqual([...FINAL_STAGES]);
+  });
+
+  it('STAGE_OUTCOMES are the arms of case_outcome_for_stage', () => {
+    const arms = Object.fromEntries(
+      [
+        ...fn('case_outcome_for_stage').matchAll(
+          /WHEN '([^']+)'\s+THEN '([^']+)'/g
+        ),
+      ].map((m) => [m[1], m[2]])
+    );
+    expect(arms).toEqual(STAGE_OUTCOMES);
+    expect([...OUTCOME_STAGES].sort()).toEqual(Object.keys(arms).sort());
+  });
+
+  it('the CHECKs agree: closed when final, outcomes valid', () => {
+    const closed = /stage IN \(([^)]*)\)/.exec(
+      check('cases_closed_when_final')
+    );
+    expect(list(closed![1]!)).toEqual([...FINAL_STAGES]);
+    const valid = /outcome IN \(([^)]*)\)/.exec(check('cases_outcome_valid'));
+    expect(new Set(list(valid![1]!))).toEqual(
+      new Set(Object.values(STAGE_OUTCOMES))
+    );
   });
 });
