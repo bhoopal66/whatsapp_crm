@@ -29,6 +29,8 @@ const DEFAULTS = [
   'Query raised',
   'Query answered',
   'Approved',
+  'Funded',
+  'Unfunded',
   'Declined',
   'Withdrawn',
   'Closed',
@@ -64,7 +66,7 @@ describe('removeStage', () => {
   });
 });
 
-describe('validateStages (mirrors 122/130 case_bank_stages_check)', () => {
+describe('validateStages (mirrors 423 case_bank_stages_check)', () => {
   it('accepts the default list and a shorter valid one', () => {
     expect(validateStages(DEFAULTS)).toBeNull();
     expect(
@@ -72,6 +74,8 @@ describe('validateStages (mirrors 122/130 case_bank_stages_check)', () => {
         ...PRESUB,
         'New',
         'Approved',
+        'Funded',
+        'Unfunded',
         'Declined',
         'Withdrawn',
         'Closed',
@@ -136,8 +140,15 @@ describe('validateStages (mirrors 122/130 case_bank_stages_check)', () => {
       expect(validateStages(list)).toEqual({ kind: 'presubRequired' });
   });
 
-  it('refuses a list missing any of the four finals', () => {
-    for (const final of ['Approved', 'Declined', 'Withdrawn', 'Closed']) {
+  it('refuses a list missing any of the six required stages', () => {
+    for (const final of [
+      'Approved',
+      'Funded',
+      'Unfunded',
+      'Declined',
+      'Withdrawn',
+      'Closed',
+    ]) {
       const list = DEFAULTS.filter((s) => s !== final);
       expect(validateStages(list)).toEqual({
         kind: 'missingFinal',

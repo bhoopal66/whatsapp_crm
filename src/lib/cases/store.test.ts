@@ -251,11 +251,15 @@ describe('setStage', () => {
   it('no ender: p_claim false, NO_DEPS on a final move, no claim calls', async () => {
     const { db, store } = setup({
       script: {
-        case_set_stage: stageRow({ end_group: false, claim_token: null }),
+        case_set_stage: stageRow({
+          to_stage: 'Funded',
+          end_group: false,
+          claim_token: null,
+        }),
       },
       ender: null,
     });
-    const r = await store.setStage(CASE, ACTOR, 'Approved');
+    const r = await store.setStage(CASE, ACTOR, 'Funded');
     expect(db.of('case_set_stage')[0]!.p_claim).toBe(false);
     expect(r.groupEnd).toEqual({
       groupEnded: false,

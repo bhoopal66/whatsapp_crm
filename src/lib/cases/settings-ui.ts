@@ -11,9 +11,15 @@
 
 import { PRESUB_STAGES } from './ui';
 
-/** 122's final stages, spelled as the database requires. */
-export const FINAL_STAGES = [
+/**
+ * The six stages every bank list must hold, spelled as 423's
+ * `case_bank_stages_check` requires (and none may be the first stage after
+ * the pre-submission ones). Approved is an open stage since 423.
+ */
+export const REQUIRED_BANK_STAGES = [
   'Approved',
+  'Funded',
+  'Unfunded',
   'Declined',
   'Withdrawn',
   'Closed',
@@ -102,12 +108,12 @@ export function validateStages(stages: readonly string[]): StageProblem | null {
     if (seen.has(name)) return { kind: 'duplicate', stage: name };
     seen.add(name);
   }
-  // The first submission stage (position 4) must not be a final stage.
-  const finalsLower = FINAL_STAGES.map((f) => f.toLowerCase());
+  // The first submission stage (position 4) must not be one of the required stages.
+  const finalsLower = REQUIRED_BANK_STAGES.map((f) => f.toLowerCase());
   const firstSubmission = names[PRESUB_STAGES.length];
   if (firstSubmission && finalsLower.includes(firstSubmission.toLowerCase()))
     return { kind: 'firstFinal', stage: firstSubmission };
-  for (const final of FINAL_STAGES) {
+  for (const final of REQUIRED_BANK_STAGES) {
     if (names.includes(final)) continue;
     if (names.some((n) => n.toLowerCase() === final.toLowerCase()))
       return { kind: 'finalSpelling', stage: final };

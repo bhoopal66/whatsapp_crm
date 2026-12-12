@@ -45,7 +45,7 @@ describe('GET /api/v1/case-stages', () => {
         bank: 'FAB',
         stages: ['Interested', 'Approved'],
         presubmission: ['Interested', 'Data collection', 'Review'],
-        final: ['Approved', 'Declined', 'Withdrawn', 'Closed'],
+        final: ['Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed'],
       },
     });
     expect(m.rpc).toHaveBeenCalledWith('case_stages_for_bank', {

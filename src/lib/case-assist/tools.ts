@@ -10,9 +10,12 @@
  *
  * Nothing here sends to a customer: "Request missing documents" messages
  * the customer in the case's group, so it stays the person's own button.
- * A final stage (Approved, Declined, Withdrawn, Closed) closes the case
- * and its WhatsApp group, so the Assistant never proposes one. Every
- * call runs `supervised`: a WRITE waits for the person's Confirm.
+ * A final stage (`FINAL_STAGES`: Funded, Unfunded, Declined, Withdrawn,
+ * Closed) closes the case and its WhatsApp group, so the Assistant never
+ * proposes one. Approved is an ordinary open stage since 423 (only
+ * Funded / Unfunded close an approval); whether a case is closed is its
+ * `closedAt`, never its stage. Every call runs `supervised`: a WRITE
+ * waits for the person's Confirm.
  *
  * The parsers are strict (exact keys, exact types): the run route
  * re-reads what the browser sends back, and the guard compares its hash

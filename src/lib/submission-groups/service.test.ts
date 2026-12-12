@@ -550,7 +550,7 @@ const opened = async (s: ReturnType<typeof setup>, ref = 'S-1') => {
 };
 const due = (groupId: string) => ({
   groupId,
-  status: 'approved',
+  status: 'funded',
   lastActivityAt: new Date(),
   idleDays: null,
   now: new Date(),
@@ -1517,7 +1517,7 @@ describe('SubmissionGroupService.endIfDue / sweep / archive', () => {
     await s.svc.sendFromCrm({ groupId: g.id, userId: 'ali', text: 'last' });
     expect(during).toEqual({
       ended: true,
-      reason: 'FINAL_STATUS:APPROVED',
+      reason: 'FINAL_STATUS:FUNDED',
       closed: false,
       closeError: null,
       closeDeferred: true,
@@ -1822,7 +1822,7 @@ describe('a submission without a WhatsApp group (136, waMode none)', () => {
     const r = await s.svc.endIfDue(due(g.id));
     expect(r).toEqual({
       ended: true,
-      reason: 'FINAL_STATUS:APPROVED',
+      reason: 'FINAL_STATUS:FUNDED',
       closed: false,
       closeError: null,
       closeDeferred: false,
@@ -2043,7 +2043,7 @@ describe('the 2-day close hold (170)', () => {
     s.store.holds.set(g.id, new Date('2026-11-05T10:00:00Z'));
     expect(await s.svc.endIfDue(due(g.id))).toEqual({
       ended: true,
-      reason: 'FINAL_STATUS:APPROVED',
+      reason: 'FINAL_STATUS:FUNDED',
       closed: false,
       closeError: null,
       closeDeferred: true,

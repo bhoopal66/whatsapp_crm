@@ -4,7 +4,12 @@
  * dialogs and the tabs share. No React, no I/O: the components own those.
  */
 
-import { FINAL_STAGES, OUTCOME_STAGES, PRIORITIES } from './types';
+import {
+  FINAL_STAGES,
+  OUTCOME_STAGES,
+  PRIORITIES,
+  STAGE_OUTCOMES,
+} from './types';
 import { isPresubStage } from './ui';
 import type { CasePriority, CaseRole } from './types';
 
@@ -302,12 +307,12 @@ export function docStatusLocked(status: string, locked: boolean): boolean {
   return locked && (status === 'received' || status === 'rejected');
 }
 
-/** A final stage closes the case (122's `cases_closed_when_final`). */
+/** A final stage closes the case (423's case_stage_is_final). */
 export function isFinalStage(stage: string): boolean {
   return FINAL_STAGES.includes(stage);
 }
 
-/** Moves that carry an outcome (122's `cases_outcome_valid`). */
+/** Moves that carry an outcome (423's case_outcome_for_stage). */
 export function isOutcomeStage(stage: string): boolean {
   return OUTCOME_STAGES.includes(stage);
 }
@@ -337,19 +342,24 @@ export function reasonOwed(
 }
 
 /**
- * The stages the move dialog offers, mirroring 130's case_set_stage:
- * nothing from Closed; only Closed from Approved / Declined / Withdrawn;
+ * The stages the move dialog offers, mirroring 423's case_set_stage:
+ * nothing from Closed; only Closed from any other closed case (a final
+ * stage, or a legacy approval closed at Approved before 423 made that
+ * stage open, so read `closedAt`, not the stage);
  * never back to a pre-submission stage once past them (PRESUB_REENTRY);
  * and a lead (no group) leaves the pre-submission stages only to
  * Withdrawn (SUBMISSION_REQUIRED). `stages` is the case's configured list.
  */
 export function allowedNextStages(
-  c: Pick<CaseRecord, 'stage' | 'groupId'>,
+  c: Pick<CaseRecord, 'stage' | 'groupId'> &
+    Partial<Pick<CaseRecord, 'closedAt'>>,
   stages: readonly string[]
 ): string[] {
   if (c.stage === 'Closed') return [];
   const others = stages.filter((s) => s !== c.stage);
-  if (OUTCOME_STAGES.includes(c.stage))
+  // A case at a final stage is always closed (cases_closed_when_final), so
+  // a caller without closedAt is still answered for every final stage.
+  if ((c.closedAt ?? null) !== null || isFinalStage(c.stage))
     return others.filter((s) => s === 'Closed');
   const pre = isPresubStage(c.stage);
   return others.filter((s) =>
@@ -371,7 +381,7 @@ export function stageMoveBody(
 } {
   return {
     stage,
-    ...(isOutcomeStage(stage) ? { outcome: stage } : {}),
+    ...(isOutcomeStage(stage) ? { outcome: STAGE_OUTCOMES[stage] } : {}),
     ...(from === undefined ? {} : { from }),
   };
 }

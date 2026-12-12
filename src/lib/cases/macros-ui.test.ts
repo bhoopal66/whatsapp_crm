@@ -153,6 +153,15 @@ describe('draft helpers', () => {
       stage: 'Declined',
       outcome: 'Declined',
     });
+    expect(stageAction('Funded')).toEqual({
+      kind: 'set_stage',
+      stage: 'Funded',
+      outcome: 'Approved',
+    });
+    expect(stageAction('Approved')).toEqual({
+      kind: 'set_stage',
+      stage: 'Approved',
+    });
     expect(stageAction('Closed')).toEqual({
       kind: 'set_stage',
       stage: 'Closed',

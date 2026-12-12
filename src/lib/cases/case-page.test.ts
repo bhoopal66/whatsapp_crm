@@ -287,11 +287,16 @@ describe('the Compass lock (134)', () => {
 });
 
 describe('stage moves', () => {
-  it('sends the outcome for Approved, Declined and Withdrawn only', () => {
-    expect(stageMoveBody('Approved')).toEqual({
-      stage: 'Approved',
+  it('sends the outcome for Funded, Unfunded, Declined and Withdrawn only (423)', () => {
+    expect(stageMoveBody('Funded')).toEqual({
+      stage: 'Funded',
       outcome: 'Approved',
     });
+    expect(stageMoveBody('Unfunded')).toEqual({
+      stage: 'Unfunded',
+      outcome: 'Unfunded',
+    });
+    expect(stageMoveBody('Approved')).toEqual({ stage: 'Approved' });
     expect(stageMoveBody('Declined')).toEqual({
       stage: 'Declined',
       outcome: 'Declined',
@@ -305,10 +310,10 @@ describe('stage moves', () => {
   });
 
   it('sends the stage the person saw', () => {
-    expect(stageMoveBody('Approved', 'Bank review')).toEqual({
-      stage: 'Approved',
+    expect(stageMoveBody('Funded', 'Approved')).toEqual({
+      stage: 'Funded',
       outcome: 'Approved',
-      from: 'Bank review',
+      from: 'Approved',
     });
     expect(stageMoveBody('Docs', 'New')).toEqual({
       stage: 'Docs',
@@ -327,7 +332,9 @@ describe('stage moves', () => {
 
   it('knows the final stages', () => {
     expect(isFinalStage('Closed')).toBe(true);
-    expect(isFinalStage('Approved')).toBe(true);
+    expect(isFinalStage('Funded')).toBe(true);
+    expect(isFinalStage('Unfunded')).toBe(true);
+    expect(isFinalStage('Approved')).toBe(false);
     expect(isFinalStage('Submitted')).toBe(false);
   });
 
@@ -570,6 +577,8 @@ describe('allowedNextStages (130)', () => {
     'Review',
     'Submitted',
     'Approved',
+    'Funded',
+    'Unfunded',
     'Declined',
     'Withdrawn',
     'Closed',
@@ -596,6 +605,8 @@ describe('allowedNextStages (130)', () => {
   it('a submission case never goes back to a pre stage', () => {
     expect(allowedNextStages(sub('Submitted'), stages)).toEqual([
       'Approved',
+      'Funded',
+      'Unfunded',
       'Declined',
       'Withdrawn',
       'Closed',
@@ -606,6 +617,31 @@ describe('allowedNextStages (130)', () => {
   it('a submission case still at a pre stage may move forward', () => {
     expect(allowedNextStages(sub('Review'), stages)).toContain('Submitted');
     expect(allowedNextStages(sub('Review'), stages)).toContain('Interested');
+  });
+
+  it('423: an open case at Approved moves on, to Funded or Unfunded among others', () => {
+    expect(
+      allowedNextStages({ ...sub('Approved'), closedAt: null }, stages)
+    ).toEqual([
+      'Submitted',
+      'Funded',
+      'Unfunded',
+      'Declined',
+      'Withdrawn',
+      'Closed',
+    ]);
+  });
+
+  it('423: a closed case only closes, a legacy closed approval included', () => {
+    const closedAt = '2026-11-01T00:00:00Z';
+    expect(allowedNextStages({ ...sub('Approved'), closedAt }, stages)).toEqual(
+      ['Closed']
+    );
+    expect(allowedNextStages(sub('Funded'), stages)).toEqual(['Closed']);
+    expect(allowedNextStages(sub('Unfunded'), stages)).toEqual(['Closed']);
+    expect(allowedNextStages({ ...sub('Closed'), closedAt }, stages)).toEqual(
+      []
+    );
   });
 
   it('offers only configured stages', () => {

@@ -15807,6 +15807,8 @@
     "queryRaised": "Query raised",
     "queryAnswered": "Query answered",
     "approved": "Approved",
+    "funded": "Funded",
+    "unfunded": "Unfunded",
     "declined": "Declined",
     "withdrawn": "Withdrawn",
     "closed": "Closed"

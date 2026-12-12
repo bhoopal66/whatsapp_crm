@@ -107,10 +107,12 @@ describe('022d digest (pure)', () => {
     expect(sec(d, 'stale_cases')[0]!.label).toBe('B1 - Submitted');
   });
 
-  it('closed cases are excluded (stage or closed date)', async () => {
+  it('closed cases are excluded (by closed date, not stage)', async () => {
     const d = await build(
       mem([
         kase('open', { lastActivityAt: ago(9) }),
+        // Approved is an open stage since 423.
+        kase('approved', { stage: 'Approved', lastActivityAt: ago(10) }),
         kase('declined', {
           stage: 'Declined',
           outcome: 'Declined',
@@ -126,7 +128,7 @@ describe('022d digest (pure)', () => {
         }),
       ])
     );
-    expect(ids(d, 'stale_cases')).toEqual(['open']);
+    expect(ids(d, 'stale_cases')).toEqual(['approved', 'open']);
   });
 
   it('a running snooze excludes the case; an ended snooze does not', async () => {

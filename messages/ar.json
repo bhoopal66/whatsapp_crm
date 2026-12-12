@@ -15807,6 +15807,8 @@
     "queryRaised": "تم طرح استفسار",
     "queryAnswered": "تمت الإجابة على الاستفسار",
     "approved": "تمت الموافقة",
+    "funded": "ممولة",
+    "unfunded": "غير ممولة",
     "declined": "مرفوض",
     "withdrawn": "مسحوب",
     "closed": "مغلق"

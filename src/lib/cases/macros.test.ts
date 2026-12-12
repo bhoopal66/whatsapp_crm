@@ -168,11 +168,13 @@ describe('applyMacro', () => {
       new CaseRefusedError('MANAGED_EXTERNALLY')
     );
     const r = await run(d);
+    // Stored before 423 as Approved → Approved; Approved is open now, so
+    // the outcome sent follows the stage: none.
     expect(d.cases.setStage).toHaveBeenCalledWith(
       'c-1',
       ACTOR,
       'Approved',
-      'Approved'
+      null
     );
     expect(d.tools.createTask).not.toHaveBeenCalled();
     expect(r.applied).toEqual([
@@ -194,6 +196,16 @@ describe('applyMacro', () => {
       { kind: 'add_note', ok: true, refusal: null },
       { kind: 'set_stage', ok: false, refusal: 'MANAGED_EXTERNALLY' },
     ]);
+  });
+
+  it.each([
+    ['Funded', 'Approved'],
+    ['Unfunded', 'Unfunded'],
+    ['Declined', 'Declined'],
+  ])('set_stage to %s sends the outcome %s', async (stage, outcome) => {
+    const d = deps([{ kind: 'set_stage', stage }]);
+    await run(d);
+    expect(d.cases.setStage).toHaveBeenCalledWith('c-1', ACTOR, stage, outcome);
   });
 
   it('set_stage reports the group-end outcome as the stage route does', async () => {

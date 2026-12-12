@@ -66,18 +66,30 @@ export const CLOSE_HOLD_DAYS = 2;
 /** A person's Resend invite waits this long after the last one that went out: repeated sends risk the number being flagged. */
 export const INVITE_RESEND_COOLDOWN_MS = 600_000;
 /**
- * Compass statuses that finish a submission: the group ends and the case
- * closes. Mirrors case_final_stage_for_status (migration 166), which
- * rules.test.ts reads: change one, change both.
+ * The stage a final Compass status closes its case at, keyed by the status
+ * as case_status_key reads it (`norm` below). Mirrors the WHEN arms of
+ * case_final_result_for_status (migration 423), which rules.test.ts reads:
+ * change one, change both. APPROVED is not final (the owner's call,
+ * 2026-12-12): Funded / Unfunded close the case, and Compass's TERMINATED
+ * counts as a withdrawal.
  */
-export const DEFAULT_FINAL_STATUSES: readonly string[] = [
-  'APPROVED',
-  'DECLINED',
-  'WITHDRAWN',
-  'CUSTOMER WITHDRAWN',
-  'AGENCY WITHDRAWN',
-  'CLOSED',
-];
+export const FINAL_STATUS_STAGES: Readonly<Record<string, string>> = {
+  FUNDED: 'Funded',
+  UNFUNDED: 'Unfunded',
+  DECLINED: 'Declined',
+  WITHDRAWN: 'Withdrawn',
+  'CUSTOMER WITHDRAWN': 'Withdrawn',
+  'AGENCY WITHDRAWN': 'Withdrawn',
+  TERMINATED: 'Withdrawn',
+  CLOSED: 'Closed',
+};
+/**
+ * Compass statuses that finish a submission: the group ends and the case
+ * closes. The keys of FINAL_STATUS_STAGES, so the statuses of
+ * case_final_result_for_status (migration 423).
+ */
+export const DEFAULT_FINAL_STATUSES: readonly string[] =
+  Object.keys(FINAL_STATUS_STAGES);
 
 const DAY_MS = 86_400_000;
 /**
@@ -95,6 +107,16 @@ const norm = (s: string) =>
 
 export function isStaffLabel(value: unknown): value is StaffLabel {
   return (STAFF_LABELS as readonly unknown[]).includes(value);
+}
+
+/** SQL's case_status_key (151) of a status: how every rule here compares one. */
+export const statusKey = norm;
+
+/** The stage a final status closes its case at (FINAL_STATUS_STAGES), else null. */
+export function finalStageForStatus(status: string): string | null {
+  return Object.hasOwn(FINAL_STATUS_STAGES, norm(status))
+    ? FINAL_STATUS_STAGES[norm(status)]
+    : null;
 }
 
 export function isFinalStatus(

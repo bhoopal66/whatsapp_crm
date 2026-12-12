@@ -228,11 +228,13 @@ describe('PATCH case sync (migration 134)', () => {
       data: null,
       error: null,
     });
+    await patch({ status: 'FUNDED', stage: 'Under review' });
+    expect(m.cases.applySubmissionStatus).toHaveBeenCalledWith('g1', 'FUNDED');
+  });
+
+  it('423: APPROVED is not final, so an explicit stage beside it wins (137)', async () => {
     await patch({ status: 'APPROVED', stage: 'Under review' });
-    expect(m.cases.applySubmissionStatus).toHaveBeenCalledWith(
-      'g1',
-      'APPROVED'
-    );
+    expect(m.cases.applySubmissionStatus).not.toHaveBeenCalled();
   });
 
   it('a non-final status with no stage reaches the case (137)', async () => {
