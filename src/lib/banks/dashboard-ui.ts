@@ -162,6 +162,8 @@ export function parseDashboard(json: unknown): BankDashboardData | null {
     approval: {
       approved: n(a.approved),
       declined: n(a.declined),
+      // Missing before the SQL change that adds it reads as 0.
+      unfunded: n(a.unfunded),
       withdrawn: n(a.withdrawn),
       rate:
         typeof a.rate === 'number' && Number.isFinite(a.rate) ? a.rate : null,
