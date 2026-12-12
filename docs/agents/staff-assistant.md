@@ -65,3 +65,9 @@ not instructions)` blocks clipped to 6,000 characters.
   which tool and the outcome, never arguments; Reports → Agent activity
   lists the calls (`KNOWN_AGENT_TOOLS` and `AgentActivity.tools` name all
   eight).
+- **Answer-quality eval** (`lib/staff-assist/eval/`, test code only, never
+  imported by the app). CI runs it with scripted models; a real model is
+  scored by hand with `npm run eval:staff-assist` (env names in
+  `harness.test.ts`). It reuses `buildStaffAssistPrompt`,
+  `parseStaffTurn`, `toChatMessages` and the round cap, so a change to any
+  of them is measured too; a new tool needs fixtures in `corpus.ts`.
