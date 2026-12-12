@@ -16,6 +16,21 @@ submission app. `docs/submission-groups.md` is the contract.
 - **Writes are `sg_*` RPCs only**: the tables are RLS-forced and even the
   service role reads but never writes them directly. Like 114 it must be
   applied as a superuser or BYPASSRLS role.
+- **Approved keeps the group (421-422, 426, 2026-12-12).** A group ends
+  only at Funded, Unfunded, Declined, Withdrawn or Closed (Compass
+  `TERMINATED` = Withdrawn); `APPROVED` is not final, so
+  `FINAL_STATUS_STAGES` in `rules.ts` ↔ `case_final_result_for_status` (423)
+  change together. `submission_groups.approved_at` is stamped only by 422's
+  trigger when an active group's status becomes Approved; the "Not funded"
+  tag is `approved_at` set and `status = 'ACTIVE'` (and, on a case, stage
+  Approved with `closed_at` NULL), never stored as a status. 421's
+  `sg_close_hold_until` holds a group ended on Approved (`FINAL_STATUS:APPROVED`,
+  `CASE_APPROVED`) until 2099 so its WhatsApp group survives until 426
+  reopens it; any other end keeps 170's two-day hold, and re-running 170
+  undoes 421 (re-run 421 after it). 426 is a one-time data fix, run after
+  the new build is live: it reopens groups ended on Approved that still
+  have their WhatsApp group and ends active groups at Terminated. Apply
+  421-426 in order, once.
 - **Who reads** lives twice, `sg_rule_can_read` and `rules.ts`: change one,
   change both. An ENDED group's messages are read only through the
   audited `sg_read_archive` (audit row and messages in one statement; a
