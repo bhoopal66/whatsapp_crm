@@ -114,7 +114,8 @@ describe('the case assistant routes', () => {
   it('run refuses a final stage, another case, or a send before building anything', async () => {
     m.enabled = { enabled: true };
     as('agent');
-    expect((await run({ ...move, to: 'Approved' })).status).toBe(400);
+    // Funded closes the case (423); Approved is an open stage now.
+    expect((await run({ ...move, to: 'Funded' })).status).toBe(400);
     expect((await run({ ...move, caseId: OTHER })).status).toBe(400);
     expect((await run({ caseId: CASE }, 'case_request_docs')).status).toBe(400);
     expect(m.supabaseAdmin).not.toHaveBeenCalled();

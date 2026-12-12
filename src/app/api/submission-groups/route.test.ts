@@ -243,6 +243,8 @@ describe('GET /api/submission-groups', () => {
       created_at: '2026-10-01T10:00:00.000Z',
       ended_at: null,
       end_reason: null,
+      // 422: set once the bank approved; the "Not funded" tag reads it.
+      approved_at: null,
       wa_mode: 'group',
       customer_membership: 'unknown',
       pending: false,
