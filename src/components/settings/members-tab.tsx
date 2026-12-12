@@ -140,6 +140,7 @@ import {
   useWorkText,
 } from './member-handover-dialog';
 import { MemberPasswordDialog } from './member-password-dialog';
+import { withSavedMemberDetails } from '@/lib/settings/member-details-save';
 import { memberWhatsappDisplay } from '@/lib/settings/member-whatsapp-number';
 import { ErrorState } from '@/components/dashboard/error-state';
 import { SettingsPanelHead } from './settings-panel-head';
@@ -1392,15 +1393,7 @@ export function MembersTab() {
           // Patched in place so the roster doesn't flash a reload;
           // assignee pickers elsewhere read the cached member list.
           invalidateCached(MEMBERS_CACHE_KEY);
-          const patch = (m: Member): Member =>
-            m.user_id === saved.user_id
-              ? {
-                  ...m,
-                  full_name: saved.full_name,
-                  email: saved.email,
-                  whatsapp_number: saved.whatsapp_number,
-                }
-              : m;
+          const patch = (m: Member): Member => withSavedMemberDetails(m, saved);
           setMembers((prev) => prev.map(patch));
           // The dialog's baseline too: after the details saved and the
           // number did not, a retry must not resend the details with the

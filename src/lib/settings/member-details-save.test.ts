@@ -4,6 +4,7 @@ import {
   memberWhatsappProblem,
   planMemberDetailsSave,
   savedMemberNumber,
+  withSavedMemberDetails,
   type MemberDetailsBaseline,
   type MemberDetailsDraft,
 } from './member-details-save';
@@ -34,6 +35,28 @@ describe('planMemberDetailsSave: the number', () => {
       expect(plan.patch).toBeNull();
       expect(plan.canSave).toBe(false);
     }
+  });
+
+  it('an untouched saved number the screen would refuse does not block the rest', () => {
+    // Valid for the route (any 5-25 digits), refused by this screen's check.
+    const odd = { ...BASE, whatsapp_number: '97150123456' };
+    const untouched = planMemberDetailsSave(
+      odd,
+      draft({ whatsapp: '+97150123456', full_name: 'Sara Khan' }),
+      true
+    );
+    expect(untouched.numberChanged).toBe(false);
+    expect(untouched.number).toBeNull();
+    expect(untouched.problem).toBeNull();
+    expect(untouched.canSave).toBe(true);
+    // Changing it is checked again.
+    const edited = planMemberDetailsSave(
+      odd,
+      draft({ whatsapp: '+97150123457' }),
+      true
+    );
+    expect(edited.numberChanged).toBe(true);
+    expect(edited.problem).toBe('whatsappInvalid');
   });
 
   it('blank with nothing saved is no change', () => {
@@ -180,7 +203,8 @@ describe('planMemberDetailsSave: name and email', () => {
 
 describe('memberNumberFailureKey', () => {
   it('a 400 is the number itself; otherwise says what was saved', () => {
-    expect(memberNumberFailureKey(400, true)).toBe('problem.whatsappInvalid');
+    // Once the details are saved, that is what it says, whatever the status.
+    expect(memberNumberFailureKey(400, true)).toBe('numberFailed');
     expect(memberNumberFailureKey(400, false)).toBe('problem.whatsappInvalid');
     expect(memberNumberFailureKey(500, true)).toBe('numberFailed');
     expect(memberNumberFailureKey(null, true)).toBe('numberFailed');
@@ -197,5 +221,35 @@ describe('savedMemberNumber', () => {
     expect(savedMemberNumber({ phone: null }, '+971501234567')).toBeNull();
     expect(savedMemberNumber({}, '+971501234567')).toBe('971501234567');
     expect(savedMemberNumber(null, null)).toBeNull();
+  });
+});
+
+describe('withSavedMemberDetails', () => {
+  const saved = {
+    user_id: 'u2',
+    full_name: 'Sara Khan',
+    email: 'new@x.co',
+    whatsapp_number: null,
+  };
+  const row = (user_id: string) => ({
+    user_id,
+    full_name: 'Sara Ali',
+    email: 'old@x.co' as string | null,
+    whatsapp_number: '971501234567' as string | null,
+    role: 'agent',
+  });
+
+  it('patches the saved person and keeps their other fields', () => {
+    expect(withSavedMemberDetails(row('u2'), saved)).toEqual({
+      ...row('u2'),
+      full_name: 'Sara Khan',
+      email: 'new@x.co',
+      whatsapp_number: null,
+    });
+  });
+
+  it('leaves anyone else alone', () => {
+    const other = row('u3');
+    expect(withSavedMemberDetails(other, saved)).toBe(other);
   });
 });

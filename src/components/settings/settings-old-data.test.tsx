@@ -45,6 +45,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { ErrorState } from '@/components/dashboard/error-state';
 import { Card } from '@/components/ui/card';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { findElements, render, resetHooks, settle } from '@/test/hook-renderer';
 import { MemberDetailsDialog } from './member-details-dialog';
 import { RevokableKey } from './member-handover-dialog';
@@ -254,6 +255,51 @@ describe('MembersTab', () => {
     const again = render(MembersTab);
     expect(errors(again)).toHaveLength(0);
     expect(strays(again)).toBe(1);
+  });
+
+  it('after the details saved and the number did not, the dialog baseline moves', async () => {
+    answers['/api/account/members'] = () =>
+      ok({
+        members: [
+          {
+            user_id: 'u2',
+            full_name: 'Sara Ali',
+            email: 'sara@old.co',
+            avatar_url: null,
+            role: 'agent',
+            joined_at: '2026-01-01',
+            deactivated_at: null,
+            whatsapp_number: '971501234567',
+          },
+        ],
+      });
+    await open();
+    const dialog = () =>
+      findElements(
+        render(MembersTab),
+        (el) => el.type === MemberDetailsDialog
+      )[0];
+    expect(dialog().props.member).toBeNull();
+    const [item] = findElements(
+      render(MembersTab),
+      (el) =>
+        el.type === DropdownMenuItem &&
+        JSON.stringify(el.props.children).includes('details.button')
+    );
+    call(item.props.onClick);
+    expect(dialog().props.member).toMatchObject({ full_name: 'Sara Ali' });
+
+    call(dialog().props.onSaved, {
+      user_id: 'u2',
+      full_name: 'Sara Khan',
+      email: 'sara@new.co',
+      whatsapp_number: '971501234567',
+    });
+    // What the next Save compares against is now what was saved.
+    expect(dialog().props.member).toMatchObject({
+      full_name: 'Sara Khan',
+      email: 'sara@new.co',
+    });
   });
 
   it('failed invitations: an error with Retry, not "none"', async () => {

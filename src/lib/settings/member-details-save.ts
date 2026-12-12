@@ -88,10 +88,12 @@ export function planMemberDetailsSave(
   const emailChanged = identityEditable && details.email !== saved.email;
 
   const checked = memberWhatsappRequestPhone(draft.whatsapp);
-  // A saved number always reads as valid, so an invalid draft differs.
-  const numberChanged =
-    !checked.ok ||
-    digitsOf(checked.phone) !== digitsOf(baseline.whatsapp_number);
+  // The same digits as saved is no change and is not validated: the
+  // route takes any 5-25 digits, so a saved number can be one this
+  // screen's check refuses, and that must not block the other fields.
+  const sameDigits =
+    digitsOf(draft.whatsapp) === digitsOf(baseline.whatsapp_number);
+  const numberChanged = !sameDigits;
 
   // A problem in a field that is not sent does not hold up the other.
   const problem =
@@ -127,17 +129,50 @@ export function planMemberDetailsSave(
 
 /**
  * The message key (under `Settings.members.details`) for a number save
- * the route refused or never answered (`status` null). A 400 is the
- * number itself; otherwise it says whether the name and email went
- * through. Never the server's own text: the screen may be Arabic or
- * Korean.
+ * the route refused or never answered (`status` null). Once the name
+ * and email went through it always says so; otherwise a 400 is the
+ * number itself. Never the server's own text: the screen may be Arabic
+ * or Korean.
  */
 export function memberNumberFailureKey(
   status: number | null,
   detailsSaved: boolean
 ): 'problem.whatsappInvalid' | 'numberFailed' | 'numberOnlyFailed' {
-  if (status === 400) return 'problem.whatsappInvalid';
-  return detailsSaved ? 'numberFailed' : 'numberOnlyFailed';
+  if (detailsSaved) return 'numberFailed';
+  return status === 400 ? 'problem.whatsappInvalid' : 'numberOnlyFailed';
+}
+
+/** A member row as the roster and the dialog hold it. */
+interface MemberWithDetails {
+  user_id: string;
+  full_name: string;
+  email: string | null;
+  whatsapp_number?: string | null;
+}
+
+/**
+ * The member with what a save stored, or the member itself when it is
+ * someone else. Used for the roster and for the open dialog's baseline,
+ * so after the details saved and the number did not, a retry sends the
+ * number alone instead of the old `expected_*` (a 409).
+ */
+export function withSavedMemberDetails<M extends MemberWithDetails>(
+  member: M,
+  saved: {
+    user_id: string;
+    full_name: string;
+    email: string;
+    whatsapp_number: string | null;
+  }
+): M {
+  return member.user_id === saved.user_id
+    ? {
+        ...member,
+        full_name: saved.full_name,
+        email: saved.email,
+        whatsapp_number: saved.whatsapp_number,
+      }
+    : member;
 }
 
 /** The digits the PUT saved: its answer, else what was sent. */
