@@ -14,7 +14,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useTranslations } from 'next-intl';
 import { SettingsPanelHead } from './settings-panel-head';
 import { seedFullName } from '@/lib/settings/seed-name';
-import { formatPhoneDisplay } from '@/lib/contacts/phone-format';
 import { uiLocale } from '@/i18n/ui-locale';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -48,37 +47,6 @@ export function ProfileForm() {
     seededName.current = stored;
     setFullName((current) => seedFullName(current, seeded, stored));
   }, [profile]);
-
-  // The personal WhatsApp number a superadmin or admin recorded (414),
-  // shown read-only: only they change it. RLS hands a person their own row
-  // of the active workspace only. undefined = not loaded or unreadable
-  // (the field stays hidden rather than claiming there is no number).
-  const [whatsappNumber, setWhatsappNumber] = useState<
-    string | null | undefined
-  >(undefined);
-  const userId = user?.id ?? null;
-  const accountId = profile?.account_id ?? null;
-  useEffect(() => {
-    if (!userId || !accountId) return;
-    let cancelled = false;
-    void supabase
-      .from('member_whatsapp_numbers')
-      .select('phone')
-      .eq('user_id', userId)
-      .eq('account_id', accountId)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        setWhatsappNumber(
-          error
-            ? undefined
-            : ((data as { phone: string } | null)?.phone ?? null)
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [supabase, userId, accountId]);
 
   // Cleanup object URLs to avoid leaks.
   useEffect(() => {
@@ -290,37 +258,6 @@ export function ProfileForm() {
                 {t('emailReadOnly')}
               </p>
             </div>
-
-            {/* Personal WhatsApp number: read-only, like the email; a
-              superadmin or admin sets it in Settings → Members (414). */}
-            {whatsappNumber !== undefined && (
-              <div className="space-y-2">
-                <Label htmlFor="profile-whatsapp" className="text-foreground">
-                  {t('whatsappNumber.label')}
-                </Label>
-                <Input
-                  id="profile-whatsapp"
-                  type="tel"
-                  dir="ltr"
-                  value={
-                    whatsappNumber
-                      ? formatPhoneDisplay(`+${whatsappNumber}`)
-                      : ''
-                  }
-                  readOnly
-                  aria-describedby="profile-whatsapp-hint"
-                  className="bg-muted text-muted-foreground"
-                />
-                <p
-                  id="profile-whatsapp-hint"
-                  className="text-muted-foreground text-xs"
-                >
-                  {whatsappNumber
-                    ? t('whatsappNumber.changeHint')
-                    : t('whatsappNumber.notSet')}
-                </p>
-              </div>
-            )}
 
             {/* Read-only block */}
             <div className="border-border bg-muted rounded-lg border p-4">

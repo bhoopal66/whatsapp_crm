@@ -1,5 +1,5 @@
-// A member's personal WhatsApp number (Settings → Members): kept for
-// information only, nothing sends to it. This turns what the dialog's
+// A member's personal WhatsApp number (Settings → Members): staff alerts
+// (migration 415) send to it and nothing else does. This turns what the dialog's
 // field holds into the `phone` the route takes, or refuses it before a
 // request: blank removes the number, anything else must read as an
 // international number. The route validates again and decides.

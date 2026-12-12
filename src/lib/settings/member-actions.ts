@@ -4,6 +4,12 @@
 // before they moved into one menu (2026-12-07); the routes, RPCs and RLS
 // decide again, so this only keeps the menu from offering what the
 // screen never offered. Change a condition here, not in the component.
+//
+// Edit details is on every row a superadmin or admin sees (their own,
+// the superadmin's, a deactivated member's): it holds the personal
+// WhatsApp number (migration 414), which any manager may set. Its name
+// and login email stay editable only where `canEditIdentityOf` says
+// (migration 167); elsewhere the dialog shows the number alone.
 
 import {
   canChangePasswordOf,
@@ -22,7 +28,6 @@ export type MemberActionKey =
   | 'personalWhatsapp'
   | 'reviewAllCalls'
   | 'editDetails'
-  | 'whatsappNumber'
   | 'setPassword'
   | 'handover'
   | 'deactivate'
@@ -101,13 +106,10 @@ export function memberActions(input: MemberActionInput): MemberAction[] {
       disabled,
     });
   }
-  if (!isSelf && !!viewerRole && canEditDetailsOf(viewerRole, member.role)) {
-    out.push({ key: 'editDetails', kind: 'action', disabled });
-  }
-  // Information only (nothing sends to it), so on every row a manager
-  // sees: their own, the owner's and a deactivated member's too.
+  // The number is on every row a manager sees, so the dialog is too;
+  // `canEditIdentityOf` decides whether it also shows name and email.
   if (manages) {
-    out.push({ key: 'whatsappNumber', kind: 'action', disabled });
+    out.push({ key: 'editDetails', kind: 'action', disabled });
   }
   if (!isSelf && !!viewerRole && canChangePasswordOf(viewerRole, member.role)) {
     out.push({ key: 'setPassword', kind: 'action', disabled });
@@ -128,6 +130,23 @@ export function memberActions(input: MemberActionInput): MemberAction[] {
     out.push({ key: 'remove', kind: 'danger', disabled });
   }
   return out;
+}
+
+/**
+ * Whether Edit details may change this member's name and login email:
+ * someone else the viewer strictly outranks (`canEditDetailsOf`, the 167
+ * rule). Otherwise the dialog offers only the WhatsApp number.
+ */
+export function canEditIdentityOf(
+  viewerRole: AccountRole | null | undefined,
+  viewerId: string | null | undefined,
+  member: { user_id: string; role: AccountRole }
+): boolean {
+  return (
+    member.user_id !== viewerId &&
+    !!viewerRole &&
+    canEditDetailsOf(viewerRole, member.role)
+  );
 }
 
 /** Whether the menu draws a separator above `actions[index]`. */

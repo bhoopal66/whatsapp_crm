@@ -2839,21 +2839,28 @@
       "details": {
         "button": "정보 편집",
         "title": "{name}님의 정보 편집",
-        "description": "동료에게 보이는 이름과 로그인에 쓰는 이메일을 변경합니다.",
+        "description": "동료에게 보이는 이름, 로그인에 쓰는 이메일과 개인 WhatsApp 번호를 변경합니다.",
+        "numberOnlyDescription": "{name}님의 개인 WhatsApp 번호를 추가, 변경 또는 삭제합니다.",
         "nameLabel": "이름",
         "emailLabel": "로그인 이메일",
         "emailNote": "변경하면 로그인에 쓰는 주소가 즉시 바뀝니다.",
+        "whatsappLabel": "개인 WhatsApp 번호",
+        "whatsappHint": "선택 사항입니다. 비워 두면 삭제됩니다. 직원 알림이 이 번호로 전송되며, 다른 용도로는 쓰이지 않습니다.",
+        "whatsappRemove": "번호 삭제",
         "problem": {
           "nameRequired": "이름을 입력하세요.",
           "nameTooLong": "최대 {max}자까지 입력할 수 있습니다.",
           "emailRequired": "이메일 주소를 입력하세요.",
           "emailInvalid": "올바른 이메일 주소를 입력하세요.",
-          "emailTooLong": "주소가 너무 깁니다."
+          "emailTooLong": "주소가 너무 깁니다.",
+          "whatsappInvalid": "국가 번호를 포함해 입력하세요. 예: +971 50 123 4567"
         },
         "cancel": "취소",
         "save": "저장",
         "done": "{name}님의 정보를 저장했습니다.",
-        "failed": "정보를 저장하지 못했습니다. 다시 시도하세요."
+        "failed": "정보를 저장하지 못했습니다. 다시 시도하세요.",
+        "numberFailed": "이름과 이메일은 저장했지만 WhatsApp 번호는 저장하지 못했습니다. 다시 시도하세요.",
+        "numberOnlyFailed": "WhatsApp 번호를 저장하지 못했습니다. 다시 시도하세요."
       },
       "password": {
         "button": "비밀번호 변경",
@@ -2910,18 +2917,6 @@
         "strayHint": "이 워크스페이스를 떠난 사람이 만든 키입니다. 취소할 때까지 계속 작동합니다."
       },
       "whatsappNumber": {
-        "action": "개인 WhatsApp 번호",
-        "title": "개인 WhatsApp 번호",
-        "description": "{name}님의 개인 WhatsApp 번호로, 참고용으로만 보관합니다.",
-        "label": "WhatsApp 번호",
-        "hint": "CRM은 이 번호로 메시지를 보내거나 전화하거나 연결하지 않습니다.",
-        "save": "저장",
-        "remove": "번호 삭제",
-        "cancel": "취소",
-        "saved": "WhatsApp 번호를 저장했습니다",
-        "removed": "WhatsApp 번호를 삭제했습니다",
-        "invalid": "국가 번호를 포함해 입력하세요. 예: +971 50 123 4567",
-        "failed": "WhatsApp 번호를 저장하지 못했습니다.",
         "rowLabel": "개인 WhatsApp:"
       }
     },
@@ -3726,12 +3721,7 @@
       "cancel": "취소",
       "signingOut": "로그아웃 중…",
       "signOutEverywhere": "모든 곳에서 로그아웃",
-      "signOutFailed": "로그아웃 실패: {message}",
-      "whatsappNumber": {
-        "label": "개인 WhatsApp 번호",
-        "notSet": "아직 추가되지 않았습니다. 슈퍼관리자나 관리자가 설정 → 멤버에서 추가할 수 있습니다.",
-        "changeHint": "슈퍼관리자나 관리자만 변경할 수 있습니다."
-      }
+      "signOutFailed": "로그아웃 실패: {message}"
     },
     "appearance": {
       "title": "화면 설정",
@@ -4073,6 +4063,11 @@
       "teamFailed": "팀에 추가하지 못했습니다. 설정 → 팀에서 추가하세요.",
       "departmentDone": "부서를 {department}(으)로 설정했습니다",
       "departmentFailed": "부서를 설정하지 못했습니다. 목록의 해당 행에서 설정하세요.",
+      "whatsappLabel": "개인 WhatsApp 번호(선택)",
+      "whatsappHint": "국가 번호를 포함하세요. 직원 알림이 이 번호로 전송되며, 다른 용도로는 쓰이지 않습니다.",
+      "whatsappInvalid": "국가 번호를 포함해 번호를 입력하세요. 예: +971 50 123 4567",
+      "whatsappDone": "개인 WhatsApp 번호를 저장했습니다",
+      "whatsappFailed": "WhatsApp 번호를 저장하지 못했습니다. 해당 행의 정보 편집에서 추가하세요.",
       "addAnother": "다른 사람 추가",
       "done": "완료"
     },

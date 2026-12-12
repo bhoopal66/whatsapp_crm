@@ -103,7 +103,8 @@ export function AddPersonResult({
       )}
 
       {followUps.department !== 'notNeeded' ||
-      followUps.team !== 'notNeeded' ? (
+      followUps.team !== 'notNeeded' ||
+      followUps.whatsapp !== 'notNeeded' ? (
         <ul className="space-y-1.5 text-sm">
           {followUps.team === 'done' ? (
             <Line ok>{t('teamDone', { team: followUps.teamName ?? '' })}</Line>
@@ -118,6 +119,11 @@ export function AddPersonResult({
             </Line>
           ) : followUps.department === 'failed' ? (
             <Line>{t('departmentFailed')}</Line>
+          ) : null}
+          {followUps.whatsapp === 'done' ? (
+            <Line ok>{t('whatsappDone')}</Line>
+          ) : followUps.whatsapp === 'failed' ? (
+            <Line>{t('whatsappFailed')}</Line>
           ) : null}
         </ul>
       ) : null}

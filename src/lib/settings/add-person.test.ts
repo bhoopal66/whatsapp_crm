@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { memberWhatsappRequestPhone } from './member-whatsapp-number';
 import { EMAIL_HAS_LOGIN } from '@/lib/account/add-member';
 import { MAX_MEMBER_NAME_LENGTH } from '@/lib/account/member-details';
 
@@ -40,6 +41,7 @@ describe('emptyAddPersonForm', () => {
       teamId: null,
       department: 'sales',
       password: 'pw-123456',
+      whatsappNumber: '',
     });
   });
 });
@@ -51,6 +53,7 @@ describe('addPersonProblems', () => {
       email: null,
       password: null,
       bank: null,
+      whatsapp: null,
     });
     expect(canSubmitAddPerson(form())).toBe(true);
   });
@@ -240,7 +243,11 @@ describe('teamMembershipPatch', () => {
 
 describe('followUpsNeeded', () => {
   it('needs nothing for the defaults', () => {
-    expect(followUpsNeeded(form())).toEqual({ department: false, team: false });
+    expect(followUpsNeeded(form())).toEqual({
+      department: false,
+      team: false,
+      whatsapp: false,
+    });
   });
 
   it('needs the department only when it is not the default', () => {
@@ -259,7 +266,34 @@ describe('followUpsNeeded', () => {
       followUpsNeeded(
         form({ role: 'bank_guest', department: 'hr', teamId: 't1' })
       )
-    ).toEqual({ department: false, team: false });
+    ).toEqual({ department: false, team: false, whatsapp: false });
+  });
+
+  it('needs the number only when a valid one is typed, for every role', () => {
+    expect(followUpsNeeded(form({ whatsappNumber: '' })).whatsapp).toBe(false);
+    expect(followUpsNeeded(form({ whatsappNumber: '  ' })).whatsapp).toBe(
+      false
+    );
+    expect(
+      followUpsNeeded(form({ whatsappNumber: '+971 50 123 4567' })).whatsapp
+    ).toBe(true);
+    expect(
+      followUpsNeeded(
+        form({ role: 'bank_guest', whatsappNumber: '+971 50 123 4567' })
+      )
+    ).toEqual({ department: false, team: false, whatsapp: true });
+  });
+});
+
+describe('whatsapp number problem', () => {
+  it('accepts blank and a valid number, refuses a short one', () => {
+    expect(addPersonProblems(form({ whatsappNumber: '' })).whatsapp).toBeNull();
+    expect(
+      addPersonProblems(form({ whatsappNumber: '+971 50 123 4567' })).whatsapp
+    ).toBeNull();
+    const bad = form({ whatsappNumber: '12' });
+    expect(addPersonProblems(bad).whatsapp).toBe('whatsappInvalid');
+    expect(canSubmitAddPerson(bad)).toBe(false);
   });
 });
 
@@ -273,6 +307,7 @@ describe('nextAddPersonForm', () => {
           teamId: 't1',
           department: 'hr',
           bankCode: 'x',
+          whatsappNumber: '+971 50 123 4567',
         }),
         generate
       )
@@ -284,6 +319,7 @@ describe('nextAddPersonForm', () => {
       teamId: 't1',
       department: 'hr',
       password: 'NewPassword99',
+      whatsappNumber: '',
     });
     expect(generate).toHaveBeenCalledOnce();
   });
@@ -355,6 +391,7 @@ describe('runAddPersonFollowUps', () => {
     expect(await runAddPersonFollowUps(fetcher, form(), 'u1')).toEqual({
       department: 'notNeeded',
       team: 'notNeeded',
+      whatsapp: 'notNeeded',
       teamName: null,
       teamChanged: false,
     });
@@ -407,6 +444,7 @@ describe('runAddPersonFollowUps', () => {
     ).toEqual({
       department: 'notNeeded',
       team: 'done',
+      whatsapp: 'notNeeded',
       teamName: 'Sales A',
       teamChanged: true,
     });
@@ -531,5 +569,66 @@ describe('runAddPersonFollowUps', () => {
       'u1'
     );
     expect(calls).toEqual([]);
+  });
+
+  it('saves the number last, with one PUT of the normalised phone', async () => {
+    const { fetcher, calls } = fakeFetch([answer(200), answer(200)]);
+    const out = await runAddPersonFollowUps(
+      fetcher,
+      form({ department: 'hr', whatsappNumber: '+971 50 123 4567' }),
+      'u/1'
+    );
+    expect(out.department).toBe('done');
+    expect(out.whatsapp).toBe('done');
+    expect(calls).toHaveLength(2);
+    expect(calls[1].url).toBe('/api/account/members/u%2F1/whatsapp-number');
+    expect(calls[1].init?.method).toBe('PUT');
+    expect(calls[1].init?.headers).toEqual({
+      'Content-Type': 'application/json',
+    });
+    const expected = memberWhatsappRequestPhone('+971 50 123 4567');
+    expect(expected.ok && expected.phone).toBeTruthy();
+    expect(bodyOf(calls[1])).toEqual({
+      phone: expected.ok ? expected.phone : null,
+    });
+  });
+
+  it('reports a refused number as failed', async () => {
+    const { fetcher } = fakeFetch([answer(400)]);
+    const out = await runAddPersonFollowUps(
+      fetcher,
+      form({ whatsappNumber: '+971 50 123 4567' }),
+      'u1'
+    );
+    expect(out.whatsapp).toBe('failed');
+  });
+
+  it('reports a thrown fetch as failed and leaves the others alone', async () => {
+    const { fetcher } = fakeFetch([answer(200), new Error('offline')]);
+    const out = await runAddPersonFollowUps(
+      fetcher,
+      form({ department: 'hr', whatsappNumber: '+971 50 123 4567' }),
+      'u1'
+    );
+    expect(out).toMatchObject({
+      department: 'done',
+      team: 'notNeeded',
+      whatsapp: 'failed',
+    });
+  });
+
+  it('sends the number for a bank guest too', async () => {
+    const { fetcher, calls } = fakeFetch([answer(200)]);
+    const out = await runAddPersonFollowUps(
+      fetcher,
+      form({
+        role: 'bank_guest',
+        bankCode: 'X',
+        whatsappNumber: '+971 50 123 4567',
+      }),
+      'u1'
+    );
+    expect(out.whatsapp).toBe('done');
+    expect(calls).toHaveLength(1);
   });
 });

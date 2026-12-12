@@ -2839,21 +2839,28 @@
       "details": {
         "button": "Edit details",
         "title": "Edit {name}'s details",
-        "description": "Change the name colleagues see and the email they sign in with.",
+        "description": "Change the name colleagues see, the email they sign in with and their personal WhatsApp number.",
+        "numberOnlyDescription": "Add, change or remove {name}'s personal WhatsApp number.",
         "nameLabel": "Name",
         "emailLabel": "Login email",
         "emailNote": "Changing it changes the address they sign in with, straight away.",
+        "whatsappLabel": "Personal WhatsApp number",
+        "whatsappHint": "Optional. Leave it empty to remove it. Staff alerts are sent to this number; nothing else uses it.",
+        "whatsappRemove": "Remove number",
         "problem": {
           "nameRequired": "Enter a name.",
           "nameTooLong": "Use at most {max} characters.",
           "emailRequired": "Enter an email address.",
           "emailInvalid": "Enter a valid email address.",
-          "emailTooLong": "That address is too long."
+          "emailTooLong": "That address is too long.",
+          "whatsappInvalid": "Enter the number with its country code, for example +971 50 123 4567."
         },
         "cancel": "Cancel",
         "save": "Save",
         "done": "Details saved for {name}.",
-        "failed": "Could not save the details. Try again."
+        "failed": "Could not save the details. Try again.",
+        "numberFailed": "The name and email are saved, but the WhatsApp number is not. Try again.",
+        "numberOnlyFailed": "Could not save the WhatsApp number. Try again."
       },
       "password": {
         "button": "Change password",
@@ -2910,18 +2917,6 @@
         "strayHint": "Made by someone who is no longer in this workspace. They keep working until revoked."
       },
       "whatsappNumber": {
-        "action": "Personal WhatsApp number",
-        "title": "Personal WhatsApp number",
-        "description": "{name}’s own WhatsApp number, kept for information only.",
-        "label": "WhatsApp number",
-        "hint": "The CRM never messages, calls or connects this number.",
-        "save": "Save",
-        "remove": "Remove number",
-        "cancel": "Cancel",
-        "saved": "WhatsApp number saved",
-        "removed": "WhatsApp number removed",
-        "invalid": "Enter the number with its country code, for example +971 50 123 4567.",
-        "failed": "Could not save the WhatsApp number.",
         "rowLabel": "Personal WhatsApp:"
       }
     },
@@ -3726,12 +3721,7 @@
       "cancel": "Cancel",
       "signingOut": "Signing out…",
       "signOutEverywhere": "Sign out everywhere",
-      "signOutFailed": "Sign-out failed: {message}",
-      "whatsappNumber": {
-        "label": "Personal WhatsApp number",
-        "notSet": "Not added yet. A superadmin or admin can add it in Settings → Members.",
-        "changeHint": "Only a superadmin or admin can change it."
-      }
+      "signOutFailed": "Sign-out failed: {message}"
     },
     "appearance": {
       "title": "Appearance",
@@ -4073,6 +4063,11 @@
       "teamFailed": "Could not add them to the team: add them in Settings → Teams.",
       "departmentDone": "Department set to {department}",
       "departmentFailed": "Could not set the department: set it on their row in the list.",
+      "whatsappLabel": "Personal WhatsApp number (optional)",
+      "whatsappHint": "With its country code. Staff alerts are sent to this number; nothing else uses it.",
+      "whatsappInvalid": "Enter the number with its country code, for example +971 50 123 4567.",
+      "whatsappDone": "Personal WhatsApp number saved",
+      "whatsappFailed": "Could not save the WhatsApp number: add it with Edit details on their row.",
       "addAnother": "Add another person",
       "done": "Done"
     },

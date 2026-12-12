@@ -37,9 +37,9 @@ and polish.
 
 ### Added: a personal WhatsApp number for each member
 
-- **Settings → Members:** superadmins and admins record each person's own WhatsApp number from the row menu (*Personal WhatsApp number*) and see it under the person's email. They can set anyone's, their own included; saving an empty field removes it.
-- **Profile:** each person sees their own number there, read-only. Colleagues never see it.
-- **Information only.** The CRM never messages, calls or connects this number. It is separate from *Own WhatsApp*, a personal number connected to the CRM.
+- **Settings → Members:** superadmins and admins enter a person's own WhatsApp number when adding them (*Add person*, optional) and add, change or remove it with *Edit details* on the person's row. It shows under the person's email. They can set anyone's, their own included: on a row where they may not change the name or login email (their own, or someone of their rank or above), *Edit details* shows only the number. Saving an empty field removes it.
+- **Not on Profile:** a person does not see or change their own number there, and colleagues never see it. (Until 2026-12-12 Profile showed it read-only and the row menu had its own *Personal WhatsApp number* item.)
+- **Used only by staff alerts.** The CRM sends nothing else to this number and never calls or connects it. It is separate from *My WhatsApp* (Settings → Profile), a personal number connected to the CRM.
 - When someone is removed from a workspace, their number there is deleted.
 - **Migration required:** `414_member_whatsapp_numbers.sql`. Apply it as a superuser or a role with BYPASSRLS. Until it is applied, the Members page shows no numbers and saving one fails.
 

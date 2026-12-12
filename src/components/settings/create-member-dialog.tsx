@@ -45,6 +45,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PHONE_EXAMPLE } from '@/lib/contacts/phone-validation';
 import { createRequestGuard } from '@/lib/request-guard';
 import {
   ADDABLE_ROLES,
@@ -106,7 +107,11 @@ export function CreateMemberDialog({
   const [form, setForm] = useState<AddPersonForm>(() =>
     emptyAddPersonForm(suggestPassword())
   );
-  const [touched, setTouched] = useState({ name: false, email: false });
+  const [touched, setTouched] = useState({
+    name: false,
+    email: false,
+    whatsapp: false,
+  });
   const [teams, setTeams] = useState<TeamOption[] | null>(null);
   const [error, setError] = useState<{
     text: string;
@@ -146,7 +151,7 @@ export function CreateMemberDialog({
     requests.current.invalidate();
     teamLoads.current.invalidate();
     setForm(emptyAddPersonForm(suggestPassword()));
-    setTouched({ name: false, email: false });
+    setTouched({ name: false, email: false, whatsapp: false });
     setTeams(null);
     setError(null);
     setResult(null);
@@ -156,7 +161,7 @@ export function CreateMemberDialog({
 
   function addAnother() {
     setForm((prev) => nextAddPersonForm(prev, suggestPassword));
-    setTouched({ name: false, email: false });
+    setTouched({ name: false, email: false, whatsapp: false });
     setError(null);
     setResult(null);
   }
@@ -218,7 +223,11 @@ export function CreateMemberDialog({
       );
       if (followUps.teamChanged) invalidateTeamCaches();
       // The roster was read before the department or team was saved.
-      if (followUps.department === 'done' || followUps.teamChanged) {
+      if (
+        followUps.department === 'done' ||
+        followUps.teamChanged ||
+        followUps.whatsapp === 'done'
+      ) {
         onCreated(member);
       }
 
@@ -249,6 +258,7 @@ export function CreateMemberDialog({
 
   const nameError = touched.name ? problems.name : null;
   const emailError = touched.email ? problems.email : null;
+  const whatsappError = touched.whatsapp ? problems.whatsapp : null;
 
   return (
     <Dialog
@@ -383,6 +393,49 @@ export function CreateMemberDialog({
                       : t('emailInvalid')}
                   </p>
                 ) : null}
+              </div>
+
+              <div className="space-y-2">
+                <Label
+                  htmlFor="create-member-whatsapp"
+                  className="text-muted-foreground"
+                >
+                  {t('whatsappLabel')}
+                </Label>
+                <Input
+                  id="create-member-whatsapp"
+                  type="tel"
+                  dir="ltr"
+                  value={form.whatsappNumber}
+                  onChange={(e) => update({ whatsappNumber: e.target.value })}
+                  onBlur={() => setTouched((p) => ({ ...p, whatsapp: true }))}
+                  placeholder={PHONE_EXAMPLE}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={whatsappError ? true : undefined}
+                  aria-describedby={
+                    whatsappError
+                      ? 'create-member-whatsapp-error'
+                      : 'create-member-whatsapp-hint'
+                  }
+                  disabled={submitting}
+                  className="border-border text-foreground"
+                />
+                {whatsappError ? (
+                  <p
+                    id="create-member-whatsapp-error"
+                    className="text-destructive text-xs"
+                  >
+                    {t('whatsappInvalid')}
+                  </p>
+                ) : (
+                  <p
+                    id="create-member-whatsapp-hint"
+                    className="text-muted-foreground text-xs"
+                  >
+                    {t('whatsappHint')}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">

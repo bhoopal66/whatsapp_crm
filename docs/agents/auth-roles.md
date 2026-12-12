@@ -106,16 +106,22 @@
   its `expected_*` (what the form showed); a stored value that moved is a
   409, and an email without `expected_email` never changes a login.
   `verify-member-details.sql`.
-- **A member's personal WhatsApp number (migration 414)** is information
-  only: nothing sends to, calls, connects or matches it, and it is not
-  190's connected personal number. It lives in `member_whatsapp_numbers`
-  (one row per person per workspace, digits), not on `profiles`, because
-  every member reads every profile: owners and admins read every row of
-  the active workspace, a person only their own (Profile shows it
-  read-only). The one writer is `set_member_whatsapp_number` (an owner or
-  admin of the active workspace, for anyone in it, themselves included;
-  blank clears), behind PUT `/api/account/members/[id]/whatsapp-number`;
-  GET `/api/account/members` returns it as `whatsapp_number`. The row goes
+- **A member's personal WhatsApp number (migration 414)**: staff alerts
+  (415) send to it; nothing else sends to, calls, connects or matches it,
+  and it is not 190's connected personal number. It lives in
+  `member_whatsapp_numbers` (one row per person per workspace, digits),
+  not on `profiles`, because every member reads every profile: owners and
+  admins read every row of the active workspace, a person only their own
+  (RLS still allows it, but since 2026-12-12 no screen shows it to them:
+  the owner had it taken off Profile). The one writer is
+  `set_member_whatsapp_number` (an owner or admin of the active
+  workspace, for anyone in it, themselves included; blank clears), behind
+  PUT `/api/account/members/[id]/whatsapp-number`; GET
+  `/api/account/members` returns it as `whatsapp_number`. The screens:
+  Members' Add person (a follow-up PUT after the add,
+  `lib/settings/add-person.ts`) and Edit details, which owners and admins
+  get on every row; its name and email fields only where
+  `canEditIdentityOf` (the 167 rule), elsewhere the number alone. The row goes
   when the profile leaves the workspace, by 414's own trigger, not a line
   in 330's `profiles_left_workspace` (a re-run of 330 would drop it).
   `verify-member-whatsapp-numbers.sql`.

@@ -8,7 +8,8 @@
 //                 teammate's role inline, edit the name and login
 //                 email (migration 167, `canEditDetailsOf`) or set the
 //                 password (migration 140, `canChangePasswordOf`) of
-//                 someone below them,
+//                 someone below them, set anyone's personal WhatsApp
+//                 number in the same Edit details dialog (migration 414),
 //                 deactivate / reactivate them (migration 069), and
 //                 remove them. Owner row is non-editable everywhere
 //                 (transfer is its own separate flow, deferred to a
@@ -42,7 +43,6 @@ import {
   Mail,
   MailX,
   MoreHorizontal,
-  Phone,
   Plus,
   Search,
   Smartphone,
@@ -118,6 +118,7 @@ import {
   type AssignableRole,
 } from '@/lib/auth/roles';
 import {
+  canEditIdentityOf,
   memberActions,
   separatorBefore,
   type MemberActionKey,
@@ -139,7 +140,7 @@ import {
   useWorkText,
 } from './member-handover-dialog';
 import { MemberPasswordDialog } from './member-password-dialog';
-import { MemberWhatsappNumberDialog } from './member-whatsapp-number-dialog';
+import { withSavedMemberDetails } from '@/lib/settings/member-details-save';
 import { memberWhatsappDisplay } from '@/lib/settings/member-whatsapp-number';
 import { ErrorState } from '@/components/dashboard/error-state';
 import { SettingsPanelHead } from './settings-panel-head';
@@ -216,7 +217,6 @@ const ACTION_ICON: Record<MemberActionKey, LucideIcon> = {
   personalWhatsapp: Smartphone,
   reviewAllCalls: Headphones,
   editDetails: UserPen,
-  whatsappNumber: Phone,
   setPassword: KeyRound,
   handover: ArrowRightLeft,
   deactivate: UserX,
@@ -258,7 +258,6 @@ export function MembersTab() {
   const [editingBanks, setEditingBanks] = useState<Member | null>(null);
   const [passwordMember, setPasswordMember] = useState<Member | null>(null);
   const [detailsMember, setDetailsMember] = useState<Member | null>(null);
-  const [whatsappMember, setWhatsappMember] = useState<Member | null>(null);
   const [handoverMember, setHandoverMember] = useState<Member | null>(null);
   // What people who left still hold (266); a failed read costs the hints.
   const [leftWork, setLeftWork] = useState<ReadonlyMap<string, WorkCounts>>(
@@ -727,8 +726,6 @@ export function MembersTab() {
         return t('reviewCalls.allow');
       case 'editDetails':
         return t('details.button');
-      case 'whatsappNumber':
-        return t('whatsappNumber.action');
       case 'setPassword':
         return t('password.button');
       case 'handover':
@@ -765,9 +762,6 @@ export function MembersTab() {
         return;
       case 'editDetails':
         setDetailsMember(member);
-        return;
-      case 'whatsappNumber':
-        setWhatsappMember(member);
         return;
       case 'setPassword':
         setPasswordMember(member);
@@ -1385,8 +1379,13 @@ export function MembersTab() {
                 user_id: detailsMember.user_id,
                 full_name: detailsMember.full_name,
                 email: detailsMember.email ?? '',
+                whatsapp_number: detailsMember.whatsapp_number ?? null,
               }
             : null
+        }
+        identityEditable={
+          !!detailsMember &&
+          canEditIdentityOf(accountRole, user?.id, detailsMember)
         }
         onClose={() => setDetailsMember(null)}
         onRefused={() => void loadMembers()}
@@ -1394,27 +1393,12 @@ export function MembersTab() {
           // Patched in place so the roster doesn't flash a reload;
           // assignee pickers elsewhere read the cached member list.
           invalidateCached(MEMBERS_CACHE_KEY);
-          setMembers((prev) =>
-            prev.map((m) =>
-              m.user_id === saved.user_id
-                ? { ...m, full_name: saved.full_name, email: saved.email }
-                : m
-            )
-          );
-        }}
-      />
-
-      <MemberWhatsappNumberDialog
-        member={whatsappMember}
-        onClose={() => setWhatsappMember(null)}
-        onSaved={(userId, phone) => {
-          // Patched in place, as the details dialog does.
-          invalidateCached(MEMBERS_CACHE_KEY);
-          setMembers((prev) =>
-            prev.map((m) =>
-              m.user_id === userId ? { ...m, whatsapp_number: phone } : m
-            )
-          );
+          const patch = (m: Member): Member => withSavedMemberDetails(m, saved);
+          setMembers((prev) => prev.map(patch));
+          // The dialog's baseline too: after the details saved and the
+          // number did not, a retry must not resend the details with the
+          // old `expected_*` (a 409).
+          setDetailsMember((prev) => (prev ? patch(prev) : prev));
         }}
       />
 
