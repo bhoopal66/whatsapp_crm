@@ -38,8 +38,8 @@
 --    for a move into it and a queued one is no longer due once the case
 --    is there.
 --
--- Unchanged on purpose: CSAT (246/281) asks once per (case, trigger);
--- Approved -> Funded queues no second request (verify file). 137's
+-- Unchanged on purpose: a survey is still asked once per (case, trigger),
+-- so Approved -> Funded queues no second request (verify file). 137's
 -- case_apply_submission_status is superseded by 423's.
 --
 -- Apply in order, once. Re-applying 151 (also its overview), 181, 186, 214, 246, 281, 303 or
