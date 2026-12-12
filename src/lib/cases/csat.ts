@@ -12,6 +12,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { FINAL_STAGES } from './types';
+
 export type CsatTrigger = 'submitted' | 'approved';
 export const CSAT_TRIGGERS: readonly CsatTrigger[] = ['submitted', 'approved'];
 
@@ -59,18 +61,8 @@ export interface CsatSettings {
 
 /** 130's case_presub_stages(). */
 const PRESUB = new Set(['Interested', 'Data collection', 'Review']);
-/**
- * 423's case_stage_is_final, as 424's case_csat_trigger_for reads it.
- * types.ts FINAL_STAGES holds the same list once the TS side of 423 is on
- * this branch: use it then.
- */
-const FINAL = new Set([
-  'Funded',
-  'Unfunded',
-  'Declined',
-  'Withdrawn',
-  'Closed',
-]);
+/** 423's case_stage_is_final (FINAL_STAGES), as 424's case_csat_trigger_for reads it. */
+const FINAL = new Set(FINAL_STAGES);
 
 /**
  * Which rating request a stage write asks for: 'approved' on Approved
