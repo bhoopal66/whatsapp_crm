@@ -88,7 +88,7 @@ export const STAGE_CHIP: Readonly<Record<string, string>> = {
   'Query answered': CYAN,
   Approved: GREEN,
   Funded: GREEN,
-  Unfunded: AMBER,
+  Unfunded: RED,
   Declined: RED,
   Withdrawn: GREY,
   Closed: GREY,
@@ -99,8 +99,9 @@ export const STAGE_CHIP: Readonly<Record<string, string>> = {
  * mean, keyed by `statusKey`: sky while the RO is still preparing it,
  * indigo in Taamul's own review, blue with the bank, violet under the
  * bank's review, amber waiting on the customer, orange sent back to the
- * RO, teal approved and awaiting fulfilment. A status not listed here
- * takes the colour of the stage it names, else the case's stage.
+ * RO, teal approved and awaiting fulfilment, grey terminated (a
+ * withdrawal since 423). A status not listed here takes the colour of the
+ * stage it names (Funded, Unfunded), else the case's stage.
  */
 export const TRACKER_STATUS_CHIP: Readonly<Record<string, string>> = {
   'to submit': SKY,
@@ -118,6 +119,7 @@ export const TRACKER_STATUS_CHIP: Readonly<Record<string, string>> = {
   withdrawn: GREY,
   'customer withdrawn': GREY,
   'agency withdrawn': GREY,
+  terminated: GREY,
   closed: GREY,
 };
 

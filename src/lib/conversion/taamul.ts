@@ -201,11 +201,11 @@ export interface CaseRow {
 
 /**
  * A closed case (`closed_at`) counts by its outcome, an open one by its
- * stage. Since 423 Approved is an open stage: the win is closing at
- * Funded (outcome Approved, as a legacy approval closed at Approved kept),
- * so an approval still waiting to be funded is open with a bank. Unfunded
- * (approved, never funded) counts as declined, the operator table's
- * closest row.
+ * stage. Since 423 Approved is an open stage, waiting to be funded: it is
+ * still "a case the bank approved" (the operator table's row, as before
+ * 423). The win closes at Funded with outcome Approved, as a legacy
+ * approval closed at Approved kept. Unfunded (approved, never funded)
+ * counts as declined, the operator table's closest row.
  */
 function caseStateOne(c: CaseRow): CaseState | null {
   if (c.closed_at !== null) {
@@ -215,6 +215,7 @@ function caseStateOne(c: CaseRow): CaseState | null {
     return null; // closed with no outcome
   }
   if (PRESUB.has(c.stage)) return 'presub';
+  if (c.stage === 'Approved') return 'approved';
   // Submitted and every later bank stage, a bank's own stages included.
   return 'submitted';
 }

@@ -282,15 +282,16 @@ describe('case state', () => {
     expect(caseStateOf([shut('Closed', null)])).toBeNull();
   });
 
-  it('counts a closed win, never an open approval (423)', () => {
-    // Approved is open since 423: still waiting to be funded.
-    expect(caseStateOf([open('Approved')])).toBe('submitted');
+  it('counts a closed case by its outcome, an open approval as approved (423)', () => {
+    // Approved is open since 423, waiting to be funded: the bank approved it.
+    expect(caseStateOf([open('Approved')])).toBe('approved');
+    expect(caseStateOf([open('Submitted')])).toBe('submitted');
     expect(caseStateOf([shut('Funded', 'Approved')])).toBe('approved');
     // A legacy approval, closed at Approved before 423.
     expect(caseStateOf([shut('Approved', 'Approved')])).toBe('approved');
     expect(caseStateOf([shut('Unfunded', 'Unfunded')])).toBe('declined');
     expect(caseStateOf([shut('Unfunded', 'Unfunded'), open('Approved')])).toBe(
-      'submitted'
+      'approved'
     );
   });
 });
