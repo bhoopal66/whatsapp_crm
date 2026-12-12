@@ -531,7 +531,7 @@ function SideOutcomes({ report }: { report: FunnelReport }) {
     {
       key: 'unfunded' as const,
       Icon: PiggyBank,
-      tone: 'text-warning bg-warning-soft',
+      tone: 'text-destructive bg-destructive-soft',
     },
     {
       key: 'withdrawn' as const,
