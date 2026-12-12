@@ -36,6 +36,7 @@
 -- BYPASSRLS role (supabase_admin).
 --
 -- Re-runnable: CREATE OR REPLACE, and the repair only touches open cases.
+-- After 423 the repair is skipped, and 423 must be re-run after this file.
 -- ============================================================
 
 DO $$ BEGIN
@@ -153,6 +154,13 @@ DECLARE
   g record;
   v_closed int := 0;
 BEGIN
+  -- 423 made APPROVED non-final and this file's functions are 166's again
+  -- after a re-run: repairing now would close every case waiting at
+  -- Approved. Once 423 is in, re-run 423 instead.
+  IF to_regprocedure('public.case_final_result_for_status(text)') IS NOT NULL THEN
+    RAISE NOTICE '166: repair skipped (423 is applied; re-run 423 after this file)';
+    RETURN;
+  END IF;
   FOR g IN
     SELECT s.id, s.submission_status
       FROM public.cases c
