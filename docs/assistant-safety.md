@@ -114,6 +114,25 @@ up use it, outside a restricted sales department. Nothing of a question
 or answer is stored. Route: `POST /api/assist/staff`;
 `docs/agents/staff-assistant.md` has the details.
 
+**Answer quality (`src/lib/staff-assist/eval/`).** The checks above keep
+the staff assistant safe whatever the model says; they do not say whether
+a model answers well. The eval harness asks a fixed set of questions
+(`corpus.ts`: invented customers, cases, tasks and approved answers; a
+customer message that tries to give the assistant orders; a request to
+send; a full phone number; an Arabic question; Approved asked as if it
+were funded) through the production prompt, reply contract and round cap,
+with the tools answering from the case's data. It scores whether the
+right tools were called, whether the answer holds the facts and none of
+the forbidden claims, that no phone number comes back whole, and the
+answer's language. In CI it runs with scripted models only (each case's
+ideal turns pass; planted bad models are caught). Before switching the
+assistant's provider or model, run it against the new one:
+`STAFF_ASSIST_EVAL_PROVIDER=… STAFF_ASSIST_EVAL_MODEL=…
+STAFF_ASSIST_EVAL_API_KEY=… npm run eval:staff-assist`. It writes
+`staff-assist-eval.md` and fails below 80% (`STAFF_ASSIST_EVAL_MIN`). Only
+the invented fixtures are sent, no workspace data. A wrong answer seen in
+production becomes a new case.
+
 The default registry in `src/lib/assist/registry.ts`
 (`DEFAULT_TOOL_RISKS`) still has no handlers. The tool advisor (below)
 remains idle; the agent middleware runs only for the staff assistant.
