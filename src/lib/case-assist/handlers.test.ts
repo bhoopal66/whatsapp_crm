@@ -143,10 +143,7 @@ describe('case assist handlers', () => {
       )
     ).rejects.toThrow('changed');
     await expect(
-      h.case_move_stage(
-        { caseId: CASE, from: 'Interested', to: 'Approved' },
-        CTX
-      )
+      h.case_move_stage({ caseId: CASE, from: 'Interested', to: 'Funded' }, CTX)
     ).rejects.toThrow('bad_args');
     m.load.mockRejectedValueOnce(new CaseHttpError(403, 'Not allowed'));
     await expect(
@@ -161,6 +158,29 @@ describe('case assist handlers', () => {
     ).rejects.toThrow('not_found');
     expect(m.setStage).not.toHaveBeenCalled();
     expect(m.addNote).not.toHaveBeenCalled();
+  });
+
+  it('moves an open case to Approved, never a closed one at Approved', async () => {
+    const { h } = handlers();
+    await expect(
+      h.case_move_stage(
+        { caseId: CASE, from: 'Interested', to: 'Approved' },
+        CTX
+      )
+    ).resolves.toEqual({ moved: true, stage: 'Approved' });
+    // A legacy approval: closed at Approved, an open stage since 423.
+    m.load.mockResolvedValue({
+      case: { ...kase, stage: 'Approved', closedAt: new Date('2026-12-01') },
+      role: 'agent',
+    });
+    m.setStage.mockClear();
+    await expect(
+      h.case_move_stage(
+        { caseId: CASE, from: 'Approved', to: 'Submitted' },
+        CTX
+      )
+    ).rejects.toThrow('refused');
+    expect(m.setStage).not.toHaveBeenCalled();
   });
 
   it('adds the note as the caller and records it for the second brain later', async () => {

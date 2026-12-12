@@ -65,6 +65,8 @@ const input = (over: Partial<CaseFactsInput['case']> = {}): CaseFactsInput => ({
     'Submitted',
     'Bank acknowledged',
     'Approved',
+    'Funded',
+    'Unfunded',
     'Declined',
     'Withdrawn',
     'Closed',
@@ -116,8 +118,11 @@ describe('case assist tools', () => {
   it('parses exact shapes only; never a final stage or a move in place', () => {
     const move = { caseId: CASE, from: 'Submitted', to: 'Bank acknowledged' };
     expect(parseCaseToolArgs('case_move_stage', move)).toEqual(move);
-    for (const to of ['Approved', 'Declined', 'Withdrawn', 'Closed'])
+    for (const to of ['Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed'])
       expect(parseCaseToolArgs('case_move_stage', { ...move, to })).toBeNull();
+    // Approved is an open stage since 423: an ordinary move.
+    const approve = { ...move, to: 'Approved' };
+    expect(parseCaseToolArgs('case_move_stage', approve)).toEqual(approve);
     expect(
       parseCaseToolArgs('case_move_stage', { ...move, to: 'Submitted' })
     ).toBeNull();
@@ -151,7 +156,7 @@ describe('case facts', () => {
         'Interested → Documents pending on 2026-11-20',
       ],
       timers: ['documents: overdue, due 2026-11-27'],
-      nextStages: ['Submitted', 'Bank acknowledged'],
+      nextStages: ['Submitted', 'Bank acknowledged', 'Approved'],
     });
     expect(f.documents).toEqual([
       { label: 'Trade licence', status: 'received' },
@@ -194,8 +199,10 @@ describe('case assist prompts', () => {
   it('suggest lists only the allowed stages, by ordinal', () => {
     const p = buildCaseSuggestPrompt({ facts, locale: 'en' });
     const body = p.messages[0]!.content;
-    expect(body).toMatch(/S1: Submitted\nS2: Bank acknowledged/);
-    expect(body).not.toMatch(/S\d: (Approved|Declined|Withdrawn|Closed)/);
+    expect(body).toMatch(/S1: Submitted\nS2: Bank acknowledged\nS3: Approved/);
+    expect(body).not.toMatch(
+      /S\d: (Funded|Unfunded|Declined|Withdrawn|Closed)/
+    );
   });
 });
 

@@ -7,7 +7,9 @@
  *
  *   case_read        the case facts (`facts.ts`), any case role
  *   case_move_stage  POST /api/cases/[id]/stage's path: case writers,
- *                    `from` must still be the stage, never a final stage
+ *                    `from` must still be the stage, never a final stage,
+ *                    never on a closed case (`closedAt`, not the stage:
+ *                    a legacy approval is closed at the open Approved)
  *   case_add_note    POST /api/cases/[id]/notes's path: case writers
  *
  * A handler runs only when the router's guard allowed it: the READ
@@ -114,6 +116,10 @@ export function caseAssistHandlers(
         const { case: c } = await loadCaseForCaller(ctx, args.caseId, store, {
           write: true,
         });
+        // A closed case never moves here (fail closed): 'closed' is its
+        // closedAt, since a legacy approval sits closed at Approved, a stage
+        // that is open since 423 and passes the final-stage check.
+        if (c.closedAt !== null) throw new CaseAssistActionError('refused');
         // The stage the person saw when they confirmed: moved since, nothing moves.
         // `from` was built from the facts, whose stage went through factText
         // (clipped, no < >), so the raw stage is compared the same way.
