@@ -2,9 +2,10 @@
 -- (migration 166).
 --
 -- case_final_stage_for_status reads a status through case_status_key and
--- names the final stage it closes a case at: the four original words,
--- plus "Customer Withdrawn" and "Agency Withdrawn" as Withdrawn; any
--- open status is NULL. case_apply_submission_status closes an open case
+-- names the final stage it closes a case at: Funded, Unfunded, Declined,
+-- Withdrawn, Closed (423: APPROVED is no longer final), plus "Customer
+-- Withdrawn", "Agency Withdrawn" and "Terminated" as Withdrawn; any open
+-- status is NULL. case_apply_submission_status closes an open case
 -- on either new label as the API (stage and outcome Withdrawn, closed_at
 -- set, a history row with actor NULL and role 'api'), leaves an open
 -- status's case where it is, and never touches a closed case. The
@@ -66,7 +67,10 @@ BEGIN
   -- ---------- 1. the mapping ----------
   FOR r IN
     SELECT * FROM (VALUES
-      ('APPROVED', 'Approved'), ('Approved', 'Approved'),
+      -- 423: APPROVED is open (the case waits at Approved); FUNDED,
+      -- UNFUNDED and TERMINATED close it.
+      ('APPROVED', NULL), ('Approved', NULL),
+      ('FUNDED', 'Funded'), ('Unfunded', 'Unfunded'), ('Terminated', 'Withdrawn'),
       ('DECLINED', 'Declined'), ('withdrawn', 'Withdrawn'),
       ('CLOSED', 'Closed'),
       ('Customer Withdrawn', 'Withdrawn'), ('customer_withdrawn', 'Withdrawn'),
