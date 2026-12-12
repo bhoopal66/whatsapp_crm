@@ -9,12 +9,14 @@
 -- APPROVED, leaves a case at Approved where it is on any other open
 -- status, and closes it on FUNDED, UNFUNDED, TERMINATED or DECLINED. A
 -- person's case_set_stage to Funded or Unfunded closes the case, and
--- case_claim_group_end_system then accepts it (an open Approved case is
--- NOT_FINAL); Approved takes no outcome. The cases CHECKs keep a legacy
+-- case_claim_group_end_system then accepts it (an open Approved case and
+-- a legacy closed approval are NOT_FINAL, the latter kept out of the
+-- sweep for 30 minutes); Approved takes no outcome. The cases CHECKs keep a legacy
 -- closed approval (Approved / Approved / closed_at) valid and refuse an
 -- open case at Funded and a closed case at Approved without the outcome
 -- Approved. The default list and every bank list carry Funded, Unfunded
--- right after Approved, and the bank-list check wants both.
+-- right after Approved (423's own step, private.case_funded_add_bank_stages,
+-- runs here on an old list), and the bank-list check wants both.
 --
 -- ONE statement on purpose: `supabase db query --file` sends the file
 -- as a single prepared statement and rejects several. The CLI drops
@@ -78,27 +80,6 @@ BEGIN
         SET CONSTRAINTS public.case_bank_stages_valid DEFERRED;
         RETURN 'ERROR ' || SQLSTATE || ' ' || coalesce(nullif(h, ''), '-');
       END;
-    END $body$
-  $fn$;
-  -- 423 section 3's data step, as written there: Funded and Unfunded
-  -- right after Approved in every list missing both.
-  EXECUTE $fn$
-    CREATE FUNCTION pg_temp.vf_add_funded()
-    RETURNS void LANGUAGE plpgsql AS $body$
-    DECLARE r record; v_pos integer;
-    BEGIN
-      FOR r IN SELECT s.account_id, s.bank_code FROM public.case_bank_stages s
-                GROUP BY s.account_id, s.bank_code
-               HAVING count(*) FILTER (WHERE s.stage IN ('Funded', 'Unfunded')) = 0 LOOP
-        SELECT s.position INTO v_pos FROM public.case_bank_stages s
-         WHERE s.account_id = r.account_id AND s.bank_code = r.bank_code AND s.stage = 'Approved';
-        UPDATE public.case_bank_stages s SET position = s.position + 1000000
-         WHERE s.account_id = r.account_id AND s.bank_code = r.bank_code AND s.position > v_pos;
-        UPDATE public.case_bank_stages s SET position = s.position - 1000000 + 2
-         WHERE s.account_id = r.account_id AND s.bank_code = r.bank_code AND s.position > 1000000;
-        INSERT INTO public.case_bank_stages (account_id, bank_code, position, stage)
-        VALUES (r.account_id, r.bank_code, v_pos + 1, 'Funded'), (r.account_id, r.bank_code, v_pos + 2, 'Unfunded');
-      END LOOP;
     END $body$
   $fn$;
 
@@ -280,6 +261,23 @@ BEGIN
       = 'ERROR 23514 cases_outcome_at_stage'
     AND EXISTS (SELECT 1 FROM cases WHERE id = k[8] AND stage = 'Submitted' AND closed_at IS NULL),
     'Funded with the outcome Unfunded was not refused by cases_outcome_at_stage');
+  -- The group end: a legacy closed approval (k[7], group not ended) is a
+  -- sweep candidate, answers NOT_FINAL, keeps its group and is not offered
+  -- again for 30 minutes (303's tried_at); a Funded case with a group is
+  -- still claimed.
+  b1 := EXISTS (SELECT 1 FROM case_pending_group_end(interval '0 seconds', 100000) x WHERE x.case_id = k[7]);
+  SELECT x.state INTO st FROM case_claim_group_end_system(k[7], interval '0 seconds') x;
+  n := n + 1; failed := failed || pg_temp.vf_ok(b1 AND st = 'NOT_FINAL'
+      AND EXISTS (SELECT 1 FROM cases WHERE id = k[7] AND stage = 'Approved' AND closed_at IS NOT NULL
+                     AND group_end_claimed_at IS NULL AND group_ended_at IS NULL AND group_end_tried_at IS NOT NULL)
+      AND EXISTS (SELECT 1 FROM submission_groups WHERE id = g[7] AND status = 'ACTIVE')
+      AND NOT EXISTS (SELECT 1 FROM case_pending_group_end(interval '0 seconds', 100000) x WHERE x.case_id = k[7]),
+    format('a legacy closed approval with its group not ended was claimed for its group end, or offered again (%s, candidate before %s)', st, b1));
+  PERFORM case_set_stage(k[8], u_owner, 'Funded', 'Approved', false);
+  SELECT x.state INTO st FROM case_claim_group_end_system(k[8], interval '0 seconds') x;
+  n := n + 1; failed := failed || pg_temp.vf_ok(st = 'CLAIMED'
+      AND EXISTS (SELECT 1 FROM cases WHERE id = k[8] AND stage = 'Funded' AND group_end_claimed_at IS NOT NULL),
+    format('a Funded case with its group not ended was not claimed for its group end (%s)', st));
 
   -- ---------- 5. stage lists ----------
   n := n + 1; failed := failed || pg_temp.vf_ok(case_default_stages() = defaults
@@ -306,13 +304,19 @@ BEGIN
   INSERT INTO case_bank_stages (account_id, bank_code, position, stage)
   SELECT a_acct, 'VFUNDOLD', o, s FROM unnest(ARRAY['Interested', 'Data collection', 'Review', 'Received',
     'Approved', 'Declined', 'Withdrawn', 'Closed']) WITH ORDINALITY x(s, o);
-  PERFORM pg_temp.vf_add_funded();
-  PERFORM pg_temp.vf_add_funded();
-  n := n + 1; failed := failed || pg_temp.vf_ok(case_stages_for_bank(a_acct, 'VFUNDOLD')
+  i := private.case_funded_add_bank_stages();
+  h0 := private.case_funded_add_bank_stages();
+  n := n + 1; failed := failed || pg_temp.vf_ok(i >= 1 AND h0 = 0 AND case_stages_for_bank(a_acct, 'VFUNDOLD')
       = ARRAY['Interested', 'Data collection', 'Review', 'Received', 'Approved', 'Funded', 'Unfunded',
               'Declined', 'Withdrawn', 'Closed']
     AND pg_temp.vf_try('SET CONSTRAINTS public.case_bank_stages_valid IMMEDIATE') = 'ok',
-    format('423''s data step did not add Funded, Unfunded after Approved once (%s)', case_stages_for_bank(a_acct, 'VFUNDOLD')));
+    format('423''s data step (private.case_funded_add_bank_stages) did not add Funded, Unfunded after Approved once (%s; changed %s then %s)',
+      case_stages_for_bank(a_acct, 'VFUNDOLD'), i, h0));
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    NOT has_function_privilege('authenticated', 'private.case_funded_add_bank_stages()', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'private.case_funded_add_bank_stages()', 'EXECUTE')
+    AND NOT has_function_privilege('service_role', 'private.case_funded_add_bank_stages()', 'EXECUTE'),
+    'private.case_funded_add_bank_stages is executable by an API role');
   SET CONSTRAINTS public.case_bank_stages_valid DEFERRED;
   n := n + 1; failed := failed || pg_temp.vf_ok(NOT EXISTS (
       SELECT 1 FROM (SELECT s.account_id, s.bank_code,
