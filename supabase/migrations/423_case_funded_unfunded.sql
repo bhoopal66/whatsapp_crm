@@ -23,8 +23,9 @@
 --    Approved where it is. Mirrored by DEFAULT_FINAL_STATUSES and
 --    FINAL_STATUS_STAGES in src/lib/submission-groups/rules.ts
 --    (rules.test.ts reads this file).
---  * The three cases CHECKs (section 2) are replaced in ONE ALTER TABLE,
---    so a timeout leaves the old ones, never none.
+--  * The three cases CHECKs (section 1) are replaced in ONE ALTER TABLE,
+--    so a timeout leaves the old ones, never none, and before any
+--    function changes, so a timeout there changes nothing at all.
 --  * Bank lists (section 3): private.case_funded_add_bank_stages() adds
 --    Funded, Unfunded and runs BEFORE the new case_bank_stages_check body
 --    is installed, so a failed step leaves 130's check, which the old
@@ -96,10 +97,14 @@ DECLARE
     'public.case_claim_group_end_system(uuid,interval)'
   ];
   v_out text[];
-  -- Before this file's first run. After it, case_bank_stages_check lets an
-  -- admin move Funded and Unfunded anywhere past Approved, and a re-run
-  -- (after re-applying an older file) must not refuse that list.
-  v_first constant boolean := to_regprocedure('public.case_final_result_for_status(text)') IS NULL;
+  -- Until this file's case_bank_stages_check body is in place (section 3
+  -- installs it right after the data step; 122's and 130's never name
+  -- Unfunded). After it, an admin may move Funded and Unfunded anywhere
+  -- past Approved, and a re-run (after re-applying an older file) must not
+  -- refuse that list; a first run that stopped earlier still checks.
+  v_first constant boolean := coalesce(
+    (SELECT strpos(p.prosrc, 'Unfunded') = 0 FROM pg_catalog.pg_proc p
+      WHERE p.oid = to_regprocedure('public.case_bank_stages_check()')), true);
 BEGIN
   WITH l AS (
     SELECT s.account_id, s.bank_code,
@@ -211,7 +216,33 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- ---------- 1. Stage and outcome rules ----------
+-- ---------- 1. cases CHECKs ----------
+
+-- First, before any function changes: the one statement here that takes
+-- a lock on a busy table (ACCESS EXCLUSIVE on cases, under the
+-- lock_timeout above). The new CHECKs accept every row section 0 let
+-- through and every write the older bodies make (a closed approval is
+-- the legacy clause), so a timeout here leaves production exactly as it
+-- was, with the old build still on the old rules.
+
+-- One statement: each DROP and its ADD commit together, so a lock or scan
+-- timeout leaves the old CHECKs in place instead of none (a plain `psql -f`
+-- goes on after an error).
+-- A legacy approval (stage Approved, outcome Approved) is the one closed
+-- case at a stage that is otherwise open.
+ALTER TABLE public.cases
+  DROP CONSTRAINT IF EXISTS cases_outcome_valid,
+  ADD CONSTRAINT cases_outcome_valid
+    CHECK (outcome IS NULL OR outcome IN ('Approved', 'Declined', 'Withdrawn', 'Unfunded')),
+  DROP CONSTRAINT IF EXISTS cases_outcome_at_stage,
+  ADD CONSTRAINT cases_outcome_at_stage
+    CHECK (outcome IS NULL OR stage = 'Closed' OR stage = outcome OR (stage = 'Funded' AND outcome = 'Approved')),
+  DROP CONSTRAINT IF EXISTS cases_closed_when_final,
+  ADD CONSTRAINT cases_closed_when_final
+    CHECK ((closed_at IS NOT NULL) = (stage IN ('Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed')
+                                      OR (stage = 'Approved' AND outcome IS NOT DISTINCT FROM 'Approved')));
+
+-- ---------- 2. Stage and outcome rules ----------
 
 CREATE OR REPLACE FUNCTION public.case_stage_is_final(p_stage text)
 RETURNS boolean
@@ -280,25 +311,6 @@ REVOKE ALL ON FUNCTION public.case_stage_is_final(text), public.case_outcome_for
   FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.case_final_result_for_status(text) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.case_final_result_for_status(text) TO service_role;
-
--- ---------- 2. cases CHECKs ----------
-
--- One statement: each DROP and its ADD commit together, so a lock or scan
--- timeout leaves the old CHECKs in place instead of none (a plain `psql -f`
--- goes on after an error).
--- A legacy approval (stage Approved, outcome Approved) is the one closed
--- case at a stage that is otherwise open.
-ALTER TABLE public.cases
-  DROP CONSTRAINT IF EXISTS cases_outcome_valid,
-  ADD CONSTRAINT cases_outcome_valid
-    CHECK (outcome IS NULL OR outcome IN ('Approved', 'Declined', 'Withdrawn', 'Unfunded')),
-  DROP CONSTRAINT IF EXISTS cases_outcome_at_stage,
-  ADD CONSTRAINT cases_outcome_at_stage
-    CHECK (outcome IS NULL OR stage = 'Closed' OR stage = outcome OR (stage = 'Funded' AND outcome = 'Approved')),
-  DROP CONSTRAINT IF EXISTS cases_closed_when_final,
-  ADD CONSTRAINT cases_closed_when_final
-    CHECK ((closed_at IS NOT NULL) = (stage IN ('Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed')
-                                      OR (stage = 'Approved' AND outcome IS NOT DISTINCT FROM 'Approved')));
 
 -- ---------- 3. Stage lists ----------
 

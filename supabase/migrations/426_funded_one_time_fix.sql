@@ -40,8 +40,13 @@
 -- the old code left: its status is now final (case_status_key FUNDED,
 -- UNFUNDED, DECLINED, WITHDRAWN, CUSTOMER WITHDRAWN, AGENCY WITHDRAWN,
 -- CLOSED, TERMINATED), its workspace is archived (105), or its case is
--- not a closed approval (stage Approved, outcome Approved, closed_at set)
--- or has a stage-history row after the last one into Approved (or none).
+-- neither a closed approval (stage Approved, outcome Approved, closed_at
+-- set) nor open at Approved with no outcome, or has a stage-history row
+-- after the last one into Approved (or none). A case open at Approved is
+-- what the old build leaves when it ends a group on Compass's APPROVED
+-- after 423 is applied and before the new build is live: that group is
+-- reopened, and its case, already waiting for Funded / Unfunded, is left
+-- as it is (no note; not counted in reopened_cases).
 -- It also refuses unless 423 is in place: case_final_result_for_status
 -- exists and closes TERMINATED at Withdrawn (step B relies on 423's
 -- case_apply_submission_status). The refusal lists every such row; fix
@@ -130,13 +135,15 @@ BEGIN
          AND (p_account IS NULL OR g.account_id = p_account)
          AND a.archived_at IS NOT NULL
       UNION ALL
-      SELECT format('group %s: case %s is not a closed approval (stage %s, outcome %s, closed %s)',
+      SELECT format('group %s: case %s is neither a closed approval nor open at Approved (stage %s, outcome %s, closed %s)',
                     g.id, c.id, c.stage, coalesce(c.outcome, 'none'), coalesce(c.closed_at::text, 'no'))
         FROM public.submission_groups g JOIN public.cases c ON c.group_id = g.id
        WHERE g.status = 'ENDED' AND g.end_reason IN ('FINAL_STATUS:APPROVED', 'CASE_APPROVED')
          AND g.wa_mode = 'group' AND g.wa_group_id IS NOT NULL AND g.wa_closed_at IS NULL AND g.channel_id IS NOT NULL
          AND (p_account IS NULL OR g.account_id = p_account)
-         AND NOT (c.stage = 'Approved' AND c.outcome IS NOT DISTINCT FROM 'Approved' AND c.closed_at IS NOT NULL)
+         AND NOT (c.stage = 'Approved'
+                  AND ((c.outcome IS NOT DISTINCT FROM 'Approved' AND c.closed_at IS NOT NULL)
+                       OR (c.outcome IS NULL AND c.closed_at IS NULL)))
       UNION ALL
       SELECT format('group %s: case %s has no stage-history row into Approved, or one after it', g.id, c.id)
         FROM public.submission_groups g JOIN public.cases c ON c.group_id = g.id
@@ -153,7 +160,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION private.funded_fix_refusals(uuid) IS
-  'One line per row 426 must not touch automatically (a reopen candidate now at a final status, in an archived workspace, or with a case that is not a plain closed approval), and one when 423 is not in place. Empty when the step may run. Migration 426.';
+  'One line per row 426 must not touch automatically (a reopen candidate now at a final status, in an archived workspace, or with a case that is neither a plain closed approval nor open at Approved), and one when 423 is not in place. Empty when the step may run. Migration 426.';
 
 CREATE OR REPLACE FUNCTION private.funded_fix_apply(p_account uuid DEFAULT NULL)
 RETURNS jsonb
@@ -165,6 +172,7 @@ DECLARE
   v_refused  text[] := private.funded_fix_refusals(p_account);
   g          record;
   v_case     uuid;
+  v_was_closed boolean;
   v_n        int;
   v_groups   int := 0;
   v_access   int := 0;
@@ -220,19 +228,24 @@ BEGIN
     v_access := v_access + v_n;
 
     -- The case: open again at Approved (refusals proved it a plain closed
-    -- approval). Stage unchanged and no history row: CSAT, SLA, the case
-    -- rules and the stage webhook all key on a history row or on UPDATE OF
-    -- stage, so none fires.
-    SELECT c.id INTO v_case FROM public.cases c WHERE c.group_id = g.id FOR UPDATE;
+    -- approval, or already open at Approved). Stage unchanged and no
+    -- history row: CSAT, SLA, the case rules and the stage webhook all key
+    -- on a history row or on UPDATE OF stage, so none fires. A case that
+    -- was already open (its group ended by the old build after 423) gets
+    -- no note and is not counted.
+    SELECT c.id, c.closed_at IS NOT NULL INTO v_case, v_was_closed
+      FROM public.cases c WHERE c.group_id = g.id FOR UPDATE;
     IF FOUND THEN
       UPDATE public.cases c
          SET closed_at = NULL, outcome = NULL, group_end_claimed_at = NULL,
              group_end_tried_at = NULL, group_ended_at = NULL
        WHERE c.id = v_case;
-      PERFORM public.case_note_add_system(v_case, 'system:rules',
-        'Reopened at Approved by a one-time data step (migration 426): the product owner decided on 2026-12-12 '
-        || 'that a submission waits for Funded or Unfunded, and that Approved no longer ends its group or case.');
-      v_cases := v_cases + 1;
+      IF v_was_closed THEN
+        PERFORM public.case_note_add_system(v_case, 'system:rules',
+          'Reopened at Approved by a one-time data step (migration 426): the product owner decided on 2026-12-12 '
+          || 'that a submission waits for Funded or Unfunded, and that Approved no longer ends its group or case.');
+        v_cases := v_cases + 1;
+      END IF;
     END IF;
   END LOOP;
   ALTER TABLE public.submission_groups ENABLE TRIGGER submission_groups_guard;

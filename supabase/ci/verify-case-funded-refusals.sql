@@ -126,13 +126,15 @@ BEGIN
       AND v[1] LIKE '%bank VF423RL of account % already has a stage named like Funded/Unfunded%',
     format('a list with "funded" is not refused FUNDED_STAGES_CONFLICT: %s', v));
 
-  -- Funded and Unfunded elsewhere are refused only before 423's first run
-  -- (seen here by hiding its case_final_result_for_status): after it, an
-  -- admin may move them past Approved, and a re-run must not refuse that.
+  -- Funded and Unfunded elsewhere are refused only before 423's first run,
+  -- while case_bank_stages_check is an older body (seen here by a stand-in
+  -- that does not name Unfunded, as 130's): after it, an admin may move
+  -- them past Approved, and a re-run must not refuse that.
   BEGIN
     PERFORM pg_temp.vf_list(a_acct, 'VF423RL', ARRAY['Interested', 'Data collection', 'Review', 'Submitted',
       'Approved', 'Declined', 'Funded', 'Unfunded', 'Withdrawn', 'Closed'], 1);
-    ALTER FUNCTION public.case_final_result_for_status(text) RENAME TO case_final_result_for_status_vf423;
+    CREATE OR REPLACE FUNCTION public.case_bank_stages_check() RETURNS trigger
+      LANGUAGE plpgsql AS $stub$ BEGIN RETURN NULL; END $stub$;
     v := private.case_funded_refusals();
     RAISE EXCEPTION USING ERRCODE = 'ZT4R1', MESSAGE = 'shape rollback';
   EXCEPTION WHEN SQLSTATE 'ZT4R1' THEN NULL;
@@ -154,7 +156,8 @@ BEGIN
   BEGIN
     PERFORM pg_temp.vf_list(a_acct, 'VF423RL', ARRAY['Interested', 'Data collection', 'Review', 'Funded', 'Unfunded',
       'Submitted', 'Approved', 'Declined', 'Withdrawn', 'Closed'], 1);
-    ALTER FUNCTION public.case_final_result_for_status(text) RENAME TO case_final_result_for_status_vf423;
+    CREATE OR REPLACE FUNCTION public.case_bank_stages_check() RETURNS trigger
+      LANGUAGE plpgsql AS $stub$ BEGIN RETURN NULL; END $stub$;
     v := private.case_funded_refusals();
     RAISE EXCEPTION USING ERRCODE = 'ZT4R1', MESSAGE = 'shape rollback';
   EXCEPTION WHEN SQLSTATE 'ZT4R1' THEN NULL;

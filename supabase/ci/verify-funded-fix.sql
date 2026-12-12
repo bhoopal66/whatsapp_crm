@@ -19,10 +19,14 @@ DECLARE
   u_arch   UUID := '00000000-0000-4000-8000-000000426011';
   u_open   UUID := '00000000-0000-4000-8000-000000426012';
   u_hist   UUID := '00000000-0000-4000-8000-000000426013';
+  u_open2  UUID := '00000000-0000-4000-8000-000000426014';
   r_arch   JSONB;
   r_open   JSONB;
   r_hist   JSONB;
-  gR1 UUID; gR2 UUID; gR3 UUID; kR2 UUID; kR3 UUID; hR3 INT;
+  r_open2  JSONB;
+  gR1 UUID; gR2 UUID; gR3 UUID; gR4 UUID; kR2 UUID; kR3 UUID; kR4 UUID; hR2 INT; hR3 INT;
+  endR2    timestamptz;
+  res3     JSONB;
   msg      TEXT;
   a_acct   UUID;
   w1       UUID;
@@ -148,12 +152,16 @@ BEGIN
   UPDATE submission_groups SET submission_status = 'TERMINATED' WHERE id = gT2;
 
   -- Refusal fixtures, each a candidate in its own workspace that only one
-  -- refusal names: an archived workspace (no case); an approved case that
-  -- is open again; a closed approval with a stage-history row after the
-  -- one into Approved.
+  -- refusal names: an archived workspace (no case); a closed approval with
+  -- a stage-history row after the one into Approved; a case open again at
+  -- Submitted. And one that is NOT refused, in a workspace of its own: an
+  -- approved case open at Approved, as the old build leaves a group it
+  -- ended on Compass's APPROVED after 423 (its group is reopened, the case
+  -- left as it is).
   r_arch := pg_temp.vfix_acct(u_arch, 'vfix-arch@example.invalid', '11');
   r_open := pg_temp.vfix_acct(u_open, 'vfix-open@example.invalid', '12');
   r_hist := pg_temp.vfix_acct(u_hist, 'vfix-hist@example.invalid', '13');
+  r_open2 := pg_temp.vfix_acct(u_open2, 'vfix-open2@example.invalid', '14');
   gR1 := pg_temp.vfix_group((r_arch->>'acct')::uuid, 'VFIX-R1', (r_arch->>'ct')::uuid, (r_arch->>'w')::uuid,
                             jsonb_build_array(jsonb_build_object('user_id', u_arch, 'label', 'agent')),
                             'group', '120363000000426011@g.us', false, NULL);
@@ -163,14 +171,24 @@ BEGIN
   gR3 := pg_temp.vfix_group((r_hist->>'acct')::uuid, 'VFIX-R3', (r_hist->>'ct')::uuid, (r_hist->>'w')::uuid,
                             jsonb_build_array(jsonb_build_object('user_id', u_hist, 'label', 'agent')),
                             'group', '120363000000426013@g.us', true, NULL);
+  gR4 := pg_temp.vfix_group((r_open2->>'acct')::uuid, 'VFIX-R4', (r_open2->>'ct')::uuid, (r_open2->>'w')::uuid,
+                            jsonb_build_array(jsonb_build_object('user_id', u_open2, 'label', 'agent')),
+                            'group', '120363000000426014@g.us', true, NULL);
   PERFORM sg_end(gR1, 'FINAL_STATUS:APPROVED');
   PERFORM sg_end(gR2, 'CASE_APPROVED');
   PERFORM sg_end(gR3, 'FINAL_STATUS:APPROVED');
+  PERFORM sg_end(gR4, 'FINAL_STATUS:APPROVED');
   UPDATE accounts SET archived_at = now() WHERE id = (r_arch->>'acct')::uuid;
   SELECT id INTO kR2 FROM cases WHERE group_id = gR2;
   SELECT id INTO kR3 FROM cases WHERE group_id = gR3;
+  SELECT id INTO kR4 FROM cases WHERE group_id = gR4;
   -- Open again at Approved (423's CHECK: an open Approved case has no outcome).
   UPDATE cases SET closed_at = NULL, outcome = NULL WHERE id = kR2;
+  -- Open again at Submitted, with no history row for it: only the case
+  -- refusal names it.
+  UPDATE cases SET stage = 'Submitted', closed_at = NULL, outcome = NULL WHERE id = kR4;
+  SELECT ended_at INTO endR2 FROM submission_groups WHERE id = gR2;
+  SELECT count(*) INTO hR2 FROM case_stage_history WHERE case_id = kR2;
   INSERT INTO case_stage_history (case_id, account_id, from_stage, to_stage, outcome, actor_id, actor_role, changed_at)
   VALUES (kR3, (r_hist->>'acct')::uuid, 'Approved', 'Submitted', 'Approved', NULL, 'api', clock_timestamp());
   SELECT count(*) INTO hR3 FROM case_stage_history WHERE case_id = kR3;
@@ -184,7 +202,8 @@ BEGIN
      OR (SELECT count(*) FROM submission_group_access WHERE group_id = gA AND removed_at = endA) <> 2
      OR NOT EXISTS (SELECT 1 FROM cases WHERE id = kA AND stage = 'Approved' AND outcome = 'Approved' AND closed_at IS NOT NULL)
      OR h0 < 1 OR q0 <> 1 OR t1 <= endA
-     OR (SELECT count(*) FROM submission_groups WHERE id IN (gR1, gR2, gR3) AND status = 'ENDED') <> 3
+     OR (SELECT count(*) FROM submission_groups WHERE id IN (gR1, gR2, gR3, gR4) AND status = 'ENDED') <> 4
+     OR NOT EXISTS (SELECT 1 FROM cases WHERE id = kR4 AND stage = 'Submitted' AND outcome IS NULL AND closed_at IS NULL)
      OR NOT EXISTS (SELECT 1 FROM cases WHERE id = kR2 AND stage = 'Approved' AND outcome IS NULL AND closed_at IS NULL)
      OR NOT EXISTS (SELECT 1 FROM cases WHERE id = kR3 AND stage = 'Approved' AND outcome = 'Approved' AND closed_at IS NOT NULL) THEN
     RAISE EXCEPTION 'fixture: the old state was not built (history %, csat %)', h0, q0;
@@ -223,30 +242,51 @@ BEGIN
   failed := failed || pg_temp.vfix_ok(cardinality(refused) = 0,
     'refusal: still refused once the FUNDED group is closed'); n := n + 1;
 
-  -- ---------- 1b. one refusal per workspace: archived, not a plain closed approval, history after ----------
+  -- ---------- 1b. one refusal per workspace: archived, history after, open at another stage ----------
   refused := private.funded_fix_refusals((r_arch->>'acct')::uuid);
   failed := failed || pg_temp.vfix_ok(cardinality(refused) = 1 AND refused[1] LIKE '%' || gR1 || '%is archived%',
     'refusal archived: the archived workspace''s group is not listed (' || coalesce(array_to_string(refused, '; '), 'none') || ')'); n := n + 1;
+  refused := private.funded_fix_refusals((r_open2->>'acct')::uuid);
+  failed := failed || pg_temp.vfix_ok(cardinality(refused) = 1
+      AND refused[1] LIKE '%' || gR4 || '%is neither a closed approval nor open at Approved%',
+    'refusal not-closed: the case open at Submitted is not listed (' || coalesce(array_to_string(refused, '; '), 'none') || ')'); n := n + 1;
   refused := private.funded_fix_refusals((r_open->>'acct')::uuid);
-  failed := failed || pg_temp.vfix_ok(cardinality(refused) = 1 AND refused[1] LIKE '%' || gR2 || '%is not a closed approval%',
-    'refusal not-closed: the open approved case is not listed (' || coalesce(array_to_string(refused, '; '), 'none') || ')'); n := n + 1;
+  failed := failed || pg_temp.vfix_ok(cardinality(refused) = 0,
+    'open at Approved: a case open at Approved (the old build ended its group after 423) is refused ('
+      || coalesce(array_to_string(refused, '; '), 'none') || ')'); n := n + 1;
   refused := private.funded_fix_refusals((r_hist->>'acct')::uuid);
   failed := failed || pg_temp.vfix_ok(cardinality(refused) = 1 AND refused[1] LIKE '%' || gR3 || '%or one after it%',
     'refusal history: the case with a history row after Approved is not listed (' || coalesce(array_to_string(refused, '; '), 'none') || ')'); n := n + 1;
   st := pg_temp.vfix_apply_err((r_arch->>'acct')::uuid);
   failed := failed || pg_temp.vfix_ok(st = '55000/FUNDED_FIX_REFUSED', 'refusal archived: apply did not raise FUNDED_FIX_REFUSED (' || st || ')'); n := n + 1;
-  st := pg_temp.vfix_apply_err((r_open->>'acct')::uuid);
+  st := pg_temp.vfix_apply_err((r_open2->>'acct')::uuid);
   failed := failed || pg_temp.vfix_ok(st = '55000/FUNDED_FIX_REFUSED', 'refusal not-closed: apply did not raise FUNDED_FIX_REFUSED (' || st || ')'); n := n + 1;
   st := pg_temp.vfix_apply_err((r_hist->>'acct')::uuid);
   failed := failed || pg_temp.vfix_ok(st = '55000/FUNDED_FIX_REFUSED', 'refusal history: apply did not raise FUNDED_FIX_REFUSED (' || st || ')'); n := n + 1;
-  failed := failed || pg_temp.vfix_ok((SELECT count(*) FROM submission_groups WHERE id IN (gR1, gR2, gR3)
+  failed := failed || pg_temp.vfix_ok((SELECT count(*) FROM submission_groups WHERE id IN (gR1, gR3, gR4)
       AND status = 'ENDED' AND ended_at IS NOT NULL AND approved_at IS NULL) = 3
-    AND NOT EXISTS (SELECT 1 FROM submission_group_access WHERE group_id IN (gR1, gR2, gR3) AND removed_at IS NULL)
-    AND EXISTS (SELECT 1 FROM cases WHERE id = kR2 AND stage = 'Approved' AND outcome IS NULL AND closed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM submission_group_access WHERE group_id IN (gR1, gR3, gR4) AND removed_at IS NULL)
+    AND EXISTS (SELECT 1 FROM cases WHERE id = kR4 AND stage = 'Submitted' AND outcome IS NULL AND closed_at IS NULL)
     AND EXISTS (SELECT 1 FROM cases WHERE id = kR3 AND outcome = 'Approved' AND closed_at IS NOT NULL)
     AND (SELECT count(*) FROM case_stage_history WHERE case_id = kR3) = hR3
-    AND NOT EXISTS (SELECT 1 FROM case_notes WHERE case_id IN (kR2, kR3)),
-    'refusal: an apply refused for an archived workspace, an open case or a later history row changed something'); n := n + 1;
+    AND NOT EXISTS (SELECT 1 FROM case_notes WHERE case_id IN (kR3, kR4)),
+    'refusal: an apply refused for an archived workspace, a case open at another stage or a later history row changed something'); n := n + 1;
+
+  -- Open at Approved: the group is reopened (tagged from its end), the case
+  -- is left as it is: no note, no history row, not counted.
+  res3 := private.funded_fix_apply((r_open->>'acct')::uuid);
+  failed := failed || pg_temp.vfix_ok((res3->>'reopened_groups')::int = 1 AND (res3->>'reopened_cases')::int = 0
+      AND (res3->>'terminated_ended')::int = 0 AND (res3->>'terminated_cases_closed')::int = 0,
+    'open at Approved: the counts are not 1 group, 0 cases (' || coalesce(res3::text, 'null') || ')'); n := n + 1;
+  failed := failed || pg_temp.vfix_ok(EXISTS (SELECT 1 FROM submission_groups WHERE id = gR2 AND status = 'ACTIVE'
+      AND ended_at IS NULL AND end_reason IS NULL AND approved_at = endR2)
+    AND EXISTS (SELECT 1 FROM submission_group_access WHERE group_id = gR2 AND user_id = u_open AND removed_at IS NULL),
+    'open at Approved: its group is not ACTIVE, tagged from its end, with its access back'); n := n + 1;
+  failed := failed || pg_temp.vfix_ok(EXISTS (SELECT 1 FROM cases WHERE id = kR2 AND stage = 'Approved'
+      AND outcome IS NULL AND closed_at IS NULL AND group_ended_at IS NULL)
+    AND (SELECT count(*) FROM case_stage_history WHERE case_id = kR2) = hR2
+    AND NOT EXISTS (SELECT 1 FROM case_notes WHERE case_id = kR2),
+    'open at Approved: its case changed (stage, outcome, history or a note)'); n := n + 1;
 
   -- ---------- 1c. 423 first: a pre-423 status map refuses the step ----------
   BEGIN

@@ -132,9 +132,12 @@ END $$;
 
 -- ---------- 1. The status map's target CHECK ----------
 
-ALTER TABLE public.case_status_stage_map DROP CONSTRAINT IF EXISTS case_status_stage_map_stage_not_final;
-ALTER TABLE public.case_status_stage_map ADD CONSTRAINT case_status_stage_map_stage_not_final
-  CHECK (stage NOT IN ('Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed'));
+-- One statement: the DROP and the ADD commit together, so a lock timeout
+-- leaves the old CHECK in place instead of none.
+ALTER TABLE public.case_status_stage_map
+  DROP CONSTRAINT IF EXISTS case_status_stage_map_stage_not_final,
+  ADD CONSTRAINT case_status_stage_map_stage_not_final
+    CHECK (stage NOT IN ('Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed'));
 
 -- ---------- 2. Functions, live bodies ----------
 
