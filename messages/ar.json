@@ -10483,7 +10483,7 @@
       "too_soon": "أُرسلت دعوة، أو جرت محاولة، خلال آخر 10 دقائق. حاول لاحقًا.",
       "unknown": "تعذّر إتمام ذلك. حاول مرة أخرى."
     },
-    "notFunded": "غير ممول",
+    "notFunded": "لم يُموَّل بعد",
     "notFundedTitle": "وافق عليه البنك؛ في انتظار Funded أو Unfunded من Compass."
   },
   "CallReportExtras": {

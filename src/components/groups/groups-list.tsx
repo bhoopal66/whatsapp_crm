@@ -62,6 +62,7 @@ import { createClient } from '@/lib/supabase/client';
 import { usableNumbers } from '@/lib/whatsapp/channel-management';
 import { cn } from '@/lib/utils';
 
+import { NotFundedTag } from '@/components/submission-groups/not-funded-tag';
 import { CreateGroupDialog } from './create-group-dialog';
 import { browserMediaUrl } from '@/lib/media/own-object';
 
@@ -732,6 +733,9 @@ function GroupRow({
               <span className="bg-warning-soft text-warning shrink-0 rounded-full px-1.5 py-px text-[10.5px] font-medium">
                 {t('customerNotInGroup')}
               </span>
+            )}
+            {g.not_funded && (
+              <NotFundedTag className="px-1.5 py-px text-[10.5px]" />
             )}
             {unreadText && (
               <span
