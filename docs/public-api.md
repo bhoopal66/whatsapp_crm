@@ -875,10 +875,16 @@ curl -X PATCH https://your-crm.example.com/api/v1/submission-groups/SUB-10482 \
 ```
 
 `status` is 1 to 64 characters and is stored as `submission_status`. A
-final status (`APPROVED`, `DECLINED`, `WITHDRAWN`, `CLOSED`, and since
-migration 166 `Customer Withdrawn` and `Agency Withdrawn`, which close the
-case as Withdrawn; case, spaces and `_` ignored) ends the group and closes
-its WhatsApp group. Any other status that names a stage
+final status (`FUNDED`, `UNFUNDED`, `DECLINED`, `WITHDRAWN`, `CLOSED`, and
+since migration 166 `Customer Withdrawn` and `Agency Withdrawn`, and
+`TERMINATED`, which close the case as Withdrawn; case, spaces and `_`
+ignored) ends the group and closes its WhatsApp group (2 days later).
+**Changed 2026-12-12:** `APPROVED` is no longer final. It moves an open case
+to the open stage `Approved` and the group stays open, marked "Not funded"
+in the CRM, until `FUNDED` or `UNFUNDED` (or another final status) ends it;
+a later non-final status never moves a case off `Approved`. `FUNDED` closes
+the case at Funded with outcome `Approved`; `UNFUNDED` at Unfunded with
+outcome `Unfunded`; `TERMINATED` is read as a withdrawal. Any other status that names a stage
 of the case's bank list (`_` read as a space, case ignored:
 `UNDER_REVIEW` -> Under review) moves the case to that stage, unless the
 same body sends `stage`. Response (200): the group, plus
@@ -898,13 +904,16 @@ recorded and the call reports its state with `ended: false`. `404` for an
 unknown submission.
 
 The answer also carries the group's case, `case: { "id", "stage",
-"outcome" }`, or `null` when the group has no case or it could not be read
+"outcome" }` (`outcome` is `Approved`, `Declined`, `Withdrawn` or, since
+2026-12-12, `Unfunded`; `Approved` is set by closing at Funded, so a case
+waiting at the stage `Approved` has none yet), or `null` when the group has no case or it could not be read
 back. A group whose case could not be opened by the `POST` gets it here, with
 the body's bank, product and amount; `500` when that fails again. A status the case could not take answers `500`: send it again (repeats
 are safe, on an ENDED group too).
-A final status moves a case not yet at a final stage to **Approved**,
-**Declined**, **Withdrawn** or **Closed**; this also happens on an ENDED
-group. `GET` carries no `case`.
+A final status moves a case not yet at a final stage to **Funded**,
+**Unfunded**, **Declined**, **Withdrawn** or **Closed** (changed
+2026-12-12: it used to be Approved, Declined, Withdrawn or Closed); this
+also happens on an ENDED group. `GET` carries no `case`.
 
 #### Case sync (migration 134)
 
@@ -939,8 +948,12 @@ active and ended groups alike, and the answer adds
   arrival, retries included: send the real time.
   Refusals of one item (an outcome reason, a document) are listed in
   `sync.rejected` as `{ key, error }` and the rest still applies.
-- A move to `Approved`, `Declined`, `Withdrawn` or `Closed` ends the group
-  like a final `status`.
+- A move to `Funded`, `Unfunded`, `Declined`, `Withdrawn` or `Closed` ends
+  the group like a final `status` (changed 2026-12-12: a move to `Approved`
+  no longer does). The stage can be `Approved`, which is open; from it a
+  case still moves to any later stage. From a final stage only `Closed`
+  is allowed (`final_stage`). An `outcome_reason` sent for the outcome
+  `Unfunded`, which has no reason list, is dropped.
 - The API is never blocked by the CRM's "managed in Compass" switch.
 
 The rules, reason codes and document handling are in
@@ -1013,7 +1026,10 @@ this install cannot make download links.
 
 Scope: `submission_groups:read`. `{ bank, stages, presubmission, final }`:
 the bank's stage list (the account default for an unknown bank), the
-pre-submission stages a `PATCH` can never target, and the final stages.
+pre-submission stages a `PATCH` can never target, and the final stages
+(since 2026-12-12 `["Funded", "Unfunded", "Declined", "Withdrawn",
+"Closed"]`: `Approved` is an open stage and no longer in `final`; every
+bank list holds Approved, Funded, Unfunded, Declined, Withdrawn and Closed).
 `bank` is required (`400 bad_request`).
 
 ### `GET /api/v1/case-documents?bank=FAB&product=Personal%20loan`
@@ -1366,7 +1382,7 @@ delivery uuid you can dedupe on, and `data` varies by `event`:
 // message.status_updated
 { "whatsapp_message_id": "wamid.…", "conversation_id": "…", "status": "delivered" }
 // case.stage_changed (every migration-134 payload also repeats account_id and occurred_at)
-{ "case_id": "…", "submission_id": "SUB-10482", "from_stage": "Submitted", "to_stage": "Approved", "outcome": "Approved", "source": "compass", "changed_at": "…" }
+{ "case_id": "…", "submission_id": "SUB-10482", "from_stage": "Submitted", "to_stage": "Funded", "outcome": "Approved", "source": "compass", "changed_at": "…" }
 // case.lead_created
 { "case_id": "…", "contact_id": "…", "bank": "FAB", "product": "…", "amount": 150000, "agent_email": "…", "created_at": "…" }
 // submission_group.ready / .failed / .ended

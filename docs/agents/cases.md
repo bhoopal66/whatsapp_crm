@@ -35,6 +35,28 @@ documents, notes, bank contact log, SLA timers, the coordinator inbox at
 - **Ending the group.** A case's first move to a final stage ends its
   WhatsApp group exactly once, through a claim token; the automations
   cron sweeps failed ends.
+- **Approved is open; Funded / Unfunded are the end (423-425, 2026-12-12).**
+  The final stages are Funded, Unfunded, Declined, Withdrawn, Closed.
+  Approved is an ordinary open stage: a case there has `closed_at` NULL,
+  its group stays active, and "open" means `closed_at IS NULL`, never
+  "stage is not final" or "outcome is NULL" (a case closed at Approved
+  before 2026-12-12 is a closed win at stage Approved). The outcome
+  `Approved` is the win and is set by closing at Funded; `Unfunded` is its
+  own outcome with no reason list. One list in SQL, one in TS, change
+  both: `case_stage_is_final` / `case_outcome_for_stage` /
+  `case_final_result_for_status` (423) ↔ `FINAL_STAGES` / `STAGE_OUTCOMES`
+  in `src/lib/cases/types.ts` and `FINAL_STATUS_STAGES` in
+  `src/lib/submission-groups/rules.ts`; every bank list must hold
+  Approved, Funded, Unfunded, Declined, Withdrawn, Closed
+  (`case_default_stages()` ↔ `DEFAULT_STAGES`). Nothing automatic moves a
+  case into Approved or a final stage: the status map (151), rule
+  automation (214) and "File ready" refuse it (424). The "approved" survey
+  fires once, at Approved, not again at Funded. Reports count outcome
+  `Approved` as Funded and show Unfunded apart (425). 423-425 restate
+  older bodies (122, 130, 134, 151, 162, 166, 181, 186, 214, 246, 411,
+  419): apply in order, once, and re-run 423-425 after re-applying any of
+  them. `verify-case-funded-unfunded.sql` (423),
+  `verify-case-funded-followups.sql` (424).
 - **SQL habits.** A blank check uses `~ '^[[:space:]]*$'`, never
   `btrim(x) = ''`: `btrim()` strips spaces only, so a tab or newline
   passes (this bit twice; older checks still use `btrim`). Appending a

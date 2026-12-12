@@ -165,7 +165,7 @@ module gets its own file and one line here; don't grow this file.
 - **Deal rooms** (`lib/deal-rooms/*`, 088) → `deal-rooms.md`. Guests never read `deal_rooms`; `deal_room_admit_block` is the one admit rule.
 - **Phone system** (`lib/pbx/*`, `lib/call-analysis/*`, 089, 103–104, 113, 119, 340, 357, 402) → `pbx.md`. Never log or store recording/socket URLs; `pbx_can_view_call` decides who sees a call; a transcript is read only after a `transcript` access-log row (the automatic review job aside: no person sees it).
 - **WhatsApp groups** (`lib/groups/*`, 114, 173, 208, 219, 388, 389) → `whatsapp-groups.md`. Group traffic never enters `messages`; access lives in SQL and `access.ts`; personal-number groups are read + reply only.
-- **Submission groups** (`lib/submission-groups/*`, 115, 136, 141, 173–174) → `submission-groups.md`. Writes are `sg_*` RPCs only; `sg_rule_can_read` ↔ `rules.ts`.
+- **Submission groups** (`lib/submission-groups/*`, 115, 136, 141, 173–174, 421, 422, 426) → `submission-groups.md`. Writes are `sg_*` RPCs only; `sg_rule_can_read` ↔ `rules.ts`.
 - **Customer documents** (`lib/customer-docs/*`, 178) → `customer-documents.md`. Recording never throws; the NAS copier never runs in the app.
 - **Document reading** (`lib/doc-reading/*`, 386) → `doc-reading.md`. No Jev, no escalation; text read from an enhanced copy is never trusted until a person confirms it (`needs_check`); the original is never changed.
 - **WhatsApp history import** (`lib/wa-history/*`, `scripts/wa-extractor`, 400–401, 405) → `wa-history.md`. Never writes to `messages`, never sends; extraction only in the locked-down sidecar and the backup key only in memory; writes are service-role `wa_history_*` RPCs, reads RLS + `can_view_contact`.
@@ -174,7 +174,7 @@ module gets its own file and one line here; don't grow this file.
 - **HR workflows** (`lib/hr/*`, 200–203, 212–213, 215, 226) → `hr-workflows.md`. No new visibility (`hr_can_see`); AI drafts never send; restating migrations: apply in order, once.
 - **Contact search** (`lib/contacts/fuzzy-search.ts`, 193) → `contact-search.md`. `search_contact_candidates` repeats the contacts SELECT policies: change both.
 - **Second brain** (`lib/brain/*`, 194–196, 392–393) → `second-brain.md`. Off by default; TS redaction must cover what the SQL guard refuses.
-- **Cases** (`lib/cases/*`, 122–130, 134, 179–187, 214, 225, 356) → `cases.md`. Check the case's account against the ACTIVE account before any service-role call.
+- **Cases** (`lib/cases/*`, 122–130, 134, 179–187, 214, 225, 356, 423–425) → `cases.md`. Check the case's account against the ACTIVE account before any service-role call.
 - **Case desk** (`lib/desk/*`, 220, 229–235, 248) → `case-desk.md`. Check character lives in SQL and TS; `DESK_REFUSALS` read from the migration.
 - **Health and metrics** (`lib/metrics/*`, 228) → `health-metrics.md`. `/api/healthz` never touches the database; edge-refusal counting never changes the answer.
 - **Server monitor** (`lib/server-monitor/*`, `scripts/server-monitor.mjs`) → `server-monitor.md`. The app only reads the collector's snapshot file, as untrusted input; two gates, admin and `SERVER_MONITOR_ACCOUNT_IDS`; no gateway session id leaves `buildView`.

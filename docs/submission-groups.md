@@ -54,7 +54,8 @@ cron finishes it. Errors: `409 consent_required`, `422 unknown_user`,
 `duplicate_user`, `no_whapi_number`.
 
 When the case reaches a final status the app reports it with `PATCH
-/api/v1/submission-groups/{submission_id}` `{ "status": "APPROVED" }`.
+/api/v1/submission-groups/{submission_id}` `{ "status": "FUNDED" }`. An
+`APPROVED` status does not end the group (see Ending).
 
 ## Without a WhatsApp group (migration 136)
 
@@ -354,10 +355,24 @@ your count and bell.
 
 ## Ending
 
-A group ends when its submission reaches a **final status** (`APPROVED`,
-`DECLINED`, `WITHDRAWN`, `CLOSED`) via PATCH, or when an admin ends it
-manually. Ending closes the access list. **Idle ending is off.** An
-ended group never reopens.
+A group ends when its submission reaches a **final status** (`FUNDED`,
+`UNFUNDED`, `DECLINED`, `WITHDRAWN`, `CLOSED`, and Compass's `TERMINATED`,
+read as a withdrawal) via PATCH, or when an admin ends it manually.
+Ending closes the access list. **Idle ending is off.** An ended group
+never reopens.
+
+**Approved is not the end (changed 2026-12-12).** `APPROVED` keeps the
+group active and its WhatsApp group open. While the group is active and
+approved (`submission_groups.approved_at`, stamped when the status becomes
+Approved, migration 422) the app shows a **Not funded** tag on it: in the
+Submission groups and Groups lists, on the group page and in its details
+card, and on the case page while the case is at Approved and open. The
+group, and with it the WhatsApp group two days later (the hold below), ends
+at Funded or Unfunded. Groups that ended on Approved before this change
+and still had their WhatsApp group were reopened by the one-time data fix
+(migration 426: active again, Not funded, access restored, their cases
+reopened at Approved); the rest stay ended. Migration 421 kept their
+WhatsApp group open until then.
 
 ## Closing on Whapi
 
@@ -403,8 +418,9 @@ product, amount, stage, tasks, documents and SLA timers, worked at
 - `POST` opens the group's case (also on a repeat call) and takes optional
   `bank`, `product` and `amount`; an owner or admin can open the case of an
   older group from the CRM.
-- A move of the case to a final stage (Approved, Declined, Withdrawn,
-  Closed) ends the group, exactly once; the cron retries an end that did not
+- A move of the case to a final stage (Funded, Unfunded, Declined,
+  Withdrawn, Closed) ends the group, exactly once; a move to Approved does
+  not; the cron retries an end that did not
   complete.
 - A `PATCH` with a final status ends the group as above and also moves the
   case to the matching final stage, even when the group had already ended.
@@ -441,7 +457,8 @@ and this API is never locked. See [cases.md](cases.md).
   (`POST /api/v1/compass/notifications`) whose `reference` is the
   submission id, or whose customer has a live group, is posted into the
   group instead of 1:1 (`docs/compass.md` §5), once per idempotency key.
-- **2-day hold.** After a final status ends a group, closing it on
+- **2-day hold.** After a final status (Funded, Unfunded, Declined,
+  Withdrawn, Closed) ends a group, closing it on
   WhatsApp waits 2 days so the last status update can still be posted.
 - **System rows.** These are `submission_group_messages` rows with
   `sender_user_id` NULL and a `system_kind` (`welcome` /

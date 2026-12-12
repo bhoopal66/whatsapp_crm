@@ -296,8 +296,8 @@ no longer take it. A post whose outcome is not known (a timeout, a gateway
 5xx, a restart mid-send) may be in the group: it answers
 `delivery_unconfirmed` and is never posted again, in the group or 1:1.
 Only `text` goes to a group: `image` and `document` are always 1:1.
-After a submission ends on a final status, its group stays open for 2
-days, and status updates still go into it during that hold. The
+After a submission ends on a final status (Funded, Unfunded, Declined,
+Withdrawn, Closed; not Approved), its group stays open for 2 days, and status updates still go into it during that hold. The
 response says where it went: `delivered_to` is `group` (with
 `submission_group_id`) or `customer`.
 
@@ -501,7 +501,7 @@ least one sync key.
 | Key              | Rules                                                                                                                                                                                    |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `changed_at`     | ISO 8601 date-time of the change **in Compass**. Always send it (see below).                                                                                                             |
-| `status`         | 1 to 64 characters, stored as the group's `submission_status`. A final value (`APPROVED`, `DECLINED`, `WITHDRAWN`, `CLOSED`, and since migration 166 `Customer Withdrawn` and `Agency Withdrawn`, which close the case as Withdrawn; case, spaces and `_` ignored) ends the group. Any other value that names a stage of the case's bank list (`_` read as a space, case ignored: `UNDER_REVIEW` -> Under review) moves the case there, unless the same body sends `stage` (migration 137). Case screens show this value exactly as sent. |
+| `status`         | 1 to 64 characters, stored as the group's `submission_status`. A final value (`FUNDED`, `UNFUNDED`, `DECLINED`, `WITHDRAWN`, `CLOSED`, and since migration 166 `Customer Withdrawn` and `Agency Withdrawn`, and `TERMINATED`, which close the case as Withdrawn; case, spaces and `_` ignored) ends the group. `FUNDED` closes the case at Funded with outcome Approved, `UNFUNDED` at Unfunded with outcome Unfunded. **Changed 2026-12-12:** `APPROVED` is not final any more: it moves an open case to the open stage Approved and the group stays open (shown "Not funded" in the CRM) until Funded, Unfunded or another final status; a later non-final status never moves a case off Approved. Any other value that names a stage of the case's bank list (`_` read as a space, case ignored: `UNDER_REVIEW` -> Under review) moves the case there, unless the same body sends `stage` (migration 137). Case screens show this value exactly as sent. |
 | `stage`          | 1 to 64 characters; must be in the case's bank list (below).                                                                                                                             |
 | `outcome_reason` | `{ code, text? }`. `code` is one of `INCOMPLETE_DOCS`, `CREDIT_POLICY`, `INCOME_INSUFFICIENT`, `KYC_AML`, `CUSTOMER_WITHDREW`, `OTHER`, `NO_RESPONSE`; `text` is at most 500 characters. |
 | `bank`           | Bank code, `A-Z`, `0-9`, `_`, 2 to 32 characters. An unknown code is added to the account's banks.                                                                                       |
@@ -532,20 +532,24 @@ section).
   bank change (`unknown_stage`, `stage_not_in_bank`).
 - Never a pre-submission stage (Interested, Data collection, Review):
   `presub_reentry`.
-- From `Closed` nothing moves (`case_closed`). From `Approved`,
-  `Declined` or `Withdrawn` only `Closed` is allowed (`final_stage`).
+- From `Closed` nothing moves (`case_closed`). From `Funded`,
+  `Unfunded`, `Declined` or `Withdrawn` only `Closed` is allowed
+  (`final_stage`). `Approved` is open (changed 2026-12-12): a case there
+  can still move to Funded, Unfunded, Declined, Withdrawn or Closed.
 - The same stage is a no-op.
 - A `status` for a case that is already closed is recorded on the
   submission but does not move the case. The answer is still `200`, with
   `case_status_applied: false` and `case_status_reason: "case_closed"`.
   Neither key is there otherwise, nor on a repeat of the status the case
   was closed with.
-- A move to `Approved`, `Declined`, `Withdrawn` or `Closed` is **final**:
-  it closes the case, sets the outcome, and **ends the WhatsApp group**
-  exactly as a final `status` does.
+- A move to `Funded`, `Unfunded`, `Declined`, `Withdrawn` or `Closed` is
+  **final**: it closes the case, sets the outcome (Funded sets `Approved`,
+  the win; Unfunded sets `Unfunded`), and **ends the WhatsApp group**
+  exactly as a final `status` does. A move to `Approved` is not final.
 
 **Outcome reason.** Set once, and only when the case's outcome is
-`Declined` or `Withdrawn`; `NO_RESPONSE` only on `Withdrawn`. Send it in
+`Declined` or `Withdrawn` (`Unfunded` has no reason list; one sent with it
+is dropped); `NO_RESPONSE` only on `Withdrawn`. Send it in
 the same call as the final stage, or later.
 
 **Documents.** The key must be a requirement of the case's (bank,
@@ -605,9 +609,10 @@ map that its admins edit: a status Compass sends (for example `Bank
 Review`) can be mapped to a stage of the bank list. On a `PATCH`, the map
 is consulted before the name rule, so a mapping also overrides an
 exact-name match; a mapped stage that is in the case's bank list moves the
-case there under the same rules. The final statuses (the four, plus `Customer
-Withdrawn` and `Agency Withdrawn` since 166) are never mapped: a mapping
-saved for one of them is ignored.
+case there under the same rules. The final statuses (`Funded`, `Unfunded`, `Declined`, `Withdrawn`,
+`Closed`, plus `Customer Withdrawn` and `Agency Withdrawn` since 166 and
+`Terminated`) are never mapped, and since 2026-12-12 neither is a mapping
+that targets Approved or a final stage: such a mapping is ignored.
 A `PATCH` stays authoritative: its status moves the case whichever way it
 points. Only the admin's **Move N open cases now**, which re-applies a
 stored status to the cases already holding it, is forward-only (a case
@@ -633,19 +638,22 @@ status-to-stage and document maps before sending.
       "Submitted",
       "…",
       "Approved",
+      "Funded",
+      "Unfunded",
       "Declined",
       "Withdrawn",
       "Closed"
     ],
     "presubmission": ["Interested", "Data collection", "Review"],
-    "final": ["Approved", "Declined", "Withdrawn", "Closed"]
+    "final": ["Funded", "Unfunded", "Declined", "Withdrawn", "Closed"]
   }
 }
 ```
 
 `stages` is the bank's configured list; an unknown bank answers the
 account's default list. `presubmission` stages can never be targeted by
-`PATCH`; `final` stages end the group. `bank` is required (`400`
+`PATCH`; `final` stages end the group (`Approved` is not among them
+since 2026-12-12: the group stays open until Funded or Unfunded). `bank` is required (`400`
 otherwise).
 
 ### `GET /case-documents?bank=FAB&product=Personal%20loan`

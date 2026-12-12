@@ -94,7 +94,7 @@ its own:
 
 Interested, Data collection, Review, Submitted, Bank acknowledged,
 Documents requested, Documents received, Under review, Query raised, Query
-answered, Approved, Declined, Withdrawn, Closed.
+answered, Approved, Funded, Unfunded, Declined, Withdrawn, Closed.
 
 The first three are the pre-submission stages of a lead (see Leads below).
 Every bank list starts with exactly those three, in that order, and may not
@@ -106,19 +106,31 @@ An admin can give a bank its own list in **Settings -> Cases**
 default). A list is refused unless:
 
 - its first stage is not a final stage;
-- the four final stages are in it, spelled exactly **Approved**,
-  **Declined**, **Withdrawn**, **Closed**;
+- the six stages Approved, Funded, Unfunded, Declined, Withdrawn and
+  Closed are in it, spelled exactly **Approved**, **Funded**,
+  **Unfunded**, **Declined**, **Withdrawn**, **Closed** (since
+  2026-12-12; Funded and Unfunded follow Approved in the default list);
 - it drops no stage an open case of that bank is at (`STAGE_IN_USE`).
 
 A new case starts at the first stage of its list. A move to a stage that is
 not in the case's list is refused.
 
-**Outcomes.** Approved, Declined and Withdrawn are outcomes, set by the move
-to that stage. From one of them a case can only move to Closed, which keeps
-the outcome. Closed is terminal.
+**Final stages and outcomes (changed 2026-12-12).** The final stages are
+Funded, Unfunded, Declined, Withdrawn and Closed. **Approved is an open
+stage**: the bank has approved, the money is not out yet. The case stays
+open, its group stays active, and the case page and the group show a **Not
+funded** tag until the case reaches Funded or Unfunded. The outcomes are
+Approved (the win, set by closing at **Funded**), Declined, Withdrawn and
+Unfunded (set by closing at **Unfunded**). From a final stage a case can
+only move to Closed, which keeps the outcome. Closed is terminal. A case
+that closed at Approved before 2026-12-12 stays a closed win at stage
+Approved. Staff close a case as Funded or Unfunded in the move dialog like
+any final stage; the existing locks apply. The "approved" customer survey
+fires once, when the case reaches Approved, not again at Funded.
 
-**Decline / withdraw reason.** A Declined or Withdrawn case can be given
-one reason, once (also after Closed): `INCOMPLETE_DOCS`, `CREDIT_POLICY`,
+**Decline / withdraw reason.** A Declined or Withdrawn case (not an
+Unfunded one: it has no reason list, and a reason sent with it is dropped)
+can be given one reason, once (also after Closed): `INCOMPLETE_DOCS`, `CREDIT_POLICY`,
 `INCOME_INSUFFICIENT`, `KYC_AML`, `CUSTOMER_WITHDREW` or `OTHER`, with
 optional text up to 500 characters.
 
@@ -136,11 +148,14 @@ whose group end has not completed (a claim older than 15 minutes counts as
 free).
 
 **Status from the submission app.** A `PATCH` with a final status
-(`APPROVED`, `DECLINED`, `WITHDRAWN`, `CLOSED`, and since migration 166
-Compass's `Customer Withdrawn` and `Agency Withdrawn`, which close as
-Withdrawn; case, spaces and `_` ignored) moves a case that is not yet
-final to Approved, Declined, Withdrawn or Closed, also when the group had
-already ended. A case already at a final stage is left alone. Since
+(`FUNDED`, `UNFUNDED`, `DECLINED`, `WITHDRAWN`, `CLOSED`, and since migration
+166 Compass's `Customer Withdrawn` and `Agency Withdrawn`, and `TERMINATED`,
+which close as Withdrawn; case, spaces and `_` ignored) moves a case that
+is not yet final to Funded, Unfunded, Declined, Withdrawn or Closed, also
+when the group had already ended. A case already at a final stage is left
+alone. `APPROVED` is no longer final (2026-12-12): it moves an open case
+to the open stage Approved, and a later non-final status never moves a case
+off Approved. Since
 migration 137 any other status moves an open case to the stage of the
 bank's list with the same name, reading `_` as a space and ignoring case
 (`UNDER_REVIEW` -> Under review, `DOCUMENTS_REQUESTED` -> Documents
@@ -156,7 +171,8 @@ suggestion. A mapping also overrides an exact-name match: a mapped status
 goes to its mapped stage even where a stage of the same name exists. A
 mapped stage is used when it is in the case's bank list (the same rules as
 above: never a pre-submission or final stage, never out of a final one);
-otherwise the name rule applies. Final statuses cannot be mapped. A new
+otherwise the name rule applies. Final statuses cannot be mapped, and a mapping cannot target Approved or a
+final stage (since 2026-12-12, migration 424). A new
 mapping acts on the next update; **Move N open cases now** re-applies it to
 open cases already holding the status through the same path, **forward
 only**: a case moves only when the resolved stage comes later in its bank
@@ -325,7 +341,7 @@ Members and admins have the same discussion rights.
 | total cases                  | the readable cases; every figure is over this set                                                       |
 | by stage                     | count per current stage                                                                                 |
 | average days per stage       | time spent in each non-final stage (the current stage of an open case counts up to now)                 |
-| approval                     | approved, declined, withdrawn, and rate = approved / (approved + declined); withdrawn is not a decision |
+| funding                      | funded (outcome Approved), declined, unfunded, withdrawn, and rate = funded / (funded + declined + unfunded); withdrawn is not a decision; an application waiting at Approved is not counted until Funded |
 | declined / withdrawn reasons | count per reason code                                                                                   |
 | overdue                      | cases with an overdue running SLA timer or an overdue task, each once                                   |
 | pre-submission               | open cases at a pre-submission stage (Interested, Data collection, Review)                              |
@@ -515,7 +531,7 @@ macro control, and Settings -> Cases manages them). Private or shared like
 views.
 
 Actions: add a task from a template, add a note (`{{customer}}` and
-`{{bank}}` are filled in), move the stage (optionally with an outcome), and
+`{{bank}}` are filled in), move the stage (optionally with an outcome, which can be Unfunded), and
 preview the missing-documents request. The preview sends nothing.
 
 Applying a macro calls the normal case functions as the person applying, so
@@ -593,8 +609,8 @@ saves and enables a rule.
   does not fire it. Its only action, **move to the next stage**, moves the
   case exactly one stage forward in its bank's list, recorded as the rules
   in the stage history. It never skips or goes back, never moves a closed
-  case or one at an outcome, never moves into Approved, Declined,
-  Withdrawn or Closed (FINAL_STAGE), stops at the last stage
+  case or one at an outcome, never moves into Approved or a final stage
+  (Funded, Unfunded, Declined, Withdrawn, Closed: FINAL_STAGE), stops at the last stage
   (NO_NEXT_STAGE), and never moves a case without a submission past the
   pre-submission stages (SUBMISSION_REQUIRED). It runs once per stage the
   case is at, so a document rejected and received again at a later stage
