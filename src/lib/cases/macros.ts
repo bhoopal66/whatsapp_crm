@@ -32,7 +32,7 @@ import {
   type GroupEndOutcome,
 } from './store';
 import type { CaseToolsStore } from './tools';
-import type { Case } from './types';
+import { STAGE_OUTCOMES, type Case } from './types';
 
 export type MacroAction =
   | {
@@ -224,11 +224,16 @@ export async function applyMacro(
           );
           break;
         case 'set_stage': {
+          // The outcome follows the stage (423's case_outcome_for_stage), as
+          // the case page's move sends it: a macro stored before 423 with
+          // Approved → Approved would be refused (Approved is open now).
           const r = await deps.cases.setStage(
             c.id,
             actor,
             action.stage,
-            action.outcome ?? null
+            Object.hasOwn(STAGE_OUTCOMES, action.stage)
+              ? STAGE_OUTCOMES[action.stage]!
+              : null
           );
           if (r.groupEnd) entry.groupEnd = r.groupEnd;
           break;
@@ -236,7 +241,8 @@ export async function applyMacro(
         case 'request_documents': {
           // As the request route: a lead has no group to ask in.
           if (!c.groupId) throw new MacroStop(NO_GROUP_CODE);
-          const begin = await deps.tools.docRequestBegin(c.id, actor);          if (begin.docLabels.length > 0)
+          const begin = await deps.tools.docRequestBegin(c.id, actor);
+          if (begin.docLabels.length > 0)
             result.documentRequestPreview = draftMissingDocumentsRequest(
               begin.bankName ?? '',
               begin.docLabels

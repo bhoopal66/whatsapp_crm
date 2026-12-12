@@ -8,6 +8,7 @@
  * Change one, change both.
  */
 import { groupEndView, type GroupEndView } from './case-page';
+import { STAGE_OUTCOMES } from './types';
 
 export const MACRO_NAME_MAX = 60;
 export const MACRO_ACTIONS_MAX = 10;
@@ -28,8 +29,13 @@ export type MacroActionKind = (typeof MACRO_ACTION_KINDS)[number];
 export const MACRO_OWNER_ROLES = ['agent', 'coordinator', 'me'] as const;
 export type MacroOwnerRole = (typeof MACRO_OWNER_ROLES)[number];
 
-/** 186's outcome list; equal to the stages that set an outcome. */
-export const MACRO_OUTCOMES = ['Approved', 'Declined', 'Withdrawn'] as const;
+/** 186's outcome list (+ Unfunded, 424): the outcomes a stage sets. */
+export const MACRO_OUTCOMES = [
+  'Approved',
+  'Declined',
+  'Withdrawn',
+  'Unfunded',
+] as const;
 
 /**
  * The placeholders a note may carry (filled by `fillNotePlaceholders` on
@@ -261,14 +267,21 @@ export function validateMacroDraft(draft: {
   return null;
 }
 
+/** The outcome a move to `stage` sets (423), else null. */
+export function stageOutcome(stage: string): string | null {
+  return Object.hasOwn(STAGE_OUTCOMES, stage) ? STAGE_OUTCOMES[stage]! : null;
+}
+
 /**
  * The body a set_stage action stores for a stage: an outcome stage
- * carries itself as the outcome (as the case page's stage move does).
+ * carries its outcome (as the case page's stage move does): Funded's is
+ * Approved; Approved itself is open since 423 and carries none.
  */
 export function stageAction(stage: string): MacroAction {
-  return (MACRO_OUTCOMES as readonly string[]).includes(stage)
-    ? { kind: 'set_stage', stage, outcome: stage }
-    : { kind: 'set_stage', stage };
+  const outcome = stageOutcome(stage);
+  return outcome === null
+    ? { kind: 'set_stage', stage }
+    : { kind: 'set_stage', stage, outcome };
 }
 
 /** A fresh action of a kind, for the "add action" picker. */

@@ -37,7 +37,7 @@ import {
   MACRO_NAME_MAX,
   MACRO_NOTE_MAX,
   MACRO_NOTE_PLACEHOLDERS,
-  MACRO_OUTCOMES,
+  stageOutcome,
   MACRO_OWNER_ROLES,
   blankAction,
   macroBody,
@@ -675,11 +675,7 @@ function ActionFields({
       );
     case 'set_stage': {
       const known = DEFAULT_STAGES.includes(action.stage);
-      const outcome = (MACRO_OUTCOMES as readonly string[]).includes(
-        action.stage
-      )
-        ? action.stage
-        : null;
+      const outcome = stageOutcome(action.stage);
       return (
         <div className="grid gap-1.5">
           <Label htmlFor={id('stage')}>{t('stage')}</Label>
