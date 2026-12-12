@@ -35,13 +35,36 @@
 -- `cases`, so, as 122-151, this must be applied by a superuser or
 -- BYPASSRLS role (supabase_admin).
 --
--- Re-runnable: CREATE OR REPLACE, and the repair only touches open cases.
--- After 423 the repair is skipped, and 423 must be re-run after this file.
+-- Re-runnable before 423: CREATE OR REPLACE, and the repair only touches
+-- open cases. Once 423 (Funded/Unfunded) is applied this file refuses and
+-- changes nothing: re-applying it would bring back the rules under which a
+-- Compass APPROVED closes a case for good. Re-run 423 instead.
 -- ============================================================
 
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)) THEN
     RAISE EXCEPTION '166 must be applied by a superuser or BYPASSRLS role (its repair reads RLS-forced cases)';
+  END IF;
+END $$;
+
+-- Superseded by 423: as 130, the check stores the refusal and makes the
+-- session read-only without raising (that persists under autocommit); the
+-- next statement raises, and every later statement fails read-only.
+DO $$ BEGIN
+  IF to_regprocedure('public.case_final_result_for_status(text)') IS NOT NULL THEN
+    PERFORM set_config('wacrm.m166_refused',
+      '423 is applied, and this file would restore the status rules it replaced; re-run 423 instead', false);
+    PERFORM set_config('default_transaction_read_only', 'on', false);
+  ELSE
+    PERFORM set_config('wacrm.m166_refused', '', false);
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF current_setting('wacrm.m166_refused', true) <> '' THEN
+    RAISE EXCEPTION '166 refused, nothing changed (this session is now read-only; reconnect): %',
+      current_setting('wacrm.m166_refused')
+      USING ERRCODE = 'object_not_in_prerequisite_state', HINT = 'SUPERSEDED_BY_423';
   END IF;
 END $$;
 
@@ -158,7 +181,7 @@ BEGIN
   -- after a re-run: repairing now would close every case waiting at
   -- Approved. Once 423 is in, re-run 423 instead.
   IF to_regprocedure('public.case_final_result_for_status(text)') IS NOT NULL THEN
-    RAISE NOTICE '166: repair skipped (423 is applied; re-run 423 after this file)';
+    RAISE NOTICE '166: repair skipped (423 is applied)';
     RETURN;
   END IF;
   FOR g IN
