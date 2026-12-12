@@ -53,10 +53,15 @@ documents, notes, bank contact log, SLA timers, the coordinator inbox at
   automation (214) and "File ready" refuse it (424). The "approved" survey
   fires once, at Approved, not again at Funded. Reports count outcome
   `Approved` as Funded and show Unfunded apart (425). 423-425 restate
-  older bodies (122, 130, 134, 151, 162, 166, 181, 186, 214, 246, 411,
-  419): apply in order, once, and re-run 423-425 after re-applying any of
-  them. `verify-case-funded-unfunded.sql` (423),
-  `verify-case-funded-followups.sql` (424).
+  older bodies (122, 130, 134, 151, 162, 181, 186, 214, 246, 281, 303,
+  411, 419): apply in order, once, and re-run 423-425 after re-applying
+  any of them; 166 refuses once 423 is in (re-run 423 instead). 423 and
+  424 refuse before any change (130's pattern), also when a function they
+  replace belongs to a role the applier is not a member of
+  (FUNCTION_OWNER: production once had one owned by supabase_admin).
+  `verify-sg-approved-at.sql` (422), `verify-case-funded-unfunded.sql` and
+  `verify-case-funded-refusals.sql` (423), `verify-case-funded-followups.sql`
+  (424), `verify-funded-fix.sql` (426).
 - **SQL habits.** A blank check uses `~ '^[[:space:]]*$'`, never
   `btrim(x) = ''`: `btrim()` strips spaces only, so a tab or newline
   passes (this bit twice; older checks still use `btrim`). Appending a
