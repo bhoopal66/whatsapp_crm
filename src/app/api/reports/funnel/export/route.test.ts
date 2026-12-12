@@ -74,7 +74,7 @@ describe('GET /api/reports/funnel/export', () => {
     const lines = body.replace(/^﻿/, '').trim().split('\r\n');
     expect(lines[0]).toContain('"FunnelReport.csv.breakdown"');
     expect(lines[1]).toBe(
-      '"FunnelReport.csv.total","FunnelReport.csv.all","3","1","0","0","0","0","0","","","",""'
+      '"FunnelReport.csv.total","FunnelReport.csv.all","3","1","0","0","0","0","0","0","","","",""'
     );
     expect(lines[0]).toContain('"FunnelReport.csv.approvedAmount"');
     expect(lines[0]).toMatch(
@@ -107,7 +107,7 @@ describe('GET /api/reports/funnel/export', () => {
     const body = await res.text();
     const lines = body.replace(/^﻿/, '').trim().split('\r\n');
     expect(lines[1]).toBe(
-      '"FunnelReport.csv.total","FunnelReport.csv.all","3","1","0","0","0","0","0","3500.75","2","",""'
+      '"FunnelReport.csv.total","FunnelReport.csv.all","3","1","0","0","0","0","0","0","3500.75","2","",""'
     );
   });
 
@@ -137,7 +137,7 @@ describe('GET /api/reports/funnel/export', () => {
       .trim()
       .split('\r\n');
     expect(lines[1]).toBe(
-      '"FunnelReport.csv.total","FunnelReport.csv.all","3","0","0","0","0","0","0","3500.75","2","70.02","1"'
+      '"FunnelReport.csv.total","FunnelReport.csv.all","3","0","0","0","0","0","0","0","3500.75","2","70.02","1"'
     );
   });
 });

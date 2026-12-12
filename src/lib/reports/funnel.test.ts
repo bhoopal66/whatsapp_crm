@@ -83,6 +83,7 @@ describe('parseFunnelReport', () => {
       submitted: 2,
       approved: 0,
       declined: 0,
+      unfunded: 0,
       withdrawn: 0,
       money: null,
     });
@@ -122,6 +123,7 @@ describe('parseFunnelReport', () => {
       submitted: 0,
       approved: 0,
       declined: 0,
+      unfunded: 0,
       withdrawn: 0,
     });
     expect(r.daily.map((d) => d.day)).toEqual(['2026-11-01', '2026-11-02']);
@@ -317,6 +319,7 @@ describe('funnelCsvRows', () => {
       submitted: 1,
       approved: 1,
       declined: 1,
+      unfunded: 2,
       withdrawn: 0,
     },
     by_source: [{ key: 'none', new_chats: 10 }],
@@ -345,6 +348,7 @@ describe('funnelCsvRows', () => {
       1,
       1,
       1,
+      2,
       0,
       null,
       null,
@@ -359,6 +363,7 @@ describe('funnelCsvRows', () => {
       40,
       50,
       100,
+      null,
       null,
       null,
       null,
@@ -380,6 +385,7 @@ describe('funnelCsvRows', () => {
       null,
       null,
       null,
+      null,
     ]);
     expect(rows[3].slice(0, 3)).toEqual(['Source', 'src:none', 10]);
     expect(rows[4].slice(0, 2)).toEqual(['Agent', 'Unassigned']);
@@ -395,12 +401,41 @@ describe('funnelCsvRows', () => {
       0,
       0,
       0,
+      0,
       null,
       null,
       null,
       null,
     ]);
     expect(rows.every((r) => r.length === header.length)).toBe(true);
+  });
+
+  it('puts an unfunded count in its own column beside declined', () => {
+    const { header, rows } = funnelCsvRows(
+      parseFunnelReport({
+        totals: { declined: 1, unfunded: 4, withdrawn: 2 },
+        by_bank: [{ key: 'ADCB', declined: 1, unfunded: 3, withdrawn: 0 }],
+      }),
+      labels
+    );
+    const at = header.indexOf('unfunded');
+    expect(at).toBe(header.indexOf('declined') + 1);
+    expect(rows[0][at]).toBe(4);
+    expect(rows[0][at - 1]).toBe(1);
+    expect(rows[0][at + 1]).toBe(2);
+    const bank = rows.find((r) => r[0] === 'Bank');
+    expect(bank?.[at]).toBe(3);
+  });
+
+  it('reads a row without unfunded (before the SQL change) as 0', () => {
+    const r = parseFunnelReport({
+      totals: { declined: 2 },
+      by_source: [{ key: 'ad', declined: 1 }],
+      by_bank: [{ key: 'ADCB', declined: 1 }],
+    });
+    expect(r.totals.unfunded).toBe(0);
+    expect(r.bySource[0].counts.unfunded).toBe(0);
+    expect(r.byBank[0].counts.unfunded).toBe(0);
   });
 
   it('never prints an internal id for someone who left or a bare number', () => {

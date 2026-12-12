@@ -2602,24 +2602,25 @@
     "ofPrevious": "이전 단계의 {pct}%",
     "ofNewChats": "새 채팅의 {pct}%",
     "noRate": "비율 없음",
-    "approvedAmountColumn": "승인 금액 (AED)",
-    "approvedAmountTotal": "승인 금액",
-    "approvedWithoutAmountNote": "{count, plural, other {승인된 케이스 #건에 금액이 없습니다}}",
+    "approvedAmountColumn": "자금 집행 금액 (AED)",
+    "approvedAmountTotal": "자금 집행 금액",
+    "approvedWithoutAmountNote": "{count, plural, other {자금이 집행된 케이스 #건에 금액이 없습니다}}",
     "expectedCommissionColumn": "예상 수수료 (AED)",
     "expectedCommissionTotal": "예상 수수료",
-    "approvedWithoutRateNote": "{count, plural, other {승인된 케이스 #건에 수수료율이 없습니다: 은행이 지정되지 않았거나 은행에 수수료율이 없습니다}}",
+    "approvedWithoutRateNote": "{count, plural, other {자금이 집행된 케이스 #건에 수수료율이 없습니다: 은행이 지정되지 않았거나 은행에 수수료율이 없습니다}}",
     "commissionNoRate": "수수료율 없음",
     "stages": {
       "new_chats": "새 채팅",
       "interested": "관심",
       "case_opened": "케이스 개설",
       "submitted": "제출됨",
-      "approved": "승인됨",
+      "approved": "자금 집행",
       "declined": "거절됨",
+      "unfunded": "자금 미집행",
       "withdrawn": "철회됨"
     },
     "sideTitle": "퍼널 외 결과",
-    "sideHint": "승인 없이 종료된 케이스입니다.",
+    "sideHint": "자금 집행 없이 종료된 케이스입니다.",
     "dailyTitle": "일별 새 채팅",
     "dailyDescription": "계정 시간대 기준으로 매일 시작된 회사 채팅입니다.",
     "breakdown": {
@@ -2645,10 +2646,10 @@
       "all": "전체",
       "ofPrevious": "이전 단계 대비 %",
       "ofNewChats": "새 채팅 대비 %",
-      "approvedAmount": "승인 금액 (AED)",
-      "approvedWithoutAmount": "금액 없는 승인 건수",
+      "approvedAmount": "자금 집행 금액 (AED)",
+      "approvedWithoutAmount": "금액 없는 자금 집행 건수",
       "expectedCommission": "예상 수수료 (AED)",
-      "approvedWithoutRate": "수수료율 없는 승인 건수"
+      "approvedWithoutRate": "수수료율 없는 자금 집행 건수"
     }
   },
   "Settings": {

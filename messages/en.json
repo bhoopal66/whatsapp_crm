@@ -2602,24 +2602,25 @@
     "ofPrevious": "{pct}% of previous stage",
     "ofNewChats": "{pct}% of new chats",
     "noRate": "No rate",
-    "approvedAmountColumn": "Approved amount (AED)",
-    "approvedAmountTotal": "Approved amount",
-    "approvedWithoutAmountNote": "{count, plural, one {# approved case has no amount} other {# approved cases have no amount}}",
+    "approvedAmountColumn": "Funded amount (AED)",
+    "approvedAmountTotal": "Funded amount",
+    "approvedWithoutAmountNote": "{count, plural, one {# funded case has no amount} other {# funded cases have no amount}}",
     "expectedCommissionColumn": "Expected commission (AED)",
     "expectedCommissionTotal": "Expected commission",
-    "approvedWithoutRateNote": "{count, plural, one {# approved case has no commission rate: no bank is set, or its bank has no rate} other {# approved cases have no commission rate: no bank is set, or their bank has no rate}}",
+    "approvedWithoutRateNote": "{count, plural, one {# funded case has no commission rate: no bank is set, or its bank has no rate} other {# funded cases have no commission rate: no bank is set, or their bank has no rate}}",
     "commissionNoRate": "No commission rate",
     "stages": {
       "new_chats": "New chats",
       "interested": "Interested",
       "case_opened": "Case opened",
       "submitted": "Submitted",
-      "approved": "Approved",
+      "approved": "Funded",
       "declined": "Declined",
+      "unfunded": "Unfunded",
       "withdrawn": "Withdrawn"
     },
     "sideTitle": "Beside the funnel",
-    "sideHint": "Cases that ended without approval.",
+    "sideHint": "Cases that ended without funding.",
     "dailyTitle": "New chats per day",
     "dailyDescription": "Company chats started each day, in the account's time zone.",
     "breakdown": {
@@ -2645,10 +2646,10 @@
       "all": "All",
       "ofPrevious": "% of previous stage",
       "ofNewChats": "% of new chats",
-      "approvedAmount": "Approved amount (AED)",
-      "approvedWithoutAmount": "Approved without amount",
+      "approvedAmount": "Funded amount (AED)",
+      "approvedWithoutAmount": "Funded without amount",
       "expectedCommission": "Expected commission (AED)",
-      "approvedWithoutRate": "Approved without commission rate"
+      "approvedWithoutRate": "Funded without commission rate"
     }
   },
   "Settings": {

@@ -29,7 +29,11 @@ export const FUNNEL_STAGES = [
 export type FunnelStage = (typeof FUNNEL_STAGES)[number];
 
 /** Case outcomes shown beside the funnel, not in it. */
-export const FUNNEL_SIDE_OUTCOMES = ['declined', 'withdrawn'] as const;
+export const FUNNEL_SIDE_OUTCOMES = [
+  'declined',
+  'unfunded',
+  'withdrawn',
+] as const;
 export type FunnelSideOutcome = (typeof FUNNEL_SIDE_OUTCOMES)[number];
 
 export type FunnelMetric = FunnelStage | FunnelSideOutcome;
@@ -44,6 +48,7 @@ export const FUNNEL_BANK_METRICS = [
   'submitted',
   'approved',
   'declined',
+  'unfunded',
   'withdrawn',
 ] as const satisfies readonly FunnelMetric[];
 export type FunnelBankMetric = (typeof FUNNEL_BANK_METRICS)[number];
