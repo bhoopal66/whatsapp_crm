@@ -1,6 +1,6 @@
 -- Behavioural regression suite for migration 424: the SQL that still
 -- treated Approved as closing after 423. The status map refuses a status
--- 423 closes on and a closing target, and takes Approved; a rule's
+-- 423 closes on, a closing target and Approved (never a target); a rule's
 -- advance into a closing stage is FINAL_STAGE (never the raw
 -- cases_closed_when_final 23514) and an open Approved case is not
 -- refused as closed; File ready refuses Funded; an Unfunded close from
@@ -82,10 +82,10 @@ BEGIN
     AND pg_temp.vf_try(format('SELECT case_status_map_set(%L, ''funded'', ''Submitted'', ''admin'', NULL)', u_owner)) = 'ERROR 23514 STATUS_FINAL',
     'a status 423 closes on was mapped');
   st := pg_temp.vf_try(format('SELECT case_status_map_set(%L, ''Sanctioned'', ''Approved'', ''admin'', NULL)', u_owner));
-  n := n + 1; failed := failed || pg_temp.vf_ok(st = 'ok'
-    AND EXISTS (SELECT 1 FROM case_status_stage_map WHERE account_id = a_acct AND status_key = 'SANCTIONED' AND stage = 'Approved')
-    AND 'Approved' = ANY (case_status_map_targets(a_acct)) AND NOT ('Funded' = ANY (case_status_map_targets(a_acct))),
-    format('a status could not be mapped to the open stage Approved (%s)', st));
+  n := n + 1; failed := failed || pg_temp.vf_ok(st = 'ERROR 23514 STAGE_NOT_ALLOWED'
+    AND NOT EXISTS (SELECT 1 FROM case_status_stage_map WHERE account_id = a_acct AND status_key = 'SANCTIONED')
+    AND NOT ('Approved' = ANY (case_status_map_targets(a_acct))) AND NOT ('Funded' = ANY (case_status_map_targets(a_acct))),
+    format('a status was mapped to Approved, or Approved was offered as a target (%s)', st));
   n := n + 1; failed := failed || pg_temp.vf_ok(
     pg_temp.vf_try(format('INSERT INTO case_status_stage_map (account_id, status_key, status_label, stage, source) VALUES (%L, ''X'', ''x'', ''Funded'', ''admin'')', a_acct))
       = 'ERROR 23514 case_status_stage_map_stage_not_final',

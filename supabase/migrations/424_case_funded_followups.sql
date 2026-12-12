@@ -10,9 +10,10 @@
 --    case_status_target_stage): a status that 423 closes a case on
 --    (case_final_result_for_status: FUNDED, UNFUNDED, TERMINATED, ...) or
 --    APPROVED is refused (STATUS_FINAL); a target that closes a case
---    (case_stage_is_final) is refused (STAGE_NOT_ALLOWED). Approved, an
---    open stage, may be a target. case_status_stage_map_stage_not_final is
---    re-made on the new final list; the status-key CHECK is left as is
+--    (case_stage_is_final) is refused (STAGE_NOT_ALLOWED). Approved is
+--    still never a target (as 151): only Compass's own APPROVED status
+--    moves a case there (423). case_status_stage_map_stage_not_final is
+--    re-made on the new final list plus Approved; the status-key CHECK is left as is
 --    (a stored row for a now-final status is never read: 423's final
 --    branch runs before the map).
 --  * 214 case_rule_act_advance_stage: a closed case (closed_at) is
@@ -57,6 +58,8 @@ DECLARE
 BEGIN
   SELECT m.account_id, m.status_key, m.stage INTO r FROM public.case_status_stage_map m
    WHERE m.stage IN ('Funded', 'Unfunded') LIMIT 1;
+  -- (No scan for Approved: 151's CHECK has always refused it as a target, so
+  -- no row can point there.)
   IF FOUND THEN
     v_msg := format('account %s maps status %s to the closing stage %s; remap or delete it, then re-run 424',
                     r.account_id, r.status_key, r.stage);
@@ -79,7 +82,7 @@ END $$;
 
 ALTER TABLE public.case_status_stage_map DROP CONSTRAINT IF EXISTS case_status_stage_map_stage_not_final;
 ALTER TABLE public.case_status_stage_map ADD CONSTRAINT case_status_stage_map_stage_not_final
-  CHECK (stage NOT IN ('Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed'));
+  CHECK (stage NOT IN ('Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed'));
 
 -- ---------- 2. Functions, live bodies ----------
 
@@ -100,12 +103,12 @@ BEGIN
   END IF;
   -- 424: every status 423 closes a case on, and APPROVED (423 sends it to
   -- Approved before the map is read).
-  IF v_key = 'APPROVED' OR (SELECT r.stage FROM public.case_final_result_for_status(p_status) r) IS NOT NULL THEN
+  IF v_key = 'APPROVED' OR (SELECT f.stage FROM public.case_final_result_for_status(p_status) f) IS NOT NULL THEN
     RAISE EXCEPTION 'STATUS_FINAL: % closes the case (or is APPROVED) and cannot be mapped', p_status
       USING ERRCODE = 'check_violation', HINT = 'STATUS_FINAL';
   END IF;
   IF p_stage IS NULL OR public.case_stage_is_presub(p_stage)
-     OR public.case_stage_is_final(p_stage) THEN   -- 424: Approved is open and mappable
+     OR public.case_stage_is_final(p_stage) OR p_stage = 'Approved' THEN   -- 424: Approved is never a map target (as 151)
     RAISE EXCEPTION 'STAGE_NOT_ALLOWED: % is a pre-submission or final stage', p_stage
       USING ERRCODE = 'check_violation', HINT = 'STAGE_NOT_ALLOWED';
   END IF;
@@ -148,7 +151,7 @@ AS $function$
            WHERE b.account_id = p_account
         ) x
        WHERE NOT public.case_stage_is_presub(x.stage)
-         AND NOT public.case_stage_is_final(x.stage)   -- 424
+         AND NOT public.case_stage_is_final(x.stage) AND x.stage <> 'Approved'   -- 424
        GROUP BY x.stage
     ) t
 $function$
@@ -168,13 +171,13 @@ AS $function$
         AND m.status_key = public.case_status_key(p_status)
         AND m.stage = ANY (l.stages)
         AND NOT public.case_stage_is_presub(m.stage)
-        AND NOT public.case_stage_is_final(m.stage)),   -- 424
+        AND NOT public.case_stage_is_final(m.stage) AND m.stage <> 'Approved'),   -- 424
     (SELECT s.stage
        FROM l, unnest(l.stages) AS s(stage)
       WHERE upper(s.stage) = regexp_replace(replace(upper(btrim(coalesce(p_status, ''))), '_', ' '),
                                             '[[:space:]]+', ' ', 'g')
         AND NOT public.case_stage_is_presub(s.stage)
-        AND NOT public.case_stage_is_final(s.stage)   -- 424
+        AND NOT public.case_stage_is_final(s.stage) AND s.stage <> 'Approved'   -- 424
       LIMIT 1))
 $function$
 ;
@@ -201,7 +204,7 @@ BEGIN
       USING ERRCODE = 'check_violation', HINT = 'STATUS_INVALID';
   END IF;
   -- 424: as case_status_map_set.
-  IF v_key = 'APPROVED' OR (SELECT r.stage FROM public.case_final_result_for_status(p_status) r) IS NOT NULL THEN
+  IF v_key = 'APPROVED' OR (SELECT f.stage FROM public.case_final_result_for_status(p_status) f) IS NOT NULL THEN
     RAISE EXCEPTION 'STATUS_FINAL: % closes the case (or is APPROVED) and is not re-applied here', p_status
       USING ERRCODE = 'check_violation', HINT = 'STATUS_FINAL';
   END IF;
