@@ -251,6 +251,35 @@ describe('a status sent for a closed case', () => {
     for (const res of [repeat, open, applied])
       expect((await res.json()).data).not.toHaveProperty('case_status_applied');
   });
+
+  it('423: TERMINATED repeats a Withdrawn close, APPROVED a legacy closed approval', async () => {
+    m.cases.applySubmissionStatus.mockResolvedValue(false);
+    closedAs('Withdrawn');
+    const terminated = await patch({ status: 'terminated' });
+    closedAs('Unfunded');
+    const unfunded = await patch({ status: 'UNFUNDED' });
+    closedAs('Approved');
+    const legacy = await patch({ status: 'approved' });
+    for (const res of [terminated, unfunded, legacy])
+      expect((await res.json()).data).not.toHaveProperty('case_status_applied');
+  });
+
+  it('423: a status that closes elsewhere is reported, Funded on Approved included', async () => {
+    m.cases.applySubmissionStatus.mockResolvedValue(false);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    closedAs('Approved');
+    const funded = await patch({ status: 'FUNDED' });
+    closedAs('Funded');
+    const approved = await patch({ status: 'APPROVED' });
+    closedAs('Closed');
+    const terminated = await patch({ status: 'TERMINATED' });
+    warn.mockRestore();
+    for (const res of [funded, approved, terminated])
+      expect((await res.json()).data).toMatchObject({
+        case_status_applied: false,
+        case_status_reason: 'case_closed',
+      });
+  });
 });
 
 describe('GET /api/v1/submission-groups/{submission_id}', () => {

@@ -67,7 +67,11 @@ import {
   caseErrorText,
   ensureGroupCase,
 } from '@/lib/submission-groups/open-case';
-import { isFinalStatus } from '@/lib/submission-groups/rules';
+import {
+  finalStageForStatus,
+  isFinalStatus,
+  statusKey,
+} from '@/lib/submission-groups/rules';
 import type {
   SubmissionGroup,
   SubmissionGroupStore,
@@ -158,14 +162,16 @@ async function applyCaseStatus(
   }
 }
 
-/** Every final status ends in the word of its stage ("Customer Withdrawn"). */
+/**
+ * The case already sits where this status closes it (a repeat): the stage
+ * FINAL_STATUS_STAGES names (TERMINATED closes at Withdrawn), or APPROVED
+ * on a case closed at Approved before 423 made that stage open.
+ */
 function closesAs(status: string, stage: string): boolean {
-  const last =
-    status
-      .trim()
-      .split(/[\s_]+/)
-      .pop() ?? '';
-  return isFinalStatus(status) && last.toUpperCase() === stage.toUpperCase();
+  return (
+    finalStageForStatus(status) === stage ||
+    (stage === 'Approved' && statusKey(status) === 'APPROVED')
+  );
 }
 
 const caseStatusFailed = () =>

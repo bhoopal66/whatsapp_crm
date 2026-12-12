@@ -8,6 +8,8 @@ import {
   CLOSE_HOLD_DAYS,
   DEFAULT_ARCHIVE_SUPERVISOR_WINDOW_DAYS,
   DEFAULT_FINAL_STATUSES,
+  FINAL_STATUS_STAGES,
+  finalStageForStatus,
   inviteCodeOf,
   isFinalStatus,
   phoneWasRefused,
@@ -93,8 +95,16 @@ describe('shouldEnd', () => {
   const now = new Date('2026-10-16T00:00:00Z');
   it('a final status ends, case-insensitively, and wins over idle', () => {
     expect(
-      shouldEnd({ status: ' approved ', lastActivityAt: now, idleDays: 1, now })
-    ).toEqual({ end: true, reason: 'FINAL_STATUS:APPROVED' });
+      shouldEnd({ status: ' funded ', lastActivityAt: now, idleDays: 1, now })
+    ).toEqual({ end: true, reason: 'FINAL_STATUS:FUNDED' });
+    expect(
+      shouldEnd({
+        status: 'Approved',
+        lastActivityAt: now,
+        idleDays: null,
+        now,
+      })
+    ).toEqual({ end: false });
     expect(isFinalStatus('Withdrawn')).toBe(true);
     expect(isFinalStatus('SUBMITTED')).toBe(false);
   });
@@ -134,14 +144,15 @@ describe('assertWindowDays', () => {
   });
 });
 
-describe('isFinalStatus (migration 166)', () => {
+describe('isFinalStatus (migration 423)', () => {
   it("counts Compass's withdrawn labels, read as case_status_key reads them", () => {
     expect(isFinalStatus('Customer Withdrawn')).toBe(true);
     expect(isFinalStatus('customer_withdrawn')).toBe(true);
     expect(isFinalStatus(' AGENCY  WITHDRAWN ')).toBe(true);
-    expect(isFinalStatus('Approved')).toBe(true);
+    expect(isFinalStatus('Terminated')).toBe(true);
   });
-  it('leaves open statuses open', () => {
+  it('leaves open statuses open, Approved among them (423)', () => {
+    expect(isFinalStatus('Approved')).toBe(false);
     expect(isFinalStatus('Bank Review')).toBe(false);
     expect(isFinalStatus('Awaiting Fulfillment')).toBe(false);
     expect(isFinalStatus('Withdrawn by bank')).toBe(false);
@@ -149,22 +160,39 @@ describe('isFinalStatus (migration 166)', () => {
   it('reads only ASCII blanks, as SQL does', () => {
     expect(isFinalStatus('Customer\tWithdrawn\n')).toBe(true);
     expect(isFinalStatus('Customer\u00a0Withdrawn')).toBe(false);
-    expect(isFinalStatus('\ufeffApproved')).toBe(false);
+    expect(isFinalStatus('\ufeffFunded')).toBe(false);
   });
-  it('equals the WHEN keys of case_final_stage_for_status', () => {
+  it('equals the WHEN arms of case_final_result_for_status (423)', () => {
     const sql = readFileSync(
-      join(
-        process.cwd(),
-        'supabase/migrations/166_compass_finished_statuses.sql'
-      ),
+      join(process.cwd(), 'supabase/migrations/423_case_funded_unfunded.sql'),
       'utf8'
     );
     const body = sql.match(
-      /FUNCTION public\.case_final_stage_for_status\(p text\)[\s\S]*?\$\$([\s\S]*?)\$\$/
+      /FUNCTION public\.case_final_result_for_status\(p text[^)]*\)[\s\S]*?\$\$([\s\S]*?)\$\$/
     );
     expect(body).not.toBeNull();
-    const keys = [...body![1].matchAll(/WHEN '([^']+)'/g)].map((m) => m[1]);
-    expect([...keys].sort()).toEqual([...DEFAULT_FINAL_STATUSES].sort());
+    const arms = Object.fromEntries(
+      [...body![1].matchAll(/WHEN '([^']+)'\s+THEN '([^']+)'/g)].map((m) => [
+        m[1],
+        m[2],
+      ])
+    );
+    expect(Object.keys(arms).length).toBeGreaterThan(0);
+    expect(arms).toEqual(FINAL_STATUS_STAGES);
+    expect([...DEFAULT_FINAL_STATUSES].sort()).toEqual(
+      Object.keys(arms).sort()
+    );
+  });
+});
+
+describe('finalStageForStatus (423)', () => {
+  it('names the closing stage, read as case_status_key reads the status', () => {
+    expect(finalStageForStatus('terminated')).toBe('Withdrawn');
+    expect(finalStageForStatus(' Agency_Withdrawn ')).toBe('Withdrawn');
+    expect(finalStageForStatus('Funded')).toBe('Funded');
+    expect(finalStageForStatus('UNFUNDED')).toBe('Unfunded');
+    expect(finalStageForStatus('Approved')).toBeNull();
+    expect(finalStageForStatus('constructor')).toBeNull();
   });
 });
 
