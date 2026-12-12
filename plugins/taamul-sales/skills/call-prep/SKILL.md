@@ -26,7 +26,7 @@ the rep walks in with context and a plan.
 | calendar | resolve the meeting, attendees | no (files fallback: uploaded calendar export; else user names account + time) |
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); account, contacts and activity history from another connected CRM, which also supplies opps when the user keeps deals there | no (fallback: book file) |
 | transcripts | what the last calls actually said | no (enriches heavily when present) |
-| taamul-connect | attendee contact lookup and opt-out state (`list_contacts`, `get_contact`); the last 2-3 WhatsApp exchanges (`list_conversations`, `list_messages`); open deals (`list_deals` by contact, `list_pipelines`) and open tasks (`list_tasks`) | no |
+| taamul-connect | attendee contact lookup and opt-out state (`list_contacts`, `get_contact`); the last 2-3 WhatsApp exchanges (`list_conversations`, `list_messages`); open deals (`list_deals` by contact, `list_pipelines`) and open tasks (`list_tasks`); the customer's open bank application case and its missing documents (`list_cases` with `contact_id`, with `cases:read`), so the call can ask for them | no |
 | docs | plans/proposals mentioning the account | no |
 | chat | internal deal context | no |
 

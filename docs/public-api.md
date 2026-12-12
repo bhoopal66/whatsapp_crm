@@ -72,6 +72,7 @@ it. Grant the minimum.
 | `tasks:write`                | Create, complete and change follow-up tasks              |
 | `templates:read`             | List message templates and whether they can be sent      |
 | `members:read`               | List the team: names, roles and teams (no emails or phone numbers) |
+| `cases:read`                 | Read bank application cases the key's creator can open: stage, outcome, missing documents (no notes or files) |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -1266,6 +1267,91 @@ A malformed `team_id`, an unknown role or a repeated filter is
 email, a phone number or anything else from a person's profile. This is
 the roster every member already sees in the app.
 
+### `GET /api/v1/cases`
+
+Scope: `cases:read`. Bank application cases (one per customer
+application to a bank, `docs/cases.md`). **Read as the member who
+created the key:** only the cases that person can open in the app today
+(their case role: Superadmin, admin, the agent's team leader, the
+named coordinator or the named agent), through the case inbox's own
+read. A key whose creator was removed answers `403 forbidden`; so does
+one whose creator holds no case role in the workspace (a viewer).
+
+Open cases only (`closed_at` is null) unless `include_closed=true`.
+Ordered as the case inbox orders them, most overdue first. Paginated
+(`limit` 1-100, default 50; `cursor` from `meta.next_cursor`).
+
+```jsonc
+{
+  "data": [
+    {
+      "id": "…",
+      "submission_ref": "S-1024",   // null for a lead (no submission yet)
+      "is_lead": false,
+      "contact": { "id": "…", "name": "Sara" },  // null once the contact is deleted
+      "bank": { "code": "FAB", "name": "First Abu Dhabi Bank" },
+      "product": "Personal loan",
+      "amount": "50000.00",         // AED as text; null until the submission sends it
+      "stage": "Approved",          // Approved is open (waiting for funding)
+      "open": true,
+      "closed_at": null,
+      "agent": { "user_id": "…", "name": "Omar" },
+      "coordinator": null,
+      "priority": "normal",
+      "sla_state": "on_track",      // on_track | due_soon | overdue | null
+      "due_at": null,
+      "documents_missing": 2,       // required documents not yet received
+      "customer_waiting": false,
+      "bank_query_open": false,
+      "opened_at": "2026-12-01T08:00:00.000Z",
+      "last_activity_at": "2026-12-12T08:00:00.000Z"
+    }
+  ],
+  "meta": { "next_cursor": null }
+}
+```
+
+| Filter | |
+|---|---|
+| `bank` | A bank code |
+| `stage` | An exact stage name (e.g. `Approved`, `Funded`) |
+| `agent` | The agent's user id |
+| `documents_missing` | `true`: only cases still missing a required document |
+| `include_closed` | `true`: closed cases too |
+| `contact_id` | That customer's cases, newest first, **each in full as `GET /api/v1/cases/{id}` answers it**; not paginated (at most 20 looked at); combines only with `include_closed` |
+
+A malformed filter or cursor, or a repeated filter, is `400 bad_request`.
+Never notes, the bank contact log, document files, the customer's phone
+or the audit trail.
+
+### `GET /api/v1/cases/{id}`
+
+Scope: `cases:read`. One case, read as the key's creator (a case they
+cannot open, or of another workspace, is `404 not_found`): the list
+item's fields (without `documents_missing`, `customer_waiting`,
+`bank_query_open` and `last_activity_at`) plus:
+
+```jsonc
+{
+  "ref_number": "SUB-26-00042",
+  "outcome": null,               // while open; when closed: Approved (funded, the win), Unfunded, Declined, Withdrawn or Closed
+  "submission_status": "APPROVED", // the submission tracker's word, as sent
+  "documents": {
+    "has_checklist": true,       // false: no bank or product yet, so no list (not "nothing missing")
+    "required": 5,
+    "received": 3,
+    "missing": [
+      { "document": "Salary certificate", "status": "rejected" },  // requested | rejected | not_requested
+      { "document": "Bank statement", "status": "not_requested" }
+    ]
+  }
+}
+```
+
+The final stages are Funded, Unfunded, Declined, Withdrawn and Closed;
+Approved is open. A case closed at Approved before 2026-12-12 is a closed
+win with `outcome: "Approved"`.
+
 ### Taamul Compass endpoints
 
 `/api/v1/compass/contacts` (customer sync into a dedicated
@@ -1447,6 +1533,6 @@ refused at delivery time.
 
 The public API covers messaging, contacts (and recording an opt-out), conversations (read, assign and tag), phone calls and their transcripts (read),
 broadcasts, outbound webhooks, pipelines and deals (read, create and
-update), follow-up tasks (read, create, complete and change), message templates (read) and the team roster (read).
+update), follow-up tasks (read, create, complete and change), message templates (read), the team roster (read) and bank application cases (read).
 Future ideas (flows, a delivery queue for webhooks) are not yet
 scheduled.

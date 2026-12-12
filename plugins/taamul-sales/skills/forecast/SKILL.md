@@ -26,7 +26,7 @@ behind it, what changed, and where the risk is.
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: the quarter's open + closed pipeline; category fixes only where the CRM has a category field and can write; say which was used | no (files fallback: uploaded pipeline export) |
-| taamul-connect | the quarter's deals (`list_deals`, `list_pipelines` for stage order); last WhatsApp exchange with a commit or best-case deal's contacts (`list_conversations` by contact, `list_messages`), as risk evidence | no |
+| taamul-connect | the quarter's deals (`list_deals`, `list_pipelines` for stage order); last WhatsApp exchange with a commit or best-case deal's contacts (`list_conversations` by contact, `list_messages`), as risk evidence; bank application cases (`list_cases`, `get_case`, with `cases:read`; only the cases the key's creator can open) | no (cases section skipped; say so) |
 
 ## Inputs
 
@@ -59,6 +59,8 @@ rollup. Won deals come from `list_deals` with `status` won and
 no `closed_at` was closed before Taamul kept the date: count it by
 `expected_close_date` (or `updated_at` when that is blank) and say how
 many were counted that way. Bucket into Closed Won / Commit / Best Case / Pipeline.
+
+Bank applications (Taamul, with `cases:read`): `list_cases` with `include_closed` true, paged to the end. A deal is not the money until the bank funds it, so report cases beside the deal buckets: **Funded** this period (stage Funded, or `outcome` Approved when `get_case` is read, counted by `closed_at`) is in the bank; **Approved, waiting for funding** (stage Approved, still open) is the nearest commit; open cases at earlier stages are pipeline; **Unfunded** and Declined this period are the losses. Amounts are AED (`amount`, null until the bank sends it: count those and say how many). Never call an Approved case won. Without the scope, say in one line that funding is not shown.
 
 ## Step 3 - Detect changes
 

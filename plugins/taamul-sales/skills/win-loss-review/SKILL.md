@@ -26,7 +26,7 @@ patterns a leader can act on.
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks), or another CRM, or an upload: the closed-opp set + stage history where kept; say which was used | no (files fallback: uploaded closed-opps export) |
 | transcripts | stated loss reasons, objections in the biggest deals | no (quantitative pass still complete; noted) |
-| taamul-connect | won and lost deals (`list_deals` by status, `list_pipelines`); late-stage WhatsApp chats on the biggest wins/losses (`list_conversations` by contact, `list_messages`); chats that went quiet before a loss | no |
+| taamul-connect | won and lost deals (`list_deals` by status, `list_pipelines`); late-stage WhatsApp chats on the biggest wins/losses (`list_conversations` by contact, `list_messages`); chats that went quiet before a loss; bank application cases (`list_cases`, `get_case`, with `cases:read`; only the cases the key's creator can open) closed in the period: Funded (the win; `outcome` Approved) against Unfunded, Declined and Withdrawn, by bank and product | no |
 
 ## Inputs
 
@@ -58,6 +58,8 @@ deal, the stage it was in when lost), `created_at`, `notes` and
 fields in Taamul: take lead source from the contact (`get_contact`),
 and a loss reason only where the deal's `notes` or the chat state one;
 never invent them.
+
+Bank applications (Taamul, with `cases:read`): `list_cases` with `include_closed` true, paged to the end, kept where `closed_at` falls in the period. The win is Funded (`outcome` Approved); the losses are Unfunded, Declined and Withdrawn (read `get_case` for the outcome when the stage alone does not say). Show the funded rate as funded / (funded + declined + unfunded), the way Taamul's own reports count it, and split it by bank and product. An Approved case still open is neither: leave it out and say how many there are.
 
 ## Step 3 - Quantitative patterns
 

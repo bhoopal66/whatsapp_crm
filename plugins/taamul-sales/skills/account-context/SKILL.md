@@ -24,7 +24,7 @@ the connected tools into a single brief that leads with current state.
 | Tool type | Used for | Required? |
 |---|---|---|
 | crm | Taamul Connect (contacts, chats, pipelines, deals, tasks); the account record and activities from any other connected CRM or an uploaded export | no (files fallback: book spreadsheet rows) |
-| taamul-connect | the account's contacts (`list_contacts` by company, `get_contact`), their WhatsApp chats (`list_conversations` by contact, `list_messages`), their deals (`list_deals` by contact, `list_pipelines` for stage order) and open tasks (`list_tasks` by contact) | no (skip section; say so) |
+| taamul-connect | the account's contacts (`list_contacts` by company, `get_contact`), their WhatsApp chats (`list_conversations` by contact, `list_messages`), their deals (`list_deals` by contact, `list_pipelines` for stage order) and open tasks (`list_tasks` by contact); their bank application cases (`list_cases` with `contact_id` and `include_closed` true, with `cases:read`): stage, outcome and missing documents | no (skip section; say so) |
 | docs | account plans, proposals, MSAs | no |
 | transcripts | most recent call record + key point | no |
 | chat | internal chatter - deal desk, escalations | no |
