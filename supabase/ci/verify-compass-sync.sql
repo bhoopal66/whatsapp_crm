@@ -221,14 +221,23 @@ BEGIN
           ARRAY['case.stage_changed', 'case.lead_created', 'submission_group.ready', 'submission_group.ended',
                 'contact.opted_out'], true);
 
-  -- ---------- 7. the move to Approved ----------
+  -- ---------- 7. Approved is open, Funded closes ----------
+  -- 423: Approved is an open move: not final, no outcome, still open, no claim.
   j := case_sync_from_submission(g1, now(), '{"stage": "Approved"}');
   n := n + 1; failed := failed || pg_temp.cs_ok(
-    (j ->> 'applied') = 'true' AND (j ->> 'final') = 'true' AND (j ->> 'stage') = 'Approved' AND (j ->> 'outcome') = 'Approved',
-    format('the move to Approved did not answer applied/final/Approved (%s)', j));
+    (j ->> 'applied') = 'true' AND (j ->> 'final') = 'false' AND (j ->> 'stage') = 'Approved' AND (j -> 'outcome') = 'null'::jsonb
+    AND (SELECT x.stage = 'Approved' AND x.outcome IS NULL AND x.closed_at IS NULL AND x.group_end_claimed_at IS NULL
+           FROM cases x WHERE x.id = k1),
+    format('the move to Approved was not an open move (final false, outcome NULL, open, no claim): %s', j));
+
+  -- The move to Funded: final, outcome Approved (the win), takes the claim.
+  j := case_sync_from_submission(g1, now(), '{"stage": "Funded"}');
+  n := n + 1; failed := failed || pg_temp.cs_ok(
+    (j ->> 'applied') = 'true' AND (j ->> 'final') = 'true' AND (j ->> 'stage') = 'Funded' AND (j ->> 'outcome') = 'Approved',
+    format('the move to Funded did not answer applied/final/Funded (%s)', j));
   SELECT x.outcome, x.closed_at IS NOT NULL INTO st, b1 FROM cases x WHERE x.id = k1;
   n := n + 1; failed := failed || pg_temp.cs_ok(st = 'Approved' AND b1,
-    format('the move to Approved left outcome %s, closed_at set %s', st, b1));
+    format('the move to Funded left outcome %s, closed_at set %s', st, b1));
   -- The final move on an ACTIVE group takes the group-end claim (as
   -- case_set_stage does), so the case sweeper cannot end it concurrently.
   n := n + 1; failed := failed || pg_temp.cs_ok(
@@ -237,20 +246,20 @@ BEGIN
     format('the final move on an ACTIVE group did not take the group-end claim it returned (%s)', j));
   n := n + 1; failed := failed || pg_temp.cs_ok(
     EXISTS (SELECT 1 FROM case_stage_history h
-             WHERE h.case_id = k1 AND h.to_stage = 'Approved' AND h.actor_role = 'api' AND h.actor_id IS NULL),
-    'the move to Approved wrote no case_stage_history row with actor_role api and actor_id NULL');
-  SELECT count(*), min(o.payload ->> 'source') INTO h0, st FROM webhook_event_outbox o
+             WHERE h.case_id = k1 AND h.to_stage = 'Funded' AND h.actor_role = 'api' AND h.actor_id IS NULL),
+    'the move to Funded wrote no case_stage_history row with actor_role api and actor_id NULL');
+  SELECT count(*), min(o.payload ->> 'source') || '/' || max(o.payload ->> 'source') INTO h0, st FROM webhook_event_outbox o
    WHERE o.account_id = a_acct AND o.event = 'case.stage_changed' AND (o.payload ->> 'case_id')::uuid = k1;
-  n := n + 1; failed := failed || pg_temp.cs_ok(h0 = 1 AND st = 'compass',
-    format('the API move to Approved queued %s case.stage_changed rows (source %s), not one from compass', h0, st));
+  n := n + 1; failed := failed || pg_temp.cs_ok(h0 = 2 AND st = 'compass/compass',
+    format('the API moves to Approved and Funded queued %s case.stage_changed rows (source %s), not two from compass', h0, st));
 
-  -- ---------- 8. from Approved only Closed ----------
-  n := n + 1; failed := failed || pg_temp.cs_check('an Approved case moved to Under review (expected FINAL_STAGE)', NULL, NULL,
+  -- ---------- 8. from Funded only Closed ----------
+  n := n + 1; failed := failed || pg_temp.cs_check('a Funded case moved to Under review (expected FINAL_STAGE)', NULL, NULL,
     pg_temp.sync_sql(g1, '{"stage": "Under review"}'), 'ERROR P0001 FINAL_STAGE:%');
   j := case_sync_from_submission(g1, now(), '{"stage": "Closed"}');
   SELECT x.stage INTO st FROM cases x WHERE x.id = k1;
   n := n + 1; failed := failed || pg_temp.cs_ok((j ->> 'applied') = 'true' AND st = 'Closed',
-    format('an Approved case could not move to Closed (stage %s; %s)', st, j));
+    format('a Funded case could not move to Closed (stage %s; %s)', st, j));
 
   -- ---------- 9. lead_created ----------
   l1 := case_open_lead(u_agent, a_acct, c3, 'ADCB', 'Card', u_agent);

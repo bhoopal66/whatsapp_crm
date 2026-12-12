@@ -1846,6 +1846,12 @@ jobs:
       - name: Verify case numbers (356)
         run: supabase db query --local --file supabase/ci/verify-case-ref-numbers.sql
 
+      # Migration 423: Funded and Unfunded end a case, Approved is open;
+      # the stage lists, outcomes, legacy approvals and the Compass status
+      # map follow. Rolled back.
+      - name: Verify case Funded / Unfunded (423)
+        run: supabase db query --local --file supabase/ci/verify-case-funded-unfunded.sql
+
       # Migration 358: a case suggestion is recorded only for an open tray
       # item the actor may sort; its outcome (same, different or new case,
       # rejected) is read from the tray for the person who sorted it; the

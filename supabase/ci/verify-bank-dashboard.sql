@@ -254,7 +254,13 @@ BEGIN
   -- ---------- outcomes (at t0) ----------
   PERFORM case_set_stage(k[3], u_owner, 'Declined', 'Declined', false);
   PERFORM case_set_stage(k[3], u_owner, 'Closed', NULL, false);
-  PERFORM case_set_stage(k[4], u_owner, 'Approved', 'Approved', false);
+  -- k4 is a LEGACY closed approval (stage Approved, outcome Approved, closed_at set): 423 keeps
+  -- those valid but case_set_stage no longer makes one (Funded does). It stays here because
+  -- bank_ws_dashboard (162) still lists Approved, not Funded, among the final stages: a case at
+  -- Funded would count as open there until 425 changes the function. Then k4 becomes Funded.
+  INSERT INTO case_stage_history (case_id, account_id, from_stage, to_stage, outcome, actor_id, actor_role)
+  SELECT c.id, c.account_id, c.stage, 'Approved', 'Approved', u_owner, 'super_admin' FROM cases c WHERE c.id = k[4];
+  UPDATE cases SET stage = 'Approved', outcome = 'Approved', closed_at = now() WHERE id = k[4];
   PERFORM case_set_stage(k[6], u_owner, 'Declined', 'Declined', false);
   PERFORM case_set_stage(k[8], u_owner, 'Declined', 'Declined', false);
   PERFORM case_set_stage(kb, u_bown, 'Closed', NULL, false);

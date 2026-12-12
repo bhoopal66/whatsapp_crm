@@ -62,9 +62,9 @@ DECLARE
   n        INT := 0;
   failed   TEXT[] := '{}';
   defaults TEXT[] := ARRAY['Interested', 'Data collection', 'Review', 'Submitted', 'Bank acknowledged', 'Documents requested', 'Documents received',
-    'Under review', 'Query raised', 'Query answered', 'Approved', 'Declined', 'Withdrawn', 'Closed'];
-  l1       TEXT[] := ARRAY['Interested', 'Data collection', 'Review', 'Received', 'In progress', 'Approved', 'Declined', 'Withdrawn', 'Closed'];
-  l2       TEXT[] := ARRAY['Interested', 'Data collection', 'Review', 'Received', 'Assessing', 'Approved', 'Declined', 'Withdrawn', 'Closed'];
+    'Under review', 'Query raised', 'Query answered', 'Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed'];
+  l1       TEXT[] := ARRAY['Interested', 'Data collection', 'Review', 'Received', 'In progress', 'Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed'];
+  l2       TEXT[] := ARRAY['Interested', 'Data collection', 'Review', 'Received', 'Assessing', 'Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed'];
 BEGIN
   BEGIN
   -- Run a statement as p_role (NULL: as the current user) signed in as
@@ -389,9 +389,9 @@ BEGIN
 
   -- k8: first final move takes the claim; the second does not.
   SELECT x.moved, x.end_group, x.claim_token INTO b1, b2, t1
-    FROM case_set_stage(k[8], u_agent, 'Approved', 'Approved') x;
+    FROM case_set_stage(k[8], u_agent, 'Funded', 'Approved') x;
   n := n + 1; failed := failed || pg_temp.cs_ok(b1 AND b2 AND t1 IS NOT NULL
-    AND (SELECT stage || '/' || outcome FROM cases WHERE id = k[8]) = 'Approved/Approved'
+    AND (SELECT stage || '/' || outcome FROM cases WHERE id = k[8]) = 'Funded/Approved'
     AND (SELECT closed_at IS NOT NULL AND group_end_claimed_at = t1 AND group_ended_at IS NULL FROM cases WHERE id = k[8]),
     'the first final move did not close the case, set the outcome and take the claim with its token');
   n := n + 1; failed := failed || pg_temp.cs_check('a final case moved to another outcome was not FINAL_STAGE',
@@ -404,13 +404,14 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.cs_ok(b1 AND NOT b2
     AND (SELECT stage || '/' || outcome FROM cases WHERE id = k[8]) = 'Closed/Approved'
     AND (SELECT closed_at IS NOT NULL AND group_end_claimed_at = t1 FROM cases WHERE id = k[8]),
-    'Approved -> Closed did not keep the outcome and claim, or reported end_group again');
+    'Funded -> Closed did not keep the outcome and claim, or reported end_group again');
   n := n + 1; failed := failed || pg_temp.cs_check('a Closed case was reopened (not CASE_CLOSED)',
     'service_role', NULL, format('SELECT moved::text FROM case_set_stage(%L, %L, ''Submitted'')', k[8], u_agent),
     'ERROR 23514 CASE_CLOSED:%');
   n := n + 1; failed := failed || pg_temp.cs_ok(NOT EXISTS (SELECT 1 FROM cases WHERE account_id = a_acct
-      AND (closed_at IS NOT NULL) <> (stage IN ('Approved', 'Declined', 'Withdrawn', 'Closed'))),
-    'closed_at is not set exactly at the final stages');
+      AND (closed_at IS NOT NULL) <> (stage IN ('Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed')
+                                        OR (stage = 'Approved' AND outcome IS NOT DISTINCT FROM 'Approved'))),
+    'closed_at is not set exactly at the final stages (a legacy closed approval aside)');
 
   -- ---------- group-end claim tokens (k8) ----------
   n := n + 1; failed := failed || pg_temp.cs_ok(
@@ -459,11 +460,12 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.cs_ok(st = 'NOT_FINAL', format('an open case was claimed (%s)', st));
 
   -- ---------- case_apply_submission_status ----------
-  lbl := ARRAY['APPROVED', 'DECLINED', 'WITHDRAWN'];
+  lbl := ARRAY['FUNDED', 'DECLINED', 'WITHDRAWN'];
   FOR i IN 1 .. 3 LOOP
     b1 := case_apply_submission_status(g[3 + i], lbl[i]);
     n := n + 1; failed := failed || pg_temp.cs_ok(b1
-      AND (SELECT stage = initcap(lbl[i]) AND outcome = initcap(lbl[i]) AND closed_at IS NOT NULL
+      AND (SELECT stage = initcap(lbl[i]) AND outcome = CASE lbl[i] WHEN 'FUNDED' THEN 'Approved' ELSE initcap(lbl[i]) END
+                  AND closed_at IS NOT NULL
                   AND group_ended_at IS NULL AND group_end_claimed_at IS NULL FROM cases WHERE id = k[3 + i])
       AND (SELECT actor_id IS NULL AND actor_role = 'api' AND to_stage = initcap(lbl[i])
              FROM case_stage_history WHERE case_id = k[3 + i] ORDER BY id DESC LIMIT 1),
@@ -500,10 +502,10 @@ BEGIN
                 AND group_end_claimed_at IS NULL FROM cases WHERE id = k[7]),
     'submission status CLOSED did not close the case without an outcome');
   b1 := case_apply_submission_status(g[4], 'CLOSED');
-  n := n + 1; failed := failed || pg_temp.cs_ok(NOT b1 AND (SELECT stage FROM cases WHERE id = k[4]) = 'Approved',
+  n := n + 1; failed := failed || pg_temp.cs_ok(NOT b1 AND (SELECT stage FROM cases WHERE id = k[4]) = 'Funded',
     'a submission status moved an already-final case');
   b1 := case_apply_submission_status(g[4], 'UNDER_REVIEW');
-  n := n + 1; failed := failed || pg_temp.cs_ok(NOT b1 AND (SELECT stage FROM cases WHERE id = k[4]) = 'Approved',
+  n := n + 1; failed := failed || pg_temp.cs_ok(NOT b1 AND (SELECT stage FROM cases WHERE id = k[4]) = 'Funded',
     'a non-final submission status reopened a final case');
   n := n + 1; failed := failed || pg_temp.cs_ok(NOT EXISTS (SELECT 1 FROM case_pending_group_end(interval '0 seconds') x
       WHERE x.case_id = k[7])
@@ -578,26 +580,26 @@ BEGIN
     'service_role', NULL, format('SELECT case_bank_stages_set(%L, %L, ''ADCB'', %L)::text', u_agent, a_acct, l1),
     'ERROR 42501 NOT_ALLOWED:%');
   r := pg_temp.cs_stages(u_admin, a_acct, 'ADCB', l1);
-  n := n + 1; failed := failed || pg_temp.cs_ok(r = 'ok:9' AND case_stages_for_bank(a_acct, 'ADCB') = l1,
+  n := n + 1; failed := failed || pg_temp.cs_ok(r = 'ok:11' AND case_stages_for_bank(a_acct, 'ADCB') = l1,
     format('a valid stage list was refused or not stored (%s)', r));
   r := pg_temp.cs_stages(u_owner, a_acct, 'ADCB', l2);
-  n := n + 1; failed := failed || pg_temp.cs_ok(r = 'ok:9' AND case_stages_for_bank(a_acct, 'ADCB') = l2
-    AND (SELECT count(*) FROM case_bank_stages WHERE account_id = a_acct AND bank_code = 'ADCB') = 9,
+  n := n + 1; failed := failed || pg_temp.cs_ok(r = 'ok:11' AND case_stages_for_bank(a_acct, 'ADCB') = l2
+    AND (SELECT count(*) FROM case_bank_stages WHERE account_id = a_acct AND bank_code = 'ADCB') = 11,
     format('a second list did not replace the first exactly (%s)', r));
-  r := pg_temp.cs_stages(u_admin, a_acct, 'ADCB', ARRAY['Interested', 'Data collection', 'Review', 'Approved', 'Received', 'Declined', 'Withdrawn', 'Closed']);
+  r := pg_temp.cs_stages(u_admin, a_acct, 'ADCB', ARRAY['Interested', 'Data collection', 'Review', 'Approved', 'Received', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed']);
   n := n + 1; failed := failed || pg_temp.cs_ok(r = 'ERROR 23514 BANK_STAGES_FIRST_FINAL',
     format('a list starting with a final stage was not refused (%s)', r));
-  r := pg_temp.cs_stages(u_admin, a_acct, 'ADCB', ARRAY['Interested', 'Data collection', 'Review', 'Received', 'Approved', 'Declined', 'Withdrawn']);
+  r := pg_temp.cs_stages(u_admin, a_acct, 'ADCB', ARRAY['Interested', 'Data collection', 'Review', 'Received', 'Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn']);
   n := n + 1; failed := failed || pg_temp.cs_ok(r = 'ERROR 23514 BANK_STAGES_MISSING_FINAL',
     format('a list missing Closed was not refused (%s)', r));
-  r := pg_temp.cs_stages(u_admin, a_acct, 'ADCB', ARRAY['Interested', 'Data collection', 'Review', 'Received', 'Approved', 'Declined', 'withdrawn', 'Closed']);
+  r := pg_temp.cs_stages(u_admin, a_acct, 'ADCB', ARRAY['Interested', 'Data collection', 'Review', 'Received', 'Approved', 'Funded', 'Unfunded', 'Declined', 'withdrawn', 'Closed']);
   n := n + 1; failed := failed || pg_temp.cs_ok(r = 'ERROR 23514 BANK_STAGES_FINAL_SPELLING',
     format('a list misspelling Withdrawn was not refused (%s)', r));
   n := n + 1; failed := failed || pg_temp.cs_ok(case_stages_for_bank(a_acct, 'ADCB') = l2,
     'a refused list changed the stored one');
   r := pg_temp.cs_stages(u_admin, a_acct, 'FAB', l1);
   r := r || ',' || pg_temp.cs_stages(u_admin, a_acct, 'FAB', '{}');
-  n := n + 1; failed := failed || pg_temp.cs_ok(r = 'ok:9,ok:0'
+  n := n + 1; failed := failed || pg_temp.cs_ok(r = 'ok:11,ok:0'
     AND case_stages_for_bank(a_acct, 'FAB') = defaults
     AND NOT EXISTS (SELECT 1 FROM case_bank_stages WHERE account_id = a_acct AND bank_code = 'FAB'),
     format('an empty list did not return the bank to the defaults (%s)', r));
@@ -624,7 +626,7 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.cs_check('a stage outside the bank''s list was accepted',
     'service_role', NULL, format('SELECT moved::text FROM case_set_stage(%L, %L, ''Under review'')', k[10], u_agent),
     'ERROR 23514 STAGE_NOT_CONFIGURED:%');
-  r := pg_temp.cs_stages(u_admin, a_acct, 'ADCB', ARRAY['Interested', 'Data collection', 'Review', 'Assessing', 'Approved', 'Declined', 'Withdrawn', 'Closed']);
+  r := pg_temp.cs_stages(u_admin, a_acct, 'ADCB', ARRAY['Interested', 'Data collection', 'Review', 'Assessing', 'Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed']);
   n := n + 1; failed := failed || pg_temp.cs_ok(r = 'ERROR 23514 STAGE_IN_USE' AND case_stages_for_bank(a_acct, 'ADCB') = l2,
     format('a list dropping an open case''s stage was not STAGE_IN_USE (%s)', r));
 
