@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AccountRole } from '@/lib/auth/roles';
 import {
+  canEditIdentityOf,
   memberActions,
   separatorBefore,
   type MemberActionInput,
@@ -27,27 +28,27 @@ function input(
 const keys = (i: MemberActionInput) => memberActions(i).map((a) => a.key);
 
 describe('memberActions', () => {
-  it('owner row: only the own-WhatsApp switch and number, never edit, deactivate or remove', () => {
+  it('superadmin row: the own-WhatsApp switch and details (the number), never deactivate or remove', () => {
     expect(keys(input('admin', { role: 'owner' }))).toEqual([
       'personalWhatsapp',
-      'whatsappNumber',
+      'editDetails',
     ]);
     expect(keys(input('owner', { role: 'owner', user_id: 'other' }))).toEqual([
       'personalWhatsapp',
-      'whatsappNumber',
+      'editDetails',
     ]);
   });
 
-  it('own row: nothing that acts on yourself beyond the WhatsApp number', () => {
+  it('own row: nothing that acts on yourself beyond details (the number)', () => {
     expect(keys(input('admin', { role: 'admin', user_id: VIEWER }))).toEqual([
       'personalWhatsapp',
-      'whatsappNumber',
+      'editDetails',
     ]);
     expect(
       keys(
         input('owner', { role: 'owner', user_id: VIEWER }, { holdsKeys: true })
       )
-    ).toEqual(['personalWhatsapp', 'whatsappNumber', 'handover']);
+    ).toEqual(['personalWhatsapp', 'editDetails', 'handover']);
   });
 
   it('a switch shows the state the member holds, both ways', () => {
@@ -94,7 +95,6 @@ describe('memberActions', () => {
         disabled: false,
       },
       { key: 'editDetails', kind: 'action', disabled: false },
-      { key: 'whatsappNumber', kind: 'action', disabled: false },
       { key: 'setPassword', kind: 'action', disabled: false },
       { key: 'deactivate', kind: 'action', disabled: false },
       { key: 'remove', kind: 'danger', disabled: false },
@@ -112,17 +112,16 @@ describe('memberActions', () => {
     expect(keys(input('admin', { role: 'viewer' }))).toEqual([
       'reviewAllCalls',
       'editDetails',
-      'whatsappNumber',
       'setPassword',
       'deactivate',
       'remove',
     ]);
   });
 
-  it('admin viewing an admin: no edit, password or remove; deactivate stays', () => {
+  it('admin viewing an admin: details (the number only), no password or remove; deactivate stays', () => {
     expect(keys(input('admin', { role: 'admin' }))).toEqual([
       'personalWhatsapp',
-      'whatsappNumber',
+      'editDetails',
       'deactivate',
     ]);
   });
@@ -131,7 +130,6 @@ describe('memberActions', () => {
     expect(keys(input('owner', { role: 'admin' }))).toEqual([
       'personalWhatsapp',
       'editDetails',
-      'whatsappNumber',
       'setPassword',
       'deactivate',
       'remove',
@@ -141,7 +139,6 @@ describe('memberActions', () => {
   it('bank guest row: no banks, WhatsApp or call review', () => {
     expect(keys(input('admin', { role: 'bank_guest' }))).toEqual([
       'editDetails',
-      'whatsappNumber',
       'setPassword',
       'deactivate',
       'remove',
@@ -152,7 +149,6 @@ describe('memberActions', () => {
     const gone = { role: 'agent' as const, deactivated_at: '2026-12-01' };
     expect(keys(input('admin', gone))).toEqual([
       'editDetails',
-      'whatsappNumber',
       'setPassword',
       'reactivate',
       'remove',
@@ -160,7 +156,6 @@ describe('memberActions', () => {
     // Hand over only once they left holding work, or made live keys.
     expect(keys(input('admin', gone, { holdsLeftWork: true }))).toEqual([
       'editDetails',
-      'whatsappNumber',
       'setPassword',
       'handover',
       'reactivate',
@@ -184,12 +179,11 @@ describe('memberActions', () => {
     ]);
   });
 
-  describe('personal WhatsApp number', () => {
-    const offered = (i: MemberActionInput) =>
-      keys(i).includes('whatsappNumber');
+  describe('edit details (holds the personal WhatsApp number)', () => {
+    const offered = (i: MemberActionInput) => keys(i).includes('editDetails');
 
     it.each(['owner', 'admin'] as const)(
-      '%s viewer: offered on a self row, an owner row and an inactive row',
+      '%s viewer: offered on a self row, a superadmin row and an inactive row',
       (viewer) => {
         expect(offered(input(viewer, { role: viewer, user_id: VIEWER }))).toBe(
           true
@@ -202,39 +196,42 @@ describe('memberActions', () => {
             input(viewer, { role: 'agent', deactivated_at: '2026-12-01' })
           )
         ).toBe(true);
+        expect(offered(input(viewer, { role: 'admin' }))).toBe(true);
       }
     );
 
-    it.each(['team_leader', 'agent', 'viewer'] as const)(
+    it.each(['team_leader', 'agent', 'viewer', 'bank_guest', null] as const)(
       '%s viewer: never offered',
       (viewer) => {
-        for (const role of ['owner', 'admin', 'agent'] as const) {
+        for (const role of ['owner', 'admin', 'agent', 'viewer'] as const) {
           expect(offered(input(viewer, { role }))).toBe(false);
         }
-        expect(offered(input(viewer, { role: viewer, user_id: VIEWER }))).toBe(
-          false
-        );
+        if (viewer) {
+          expect(
+            offered(input(viewer, { role: viewer, user_id: VIEWER }))
+          ).toBe(false);
+        }
       }
     );
 
     it('a one-shot action, disabled while the row is busy', () => {
       const pick = (busy: boolean) =>
-        memberActions(input('admin', { role: 'agent' }, { busy })).find(
-          (a) => a.key === 'whatsappNumber'
+        memberActions(input('admin', { role: 'admin' }, { busy })).find(
+          (a) => a.key === 'editDetails'
         );
       expect(pick(false)).toEqual({
-        key: 'whatsappNumber',
+        key: 'editDetails',
         kind: 'action',
         disabled: false,
       });
       expect(pick(true)?.disabled).toBe(true);
     });
 
-    it('sits right after edit details when both are there', () => {
+    it('the menu offers no separate WhatsApp number item', () => {
       for (const viewer of ['owner', 'admin'] as const) {
-        const k = keys(input(viewer, { role: 'agent' }));
-        expect(k).toContain('editDetails');
-        expect(k.indexOf('whatsappNumber')).toBe(k.indexOf('editDetails') + 1);
+        for (const role of ['owner', 'admin', 'agent'] as const) {
+          expect(keys(input(viewer, { role }))).not.toContain('whatsappNumber');
+        }
       }
     });
   });
@@ -266,7 +263,6 @@ describe('separatorBefore', () => {
     );
     expect(gone.map((a) => a.key)).toEqual([
       'editDetails',
-      'whatsappNumber',
       'setPassword',
       'reactivate',
       'remove',
@@ -274,9 +270,58 @@ describe('separatorBefore', () => {
     expect(gone.map((_, i) => separatorBefore(gone, i))).toEqual([
       false,
       false,
-      false,
       true,
       false,
     ]);
+  });
+});
+
+describe('canEditIdentityOf', () => {
+  const member = (role: AccountRole, user_id = 'member-id') => ({
+    user_id,
+    role,
+  });
+
+  it('the 167 rule: someone else the viewer strictly outranks', () => {
+    // [viewer, target, editable]
+    const table: Array<[AccountRole | null, AccountRole, boolean]> = [
+      ['owner', 'owner', false],
+      ['owner', 'admin', true],
+      ['owner', 'team_leader', true],
+      ['owner', 'agent', true],
+      ['owner', 'viewer', true],
+      ['owner', 'bank_guest', true],
+      ['admin', 'owner', false],
+      ['admin', 'admin', false],
+      ['admin', 'team_leader', true],
+      ['admin', 'agent', true],
+      ['admin', 'viewer', true],
+      ['admin', 'bank_guest', true],
+      ['team_leader', 'agent', false],
+      ['team_leader', 'viewer', false],
+      ['agent', 'viewer', false],
+      ['viewer', 'bank_guest', false],
+      [null, 'agent', false],
+    ];
+    for (const [viewer, target, editable] of table) {
+      expect([
+        viewer,
+        target,
+        canEditIdentityOf(viewer, VIEWER, member(target)),
+      ]).toEqual([viewer, target, editable]);
+    }
+  });
+
+  it('never your own name or email, whatever your role', () => {
+    for (const role of ['owner', 'admin'] as const) {
+      expect(canEditIdentityOf(role, VIEWER, member(role, VIEWER))).toBe(false);
+      expect(canEditIdentityOf(role, VIEWER, member('agent', VIEWER))).toBe(
+        false
+      );
+    }
+  });
+
+  it('no viewer role: never', () => {
+    expect(canEditIdentityOf(undefined, VIEWER, member('agent'))).toBe(false);
   });
 });

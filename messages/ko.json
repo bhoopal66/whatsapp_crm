@@ -2838,21 +2838,28 @@
       "details": {
         "button": "정보 편집",
         "title": "{name}님의 정보 편집",
-        "description": "동료에게 보이는 이름과 로그인에 쓰는 이메일을 변경합니다.",
+        "description": "동료에게 보이는 이름, 로그인에 쓰는 이메일과 개인 WhatsApp 번호를 변경합니다.",
+        "numberOnlyDescription": "{name}님의 개인 WhatsApp 번호를 추가, 변경 또는 삭제합니다.",
         "nameLabel": "이름",
         "emailLabel": "로그인 이메일",
         "emailNote": "변경하면 로그인에 쓰는 주소가 즉시 바뀝니다.",
+        "whatsappLabel": "개인 WhatsApp 번호",
+        "whatsappHint": "선택 사항입니다. 비워 두면 삭제됩니다. 직원 알림이 이 번호로 전송되며, 다른 용도로는 쓰이지 않습니다.",
+        "whatsappRemove": "번호 삭제",
         "problem": {
           "nameRequired": "이름을 입력하세요.",
           "nameTooLong": "최대 {max}자까지 입력할 수 있습니다.",
           "emailRequired": "이메일 주소를 입력하세요.",
           "emailInvalid": "올바른 이메일 주소를 입력하세요.",
-          "emailTooLong": "주소가 너무 깁니다."
+          "emailTooLong": "주소가 너무 깁니다.",
+          "whatsappInvalid": "국가 번호를 포함해 입력하세요. 예: +971 50 123 4567"
         },
         "cancel": "취소",
         "save": "저장",
         "done": "{name}님의 정보를 저장했습니다.",
-        "failed": "정보를 저장하지 못했습니다. 다시 시도하세요."
+        "failed": "정보를 저장하지 못했습니다. 다시 시도하세요.",
+        "numberFailed": "이름과 이메일은 저장했지만 WhatsApp 번호는 저장하지 못했습니다. 다시 시도하세요.",
+        "numberOnlyFailed": "WhatsApp 번호를 저장하지 못했습니다. 다시 시도하세요."
       },
       "password": {
         "button": "비밀번호 변경",
@@ -2909,18 +2916,6 @@
         "strayHint": "이 워크스페이스를 떠난 사람이 만든 키입니다. 취소할 때까지 계속 작동합니다."
       },
       "whatsappNumber": {
-        "action": "개인 WhatsApp 번호",
-        "title": "개인 WhatsApp 번호",
-        "description": "{name}님의 개인 WhatsApp 번호로, 참고용으로만 보관합니다.",
-        "label": "WhatsApp 번호",
-        "hint": "CRM은 이 번호로 메시지를 보내거나 전화하거나 연결하지 않습니다.",
-        "save": "저장",
-        "remove": "번호 삭제",
-        "cancel": "취소",
-        "saved": "WhatsApp 번호를 저장했습니다",
-        "removed": "WhatsApp 번호를 삭제했습니다",
-        "invalid": "국가 번호를 포함해 입력하세요. 예: +971 50 123 4567",
-        "failed": "WhatsApp 번호를 저장하지 못했습니다.",
         "rowLabel": "개인 WhatsApp:"
       }
     },
