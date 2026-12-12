@@ -23,7 +23,7 @@ export const BUILT_IN_STAGE_KEYS: Readonly<Record<string, string>> = {
   'Proposal Sent': 'proposalSent',
   Negotiation: 'negotiation',
   Won: 'won',
-  // Case stages (130's case_default_stages()).
+  // Case stages (423's case_default_stages()).
   Interested: 'interested',
   'Data collection': 'dataCollection',
   Review: 'review',
@@ -35,6 +35,8 @@ export const BUILT_IN_STAGE_KEYS: Readonly<Record<string, string>> = {
   'Query raised': 'queryRaised',
   'Query answered': 'queryAnswered',
   Approved: 'approved',
+  Funded: 'funded',
+  Unfunded: 'unfunded',
   Declined: 'declined',
   Withdrawn: 'withdrawn',
   Closed: 'closed',

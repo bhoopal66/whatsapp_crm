@@ -12,7 +12,7 @@
  */
 
 import { CASE_FILE_UPLOAD_MIME } from './view';
-import { FINAL_STAGES } from '@/lib/cases/settings-ui';
+import { REQUIRED_BANK_STAGES } from '@/lib/cases/settings-ui';
 import { DEFAULT_STAGES, isPresubStage } from '@/lib/cases/ui';
 
 // ------------------------------------------------------------ switches
@@ -103,7 +103,7 @@ export function caseFilesSettingsBody(
 export function readyStageOptions(
   stages: readonly string[] = DEFAULT_STAGES
 ): string[] {
-  const finals = FINAL_STAGES.map((f) => f.toLowerCase());
+  const finals = REQUIRED_BANK_STAGES.map((f) => f.toLowerCase());
   return stages.filter(
     (s) => !isPresubStage(s) && !finals.includes(s.toLowerCase())
   );

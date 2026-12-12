@@ -15808,6 +15808,8 @@
     "queryRaised": "문의 제기됨",
     "queryAnswered": "문의 답변됨",
     "approved": "승인됨",
+    "funded": "자금 집행",
+    "unfunded": "자금 미집행",
     "declined": "거절됨",
     "withdrawn": "철회됨",
     "closed": "종료됨"

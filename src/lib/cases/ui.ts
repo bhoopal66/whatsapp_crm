@@ -40,6 +40,8 @@ export const DEFAULT_STAGES: readonly string[] = [
   'Query raised',
   'Query answered',
   'Approved',
+  'Funded',
+  'Unfunded',
   'Declined',
   'Withdrawn',
   'Closed',
@@ -49,7 +51,7 @@ export const DEFAULT_STAGES: readonly string[] = [
  * Each stage's chip colour, by what the stage means: sky for a lead's
  * stages, blue/indigo once with the bank, amber while documents are
  * awaited, teal once received, violet under review, orange for an open
- * bank query, cyan once answered, green approved, red declined, grey
+ * bank query, cyan once answered, green approved and funded, amber unfunded, red declined, grey
  * finished. Full class strings (Tailwind scans for literals); each raw
  * hue has its own dark-mode shade. A bank's own stage outside this list
  * gets STAGE_CHIP_OTHER.
@@ -85,6 +87,8 @@ export const STAGE_CHIP: Readonly<Record<string, string>> = {
   'Query raised': ORANGE,
   'Query answered': CYAN,
   Approved: GREEN,
+  Funded: GREEN,
+  Unfunded: AMBER,
   Declined: RED,
   Withdrawn: GREY,
   Closed: GREY,

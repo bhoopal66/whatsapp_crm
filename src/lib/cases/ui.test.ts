@@ -31,14 +31,18 @@ const SQL = readFileSync(
   join(process.cwd(), 'supabase/migrations/130_case_leads.sql'),
   'utf8'
 );
+const SQL_423 = readFileSync(
+  join(process.cwd(), 'supabase/migrations/423_case_funded_unfunded.sql'),
+  'utf8'
+);
 
 describe('DEFAULT_STAGES', () => {
-  it("equals 130's case_default_stages(), in order", () => {
+  it("equals 423's case_default_stages(), in order", () => {
     const fn =
       /FUNCTION public\.case_default_stages\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]::text\[\]/.exec(
-        SQL
+        SQL_423
       );
-    expect(fn, 'case_default_stages() not found in 130').not.toBeNull();
+    expect(fn, 'case_default_stages() not found in 423').not.toBeNull();
     const stages = [...fn![1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
     expect(stages.length).toBeGreaterThan(0);
     expect(DEFAULT_STAGES).toEqual(stages);

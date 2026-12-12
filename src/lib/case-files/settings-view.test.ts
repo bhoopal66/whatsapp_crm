@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FINAL_STAGES } from '@/lib/cases/settings-ui';
+import { REQUIRED_BANK_STAGES } from '@/lib/cases/settings-ui';
 import { PRESUB_STAGES } from '@/lib/cases/ui';
 
 import {
@@ -150,7 +150,7 @@ describe('readyStageOptions', () => {
       'Query raised',
       'Query answered',
     ]);
-    for (const s of [...PRESUB_STAGES, ...FINAL_STAGES])
+    for (const s of [...PRESUB_STAGES, ...REQUIRED_BANK_STAGES])
       expect(options).not.toContain(s);
   });
 
