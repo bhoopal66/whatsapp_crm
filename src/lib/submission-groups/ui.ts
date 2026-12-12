@@ -57,6 +57,19 @@ export interface SgListItem {
   unread?: number;
   /** 174: absent on older payloads, which read as 'unknown'. */
   customer_membership?: 'unknown' | 'joined' | 'absent';
+  /** 422: when the bank approved it while ACTIVE; absent on older payloads. */
+  approved_at?: string | null;
+}
+
+/**
+ * 422: the "Not funded" tag. Approved by the bank and still ACTIVE, so
+ * waiting for Funded or Unfunded from the tracker (which end the group).
+ * An ENDED group, or one never approved while ACTIVE, shows none.
+ */
+export function notFundedTag(
+  g: Pick<SgListItem, 'status' | 'approved_at'>
+): boolean {
+  return g.status === 'ACTIVE' && !!g.approved_at;
 }
 
 /** 174: the warning chip. Only a known absence on a live WhatsApp group; 'unknown' shows nothing. */

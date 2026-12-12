@@ -9,11 +9,14 @@ import {
   coordinatorPhonesOf,
   endReasonView,
   inviteNotice,
+  notFundedTag,
   trackerStatusChip,
   waModeOf,
   type SgGroup,
 } from '@/lib/submission-groups/ui';
 import { cn } from '@/lib/utils';
+
+import { NotFundedTag } from './not-funded-tag';
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -101,13 +104,18 @@ export function GroupDetailsCard({
         {group.subject && <Row label={t('subject')}>{group.subject}</Row>}
         <Row label={t('trackerStatus')}>
           {chip ? (
-            <span
-              className={cn(
-                'inline-flex rounded-full px-2 py-0.5 text-xs font-medium',
-                chip.chipClass
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              <span
+                className={cn(
+                  'inline-flex rounded-full px-2 py-0.5 text-xs font-medium',
+                  chip.chipClass
+                )}
+              >
+                {chip.text}
+              </span>
+              {notFundedTag(group) && (
+                <NotFundedTag className="px-2 py-0.5 text-xs" />
               )}
-            >
-              {chip.text}
             </span>
           ) : (
             t('notSet')

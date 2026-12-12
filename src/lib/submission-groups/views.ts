@@ -423,6 +423,8 @@ export function toListItem(group: SubmissionGroup, refs: ItemRefs) {
     end_reason: group.endReason,
     wa_mode: group.waMode,
     customer_membership: group.customerMembership ?? 'unknown',
+    /** 422: the bank approved it while ACTIVE; the "Not funded" tag. */
+    approved_at: iso(group.approvedAt ?? null),
     pending: isPendingCreate(group),
     archive: group.status === 'ENDED',
     unread: refs.unread ?? 0,

@@ -4,6 +4,7 @@ import { caseStatusView } from '@/lib/cases/ui';
 
 import {
   addNumberFailure,
+  notFundedTag,
   AVATAR_TONES,
   avatarTone,
   bankName,
@@ -838,5 +839,18 @@ describe('mergeFirstPage', () => {
     ).toEqual(fresh);
     const all = { groups: [at('x', 25)], next: null };
     expect(mergeFirstPage(old, all, 'active')).toEqual(all);
+  });
+});
+
+describe('notFundedTag (422)', () => {
+  const at = '2026-12-12T09:00:00.000Z';
+  it('shows on an ACTIVE group the bank approved', () => {
+    expect(notFundedTag({ status: 'ACTIVE', approved_at: at })).toBe(true);
+  });
+  it('shows nothing on an ENDED group, or one never approved', () => {
+    expect(notFundedTag({ status: 'ENDED', approved_at: at })).toBe(false);
+    expect(notFundedTag({ status: 'ACTIVE', approved_at: null })).toBe(false);
+    expect(notFundedTag({ status: 'ACTIVE' })).toBe(false);
+    expect(notFundedTag({ status: 'ACTIVE', approved_at: '' })).toBe(false);
   });
 });

@@ -375,6 +375,17 @@ describe('toListItem', () => {
     });
   });
 
+  it('carries approved_at (422) as ISO, null when never approved', () => {
+    const at = new Date('2026-12-12T09:00:00Z');
+    expect(toListItem(group({ approvedAt: at }), refs)).toMatchObject({
+      approved_at: '2026-12-12T09:00:00.000Z',
+    });
+    expect(toDetailGroup(group({ approvedAt: at }), refs)).toMatchObject({
+      approved_at: '2026-12-12T09:00:00.000Z',
+    });
+    expect(toListItem(group(), refs).approved_at).toBeNull();
+  });
+
   it("carries the case's bank, null for a group with none", () => {
     const fab = { code: 'FAB', name: 'First Abu Dhabi Bank (FAB)' };
     const banks = new Map([['g1', fab]]);
