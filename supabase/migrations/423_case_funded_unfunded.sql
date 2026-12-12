@@ -23,6 +23,15 @@
 --    Approved where it is. Mirrored by DEFAULT_FINAL_STATUSES and
 --    FINAL_STATUS_STAGES in src/lib/submission-groups/rules.ts
 --    (rules.test.ts reads this file).
+--  * The three cases CHECKs (section 2) are replaced in ONE ALTER TABLE,
+--    so a timeout leaves the old ones, never none.
+--  * Bank lists (section 3): private.case_funded_add_bank_stages() adds
+--    Funded, Unfunded and runs BEFORE the new case_bank_stages_check body
+--    is installed, so a failed step leaves 130's check, which the old
+--    lists pass. verify-case-funded-unfunded.sql calls the same function.
+--  * case_claim_group_end_system claims only a case closed at a final
+--    stage: an open Approved case and a legacy closed approval answer
+--    NOT_FINAL, and the legacy approval's group is left as it is.
 --  * case_set_stage, case_sync_from_submission (134 + 303),
 --    case_claim_group_end_system (130 + 303), case_bank_stages_check
 --    (130) and case_apply_submission_status (166) restated with only
@@ -181,18 +190,22 @@ GRANT EXECUTE ON FUNCTION public.case_final_result_for_status(text) TO service_r
 
 -- ---------- 2. cases CHECKs ----------
 
-ALTER TABLE public.cases DROP CONSTRAINT IF EXISTS cases_outcome_valid;
-ALTER TABLE public.cases ADD CONSTRAINT cases_outcome_valid
-  CHECK (outcome IS NULL OR outcome IN ('Approved', 'Declined', 'Withdrawn', 'Unfunded'));
-ALTER TABLE public.cases DROP CONSTRAINT IF EXISTS cases_outcome_at_stage;
-ALTER TABLE public.cases ADD CONSTRAINT cases_outcome_at_stage
-  CHECK (outcome IS NULL OR stage = 'Closed' OR stage = outcome OR (stage = 'Funded' AND outcome = 'Approved'));
+-- One statement: each DROP and its ADD commit together, so a lock or scan
+-- timeout leaves the old CHECKs in place instead of none (a plain `psql -f`
+-- goes on after an error).
 -- A legacy approval (stage Approved, outcome Approved) is the one closed
 -- case at a stage that is otherwise open.
-ALTER TABLE public.cases DROP CONSTRAINT IF EXISTS cases_closed_when_final;
-ALTER TABLE public.cases ADD CONSTRAINT cases_closed_when_final
-  CHECK ((closed_at IS NOT NULL) = (stage IN ('Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed')
-                                    OR (stage = 'Approved' AND outcome IS NOT DISTINCT FROM 'Approved')));
+ALTER TABLE public.cases
+  DROP CONSTRAINT IF EXISTS cases_outcome_valid,
+  ADD CONSTRAINT cases_outcome_valid
+    CHECK (outcome IS NULL OR outcome IN ('Approved', 'Declined', 'Withdrawn', 'Unfunded')),
+  DROP CONSTRAINT IF EXISTS cases_outcome_at_stage,
+  ADD CONSTRAINT cases_outcome_at_stage
+    CHECK (outcome IS NULL OR stage = 'Closed' OR stage = outcome OR (stage = 'Funded' AND outcome = 'Approved')),
+  DROP CONSTRAINT IF EXISTS cases_closed_when_final,
+  ADD CONSTRAINT cases_closed_when_final
+    CHECK ((closed_at IS NOT NULL) = (stage IN ('Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed')
+                                      OR (stage = 'Approved' AND outcome IS NOT DISTINCT FROM 'Approved')));
 
 -- ---------- 3. Stage lists ----------
 
@@ -205,6 +218,50 @@ AS $$ SELECT ARRAY['Interested', 'Data collection', 'Review', 'Submitted', 'Bank
   'Documents requested', 'Documents received', 'Under review', 'Query raised', 'Query answered',
   'Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed']::text[] $$;
 
+-- Every list carries Funded and Unfunded right after Approved. A list
+-- already holding both (a re-run) is left alone; section 0 refused any
+-- other spelling. A function so that verify-case-funded-unfunded.sql runs
+-- this very step (CI has no bank lists when 423 runs), and called BEFORE
+-- the new case_bank_stages_check body below: should the step fail, the
+-- check stays 130's and admins can still save their lists. The deferred
+-- check runs at commit, under whichever body is installed then. Answers
+-- the number of lists changed.
+CREATE OR REPLACE FUNCTION private.case_funded_add_bank_stages()
+RETURNS integer
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  r     record;
+  v_pos integer;
+  v_n   integer := 0;
+BEGIN
+  FOR r IN SELECT s.account_id, s.bank_code FROM public.case_bank_stages s
+            GROUP BY s.account_id, s.bank_code
+           HAVING count(*) FILTER (WHERE s.stage IN ('Funded', 'Unfunded')) = 0 LOOP
+    SELECT s.position INTO v_pos FROM public.case_bank_stages s
+     WHERE s.account_id = r.account_id AND s.bank_code = r.bank_code AND s.stage = 'Approved';
+    -- Two steps: case_bank_stages_position_uq is checked per row.
+    UPDATE public.case_bank_stages s SET position = s.position + 1000000
+     WHERE s.account_id = r.account_id AND s.bank_code = r.bank_code AND s.position > v_pos;
+    UPDATE public.case_bank_stages s SET position = s.position - 1000000 + 2
+     WHERE s.account_id = r.account_id AND s.bank_code = r.bank_code AND s.position > 1000000;
+    INSERT INTO public.case_bank_stages (account_id, bank_code, position, stage)
+    VALUES (r.account_id, r.bank_code, v_pos + 1, 'Funded'), (r.account_id, r.bank_code, v_pos + 2, 'Unfunded');
+    v_n := v_n + 1;
+  END LOOP;
+  RETURN v_n;
+END;
+$$;
+
+COMMENT ON FUNCTION private.case_funded_add_bank_stages() IS
+  'Adds Funded and Unfunded right after Approved to every bank stage list missing both; answers the number of lists changed. 423''s data step, run by 423 and by verify-case-funded-unfunded.sql. Migration 423.';
+
+REVOKE ALL ON FUNCTION private.case_funded_add_bank_stages() FROM PUBLIC, anon, authenticated, service_role;
+
+SELECT private.case_funded_add_bank_stages();
+
+-- 130's check with 423's final stages, installed after the data step.
 CREATE OR REPLACE FUNCTION public.case_bank_stages_check()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -254,29 +311,6 @@ BEGIN
 END;
 $function$
 ;
-
--- Every list carries Funded and Unfunded right after Approved. A list
--- already holding both (a re-run) is left alone; section 0 refused any
--- other spelling. Checked at commit by case_bank_stages_check above.
-DO $$
-DECLARE
-  r     record;
-  v_pos integer;
-BEGIN
-  FOR r IN SELECT s.account_id, s.bank_code FROM public.case_bank_stages s
-            GROUP BY s.account_id, s.bank_code
-           HAVING count(*) FILTER (WHERE s.stage IN ('Funded', 'Unfunded')) = 0 LOOP
-    SELECT s.position INTO v_pos FROM public.case_bank_stages s
-     WHERE s.account_id = r.account_id AND s.bank_code = r.bank_code AND s.stage = 'Approved';
-    -- Two steps: case_bank_stages_position_uq is checked per row.
-    UPDATE public.case_bank_stages s SET position = s.position + 1000000
-     WHERE s.account_id = r.account_id AND s.bank_code = r.bank_code AND s.position > v_pos;
-    UPDATE public.case_bank_stages s SET position = s.position - 1000000 + 2
-     WHERE s.account_id = r.account_id AND s.bank_code = r.bank_code AND s.position > 1000000;
-    INSERT INTO public.case_bank_stages (account_id, bank_code, position, stage)
-    VALUES (r.account_id, r.bank_code, v_pos + 1, 'Funded'), (r.account_id, r.bank_code, v_pos + 2, 'Unfunded');
-  END LOOP;
-END $$;
 
 -- ---------- 4. Compass status -> case ----------
 
@@ -692,7 +726,11 @@ BEGIN
     RETURN QUERY SELECT false, c.stage, 'NO_GROUP'::text, NULL::timestamptz;
     RETURN;
   END IF;
-  IF c.closed_at IS NULL THEN   -- 423: closed = final (cases_closed_when_final); Approved is open
+  -- 423: only a case closed at a final stage ends its group. Approved is
+  -- open, and a legacy closed approval (closed at Approved before 423) is
+  -- NOT_FINAL too, its group left as it is. The tried_at stamp keeps such a
+  -- case out of case_pending_group_end for 30 minutes (303).
+  IF c.closed_at IS NULL OR NOT public.case_stage_is_final(c.stage) THEN
     UPDATE public.cases x SET group_end_tried_at = now() WHERE x.id = p_case;   -- 303
     RETURN QUERY SELECT false, c.stage, 'NOT_FINAL'::text, NULL::timestamptz;
     RETURN;
