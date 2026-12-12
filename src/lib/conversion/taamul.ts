@@ -190,21 +190,30 @@ export type CaseState =
   'approved' | 'submitted' | 'presub' | 'declined' | 'withdrawn';
 
 const PRESUB = new Set(['Interested', 'Data collection', 'Review']);
-const FINAL = new Set(['Approved', 'Declined', 'Withdrawn', 'Closed']);
 
 /** One case of the customer (all of the workspace's, one fixed rule). */
 export interface CaseRow {
   id: string;
   stage: string;
   outcome: string | null;
+  closed_at: string | null;
 }
 
+/**
+ * A closed case (`closed_at`) counts by its outcome, an open one by its
+ * stage. Since 423 Approved is an open stage: the win is closing at
+ * Funded (outcome Approved, as a legacy approval closed at Approved kept),
+ * so an approval still waiting to be funded is open with a bank. Unfunded
+ * (approved, never funded) counts as declined, the operator table's
+ * closest row.
+ */
 function caseStateOne(c: CaseRow): CaseState | null {
-  const end = c.stage === 'Closed' ? c.outcome : c.stage;
-  if (end === 'Approved') return 'approved';
-  if (end === 'Declined') return 'declined';
-  if (end === 'Withdrawn') return 'withdrawn';
-  if (FINAL.has(c.stage)) return null; // Closed with no outcome
+  if (c.closed_at !== null) {
+    if (c.outcome === 'Approved') return 'approved';
+    if (c.outcome === 'Declined' || c.outcome === 'Unfunded') return 'declined';
+    if (c.outcome === 'Withdrawn') return 'withdrawn';
+    return null; // closed with no outcome
+  }
   if (PRESUB.has(c.stage)) return 'presub';
   // Submitted and every later bank stage, a bank's own stages included.
   return 'submitted';

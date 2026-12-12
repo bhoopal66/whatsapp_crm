@@ -93,7 +93,10 @@ card lists every rule that applied with what it changed. Constants:
 "Our last message unanswered" counts only when the 14-day rule did not.
 The customer's furthest case counts: approved, then open with a bank,
 then a lead, then declined, then withdrawn (a customer declined by one
-bank may be with another).
+bank may be with another). A closed case counts by its outcome: "approved"
+is a case closed as a win (Funded, or an approval closed before Funded
+existed), while a case still at Approved, waiting to be funded, is open
+with a bank. A case closed as Unfunded counts as declined.
 
 The signals are read by **one fixed rule, whoever asks**, so a chat
 scores the same for everyone: after the asker's own access showed them

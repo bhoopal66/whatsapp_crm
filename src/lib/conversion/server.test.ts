@@ -488,8 +488,13 @@ describe('runConversionCheck', () => {
   it('stores the case a floor or cap came from, and hides the result when the caller cannot read it', async () => {
     const { db, admin } = dbs({
       cases: [
-        { id: 'k-lead', stage: 'Interested', outcome: null },
-        { id: 'k-dec', stage: 'Declined', outcome: 'Declined' },
+        { id: 'k-lead', stage: 'Interested', outcome: null, closed_at: null },
+        {
+          id: 'k-dec',
+          stage: 'Declined',
+          outcome: 'Declined',
+          closed_at: '2026-12-01T00:00:00Z',
+        },
       ],
       visible: null,
     });
@@ -501,7 +506,9 @@ describe('runConversionCheck', () => {
     expect(r).toEqual({ score: null, hidden: true });
 
     const two = dbs({
-      cases: [{ id: 'k-sub', stage: 'Under review', outcome: null }],
+      cases: [
+        { id: 'k-sub', stage: 'Under review', outcome: null, closed_at: null },
+      ],
     });
     await run(two.db, two.admin);
     const ins2 = two.admin.calls.find((c) => c.method === 'insert')!

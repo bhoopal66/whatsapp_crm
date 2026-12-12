@@ -255,35 +255,43 @@ describe('blend', () => {
 });
 
 describe('case state', () => {
+  const open = (stage: string) => ({
+    id: 'k',
+    stage,
+    outcome: null,
+    closed_at: null,
+  });
+  const shut = (stage: string, outcome: string | null) => ({
+    id: 'k',
+    stage,
+    outcome,
+    closed_at: '2026-12-01T00:00:00Z',
+  });
   it('picks the furthest case', () => {
     expect(caseStateOf([])).toBeNull();
-    expect(caseStateOf([{ id: 'k', stage: 'Interested', outcome: null }])).toBe(
-      'presub'
+    expect(caseStateOf([open('Interested')])).toBe('presub');
+    expect(caseStateOf([open('Under review')])).toBe('submitted');
+    expect(caseStateOf([open('Bank X own stage')])).toBe('submitted');
+    expect(caseStateOf([shut('Declined', 'Declined'), open('Submitted')])).toBe(
+      'submitted'
     );
     expect(
-      caseStateOf([{ id: 'k', stage: 'Under review', outcome: null }])
-    ).toBe('submitted');
-    expect(
-      caseStateOf([{ id: 'k', stage: 'Bank X own stage', outcome: null }])
-    ).toBe('submitted');
-    expect(
-      caseStateOf([
-        { id: 'k', stage: 'Declined', outcome: 'Declined' },
-        { id: 'k', stage: 'Submitted', outcome: null },
-      ])
-    ).toBe('submitted');
-    expect(
-      caseStateOf([
-        { id: 'k', stage: 'Closed', outcome: 'Approved' },
-        { id: 'k', stage: 'Declined', outcome: 'Declined' },
-      ])
+      caseStateOf([shut('Closed', 'Approved'), shut('Declined', 'Declined')])
     ).toBe('approved');
-    expect(
-      caseStateOf([{ id: 'k', stage: 'Withdrawn', outcome: 'Withdrawn' }])
-    ).toBe('withdrawn');
-    expect(
-      caseStateOf([{ id: 'k', stage: 'Closed', outcome: null }])
-    ).toBeNull();
+    expect(caseStateOf([shut('Withdrawn', 'Withdrawn')])).toBe('withdrawn');
+    expect(caseStateOf([shut('Closed', null)])).toBeNull();
+  });
+
+  it('counts a closed win, never an open approval (423)', () => {
+    // Approved is open since 423: still waiting to be funded.
+    expect(caseStateOf([open('Approved')])).toBe('submitted');
+    expect(caseStateOf([shut('Funded', 'Approved')])).toBe('approved');
+    // A legacy approval, closed at Approved before 423.
+    expect(caseStateOf([shut('Approved', 'Approved')])).toBe('approved');
+    expect(caseStateOf([shut('Unfunded', 'Unfunded')])).toBe('declined');
+    expect(caseStateOf([shut('Unfunded', 'Unfunded'), open('Approved')])).toBe(
+      'submitted'
+    );
   });
 });
 

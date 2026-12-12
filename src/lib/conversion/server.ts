@@ -218,7 +218,7 @@ export async function loadSignals(
       .eq('source', 'chat'),
     admin
       .from('cases')
-      .select('id, stage, outcome')
+      .select('id, stage, outcome, closed_at')
       .eq('account_id', conv.account_id)
       .eq('contact_id', conv.contact_id)
       .order('opened_at', { ascending: false })
