@@ -13,6 +13,7 @@ import {
   Filter,
   Info,
   Loader2,
+  PiggyBank,
   RefreshCw,
   Undo2,
   XCircle,
@@ -528,6 +529,11 @@ function SideOutcomes({ report }: { report: FunnelReport }) {
       tone: 'text-destructive bg-destructive-soft',
     },
     {
+      key: 'unfunded' as const,
+      Icon: PiggyBank,
+      tone: 'text-destructive bg-destructive-soft',
+    },
+    {
       key: 'withdrawn' as const,
       Icon: Undo2,
       tone: 'text-muted-foreground bg-muted',
@@ -535,7 +541,7 @@ function SideOutcomes({ report }: { report: FunnelReport }) {
   ];
   return (
     <Card title={t('sideTitle')} hint={t('sideHint')}>
-      <ul className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-1">
+      <ul className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3 sm:p-5 lg:grid-cols-1">
         {items.map(({ key, Icon, tone }) => {
           const n = report.totals[key];
           const pct = percentOf(n, report.totals.new_chats);

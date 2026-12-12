@@ -2602,24 +2602,25 @@
     "ofPrevious": "{pct}% من المرحلة السابقة",
     "ofNewChats": "{pct}% من المحادثات الجديدة",
     "noRate": "لا نسبة",
-    "approvedAmountColumn": "المبلغ المعتمد (درهم)",
-    "approvedAmountTotal": "المبلغ المعتمد",
-    "approvedWithoutAmountNote": "{count, plural, one {# حالة معتمدة بدون مبلغ} two {# حالتان معتمدتان بدون مبلغ} few {# حالات معتمدة بدون مبلغ} many {# حالة معتمدة بدون مبلغ} other {# حالة معتمدة بدون مبلغ}}",
+    "approvedAmountColumn": "المبلغ الممول (درهم)",
+    "approvedAmountTotal": "المبلغ الممول",
+    "approvedWithoutAmountNote": "{count, plural, one {# حالة ممولة بدون مبلغ} two {# حالتان ممولتان بدون مبلغ} few {# حالات ممولة بدون مبلغ} many {# حالة ممولة بدون مبلغ} other {# حالة ممولة بدون مبلغ}}",
     "expectedCommissionColumn": "العمولة المتوقعة (درهم)",
     "expectedCommissionTotal": "العمولة المتوقعة",
-    "approvedWithoutRateNote": "{count, plural, one {# حالة معتمدة بلا نسبة عمولة: إما بلا بنك وإما لدى بنك بلا نسبة} two {# حالتان معتمدتان بلا نسبة عمولة: إما بلا بنك وإما لدى بنك بلا نسبة} few {# حالات معتمدة بلا نسبة عمولة: إما بلا بنك وإما لدى بنك بلا نسبة} many {# حالة معتمدة بلا نسبة عمولة: إما بلا بنك وإما لدى بنك بلا نسبة} other {# حالة معتمدة بلا نسبة عمولة: إما بلا بنك وإما لدى بنك بلا نسبة}}",
+    "approvedWithoutRateNote": "{count, plural, one {# حالة ممولة بلا نسبة عمولة: إما بلا بنك وإما لدى بنك بلا نسبة} two {# حالتان ممولتان بلا نسبة عمولة: إما بلا بنك وإما لدى بنك بلا نسبة} few {# حالات ممولة بلا نسبة عمولة: إما بلا بنك وإما لدى بنك بلا نسبة} many {# حالة ممولة بلا نسبة عمولة: إما بلا بنك وإما لدى بنك بلا نسبة} other {# حالة ممولة بلا نسبة عمولة: إما بلا بنك وإما لدى بنك بلا نسبة}}",
     "commissionNoRate": "بلا نسبة عمولة",
     "stages": {
       "new_chats": "محادثات جديدة",
       "interested": "مهتمون",
       "case_opened": "فُتح ملف",
       "submitted": "تم التقديم",
-      "approved": "تمت الموافقة",
+      "approved": "ممول",
       "declined": "مرفوضة",
+      "unfunded": "غير ممول",
       "withdrawn": "مسحوبة"
     },
     "sideTitle": "إلى جانب المسار",
-    "sideHint": "ملفات انتهت دون موافقة.",
+    "sideHint": "ملفات انتهت دون تمويل.",
     "dailyTitle": "المحادثات الجديدة في اليوم",
     "dailyDescription": "محادثات الشركة التي بدأت كل يوم، بالمنطقة الزمنية للحساب.",
     "breakdown": {
@@ -2645,10 +2646,10 @@
       "all": "الكل",
       "ofPrevious": "% من المرحلة السابقة",
       "ofNewChats": "% من المحادثات الجديدة",
-      "approvedAmount": "المبلغ المعتمد (درهم)",
-      "approvedWithoutAmount": "معتمدة بدون مبلغ",
+      "approvedAmount": "المبلغ الممول (درهم)",
+      "approvedWithoutAmount": "ممولة بدون مبلغ",
       "expectedCommission": "العمولة المتوقعة (درهم)",
-      "approvedWithoutRate": "معتمدة بدون نسبة عمولة"
+      "approvedWithoutRate": "ممولة بدون نسبة عمولة"
     }
   },
   "Settings": {
