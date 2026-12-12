@@ -17,8 +17,6 @@
  * At most 10 items per section; message snippets are at most 120 characters
  * of already-redacted brain item text.
  */
-import { FINAL_STAGES } from '@/lib/cases/types';
-
 export type DigestSectionKind =
   'stale_cases' | 'promises' | 'related' | 'followups';
 export interface DigestItem {
@@ -91,7 +89,6 @@ export interface DigestSource {
   ): Promise<DigestTask[]>;
 }
 
-export const CLOSED_STAGES: ReadonlySet<string> = new Set(FINAL_STAGES);
 export const DIGEST_SECTION_MAX = 10;
 export const DIGEST_SNIPPET_MAX = 120;
 export const DIGEST_STALE_DAYS = 3;
@@ -142,8 +139,9 @@ export function endOfDubaiDay(now: Date): Date {
 const dubai = (d: Date) => new Date(d.getTime() + 4 * 3600_000).toISOString();
 const day = (d: Date) => dubai(d).slice(0, 10);
 const clock = (d: Date) => dubai(d).slice(11, 16);
-const isClosed = (c: DigestCase) =>
-  CLOSED_STAGES.has(c.stage) || c.closedAt !== null;
+// A case is closed when it has a closed date, never by its stage name:
+// Approved is open since 423, bar a legacy approval closed there before it.
+const isClosed = (c: DigestCase) => c.closedAt !== null;
 const cap = <T>(xs: T[]) => xs.slice(0, DIGEST_SECTION_MAX);
 const label = (c: DigestCase) => `${c.bankCode ?? 'No bank'} - ${c.stage}`;
 
