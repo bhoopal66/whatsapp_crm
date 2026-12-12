@@ -4,7 +4,10 @@
 -- this file's workspace, on fixtures built the way the old code left them:
 -- a group ended on Approved (access rows closed at the end, the case a
 -- closed approval with its history and CSAT request), and ACTIVE groups at
--- Terminated. ONE statement; the fixtures are rolled back by a sentinel,
+-- Terminated. Each refusal has its own workspace (p_account scoping), so
+-- the positive checks still run. 423's precondition and step B's
+-- postcondition are pinned by replacing a 423 function inside a block that
+-- is always rolled back. ONE statement; the fixtures are rolled back by a sentinel,
 -- the results survive in plpgsql variables. Each write is read back in a
 -- statement of its own (CLAUDE.md).
 
@@ -13,13 +16,23 @@ DECLARE
   u_owner  UUID := '00000000-0000-4000-8000-000000426001';
   u_agent  UUID := '00000000-0000-4000-8000-000000426002';
   u_gone   UUID := '00000000-0000-4000-8000-000000426003';
+  u_arch   UUID := '00000000-0000-4000-8000-000000426011';
+  u_open   UUID := '00000000-0000-4000-8000-000000426012';
+  u_hist   UUID := '00000000-0000-4000-8000-000000426013';
+  r_arch   JSONB;
+  r_open   JSONB;
+  r_hist   JSONB;
+  gR1 UUID; gR2 UUID; gR3 UUID; kR2 UUID; kR3 UUID; hR3 INT;
+  msg      TEXT;
   a_acct   UUID;
   w1       UUID;
   ct       UUID;
   acc      JSONB;
   gA UUID; gB UUID; gN UUID; gC UUID; gF UUID; gT UUID; gT2 UUID;
   kA UUID; kT UUID;
-  t1       timestamptz := '2026-12-01 10:00:00+00';
+  -- Group A's status time is LATER than its end: approved_at must still
+  -- be the end (fix 3).
+  t1       timestamptz := clock_timestamp() + interval '1 hour';
   endA     timestamptz;
   endB     timestamptz;
   h0       INT;
@@ -59,6 +72,36 @@ BEGIN
       -- Before 422 nothing stamped approved_at.
       UPDATE public.submission_groups SET approved_at = NULL WHERE id = g;
       RETURN g;
+    END $body$
+  $fn$;
+
+  -- A workspace of its own for each refusal fixture.
+  EXECUTE $fn$
+    CREATE FUNCTION pg_temp.vfix_acct(p_user uuid, p_email text, p_tag text)
+    RETURNS jsonb LANGUAGE plpgsql AS $body$
+    DECLARE a uuid; w uuid; c uuid;
+    BEGIN
+      INSERT INTO auth.users (id, email) VALUES (p_user, p_email);
+      SELECT account_id INTO a FROM public.profiles WHERE user_id = p_user;
+      IF a IS NULL THEN RAISE EXCEPTION 'fixture: no account provisioned for %', p_email; END IF;
+      INSERT INTO public.whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
+      VALUES (p_user, a, 'whapi', 'VFIX-426-' || p_tag, 'x', 'connected', true) RETURNING id INTO w;
+      INSERT INTO public.case_banks (account_id, code, name) VALUES (a, 'ENBD', 'Emirates NBD') ON CONFLICT DO NOTHING;
+      INSERT INTO public.contacts (account_id, user_id, phone, name) VALUES (a, p_user, '9715004260' || p_tag, 'VFIX ' || p_tag)
+        RETURNING id INTO c;
+      RETURN jsonb_build_object('acct', a, 'w', w, 'ct', c);
+    END $body$
+  $fn$;
+  -- 'ok', or the SQLSTATE and HINT apply raised with (its work rolled back).
+  EXECUTE $fn$
+    CREATE FUNCTION pg_temp.vfix_apply_err(p_acct uuid) RETURNS text LANGUAGE plpgsql AS $body$
+    DECLARE st text; hn text;
+    BEGIN
+      PERFORM private.funded_fix_apply(p_acct);
+      RETURN 'ok';
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS st = RETURNED_SQLSTATE, hn = PG_EXCEPTION_HINT;
+      RETURN st || '/' || coalesce(hn, '');
     END $body$
   $fn$;
 
@@ -104,6 +147,34 @@ BEGIN
   gT2 := (SELECT o.group_id FROM sg_open(a_acct, 'VFIX-T2', ct, w1, 't2', NULL, jsonb_build_array(acc -> 0), NULL, 'group') o);
   UPDATE submission_groups SET submission_status = 'TERMINATED' WHERE id = gT2;
 
+  -- Refusal fixtures, each a candidate in its own workspace that only one
+  -- refusal names: an archived workspace (no case); an approved case that
+  -- is open again; a closed approval with a stage-history row after the
+  -- one into Approved.
+  r_arch := pg_temp.vfix_acct(u_arch, 'vfix-arch@example.invalid', '11');
+  r_open := pg_temp.vfix_acct(u_open, 'vfix-open@example.invalid', '12');
+  r_hist := pg_temp.vfix_acct(u_hist, 'vfix-hist@example.invalid', '13');
+  gR1 := pg_temp.vfix_group((r_arch->>'acct')::uuid, 'VFIX-R1', (r_arch->>'ct')::uuid, (r_arch->>'w')::uuid,
+                            jsonb_build_array(jsonb_build_object('user_id', u_arch, 'label', 'agent')),
+                            'group', '120363000000426011@g.us', false, NULL);
+  gR2 := pg_temp.vfix_group((r_open->>'acct')::uuid, 'VFIX-R2', (r_open->>'ct')::uuid, (r_open->>'w')::uuid,
+                            jsonb_build_array(jsonb_build_object('user_id', u_open, 'label', 'agent')),
+                            'group', '120363000000426012@g.us', true, NULL);
+  gR3 := pg_temp.vfix_group((r_hist->>'acct')::uuid, 'VFIX-R3', (r_hist->>'ct')::uuid, (r_hist->>'w')::uuid,
+                            jsonb_build_array(jsonb_build_object('user_id', u_hist, 'label', 'agent')),
+                            'group', '120363000000426013@g.us', true, NULL);
+  PERFORM sg_end(gR1, 'FINAL_STATUS:APPROVED');
+  PERFORM sg_end(gR2, 'CASE_APPROVED');
+  PERFORM sg_end(gR3, 'FINAL_STATUS:APPROVED');
+  UPDATE accounts SET archived_at = now() WHERE id = (r_arch->>'acct')::uuid;
+  SELECT id INTO kR2 FROM cases WHERE group_id = gR2;
+  SELECT id INTO kR3 FROM cases WHERE group_id = gR3;
+  -- Open again at Approved (423's CHECK: an open Approved case has no outcome).
+  UPDATE cases SET closed_at = NULL, outcome = NULL WHERE id = kR2;
+  INSERT INTO case_stage_history (case_id, account_id, from_stage, to_stage, outcome, actor_id, actor_role, changed_at)
+  VALUES (kR3, (r_hist->>'acct')::uuid, 'Approved', 'Submitted', 'Approved', NULL, 'api', clock_timestamp());
+  SELECT count(*) INTO hR3 FROM case_stage_history WHERE case_id = kR3;
+
   SELECT ended_at INTO endA FROM submission_groups WHERE id = gA;
   SELECT ended_at INTO endB FROM submission_groups WHERE id = gB;
   SELECT count(*) INTO h0 FROM case_stage_history WHERE case_id = kA;
@@ -112,7 +183,10 @@ BEGIN
      OR (SELECT wa_closed_at IS NULL FROM submission_groups WHERE id = gC)
      OR (SELECT count(*) FROM submission_group_access WHERE group_id = gA AND removed_at = endA) <> 2
      OR NOT EXISTS (SELECT 1 FROM cases WHERE id = kA AND stage = 'Approved' AND outcome = 'Approved' AND closed_at IS NOT NULL)
-     OR h0 < 1 OR q0 <> 1 THEN
+     OR h0 < 1 OR q0 <> 1 OR t1 <= endA
+     OR (SELECT count(*) FROM submission_groups WHERE id IN (gR1, gR2, gR3) AND status = 'ENDED') <> 3
+     OR NOT EXISTS (SELECT 1 FROM cases WHERE id = kR2 AND stage = 'Approved' AND outcome IS NULL AND closed_at IS NULL)
+     OR NOT EXISTS (SELECT 1 FROM cases WHERE id = kR3 AND stage = 'Approved' AND outcome = 'Approved' AND closed_at IS NOT NULL) THEN
     RAISE EXCEPTION 'fixture: the old state was not built (history %, csat %)', h0, q0;
   END IF;
 
@@ -149,6 +223,80 @@ BEGIN
   failed := failed || pg_temp.vfix_ok(cardinality(refused) = 0,
     'refusal: still refused once the FUNDED group is closed'); n := n + 1;
 
+  -- ---------- 1b. one refusal per workspace: archived, not a plain closed approval, history after ----------
+  refused := private.funded_fix_refusals((r_arch->>'acct')::uuid);
+  failed := failed || pg_temp.vfix_ok(cardinality(refused) = 1 AND refused[1] LIKE '%' || gR1 || '%is archived%',
+    'refusal archived: the archived workspace''s group is not listed (' || coalesce(array_to_string(refused, '; '), 'none') || ')'); n := n + 1;
+  refused := private.funded_fix_refusals((r_open->>'acct')::uuid);
+  failed := failed || pg_temp.vfix_ok(cardinality(refused) = 1 AND refused[1] LIKE '%' || gR2 || '%is not a closed approval%',
+    'refusal not-closed: the open approved case is not listed (' || coalesce(array_to_string(refused, '; '), 'none') || ')'); n := n + 1;
+  refused := private.funded_fix_refusals((r_hist->>'acct')::uuid);
+  failed := failed || pg_temp.vfix_ok(cardinality(refused) = 1 AND refused[1] LIKE '%' || gR3 || '%or one after it%',
+    'refusal history: the case with a history row after Approved is not listed (' || coalesce(array_to_string(refused, '; '), 'none') || ')'); n := n + 1;
+  st := pg_temp.vfix_apply_err((r_arch->>'acct')::uuid);
+  failed := failed || pg_temp.vfix_ok(st = '55000/FUNDED_FIX_REFUSED', 'refusal archived: apply did not raise FUNDED_FIX_REFUSED (' || st || ')'); n := n + 1;
+  st := pg_temp.vfix_apply_err((r_open->>'acct')::uuid);
+  failed := failed || pg_temp.vfix_ok(st = '55000/FUNDED_FIX_REFUSED', 'refusal not-closed: apply did not raise FUNDED_FIX_REFUSED (' || st || ')'); n := n + 1;
+  st := pg_temp.vfix_apply_err((r_hist->>'acct')::uuid);
+  failed := failed || pg_temp.vfix_ok(st = '55000/FUNDED_FIX_REFUSED', 'refusal history: apply did not raise FUNDED_FIX_REFUSED (' || st || ')'); n := n + 1;
+  failed := failed || pg_temp.vfix_ok((SELECT count(*) FROM submission_groups WHERE id IN (gR1, gR2, gR3)
+      AND status = 'ENDED' AND ended_at IS NOT NULL AND approved_at IS NULL) = 3
+    AND NOT EXISTS (SELECT 1 FROM submission_group_access WHERE group_id IN (gR1, gR2, gR3) AND removed_at IS NULL)
+    AND EXISTS (SELECT 1 FROM cases WHERE id = kR2 AND stage = 'Approved' AND outcome IS NULL AND closed_at IS NULL)
+    AND EXISTS (SELECT 1 FROM cases WHERE id = kR3 AND outcome = 'Approved' AND closed_at IS NOT NULL)
+    AND (SELECT count(*) FROM case_stage_history WHERE case_id = kR3) = hR3
+    AND NOT EXISTS (SELECT 1 FROM case_notes WHERE case_id IN (kR2, kR3)),
+    'refusal: an apply refused for an archived workspace, an open case or a later history row changed something'); n := n + 1;
+
+  -- ---------- 1c. 423 first: a pre-423 status map refuses the step ----------
+  BEGIN
+    EXECUTE $fn$
+      CREATE OR REPLACE FUNCTION public.case_final_result_for_status(p text, OUT stage text, OUT outcome text)
+      LANGUAGE sql IMMUTABLE SET search_path = '' AS $body$ SELECT NULL::text, NULL::text $body$
+    $fn$;
+    refused := private.funded_fix_refusals(a_acct);
+    st := pg_temp.vfix_apply_err(a_acct);
+    RAISE EXCEPTION 'VFIX_UNDO';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'VFIX_UNDO' THEN RAISE; END IF;
+  END;
+  failed := failed || pg_temp.vfix_ok(cardinality(refused) = 1 AND refused[1] LIKE '423 is not in place%'
+      AND refused[1] LIKE '%HINT: re-apply 423_case_funded_unfunded.sql%',
+    'precondition: a pre-423 map is not refused (' || coalesce(array_to_string(refused, '; '), 'none') || ')'); n := n + 1;
+  failed := failed || pg_temp.vfix_ok(st = '55000/FUNDED_FIX_REFUSED',
+    'precondition: apply under a pre-423 map did not raise FUNDED_FIX_REFUSED (' || st || ')'); n := n + 1;
+
+  -- ---------- 1d. step B's postcondition: an older case_apply_submission_status ----------
+  -- A body that does nothing leaves case T open: the whole call must raise.
+  st := NULL; hint := NULL; msg := NULL;
+  BEGIN
+    EXECUTE $fn$
+      CREATE OR REPLACE FUNCTION public.case_apply_submission_status(p_group uuid, p_status text)
+      RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = ''
+      AS $body$ BEGIN RETURN false; END $body$
+    $fn$;
+    BEGIN
+      PERFORM private.funded_fix_apply(a_acct);
+      st := 'ok';
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS st = RETURNED_SQLSTATE, hint = PG_EXCEPTION_HINT, msg = MESSAGE_TEXT;
+    END;
+    RAISE EXCEPTION 'VFIX_UNDO';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'VFIX_UNDO' THEN RAISE; END IF;
+  END;
+  failed := failed || pg_temp.vfix_ok(st = '55000' AND hint = 'FUNDED_FIX_NEEDS_423' AND msg LIKE '%' || kT || '%still open%',
+    format('postcondition: a Terminated case left open did not stop the step (%s, %s, %s)', st, hint, msg)); n := n + 1;
+  failed := failed || pg_temp.vfix_ok((SELECT count(*) FROM submission_groups WHERE id IN (gA, gB) AND status = 'ENDED') = 2
+    AND (SELECT count(*) FROM submission_groups WHERE id IN (gT, gT2) AND status = 'ACTIVE') = 2
+    AND EXISTS (SELECT 1 FROM cases WHERE id = kA AND closed_at IS NOT NULL)
+    AND EXISTS (SELECT 1 FROM cases WHERE id = kT AND closed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM case_notes WHERE case_id = kA)
+    AND (SELECT prosrc LIKE '%case_final_result_for_status%' FROM pg_proc
+          WHERE oid = 'public.case_apply_submission_status(uuid, text)'::regprocedure)
+    AND (SELECT r.stage = 'Withdrawn' FROM case_final_result_for_status('TERMINATED') r),
+    'postcondition: the stopped step changed something, or a 423 function was not restored'); n := n + 1;
+
   -- ---------- 2. apply ----------
   res := private.funded_fix_apply(a_acct);
   failed := failed || pg_temp.vfix_ok(res = '{"reopened_groups": 2, "access_readded": 2, "reopened_cases": 1, "terminated_ended": 2, "terminated_cases_closed": 1}'::jsonb,
@@ -156,8 +304,10 @@ BEGIN
 
   -- A: the group with a case.
   failed := failed || pg_temp.vfix_ok((SELECT status = 'ACTIVE' AND ended_at IS NULL AND end_reason IS NULL
-      AND wa_close_error IS NULL AND approved_at = t1 AND wa_group_id = '120363000000426001@g.us'
-    FROM submission_groups WHERE id = gA), 'reopen: group A is not ACTIVE with approved_at = its status time'); n := n + 1;
+      AND wa_close_error IS NULL AND approved_at = endA AND submission_status_at = t1
+      AND wa_group_id = '120363000000426001@g.us'
+    FROM submission_groups WHERE id = gA),
+    'reopen: group A is not ACTIVE with approved_at = its old end (its later status time must not win)'); n := n + 1;
   failed := failed || pg_temp.vfix_ok((SELECT count(*) = 1 AND bool_and(label = 'agent')
     FROM submission_group_access WHERE group_id = gA AND user_id = u_agent AND removed_at IS NULL),
     'reopen: the live agent''s access was not re-added on group A'); n := n + 1;
@@ -220,7 +370,7 @@ BEGIN
   END;
 
   failed := array_remove(failed, NULL);
-  IF n < 22 THEN RAISE EXCEPTION 'verify-funded-fix: only % checks ran', n; END IF;
+  IF n < 35 THEN RAISE EXCEPTION 'verify-funded-fix: only % checks ran', n; END IF;
   IF cardinality(failed) > 0 THEN
     RAISE EXCEPTION 'verify-funded-fix: % of % failed: %', cardinality(failed), n, array_to_string(failed, '; ');
   END IF;
