@@ -3,7 +3,8 @@
 Settings → AI & automation → **Staff alerts** sends automatic WhatsApp
 messages to your staff's personal numbers when a rule's condition is
 met. The numbers are the ones superadmins and admins record in
-Settings → Members (_Personal WhatsApp number_, migration 414).
+Settings → Members, in _Add person_ or a person's _Edit details_
+(migration 414).
 
 Example: the rule _No call by 10:30_ runs every working day at 10:30.
 Everyone it covers who has a personal number and has made no call yet
