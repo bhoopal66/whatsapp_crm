@@ -151,7 +151,8 @@ BEGIN
   END IF;
 
   -- ---------- the close hold after a final status ----------
-  b1 := sg_end(g1, 'FINAL_STATUS:APPROVED');
+  -- (Approved has its own hold since 421: checked below.)
+  b1 := sg_end(g1, 'FINAL_STATUS:DECLINED');
   SELECT ended_at INTO t1 FROM submission_groups WHERE id = g1;
   n := n + 1;
   IF NOT b1 OR sg_close_hold_until(g1) IS DISTINCT FROM t1 + interval '2 days' THEN
@@ -207,6 +208,24 @@ BEGIN
   IF NOT (sg_close_hold_until(g1) < now()) THEN
     failed := failed || 'sg_close_hold_until is not past now() once the hold is over'::text;
   END IF;
+
+  -- 421: a group ended on Approved, by Compass or by its case, keeps its
+  -- WhatsApp group (hold to 2099), even long after the end.
+  ALTER TABLE submission_groups DISABLE TRIGGER submission_groups_guard;
+  ALTER TABLE submission_groups DISABLE TRIGGER submission_groups_archived_guard;
+  UPDATE submission_groups SET end_reason = 'FINAL_STATUS:APPROVED' WHERE id = g1;
+  n := n + 1;
+  IF sg_close_hold_until(g1) IS DISTINCT FROM timestamptz '2099-12-31 00:00:00+00' THEN
+    failed := failed || format('a group ended on Approved has the hold %s, not 2099-12-31', sg_close_hold_until(g1));
+  END IF;
+  UPDATE submission_groups SET end_reason = 'CASE_APPROVED' WHERE id = g1;
+  n := n + 1;
+  IF sg_close_hold_until(g1) IS DISTINCT FROM timestamptz '2099-12-31 00:00:00+00' THEN
+    failed := failed || format('a group ended by an Approved case has the hold %s, not 2099-12-31', sg_close_hold_until(g1));
+  END IF;
+  UPDATE submission_groups SET end_reason = 'FINAL_STATUS:DECLINED' WHERE id = g1;
+  ALTER TABLE submission_groups ENABLE TRIGGER submission_groups_archived_guard;
+  ALTER TABLE submission_groups ENABLE TRIGGER submission_groups_guard;
   n := n + 1;
   r := pg_temp.sm_try(format(
     'INSERT INTO submission_group_messages (group_id, account_id, direction, body, prefixed_body, send_status, system_kind, system_key)
