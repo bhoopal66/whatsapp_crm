@@ -31,12 +31,17 @@
 --    before for an Unfunded case.
 --  * 186 case_macro_validate_actions: a set_stage outcome may be Unfunded.
 --
+--  * 246 case_csat_trigger_for and 281 case_csat_still_due (last section):
+--    Unfunded is a loss like Declined, so no 'submitted' survey is queued
+--    for a move into it and a queued one is no longer due once the case
+--    is there.
+--
 -- Unchanged on purpose: CSAT (246/281) asks once per (case, trigger);
 -- Approved -> Funded queues no second request (verify file). 137's
 -- case_apply_submission_status is superseded by 423's.
 --
--- Apply in order, once. Re-applying 151, 181, 186, 214, 303 or 423
--- restores an older body of a function restated here: re-run 424 after
+-- Apply in order, once. Re-applying 151, 181, 186, 214, 246, 281, 303 or
+-- 423 restores an older body of a function restated here: re-run 424 after
 -- it. Must be applied by a superuser or BYPASSRLS role.
 -- Asserted by supabase/ci/verify-case-funded-followups.sql.
 -- ============================================================
@@ -732,5 +737,51 @@ BEGIN
 END;
 $function$
 ;
+
+-- ============================================================
+-- CSAT (246 case_csat_trigger_for, 281 case_csat_still_due): Unfunded is
+-- a loss. Restated from the live bodies; only the lines marked 424 differ.
+-- ============================================================
+
+-- 'submitted' when a stage write takes a case out of the pre-submission
+-- stages to a stage that does not close it (case_stage_is_final: Funded,
+-- Unfunded, Declined, Withdrawn, Closed); 'approved' on Approved, stage or
+-- outcome (Funded closes with the outcome Approved). Mirrored by
+-- csatTriggerFor (src/lib/cases/csat.ts).
+CREATE OR REPLACE FUNCTION public.case_csat_trigger_for(p_from text, p_to text, p_outcome text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT CASE
+           WHEN p_to = 'Approved' OR p_outcome = 'Approved' THEN 'approved'
+           WHEN p_to IS NOT NULL AND NOT public.case_stage_is_presub(p_to)
+                AND NOT public.case_stage_is_final(p_to)   -- 424
+                AND (p_from IS NULL OR public.case_stage_is_presub(p_from)) THEN 'submitted'
+         END
+$$;
+
+-- The case as it is now, by the rules of case_csat_trigger_for. A
+-- 'submitted' request stays due at Funded (outcome Approved, as an
+-- approved case's did) but not at Unfunded, Declined, Withdrawn or Closed.
+-- An 'approved' request is due only while the case is approved: one moved
+-- on to Unfunded before it went out has outcome Unfunded, so it is not due.
+CREATE OR REPLACE FUNCTION public.case_csat_still_due(p_account uuid, p_case uuid, p_trigger text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT coalesce((
+    SELECT CASE
+             WHEN k.stage = 'Approved' OR k.outcome = 'Approved' THEN true
+             WHEN p_trigger = 'approved' THEN false
+             ELSE NOT public.case_stage_is_presub(k.stage)
+                  AND k.stage NOT IN ('Unfunded', 'Declined', 'Withdrawn', 'Closed')   -- 424
+           END
+      FROM public.cases k WHERE k.id = p_case AND k.account_id = p_account), false)
+$$;
 
 RESET lock_timeout;

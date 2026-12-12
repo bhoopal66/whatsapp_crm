@@ -138,6 +138,24 @@ BEGIN
     AND EXISTS (SELECT 1 FROM cases WHERE id = k[1] AND stage = 'Funded' AND closed_at IS NOT NULL),
     format('Approved -> Funded failed or asked CSAT twice (%s)', st));
 
+  -- ---------- 7. CSAT: Unfunded is a loss (246/281, restated by 424) ----------
+  -- k[1] closed at Funded (outcome Approved) in section 6, k[4] at Unfunded
+  -- in section 4; both read back by the calls below, not by a write.
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    public.case_csat_trigger_for('Review', 'Unfunded', 'Unfunded') IS NULL
+    AND public.case_csat_trigger_for('Under review', 'Funded', 'Approved') = 'approved',
+    'a move into Unfunded queued a survey, or Funded did not ask the approved one');
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    EXISTS (SELECT 1 FROM cases WHERE id = k[1] AND stage = 'Funded' AND outcome = 'Approved')
+    AND EXISTS (SELECT 1 FROM cases WHERE id = k[4] AND stage = 'Unfunded')
+    AND public.case_csat_still_due(a_acct, k[4], 'submitted') IS FALSE
+    AND public.case_csat_still_due(a_acct, k[1], 'submitted') IS TRUE,
+    'a submitted survey was due for a case at Unfunded, or not due at Funded');
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    public.case_csat_still_due(a_acct, k[1], 'approved') IS TRUE
+    AND public.case_csat_still_due(a_acct, k[4], 'approved') IS FALSE,
+    'an approved survey was not due at Funded, or was due at Unfunded');
+
   RAISE EXCEPTION USING ERRCODE = 'ZT424', MESSAGE = 'verify-case-funded-followups rollback';
   EXCEPTION WHEN SQLSTATE 'ZT424' THEN
     NULL;

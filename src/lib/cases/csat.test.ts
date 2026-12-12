@@ -31,6 +31,11 @@ const SQL = readFileSync(
   'utf8'
 );
 
+const SQL424 = readFileSync(
+  join(process.cwd(), 'supabase/migrations/424_case_funded_followups.sql'),
+  'utf8'
+);
+
 describe('parseCsatReply', () => {
   it.each([
     ['5', 5, null],
@@ -144,13 +149,20 @@ describe('csatTriggerFor (mirror of case_csat_trigger_for)', () => {
       'approved'
     );
     expect(csatTriggerFor('Approved', 'Closed', 'Approved')).toBe('approved');
+    expect(csatTriggerFor('Approved', 'Funded', 'Approved')).toBe('approved');
+  });
+  it('asks nothing for a move into Unfunded, a loss', () => {
+    expect(csatTriggerFor('Review', 'Unfunded', 'Unfunded')).toBeNull();
+    expect(csatTriggerFor('Review', 'Unfunded')).toBeNull();
   });
   it('uses the pre-submission and final stages of 130 and 122', () => {
     expect(PRESUB_STAGES).toEqual(['Interested', 'Data collection', 'Review']);
     for (const s of ['Approved', 'Declined', 'Withdrawn', 'Closed'])
       expect(DEFAULT_STAGES).toContain(s);
-    expect(SQL).toContain(
-      "p_to NOT IN ('Approved', 'Declined', 'Withdrawn', 'Closed')"
+    // 424 restates the 'submitted' branch on case_stage_is_final.
+    expect(SQL424).toContain('AND NOT public.case_stage_is_final(p_to)');
+    expect(SQL424).toContain(
+      "k.stage NOT IN ('Unfunded', 'Declined', 'Withdrawn', 'Closed')"
     );
     expect(SQL).toContain(
       "WHEN p_to = 'Approved' OR p_outcome = 'Approved' THEN 'approved'"
