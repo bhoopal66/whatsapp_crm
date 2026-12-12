@@ -85,6 +85,7 @@ describe('default scopes', () => {
       'webform.ip': { limit: 10, windowMs: 60000, failOpen: false },
       'webform.ip_token': { limit: 5, windowMs: 3600000, failOpen: false },
       'webform.token': { limit: 200, windowMs: 3600000, failOpen: false },
+      'api.key': { limit: 120, windowMs: 60000, failOpen: true },
     });
   });
 
