@@ -166,7 +166,9 @@ BEGIN
          (a_acct, u_agent, c1, 'BCR411A', 'Closed', 'Approved', now(), 100.20),
          (a_acct, u_agent, c1, 'BCR411A', 'Closed', 'Approved', now(), NULL),
          (a_acct, u_agent, c1, 'BCR411A', 'Closed', 'Declined', now(), 9999.00),
-         (a_acct, u_agent, c2, 'BCR411B', 'Closed', 'Approved', now(), 500.00);
+         (a_acct, u_agent, c2, 'BCR411B', 'Closed', 'Approved', now(), 500.00),
+         -- 425: an Unfunded case at the rated bank earns no commission.
+         (a_acct, u_agent, c1, 'BCR411A', 'Closed', 'Unfunded', now(), 8888.00);
 
   r := pg_temp.bcr_try(u_owner, format('SELECT funnel_report(%L, %L, %L)::text', v_from, v_to, 'Asia/Dubai'));
   n := n + 1;
@@ -178,6 +180,12 @@ BEGIN
     IF j->'totals'->>'expected_commission' IS DISTINCT FROM '5.02'
        OR (j->'totals'->>'approved_without_rate')::int IS DISTINCT FROM 1 THEN
       failed := array_append(failed, 'totals are not 5.02 with one case without a rate: ' || (j->'totals')::text);
+    END IF;
+    n := n + 1;
+    IF (j->'totals'->>'unfunded')::int IS DISTINCT FROM 1
+       OR (SELECT (b->>'unfunded')::int FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'BCR411A') IS DISTINCT FROM 1
+       OR (SELECT b->>'approved_amount' FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'BCR411A') IS DISTINCT FROM '200.40' THEN
+      failed := array_append(failed, 'the Unfunded case is not counted once with no money (425): ' || (j->'by_bank')::text);
     END IF;
     n := n + 1;
     IF (SELECT b->>'expected_commission' FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'BCR411A') IS DISTINCT FROM '5.02'

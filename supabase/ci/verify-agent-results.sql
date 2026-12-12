@@ -127,6 +127,11 @@ BEGIN
   RETURNING id INTO k_z;
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
   VALUES (a_acct, u_agent, c1, 'AR419A', 'Closed', 'Approved', now() - interval '30 days', 777.00);
+  -- 425: Unfunded 4444 closed in the period, and one 30 days ago (outside):
+  -- one `unfunded`, no money.
+  INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
+  VALUES (a_acct, u_agent, c1, 'AR419A', 'Closed', 'Unfunded', now() - interval '1 day', 4444.00),
+         (a_acct, u_agent, c1, 'AR419A', 'Closed', 'Unfunded', now() - interval '30 days', 4444.00);
   -- The team leader: Approved 200 at Bank B (no rate), in the period.
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
   VALUES (a_acct, u_lead, c2, 'AR419B', 'Closed', 'Approved', now() - interval '2 days', 200.00);
@@ -230,6 +235,10 @@ BEGIN
         failed := array_append(failed, 'the agent is not 2 approved, 1 declined (closed_at in [from, to)): ' || ag::text);
       END IF;
       n := n + 1;
+      IF (ag->>'unfunded')::int IS DISTINCT FROM 1 THEN
+        failed := array_append(failed, 'the agent is not 1 unfunded (closed_at in [from, to), 425): ' || ag::text);
+      END IF;
+      n := n + 1;
       IF ag->>'approved_amount' IS DISTINCT FROM '1500.00' OR ag->>'expected_commission' IS DISTINCT FROM '15.00' THEN
         failed := array_append(failed, 'the agent''s money is not 1500.00 / 15.00: ' || ag::text);
       END IF;
@@ -298,6 +307,7 @@ BEGIN
     -- (The viewer's Approved 50 is in no row, so not in the totals.)
     IF (j->'totals'->>'approved')::int IS DISTINCT FROM 4
        OR (j->'totals'->>'declined')::int IS DISTINCT FROM 2
+       OR (j->'totals'->>'unfunded')::int IS DISTINCT FROM 1
        OR (j->'totals'->>'submitted')::int IS DISTINCT FROM 2
        OR j->'totals'->>'approved_amount' IS DISTINCT FROM '1800.00'
        OR j->'totals'->>'expected_commission' IS DISTINCT FROM '15.00' THEN

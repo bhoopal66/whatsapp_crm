@@ -35,7 +35,7 @@ DECLARE
   u_lead   UUID := '00000000-0000-4000-8000-000000127003';  -- leads T1 (u_agent)
   u_coord  UUID := '00000000-0000-4000-8000-000000127004';  -- agent role; coordinator of k1, k2
   u_agent  UUID := '00000000-0000-4000-8000-000000127005';  -- agent of k1, k2, k6
-  u_agent2 UUID := '00000000-0000-4000-8000-000000127006';  -- agent of k3, k4, k7, k8
+  u_agent2 UUID := '00000000-0000-4000-8000-000000127006';  -- agent of k3, k4, k7, k8, k10, k11
   u_agent3 UUID := '00000000-0000-4000-8000-000000127007';  -- agent of k5 only (withdrawn mid-suite)
   u_viewer UUID := '00000000-0000-4000-8000-000000127008';
   u_agent4 UUID := '00000000-0000-4000-8000-000000127009';  -- on no case
@@ -54,8 +54,9 @@ DECLARE
   k        UUID[] := '{}';
   -- ADCB in A: k1 Documents requested (history 0 / +2 / +5 days), 1000;
   -- k2 Submitted, 2000.50, overdue tasks and timer; k3 Declined then
-  -- Closed, 4000; k4 Approved, 8000; k5 Withdrawn; k6 Declined; k7
-  -- Submitted, overdue running timer; k8 Declined. k9 is ENBD, kb is B.
+  -- Closed, 4000; k4 Funded (outcome Approved), 8000; k5 Withdrawn; k6
+  -- Declined; k7 Submitted, overdue running timer; k8 Declined; k10 at
+  -- Approved, OPEN (425), 500; k11 Unfunded (425). k9 is ENBD, kb is B.
   kb       UUID;
   ws_a     UUID;
   ws_e     UUID;
@@ -168,7 +169,7 @@ BEGIN
   INSERT INTO contacts (account_id, user_id, phone, name) VALUES (b_acct, u_bown, '971500127002', 'BD bee')
     RETURNING id INTO cb;
 
-  FOR i IN 1 .. 9 LOOP
+  FOR i IN 1 .. 11 LOOP
     g[i] := (SELECT x.group_id FROM sg_open(a_acct, 'SUB-127-' || i, ca, wa, 'bank dash ' || i, NULL, CASE
         WHEN i IN (1, 2) THEN jsonb_build_array(jsonb_build_object('user_id', u_coord, 'label', 'coordinator'),
                                                 jsonb_build_object('user_id', u_agent, 'label', 'agent'))
@@ -183,10 +184,10 @@ BEGIN
   PERFORM case_bank_upsert(u_owner, a_acct, 'ADCB', 'ADCB Bank');
   PERFORM case_bank_upsert(u_owner, a_acct, 'ENBD', 'Emirates NBD');
   PERFORM case_bank_upsert(u_bown, b_acct, 'ADCB', 'ADCB in B');
-  FOR i IN 1 .. 9 LOOP
+  FOR i IN 1 .. 11 LOOP
     k[i] := (SELECT x.case_id FROM case_open(g[i], CASE i WHEN 9 THEN 'ENBD' ELSE 'ADCB' END, NULL,
       'Prod-127-k' || i, CASE i WHEN 1 THEN 1000 WHEN 2 THEN 2000.50 WHEN 3 THEN 4000 WHEN 4 THEN 8000
-                                WHEN 9 THEN 50000 END, NULL) x);
+                                WHEN 9 THEN 50000 WHEN 10 THEN 500 END, NULL) x);
     IF k[i] IS NULL THEN RAISE EXCEPTION 'fixture: case_open returned no case %', i; END IF;
   END LOOP;
   kb := (SELECT x.case_id FROM case_open(gb, 'ADCB', NULL, 'Prod-127-kb', NULL, NULL) x);
@@ -254,20 +255,18 @@ BEGIN
   -- ---------- outcomes (at t0) ----------
   PERFORM case_set_stage(k[3], u_owner, 'Declined', 'Declined', false);
   PERFORM case_set_stage(k[3], u_owner, 'Closed', NULL, false);
-  -- k4 is a LEGACY closed approval (stage Approved, outcome Approved, closed_at set): 423 keeps
-  -- those valid but case_set_stage no longer makes one (Funded does). It stays here because
-  -- bank_ws_dashboard (162) still lists Approved, not Funded, among the final stages: a case at
-  -- Funded would count as open there until 425 changes the function. Then k4 becomes Funded.
-  INSERT INTO case_stage_history (case_id, account_id, from_stage, to_stage, outcome, actor_id, actor_role)
-  SELECT c.id, c.account_id, c.stage, 'Approved', 'Approved', u_owner, 'super_admin' FROM cases c WHERE c.id = k[4];
-  UPDATE cases SET stage = 'Approved', outcome = 'Approved', closed_at = now() WHERE id = k[4];
+  -- 423/425: Funded is the win (outcome Approved); Approved is an OPEN stage (k10 stays there,
+  -- in the pipeline); Unfunded closes with an outcome of its own, inside the approval rate.
+  PERFORM case_set_stage(k[4], u_owner, 'Funded', 'Approved', false);
+  PERFORM case_set_stage(k[10], u_owner, 'Approved', NULL, false);
+  PERFORM case_set_stage(k[11], u_owner, 'Unfunded', 'Unfunded', false);
   PERFORM case_set_stage(k[6], u_owner, 'Declined', 'Declined', false);
   PERFORM case_set_stage(k[8], u_owner, 'Declined', 'Declined', false);
   PERFORM case_set_stage(kb, u_bown, 'Closed', NULL, false);
   n := n + 1; failed := failed || pg_temp.cs_ok(
     (SELECT string_agg(coalesce(c.stage, '-') || '/' || coalesce(c.outcome, '-'), ',' ORDER BY o)
        FROM unnest(k) WITH ORDINALITY AS x(id, o) JOIN cases c ON c.id = x.id)
-    = 'Documents requested/-,Submitted/-,Closed/Declined,Approved/Approved,Withdrawn/Withdrawn,Declined/Declined,Submitted/-,Declined/Declined,Submitted/-',
+    = 'Documents requested/-,Submitted/-,Closed/Declined,Funded/Approved,Withdrawn/Withdrawn,Declined/Declined,Submitted/-,Declined/Declined,Submitted/-,Approved/-,Unfunded/Unfunded',
     'fixture: the cases are not at the stages / outcomes the maths below assume');
 
   -- ---------- reasons: refusals in order, each isolated ----------
@@ -327,23 +326,28 @@ BEGIN
       'pre_submission', 'scope', 'total_cases', 'with_bank', 'withdrawn_reasons'],  -- 131 added four keys
     format('the dashboard keys are not exactly the documented ones (%s)',
       (SELECT string_agg(x, ',' ORDER BY x) FROM jsonb_object_keys(d) x)));
-  n := n + 1; failed := failed || pg_temp.cs_ok(d->>'scope' = 'all' AND d->>'total_cases' = '8',
-    format('owner: scope / total_cases are %s / %s, expected all / 8', d->>'scope', d->>'total_cases'));
+  n := n + 1; failed := failed || pg_temp.cs_ok(d->>'scope' = 'all' AND d->>'total_cases' = '10',
+    format('owner: scope / total_cases are %s / %s, expected all / 10', d->>'scope', d->>'total_cases'));
   n := n + 1; failed := failed || pg_temp.cs_ok(d->'cases_by_stage' = '{"Submitted": 2, "Documents requested": 1,
-      "Closed": 1, "Approved": 1, "Withdrawn": 1, "Declined": 2}'::jsonb,
+      "Closed": 1, "Funded": 1, "Withdrawn": 1, "Declined": 2, "Approved": 1, "Unfunded": 1}'::jsonb,
     format('cases_by_stage is %s', d->'cases_by_stage'));
-  -- Submitted: k1 2 d, k2 and k7 10 d (to p_now), five cases left at t0: 22 / 8. Final stages left out.
+  -- Submitted: k1 2 d, k2 and k7 10 d (to p_now), seven cases left at t0: 22 / 10. Approved
+  -- is open (425): k10 there from t0 to p_now, 10 d. Final stages left out.
   n := n + 1; failed := failed || pg_temp.cs_ok((d->'avg_days_per_stage')::text = '{"Submitted":
-      {"avg_days": 2.75, "intervals": 8}, "Bank acknowledged": {"avg_days": 3.00, "intervals": 1},
+      {"avg_days": 2.20, "intervals": 10}, "Approved": {"avg_days": 10.00, "intervals": 1},
+      "Bank acknowledged": {"avg_days": 3.00, "intervals": 1},
       "Documents requested": {"avg_days": 5.00, "intervals": 1}}'::jsonb::text,
     format('avg_days_per_stage is %s', d->'avg_days_per_stage'));
   n := n + 1; failed := failed || pg_temp.cs_ok((d->'approval')::text
-      = '{"rate": 0.2500, "approved": 1, "declined": 3, "withdrawn": 1}'::jsonb::text,
-    format('approval is %s, expected 1 / (1 + 3) = 0.2500 with the withdrawn case outside the rate', d->'approval'));
+      = '{"rate": 0.2000, "approved": 1, "declined": 3, "unfunded": 1, "withdrawn": 1}'::jsonb::text,
+    format('approval is %s, expected 1 / (1 + 3 + 1) = 0.2000 with the withdrawn case outside the rate', d->'approval'));
   n := n + 1; failed := failed || pg_temp.cs_ok(d->'overdue_count' = '2'::jsonb,
     format('overdue_count is %s, expected 2 (k2 once, k7)', d->'overdue_count'));
-  n := n + 1; failed := failed || pg_temp.cs_ok(d->>'amount_in_pipeline' = '3000.50',
-    format('amount_in_pipeline is %s, expected 3000.50', d->>'amount_in_pipeline'));
+  -- k1 1000 + k2 2000.50 + k10 500 (open at Approved, 425).
+  n := n + 1; failed := failed || pg_temp.cs_ok(d->>'amount_in_pipeline' = '3500.50'
+      AND d->'pipeline'->>'financing_cases' = '3' AND d->'with_bank' = '4'::jsonb,
+    format('amount_in_pipeline / financing_cases / with_bank are %s / %s / %s, expected 3500.50 / 3 / 4',
+      d->>'amount_in_pipeline', d->'pipeline'->>'financing_cases', d->'with_bank'));
   n := n + 1; failed := failed || pg_temp.cs_ok(d->'declined_reasons' = '{"CREDIT_POLICY": 2, "KYC_AML": 1}'::jsonb
       AND d->'withdrawn_reasons' = '{"CUSTOMER_WITHDREW": 1}'::jsonb,
     format('reasons by code are %s / %s', d->'declined_reasons', d->'withdrawn_reasons'));
@@ -354,8 +358,8 @@ BEGIN
   -- No identifier or free text of the fixture in the output.
   leaks := ARRAY[a_acct::text, b_acct::text, ca::text, cb::text, ws_a::text, wa::text]
     || (SELECT array_agg(x::text) FROM unnest(k || g || usr) x)
-    || (SELECT array_agg('SUB-127-' || j) FROM generate_series(1, 9) j)
-    || (SELECT array_agg('Prod-127-k' || j) FROM generate_series(1, 9) j)
+    || (SELECT array_agg('SUB-127-' || j) FROM generate_series(1, 11) j)
+    || (SELECT array_agg('Prod-127-k' || j) FROM generate_series(1, 11) j)
     || ARRAY['as given', repeat('y', 20), 'BD one', '971500127001'];
   FOREACH r IN ARRAY ARRAY[d::text, bank_ws_dashboard(u_agent, ws_a, t_now)::text] LOOP
     st := (SELECT string_agg(x, ',') FROM unnest(leaks) x WHERE strpos(r, x) > 0);
@@ -377,13 +381,13 @@ BEGIN
              coalesce((SELECT jsonb_object_agg(s.stage, s.c) FROM (SELECT c2.stage, count(*) AS c FROM cases c2
                          WHERE c2.id = ANY (array_agg(c.id)) GROUP BY c2.stage) s), '{}'::jsonb),
              count(*) FILTER (WHERE c.outcome = 'Approved'), count(*) FILTER (WHERE c.outcome = 'Declined'),
-             count(*) FILTER (WHERE c.outcome = 'Withdrawn'),
+             count(*) FILTER (WHERE c.outcome = 'Withdrawn'), count(*) FILTER (WHERE c.outcome = 'Unfunded'),
              coalesce(sum(c.amount) FILTER (WHERE c.closed_at IS NULL), 0)::numeric(18, 2))
       INTO r2
       FROM cases c
      WHERE c.account_id = a_acct AND c.bank_code = 'ADCB' AND case_can_read(c.id, usr[i]);
     st := concat_ws('|', d->>'total_cases', d->'cases_by_stage', d->'approval'->>'approved',
-      d->'approval'->>'declined', d->'approval'->>'withdrawn', d->>'amount_in_pipeline');
+      d->'approval'->>'declined', d->'approval'->>'withdrawn', d->'approval'->>'unfunded', d->>'amount_in_pipeline');
     n := n + 1; failed := failed || pg_temp.cs_ok(st = r2,
       format('%s: the dashboard covers %s, the readable cases give %s', lbl[i], st, r2));
   END LOOP;
@@ -392,8 +396,8 @@ BEGIN
                               coalesce(x->'approval'->>'rate', 'null')), ',' ORDER BY o) INTO st
     FROM (SELECT lbl[o] AS l, o, bank_ws_dashboard(usr[o], ws_a, t_now) AS x
             FROM generate_series(1, 6) o) z;
-  n := n + 1; failed := failed || pg_temp.cs_ok(st = concat_ws(',', 'owner/all/8/2/0.2500', 'admin/all/8/2/0.2500',
-      'team lead/own/3/1/0.0000', 'coordinator/own/2/1/null', 'agent/own/3/1/0.0000', 'agent2/own/4/1/0.3333'),
+  n := n + 1; failed := failed || pg_temp.cs_ok(st = concat_ws(',', 'owner/all/10/2/0.2000', 'admin/all/10/2/0.2000',
+      'team lead/own/3/1/0.0000', 'coordinator/own/2/1/null', 'agent/own/3/1/0.0000', 'agent2/own/6/1/0.2500'),
     format('member dashboards are not as pinned (%s)', st));
 
   -- ---------- reasons under RLS (authenticated, active account) ----------

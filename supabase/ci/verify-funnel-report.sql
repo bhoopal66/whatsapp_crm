@@ -175,14 +175,17 @@ BEGIN
   -- Money (409), after the stage checks so their fixture stays as it was.
   -- c7 (added here) has two Approved cases with amounts at Bank A and a
   -- Declined one whose amount must not count; c3's Approved case at
-  -- Bank B has no amount. Read back in statements of their own.
+  -- Bank B has no amount. 425: c7's Unfunded case (with an amount) is
+  -- counted in `unfunded` and adds no money. Read back in statements of
+  -- their own.
   INSERT INTO contacts (account_id, user_id, phone, name, lead_source) VALUES (a_acct, u_agent, '971500409007', 'FR409 money', 'broadcast') RETURNING id INTO c7;
   INSERT INTO conversations (account_id, user_id, contact_id, assigned_agent_id, created_at)
   VALUES (a_acct, u_agent, c7, u_agent, now() - interval '1 day');
   INSERT INTO cases (account_id, agent_id, contact_id, bank_code, stage, outcome, closed_at, amount)
   VALUES (a_acct, u_agent, c7, 'FR254A', 'Closed', 'Approved', now(), 1000.50),
          (a_acct, u_agent, c7, 'FR254A', 'Closed', 'Approved', now(), 2500.25),
-         (a_acct, u_agent, c7, 'FR254A', 'Closed', 'Declined', now(), 9999.00);
+         (a_acct, u_agent, c7, 'FR254A', 'Closed', 'Declined', now(), 9999.00),
+         (a_acct, u_agent, c7, 'FR254A', 'Closed', 'Unfunded', now(), 7777.00);
 
   r := pg_temp.fr_try(u_owner, format('SELECT funnel_report(%L, %L, %L)::text', v_from, v_to, 'Asia/Dubai'));
   n := n + 1;
@@ -217,6 +220,17 @@ BEGIN
     IF EXISTS (SELECT 1 FROM jsonb_array_elements(j->'by_agent') x WHERE NOT (x ? 'approved_amount' AND x ? 'approved_without_amount'))
        OR EXISTS (SELECT 1 FROM jsonb_array_elements(j->'by_number') x WHERE NOT (x ? 'approved_amount' AND x ? 'approved_without_amount')) THEN
       failed := array_append(failed, 'a by_agent or by_number row has no money keys');
+    END IF;
+    -- 425: Unfunded is a figure of its own, counted like declined, on every row.
+    n := n + 1;
+    IF (j->'totals'->>'unfunded')::int IS DISTINCT FROM 1
+       OR (j->'totals'->>'approved')::int IS DISTINCT FROM 2
+       OR (SELECT (b->>'unfunded')::int FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'FR254A') IS DISTINCT FROM 1
+       OR (SELECT (b->>'unfunded')::int FROM jsonb_array_elements(j->'by_bank') b WHERE b->>'key' = 'FR254B') IS DISTINCT FROM 0
+       OR (SELECT (x->>'unfunded')::int FROM jsonb_array_elements(j->'by_source') x WHERE x->>'key' = 'broadcast') IS DISTINCT FROM 1
+       OR (SELECT sum((x->>'unfunded')::int) FROM jsonb_array_elements(j->'by_agent') x) IS DISTINCT FROM 1
+       OR (SELECT sum((x->>'unfunded')::int) FROM jsonb_array_elements(j->'by_number') x) IS DISTINCT FROM 1 THEN
+      failed := array_append(failed, 'unfunded is not 1 in totals, Bank A, broadcast, by_agent and by_number: ' || j::text);
     END IF;
   END IF;
   r := pg_temp.fr_try(u_owner, format('SELECT (funnel_report(%L, %L, %L, NULL, NULL, %L)->''totals'')::text', v_from, v_to, 'UTC', 'FR254B'));
