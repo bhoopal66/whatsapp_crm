@@ -34,6 +34,12 @@ export const DEFAULT_SCOPES = {
   'webform.ip': { limit: 10, windowMs: 60_000, failOpen: false },
   'webform.ip_token': { limit: 5, windowMs: 3_600_000, failOpen: false },
   'webform.token': { limit: 200, windowMs: 3_600_000, failOpen: false },
+  // The public API (/api/v1), per key: RATE_LIMITS.publicApi, shared by
+  // every instance (an in-process count let each Vercel instance or
+  // replica grant its own 120). Fail open: Compass, the MCP server and
+  // every integration live on this API; requireApiKey falls back to the
+  // in-process count while the store is down.
+  'api.key': { limit: 120, windowMs: 60_000, failOpen: true },
 } as const satisfies Record<string, ScopeConfig>;
 
 export type RateDecision = {

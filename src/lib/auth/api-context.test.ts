@@ -4,7 +4,15 @@ import { generateApiKey } from '@/lib/api-keys/keys';
 import type { ApiKeyRow } from '@/lib/api-keys/store';
 import { ApiError } from '@/lib/api/v1/respond';
 import { __resetRateLimitForTests, RATE_LIMITS } from '@/lib/rate-limit';
-import { AuthLockout, MemoryLockoutStore, type LockoutStore } from '@/lib/edge';
+import {
+  AuthLockout,
+  DEFAULT_SCOPES,
+  MemoryLockoutStore,
+  MemoryRateStore,
+  RateLimiter,
+  type LockoutStore,
+  type RateStore,
+} from '@/lib/edge';
 
 // Mock the service-role client factory — requireApiKey only stashes
 // the returned client in the context; tests never call through it.
@@ -32,7 +40,10 @@ vi.mock('@/lib/api-keys/store', () => ({
 
 // The bad-key lockout: the real AuthLockout over a memory store, fresh
 // per test (the Postgres store is migration 084's).
-const guards = vi.hoisted(() => ({ lockout: null as unknown }));
+const guards = vi.hoisted(() => ({
+  lockout: null as unknown,
+  limiter: null as unknown,
+}));
 vi.mock('@/lib/auth/edge-guards', () => ({
   edgeAuthGuards: () => guards,
 }));
@@ -67,6 +78,9 @@ function row(overrides: Partial<ApiKeyRow> = {}): ApiKeyRow {
 beforeEach(() => {
   lockStore = new MemoryLockoutStore();
   guards.lockout = new AuthLockout(lockStore);
+  guards.limiter = new RateLimiter(new MemoryRateStore(), DEFAULT_SCOPES, {
+    warn: () => {},
+  } as never);
   __resetRateLimitForTests();
   findActiveKeyByHash.mockReset();
   archivedKey.mockReset();
@@ -159,6 +173,93 @@ describe('requireApiKey', () => {
       'rate_limited',
       429
     );
+  });
+});
+
+describe('requireApiKey shared per-key limit', () => {
+  /** A store that records its calls and answers as told. */
+  function spyStore(
+    answer: () => Promise<{
+      allowed: boolean;
+      remaining: number;
+      retryAfterMs: number;
+    }>
+  ) {
+    const calls: unknown[][] = [];
+    const store: RateStore = {
+      hit: async (...args) => {
+        calls.push(args);
+        return answer();
+      },
+    };
+    guards.limiter = new RateLimiter(store, DEFAULT_SCOPES, {
+      warn: () => {},
+    } as never);
+    return calls;
+  }
+
+  it('counts in the shared store, scope api.key, keyed by the key id', async () => {
+    const calls = spyStore(async () => ({
+      allowed: true,
+      remaining: 7,
+      retryAfterMs: 0,
+    }));
+    findActiveKeyByHash.mockResolvedValue(row());
+    await requireApiKey(reqWith(`Bearer ${KEY}`));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].slice(0, 4)).toEqual([
+      'api.key',
+      'key-1',
+      RATE_LIMITS.publicApi.limit,
+      RATE_LIMITS.publicApi.windowMs,
+    ]);
+  });
+
+  it("refuses with the store's retry time when another instance spent the budget", async () => {
+    spyStore(async () => ({
+      allowed: false,
+      remaining: 0,
+      retryAfterMs: 30_000,
+    }));
+    findActiveKeyByHash.mockResolvedValue(row());
+    const err = await requireApiKey(reqWith(`Bearer ${KEY}`)).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(429);
+    expect(Number((err as ApiError).headers?.['Retry-After'])).toBe(30);
+  });
+
+  it('falls back to the in-process count while the store is down', async () => {
+    spyStore(async () => {
+      throw new Error('db down');
+    });
+    findActiveKeyByHash.mockResolvedValue(row());
+    for (let i = 0; i < RATE_LIMITS.publicApi.limit; i++)
+      await requireApiKey(reqWith(`Bearer ${KEY}`));
+    await expectApiError(
+      requireApiKey(reqWith(`Bearer ${KEY}`)),
+      'rate_limited',
+      429
+    );
+  });
+
+  it('counts a live key of an archived workspace in the shared store too', async () => {
+    const calls = spyStore(async () => ({
+      allowed: false,
+      remaining: 0,
+      retryAfterMs: 1000,
+    }));
+    findActiveKeyByHash.mockResolvedValue(null);
+    archivedKey.mockReturnValue(true);
+    await expectApiError(
+      requireApiKey(reqWith(`Bearer ${KEY}`)),
+      'rate_limited',
+      429
+    );
+    expect(calls[0].slice(0, 2)).toEqual(['api.key', 'key-archived']);
+  });
+
+  it('matches the documented budget', () => {
+    expect(DEFAULT_SCOPES['api.key']).toMatchObject(RATE_LIMITS.publicApi);
   });
 });
 

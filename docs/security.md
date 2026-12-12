@@ -32,8 +32,10 @@ one undoes a protection below.
    required, not optional: without them a stored HTML or SVG file runs
    as the app.
 6. **One app instance**, or accept that the in-memory limits (admin
-   actions, the public API) count per instance. The sign-in, webhook and
-   API-key lockouts are in Postgres and shared.
+   actions, AI drafting and the other per-person budgets in
+   `src/lib/rate-limit.ts`) count per instance. The sign-in, webhook and
+   API-key lockouts, and the public API's per-key limit (scope `api.key`,
+   2026-12-12), are in Postgres and shared.
 7. **Secrets**: a fresh `ENCRYPTION_KEY`, `AUTOMATION_CRON_SECRET`,
    `PBX_GATEWAY_SECRET` and Supabase JWT secret per install; never the
    example values.
