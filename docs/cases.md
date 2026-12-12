@@ -129,8 +129,8 @@ any final stage; the existing locks apply. The "approved" customer survey
 fires once, when the case reaches Approved, not again at Funded.
 
 **Decline / withdraw reason.** A Declined or Withdrawn case (not an
-Unfunded one: it has no reason list, and a reason sent with it is dropped)
-can be given one reason, once (also after Closed): `INCOMPLETE_DOCS`, `CREDIT_POLICY`,
+Unfunded one: it has no reason list, and a reason Compass sends with it is
+dropped without being listed under `rejected`) can be given one reason, once (also after Closed): `INCOMPLETE_DOCS`, `CREDIT_POLICY`,
 `INCOME_INSUFFICIENT`, `KYC_AML`, `CUSTOMER_WITHDREW` or `OTHER`, with
 optional text up to 500 characters.
 
