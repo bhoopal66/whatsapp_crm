@@ -41,6 +41,15 @@
 -- Apply in order, once. Re-applying 122, 130, 134, 151, 166 or 303
 -- restores an older body of a function restated here: re-run 423 after
 -- it. 166's repair block is skipped once this file has been applied.
+-- Refusals (section 0) are private.case_funded_refusals(p_role), one
+-- 'HINT_CODE: message' line each; section 0 raises the first. It is
+-- created before the scan: the only change a refused run leaves (inert,
+-- no client grant). Besides the data refusals it refuses FUNCTION_OWNER
+-- when a function this file replaces, or public.cases (its CHECKs are
+-- replaced), is owned by a role the applying role cannot act as (one
+-- production copy had case_final_stage_for_status owned by
+-- supabase_admin, and 423 stopped half-applied there).
+-- Asserted by supabase/ci/verify-case-funded-refusals.sql.
 -- Must be applied by a superuser or BYPASSRLS role. Requires 422
 -- (submission_groups.approved_at, read by the build that needs 423):
 -- refuses without it.
@@ -57,55 +66,133 @@ SET lock_timeout = '10s';
 
 -- ---------- 0. Refusals, before any change ----------
 
--- As 130: the scan stores the refusal and makes the session read-only
--- without raising (that persists under autocommit); the next statement
--- raises it. On a re-run every condition below already holds.
+CREATE SCHEMA IF NOT EXISTS private;
+
+-- Every refusal that applies, one 'HINT_CODE: message' line each, in the
+-- order below; empty when 423 may run. p_role is the role that will apply
+-- the file (the verify file passes others).
+CREATE OR REPLACE FUNCTION private.case_funded_refusals(p_role name DEFAULT current_user)
+RETURNS text[]
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  -- Every CREATE OR REPLACE FUNCTION in this file, as regprocedure text
+  -- (src/lib/cases/migration-423.test.ts pins it to the file). Replacing
+  -- a function, like changing a table's CHECKs, needs its owner's rights.
+  v_functions constant text[] := ARRAY[
+    'private.case_funded_refusals(name)',
+    'public.case_stage_is_final(text)',
+    'public.case_outcome_for_stage(text)',
+    'public.case_final_result_for_status(text)',
+    'public.case_final_stage_for_status(text)',
+    'public.case_default_stages()',
+    'public.case_bank_stages_check()',
+    'public.case_apply_submission_status(uuid,text)',
+    'public.case_set_stage(uuid,uuid,text,text,boolean)',
+    'public.case_sync_from_submission(uuid,timestamp with time zone,jsonb)',
+    'public.case_claim_group_end_system(uuid,interval)'
+  ];
+  v_out text[];
+BEGIN
+  WITH l AS (
+    SELECT s.account_id, s.bank_code,
+           count(*) FILTER (WHERE lower(s.stage) IN ('funded', 'unfunded')) AS n_like,
+           count(*) FILTER (WHERE s.stage = 'Funded') AS n_fun,
+           count(*) FILTER (WHERE s.stage = 'Unfunded') AS n_unf,
+           max(s.o) FILTER (WHERE s.stage = 'Approved') AS o_app,
+           max(s.o) FILTER (WHERE s.stage = 'Funded') AS o_fun,
+           max(s.o) FILTER (WHERE s.stage = 'Unfunded') AS o_unf
+      FROM (SELECT b.account_id, b.bank_code, b.stage,
+                   row_number() OVER (PARTITION BY b.account_id, b.bank_code ORDER BY b.position) AS o
+              FROM public.case_bank_stages b) s
+     GROUP BY s.account_id, s.bank_code
+  )
+  SELECT coalesce(array_agg(x.line ORDER BY x.arm, x.k), '{}'::text[]) INTO v_out
+    FROM (
+      SELECT 1 AS arm, c.id::text AS k,
+             format('LEGACY_APPROVAL_OUTCOME: case %s is closed at Approved without the outcome Approved; fix it, then re-run 423', c.id) AS line
+        FROM public.cases c
+       WHERE c.stage = 'Approved' AND c.closed_at IS NOT NULL AND c.outcome IS DISTINCT FROM 'Approved'
+      UNION ALL
+      SELECT 2, c.id::text,
+             format('FUNDED_STAGE_IN_USE: open case %s is at a custom stage %s, which becomes final; move it, then re-run 423', c.id, c.stage)
+        FROM public.cases c
+       WHERE c.stage IN ('Funded', 'Unfunded') AND c.closed_at IS NULL
+      -- Any other spelling, or a second one: the data step would skip or
+      -- double the list.
+      UNION ALL
+      SELECT 3, l.account_id::text || '/' || l.bank_code,
+             format('FUNDED_STAGES_CONFLICT: bank %s of account %s already has a stage named like Funded/Unfunded; rename it, then re-run 423',
+                    l.bank_code, l.account_id)
+        FROM l
+       WHERE l.n_like > 0 AND NOT (l.n_fun = 1 AND l.n_unf = 1 AND l.n_like = 2)
+      -- Both, spelled so, but elsewhere: the data step leaves the list
+      -- alone, and a Funded first after Review fails its next save.
+      UNION ALL
+      SELECT 3, l.account_id::text || '/' || l.bank_code,
+             format('FUNDED_STAGES_CONFLICT: bank %s of account %s has Funded and Unfunded but not right after Approved; move them there (or rename them), then re-run 423',
+                    l.bank_code, l.account_id)
+        FROM l
+       WHERE l.n_fun = 1 AND l.n_unf = 1 AND l.n_like = 2 AND l.o_app IS NOT NULL
+         AND (l.o_fun <> l.o_app + 1 OR l.o_unf <> l.o_app + 2)
+      -- The data step inserts after Approved: without it, at position NULL.
+      UNION ALL
+      SELECT 4, l.account_id::text || '/' || l.bank_code,
+             format('BANK_LIST_NO_APPROVED: bank %s of account %s has no stage Approved; add it, then re-run 423',
+                    l.bank_code, l.account_id)
+        FROM l
+       WHERE l.o_app IS NULL
+      -- The app build that needs 423 reads submission_groups.approved_at
+      -- (422); without it every submission-group read fails.
+      UNION ALL
+      SELECT 5, '', 'APPLY_422_FIRST: submission_groups.approved_at is missing: apply 422 first, then re-run 423'
+       WHERE NOT EXISTS (
+         SELECT 1 FROM pg_catalog.pg_attribute a
+          WHERE a.attrelid = to_regclass('public.submission_groups')
+            AND a.attname = 'approved_at' AND NOT a.attisdropped)
+      UNION ALL
+      SELECT 6, f.sig,
+             format('FUNCTION_OWNER: function %s is owned by %s, which %s cannot act as; as %s or a superuser: ALTER FUNCTION %s OWNER TO %s; then re-run 423',
+                    p.oid::regprocedure, quote_ident(pg_catalog.pg_get_userbyid(p.proowner)), quote_ident(p_role),
+                    quote_ident(pg_catalog.pg_get_userbyid(p.proowner)), p.oid::regprocedure, quote_ident(p_role))
+        FROM unnest(v_functions) f(sig)
+        JOIN pg_catalog.pg_proc p ON p.oid = to_regprocedure(f.sig)
+       WHERE NOT pg_catalog.pg_has_role(p_role, p.proowner, 'USAGE')
+      UNION ALL
+      SELECT 6, 'public.cases',
+             format('FUNCTION_OWNER: table public.cases is owned by %s, which %s cannot act as; as %s or a superuser: ALTER TABLE public.cases OWNER TO %s; then re-run 423',
+                    quote_ident(pg_catalog.pg_get_userbyid(t.relowner)), quote_ident(p_role),
+                    quote_ident(pg_catalog.pg_get_userbyid(t.relowner)), quote_ident(p_role))
+        FROM pg_catalog.pg_class t
+       WHERE t.oid = to_regclass('public.cases')
+         AND NOT pg_catalog.pg_has_role(p_role, t.relowner, 'USAGE')
+    ) x;
+  RETURN v_out;
+END;
+$$;
+
+COMMENT ON FUNCTION private.case_funded_refusals(name) IS
+  'Why 423 may not run as p_role, one ''HINT_CODE: message'' line each (LEGACY_APPROVAL_OUTCOME, FUNDED_STAGE_IN_USE, FUNDED_STAGES_CONFLICT, BANK_LIST_NO_APPROVED, APPLY_422_FIRST, FUNCTION_OWNER); empty when it may. Section 0 of 423 raises the first. Migration 423.';
+
+REVOKE ALL ON FUNCTION private.case_funded_refusals(name) FROM PUBLIC, anon, authenticated, service_role;
+
+-- As 130: the scan stores the first refusal and makes the session
+-- read-only without raising (that persists under autocommit); the next
+-- statement raises it. On a re-run every condition already holds.
 DO $$
 DECLARE
-  r      record;
-  v_msg  text;
-  v_hint text;
+  v_refused text[] := private.case_funded_refusals();
+  v_first   text := v_refused[1];
 BEGIN
-  SELECT c.id INTO r FROM public.cases c
-   WHERE c.stage = 'Approved' AND c.closed_at IS NOT NULL AND c.outcome IS DISTINCT FROM 'Approved' LIMIT 1;
-  IF FOUND THEN
-    v_msg := format('case %s is closed at Approved without the outcome Approved; fix it, then re-run 423', r.id);
-    v_hint := 'LEGACY_APPROVAL_OUTCOME';
-  END IF;
-  IF v_msg IS NULL THEN
-    SELECT c.id, c.stage INTO r FROM public.cases c
-     WHERE c.stage IN ('Funded', 'Unfunded') AND c.closed_at IS NULL LIMIT 1;
-    IF FOUND THEN
-      v_msg := format('open case %s is at a custom stage %s, which becomes final; move it, then re-run 423', r.id, r.stage);
-      v_hint := 'FUNDED_STAGE_IN_USE';
-    END IF;
-  END IF;
-  IF v_msg IS NULL THEN
-    SELECT s.account_id, s.bank_code INTO r FROM public.case_bank_stages s
-     GROUP BY s.account_id, s.bank_code
-    HAVING count(*) FILTER (WHERE lower(s.stage) IN ('funded', 'unfunded')) > 0
-       AND NOT (count(*) FILTER (WHERE s.stage = 'Funded') = 1
-                AND count(*) FILTER (WHERE s.stage = 'Unfunded') = 1
-                AND count(*) FILTER (WHERE lower(s.stage) IN ('funded', 'unfunded')) = 2)
-     LIMIT 1;
-    IF FOUND THEN
-      v_msg := format('bank %s of account %s already has a stage named like Funded/Unfunded; rename it, then re-run 423',
-                      r.bank_code, r.account_id);
-      v_hint := 'FUNDED_STAGES_CONFLICT';
-    END IF;
-  END IF;
-  -- The app build that needs 423 reads submission_groups.approved_at (422);
-  -- without it every submission-group read fails, so 422 comes first.
-  IF v_msg IS NULL AND NOT EXISTS (
-       SELECT 1 FROM pg_attribute a
-        WHERE a.attrelid = to_regclass('public.submission_groups')
-          AND a.attname = 'approved_at' AND NOT a.attisdropped) THEN
-    v_msg := 'submission_groups.approved_at is missing: apply 422 first, then re-run 423';
-    v_hint := 'APPLY_422_FIRST';
-  END IF;
-  PERFORM set_config('wacrm.m423_refused', coalesce(v_msg, ''), false);
-  PERFORM set_config('wacrm.m423_hint', coalesce(v_hint, ''), false);
-  IF v_msg IS NOT NULL THEN
+  PERFORM set_config('wacrm.m423_refused', coalesce(
+    substr(v_first, strpos(v_first, ': ') + 2)
+      || CASE WHEN cardinality(v_refused) > 1
+              THEN format(' (and %s more: SELECT unnest(private.case_funded_refusals()))', cardinality(v_refused) - 1)
+              ELSE '' END, ''), false);
+  PERFORM set_config('wacrm.m423_hint', coalesce(split_part(v_first, ': ', 1), ''), false);
+  IF v_first IS NOT NULL THEN
     PERFORM set_config('default_transaction_read_only', 'on', false);
   END IF;
 END $$;
