@@ -80,6 +80,7 @@ import {
   youChipLabel,
   settleRead,
   shortRef,
+  notFundedTag,
   trackerStatusChip,
   type BannerKey,
   type SgDetail,
@@ -100,6 +101,7 @@ import { BankTag } from './bank-tag';
 import { AddNumberDialog } from './add-number-dialog';
 import { GroupDetailsCard } from './group-details-card';
 import { MessageList } from './message-list';
+import { NotFundedTag } from './not-funded-tag';
 import { PeoplePanel } from './people-panel';
 
 /** Realtime bursts (a send and its status update) collapse into one re-read. */
@@ -938,6 +940,9 @@ function DetailHeader({
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {chip && (
               <span className={cn(chipClass, chip.chipClass)}>{chip.text}</span>
+            )}
+            {notFundedTag(group) && (
+              <NotFundedTag className="px-2 py-0.5 text-xs" />
             )}
             <span
               className={cn(

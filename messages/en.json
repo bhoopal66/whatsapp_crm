@@ -10482,7 +10482,9 @@
       "too_many": "10 numbers were added to this group in the last 24 hours.",
       "too_soon": "An invite was sent, or tried, in the last 10 minutes. Try again later.",
       "unknown": "Could not complete this. Try again."
-    }
+    },
+    "notFunded": "Not funded",
+    "notFundedTitle": "Approved by the bank; waiting for Funded or Unfunded from Compass."
   },
   "CallReportExtras": {
     "slot": {

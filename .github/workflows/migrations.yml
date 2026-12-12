@@ -1450,6 +1450,11 @@ jobs:
       - name: Verify submission group fixes
         run: supabase db query --local --file supabase/ci/verify-sg-fixes.sql
 
+      # Migration 422: approved_at, the "Not funded" tag's fact, stamped
+      # once on an ACTIVE group at Approved; never on an ENDED one.
+      - name: Verify submission group approved_at
+        run: supabase db query --local --file supabase/ci/verify-sg-approved-at.sql
+
       # Migration 270: staff use a superseded case file again as a new
       # version, the system and a raw update cannot; a file that changed
       # since the caller read it is not classified.

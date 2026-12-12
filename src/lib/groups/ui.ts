@@ -34,6 +34,8 @@ export interface GroupListItem {
   kind: 'group' | 'submission';
   /** 174: a submission group the customer is known not to be in. */
   customer_absent?: boolean;
+  /** 422: approved by the bank, waiting for Funded or Unfunded. */
+  not_funded?: boolean;
   name: string;
   description: string | null;
   icon_url: string | null;

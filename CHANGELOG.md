@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Added: a "Not funded" tag on approved submissions (**Migration required: 422**)
+
+- **Approved, not yet funded:** a submission group the bank approved while it was open shows a **Not funded** tag next to its tracker status in the Submission groups list, on the group page and in its details card, until Funded or Unfunded ends it. A case at stage Approved that is still open shows the same tag in its header. Groups and cases that closed at Approved before this release show none.
+- **Migration required:** `422_sg_approved_at.sql` (adds `submission_groups.approved_at` and the trigger that stamps it; stamps open groups already at Approved). Apply it before the new build is started: the screens read the new column.
+
 ### Added: the staff assistant, questions answered from the CRM (**Migration required: 420**)
 
 - **Ask the staff assistant** from the Ctrl+K command bar: a question box that answers from CRM data, for example *which documents is this customer's case still missing?*, *what are my tasks today?* or *what did this customer last say?* It looks things up the way the screens do, so it never shows a person more than they can already open, and it changes nothing: it cannot send, tag, assign, note or move anything.

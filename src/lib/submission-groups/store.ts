@@ -67,6 +67,8 @@ export interface SubmissionGroup {
   customerMembership?: CustomerMembership;
   /** 174: when membership was last checked; NULL = never. Optional like customerMembership. */
   customerCheckedAt?: Date | null;
+  /** 422: when the tracker's status first read Approved on the ACTIVE group; never cleared. Optional so older fixtures still type-check; toGroup always sets it. */
+  approvedAt?: Date | null;
 }
 
 /** 'out' rows only (null for 'in'). Only "sent" reached the customer. */
@@ -136,7 +138,7 @@ export interface ConsentAnswer {
 export const CREATE_STOPPED = 'Stopped';
 
 export const GROUP_COLUMNS =
-  'id, account_id, submission_ref, contact_id, channel_id, subject, coordinator_phone, status, wa_group_id, invite_link, submission_status, created_at, last_activity_at, ended_at, end_reason, wa_create_error, wa_create_claimed_until, wa_closed_at, wa_close_error, invite_sent_at, invite_send_error, wa_mode, customer_name, coordinator_phones, customer_membership, customer_checked_at';
+  'id, account_id, submission_ref, contact_id, channel_id, subject, coordinator_phone, status, wa_group_id, invite_link, submission_status, created_at, last_activity_at, ended_at, end_reason, wa_create_error, wa_create_claimed_until, wa_closed_at, wa_close_error, invite_sent_at, invite_send_error, wa_mode, customer_name, coordinator_phones, customer_membership, customer_checked_at, approved_at';
 
 type Row = Record<string, unknown>;
 
@@ -180,6 +182,7 @@ export function toGroup(r: Row): SubmissionGroup {
         ? r.customer_membership
         : 'unknown',
     customerCheckedAt: date(r.customer_checked_at),
+    approvedAt: date(r.approved_at),
   };
 }
 
