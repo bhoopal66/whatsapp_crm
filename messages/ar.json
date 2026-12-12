@@ -3725,12 +3725,7 @@
       "cancel": "إلغاء",
       "signingOut": "جارٍ تسجيل الخروج…",
       "signOutEverywhere": "تسجيل الخروج من كل مكان",
-      "signOutFailed": "فشل تسجيل الخروج: {message}",
-      "whatsappNumber": {
-        "label": "رقم WhatsApp الشخصي",
-        "notSet": "لم يُضف بعد. يمكن للمسؤول العام أو المسؤول إضافته من الإعدادات ← الأعضاء.",
-        "changeHint": "لا يغيّره إلا المسؤول العام أو المسؤول."
-      }
+      "signOutFailed": "فشل تسجيل الخروج: {message}"
     },
     "appearance": {
       "title": "المظهر",
@@ -4072,6 +4067,11 @@
       "teamFailed": "تعذّرت إضافته إلى الفريق: أضفه من الإعدادات ← الفرق.",
       "departmentDone": "تم تعيين القسم: {department}",
       "departmentFailed": "تعذّر تعيين القسم: عيّنه من صفّه في القائمة.",
+      "whatsappLabel": "رقم WhatsApp الشخصي (اختياري)",
+      "whatsappHint": "مع رمز الدولة. تُرسل تنبيهات الموظفين إلى هذا الرقم، ولا يستخدمه أي شيء آخر.",
+      "whatsappInvalid": "أدخل الرقم مع رمز الدولة، مثل ‎+971 50 123 4567‎.",
+      "whatsappDone": "تم حفظ رقم WhatsApp الشخصي",
+      "whatsappFailed": "تعذّر حفظ رقم WhatsApp: أضفه من «تعديل البيانات» في صفّه بالقائمة.",
       "addAnother": "إضافة شخص آخر",
       "done": "تم"
     },

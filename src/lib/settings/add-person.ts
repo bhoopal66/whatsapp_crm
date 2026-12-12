@@ -4,9 +4,10 @@
 //
 // One submit adds the person (POST /api/account/members creates the
 // login, or adds an existing one and ignores the name and password),
-// then two follow-ups the admin used to make on other screens: the
-// department (PATCH /api/account/members/[userId]) and the team (PATCH
-// /api/account/teams/[id], the same save Settings → Teams makes). A
+// then three follow-ups: the department (PATCH
+// /api/account/members/[userId]), the team (PATCH /api/account/teams/[id],
+// the same save Settings → Teams makes) and the personal WhatsApp number
+// (PUT /api/account/members/[userId]/whatsapp-number), last. A
 // follow-up that fails never undoes the add; the result step says where
 // to finish it by hand.
 //
@@ -25,6 +26,7 @@ import {
   normalizeMemberDetails,
 } from '@/lib/account/member-details';
 import { toDepartment, type Department } from '@/lib/auth/departments';
+import { memberWhatsappRequestPhone } from './member-whatsapp-number';
 
 export interface AddPersonForm {
   fullName: string;
@@ -37,6 +39,8 @@ export interface AddPersonForm {
   /** Ignored for a bank guest. */
   department: Department;
   password: string;
+  /** The typed draft; '' = none. Read for every role. */
+  whatsappNumber: string;
 }
 
 export interface AddPersonProblems {
@@ -44,6 +48,7 @@ export interface AddPersonProblems {
   email: 'emailRequired' | 'emailInvalid' | 'emailTooLong' | null;
   password: 'passwordTooShort' | null;
   bank: 'bankRequired' | null;
+  whatsapp: 'whatsappInvalid' | null;
 }
 
 /** A fresh form: the dialog opens with this, and closing returns to it. */
@@ -56,6 +61,7 @@ export function emptyAddPersonForm(password: string): AddPersonForm {
     teamId: null,
     department: toDepartment(undefined),
     password,
+    whatsappNumber: '',
   };
 }
 
@@ -70,6 +76,7 @@ export function nextAddPersonForm(
     fullName: '',
     email: '',
     bankCode: '',
+    whatsappNumber: '',
     password: generatePassword(),
   };
 }
@@ -95,12 +102,15 @@ export function addPersonProblems(form: AddPersonForm): AddPersonProblems {
     password:
       form.password.length < MIN_PASSWORD_LENGTH ? 'passwordTooShort' : null,
     bank: isGuest(form) && !form.bankCode.trim() ? 'bankRequired' : null,
+    whatsapp: memberWhatsappRequestPhone(form.whatsappNumber).ok
+      ? null
+      : 'whatsappInvalid',
   };
 }
 
 export function canSubmitAddPerson(form: AddPersonForm): boolean {
   const p = addPersonProblems(form);
-  return !p.name && !p.email && !p.password && !p.bank;
+  return !p.name && !p.email && !p.password && !p.bank && !p.whatsapp;
 }
 
 export interface AddPersonBody {
@@ -185,14 +195,20 @@ export function loginDetailsText(
 export interface FollowUpsNeeded {
   department: boolean;
   team: boolean;
+  /** A non-blank valid number, for every role. */
+  whatsapp: boolean;
 }
 
-/** A bank guest has neither; the default department needs no save. */
+/** A bank guest has no department or team (the default department needs
+ *  no save); the number applies to every role. */
 export function followUpsNeeded(form: AddPersonForm): FollowUpsNeeded {
-  if (isGuest(form)) return { department: false, team: false };
+  const sent = memberWhatsappRequestPhone(form.whatsappNumber);
+  const whatsapp = sent.ok && sent.phone !== null;
+  if (isGuest(form)) return { department: false, team: false, whatsapp };
   return {
     department: form.department !== toDepartment(undefined),
     team: form.teamId !== null,
+    whatsapp,
   };
 }
 
@@ -250,6 +266,7 @@ export type FollowUpStatus = 'notNeeded' | 'done' | 'failed';
 export interface FollowUpResults {
   department: FollowUpStatus;
   team: FollowUpStatus;
+  whatsapp: FollowUpStatus;
   /** The team's name as last read, for "Added to team …". */
   teamName: string | null;
   /** True when a team's members were saved: other screens' caches of
@@ -272,6 +289,11 @@ const jsonBody = (body: unknown): RequestInit => ({
   method: 'PATCH',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
+});
+
+const putBody = (body: unknown): RequestInit => ({
+  ...jsonBody(body),
+  method: 'PUT',
 });
 
 async function setDepartment(
@@ -326,6 +348,24 @@ async function addToTeam(
   return { team: 'failed', teamName, teamChanged: false };
 }
 
+async function setWhatsappNumber(
+  fetcher: FetchLike,
+  userId: string,
+  draft: string
+): Promise<FollowUpStatus> {
+  const sent = memberWhatsappRequestPhone(draft);
+  if (!sent.ok) return 'failed';
+  try {
+    const res = await fetcher(
+      `/api/account/members/${encodeURIComponent(userId)}/whatsapp-number`,
+      putBody({ phone: sent.phone })
+    );
+    return res.ok ? 'done' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
 /** Runs the needed follow-ups one after another; never throws. */
 export async function runAddPersonFollowUps(
   fetcher: FetchLike,
@@ -340,5 +380,8 @@ export async function runAddPersonFollowUps(
     needed.team && form.teamId
       ? await addToTeam(fetcher, form.teamId, userId)
       : { team: 'notNeeded' as const, teamName: null, teamChanged: false };
-  return { department, ...team };
+  const whatsapp: FollowUpStatus = needed.whatsapp
+    ? await setWhatsappNumber(fetcher, userId, form.whatsappNumber)
+    : 'notNeeded';
+  return { department, ...team, whatsapp };
 }

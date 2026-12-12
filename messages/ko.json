@@ -3725,12 +3725,7 @@
       "cancel": "취소",
       "signingOut": "로그아웃 중…",
       "signOutEverywhere": "모든 곳에서 로그아웃",
-      "signOutFailed": "로그아웃 실패: {message}",
-      "whatsappNumber": {
-        "label": "개인 WhatsApp 번호",
-        "notSet": "아직 추가되지 않았습니다. 슈퍼관리자나 관리자가 설정 → 멤버에서 추가할 수 있습니다.",
-        "changeHint": "슈퍼관리자나 관리자만 변경할 수 있습니다."
-      }
+      "signOutFailed": "로그아웃 실패: {message}"
     },
     "appearance": {
       "title": "화면 설정",
@@ -4072,6 +4067,11 @@
       "teamFailed": "팀에 추가하지 못했습니다. 설정 → 팀에서 추가하세요.",
       "departmentDone": "부서를 {department}(으)로 설정했습니다",
       "departmentFailed": "부서를 설정하지 못했습니다. 목록의 해당 행에서 설정하세요.",
+      "whatsappLabel": "개인 WhatsApp 번호(선택)",
+      "whatsappHint": "국가 번호를 포함하세요. 직원 알림이 이 번호로 전송되며, 다른 용도로는 쓰이지 않습니다.",
+      "whatsappInvalid": "국가 번호를 포함해 번호를 입력하세요. 예: +971 50 123 4567",
+      "whatsappDone": "개인 WhatsApp 번호를 저장했습니다",
+      "whatsappFailed": "WhatsApp 번호를 저장하지 못했습니다. 해당 행의 세부 정보 편집에서 추가하세요.",
       "addAnother": "다른 사람 추가",
       "done": "완료"
     },

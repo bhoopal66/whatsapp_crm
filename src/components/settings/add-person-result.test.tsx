@@ -15,6 +15,7 @@ const t = en.Settings.createMember;
 const NOTHING: FollowUpResults = {
   department: 'notNeeded',
   team: 'notNeeded',
+  whatsapp: 'notNeeded',
   teamName: null,
   teamChanged: false,
 };
@@ -79,6 +80,14 @@ describe('AddPersonResult', () => {
       teamChanged: true,
     });
     expect(html).toContain('Added to team Sales A');
+  });
+
+  it('shows the WhatsApp number outcome', () => {
+    expect(render(true, { ...NOTHING, whatsapp: 'done' })).toContain(
+      t.whatsappDone
+    );
+    const failed = render(true, { ...NOTHING, whatsapp: 'failed' });
+    expect(failed).toContain('Could not save the WhatsApp number');
   });
 
   it('adds no follow-up lines when none ran', () => {

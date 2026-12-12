@@ -3725,12 +3725,7 @@
       "cancel": "Cancel",
       "signingOut": "Signing out…",
       "signOutEverywhere": "Sign out everywhere",
-      "signOutFailed": "Sign-out failed: {message}",
-      "whatsappNumber": {
-        "label": "Personal WhatsApp number",
-        "notSet": "Not added yet. A superadmin or admin can add it in Settings → Members.",
-        "changeHint": "Only a superadmin or admin can change it."
-      }
+      "signOutFailed": "Sign-out failed: {message}"
     },
     "appearance": {
       "title": "Appearance",
@@ -4072,6 +4067,11 @@
       "teamFailed": "Could not add them to the team: add them in Settings → Teams.",
       "departmentDone": "Department set to {department}",
       "departmentFailed": "Could not set the department: set it on their row in the list.",
+      "whatsappLabel": "Personal WhatsApp number (optional)",
+      "whatsappHint": "With its country code. Staff alerts are sent to this number; nothing else uses it.",
+      "whatsappInvalid": "Enter the number with its country code, for example +971 50 123 4567.",
+      "whatsappDone": "Personal WhatsApp number saved",
+      "whatsappFailed": "Could not save the WhatsApp number: add it with Edit details on their row.",
       "addAnother": "Add another person",
       "done": "Done"
     },
