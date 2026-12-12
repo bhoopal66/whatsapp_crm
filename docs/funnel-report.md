@@ -29,7 +29,7 @@ report, not this month's.
 | **New chats**   | It is a company chat (not a personal number's chat) created in the period.                                                                                                                                                                                                                                                       |
 | **Interested**  | Its main chat tag is the workspace's "Interested" tag now, or it ever arrived at that tag (see below), or its customer has a case (a case opens at Interested, so it implies it).                                                                                                                                                |
 | **Case opened** | Its customer has a case (a lead or a submitted case) opened at or after the chat began.                                                                                                                                                                                                                                          |
-| **Submitted**   | One of those cases left the pre-submission stages: it has a submission group, or it moved into a stage that is not pre-submission, Withdrawn or Closed, or it has an Approved, Funded, Declined or Unfunded outcome (a case the bank approved that is still waiting for funding counts here, as submitted, and goes no further). |
+| **Submitted**   | One of those cases left the pre-submission stages: it has a submission group, or it moved into a stage that is not pre-submission, Withdrawn or Closed, or it has an Approved, Declined or Unfunded outcome (a case the bank approved that is still waiting for funding counts here, as submitted, and goes no further). |
 | **Funded**      | One of those cases is Funded: the bank approved it and Compass said it was funded. A case the bank has approved that is still waiting for funding is not counted as won. Cases approved before 2026-12-12 count as Funded.                                                                                                       |
 
 Beside the funnel, not in it:
@@ -94,7 +94,7 @@ cases.
 - **Cases without an amount** (the amount is empty or 0) add nothing
   and are counted separately: the page notes "N funded cases have no
   amount" under the total, so a low total is not read as a full one.
-- **Where it shows.** The total beside the funnel, an "Funded amount
+- **Where it shows.** The total beside the funnel, a "Funded amount
   (AED)" column in each breakdown table, and the bank table.
 - **Needs migration 409.** Without it the report answers as before and
   the amount, the note and the column are hidden (the CSV columns are

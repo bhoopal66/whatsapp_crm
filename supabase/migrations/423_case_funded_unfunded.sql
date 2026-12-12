@@ -32,7 +32,9 @@
 -- Apply in order, once. Re-applying 122, 130, 134, 151, 166 or 303
 -- restores an older body of a function restated here: re-run 423 after
 -- it. 166's repair block is skipped once this file has been applied.
--- Must be applied by a superuser or BYPASSRLS role.
+-- Must be applied by a superuser or BYPASSRLS role. Requires 422
+-- (submission_groups.approved_at, read by the build that needs 423):
+-- refuses without it.
 -- Asserted by supabase/ci/verify-case-funded-unfunded.sql.
 -- ============================================================
 
@@ -82,6 +84,15 @@ BEGIN
                       r.bank_code, r.account_id);
       v_hint := 'FUNDED_STAGES_CONFLICT';
     END IF;
+  END IF;
+  -- The app build that needs 423 reads submission_groups.approved_at (422);
+  -- without it every submission-group read fails, so 422 comes first.
+  IF v_msg IS NULL AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+        WHERE a.attrelid = to_regclass('public.submission_groups')
+          AND a.attname = 'approved_at' AND NOT a.attisdropped) THEN
+    v_msg := 'submission_groups.approved_at is missing: apply 422 first, then re-run 423';
+    v_hint := 'APPLY_422_FIRST';
   END IF;
   PERFORM set_config('wacrm.m423_refused', coalesce(v_msg, ''), false);
   PERFORM set_config('wacrm.m423_hint', coalesce(v_hint, ''), false);

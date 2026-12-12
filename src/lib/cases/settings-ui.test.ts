@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  REQUIRED_BANK_STAGES,
   configErrorKey,
   configErrorText,
   groupByProduct,
@@ -286,5 +289,24 @@ describe('parseCaseSettings', () => {
     expect(
       parseCaseSettings({ settings: { managedExternally: 'true' } })
     ).toBeNull();
+  });
+});
+
+describe('REQUIRED_BANK_STAGES (pinned to 423 case_bank_stages_check)', () => {
+  const sql = readFileSync(
+    join(process.cwd(), 'supabase/migrations/423_case_funded_unfunded.sql'),
+    'utf8'
+  );
+  const names = (list: string) =>
+    list.split(',').map((s) => s.trim().replace(/'/g, ''));
+  it('is the list every bank must hold', () => {
+    const m = /FOREACH f IN ARRAY ARRAY\[([^\]]*)\]/.exec(sql);
+    expect(names(m![1]!)).toEqual([...REQUIRED_BANK_STAGES]);
+  });
+  it('is the list the first submission stage may not be', () => {
+    const m = /lower\(v_stages\[4\]\) IN \(([^)]*)\)/.exec(sql);
+    expect(names(m![1]!)).toEqual(
+      REQUIRED_BANK_STAGES.map((s) => s.toLowerCase())
+    );
   });
 });

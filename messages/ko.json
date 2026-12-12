@@ -2614,9 +2614,9 @@
       "interested": "관심",
       "case_opened": "케이스 개설",
       "submitted": "제출됨",
-      "approved": "자금 집행",
+      "approved": "자금 집행됨",
       "declined": "거절됨",
-      "unfunded": "자금 미집행",
+      "unfunded": "자금 집행 안 됨",
       "withdrawn": "철회됨"
     },
     "sideTitle": "퍼널 외 결과",
@@ -15807,8 +15807,8 @@
     "queryRaised": "문의 제기됨",
     "queryAnswered": "문의 답변됨",
     "approved": "승인됨",
-    "funded": "자금 집행",
-    "unfunded": "자금 미집행",
+    "funded": "자금 집행됨",
+    "unfunded": "자금 집행 안 됨",
     "declined": "거절됨",
     "withdrawn": "철회됨",
     "closed": "종료됨"

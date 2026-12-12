@@ -51,10 +51,10 @@ export const DEFAULT_STAGES: readonly string[] = [
  * Each stage's chip colour, by what the stage means: sky for a lead's
  * stages, blue/indigo once with the bank, amber while documents are
  * awaited, teal once received, violet under review, orange for an open
- * bank query, cyan once answered, green approved and funded, amber unfunded, red declined, grey
- * finished. Full class strings (Tailwind scans for literals); each raw
- * hue has its own dark-mode shade. A bank's own stage outside this list
- * gets STAGE_CHIP_OTHER.
+ * bank query, cyan once answered, green approved and funded, red unfunded
+ * and declined, grey finished. Full class strings (Tailwind scans for
+ * literals); each raw hue has its own dark-mode shade. A bank's own stage
+ * outside this list gets STAGE_CHIP_OTHER.
  */
 const SKY =
   'bg-sky-100 text-sky-800 ring-1 ring-sky-600/20 ring-inset dark:bg-sky-400/15 dark:text-sky-300 dark:ring-sky-400/30';

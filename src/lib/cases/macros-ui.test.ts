@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import en from '../../../messages/en.json';
@@ -6,6 +8,7 @@ import ko from '../../../messages/ko.json';
 import {
   MACRO_ACTIONS_MAX,
   MACRO_NOTE_PLACEHOLDERS,
+  MACRO_OUTCOMES,
   blankAction,
   macroBody,
   macroErrorKey,
@@ -350,5 +353,17 @@ describe('parseApplyResult + summariseApplyResult', () => {
       stoppedAt: null,
     });
     expect(summariseApplyResult(r!, [])).toEqual([{ key: 'unknown' }]);
+  });
+});
+
+describe('MACRO_OUTCOMES (pinned to 424 case_macro_validate_actions)', () => {
+  it("is the SQL's set_stage outcome list", () => {
+    const sql = readFileSync(
+      join(process.cwd(), 'supabase/migrations/424_case_funded_followups.sql'),
+      'utf8'
+    );
+    const m = /\(a ->> 'outcome'\) NOT IN \(([^)]*)\)/.exec(sql);
+    const list = m![1]!.split(',').map((s) => s.trim().replace(/'/g, ''));
+    expect([...list].sort()).toEqual([...MACRO_OUTCOMES].sort());
   });
 });
