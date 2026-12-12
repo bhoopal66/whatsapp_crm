@@ -59,12 +59,24 @@ export interface CsatSettings {
 
 /** 130's case_presub_stages(). */
 const PRESUB = new Set(['Interested', 'Data collection', 'Review']);
-const FINAL = new Set(['Approved', 'Declined', 'Withdrawn', 'Closed']);
+/**
+ * 423's case_stage_is_final, as 424's case_csat_trigger_for reads it.
+ * types.ts FINAL_STAGES holds the same list once the TS side of 423 is on
+ * this branch: use it then.
+ */
+const FINAL = new Set([
+  'Funded',
+  'Unfunded',
+  'Declined',
+  'Withdrawn',
+  'Closed',
+]);
 
 /**
  * Which rating request a stage write asks for: 'approved' on Approved
- * (stage or outcome); 'submitted' when the case leaves the pre-submission
- * stages for a stage that is not final; else null.
+ * (stage or outcome, so also a close at Funded); 'submitted' when the case
+ * leaves the pre-submission stages for a stage that is not final (never
+ * Unfunded, a loss); else null. Mirrors 424's case_csat_trigger_for.
  */
 export function csatTriggerFor(
   from: string | null,
