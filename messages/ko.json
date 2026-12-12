@@ -4071,7 +4071,7 @@
       "whatsappHint": "국가 번호를 포함하세요. 직원 알림이 이 번호로 전송되며, 다른 용도로는 쓰이지 않습니다.",
       "whatsappInvalid": "국가 번호를 포함해 번호를 입력하세요. 예: +971 50 123 4567",
       "whatsappDone": "개인 WhatsApp 번호를 저장했습니다",
-      "whatsappFailed": "WhatsApp 번호를 저장하지 못했습니다. 해당 행의 세부 정보 편집에서 추가하세요.",
+      "whatsappFailed": "WhatsApp 번호를 저장하지 못했습니다. 해당 행의 정보 편집에서 추가하세요.",
       "addAnother": "다른 사람 추가",
       "done": "완료"
     },
