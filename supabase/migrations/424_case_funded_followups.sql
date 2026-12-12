@@ -82,7 +82,8 @@ DECLARE
     'public.case_csat_still_due(uuid,uuid,text)'];
   v_sig  text;
 BEGIN
-  -- An object that exists under an owner this role is not a member of
+  -- An object that exists under an owner whose rights this role does not
+  -- hold (USAGE: a member that inherits, as replacing it needs)
   -- cannot be replaced or altered: refuse before the first change.
   FOREACH v_sig IN ARRAY v_fns LOOP
     SELECT format('function %s is owned by %s, which %s is not a member of; as %s or a superuser: ALTER FUNCTION %s OWNER TO %s; then re-run 424',
@@ -90,7 +91,7 @@ BEGIN
                   pg_get_userbyid(p.proowner), p.oid::regprocedure, current_user)
       INTO v_msg
       FROM pg_proc p
-     WHERE p.oid = to_regprocedure(v_sig) AND NOT pg_has_role(current_user, p.proowner, 'MEMBER');
+     WHERE p.oid = to_regprocedure(v_sig) AND NOT pg_has_role(current_user, p.proowner, 'USAGE');
     EXIT WHEN v_msg IS NOT NULL;
   END LOOP;
   IF v_msg IS NULL THEN
@@ -99,7 +100,7 @@ BEGIN
                   pg_get_userbyid(c.relowner), c.oid::regclass, current_user)
       INTO v_msg
       FROM pg_class c
-     WHERE c.oid = to_regclass('public.case_status_stage_map') AND NOT pg_has_role(current_user, c.relowner, 'MEMBER');
+     WHERE c.oid = to_regclass('public.case_status_stage_map') AND NOT pg_has_role(current_user, c.relowner, 'USAGE');
   END IF;
   IF v_msg IS NOT NULL THEN
     v_hint := 'FUNCTION_OWNER';

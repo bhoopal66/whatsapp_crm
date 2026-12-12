@@ -38,9 +38,9 @@
 --    these rules changed. CSAT (246/281) is unchanged: it already asks
 --    on reaching the stage Approved.
 --
--- Apply in order, once. Re-applying 122, 130, 134, 151, 166 or 303
--- restores an older body of a function restated here: re-run 423 after
--- it. 166's repair block is skipped once this file has been applied.
+-- Apply in order, once. Re-applying 122, 130, 134, 151 or 303 restores
+-- an older body of a function restated here: re-run 423 after it. 166
+-- refuses once this file has been applied (re-run this file instead).
 -- Refusals (section 0) are private.case_funded_refusals(p_role), one
 -- 'HINT_CODE: message' line each; section 0 raises the first. It is
 -- created before the scan: the only change a refused run leaves (inert,
@@ -88,6 +88,7 @@ DECLARE
     'public.case_final_result_for_status(text)',
     'public.case_final_stage_for_status(text)',
     'public.case_default_stages()',
+    'private.case_funded_add_bank_stages()',
     'public.case_bank_stages_check()',
     'public.case_apply_submission_status(uuid,text)',
     'public.case_set_stage(uuid,uuid,text,text,boolean)',
@@ -95,6 +96,10 @@ DECLARE
     'public.case_claim_group_end_system(uuid,interval)'
   ];
   v_out text[];
+  -- Before this file's first run. After it, case_bank_stages_check lets an
+  -- admin move Funded and Unfunded anywhere past Approved, and a re-run
+  -- (after re-applying an older file) must not refuse that list.
+  v_first constant boolean := to_regprocedure('public.case_final_result_for_status(text)') IS NULL;
 BEGIN
   WITH l AS (
     SELECT s.account_id, s.bank_code,
@@ -128,14 +133,15 @@ BEGIN
                     l.bank_code, l.account_id)
         FROM l
        WHERE l.n_like > 0 AND NOT (l.n_fun = 1 AND l.n_unf = 1 AND l.n_like = 2)
-      -- Both, spelled so, but elsewhere: the data step leaves the list
-      -- alone, and a Funded first after Review fails its next save.
+      -- Both, spelled so, but elsewhere, before the first run: the data
+      -- step leaves the list alone, and a Funded first after Review fails
+      -- its next save.
       UNION ALL
       SELECT 3, l.account_id::text || '/' || l.bank_code,
              format('FUNDED_STAGES_CONFLICT: bank %s of account %s has Funded and Unfunded but not right after Approved; move them there (or rename them), then re-run 423',
                     l.bank_code, l.account_id)
         FROM l
-       WHERE l.n_fun = 1 AND l.n_unf = 1 AND l.n_like = 2 AND l.o_app IS NOT NULL
+       WHERE v_first AND l.n_fun = 1 AND l.n_unf = 1 AND l.n_like = 2 AND l.o_app IS NOT NULL
          AND (l.o_fun <> l.o_app + 1 OR l.o_unf <> l.o_app + 2)
       -- The data step inserts after Approved: without it, at position NULL.
       UNION ALL

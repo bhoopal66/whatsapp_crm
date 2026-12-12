@@ -126,6 +126,21 @@ BEGIN
       AND v[1] LIKE '%bank VF423RL of account % already has a stage named like Funded/Unfunded%',
     format('a list with "funded" is not refused FUNDED_STAGES_CONFLICT: %s', v));
 
+  -- Funded and Unfunded elsewhere are refused only before 423's first run
+  -- (seen here by hiding its case_final_result_for_status): after it, an
+  -- admin may move them past Approved, and a re-run must not refuse that.
+  BEGIN
+    PERFORM pg_temp.vf_list(a_acct, 'VF423RL', ARRAY['Interested', 'Data collection', 'Review', 'Submitted',
+      'Approved', 'Declined', 'Funded', 'Unfunded', 'Withdrawn', 'Closed'], 1);
+    ALTER FUNCTION public.case_final_result_for_status(text) RENAME TO case_final_result_for_status_vf423;
+    v := private.case_funded_refusals();
+    RAISE EXCEPTION USING ERRCODE = 'ZT4R1', MESSAGE = 'shape rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT4R1' THEN NULL;
+  END;
+  n := n + 1; failed := failed || pg_temp.vf_ok(pg_temp.vf_codes(v) = 'FUNDED_STAGES_CONFLICT'
+      AND v[1] LIKE '%bank VF423RL of account % has Funded and Unfunded but not right after Approved%',
+    format('before the first run, a list with Funded, Unfunded after Declined is not refused FUNDED_STAGES_CONFLICT: %s', v));
+
   BEGIN
     PERFORM pg_temp.vf_list(a_acct, 'VF423RL', ARRAY['Interested', 'Data collection', 'Review', 'Submitted',
       'Approved', 'Declined', 'Funded', 'Unfunded', 'Withdrawn', 'Closed'], 1);
@@ -133,13 +148,13 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'ZT4R1', MESSAGE = 'shape rollback';
   EXCEPTION WHEN SQLSTATE 'ZT4R1' THEN NULL;
   END;
-  n := n + 1; failed := failed || pg_temp.vf_ok(pg_temp.vf_codes(v) = 'FUNDED_STAGES_CONFLICT'
-      AND v[1] LIKE '%bank VF423RL of account % has Funded and Unfunded but not right after Approved%',
-    format('a list with Funded, Unfunded after Declined is not refused FUNDED_STAGES_CONFLICT: %s', v));
+  n := n + 1; failed := failed || pg_temp.vf_ok(v = '{}'::text[],
+    format('on a re-run, a list an admin reordered (Funded, Unfunded after Declined) is refused: %s', v));
 
   BEGIN
     PERFORM pg_temp.vf_list(a_acct, 'VF423RL', ARRAY['Interested', 'Data collection', 'Review', 'Funded', 'Unfunded',
       'Submitted', 'Approved', 'Declined', 'Withdrawn', 'Closed'], 1);
+    ALTER FUNCTION public.case_final_result_for_status(text) RENAME TO case_final_result_for_status_vf423;
     v := private.case_funded_refusals();
     RAISE EXCEPTION USING ERRCODE = 'ZT4R1', MESSAGE = 'shape rollback';
   EXCEPTION WHEN SQLSTATE 'ZT4R1' THEN NULL;
