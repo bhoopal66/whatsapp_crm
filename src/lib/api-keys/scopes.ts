@@ -62,6 +62,10 @@ export const API_SCOPES = [
   // The staff roster: names, roles and teams (GET /api/v1/members), so
   // a client can find a rep, their team and its leader by name.
   'members:read',
+  // Bank application cases: status, outcome and missing documents,
+  // read as the key's creator (only the cases they can open; no notes
+  // or files). GET /api/v1/cases.
+  'cases:read',
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -100,6 +104,8 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
     "Include our agent's coaching score and advice in call analyses",
   'members:read':
     'List the team: names, roles and teams (no emails or phone numbers)',
+  'cases:read':
+    "Read bank application cases the key's creator can open: stage, outcome, missing documents (no notes or files)",
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */

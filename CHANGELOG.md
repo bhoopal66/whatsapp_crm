@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: bank application cases for the sales plugin, through the public API and the MCP server
+
+- `GET /api/v1/cases` lists cases (bank, product, amount, stage, open or closed, agent, SLA, how many required documents are missing), open only unless `include_closed=true`, filtered by bank, stage, agent or `documents_missing`; with `contact_id`, a customer's cases in full. `GET /api/v1/cases/{id}` adds the outcome and the document checklist: which required documents are still missing.
+- A new **`cases:read`** scope. **A key reads cases as the member who created it**: only the cases that person can open in the app today, through the case screens' own reads. A key whose creator was removed reads none. Never notes, the bank contact log, document files or the audit trail.
+- The MCP server (0.13.0) gains `list_cases` and `get_case`. In the `taamul-sales` plugin, **forecast**, **pipeline-review**, **deal-signals** and **win-loss-review** count bank applications as well as deals (Approved waiting for funding, Funded, Unfunded), and **account-context** and **call-prep** show a customer's case and its missing documents.
+- No migration. A key cannot gain a scope: create a new key with `cases:read`.
+
 ### Changed: an application ends at Funded or Unfunded, not at Approved (**Migration required: 421-426**)
 
 - **A submission group is deleted only once it is Funded or Unfunded.** Compass's `APPROVED` no longer ends the group or closes its WhatsApp group: the group stays active until Compass sends `FUNDED` or `UNFUNDED`. `TERMINATED` is read as a withdrawal and ends the group; `DECLINED`, `WITHDRAWN`, `CUSTOMER WITHDRAWN`, `AGENCY WITHDRAWN` and `CLOSED` work as before. The WhatsApp group is still closed 2 days after the group ends.

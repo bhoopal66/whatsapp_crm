@@ -93,6 +93,10 @@ gets a zero-touch first open.
      tasks (`list_tasks`); `members:read` unlocks the team roster
      (`list_members`: names, roles, teams and their leaders), so
      team-pipeline, rep-context and route-lead find people by name;
+     `cases:read` unlocks bank application cases (`list_cases`,
+     `get_case`: stage, outcome, missing documents), read as the key's
+     creator, so the forecast and pipeline skills count applications and
+     funding, not only deals;
      `tasks:write`, with writes on, unlocks
      creating a follow-up task (`create_task`), which notifies its
      assignee, and only when the user asks or agrees to a task shown to

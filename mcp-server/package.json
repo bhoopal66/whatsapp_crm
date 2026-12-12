@@ -1,6 +1,6 @@
 {
   "name": "taamul-connect-mcp",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Model Context Protocol (MCP) server for Taamul Connect \u2014 drive your self-hosted WhatsApp CRM from Claude, Cursor, and other MCP clients.",
   "license": "MIT",
   "author": "Taamul",

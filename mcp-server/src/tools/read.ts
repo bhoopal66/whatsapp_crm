@@ -301,6 +301,41 @@ export function registerReadTools(server: McpServer, client: TaamulClient): void
   );
 
   server.registerTool(
+    'list_cases',
+    {
+      title: 'List bank application cases',
+      description:
+        "List bank application cases (one per customer application to a bank), as the member who created the API key sees them in Taamul: only the cases that person can open. Each has its bank, product, amount (AED), stage, open (closed_at is null), the agent and coordinator, priority, SLA state, documents_missing (how many required documents are still missing), customer_waiting and bank_query_open. Stages run to Approved (still open, waiting for funding) and end at Funded (the win), Unfunded, Declined, Withdrawn or Closed. Open cases only unless include_closed is true. Filter by bank (code), stage, agent (user id) or documents_missing. With contact_id, answers that customer's cases in full, as get_case does (combine it only with include_closed). Ordered most overdue first; paginated. No notes and no document files. Needs the cases:read scope.",
+      inputSchema: {
+        contact_id: idArg().optional().describe("Only this customer's cases, each in full."),
+        bank: z.string().min(1).max(200).optional().describe('Bank code, e.g. FAB.'),
+        stage: z.string().min(1).max(200).optional().describe('Exact stage name, e.g. Approved.'),
+        agent: idArg().optional().describe('User id of the agent on the case.'),
+        include_closed: z.boolean().optional().describe('true: closed cases too (default: open only).'),
+        documents_missing: z.boolean().optional().describe('true: only cases still missing a required document.'),
+        limit: z.number().int().min(1).max(100).optional(),
+        cursor: z.string().min(1).max(500).optional(),
+      },
+      annotations: { ...READ_ONLY, title: 'List bank application cases' },
+    },
+    handle(async (args) => jsonResult(await client.listCases(args))),
+  );
+
+  server.registerTool(
+    'get_case',
+    {
+      title: 'Get bank application case',
+      description:
+        "Read one bank application case by id, as list_cases shows it, plus its outcome (Approved means funded, the win; Unfunded, Declined, Withdrawn or Closed otherwise; null while open), the submission tracker's status, and its document checklist: how many documents the bank needs, how many arrived, and which are still missing (with status requested, rejected or not_requested). No notes and no files. Needs the cases:read scope.",
+      inputSchema: {
+        id: idArg().describe('Case id.'),
+      },
+      annotations: { ...READ_ONLY, title: 'Get bank application case' },
+    },
+    handle(async ({ id }) => jsonResult(await client.getCase(id))),
+  );
+
+  server.registerTool(
     'get_task',
     {
       title: 'Get task',
