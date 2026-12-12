@@ -257,7 +257,7 @@ BEGIN
     n := n + 1; failed := failed || pg_temp.ci_check('invalid options were accepted: ' || r, NULL, NULL,
       format('SELECT case_intake_prompt_record(%L, %L, %L)::text', k1, f1, r), 'ERROR 23514 PROMPT_INVALID%');
   END LOOP;
-  UPDATE cases SET stage = 'Approved', closed_at = now() WHERE id = k3;
+  UPDATE cases SET stage = 'Funded', outcome = 'Approved', closed_at = now() WHERE id = k3;
   n := n + 1; failed := failed || pg_temp.ci_check('a closed case was prompted for', NULL, NULL,
     format('SELECT case_intake_prompt_record(%L, %L, %L)::text', k3, f_k3, opts), 'ERROR 23514 CASE_CLOSED%');
 

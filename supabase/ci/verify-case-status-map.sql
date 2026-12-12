@@ -142,7 +142,7 @@ BEGIN
   ON CONFLICT DO NOTHING;
   -- ADCB has its own list: a 'Bank review' stage and no 'Bank acknowledged'.
   st := pg_temp.cs_stages(u_owner, a_acct, 'ADCB', ARRAY['Interested', 'Data collection', 'Review',
-          'Submitted', 'Bank review', 'Under review', 'Approved', 'Declined', 'Withdrawn', 'Closed']);
+          'Submitted', 'Bank review', 'Under review', 'Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed']);
   IF st NOT LIKE 'ok:%' THEN RAISE EXCEPTION 'fixture: ADCB list refused (%)', st; END IF;
 
   FOR i IN 1 .. 5 LOOP

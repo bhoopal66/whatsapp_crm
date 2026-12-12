@@ -58,7 +58,7 @@ DECLARE
   n        INT := 0;
   failed   TEXT[] := '{}';
   defaults TEXT[] := ARRAY['Interested', 'Data collection', 'Review', 'Submitted', 'Bank acknowledged', 'Documents requested', 'Documents received',
-    'Under review', 'Query raised', 'Query answered', 'Approved', 'Declined', 'Withdrawn', 'Closed'];
+    'Under review', 'Query raised', 'Query answered', 'Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed'];
 BEGIN
   BEGIN
   -- Run a statement as p_role (NULL: as the current user) signed in as
@@ -340,11 +340,11 @@ BEGIN
     format('case_default_stages() is %s', case_default_stages()));
   n := n + 1; failed := failed || pg_temp.cs_check('a stored stage list without the pre-submission stages was not refused',
     NULL, NULL, format('SELECT pg_temp.cs_stages(%L, %L, ''NBF'', %L)', u_owner, a_acct,
-      ARRAY['Received', 'In progress', 'Approved', 'Declined', 'Withdrawn', 'Closed']),
+      ARRAY['Received', 'In progress', 'Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed']),
     'ERROR 23514 PRESUB_STAGES_REQUIRED');
   n := n + 1; failed := failed || pg_temp.cs_check('a stored stage list with the pre-submission stages was refused',
     NULL, NULL, format('SELECT pg_temp.cs_stages(%L, %L, ''NBF'', %L)', u_owner, a_acct,
-      ARRAY['Interested', 'Data collection', 'Review', 'Received', 'In progress', 'Approved', 'Declined', 'Withdrawn', 'Closed']),
+      ARRAY['Interested', 'Data collection', 'Review', 'Received', 'In progress', 'Approved', 'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed']),
     'ok:%');
 
   -- ---------- 14. case_open copies the customer ----------

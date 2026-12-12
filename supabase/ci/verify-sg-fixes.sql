@@ -188,13 +188,14 @@ BEGIN
   UPDATE notifications SET created_at = now() - interval '5 minutes' WHERE account_id = a_acct;
   UPDATE notifications SET read_at = now() WHERE account_id = a_acct AND user_id = u_agent;
 
-  PERFORM sg_note_submission_status(ga, 'APPROVED');
+  PERFORM sg_note_submission_status(ga, 'FUNDED');
   failed := array_append(failed, pg_temp.sgf_ok(NOT EXISTS (
     SELECT 1 FROM case_detail_log WHERE case_id = kase AND field = 'submission_status'),
     'status: before the end nothing is logged')); n := n + 1;
   PERFORM sg_access_remove(ga, u_left);
   PERFORM sg_end(ga, 'APPROVED');
-  PERFORM case_apply_submission_status(ga, 'APPROVED');
+  -- 423: FUNDED closes the case (APPROVED leaves it open at Approved).
+  PERFORM case_apply_submission_status(ga, 'FUNDED');
   PERFORM sg_record_inbound(ga, 'IN-2', '971500267001', 'customer', 'text', 'q', NULL, now());
   failed := array_append(failed, pg_temp.sgf_ok((SELECT array_agg(user_id ORDER BY user_id) FROM notifications
     WHERE account_id = a_acct AND type = 'submission_group_message' AND read_at IS NULL
@@ -259,7 +260,7 @@ BEGIN
   -- ---------- 1. later statuses ----------
   PERFORM sg_mark_wa_closed(ga);
   SELECT count(*) INTO i FROM case_stage_history WHERE case_id = kase;
-  failed := array_append(failed, pg_temp.sgf_ok(NOT sg_note_submission_status(ga, 'APPROVED')
+  failed := array_append(failed, pg_temp.sgf_ok(NOT sg_note_submission_status(ga, 'FUNDED')
     AND NOT EXISTS (SELECT 1 FROM case_detail_log WHERE case_id = kase AND field = 'submission_status'),
     'status: a repeat changes nothing')); n := n + 1;
   failed := array_append(failed, pg_temp.sgf_ok(sg_note_submission_status(ga, 'DISBURSED')
@@ -268,12 +269,12 @@ BEGIN
     AND status = 'ENDED' FROM submission_groups WHERE id = ga), 'status: text and time on the group')); n := n + 1;
   r := NULL;
   PERFORM case_apply_submission_status(ga, 'DECLINED');
-  failed := array_append(failed, pg_temp.sgf_ok((SELECT stage = 'Approved' AND outcome = 'Approved' AND closed_at IS NOT NULL
+  failed := array_append(failed, pg_temp.sgf_ok((SELECT stage = 'Funded' AND outcome = 'Approved' AND closed_at IS NOT NULL
     FROM cases WHERE id = kase)
     AND (SELECT count(*) FROM case_stage_history WHERE case_id = kase) = i, 'status: the closed case stays as decided')); n := n + 1;
   SELECT string_agg(t.summary, '; ' ORDER BY t.ref_id::bigint) INTO r
     FROM case_timeline(u_owner, kase) t WHERE t.kind = 'submission_status';
-  failed := array_append(failed, pg_temp.sgf_ok(r = 'APPROVED -> DISBURSED; DISBURSED -> DECLINED',
+  failed := array_append(failed, pg_temp.sgf_ok(r = 'FUNDED -> DISBURSED; DISBURSED -> DECLINED',
     'status: the timeline (' || coalesce(r, 'none') || ')')); n := n + 1;
   failed := array_append(failed, pg_temp.sgf_ok(
     pg_temp.sgf_try(format('UPDATE submission_groups SET subject = ''x'' WHERE id = %L', ga)) = '42501'

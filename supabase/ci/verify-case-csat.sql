@@ -145,7 +145,8 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.cx_ok(
     (SELECT count(*) FROM case_csat_requests q WHERE q.case_id = k1) = 1,
     'a later move or a second submission asked again');
-  SELECT x.moved INTO b FROM case_set_stage(k1, u_owner, 'Approved', 'Approved') x;
+  -- 423: Approved is an open stage and sets no outcome; reaching it asks.
+  SELECT x.moved INTO b FROM case_set_stage(k1, u_owner, 'Approved') x;
   SELECT q.id INTO q_app FROM case_csat_requests q WHERE q.case_id = k1 AND q.trigger = 'approved';
   n := n + 1; failed := failed || pg_temp.cx_ok(b AND q_app IS NOT NULL, 'an approval did not queue a request');
   n := n + 1; failed := failed || pg_temp.cx_ok(case_csat_trigger_for('Interested', 'Review', NULL) IS NULL

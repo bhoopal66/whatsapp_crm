@@ -138,10 +138,10 @@ BEGIN
   INSERT INTO public.case_banks (account_id, code, name)
     VALUES (a, 'ADCB', 'ADCB'), (b, 'ADCB', 'ADCB'), (a, 'SA214N', 'Short list bank') ON CONFLICT DO NOTHING;
   -- A valid list whose last stage is not an outcome (the check wants the
-  -- four outcomes present, not last).
+  -- final stages present, not last).
   INSERT INTO public.case_bank_stages (account_id, bank_code, position, stage)
   SELECT a, 'SA214N', o, s FROM unnest(ARRAY['Interested', 'Data collection', 'Review', 'Submitted', 'Approved',
-                                            'Declined', 'Withdrawn', 'Closed', 'Final review']) WITH ORDINALITY x(s, o);
+                                            'Funded', 'Unfunded', 'Declined', 'Withdrawn', 'Closed', 'Final review']) WITH ORDINALITY x(s, o);
   INSERT INTO public.case_task_templates (account_id, bank_code, template_key, title, position, due_hours) VALUES
     (a, 'ADCB', 'chase_ack', 'Chase acknowledgement', 1, 24),
     (a, 'ADCB', 'review_docs', 'Review documents', 2, 48),
@@ -309,9 +309,11 @@ BEGIN
 
   -- Never into an outcome, never on a closed case.
   r := pg_temp.sa_rule(a, u_own, 'last_required_doc_received', '{"product":"p_fin"}', adv);
-  FOREACH st IN ARRAY ARRAY['Withdrawn', 'Approved', 'Query answered'] LOOP
+  -- 423: Funded and Unfunded close their case; Approved is open but waits
+  -- there for Funded or Unfunded, which automation never decides.
+  FOREACH st IN ARRAY ARRAY['Withdrawn', 'Funded', 'Unfunded', 'Approved', 'Query answered'] LOOP
     k := pg_temp.sa_case(a, wa, ca, u_ag, u_co, 'ADCB', 'p_fin', 'SA214-FIN-' || st);
-    v_txt := public.case_set_stage(k, u_own, st, CASE WHEN st IN ('Withdrawn', 'Approved') THEN st END)::text;
+    v_txt := public.case_set_stage(k, u_own, st, public.case_outcome_for_stage(st))::text;
     v_txt := public.case_doc_set_status(k, u_own, 'passport', 'received', 'f-passport');
     v_txt := public.case_doc_set_status(k, u_own, 'bank_stmt', 'received', 'f-bank_stmt');
     n := n + 1; failed := failed || pg_temp.sa_ok(

@@ -189,7 +189,7 @@ BEGIN
   fe := pg_temp.cf_file(u_agent, k1, 'emirates_id', true);
   fs := pg_temp.cf_file(u_agent, k1, 'salary_cert', true);
   -- k2: closed; k3: not file ready; k4: file ready
-  UPDATE cases SET stage = 'Approved', closed_at = now() WHERE id = k2;
+  UPDATE cases SET stage = 'Funded', outcome = 'Approved', closed_at = now() WHERE id = k2;
   fx := pg_temp.cf_file(u_agent, k3, 'passport', true);
   fx := pg_temp.cf_file(u_agent, k4, 'passport', true);
   fx := pg_temp.cf_file(u_agent, k4, 'emirates_id', true);

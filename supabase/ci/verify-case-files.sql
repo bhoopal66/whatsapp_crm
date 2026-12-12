@@ -299,7 +299,7 @@ BEGIN
     'an older version passing after a newer one superseded the newer pass');
   -- a closed case refuses a result
   f5 := pg_temp.cf_file(u_agent2, k2, 'passport', NULL);
-  UPDATE cases SET stage = 'Approved', closed_at = now() WHERE id = k2;
+  UPDATE cases SET stage = 'Funded', outcome = 'Approved', closed_at = now() WHERE id = k2;
   n := n + 1; failed := failed || pg_temp.cf_check('a result on a closed case was accepted', NULL, NULL,
     format('SELECT case_document_file_check_result(%L, %L, 1, %L, 1, NULL)', f5, 'passport',
            '[{"name": "size", "ok": true}]'), 'ERROR 23514 CASE_CLOSED:%');
