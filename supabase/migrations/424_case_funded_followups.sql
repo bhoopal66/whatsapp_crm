@@ -7,7 +7,7 @@
 -- SECURITY, search_path and every other behaviour are kept.
 --
 --  * 151's status map (case_status_map_set, _apply, _targets,
---    case_status_target_stage): a status that 423 closes a case on
+--    case_status_target_stage, case_status_map_overview): a status that 423 closes a case on
 --    (case_final_result_for_status: FUNDED, UNFUNDED, TERMINATED, ...) or
 --    APPROVED is refused (STATUS_FINAL); a target that closes a case
 --    (case_stage_is_final) is refused (STAGE_NOT_ALLOWED). Approved is
@@ -15,7 +15,9 @@
 --    moves a case there (423). case_status_stage_map_stage_not_final is
 --    re-made on the new final list plus Approved; the status-key CHECK is left as is
 --    (a stored row for a now-final status is never read: 423's final
---    branch runs before the map).
+--    branch runs before the map). The overview offers no status that
+--    case_status_map_set would refuse (APPROVED or one that closes a
+--    case) and lists no stored row for one.
 --  * 214 case_rule_act_advance_stage: a closed case (closed_at) is
 --    refused FINAL_STAGE as before; advancing INTO a closing stage or
 --    Approved is refused FINAL_STAGE (a rule closes nothing and decides no
@@ -40,9 +42,12 @@
 -- Approved -> Funded queues no second request (verify file). 137's
 -- case_apply_submission_status is superseded by 423's.
 --
--- Apply in order, once. Re-applying 151, 181, 186, 214, 246, 281, 303 or
+-- Apply in order, once. Re-applying 151 (also its overview), 181, 186, 214, 246, 281, 303 or
 -- 423 restores an older body of a function restated here: re-run 424 after
--- it. Must be applied by a superuser or BYPASSRLS role.
+-- it. Must be applied by a superuser or BYPASSRLS role that is also a
+-- member of the role owning each function and the table it replaces (a
+-- restored copy once had them owned by supabase_admin: 423 stopped partway
+-- with "must be owner"); the scan below refuses first, hint FUNCTION_OWNER.
 -- Asserted by supabase/ci/verify-case-funded-followups.sql.
 -- ============================================================
 
@@ -58,18 +63,59 @@ SET lock_timeout = '10s';
 
 DO $$
 DECLARE
-  r     record;
-  v_msg text;
+  r      record;
+  v_msg  text;
+  v_hint text;
+  -- every function this file creates or replaces
+  v_fns  text[] := ARRAY[
+    'public.case_status_map_set(uuid,text,text,text,real)',
+    'public.case_status_map_targets(uuid)',
+    'public.case_status_target_stage(uuid,text,text)',
+    'public.case_status_map_overview(uuid)',
+    'public.case_status_map_apply(uuid,text)',
+    'public.case_rule_act_advance_stage(uuid,timestamp with time zone)',
+    'public.case_files_ready_move(uuid)',
+    'public.case_settings_set_files_ready_stages(uuid,uuid,text,text)',
+    'public.case_sync_from_submission(uuid,timestamp with time zone,jsonb)',
+    'public.case_macro_validate_actions(jsonb)',
+    'public.case_csat_trigger_for(text,text,text)',
+    'public.case_csat_still_due(uuid,uuid,text)'];
+  v_sig  text;
 BEGIN
-  SELECT m.account_id, m.status_key, m.stage INTO r FROM public.case_status_stage_map m
-   WHERE m.stage IN ('Funded', 'Unfunded') LIMIT 1;
-  -- (No scan for Approved: 151's CHECK has always refused it as a target, so
-  -- no row can point there.)
-  IF FOUND THEN
-    v_msg := format('account %s maps status %s to the closing stage %s; remap or delete it, then re-run 424',
-                    r.account_id, r.status_key, r.stage);
+  -- An object that exists under an owner this role is not a member of
+  -- cannot be replaced or altered: refuse before the first change.
+  FOREACH v_sig IN ARRAY v_fns LOOP
+    SELECT format('function %s is owned by %s, which %s is not a member of; as %s or a superuser: ALTER FUNCTION %s OWNER TO %s; then re-run 424',
+                  p.oid::regprocedure, pg_get_userbyid(p.proowner), current_user,
+                  pg_get_userbyid(p.proowner), p.oid::regprocedure, current_user)
+      INTO v_msg
+      FROM pg_proc p
+     WHERE p.oid = to_regprocedure(v_sig) AND NOT pg_has_role(current_user, p.proowner, 'MEMBER');
+    EXIT WHEN v_msg IS NOT NULL;
+  END LOOP;
+  IF v_msg IS NULL THEN
+    SELECT format('table %s is owned by %s, which %s is not a member of; as %s or a superuser: ALTER TABLE %s OWNER TO %s; then re-run 424',
+                  c.oid::regclass, pg_get_userbyid(c.relowner), current_user,
+                  pg_get_userbyid(c.relowner), c.oid::regclass, current_user)
+      INTO v_msg
+      FROM pg_class c
+     WHERE c.oid = to_regclass('public.case_status_stage_map') AND NOT pg_has_role(current_user, c.relowner, 'MEMBER');
+  END IF;
+  IF v_msg IS NOT NULL THEN
+    v_hint := 'FUNCTION_OWNER';
+  ELSE
+    SELECT m.account_id, m.status_key, m.stage INTO r FROM public.case_status_stage_map m
+     WHERE m.stage IN ('Funded', 'Unfunded') LIMIT 1;
+    -- (No scan for Approved: 151's CHECK has always refused it as a target, so
+    -- no row can point there.)
+    IF FOUND THEN
+      v_msg := format('account %s maps status %s to the closing stage %s; remap or delete it, then re-run 424',
+                      r.account_id, r.status_key, r.stage);
+      v_hint := 'STATUS_MAP_FINAL_STAGE';
+    END IF;
   END IF;
   PERFORM set_config('wacrm.m424_refused', coalesce(v_msg, ''), false);
+  PERFORM set_config('wacrm.m424_hint', coalesce(v_hint, ''), false);
   IF v_msg IS NOT NULL THEN
     PERFORM set_config('default_transaction_read_only', 'on', false);
   END IF;
@@ -79,7 +125,7 @@ DO $$ BEGIN
   IF current_setting('wacrm.m424_refused', true) <> '' THEN
     RAISE EXCEPTION '424 refused, nothing changed (this session is now read-only; reconnect): %',
       current_setting('wacrm.m424_refused')
-      USING ERRCODE = 'object_not_in_prerequisite_state', HINT = 'STATUS_MAP_FINAL_STAGE';
+      USING ERRCODE = 'object_not_in_prerequisite_state', HINT = current_setting('wacrm.m424_hint');
   END IF;
 END $$;
 
@@ -138,6 +184,76 @@ BEGIN
 END;
 $function$
 ;
+
+-- 424: 151's body; the unmapped list leaves out APPROVED and every status
+-- case_status_map_set refuses as final, and the mapped list a stored row for
+-- such a status (it is never applied).
+CREATE OR REPLACE FUNCTION public.case_status_map_overview(p_actor uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_acct    uuid := public.case_status_map_account(p_actor);
+  v_targets text[] := public.case_status_map_targets(v_acct);
+  v_mapped  jsonb;
+  v_unmap   jsonb;
+BEGIN
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+           'status_key', m.status_key, 'status_label', m.status_label, 'stage', m.stage,
+           'source', m.source, 'suggested_p', m.suggested_p,
+           'open_cases', o.open_cases, 'unresolved_open_cases', o.unresolved)
+         ORDER BY m.status_key), '[]'::jsonb)
+    INTO v_mapped
+    FROM public.case_status_stage_map m
+    CROSS JOIN LATERAL (
+      SELECT count(*) AS open_cases,
+             count(*) FILTER (WHERE public.case_status_target_stage(c.account_id, c.bank_code,
+                                                                     g.submission_status) IS NULL) AS unresolved
+        FROM public.cases c
+        JOIN public.submission_groups g ON g.id = c.group_id AND g.account_id = c.account_id
+       WHERE c.account_id = v_acct AND c.closed_at IS NULL
+         AND public.case_status_key(g.submission_status) = m.status_key
+    ) o
+   WHERE m.account_id = v_acct
+     -- 424: a now-final status is never applied
+     AND m.status_key <> 'APPROVED'
+     AND (SELECT f.stage FROM public.case_final_result_for_status(m.status_key) f) IS NULL;
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+           'status_key', u.status_key, 'sample_label', u.sample_label, 'open_cases', u.open_cases)
+         ORDER BY u.open_cases DESC, u.status_key), '[]'::jsonb)
+    INTO v_unmap
+    FROM (
+      SELECT h.status_key, min(h.submission_status) AS sample_label, count(*) AS open_cases
+        FROM (
+          SELECT public.case_status_key(g.submission_status) AS status_key, g.submission_status,
+                 c.account_id, c.bank_code
+            FROM public.cases c
+            JOIN public.submission_groups g ON g.id = c.group_id AND g.account_id = c.account_id
+           WHERE c.account_id = v_acct AND c.closed_at IS NULL
+             AND g.submission_status IS NOT NULL
+        ) h
+       WHERE h.status_key <> ''
+         -- 424: the refusal case_status_map_set makes (STATUS_FINAL)
+         AND h.status_key <> 'APPROVED'
+         AND (SELECT f.stage FROM public.case_final_result_for_status(h.status_key) f) IS NULL
+         -- a mapped status is listed under mapped, never here
+         AND NOT EXISTS (SELECT 1 FROM public.case_status_stage_map m
+                          WHERE m.account_id = v_acct AND m.status_key = h.status_key)
+         -- 137's name rule leaves it unresolved for this case's list
+         AND public.case_status_target_stage(h.account_id, h.bank_code, h.submission_status) IS NULL
+       GROUP BY h.status_key
+    ) u;
+
+  RETURN jsonb_build_object('stages', to_jsonb(v_targets), 'mapped', v_mapped, 'unmapped', v_unmap);
+END;
+$function$
+;
+
+COMMENT ON FUNCTION public.case_status_map_overview(uuid) IS
+  'Owner/admin of the actor''s active account: {stages, mapped, unmapped} for the status map settings card. Migration 151; 424 leaves out APPROVED and every status that closes a case.';
 
 CREATE OR REPLACE FUNCTION public.case_status_map_targets(p_account uuid)
  RETURNS text[]
@@ -347,6 +463,7 @@ BEGIN
   IF NOT st.files_ready_move OR st.files_ready_from_stage IS NULL OR st.files_ready_to_stage IS NULL
      OR public.case_managed_externally(c.account_id)
      OR c.stage <> st.files_ready_from_stage
+     OR st.files_ready_to_stage = 'Approved' OR public.case_stage_is_final(st.files_ready_to_stage)   -- 424: as the setter
      OR NOT (st.files_ready_to_stage = ANY (public.case_stages_for_bank(c.account_id, c.bank_code)))
      OR NOT public.case_file_ready(c.id) THEN
     RETURN false;

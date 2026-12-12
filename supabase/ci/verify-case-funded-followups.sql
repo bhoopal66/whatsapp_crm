@@ -5,7 +5,9 @@
 -- cases_closed_when_final 23514) and an open Approved case is not
 -- refused as closed; File ready refuses Funded; an Unfunded close from
 -- Compass drops an outcome reason; a macro may set Unfunded; CSAT asks
--- once across Approved -> Funded. One statement, rolled back by a
+-- once across Approved -> Funded; the status map overview offers and lists
+-- no status that closes a case; File ready never moves into Funded even
+-- from a forced setting. One statement, rolled back by a
 -- sentinel (as verify-case-funded-unfunded.sql); every row is read back
 -- in a statement after the call that wrote it.
 
@@ -23,6 +25,9 @@ DECLARE
   i        INT;
   n        INT := 0;
   failed   TEXT[] := '{}';
+  mv       BOOLEAN;
+  fid      UUID;
+  seq      INT;
 BEGIN
   BEGIN
   EXECUTE $fn$
@@ -155,6 +160,50 @@ BEGIN
     public.case_csat_still_due(a_acct, k[1], 'approved') IS TRUE
     AND public.case_csat_still_due(a_acct, k[4], 'approved') IS FALSE,
     'an approved survey was not due at Funded, or was due at Unfunded');
+
+  -- ---------- 8. Status map overview (151, restated by 424) ----------
+  -- An open case whose group holds TERMINATED (closes a case since 423) and
+  -- one holding an ordinary unmapped status; a stored row for the now-final
+  -- FUNDED and one for an ordinary status. Rows written first, read after.
+  UPDATE submission_groups SET submission_status = 'TERMINATED' WHERE id = g[3];
+  UPDATE submission_groups SET submission_status = 'Sanctioned' WHERE id = g[2];
+  INSERT INTO case_status_stage_map (account_id, status_key, status_label, stage, source)
+  VALUES (a_acct, 'FUNDED', 'Funded', 'Submitted', 'admin'), (a_acct, 'ON HOLD', 'On hold', 'Submitted', 'admin');
+  j := case_status_map_overview(u_owner);
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    EXISTS (SELECT 1 FROM cases WHERE id = k[3] AND closed_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'unmapped') e WHERE e ->> 'status_key' = 'TERMINATED')
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'unmapped') e WHERE e ->> 'status_key' = 'SANCTIONED'),
+    format('the overview offered TERMINATED, or dropped an ordinary unmapped status (%s)', j -> 'unmapped'));
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    NOT EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'mapped') e WHERE e ->> 'status_key' = 'FUNDED')
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'mapped') e WHERE e ->> 'status_key' = 'ON HOLD'),
+    format('the overview listed a stored row for a final status, or dropped an ordinary one (%s)', j -> 'mapped'));
+
+  -- ---------- 9. File ready never moves into a closing stage (181, restated by 424) ----------
+  -- k[2] (bank VF424X, open at Bank check) with every required document
+  -- passed; the settings are forced to Funded by a direct UPDATE, past the setter.
+  INSERT INTO case_doc_requirements (account_id, bank_code, product, doc_key, label, position)
+  VALUES (a_acct, 'VF424X', 'Card', 'passport', 'Passport', 1);
+  fid := case_document_file_register(u_agent, k[2], (SELECT x.document_id FROM customer_documents_record_internal(
+    a_acct, (SELECT contact_id FROM cases WHERE id = k[2]), 'staff_upload', 'document', 'case-files',
+    'v424/' || gen_random_uuid()::text || '.pdf', now(), 'application/pdf', 'scan.pdf', NULL, u_agent) x));
+  SELECT x.classify_seq INTO seq FROM case_document_file_classify(u_agent, fid, 'passport') x;
+  PERFORM case_document_file_check_result(fid, 'passport', seq,
+    jsonb_build_array(jsonb_build_object('name', 'size', 'ok', true, 'detail', 'ok')), 1, NULL);
+  UPDATE case_account_settings SET files_ready_move = true, files_ready_from_stage = 'Bank check',
+    files_ready_to_stage = 'Funded' WHERE account_id = a_acct;
+  BEGIN
+    mv := case_files_ready_move(k[2]);
+  EXCEPTION WHEN OTHERS THEN
+    mv := NULL;
+  END;
+  n := n + 1; failed := failed || pg_temp.vf_ok(
+    case_file_ready(k[2]) AND (SELECT files_ready_to_stage FROM case_files_settings(a_acct)) = 'Funded',
+    'fixture: the case is not file ready, or the forced setting is not Funded');
+  n := n + 1; failed := failed || pg_temp.vf_ok(mv IS FALSE
+    AND EXISTS (SELECT 1 FROM cases WHERE id = k[2] AND stage = 'Bank check' AND closed_at IS NULL),
+    format('File ready moved a case into Funded from a forced setting (%s)', mv));
 
   RAISE EXCEPTION USING ERRCODE = 'ZT424', MESSAGE = 'verify-case-funded-followups rollback';
   EXCEPTION WHEN SQLSTATE 'ZT424' THEN
