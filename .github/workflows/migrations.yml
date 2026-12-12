@@ -2223,3 +2223,13 @@ jobs:
       # CHECK takes 'staff_assist'. Rolled back.
       - name: Verify staff assistant switch (420)
         run: supabase db query --local --file supabase/ci/verify-staff-assistant.sql
+
+      # Migration 426: the one-time step reopens a group ended on Approved
+      # that still has its WhatsApp group (ACTIVE, approved_at, live staff
+      # re-added, its case open at Approved with no history row, CSAT or
+      # second note), leaves wa_mode none / closed groups alone, ends ACTIVE
+      # Terminated groups and closes their cases Withdrawn; a candidate now
+      # at Funded refuses the whole step; a second run changes nothing.
+      # Rolled back.
+      - name: Verify one-time funded fix (426)
+        run: supabase db query --local --file supabase/ci/verify-funded-fix.sql
