@@ -1857,6 +1857,14 @@ jobs:
       - name: Verify case Funded / Unfunded (423)
         run: supabase db query --local --file supabase/ci/verify-case-funded-unfunded.sql
 
+      # Migration 423's refusal scan, private.case_funded_refusals: empty
+      # on the applied stack; each refused shape (legacy approval, a custom
+      # Funded stage, a misplaced or misspelled Funded/Unfunded, a list
+      # without Approved, 422 missing, an owner the applying role cannot
+      # act as) gives its own code. Rolled back.
+      - name: Verify case Funded / Unfunded refusals (423)
+        run: supabase db query --local --file supabase/ci/verify-case-funded-refusals.sql
+
       # Migration 424: the status map, rule advance, File ready, the
       # Compass reason and macros stop treating Approved as closing; CSAT
       # asks once across Approved -> Funded. Rolled back.
