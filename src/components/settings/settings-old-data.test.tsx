@@ -79,20 +79,37 @@ afterEach(() => {
 
 describe('MemberDetailsDialog', () => {
   const onRefused = vi.fn();
+  const onSaved = vi.fn();
+  const onClose = vi.fn();
+  let identityEditable = true;
   const Dialog = () =>
     MemberDetailsDialog({
-      member: { user_id: 'u2', full_name: 'Sara Ali', email: 'sara@old.co' },
-      onClose: vi.fn(),
-      onSaved: vi.fn(),
+      member: {
+        user_id: 'u2',
+        full_name: 'Sara Ali',
+        email: 'sara@old.co',
+        whatsapp_number: '971501234567',
+      },
+      identityEditable,
+      onClose,
+      onSaved,
       onRefused,
     });
-  const save = async (id: string, value: string, answer: unknown) => {
-    const fetchMock = vi.fn(async () => answer);
-    vi.stubGlobal('fetch', fetchMock);
+  beforeEach(() => {
+    identityEditable = true;
+  });
+  const edit = (id: string, value: string) =>
     call(byId(render(Dialog), id).props.onChange, { target: { value } });
+  const submit = async () => {
     const [form] = findElements(render(Dialog), (el) => el.type === 'form');
     call(form.props.onSubmit, { preventDefault() {} });
     await settle();
+  };
+  const save = async (id: string, value: string, answer: unknown) => {
+    const fetchMock = vi.fn(async () => answer);
+    vi.stubGlobal('fetch', fetchMock);
+    edit(id, value);
+    await submit();
     const [, init] = fetchMock.mock.calls[0] as unknown as [
       string,
       RequestInit,
@@ -116,6 +133,54 @@ describe('MemberDetailsDialog', () => {
   it('has the roster read again when it is refused as old', async () => {
     await save('member-details-name', 'Sara Khan', bad(409));
     expect(onRefused).toHaveBeenCalledOnce();
+  });
+
+  it('number only: no name or email field, and only the number is sent', async () => {
+    identityEditable = false;
+    expect(byId(render(Dialog), 'member-details-name')).toBeUndefined();
+    expect(byId(render(Dialog), 'member-details-email')).toBeUndefined();
+    const fetchMock = vi.fn(async () => ok({ phone: null }));
+    vi.stubGlobal('fetch', fetchMock);
+    edit('member-details-whatsapp', '');
+    await submit();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe('/api/account/members/u2/whatsapp-number');
+    expect(JSON.parse(String(init.body))).toEqual({ phone: null });
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith({
+      user_id: 'u2',
+      full_name: 'Sara Ali',
+      email: 'sara@old.co',
+      whatsapp_number: null,
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('details saved but the number refused: reports the details, stays open', async () => {
+    const answers = [ok({ member: { full_name: 'Sara Khan' } }), bad(500)];
+    const fetchMock = vi.fn(async () => answers.shift());
+    vi.stubGlobal('fetch', fetchMock);
+    edit('member-details-name', 'Sara Khan');
+    edit('member-details-whatsapp', '');
+    await submit();
+    const urls = (fetchMock.mock.calls as unknown as [string][]).map(
+      (c) => c[0]
+    );
+    expect(urls).toEqual([
+      '/api/account/members/u2/details',
+      '/api/account/members/u2/whatsapp-number',
+    ]);
+    // The old number stays: only the details went through.
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith({
+      user_id: 'u2',
+      full_name: 'Sara Khan',
+      email: 'sara@old.co',
+      whatsapp_number: '971501234567',
+    });
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
