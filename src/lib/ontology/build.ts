@@ -233,8 +233,9 @@ const ER: Record<Cardinality, string> = {
   'N:M': '}o--o{',
 };
 
-function esc(s: string): string {
-  return s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+/** Text for a Markdown table cell: backslashes first, then pipes. */
+export function esc(s: string): string {
+  return s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 }
 
 function erDiagram(relations: readonly OntologyRelation[]): string {
