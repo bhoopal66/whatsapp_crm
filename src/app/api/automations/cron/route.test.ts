@@ -42,6 +42,7 @@ const h = vi.hoisted(() => ({
   docTick: vi.fn(),
   autoReviews: vi.fn(),
   staffAlerts: vi.fn(),
+  changeChecks: vi.fn(),
   groupRetry: vi.fn(),
   personalHistory: vi.fn(),
   personalGroups: vi.fn(),
@@ -196,6 +197,9 @@ vi.mock('@/lib/agent-reviews/auto-server', () => ({
 vi.mock('@/lib/staff-alerts/runner', () => ({
   runStaffAlerts: h.staffAlerts,
 }));
+vi.mock('@/lib/change-checks/runner', () => ({
+  runChangeChecks: h.changeChecks,
+}));
 vi.mock('@/lib/chat/file-cleanup', () => ({ runChatFileSweep: h.chatFiles }));
 vi.mock('@/lib/whatsapp/inbound-media-retry', () => ({
   runInboundMediaRetry: h.mediaRetry,
@@ -245,6 +249,14 @@ async function runAfter() {
 
 const NO_REVIEWS = { done: 0, skipped: 0, retried: 0, failed: 0, paused: [] };
 const NO_ALERTS = { queued: 0, sent: 0, failed: 0, skipped: 0, retried: 0 };
+const NO_CHECKS = {
+  scanned: 0,
+  found: 0,
+  notified: 0,
+  resolved: 0,
+  skipped: 0,
+  failed: 0,
+};
 
 beforeEach(() => {
   process.env.AUTOMATION_CRON_SECRET = 's3cret';
@@ -284,6 +296,7 @@ beforeEach(() => {
     .mockResolvedValue({ claimed: 0, settled: {}, stoppedEarly: false });
   h.autoReviews.mockReset().mockResolvedValue(NO_REVIEWS);
   h.staffAlerts.mockReset().mockResolvedValue(NO_ALERTS);
+  h.changeChecks.mockReset().mockResolvedValue(NO_CHECKS);
   h.automsgNudges.mockReset().mockResolvedValue(0);
   h.personalHistory.mockReset().mockResolvedValue(undefined);
   h.personalGroups.mockReset().mockResolvedValue(undefined);
@@ -2078,6 +2091,85 @@ describe('GET /api/automations/cron — staff alerts', () => {
     expect(error).toHaveBeenCalledWith(
       '[automations-cron] staff alerts failed:',
       'claim failed'
+    );
+    log.mockRestore();
+    error.mockRestore();
+  });
+});
+
+describe('GET /api/automations/cron — change checks', () => {
+  it('runs after the response, at most once per 5 minutes', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    vi.setSystemTime(new Date('2026-12-13T10:00:00Z'));
+    await GET(req());
+    expect(h.changeChecks).not.toHaveBeenCalled();
+    await runAfter();
+    expect(h.changeChecks).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-12-13T10:04:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.changeChecks).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-12-13T10:05:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.changeChecks).toHaveBeenCalledTimes(2);
+  });
+
+  it('never starts a second run while one is still going', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    let finish!: () => void;
+    h.changeChecks.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          finish = () => done(NO_CHECKS);
+        })
+    );
+    vi.setSystemTime(new Date('2026-12-13T10:00:00Z'));
+    await GET(req());
+    h.afterCallbacks.splice(0).forEach((cb) => void cb());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.changeChecks).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-12-13T10:05:00Z'));
+    await GET(req());
+    h.afterCallbacks.splice(0).forEach((cb) => void cb());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.changeChecks).toHaveBeenCalledTimes(1);
+
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(new Date('2026-12-13T10:10:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.changeChecks).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs only when something happened, and never throws', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const lines = () =>
+      log.mock.calls.filter((c) => String(c[0]).includes('change checks'));
+    const tick = async (minute: string) => {
+      vi.setSystemTime(new Date(`2026-12-13T10:${minute}:00Z`));
+      await GET(req());
+      await runAfter();
+    };
+    await tick('00');
+    expect(lines()).toHaveLength(0);
+    h.changeChecks.mockResolvedValueOnce({ ...NO_CHECKS, found: 1 });
+    await tick('05');
+    expect(lines()).toHaveLength(1);
+    h.changeChecks.mockRejectedValueOnce(new Error('db down'));
+    await tick('10');
+    expect(error).toHaveBeenCalledWith(
+      '[automations-cron] change checks failed:',
+      'db down'
     );
     log.mockRestore();
     error.mockRestore();

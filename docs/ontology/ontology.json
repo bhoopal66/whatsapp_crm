@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "426_funded_one_time_fix.sql", "tables": 338 },
+  "source": { "lastMigration": "427_change_checks.sql", "tables": 341 },
   "domains": [
     {
       "id": "tenancy",
@@ -647,6 +647,23 @@
         "privacy_legal_holds",
         "privacy_requests",
         "privacy_retention_settings"
+      ]
+    },
+    {
+      "id": "quality",
+      "label": "Change checks",
+      "summary": "Rule checks on changes people make (case stages, filed documents). A failed check is a finding; the maker and the checker are told at once. Each check can be switched off per workspace.",
+      "docs": [
+        "docs/agents/change-checks.md",
+        "docs/change-checks.md"
+      ],
+      "concepts": [
+        "change_check_finding"
+      ],
+      "tables": [
+        "change_check_findings",
+        "change_check_settings",
+        "change_check_stage_docs"
       ]
     },
     {
@@ -1647,6 +1664,22 @@
       "labels": { "ar": "Compass", "en": "Compass", "ko": "Compass" }
     },
     {
+      "id": "change_check_finding",
+      "name": "Change check finding",
+      "domain": "quality",
+      "definition": "A problem a rule check found in a change to a case, naming who made the change (maker) and who checks their work (checker). Resolved by itself once the problem is fixed, or dismissed by either of them.",
+      "table": "change_check_findings",
+      "attributes": [
+        "check_key",
+        "status",
+        "maker_user_id",
+        "checker_user_id",
+        "evidence"
+      ],
+      "access": "Superadmins and admins, the maker, the checker, and anyone who can read the case.",
+      "labels": {}
+    },
+    {
       "id": "privacy_request",
       "name": "Privacy request",
       "domain": "privacy",
@@ -1759,6 +1792,9 @@
     { "from": "brain_item", "verb": "is about", "to": "contact", "cardinality": "N:1", "via": "brain_items.contact_id", "enforcement": "convention" },
     { "from": "hr_chat", "verb": "extends", "to": "conversation", "cardinality": "1:1", "via": "hr_conversations.conversation_id", "enforcement": "fk" },
     { "from": "hr_line", "verb": "is", "to": "whatsapp_number", "cardinality": "1:1", "via": "hr_lines.channel_id", "enforcement": "fk" },
+    { "from": "change_check_finding", "verb": "is about", "to": "case", "cardinality": "N:1", "via": "change_check_findings.case_id", "enforcement": "fk" },
+    { "from": "change_check_finding", "verb": "was made by", "to": "login", "cardinality": "N:1", "via": "change_check_findings.maker_user_id", "enforcement": "convention" },
+    { "from": "change_check_finding", "verb": "is checked by", "to": "login", "cardinality": "N:1", "via": "change_check_findings.checker_user_id", "enforcement": "convention" },
     { "from": "webhook_endpoint", "verb": "is owned by", "to": "api_key", "cardinality": "N:1", "via": "webhook_endpoints.api_key_id", "enforcement": "fk" },
     { "from": "compass_customer", "verb": "is linked to", "to": "contact", "cardinality": "N:1", "via": "compass_contacts.contact_id", "enforcement": "fk" }
   ],
@@ -3622,6 +3658,54 @@
         { "name": "ref_year", "type": "smallint" },
         { "name": "ref_number", "type": "text" },
         { "name": "submitted_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "change_check_findings",
+      "domain": "quality",
+      "concept": "change_check_finding",
+      "createdIn": "427_change_checks.sql",
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid" },
+        { "name": "check_key", "type": "text" },
+        { "name": "case_id", "type": "uuid", "references": "cases.id" },
+        { "name": "source_table", "type": "text" },
+        { "name": "source_id", "type": "text" },
+        { "name": "maker_user_id", "type": "uuid" },
+        { "name": "checker_user_id", "type": "uuid" },
+        { "name": "evidence", "type": "jsonb" },
+        { "name": "status", "type": "text" },
+        { "name": "created_at", "type": "timestamptz" },
+        { "name": "resolved_at", "type": "timestamptz" },
+        { "name": "dismissed_by", "type": "uuid" }
+      ]
+    },
+    {
+      "name": "change_check_settings",
+      "domain": "quality",
+      "createdIn": "427_change_checks.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "check_key", "type": "text" },
+        { "name": "enabled", "type": "boolean" },
+        { "name": "updated_by", "type": "uuid" },
+        { "name": "updated_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "change_check_stage_docs",
+      "domain": "quality",
+      "createdIn": "427_change_checks.sql",
+      "columns": [
+        { "name": "history_id", "type": "bigint" },
+        { "name": "account_id", "type": "uuid" },
+        { "name": "case_id", "type": "uuid", "references": "cases.id" },
+        {
+          "name": "doc_keys",
+          "type": "text[]"
+        },
+        { "name": "taken_at", "type": "timestamptz" }
       ]
     },
     {

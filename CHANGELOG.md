@@ -12,6 +12,20 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the change checker runs
+
+- **The four change checks now run**, every 5 minutes from the automations cron, on case stage moves and documents filed to a case in the last 48 hours. When one fails, the person who made the change and the person who checks their work each get one bell (and push, if they have it on), which opens the case. A deactivated person or a bank guest is never told. A finding is marked resolved by itself once its problem is gone (the document comes in, the task is done, the file is checked again). No AI, no customer text in a finding or bell. See `docs/change-checks.md`.
+- **Stage checks judge the case as it was at the move.** A task done when the case was closed and reopened later no longer counts against the person who closed it, and a document missing when the case reached Approved or Funded still counts after it is requested again. Migration 427 records, at each move to Approved or Funded, which documents were missing (codes only); moves made before 427 was applied are judged as before.
+- **Push settings:** a new choice, "A case change of mine, or one I check, fails a check", under Team & system.
+- **Settings → Cases → Change checks:** a Superadmin or admin can turn each check on or off for the workspace. Every check starts on; turning one off leaves its open findings as they are. Other members see the switches read-only.
+- No migration beyond 427.
+
+### Added: the change checker's database layer (**Migration required: 427**)
+
+- **Groundwork for the change checker**: rule checks that look at a change someone made to a case (a stage move, a document filed) and, when something is wrong, tell both that person and the person who checks their work (the case's coordinator, else the agent's team leader) at once. v1 has four checks: a stage reached with documents missing, a case closed with open tasks, a document filed under the wrong customer, and an expired document passed. No AI is used and no customer text is sent or stored: a finding records ids, codes, stage names and dates only.
+- **Every check starts on.** Superadmins and admins will be able to turn each one off and on per workspace. The screens come with a later build; this release adds the tables, the switch, the dismiss action and the new bell type, which opens the case.
+- **Migration required:** `427_change_checks.sql` (apply after 426, before the new build is started). It is safe to run twice. Re-running 308 or 391 later puts an older bell link back: re-run 427 after either.
+
 ### Changed: an application ends at Funded or Unfunded, not at Approved (**Migration required: 421-426**)
 
 - **A submission group is deleted only once it is Funded or Unfunded.** Compass's `APPROVED` no longer ends the group or closes its WhatsApp group: the group stays active until Compass sends `FUNDED` or `UNFUNDED`. `TERMINATED` is read as a withdrawal and ends the group; `DECLINED`, `WITHDRAWN`, `CUSTOMER WITHDRAWN`, `AGENCY WITHDRAWN` and `CLOSED` work as before. The WhatsApp group is still closed 2 days after the group ends.
