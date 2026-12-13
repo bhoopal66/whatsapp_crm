@@ -198,6 +198,7 @@ module gets its own file and one line here; don't grow this file.
 - **AI** (`lib/ai/*`, 030, 052, 054, 077–079, 081, 154, 290, 390, 418) → `ai.md`. Every dispatch records one outcome; `ai_usage_log.mode` ↔ `LogAiUsageArgs` ↔ `byMode`.
 - **TypeSafe** (`lib/typesafe/*`, 063–064) → `typesafe.md`. `act: false` changes nothing; no database id goes into TypeSafe state.
 - **Outbound webhooks** (`lib/webhooks/*`, 134) → `outbound-webhooks.md`. Signed, SSRF-guarded, at-most-once, never throws; `WEBHOOK_EVENTS` ↔ 134.
+- **Ontology** (`lib/ontology/*`, `docs/ontology/`) → `ontology.md`. Generated: edit `concepts.ts`, run `npm run ontology`; every table needs an area.
 
 ### Realtime, presence, and the latency budget
 

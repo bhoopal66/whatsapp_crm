@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+
+import { extractSchema } from './extract';
+
+const run = (...sql: string[]) =>
+  extractSchema(sql.map((s, i) => ({ name: `00${i}_x.sql`, sql: s })));
+
+describe('extractSchema', () => {
+  it('reads columns, inline and composite foreign keys', () => {
+    const [cases, groups] = run(`
+      CREATE TABLE IF NOT EXISTS public.groups (id uuid PRIMARY KEY, account_id uuid);
+      CREATE TABLE IF NOT EXISTS public.cases (
+        id uuid PRIMARY KEY,
+        account_id uuid NOT NULL REFERENCES public.accounts(id),
+        group_id uuid NOT NULL, -- the group, REFERENCES nothing here
+        amount numeric(18, 2) NULL,
+        CONSTRAINT g FOREIGN KEY (group_id, account_id)
+          REFERENCES public.groups (id, account_id),
+        CONSTRAINT c CHECK (amount >= 0)
+      );`);
+    expect(groups.name).toBe('groups');
+    expect(cases.columns).toEqual([
+      { name: 'id', type: 'uuid' },
+      { name: 'account_id', type: 'uuid', references: 'accounts.id' },
+      { name: 'group_id', type: 'uuid', references: 'groups.id' },
+      { name: 'amount', type: 'numeric(18, 2)' },
+    ]);
+  });
+
+  it('replays ALTER TABLE and DROP TABLE in file order', () => {
+    const tables = run(
+      `CREATE TABLE t (a text, b text); CREATE TABLE gone (x int);`,
+      `ALTER TABLE t ADD COLUMN IF NOT EXISTS c uuid REFERENCES u(id),
+         DROP COLUMN IF EXISTS b;
+       ALTER TABLE t RENAME COLUMN a TO a2;
+       DROP TABLE IF EXISTS gone;`
+    );
+    expect(tables).toEqual([
+      {
+        name: 't',
+        createdIn: '000_x.sql',
+        columns: [
+          { name: 'a2', type: 'text' },
+          { name: 'c', type: 'uuid', references: 'u.id' },
+        ],
+      },
+    ]);
+  });
+
+  it('ignores DDL inside function bodies and keeps non-public schemas', () => {
+    const tables = run(`
+      CREATE TABLE private.jobs (id int);
+      CREATE FUNCTION f() RETURNS void AS $$
+      BEGIN CREATE TABLE IF NOT EXISTS ghost (id int); END $$ LANGUAGE plpgsql;`);
+    expect(tables.map((t) => [t.schema, t.name])).toEqual([
+      ['private', 'jobs'],
+    ]);
+  });
+});
