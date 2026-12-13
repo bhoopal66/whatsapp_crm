@@ -360,7 +360,10 @@ GRANT EXECUTE ON FUNCTION public.change_check_checker(uuid, uuid) TO service_rol
 -- document's text. A move without a row (written before 427) is judged
 -- by case_documents.updated_at in the app.
 CREATE TABLE IF NOT EXISTS public.change_check_stage_docs (
-  history_id bigint PRIMARY KEY REFERENCES public.case_stage_history (id) ON DELETE CASCADE,
+  -- No foreign key to case_stage_history: that table is append-only, and
+  -- a reference to it turns its refused TRUNCATE into a different error
+  -- (verify-cases.sql pins the append-only one). Its rows are never deleted.
+  history_id bigint PRIMARY KEY,
   account_id uuid NOT NULL,
   case_id    uuid NOT NULL,
   doc_keys   text[] NOT NULL DEFAULT '{}',
@@ -368,6 +371,8 @@ CREATE TABLE IF NOT EXISTS public.change_check_stage_docs (
   CONSTRAINT change_check_stage_docs_case_fkey FOREIGN KEY (case_id, account_id)
     REFERENCES public.cases (id, account_id)
 );
+
+ALTER TABLE public.change_check_stage_docs DROP CONSTRAINT IF EXISTS change_check_stage_docs_history_id_fkey;
 
 COMMENT ON TABLE public.change_check_stage_docs IS
   'Change checker: the checklist doc keys requested or rejected at each move to Approved or Funded (codes only). Written only by the case_stage_history trigger; read by the service role. Migration 427.';
