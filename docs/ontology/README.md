@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 338 tables, migrations up to `426_funded_one_time_fix.sql`.
+Built from 340 tables, migrations up to `427_change_checks.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -86,6 +86,7 @@ erDiagram
 | [HR](#hr) | 2 | 15 |
 | [API and integrations](#api-and-integrations) | 3 | 9 |
 | [Privacy and security](#privacy-and-security) | 1 | 10 |
+| [Change checks](#change-checks) | 1 | 2 |
 | [Platform](#platform) | 0 | 2 |
 
 ## Workspaces, people and teams
@@ -769,6 +770,37 @@ Rules: [`privacy.md`](../../docs/agents/privacy.md), [`edge-security.md`](../../
 
 </details>
 
+## Change checks
+
+Rule checks on changes people make (case stages, filed documents). A failed check is a finding; the maker and the checker are told at once. Each check can be switched off per workspace.
+
+Rules: [`change-checks.md`](../../docs/agents/change-checks.md), [`change-checks.md`](../../docs/change-checks.md)
+
+| Concept | Table | Meaning | Key attributes | Who sees it |
+| --- | --- | --- | --- | --- |
+| **Change check finding** | `change_check_findings` | A problem a rule check found in a change to a case, naming who made the change (maker) and who checks their work (checker). Resolved by itself once the problem is fixed, or dismissed by either of them. | `check_key`, `status`, `maker_user_id`, `checker_user_id`, `evidence` | Superadmins and admins, the maker, the checker, and anyone who can read the case. |
+
+```mermaid
+erDiagram
+  change_check_finding }o--|| case : "is about"
+  change_check_finding }o--|| login : "was made by"
+  change_check_finding }o--|| login : "is checked by"
+```
+
+| From | Relation | To | Cardinality | Via | Kind | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| Change check finding | is about | Case | N:1 | `change_check_findings.case_id` | FK |  |
+| Change check finding | was made by | Login | N:1 | `change_check_findings.maker_user_id` | convention |  |
+| Change check finding | is checked by | Login | N:1 | `change_check_findings.checker_user_id` | convention |  |
+
+<details><summary>2 tables (0 hold customer personal data)</summary>
+
+`change_check_findings`, `change_check_settings`
+
+● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
+
+</details>
+
 ## Platform
 
 Report access and the migration ledger.
@@ -808,6 +840,7 @@ a blank cell means the screens have no single word for it yet.
 | Case file |  |  |  | filed document | Bank cases |
 | Case note |  |  |  |  | Bank cases |
 | Case task |  |  |  |  | Bank cases |
+| Change check finding |  |  |  |  | Change checks |
 | Chat note |  |  |  |  | Inbox and chats |
 | Chat tag | Chat tag | وسم المحادثة | 채팅 태그 | chat status, label | Inbox and chats |
 | Compass customer | Compass | Compass | Compass |  | API and integrations |
