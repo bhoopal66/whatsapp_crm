@@ -8,6 +8,8 @@ the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
 Built from 338 tables, migrations up to `426_funded_one_time_fix.sql`.
+Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
+scope: they read the tables listed here.
 
 **How to read it.** A *concept* is a thing people talk about (a case, a
 deal). Each has one main table. A *relation* reads left to right
@@ -29,6 +31,7 @@ erDiagram
   contact }o--|| workspace : "is in"
   conversation }o--|| contact : "is with"
   conversation }o--|| whatsapp_number : "runs on"
+  conversation }o--|| whatsapp_number : "replies from"
   conversation }o--|| chat_tag : "is tagged"
   message }o--|| conversation : "is in"
   message }o--|| whatsapp_number : "went through"
@@ -49,6 +52,7 @@ erDiagram
   customer_document }o--|| contact : "belongs to"
   customer_document }o--|| message : "arrived in"
   customer_document }o--|| case : "is filed to"
+  customer_document }o--|| conversation : "arrived in"
   deal_room }o--|| contact : "is for"
   deal_room }o--|| deal : "is about"
   deal_room }o--|| whatsapp_number : "is hosted on"
@@ -136,7 +140,7 @@ Rules: [`contact-search.md`](../../docs/agents/contact-search.md), [`web-form.md
 | **Contact** | `contacts` | A customer or lead, identified by a normalised phone number. The hub most other records point at. | `name`, `phone_normalized`, `email`, `company`, `lead_source`, `opted_out_at`, `marketing_opt_in_at`, `do_not_contact_at` | can_view_contact (SQL) and lib/auth/conversation-visibility.ts: admins all; the contact’s creator; anyone who owns or is assigned one of its chats; the owner of the personal number a chat runs on; and the team leader of any of those. A coordinator share adds read-only access through a separate contacts policy, not can_view_contact, so it does not open calls, tasks, deal rooms or memory. |
 | **Contact tag** | `tags` | A label on contacts (many to many through contact_tags). | `name`, `color` |  |
 | **Custom field** | `custom_fields` | A workspace-defined field; each contact’s value is a contact_custom_values row. | `field_name`, `field_type`, `field_options` |  |
-| **Consent event** | `contact_consent_events` | A recorded opt-in or opt-out, kept as proof so the decision is honoured. | `kind`, `source`, `at` |  |
+| **Consent event** | `contact_consent_events` | A recorded consent decision, kept as proof so it is honoured: marketing opt-in or its withdrawal, opt-out, resubscribe, do-not-contact set or cleared, or a restore when a contact takes back its number. | `kind`, `source`, `at` |  |
 
 ```mermaid
 erDiagram
@@ -200,6 +204,7 @@ Rules: [`chat-tags.md`](../../docs/agents/chat-tags.md), [`coordinators.md`](../
 erDiagram
   conversation }o--|| contact : "is with"
   conversation }o--|| whatsapp_number : "runs on"
+  conversation }o--|| whatsapp_number : "replies from"
   conversation }o--|| login : "is assigned to"
   conversation }o--|| chat_tag : "is tagged"
   conversation }o--|| broadcast : "came from"
@@ -215,7 +220,8 @@ erDiagram
 | From | Relation | To | Cardinality | Via | Kind | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | Conversation | is with | Contact | N:1 | `conversations.contact_id` | FK |  |
-| Conversation | runs on | WhatsApp number | N:1 | `conversations.channel_id` | FK | send_channel_id can name another number to reply from. |
+| Conversation | runs on | WhatsApp number | N:1 | `conversations.channel_id` | FK |  |
+| Conversation | replies from | WhatsApp number | N:1 | `conversations.send_channel_id` | FK | Set when replies go out on another number than the chat arrived on. |
 | Conversation | is assigned to | Login | N:1 | `conversations.assigned_agent_id` | convention |  |
 | Conversation | is tagged | Chat tag | N:1 | `conversations.chat_tag_id` | FK |  |
 | Conversation | came from | Broadcast | N:1 | `conversations.campaign_broadcast_id` | FK |  |
@@ -289,7 +295,7 @@ Rules: [`cases.md`](../../docs/agents/cases.md), [`submission-groups.md`](../../
 
 | Concept | Table | Meaning | Key attributes | Who sees it |
 | --- | --- | --- | --- | --- |
-| **Bank** | `case_banks` | A partner bank cases are filed with, keyed by a short code per workspace. Has its own stages, contacts and workspace. | `code`, `name` |  |
+| **Bank** | `case_banks` | A partner bank cases are filed with, keyed by a short code per workspace: every bank_code column joins on (account_id, code). Has its own stages, contacts and workspace. | `code`, `name` |  |
 | **Submission group** | `submission_groups` | A WhatsApp group opened per submitted application by the submission app, with the customer and coordinators. Ends at a final status (Funded, Unfunded, Declined, Withdrawn or Closed). | `submission_ref`, `status`, `submission_status`, `approved_at`, `ended_at`, `wa_group_id` | sg_rule_can_read and lib/submission-groups/rules.ts. |
 | **Case** | `cases` | One financing application to one bank for one contact: product, amount, stage, outcome, agent and coordinator. Opened from a submission group or as a lead. | `case_number`, `bank_code`, `product`, `amount`, `stage`, `outcome`, `priority`, `agent_id`, `coordinator_id`, `lead_source`, `opened_at`, `closed_at` | case_role / case_can_*: Superadmin, admin, the agent’s team leader, the named coordinator and the named agent. Checked against the active workspace first. |
 | **Case task** | `case_tasks` | A checklist item on a case, from a template or added by hand. | `title`, `owner_id`, `due_at`, `status`, `template_key` |  |
@@ -369,6 +375,7 @@ erDiagram
   intake_item }o--|| contact : "is about"
   intake_item }o--|| case : "is filed into"
   intake_item }o--|| case_file : "became"
+  intake_item }o--|| bank : "waits in the queue of"
 ```
 
 | From | Relation | To | Cardinality | Via | Kind | Note |
@@ -379,6 +386,7 @@ erDiagram
 | Intake item | is about | Contact | N:1 | `intake_items.contact_id` | FK |  |
 | Intake item | is filed into | Case | N:1 | `intake_items.filed_case_id` | FK |  |
 | Intake item | became | Case file | N:1 | `intake_items.file_id` | FK |  |
+| Intake item | waits in the queue of | Bank | N:1 | `intake_items.queue_bank_code` | FK | Bank codes are unique per workspace: join on (account_id, code). |
 
 <details><summary>25 tables (13 hold customer personal data)</summary>
 
@@ -403,6 +411,7 @@ erDiagram
   customer_document }o--|| contact : "belongs to"
   customer_document }o--|| message : "arrived in"
   customer_document }o--|| case : "is filed to"
+  customer_document }o--|| conversation : "arrived in"
 ```
 
 | From | Relation | To | Cardinality | Via | Kind | Note |
@@ -410,6 +419,7 @@ erDiagram
 | Customer document | belongs to | Contact | N:1 | `customer_documents.contact_id` | FK |  |
 | Customer document | arrived in | Message | N:1 | `customer_documents.message_id` | FK |  |
 | Customer document | is filed to | Case | N:1 | `customer_documents.case_id` | FK |  |
+| Customer document | arrived in | Conversation | N:1 | `customer_documents.conversation_id` | FK |  |
 
 <details><summary>4 tables (3 hold customer personal data)</summary>
 
@@ -599,6 +609,7 @@ erDiagram
   journey }o--|| conversation : "talks in"
   staff_alert_rule }o--|| whatsapp_number : "sends from"
   staff_alert_rule }o--|| message_template : "uses"
+  flow_run }o--|| broadcast : "was started by"
 ```
 
 | From | Relation | To | Cardinality | Via | Kind | Note |
@@ -610,6 +621,7 @@ erDiagram
 | Journey | talks in | Conversation | N:1 | `journey_files.conversation_id` | FK |  |
 | Staff alert rule | sends from | WhatsApp number | N:1 | `staff_alert_rules.channel_id` | FK |  |
 | Staff alert rule | uses | Message template | N:1 | `staff_alert_rules.template_id` | FK |  |
+| Flow run | was started by | Broadcast | N:1 | `flow_runs.broadcast_id` | FK | A broadcast’s follow-up flow. |
 
 <details><summary>18 tables (9 hold customer personal data)</summary>
 

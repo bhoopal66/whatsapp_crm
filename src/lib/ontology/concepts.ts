@@ -506,7 +506,7 @@ export const CONCEPTS: readonly Concept[] = [
     name: 'Consent event',
     domain: 'customers',
     definition:
-      'A recorded opt-in or opt-out, kept as proof so the decision is honoured.',
+      'A recorded consent decision, kept as proof so it is honoured: marketing opt-in or its withdrawal, opt-out, resubscribe, do-not-contact set or cleared, or a restore when a contact takes back its number.',
     table: 'contact_consent_events',
     attributes: ['kind', 'source', 'at'],
   },
@@ -683,7 +683,7 @@ export const CONCEPTS: readonly Concept[] = [
     labelKey: 'Header.bank',
     domain: 'cases',
     definition:
-      'A partner bank cases are filed with, keyed by a short code per workspace. Has its own stages, contacts and workspace.',
+      'A partner bank cases are filed with, keyed by a short code per workspace: every bank_code column joins on (account_id, code). Has its own stages, contacts and workspace.',
     table: 'case_banks',
     attributes: ['code', 'name'],
   },
@@ -1283,7 +1283,14 @@ export const RELATIONS: readonly Relation[] = [
     to: 'whatsapp_number',
     cardinality: 'N:1',
     via: 'conversations.channel_id',
-    note: 'send_channel_id can name another number to reply from.',
+  },
+  {
+    from: 'conversation',
+    verb: 'replies from',
+    to: 'whatsapp_number',
+    cardinality: 'N:1',
+    via: 'conversations.send_channel_id',
+    note: 'Set when replies go out on another number than the chat arrived on.',
   },
   {
     from: 'conversation',
@@ -1597,6 +1604,15 @@ export const RELATIONS: readonly Relation[] = [
     via: 'intake_items.file_id',
   },
 
+  {
+    from: 'intake_item',
+    verb: 'waits in the queue of',
+    to: 'bank',
+    cardinality: 'N:1',
+    via: 'intake_items.queue_bank_code',
+    note: 'Bank codes are unique per workspace: join on (account_id, code).',
+  },
+
   // Documents
   {
     from: 'customer_document',
@@ -1618,6 +1634,14 @@ export const RELATIONS: readonly Relation[] = [
     to: 'case',
     cardinality: 'N:1',
     via: 'customer_documents.case_id',
+  },
+
+  {
+    from: 'customer_document',
+    verb: 'arrived in',
+    to: 'conversation',
+    cardinality: 'N:1',
+    via: 'customer_documents.conversation_id',
   },
 
   // Groups
@@ -1846,6 +1870,15 @@ export const RELATIONS: readonly Relation[] = [
     to: 'message_template',
     cardinality: 'N:1',
     via: 'staff_alert_rules.template_id',
+  },
+
+  {
+    from: 'flow_run',
+    verb: 'was started by',
+    to: 'broadcast',
+    cardinality: 'N:1',
+    via: 'flow_runs.broadcast_id',
+    note: 'A broadcast’s follow-up flow.',
   },
 
   // AI and knowledge

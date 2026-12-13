@@ -283,6 +283,8 @@ export function renderMarkdown(o: Ontology): string {
     '[`ontology.json`](./ontology.json) for tools and AI features.',
     '',
     `Built from ${o.source.tables} tables, migrations up to \`${o.source.lastMigration}\`.`,
+    'Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of',
+    'scope: they read the tables listed here.',
     '',
     '**How to read it.** A *concept* is a thing people talk about (a case, a',
     'deal). Each has one main table. A *relation* reads left to right',
