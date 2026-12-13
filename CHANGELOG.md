@@ -12,12 +12,18 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the Agent work screen and Agent tools settings
+
+- **Agent work** (new in the sidebar, agents and up): the changes agents propose on your cases, waiting for you to approve or reject. Each row shows the agent, a link to the case, what it would do in words (move the case from one stage to another, or add an internal note), why, and how long is left before it expires. Approving runs it at once, as you, through the same safety check as the case Assistant; the result shows under the row. Team leaders and up also get a **My team** tab. A tool set to *Suggest only* shows "Suggestion only" instead of Approve: make the change by hand. Proposals decided in the last 7 days stay on the list.
+- **Settings → AI → Agent tools** (Superadmins and admins): each agent tool with its level (*Suggest only*, *Ask every time*, *Do it and report*), how many of its proposals were decided in the last 90 days, the share approved, and why *Do it and report* is not available yet (not enough decided proposals, too few approved, or never allowed for that tool). Lowering a tool is always allowed. *Do it and report* still works as *Ask every time* for now.
+- No migration beyond 428.
+
 ### Added: the database layer for Agent work (**Migration required: 428**)
 
 - **Groundwork for Agent work**: agents that propose CRM changes for a person to approve. An agent proposes one exact action on a record (for a case: move its stage or add an internal note), with a short reason; the case's agent, else its coordinator, approves or rejects it. Superadmins and admins, and anyone who can read the case, see it too. A proposal not decided within 7 days expires. Nothing is sent to a customer, and nothing runs without a person in this release.
 - **Trust per tool, per workspace:** *suggest* (shown only; the person makes the change by hand), *ask* (the default: a person approves the exact action) or *auto*. A Superadmin or admin can lower a tool at any time, and raise it to *auto* only once it has a track record: at least 20 proposals decided in the last 90 days, at least 95% of them approved. Tools that send or are dangerous (sending messages, deleting or exporting contacts, changing roles, ending groups) can never be *auto*. *auto* is stored but behaves as *ask* until a later release.
 - **An approved action runs at most once.** Approving claims the proposal (it shows as *running* while it runs), so two clicks or two open tabs never run it twice. If the safety check stops it before anything ran (for example the rate limit), it goes back to approved and can be tried again.
-- **Migration required:** `428_agent_work.sql` (apply after 427, before the new build is started). It is safe to run twice.
+- **Migration required:** `428_agent_work.sql` (apply after 427, before the new build is started). It is safe to run twice. It includes `agent_proposal_claim` and `agent_proposal_release` (service role only), which the app uses to run an approved proposal at most once.
 
 ### Added: the change checker runs
 

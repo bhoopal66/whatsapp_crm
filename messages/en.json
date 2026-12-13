@@ -307,6 +307,7 @@
     "compass": "Compass",
     "teamActivity": "Team activity",
     "myActivity": "My activity",
+    "agentWork": "Agent work",
     "groups": {
       "conversations": "Conversations",
       "customers": "Customers",
@@ -383,6 +384,7 @@
     "menuSignOut": "Sign out",
     "teamActivity": "Team activity",
     "myActivity": "My activity",
+    "agentWork": "Agent work",
     "chat": "Team chat",
     "meetings": "Meetings",
     "calendar": "Calendar",
@@ -6235,7 +6237,8 @@
       "brain": "Brain",
       "safety": "Safety checks",
       "playground": "Playground",
-      "usage": "Usage"
+      "usage": "Usage",
+      "agent-tools": "Agent tools"
     },
     "desc": {
       "assistant": "Your AI provider, key and models, and what the assistant knows about your business.",
@@ -16764,6 +16767,108 @@
           "hint": "A case file passed although it had already expired."
         }
       }
+    }
+  },
+  "AgentWork": {
+    "intro": "Changes agents propose on your cases. Nothing happens until a person approves it; approving runs it at once, as you.",
+    "loading": "Loading…",
+    "loadFailed": "Agent work could not be loaded.",
+    "noAccess": "You do not have access to this list.",
+    "tabs": {
+      "mine": "For me",
+      "team": "My team"
+    },
+    "empty": {
+      "mine": {
+        "title": "Nothing waiting for you",
+        "hint": "When an agent proposes a change on one of your cases, it shows here for you to approve or reject."
+      },
+      "team": {
+        "title": "Nothing waiting for your team",
+        "hint": "Proposals for your team's cases show here."
+      }
+    },
+    "openHeading": "Waiting for a decision",
+    "recentHeading": "Decided in the last 7 days",
+    "caseRef": "Case {ref}",
+    "openCase": "Open the case",
+    "action": {
+      "moveStage": "Move the case from {from} to {to}",
+      "addNote": "Add an internal note: “{note}”",
+      "other": "An action on this record"
+    },
+    "reason": "Why: {reason}",
+    "timeLeft": {
+      "days": "{n, plural, one {# day left} other {# days left}}",
+      "hours": "{n, plural, one {# hour left} other {# hours left}}",
+      "minutes": "{n, plural, one {# minute left} other {# minutes left}}"
+    },
+    "status": {
+      "proposed": "Waiting",
+      "approved": "Approved",
+      "running": "Running",
+      "rejected": "Rejected",
+      "expired": "Expired",
+      "executed": "Done",
+      "failed": "Failed"
+    },
+    "errorCode": "It could not be done: {code}",
+    "approve": "Approve",
+    "reject": "Reject",
+    "suggestionOnly": "Suggestion only",
+    "suggestionHint": "This tool only suggests: make the change by hand on the case.",
+    "notice": {
+      "executed": "Approved and done.",
+      "rejected": "Rejected.",
+      "refused": "Approved, but the safety check stopped it before anything ran. It stays approved.",
+      "failed": "Approved, but it could not be done ({code})."
+    },
+    "errors": {
+      "AGENT_PROPOSAL_INVALID": "That decision could not be read. Try again.",
+      "AGENT_PROPOSAL_NOT_ALLOWED": "You cannot decide this proposal.",
+      "AGENT_PROPOSAL_DECIDED": "Someone has already decided this proposal.",
+      "AGENT_PROPOSAL_EXPIRED": "This proposal has expired.",
+      "AGENT_TRUST_SUGGEST": "This tool only suggests: make the change by hand.",
+      "FAILED": "The decision could not be saved. Try again."
+    }
+  },
+  "AgentTools": {
+    "title": "Agent tools",
+    "intro": "How far each agent tool is trusted in this workspace. Lowering a tool is always allowed.",
+    "rule": "“Do it and report” needs at least {min} proposals decided in the last {days} days, at least {rate}% of them approved.",
+    "autoNote": "For now “Do it and report” works as “Ask every time”: nothing runs without a person.",
+    "truncated": "The track record is very large; only the most recent part was counted.",
+    "loading": "Loading…",
+    "loadFailed": "The agent tools could not be loaded.",
+    "noAccess": "Only a Superadmin or an admin can see the agent tools.",
+    "levelFor": "Level for {tool}",
+    "level": {
+      "suggest": "Suggest only",
+      "ask": "Ask every time",
+      "auto": "Do it and report"
+    },
+    "surface": {
+      "staff_assistant": "Staff assistant",
+      "inbox_assistant": "Inbox assistant",
+      "case_assistant": "Case assistant",
+      "call_assistant": "Call assistant"
+    },
+    "runsOnApproval": "runs when a proposal is approved",
+    "record": "{decided, plural, one {# decided} other {# decided}} in {days} days",
+    "approvalRate": "{rate}% approved",
+    "block": {
+      "never": "“Do it and report” is never allowed: this tool always waits for a person.",
+      "role": "Only a Superadmin or an admin can raise a tool.",
+      "needDecided": "“Do it and report” is not available yet: {n, plural, one {# more decided proposal needed} other {# more decided proposals needed}}.",
+      "rateTooLow": "“Do it and report” is not available: fewer than {rate}% approved."
+    },
+    "errors": {
+      "UNKNOWN_TOOL": "This tool is not known.",
+      "AGENT_TRUST_INVALID": "That level is not known.",
+      "AGENT_TRUST_ROLE": "Only a Superadmin or an admin can change a tool's level.",
+      "AGENT_TRUST_NEVER_AUTO": "This tool always waits for a person.",
+      "AGENT_TRUST_TRACK_RECORD": "This tool has not yet earned “Do it and report”.",
+      "FAILED": "The level could not be saved. Try again."
     }
   }
 }

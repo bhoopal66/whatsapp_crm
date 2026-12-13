@@ -95,11 +95,33 @@ who approved.
 
 ## Screen
 
-`/agent-work` (nav: "Agent work"): proposals for me, then (team leader
-and up) for my team. Each row: the agent, the record, the action in
-words, the reason, Approve / Reject. `suggest` tools show no Approve.
-Settings → AI → Agent tools lists each catalogue tool with its level,
-its approval rate and the raise rule's state.
+`/agent-work` (nav: "Agent work", agent and up, `AgentOnlyLayout`):
+proposals for me, then (team leader and up) for my team. Each row: the
+agent, the record, the action in words, the reason, the time left,
+Approve / Reject. `suggest` tools show no Approve ("Suggestion only").
+Settings → AI → Agent tools (`agent-tools`, an `EDITOR_TAB`: owners and
+admins) lists each catalogue tool with its level, its approval rate and
+the raise rule's state. Display logic is pure, in `view.ts`
+(`proposalAction`, `timeLeft`, `effectiveLevel`, `trackRecords`,
+`raiseBlock`); `PROPOSAL_STATUSES` ↔ 428's status CHECK (`view.test.ts`).
+
+Routes (internal, `{ error, code }` on refusal):
+
+- `GET /api/agent-work/proposals?scope=mine|team` — through the
+  caller's RLS client. `mine` = assigned to the caller (agent and up);
+  `team` = everything else RLS gives them (`requireRole('team_leader')`).
+  Open first (soonest expiry), then decided or expired in the last 7
+  days, at most 100. Display fields only: never `args`, the hash or the
+  assignee; the action comes as `action` (`proposalAction`), the case
+  display ref as `case_ref` (case number, else ref number, read through
+  RLS), and `canApprove` (false at `suggest`).
+- `POST /api/agent-work/proposals/[id]/decide` `{approve}` —
+  `decideProposal`, then on approve `runApprovedProposal` at once with
+  `after()` as its defer; answers `{status, run}`.
+- `GET|POST /api/agent-work/trust` (`requireRole('admin')`) — each
+  catalogue tool's level, record over the window (counted as
+  `agent_tool_trust_set` counts, `trackRecords`) and `raiseBlock`
+  (mirrors `canSetTrust`); POST is `setTrust`. The database decides.
 
 ## Catalogue
 

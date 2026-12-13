@@ -15,6 +15,7 @@ import {
   Bot,
   BrainCircuit,
   LayoutDashboard,
+  ListChecks,
   Loader2,
   MessageSquareReply,
   ShieldCheck,
@@ -29,6 +30,7 @@ import { ScrollFadeRow } from '@/components/ui-ext/scroll-fade-row';
 import { AiActivityCard } from '@/components/settings/ai-activity';
 import { AiApprovedAnswers } from '@/components/settings/ai-approved-answers';
 import { AiBrain } from '@/components/settings/ai-brain';
+import { AgentToolsSettings } from '@/components/settings/agent-tools-settings';
 import {
   nextGapAnswerRequest,
   type GapAnswerRequest,
@@ -74,6 +76,7 @@ const TAB_ICONS: Record<AgentTab, typeof Bot> = {
   safety: ShieldCheck,
   playground: Sparkles,
   usage: BarChart3,
+  'agent-tools': ListChecks,
 };
 
 // tabs.tsx is generated and styles the active tab with `dark:`, which
@@ -237,6 +240,7 @@ export function AiAgentsArea({
     'safety',
     'playground',
     ...(canViewUsage ? (['usage'] as const) : []),
+    ...(form.canEdit ? (['agent-tools'] as const) : []),
   ];
 
   const showSaveBar =
@@ -339,6 +343,11 @@ export function AiAgentsArea({
       {canViewUsage ? (
         <TabsContent value="usage" className="mt-4">
           <AiUsageCard />
+        </TabsContent>
+      ) : null}
+      {form.canEdit ? (
+        <TabsContent value="agent-tools" className="mt-4">
+          <AgentToolsSettings />
         </TabsContent>
       ) : null}
 

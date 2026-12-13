@@ -13,6 +13,7 @@ export const AGENT_TABS = [
   'safety',
   'playground',
   'usage',
+  'agent-tools',
 ] as const;
 
 export type AgentTab = (typeof AGENT_TABS)[number];
@@ -33,7 +34,12 @@ export function isAgentTab(value: unknown): value is AgentTab {
 }
 
 /** Tabs only people who can edit AI settings (owner/admin) see. */
-export const EDITOR_TABS: readonly AgentTab[] = ['brain', 'usage'];
+export const EDITOR_TABS: readonly AgentTab[] = [
+  'brain',
+  'usage',
+  // Agent work's per-tool trust (428): owners and admins set it.
+  'agent-tools',
+];
 
 /**
  * The tab to show for a raw `?tab=` value. Unknown, missing or not
