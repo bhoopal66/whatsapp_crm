@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   setStage: vi.fn(),
   addNote: vi.fn(),
   record: vi.fn(),
+  history: vi.fn(),
 }));
 
 vi.mock('@/lib/cases/http', () => {
@@ -27,7 +28,7 @@ vi.mock('@/lib/cases/server', () => ({
   caseStore: () => ({
     setStage: m.setStage,
     stagesFor: async () => ['Interested', 'Submitted', 'Approved'],
-    history: async () => ({ stages: [], reassignments: [], details: [] }),
+    history: m.history,
   }),
   caseNotesStore: () => ({ add: m.addNote }),
   caseSlaStore: () => ({ timers: async () => [] }),
@@ -88,6 +89,7 @@ describe('case assist handlers', () => {
       toStage: 'Submitted',
     });
     m.addNote.mockResolvedValue({ noteId: 'n1' });
+    m.history.mockResolvedValue({ stages: [], reassignments: [], details: [] });
   });
 
   it('reads the facts as the caller, for the case of the request only', async () => {
@@ -111,10 +113,64 @@ describe('case assist handlers', () => {
         { caseId: CASE, from: 'Interested', to: 'Submitted' },
         CTX
       )
-    ).resolves.toEqual({ moved: true, stage: 'Submitted' });
+    ).resolves.toEqual({ moved: true, stage: 'Submitted', historyId: null });
     expect(m.load.mock.calls[0]?.[3]).toEqual({ write: true });
     expect(m.setStage).toHaveBeenCalledWith(CASE, 'user-1', 'Submitted', null);
     expect(deferred).toHaveLength(1);
+  });
+
+  it("returns the caller's newest move to that stage as historyId", async () => {
+    const at = new Date('2026-11-29T00:00:00Z');
+    const row = (id: string, actorId: string, toStage: string) => ({
+      id,
+      fromStage: 'Interested',
+      toStage,
+      outcome: null,
+      actorId,
+      actorRole: 'agent',
+      changedAt: at,
+    });
+    m.history.mockResolvedValue({
+      stages: [
+        row('40', 'user-1', 'Submitted'),
+        row('41', 'user-1', 'Submitted'),
+        row('42', 'someone-else', 'Submitted'),
+        row('43', 'user-1', 'Approved'),
+      ],
+      reassignments: [],
+      details: [],
+    });
+    const { h } = handlers();
+    await expect(
+      h.case_move_stage(
+        { caseId: CASE, from: 'Interested', to: 'Submitted' },
+        CTX
+      )
+    ).resolves.toEqual({ moved: true, stage: 'Submitted', historyId: '41' });
+
+    // The move happened: a failed read is no id, never a refusal.
+    m.history.mockRejectedValue(new Error('down'));
+    await expect(
+      h.case_move_stage(
+        { caseId: CASE, from: 'Interested', to: 'Submitted' },
+        CTX
+      )
+    ).resolves.toEqual({ moved: true, stage: 'Submitted', historyId: null });
+
+    // Nothing moved: nothing to read.
+    m.history.mockClear();
+    m.setStage.mockResolvedValue({
+      moved: false,
+      fromStage: 'Interested',
+      toStage: 'Interested',
+    });
+    await expect(
+      h.case_move_stage(
+        { caseId: CASE, from: 'Interested', to: 'Submitted' },
+        CTX
+      )
+    ).resolves.toEqual({ moved: false, stage: 'Submitted', historyId: null });
+    expect(m.history).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -130,7 +186,7 @@ describe('case assist handlers', () => {
       const { h } = handlers();
       await expect(
         h.case_move_stage({ caseId: CASE, from: seen, to: 'Submitted' }, CTX)
-      ).resolves.toEqual({ moved: true, stage: 'Submitted' });
+      ).resolves.toEqual({ moved: true, stage: 'Submitted', historyId: null });
     }
   );
 
@@ -167,7 +223,7 @@ describe('case assist handlers', () => {
         { caseId: CASE, from: 'Interested', to: 'Approved' },
         CTX
       )
-    ).resolves.toEqual({ moved: true, stage: 'Approved' });
+    ).resolves.toEqual({ moved: true, stage: 'Approved', historyId: null });
     // A legacy approval: closed at Approved, an open stage since 423.
     m.load.mockResolvedValue({
       case: { ...kase, stage: 'Approved', closedAt: new Date('2026-12-01') },

@@ -24,7 +24,11 @@ product owner's decisions (2026-12-13):
   safety gate (`lib/assist`, 120): a pending action is held and
   confirmed with a HumanOrigin minted from the approver's session, so
   the confirm, its audit row and the hash check are the gate's own. The
-  handler runs on the approver's RLS client, never the service role.
+  handler acts as the approver: the case Assistant's own handlers
+  (`caseAssistHandlers`, scope = the approver), which load the case as
+  the case routes do and write through the actor-checked `case_*` RPCs,
+  exactly as the person's own click (`runApprovedProposal` in
+  `lib/agent-work/proposals.ts`).
 - A proposal binds one exact `{tool, args}` (the gate's `action_hash`).
   Editing means rejecting and proposing again; approval never takes new
   arguments.
@@ -52,10 +56,27 @@ Written by the service role (agents run server-side) through
 `agent_proposal_create`; people decide only through
 `agent_proposal_decide`. Readable by the assignee, owners/admins, and
 anyone who can read the record (`case_rls_can_read` for a case). The
-assignee is the case's agent, else its coordinator.
+assignee is the case's agent, else its coordinator (`cases.agent_id`,
+`cases.coordinator_id`), each only while a live staff member of the
+workspace (not deactivated, not a bank guest: the change checker's
+rule); with neither, `proposeCaseAction` refuses `NO_ASSIGNEE`. The
+record of a phase-1 proposal is the case (`concept` 'case') for both
+tools. The expiry sweep runs every 5 minutes on the automations cron.
+
+Running an approved proposal (`runApprovedProposal`): only its
+decider, in their active workspace, loaded through their own client.
+Stored arguments that no longer hash to `action_hash` (or that the
+parser refuses) are marked `failed` (`HASH_MISMATCH`, `BAD_ARGS`) and
+nothing runs; a handler's refusal is marked `failed` with its code in
+upper case (`CHANGED`, `REFUSED`, `NOT_FOUND`, `BAD_ARGS`, `FAILED`). A
+gate refusal before the handler ran (rate limit, pending cap, a lost
+confirm) leaves it `approved`, so the decider can try again.
 
 On `executed`, the proposal records the row it produced
-(`result_table`, `result_id`). The change checker's runner adds
+(`result_table`, `result_id`): `case_notes` for `case_add_note`,
+`case_stage_history` for `case_move_stage` (`case_set_stage` does not
+return it, so the handler reads the approver's newest move of the case
+to that stage right after the move; a failed read records no row). The change checker's runner adds
 `agent_proposal_id` and the agent key to a finding's `evidence` when an
 executed proposal produced the checked row; the maker stays the person
 who approved.
@@ -73,4 +94,10 @@ its approval rate and the raise rule's state.
 `lib/agent-work/catalogue.ts` is the one list of agent tools, built from
 `lib/ontology/system.ts` (`TOOLS`) and the assistant registries' risk:
 name, concept, effect, risk, and whether it can execute in the queue
-(phase 1: the two case WRITE tools).
+(phase 1: the two case WRITE tools). Only the assistant surfaces
+(staff, inbox, case, call Assistants) count; the MCP server and the
+Copilot are public-API clients, not agent tools. No `NEVER_AUTO` name
+is in the catalogue today and no catalogue tool is DANGEROUS
+(`catalogue.test.ts`). Every function that takes a tool name refuses
+one the catalogue does not know before any database call. Nothing in
+`lib/agent-work` sends to an AI provider, so no `assertAiTransfer`.
