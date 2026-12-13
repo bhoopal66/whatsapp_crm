@@ -395,6 +395,11 @@ BEGIN
           NEW.changed_at)
   ON CONFLICT (history_id) DO NOTHING;
   RETURN NULL;
+EXCEPTION WHEN OTHERS THEN
+  -- The snapshot never blocks a stage move: with no row, the rule falls
+  -- back to the documents as they are.
+  RAISE WARNING 'change_check_stage_docs_take: % (%)', SQLERRM, SQLSTATE;
+  RETURN NULL;
 END $$;
 
 REVOKE ALL ON FUNCTION private.change_check_stage_docs_take() FROM PUBLIC, anon, authenticated, service_role;
