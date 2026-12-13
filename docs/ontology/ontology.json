@@ -1762,6 +1762,832 @@
     { "from": "webhook_endpoint", "verb": "is owned by", "to": "api_key", "cardinality": "N:1", "via": "webhook_endpoints.api_key_id", "enforcement": "fk" },
     { "from": "compass_customer", "verb": "is linked to", "to": "contact", "cardinality": "N:1", "via": "compass_contacts.contact_id", "enforcement": "fk" }
   ],
+  "actors": [
+    { "id": "owner", "kind": "role", "name": "Superadmin", "summary": "Runs the workspace: members, settings, AI switches, privacy export and erase." },
+    { "id": "admin", "kind": "role", "name": "Admin", "summary": "Manages members, settings and reports; owners and admins alone use Copilot." },
+    { "id": "team_leader", "kind": "role", "name": "Team leader", "summary": "Sees the team view of chats and contacts and reviews new agents' work." },
+    { "id": "agent", "kind": "role", "name": "Agent", "summary": "Works assigned chats, deals, tasks and cases; can use the assistants." },
+    { "id": "viewer", "kind": "role", "name": "Viewer", "summary": "Reads what the role ladder allows; changes nothing." },
+    { "id": "bank_guest", "kind": "role", "name": "Bank guest", "summary": "A partner bank's login: team chat and deal rooms only, no account-wide data." },
+    { "id": "customer", "kind": "person", "name": "Customer", "summary": "A contact who writes on WhatsApp, calls, or fills the web form; never signs in." },
+    { "id": "api_key", "kind": "system", "name": "API key", "summary": "An outside system, MCP client or the Copilot, limited to its `<resource>:<action>` scopes." },
+    { "id": "ai_bot", "kind": "system", "name": "AI bot", "summary": "Replies to customers from the knowledge base and hands the chat to a person." }
+  ],
+  "surfaces": [
+    {
+      "id": "whatsapp",
+      "kind": "channel",
+      "name": "WhatsApp gateways",
+      "summary": "Meta Cloud API, Whapi and OpenWA: chats, groups and delivery status.",
+      "docs": [
+        "docs/agents/whatsapp-connection.md"
+      ]
+    },
+    {
+      "id": "phone",
+      "kind": "channel",
+      "name": "Phone system",
+      "summary": "Yeastar PBX: calls, recordings and transcripts.",
+      "docs": [
+        "docs/agents/pbx.md"
+      ]
+    },
+    {
+      "id": "web_form",
+      "kind": "channel",
+      "name": "Web form",
+      "summary": "A public form that opens a contact and a chat.",
+      "docs": [
+        "docs/web-form.md"
+      ]
+    },
+    {
+      "id": "inbound_hooks",
+      "kind": "api",
+      "name": "Inbound hooks",
+      "summary": "Compass and OpenDesk sales post signed events in.",
+      "docs": [
+        "docs/agents/compass.md",
+        "docs/agents/opendesk.md"
+      ]
+    },
+    {
+      "id": "dashboard",
+      "kind": "screen",
+      "name": "Dashboard",
+      "summary": "The screens in `nav-items.ts`, guarded by role per module.",
+      "docs": [
+        "docs/agents/shell-and-reports.md"
+      ]
+    },
+    {
+      "id": "public_api",
+      "kind": "api",
+      "name": "Public API v1",
+      "summary": "Versioned REST under /api/v1, API keys with scopes, rate-limited.",
+      "docs": [
+        "docs/public-api.md"
+      ]
+    },
+    {
+      "id": "webhooks_out",
+      "kind": "api",
+      "name": "Outbound webhooks",
+      "summary": "Signed events to registered endpoints, at most once.",
+      "docs": [
+        "docs/agents/outbound-webhooks.md"
+      ]
+    },
+    {
+      "id": "mcp_server",
+      "kind": "ai",
+      "name": "MCP server",
+      "summary": "taamul-connect-mcp: tools for outside AI agents, a thin client of v1.",
+      "docs": [
+        "docs/mcp.md"
+      ]
+    },
+    {
+      "id": "copilot",
+      "kind": "ai",
+      "name": "Copilot",
+      "summary": "A separate agent on a read-only v1 key; owners and admins only.",
+      "docs": [
+        "docs/agents/copilot.md"
+      ]
+    },
+    {
+      "id": "staff_assistant",
+      "kind": "ai",
+      "name": "Staff assistant",
+      "summary": "Ctrl+K question box: read tools only, the caller’s own access.",
+      "docs": [
+        "docs/agents/staff-assistant.md"
+      ]
+    },
+    {
+      "id": "inbox_assistant",
+      "kind": "ai",
+      "name": "Inbox Assistant",
+      "summary": "Chat panel: reads the chat and suggests tags, tasks, notes; every write waits for the person.",
+      "docs": [
+        "docs/agents/assistant-safety.md"
+      ]
+    },
+    {
+      "id": "case_assistant",
+      "kind": "ai",
+      "name": "Case Assistant",
+      "summary": "Case page panel: reads facts, moves a stage (never to a final one), adds a note.",
+      "docs": [
+        "docs/agents/assistant-safety.md"
+      ]
+    },
+    {
+      "id": "call_assistant",
+      "kind": "ai",
+      "name": "Call Assistant",
+      "summary": "Call transcript panel: reads the masked call, creates a follow-up task.",
+      "docs": [
+        "docs/agents/assistant-safety.md"
+      ]
+    },
+    {
+      "id": "ai_bot",
+      "kind": "ai",
+      "name": "AI bot",
+      "summary": "Auto-reply on the knowledge base, with deterministic hand-off gates and a spend cap.",
+      "docs": [
+        "docs/agents/ai.md"
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "surface": "mcp_server",
+      "name": "whoami",
+      "effect": "read",
+      "concepts": [
+        "api_key",
+        "workspace"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_contacts",
+      "effect": "read",
+      "concepts": [
+        "contact"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "get_contact",
+      "effect": "read",
+      "concepts": [
+        "contact"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_conversations",
+      "effect": "read",
+      "concepts": [
+        "conversation"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "get_conversation",
+      "effect": "read",
+      "concepts": [
+        "conversation"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_messages",
+      "effect": "read",
+      "concepts": [
+        "message"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_broadcasts",
+      "effect": "read",
+      "concepts": [
+        "broadcast"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "get_broadcast",
+      "effect": "read",
+      "concepts": [
+        "broadcast"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_pipelines",
+      "effect": "read",
+      "concepts": [
+        "pipeline",
+        "pipeline_stage"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_deals",
+      "effect": "read",
+      "concepts": [
+        "deal"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "get_deal",
+      "effect": "read",
+      "concepts": [
+        "deal"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_calls",
+      "effect": "read",
+      "concepts": [
+        "call"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "get_call",
+      "effect": "read",
+      "concepts": [
+        "call"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "get_call_transcript",
+      "effect": "read",
+      "concepts": [
+        "call_transcript"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "get_call_analysis",
+      "effect": "read",
+      "concepts": [
+        "call"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_chat_tags",
+      "effect": "read",
+      "concepts": [
+        "chat_tag"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_members",
+      "effect": "read",
+      "concepts": [
+        "member"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_tasks",
+      "effect": "read",
+      "concepts": [
+        "task"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "get_task",
+      "effect": "read",
+      "concepts": [
+        "task"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "list_templates",
+      "effect": "read",
+      "concepts": [
+        "message_template"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "send_message",
+      "effect": "write",
+      "concepts": [
+        "message",
+        "conversation"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "send_broadcast",
+      "effect": "write",
+      "concepts": [
+        "broadcast"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "create_contact",
+      "effect": "write",
+      "concepts": [
+        "contact"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "update_contact",
+      "effect": "write",
+      "concepts": [
+        "contact"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "record_opt_out",
+      "effect": "write",
+      "concepts": [
+        "contact"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "set_chat_tag",
+      "effect": "write",
+      "concepts": [
+        "conversation",
+        "chat_tag"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "assign_conversation",
+      "effect": "write",
+      "concepts": [
+        "conversation",
+        "login"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "create_task",
+      "effect": "write",
+      "concepts": [
+        "task"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "update_task",
+      "effect": "write",
+      "concepts": [
+        "task"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "create_deal",
+      "effect": "write",
+      "concepts": [
+        "deal"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "update_deal",
+      "effect": "write",
+      "concepts": [
+        "deal"
+      ]
+    },
+    {
+      "surface": "copilot",
+      "name": "whoami",
+      "effect": "read",
+      "concepts": [
+        "api_key",
+        "workspace"
+      ]
+    },
+    {
+      "surface": "copilot",
+      "name": "listContacts",
+      "effect": "read",
+      "concepts": [
+        "contact"
+      ]
+    },
+    {
+      "surface": "copilot",
+      "name": "getContact",
+      "effect": "read",
+      "concepts": [
+        "contact"
+      ]
+    },
+    {
+      "surface": "copilot",
+      "name": "listConversations",
+      "effect": "read",
+      "concepts": [
+        "conversation"
+      ]
+    },
+    {
+      "surface": "copilot",
+      "name": "getConversation",
+      "effect": "read",
+      "concepts": [
+        "conversation"
+      ]
+    },
+    {
+      "surface": "copilot",
+      "name": "listMessages",
+      "effect": "read",
+      "concepts": [
+        "message"
+      ]
+    },
+    {
+      "surface": "copilot",
+      "name": "getSubmissionGroup",
+      "effect": "read",
+      "concepts": [
+        "submission_group"
+      ]
+    },
+    {
+      "surface": "copilot",
+      "name": "getCaseStages",
+      "effect": "read",
+      "concepts": [
+        "case"
+      ]
+    },
+    {
+      "surface": "copilot",
+      "name": "getCaseDocuments",
+      "effect": "read",
+      "concepts": [
+        "case_document"
+      ]
+    },
+    {
+      "surface": "staff_assistant",
+      "name": "search_contacts",
+      "effect": "read",
+      "concepts": [
+        "contact"
+      ],
+      "risk": "READ"
+    },
+    {
+      "surface": "staff_assistant",
+      "name": "get_contact",
+      "effect": "read",
+      "concepts": [
+        "contact",
+        "conversation"
+      ],
+      "risk": "READ"
+    },
+    {
+      "surface": "staff_assistant",
+      "name": "get_case_status",
+      "effect": "read",
+      "concepts": [
+        "case",
+        "case_document"
+      ],
+      "risk": "READ"
+    },
+    {
+      "surface": "staff_assistant",
+      "name": "list_missing_documents",
+      "effect": "read",
+      "concepts": [
+        "case_document"
+      ],
+      "risk": "READ"
+    },
+    {
+      "surface": "staff_assistant",
+      "name": "list_my_tasks",
+      "effect": "read",
+      "concepts": [
+        "task"
+      ],
+      "risk": "READ"
+    },
+    {
+      "surface": "staff_assistant",
+      "name": "get_chat_summary",
+      "effect": "read",
+      "concepts": [
+        "conversation",
+        "message"
+      ],
+      "risk": "READ"
+    },
+    {
+      "surface": "staff_assistant",
+      "name": "search_knowledge",
+      "effect": "read",
+      "concepts": [],
+      "risk": "READ",
+      "tables": [
+        "kb_entries"
+      ]
+    },
+    {
+      "surface": "staff_assistant",
+      "name": "search_notes",
+      "effect": "read",
+      "concepts": [
+        "memory_item"
+      ],
+      "risk": "READ"
+    },
+    {
+      "surface": "inbox_assistant",
+      "name": "chat_read",
+      "effect": "read",
+      "concepts": [
+        "conversation",
+        "message"
+      ],
+      "risk": "READ"
+    },
+    {
+      "surface": "inbox_assistant",
+      "name": "brain_search",
+      "effect": "read",
+      "concepts": [
+        "brain_item"
+      ],
+      "risk": "READ"
+    },
+    {
+      "surface": "inbox_assistant",
+      "name": "chat_set_tag",
+      "effect": "write",
+      "concepts": [
+        "conversation",
+        "chat_tag"
+      ],
+      "risk": "WRITE"
+    },
+    {
+      "surface": "inbox_assistant",
+      "name": "chat_create_task",
+      "effect": "write",
+      "concepts": [
+        "task"
+      ],
+      "risk": "WRITE"
+    },
+    {
+      "surface": "inbox_assistant",
+      "name": "chat_assign",
+      "effect": "write",
+      "concepts": [
+        "conversation",
+        "login"
+      ],
+      "risk": "WRITE"
+    },
+    {
+      "surface": "inbox_assistant",
+      "name": "chat_add_note",
+      "effect": "write",
+      "concepts": [
+        "chat_note"
+      ],
+      "risk": "WRITE"
+    },
+    {
+      "surface": "inbox_assistant",
+      "name": "brain_remember",
+      "effect": "write",
+      "concepts": [
+        "brain_item"
+      ],
+      "risk": "WRITE"
+    },
+    {
+      "surface": "case_assistant",
+      "name": "case_read",
+      "effect": "read",
+      "concepts": [
+        "case"
+      ],
+      "risk": "READ"
+    },
+    {
+      "surface": "case_assistant",
+      "name": "case_move_stage",
+      "effect": "write",
+      "concepts": [
+        "case"
+      ],
+      "risk": "WRITE"
+    },
+    {
+      "surface": "case_assistant",
+      "name": "case_add_note",
+      "effect": "write",
+      "concepts": [
+        "case_note"
+      ],
+      "risk": "WRITE"
+    },
+    {
+      "surface": "call_assistant",
+      "name": "call_read",
+      "effect": "read",
+      "concepts": [
+        "call",
+        "call_transcript"
+      ],
+      "risk": "READ"
+    },
+    {
+      "surface": "call_assistant",
+      "name": "call_create_task",
+      "effect": "write",
+      "concepts": [
+        "task"
+      ],
+      "risk": "WRITE"
+    }
+  ],
+  "events": [
+    { "name": "message.received", "concept": "message", "summary": "An inbound WhatsApp message landed." },
+    { "name": "message.status_updated", "concept": "message", "summary": "A sent message was delivered or read." },
+    { "name": "conversation.created", "concept": "conversation", "summary": "A new chat was opened for a contact." },
+    { "name": "contact.opted_out", "concept": "contact", "summary": "A contact opted out of messages." },
+    { "name": "submission_group.ready", "concept": "submission_group", "summary": "The WhatsApp group of a submission exists." },
+    { "name": "submission_group.failed", "concept": "submission_group", "summary": "Creating that group failed; it is retried." },
+    { "name": "submission_group.ended", "concept": "submission_group", "summary": "A submission group ended." },
+    { "name": "case.lead_created", "concept": "case", "summary": "A lead (a case with no submission yet) was opened." },
+    { "name": "case.stage_changed", "concept": "case", "summary": "A case moved stage, in the CRM or from Compass." },
+    { "name": "case.file_ready", "concept": "case", "summary": "A case became File ready." }
+  ],
+  "scopes": [
+    {
+      "scope": "messages:send",
+      "concepts": [
+        "message"
+      ]
+    },
+    {
+      "scope": "messages:read",
+      "concepts": [
+        "message"
+      ]
+    },
+    {
+      "scope": "contacts:read",
+      "concepts": [
+        "contact"
+      ]
+    },
+    {
+      "scope": "contacts:write",
+      "concepts": [
+        "contact"
+      ]
+    },
+    {
+      "scope": "contacts:opt_out",
+      "concepts": [
+        "contact",
+        "consent_event"
+      ]
+    },
+    {
+      "scope": "conversations:read",
+      "concepts": [
+        "conversation"
+      ]
+    },
+    {
+      "scope": "conversations:assign",
+      "concepts": [
+        "conversation"
+      ]
+    },
+    {
+      "scope": "conversations:tag",
+      "concepts": [
+        "conversation",
+        "chat_tag"
+      ]
+    },
+    {
+      "scope": "broadcasts:send",
+      "concepts": [
+        "broadcast"
+      ]
+    },
+    {
+      "scope": "broadcasts:read",
+      "concepts": [
+        "broadcast"
+      ]
+    },
+    {
+      "scope": "webhooks:manage",
+      "concepts": [
+        "webhook_endpoint"
+      ]
+    },
+    {
+      "scope": "compass_contacts:read",
+      "concepts": [
+        "compass_customer"
+      ]
+    },
+    {
+      "scope": "compass_contacts:write",
+      "concepts": [
+        "compass_customer"
+      ]
+    },
+    {
+      "scope": "compass_notifications:send",
+      "concepts": [
+        "compass_customer",
+        "message"
+      ]
+    },
+    {
+      "scope": "submission_groups:read",
+      "concepts": [
+        "submission_group",
+        "case",
+        "case_document"
+      ]
+    },
+    {
+      "scope": "submission_groups:write",
+      "concepts": [
+        "submission_group"
+      ]
+    },
+    {
+      "scope": "deals:read",
+      "concepts": [
+        "pipeline",
+        "deal"
+      ]
+    },
+    {
+      "scope": "deals:write",
+      "concepts": [
+        "deal"
+      ]
+    },
+    {
+      "scope": "tasks:read",
+      "concepts": [
+        "task"
+      ]
+    },
+    {
+      "scope": "tasks:write",
+      "concepts": [
+        "task"
+      ]
+    },
+    {
+      "scope": "templates:read",
+      "concepts": [
+        "message_template"
+      ]
+    },
+    {
+      "scope": "calls:read",
+      "concepts": [
+        "call"
+      ]
+    },
+    {
+      "scope": "calls:transcripts",
+      "concepts": [
+        "call_transcript"
+      ]
+    },
+    {
+      "scope": "calls:coaching",
+      "concepts": [
+        "call"
+      ]
+    },
+    {
+      "scope": "members:read",
+      "concepts": [
+        "member"
+      ]
+    }
+  ],
   "tables": [
     {
       "name": "account_departments",

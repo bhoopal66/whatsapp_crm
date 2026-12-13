@@ -25,6 +25,15 @@ are **generated**, never edited by hand.
   Checked 2026-12-13 against a database rebuilt from all migrations:
   338/338 tables and 3,352/3,352 columns match, and every key it names
   exists.
+- **The app layer (`system.ts`).** Who acts (roles, customers, API keys,
+  the bot), the ways in, every AI caller's tools with the concepts they
+  read or change, the webhook events and the API scopes. Hand-written
+  and pinned by `system.test.ts` to the code it describes: the four
+  assistant registries (names and risk), the MCP server's
+  `registerTool` names, the Copilot's `READ_OPERATIONS`,
+  `WEBHOOK_EVENTS`, `API_SCOPES` and `ACCOUNT_ROLES`. A new tool, event
+  or scope fails that test until it is described here; then run
+  `npm run ontology`.
 - **Tables only.** Views are out of scope; they read the tables listed.
 - **Access text is a pointer**, not the rule: the SQL predicate it names
   decides, as everywhere else.

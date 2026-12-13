@@ -16,6 +16,18 @@ import {
   type Relation,
 } from './concepts';
 import type { OntologyColumn, OntologyTable } from './extract';
+import {
+  ACTORS,
+  EVENTS,
+  SCOPES,
+  SURFACES,
+  TOOLS,
+  type Actor,
+  type OntologyEvent,
+  type Surface,
+  type Tool,
+  type ToolSurface,
+} from './system';
 
 /** Tables outside the migrations that concepts may name. */
 export const EXTERNAL_TABLES: Readonly<Record<string, string[]>> = {
@@ -59,6 +71,11 @@ export interface Ontology {
     Omit<Concept, 'labelKey'> & { labels: Record<string, string> }
   >;
   relations: OntologyRelation[];
+  actors: Actor[];
+  surfaces: Surface[];
+  tools: Array<Tool & { surface: ToolSurface }>;
+  events: OntologyEvent[];
+  scopes: Array<{ scope: string; concepts: string[] }>;
   tables: Array<{
     name: string;
     schema?: string;
@@ -152,6 +169,32 @@ export function validate(input: BuildInput): string[] {
       problems.push(`relation "${label}": ${r.via} does not exist`);
     }
   }
+
+  const surfaces = new Set(SURFACES.map((s) => s.id));
+  for (const [surface, tools] of Object.entries(TOOLS)) {
+    if (!surfaces.has(surface)) problems.push(`tools name surface ${surface}`);
+    for (const t of tools) {
+      for (const c of t.concepts) {
+        if (!ids.has(c))
+          problems.push(`tool ${surface}.${t.name}: no concept ${c}`);
+      }
+      for (const table of t.tables ?? []) {
+        if (!byKey.has(table))
+          problems.push(`tool ${surface}.${t.name}: no table ${table}`);
+      }
+      if (!t.concepts.length && !t.tables?.length)
+        problems.push(`tool ${surface}.${t.name} names no concept or table`);
+    }
+  }
+  for (const e of EVENTS) {
+    if (!ids.has(e.concept))
+      problems.push(`event ${e.name}: no concept ${e.concept}`);
+  }
+  for (const [scope, concepts] of Object.entries(SCOPES)) {
+    for (const c of concepts) {
+      if (!ids.has(c)) problems.push(`scope ${scope}: no concept ${c}`);
+    }
+  }
   return problems;
 }
 
@@ -198,6 +241,16 @@ export function buildOntology(input: BuildInput): Ontology {
     relations: RELATIONS.map((r) => ({
       ...r,
       enforcement: enforcement(r, byKey),
+    })),
+    actors: [...ACTORS],
+    surfaces: [...SURFACES],
+    tools: (Object.keys(TOOLS) as ToolSurface[]).flatMap((surface) =>
+      TOOLS[surface].map((t) => ({ surface, ...t }))
+    ),
+    events: [...EVENTS],
+    scopes: Object.entries(SCOPES).map(([scope, concepts]) => ({
+      scope,
+      concepts: [...concepts],
     })),
     tables: input.tables.map((t) => {
       const key = tableKey(t);
@@ -367,6 +420,8 @@ export function renderMarkdown(o: Ontology): string {
     );
   }
 
+  renderSystem(o, p);
+
   const locales = [...new Set(o.concepts.flatMap((c) => Object.keys(c.labels)))]
     .filter((l) => l !== 'en')
     .sort();
@@ -387,6 +442,85 @@ export function renderMarkdown(o: Ontology): string {
     ''
   );
   return out.join('\n');
+}
+
+/** Who acts, the ways in, which AI tool reaches which concept, events. */
+function renderSystem(o: Ontology, p: (...lines: string[]) => void): void {
+  const concept = new Map(o.concepts.map((c) => [c.id, c]));
+  const name = (id: string) => concept.get(id)?.name ?? id;
+  const toolSurfaces = [...new Set(o.tools.map((t) => t.surface))];
+  const surfaceName = (id: string) =>
+    o.surfaces.find((s) => s.id === id)?.name ?? id;
+
+  p(
+    '## Who acts on the CRM',
+    '',
+    'People in a role, customers, outside systems on an API key, and the AI bot.',
+    'Defined in `src/lib/ontology/system.ts`; the roles match `ACCOUNT_ROLES`.',
+    '',
+    '| Actor | Kind | What they do |',
+    '| --- | --- | --- |',
+    ...o.actors.map((a) => `| **${a.name}** | ${a.kind} | ${esc(a.summary)} |`),
+    '',
+    '## Ways in',
+    '',
+    '| Way in | Kind | What it is | Rules |',
+    '| --- | --- | --- | --- |',
+    ...o.surfaces.map(
+      (s) =>
+        `| **${s.name}** | ${s.kind} | ${esc(s.summary)} | ${s.docs.map((x) => `[\`${x.split('/').pop()}\`](../../${x})`).join(', ')} |`
+    ),
+    '',
+    '## AI tools by concept',
+    '',
+    'Which concept each AI caller can read (R) or change (W), from the tool',
+    'lists its registry holds (`system.test.ts` pins them). An empty row is a',
+    'concept no AI caller can reach yet.',
+    '',
+    `| Concept | ${toolSurfaces.map(surfaceName).join(' | ')} |`,
+    `| --- | ${toolSurfaces.map(() => '---').join(' | ')} |`,
+    ...o.concepts.map((c) => {
+      const cells = toolSurfaces.map((s) => {
+        const ts = o.tools.filter(
+          (t) => t.surface === s && t.concepts.includes(c.id)
+        );
+        const rd = ts.some((t) => t.effect === 'read') ? 'R' : '';
+        const wr = ts.some((t) => t.effect === 'write') ? 'W' : '';
+        return rd + wr;
+      });
+      return `| ${c.name} | ${cells.join(' | ')} |`;
+    }),
+    '',
+    '<details><summary>Every AI tool</summary>',
+    '',
+    '| Caller | Tool | Effect | Risk | Concepts |',
+    '| --- | --- | --- | --- | --- |',
+    ...o.tools.map(
+      (t) =>
+        `| ${surfaceName(t.surface)} | \`${t.name}\` | ${t.effect} | ${t.risk ?? ''} | ${[...t.concepts.map(name), ...(t.tables ?? []).map((x) => `\`${x}\``)].join(', ')} |`
+    ),
+    '',
+    '</details>',
+    '',
+    '## Events',
+    '',
+    'What the CRM announces through outbound webhooks (`WEBHOOK_EVENTS`).',
+    '',
+    '| Event | Concept | Meaning |',
+    '| --- | --- | --- |',
+    ...o.events.map(
+      (e) => `| \`${e.name}\` | ${name(e.concept)} | ${esc(e.summary)} |`
+    ),
+    '',
+    '## Public API scopes',
+    '',
+    '| Scope | Concepts |',
+    '| --- | --- |',
+    ...o.scopes.map(
+      (s) => `| \`${s.scope}\` | ${s.concepts.map(name).join(', ')} |`
+    ),
+    ''
+  );
 }
 
 function slug(s: string): string {

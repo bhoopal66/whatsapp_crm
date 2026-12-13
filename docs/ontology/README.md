@@ -783,6 +783,228 @@ Rules: [`shell-and-reports.md`](../../docs/agents/shell-and-reports.md)
 
 </details>
 
+## Who acts on the CRM
+
+People in a role, customers, outside systems on an API key, and the AI bot.
+Defined in `src/lib/ontology/system.ts`; the roles match `ACCOUNT_ROLES`.
+
+| Actor | Kind | What they do |
+| --- | --- | --- |
+| **Superadmin** | role | Runs the workspace: members, settings, AI switches, privacy export and erase. |
+| **Admin** | role | Manages members, settings and reports; owners and admins alone use Copilot. |
+| **Team leader** | role | Sees the team view of chats and contacts and reviews new agents' work. |
+| **Agent** | role | Works assigned chats, deals, tasks and cases; can use the assistants. |
+| **Viewer** | role | Reads what the role ladder allows; changes nothing. |
+| **Bank guest** | role | A partner bank's login: team chat and deal rooms only, no account-wide data. |
+| **Customer** | person | A contact who writes on WhatsApp, calls, or fills the web form; never signs in. |
+| **API key** | system | An outside system, MCP client or the Copilot, limited to its `<resource>:<action>` scopes. |
+| **AI bot** | system | Replies to customers from the knowledge base and hands the chat to a person. |
+
+## Ways in
+
+| Way in | Kind | What it is | Rules |
+| --- | --- | --- | --- |
+| **WhatsApp gateways** | channel | Meta Cloud API, Whapi and OpenWA: chats, groups and delivery status. | [`whatsapp-connection.md`](../../docs/agents/whatsapp-connection.md) |
+| **Phone system** | channel | Yeastar PBX: calls, recordings and transcripts. | [`pbx.md`](../../docs/agents/pbx.md) |
+| **Web form** | channel | A public form that opens a contact and a chat. | [`web-form.md`](../../docs/web-form.md) |
+| **Inbound hooks** | api | Compass and OpenDesk sales post signed events in. | [`compass.md`](../../docs/agents/compass.md), [`opendesk.md`](../../docs/agents/opendesk.md) |
+| **Dashboard** | screen | The screens in `nav-items.ts`, guarded by role per module. | [`shell-and-reports.md`](../../docs/agents/shell-and-reports.md) |
+| **Public API v1** | api | Versioned REST under /api/v1, API keys with scopes, rate-limited. | [`public-api.md`](../../docs/public-api.md) |
+| **Outbound webhooks** | api | Signed events to registered endpoints, at most once. | [`outbound-webhooks.md`](../../docs/agents/outbound-webhooks.md) |
+| **MCP server** | ai | taamul-connect-mcp: tools for outside AI agents, a thin client of v1. | [`mcp.md`](../../docs/mcp.md) |
+| **Copilot** | ai | A separate agent on a read-only v1 key; owners and admins only. | [`copilot.md`](../../docs/agents/copilot.md) |
+| **Staff assistant** | ai | Ctrl+K question box: read tools only, the caller’s own access. | [`staff-assistant.md`](../../docs/agents/staff-assistant.md) |
+| **Inbox Assistant** | ai | Chat panel: reads the chat and suggests tags, tasks, notes; every write waits for the person. | [`assistant-safety.md`](../../docs/agents/assistant-safety.md) |
+| **Case Assistant** | ai | Case page panel: reads facts, moves a stage (never to a final one), adds a note. | [`assistant-safety.md`](../../docs/agents/assistant-safety.md) |
+| **Call Assistant** | ai | Call transcript panel: reads the masked call, creates a follow-up task. | [`assistant-safety.md`](../../docs/agents/assistant-safety.md) |
+| **AI bot** | ai | Auto-reply on the knowledge base, with deterministic hand-off gates and a spend cap. | [`ai.md`](../../docs/agents/ai.md) |
+
+## AI tools by concept
+
+Which concept each AI caller can read (R) or change (W), from the tool
+lists its registry holds (`system.test.ts` pins them). An empty row is a
+concept no AI caller can reach yet.
+
+| Concept | MCP server | Copilot | Staff assistant | Inbox Assistant | Case Assistant | Call Assistant |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workspace | R | R |  |  |  |  |
+| Login | W |  |  | W |  |  |
+| Member | R |  |  |  |  |  |
+| Team |  |  |  |  |  |  |
+| Department |  |  |  |  |  |  |
+| Contact | RW | R | R |  |  |  |
+| Contact tag |  |  |  |  |  |  |
+| Custom field |  |  |  |  |  |  |
+| Consent event |  |  |  |  |  |  |
+| WhatsApp number |  |  |  |  |  |  |
+| Conversation | RW | R | R | RW |  |  |
+| Message | RW | R | R | R |  |  |
+| Chat tag | RW |  |  | W |  |  |
+| Message template | R |  |  |  |  |  |
+| Chat note |  |  |  | W |  |  |
+| Coordinator share |  |  |  |  |  |  |
+| Pipeline | R |  |  |  |  |  |
+| Pipeline stage | R |  |  |  |  |  |
+| Deal | RW |  |  |  |  |  |
+| Broadcast | RW |  |  |  |  |  |
+| Bank |  |  |  |  |  |  |
+| Submission group |  | R |  |  |  |  |
+| Case |  | R | R |  | RW |  |
+| Case task |  |  |  |  |  |  |
+| Case document |  | R | R |  |  |  |
+| Case file |  |  |  |  |  |  |
+| Case note |  |  |  |  | W |  |
+| SLA timer |  |  |  |  |  |  |
+| Coordinator |  |  |  |  |  |  |
+| Bank workspace |  |  |  |  |  |  |
+| Desk company |  |  |  |  |  |  |
+| Desk application |  |  |  |  |  |  |
+| Intake item |  |  |  |  |  |  |
+| Customer document |  |  |  |  |  |  |
+| Work group |  |  |  |  |  |  |
+| Deal room |  |  |  |  |  |  |
+| Bank guest access |  |  |  |  |  |  |
+| Team chat channel |  |  |  |  |  |  |
+| Team chat message |  |  |  |  |  |  |
+| Call | R |  |  |  |  | R |
+| Call recording |  |  |  |  |  |  |
+| Call transcript | R |  |  |  |  | R |
+| Agent review |  |  |  |  |  |  |
+| Task | RW |  | R | W |  | W |
+| Calendar event |  |  |  |  |  |  |
+| Meeting |  |  |  |  |  |  |
+| Note taker session |  |  |  |  |  |  |
+| Automation |  |  |  |  |  |  |
+| Flow |  |  |  |  |  |  |
+| Flow run |  |  |  |  |  |  |
+| Journey |  |  |  |  |  |  |
+| Staff alert rule |  |  |  |  |  |  |
+| AI agent |  |  |  |  |  |  |
+| Knowledge document |  |  |  |  |  |  |
+| Memory item |  |  | R |  |  |  |
+| Vault item |  |  |  |  |  |  |
+| Brain item |  |  |  | RW |  |  |
+| HR chat |  |  |  |  |  |  |
+| HR line |  |  |  |  |  |  |
+| API key | R | R |  |  |  |  |
+| Webhook endpoint |  |  |  |  |  |  |
+| Compass customer |  |  |  |  |  |  |
+| Privacy request |  |  |  |  |  |  |
+
+<details><summary>Every AI tool</summary>
+
+| Caller | Tool | Effect | Risk | Concepts |
+| --- | --- | --- | --- | --- |
+| MCP server | `whoami` | read |  | API key, Workspace |
+| MCP server | `list_contacts` | read |  | Contact |
+| MCP server | `get_contact` | read |  | Contact |
+| MCP server | `list_conversations` | read |  | Conversation |
+| MCP server | `get_conversation` | read |  | Conversation |
+| MCP server | `list_messages` | read |  | Message |
+| MCP server | `list_broadcasts` | read |  | Broadcast |
+| MCP server | `get_broadcast` | read |  | Broadcast |
+| MCP server | `list_pipelines` | read |  | Pipeline, Pipeline stage |
+| MCP server | `list_deals` | read |  | Deal |
+| MCP server | `get_deal` | read |  | Deal |
+| MCP server | `list_calls` | read |  | Call |
+| MCP server | `get_call` | read |  | Call |
+| MCP server | `get_call_transcript` | read |  | Call transcript |
+| MCP server | `get_call_analysis` | read |  | Call |
+| MCP server | `list_chat_tags` | read |  | Chat tag |
+| MCP server | `list_members` | read |  | Member |
+| MCP server | `list_tasks` | read |  | Task |
+| MCP server | `get_task` | read |  | Task |
+| MCP server | `list_templates` | read |  | Message template |
+| MCP server | `send_message` | write |  | Message, Conversation |
+| MCP server | `send_broadcast` | write |  | Broadcast |
+| MCP server | `create_contact` | write |  | Contact |
+| MCP server | `update_contact` | write |  | Contact |
+| MCP server | `record_opt_out` | write |  | Contact |
+| MCP server | `set_chat_tag` | write |  | Conversation, Chat tag |
+| MCP server | `assign_conversation` | write |  | Conversation, Login |
+| MCP server | `create_task` | write |  | Task |
+| MCP server | `update_task` | write |  | Task |
+| MCP server | `create_deal` | write |  | Deal |
+| MCP server | `update_deal` | write |  | Deal |
+| Copilot | `whoami` | read |  | API key, Workspace |
+| Copilot | `listContacts` | read |  | Contact |
+| Copilot | `getContact` | read |  | Contact |
+| Copilot | `listConversations` | read |  | Conversation |
+| Copilot | `getConversation` | read |  | Conversation |
+| Copilot | `listMessages` | read |  | Message |
+| Copilot | `getSubmissionGroup` | read |  | Submission group |
+| Copilot | `getCaseStages` | read |  | Case |
+| Copilot | `getCaseDocuments` | read |  | Case document |
+| Staff assistant | `search_contacts` | read | READ | Contact |
+| Staff assistant | `get_contact` | read | READ | Contact, Conversation |
+| Staff assistant | `get_case_status` | read | READ | Case, Case document |
+| Staff assistant | `list_missing_documents` | read | READ | Case document |
+| Staff assistant | `list_my_tasks` | read | READ | Task |
+| Staff assistant | `get_chat_summary` | read | READ | Conversation, Message |
+| Staff assistant | `search_knowledge` | read | READ | `kb_entries` |
+| Staff assistant | `search_notes` | read | READ | Memory item |
+| Inbox Assistant | `chat_read` | read | READ | Conversation, Message |
+| Inbox Assistant | `brain_search` | read | READ | Brain item |
+| Inbox Assistant | `chat_set_tag` | write | WRITE | Conversation, Chat tag |
+| Inbox Assistant | `chat_create_task` | write | WRITE | Task |
+| Inbox Assistant | `chat_assign` | write | WRITE | Conversation, Login |
+| Inbox Assistant | `chat_add_note` | write | WRITE | Chat note |
+| Inbox Assistant | `brain_remember` | write | WRITE | Brain item |
+| Case Assistant | `case_read` | read | READ | Case |
+| Case Assistant | `case_move_stage` | write | WRITE | Case |
+| Case Assistant | `case_add_note` | write | WRITE | Case note |
+| Call Assistant | `call_read` | read | READ | Call, Call transcript |
+| Call Assistant | `call_create_task` | write | WRITE | Task |
+
+</details>
+
+## Events
+
+What the CRM announces through outbound webhooks (`WEBHOOK_EVENTS`).
+
+| Event | Concept | Meaning |
+| --- | --- | --- |
+| `message.received` | Message | An inbound WhatsApp message landed. |
+| `message.status_updated` | Message | A sent message was delivered or read. |
+| `conversation.created` | Conversation | A new chat was opened for a contact. |
+| `contact.opted_out` | Contact | A contact opted out of messages. |
+| `submission_group.ready` | Submission group | The WhatsApp group of a submission exists. |
+| `submission_group.failed` | Submission group | Creating that group failed; it is retried. |
+| `submission_group.ended` | Submission group | A submission group ended. |
+| `case.lead_created` | Case | A lead (a case with no submission yet) was opened. |
+| `case.stage_changed` | Case | A case moved stage, in the CRM or from Compass. |
+| `case.file_ready` | Case | A case became File ready. |
+
+## Public API scopes
+
+| Scope | Concepts |
+| --- | --- |
+| `messages:send` | Message |
+| `messages:read` | Message |
+| `contacts:read` | Contact |
+| `contacts:write` | Contact |
+| `contacts:opt_out` | Contact, Consent event |
+| `conversations:read` | Conversation |
+| `conversations:assign` | Conversation |
+| `conversations:tag` | Conversation, Chat tag |
+| `broadcasts:send` | Broadcast |
+| `broadcasts:read` | Broadcast |
+| `webhooks:manage` | Webhook endpoint |
+| `compass_contacts:read` | Compass customer |
+| `compass_contacts:write` | Compass customer |
+| `compass_notifications:send` | Compass customer, Message |
+| `submission_groups:read` | Submission group, Case, Case document |
+| `submission_groups:write` | Submission group |
+| `deals:read` | Pipeline, Deal |
+| `deals:write` | Deal |
+| `tasks:read` | Task |
+| `tasks:write` | Task |
+| `templates:read` | Message template |
+| `calls:read` | Call |
+| `calls:transcripts` | Call transcript |
+| `calls:coaching` | Call |
+| `members:read` | Member |
+
 ## Glossary
 
 The UI wording comes from the message catalogues (`messages/*.json`);
