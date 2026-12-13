@@ -2272,8 +2272,9 @@ jobs:
       # agent_tool_trust_set() (a team leader, an agent, anon and another
       # workspace cannot) and raises it to 'auto' only with 20 decided
       # proposals in 90 days, 95% approved, and never a never-auto tool;
-      # proposals are created, marked and expired by the service role
-      # only, decided through agent_proposal_decide() by the assignee, an
+      # proposals are created, claimed (approved -> running, once),
+      # released, marked (only from running) and expired by the service
+      # role only, decided through agent_proposal_decide() by the assignee, an
       # admin or a team leader who reads the case (no approve on
       # 'suggest', nothing once decided or expired), and read by those
       # people only, never a bank guest or another workspace. Rolled back.

@@ -377,7 +377,9 @@ describe('decideProposal', () => {
 
 // ---------- run ----------
 
-const GATE_OK: Record<string, Answer> = {
+const GATE_OK: Record<string, Answer | Answer[]> = {
+  agent_proposal_claim: { data: true },
+  agent_proposal_release: { data: true },
   assist_pending_request: { data: [{ id: PENDING, nonce: NONCE }] },
   assist_pending_confirm: { data: true },
   assist_pending_consume: { data: true },
@@ -398,7 +400,10 @@ function proposal(over: Row = {}): Row {
   };
 }
 
-function runWith(row: Row | null, script: Record<string, Answer> = GATE_OK) {
+function runWith(
+  row: Row | null,
+  script: Record<string, Answer | Answer[]> = GATE_OK
+) {
   const user = new FakeClient();
   user.tables.agent_proposals = row ? [row] : [];
   const admin = new FakeClient({ ...script });
@@ -428,6 +433,7 @@ describe('runApprovedProposal', () => {
     });
     expect(user.reads).toEqual(['agent_proposals']);
     expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
       'assist_pending_request',
       'assist_pending_confirm',
       'assist_pending_consume',
@@ -502,7 +508,10 @@ describe('runApprovedProposal', () => {
       recorded: true,
     });
     expect(anyHandlerTouched()).toBe(false);
-    expect(admin.rpcNames()).toEqual(['agent_proposal_mark']);
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'agent_proposal_mark',
+    ]);
     expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
       p_status: 'failed',
       p_error_code: 'HASH_MISMATCH',
@@ -570,6 +579,51 @@ describe('runApprovedProposal', () => {
     });
     expect(anyHandlerTouched()).toBe(false);
     expect(admin.rpcNames()).not.toContain('agent_proposal_mark');
+    // Given back (running -> approved), so the decider can try again.
+    expect(admin.rpcArgs('agent_proposal_release')).toEqual([
+      { p_id: PROPOSAL },
+    ]);
+  });
+
+  it('claims before the gate: a second run of the same proposal never reaches the handler', async () => {
+    // Both runs read the row as approved (as two concurrent requests
+    // would); the claim (approved -> running) lets only one through.
+    const { admin, run } = runWith(proposal(), {
+      ...GATE_OK,
+      agent_proposal_claim: [{ data: true }, { data: false }],
+    });
+    const outcomes = await Promise.all([run(), run()]);
+    expect(outcomes).toContainEqual({
+      status: 'executed',
+      result: { table: 'case_notes', id: 'note-1' },
+      recorded: true,
+    });
+    expect(outcomes).toContainEqual({
+      status: 'refused',
+      code: 'NOT_APPROVED',
+    });
+    expect(m.addNote).toHaveBeenCalledTimes(1);
+    expect(admin.rpcArgs('agent_proposal_claim')).toEqual([
+      { p_id: PROPOSAL },
+      { p_id: PROPOSAL },
+    ]);
+    expect(
+      admin.rpcNames().filter((n) => n === 'assist_pending_request')
+    ).toHaveLength(1);
+    expect(admin.rpcNames()).not.toContain('agent_proposal_release');
+  });
+
+  it('runs nothing when the claim cannot be made', async () => {
+    const { admin, run } = runWith(proposal(), {
+      ...GATE_OK,
+      agent_proposal_claim: { error: { message: 'down' } },
+    });
+    await expect(run()).resolves.toEqual({
+      status: 'refused',
+      code: 'UNAVAILABLE',
+    });
+    expect(anyHandlerTouched()).toBe(false);
+    expect(admin.rpcNames()).toEqual(['agent_proposal_claim']);
   });
 
   it('says so when the run happened but could not be recorded', async () => {

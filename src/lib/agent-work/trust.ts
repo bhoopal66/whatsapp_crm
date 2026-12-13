@@ -41,9 +41,9 @@ const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 
 /**
  * A tool's proposals over the last `RAISE_RULE.windowDays` in one
- * workspace: decided = approved + rejected + executed + failed;
- * approved = approved + executed + failed (a failed run was still
- * approved by a person).
+ * workspace: decided = approved + running + rejected + executed +
+ * failed; approved = approved + running + executed + failed (a failed
+ * run was still approved by a person).
  */
 export interface TrustRecord {
   decided: number;

@@ -50,8 +50,15 @@ numbers live in one SQL function and one TS constant, compared by test.
 
 ## Proposal lifecycle
 
-`proposed` → `approved` → `executed` | `failed`; `proposed` →
-`rejected` | `expired` (after 7 days, swept by the automations cron).
+`proposed` → `approved` → `running` → `executed` | `failed`;
+`proposed` → `rejected` | `expired` (after 7 days, swept by the
+automations cron). `running` is the executor's claim
+(`agent_proposal_claim`, service role: approved → running in one
+`UPDATE … WHERE status = 'approved'`), so a proposal runs at most once
+however many requests race for it; `agent_proposal_mark` moves only
+`running` → `executed` | `failed`; `agent_proposal_release` gives a
+claim back (running → approved). A `running` proposal counts as
+decided and approved in the raise rule.
 Written by the service role (agents run server-side) through
 `agent_proposal_create`; people decide only through
 `agent_proposal_decide`. Readable by the assignee, owners/admins, and
@@ -68,9 +75,14 @@ decider, in their active workspace, loaded through their own client.
 Stored arguments that no longer hash to `action_hash` (or that the
 parser refuses) are marked `failed` (`HASH_MISMATCH`, `BAD_ARGS`) and
 nothing runs; a handler's refusal is marked `failed` with its code in
-upper case (`CHANGED`, `REFUSED`, `NOT_FOUND`, `BAD_ARGS`, `FAILED`). A
-gate refusal before the handler ran (rate limit, pending cap, a lost
-confirm) leaves it `approved`, so the decider can try again.
+upper case (`CHANGED`, `REFUSED`, `NOT_FOUND`, `BAD_ARGS`, `FAILED`). It
+claims the proposal after those reads and before anything else; a claim
+that fails is `NOT_APPROVED` and nothing runs (a second run of the same
+proposal never reaches the handler; pinned by a test). A gate refusal
+before the handler ran (rate limit, pending cap, a lost confirm) releases
+the claim, so it is `approved` again and the decider can try again. A run
+that breaks after the claim in an unexpected way (`UNAVAILABLE`) leaves
+it `running`: it may have reached the handler, so it never runs again.
 
 On `executed`, the proposal records the row it produced
 (`result_table`, `result_id`): `case_notes` for `case_add_note`,

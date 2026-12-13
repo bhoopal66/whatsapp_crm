@@ -14,7 +14,9 @@
  *    level ('auto' included: phase 1 has no executor; a test pins it).
  *  - `runApprovedProposal` runs only a proposal the caller approved, in
  *    their active workspace, whose stored {tool, args} still hash to the
- *    proposal's action_hash; and only through the gate: the action is
+ *    proposal's action_hash; at most once (it claims the proposal,
+ *    approved -> running, before the gate, and a second run's claim
+ *    fails); and only through the gate: the action is
  *    held (`router.execute`), confirmed with a HumanOrigin minted from
  *    the approver's session (as POST /api/assist/pending/[id] does), and
  *    run with its pending id (`runConfirmedCaseAction`), so the confirm,
@@ -257,7 +259,11 @@ export async function decideProposal(
 
 // ---------- run ----------
 
-/** Nothing ran and the proposal is unchanged (a retry may succeed). */
+/**
+ * Nothing ran. The proposal is unchanged (a retry may succeed), except
+ * UNAVAILABLE after the claim: a run that broke there may have reached
+ * the handler, so the proposal stays 'running' and never runs again.
+ */
 export type RunRefusal =
   | 'NOT_FOUND'
   | 'NOT_APPROVED'
@@ -334,6 +340,36 @@ function resultRow(
   };
 }
 
+/**
+ * Claim an approved proposal (agent_proposal_claim: approved -> running
+ * in one statement). true only for the one call that moved it.
+ */
+async function claim(
+  admin: SupabaseClient,
+  id: string
+): Promise<'claimed' | 'taken' | 'error'> {
+  const { data, error } = await admin.rpc('agent_proposal_claim', { p_id: id });
+  if (error) return 'error';
+  return data === true ? 'claimed' : 'taken';
+}
+
+/**
+ * Give a claimed proposal back (running -> approved) after the gate
+ * refused before the handler ran, so the decider can try again.
+ */
+async function release(admin: SupabaseClient, id: string): Promise<void> {
+  try {
+    const { error } = await admin.rpc('agent_proposal_release', { p_id: id });
+    if (error)
+      console.error(
+        `[agent-work] proposal ${id}: not released:`,
+        sqlCode(error) ?? error.code ?? 'error'
+      );
+  } catch {
+    console.error(`[agent-work] proposal ${id}: not released`);
+  }
+}
+
 async function mark(
   admin: SupabaseClient,
   id: string,
@@ -377,9 +413,12 @@ interface ProposalRow {
 /**
  * Run a proposal the caller approved, as the caller, through the gate.
  * Loads it through the caller's client (RLS), then refuses unless it is
- * 'approved', decided by the caller and in their active workspace. A
- * stored {tool, args} that no longer hashes to action_hash, or that the
- * parser refuses, is marked failed and nothing runs.
+ * 'approved', decided by the caller and in their active workspace. Then
+ * claims it (approved -> running): a claim that fails (another run got
+ * there first) is NOT_APPROVED and nothing runs. A stored {tool, args}
+ * that no longer hashes to action_hash, or that the parser refuses, is
+ * marked failed and nothing runs. A gate refusal before the handler ran
+ * gives the claim back (running -> approved).
  */
 export async function runApprovedProposal(
   input: RunApprovedProposalInput
@@ -406,6 +445,11 @@ export async function runApprovedProposal(
     const tool = p.tool;
     if (!isQueueTool(tool))
       return { status: 'refused', code: 'NOT_EXECUTABLE' };
+
+    // Claimed before anything is held or run: of two runs, one goes on.
+    const claimed = await claim(admin, p.id);
+    if (claimed === 'error') return { status: 'refused', code: 'UNAVAILABLE' };
+    if (claimed === 'taken') return { status: 'refused', code: 'NOT_APPROVED' };
 
     // The exact action the person approved, before anything is held or run.
     if (actionHash(tool, p.args) !== p.action_hash) {
@@ -442,12 +486,14 @@ export async function runApprovedProposal(
       held.status === 'needs_confirmation'
         ? assist.nonces.get(held.pendingId)
         : undefined;
-    if (held.status !== 'needs_confirmation' || !nonce)
+    if (held.status !== 'needs_confirmation' || !nonce) {
+      await release(admin, p.id);
       return {
         status: 'refused',
         code: 'GATE_REFUSED',
         reason: held.status === 'denied' ? held.reason : 'NOT_HELD',
       };
+    }
 
     // 2. Confirmed by the approver: the HumanOrigin is minted from their
     //    session here, exactly as POST /api/assist/pending/[id] does.
@@ -460,12 +506,14 @@ export async function runApprovedProposal(
       held.pendingId,
       nonce
     );
-    if (!confirmed.ok)
+    if (!confirmed.ok) {
+      await release(admin, p.id);
       return {
         status: 'refused',
         code: 'GATE_REFUSED',
         reason: confirmed.reason,
       };
+    }
 
     // 3. Run with the pending id: the gate consumes it (same person,
     //    workspace, tool and argument hash, once) before the handler runs.
@@ -490,6 +538,8 @@ export async function runApprovedProposal(
         recorded: await mark(admin, p.id, 'failed', code, null),
       };
     }
+    // Denied at the consume, before the handler ran.
+    await release(admin, p.id);
     return {
       status: 'refused',
       code: 'GATE_REFUSED',

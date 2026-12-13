@@ -15,8 +15,11 @@
 -- and a team leader who reads the case decide; an unrelated agent, the
 -- owner of another workspace and anon cannot; approve is refused on a
 -- 'suggest' tool (reject is not); a decided or expired proposal cannot
--- be decided. agent_proposal_expire sweeps; agent_proposal_mark moves
--- only an approved proposal to executed or failed. RLS: the assignee,
+-- be decided. agent_proposal_expire sweeps; agent_proposal_claim
+-- (service role only) moves an approved proposal to running exactly once
+-- and nothing else; agent_proposal_release gives a running one back;
+-- agent_proposal_mark moves only a running proposal to executed or
+-- failed (an approved one that was never claimed is refused). RLS: the assignee,
 -- admins and readers of the case see a proposal; an agent who neither
 -- reads the case nor is its assignee sees nothing, nor does a bank
 -- guest or another workspace; no client writes either table.
@@ -339,15 +342,44 @@ BEGIN
   r := pg_temp.aw_try('service_role', NULL, format(
     'SELECT public.agent_proposal_mark(%L, ''approved'', NULL, NULL, NULL)', p1));
   n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 22023%', 'mark took a status other than executed or failed (' || r || ')');
+  -- Claiming: approved -> running, once; the service role's only.
   r := pg_temp.aw_try('service_role', NULL, format(
     'SELECT public.agent_proposal_mark(%L, ''executed'', NULL, ''case_stage_history'', ''1'')', p1));
-  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'executed', 'an approved proposal could not be marked executed (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 55000%AGENT_PROPOSAL_NOT_APPROVED%', 'an unclaimed approved proposal was marked (' || r || ')');
+  r := pg_temp.aw_try('authenticated', u_amk, format('SELECT public.agent_proposal_claim(%L)::text', p1));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 42501%', 'the decider claimed a proposal directly (' || r || ')');
+  r := pg_temp.aw_try('authenticated', u_aadm, format('SELECT public.agent_proposal_release(%L)::text', p1));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 42501%', 'an admin released a proposal (' || r || ')');
+  r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_claim(%L)::text', p2));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'false', 'a rejected proposal was claimed (' || r || ')');
+  r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_claim(%L)::text', p5));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'false', 'a proposed proposal was claimed (' || r || ')');
+  r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_claim(%L)::text', p1));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'true', 'an approved proposal could not be claimed (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(pg_temp.aw_row(p1) = 'running/' || u_amk || '/false', 'after the claim: ' || pg_temp.aw_row(p1));
+  r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_claim(%L)::text', p1));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'false', 'a running proposal was claimed a second time (' || r || ')');
+  r := pg_temp.aw_try('authenticated', u_amk, format('SELECT public.agent_proposal_decide(%L, true)', p1));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 55000%AGENT_PROPOSAL_DECIDED%', 'a running proposal was decided again (' || r || ')');
+  r := pg_temp.aw_try('service_role', NULL, format(
+    'SELECT public.agent_proposal_mark(%L, ''executed'', NULL, ''case_stage_history'', ''1'')', p1));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'executed', 'a running proposal could not be marked executed (' || r || ')');
   n := n + 1; failed := failed || pg_temp.aw_ok(pg_temp.aw_row(p1) = 'executed/' || u_amk || '/true'
     AND (SELECT result_table = 'case_stage_history' AND result_id = '1' FROM agent_proposals WHERE id = p1),
     'after executed: ' || pg_temp.aw_row(p1));
   r := pg_temp.aw_try('service_role', NULL, format(
     'SELECT public.agent_proposal_mark(%L, ''failed'', ''HANDLER_ERROR'', NULL, NULL)', p1));
   n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 55000%', 'an executed proposal was marked again (' || r || ')');
+  -- Released: running -> approved, so the decider can try again.
+  r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_release(%L)::text', p3));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'false', 'an approved (unclaimed) proposal was released (' || r || ')');
+  r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_claim(%L)::text', p3));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'true', 'p3 could not be claimed (' || r || ')');
+  r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_release(%L)::text', p3));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'true', 'a running proposal could not be released (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(pg_temp.aw_row(p3) = 'approved/' || u_aadm || '/false', 'after the release: ' || pg_temp.aw_row(p3));
+  r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_claim(%L)::text', p3));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'true', 'a released proposal could not be claimed again (' || r || ')');
   r := pg_temp.aw_try('service_role', NULL, format(
     'SELECT public.agent_proposal_mark(%L, ''failed'', NULL, NULL, NULL)', p3));
   n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 23514%', 'a failed run without an error code was taken (' || r || ')');
@@ -406,6 +438,11 @@ BEGIN
     AND has_function_privilege('service_role',
       'public.agent_proposal_create(uuid, text, text, jsonb, text, text, uuid, uuid, text, uuid, timestamptz)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.agent_proposal_mark(uuid, text, text, text, text)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'public.agent_proposal_claim(uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.agent_proposal_claim(uuid)', 'EXECUTE')
+    AND has_function_privilege('service_role', 'public.agent_proposal_claim(uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'public.agent_proposal_release(uuid)', 'EXECUTE')
+    AND has_function_privilege('service_role', 'public.agent_proposal_release(uuid)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.agent_proposal_expire()', 'EXECUTE')
     AND NOT has_table_privilege('authenticated', 'public.agent_tool_trust', 'INSERT')
     AND NOT has_table_privilege('authenticated', 'public.agent_proposals', 'UPDATE')

@@ -26,12 +26,18 @@
 --  4. agent_proposals: one exact {tool, args} an agent proposes (bound
 --     by the assistant gate's action_hash), on a record, with a short
 --     reason (at most 280 characters, redacted by the app before it is
---     stored), for one assignee. proposed -> approved -> executed |
---     failed; proposed -> rejected | expired (7 days at most). Read by
+--     stored), for one assignee. proposed -> approved -> running ->
+--     executed | failed; proposed -> rejected | expired (7 days at
+--     most). Read by
 --     the assignee, owners/admins and anyone who can read the case
 --     (case_rls_can_read), in the ACTIVE workspace only; no client
---     writes the table. agent_proposal_create, agent_proposal_mark and
---     agent_proposal_expire are the service role's; people decide only
+--     writes the table. agent_proposal_create, agent_proposal_claim,
+--     agent_proposal_release, agent_proposal_mark and
+--     agent_proposal_expire are the service role's: a run claims the
+--     proposal (approved -> running, once, so a second run of the same
+--     proposal never reaches the handler), gives it back on a gate
+--     refusal before the handler ran (running -> approved), and marks
+--     the outcome (running -> executed | failed). People decide only
 --     through agent_proposal_decide (the assignee, an owner/admin, or a
 --     team leader and up who can read the case; never approve on a
 --     'suggest' tool). Refusal codes: AGENT_PROPOSAL_INVALID,
@@ -200,7 +206,7 @@ CREATE TABLE IF NOT EXISTS public.agent_proposals (
   CONSTRAINT agent_proposals_reason_check CHECK (
     char_length(btrim(reason)) >= 1 AND char_length(reason) <= 280),
   CONSTRAINT agent_proposals_status_check CHECK (
-    status IN ('proposed', 'approved', 'rejected', 'expired', 'executed', 'failed')),
+    status IN ('proposed', 'approved', 'running', 'rejected', 'expired', 'executed', 'failed')),
   CONSTRAINT agent_proposals_expiry_check CHECK (
     expires_at > created_at AND expires_at <= created_at + interval '7 days'),
   -- Decided by a person exactly when it left 'proposed' other than by expiry.
@@ -221,7 +227,7 @@ CREATE TABLE IF NOT EXISTS public.agent_proposals (
 );
 
 COMMENT ON TABLE public.agent_proposals IS
-  'Agent work: one exact action an agent proposes for a person to approve or reject; ids, codes, the tool arguments and a short redacted reason. Written by the service role (agent_proposal_create / _mark / _expire) and agent_proposal_decide. Migration 428.';
+  'Agent work: one exact action an agent proposes for a person to approve or reject; ids, codes, the tool arguments and a short redacted reason. Written by the service role (agent_proposal_create / _claim / _release / _mark / _expire) and agent_proposal_decide. Migration 428.';
 
 CREATE INDEX IF NOT EXISTS agent_proposals_assignee_idx
   ON public.agent_proposals (assignee_user_id, status, created_at DESC);
@@ -349,9 +355,54 @@ END $$;
 REVOKE ALL ON FUNCTION public.agent_proposal_decide(uuid, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.agent_proposal_decide(uuid, boolean) TO authenticated;
 
--- The executor records the outcome of an approved proposal (service
+-- The executor claims an approved proposal before it runs anything
+-- (service role): approved -> running in one statement, so of two runs
+-- of the same proposal only one is answered true and reaches the gate.
+-- Returns whether this call claimed it.
+CREATE OR REPLACE FUNCTION public.agent_proposal_claim(p_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  UPDATE public.agent_proposals
+     SET status = 'running'
+   WHERE id = p_id AND status = 'approved'
+   RETURNING id INTO v_id;
+  RETURN v_id IS NOT NULL;
+END $$;
+
+REVOKE ALL ON FUNCTION public.agent_proposal_claim(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.agent_proposal_claim(uuid) TO service_role;
+
+-- The executor gives a claimed proposal back when the gate refused
+-- before the handler ran (service role): running -> approved, so the
+-- decider can try again. Returns whether it was given back.
+CREATE OR REPLACE FUNCTION public.agent_proposal_release(p_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  UPDATE public.agent_proposals
+     SET status = 'approved'
+   WHERE id = p_id AND status = 'running'
+   RETURNING id INTO v_id;
+  RETURN v_id IS NOT NULL;
+END $$;
+
+REVOKE ALL ON FUNCTION public.agent_proposal_release(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.agent_proposal_release(uuid) TO service_role;
+
+-- The executor records the outcome of a claimed proposal (service
 -- role): executed (with the row it produced, when there is one) or
--- failed (with an error code). Only from 'approved'. Returns the status.
+-- failed (with an error code). Only from 'running'. Returns the status.
 CREATE OR REPLACE FUNCTION public.agent_proposal_mark(
   p_id uuid, p_status text, p_error_code text, p_result_table text, p_result_id text)
 RETURNS text
@@ -367,8 +418,8 @@ BEGIN
       USING ERRCODE = '22023', HINT = 'AGENT_PROPOSAL_INVALID';
   END IF;
   SELECT * INTO v_row FROM public.agent_proposals p WHERE p.id = p_id FOR UPDATE;
-  IF NOT FOUND OR v_row.status <> 'approved' THEN
-    RAISE EXCEPTION 'AGENT_PROPOSAL_NOT_APPROVED: only an approved proposal is marked'
+  IF NOT FOUND OR v_row.status <> 'running' THEN
+    RAISE EXCEPTION 'AGENT_PROPOSAL_NOT_APPROVED: only a claimed (running) proposal is marked'
       USING ERRCODE = '55000', HINT = 'AGENT_PROPOSAL_NOT_APPROVED';
   END IF;
   -- The CHECKs refuse a failed run without a code, an executed one with
@@ -412,9 +463,10 @@ GRANT EXECUTE ON FUNCTION public.agent_proposal_expire() TO service_role;
 -- 'ask' and 'suggest' are always allowed. 'auto' never for a tool in
 -- agent_tool_never_auto(), and otherwise only with the track record of
 -- agent_trust_raise_rule(): over its window, at least min_decided
--- proposals of the tool decided by a person (approved, rejected,
--- executed, failed) and at least min_approved_ratio of them approved
--- (approved, executed, failed: a failed run was still approved).
+-- proposals of the tool decided by a person (approved, running,
+-- rejected, executed, failed) and at least min_approved_ratio of them
+-- approved (approved, running, executed, failed: a failed run was still
+-- approved).
 CREATE OR REPLACE FUNCTION public.agent_tool_trust_set(p_tool text, p_level text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -443,8 +495,8 @@ BEGIN
         USING ERRCODE = '55000', HINT = 'AGENT_TRUST_NEVER_AUTO';
     END IF;
     SELECT * INTO v_rule FROM agent_trust_raise_rule();
-    SELECT count(*) FILTER (WHERE p.status IN ('approved', 'rejected', 'executed', 'failed')),
-           count(*) FILTER (WHERE p.status IN ('approved', 'executed', 'failed'))
+    SELECT count(*) FILTER (WHERE p.status IN ('approved', 'running', 'rejected', 'executed', 'failed')),
+           count(*) FILTER (WHERE p.status IN ('approved', 'running', 'executed', 'failed'))
       INTO v_decided, v_approved
       FROM public.agent_proposals p
      WHERE p.account_id = v_account AND p.tool = p_tool

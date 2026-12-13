@@ -16,7 +16,7 @@ and polish.
 
 - **Groundwork for Agent work**: agents that propose CRM changes for a person to approve. An agent proposes one exact action on a record (for a case: move its stage or add an internal note), with a short reason; the case's agent, else its coordinator, approves or rejects it. Superadmins and admins, and anyone who can read the case, see it too. A proposal not decided within 7 days expires. Nothing is sent to a customer, and nothing runs without a person in this release.
 - **Trust per tool, per workspace:** *suggest* (shown only; the person makes the change by hand), *ask* (the default: a person approves the exact action) or *auto*. A Superadmin or admin can lower a tool at any time, and raise it to *auto* only once it has a track record: at least 20 proposals decided in the last 90 days, at least 95% of them approved. Tools that send or are dangerous (sending messages, deleting or exporting contacts, changing roles, ending groups) can never be *auto*. *auto* is stored but behaves as *ask* until a later release.
-- The screens come with a later build; this release adds the tables and their functions only.
+- **An approved action runs at most once.** Approving claims the proposal (it shows as *running* while it runs), so two clicks or two open tabs never run it twice. If the safety check stops it before anything ran (for example the rate limit), it goes back to approved and can be tried again.
 - **Migration required:** `428_agent_work.sql` (apply after 427, before the new build is started). It is safe to run twice.
 
 ### Added: the change checker runs
