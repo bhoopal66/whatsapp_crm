@@ -495,4 +495,70 @@ describe('runChangeChecks', () => {
     expect(out.failed).toBe(2);
     expect(out.found).toBe(0);
   });
+
+  it('names the executed agent proposal that made the change; the maker stays the approver', async () => {
+    const db = seeded();
+    db.tables.agent_proposals = [
+      // Not executed, another workspace's, another row: none counts.
+      {
+        id: 'p-failed',
+        account_id: A,
+        agent: 'case_agent',
+        status: 'failed',
+        result_table: 'case_stage_history',
+        result_id: '7',
+      },
+      {
+        id: 'p-other',
+        account_id: B,
+        agent: 'case_agent',
+        status: 'executed',
+        result_table: 'case_stage_history',
+        result_id: '7',
+      },
+      {
+        id: 'p-note',
+        account_id: A,
+        agent: 'case_agent',
+        status: 'executed',
+        result_table: 'case_notes',
+        result_id: '7',
+      },
+    ];
+    await run(db);
+    expect(findings(db)[0].evidence).not.toHaveProperty('agent_proposal_id');
+    expect(findings(db)[0].evidence).not.toHaveProperty('agent');
+
+    const agent = seeded();
+    agent.tables.agent_proposals = [
+      {
+        id: 'p-1',
+        account_id: A,
+        agent: 'case_agent',
+        status: 'executed',
+        result_table: 'case_stage_history',
+        result_id: '7',
+      },
+    ];
+    const out = await run(agent);
+    expect(out).toMatchObject({ found: 1, failed: 0 });
+    const f = findings(agent)[0];
+    expect(f.maker_user_id).toBe(MAKER);
+    expect(f.evidence).toMatchObject({
+      agent_proposal_id: 'p-1',
+      agent: 'case_agent',
+    });
+    // The rule's own evidence is kept.
+    expect(f.evidence).toHaveProperty('doc_keys');
+  });
+
+  it('records no finding without the agent link when that read fails, and finds it next run', async () => {
+    const db = seeded();
+    db.selectError.agent_proposals = { message: 'down' };
+    const out = await run(db);
+    expect(out).toMatchObject({ found: 0, failed: 1 });
+    expect(findings(db)).toHaveLength(0);
+    db.selectError.agent_proposals = undefined;
+    expect(await run(db)).toMatchObject({ found: 1, failed: 0 });
+  });
 });

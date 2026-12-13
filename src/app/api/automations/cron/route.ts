@@ -58,6 +58,7 @@ import { runPersonalGroupImportTick } from '@/lib/groups/personal-group-import';
 import { runReconnectReminders } from '@/lib/whatsapp/reconnect-reminders';
 import { runStaffAlerts } from '@/lib/staff-alerts/runner';
 import { runChangeChecks } from '@/lib/change-checks/runner';
+import { expireProposals } from '@/lib/agent-work/proposals';
 import { runStagedMediaSweep } from '@/lib/storage/staged-media-sweep';
 import { retentionRunner } from '@/lib/privacy/retention';
 import { runCaseReviewTick } from '@/lib/case-review/review';
@@ -1405,6 +1406,38 @@ function scheduleChangeChecks() {
 }
 
 /**
+ * Agent work (428): proposals still waiting at their expiry become
+ * 'expired', at most once per 5 minutes per process, inside after().
+ * Only a tidy-up: agent_proposal_decide refuses an expired proposal on
+ * its own, so a missed sweep is never a wrong answer. A failure is only
+ * logged.
+ */
+const agentProposalExpiryDue = everyInterval(5 * 60_000);
+
+function scheduleAgentProposalExpiry() {
+  try {
+    if (!agentProposalExpiryDue()) return;
+    after(async () => {
+      try {
+        const n = await expireProposals(supabaseAdmin());
+        if (n > 0)
+          console.log('[automations-cron] agent proposals expired:', n);
+      } catch (err) {
+        console.error(
+          '[automations-cron] agent proposal expiry failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the agent proposal expiry:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * The personal-number history import (one slice per tick) rides along at
  * most once a minute per process, inside after(). The slice stops taking
  * chats after 40 s, which fits the 45 s the other long jobs (PBX) allow
@@ -1756,6 +1789,7 @@ export async function GET(request: Request) {
   scheduleReconnectReminders();
   scheduleStaffAlerts();
   scheduleChangeChecks();
+  scheduleAgentProposalExpiry();
   scheduleWaHistoryHousekeeping();
   scheduleHrSweep();
   scheduleDeskTrayEscalation();

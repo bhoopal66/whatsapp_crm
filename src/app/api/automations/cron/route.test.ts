@@ -2097,6 +2097,44 @@ describe('GET /api/automations/cron — staff alerts', () => {
   });
 });
 
+describe('GET /api/automations/cron — agent proposal expiry', () => {
+  it('expires waiting proposals after the response, at most once per 5 minutes', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    vi.setSystemTime(new Date('2026-12-13T10:00:00Z'));
+    await GET(req());
+    expect(rpcCalls('agent_proposal_expire')).toEqual([]);
+    await runAfter();
+    expect(rpcCalls('agent_proposal_expire')).toEqual([
+      ['agent_proposal_expire'],
+    ]);
+
+    vi.setSystemTime(new Date('2026-12-13T10:04:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(rpcCalls('agent_proposal_expire')).toHaveLength(1);
+
+    vi.setSystemTime(new Date('2026-12-13T10:05:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(rpcCalls('agent_proposal_expire')).toHaveLength(2);
+  });
+
+  it('only logs a failed sweep', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    h.rpc.mockResolvedValue({ data: null, error: { message: 'boom' } });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await GET(req())).status).toBe(200);
+    await expect(runAfter()).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledWith(
+      '[automations-cron] agent proposal expiry failed:',
+      'agent_proposal_expire failed'
+    );
+    log.mockRestore();
+  });
+});
+
 describe('GET /api/automations/cron — change checks', () => {
   it('runs after the response, at most once per 5 minutes', async () => {
     vi.resetModules();

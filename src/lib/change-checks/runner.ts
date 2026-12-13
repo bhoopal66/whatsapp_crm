@@ -18,6 +18,8 @@
  *     own record of missing documents (`change_check_stage_docs`) and
  *     the tasks' status log up to the move (`case_task_status_log`).
  *  3. Inserts each new finding; only an insert that created the row rings.
+ *     A row an executed agent proposal produced (428) adds the proposal's
+ *     id and agent key to the finding's evidence; the maker is unchanged.
  *     The bell goes to the maker and to the checker
  *     (`change_check_checker`), once each, never to a deactivated person
  *     or a bank guest; meta is {case_id, finding_id, check_key} only. A
@@ -519,6 +521,36 @@ async function scanAccount(
   }
 }
 
+/**
+ * Agent work (428): when an executed agent proposal produced the checked
+ * row, the finding names it (ids and the agent's key only). The maker
+ * stays the person who approved it: the row's own actor. A failed read
+ * fails this finding (counted), so the next run finds it again with the
+ * link rather than without it.
+ */
+async function agentEvidence(
+  db: Db,
+  f: ChangeFinding
+): Promise<{ agent_proposal_id: string; agent: string } | null> {
+  const { data, error } = await db
+    .from('agent_proposals')
+    .select('id, account_id, agent')
+    .eq('account_id', f.accountId)
+    .eq('status', 'executed')
+    .eq('result_table', f.sourceTable)
+    .eq('result_id', f.sourceId);
+  if (error) throw fail('agent proposal not read', error);
+  // Tenancy: whatever came back, only the finding's workspace counts.
+  const hit = (
+    (data ?? []) as Array<{
+      id: string;
+      account_id: string;
+      agent: string;
+    }>
+  ).find((p) => p.account_id === f.accountId);
+  return hit ? { agent_proposal_id: hit.id, agent: hit.agent } : null;
+}
+
 /** Insert one finding; ring its maker and checker only if the insert won. */
 async function record(
   db: Db,
@@ -532,6 +564,7 @@ async function record(
   );
   if (checkerError) throw fail('checker not read', checkerError);
   const checkerUserId = typeof checker === 'string' ? checker : null;
+  const evidence = { ...f.evidence, ...(await agentEvidence(db, f)) };
 
   const { data: inserted, error: insertError } = await db
     .from('change_check_findings')
@@ -543,7 +576,7 @@ async function record(
       source_id: f.sourceId,
       maker_user_id: f.makerUserId,
       checker_user_id: checkerUserId,
-      evidence: f.evidence,
+      evidence,
     })
     .select('id')
     .single();
