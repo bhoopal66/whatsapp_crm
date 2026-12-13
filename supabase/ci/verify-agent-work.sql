@@ -6,7 +6,8 @@
 -- never reaches another workspace's row; 'auto' is refused below the
 -- track record (fewer than 20 decided, under 95% approved, or decided
 -- outside the 90-day window), taken at exactly 20 decided and 95%
--- approved (a failed run counts as approved), and refused for a
+-- approved (a failed run counts as approved; an approval not yet run,
+-- approved or running, counts neither way), and refused for a
 -- never-auto tool whatever its record; a stored 'auto' on a never-auto
 -- tool still reads 'ask'. Proposals: agent_proposal_create (service
 -- role only) refuses an assignee who is not a live staff member and a
@@ -15,14 +16,18 @@
 -- and a team leader who reads the case decide; an unrelated agent, the
 -- owner of another workspace and anon cannot; approve is refused on a
 -- 'suggest' tool (reject is not); a decided or expired proposal cannot
--- be decided. agent_proposal_expire sweeps; agent_proposal_claim
--- (service role only) moves an approved proposal to running exactly once
+-- be decided. agent_proposal_expire sweeps, an approval that never ran
+-- past its time too (keeping its decider), and agent_proposal_claim
+-- (service role only) never claims one past its time; it moves an
+-- approved proposal to running exactly once
 -- and nothing else; agent_proposal_release gives a running one back;
 -- agent_proposal_mark moves only a running proposal to executed or
 -- failed (an approved one that was never claimed is refused). RLS: the assignee,
 -- admins and readers of the case see a proposal; an agent who neither
 -- reads the case nor is its assignee sees nothing, nor does a bank
--- guest or another workspace; no client writes either table.
+-- guest or another workspace; no client writes either table. An
+-- assignee who cannot read the case sees and decides nothing. One login
+-- in A and B, B active, reads, decides and sets trust in B only.
 --
 -- ONE statement, as verify-change-checks.sql: the fixtures (aw428-)
 -- are rolled back by a sentinel exception and the collected results
@@ -52,6 +57,8 @@ DECLARE
   p5       UUID;
   p6       UUID;
   p7       UUID;
+  p8       UUID;
+  p9       UUID;
   hx       TEXT := repeat('ab', 32);
   r        TEXT;
   n        INT := 0;
@@ -101,18 +108,35 @@ BEGIN
                          FROM public.agent_proposals p WHERE p.id = p_id), 'none')
     $body$
   $fn$;
-  -- p_n decided proposals of a tool, p_approved of them approved, the
-  -- rest rejected, decided p_ago before now.
+  -- p_n decided proposals of a tool, p_approved of them approved and
+  -- run (executed), the rest rejected, decided p_ago before now.
   EXECUTE $fn$
     CREATE FUNCTION pg_temp.aw_seed(p_account uuid, p_tool text, p_case uuid, p_who uuid,
                                     p_n int, p_approved int, p_ago interval)
     RETURNS void LANGUAGE sql AS $body$
       INSERT INTO public.agent_proposals (account_id, agent, tool, args, action_hash, concept, record_id,
                                           case_id, reason, assignee_user_id, status, created_at, expires_at,
-                                          decided_by, decided_at)
+                                          decided_by, decided_at, executed_at)
       SELECT p_account, 'case_agent', p_tool, jsonb_build_object('i', g),
              encode(sha256(convert_to(p_tool || g::text, 'UTF8')), 'hex'), 'case', p_case, p_case,
-             'aw428 seed', p_who, CASE WHEN g <= p_approved THEN 'approved' ELSE 'rejected' END,
+             'aw428 seed', p_who, CASE WHEN g <= p_approved THEN 'executed' ELSE 'rejected' END,
+             now() - p_ago - interval '1 hour', now() - p_ago + interval '1 day', p_who, now() - p_ago,
+             CASE WHEN g <= p_approved THEN now() - p_ago END
+        FROM generate_series(1, p_n) g
+    $body$
+  $fn$;
+  -- p_n approvals of a tool that have not run (p_status: approved or
+  -- running), decided p_ago before now.
+  EXECUTE $fn$
+    CREATE FUNCTION pg_temp.aw_seed_unrun(p_account uuid, p_tool text, p_case uuid, p_who uuid,
+                                          p_n int, p_status text, p_ago interval)
+    RETURNS void LANGUAGE sql AS $body$
+      INSERT INTO public.agent_proposals (account_id, agent, tool, args, action_hash, concept, record_id,
+                                          case_id, reason, assignee_user_id, status, created_at, expires_at,
+                                          decided_by, decided_at)
+      SELECT p_account, 'case_agent', p_tool, jsonb_build_object('u', g),
+             encode(sha256(convert_to(p_tool || 'u' || g::text, 'UTF8')), 'hex'), 'case', p_case, p_case,
+             'aw428 seed unrun', p_who, p_status,
              now() - p_ago - interval '1 hour', now() - p_ago + interval '1 day', p_who, now() - p_ago
         FROM generate_series(1, p_n) g
     $body$
@@ -388,6 +412,42 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.aw_ok(r = 'failed', 'an approved proposal could not be marked failed (' || r || ')');
   n := n + 1; failed := failed || pg_temp.aw_ok(pg_temp.aw_row(p3) = 'failed/' || u_aadm || '/true', 'after failed: ' || pg_temp.aw_row(p3));
 
+  -- ---------- 7b. an approval that never ran expires ----------
+  -- Approved yesterday's proposal (a week and a day old), never run: not
+  -- claimable past its time, and the sweep expires it, decider kept.
+  INSERT INTO agent_proposals (account_id, agent, tool, args, action_hash, concept, record_id, case_id, reason,
+                               assignee_user_id, status, created_at, expires_at, decided_by, decided_at)
+  VALUES (a_acct, 'case_agent', 'case_add_note', '{}', hx, 'case', k, k, 'p7', u_amk, 'approved',
+          now() - interval '8 days', now() - interval '1 day', u_amk, now() - interval '2 days')
+  RETURNING id INTO p7;
+  r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_claim(%L)::text', p7));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'false', 'an approval past its time was claimed (' || r || ')');
+  r := pg_temp.aw_try('service_role', NULL, 'SELECT public.agent_proposal_expire()::text');
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = '1', 'the sweep did not expire exactly the stale approval (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(pg_temp.aw_row(p7) = 'expired/' || u_amk || '/false',
+    'after the sweep, the stale approval is ' || pg_temp.aw_row(p7));
+  r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_claim(%L)::text', p7));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'false', 'an expired approval was claimed (' || r || ')');
+  r := pg_temp.aw_try(NULL, NULL, format(
+    'UPDATE public.agent_proposals SET decided_by = NULL, decided_at = NULL WHERE id = %L', p1));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 23514%', 'an executed proposal without a decider was taken (' || r || ')');
+
+  -- ---------- 7c. an assignee who cannot read the case ----------
+  -- u_aoth is a live agent of A who cannot read case k (section 5): as
+  -- the assignee of a proposal on it they neither see nor decide it.
+  p8 := agent_proposal_create(a_acct, 'case_agent', 'case_move_stage', '{}'::jsonb, hx, 'case', k, k, 'p8', u_aoth);
+  r := pg_temp.aw_try('authenticated', u_aoth, format(
+    'SELECT count(*)::text FROM public.agent_proposals WHERE id = %L', p8));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = '0', 'an assignee who cannot read the case sees its proposal (' || r || ')');
+  r := pg_temp.aw_try('authenticated', u_aoth, format('SELECT public.agent_proposal_decide(%L, true)', p8));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 42501%AGENT_PROPOSAL_NOT_ALLOWED%',
+    'an assignee who cannot read the case decided (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(pg_temp.aw_row(p8) = 'proposed/-/false', 'a refused decide changed p8: ' || pg_temp.aw_row(p8));
+  -- A reader of the case still sees and decides it.
+  r := pg_temp.aw_try('authenticated', u_alead, format(
+    'SELECT count(*)::text FROM public.agent_proposals WHERE id = %L', p8));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = '1', 'a reader of the case does not see p8 (' || r || ')');
+
   -- ---------- 8. raising to 'auto' ----------
   -- case_move_stage so far: p1 executed, p2 rejected, p3 failed (3 decided).
   r := pg_temp.aw_try('authenticated', u_aadm, 'SELECT public.agent_tool_trust_set(''case_move_stage'', ''auto'')');
@@ -396,6 +456,13 @@ BEGIN
   PERFORM pg_temp.aw_seed(a_acct, 'case_move_stage', k, u_amk, 16, 16, interval '1 day');
   r := pg_temp.aw_try('authenticated', u_aadm, 'SELECT public.agent_tool_trust_set(''case_move_stage'', ''auto'')');
   n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 55000%AGENT_TRUST_TRACK_RECORD%', 'auto with 19 decided was taken (' || r || ')');
+  -- Approvals that have not run count neither way: with 2 approved and 1
+  -- running more, counting them would be 22 decided and 21 approved
+  -- (95.4%), enough; the rule still sees 19.
+  PERFORM pg_temp.aw_seed_unrun(a_acct, 'case_move_stage', k, u_amk, 2, 'approved', interval '1 day');
+  PERFORM pg_temp.aw_seed_unrun(a_acct, 'case_move_stage', k, u_amk, 1, 'running', interval '1 day');
+  r := pg_temp.aw_try('authenticated', u_aadm, 'SELECT public.agent_tool_trust_set(''case_move_stage'', ''auto'')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 55000%AGENT_TRUST_TRACK_RECORD%', 'approvals that never ran were counted (' || r || ')');
   -- One more approved: 20 decided, 19 approved = 95%: taken.
   PERFORM pg_temp.aw_seed(a_acct, 'case_move_stage', k, u_amk, 1, 1, interval '2 days');
   r := pg_temp.aw_try('authenticated', u_aadm, 'SELECT public.agent_tool_trust_set(''case_move_stage'', ''auto'')');
@@ -426,6 +493,35 @@ BEGIN
   UPDATE agent_tool_trust SET level = 'auto' WHERE account_id = a_acct AND tool = 'send_message';
   n := n + 1; failed := failed || pg_temp.aw_ok(agent_tool_trust_level(a_acct, 'send_message') = 'ask',
     'a stored auto on a never-auto tool does not read ask');
+
+  -- ---------- 8b. one login in two workspaces, B active ----------
+  -- u_bown (owner of B, B active) also holds an admin profile in A, not
+  -- active: A's proposals and trust are out of reach until A is active.
+  INSERT INTO profiles (user_id, account_id, account_role, full_name, email, is_active)
+  VALUES (u_bown, a_acct, 'admin', 'AW428 bown in A', 'aw428-bown@example.invalid', false);
+  p9 := agent_proposal_create(a_acct, 'case_agent', 'case_move_stage', '{}'::jsonb, hx, 'case', k, k, 'p9', u_amk);
+  r := pg_temp.aw_try('authenticated', u_bown, format(
+    'SELECT count(*)::text FROM public.agent_proposals WHERE account_id = %L', a_acct));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = '0', 'with B active, A''s proposals are read (' || r || ')');
+  r := pg_temp.aw_try('authenticated', u_bown, format('SELECT public.agent_proposal_decide(%L, false)', p9));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 42501%AGENT_PROPOSAL_NOT_ALLOWED%',
+    'with B active, A''s proposal was decided (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(pg_temp.aw_row(p9) = 'proposed/-/false', 'a refused decide changed p9: ' || pg_temp.aw_row(p9));
+  r := pg_temp.aw_try('authenticated', u_bown, 'SELECT public.agent_tool_trust_set(''chat_assign'', ''suggest'')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(r::jsonb ->> 'level' = 'suggest'
+    AND agent_tool_trust_level(b_acct, 'chat_assign') = 'suggest'
+    AND agent_tool_trust_level(a_acct, 'chat_assign') = 'ask',
+    'with B active, trust was set in A, or not in B (' || r || ')');
+  -- The control: with A active, the same login reads and decides in A.
+  UPDATE profiles SET is_active = false WHERE user_id = u_bown AND account_id = b_acct;
+  UPDATE profiles SET is_active = true WHERE user_id = u_bown AND account_id = a_acct;
+  r := pg_temp.aw_try('authenticated', u_bown, format(
+    'SELECT count(*)::text FROM public.agent_proposals WHERE id = %L', p9));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = '1', 'with A active, its admin does not see p9 (' || r || ')');
+  r := pg_temp.aw_try('authenticated', u_bown, format('SELECT public.agent_proposal_decide(%L, false)', p9));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r = 'rejected', 'with A active, its admin could not decide (' || r || ')');
+  UPDATE profiles SET is_active = false WHERE user_id = u_bown AND account_id = a_acct;
+  UPDATE profiles SET is_active = true WHERE user_id = u_bown AND account_id = b_acct;
 
   -- ---------- 9. grants ----------
   n := n + 1; failed := failed || pg_temp.aw_ok(

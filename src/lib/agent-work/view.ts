@@ -12,6 +12,8 @@ import {
   DEFAULT_TRUST,
   isTrustLevel,
   NEVER_AUTO,
+  RAISE_APPROVED_STATUSES,
+  RAISE_DECIDED_STATUSES,
   RAISE_RULE,
   type TrustLevel,
   type TrustRecord,
@@ -117,23 +119,13 @@ export function canApproveAt(level: TrustLevel): boolean {
 }
 
 /** The statuses agent_tool_trust_set counts as decided, and as approved. */
-const DECIDED: ReadonlySet<string> = new Set([
-  'approved',
-  'running',
-  'rejected',
-  'executed',
-  'failed',
-]);
-const APPROVED: ReadonlySet<string> = new Set([
-  'approved',
-  'running',
-  'executed',
-  'failed',
-]);
+const DECIDED: ReadonlySet<string> = new Set(RAISE_DECIDED_STATUSES);
+const APPROVED: ReadonlySet<string> = new Set(RAISE_APPROVED_STATUSES);
 
 /**
  * One tool's track record from its proposals, as agent_tool_trust_set
- * counts it: decided by a person within RAISE_RULE.windowDays of `now`.
+ * counts it: a settled outcome (rejected, executed, failed) decided by a
+ * person within RAISE_RULE.windowDays of `now`.
  */
 export function trackRecords(
   rows: readonly { tool: unknown; status: unknown; decided_at: unknown }[],

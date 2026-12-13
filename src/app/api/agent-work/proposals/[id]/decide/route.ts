@@ -8,13 +8,15 @@
 // (`runApprovedProposal`: claimed once, held, confirmed with a
 // HumanOrigin from this session, consumed, run by the case Assistant's
 // own handler). The run's outcome comes back with the decision; a run
-// the gate refused leaves the proposal approved, to try again.
+// the gate refused leaves the proposal approved, for its decider to run
+// again (POST …/run) until it expires. Agent and up, as the list.
 // ============================================================
 
 import { NextResponse, after } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/ai/admin-client';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import { hasMinRole } from '@/lib/auth/roles';
 import {
   decideProposal,
   runApprovedProposal,
@@ -46,7 +48,10 @@ const REFUSALS: Record<DecideRefusal, { status: number; error: string }> = {
 
 export async function POST(request: Request, { params }: Params) {
   try {
-    const { supabase, accountId, userId } = await getCurrentAccount();
+    const { supabase, accountId, userId, role } = await getCurrentAccount();
+    // As the list: agent and up (428 decides who may decide).
+    if (!hasMinRole(role, 'agent'))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const { id } = await params;
     const body = (await request.json().catch(() => null)) as {
       approve?: unknown;

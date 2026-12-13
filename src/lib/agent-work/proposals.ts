@@ -35,7 +35,7 @@ import {
   createCaseAssistRouter,
   runConfirmedCaseAction,
 } from '@/lib/case-assist/router';
-import { parseCaseToolArgs } from '@/lib/case-assist/tools';
+import { parseCaseToolArgs, type CaseToolArgs } from '@/lib/case-assist/tools';
 import { redact } from '@/lib/memory/redact';
 
 import { catalogueTool, isQueueTool, type QueueTool } from './catalogue';
@@ -70,6 +70,7 @@ export type ProposeRefusal =
   | 'BAD_AGENT'
   | 'BAD_ARGS'
   | 'BAD_REASON'
+  | 'BAD_NOTE'
   | 'CASE_NOT_FOUND'
   | 'NO_ASSIGNEE'
   | 'INVALID'
@@ -100,6 +101,24 @@ export function storedReason(reason: unknown): string | null {
   if (!r.ok) return null;
   const clipped = [...r.text].slice(0, REASON_MAX).join('').trim();
   return clipped === '' ? null : clipped;
+}
+
+/**
+ * The arguments as stored. A note (`case_add_note`'s body, at most
+ * CASE_ASSIST_NOTE_MAX characters) goes through the same redactor as the
+ * reason, so the stored note and the hash the person approves are over
+ * the redacted text; a note the redactor refuses, or that redaction
+ * pushes past the parser's limits, is never stored (null). A stage move
+ * holds only the case id and two stage names.
+ */
+export function storedArgs(
+  tool: QueueTool,
+  args: CaseToolArgs[QueueTool]
+): CaseToolArgs[QueueTool] | null {
+  if (tool !== 'case_add_note' || !('body' in args)) return args;
+  const r = redact(args.body);
+  if (!r.ok) return null;
+  return parseCaseToolArgs(tool, { ...args, body: r.text });
 }
 
 /**
@@ -168,9 +187,11 @@ export async function proposeCaseAction(
       return { ok: false, code: 'BAD_AGENT' };
     if (typeof input.caseId !== 'string' || !UUID.test(input.caseId))
       return { ok: false, code: 'BAD_ARGS' };
-    const args = parseCaseToolArgs(tool.name, input.args);
-    if (!args || args.caseId !== input.caseId)
+    const parsed = parseCaseToolArgs(tool.name, input.args);
+    if (!parsed || parsed.caseId !== input.caseId)
       return { ok: false, code: 'BAD_ARGS' };
+    const args = storedArgs(tool.name, parsed);
+    if (!args) return { ok: false, code: 'BAD_NOTE' };
     const reason = storedReason(input.reason);
     if (!reason) return { ok: false, code: 'BAD_REASON' };
 
@@ -370,6 +391,24 @@ async function release(admin: SupabaseClient, id: string): Promise<void> {
   }
 }
 
+/**
+ * Cancel the pending action a refused run held (the gate's own
+ * `cancelPending`: pending -> denied with a 'DENY:<reason>' audit row),
+ * so it never lingers as confirmable or holds one of the approver's
+ * pending slots. Best effort: a failure is logged and the row expires.
+ */
+async function cancelHold(
+  gate: ConfirmationGate,
+  pendingId: string,
+  reason: 'NO_NONCE' | 'CONFIRM_REFUSED'
+): Promise<void> {
+  try {
+    await gate.cancelPending(pendingId, reason);
+  } catch {
+    console.error(`[agent-work] pending ${pendingId}: not cancelled`);
+  }
+}
+
 async function mark(
   admin: SupabaseClient,
   id: string,
@@ -418,7 +457,10 @@ interface ProposalRow {
  * there first) is NOT_APPROVED and nothing runs. A stored {tool, args}
  * that no longer hashes to action_hash, or that the parser refuses, is
  * marked failed and nothing runs. A gate refusal before the handler ran
- * gives the claim back (running -> approved).
+ * gives the claim back (running -> approved), after cancelling any
+ * pending action it held. A hold that answers anything but a refusal or
+ * a pending action (the handler ran unconfirmed) is never given back:
+ * 'ok' is marked executed (no row), 'error' failed UNEXPECTED_RUN.
  */
 export async function runApprovedProposal(
   input: RunApprovedProposalInput
@@ -482,22 +524,42 @@ export async function runApprovedProposal(
 
     // 1. Held: the gate records a pending action; nothing runs.
     const held = await assist.router.execute(ctx, { tool, args });
-    const nonce =
-      held.status === 'needs_confirmation'
-        ? assist.nonces.get(held.pendingId)
-        : undefined;
-    if (held.status !== 'needs_confirmation' || !nonce) {
+    if (held.status === 'denied') {
+      // Refused before anything was held or run: give the claim back.
       await release(admin, p.id);
+      return { status: 'refused', code: 'GATE_REFUSED', reason: held.reason };
+    }
+    if (held.status !== 'needs_confirmation') {
+      // The gate holds every supervised WRITE, so an answer of 'ok' or
+      // 'error' means the handler ran without a confirm: a broken layer.
+      // It may have changed the case, so it is never released (never
+      // runs again) and its outcome is recorded as it is.
+      console.error(
+        `[agent-work] proposal ${p.id}: the hold ran the action (${held.status})`
+      );
+      if (held.status === 'ok')
+        return {
+          status: 'executed',
+          result: null,
+          recorded: await mark(admin, p.id, 'executed', null, null),
+        };
       return {
-        status: 'refused',
-        code: 'GATE_REFUSED',
-        reason: held.status === 'denied' ? held.reason : 'NOT_HELD',
+        status: 'failed',
+        errorCode: 'UNEXPECTED_RUN',
+        recorded: await mark(admin, p.id, 'failed', 'UNEXPECTED_RUN', null),
       };
+    }
+    const gate = new ConfirmationGate(admin);
+    const nonce = assist.nonces.get(held.pendingId);
+    if (!nonce) {
+      await cancelHold(gate, held.pendingId, 'NO_NONCE');
+      await release(admin, p.id);
+      return { status: 'refused', code: 'GATE_REFUSED', reason: 'NOT_HELD' };
     }
 
     // 2. Confirmed by the approver: the HumanOrigin is minted from their
     //    session here, exactly as POST /api/assist/pending/[id] does.
-    const confirmed = await new ConfirmationGate(admin).confirm(
+    const confirmed = await gate.confirm(
       humanOriginFromChannel({
         userId,
         workspaceId: accountId,
@@ -507,6 +569,7 @@ export async function runApprovedProposal(
       nonce
     );
     if (!confirmed.ok) {
+      await cancelHold(gate, held.pendingId, 'CONFIRM_REFUSED');
       await release(admin, p.id);
       return {
         status: 'refused',

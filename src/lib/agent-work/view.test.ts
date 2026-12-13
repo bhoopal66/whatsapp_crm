@@ -115,25 +115,27 @@ describe('effectiveLevel and canApproveAt', () => {
 });
 
 describe('trackRecords', () => {
-  it('counts as agent_tool_trust_set does: decided in the window, running and failed approved', () => {
+  it('counts as agent_tool_trust_set does: settled outcomes in the window, a failed run approved', () => {
     const rows = [
-      { tool: 'case_add_note', status: 'approved', decided_at: ago(1) },
-      { tool: 'case_add_note', status: 'running', decided_at: ago(1) },
       { tool: 'case_add_note', status: 'executed', decided_at: ago(2) },
       { tool: 'case_add_note', status: 'failed', decided_at: ago(3) },
       { tool: 'case_add_note', status: 'rejected', decided_at: ago(4) },
+      // An approval not run yet, or never run: counted neither way.
+      { tool: 'case_add_note', status: 'approved', decided_at: ago(1) },
+      { tool: 'case_add_note', status: 'running', decided_at: ago(1) },
+      { tool: 'case_add_note', status: 'expired', decided_at: ago(1) },
       // Not decided by a person, or outside the window: not counted.
       { tool: 'case_add_note', status: 'proposed', decided_at: null },
       { tool: 'case_add_note', status: 'expired', decided_at: null },
       {
         tool: 'case_add_note',
-        status: 'approved',
+        status: 'executed',
         decided_at: ago(RAISE_RULE.windowDays + 1),
       },
       { tool: 'case_move_stage', status: 'rejected', decided_at: ago(1) },
     ];
     const m = trackRecords(rows, NOW);
-    expect(m.get('case_add_note')).toEqual({ decided: 5, approved: 4 });
+    expect(m.get('case_add_note')).toEqual({ decided: 3, approved: 2 });
     expect(m.get('case_move_stage')).toEqual({ decided: 1, approved: 0 });
     expect(m.has('chat_set_tag')).toBe(false);
   });

@@ -16815,13 +16815,17 @@
     "errorCode": "실행하지 못했습니다: {code}",
     "approve": "승인",
     "reject": "거절",
+    "runAgain": "다시 실행",
+    "runAgainHint": "승인했지만 안전 검사가 실행 전에 중단했습니다.",
     "suggestionOnly": "제안만",
     "suggestionHint": "이 도구는 제안만 합니다. 케이스에서 직접 변경하세요.",
     "notice": {
       "executed": "승인되어 완료되었습니다.",
       "rejected": "거절되었습니다.",
-      "refused": "승인되었지만 안전 검사가 실행 전에 중단했습니다. 승인 상태로 유지됩니다.",
-      "failed": "승인되었지만 실행하지 못했습니다 ({code})."
+      "refused": "승인되었지만 안전 검사가 실행 전에 중단했습니다. 승인 상태로 유지되니 목록에서 다시 실행하세요.",
+      "failed": "승인되었지만 실행하지 못했습니다 ({code}).",
+      "runExecuted": "완료되었습니다.",
+      "runRefused": "안전 검사가 실행 전에 다시 중단했습니다. 승인 상태로 남아 있으니 나중에 다시 시도하세요."
     },
     "errors": {
       "AGENT_PROPOSAL_INVALID": "결정을 읽을 수 없습니다. 다시 시도하세요.",
@@ -16830,6 +16834,14 @@
       "AGENT_PROPOSAL_EXPIRED": "이 제안은 만료되었습니다.",
       "AGENT_TRUST_SUGGEST": "이 도구는 제안만 합니다. 직접 변경하세요.",
       "FAILED": "결정을 저장하지 못했습니다. 다시 시도하세요."
+    },
+    "runErrors": {
+      "NOT_FOUND": "이 제안을 찾을 수 없습니다.",
+      "NOT_DECIDER": "승인한 사람만 실행할 수 있습니다.",
+      "NOT_APPROVED": "이 제안은 더 이상 실행 대기 중이 아닙니다.",
+      "NOT_EXECUTABLE": "이 작업은 여기에서 실행할 수 없습니다.",
+      "UNAVAILABLE": "실행할 수 없습니다. 다시 시도하세요.",
+      "FAILED": "실행할 수 없습니다. 다시 시도하세요."
     }
   },
   "AgentTools": {

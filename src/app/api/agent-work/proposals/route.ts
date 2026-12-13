@@ -8,8 +8,10 @@
 // is everything else RLS hands them. Open proposals first (soonest to
 // expire first), then the ones decided or expired in the last 7 days,
 // at most 100 rows. Only display fields leave: never the stored
-// arguments, the hash or who the assignee is; the action is put in
-// words (`proposalAction`). docs/agents/agent-work.md.
+// arguments, the hash, who the assignee is or who decided it; the
+// action is put in words (`proposalAction`), and `decidedByMe` says
+// whether the caller decided it (an approved one they may run again).
+// docs/agents/agent-work.md.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -33,7 +35,7 @@ import {
 } from '@/lib/agent-work/view';
 
 const COLUMNS =
-  'id, agent, tool, args, concept, case_id, reason, status, created_at, expires_at, decided_at, error_code';
+  'id, agent, tool, args, concept, case_id, reason, status, created_at, expires_at, decided_at, decided_by, error_code';
 
 interface Row {
   id: string;
@@ -47,6 +49,7 @@ interface Row {
   created_at: string;
   expires_at: string;
   decided_at: string | null;
+  decided_by: string | null;
   error_code: string | null;
 }
 
@@ -138,14 +141,19 @@ export async function GET(request: Request) {
           case_ref: n?.caseNumber ?? n?.refNumber ?? null,
           action: proposalAction(r.tool, r.args),
           reason: r.reason,
-          // Past its time but not yet swept: say so, as the sweep will.
+          // Past its time but not yet swept: say so, as the sweep will
+          // (an approval that never ran expires too).
           status:
-            r.status === 'proposed' && Date.parse(r.expires_at) <= now.getTime()
+            (r.status === 'proposed' || r.status === 'approved') &&
+            Date.parse(r.expires_at) <= now.getTime()
               ? 'expired'
               : r.status,
           created_at: r.created_at,
           expires_at: r.expires_at,
           decided_at: r.decided_at,
+          decidedByMe:
+            typeof r.decided_by === 'string' &&
+            r.decided_by.toLowerCase() === userId.toLowerCase(),
           error_code: r.error_code,
           level,
           canApprove: canApproveAt(level),

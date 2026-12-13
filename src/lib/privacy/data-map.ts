@@ -447,8 +447,9 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
   // Agent work (428): an action an agent proposed on a case for a person
   // to approve. Mostly ids and codes with a short redacted reason, but
   // its args are the exact tool arguments, and case_add_note's carry the
-  // proposed note's text (at most 1,000 characters): content about the
-  // customer of the case, so personal. Kept with the case as its
+  // proposed note's text (at most 1,000 characters, redacted with
+  // lib/memory/redact before it is stored, as the reason is): content
+  // about the customer of the case, so personal. Kept with the case as its
   // decision trail (who approved which change), as case_notes are; not
   // exported: a note it added is exported as a case note.
   agent_proposals: {

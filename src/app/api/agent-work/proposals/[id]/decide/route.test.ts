@@ -114,6 +114,19 @@ describe('POST /api/agent-work/proposals/[id]/decide', () => {
     expect(mocks.runApprovedProposal).not.toHaveBeenCalled();
   });
 
+  it('refuses a viewer before deciding, as the list does', async () => {
+    mocks.getCurrentAccount.mockResolvedValue({
+      supabase: user,
+      accountId: 'account-1',
+      userId: 'user-1',
+      role: 'viewer',
+    });
+    const res = await post({ approve: true });
+    expect(res.status).toBe(403);
+    expect(mocks.decideProposal).not.toHaveBeenCalled();
+    expect(mocks.runApprovedProposal).not.toHaveBeenCalled();
+  });
+
   it('refuses a body without a boolean before deciding', async () => {
     const res = await post({ approve: 'yes' });
     expect(res.status).toBe(400);

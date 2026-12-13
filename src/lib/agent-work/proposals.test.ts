@@ -10,6 +10,8 @@ const m = vi.hoisted(() => ({
   addNote: vi.fn(),
   history: vi.fn(),
   record: vi.fn(),
+  /** One answer for the next hold (the first router.execute), then real. */
+  holdAnswer: null as RouterResult | null,
 }));
 
 vi.mock('@/lib/cases/http', () => {
@@ -35,6 +37,33 @@ vi.mock('@/lib/cases/server', () => ({
     checklist: async () => ({ items: [], missing: [] }),
   }),
 }));
+// The real case Assistant router, except that a test may script what the
+// hold (its first execute) answers: a stand-in for a broken layer.
+vi.mock('@/lib/case-assist/router', async (orig) => {
+  const real = await orig<typeof import('@/lib/case-assist/router')>();
+  return {
+    ...real,
+    createCaseAssistRouter: (
+      ...a: Parameters<typeof real.createCaseAssistRouter>
+    ) => {
+      const r = real.createCaseAssistRouter(...a);
+      const answer = m.holdAnswer;
+      m.holdAnswer = null;
+      if (!answer) return r;
+      let first = true;
+      return {
+        ...r,
+        router: {
+          execute: async (...e: Parameters<typeof r.router.execute>) => {
+            if (!first) return r.router.execute(...e);
+            first = false;
+            return answer;
+          },
+        },
+      };
+    },
+  };
+});
 vi.mock('@/lib/brain/sink', () => ({
   brainSink: () => ({ record: m.record }),
   stageChangedEvent: () => null,
@@ -42,6 +71,7 @@ vi.mock('@/lib/brain/sink', () => ({
 
 import { actionHash } from '@/lib/assist/canonical';
 import type { RateLimiter } from '@/lib/assist/rate';
+import type { RouterResult } from '@/lib/assist/router';
 import { CaseHttpError } from '@/lib/cases/http';
 
 import {
@@ -195,6 +225,7 @@ const anyHandlerTouched = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  m.holdAnswer = null;
   m.load.mockResolvedValue({ case: kase, role: 'agent' });
   m.setStage.mockResolvedValue({
     moved: true,
@@ -225,6 +256,33 @@ describe('proposeCaseAction', () => {
     });
     expect(args.p_reason).toContain('Passport copy missing');
     expect(args.p_reason).not.toContain('123 4567');
+  });
+
+  it('stores the note redacted, and hashes what is stored', async () => {
+    const db = adminFor();
+    const body = 'Call him on +971 50 123 4567 or mail a.b@example.com';
+    await expect(
+      propose(db, { args: { caseId: CASE, body } })
+    ).resolves.toEqual({ ok: true, id: PROPOSAL });
+    const [args] = db.rpcArgs('agent_proposal_create');
+    const stored = args.p_args as { caseId: string; body: string };
+    expect(stored.caseId).toBe(CASE);
+    expect(stored.body).toContain('Call him on');
+    expect(stored.body).not.toContain('123 4567');
+    expect(stored.body).not.toContain('example.com');
+    expect(args.p_action_hash).toBe(actionHash('case_add_note', stored));
+  });
+
+  it('refuses a note that redaction pushes past the note limit', async () => {
+    const db = adminFor();
+    // 142 addresses of 7 characters ('a@b.co ' less one space at the end)
+    // fit in 1,000; each becomes '[EMAIL]', one character longer.
+    const body = Array.from({ length: 142 }, () => 'a@b.co').join(' ');
+    expect(body.length).toBeLessThanOrEqual(1_000);
+    await expect(
+      propose(db, { args: { caseId: CASE, body } })
+    ).resolves.toEqual({ ok: false, code: 'BAD_NOTE' });
+    expect(db.rpcNames()).toEqual([]);
   });
 
   it('falls back to the coordinator, and refuses a case with no live person or in another workspace', async () => {
@@ -380,6 +438,7 @@ describe('decideProposal', () => {
 const GATE_OK: Record<string, Answer | Answer[]> = {
   agent_proposal_claim: { data: true },
   agent_proposal_release: { data: true },
+  assist_pending_cancel: { data: true },
   assist_pending_request: { data: [{ id: PENDING, nonce: NONCE }] },
   assist_pending_confirm: { data: true },
   assist_pending_consume: { data: true },
@@ -579,10 +638,98 @@ describe('runApprovedProposal', () => {
     });
     expect(anyHandlerTouched()).toBe(false);
     expect(admin.rpcNames()).not.toContain('agent_proposal_mark');
-    // Given back (running -> approved), so the decider can try again.
+    // The held action is cancelled through the gate, then the claim is
+    // given back (running -> approved), so the decider can try again.
+    expect(admin.rpcArgs('assist_pending_cancel')).toEqual([
+      { p_id: PENDING, p_reason: 'CONFIRM_REFUSED' },
+    ]);
     expect(admin.rpcArgs('agent_proposal_release')).toEqual([
       { p_id: PROPOSAL },
     ]);
+    const names = admin.rpcNames();
+    expect(names.indexOf('assist_pending_cancel')).toBeLessThan(
+      names.indexOf('agent_proposal_release')
+    );
+  });
+
+  it('cancels a held action whose nonce is missing, then gives the claim back', async () => {
+    m.holdAnswer = { status: 'needs_confirmation', pendingId: PENDING };
+    const { admin, run } = runWith(proposal());
+    await expect(run()).resolves.toEqual({
+      status: 'refused',
+      code: 'GATE_REFUSED',
+      reason: 'NOT_HELD',
+    });
+    expect(anyHandlerTouched()).toBe(false);
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'assist_pending_cancel',
+      'agent_proposal_release',
+    ]);
+    expect(admin.rpcArgs('assist_pending_cancel')).toEqual([
+      { p_id: PENDING, p_reason: 'NO_NONCE' },
+    ]);
+  });
+
+  it('gives the claim back on a refused hold', async () => {
+    m.holdAnswer = { status: 'denied', reason: 'RATE_LIMITED' };
+    const { admin, run } = runWith(proposal());
+    await expect(run()).resolves.toEqual({
+      status: 'refused',
+      code: 'GATE_REFUSED',
+      reason: 'RATE_LIMITED',
+    });
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'agent_proposal_release',
+    ]);
+  });
+
+  it('never gives the claim back when the hold answered an error: it may have run', async () => {
+    m.holdAnswer = { status: 'error', message: 'failed' };
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { admin, run } = runWith(proposal(), {
+      ...GATE_OK,
+      agent_proposal_mark: { data: 'failed' },
+    });
+    await expect(run()).resolves.toEqual({
+      status: 'failed',
+      errorCode: 'UNEXPECTED_RUN',
+      recorded: true,
+    });
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'agent_proposal_mark',
+    ]);
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toEqual({
+      p_id: PROPOSAL,
+      p_status: 'failed',
+      p_error_code: 'UNEXPECTED_RUN',
+      p_result_table: null,
+      p_result_id: null,
+    });
+    err.mockRestore();
+  });
+
+  it('never gives the claim back when the hold answered ok: it ran', async () => {
+    m.holdAnswer = { status: 'ok', result: { noteId: 'note-9' } };
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { admin, run } = runWith(proposal());
+    await expect(run()).resolves.toEqual({
+      status: 'executed',
+      result: null,
+      recorded: true,
+    });
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'agent_proposal_mark',
+    ]);
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
+      p_status: 'executed',
+      p_error_code: null,
+      p_result_table: null,
+    });
+    err.mockRestore();
   });
 
   it('claims before the gate: a second run of the same proposal never reaches the handler', async () => {

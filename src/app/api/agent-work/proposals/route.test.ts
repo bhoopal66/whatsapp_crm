@@ -83,6 +83,7 @@ const row = (over: Record<string, unknown>) => ({
   created_at: past(2),
   expires_at: future(30),
   decided_at: null,
+  decided_by: null,
   error_code: null,
   ...over,
 });
@@ -147,6 +148,7 @@ describe('GET /api/agent-work/proposals', () => {
       created_at: expect.any(String),
       expires_at: expect.any(String),
       decided_at: null,
+      decidedByMe: false,
       error_code: null,
       level: 'ask',
       canApprove: true,
@@ -198,6 +200,57 @@ describe('GET /api/agent-work/proposals', () => {
     expect(
       from.mock.calls.filter(([t]) => t === 'agent_proposals')
     ).toHaveLength(1);
+  });
+
+  it('says whether I decided it, never who did', async () => {
+    setup({
+      recent: {
+        data: [
+          row({
+            id: 'mine',
+            status: 'approved',
+            decided_by: ME,
+            decided_at: past(1),
+          }),
+          row({
+            id: 'theirs',
+            status: 'approved',
+            decided_by: 'user-2',
+            decided_at: past(1),
+          }),
+        ],
+        error: null,
+      },
+    });
+    const body = await (await get()).json();
+    expect(
+      body.proposals.map((p: { id: string; decidedByMe: boolean }) => [
+        p.id,
+        p.decidedByMe,
+      ])
+    ).toEqual([
+      ['mine', true],
+      ['theirs', false],
+    ]);
+    for (const p of body.proposals) expect(p).not.toHaveProperty('decided_by');
+  });
+
+  it('shows an approval past its time that never ran as expired', async () => {
+    setup({
+      recent: {
+        data: [
+          row({
+            status: 'approved',
+            decided_by: ME,
+            decided_at: past(30),
+            expires_at: past(1),
+          }),
+        ],
+        error: null,
+      },
+    });
+    const body = await (await get()).json();
+    expect(body.proposals[0].status).toBe('expired');
   });
 
   it('shows a proposal past its time but not yet swept as expired', async () => {

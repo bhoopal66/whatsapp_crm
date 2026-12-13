@@ -59,7 +59,10 @@ describe('GET /api/agent-work/trust', () => {
         decided_at: recent,
       })),
       { tool: 'case_add_note', status: 'rejected', decided_at: recent },
+      // A run not settled yet counts neither way.
       { tool: 'case_move_stage', status: 'running', decided_at: recent },
+      { tool: 'case_move_stage', status: 'approved', decided_at: recent },
+      { tool: 'case_move_stage', status: 'executed', decided_at: recent },
     ];
     const { t, p } = setup(
       { data: [{ tool: 'case_move_stage', level: 'suggest' }], error: null },
@@ -98,7 +101,7 @@ describe('GET /api/agent-work/trust', () => {
   it('reads the record page by page', async () => {
     const full = Array.from({ length: 1000 }, () => ({
       tool: 'case_add_note',
-      status: 'approved',
+      status: 'executed',
       decided_at: recent,
     }));
     const { p } = setup({ data: [], error: null }, [

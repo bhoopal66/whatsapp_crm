@@ -10,6 +10,8 @@ import { CHAT_ASSIST_TOOL_SPECS } from '@/lib/chat-assist/tools';
 import {
   DEFAULT_TRUST,
   NEVER_AUTO,
+  RAISE_APPROVED_STATUSES,
+  RAISE_DECIDED_STATUSES,
   RAISE_RULE,
   TRUST_LEVELS,
   canSetTrust,
@@ -67,6 +69,39 @@ describe("428's numbers and lists", () => {
       minApprovedRatio: Number(fn![2]),
       windowDays: Number(fn![3]),
     }).toEqual(RAISE_RULE);
+  });
+});
+
+describe("agent_tool_trust_set's counted statuses", () => {
+  // The two FILTERs of 428's agent_tool_trust_set, in order: decided,
+  // then approved.
+  const filters = () => {
+    const fn = /FUNCTION public\.agent_tool_trust_set\([\s\S]*?END \$\$;/.exec(
+      SQL
+    );
+    expect(fn, 'agent_tool_trust_set() not found in 428').not.toBeNull();
+    const lists = [
+      ...fn![0].matchAll(/FILTER \(WHERE p\.status IN \(([^)]*)\)\)/g),
+    ].map((m) => quoted(m[1]));
+    expect(lists).toHaveLength(2);
+    return { decided: lists[0], approved: lists[1] };
+  };
+
+  it('RAISE_DECIDED_STATUSES and RAISE_APPROVED_STATUSES equal its FILTERs', () => {
+    const { decided, approved } = filters();
+    expect([...decided].sort()).toEqual([...RAISE_DECIDED_STATUSES].sort());
+    expect([...approved].sort()).toEqual([...RAISE_APPROVED_STATUSES].sort());
+  });
+
+  it('counts only settled outcomes: rejected not approved, a run approved', () => {
+    expect([...RAISE_DECIDED_STATUSES].sort()).toEqual([
+      'executed',
+      'failed',
+      'rejected',
+    ]);
+    expect([...RAISE_APPROVED_STATUSES].sort()).toEqual(['executed', 'failed']);
+    for (const s of ['approved', 'running', 'expired', 'proposed'])
+      expect(RAISE_DECIDED_STATUSES as readonly string[]).not.toContain(s);
   });
 });
 

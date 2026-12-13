@@ -27,9 +27,10 @@
 --     by the assistant gate's action_hash), on a record, with a short
 --     reason (at most 280 characters, redacted by the app before it is
 --     stored), for one assignee. proposed -> approved -> running ->
---     executed | failed; proposed -> rejected | expired (7 days at
---     most). Read by
---     the assignee, owners/admins and anyone who can read the case
+--     executed | failed; proposed -> rejected | expired, and approved
+--     -> expired (an approval that never ran, past its time: 7 days at
+--     most). Read by the assignee (while they can still read the case),
+--     owners/admins and anyone who can read the case
 --     (case_rls_can_read), in the ACTIVE workspace only; no client
 --     writes the table. agent_proposal_create, agent_proposal_claim,
 --     agent_proposal_release, agent_proposal_mark and
@@ -38,8 +39,9 @@
 --     proposal never reaches the handler), gives it back on a gate
 --     refusal before the handler ran (running -> approved), and marks
 --     the outcome (running -> executed | failed). People decide only
---     through agent_proposal_decide (the assignee, an owner/admin, or a
---     team leader and up who can read the case; never approve on a
+--     through agent_proposal_decide (the assignee while they can read
+--     the case, an owner/admin, or a team leader and up who can read
+--     the case; never approve on a
 --     'suggest' tool). Refusal codes: AGENT_PROPOSAL_INVALID,
 --     AGENT_PROPOSAL_NOT_ALLOWED, AGENT_PROPOSAL_DECIDED,
 --     AGENT_PROPOSAL_EXPIRED, AGENT_TRUST_SUGGEST,
@@ -209,9 +211,13 @@ CREATE TABLE IF NOT EXISTS public.agent_proposals (
     status IN ('proposed', 'approved', 'running', 'rejected', 'expired', 'executed', 'failed')),
   CONSTRAINT agent_proposals_expiry_check CHECK (
     expires_at > created_at AND expires_at <= created_at + interval '7 days'),
-  -- Decided by a person exactly when it left 'proposed' other than by expiry.
+  -- Decided by a person exactly when it left 'proposed' other than by
+  -- expiry. An expired one may have been decided first: approved, never
+  -- run, then swept past its time (agent_proposal_expire).
   CONSTRAINT agent_proposals_decided_check CHECK (
-    (status IN ('proposed', 'expired')) = (decided_at IS NULL)
+    (CASE status WHEN 'proposed' THEN decided_at IS NULL
+                 WHEN 'expired' THEN true
+                 ELSE decided_at IS NOT NULL END)
     AND (decided_by IS NULL) = (decided_at IS NULL)),
   -- Ran exactly when executed or failed; an error code exactly when failed.
   CONSTRAINT agent_proposals_executed_check CHECK (
@@ -236,19 +242,22 @@ CREATE INDEX IF NOT EXISTS agent_proposals_track_idx
 CREATE INDEX IF NOT EXISTS agent_proposals_case_idx
   ON public.agent_proposals (case_id, created_at DESC) WHERE case_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS agent_proposals_open_idx
-  ON public.agent_proposals (expires_at) WHERE status = 'proposed';
+  ON public.agent_proposals (expires_at) WHERE status IN ('proposed', 'approved');
 
 ALTER TABLE public.agent_proposals ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.agent_proposals FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.agent_proposals TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.agent_proposals TO service_role;
 
--- Active workspace only; then the assignee, an owner/admin, or a reader
--- of the case (case_rls_can_read, the case_notes / change-check rule).
+-- Active workspace only; then the assignee (only while they can still
+-- read the case: an assignee moved off it sees it no more), an
+-- owner/admin, or a reader of the case (case_rls_can_read, the
+-- case_notes / change-check rule).
 DROP POLICY IF EXISTS agent_proposals_select ON public.agent_proposals;
 CREATE POLICY agent_proposals_select ON public.agent_proposals FOR SELECT TO authenticated
   USING (account_id = (SELECT public.current_account_id())
-         AND (assignee_user_id = (SELECT auth.uid())
+         AND ((assignee_user_id = (SELECT auth.uid())
+               AND (case_id IS NULL OR public.case_rls_can_read(case_id)))
               OR public.is_account_member(account_id, 'admin')
               OR (case_id IS NOT NULL AND public.case_rls_can_read(case_id))));
 
@@ -299,8 +308,9 @@ REVOKE ALL ON FUNCTION public.agent_proposal_create(uuid, text, text, jsonb, tex
 GRANT EXECUTE ON FUNCTION public.agent_proposal_create(uuid, text, text, jsonb, text, text, uuid, uuid, text, uuid, timestamptz)
   TO service_role;
 
--- A person approves or rejects a proposal: its assignee, an owner/admin,
--- or a team leader and up who can read its case; in the caller's ACTIVE
+-- A person approves or rejects a proposal: its assignee (while they can
+-- still read its case), an owner/admin, or a team leader and up who can
+-- read its case; in the caller's ACTIVE
 -- workspace. Only from 'proposed' and before it expires; never approve
 -- on a 'suggest' tool. A proposal the caller may not decide, or that is
 -- not in their active workspace, is 42501 either way, so the answer
@@ -324,7 +334,9 @@ BEGIN
    WHERE p.id = p_id AND p.account_id = v_account
    FOR UPDATE;
   IF v_account IS NULL OR v_uid IS NULL OR NOT FOUND
-     OR NOT (v_row.assignee_user_id = v_uid
+     OR NOT ((v_row.assignee_user_id = v_uid
+              AND (v_row.case_id IS NULL
+                   OR coalesce(case_rls_can_read(v_row.case_id), false)))
              OR coalesce(is_account_member(v_account, 'admin'), false)
              OR (v_row.case_id IS NOT NULL
                  AND coalesce(is_account_member(v_account, 'team_leader'), false)
@@ -358,7 +370,8 @@ GRANT EXECUTE ON FUNCTION public.agent_proposal_decide(uuid, boolean) TO authent
 -- The executor claims an approved proposal before it runs anything
 -- (service role): approved -> running in one statement, so of two runs
 -- of the same proposal only one is answered true and reaches the gate.
--- Returns whether this call claimed it.
+-- Never one past its time (the sweep expires it). Returns whether this
+-- call claimed it.
 CREATE OR REPLACE FUNCTION public.agent_proposal_claim(p_id uuid)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -370,7 +383,7 @@ DECLARE
 BEGIN
   UPDATE public.agent_proposals
      SET status = 'running'
-   WHERE id = p_id AND status = 'approved'
+   WHERE id = p_id AND status = 'approved' AND expires_at > now()
    RETURNING id INTO v_id;
   RETURN v_id IS NOT NULL;
 END $$;
@@ -436,7 +449,9 @@ REVOKE ALL ON FUNCTION public.agent_proposal_mark(uuid, text, text, text, text) 
 GRANT EXECUTE ON FUNCTION public.agent_proposal_mark(uuid, text, text, text, text) TO service_role;
 
 -- The automations cron's sweep (service role): every proposal still
--- 'proposed' at its expiry becomes 'expired'. Returns how many.
+-- 'proposed' at its expiry becomes 'expired', and so does one still
+-- 'approved' (approved, but the gate refused its run and nobody ran it
+-- again): it never runs after its time. Returns how many.
 CREATE OR REPLACE FUNCTION public.agent_proposal_expire()
 RETURNS integer
 LANGUAGE plpgsql
@@ -448,7 +463,7 @@ DECLARE
 BEGIN
   UPDATE public.agent_proposals
      SET status = 'expired'
-   WHERE status = 'proposed' AND expires_at <= now();
+   WHERE status IN ('proposed', 'approved') AND expires_at <= now();
   GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN v_n;
 END $$;
@@ -463,10 +478,11 @@ GRANT EXECUTE ON FUNCTION public.agent_proposal_expire() TO service_role;
 -- 'ask' and 'suggest' are always allowed. 'auto' never for a tool in
 -- agent_tool_never_auto(), and otherwise only with the track record of
 -- agent_trust_raise_rule(): over its window, at least min_decided
--- proposals of the tool decided by a person (approved, running,
--- rejected, executed, failed) and at least min_approved_ratio of them
--- approved (approved, running, executed, failed: a failed run was still
--- approved).
+-- proposals of the tool with a settled outcome (rejected, executed,
+-- failed) and at least min_approved_ratio of them approved (executed,
+-- failed: a failed run was still approved). An approval that has not
+-- run yet (approved, running) or never ran (expired) counts neither
+-- way.
 CREATE OR REPLACE FUNCTION public.agent_tool_trust_set(p_tool text, p_level text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -495,8 +511,8 @@ BEGIN
         USING ERRCODE = '55000', HINT = 'AGENT_TRUST_NEVER_AUTO';
     END IF;
     SELECT * INTO v_rule FROM agent_trust_raise_rule();
-    SELECT count(*) FILTER (WHERE p.status IN ('approved', 'running', 'rejected', 'executed', 'failed')),
-           count(*) FILTER (WHERE p.status IN ('approved', 'running', 'executed', 'failed'))
+    SELECT count(*) FILTER (WHERE p.status IN ('rejected', 'executed', 'failed')),
+           count(*) FILTER (WHERE p.status IN ('executed', 'failed'))
       INTO v_decided, v_approved
       FROM public.agent_proposals p
      WHERE p.account_id = v_account AND p.tool = p_tool

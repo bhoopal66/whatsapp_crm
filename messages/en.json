@@ -16815,13 +16815,17 @@
     "errorCode": "It could not be done: {code}",
     "approve": "Approve",
     "reject": "Reject",
+    "runAgain": "Run again",
+    "runAgainHint": "You approved this, but the safety check stopped it before anything ran.",
     "suggestionOnly": "Suggestion only",
     "suggestionHint": "This tool only suggests: make the change by hand on the case.",
     "notice": {
       "executed": "Approved and done.",
       "rejected": "Rejected.",
-      "refused": "Approved, but the safety check stopped it before anything ran. It stays approved.",
-      "failed": "Approved, but it could not be done ({code})."
+      "refused": "Approved, but the safety check stopped it before anything ran. It stays approved: run it again from the list.",
+      "failed": "Approved, but it could not be done ({code}).",
+      "runExecuted": "Done.",
+      "runRefused": "The safety check stopped it again before anything ran. It stays approved; try again later."
     },
     "errors": {
       "AGENT_PROPOSAL_INVALID": "That decision could not be read. Try again.",
@@ -16830,6 +16834,14 @@
       "AGENT_PROPOSAL_EXPIRED": "This proposal has expired.",
       "AGENT_TRUST_SUGGEST": "This tool only suggests: make the change by hand.",
       "FAILED": "The decision could not be saved. Try again."
+    },
+    "runErrors": {
+      "NOT_FOUND": "This proposal could not be found.",
+      "NOT_DECIDER": "Only the person who approved it can run it.",
+      "NOT_APPROVED": "This proposal is no longer waiting to run.",
+      "NOT_EXECUTABLE": "This action cannot run here.",
+      "UNAVAILABLE": "It could not be run. Try again.",
+      "FAILED": "It could not be run. Try again."
     }
   },
   "AgentTools": {

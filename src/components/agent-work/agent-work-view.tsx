@@ -6,7 +6,10 @@
 // proposed it, on which case, what it would do, why, and how long is
 // left; Approve runs it at once as me through the assistant safety
 // gate, Reject drops it. A 'suggest' tool shows no Approve: the person
-// makes the change by hand. The API decides; this screen only offers.
+// makes the change by hand. An approval I made whose run the gate
+// stopped before anything ran stays 'approved' and offers Run again
+// (POST …/run) until it expires. The API decides; this screen only
+// offers.
 
 import { Bot, Loader2 } from 'lucide-react';
 import Link from 'next/link';
@@ -39,6 +42,8 @@ export interface ProposalItem {
   created_at: string;
   expires_at: string;
   decided_at: string | null;
+  /** I decided it (an approved one I may run again); never who did. */
+  decidedByMe: boolean;
   error_code: string | null;
   canApprove: boolean;
 }
@@ -47,7 +52,10 @@ export interface ProposalItem {
 type Notice =
   | { kind: 'executed' | 'rejected' | 'refused' }
   | { kind: 'failed'; code: string }
-  | { kind: 'error'; code: string };
+  | { kind: 'error'; code: string }
+  | { kind: 'runExecuted' | 'runRefused' }
+  | { kind: 'runFailed'; code: string }
+  | { kind: 'runError'; code: string };
 
 const DECIDE_ERRORS = new Set([
   'AGENT_PROPOSAL_INVALID',
@@ -55,6 +63,14 @@ const DECIDE_ERRORS = new Set([
   'AGENT_PROPOSAL_DECIDED',
   'AGENT_PROPOSAL_EXPIRED',
   'AGENT_TRUST_SUGGEST',
+]);
+
+const RUN_ERRORS = new Set([
+  'NOT_FOUND',
+  'NOT_DECIDER',
+  'NOT_APPROVED',
+  'NOT_EXECUTABLE',
+  'UNAVAILABLE',
 ]);
 
 export function AgentWorkView() {
@@ -158,6 +174,38 @@ function ProposalList({ scope }: { scope: ProposalScope }) {
     reload();
   };
 
+  const runAgain = async (id: string) => {
+    setBusy(id);
+    let notice: Notice = { kind: 'runError', code: 'FAILED' };
+    try {
+      const res = await fetch(
+        `/api/agent-work/proposals/${encodeURIComponent(id)}/run`,
+        { method: 'POST' }
+      );
+      const body = (await res.json().catch(() => ({}))) as {
+        code?: string;
+        run?: { status?: string; errorCode?: string };
+      };
+      if (!res.ok) {
+        notice = {
+          kind: 'runError',
+          code: body.code && RUN_ERRORS.has(body.code) ? body.code : 'FAILED',
+        };
+      } else if (body.run?.status === 'executed') {
+        notice = { kind: 'runExecuted' };
+      } else if (body.run?.status === 'failed') {
+        notice = { kind: 'runFailed', code: body.run.errorCode ?? 'FAILED' };
+      } else {
+        notice = { kind: 'runRefused' };
+      }
+    } catch {
+      // stays FAILED
+    }
+    setNotices((n) => ({ ...n, [id]: notice }));
+    setBusy(null);
+    reload();
+  };
+
   if (error) return <ErrorState message={error} onRetry={reload} />;
   if (!items)
     return (
@@ -189,6 +237,7 @@ function ProposalList({ scope }: { scope: ProposalScope }) {
               disabled={busy !== null}
               notice={notices[p.id]}
               onDecide={decide}
+              onRun={runAgain}
             />
           ))}
         </section>
@@ -200,10 +249,11 @@ function ProposalList({ scope }: { scope: ProposalScope }) {
             <ProposalRow
               key={p.id}
               p={p}
-              busy={false}
-              disabled
+              busy={busy === p.id}
+              disabled={busy !== null}
               notice={notices[p.id]}
               onDecide={decide}
+              onRun={runAgain}
             />
           ))}
         </section>
@@ -218,16 +268,20 @@ function ProposalRow({
   disabled,
   notice,
   onDecide,
+  onRun,
 }: {
   p: ProposalItem;
   busy: boolean;
   disabled: boolean;
   notice: Notice | undefined;
   onDecide: (id: string, approve: boolean) => void;
+  onRun: (id: string) => void;
 }) {
   const t = useTranslations('AgentWork');
   const locale = useLocale();
   const isOpen = p.status === 'proposed';
+  // Approved by me, but not run: the gate stopped it before anything ran.
+  const canRunAgain = p.status === 'approved' && p.decidedByMe;
   const left = timeLeft(p.expires_at, new Date());
   const when = (iso: string) =>
     new Intl.DateTimeFormat(locale, {
@@ -296,6 +350,17 @@ function ProposalRow({
           </Button>
         </div>
       ) : null}
+      {canRunAgain ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={() => onRun(p.id)} disabled={disabled}>
+            {busy ? <Loader2 className="me-1 h-4 w-4 animate-spin" /> : null}
+            {t('runAgain')}
+          </Button>
+          <span className="text-muted-foreground text-xs">
+            {t('runAgainHint')}
+          </span>
+        </div>
+      ) : null}
       {notice ? <NoticeLine notice={notice} /> : null}
     </div>
   );
@@ -334,6 +399,22 @@ function NoticeLine({ notice }: { notice: Notice }) {
       return (
         <p className="text-destructive text-sm" role="alert">
           {t(`errors.${notice.code}`)}
+        </p>
+      );
+    case 'runExecuted':
+      return <p className="text-success text-sm">{t('notice.runExecuted')}</p>;
+    case 'runRefused':
+      return <p className="text-warning text-sm">{t('notice.runRefused')}</p>;
+    case 'runFailed':
+      return (
+        <p className="text-destructive text-sm">
+          {t('notice.failed', { code: notice.code })}
+        </p>
+      );
+    case 'runError':
+      return (
+        <p className="text-destructive text-sm" role="alert">
+          {t(`runErrors.${notice.code}`)}
         </p>
       );
   }

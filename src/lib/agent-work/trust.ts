@@ -40,10 +40,23 @@ export const NEVER_AUTO: readonly string[] = [
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 
 /**
+ * The statuses agent_tool_trust_set counts, as its two FILTERs list
+ * them (trust.test.ts compares): a settled outcome is decided (rejected,
+ * executed, failed), and approved when it ran (executed, failed: a
+ * failed run was still approved by a person). An approval that has not
+ * run yet (approved, running) or never ran (expired) counts neither way.
+ */
+export const RAISE_DECIDED_STATUSES = [
+  'rejected',
+  'executed',
+  'failed',
+] as const;
+export const RAISE_APPROVED_STATUSES = ['executed', 'failed'] as const;
+
+/**
  * A tool's proposals over the last `RAISE_RULE.windowDays` in one
- * workspace: decided = approved + running + rejected + executed +
- * failed; approved = approved + running + executed + failed (a failed
- * run was still approved by a person).
+ * workspace, counted over RAISE_DECIDED_STATUSES (decided) and
+ * RAISE_APPROVED_STATUSES (approved).
  */
 export interface TrustRecord {
   decided: number;
