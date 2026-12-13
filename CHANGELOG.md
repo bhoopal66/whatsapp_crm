@@ -16,6 +16,7 @@ and polish.
 
 - **The four change checks now run**, every 5 minutes from the automations cron, on case stage moves and documents filed to a case in the last 48 hours. When one fails, the person who made the change and the person who checks their work each get one bell (and push, if they have it on), which opens the case. A deactivated person or a bank guest is never told. A finding is marked resolved by itself once its problem is gone (the document comes in, the task is done, the file is checked again). No AI, no customer text in a finding or bell. See `docs/change-checks.md`.
 - **Push settings:** a new choice, "A case change of mine, or one I check, fails a check", under Team & system.
+- **Settings → Cases → Change checks:** a Superadmin or admin can turn each check on or off for the workspace. Every check starts on; turning one off leaves its open findings as they are. Other members see the switches read-only.
 - No migration beyond 427.
 
 ### Added: the change checker's database layer (**Migration required: 427**)

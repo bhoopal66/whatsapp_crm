@@ -16735,5 +16735,35 @@
       "ai_failed": "The AI couldn't answer this time. Try again.",
       "generic": "The staff assistant couldn't answer. Try again."
     }
+  },
+  "ChangeChecks": {
+    "settings": {
+      "title": "Change checks",
+      "hint": "Checks each case change against the rules. When one fails, the person who made the change and the person who checks it are both told in the bell. Rule checks only: no AI.",
+      "readOnly": "Only a Superadmin or admin can change these.",
+      "loadFailed": "Couldn't load the change checks.",
+      "retry": "Retry",
+      "saveFailed": "Couldn't save the change. Try again.",
+      "turnedOn": "Check turned on",
+      "turnedOff": "Check turned off. Its open findings stay as they are.",
+      "checks": {
+        "case_stage_docs_missing": {
+          "label": "Approved or Funded with documents missing",
+          "hint": "A case moved to Approved or Funded while a checklist document was still requested or rejected."
+        },
+        "case_final_open_tasks": {
+          "label": "Closed with open tasks",
+          "hint": "A case moved to a final stage while one of its tasks was still open or blocked."
+        },
+        "case_file_wrong_contact": {
+          "label": "Document filed to the wrong customer",
+          "hint": "A customer document filed to a case belongs to a different customer."
+        },
+        "case_file_expired_passed": {
+          "label": "Expired document passed",
+          "hint": "A case file passed although it had already expired."
+        }
+      }
+    }
   }
 }

@@ -41,8 +41,8 @@ admin can dismiss an open finding.
 ## Turning a check off
 
 Every check starts on. A Superadmin or admin can turn a check off for
-their workspace (`change_check_set`, migration 427; there is no screen
-for it yet). A check that is off is not run and its open findings are
+their workspace in Settings → Cases → Change checks (written through
+`change_check_set`, migration 427). A check that is off is not run and its open findings are
 left as they are.
 
 ## Setup
