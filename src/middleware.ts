@@ -319,6 +319,7 @@ async function handle(request: NextRequest, seen: Seen) {
     '/my-activity',
     '/live',
     '/agent-reviews',
+    '/agent-work',
     '/pipelines',
     '/broadcasts',
     '/automations',
