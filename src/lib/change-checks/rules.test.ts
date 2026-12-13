@@ -14,8 +14,10 @@ import {
   type CaseDocumentRow,
   type CaseFileRow,
   type CaseTaskRow,
+  type CaseTaskStatusLogRow,
   type CustomerDocumentRow,
   type StageChangeRow,
+  type StageDocsSnapshotRow,
 } from './rules';
 
 const ACC = 'acc-1';
@@ -50,6 +52,28 @@ const task = (over: Partial<CaseTaskRow> = {}): CaseTaskRow => ({
   case_id: CASE,
   status: 'open',
   created_at: BEFORE,
+  ...over,
+});
+
+const logRow = (
+  over: Partial<CaseTaskStatusLogRow> = {}
+): CaseTaskStatusLogRow => ({
+  id: 1,
+  account_id: ACC,
+  case_id: CASE,
+  task_id: 'task-1',
+  to_status: 'open',
+  changed_at: BEFORE,
+  ...over,
+});
+
+const snapshot = (
+  over: Partial<StageDocsSnapshotRow> = {}
+): StageDocsSnapshotRow => ({
+  history_id: 41,
+  account_id: ACC,
+  case_id: CASE,
+  doc_keys: ['salary_certificate'],
   ...over,
 });
 
@@ -160,6 +184,70 @@ describe('case_stage_docs_missing', () => {
     ).toBeNull();
   });
 
+  describe("with the move's own record (427)", () => {
+    it('finds a document requested at the move and re-requested since', () => {
+      // The re-request moved updated_at past the move; the record holds.
+      const f = stageDocsMissing.check(
+        change(),
+        [doc({ updated_at: AFTER })],
+        [snapshot()]
+      );
+      expect(f?.evidence).toEqual({
+        to_stage: 'Approved',
+        doc_count: 1,
+        doc_keys: ['salary_certificate'],
+      });
+    });
+
+    it('finds nothing for a document received at the move, rejected since', () => {
+      expect(
+        stageDocsMissing.check(
+          change(),
+          [doc({ status: 'rejected', updated_at: AFTER })],
+          [snapshot({ doc_keys: [] })]
+        )
+      ).toBeNull();
+    });
+
+    it('trusts the record over the documents as they are now', () => {
+      // Missing at the move, received since: still the maker's move.
+      expect(
+        stageDocsMissing.check(
+          change(),
+          [doc({ status: 'received', updated_at: AFTER })],
+          [snapshot()]
+        )
+      ).not.toBeNull();
+      // An empty record: nothing was missing, whatever an older row says.
+      expect(
+        stageDocsMissing.check(change(), [doc()], [snapshot({ doc_keys: [] })])
+      ).toBeNull();
+    });
+
+    it("ignores another move's, case's or workspace's record", () => {
+      for (const other of [
+        snapshot({ history_id: 42 }),
+        snapshot({ case_id: 'case-2' }),
+        snapshot({ account_id: OTHER_ACC }),
+      ]) {
+        // Falls back to the documents: none counts, so no finding.
+        expect(
+          stageDocsMissing.check(
+            change(),
+            [doc({ updated_at: AFTER })],
+            [other]
+          )
+        ).toBeNull();
+      }
+    });
+
+    it('matches a numeric history id to its record', () => {
+      expect(
+        stageDocsMissing.check(change({ id: '41' }), [], [snapshot()])
+      ).not.toBeNull();
+    });
+  });
+
   it('caps the listed keys but counts them all', () => {
     const many = Array.from({ length: EVIDENCE_LIST_MAX + 5 }, (_, i) =>
       doc({ doc_key: `doc_${String(i).padStart(3, '0')}` })
@@ -216,9 +304,11 @@ describe('case_stage_docs_missing', () => {
 describe('case_final_open_tasks', () => {
   it.each([...FINAL_STAGES])('finds a move to %s with open tasks', (stage) => {
     const f = finalOpenTasks.check(change({ to_stage: stage }), [
-      task({ id: 'task-2', status: 'blocked' }),
-      task({ id: 'task-1' }),
-      task({ id: 'task-3', status: 'done' }),
+      logRow({ id: 1, task_id: 'task-2' }),
+      logRow({ id: 2, task_id: 'task-2', to_status: 'blocked' }),
+      logRow({ id: 3, task_id: 'task-1' }),
+      logRow({ id: 4, task_id: 'task-3' }),
+      logRow({ id: 5, task_id: 'task-3', to_status: 'done' }),
     ]);
     expect(f).toEqual({
       checkKey: 'case_final_open_tasks',
@@ -236,16 +326,17 @@ describe('case_final_open_tasks', () => {
   });
 
   it('ignores Approved: it is an open stage', () => {
-    expect(finalOpenTasks.check(change(), [task()])).toBeNull();
+    expect(finalOpenTasks.check(change(), [logRow()])).toBeNull();
     expect(
-      finalOpenTasks.check(change({ to_stage: 'Submitted' }), [task()])
+      finalOpenTasks.check(change({ to_stage: 'Submitted' }), [logRow()])
     ).toBeNull();
   });
 
-  it('finds nothing when every task is done', () => {
+  it('finds nothing when every task was done at the move', () => {
     expect(
       finalOpenTasks.check(change({ to_stage: 'Funded' }), [
-        task({ status: 'done' }),
+        logRow({ id: 1 }),
+        logRow({ id: 2, to_status: 'done' }),
       ])
     ).toBeNull();
   });
@@ -253,23 +344,66 @@ describe('case_final_open_tasks', () => {
   it('ignores a task created after the move', () => {
     expect(
       finalOpenTasks.check(change({ to_stage: 'Funded' }), [
-        task({ created_at: AFTER }),
+        logRow({ changed_at: AFTER }),
       ])
     ).toBeNull();
+    // At the same instant counts: it was open when the case moved.
+    expect(
+      finalOpenTasks.check(change({ to_stage: 'Funded' }), [
+        logRow({ changed_at: MOVED_AT }),
+      ])
+    ).not.toBeNull();
+  });
+
+  it('finds nothing for a task done at the move and reopened since', () => {
+    // The task row says open now; the log says done when the case moved.
+    expect(
+      finalOpenTasks.check(change({ to_stage: 'Funded' }), [
+        logRow({ id: 1 }),
+        logRow({ id: 2, to_status: 'done', changed_at: MOVED_AT }),
+        logRow({ id: 3, to_status: 'open', changed_at: AFTER }),
+      ])
+    ).toBeNull();
+  });
+
+  it('finds a task open at the move and done since (the re-check clears it)', () => {
+    const f = finalOpenTasks.check(change({ to_stage: 'Funded' }), [
+      logRow({ id: 1 }),
+      logRow({ id: 2, to_status: 'done', changed_at: AFTER }),
+    ]);
+    expect(f?.evidence.task_ids).toEqual(['task-1']);
+    expect(finalOpenTasks.stillFails(f!, [task({ status: 'done' })])).toBe(
+      false
+    );
+  });
+
+  it('takes the later row of one instant, whatever the input order', () => {
+    expect(
+      finalOpenTasks.check(change({ to_stage: 'Funded' }), [
+        logRow({ id: 9, to_status: 'done' }),
+        logRow({ id: 8, to_status: 'open' }),
+      ])
+    ).toBeNull();
+    expect(
+      finalOpenTasks.check(change({ to_stage: 'Funded' }), [
+        logRow({ id: 9, to_status: 'blocked' }),
+        logRow({ id: 8, to_status: 'done' }),
+      ])
+    ).not.toBeNull();
   });
 
   it("never reads another case's or another workspace's tasks", () => {
     expect(
       finalOpenTasks.check(change({ to_stage: 'Closed' }), [
-        task({ case_id: 'case-2' }),
-        task({ account_id: OTHER_ACC }),
+        logRow({ case_id: 'case-2' }),
+        logRow({ account_id: OTHER_ACC }),
       ])
     ).toBeNull();
   });
 
   describe('stillFails', () => {
     const finding = finalOpenTasks.check(change({ to_stage: 'Funded' }), [
-      task({ id: 'task-1' }),
+      logRow({ task_id: 'task-1' }),
     ])!;
 
     it('while a named task is open or blocked', () => {

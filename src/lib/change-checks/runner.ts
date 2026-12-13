@@ -14,6 +14,9 @@
  *  2. Per workspace, skips every check `change_check_enabled` turns off,
  *     reads only that workspace's rows (the cases tenancy rule: a row is
  *     checked in its own account) and runs the pure rules (`rules.ts`).
+ *     The stage rules judge the case as it was at the move: the move's
+ *     own record of missing documents (`change_check_stage_docs`) and
+ *     the tasks' status log up to the move (`case_task_status_log`).
  *  3. Inserts each new finding; only an insert that created the row rings.
  *     The bell goes to the maker and to the checker
  *     (`change_check_checker`), once each, never to a deactivated person
@@ -32,6 +35,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { FINAL_STAGES } from '@/lib/cases/types';
+
 import { changeCheckBell } from './bell';
 import {
   CHANGE_CHECK_BELL_TYPE,
@@ -40,6 +45,7 @@ import {
 } from './keys';
 import {
   CHECKED_STAGES,
+  DOCS_REQUIRED_STAGES,
   fileExpiredPassed,
   fileWrongContact,
   finalOpenTasks,
@@ -49,9 +55,11 @@ import {
   type CaseDocumentRow,
   type CaseFileRow,
   type CaseTaskRow,
+  type CaseTaskStatusLogRow,
   type ChangeFinding,
   type CustomerDocumentRow,
   type StageChangeRow,
+  type StageDocsSnapshotRow,
 } from './rules';
 
 /** How far back a run looks for changes. */
@@ -140,7 +148,7 @@ async function byIds<T>(
   columns: string,
   accountId: string,
   column: string,
-  ids: readonly string[],
+  ids: readonly (string | number)[],
   extra?: { column: string; values: readonly string[] }
 ): Promise<T[]> {
   const out: T[] = [];
@@ -216,6 +224,58 @@ const loadOpenTasks = (db: Db, accountId: string, caseIds: string[]) =>
     caseIds,
     { column: 'status', values: UNFINISHED_TASK_STATUSES }
   );
+
+const loadStageDocSnapshots = (
+  db: Db,
+  accountId: string,
+  historyIds: (string | number)[]
+) =>
+  byIds<StageDocsSnapshotRow>(
+    db,
+    'change_check_stage_docs',
+    'history_id, account_id, case_id, doc_keys',
+    accountId,
+    'history_id',
+    historyIds
+  );
+
+/** Cases per task-log read: each read pages through every row they have. */
+const TASK_LOG_CASES = 20;
+
+/**
+ * Every status-log row of these cases' tasks up to `until` (the latest
+ * move). All of a case's rows or none: a log cut short would judge a task
+ * by an older status, so a read that reaches the page cap fails the
+ * workspace's run (counted) rather than guess.
+ */
+async function loadTaskLog(
+  db: Db,
+  accountId: string,
+  caseIds: string[],
+  until: string
+): Promise<CaseTaskStatusLogRow[]> {
+  const out: CaseTaskStatusLogRow[] = [];
+  for (const part of chunks(uniq(caseIds), TASK_LOG_CASES)) {
+    const rows = await pages<CaseTaskStatusLogRow>(
+      'case_task_status_log',
+      (from, to) =>
+        db
+          .from('case_task_status_log')
+          .select('id, account_id, case_id, task_id, to_status, changed_at')
+          .eq('account_id', accountId)
+          .in('case_id', part)
+          .lte('changed_at', until)
+          .order('id', { ascending: true })
+          .range(from, to)
+    );
+    if (rows.length >= CHANGE_CHECK_PAGE * CHANGE_CHECK_MAX_PAGES) {
+      throw new Error('case_task_status_log: too many rows to judge');
+    }
+    out.push(...rows);
+  }
+  // Tenancy: whatever came back, only this workspace's rows count.
+  return out.filter((r) => r.account_id === accountId);
+}
 
 const loadCustomerDocs = (db: Db, accountId: string, ids: string[]) =>
   byIds<CustomerDocumentRow>(
@@ -339,9 +399,37 @@ async function scanAccount(
   const expiredOn = want('case_file_expired_passed', rows.files.length > 0);
 
   const moveCaseIds = uniq(rows.moves.map((m) => m.case_id));
-  const [docs, tasks, customerDocs] = await Promise.all([
+  const docMoves = rows.moves.filter((m) =>
+    DOCS_REQUIRED_STAGES.includes(m.to_stage)
+  );
+  const finalMoves = rows.moves.filter((m) =>
+    FINAL_STAGES.includes(m.to_stage)
+  );
+  // The latest final move: no log row after it can matter.
+  const until = finalMoves.reduce<string | null>(
+    (latest, m) =>
+      latest === null || Date.parse(m.changed_at) > Date.parse(latest)
+        ? m.changed_at
+        : latest,
+    null
+  );
+  const [docs, snapshots, taskLog, customerDocs] = await Promise.all([
     docsOn ? loadMissingDocs(db, accountId, moveCaseIds) : [],
-    tasksOn ? loadOpenTasks(db, accountId, moveCaseIds) : [],
+    docsOn && docMoves.length > 0
+      ? loadStageDocSnapshots(
+          db,
+          accountId,
+          docMoves.map((m) => m.id)
+        )
+      : [],
+    tasksOn && until !== null
+      ? loadTaskLog(
+          db,
+          accountId,
+          finalMoves.map((m) => m.case_id),
+          until
+        )
+      : [],
     contactOn
       ? loadCustomerDocs(
           db,
@@ -367,8 +455,8 @@ async function scanAccount(
     if (f) found.push(f);
   };
   for (const m of rows.moves) {
-    if (docsOn) push(stageDocsMissing.check(m, docs));
-    if (tasksOn) push(finalOpenTasks.check(m, tasks));
+    if (docsOn) push(stageDocsMissing.check(m, docs, snapshots));
+    if (tasksOn) push(finalOpenTasks.check(m, taskLog));
   }
   for (const f of rows.files) {
     if (contactOn) {

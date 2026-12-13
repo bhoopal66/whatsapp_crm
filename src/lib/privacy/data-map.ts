@@ -1317,6 +1317,9 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // status codes, stage names and dates; never message or
             // document text. Staff maker and checker ids only.
             'change_check_findings',
+            // 427: per move to Approved or Funded, the checklist doc keys
+            // missing at that moment (codes only, no text, no customer).
+            'change_check_stage_docs',
             'ai_transfer_basis',
             'ai_transfer_log',
             // 255: the chat tag change log holds ids and a time only

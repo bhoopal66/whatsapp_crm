@@ -48,6 +48,18 @@ export interface CaseDocumentRow {
   updated_at: string;
 }
 
+/**
+ * A change_check_stage_docs row (427): the checklist doc keys requested
+ * or rejected at the moment of one move to Approved or Funded, taken by a
+ * trigger on case_stage_history. A move written before 427 has none.
+ */
+export interface StageDocsSnapshotRow {
+  history_id: number | string;
+  account_id: string;
+  case_id: string;
+  doc_keys: string[] | null;
+}
+
 /** A case_tasks row. */
 export interface CaseTaskRow {
   id: string;
@@ -55,6 +67,20 @@ export interface CaseTaskRow {
   case_id: string;
   status: string;
   created_at: string;
+}
+
+/**
+ * A case_task_status_log row (123): one per status a task took, the
+ * first 'open' included (case_task_create and 214's rule task both log
+ * it), append-only.
+ */
+export interface CaseTaskStatusLogRow {
+  id: number | string;
+  account_id: string;
+  case_id: string;
+  task_id: string;
+  to_status: string;
+  changed_at: string;
 }
 
 /** A case_document_files row (181). */
@@ -134,27 +160,37 @@ export function dubaiDate(iso: string): string | null {
 // ---------- case_stage_docs_missing ----------
 
 /**
- * A move to Approved or Funded while a checklist document was still
- * requested or rejected. Only a document whose status was set at or
- * before the move counts: one requested later was not missing when the
- * maker moved the case. Maker: the history row's actor.
+ * A move to Approved or Funded while a checklist document was requested
+ * or rejected at that moment. The move's own record (427's trigger,
+ * `snapshots`) says which; a later request, re-request or rejection does
+ * not change it. A move with no record (written before 427) falls back
+ * to the documents as they are now, counting only one whose status was
+ * set at or before the move: that misses a document re-requested since
+ * (its `updated_at` moved), never invents one. Maker: the history row's
+ * actor.
  */
 export const stageDocsMissing = {
   check(
     change: StageChangeRow,
-    docs: readonly CaseDocumentRow[]
+    docs: readonly CaseDocumentRow[],
+    snapshots: readonly StageDocsSnapshotRow[] = []
   ): ChangeFinding | null {
     if (!DOCS_REQUIRED_STAGES.includes(change.to_stage)) return null;
+    const snapshot = snapshots.find(
+      (s) => String(s.history_id) === String(change.id) && sameCase(s, change)
+    );
     const at = ms(change.changed_at);
-    const missing = docs
-      .filter(
-        (d) =>
-          sameCase(d, change) &&
-          MISSING_DOC_STATUSES.includes(d.status) &&
-          ms(d.updated_at) <= at
-      )
-      .map((d) => d.doc_key)
-      .sort();
+    const missing = snapshot
+      ? [...new Set(stringList(snapshot.doc_keys))].sort()
+      : docs
+          .filter(
+            (d) =>
+              sameCase(d, change) &&
+              MISSING_DOC_STATUSES.includes(d.status) &&
+              ms(d.updated_at) <= at
+          )
+          .map((d) => d.doc_key)
+          .sort();
     if (missing.length === 0) return null;
     return {
       checkKey: 'case_stage_docs_missing',
@@ -193,24 +229,33 @@ export const stageDocsMissing = {
 
 /**
  * A move to a final stage (FINAL_STAGES: Funded, Unfunded, Declined,
- * Withdrawn, Closed; Approved is open) while a task created at or before
- * the move is still open or blocked. Maker: the history row's actor.
+ * Withdrawn, Closed; Approved is open) while a task was open or blocked
+ * at that moment: its status then is the last `case_task_status_log` row
+ * at or before the move (the same instant counts; on a tie of times the
+ * later row id). A task with no row by then did not exist yet; one done
+ * then and reopened since is not the maker's. Maker: the history row's
+ * actor.
  */
 export const finalOpenTasks = {
   check(
     change: StageChangeRow,
-    tasks: readonly CaseTaskRow[]
+    log: readonly CaseTaskStatusLogRow[]
   ): ChangeFinding | null {
     if (!FINAL_STAGES.includes(change.to_stage)) return null;
     const at = ms(change.changed_at);
-    const open = tasks
-      .filter(
-        (t) =>
-          sameCase(t, change) &&
-          UNFINISHED_TASK_STATUSES.includes(t.status) &&
-          ms(t.created_at) <= at
-      )
-      .map((t) => t.id)
+    const last = new Map<string, CaseTaskStatusLogRow>();
+    for (const l of log) {
+      const t = ms(l.changed_at);
+      if (!sameCase(l, change) || !(t <= at)) continue;
+      const prev = last.get(l.task_id);
+      const pt = prev ? ms(prev.changed_at) : -Infinity;
+      if (!prev || t > pt || (t === pt && Number(l.id) > Number(prev.id))) {
+        last.set(l.task_id, l);
+      }
+    }
+    const open = [...last.values()]
+      .filter((l) => UNFINISHED_TASK_STATUSES.includes(l.to_status))
+      .map((l) => l.task_id)
       .sort();
     if (open.length === 0) return null;
     return {
@@ -228,7 +273,7 @@ export const finalOpenTasks = {
     };
   },
 
-  /** Is any task the finding named still open or blocked? */
+  /** Is any task the finding named still open or blocked now? */
   stillFails(
     finding: { accountId: string; caseId: string; evidence: unknown },
     tasks: readonly CaseTaskRow[]

@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 340 tables, migrations up to `427_change_checks.sql`.
+Built from 341 tables, migrations up to `427_change_checks.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -86,7 +86,7 @@ erDiagram
 | [HR](#hr) | 2 | 15 |
 | [API and integrations](#api-and-integrations) | 3 | 9 |
 | [Privacy and security](#privacy-and-security) | 1 | 10 |
-| [Change checks](#change-checks) | 1 | 2 |
+| [Change checks](#change-checks) | 1 | 3 |
 | [Platform](#platform) | 0 | 2 |
 
 ## Workspaces, people and teams
@@ -793,9 +793,9 @@ erDiagram
 | Change check finding | was made by | Login | N:1 | `change_check_findings.maker_user_id` | convention |  |
 | Change check finding | is checked by | Login | N:1 | `change_check_findings.checker_user_id` | convention |  |
 
-<details><summary>2 tables (0 hold customer personal data)</summary>
+<details><summary>3 tables (0 hold customer personal data)</summary>
 
-`change_check_findings`, `change_check_settings`
+`change_check_findings`, `change_check_settings`, `change_check_stage_docs`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 

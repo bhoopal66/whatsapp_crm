@@ -23,6 +23,13 @@
 --     Pairs with hrefFor in src/lib/notifications/target.ts.
 --  4. change_check_checker(case, maker): the case's coordinator, else the
 --     team leader of the case's agent, never the maker, else NULL.
+--  5. change_check_stage_docs: on every move to Approved or Funded (the
+--     TS DOCS_REQUIRED_STAGES), a trigger on case_stage_history records
+--     which checklist doc keys were requested or rejected at that moment,
+--     as codes only. case_documents keeps no status history and a
+--     re-request moves its updated_at, so the move's own record is what
+--     case_stage_docs_missing reads. Service role reads; nobody writes
+--     but the trigger.
 --
 -- The v1 check keys are listed twice here, in the settings and findings
 -- CHECKs and in change_check_keys(); verify-change-checks.sql compares
@@ -48,9 +55,12 @@ BEGIN
   IF to_regprocedure('public.push_bell_url(public.notifications)') IS NULL
      OR to_regprocedure('public.case_rls_can_read(uuid)') IS NULL
      OR to_regclass('public.cases') IS NULL
+     OR to_regclass('public.case_stage_history') IS NULL
+     OR to_regclass('public.case_documents') IS NULL
+     OR to_regnamespace('private') IS NULL
      OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('public.notifications')
                      AND conname = 'notifications_type_check') THEN
-    v_refusal := '427: notifications_type_check, push_bell_url, cases or case_rls_can_read is missing';
+    v_refusal := '427: notifications_type_check, push_bell_url, cases, case_stage_history, case_documents, case_rls_can_read or the schema private is missing';
   ELSE
     v_fn := pg_get_functiondef(to_regprocedure('public.push_bell_url(public.notifications)'));
     -- The line 427 inserts before, unless an earlier run already did.
@@ -341,6 +351,59 @@ $$;
 
 REVOKE ALL ON FUNCTION public.change_check_checker(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.change_check_checker(uuid, uuid) TO service_role;
+
+-- ---------- 5: the documents missing at a move ----------
+
+-- One row per move to Approved or Funded: the checklist doc keys that
+-- were requested or rejected when the move was written (an empty list
+-- when none were). Doc keys are codes (123: ^[a-z0-9_]{1,64}$), never a
+-- document's text. A move without a row (written before 427) is judged
+-- by case_documents.updated_at in the app.
+CREATE TABLE IF NOT EXISTS public.change_check_stage_docs (
+  history_id bigint PRIMARY KEY REFERENCES public.case_stage_history (id) ON DELETE CASCADE,
+  account_id uuid NOT NULL,
+  case_id    uuid NOT NULL,
+  doc_keys   text[] NOT NULL DEFAULT '{}',
+  taken_at   timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT change_check_stage_docs_case_fkey FOREIGN KEY (case_id, account_id)
+    REFERENCES public.cases (id, account_id)
+);
+
+COMMENT ON TABLE public.change_check_stage_docs IS
+  'Change checker: the checklist doc keys requested or rejected at each move to Approved or Funded (codes only). Written only by the case_stage_history trigger; read by the service role. Migration 427.';
+
+ALTER TABLE public.change_check_stage_docs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.change_check_stage_docs FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT ON TABLE public.change_check_stage_docs TO service_role;
+
+-- The stage list is DOCS_REQUIRED_STAGES (src/lib/change-checks/rules.ts);
+-- keys.test.ts compares them. SECURITY DEFINER: the stage-move functions
+-- run as their owner, but the record must not depend on who inserts.
+CREATE OR REPLACE FUNCTION private.change_check_stage_docs_take()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  INSERT INTO public.change_check_stage_docs (history_id, account_id, case_id, doc_keys, taken_at)
+  VALUES (NEW.id, NEW.account_id, NEW.case_id,
+          coalesce((SELECT array_agg(d.doc_key ORDER BY d.doc_key)
+                      FROM public.case_documents d
+                     WHERE d.case_id = NEW.case_id AND d.account_id = NEW.account_id
+                       AND d.status IN ('requested', 'rejected')), '{}'),
+          NEW.changed_at)
+  ON CONFLICT (history_id) DO NOTHING;
+  RETURN NULL;
+END $$;
+
+REVOKE ALL ON FUNCTION private.change_check_stage_docs_take() FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS change_check_stage_docs_take ON public.case_stage_history;
+CREATE TRIGGER change_check_stage_docs_take
+  AFTER INSERT ON public.case_stage_history
+  FOR EACH ROW WHEN (NEW.to_stage IN ('Approved', 'Funded'))
+  EXECUTE FUNCTION private.change_check_stage_docs_take();
 
 RESET lock_timeout;
 

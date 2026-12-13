@@ -19,6 +19,15 @@ names and dates only).
 A stage move made by no person (the Compass sync) has no maker: only the
 checker is told.
 
+"At that moment" is taken from records, not from the case as it is now.
+For documents, each move to Approved or Funded records which checklist
+documents were requested or rejected when it happened (a database
+trigger, migration 427; codes only). A move made before 427 was applied
+has no record: it counts a document only if its status was last set at
+or before the move, so a document re-requested since is missed. For
+tasks, the task status log gives each task's status at the move: a task
+done then and reopened later is not counted.
+
 ## Who is told
 
 The **checker** is the case's coordinator; if there is none, or the

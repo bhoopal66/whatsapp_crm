@@ -12,7 +12,11 @@
 -- admin set an open finding aside (once), refuses anyone else, anon and a
 -- resolved finding. change_check_checker picks the coordinator, else the
 -- agent's team leader, never the maker, never a deactivated person. The
--- change_check_failed bell is accepted and its push opens the case.
+-- change_check_failed bell is accepted and its push opens the case. A
+-- move to Approved or Funded records the doc keys requested or rejected
+-- at that moment (change_check_stage_docs; an empty list when none), a
+-- move to another stage records nothing, a later change to a document
+-- leaves the record as it was, and no client reads or writes it.
 --
 -- ONE statement, as verify-staff-assistant.sql: the fixtures (cc427-)
 -- are rolled back by a sentinel exception and the collected results
@@ -41,6 +45,9 @@ DECLARE
   f3       UUID;
   f4       UUID;
   nid      UUID;
+  h1       BIGINT;
+  h2       BIGINT;
+  h3       BIGINT;
   r        TEXT;
   n        INT := 0;
   failed   TEXT[] := '{}';
@@ -345,6 +352,51 @@ BEGIN
     AND position('''whatsapp_reconnect_reminder''' IN (SELECT pg_get_constraintdef(oid) FROM pg_constraint
        WHERE conrelid = 'public.notifications'::regclass AND conname = 'notifications_type_check')) > 0,
     'an older type left the constraint or stopped leading where it did');
+
+  -- ---------- 8. the documents missing at a move ----------
+  INSERT INTO case_documents (case_id, account_id, doc_key, status, file_ref, updated_by) VALUES
+    (k, a_acct, 'emirates_id', 'requested', NULL, u_amk),
+    (k, a_acct, 'salary_certificate', 'received', 'cc427-file-1', u_amk),
+    (k, a_acct, 'bank_statement', 'rejected', NULL, u_amk);
+  INSERT INTO case_stage_history (case_id, account_id, from_stage, to_stage, actor_id, actor_role)
+  VALUES (k, a_acct, 'Submitted', 'Approved', u_amk, 'agent') RETURNING id INTO h1;
+  INSERT INTO case_stage_history (case_id, account_id, from_stage, to_stage, actor_id, actor_role)
+  VALUES (k, a_acct, 'Approved', 'Submitted', u_amk, 'agent') RETURNING id INTO h2;
+  n := n + 1; failed := failed || pg_temp.cc_ok(
+    (SELECT array_to_string(s.doc_keys, ',') = 'bank_statement,emirates_id'
+            AND s.account_id = a_acct AND s.case_id = k
+       FROM change_check_stage_docs s WHERE s.history_id = h1),
+    'a move to Approved did not record the requested and rejected doc keys: '
+      || coalesce((SELECT array_to_string(s.doc_keys, ',') FROM change_check_stage_docs s WHERE s.history_id = h1), 'no row'));
+  n := n + 1; failed := failed || pg_temp.cc_ok(
+    NOT EXISTS (SELECT 1 FROM change_check_stage_docs s WHERE s.history_id = h2),
+    'a move to a stage that needs no documents recorded them');
+  -- A re-request and a later rejection leave the move's record alone.
+  UPDATE case_documents SET updated_at = now() + interval '1 minute' WHERE case_id = k AND doc_key = 'emirates_id';
+  UPDATE case_documents SET status = 'rejected', file_ref = NULL WHERE case_id = k AND doc_key = 'salary_certificate';
+  n := n + 1; failed := failed || pg_temp.cc_ok(
+    (SELECT array_to_string(s.doc_keys, ',') FROM change_check_stage_docs s WHERE s.history_id = h1) = 'bank_statement,emirates_id',
+    'a later document change rewrote the move''s record');
+  UPDATE case_documents SET status = 'received', file_ref = 'cc427-file-2' WHERE case_id = k;
+  INSERT INTO case_stage_history (case_id, account_id, from_stage, to_stage, actor_id, actor_role)
+  VALUES (k, a_acct, 'Approved', 'Funded', u_amk, 'agent') RETURNING id INTO h3;
+  n := n + 1; failed := failed || pg_temp.cc_ok(
+    (SELECT cardinality(s.doc_keys) = 0 FROM change_check_stage_docs s WHERE s.history_id = h3),
+    'a move to Funded with nothing missing did not record an empty list');
+  r := pg_temp.cc_try('authenticated', u_aadm, 'SELECT count(*)::text FROM public.change_check_stage_docs');
+  n := n + 1; failed := failed || pg_temp.cc_ok(r LIKE 'ERROR 42501%', 'an admin reads the move records (' || r || ')');
+  r := pg_temp.cc_try('service_role', NULL, format(
+    'SELECT array_to_string(doc_keys, '','') FROM public.change_check_stage_docs WHERE history_id = %s', h1));
+  n := n + 1; failed := failed || pg_temp.cc_ok(r = 'bank_statement,emirates_id', 'the service role cannot read a move record (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.cc_ok(
+    NOT has_table_privilege('authenticated', 'public.change_check_stage_docs', 'SELECT')
+    AND NOT has_table_privilege('anon', 'public.change_check_stage_docs', 'SELECT')
+    AND NOT has_table_privilege('service_role', 'public.change_check_stage_docs', 'INSERT')
+    AND NOT has_table_privilege('service_role', 'public.change_check_stage_docs', 'UPDATE')
+    AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.change_check_stage_docs'::regclass)
+    AND NOT has_function_privilege('authenticated', 'private.change_check_stage_docs_take()', 'EXECUTE')
+    AND NOT has_function_privilege('service_role', 'private.change_check_stage_docs_take()', 'EXECUTE'),
+    'move record grants: a client reads it, someone but the trigger writes it, or RLS is off');
 
   -- Undo every fixture; `failed` and `n` survive the rollback.
   RAISE EXCEPTION USING ERRCODE = 'ZT427', MESSAGE = 'verify-change-checks rollback';

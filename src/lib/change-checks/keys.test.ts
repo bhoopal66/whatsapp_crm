@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { CHANGE_CHECK_BELL_TYPE, CHANGE_CHECK_KEYS } from './keys';
+import { DOCS_REQUIRED_STAGES, MISSING_DOC_STATUSES } from './rules';
 
 const SQL = readFileSync(
   join(process.cwd(), 'supabase/migrations/427_change_checks.sql'),
@@ -34,5 +35,25 @@ describe('CHANGE_CHECK_KEYS', () => {
 
   it('rings the bell type 427 adds', () => {
     expect(SQL).toContain(`'${CHANGE_CHECK_BELL_TYPE}'`);
+  });
+});
+
+describe("427's record of the documents missing at a move", () => {
+  it('is taken on a move to exactly DOCS_REQUIRED_STAGES', () => {
+    const when =
+      /TRIGGER change_check_stage_docs_take[\s\S]*?WHEN \(NEW\.to_stage IN \(([^)]*)\)\)/.exec(
+        SQL
+      );
+    expect(when, 'the trigger condition not found in 427').not.toBeNull();
+    expect(quoted(when![1])).toEqual([...DOCS_REQUIRED_STAGES]);
+  });
+
+  it('lists the documents in MISSING_DOC_STATUSES', () => {
+    const fn =
+      /FUNCTION private\.change_check_stage_docs_take\(\)[\s\S]*?d\.status IN \(([^)]*)\)/.exec(
+        SQL
+      );
+    expect(fn, 'the trigger function not found in 427').not.toBeNull();
+    expect(quoted(fn![1])).toEqual([...MISSING_DOC_STATUSES]);
   });
 });

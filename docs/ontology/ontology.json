@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "427_change_checks.sql", "tables": 340 },
+  "source": { "lastMigration": "427_change_checks.sql", "tables": 341 },
   "domains": [
     {
       "id": "tenancy",
@@ -662,7 +662,8 @@
       ],
       "tables": [
         "change_check_findings",
-        "change_check_settings"
+        "change_check_settings",
+        "change_check_stage_docs"
       ]
     },
     {
@@ -3690,6 +3691,21 @@
         { "name": "enabled", "type": "boolean" },
         { "name": "updated_by", "type": "uuid" },
         { "name": "updated_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "change_check_stage_docs",
+      "domain": "quality",
+      "createdIn": "427_change_checks.sql",
+      "columns": [
+        { "name": "history_id", "type": "bigint", "references": "case_stage_history.id" },
+        { "name": "account_id", "type": "uuid" },
+        { "name": "case_id", "type": "uuid", "references": "cases.id" },
+        {
+          "name": "doc_keys",
+          "type": "text[]"
+        },
+        { "name": "taken_at", "type": "timestamptz" }
       ]
     },
     {

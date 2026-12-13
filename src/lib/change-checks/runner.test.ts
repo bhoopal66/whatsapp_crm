@@ -124,6 +124,10 @@ class FakeDb {
         filters.push((r) => String(r[k]) >= v),
         b
       ),
+      lte: (k: string, v: string) => (
+        filters.push((r) => String(r[k]) <= v),
+        b
+      ),
       // The window is tested live (G3); here every file is recent.
       or: () => b,
       order: () => b,
@@ -324,6 +328,97 @@ describe('runChangeChecks', () => {
     db.rows('case_documents')[0].account_id = B;
     const out = await run(db);
     expect(out).toMatchObject({ found: 0, failed: 0 });
+  });
+
+  it("judges documents by the move's own record, not updated_at", async () => {
+    const db = seeded();
+    // Re-requested after the move: updated_at alone would hide it.
+    db.rows('case_documents')[0].updated_at = '2026-12-13T09:30:00Z';
+    expect((await run(db)).found).toBe(0);
+
+    const withRecord = seeded();
+    withRecord.rows('case_documents')[0].updated_at = '2026-12-13T09:30:00Z';
+    withRecord.tables.change_check_stage_docs = [
+      {
+        history_id: 7,
+        account_id: A,
+        case_id: CASE,
+        doc_keys: ['salary_certificate'],
+      },
+    ];
+    const out = await run(withRecord);
+    expect(out).toMatchObject({ found: 1, failed: 0 });
+    expect(findings(withRecord)[0].evidence).toEqual({
+      to_stage: 'Approved',
+      doc_count: 1,
+      doc_keys: ['salary_certificate'],
+    });
+
+    // Another workspace's record for the same id is never read.
+    const foreign = seeded();
+    foreign.rows('case_documents')[0].updated_at = '2026-12-13T09:30:00Z';
+    foreign.tables.change_check_stage_docs = [
+      {
+        history_id: 7,
+        account_id: B,
+        case_id: CASE,
+        doc_keys: ['salary_certificate'],
+      },
+    ];
+    expect((await run(foreign)).found).toBe(0);
+  });
+
+  it('judges tasks by their status at the move, from the status log', async () => {
+    const db = seeded();
+    db.rows('case_stage_history')[0].to_stage = 'Funded';
+    db.tables.case_documents = [];
+    db.tables.case_tasks = [
+      // Done at the move, reopened since: not the maker's.
+      {
+        id: 't1',
+        account_id: A,
+        case_id: CASE,
+        status: 'open',
+        created_at: '2026-12-13T08:00:00Z',
+      },
+      // Open at the move, done since: found, then cleared by the re-check.
+      {
+        id: 't2',
+        account_id: A,
+        case_id: CASE,
+        status: 'done',
+        created_at: '2026-12-13T08:00:00Z',
+      },
+    ];
+    const log = (
+      id: number,
+      task: string,
+      to: string,
+      at: string,
+      account = A
+    ) => ({
+      id,
+      account_id: account,
+      case_id: CASE,
+      task_id: task,
+      to_status: to,
+      changed_at: at,
+    });
+    db.tables.case_task_status_log = [
+      log(1, 't1', 'open', '2026-12-13T08:00:00Z'),
+      log(2, 't1', 'done', '2026-12-13T08:30:00Z'),
+      log(3, 't2', 'open', '2026-12-13T08:00:00Z'),
+      log(4, 't3', 'open', '2026-12-13T08:00:00Z', B),
+      log(5, 't1', 'open', '2026-12-13T09:30:00Z'),
+      log(6, 't2', 'done', '2026-12-13T09:40:00Z'),
+    ];
+    const out = await run(db);
+    expect(out).toMatchObject({ found: 1, resolved: 1, failed: 0 });
+    expect(findings(db)[0]).toMatchObject({
+      check_key: 'case_final_open_tasks',
+      evidence: { to_stage: 'Funded', task_count: 1, task_ids: ['t2'] },
+      status: 'resolved',
+    });
   });
 
   it('finds a file of another customer; the maker registered it', async () => {

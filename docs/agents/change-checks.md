@@ -44,14 +44,23 @@ customer text goes anywhere (the owner's decision, 2026-12-13).
   391) and `hrefFor` (`src/lib/notifications/target.ts`) both open
   `/cases/<meta.case_id>`. Re-running 308 or 391 puts an older
   `push_bell_url` back: re-run 427 after either.
-- Both tables are NOT_PERSONAL in `data-map.ts` (`config`, `system`).
+- All three tables are NOT_PERSONAL in `data-map.ts` (`config`,
+  `system`, `system`).
   `verify-change-checks.sql`.
 - **The rules are pure** (`rules.ts`): each check has `check(rows)` →
   finding or null, and `stillFails(...)` for the re-check. A stage rule
-  counts only a document whose status was set, or a task created, at or
-  before the move (`updated_at` / `created_at` <= `changed_at`): a later
-  request is not the maker's. Its re-check reads the doc keys / task ids
-  named in `evidence` (lists capped at 40, the counts are whole). A
+  judges the case **as it was at the move**. Documents: the move's own
+  record in `change_check_stage_docs` (one row per history id, written
+  only by the AFTER INSERT trigger `change_check_stage_docs_take` on
+  `case_stage_history` for `DOCS_REQUIRED_STAGES`, doc keys only; RLS on,
+  service-role SELECT only); a move with no record (before 427) falls
+  back to `case_documents.updated_at` <= `changed_at`. Tasks: each task's
+  last `case_task_status_log` row at or before the move (tie: higher
+  id); every status, the first `open` included, is logged (123, 214).
+  The trigger's stage and status lists ↔ `DOCS_REQUIRED_STAGES` /
+  `MISSING_DOC_STATUSES` are pinned by `keys.test.ts`. The re-check
+  reads the current rows for the doc keys / task ids named in
+  `evidence` (lists capped at 40, the counts are whole). A
   superseded file counts for neither file rule. Final stages come from
   `FINAL_STAGES` (`lib/cases/types.ts`), never restated; Approved is open.
   `keys.ts` ↔ 427 is pinned by `keys.test.ts`.
@@ -63,7 +72,9 @@ customer text goes anywhere (the owner's decision, 2026-12-13).
   does not fit, and newest-first means a burst delays only old changes.
   Per workspace: `change_check_enabled` per key (off → skipped, its open
   findings left alone), every related read filtered by that
-  `account_id` and filtered again in TS (tenancy), findings already
+  `account_id` and filtered again in TS (tenancy); the task log is read
+  20 cases at a time, all pages, and a read that reaches the page cap
+  fails the workspace rather than judge a cut log; findings already
   recorded skipped before any insert.
 - **Ring only on a won insert.** `change_check_checker` first, then the
   insert; `23505` means another run rang. Bells: maker and checker, once
