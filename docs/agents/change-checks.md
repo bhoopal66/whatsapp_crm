@@ -46,3 +46,37 @@ customer text goes anywhere (the owner's decision, 2026-12-13).
   `push_bell_url` back: re-run 427 after either.
 - Both tables are NOT_PERSONAL in `data-map.ts` (`config`, `system`).
   `verify-change-checks.sql`.
+- **The rules are pure** (`rules.ts`): each check has `check(rows)` →
+  finding or null, and `stillFails(...)` for the re-check. A stage rule
+  counts only a document whose status was set, or a task created, at or
+  before the move (`updated_at` / `created_at` <= `changed_at`): a later
+  request is not the maker's. Its re-check reads the doc keys / task ids
+  named in `evidence` (lists capped at 40, the counts are whole). A
+  superseded file counts for neither file rule. Final stages come from
+  `FINAL_STAGES` (`lib/cases/types.ts`), never restated; Approved is open.
+  `keys.ts` ↔ 427 is pinned by `keys.test.ts`.
+- **The runner** (`runner.ts`, automations cron every 5 min, one run at a
+  time per process): reads the last 48 h of `case_stage_history` (to
+  Approved or a final stage) and `case_document_files` (registered or
+  passed), newest first, 100 a page, 20 pages each. The whole window is
+  re-read every run on purpose: rows never leave it, so `fairDueRows`
+  does not fit, and newest-first means a burst delays only old changes.
+  Per workspace: `change_check_enabled` per key (off → skipped, its open
+  findings left alone), every related read filtered by that
+  `account_id` and filtered again in TS (tenancy), findings already
+  recorded skipped before any insert.
+- **Ring only on a won insert.** `change_check_checker` first, then the
+  insert; `23505` means another run rang. Bells: maker and checker, once
+  each, only live staff of the finding's workspace (`deactivated_at`
+  NULL, not `bank_guest`), one insert, `meta` = `{case_id, finding_id,
+  check_key}`, English text from `bell.ts` (ids, doc keys, stage names,
+  dates and the case's `ref_number` only). A bell or people read refused
+  with an error code deletes the finding (the next run finds it again);
+  one with no code (lost answer) keeps it: a missed bell over a second.
+- **Never throws**: a failed workspace, finding or resolve batch is
+  counted in `failed` and logged by id only. The resolve pass re-reads up
+  to 2,000 open findings (newest first) and sets `resolved` with a
+  compare-and-set on `status = 'open'`.
+- The bell type is in `PUSH_KINDS` (group "Team & system"; labels in
+  `messages/*.json` → `PushSettings.kinds`). Operator doc:
+  `docs/change-checks.md`.

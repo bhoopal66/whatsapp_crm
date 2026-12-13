@@ -358,6 +358,6 @@ after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
   `recycle.md`, `funnel-report.md`, `chat-tag-report.md`, `copilot.md`,
   `call-transcripts.md`, `notetaker.md`, `brain-sync.md`,
   `agent-reviews.md`, `wa-history.md`, `server-monitor.md`,
-  `staff-alerts.md`, `agent-results.md`.
+  `staff-alerts.md`, `agent-results.md`, `change-checks.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.

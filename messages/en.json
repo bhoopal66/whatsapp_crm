@@ -9463,7 +9463,8 @@
       "meeting_reminder": "Meeting reminders",
       "event_reminder": "Calendar reminders",
       "group_join_request": "WhatsApp group join requests",
-      "submission_group_message": "Customer messages in submission groups"
+      "submission_group_message": "Customer messages in submission groups",
+      "change_check_failed": "A case change of mine, or one I check, fails a check"
     },
     "quietTitle": "Quiet hours",
     "quietDescription": "Nothing is sent between these times, except meeting and calendar reminders. Leave both empty for no quiet hours.",

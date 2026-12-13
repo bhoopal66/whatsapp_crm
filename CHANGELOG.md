@@ -12,10 +12,16 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the change checker runs
+
+- **The four change checks now run**, every 5 minutes from the automations cron, on case stage moves and documents filed to a case in the last 48 hours. When one fails, the person who made the change and the person who checks their work each get one bell (and push, if they have it on), which opens the case. A deactivated person or a bank guest is never told. A finding is marked resolved by itself once its problem is gone (the document comes in, the task is done, the file is checked again). No AI, no customer text in a finding or bell. See `docs/change-checks.md`.
+- **Push settings:** a new choice, "A case change of mine, or one I check, fails a check", under Team & system.
+- No migration beyond 427.
+
 ### Added: the change checker's database layer (**Migration required: 427**)
 
 - **Groundwork for the change checker**: rule checks that look at a change someone made to a case (a stage move, a document filed) and, when something is wrong, tell both that person and the person who checks their work (the case's coordinator, else the agent's team leader) at once. v1 has four checks: a stage reached with documents missing, a case closed with open tasks, a document filed under the wrong customer, and an expired document passed. No AI is used and no customer text is sent or stored: a finding records ids, codes, stage names and dates only.
-- **Every check starts on.** Superadmins and admins will be able to turn each one off and on per workspace. The screens and the checks themselves come with the next build; this release adds the tables, the switch, the dismiss action and the new bell type, which opens the case.
+- **Every check starts on.** Superadmins and admins will be able to turn each one off and on per workspace. The screens come with a later build; this release adds the tables, the switch, the dismiss action and the new bell type, which opens the case.
 - **Migration required:** `427_change_checks.sql` (apply after 426, before the new build is started). It is safe to run twice. Re-running 308 or 391 later puts an older bell link back: re-run 427 after either.
 
 ### Changed: an application ends at Funded or Unfunded, not at Approved (**Migration required: 421-426**)
