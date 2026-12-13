@@ -61,7 +61,7 @@
     {
       "id": "channels",
       "label": "WhatsApp numbers",
-      "summary": "The WhatsApp numbers the workspace sends and receives on (Meta Cloud API, Whapi, OpenWA, personal numbers), who may use each, and the sending protections and costs around them.",
+      "summary": "The WhatsApp numbers the workspace sends and receives on (Meta Cloud API, Whapi, OpenWA, personal numbers), who may use each, the sending protections and costs around them, and the durable queue of inbound WhatsApp events.",
       "docs": [
         "docs/agents/whatsapp-connection.md",
         "docs/meta-cloud-api.md"
@@ -79,6 +79,8 @@
         "send_protection_caps",
         "send_protection_decisions",
         "send_protection_spend",
+        "webhook_inbox",
+        "webhook_inbox_turns",
         "whatsapp_channel_members",
         "whatsapp_channel_teams",
         "whatsapp_config",
@@ -320,7 +322,8 @@
       ],
       "concepts": [
         "work_group",
-        "deal_room"
+        "deal_room",
+        "bank_guest_policy"
       ],
       "tables": [
         "bank_guest_policies",
@@ -598,7 +601,7 @@
     {
       "id": "integrations",
       "label": "API and integrations",
-      "summary": "Public API keys and their idempotency keys, outbound webhooks and the inbound webhook queue, Taamul Compass (ERP) and the OpenDesk sales app.",
+      "summary": "Public API keys and their idempotency keys, outbound webhooks, Taamul Compass (ERP) and the OpenDesk sales app.",
       "docs": [
         "docs/public-api.md",
         "docs/agents/outbound-webhooks.md",
@@ -619,8 +622,6 @@
         "v1_message_keys",
         "webhook_endpoints",
         "webhook_event_outbox",
-        "webhook_inbox",
-        "webhook_inbox_turns",
         "webhook_outbox_turns"
       ]
     },
@@ -687,7 +688,7 @@
       "id": "login",
       "name": "Login",
       "domain": "tenancy",
-      "definition": "A person who can sign in (Supabase auth user). No self-service signup: admins provision logins. Most tables name a person by this id (user_id, assigned_to, created_by).",
+      "definition": "A person who can sign in (Supabase auth user). No self-service signup: admins provision logins. Most tables name a person by this id (user_id, created_by, most assigned_to columns; deals.assigned_to is a profiles.id instead).",
       "table": "auth.users",
       "attributes": [],
       "labels": {}
@@ -763,7 +764,7 @@
         "marketing_opt_in_at",
         "do_not_contact_at"
       ],
-      "access": "can_view_contact (SQL) and lib/auth/conversation-visibility.ts: admins all; others by ownership, assignment, team and shares.",
+      "access": "can_view_contact (SQL) and lib/auth/conversation-visibility.ts: admins all; the contact’s creator; anyone who owns or is assigned one of its chats; the owner of the personal number a chat runs on; and the team leader of any of those. A coordinator share adds read-only access through a separate contacts policy, not can_view_contact, so it does not open calls, tasks, deal rooms or memory.",
       "labels": { "ar": "جهة الاتصال", "en": "Contact", "ko": "연락처" }
     },
     {
@@ -1267,6 +1268,19 @@
       "labels": { "ar": "غرفة الصفقة", "en": "Deal room", "ko": "딜룸" }
     },
     {
+      "id": "bank_guest_policy",
+      "name": "Bank guest access",
+      "domain": "groups",
+      "definition": "Per bank code, whether that bank’s guests may take part in deal rooms and whether calls may be recorded with them.",
+      "table": "bank_guest_policies",
+      "attributes": [
+        "bank_code",
+        "guests_allowed",
+        "recording_allowed"
+      ],
+      "labels": {}
+    },
+    {
       "id": "chat_channel",
       "name": "Team chat channel",
       "synonyms": [
@@ -1660,7 +1674,7 @@
     { "from": "conversation", "verb": "is with", "to": "contact", "cardinality": "N:1", "via": "conversations.contact_id", "enforcement": "fk" },
     { "from": "conversation", "verb": "runs on", "to": "whatsapp_number", "cardinality": "N:1", "via": "conversations.channel_id", "note": "send_channel_id can name another number to reply from.", "enforcement": "fk" },
     { "from": "conversation", "verb": "is assigned to", "to": "login", "cardinality": "N:1", "via": "conversations.assigned_agent_id", "enforcement": "convention" },
-    { "from": "conversation", "verb": "is tagged", "to": "chat_tag", "cardinality": "N:1", "via": "conversations.chat_tag_id", "enforcement": "convention" },
+    { "from": "conversation", "verb": "is tagged", "to": "chat_tag", "cardinality": "N:1", "via": "conversations.chat_tag_id", "enforcement": "fk" },
     { "from": "conversation", "verb": "came from", "to": "broadcast", "cardinality": "N:1", "via": "conversations.campaign_broadcast_id", "enforcement": "fk" },
     { "from": "message", "verb": "is in", "to": "conversation", "cardinality": "N:1", "via": "messages.conversation_id", "enforcement": "fk" },
     { "from": "message", "verb": "went through", "to": "whatsapp_number", "cardinality": "N:1", "via": "messages.channel_id", "enforcement": "fk" },
@@ -1685,7 +1699,7 @@
     { "from": "case", "verb": "is for", "to": "contact", "cardinality": "N:1", "via": "cases.contact_id", "enforcement": "fk" },
     { "from": "case", "verb": "is worked by", "to": "login", "cardinality": "N:1", "via": "cases.agent_id", "enforcement": "convention" },
     { "from": "case", "verb": "is coordinated by", "to": "login", "cardinality": "N:1", "via": "cases.coordinator_id", "enforcement": "convention" },
-    { "from": "case", "verb": "belongs to", "to": "desk_application", "cardinality": "N:1", "via": "cases.desk_application_id", "enforcement": "convention" },
+    { "from": "case", "verb": "belongs to", "to": "desk_application", "cardinality": "N:1", "via": "cases.desk_application_id", "enforcement": "fk" },
     { "from": "case_task", "verb": "is on", "to": "case", "cardinality": "N:1", "via": "case_tasks.case_id", "enforcement": "fk" },
     { "from": "case_document", "verb": "is required by", "to": "case", "cardinality": "N:1", "via": "case_documents.case_id", "enforcement": "fk" },
     { "from": "case_file", "verb": "is filed to", "to": "case", "cardinality": "N:1", "via": "case_document_files.case_id", "enforcement": "fk" },
@@ -1695,16 +1709,16 @@
     { "from": "coordinator", "verb": "holds", "to": "bank", "cardinality": "N:1", "via": "coordinator_banks.bank_code", "enforcement": "fk" },
     { "from": "coordinator", "verb": "is", "to": "login", "cardinality": "N:1", "via": "coordinator_banks.user_id", "enforcement": "fk" },
     { "from": "bank_workspace", "verb": "is for", "to": "bank", "cardinality": "1:1", "via": "bank_workspaces.bank_code", "enforcement": "fk" },
-    { "from": "member", "verb": "is a guest of", "to": "bank", "cardinality": "N:1", "via": "profiles.bank_code", "note": "Bank guests only.", "enforcement": "convention" },
+    { "from": "member", "verb": "is a guest under", "to": "bank_guest_policy", "cardinality": "N:1", "via": "profiles.bank_code", "note": "Bank guests only. Matched on upper(btrim(bank_code)), no foreign key; not a case_banks code.", "enforcement": "convention" },
     { "from": "desk_application", "verb": "is for", "to": "desk_company", "cardinality": "N:1", "via": "desk_applications.customer_id", "enforcement": "fk" },
     { "from": "desk_company", "verb": "was merged into", "to": "desk_company", "cardinality": "N:1", "via": "desk_customers.merged_into", "enforcement": "fk" },
     { "from": "intake_item", "verb": "is for", "to": "bank", "cardinality": "N:1", "via": "intake_items.bank_code", "enforcement": "fk" },
     { "from": "intake_item", "verb": "is about", "to": "contact", "cardinality": "N:1", "via": "intake_items.contact_id", "enforcement": "fk" },
     { "from": "intake_item", "verb": "is filed into", "to": "case", "cardinality": "N:1", "via": "intake_items.filed_case_id", "enforcement": "fk" },
-    { "from": "intake_item", "verb": "became", "to": "case_file", "cardinality": "1:1", "via": "intake_items.file_id", "enforcement": "fk" },
+    { "from": "intake_item", "verb": "became", "to": "case_file", "cardinality": "N:1", "via": "intake_items.file_id", "enforcement": "fk" },
     { "from": "customer_document", "verb": "belongs to", "to": "contact", "cardinality": "N:1", "via": "customer_documents.contact_id", "enforcement": "fk" },
     { "from": "customer_document", "verb": "arrived in", "to": "message", "cardinality": "N:1", "via": "customer_documents.message_id", "enforcement": "fk" },
-    { "from": "customer_document", "verb": "is filed to", "to": "case", "cardinality": "N:1", "via": "customer_documents.case_id", "enforcement": "convention" },
+    { "from": "customer_document", "verb": "is filed to", "to": "case", "cardinality": "N:1", "via": "customer_documents.case_id", "enforcement": "fk" },
     { "from": "work_group", "verb": "is hosted on", "to": "whatsapp_number", "cardinality": "N:1", "via": "whatsapp_groups.channel_id", "enforcement": "fk" },
     { "from": "deal_room", "verb": "is for", "to": "contact", "cardinality": "N:1", "via": "deal_rooms.contact_id", "enforcement": "fk" },
     { "from": "deal_room", "verb": "is about", "to": "deal", "cardinality": "N:1", "via": "deal_rooms.deal_id", "enforcement": "fk" },
@@ -1885,6 +1899,8 @@
         { "name": "retrieval_min_score", "type": "real" },
         { "name": "strict_grounding", "type": "boolean" },
         { "name": "handoff_message", "type": "text" },
+        { "name": "model_small", "type": "text" },
+        { "name": "model_large", "type": "text" },
         { "name": "model_routing", "type": "boolean" },
         { "name": "pause_on_agent_reply", "type": "boolean" },
         { "name": "auto_resume_minutes", "type": "integer" },
@@ -1907,7 +1923,7 @@
         { "name": "tag_suggest_mode", "type": "text" },
         { "name": "tag_auto_min_p", "type": "real" },
         { "name": "reply_class_enabled", "type": "boolean" },
-        { "name": "reply_interested_tag_id", "type": "uuid" },
+        { "name": "reply_interested_tag_id", "type": "uuid", "references": "chat_tags.id" },
         { "name": "compose_check_mode", "type": "text" },
         { "name": "meaning_triggers_enabled", "type": "boolean" },
         { "name": "kb_gap_judge_enabled", "type": "boolean" },
@@ -2243,6 +2259,7 @@
     {
       "name": "bank_guest_policies",
       "domain": "groups",
+      "concept": "bank_guest_policy",
       "createdIn": "088_deal_rooms.sql",
       "columns": [
         { "name": "account_id", "type": "uuid", "references": "accounts.id" },
@@ -2599,7 +2616,6 @@
         { "name": "header_media_url", "type": "text" },
         { "name": "quiet_hours", "type": "jsonb" },
         { "name": "follow_up_flow_id", "type": "uuid", "references": "flows.id" },
-        { "name": "draft_state", "type": "jsonb" },
         { "name": "skip_recent_days", "type": "integer" },
         { "name": "reply_assignee_id", "type": "uuid" },
         { "name": "skip_active_days", "type": "integer" }
@@ -2922,7 +2938,8 @@
         { "name": "provider_message_id", "type": "text" },
         { "name": "message_id", "type": "uuid" },
         { "name": "answered_at", "type": "timestamptz" },
-        { "name": "created_at", "type": "timestamptz" }
+        { "name": "created_at", "type": "timestamptz" },
+        { "name": "handed_to_gateway_at", "type": "timestamptz" }
       ]
     },
     {
@@ -3102,7 +3119,7 @@
         { "name": "build_id", "type": "uuid", "references": "case_file_builds.build_id" },
         { "name": "url_issued", "type": "boolean" },
         { "name": "at", "type": "timestamptz" },
-        { "name": "api_key_id", "type": "uuid" }
+        { "name": "api_key_id", "type": "uuid", "references": "api_keys.id" }
       ]
     },
     {
@@ -3593,8 +3610,8 @@
         { "name": "external_url", "type": "text" },
         { "name": "external_changed_at", "type": "timestamptz" },
         { "name": "snoozed_until", "type": "timestamptz" },
-        { "name": "desk_application_id", "type": "uuid" },
-        { "name": "desk_customer_id", "type": "uuid" },
+        { "name": "desk_application_id", "type": "uuid", "references": "desk_applications.id" },
+        { "name": "desk_customer_id", "type": "uuid", "references": "desk_applications.customer_id" },
         { "name": "case_number", "type": "text" },
         { "name": "group_end_tried_at", "type": "timestamptz" },
         { "name": "ref_seq", "type": "integer" },
@@ -4095,8 +4112,8 @@
         { "name": "channel_id", "type": "uuid", "references": "whatsapp_config.id" },
         { "name": "send_channel_id", "type": "uuid", "references": "whatsapp_config.id" },
         { "name": "human_engaged_at", "type": "timestamptz" },
-        { "name": "chat_tag_id", "type": "uuid" },
-        { "name": "chat_sub_tag_id", "type": "uuid" },
+        { "name": "chat_tag_id", "type": "uuid", "references": "chat_tags.id" },
+        { "name": "chat_sub_tag_id", "type": "uuid", "references": "chat_tags.id" },
         { "name": "ai_paused_reason", "type": "text" },
         { "name": "ai_paused_at", "type": "timestamptz" },
         { "name": "ai_pending_draft", "type": "text" },
@@ -4104,6 +4121,7 @@
         { "name": "ai_last_outcome", "type": "text" },
         { "name": "ai_last_outcome_detail", "type": "text" },
         { "name": "ai_last_outcome_at", "type": "timestamptz" },
+        { "name": "ai_attention_at", "type": "timestamptz" },
         { "name": "insight_intent", "type": "text" },
         { "name": "insight_intent_p", "type": "real" },
         { "name": "insight_urgency", "type": "real" },
@@ -4267,7 +4285,7 @@
         { "name": "created_at", "type": "timestamptz" },
         { "name": "storage_bucket", "type": "text" },
         { "name": "storage_path", "type": "text" },
-        { "name": "case_id", "type": "uuid" },
+        { "name": "case_id", "type": "uuid", "references": "cases.id" },
         { "name": "uploaded_by", "type": "uuid" }
       ]
     },
@@ -5924,7 +5942,8 @@
         { "name": "provider", "type": "text" },
         { "name": "contact_cards", "type": "jsonb" },
         { "name": "is_forwarded", "type": "boolean" },
-        { "name": "channel_id", "type": "uuid", "references": "whatsapp_config.id" }
+        { "name": "channel_id", "type": "uuid", "references": "whatsapp_config.id" },
+        { "name": "failure_reason", "type": "text" }
       ]
     },
     {
@@ -7068,7 +7087,7 @@
       "columns": [
         { "name": "account_id", "type": "uuid", "references": "accounts.id" },
         { "name": "enabled", "type": "boolean" },
-        { "name": "marketing_channel_id", "type": "uuid" },
+        { "name": "marketing_channel_id", "type": "uuid", "references": "whatsapp_config.id" },
         { "name": "notice_text", "type": "text" },
         { "name": "updated_by", "type": "uuid" },
         { "name": "updated_at", "type": "timestamptz" }
@@ -7091,7 +7110,20 @@
         { "name": "notify", "type": "boolean" },
         { "name": "block_over_limit", "type": "boolean" },
         { "name": "updated_by", "type": "uuid" },
-        { "name": "updated_at", "type": "timestamptz" }
+        { "name": "updated_at", "type": "timestamptz" },
+        { "name": "enforce_daily_user", "type": "boolean" },
+        { "name": "enforce_daily_number", "type": "boolean" },
+        { "name": "enforce_burst", "type": "boolean" },
+        { "name": "enforce_quiet_hours", "type": "boolean" },
+        { "name": "enforce_chase", "type": "boolean" },
+        { "name": "enforce_links_first", "type": "boolean" },
+        { "name": "enforce_same_opener", "type": "boolean" },
+        { "name": "enforce_reply_rate", "type": "boolean" },
+        { "name": "enforce_jev", "type": "boolean" },
+        { "name": "enforce_auto_senders", "type": "boolean" },
+        { "name": "allow_unlock_requests", "type": "boolean" },
+        { "name": "agent_view_enabled", "type": "boolean" },
+        { "name": "leader_view_enabled", "type": "boolean" }
       ]
     },
     {
@@ -7458,7 +7490,7 @@
     },
     {
       "name": "webhook_inbox",
-      "domain": "integrations",
+      "domain": "channels",
       "createdIn": "264_webhook_inbox.sql",
       "personal": { "link": "phone", "class": "content", "erase": "anonymise" },
       "columns": [
@@ -7481,7 +7513,7 @@
     },
     {
       "name": "webhook_inbox_turns",
-      "domain": "integrations",
+      "domain": "channels",
       "createdIn": "326_fair_inbox.sql",
       "columns": [
         { "name": "account_id", "type": "uuid", "references": "accounts.id" },
@@ -7591,7 +7623,8 @@
         { "name": "body", "type": "text" },
         { "name": "media", "type": "jsonb" },
         { "name": "status", "type": "text" },
-        { "name": "created_at", "type": "timestamptz" }
+        { "name": "created_at", "type": "timestamptz" },
+        { "name": "received_at", "type": "timestamptz" }
       ]
     },
     {

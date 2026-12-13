@@ -1,8 +1,8 @@
 /**
  * Reads the migration stack as text and returns the tables it leaves
  * behind: their columns and the foreign keys between them. Pure (no I/O)
- * so `schema.test.ts` can replay `supabase/migrations` and compare the
- * result with the committed `docs/ontology/schema.json`.
+ * so `ontology.test.ts` can replay `supabase/migrations` and compare the
+ * result with the committed `docs/ontology/ontology.json`.
  *
  * It understands the statements this repo's migrations use: CREATE TABLE,
  * ALTER TABLE … ADD / DROP / RENAME COLUMN, ADD CONSTRAINT … FOREIGN KEY,
@@ -79,9 +79,20 @@ export function stripComments(sql: string): string {
   return out;
 }
 
-/** Blanks dollar-quoted bodies so DDL inside a function is not read. */
+/**
+ * Blanks function bodies so DDL a function would run later is not read.
+ * A `DO` block runs while the migration applies, so its body is kept
+ * (columns and foreign keys are often added inside one, behind an IF);
+ * functions declared inside it are still blanked.
+ */
 function blankBodies(sql: string): string {
-  return sql.replace(/(\$[A-Za-z_0-9]*\$)[\s\S]*?\1/g, "''");
+  return sql.replace(
+    /(\$[A-Za-z_0-9]*\$)([\s\S]*?)\1/g,
+    (whole: string, _tag: string, body: string, offset: number) =>
+      /\bdo\s*$/i.test(sql.slice(Math.max(0, offset - 12), offset))
+        ? ` ${blankBodies(body)} `
+        : "''"
+  );
 }
 
 /** Index of the parenthesis closing the one at `open`. */

@@ -91,7 +91,7 @@ export const DOMAINS: readonly Domain[] = [
     id: 'channels',
     label: 'WhatsApp numbers',
     summary:
-      'The WhatsApp numbers the workspace sends and receives on (Meta Cloud API, Whapi, OpenWA, personal numbers), who may use each, and the sending protections and costs around them.',
+      'The WhatsApp numbers the workspace sends and receives on (Meta Cloud API, Whapi, OpenWA, personal numbers), who may use each, the sending protections and costs around them, and the durable queue of inbound WhatsApp events.',
     docs: ['docs/agents/whatsapp-connection.md', 'docs/meta-cloud-api.md'],
     tables: [
       'whatsapp_config',
@@ -104,6 +104,7 @@ export const DOMAINS: readonly Domain[] = [
       'meta_*',
       'send_protection_*',
       'personal_history_import*',
+      'webhook_inbox*',
     ],
   },
   {
@@ -326,7 +327,7 @@ export const DOMAINS: readonly Domain[] = [
     id: 'integrations',
     label: 'API and integrations',
     summary:
-      'Public API keys and their idempotency keys, outbound webhooks and the inbound webhook queue, Taamul Compass (ERP) and the OpenDesk sales app.',
+      'Public API keys and their idempotency keys, outbound webhooks, Taamul Compass (ERP) and the OpenDesk sales app.',
     docs: [
       'docs/public-api.md',
       'docs/agents/outbound-webhooks.md',
@@ -336,7 +337,9 @@ export const DOMAINS: readonly Domain[] = [
     tables: [
       'api_keys',
       'v1_message_keys',
-      'webhook_*',
+      'webhook_endpoints',
+      'webhook_event_outbox',
+      'webhook_outbox_turns',
       'compass_*',
       'taamul_sales_*',
     ],
@@ -409,7 +412,7 @@ export const CONCEPTS: readonly Concept[] = [
     name: 'Login',
     domain: 'tenancy',
     definition:
-      'A person who can sign in (Supabase auth user). No self-service signup: admins provision logins. Most tables name a person by this id (user_id, assigned_to, created_by).',
+      'A person who can sign in (Supabase auth user). No self-service signup: admins provision logins. Most tables name a person by this id (user_id, created_by, most assigned_to columns; deals.assigned_to is a profiles.id instead).',
     table: 'auth.users',
     attributes: [],
   },
@@ -477,7 +480,7 @@ export const CONCEPTS: readonly Concept[] = [
       'do_not_contact_at',
     ],
     access:
-      'can_view_contact (SQL) and lib/auth/conversation-visibility.ts: admins all; others by ownership, assignment, team and shares.',
+      'can_view_contact (SQL) and lib/auth/conversation-visibility.ts: admins all; the contact’s creator; anyone who owns or is assigned one of its chats; the owner of the personal number a chat runs on; and the team leader of any of those. A coordinator share adds read-only access through a separate contacts policy, not can_view_contact, so it does not open calls, tasks, deal rooms or memory.',
   },
   {
     id: 'tag',
@@ -879,6 +882,16 @@ export const CONCEPTS: readonly Concept[] = [
     table: 'deal_rooms',
     attributes: ['subject', 'status', 'wa_group_id', 'window_until'],
     access: 'deal_room_access; guests never read deal_rooms directly.',
+  },
+
+  {
+    id: 'bank_guest_policy',
+    name: 'Bank guest access',
+    domain: 'groups',
+    definition:
+      'Per bank code, whether that bank’s guests may take part in deal rooms and whether calls may be recorded with them.',
+    table: 'bank_guest_policies',
+    attributes: ['bank_code', 'guests_allowed', 'recording_allowed'],
   },
 
   // Team chat
@@ -1533,11 +1546,11 @@ export const RELATIONS: readonly Relation[] = [
   },
   {
     from: 'member',
-    verb: 'is a guest of',
-    to: 'bank',
+    verb: 'is a guest under',
+    to: 'bank_guest_policy',
     cardinality: 'N:1',
     via: 'profiles.bank_code',
-    note: 'Bank guests only.',
+    note: 'Bank guests only. Matched on upper(btrim(bank_code)), no foreign key; not a case_banks code.',
   },
 
   // Desk
@@ -1580,7 +1593,7 @@ export const RELATIONS: readonly Relation[] = [
     from: 'intake_item',
     verb: 'became',
     to: 'case_file',
-    cardinality: '1:1',
+    cardinality: 'N:1',
     via: 'intake_items.file_id',
   },
 

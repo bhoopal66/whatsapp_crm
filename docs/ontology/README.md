@@ -46,7 +46,6 @@ erDiagram
   case }o--|| contact : "is for"
   case_file }o--|| case : "is filed to"
   case_file }o--|| customer_document : "is a copy of"
-  member }o--|| bank : "is a guest of"
   customer_document }o--|| contact : "belongs to"
   customer_document }o--|| message : "arrived in"
   customer_document }o--|| case : "is filed to"
@@ -67,13 +66,13 @@ erDiagram
 | --- | --- | --- |
 | [Workspaces, people and teams](#workspaces-people-and-teams) | 5 | 10 |
 | [Customers](#customers) | 4 | 10 |
-| [WhatsApp numbers](#whatsapp-numbers) | 1 | 17 |
+| [WhatsApp numbers](#whatsapp-numbers) | 1 | 19 |
 | [Inbox and chats](#inbox-and-chats) | 6 | 30 |
 | [Sales pipeline and campaigns](#sales-pipeline-and-campaigns) | 4 | 8 |
 | [Bank cases](#bank-cases) | 10 | 60 |
 | [Case desk](#case-desk) | 3 | 25 |
 | [Customer documents](#customer-documents) | 1 | 4 |
-| [WhatsApp groups and deal rooms](#whatsapp-groups-and-deal-rooms) | 2 | 19 |
+| [WhatsApp groups and deal rooms](#whatsapp-groups-and-deal-rooms) | 3 | 19 |
 | [Team chat](#team-chat) | 2 | 22 |
 | [Phone system](#phone-system) | 4 | 21 |
 | [Tasks, calendar and meetings](#tasks-calendar-and-meetings) | 4 | 16 |
@@ -81,7 +80,7 @@ erDiagram
 | [AI agent and assistants](#ai-agent-and-assistants) | 2 | 24 |
 | [Memory, vault and second brain](#memory-vault-and-second-brain) | 3 | 16 |
 | [HR](#hr) | 2 | 15 |
-| [API and integrations](#api-and-integrations) | 3 | 11 |
+| [API and integrations](#api-and-integrations) | 3 | 9 |
 | [Privacy and security](#privacy-and-security) | 1 | 10 |
 | [Platform](#platform) | 0 | 2 |
 
@@ -94,7 +93,7 @@ Rules: [`workspaces.md`](../../docs/agents/workspaces.md), [`auth-roles.md`](../
 | Concept | Table | Meaning | Key attributes | Who sees it |
 | --- | --- | --- | --- | --- |
 | **Workspace** | `accounts` | A tenant: one company using the CRM. Every row belongs to exactly one workspace through account_id, and row-level security enforces it. | `name`, `short_name`, `default_currency`, `archived_at` | Members of the workspace, through their active profile. |
-| **Login** | `auth.users` | A person who can sign in (Supabase auth user). No self-service signup: admins provision logins. Most tables name a person by this id (user_id, assigned_to, created_by). |  |  |
+| **Login** | `auth.users` | A person who can sign in (Supabase auth user). No self-service signup: admins provision logins. Most tables name a person by this id (user_id, created_by, most assigned_to columns; deals.assigned_to is a profiles.id instead). |  |  |
 | **Member** | `profiles` | A login’s profile in one workspace: role, department, bank (for a bank guest) and whether it is the active workspace. One per login per workspace, at most one active. | `full_name`, `email`, `account_role`, `department`, `bank_code`, `is_active`, `deactivated_at`, `preferred_language` | Role ladder Superadmin (owner) > admin > team leader > agent > viewer > bank guest, in lib/auth/roles.ts and is_account_member. |
 | **Team** | `teams` | A group of agents with one team leader. A leader sees what the team’s members own. | `name`, `leader_user_id` |  |
 | **Department** | `account_departments` | Sales (default), HR, IT or accounts. A department can have its own inbox and can be kept out of the sales areas; the setting is per workspace. | `department`, `own_inbox`, `restricted` |  |
@@ -106,7 +105,7 @@ erDiagram
   team }o--|| login : "is led by"
   login }o--o{ team : "belongs to"
   department }o--|| workspace : "configures"
-  member }o--|| bank : "is a guest of"
+  member }o--|| bank_guest_policy : "is a guest under"
 ```
 
 | From | Relation | To | Cardinality | Via | Kind | Note |
@@ -116,7 +115,7 @@ erDiagram
 | Team | is led by | Login | N:1 | `teams.leader_user_id` | FK |  |
 | Login | belongs to | Team | N:M | `team_members.team_id` | FK |  |
 | Department | configures | Workspace | N:1 | `account_departments.account_id` | FK |  |
-| Member | is a guest of | Bank | N:1 | `profiles.bank_code` | convention | Bank guests only. |
+| Member | is a guest under | Bank guest access | N:1 | `profiles.bank_code` | convention | Bank guests only. Matched on upper(btrim(bank_code)), no foreign key; not a case_banks code. |
 
 <details><summary>10 tables (0 hold customer personal data)</summary>
 
@@ -134,7 +133,7 @@ Rules: [`contact-search.md`](../../docs/agents/contact-search.md), [`web-form.md
 
 | Concept | Table | Meaning | Key attributes | Who sees it |
 | --- | --- | --- | --- | --- |
-| **Contact** | `contacts` | A customer or lead, identified by a normalised phone number. The hub most other records point at. | `name`, `phone_normalized`, `email`, `company`, `lead_source`, `opted_out_at`, `marketing_opt_in_at`, `do_not_contact_at` | can_view_contact (SQL) and lib/auth/conversation-visibility.ts: admins all; others by ownership, assignment, team and shares. |
+| **Contact** | `contacts` | A customer or lead, identified by a normalised phone number. The hub most other records point at. | `name`, `phone_normalized`, `email`, `company`, `lead_source`, `opted_out_at`, `marketing_opt_in_at`, `do_not_contact_at` | can_view_contact (SQL) and lib/auth/conversation-visibility.ts: admins all; the contact’s creator; anyone who owns or is assigned one of its chats; the owner of the personal number a chat runs on; and the team leader of any of those. A coordinator share adds read-only access through a separate contacts policy, not can_view_contact, so it does not open calls, tasks, deal rooms or memory. |
 | **Contact tag** | `tags` | A label on contacts (many to many through contact_tags). | `name`, `color` |  |
 | **Custom field** | `custom_fields` | A workspace-defined field; each contact’s value is a contact_custom_values row. | `field_name`, `field_type`, `field_options` |  |
 | **Consent event** | `contact_consent_events` | A recorded opt-in or opt-out, kept as proof so the decision is honoured. | `kind`, `source`, `at` |  |
@@ -166,7 +165,7 @@ erDiagram
 
 ## WhatsApp numbers
 
-The WhatsApp numbers the workspace sends and receives on (Meta Cloud API, Whapi, OpenWA, personal numbers), who may use each, and the sending protections and costs around them.
+The WhatsApp numbers the workspace sends and receives on (Meta Cloud API, Whapi, OpenWA, personal numbers), who may use each, the sending protections and costs around them, and the durable queue of inbound WhatsApp events.
 
 Rules: [`whatsapp-connection.md`](../../docs/agents/whatsapp-connection.md), [`meta-cloud-api.md`](../../docs/meta-cloud-api.md)
 
@@ -174,9 +173,9 @@ Rules: [`whatsapp-connection.md`](../../docs/agents/whatsapp-connection.md), [`m
 | --- | --- | --- | --- | --- |
 | **WhatsApp number** | `whatsapp_config` | A WhatsApp number the workspace connects (Meta Cloud API, Whapi, OpenWA or a member’s personal number). Called a channel in the inbox code. | `label`, `provider`, `status`, `is_primary`, `is_personal`, `access_restricted` |  |
 
-<details><summary>17 tables (2 hold customer personal data)</summary>
+<details><summary>19 tables (3 hold customer personal data)</summary>
 
-`meta_health_events`, `meta_number_state`, `meta_protection_settings`, `meta_template_health`, `personal_history_import_chats` ●, `personal_history_imports`, `send_protection_caps`, `send_protection_decisions`, `send_protection_spend`, `whatsapp_channel_members`, `whatsapp_channel_teams`, `whatsapp_config`, `whatsapp_market_prefix`, `whatsapp_message_costs` ●, `whatsapp_rate_card`, `whatsapp_reconnect_reminders`, `whatsapp_routes`
+`meta_health_events`, `meta_number_state`, `meta_protection_settings`, `meta_template_health`, `personal_history_import_chats` ●, `personal_history_imports`, `send_protection_caps`, `send_protection_decisions`, `send_protection_spend`, `webhook_inbox` ●, `webhook_inbox_turns`, `whatsapp_channel_members`, `whatsapp_channel_teams`, `whatsapp_config`, `whatsapp_market_prefix`, `whatsapp_message_costs` ●, `whatsapp_rate_card`, `whatsapp_reconnect_reminders`, `whatsapp_routes`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
@@ -218,7 +217,7 @@ erDiagram
 | Conversation | is with | Contact | N:1 | `conversations.contact_id` | FK |  |
 | Conversation | runs on | WhatsApp number | N:1 | `conversations.channel_id` | FK | send_channel_id can name another number to reply from. |
 | Conversation | is assigned to | Login | N:1 | `conversations.assigned_agent_id` | convention |  |
-| Conversation | is tagged | Chat tag | N:1 | `conversations.chat_tag_id` | convention |  |
+| Conversation | is tagged | Chat tag | N:1 | `conversations.chat_tag_id` | FK |  |
 | Conversation | came from | Broadcast | N:1 | `conversations.campaign_broadcast_id` | FK |  |
 | Message | is in | Conversation | N:1 | `messages.conversation_id` | FK |  |
 | Message | went through | WhatsApp number | N:1 | `messages.channel_id` | FK |  |
@@ -331,7 +330,7 @@ erDiagram
 | Case | is for | Contact | N:1 | `cases.contact_id` | FK |  |
 | Case | is worked by | Login | N:1 | `cases.agent_id` | convention |  |
 | Case | is coordinated by | Login | N:1 | `cases.coordinator_id` | convention |  |
-| Case | belongs to | Desk application | N:1 | `cases.desk_application_id` | convention |  |
+| Case | belongs to | Desk application | N:1 | `cases.desk_application_id` | FK |  |
 | Case task | is on | Case | N:1 | `case_tasks.case_id` | FK |  |
 | Case document | is required by | Case | N:1 | `case_documents.case_id` | FK |  |
 | Case file | is filed to | Case | N:1 | `case_document_files.case_id` | FK |  |
@@ -369,7 +368,7 @@ erDiagram
   intake_item }o--|| bank : "is for"
   intake_item }o--|| contact : "is about"
   intake_item }o--|| case : "is filed into"
-  intake_item |o--|| case_file : "became"
+  intake_item }o--|| case_file : "became"
 ```
 
 | From | Relation | To | Cardinality | Via | Kind | Note |
@@ -379,7 +378,7 @@ erDiagram
 | Intake item | is for | Bank | N:1 | `intake_items.bank_code` | FK |  |
 | Intake item | is about | Contact | N:1 | `intake_items.contact_id` | FK |  |
 | Intake item | is filed into | Case | N:1 | `intake_items.filed_case_id` | FK |  |
-| Intake item | became | Case file | 1:1 | `intake_items.file_id` | FK |  |
+| Intake item | became | Case file | N:1 | `intake_items.file_id` | FK |  |
 
 <details><summary>25 tables (13 hold customer personal data)</summary>
 
@@ -410,7 +409,7 @@ erDiagram
 | --- | --- | --- | --- | --- | --- | --- |
 | Customer document | belongs to | Contact | N:1 | `customer_documents.contact_id` | FK |  |
 | Customer document | arrived in | Message | N:1 | `customer_documents.message_id` | FK |  |
-| Customer document | is filed to | Case | N:1 | `customer_documents.case_id` | convention |  |
+| Customer document | is filed to | Case | N:1 | `customer_documents.case_id` | FK |  |
 
 <details><summary>4 tables (3 hold customer personal data)</summary>
 
@@ -430,6 +429,7 @@ Rules: [`whatsapp-groups.md`](../../docs/agents/whatsapp-groups.md), [`deal-room
 | --- | --- | --- | --- | --- |
 | **Work group** | `whatsapp_groups` | A WhatsApp group on a company or personal number. Personal-number groups are read and reply only. | `name`, `wa_group_id`, `our_role`, `personal_owner_id` |  |
 | **Deal room** | `deal_rooms` | A Meta WhatsApp group for one contact (and optionally one deal), with a team chat channel for notes. Bank guests may take part. | `subject`, `status`, `wa_group_id`, `window_until` | deal_room_access; guests never read deal_rooms directly. |
+| **Bank guest access** | `bank_guest_policies` | Per bank code, whether that bank’s guests may take part in deal rooms and whether calls may be recorded with them. | `bank_code`, `guests_allowed`, `recording_allowed` |  |
 
 ```mermaid
 erDiagram
@@ -710,7 +710,7 @@ erDiagram
 
 ## API and integrations
 
-Public API keys and their idempotency keys, outbound webhooks and the inbound webhook queue, Taamul Compass (ERP) and the OpenDesk sales app.
+Public API keys and their idempotency keys, outbound webhooks, Taamul Compass (ERP) and the OpenDesk sales app.
 
 Rules: [`public-api.md`](../../docs/public-api.md), [`outbound-webhooks.md`](../../docs/agents/outbound-webhooks.md), [`compass.md`](../../docs/agents/compass.md), [`opendesk.md`](../../docs/agents/opendesk.md)
 
@@ -731,9 +731,9 @@ erDiagram
 | Webhook endpoint | is owned by | API key | N:1 | `webhook_endpoints.api_key_id` | FK |  |
 | Compass customer | is linked to | Contact | N:1 | `compass_contacts.contact_id` | FK |  |
 
-<details><summary>11 tables (7 hold customer personal data)</summary>
+<details><summary>9 tables (6 hold customer personal data)</summary>
 
-`api_keys`, `compass_contacts` ●, `compass_notifications` ●, `taamul_sales_contacts` ●, `taamul_sales_events` ●, `v1_message_keys` ●, `webhook_endpoints`, `webhook_event_outbox` ●, `webhook_inbox` ●, `webhook_inbox_turns`, `webhook_outbox_turns`
+`api_keys`, `compass_contacts` ●, `compass_notifications` ●, `taamul_sales_contacts` ●, `taamul_sales_events` ●, `v1_message_keys` ●, `webhook_endpoints`, `webhook_event_outbox` ●, `webhook_outbox_turns`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
@@ -783,6 +783,7 @@ a blank cell means the screens have no single word for it yet.
 | API key | API key | مفتاح API | API 키 |  | API and integrations |
 | Automation | Automation | الأتمتة | 자동화 |  | Automations, flows and journeys |
 | Bank | Bank | البنك | 은행 | lender, partner bank | Bank cases |
+| Bank guest access |  |  |  |  | WhatsApp groups and deal rooms |
 | Bank workspace |  |  |  |  | Bank cases |
 | Brain item | Second brain | العقل الثاني | 세컨드 브레인 |  | Memory, vault and second brain |
 | Broadcast | Broadcast | حملة | Broadcast | campaign, bulk message | Sales pipeline and campaigns |

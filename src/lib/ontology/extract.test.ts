@@ -56,4 +56,22 @@ describe('extractSchema', () => {
       ['private', 'jobs'],
     ]);
   });
+
+  it('replays DDL inside DO blocks, but not functions declared in them', () => {
+    const [t] = run(
+      `CREATE TABLE t (y uuid);`,
+      `DO $$ BEGIN
+         IF NOT EXISTS (SELECT 1) THEN
+           ALTER TABLE t ADD COLUMN x int;
+         END IF;
+         ALTER TABLE t ADD CONSTRAINT f FOREIGN KEY (y) REFERENCES u(id);
+         CREATE FUNCTION g() RETURNS void AS $f$
+           BEGIN ALTER TABLE t ADD COLUMN ghost int; END $f$ LANGUAGE plpgsql;
+       END $$;`
+    );
+    expect(t.columns).toEqual([
+      { name: 'y', type: 'uuid', references: 'u.id' },
+      { name: 'x', type: 'int' },
+    ]);
+  });
 });
