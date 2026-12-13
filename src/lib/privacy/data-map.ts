@@ -1078,6 +1078,8 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'case_sla_config',
             'case_status_stage_map',
             'case_task_templates',
+            // 427: the change checker's on/off switch per check.
+            'change_check_settings',
             'chat_dm_rules',
             'chat_role_permissions',
             'chat_tags',
@@ -1311,6 +1313,13 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // (ON DELETE CASCADE).
             'automation_time_runs',
             'case_review_queue',
+            // 427: a change check's finding on a case: ids, check and
+            // status codes, stage names and dates; never message or
+            // document text. Staff maker and checker ids only.
+            'change_check_findings',
+            // 427: per move to Approved or Funded, the checklist doc keys
+            // missing at that moment (codes only, no text, no customer).
+            'change_check_stage_docs',
             'ai_transfer_basis',
             'ai_transfer_log',
             // 255: the chat tag change log holds ids and a time only

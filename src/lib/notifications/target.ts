@@ -50,6 +50,8 @@
  *   the group's requests tab.
  * - `submission_group_message` (173's messages trigger): `meta.group_id`
  *   → the submission group.
+ * - `change_check_failed` (427, the change checker): `meta.case_id` →
+ *   the case page, which decides who may open it.
  * - `calendar_invite` / `calendar_update` / `calendar_cancelled` /
  *   `calendar_response` (108's triggers) and `event_reminder` (108's
  *   sweep, `calendar_insert_reminder`): `meta.event_id` → the calendar
@@ -176,6 +178,11 @@ function hrefFor(
       if (metaField(n.meta, 'ended') === true) return customer(n.contact_id);
       const group = metaField(n.meta, 'group_id');
       return isUuid(group) ? `/submission-groups/${group}` : null;
+    }
+    case 'change_check_failed': {
+      // A rule check on a change to a case (427): the case it is on.
+      const caseId = metaField(n.meta, 'case_id');
+      return isUuid(caseId) ? `/cases/${caseId}` : null;
     }
     case 'meeting_invite':
     case 'meeting_update':

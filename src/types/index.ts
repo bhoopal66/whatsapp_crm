@@ -517,7 +517,12 @@ export type NotificationType =
   // In-chat notes (241): someone mentioned you in a team note inside a
   // customer chat you can see. The row carries conversation_id and
   // contact_id; meta = {note_id, author}.
-  | 'chat_note_mention';
+  | 'chat_note_mention'
+  // Change checker (427): a rule check found a problem with a change
+  // someone made to a case (a stage move, a filed document). Sent at once
+  // to the maker and the checker (change_check_checker). No customer
+  // text; meta = {case_id, finding_id, check_key}.
+  | 'change_check_failed';
 
 export interface Notification {
   id: string;

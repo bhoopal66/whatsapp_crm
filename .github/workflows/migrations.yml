@@ -2253,3 +2253,16 @@ jobs:
       # Rolled back.
       - name: Verify one-time funded fix (426)
         run: supabase db query --local --file supabase/ci/verify-funded-fix.sql
+
+      # Migration 427: the change checker. A missing switch is on; an
+      # owner or admin of the active workspace turns a check off and on
+      # through change_check_set() (a team leader, an agent, anon, an
+      # unknown key and another workspace cannot); findings are read by
+      # the maker, the checker, admins and readers of the case, never an
+      # unrelated agent; only the service role writes them, bar
+      # change_check_dismiss() (maker, checker, admin; a resolved finding
+      # stays); change_check_checker() picks the coordinator, else the
+      # agent's team leader, never the maker; the change_check_failed bell
+      # opens the case. Rolled back.
+      - name: Verify change checks (427)
+        run: supabase db query --local --file supabase/ci/verify-change-checks.sql

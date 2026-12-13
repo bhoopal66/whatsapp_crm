@@ -175,6 +175,7 @@ module gets its own file and one line here; don't grow this file.
 - **Contact search** (`lib/contacts/fuzzy-search.ts`, 193) → `contact-search.md`. `search_contact_candidates` repeats the contacts SELECT policies: change both.
 - **Second brain** (`lib/brain/*`, 194–196, 392–393) → `second-brain.md`. Off by default; TS redaction must cover what the SQL guard refuses.
 - **Cases** (`lib/cases/*`, 122–130, 134, 179–187, 214, 225, 356, 423–425) → `cases.md`. Check the case's account against the ACTIVE account before any service-role call.
+- **Change checker** (`lib/change-checks/*`, 427) → `change-checks.md`. Rule checks only, no customer text in a finding or bell; a missing switch is on; findings written by the service role, people only dismiss (`change_check_dismiss`); `change_check_keys()` ↔ both table CHECKs.
 - **Case desk** (`lib/desk/*`, 220, 229–235, 248) → `case-desk.md`. Check character lives in SQL and TS; `DESK_REFUSALS` read from the migration.
 - **Health and metrics** (`lib/metrics/*`, 228) → `health-metrics.md`. `/api/healthz` never touches the database; edge-refusal counting never changes the answer.
 - **Server monitor** (`lib/server-monitor/*`, `scripts/server-monitor.mjs`) → `server-monitor.md`. The app only reads the collector's snapshot file, as untrusted input; two gates, admin and `SERVER_MONITOR_ACCOUNT_IDS`; no gateway session id leaves `buildView`.
@@ -357,6 +358,6 @@ after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
   `recycle.md`, `funnel-report.md`, `chat-tag-report.md`, `copilot.md`,
   `call-transcripts.md`, `notetaker.md`, `brain-sync.md`,
   `agent-reviews.md`, `wa-history.md`, `server-monitor.md`,
-  `staff-alerts.md`, `agent-results.md`.
+  `staff-alerts.md`, `agent-results.md`, `change-checks.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.

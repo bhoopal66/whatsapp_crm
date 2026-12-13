@@ -34,6 +34,7 @@ export type DomainId =
   | 'hr'
   | 'integrations'
   | 'privacy'
+  | 'quality'
   | 'platform';
 
 export interface Domain {
@@ -351,6 +352,14 @@ export const DOMAINS: readonly Domain[] = [
       'PDPL requests, retention and legal holds, the AI transfer log, and the edge guards on webhooks and logins.',
     docs: ['docs/agents/privacy.md', 'docs/agents/edge-security.md'],
     tables: ['privacy_*', 'ai_transfer_*', 'edge_*'],
+  },
+  {
+    id: 'quality',
+    label: 'Change checks',
+    summary:
+      'Rule checks on changes people make (case stages, filed documents). A failed check is a finding; the maker and the checker are told at once. Each check can be switched off per workspace.',
+    docs: ['docs/agents/change-checks.md', 'docs/change-checks.md'],
+    tables: ['change_check_*'],
   },
   {
     id: 'platform',
@@ -1163,6 +1172,25 @@ export const CONCEPTS: readonly Concept[] = [
     attributes: ['compass_id', 'phone_normalized', 'company'],
   },
 
+  // Change checks
+  {
+    id: 'change_check_finding',
+    name: 'Change check finding',
+    domain: 'quality',
+    definition:
+      'A problem a rule check found in a change to a case, naming who made the change (maker) and who checks their work (checker). Resolved by itself once the problem is fixed, or dismissed by either of them.',
+    table: 'change_check_findings',
+    attributes: [
+      'check_key',
+      'status',
+      'maker_user_id',
+      'checker_user_id',
+      'evidence',
+    ],
+    access:
+      'Superadmins and admins, the maker, the checker, and anyone who can read the case.',
+  },
+
   // Privacy
   {
     id: 'privacy_request',
@@ -1918,6 +1946,29 @@ export const RELATIONS: readonly Relation[] = [
     to: 'whatsapp_number',
     cardinality: '1:1',
     via: 'hr_lines.channel_id',
+  },
+
+  // Change checks
+  {
+    from: 'change_check_finding',
+    verb: 'is about',
+    to: 'case',
+    cardinality: 'N:1',
+    via: 'change_check_findings.case_id',
+  },
+  {
+    from: 'change_check_finding',
+    verb: 'was made by',
+    to: 'login',
+    cardinality: 'N:1',
+    via: 'change_check_findings.maker_user_id',
+  },
+  {
+    from: 'change_check_finding',
+    verb: 'is checked by',
+    to: 'login',
+    cardinality: 'N:1',
+    via: 'change_check_findings.checker_user_id',
   },
 
   // Integrations

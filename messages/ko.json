@@ -9463,7 +9463,8 @@
       "meeting_reminder": "회의 미리 알림",
       "event_reminder": "캘린더 미리 알림",
       "group_join_request": "WhatsApp 그룹 가입 요청",
-      "submission_group_message": "제출 그룹의 고객 메시지"
+      "submission_group_message": "제출 그룹의 고객 메시지",
+      "change_check_failed": "내가 하거나 검토하는 케이스 변경이 점검에 걸림"
     },
     "quietTitle": "방해 금지 시간",
     "quietDescription": "이 시간 동안에는 회의 및 캘린더 미리 알림을 제외하고 알림을 보내지 않습니다. 사용하지 않으려면 두 칸을 모두 비워 두세요.",
@@ -16733,6 +16734,36 @@
       "ai_spend_cap": "이 워크스페이스의 오늘 AI 사용 한도에 도달했습니다. 내일 다시 시도하세요.",
       "ai_failed": "이번에는 AI가 답하지 못했습니다. 다시 시도하세요.",
       "generic": "직원 어시스턴트가 답하지 못했습니다. 다시 시도하세요."
+    }
+  },
+  "ChangeChecks": {
+    "settings": {
+      "title": "변경 점검",
+      "hint": "케이스 변경을 규칙에 따라 점검합니다. 점검에 걸리면 변경한 사람과 검토하는 사람에게 함께 알림이 갑니다. 규칙 점검만 하며 AI는 쓰지 않습니다.",
+      "readOnly": "슈퍼관리자나 관리자만 바꿀 수 있습니다.",
+      "loadFailed": "변경 점검을 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "saveFailed": "저장하지 못했습니다. 다시 시도해 주세요.",
+      "turnedOn": "점검을 켰습니다",
+      "turnedOff": "점검을 껐습니다. 열린 항목은 그대로 남습니다.",
+      "checks": {
+        "case_stage_docs_missing": {
+          "label": "서류가 빠진 채 승인 또는 자금 집행",
+          "hint": "체크리스트 서류가 아직 요청 중이거나 반려된 상태에서 케이스가 승인 또는 자금 집행으로 옮겨졌습니다."
+        },
+        "case_final_open_tasks": {
+          "label": "열린 작업이 있는 채 최종 단계",
+          "hint": "작업이 아직 열려 있거나 막힌 상태에서 케이스가 최종 단계로 옮겨졌습니다."
+        },
+        "case_file_wrong_contact": {
+          "label": "다른 고객의 서류 등록",
+          "hint": "케이스에 등록된 고객 서류가 다른 고객의 것입니다."
+        },
+        "case_file_expired_passed": {
+          "label": "만료된 서류 통과",
+          "hint": "이미 만료된 케이스 서류가 통과되었습니다."
+        }
+      }
     }
   }
 }

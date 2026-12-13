@@ -52,6 +52,8 @@ export const PUSH_KINDS = [
   'event_reminder',
   'group_join_request',
   'submission_group_message',
+  // The change checker (427): a case change failed a rule check.
+  'change_check_failed',
 ] as const;
 
 export type PushKind = (typeof PUSH_KINDS)[number];

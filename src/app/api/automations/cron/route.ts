@@ -57,6 +57,7 @@ import { runPersonalHistoryImportTick } from '@/lib/whatsapp/personal-history-im
 import { runPersonalGroupImportTick } from '@/lib/groups/personal-group-import';
 import { runReconnectReminders } from '@/lib/whatsapp/reconnect-reminders';
 import { runStaffAlerts } from '@/lib/staff-alerts/runner';
+import { runChangeChecks } from '@/lib/change-checks/runner';
 import { runStagedMediaSweep } from '@/lib/storage/staged-media-sweep';
 import { retentionRunner } from '@/lib/privacy/retention';
 import { runCaseReviewTick } from '@/lib/case-review/review';
@@ -1365,6 +1366,45 @@ function scheduleStaffAlerts() {
 }
 
 /**
+ * Change checker (427): rule checks on case stage moves and filed case
+ * documents of the last 48 hours; a problem rings the maker and their
+ * checker once (the finding's UNIQUE is the claim, not this gate), and
+ * open findings that have cleared are resolved. Every 5 minutes per
+ * process, one run at a time (an overlapping run would only repeat the
+ * reads). The runner never throws; a failure here is only logged.
+ */
+const changeChecksDue = everyInterval(5 * 60_000);
+const changeChecksOnce = singleFlight(
+  () => runChangeChecks(supabaseAdmin()),
+  null,
+  { staleAfterMs: 10 * 60_000 }
+);
+
+function scheduleChangeChecks() {
+  try {
+    if (!changeChecksDue()) return;
+    after(async () => {
+      try {
+        const out = await changeChecksOnce();
+        if (out && (out.found > 0 || out.resolved > 0 || out.failed > 0)) {
+          console.log('[automations-cron] change checks:', out);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] change checks failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the change checks:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * The personal-number history import (one slice per tick) rides along at
  * most once a minute per process, inside after(). The slice stops taking
  * chats after 40 s, which fits the 45 s the other long jobs (PBX) allow
@@ -1715,6 +1755,7 @@ export async function GET(request: Request) {
   schedulePersonalImports();
   scheduleReconnectReminders();
   scheduleStaffAlerts();
+  scheduleChangeChecks();
   scheduleWaHistoryHousekeeping();
   scheduleHrSweep();
   scheduleDeskTrayEscalation();
