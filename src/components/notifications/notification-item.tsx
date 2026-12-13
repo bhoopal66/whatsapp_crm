@@ -15,6 +15,7 @@ import {
   CalendarDays,
   CalendarX,
   CheckCheck,
+  ClipboardX,
   DoorOpen,
   ExternalLink,
   Handshake,
@@ -100,6 +101,7 @@ const TYPE_ICON: Record<Notification['type'], typeof Bell> = {
   calendar_response: CalendarCheck,
   event_reminder: BellRing,
   meeting_reminder: AlarmClock,
+  change_check_failed: ClipboardX,
 };
 
 // A type whose icon keeps its own colour, read or not: a pinned chat

@@ -321,6 +321,30 @@ describe('notificationTarget', () => {
     ).toBeNull();
   });
 
+  it('change_check_failed opens the case (427), never for a bank guest', () => {
+    const meta = { case_id: ROOM, finding_id: ROW, check_key: 'x' };
+    for (const role of ['owner', 'admin', 'team_leader', 'agent']) {
+      expect(
+        notificationTarget(
+          { type: 'change_check_failed', meta },
+          role as AccountRole
+        )
+      ).toBe(`/cases/${ROOM}`);
+    }
+    expect(
+      notificationTarget(
+        { type: 'change_check_failed', meta: { case_id: 'nope' } },
+        'agent'
+      )
+    ).toBeNull();
+    expect(
+      notificationTarget({ type: 'change_check_failed' }, 'agent')
+    ).toBeNull();
+    expect(
+      notificationTarget({ type: 'change_check_failed', meta }, 'bank_guest')
+    ).toBeNull();
+  });
+
   it('a bell of an ended group the reader lost opens the customer (308)', () => {
     const meta = { group_id: ROOM, ended: true };
     expect(
