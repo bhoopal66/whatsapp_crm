@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 341 tables, migrations up to `427_change_checks.sql`.
+Built from 343 tables, migrations up to `428_agent_work.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -81,7 +81,7 @@ erDiagram
 | [Phone system](#phone-system) | 4 | 21 |
 | [Tasks, calendar and meetings](#tasks-calendar-and-meetings) | 4 | 16 |
 | [Automations, flows and journeys](#automations-flows-and-journeys) | 5 | 18 |
-| [AI agent and assistants](#ai-agent-and-assistants) | 2 | 24 |
+| [AI agent and assistants](#ai-agent-and-assistants) | 4 | 26 |
 | [Memory, vault and second brain](#memory-vault-and-second-brain) | 3 | 16 |
 | [HR](#hr) | 2 | 15 |
 | [API and integrations](#api-and-integrations) | 3 | 9 |
@@ -636,25 +636,33 @@ erDiagram
 
 The AI reply agent and its knowledge base, the supervised assistants, insights and the TypeSafe policy layer.
 
-Rules: [`ai.md`](../../docs/agents/ai.md), [`assistant-safety.md`](../../docs/agents/assistant-safety.md), [`smart-insights.md`](../../docs/agents/smart-insights.md), [`typesafe.md`](../../docs/agents/typesafe.md)
+Rules: [`ai.md`](../../docs/agents/ai.md), [`assistant-safety.md`](../../docs/agents/assistant-safety.md), [`smart-insights.md`](../../docs/agents/smart-insights.md), [`typesafe.md`](../../docs/agents/typesafe.md), [`agent-work.md`](../../docs/agents/agent-work.md)
 
 | Concept | Table | Meaning | Key attributes | Who sees it |
 | --- | --- | --- | --- | --- |
 | **AI agent** | `ai_configs` | The workspace’s AI reply agent: provider, model, prompt, auto-reply and hand-off rules. | `provider`, `model`, `is_active`, `auto_reply_enabled` |  |
 | **Knowledge document** | `ai_knowledge_documents` | Text the AI agent answers from, split into embedded chunks. | `title`, `managed_by` |  |
+| **Agent proposal** | `agent_proposals` | One exact action an agent proposes on a record (for a case: move its stage or add a note), with a short reason, waiting for a person to approve or reject it. Expires after 7 days. | `agent`, `tool`, `status`, `reason`, `assignee_user_id` | The assignee, Superadmins and admins, and anyone who can read the case. |
+| **Agent tool trust** | `agent_tool_trust` | How far an agent tool is trusted in a workspace: suggest, ask (the default) or auto, which needs a track record and is never allowed for tools that send or are dangerous. | `tool`, `level`, `set_by` | Every member reads it; only Superadmins and admins change it. |
 
 ```mermaid
 erDiagram
   ai_agent }o--|| login : "hands off to"
+  agent_proposal }o--|| case : "is about"
+  agent_proposal }o--|| login : "waits for"
+  agent_proposal }o--|| login : "was decided by"
 ```
 
 | From | Relation | To | Cardinality | Via | Kind | Note |
 | --- | --- | --- | --- | --- | --- | --- |
 | AI agent | hands off to | Login | N:1 | `ai_configs.handoff_agent_id` | FK |  |
+| Agent proposal | is about | Case | N:1 | `agent_proposals.case_id` | FK |  |
+| Agent proposal | waits for | Login | N:1 | `agent_proposals.assignee_user_id` | convention |  |
+| Agent proposal | was decided by | Login | N:1 | `agent_proposals.decided_by` | convention |  |
 
-<details><summary>24 tables (5 hold customer personal data)</summary>
+<details><summary>26 tables (6 hold customer personal data)</summary>
 
-`ai_configs`, `ai_insight_settings`, `ai_knowledge_chunks`, `ai_knowledge_documents`, `ai_knowledge_gaps` ●, `ai_reply_events` ●, `ai_usage_log` ●, `assist_audit`, `assist_pending_actions`, `assist_rate_events`, `conversation_insight_events` ●, `inbox_assistant_settings`, `kb_entries`, `kb_gap_topic_members`, `kb_gap_topics`, `kb_imports`, `kb_learn_looks`, `kb_learn_settings`, `kb_learn_skills`, `kb_learned_drafts`, `ts_account_settings`, `ts_decision_log` ●, `ts_label`, `ts_policy`
+`agent_proposals` ●, `agent_tool_trust`, `ai_configs`, `ai_insight_settings`, `ai_knowledge_chunks`, `ai_knowledge_documents`, `ai_knowledge_gaps` ●, `ai_reply_events` ●, `ai_usage_log` ●, `assist_audit`, `assist_pending_actions`, `assist_rate_events`, `conversation_insight_events` ●, `inbox_assistant_settings`, `kb_entries`, `kb_gap_topic_members`, `kb_gap_topics`, `kb_imports`, `kb_learn_looks`, `kb_learn_settings`, `kb_learn_skills`, `kb_learned_drafts`, `ts_account_settings`, `ts_decision_log` ●, `ts_label`, `ts_policy`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
@@ -913,6 +921,8 @@ concept no AI caller can reach yet.
 | Staff alert rule |  |  |  |  |  |  |
 | AI agent |  |  |  |  |  |  |
 | Knowledge document |  |  |  |  |  |  |
+| Agent proposal |  |  |  |  |  |  |
+| Agent tool trust |  |  |  |  |  |  |
 | Memory item |  |  | R |  |  |  |
 | Vault item |  |  |  |  |  |  |
 | Brain item |  |  |  | RW |  |  |
@@ -1045,7 +1055,9 @@ a blank cell means the screens have no single word for it yet.
 
 | Term | UI (en) | ar | ko | Also called | Area |
 | --- | --- | --- | --- | --- | --- |
+| Agent proposal |  |  |  | agent work, pending agent action | AI agent and assistants |
 | Agent review | Agent reviews | مراجعات الوكلاء | 상담원 리뷰 |  | Phone system |
+| Agent tool trust |  |  |  |  | AI agent and assistants |
 | AI agent |  |  |  |  | AI agent and assistants |
 | API key | API key | مفتاح API | API 키 |  | API and integrations |
 | Automation | Automation | الأتمتة | 자동화 |  | Automations, flows and journeys |

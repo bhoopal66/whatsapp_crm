@@ -12,6 +12,13 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the database layer for Agent work (**Migration required: 428**)
+
+- **Groundwork for Agent work**: agents that propose CRM changes for a person to approve. An agent proposes one exact action on a record (for a case: move its stage or add an internal note), with a short reason; the case's agent, else its coordinator, approves or rejects it. Superadmins and admins, and anyone who can read the case, see it too. A proposal not decided within 7 days expires. Nothing is sent to a customer, and nothing runs without a person in this release.
+- **Trust per tool, per workspace:** *suggest* (shown only; the person makes the change by hand), *ask* (the default: a person approves the exact action) or *auto*. A Superadmin or admin can lower a tool at any time, and raise it to *auto* only once it has a track record: at least 20 proposals decided in the last 90 days, at least 95% of them approved. Tools that send or are dangerous (sending messages, deleting or exporting contacts, changing roles, ending groups) can never be *auto*. *auto* is stored but behaves as *ask* until a later release.
+- The screens come with a later build; this release adds the tables and their functions only.
+- **Migration required:** `428_agent_work.sql` (apply after 427, before the new build is started). It is safe to run twice.
+
 ### Added: the change checker runs
 
 - **The four change checks now run**, every 5 minutes from the automations cron, on case stage moves and documents filed to a case in the last 48 hours. When one fails, the person who made the change and the person who checks their work each get one bell (and push, if they have it on), which opens the case. A deactivated person or a bank guest is never told. A finding is marked resolved by itself once its problem is gone (the document comes in, the task is done, the file is checked again). No AI, no customer text in a finding or bell. See `docs/change-checks.md`.

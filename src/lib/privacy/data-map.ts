@@ -444,6 +444,21 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
     erase: 'anonymise',
     exported: true,
   },
+  // Agent work (428): an action an agent proposed on a case for a person
+  // to approve. Mostly ids and codes with a short redacted reason, but
+  // its args are the exact tool arguments, and case_add_note's carry the
+  // proposed note's text (at most 1,000 characters): content about the
+  // customer of the case, so personal. Kept with the case as its
+  // decision trail (who approved which change), as case_notes are; not
+  // exported: a note it added is exported as a case note.
+  agent_proposals: {
+    link: 'case',
+    class: 'content',
+    erase: 'retain',
+    reason:
+      'record of which agent action a person approved on a KYC case: kept with the case (Federal Decree-Law 20/2018); an executed note is exported as a case note',
+    exported: false,
+  },
   call_access_log: {
     link: 'call',
     class: 'identifier',
@@ -1078,6 +1093,9 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             'case_sla_config',
             'case_status_stage_map',
             'case_task_templates',
+            // 428: how far each agent tool is trusted (suggest / ask /
+            // auto) per workspace: a tool name, a level, who and when.
+            'agent_tool_trust',
             // 427: the change checker's on/off switch per check.
             'change_check_settings',
             'chat_dm_rules',

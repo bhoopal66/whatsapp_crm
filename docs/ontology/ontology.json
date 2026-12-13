@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "427_change_checks.sql", "tables": 341 },
+  "source": { "lastMigration": "428_agent_work.sql", "tables": 343 },
   "domains": [
     {
       "id": "tenancy",
@@ -503,13 +503,18 @@
         "docs/agents/ai.md",
         "docs/agents/assistant-safety.md",
         "docs/agents/smart-insights.md",
-        "docs/agents/typesafe.md"
+        "docs/agents/typesafe.md",
+        "docs/agents/agent-work.md"
       ],
       "concepts": [
         "ai_agent",
-        "knowledge_document"
+        "knowledge_document",
+        "agent_proposal",
+        "agent_tool_trust"
       ],
       "tables": [
+        "agent_proposals",
+        "agent_tool_trust",
         "ai_configs",
         "ai_insight_settings",
         "ai_knowledge_chunks",
@@ -1554,6 +1559,40 @@
       "labels": {}
     },
     {
+      "id": "agent_proposal",
+      "name": "Agent proposal",
+      "synonyms": [
+        "agent work",
+        "pending agent action"
+      ],
+      "domain": "ai",
+      "definition": "One exact action an agent proposes on a record (for a case: move its stage or add a note), with a short reason, waiting for a person to approve or reject it. Expires after 7 days.",
+      "table": "agent_proposals",
+      "attributes": [
+        "agent",
+        "tool",
+        "status",
+        "reason",
+        "assignee_user_id"
+      ],
+      "access": "The assignee, Superadmins and admins, and anyone who can read the case.",
+      "labels": {}
+    },
+    {
+      "id": "agent_tool_trust",
+      "name": "Agent tool trust",
+      "domain": "ai",
+      "definition": "How far an agent tool is trusted in a workspace: suggest, ask (the default) or auto, which needs a track record and is never allowed for tools that send or are dangerous.",
+      "table": "agent_tool_trust",
+      "attributes": [
+        "tool",
+        "level",
+        "set_by"
+      ],
+      "access": "Every member reads it; only Superadmins and admins change it.",
+      "labels": {}
+    },
+    {
       "id": "memory_item",
       "name": "Memory item",
       "domain": "knowledge",
@@ -1792,6 +1831,9 @@
     { "from": "brain_item", "verb": "is about", "to": "contact", "cardinality": "N:1", "via": "brain_items.contact_id", "enforcement": "convention" },
     { "from": "hr_chat", "verb": "extends", "to": "conversation", "cardinality": "1:1", "via": "hr_conversations.conversation_id", "enforcement": "fk" },
     { "from": "hr_line", "verb": "is", "to": "whatsapp_number", "cardinality": "1:1", "via": "hr_lines.channel_id", "enforcement": "fk" },
+    { "from": "agent_proposal", "verb": "is about", "to": "case", "cardinality": "N:1", "via": "agent_proposals.case_id", "enforcement": "fk" },
+    { "from": "agent_proposal", "verb": "waits for", "to": "login", "cardinality": "N:1", "via": "agent_proposals.assignee_user_id", "enforcement": "convention" },
+    { "from": "agent_proposal", "verb": "was decided by", "to": "login", "cardinality": "N:1", "via": "agent_proposals.decided_by", "enforcement": "convention" },
     { "from": "change_check_finding", "verb": "is about", "to": "case", "cardinality": "N:1", "via": "change_check_findings.case_id", "enforcement": "fk" },
     { "from": "change_check_finding", "verb": "was made by", "to": "login", "cardinality": "N:1", "via": "change_check_findings.maker_user_id", "enforcement": "convention" },
     { "from": "change_check_finding", "verb": "is checked by", "to": "login", "cardinality": "N:1", "via": "change_check_findings.checker_user_id", "enforcement": "convention" },
@@ -2712,6 +2754,35 @@
       ]
     },
     {
+      "name": "agent_proposals",
+      "domain": "ai",
+      "concept": "agent_proposal",
+      "createdIn": "428_agent_work.sql",
+      "personal": { "link": "case", "class": "content", "erase": "retain" },
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "agent", "type": "text" },
+        { "name": "tool", "type": "text" },
+        { "name": "args", "type": "jsonb" },
+        { "name": "action_hash", "type": "text" },
+        { "name": "concept", "type": "text" },
+        { "name": "record_id", "type": "uuid" },
+        { "name": "case_id", "type": "uuid", "references": "cases.id" },
+        { "name": "reason", "type": "text" },
+        { "name": "assignee_user_id", "type": "uuid" },
+        { "name": "status", "type": "text" },
+        { "name": "created_at", "type": "timestamptz" },
+        { "name": "expires_at", "type": "timestamptz" },
+        { "name": "decided_by", "type": "uuid" },
+        { "name": "decided_at", "type": "timestamptz" },
+        { "name": "executed_at", "type": "timestamptz" },
+        { "name": "error_code", "type": "text" },
+        { "name": "result_table", "type": "text" },
+        { "name": "result_id", "type": "text" }
+      ]
+    },
+    {
       "name": "agent_reviews",
       "domain": "calls",
       "concept": "agent_review",
@@ -2735,6 +2806,19 @@
         { "name": "reviewer_notes", "type": "text" },
         { "name": "words_removed_at", "type": "timestamptz" },
         { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "agent_tool_trust",
+      "domain": "ai",
+      "concept": "agent_tool_trust",
+      "createdIn": "428_agent_work.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "tool", "type": "text" },
+        { "name": "level", "type": "text" },
+        { "name": "set_by", "type": "uuid" },
+        { "name": "set_at", "type": "timestamptz" }
       ]
     },
     {
