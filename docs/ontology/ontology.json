@@ -3629,7 +3629,7 @@
         { "name": "account_id", "type": "uuid", "references": "accounts.id" },
         { "name": "actor_id", "type": "uuid" },
         { "name": "action", "type": "text" },
-        { "name": "channel_id", "type": "uuid", "references": "chat_channels.id" },
+        { "name": "channel_id", "type": "uuid" },
         { "name": "at", "type": "timestamptz" },
         { "name": "detail", "type": "jsonb" }
       ]
@@ -7123,7 +7123,10 @@
         { "name": "enforce_auto_senders", "type": "boolean" },
         { "name": "allow_unlock_requests", "type": "boolean" },
         { "name": "agent_view_enabled", "type": "boolean" },
-        { "name": "leader_view_enabled", "type": "boolean" }
+        { "name": "leader_view_enabled", "type": "boolean" },
+        { "name": "same_opener_max", "type": "integer" },
+        { "name": "reply_rate_throttle_pct", "type": "integer" },
+        { "name": "jev_block_min_p", "type": "numeric(3,2)" }
       ]
     },
     {

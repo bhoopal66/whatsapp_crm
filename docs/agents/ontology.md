@@ -18,8 +18,12 @@ are **generated**, never edited by hand.
 - **A new table needs an area**: add it (or a prefix) to its domain's
   `tables` in `concepts.ts`, just as `data-map.ts` needs it classified.
 - **FK vs convention.** A relation is marked `fk` only when the
-  migrations declare its column a foreign key; `extract.ts` is a reader
-  for documentation, not a SQL parser, so a key declared inside a
-  function body or `DO` block reads as `convention`.
+  migrations declare its column a foreign key. `extract.ts` is a reader
+  for documentation, not a SQL parser: it replays `DO` blocks and
+  `DROP CONSTRAINT`, but not DDL built in an `EXECUTE` string (147's
+  chat-tag suggestion keys), and a column with two keys shows one.
+  Checked 2026-12-13 against a database rebuilt from all migrations:
+  338/338 tables and 3,352/3,352 columns match, and every key it names
+  exists.
 - **Access text is a pointer**, not the rule: the SQL predicate it names
   decides, as everywhere else.

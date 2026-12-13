@@ -74,4 +74,34 @@ describe('extractSchema', () => {
       { name: 'x', type: 'int' },
     ]);
   });
+
+  it('forgets a foreign key whose constraint is dropped', () => {
+    const [t] = run(
+      `CREATE TABLE t (a uuid REFERENCES u(id), b uuid,
+         CONSTRAINT t_b_link FOREIGN KEY (b) REFERENCES v(id));`,
+      `ALTER TABLE t DROP CONSTRAINT IF EXISTS t_a_fkey;
+       DO $$ BEGIN
+         -- a comment inside the block
+         ALTER TABLE t DROP CONSTRAINT t_b_link;
+       END $$;`
+    );
+    expect(t.columns).toEqual([
+      { name: 'a', type: 'uuid' },
+      { name: 'b', type: 'uuid' },
+    ]);
+  });
+
+  it('falls back to a second key when the first is dropped', () => {
+    const [t] = run(
+      `CREATE TABLE t (c uuid REFERENCES w(id), account_id uuid);`,
+      `ALTER TABLE t ADD CONSTRAINT t_c_acct FOREIGN KEY (c, account_id)
+         REFERENCES w2 (id, account_id);
+       ALTER TABLE t DROP CONSTRAINT IF EXISTS t_c_fkey;`
+    );
+    expect(t.columns[0]).toEqual({
+      name: 'c',
+      type: 'uuid',
+      references: 'w2.id',
+    });
+  });
 });

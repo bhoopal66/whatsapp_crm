@@ -90,7 +90,7 @@ function blankBodies(sql: string): string {
     /(\$[A-Za-z_0-9]*\$)([\s\S]*?)\1/g,
     (whole: string, _tag: string, body: string, offset: number) =>
       /\bdo\s*$/i.test(sql.slice(Math.max(0, offset - 12), offset))
-        ? ` ${blankBodies(body)} `
+        ? ` ${blankBodies(stripComments(body))} `
         : "''"
   );
 }
@@ -176,6 +176,55 @@ function identList(raw: string): string[] {
  * partner; the `account_id` pair itself is left alone, since every
  * table already belongs to an account.
  */
+/**
+ * Foreign-key constraint name → the [column, target] pairs it declares,
+ * per table, so a later DROP CONSTRAINT can be replayed. A column may
+ * carry more than one key; `references` shows the first still standing.
+ */
+const fkNames = new WeakMap<
+  OntologyTable,
+  Map<string, Array<[string, string]>>
+>();
+
+function nameFk(
+  table: OntologyTable,
+  name: string,
+  pairs: Array<[string, string]>
+): void {
+  let names = fkNames.get(table);
+  if (!names) fkNames.set(table, (names = new Map()));
+  names.set(name.replace(/"/g, '').toLowerCase(), pairs);
+}
+
+/** Inline REFERENCES get Postgres's default name, `<table>_<column>_fkey`. */
+function nameInlineFk(table: OntologyTable, col: OntologyColumn): void {
+  if (col.references) {
+    nameFk(table, `${table.name}_${col.name}_fkey`, [
+      [col.name, col.references],
+    ]);
+  }
+}
+
+function dropFk(table: OntologyTable, rawName: string): void {
+  const names = fkNames.get(table);
+  const name = rawName.replace(/"/g, '').toLowerCase();
+  const pairs = names?.get(name);
+  if (!names || !pairs) return;
+  names.delete(name);
+  for (const [colName] of pairs) {
+    const col = table.columns.find((c) => c.name === colName);
+    if (!col) continue;
+    delete col.references;
+    for (const other of names.values()) {
+      const hit = other.find(([c]) => c === colName);
+      if (hit) {
+        col.references = hit[1];
+        break;
+      }
+    }
+  }
+}
+
 function applyTableFk(table: OntologyTable, def: string): void {
   const fk = new RegExp(
     String.raw`foreign\s+key\s*\(([^)]*)\)\s*references\s+(${QUALIFIED})\s*(?:\(([^)]*)\))?`,
@@ -185,11 +234,23 @@ function applyTableFk(table: OntologyTable, def: string): void {
   const from = identList(fk[1]);
   const to = fk[3] ? identList(fk[3]) : from.length === 1 ? ['id'] : [];
   if (to.length !== from.length) return;
+  const named = new RegExp(
+    String.raw`constraint\s+(${IDENT})\s+foreign\s+key`,
+    'i'
+  ).exec(def);
+  const pairs: Array<[string, string]> = [];
   from.forEach((colName, i) => {
     if (colName === 'account_id' && to[i] === 'account_id') return;
+    const target = `${key(fk[2])}.${to[i]}`;
+    pairs.push([colName, target]);
     const col = table.columns.find((c) => c.name === colName);
-    if (col && !col.references) col.references = `${key(fk[2])}.${to[i]}`;
+    if (col && !col.references) col.references = target;
   });
+  nameFk(
+    table,
+    named ? named[1] : `${table.name}_${from.join('_')}_fkey`,
+    pairs
+  );
 }
 
 /**
@@ -231,7 +292,10 @@ export function extractSchema(
         for (const def of defs) {
           if (CONSTRAINT_START.test(def)) continue;
           const col = parseColumn(def);
-          if (col) table.columns.push(col);
+          if (col) {
+            table.columns.push(col);
+            nameInlineFk(table, col);
+          }
         }
         for (const def of defs) applyTableFk(table, def);
         tables.set(k, table);
@@ -292,7 +356,16 @@ function applyAlter(
       const col = parseColumn(add[1].trim());
       if (col && !table.columns.some((c) => c.name === col.name)) {
         table.columns.push(col);
+        nameInlineFk(table, col);
       }
+      continue;
+    }
+    const dropped = new RegExp(
+      String.raw`^drop\s+constraint\s+(?:if\s+exists\s+)?(${IDENT})`,
+      'i'
+    ).exec(action);
+    if (dropped) {
+      dropFk(table, dropped[1]);
       continue;
     }
     const drop = new RegExp(
