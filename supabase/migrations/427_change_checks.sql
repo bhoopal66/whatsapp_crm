@@ -252,8 +252,11 @@ BEGIN
    WHERE f.id = p_id AND f.account_id = v_account
    FOR UPDATE;
   IF v_account IS NULL OR v_uid IS NULL OR NOT FOUND
-     OR NOT (v_row.maker_user_id = v_uid OR v_row.checker_user_id = v_uid
-             OR is_account_member(v_account, 'admin')) THEN
+     -- A finding may have no maker (Compass) or no checker: NULL = v_uid
+     -- is NULL, and NOT (NULL OR false) would let anyone through.
+     OR NOT (v_row.maker_user_id IS NOT DISTINCT FROM v_uid
+             OR v_row.checker_user_id IS NOT DISTINCT FROM v_uid
+             OR coalesce(is_account_member(v_account, 'admin'), false)) THEN
     RAISE EXCEPTION 'not allowed' USING ERRCODE = '42501';
   END IF;
   IF v_row.status = 'resolved' THEN

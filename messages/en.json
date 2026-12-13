@@ -16752,7 +16752,7 @@
           "hint": "A case moved to Approved or Funded while a checklist document was still requested or rejected."
         },
         "case_final_open_tasks": {
-          "label": "Closed with open tasks",
+          "label": "Final stage with open tasks",
           "hint": "A case moved to a final stage while one of its tasks was still open or blocked."
         },
         "case_file_wrong_contact": {

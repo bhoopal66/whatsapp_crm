@@ -36,7 +36,9 @@ to two days catches up. A change already found is never told again.
 A finding stays **open** until its problem is gone (the document comes
 in, the task is done, the file is moved or checked again); the next run
 then marks it **resolved**. The maker, the checker, a Superadmin or an
-admin can dismiss an open finding.
+admin can dismiss an open finding. There is no screen for findings yet: the
+bell opens the case, and dismissing is the `change_check_dismiss` RPC
+only. A findings strip on the case page is the next step.
 
 ## Turning a check off
 

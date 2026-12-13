@@ -288,6 +288,11 @@ BEGIN
     'a second dismiss was not answered as it stands (' || r || ')');
   r := pg_temp.cc_try('authenticated', u_achk, format('SELECT public.change_check_dismiss(%L)', f2));
   n := n + 1; failed := failed || pg_temp.cc_ok(r::jsonb ->> 'status' = 'dismissed', 'the checker could not dismiss (' || r || ')');
+  -- f3 has no checker: a NULL in the who-may check must still refuse a
+  -- reader who is neither its maker nor an admin.
+  r := pg_temp.cc_try('authenticated', u_alead, format('SELECT public.change_check_dismiss(%L)', f3));
+  n := n + 1; failed := failed || pg_temp.cc_ok(r LIKE 'ERROR 42501%', 'a non-maker dismissed a finding with no checker (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.cc_ok(pg_temp.cc_row(f3) = 'open/-/false', 'a refused dismiss changed f3: ' || pg_temp.cc_row(f3));
   r := pg_temp.cc_try('authenticated', u_aadm, format('SELECT public.change_check_dismiss(%L)', f3));
   n := n + 1; failed := failed || pg_temp.cc_ok(r::jsonb ->> 'status' = 'dismissed', 'an admin could not dismiss (' || r || ')');
   n := n + 1; failed := failed || pg_temp.cc_ok(pg_temp.cc_row(f2) = 'dismissed/' || u_achk || '/true'
