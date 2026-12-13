@@ -921,6 +921,7 @@ concept no AI caller can reach yet.
 | API key | R | R |  |  |  |  |
 | Webhook endpoint |  |  |  |  |  |  |
 | Compass customer |  |  |  |  |  |  |
+| Change check finding |  |  |  |  |  |  |
 | Privacy request |  |  |  |  |  |  |
 
 <details><summary>Every AI tool</summary>
