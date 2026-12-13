@@ -783,6 +783,7 @@ Rules: [`shell-and-reports.md`](../../docs/agents/shell-and-reports.md)
 
 </details>
 
+<<<<<<< HEAD
 ## Who acts on the CRM
 
 People in a role, customers, outside systems on an API key, and the AI bot.
@@ -1005,6 +1006,8 @@ What the CRM announces through outbound webhooks (`WEBHOOK_EVENTS`).
 | `calls:coaching` | Call |
 | `members:read` | Member |
 
+=======
+>>>>>>> origin/main
 ## Glossary
 
 The UI wording comes from the message catalogues (`messages/*.json`);
