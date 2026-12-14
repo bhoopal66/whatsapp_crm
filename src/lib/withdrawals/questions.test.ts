@@ -16,6 +16,7 @@ import {
   WITHDRAWAL_STATES,
   type DueCase,
 } from './questions';
+import { MAX_NOTIFY_ATTEMPTS } from './run';
 
 const SQL = readFileSync(
   join(process.cwd(), 'supabase/migrations/429_case_withdrawal_agents.sql'),
@@ -138,6 +139,14 @@ describe('429 notification and follow-up rules', () => {
     const claim = fn('case_questions_claim_notify');
     expect(claim).toContain("q.created_at > now() - interval '24 hours'");
     expect(claim).toContain('q.notify_attempts < 5');
+  });
+
+  it('MAX_NOTIFY_ATTEMPTS is the limit the claim uses', () => {
+    const m = fn('case_questions_claim_notify').match(
+      /notify_attempts < (\d+)/
+    );
+    if (!m) throw new Error('no attempt limit in the claim');
+    expect(MAX_NOTIFY_ATTEMPTS).toBe(Number(m[1]));
   });
 
   it('a failed send is given back and counted', () => {

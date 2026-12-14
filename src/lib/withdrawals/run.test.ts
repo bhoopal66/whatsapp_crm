@@ -366,9 +366,110 @@ describe('runDailyFollowups', () => {
 
   it('leaves a crashed run unfinished, to be claimed again', async () => {
     const { admin, calls } = followupAdmin(true);
-    await expect(runDailyFollowups(admin, deps())).rejects.toThrow(
-      'case_followup_due'
-    );
+    await expect(runDailyFollowups(admin, deps())).resolves.toMatchObject({
+      workspaces: 1,
+      checked: 0,
+    });
     expect(calls).not.toContain('case_followup_finish_run');
+  });
+
+  it('one failing workspace does not stop the others', async () => {
+    const finished: string[] = [];
+    const admin = {
+      rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
+        if (fn === 'case_followup_claim_runs')
+          return {
+            data: ['A', 'B', 'C'].map((id) => ({ ...claimed, account_id: id })),
+            error: null,
+          };
+        if (fn === 'case_followup_due')
+          return args.p_account === 'A'
+            ? { data: null, error: { code: '57014' } }
+            : { data: [], error: null };
+        if (fn === 'case_followup_finish_run')
+          finished.push(String(args.p_account));
+        return { data: true, error: null };
+      }),
+    } as unknown as SupabaseClient;
+    const out = await runDailyFollowups(admin, deps());
+    expect(out.workspaces).toBe(3);
+    expect(finished).toEqual(['B', 'C']);
+  });
+
+  it('a workspace where every case failed is not marked done', async () => {
+    const calls: string[] = [];
+    const admin = {
+      rpc: vi.fn(async (fn: string) => {
+        calls.push(fn);
+        if (fn === 'case_followup_claim_runs')
+          return {
+            data: [{ ...claimed, channel_id: 'ch', digest_user_id: 'u1' }],
+            error: null,
+          };
+        if (fn === 'case_followup_due')
+          return {
+            data: [
+              {
+                case_id: 'c1',
+                agent_id: 'a1',
+                coordinator_id: null,
+                leader_id: null,
+                contact_id: null,
+                submission_ref: null,
+                bank_code: null,
+                idle_days: 7,
+                returning_today: false,
+              },
+            ],
+            error: null,
+          };
+        if (fn === 'case_followup_record')
+          return { data: null, error: { code: 'XX000' } };
+        return { data: [], error: null };
+      }),
+    } as unknown as SupabaseClient;
+    const send = vi.fn();
+    const out = await runDailyFollowups(admin, deps({ send }));
+    expect(calls).toContain('case_followup_record');
+    expect(calls).not.toContain('case_followup_finish_run');
+    expect(send).not.toHaveBeenCalled();
+    expect(out.checked).toBe(0);
+  });
+
+  it('the digest carries the run day, not the day it was sent', async () => {
+    const admin = {
+      rpc: vi.fn(async (fn: string) => {
+        if (fn === 'case_followup_claim_runs')
+          return {
+            data: [{ ...claimed, channel_id: 'ch', digest_user_id: 'u1' }],
+            error: null,
+          };
+        if (fn === 'case_followup_due') return { data: [], error: null };
+        if (fn === 'case_followup_person')
+          return {
+            data: [{ full_name: 'Lead', phone: '971500000000' }],
+            error: null,
+          };
+        return { data: true, error: null };
+      }),
+    } as unknown as SupabaseClient;
+    const send = vi.fn(async () => ({
+      outcome: 'sent' as const,
+      text: 'x',
+      messageId: 'm',
+    }));
+    // 02:00 Dubai on the 14th: the run was for the 13th.
+    await runDailyFollowups(
+      admin,
+      deps({
+        send,
+        now: () => new Date('2026-12-13T22:00:00Z'),
+        loadChannels: async () => [{ id: 'ch' } as WhatsAppChannel],
+      })
+    );
+    const arg = (
+      send.mock.calls as unknown as Array<[{ vars: { date: string } }]>
+    )[0][0];
+    expect(arg.vars.date).toBe('2026-12-13');
   });
 });
