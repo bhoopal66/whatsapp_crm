@@ -16,6 +16,7 @@ import {
   raiseBlock,
   timeLeft,
   trackRecords,
+  runAgainState,
 } from './view';
 
 const CASE = '33333333-3333-4333-8333-333333333333';
@@ -186,5 +187,34 @@ describe('agentLabel', () => {
   it('turns a key into words', () => {
     expect(agentLabel('case_agent')).toBe('Case agent');
     expect(agentLabel('x')).toBe('X');
+  });
+});
+
+describe('runAgainState', () => {
+  const p = (
+    over: Partial<{ status: string; decidedByMe: boolean; canApprove: boolean }>
+  ) => ({
+    status: 'approved',
+    decidedByMe: true,
+    canApprove: true,
+    ...over,
+  });
+  it('offers Run again to the approver while the tool may still run', () => {
+    expect(runAgainState(p({}))).toBe('run');
+  });
+  it('offers only a suggestion note once the tool was lowered to suggest', () => {
+    expect(runAgainState(p({ canApprove: false }))).toBe('suggest');
+  });
+  it("offers nothing on someone else's approval or any other status", () => {
+    expect(runAgainState(p({ decidedByMe: false }))).toBeNull();
+    for (const status of [
+      'proposed',
+      'running',
+      'executed',
+      'failed',
+      'expired',
+      'rejected',
+    ])
+      expect(runAgainState(p({ status }))).toBeNull();
   });
 });

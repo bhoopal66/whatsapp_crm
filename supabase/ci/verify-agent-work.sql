@@ -25,7 +25,9 @@
 -- failed (an approved one that was never claimed is refused). RLS: the assignee,
 -- admins and readers of the case see a proposal; an agent who neither
 -- reads the case nor is its assignee sees nothing, nor does a bank
--- guest or another workspace; no client writes either table. An
+-- guest or another workspace; no client writes either table. An access
+-- request exports the customer's proposals (privacy_agent_proposals_
+-- export), never another workspace's or contact's, without staff ids. An
 -- assignee who cannot read the case sees and decides nothing. One login
 -- in A and B, B active, reads, decides and sets trust in B only.
 --
@@ -61,6 +63,7 @@ DECLARE
   p9       UUID;
   hx       TEXT := repeat('ab', 32);
   r        TEXT;
+  j        JSONB;
   n        INT := 0;
   failed   TEXT[] := '{}';
 BEGIN
@@ -532,7 +535,30 @@ BEGIN
   UPDATE profiles SET is_active = false WHERE user_id = u_bown AND account_id = a_acct;
   UPDATE profiles SET is_active = true WHERE user_id = u_bown AND account_id = b_acct;
 
-  -- ---------- 9. grants ----------
+  -- ---------- 9. privacy: proposals go out on an access request ----------
+  -- Every proposal of A on the customer's case, nothing for another
+  -- contact or for the same contact id asked in B, staff ids and the
+  -- hash stripped; and the access request carries the section.
+  j := privacy_agent_proposals_export(a_acct, ct);
+  n := n + 1; failed := failed || pg_temp.aw_ok(
+    jsonb_array_length(j) > 0
+    AND jsonb_array_length(j) = (SELECT count(*) FROM agent_proposals WHERE account_id = a_acct AND case_id = k),
+    'the export did not carry every proposal on the customer''s case (' || coalesce(jsonb_array_length(j)::text, 'null') || ')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(
+    NOT EXISTS (SELECT 1 FROM jsonb_array_elements(j) e
+                 WHERE e ? 'decided_by' OR e ? 'assignee_user_id' OR e ? 'action_hash'),
+    'the export kept a staff id or the hash');
+  n := n + 1; failed := failed || pg_temp.aw_ok(
+    privacy_agent_proposals_export(b_acct, ct) = '[]'::jsonb
+    AND privacy_agent_proposals_export(a_acct, gen_random_uuid()) = '[]'::jsonb,
+    'the export reached another workspace or another contact');
+  j := privacy_subject_export(u_aown, a_acct, ct);
+  n := n + 1; failed := failed || pg_temp.aw_ok(
+    jsonb_array_length(j->'data'->'agent_proposals')
+      = (SELECT count(*) FROM agent_proposals WHERE account_id = a_acct AND case_id = k),
+    'the access request did not carry the agent_proposals section');
+
+  -- ---------- 10. grants ----------
   n := n + 1; failed := failed || pg_temp.aw_ok(
     NOT has_function_privilege('anon', 'public.agent_tool_trust_set(text, text)', 'EXECUTE')
     AND has_function_privilege('authenticated', 'public.agent_tool_trust_set(text, text)', 'EXECUTE')

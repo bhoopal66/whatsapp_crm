@@ -23,6 +23,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/use-auth';
 import { hasMinRole } from '@/lib/auth/roles';
 import {
+  runAgainState,
   timeLeft,
   type ProposalAction,
   type ProposalScope,
@@ -285,7 +286,8 @@ function ProposalRow({
   const locale = useLocale();
   const isOpen = p.status === 'proposed';
   // Approved by me, but not run: the gate stopped it before anything ran.
-  const canRunAgain = p.status === 'approved' && p.decidedByMe;
+  // Once its tool is lowered to suggest it can no longer run at all.
+  const runAgain = runAgainState(p);
   const left = timeLeft(p.expires_at, new Date());
   const when = (iso: string) =>
     new Intl.DateTimeFormat(locale, {
@@ -354,7 +356,7 @@ function ProposalRow({
           </Button>
         </div>
       ) : null}
-      {canRunAgain ? (
+      {runAgain === 'run' ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={() => onRun(p.id)} disabled={disabled}>
             {busy ? <Loader2 className="me-1 h-4 w-4 animate-spin" /> : null}
@@ -362,6 +364,15 @@ function ProposalRow({
           </Button>
           <span className="text-muted-foreground text-xs">
             {t('runAgainHint')}
+          </span>
+        </div>
+      ) : runAgain === 'suggest' ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="bg-card-2 text-muted-foreground rounded-md border px-2 py-0.5 text-xs"
+            title={t('suggestionHint')}
+          >
+            {t('suggestionOnly')}
           </span>
         </div>
       ) : null}

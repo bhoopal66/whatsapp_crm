@@ -118,6 +118,22 @@ export function canApproveAt(level: TrustLevel): boolean {
   return level !== 'suggest';
 }
 
+/**
+ * What an approved proposal the approver's run did not finish offers
+ * them: Run again ('run') while its tool may still run, or nothing but a
+ * "suggestion only" note ('suggest') once the tool was lowered to
+ * suggest (the claim would refuse it, TRUST_SUGGEST); null for anyone
+ * else's or any other status.
+ */
+export function runAgainState(p: {
+  status: string;
+  decidedByMe: boolean;
+  canApprove: boolean;
+}): 'run' | 'suggest' | null {
+  if (p.status !== 'approved' || !p.decidedByMe) return null;
+  return p.canApprove ? 'run' : 'suggest';
+}
+
 /** The statuses agent_tool_trust_set counts as decided, and as approved. */
 const DECIDED: ReadonlySet<string> = new Set(RAISE_DECIDED_STATUSES);
 const APPROVED: ReadonlySet<string> = new Set(RAISE_APPROVED_STATUSES);
