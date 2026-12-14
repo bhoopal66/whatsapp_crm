@@ -28,14 +28,15 @@
 // a 404, and the send core's own checks (role, number allocation) apply.
 //
 // The same route acts on an owner draft (432, `ai_pending_draft_source`
-// 'owner_wait'), and never writes the source: the caller has no UPDATE
-// on it, and 432's trigger clears it whenever the claim or a discard
-// clears the draft. So a restored owner draft comes back unlabelled
-// (read as held), which the banner still shows while owner drafts are
-// on. 432's other trigger clears an owner draft when a staff or bot
-// message is inserted; the claim has emptied the draft by then, so it
-// finds nothing, and a send that certainly failed inserts no message.
-// The source is only read, for the 409 that hands back the held draft.
+// 'owner_wait'). 432's trigger clears the source whenever the claim or a
+// discard clears the draft, so the claim never writes it. The restore
+// after a send that certainly failed does: it puts back the source read
+// before the claim (the caller has column UPDATE on it for that), or the
+// restored draft would read as a hold, a later reply would leave it
+// stale and no owner draft could follow. 432's other trigger clears an
+// owner draft when a staff or bot message is inserted; the claim has
+// emptied the draft by then, so it finds nothing, and a send that
+// certainly failed inserts no message.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -261,6 +262,8 @@ export async function POST(request: Request, { params }: Params) {
             ai_pending_draft: draft,
             ai_pending_draft_at: draftAt,
             ai_attention_at: conv.ai_attention_at,
+            // The claim's trigger cleared it; put the label back.
+            ai_pending_draft_source: conv.ai_pending_draft_source ?? null,
           })
           .eq('id', conversationId)
           .eq('account_id', accountId)
