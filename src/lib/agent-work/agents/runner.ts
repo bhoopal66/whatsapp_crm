@@ -20,8 +20,8 @@
  *     `bank-pack.ts`) and proposes each through `proposeCaseAction`, which
  *     picks the assignee (the case's agent, else its coordinator; for
  *     bank_pack the person the row names, still checked) and runs
- *     nothing. A bank_pack row with nobody to build it is counted
- *     (`unassigned`), never proposed.
+ *     nothing. bank_pack's ready cases are read only while its switch is
+ *     on, and a failure there counts for it alone.
  *
  * Never throws: a failed workspace is counted and logged by id only, and
  * the run goes on. Rule-based: nothing here reaches an AI provider.
@@ -69,8 +69,6 @@ export interface CaseAgentsSummary {
   refused: number;
   /** Planned, but the same action was already open (the unique index). */
   skipped: number;
-  /** bank_pack: a ready case with no coordinator or team leader to build it. */
-  unassigned: number;
   /** Workspaces whose run failed. */
   failed: number;
 }
@@ -136,8 +134,9 @@ interface CaseInfo extends CaseRow {
 interface Triggers {
   findings: (MissingDocsFinding & { account_id: string })[];
   timers: (SlaTimerRow & { account_id: string })[];
-  bankPack: (BankPackRow & { account_id: string })[];
 }
+
+type BankPackRows = (BankPackRow & { account_id: string })[];
 
 async function readTriggers(
   db: Db,
@@ -160,6 +159,24 @@ async function readTriggers(
     p_limit: TRIGGER_MAX,
   })) as { data: unknown; error: DbError };
   if (t.error) throw fail('timers not read', t.error);
+  // Tenancy: whatever came back, only this workspace's rows count.
+  const mine = <T extends { account_id: unknown }>(rows: unknown) =>
+    ((rows ?? []) as T[]).filter((r) => r.account_id === accountId);
+  return {
+    findings: mine<Triggers['findings'][number]>(f.data),
+    timers: mine<Triggers['timers'][number]>(t.data),
+  };
+}
+
+/**
+ * The bank pack's ready cases, read only while the agent is on and apart
+ * from the other triggers: a failure here is that agent's alone.
+ */
+async function readBankPack(
+  db: Db,
+  accountId: string,
+  now: Date
+): Promise<BankPackRows> {
   const b = (await db.rpc('agent_bank_pack_cases', {
     p_account_id: accountId,
     p_now: now.toISOString(),
@@ -167,13 +184,9 @@ async function readTriggers(
   })) as { data: unknown; error: DbError };
   if (b.error) throw fail('ready cases not read', b.error);
   // Tenancy: whatever came back, only this workspace's rows count.
-  const mine = <T extends { account_id: unknown }>(rows: unknown) =>
-    ((rows ?? []) as T[]).filter((r) => r.account_id === accountId);
-  return {
-    findings: mine<Triggers['findings'][number]>(f.data),
-    timers: mine<Triggers['timers'][number]>(t.data),
-    bankPack: mine<Triggers['bankPack'][number]>(b.data),
-  };
+  return ((b.data ?? []) as BankPackRows).filter(
+    (r) => r.account_id === accountId
+  );
 }
 
 /** The workspaces one run visits. */
@@ -403,11 +416,7 @@ async function planSlaRiskFor(
   });
 }
 
-async function planBankPackFor(
-  db: Db,
-  accountId: string,
-  rows: Triggers['bankPack']
-) {
+async function planBankPackFor(db: Db, accountId: string, rows: BankPackRows) {
   const ctx = await caseContext(
     db,
     accountId,
@@ -435,7 +444,6 @@ export async function runCaseAgents(
     proposed: 0,
     refused: 0,
     skipped: 0,
-    unassigned: 0,
     failed: 0,
   };
   let accounts: string[];
@@ -453,10 +461,23 @@ export async function runCaseAgents(
   for (const accountId of accounts) {
     try {
       const triggers = await readTriggers(db, accountId, now);
+      // Only while the agent is on, and its failure is its own: the
+      // other two agents still run for this workspace.
+      let bankPack: BankPackRows = [];
+      try {
+        if (await enabled(db, accountId, 'bank_pack'))
+          bankPack = await readBankPack(db, accountId, now);
+      } catch (err) {
+        summary.failed += 1;
+        console.error(
+          `[case-agents] bank_pack in workspace ${accountId} failed:`,
+          err instanceof Error ? err.message : 'error'
+        );
+      }
       if (
         triggers.findings.length === 0 &&
         triggers.timers.length === 0 &&
-        triggers.bankPack.length === 0
+        bankPack.length === 0
       )
         continue;
       summary.workspaces += 1;
@@ -464,21 +485,20 @@ export async function runCaseAgents(
       for (const agent of AGENT_KEYS) {
         const rows =
           agent === 'bank_pack'
-            ? triggers.bankPack
+            ? bankPack
             : agent === 'missing_docs'
               ? triggers.findings
               : triggers.timers;
         if (rows.length === 0) continue;
-        if (!(await enabled(db, accountId, agent))) continue;
-        if (agent === 'bank_pack') {
-          const plan = await planBankPackFor(
-            db,
-            accountId,
-            rows as Triggers['bankPack']
+        // bank_pack rows exist only when its switch was on, read above.
+        if (agent !== 'bank_pack' && !(await enabled(db, accountId, agent)))
+          continue;
+        if (agent === 'bank_pack')
+          planned.push(
+            ...(await planBankPackFor(db, accountId, rows as BankPackRows))
+              .planned
           );
-          summary.unassigned += plan.unassigned;
-          planned.push(...plan.planned);
-        } else
+        else
           planned.push(
             ...(agent === 'missing_docs'
               ? await planMissingDocsFor(

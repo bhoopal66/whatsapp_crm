@@ -7,7 +7,7 @@
  * The assignee comes with the row: the case's coordinator while they
  * still hold the case's bank (133's coordinator_banks) and could build
  * (182's builders), else the case's team leader; a row with neither is
- * not proposed and is counted (`unassigned`). The shared rules
+ * not proposed (432 leaves such a case out already). The shared rules
  * (`screenCandidates`) do the rest; the once-per-trigger window starts
  * when the case last entered its stage or a file last passed, whichever
  * is later (`since`), so a rejected build is proposed again only once
@@ -41,8 +41,6 @@ export interface BankPackInput extends Omit<ScreenInput, 'agent'> {
 
 export interface BankPackPlan {
   planned: PlannedProposal<'case_file_build'>[];
-  /** Ready cases of the workspace with nobody who could build them. */
-  unassigned: number;
 }
 
 /** 122's case_banks_code_check; anything else is left out of the reason. */
@@ -63,14 +61,10 @@ export function planBankPack(input: BankPackInput): BankPackPlan {
   const ours = new Set(
     input.cases.filter((c) => c.account_id === input.accountId).map((c) => c.id)
   );
-  let unassigned = 0;
   const candidates: Candidate<'case_file_build'>[] = [];
   for (const row of input.rows) {
     if (!ours.has(row.case_id)) continue;
-    if (!row.assignee) {
-      unassigned += 1;
-      continue;
-    }
+    if (!row.assignee) continue;
     candidates.push({
       caseId: row.case_id,
       tool: 'case_file_build',
@@ -82,6 +76,5 @@ export function planBankPack(input: BankPackInput): BankPackPlan {
   }
   return {
     planned: screenCandidates({ ...input, agent: 'bank_pack' }, candidates),
-    unassigned,
   };
 }

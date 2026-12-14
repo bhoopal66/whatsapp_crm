@@ -266,7 +266,6 @@ const NO_AGENTS = {
   proposed: 0,
   refused: 0,
   skipped: 0,
-  unassigned: 0,
   failed: 0,
 };
 
@@ -2301,10 +2300,6 @@ describe('GET /api/automations/cron — case agents', () => {
       '[automations-cron] case agents failed:',
       'db down'
     );
-    // A ready case nobody could build is worth a line too.
-    h.caseAgents.mockResolvedValueOnce({ ...NO_AGENTS, unassigned: 1 });
-    await tick('15');
-    expect(lines()).toHaveLength(2);
     log.mockRestore();
     error.mockRestore();
   });

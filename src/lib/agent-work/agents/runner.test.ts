@@ -25,6 +25,7 @@ class FakeDb {
   switches: Record<string, boolean | 'error'> = {};
   timers: Row[] = [];
   bankPack: Row[] = [];
+  bankPackError = false;
   readonly rpcs: { fn: string; args: Row }[] = [];
   readonly reads: { table: string; filters: string[] }[] = [];
   failTable: string | null = null;
@@ -43,8 +44,10 @@ class FakeDb {
     }
     if (fn === 'agent_sla_risk_timers')
       return { data: this.timers, error: null };
-    if (fn === 'agent_bank_pack_cases')
+    if (fn === 'agent_bank_pack_cases') {
+      if (this.bankPackError) throw new Error('bank pack read down');
       return { data: this.bankPack, error: null };
+    }
     throw new Error(`unscripted rpc ${fn}`);
   }
 
@@ -252,7 +255,6 @@ describe('runCaseAgents', () => {
       proposed: 4,
       refused: 0,
       skipped: 0,
-      unassigned: 0,
       failed: 0,
     });
     // The service role, the one tool, a fixed reason.
@@ -289,7 +291,14 @@ describe('runCaseAgents', () => {
       db.rpcs
         .filter((r) => r.fn === 'agent_enabled')
         .map((r) => `${r.args.p_account_id}:${r.args.p_agent}`)
-    ).toEqual([`${A}:missing_docs`, `${A}:sla_risk`, `${B}:missing_docs`]);
+    ).toEqual([
+      // bank_pack is asked first, before its rows are read.
+      `${A}:bank_pack`,
+      `${A}:missing_docs`,
+      `${A}:sla_risk`,
+      `${B}:bank_pack`,
+      `${B}:missing_docs`,
+    ]);
   });
 
   it('proposes nothing in a workspace whose switch could not be read (fail closed)', async () => {
@@ -396,7 +405,6 @@ describe('runCaseAgents', () => {
       proposed: 1,
       refused: 1,
       skipped: 0,
-      unassigned: 0,
       failed: 1,
     });
     expect(proposedFor().at(-1)).toEqual([
@@ -418,7 +426,6 @@ describe('runCaseAgents', () => {
       proposed: 0,
       refused: 0,
       skipped: 0,
-      unassigned: 0,
       failed: 2,
     });
     expect(m.propose).not.toHaveBeenCalled();
@@ -478,7 +485,6 @@ describe('runCaseAgents', () => {
       proposed: 3,
       refused: 0,
       skipped: 1,
-      unassigned: 0,
       failed: 0,
     });
   });
@@ -516,7 +522,7 @@ describe('runCaseAgents', () => {
         since: '2026-12-14T07:00:00.000Z',
         assignee: LEAD,
       },
-      // Nobody could build it: counted, never proposed.
+      // Nobody could build it (the SQL leaves it out; the screen too).
       {
         account_id: A,
         case_id: K1,
@@ -558,7 +564,7 @@ describe('runCaseAgents', () => {
         assignee: LEAD,
       },
     ]);
-    expect(out).toMatchObject({ proposed: 6, unassigned: 1, failed: 0 });
+    expect(out).toMatchObject({ proposed: 6, failed: 0 });
     expect(
       db.rpcs.filter((r) => r.fn === 'agent_bank_pack_cases').map((r) => r.args)
     ).toEqual([
@@ -588,6 +594,29 @@ describe('runCaseAgents', () => {
     db.switches[`${A}:bank_pack`] = false;
     await runCaseAgents(db.client, NOW);
     expect(m.propose).not.toHaveBeenCalled();
+  });
+
+  it('never reads the ready cases of a workspace whose bank pack switch is off', async () => {
+    const db = world();
+    db.switches[`${A}:bank_pack`] = false;
+    db.switches[`${B}:bank_pack`] = false;
+    await runCaseAgents(db.client, NOW);
+    expect(db.rpcs.map((r) => r.fn)).not.toContain('agent_bank_pack_cases');
+    // The others still ran.
+    expect(m.propose).toHaveBeenCalled();
+  });
+
+  it('counts a failed bank pack read for it alone: the other agents still propose', async () => {
+    const db = world();
+    db.bankPackError = true;
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await runCaseAgents(db.client, NOW);
+    err.mockRestore();
+    const agents = new Set(m.propose.mock.calls.map(([, i]) => i.agent));
+    expect(agents).toEqual(new Set(['missing_docs', 'sla_risk']));
+    expect(out.proposed).toBeGreaterThan(0);
+    // One failure per workspace the stand-in lists, none stopping a run.
+    expect(out.failed).toBe(2);
   });
 
   it('skips a ready case with a live withdrawal request read since the answer', async () => {

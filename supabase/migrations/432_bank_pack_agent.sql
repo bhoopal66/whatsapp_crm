@@ -26,8 +26,11 @@
 --     case_holds_bank over 133's coordinator_banks) and 182 lets them
 --     build (case_role coordinator, team_lead, admin or super_admin),
 --     else the leader of a team the case's agent is in who could build
---     it (lowest user id first, so the choice is stable); NULL when
---     there is neither (the app counts it, never proposes it). `since`
+--     it (lowest user id first, so the choice is stable); a case with
+--     neither is left out. A case with a bank_pack proposal that is open
+--     (proposed, approved, running) or made at or after its `since` is
+--     left out too, so the limit is spent on cases the app could still
+--     propose (the app screens again). `since`
 --     is when the case last entered its stage or a file last passed,
 --     whichever is later: the agent proposes once per such window, so a
 --     rejected build comes back only once the case has changed. Oldest
@@ -143,33 +146,46 @@ AS $$
       FROM review r
      WHERE public.case_file_ready(r.id)
        AND coalesce((public.desk_case_ready_eval(r.id, p_now) ->> 'ready')::boolean, false)
+  ), cand AS MATERIALIZED (
+    SELECT r.account_id,
+           r.id AS case_id,
+           r.bank_code,
+           r.opened_at,
+           greatest(r.opened_at,
+                    (SELECT max(h.changed_at) FROM public.case_stage_history h
+                      WHERE h.case_id = r.id AND h.to_stage = r.stage),
+                    (SELECT max(coalesce(f.passed_at, f.classified_at)) FROM public.case_document_files f
+                      WHERE f.case_id = r.id AND f.status = 'passed')) AS since,
+           CASE
+             WHEN r.coordinator_id IS NOT NULL
+                  AND public.case_holds_bank(r.account_id, r.coordinator_id, r.bank_code)
+                  AND coalesce(public.case_role(r.id, r.coordinator_id)
+                                 IN ('coordinator', 'team_lead', 'admin', 'super_admin'), false)
+               THEN r.coordinator_id
+             ELSE (SELECT t.leader_user_id
+                     FROM public.teams t
+                     JOIN public.team_members m ON m.team_id = t.id
+                    WHERE t.account_id = r.account_id AND m.account_id = r.account_id
+                      AND m.user_id = r.agent_id AND t.leader_user_id IS NOT NULL
+                      AND coalesce(public.case_role(r.id, t.leader_user_id)
+                                     IN ('team_lead', 'admin', 'super_admin'), false)
+                    ORDER BY t.leader_user_id
+                    LIMIT 1)
+           END AS assignee
+      FROM ready r
   )
-  SELECT r.account_id,
-         r.id,
-         r.bank_code,
-         greatest(r.opened_at,
-                  (SELECT max(h.changed_at) FROM public.case_stage_history h
-                    WHERE h.case_id = r.id AND h.to_stage = r.stage),
-                  (SELECT max(coalesce(f.passed_at, f.classified_at)) FROM public.case_document_files f
-                    WHERE f.case_id = r.id AND f.status = 'passed')),
-         CASE
-           WHEN r.coordinator_id IS NOT NULL
-                AND public.case_holds_bank(r.account_id, r.coordinator_id, r.bank_code)
-                AND coalesce(public.case_role(r.id, r.coordinator_id)
-                               IN ('coordinator', 'team_lead', 'admin', 'super_admin'), false)
-             THEN r.coordinator_id
-           ELSE (SELECT t.leader_user_id
-                   FROM public.teams t
-                   JOIN public.team_members m ON m.team_id = t.id
-                  WHERE t.account_id = r.account_id AND m.account_id = r.account_id
-                    AND m.user_id = r.agent_id AND t.leader_user_id IS NOT NULL
-                    AND coalesce(public.case_role(r.id, t.leader_user_id)
-                                   IN ('team_lead', 'admin', 'super_admin'), false)
-                  ORDER BY t.leader_user_id
-                  LIMIT 1)
-         END
-    FROM ready r
-   ORDER BY r.opened_at, r.id
+  -- The limit is taken after what the app would drop anyway, so the
+  -- oldest cases cannot starve the rest: a case nobody could build, one
+  -- with an open bank_pack proposal, one already proposed since `since`.
+  SELECT c.account_id, c.case_id, c.bank_code, c.since, c.assignee
+    FROM cand c
+   WHERE c.assignee IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM public.agent_proposals p
+                      WHERE p.case_id = c.case_id AND p.account_id = c.account_id
+                        AND p.agent = 'bank_pack'
+                        AND (p.status IN ('proposed', 'approved', 'running')
+                             OR p.created_at >= c.since))
+   ORDER BY c.opened_at, c.case_id
    LIMIT least(greatest(coalesce(p_limit, 100), 1), 2000)
 $$;
 

@@ -286,8 +286,7 @@ notes. Built in two parts, one PR each.
   submit. Result row `case_file_builds`. In the case Assistant registry,
   `QUEUE_EXECUTABLE` and `system.ts`.
 - **`bank_pack` agent:** for each open case in stage `Review` whose
-  Ready check passes (`desk_case_ready_eval` / `case_file_build_gate`,
-  366) and that has no ready build yet, proposes one `case_file_build`
+  Ready check passes (`desk_case_ready_eval` / `case_file_build_gate`, 366) and that has no ready build yet, proposes one `case_file_build`
   ("The case file is ready to build for <bank code>"). Assignee: the
   case's coordinator while they still hold that bank and can build,
   else the case's team leader; none → skipped (counted). Same shared
@@ -333,21 +332,24 @@ notes. Built in two parts, one PR each.
   else the lowest-id leader of a team the case's agent is in whose
   `case_role` is a builder, else NULL. Oldest case first, at most
   `TRIGGER_MAX` per workspace. `verify-bank-pack-agent.sql`.
-- `agents/bank-pack.ts` (`planBankPack`): a NULL assignee is counted
-  (`unassigned`), never planned; the reason is "The case file is ready
+- `agents/bank-pack.ts` (`planBankPack`): a NULL assignee is never
+  planned (432 leaves such a case out, as one with an open bank_pack
+  proposal or one made since its `since`, before the limit is taken); the reason is "The case file is ready
   to build for <bank code>." (the code only when it matches 122's
   `case_banks_code_check`). `screenCandidates` is generic over the two
   agent tools; a candidate may carry its `assignee`, which
   `proposeCaseAction` takes instead of the case's agent/coordinator and
   still checks as live staff, at least an agent (a named person who is
   not is `NO_ASSIGNEE`, never someone else). The runner reads
-  `agent_bank_pack_cases` with the other triggers, does not read case
-  tasks for this agent, and the summary gains `unassigned` (the cron
-  logs a run with any).
+  `agent_bank_pack_cases` only while the agent's switch is on, and a
+  failure of that read counts as a failure for bank_pack alone (the
+  other two agents still run); it does not read case tasks for this
+  agent.
 - Guest guard (`lib/agent-work/guest-guard.test.ts`): finds every module
   that defines a `QUEUE_EXECUTABLE` tool's handler (`<tool>: async`
-  under `src/lib`) and fails if one imports `lib/deal-rooms/operations`
-  or `lib/automations/team-chat-post`, or names `sendRoomMessage` or a
+  under `src/lib`) and fails if one imports `lib/deal-rooms/operations`,
+  `lib/deal-rooms/transcript`, `lib/chat/api`, `lib/automations/engine` or
+  `lib/automations/team-chat-post`, or names `sendRoomMessage` or a
   `chat_post_*` RPC. Direct imports only: the handler module's own
   wiring (`lib/cases/server` → … → the automations engine) reaches
   team-chat-post transitively today, so a transitive walk would fail on

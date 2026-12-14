@@ -215,8 +215,8 @@ BEGIN
   -- ---------- 2. which cases ----------
   r := pg_temp.bp_ids(a_acct);
   n := n + 1; failed := failed || pg_temp.bp_ok(
-    r = (SELECT string_agg(x::text, ',' ORDER BY x::text) FROM unnest(ARRAY[k1, k2, k7]) x),
-    'the ready cases are not exactly k1, k2 and k7 (' || r || ')');
+    r = (SELECT string_agg(x::text, ',' ORDER BY x::text) FROM unnest(ARRAY[k1, k2]) x),
+    'the ready cases are not exactly k1 and k2 (k7 has nobody to build it) (' || r || ')');
   r := pg_temp.bp_ids(b_acct);
   n := n + 1; failed := failed || pg_temp.bp_ok(r = kb::text,
     'workspace B was not answered just its own ready case (' || r || ')');
@@ -237,15 +237,19 @@ BEGIN
     (SELECT x.assignee = u_lead FROM agent_bank_pack_cases(a_acct, now(), 500) x WHERE x.case_id = k2),
     'k2 (its coordinator holds no bank) is not the team leader''s');
   n := n + 1; failed := failed || pg_temp.bp_ok(
-    (SELECT x.assignee IS NULL FROM agent_bank_pack_cases(a_acct, now(), 500) x WHERE x.case_id = k7),
-    'k7 (no coordinator, no team) names someone');
+    NOT EXISTS (SELECT 1 FROM agent_bank_pack_cases(a_acct, now(), 500) x WHERE x.case_id = k7),
+    'k7 (no coordinator, no team) was answered');
+  -- The stage UPDATE above wrote no history row: record k1's entry into
+  -- Review as the app does, so the `since` check below has one to compare.
+  INSERT INTO case_stage_history (case_id, account_id, from_stage, to_stage, actor_id, actor_role)
+  VALUES (k1, a_acct, NULL, 'Review', u_owner, 'admin');
   n := n + 1; failed := failed || pg_temp.bp_ok(
     (SELECT x.since >= (SELECT max(h.changed_at) FROM case_stage_history h WHERE h.case_id = k1 AND h.to_stage = 'Review')
             AND x.since >= (SELECT max(coalesce(f.passed_at, f.classified_at)) FROM case_document_files f
                              WHERE f.case_id = k1 AND f.status = 'passed')
             AND x.since >= (SELECT opened_at FROM cases WHERE id = k1)
        FROM agent_bank_pack_cases(a_acct, now(), 500) x WHERE x.case_id = k1)
-    IS NOT FALSE,
+    IS TRUE,
     'k1''s since is earlier than its last stage entry or its newest pass');
   -- The coordinator gives up the bank: the team leader builds k1.
   DELETE FROM coordinator_banks WHERE account_id = a_acct AND user_id = u_coord AND bank_code = 'ADCB';
@@ -253,6 +257,26 @@ BEGIN
     (SELECT x.assignee = u_lead FROM agent_bank_pack_cases(a_acct, now(), 500) x WHERE x.case_id = k1),
     'k1 stayed its coordinator''s after they gave up the bank');
   INSERT INTO coordinator_banks (account_id, user_id, bank_code) VALUES (a_acct, u_coord, 'ADCB');
+
+  -- An open bank_pack proposal hides the case, so the limit is not spent
+  -- on it; rejected and older than the case's last change, it is back.
+  r := pg_temp.bp_try('service_role', NULL, format(
+    'SELECT public.agent_proposal_create(%L, ''bank_pack'', ''case_file_build'', %L::jsonb, %L, ''case'', %L, %L, ''The case file is ready to build for ADCB.'', %L)',
+    a_acct, jsonb_build_object('caseId', k1), repeat('b', 64), k1, k1, u_coord));
+  n := n + 1; failed := failed || pg_temp.bp_ok(r ~ '^[0-9a-f-]{36}$', 'a bank pack proposal was refused (' || r || ')');
+  r := pg_temp.bp_ids(a_acct);
+  n := n + 1; failed := failed || pg_temp.bp_ok(r = k2::text,
+    'an open bank_pack proposal did not hide its case (' || r || ')');
+  r := pg_temp.bp_try(NULL, NULL, format(
+    'SELECT count(*)::text FROM public.agent_bank_pack_cases(%L, now(), 1)', a_acct));
+  n := n + 1; failed := failed || pg_temp.bp_ok(r = '1', 'the limit did not count only the cases left (' || r || ')');
+  UPDATE agent_proposals SET status = 'rejected', decided_at = now(), decided_by = u_coord
+   WHERE case_id = k1 AND agent = 'bank_pack';
+  UPDATE agent_proposals SET created_at = now() - interval '2 days', expires_at = now() + interval '1 day'
+   WHERE case_id = k1 AND agent = 'bank_pack';
+  r := pg_temp.bp_ids(a_acct);
+  n := n + 1; failed := failed || pg_temp.bp_ok(position(k1::text IN r) > 0,
+    'a settled proposal made before the case last changed still hid it (' || r || ')');
 
   -- ---------- 4. what takes a case out, and back ----------
   -- A superseded build is no ready build.

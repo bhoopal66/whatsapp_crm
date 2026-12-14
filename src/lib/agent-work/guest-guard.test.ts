@@ -7,9 +7,10 @@ import { QUEUE_EXECUTABLE } from './catalogue';
 // Phase 3's hard rule (docs/agents/agent-work.md): nothing an agent
 // proposes or runs may reach a bank guest or a customer. So no module
 // that implements a queue tool's handler (QUEUE_EXECUTABLE) may import
-// the deal-room send path (`sendRoomMessage`, lib/deal-rooms/operations)
-// or a team-chat post path (lib/automations/team-chat-post, or a
-// `chat_post_*` RPC by name). The handler modules are found from the
+// the deal-room send path (`sendRoomMessage`, lib/deal-rooms/operations,
+// or lib/deal-rooms/transcript) or a team-chat post path
+// (lib/automations/team-chat-post, lib/chat/api, lib/automations/engine,
+// or a `chat_post_*` RPC by name). The handler modules are found from the
 // source, so a new queue tool's module is read without a change here.
 
 const ROOT = process.cwd();
@@ -19,6 +20,11 @@ const LIB = join(ROOT, 'src/lib');
 const FORBIDDEN_MODULES = [
   'src/lib/deal-rooms/operations',
   'src/lib/automations/team-chat-post',
+  // postMessage (chat_post_message), the automation engine's system post
+  // (chat_post_system_message) and the deal-room transcript's file insert.
+  'src/lib/chat/api',
+  'src/lib/automations/engine',
+  'src/lib/deal-rooms/transcript',
 ];
 /** Names that are the send or post itself, wherever they come from. */
 const FORBIDDEN_NAMES = [/\bsendRoomMessage\b/, /\bchat_post_[a-z_]+/];
@@ -117,6 +123,9 @@ describe('the guest guard', () => {
       "export { x } from '@/lib/deal-rooms/operations';",
       "const o = await import('@/lib/deal-rooms/operations');",
       "import { clipTeamChatBody } from '@/lib/automations/team-chat-post';",
+      "import { postMessage } from '@/lib/chat/api';",
+      "import { runAutomations } from '@/lib/automations/engine';",
+      "import { x } from '../deal-rooms/transcript';",
       "await db.rpc('chat_post_message', {});",
       "await db.rpc('chat_post_system_message', {});",
     ])

@@ -75,22 +75,19 @@ describe('planBankPack', () => {
           assignee: LEAD,
         },
       ],
-      unassigned: 0,
     });
   });
 
-  it('counts a ready case nobody could build, and proposes nothing for it', () => {
+  it('proposes nothing for a ready case nobody could build', () => {
     const out = planBankPack(
       base({ rows: [row({ assignee: null }), row({ case_id: K2 })] })
     );
-    expect(out.unassigned).toBe(1);
     expect(out.planned.map((p) => p.caseId)).toEqual([K2]);
   });
 
   it("never plans another workspace's case, a closed one or one being withdrawn", () => {
     expect(planBankPack(base({ rows: [row({ case_id: KB })] }))).toEqual({
       planned: [],
-      unassigned: 0,
     });
     expect(
       planBankPack(

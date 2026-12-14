@@ -1434,13 +1434,7 @@ function scheduleCaseAgents() {
     after(async () => {
       try {
         const out = await caseAgentsOnce();
-        if (
-          out &&
-          (out.proposed > 0 ||
-            out.refused > 0 ||
-            out.unassigned > 0 ||
-            out.failed > 0)
-        ) {
+        if (out && (out.proposed > 0 || out.refused > 0 || out.failed > 0)) {
           console.log('[automations-cron] case agents:', out);
         }
       } catch (err) {
