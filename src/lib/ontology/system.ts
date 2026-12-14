@@ -423,4 +423,5 @@ export const SCOPES: Readonly<Record<string, readonly string[]>> = {
   'calls:coaching': ['call'],
   'cases:read': ['case', 'case_document'],
   'members:read': ['member'],
+  'case_withdrawals:sync': ['case'],
 };

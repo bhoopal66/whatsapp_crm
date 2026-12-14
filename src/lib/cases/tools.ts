@@ -166,7 +166,7 @@ export class CaseToolsStore extends CaseRpc {
   }
 
   /**
-   * A task with a title of its own, not from a template (430's
+   * A task with a title of its own, not from a template (431's
    * case_task_create_titled): the case Assistant's `case_task_create`,
    * which the agent work queue runs as the approving person. Owner: the
    * case's agent, else the actor (SQL decides). Returns the new task's id.

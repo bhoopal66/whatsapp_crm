@@ -77,7 +77,7 @@ switch on the **Case agents** card of Settings → AI → Agent tools
 ## Operating notes
 
 - Migration 428 must be applied before the build that ships these
-  screens, and 430 before the build that runs the case agents.
+  screens, and 431 before the build that runs the case agents.
 - A run that breaks unexpectedly after it started stays **Running** and
   is never run again; check the case and, if needed, make the change by
   hand.

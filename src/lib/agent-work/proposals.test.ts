@@ -394,7 +394,7 @@ describe('proposeCaseAction', () => {
     await expect(propose(down)).resolves.toEqual({ ok: false, code: 'FAILED' });
   });
 
-  it('answers ALREADY_PROPOSED for the unique index (430), not a failure', async () => {
+  it('answers ALREADY_PROPOSED for the unique index (431), not a failure', async () => {
     const db = adminFor({
       agent_proposal_create: {
         error: {

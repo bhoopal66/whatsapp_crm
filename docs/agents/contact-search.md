@@ -38,3 +38,12 @@ restates 298's 5-argument `search_contact_candidates` and 257's
 untouched, the sources term still ANDed after it): apply in order, once,
 and re-run 350 after re-running 257 or 298. The plain list's
 `narrowByLeadSource` (`list-query.ts`) is the same condition client side.
+
+Term length (430): `search_contact_candidates` answers nothing for a
+term over 100 characters (after trimming and collapsing spaces), since
+every word costs index lookups in each pass and the function is open to
+every member; `SEARCH_RPC_MAX_CHARS` in `fuzzy-search.ts` cuts what the
+screens send to the same length (by characters, never splitting an
+emoji). Change both together. 430 restates 350's 5-argument function with
+only that line changed: apply in order, once, and re-run 430 after
+re-running 350 or 298.

@@ -7,7 +7,7 @@
 // routes require admin. Lowering is always allowed; raising to 'auto' is
 // offered only when the record meets the rule, and the database checks
 // it again (agent_tool_trust_set). Above the tools, the case agents'
-// on/off switches (430, `AgentSwitchesCard`).
+// on/off switches (431, `AgentSwitchesCard`).
 
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';

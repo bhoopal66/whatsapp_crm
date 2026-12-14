@@ -1,5 +1,5 @@
 -- ============================================================
--- 430_case_agents.sql — Agent work, phase 2: the first case agents
+-- 431_case_agents.sql — Agent work, phase 2: the first case agents
 -- (missing_docs, sla_risk). Rule-based agents that run from the
 -- automations cron as the service role and only PROPOSE (428's
 -- agent_proposals); a person approves each one on /agent-work.
@@ -37,7 +37,7 @@
 --     two runs of the cron can never propose the same action twice
 --     (the app reads that as ALREADY_PROPOSED).
 --
--- Apply after 429. Additive for the previous build. Re-runnable.
+-- Apply after 430. Additive for the previous build. Re-runnable.
 -- docs/agents/agent-work.md, verify-case-agents.sql.
 -- ============================================================
 
@@ -66,7 +66,7 @@ BEGIN
      OR to_regprocedure('public.is_account_member(uuid, public.account_role_enum)') IS NULL
      OR to_regprocedure('public.case_tools_lock_for_write(uuid, uuid)') IS NULL
      OR to_regprocedure('public.case_can_write(uuid, uuid)') IS NULL THEN
-    v_refusal := '430: accounts, cases, case_tasks, case_task_status_log, case_sla_timers, agent_proposals (428), case_withdrawal_requests (429), current_account_id, is_account_member, case_tools_lock_for_write or case_can_write is missing';
+    v_refusal := '431: accounts, cases, case_tasks, case_task_status_log, case_sla_timers, agent_proposals (428), case_withdrawal_requests (429), current_account_id, is_account_member, case_tools_lock_for_write or case_can_write is missing';
   END IF;
   -- Section 4's unique index would fail on existing duplicates: refuse
   -- before the first DDL, not half-way. (Read only once the table is
@@ -82,19 +82,19 @@ BEGIN
         HAVING count(*) > 1)
     $q$ INTO v_dup;
     IF v_dup THEN
-      v_refusal := '430: agent_proposals holds two open proposals of the same action on one case (same workspace, agent and action_hash); reject or expire the extra ones, then apply again';
+      v_refusal := '431: agent_proposals holds two open proposals of the same action on one case (same workspace, agent and action_hash); reject or expire the extra ones, then apply again';
     END IF;
   END IF;
-  PERFORM set_config('ca430.refusal', v_refusal, false);
+  PERFORM set_config('ca431.refusal', v_refusal, false);
   IF v_refusal <> '' THEN
     PERFORM set_config('default_transaction_read_only', 'on', false);
   END IF;
 END $$;
 
 DO $$ BEGIN
-  IF coalesce(current_setting('ca430.refusal', true), '') <> '' THEN
-    RAISE EXCEPTION '430 refused, nothing changed (this session is now read-only; reconnect): %',
-      current_setting('ca430.refusal')
+  IF coalesce(current_setting('ca431.refusal', true), '') <> '' THEN
+    RAISE EXCEPTION '431 refused, nothing changed (this session is now read-only; reconnect): %',
+      current_setting('ca431.refusal')
       USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 END $$;
@@ -125,7 +125,7 @@ CREATE TABLE IF NOT EXISTS public.agent_settings (
 );
 
 COMMENT ON TABLE public.agent_settings IS
-  'Agent work: one on/off switch per case agent per workspace; a missing row is on. Written only by agent_set_enabled. Migration 430.';
+  'Agent work: one on/off switch per case agent per workspace; a missing row is on. Written only by agent_set_enabled. Migration 431.';
 
 ALTER TABLE public.agent_settings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.agent_settings FROM PUBLIC, anon, authenticated;

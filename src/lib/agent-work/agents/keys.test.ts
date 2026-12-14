@@ -15,25 +15,25 @@ import { PROPOSAL_STATUSES } from '../view';
 
 const read = (f: string) =>
   readFileSync(join(process.cwd(), 'supabase/migrations', f), 'utf8');
-const SQL_430 = read('430_case_agents.sql');
+const SQL_431 = read('431_case_agents.sql');
 const SQL_429 = read('429_case_withdrawal_agents.sql');
 
 const quoted = (s: string) => [...s.matchAll(/'([^']*)'/g)].map((m) => m[1]);
 
 describe('AGENT_KEYS', () => {
-  it("equals 430's agent_keys(), in order", () => {
+  it("equals 431's agent_keys(), in order", () => {
     const fn =
       /FUNCTION public\.agent_keys\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]::text\[\]/.exec(
-        SQL_430
+        SQL_431
       );
-    expect(fn, 'agent_keys() not found in 430').not.toBeNull();
+    expect(fn, 'agent_keys() not found in 431').not.toBeNull();
     expect([...AGENT_KEYS]).toEqual(quoted(fn![1]));
   });
 
   it("equals agent_settings_agent_check's list", () => {
     const check =
       /CONSTRAINT agent_settings_agent_check CHECK \(agent IN \(([^)]*)\)\)/.exec(
-        SQL_430
+        SQL_431
       );
     expect(check, 'agent_settings_agent_check not found').not.toBeNull();
     expect([...AGENT_KEYS]).toEqual(quoted(check![1]));

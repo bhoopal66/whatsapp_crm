@@ -8,6 +8,9 @@ notes. User guide: `docs/notetaker.md`.
   all: `lib/notetaker/settings.ts` reads and writes it on the service role,
   behind `requireRole('admin')` routes. The Vexa key is encrypted by the app
   (`lib/whatsapp/encryption`) and only `hasKey` ever reaches a browser.
+  A save that changes `vexa_url` without a new key drops the saved key
+  (`dropsSavedKey`, 2026-12-14): the key goes only to the address it was
+  entered for, so an admin cannot repoint the address to collect it.
 - **Read first, then the service role.** Session routes load the row through
   the caller's RLS client (`sessions/[id]/load.ts`: the sender, or an
   owner/admin of the ACTIVE account) before `startSession` / `stopSession` /

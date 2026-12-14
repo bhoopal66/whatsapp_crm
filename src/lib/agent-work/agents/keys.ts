@@ -1,10 +1,10 @@
 /**
  * Agent work, phase 2: the case agents and their one set of numbers.
- * AGENT_KEYS restates 430's `agent_keys()` and `agent_settings_agent_check`
+ * AGENT_KEYS restates 431's `agent_keys()` and `agent_settings_agent_check`
  * (keys.test.ts reads the migration). docs/agents/agent-work.md.
  */
 
-/** 430's agent_keys(), sorted. */
+/** 431's agent_keys(), sorted. */
 export const AGENT_KEYS = ['missing_docs', 'sla_risk'] as const;
 export type AgentKey = (typeof AGENT_KEYS)[number];
 

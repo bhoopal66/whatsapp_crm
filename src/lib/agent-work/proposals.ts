@@ -73,7 +73,7 @@ export type ProposeRefusal =
   | 'CASE_NOT_FOUND'
   | 'NO_ASSIGNEE'
   | 'INVALID'
-  /** 430's unique index: the same action is already open on the case. */
+  /** 431's unique index: the same action is already open on the case. */
   | 'ALREADY_PROPOSED'
   | 'FAILED';
 
@@ -182,7 +182,7 @@ export async function proposeCaseAction(
       p_assignee: assignee.userId,
     });
     if (error) {
-      // unique_violation: 430's agent_proposals_one_open index.
+      // unique_violation: 431's agent_proposals_one_open index.
       if (error.code === '23505')
         return { ok: false, code: 'ALREADY_PROPOSED' };
       return {

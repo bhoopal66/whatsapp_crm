@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 348 tables, migrations up to `430_case_agents.sql`.
+Built from 348 tables, migrations up to `431_case_agents.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -1051,6 +1051,7 @@ What the CRM announces through outbound webhooks (`WEBHOOK_EVENTS`).
 | `calls:coaching` | Call |
 | `cases:read` | Case, Case document |
 | `members:read` | Member |
+| `case_withdrawals:sync` | Case |
 
 ## Glossary
 

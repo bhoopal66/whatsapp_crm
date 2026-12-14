@@ -1,4 +1,4 @@
--- Behavioural regression suite for the case agents (430).
+-- Behavioural regression suite for the case agents (431).
 --
 -- Switches: agent_keys() and agent_settings_agent_check list the same
 -- agents; a missing row is on and an unknown key is off
@@ -19,20 +19,20 @@
 -- proposal of the same action on a case (23505) and lets a settled one
 -- be proposed again.
 --
--- ONE statement, as verify-agent-work.sql: the fixtures (ca430-) are
+-- ONE statement, as verify-agent-work.sql: the fixtures (ca431-) are
 -- rolled back by a sentinel exception and the collected results
 -- survive. A writing call's result is taken first and its effect read in
 -- a later statement.
 
 DO $verify$
 DECLARE
-  u_aown   UUID := '00000000-0000-4000-8000-000000430001';
-  u_aadm   UUID := '00000000-0000-4000-8000-000000430002';
-  u_alead  UUID := '00000000-0000-4000-8000-000000430003';
-  u_amk    UUID := '00000000-0000-4000-8000-000000430004';
-  u_aoth   UUID := '00000000-0000-4000-8000-000000430005';
-  u_aguest UUID := '00000000-0000-4000-8000-000000430006';
-  u_bown   UUID := '00000000-0000-4000-8000-000000430007';
+  u_aown   UUID := '00000000-0000-4000-8000-000000431001';
+  u_aadm   UUID := '00000000-0000-4000-8000-000000431002';
+  u_alead  UUID := '00000000-0000-4000-8000-000000431003';
+  u_amk    UUID := '00000000-0000-4000-8000-000000431004';
+  u_aoth   UUID := '00000000-0000-4000-8000-000000431005';
+  u_aguest UUID := '00000000-0000-4000-8000-000000431006';
+  u_bown   UUID := '00000000-0000-4000-8000-000000431007';
   a_acct   UUID;
   b_acct   UUID;
   w1       UUID;
@@ -85,10 +85,10 @@ BEGIN
 
   -- ---------- fixture ----------
   INSERT INTO auth.users (id, email) VALUES
-    (u_aown, 'ca430-aown@example.invalid'), (u_aadm, 'ca430-aadm@example.invalid'),
-    (u_alead, 'ca430-alead@example.invalid'), (u_amk, 'ca430-amk@example.invalid'),
-    (u_aoth, 'ca430-aoth@example.invalid'), (u_aguest, 'ca430-aguest@example.invalid'),
-    (u_bown, 'ca430-bown@example.invalid')
+    (u_aown, 'ca431-aown@example.invalid'), (u_aadm, 'ca431-aadm@example.invalid'),
+    (u_alead, 'ca431-alead@example.invalid'), (u_amk, 'ca431-amk@example.invalid'),
+    (u_aoth, 'ca431-aoth@example.invalid'), (u_aguest, 'ca431-aguest@example.invalid'),
+    (u_bown, 'ca431-bown@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_aown;
   SELECT account_id INTO b_acct FROM profiles WHERE user_id = u_bown;
@@ -101,11 +101,11 @@ BEGIN
   UPDATE profiles SET account_id = a_acct, account_role = 'bank_guest', bank_code = 'ENBD' WHERE user_id = u_aguest;
   DELETE FROM public.agent_settings WHERE account_id IN (a_acct, b_acct);
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
-  VALUES (u_aown, a_acct, 'whapi', 'CA430-A1', 'x', 'connected', true) RETURNING id INTO w1;
+  VALUES (u_aown, a_acct, 'whapi', 'CA431-A1', 'x', 'connected', true) RETURNING id INTO w1;
   INSERT INTO contacts (account_id, user_id, phone, name)
-  VALUES (a_acct, u_amk, '971500430001', 'CA430 1') RETURNING id INTO ct;
+  VALUES (a_acct, u_amk, '971500431001', 'CA431 1') RETURNING id INTO ct;
   SET CONSTRAINTS ALL IMMEDIATE;
-  grp := (SELECT x.group_id FROM sg_open(a_acct, 'CA430-1', ct, w1, 'case 1', NULL,
+  grp := (SELECT x.group_id FROM sg_open(a_acct, 'CA431-1', ct, w1, 'case 1', NULL,
             jsonb_build_array(jsonb_build_object('user_id', u_amk, 'label', 'agent')), NULL) x);
   k := (SELECT x.case_id FROM case_open(grp, 'ENBD', NULL, 'Card', NULL, NULL) x);
   IF k IS NULL OR NOT EXISTS (SELECT 1 FROM cases WHERE id = k AND agent_id = u_amk) THEN
@@ -335,8 +335,8 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 23514%CASE_CLOSED%', 'a task was made on a closed case (' || r || ')');
 
   -- Undo every fixture; `failed` and `n` survive the rollback.
-  RAISE EXCEPTION USING ERRCODE = 'ZT430', MESSAGE = 'verify-case-agents rollback';
-  EXCEPTION WHEN SQLSTATE 'ZT430' THEN
+  RAISE EXCEPTION USING ERRCODE = 'ZT431', MESSAGE = 'verify-case-agents rollback';
+  EXCEPTION WHEN SQLSTATE 'ZT431' THEN
     NULL;
   END;
 

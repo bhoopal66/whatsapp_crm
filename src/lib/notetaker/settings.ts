@@ -119,6 +119,24 @@ export function parseSettingsInput(raw: unknown): SettingsInput | string {
   return out;
 }
 
+/**
+ * Whether a save drops the saved key. The key belongs to the server it
+ * was entered for: a new address without a new key in the same save
+ * removes it. Otherwise an admin could point the address at a server of
+ * their own and have the next test or bot call send the key there, and
+ * the key never leaves the server (the screens see `hasKey` only).
+ */
+export function dropsSavedKey(
+  savedUrl: string | null,
+  input: SettingsInput
+): boolean {
+  return (
+    input.vexaUrl !== undefined &&
+    input.apiKey === undefined &&
+    (input.vexaUrl ?? null) !== (savedUrl ?? null)
+  );
+}
+
 export async function saveNotetakerSettings(
   admin: SupabaseClient,
   accountId: string,
@@ -130,6 +148,16 @@ export async function saveNotetakerSettings(
     updated_at: new Date().toISOString(),
     updated_by: userId,
   };
+  if (input.vexaUrl !== undefined && input.apiKey === undefined) {
+    const { data: saved, error: readError } = await admin
+      .from('notetaker_settings')
+      .select('vexa_url')
+      .eq('account_id', accountId)
+      .maybeSingle();
+    if (readError) throw readError;
+    if (dropsSavedKey((saved?.vexa_url as string | null) ?? null, input))
+      row.api_key_encrypted = null;
+  }
   if (input.enabled !== undefined) row.enabled = input.enabled;
   if (input.vexaUrl !== undefined) row.vexa_url = input.vexaUrl;
   if (input.apiKey !== undefined)

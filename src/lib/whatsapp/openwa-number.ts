@@ -274,10 +274,22 @@ export interface OpenWARow {
  * One OpenWA row of the account, or null. With `ownerId` only that
  * person's personal number matches: anyone else's, and every shared
  * number, read as absent, so the self-service routes answer 404.
+ * Without it only shared (company) numbers match, so the company "Scan
+ * again" (start) never restarts a staff member's personal number: only
+ * its owner links it again, from their own profile. `includePersonal`
+ * is for the admin's remove and status reads, which do reach a personal
+ * number (an admin disconnects a leaver's, or one whose permission is
+ * being withdrawn); the status read never hands out its QR code
+ * (`probeOpenWANumber`'s `withoutQr`).
  */
 export async function loadOpenWARow(
   db: SupabaseClient,
-  args: { accountId: string; configId: string; ownerId?: string }
+  args: {
+    accountId: string;
+    configId: string;
+    ownerId?: string;
+    includePersonal?: boolean;
+  }
 ): Promise<OpenWARow | null> {
   let query = db
     .from('whatsapp_config')
@@ -287,6 +299,8 @@ export async function loadOpenWARow(
     .eq('id', args.configId);
   if (args.ownerId !== undefined) {
     query = query.eq('is_personal', true).eq('user_id', args.ownerId);
+  } else if (args.includePersonal !== true) {
+    query = query.eq('is_personal', false);
   }
   const { data, error } = await query.maybeSingle();
   // A failed read is not "absent": callers answer 404 / success on null.
@@ -446,7 +460,7 @@ export async function probeOpenWANumber(
   db: SupabaseClient,
   accountId: string,
   row: OpenWARow,
-  opts: { fresh?: boolean; now?: () => number } = {}
+  opts: { fresh?: boolean; now?: () => number; withoutQr?: boolean } = {}
 ): Promise<NextResponse> {
   const now = opts.now ?? Date.now;
   const key = `${accountId}:${row.id}`;
@@ -457,13 +471,20 @@ export async function probeOpenWANumber(
     probeCache.set(key, entry);
   }
   const result = await entry.answer;
+  // Whoever holds the QR code links their own phone to the session: an
+  // admin reading a staff member's personal number never gets it.
+  const body = opts.withoutQr
+    ? Object.fromEntries(
+        Object.entries(result.body).filter(([k]) => k !== 'qrCode')
+      )
+    : result.body;
   if (result.throttled) {
-    return NextResponse.json(result.body, {
+    return NextResponse.json(body, {
       status: 429,
       headers: { 'Retry-After': '5' },
     });
   }
-  return NextResponse.json(result.body, { status: result.status });
+  return NextResponse.json(body, { status: result.status });
 }
 
 async function probeOnce(

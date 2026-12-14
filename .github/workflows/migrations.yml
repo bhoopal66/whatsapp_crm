@@ -2294,7 +2294,15 @@ jobs:
       - name: Verify case withdrawals (429)
         run: supabase db query --local --file supabase/ci/verify-case-withdrawals.sql
 
-      # Migration 430: the case agents. agent_keys() and the switch
+      # Migration 430: the contact search answers nothing for a term over
+      # 100 characters (search_contact_candidates, both overloads, and
+      # search_contacts) and still answers one of exactly 100. The terms
+      # are a number behind leading zeros, so the 101-character one would
+      # find the contact without 430. Rolled back.
+      - name: Verify contact search term cap (430)
+        run: supabase db query --local --file supabase/ci/verify-contact-search-term-cap.sql
+
+      # Migration 431: the case agents. agent_keys() and the switch
       # table's CHECK agree; a missing switch is on and an unknown key
       # off; an owner or admin of the active workspace switches an agent
       # through agent_set_enabled() (a team leader, an agent, a bank
@@ -2304,5 +2312,5 @@ jobs:
       # and an infinite due date; agent_sla_risk_timers() (service role)
       # answers only running timers under the share of their budget.
       # Rolled back.
-      - name: Verify case agents (430)
+      - name: Verify case agents (431)
         run: supabase db query --local --file supabase/ci/verify-case-agents.sql

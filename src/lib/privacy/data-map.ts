@@ -1123,7 +1123,7 @@ export const NOT_PERSONAL: Readonly<Record<string, string>> =
             // 428: how far each agent tool is trusted (suggest / ask /
             // auto) per workspace: a tool name, a level, who and when.
             'agent_tool_trust',
-            // 430: each case agent's on/off switch per workspace: an
+            // 431: each case agent's on/off switch per workspace: an
             // agent key, a flag, who and when.
             'agent_settings',
             // 427: the change checker's on/off switch per check.

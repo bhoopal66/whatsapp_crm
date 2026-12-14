@@ -73,7 +73,7 @@ export type CaseToolArgs = {
 export const CASE_ASSIST_NOTE_MAX = 1_000;
 /** Stage names are short labels; anything longer is not one. */
 export const CASE_STAGE_MAX = 80;
-/** A task title (430's case_task_create_titled takes 1-120 characters). */
+/** A task title (431's case_task_create_titled takes 1-120 characters). */
 export const CASE_TASK_TITLE_MAX = 120;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,7 +82,7 @@ const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 const isText = (v: unknown, max: number): v is string =>
   typeof v === 'string' && v.trim() !== '' && v === v.trim() && v.length <= max;
 
-/** One line: 430 refuses a control character in a task title. */
+/** One line: 431 refuses a control character in a task title. */
 const oneLine = (v: string) => !/[\p{Cc}]/u.test(v);
 
 /** A UTC time exactly as toISOString writes it, so the hash is stable. */

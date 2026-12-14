@@ -12,11 +12,19 @@ and polish.
 
 ## [Unreleased]
 
-### Added: the first case agents (**Migration required: 430**)
+### Added: the first case agents (**Migration required: 431**)
 
 - **Two case agents now propose work on Agent work**, every 5 minutes, for the case's agent (else its coordinator) to approve. **Missing documents:** when the change checker finds a case moved to Approved or Funded with checklist documents still missing, it proposes one internal task per document still missing ("Collect Passport copy"). **SLA at risk:** when a running SLA timer has less than a quarter of its time left, it proposes a task "Act before the SLA is missed: customer reply", due when the timer is. Approving creates the task on the case, as you. They never message a customer, move a stage or touch a closed case or one with a withdrawal under way; they skip a document that already has an open task (the case's own or the desk's), never propose the same thing twice for the same finding or timer, and keep at most 3 open proposals per case each. No AI is used.
 - **Settings → AI → Agent tools** has a **Case agents** card: a Superadmin or admin can switch each agent off and on for the workspace. Both start on. A new agent tool, `case_task_create` (create an internal case task), is listed there with its level.
-- **Migration required:** `430_case_agents.sql` (apply after 429, before the new build is started). It is safe to run twice. It adds the agents' switches (`agent_settings`, written only through `agent_set_enabled`), `case_task_create_titled` (a case task with its own title, service role only) and `agent_sla_risk_timers` (service role only).
+- **Migration required:** `431_case_agents.sql` (apply after 430, before the new build is started). It is safe to run twice. It adds the agents' switches (`agent_settings`, written only through `agent_set_enabled`), `case_task_create_titled` (a case task with its own title, service role only) and `agent_sla_risk_timers` (service role only).
+
+### Security: four fixes from the 2026-12-14 security check
+
+- **Note taker:** saving a new Vexa server address now removes the saved key; type the key again with the new address. Before, the key stayed and the next _Test connection_ or bot call sent it to whatever address was saved. The settings screen warns before you save.
+- **WhatsApp numbers:** a staff member's personal number is linked again only by that person, from their own Settings → Profile. The company _Scan again_ no longer restarts a personal number, even through a hand-made request, and Settings → WhatsApp numbers never shows its QR code. Admins still see whether it is connected and can still remove it (a leaver's number, or before withdrawing the permission).
+- **Public API:** the customer-withdrawal sync (`GET /api/v1/case-withdrawals`, `POST /api/v1/case-withdrawals/{id}`) needs a new scope of its own, **`case_withdrawals:sync`**, instead of `submission_groups:read` / `submission_groups:write`. Give it only to Compass's key: a key with it can mark a withdrawal done. A key's scopes cannot be changed, so make a new key for Compass with this scope added (then revoke the old one) when Compass starts reading withdrawals.
+- **Contact search:** a search text over 100 characters now finds nothing in the database search, and the screens cut what they send at 100 characters, so a long pasted text can no longer keep the database busy.
+- **Migration required:** `430_contact_search_term_cap.sql` (restates the contact search function from 350 with the limit; apply in order, once).
 
 ### Added: change-check findings on the case page
 

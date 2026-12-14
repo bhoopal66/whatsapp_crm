@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Case agent switches (migration 430, docs/agents/agent-work.md): one
+ * Case agent switches (migration 431, docs/agents/agent-work.md): one
  * on/off switch per case agent for this workspace. An agent with no
  * stored row is on; it only ever proposes, for a person to approve.
  * Reads `agent_settings` through RLS and writes only through

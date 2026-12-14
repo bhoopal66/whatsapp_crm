@@ -61,7 +61,7 @@ DECLARE
   p7       UUID;
   p8       UUID;
   p9       UUID;
-  hx       TEXT := repeat('ab', 32);  -- p1's hash; every other open proposal on case k has its own (430: one open per agent, case and hash)
+  hx       TEXT := repeat('ab', 32);  -- p1's hash; every other open proposal on case k has its own (431: one open per agent, case and hash)
   r        TEXT;
   j        JSONB;
   n        INT := 0;

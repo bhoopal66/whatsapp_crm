@@ -26,6 +26,8 @@ export async function POST(
 
   let row;
   try {
+    // Shared numbers only: a personal number is linked again by its owner,
+    // from their own profile, never by an admin's "Scan again".
     row = await loadOpenWARow(supabase, { accountId, configId });
   } catch (err) {
     console.error('Error loading OpenWA number:', err);

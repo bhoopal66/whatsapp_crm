@@ -184,6 +184,14 @@ export function NotetakerSettingsPanel() {
                 <p className="text-muted-foreground text-xs">
                   {view.hasKey ? t('keySaved') : t('keyHint')}
                 </p>
+                {view.hasKey &&
+                  !apiKey.trim() &&
+                  vexaUrl.trim().replace(/\/+$/, '') !==
+                    (view.vexaUrl ?? '') && (
+                    <p className="text-warning text-xs">
+                      {t('keyDropsOnNewAddress')}
+                    </p>
+                  )}
                 {view.hasKey && (
                   <Button
                     variant="ghost"

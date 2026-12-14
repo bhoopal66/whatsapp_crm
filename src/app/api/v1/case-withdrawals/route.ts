@@ -1,7 +1,8 @@
 // ============================================================
 // GET /api/v1/case-withdrawals — customer withdrawals approved and
 // submitted in the CRM, not yet recorded by Compass (migration 429;
-// scope submission_groups:read). Compass's taamul-connect service pulls
+// scope case_withdrawals:sync, Compass's key alone: it carries the
+// submitter's and approver's emails). Compass's taamul-connect service pulls
 // these, records Customer Withdrawn as the submitter, then acks each one
 // with POST /api/v1/case-withdrawals/{id}.
 //
@@ -13,7 +14,7 @@ import { fail, ok, toApiErrorResponse } from '@/lib/api/v1/respond';
 
 export async function GET(request: Request) {
   try {
-    const ctx = await requireApiKey(request, 'submission_groups:read');
+    const ctx = await requireApiKey(request, 'case_withdrawals:sync');
     // ctx.supabase is the service-role client (requireApiKey).
     const { data, error } = await ctx.supabase.rpc(
       'case_withdrawal_pending_sync',

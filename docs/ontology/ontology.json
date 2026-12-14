@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "430_case_agents.sql", "tables": 348 },
+  "source": { "lastMigration": "431_case_agents.sql", "tables": 348 },
   "domains": [
     {
       "id": "tenancy",
@@ -2703,6 +2703,12 @@
       "concepts": [
         "member"
       ]
+    },
+    {
+      "scope": "case_withdrawals:sync",
+      "concepts": [
+        "case"
+      ]
     }
   ],
   "tables": [
@@ -2850,7 +2856,7 @@
     {
       "name": "agent_settings",
       "domain": "ai",
-      "createdIn": "430_case_agents.sql",
+      "createdIn": "431_case_agents.sql",
       "columns": [
         { "name": "account_id", "type": "uuid", "references": "accounts.id" },
         { "name": "agent", "type": "text" },

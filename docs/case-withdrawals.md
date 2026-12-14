@@ -12,6 +12,16 @@ If the coordinator who asked is moved off the case before answering the intervie
 
 Agency withdrawals are unchanged.
 
+## Compass's API key
+
+Compass reads submitted withdrawals and reports back through the public API
+(`GET /api/v1/case-withdrawals`, `POST /api/v1/case-withdrawals/{id}`) with a
+key that has the **`case_withdrawals:sync`** scope (Settings → API keys).
+Give that scope to Compass's key only: a key with it can mark a withdrawal
+done. A key's scopes cannot be changed, so when Compass needs it, create a
+new key with the scopes Compass already uses plus this one, hand it over,
+then revoke the old key. Until then Compass's calls answer 403.
+
 ## Daily follow-up (9:00 Dubai)
 
 Every open case that has not changed stage for 7 days (any submission date):

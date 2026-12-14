@@ -218,14 +218,14 @@ each one on `/agent-work`.
   proposals carry ids and codes and a fixed reason sentence, no customer
   text. The assignee is the case's agent, else its coordinator.
 
-### Phase 2 as built (430)
+### Phase 2 as built (431)
 
 - `case_task_create` (`lib/case-assist/tools.ts`): `{caseId, title, dueAt?}`,
   exact keys; title one line, trimmed, at most 120 characters
   (`CASE_TASK_TITLE_MAX`); `dueAt` exactly as `toISOString` writes it (a
   stable hash). The handler loads the case as a writer, refuses a closed
-  case or one with a live withdrawal request (`hasLiveWithdrawal`; 430's
-  function refuses both too: `CASE_CLOSED`, `WITHDRAWAL_LIVE`), and calls `CaseToolsStore.createTitledTask` → 430's
+  case or one with a live withdrawal request (`hasLiveWithdrawal`; 431's
+  function refuses both too: `CASE_CLOSED`, `WITHDRAWAL_LIVE`), and calls `CaseToolsStore.createTitledTask` → 431's
   `case_task_create_titled` (service role, the approver as `p_actor`;
   `case_task_create` takes only a bank template, so the titled task is
   its own function: template_key `agent_task`, owner the case's agent,
@@ -246,9 +246,9 @@ each one on `/agent-work`.
   `sla-risk.ts` plan; `runner.ts` (`runCaseAgents`) reads with the
   service role per workspace (at most `TRIGGER_MAX` = 100 findings and
   timers each, so one busy workspace never starves another) and calls
-  `proposeCaseAction`. SLA timers at risk come from 430's
+  `proposeCaseAction`. SLA timers at risk come from 431's
   `agent_sla_risk_timers(account, now, SLA_RISK_SHARE, 100)`; the share
-  lives only in TS. 430's unique index `agent_proposals_one_open` (one
+  lives only in TS. 431's unique index `agent_proposals_one_open` (one
   open proposal per workspace, agent, case and action hash) makes a
   racing second run fail with 23505: `ALREADY_PROPOSED`, counted as
   `skipped`, never `failed`. Cron: `scheduleCaseAgents` (5 min,
