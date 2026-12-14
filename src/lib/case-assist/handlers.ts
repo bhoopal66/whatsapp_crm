@@ -83,8 +83,8 @@ function coded(err: unknown): CaseAssistActionError {
  * The case_stage_history row a move just wrote (case_set_stage does not
  * return it): the caller's newest move of the case to that stage. Agent
  * work records it as the proposal's result, for the change checker's
- * evidence. The move has happened, so a failed read is null, never a
- * refusal.
+ * evidence. One row read (`lastStageMoveId`), not the case's history.
+ * The move has happened, so a failed read is null, never a refusal.
  */
 async function movedHistoryId(
   store: ReturnType<typeof caseStore>,
@@ -93,11 +93,7 @@ async function movedHistoryId(
   toStage: string
 ): Promise<string | null> {
   try {
-    const { stages } = await store.history(caseId);
-    return (
-      stages.findLast((h) => h.actorId === actor && h.toStage === toStage)
-        ?.id ?? null
-    );
+    return await store.lastStageMoveId(caseId, actor, toStage);
   } catch {
     return null;
   }

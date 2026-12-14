@@ -645,6 +645,31 @@ export class CaseStore {
     return data === true;
   }
 
+  /**
+   * The id of `actorId`'s newest move of the case to `toStage` (one
+   * case_stage_history row), or null. case_set_stage does not return the
+   * row it wrote; agent work records it as a proposal's result.
+   */
+  async lastStageMoveId(
+    caseId: string,
+    actorId: string,
+    toStage: string
+  ): Promise<string | null> {
+    const { data, error } = await this.db
+      .from('case_stage_history')
+      .select('id')
+      .eq('case_id', caseId)
+      .eq('actor_id', actorId)
+      .eq('to_stage', toStage)
+      .order('id', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error)
+      throw new CaseStoreError('case_stage_history', error.code ?? null);
+    const id = (data as { id?: unknown } | null)?.id;
+    return id === undefined || id === null ? null : String(id);
+  }
+
   async history(caseId: string): Promise<CaseHistory> {
     const [stages, reassignments, details] = await Promise.all([
       this.list(
