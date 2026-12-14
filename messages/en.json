@@ -16895,6 +16895,7 @@
       "NOT_DECIDER": "Only the person who approved it can run it.",
       "NOT_APPROVED": "This proposal is no longer waiting to run.",
       "NOT_EXECUTABLE": "This action cannot run here.",
+      "TRUST_SUGGEST": "This tool is now set to suggest, so it did not run: make the change by hand.",
       "UNAVAILABLE": "It could not be run. Try again.",
       "FAILED": "It could not be run. Try again."
     }

@@ -18,7 +18,7 @@
 -- 'suggest' tool (reject is not); a decided or expired proposal cannot
 -- be decided. agent_proposal_expire sweeps, an approval that never ran
 -- past its time too (keeping its decider), and agent_proposal_claim
--- (service role only) never claims one past its time; it moves an
+-- (service role only) never claims one past its time or on a tool lowered to 'suggest' after the approval; it moves an
 -- approved proposal to running exactly once
 -- and nothing else; agent_proposal_release gives a running one back;
 -- agent_proposal_mark moves only a running proposal to executed or
@@ -397,6 +397,15 @@ BEGIN
   -- Released: running -> approved, so the decider can try again.
   r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_release(%L)::text', p3));
   n := n + 1; failed := failed || pg_temp.aw_ok(r = 'false', 'an approved (unclaimed) proposal was released (' || r || ')');
+  -- Lowered to 'suggest' after the approval: the claim refuses it and
+  -- it stays approved; raised back to 'ask', it can be claimed.
+  r := pg_temp.aw_try('authenticated', u_aadm, 'SELECT public.agent_tool_trust_set(''case_move_stage'', ''suggest'')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(r::jsonb ->> 'level' = 'suggest', 'admin of A could not lower case_move_stage (' || r || ')');
+  r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_claim(%L)::text', p3));
+  n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 55000%AGENT_TRUST_SUGGEST%', 'an approval on a tool lowered to suggest was claimed (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(pg_temp.aw_row(p3) = 'approved/' || u_aadm || '/false', 'a refused claim changed p3: ' || pg_temp.aw_row(p3));
+  r := pg_temp.aw_try('authenticated', u_aadm, 'SELECT public.agent_tool_trust_set(''case_move_stage'', ''ask'')');
+  n := n + 1; failed := failed || pg_temp.aw_ok(r::jsonb ->> 'level' = 'ask', 'admin of A could not set case_move_stage back to ask (' || r || ')');
   r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_claim(%L)::text', p3));
   n := n + 1; failed := failed || pg_temp.aw_ok(r = 'true', 'p3 could not be claimed (' || r || ')');
   r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_release(%L)::text', p3));

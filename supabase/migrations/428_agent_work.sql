@@ -44,8 +44,12 @@
 --     the case; never approve on a
 --     'suggest' tool). Refusal codes: AGENT_PROPOSAL_INVALID,
 --     AGENT_PROPOSAL_NOT_ALLOWED, AGENT_PROPOSAL_DECIDED,
---     AGENT_PROPOSAL_EXPIRED, AGENT_TRUST_SUGGEST,
---     AGENT_PROPOSAL_NOT_APPROVED.
+--     AGENT_PROPOSAL_EXPIRED, AGENT_TRUST_SUGGEST (on approval, and
+--     again in the claim: a tool lowered to 'suggest' after the
+--     approval never runs), AGENT_PROPOSAL_NOT_APPROVED.
+--  5. A customer's access request exports the proposals on their cases
+--     (privacy_agent_proposals_export, registered in
+--     privacy_extensions).
 --
 -- Bank guests see nothing: current_account_id() is NULL for them and
 -- is_account_member() never counts them. Apply after 427. Additive for
@@ -73,8 +77,10 @@ BEGIN
      OR to_regclass('public.cases') IS NULL
      OR to_regprocedure('public.current_account_id()') IS NULL
      OR to_regprocedure('public.is_account_member(uuid, public.account_role_enum)') IS NULL
-     OR to_regprocedure('public.case_rls_can_read(uuid)') IS NULL THEN
-    v_refusal := '428: accounts, profiles, cases, current_account_id, is_account_member or case_rls_can_read is missing';
+     OR to_regprocedure('public.case_rls_can_read(uuid)') IS NULL
+     OR to_regclass('public.privacy_extensions') IS NULL
+     OR to_regprocedure('public.privacy_strip(jsonb)') IS NULL THEN
+    v_refusal := '428: accounts, profiles, cases, current_account_id, is_account_member, case_rls_can_read, privacy_extensions or privacy_strip is missing';
   END IF;
   PERFORM set_config('aw428.refusal', v_refusal, false);
   IF v_refusal <> '' THEN
@@ -370,8 +376,11 @@ GRANT EXECUTE ON FUNCTION public.agent_proposal_decide(uuid, boolean) TO authent
 -- The executor claims an approved proposal before it runs anything
 -- (service role): approved -> running in one statement, so of two runs
 -- of the same proposal only one is answered true and reaches the gate.
--- Never one past its time (the sweep expires it). Returns whether this
--- call claimed it.
+-- Never one past its time (the sweep expires it), and never while its
+-- tool is at 'suggest': a tool lowered after the approval stops the run
+-- here, in the claim's own locked read (AGENT_TRUST_SUGGEST; the
+-- proposal stays 'approved', so it runs again only if the tool is
+-- raised before it expires). Returns whether this call claimed it.
 CREATE OR REPLACE FUNCTION public.agent_proposal_claim(p_id uuid)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -379,13 +388,20 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-  v_id uuid;
+  v_row public.agent_proposals;
 BEGIN
-  UPDATE public.agent_proposals
-     SET status = 'running'
-   WHERE id = p_id AND status = 'approved' AND expires_at > now()
-   RETURNING id INTO v_id;
-  RETURN v_id IS NOT NULL;
+  SELECT * INTO v_row FROM public.agent_proposals p
+   WHERE p.id = p_id AND p.status = 'approved' AND p.expires_at > now()
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  IF agent_tool_trust_level(v_row.account_id, v_row.tool) = 'suggest' THEN
+    RAISE EXCEPTION 'AGENT_TRUST_SUGGEST: this tool is set to suggest; make the change by hand'
+      USING ERRCODE = '55000', HINT = 'AGENT_TRUST_SUGGEST';
+  END IF;
+  UPDATE public.agent_proposals SET status = 'running' WHERE id = v_row.id;
+  RETURN true;
 END $$;
 
 REVOKE ALL ON FUNCTION public.agent_proposal_claim(uuid) FROM PUBLIC, anon, authenticated;
@@ -535,6 +551,33 @@ END $$;
 
 REVOKE ALL ON FUNCTION public.agent_tool_trust_set(text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.agent_tool_trust_set(text, text) TO authenticated;
+
+-- ---------- 5: a customer's access request ----------
+
+-- What agents proposed on the customer's cases, with the proposed note
+-- text (redacted before it was stored) and the reason: content about
+-- the customer, so it goes out on an access request as case_notes do
+-- (221). Kept on erasure with the case (no erase function). Staff ids
+-- and the hash are stripped (privacy_strip).
+CREATE OR REPLACE FUNCTION public.privacy_agent_proposals_export(p_account uuid, p_contact uuid)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT coalesce(jsonb_agg(public.privacy_strip(to_jsonb(p)) ORDER BY p.created_at), '[]'::jsonb)
+    FROM public.agent_proposals p
+    JOIN public.cases k ON k.id = p.case_id AND k.account_id = p.account_id
+   WHERE p.account_id = p_account AND k.contact_id = p_contact
+$$;
+
+REVOKE ALL ON FUNCTION public.privacy_agent_proposals_export(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.privacy_agent_proposals_export(uuid, uuid) TO service_role;
+
+INSERT INTO public.privacy_extensions (name, export_fn, erase_fn, added_in)
+VALUES ('agent_proposals', 'privacy_agent_proposals_export', NULL, '428')
+ON CONFLICT (name) DO UPDATE SET export_fn = excluded.export_fn, erase_fn = excluded.erase_fn;
 
 RESET lock_timeout;
 
