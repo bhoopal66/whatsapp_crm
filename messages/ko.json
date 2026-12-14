@@ -16833,6 +16833,7 @@
         "case_file_expired_passed": "{doc} 파일이 {expires}에 만료되었는데도 {passed}에 통과되었습니다."
       },
       "missingList": "빠진 서류: {list}{more, plural, =0 {} other { 외 #건}}",
+      "listSeparator": ", ",
       "aLaterStage": "다음 단계",
       "aDocument": "서류",
       "madeBy": "{who} 변경, {when}",

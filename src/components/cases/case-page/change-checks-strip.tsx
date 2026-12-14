@@ -33,6 +33,22 @@ function docLabels(json: unknown): Map<string, string> {
 const namesDocs = (f: FindingView) => f.docKeys.length > 0 || !!f.docKey;
 
 /**
+ * A day for display, '—' for none. A date-only value (YYYY-MM-DD, such as
+ * a document's expiry) is a calendar day, not an instant: it is formatted
+ * in UTC, or west of UTC it would show the day before.
+ */
+export function formatDay(locale: string, value: string | null): string {
+  if (!value) return '—';
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const d = new Date(dateOnly ? `${value}T00:00:00Z` : value);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    ...(dateOnly ? { timeZone: 'UTC' } : {}),
+  }).format(d);
+}
+
+/**
  * The case's change-check findings (427): what a rule check found wrong
  * with a change, who made it and who checks it, with Dismiss for those
  * the database lets dismiss (`canDismiss` is only a hint). Renders
@@ -110,12 +126,7 @@ export function ChangeChecksStrip({ caseId }: { caseId: string }) {
           timeStyle: 'short',
         }).format(new Date(iso))
       : '—';
-  const day = (iso: string | null) =>
-    iso && !Number.isNaN(new Date(iso).getTime())
-      ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
-          new Date(iso)
-        )
-      : '—';
+  const day = (value: string | null) => formatDay(locale, value);
   const who = (id: string | null) =>
     id ? (nameOf(id) ?? t('strip.someone')) : t('strip.system');
   const doc = (key: string | null) =>
@@ -172,7 +183,7 @@ export function ChangeChecksStrip({ caseId }: { caseId: string }) {
       {f.checkKey === 'case_stage_docs_missing' && f.docKeys.length > 0 && (
         <span className="text-muted-foreground text-xs break-words">
           {t('strip.missingList', {
-            list: f.docKeys.map(doc).join(', '),
+            list: f.docKeys.map(doc).join(t('strip.listSeparator')),
             more: Math.max(0, (f.docCount ?? 0) - f.docKeys.length),
           })}
         </span>

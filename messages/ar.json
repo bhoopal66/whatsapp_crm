@@ -16833,6 +16833,7 @@
         "case_file_expired_passed": "اجتاز ملف {doc} الفحص في {passed} رغم أن صلاحيته انتهت في {expires}."
       },
       "missingList": "الناقص: {list}{more, plural, =0 {} other { و# أخرى}}",
+      "listSeparator": "، ",
       "aLaterStage": "مرحلة لاحقة",
       "aDocument": "مستند",
       "madeBy": "غيّره {who}، {when}",

@@ -94,6 +94,21 @@ describe('POST /api/cases/[id]/change-checks/[findingId]/dismiss', () => {
     );
   });
 
+  it('is 403 for someone whose department is kept out of cases, before any read', async () => {
+    m.getCurrentAccount.mockResolvedValue({
+      accountId: 'a1',
+      userId: 'u1',
+      role: 'agent',
+      department: 'hr',
+      salesRestricted: true,
+      supabase: { from: m.from, rpc: m.rpc },
+    });
+    expect((await call()).status).toBe(403);
+    expect(m.store.get).not.toHaveBeenCalled();
+    expect(m.from).not.toHaveBeenCalled();
+    expect(m.rpc).not.toHaveBeenCalled();
+  });
+
   it('is 404 for a finding that is not on this case', async () => {
     m.own = { data: null, error: null };
     expect((await call()).status).toBe(404);

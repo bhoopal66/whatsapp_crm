@@ -16,6 +16,7 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
 vi.mock('@/lib/cases/server', () => ({ caseStore: () => m.store }));
 
 import { GET } from './route';
+import { closedSince } from '@/lib/change-checks/view';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
@@ -97,6 +98,32 @@ describe('GET /api/cases/[id]/change-checks', () => {
     m.store.role.mockResolvedValue(null);
     expect((await call()).status).toBe(404);
     expect(m.from).not.toHaveBeenCalled();
+  });
+
+  it('is 403 for someone whose department is kept out of cases, before any read', async () => {
+    m.getCurrentAccount.mockResolvedValue({
+      accountId: 'a1',
+      userId: 'u1',
+      role: 'agent',
+      department: 'hr',
+      salesRestricted: true,
+      supabase: { from: m.from },
+    });
+    expect((await call()).status).toBe(403);
+    expect(m.store.get).not.toHaveBeenCalled();
+    expect(m.from).not.toHaveBeenCalled();
+  });
+
+  it('reads closed findings of the last 30 days only', async () => {
+    const now = new Date('2026-12-14T09:00:00Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    try {
+      expect((await call()).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(m.calls).toContainEqual(['gte', ['resolved_at', closedSince(now)]]);
   });
 
   it('is 404 for a non-uuid id', async () => {

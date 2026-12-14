@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import type { FindingView } from '@/lib/change-checks/view';
 import { findElements, render, resetHooks, settle } from '@/test/hook-renderer';
 
-import { ChangeChecksStrip } from './change-checks-strip';
+import { ChangeChecksStrip, formatDay } from './change-checks-strip';
 
 const finding = (over: Partial<FindingView> = {}): FindingView => ({
   id: 'f-1',
@@ -179,5 +179,23 @@ describe('ChangeChecksStrip', () => {
     out = render(strip);
     expect(text(out)).toContain('strip.dismissedBy');
     expect(buttons(out)).toHaveLength(1);
+  });
+});
+
+describe('formatDay', () => {
+  it('shows a date-only value as that calendar day west of UTC too', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'America/Los_Angeles';
+    try {
+      expect(formatDay('en', '2026-11-01')).toBe('Nov 1, 2026');
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
+  });
+
+  it('is a dash for nothing or a value that is not a date', () => {
+    expect(formatDay('en', null)).toBe('—');
+    expect(formatDay('en', 'soon')).toBe('—');
   });
 });

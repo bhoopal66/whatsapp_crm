@@ -16833,6 +16833,7 @@
         "case_file_expired_passed": "A {doc} file passed on {passed} although it expired on {expires}."
       },
       "missingList": "Missing: {list}{more, plural, =0 {} other { and # more}}",
+      "listSeparator": ", ",
       "aLaterStage": "a later stage",
       "aDocument": "document",
       "madeBy": "Changed by {who}, {when}",
