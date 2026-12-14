@@ -2317,3 +2317,19 @@ jobs:
       # same action on a case. Rolled back.
       - name: Verify case agents (431)
         run: supabase db query --local --file supabase/ci/verify-case-agents.sql
+
+      # Migration 432: owner drafts. owner_draft_minutes takes NULL or
+      # 5..1440 and the draft source NULL, hold or owner_wait; usage mode
+      # owner_draft and bell type ai_owner_draft are accepted, the bell
+      # opens the chat. ai_owner_draft_candidates() (service role) answers
+      # an owned chat once its customer has waited from their first
+      # unanswered message, and none of the excluded ones (unowned, a
+      # deactivated, viewer or other-workspace owner, another workspace,
+      # personal, opted out, do-not-contact, answered by staff, quiet over
+      # 24 hours, a draft on it, tried since the wait began), longest
+      # wait first, limit 1..100; ai_owner_draft_store() (service role)
+      # gives each answer and never overwrites a held draft; a staff
+      # message clears only an owner_wait draft; a cleared draft drops
+      # its source. Rolled back.
+      - name: Verify owner drafts (432)
+        run: supabase db query --local --file supabase/ci/verify-ai-owner-drafts.sql
