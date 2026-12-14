@@ -73,7 +73,7 @@ it. Grant the minimum.
 | `templates:read`             | List message templates and whether they can be sent      |
 | `members:read`               | List the team: names, roles and teams (no emails or phone numbers) |
 | `cases:read`                 | Read bank application cases the key's creator can open: stage, outcome, missing documents (no notes or files) |
-| `case_withdrawals:sync`      | Compass's key only: read submitted customer withdrawals and report whether Compass recorded them |
+| `case_withdrawals:sync`      | Compass's key only: read submitted customer withdrawals and report whether Compass recorded them              |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
