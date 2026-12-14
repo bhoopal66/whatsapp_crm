@@ -274,6 +274,9 @@ export interface OpenWARow {
  * One OpenWA row of the account, or null. With `ownerId` only that
  * person's personal number matches: anyone else's, and every shared
  * number, read as absent, so the self-service routes answer 404.
+ * Without it only shared (company) numbers match: a staff member's
+ * personal number reads as absent, so the company routes (start, status,
+ * remove) can never restart or disconnect it.
  */
 export async function loadOpenWARow(
   db: SupabaseClient,
@@ -285,9 +288,10 @@ export async function loadOpenWARow(
     .eq('account_id', args.accountId)
     .eq('provider', 'openwa')
     .eq('id', args.configId);
-  if (args.ownerId !== undefined) {
-    query = query.eq('is_personal', true).eq('user_id', args.ownerId);
-  }
+  query =
+    args.ownerId !== undefined
+      ? query.eq('is_personal', true).eq('user_id', args.ownerId)
+      : query.eq('is_personal', false);
   const { data, error } = await query.maybeSingle();
   // A failed read is not "absent": callers answer 404 / success on null.
   if (error) throw new Error(`loadOpenWARow: ${error.message}`);

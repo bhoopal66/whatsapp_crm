@@ -433,6 +433,10 @@ paused one, and a chat the database refuses 3 times (`ChatDbError`) fails.
 (`profiles.may_connect_personal_whatsapp`) to link their own OpenWA
 number: a `whatsapp_config` row with `is_personal`, owner = `user_id`, one
 per person per workspace, never primary, routed or allocated to others.
+`loadOpenWARow` without `ownerId` matches shared numbers only, so the
+company routes (`/api/whatsapp/config/openwa/[configId]`, start, status)
+read a personal number as absent; with `ownerId`, only that person's own
+(2026-12-14: an admin could restart or disconnect a person's number there).
 191 gives their traffic its own chats: `conversations.personal_owner_id`
 (NULL = company chat), two partial unique indexes replacing 036's
 (company: per contact; personal: per contact and owner),

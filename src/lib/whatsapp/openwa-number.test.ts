@@ -179,6 +179,40 @@ describe('loadOpenWARow — a failed read', () => {
   });
 });
 
+describe('loadOpenWARow — company and personal numbers', () => {
+  function recording() {
+    const eqs: [string, unknown][] = [];
+    const chain: Record<string, unknown> = {};
+    chain.select = () => chain;
+    chain.eq = (col: string, val: unknown) => {
+      eqs.push([col, val]);
+      return chain;
+    };
+    chain.maybeSingle = async () => ({ data: null, error: null });
+    return { db: { from: () => chain } as unknown as SupabaseClient, eqs };
+  }
+
+  it('matches only shared numbers without an owner (the company routes)', async () => {
+    const { db, eqs } = recording();
+    await loadOpenWARow(db, { accountId: 'acct-1', configId: 'cfg-1' });
+    expect(eqs).toContainEqual(['is_personal', false]);
+    expect(eqs).not.toContainEqual(['is_personal', true]);
+    expect(eqs.some(([col]) => col === 'user_id')).toBe(false);
+  });
+
+  it('matches only that person’s own number with an owner', async () => {
+    const { db, eqs } = recording();
+    await loadOpenWARow(db, {
+      accountId: 'acct-1',
+      configId: 'cfg-1',
+      ownerId: 'user-1',
+    });
+    expect(eqs).toContainEqual(['is_personal', true]);
+    expect(eqs).toContainEqual(['user_id', 'user-1']);
+    expect(eqs).not.toContainEqual(['is_personal', false]);
+  });
+});
+
 describe('startOpenWANumber — "Scan again"', () => {
   it('starts a disconnected session with its own scoped key', async () => {
     getSession.mockResolvedValue({ status: 'disconnected' });
