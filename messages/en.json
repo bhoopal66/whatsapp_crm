@@ -16762,6 +16762,7 @@
       "team_lead": "Team leader"
     },
     "notAnswered": "Not answered yet",
+    "askedAgain": "Moved off the case: asked again of the person handling it now",
     "reasonPlaceholder": "Why is the customer withdrawing? (at least 10 characters)",
     "ask": "Ask to withdraw",
     "askHelp": "Agents will question you, the RO and the team leader. Compass records the withdrawal only after the team leader approves and you submit.",

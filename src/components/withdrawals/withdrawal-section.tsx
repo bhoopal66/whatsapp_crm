@@ -22,6 +22,9 @@ interface Question {
   asked_name: string | null;
   question: string;
   answer: string | null;
+  /** Set when the person asked was moved off the case or left: the same
+   *  question was put to the person handling it now (429). */
+  superseded_at?: string | null;
 }
 interface RequestRow {
   id: string;
@@ -138,7 +141,8 @@ export function WithdrawalSection({ caseId }: { caseId: string }) {
                     : 'text-muted-foreground mt-1 italic'
                 }
               >
-                {q.answer ?? t('notAnswered')}
+                {q.answer ??
+                  (q.superseded_at ? t('askedAgain') : t('notAnswered'))}
               </p>
             </li>
           ))}

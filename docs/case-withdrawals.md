@@ -8,6 +8,8 @@ From 12 Dec 2026 a customer withdrawal goes through the CRM first.
 4. **Team leader** approves, or rejects with a note, on the case's Overview.
 5. **Coordinator** presses **Submit to Compass**. Compass records Customer Withdrawn within a few minutes. A Customer Withdrawn set directly in Compass is refused.
 
+If the coordinator who asked is moved off the case before answering the interview questions, the request waits: the coordinator who asked, or an owner or admin, cancels it on the case's Overview, and the case's coordinator asks again.
+
 Agency withdrawals are unchanged.
 
 ## Daily follow-up (9:00 Dubai)
