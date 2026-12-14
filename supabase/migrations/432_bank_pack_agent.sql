@@ -164,7 +164,7 @@ AS $$
                THEN r.coordinator_id
              ELSE (SELECT t.leader_user_id
                      FROM public.teams t
-                     JOIN public.team_members m ON m.team_id = t.id
+                     JOIN public.team_members m ON m.team_id = t.id AND m.account_id = t.account_id
                     WHERE t.account_id = r.account_id AND m.account_id = r.account_id
                       AND m.user_id = r.agent_id AND t.leader_user_id IS NOT NULL
                       AND coalesce(public.case_role(r.id, t.leader_user_id)
