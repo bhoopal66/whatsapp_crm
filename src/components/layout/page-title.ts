@@ -10,6 +10,7 @@
 const ROUTE_TITLES: ReadonlyArray<readonly [string, string]> = [
   ['/dashboard', 'dashboard'],
   ['/worklist', 'worklist'],
+  ['/withdrawals', 'caseQuestions'],
   ['/notifications', 'notifications'],
   ['/inbox', 'inbox'],
   ['/team-inbox', 'teamInbox'],

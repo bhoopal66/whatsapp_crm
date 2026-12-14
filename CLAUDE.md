@@ -199,6 +199,7 @@ module gets its own file and one line here; don't grow this file.
 - **Flows vs Automations, crons** (`lib/flows/*`, `lib/automations/*`) → `flows-automations.md`. Seven `x-cron-secret` endpoints; a new background job joins the automations cron.
 - **AI** (`lib/ai/*`, 030, 052, 054, 077–079, 081, 154, 290, 390, 418) → `ai.md`. Every dispatch records one outcome; `ai_usage_log.mode` ↔ `LogAiUsageArgs` ↔ `byMode`.
 - **TypeSafe** (`lib/typesafe/*`, 063–064) → `typesafe.md`. `act: false` changes nothing; no database id goes into TypeSafe state.
+- **Case withdrawals and follow-up** (`lib/withdrawals/*`, 429) → `case-withdrawals.md`. A customer withdrawal reaches Compass only through submit after a team leader's approval; agents only write questions (never contact a customer, change a stage or decide); chat is redacted before any model, failing closed to fixed questions.
 - **Outbound webhooks** (`lib/webhooks/*`, 134) → `outbound-webhooks.md`. Signed, SSRF-guarded, at-most-once, never throws; `WEBHOOK_EVENTS` ↔ 134.
 - **Ontology** (`lib/ontology/*`, `docs/ontology/`) → `ontology.md`. Generated: edit `concepts.ts`, run `npm run ontology`; every table needs an area.
 
@@ -359,6 +360,7 @@ after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
   `recycle.md`, `funnel-report.md`, `chat-tag-report.md`, `copilot.md`,
   `call-transcripts.md`, `notetaker.md`, `brain-sync.md`,
   `agent-reviews.md`, `wa-history.md`, `server-monitor.md`,
-  `staff-alerts.md`, `agent-results.md`, `change-checks.md`, `agent-work.md`.
+  `staff-alerts.md`, `agent-results.md`, `change-checks.md`, `agent-work.md`,
+  `case-withdrawals.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.

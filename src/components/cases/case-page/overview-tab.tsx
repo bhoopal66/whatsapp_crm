@@ -24,6 +24,7 @@ import {
 import { formatAed } from '@/lib/cases/ui';
 
 import { CaseBriefCard } from './case-brief-card';
+import { WithdrawalSection } from '@/components/withdrawals/withdrawal-section';
 import { CsatScore } from './csat-score';
 import { SlaChip } from './sla-chip';
 import { CaseActionsContext, useCaseResource } from './tab-kit';
@@ -181,6 +182,7 @@ export function OverviewTab({ caseId, detail }: CaseTabProps) {
     <div className="space-y-4">
       <CsatScore caseId={detail.case.id} />
       <CaseBriefCard caseId={detail.case.id} />
+      <WithdrawalSection caseId={detail.case.id} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title={t('overview.docsTitle')} icon={FileText}>
           {docsFailed ? (

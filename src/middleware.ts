@@ -307,6 +307,7 @@ async function handle(request: NextRequest, seen: Seen) {
   const protectedPaths = [
     '/dashboard',
     '/worklist',
+    '/withdrawals',
     '/inbox',
     '/team-inbox',
     '/hr-inbox',

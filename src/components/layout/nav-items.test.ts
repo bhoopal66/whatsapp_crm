@@ -28,7 +28,7 @@ function layout(groups: NavGroup[]): Record<string, string[]> {
 
 /** Every staff role's groups: the rows no role gates. */
 const VIEWER = {
-  main: ['/dashboard', '/worklist'],
+  main: ['/dashboard', '/worklist', '/withdrawals'],
   conversations: ['/inbox'],
   // A viewer keeps the heading with Work groups only (Submission groups
   // is agent and up); the group wall has /groups' guards and visibility.
@@ -40,8 +40,9 @@ const VIEWER = {
 /** An agent and up: Journeys (module 016) and Bank submissions are agent+. */
 const AGENT = {
   ...VIEWER,
-  // My activity sits right after My worklist; Agent work (428) after it.
-  main: ['/dashboard', '/worklist', '/my-activity', '/agent-work'],
+  // My activity sits right after My worklist; Agent work (428) after it;
+  // Case questions (429) between My worklist and My activity.
+  main: ['/dashboard', '/worklist', '/withdrawals', '/my-activity', '/agent-work'],
   groups: ['/groups', '/group-wall', '/submission-groups'],
   customers: [...VIEWER.customers, '/journeys'],
   submissions: ['/cases', '/desk', '/banks'],
