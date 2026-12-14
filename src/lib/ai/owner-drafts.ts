@@ -55,6 +55,15 @@ interface Result {
 
 const DEFAULT_LIMIT = 10;
 
+/**
+ * A run stops STARTING new accounts and candidates after this long. The
+ * cron's single-flight lock goes stale after 10 minutes; a run past that
+ * lets the next one start, which picks the same chats (their events are
+ * written after the model call) and pays for the model twice. Chats left
+ * unstarted get no event row, so the next run takes them.
+ */
+const RUN_BUDGET_MS = 4 * 60_000;
+
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -62,7 +71,11 @@ function errorMessage(err: unknown): string {
 /** Never throws. Logs no customer text and no draft. */
 export async function runOwnerDrafts(
   db: SupabaseClient,
-  opts: { now?: () => Date; perAccountLimit?: number } = {}
+  opts: {
+    now?: () => Date;
+    perAccountLimit?: number;
+    runBudgetMs?: number;
+  } = {}
 ): Promise<OwnerDraftSummary> {
   const summary: OwnerDraftSummary = {
     accounts: 0,
@@ -73,6 +86,8 @@ export async function runOwnerDrafts(
   };
   const now = opts.now ?? (() => new Date());
   const limit = opts.perAccountLimit ?? DEFAULT_LIMIT;
+  const deadline = now().getTime() + (opts.runBudgetMs ?? RUN_BUDGET_MS);
+  const overBudget = () => now().getTime() >= deadline;
   try {
     const { data, error } = await db
       .from('ai_configs')
@@ -83,7 +98,8 @@ export async function runOwnerDrafts(
       return summary;
     }
     for (const row of (data ?? []) as { account_id: string }[]) {
-      await runAccount(db, row.account_id, now, limit, summary);
+      if (overBudget()) break;
+      await runAccount(db, row.account_id, now, limit, summary, overBudget);
     }
   } catch (err) {
     console.error('[owner drafts] run stopped:', errorMessage(err));
@@ -96,7 +112,8 @@ async function runAccount(
   accountId: string,
   now: () => Date,
   limit: number,
-  summary: OwnerDraftSummary
+  summary: OwnerDraftSummary,
+  overBudget: () => boolean
 ): Promise<void> {
   let config: AiConfig | null;
   try {
@@ -128,6 +145,7 @@ async function runAccount(
   }
   // One at a time: each is a model call on the account's own key.
   for (const candidate of (data ?? []) as Candidate[]) {
+    if (overBudget()) return;
     summary.candidates++;
     let result: Result;
     try {

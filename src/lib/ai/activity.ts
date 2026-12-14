@@ -1,4 +1,8 @@
-import type { AiReplyTier, AiRouteSource } from './outcomes';
+import {
+  isOwnerDraftOutcome,
+  type AiReplyTier,
+  type AiRouteSource,
+} from './outcomes';
 
 // ============================================================
 // AI activity summary (Settings → AI Agents → Overview, migration 077).
@@ -122,8 +126,12 @@ export function summarizeAiActivity(
     fixed: 0,
   };
   let escalated = 0;
+  let total = 0;
 
   for (const e of events) {
+    // Owner-draft events are not bot dispatches (432).
+    if (isOwnerDraftOutcome(e.outcome)) continue;
+    total += 1;
     byOutcome[e.outcome] = (byOutcome[e.outcome] ?? 0) + 1;
     if (e.escalated === true) escalated += 1;
     if (e.route_source && e.route_source in routeCounts) {
@@ -171,7 +179,7 @@ export function summarizeAiActivity(
   }
 
   return {
-    total: events.length,
+    total,
     replied: byOutcome.replied ?? 0,
     handed_off: byOutcome.handed_off ?? 0,
     held_for_review: byOutcome.held_for_review ?? 0,

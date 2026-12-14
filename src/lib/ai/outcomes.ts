@@ -58,6 +58,14 @@ export const AI_DISPATCH_OUTCOMES = [
   'owner_draft_failed',
 ] as const;
 
+/**
+ * 432: an `owner_draft_*` outcome belongs to the owner-draft job, not to a
+ * bot dispatch, so the AI activity screen leaves it out of its counts.
+ */
+export function isOwnerDraftOutcome(outcome: string): boolean {
+  return outcome.startsWith('owner_draft_');
+}
+
 /** The result of one auto-reply dispatch. */
 export type AiDispatchOutcome = (typeof AI_DISPATCH_OUTCOMES)[number];
 

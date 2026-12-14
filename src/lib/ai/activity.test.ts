@@ -106,6 +106,25 @@ describe('summarizeAiActivity', () => {
     ]);
   });
 
+  it('leaves owner-draft events out of every count', () => {
+    const bot = [ev({ outcome: 'replied', tier: 'small' })];
+    const drafts = [
+      ev({
+        outcome: 'owner_draft_written',
+        escalated: true,
+        route_source: 'jev',
+      }),
+      ev({ outcome: 'owner_draft_skipped' }),
+      ev({ outcome: 'owner_draft_failed' }),
+    ];
+    const s = summarizeAiActivity([...drafts, ...bot], []);
+    expect(s).toEqual(summarizeAiActivity(bot, []));
+    expect(s.total).toBe(1);
+    expect(s.not_replied).toBe(0);
+    expect(s.not_replied_reasons).toEqual([]);
+    expect(s.by_outcome).toEqual({ replied: 1 });
+  });
+
   it('groups replies by tier with the model that sent most of them', () => {
     const s = summarizeAiActivity(
       [

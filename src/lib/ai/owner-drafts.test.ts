@@ -137,6 +137,26 @@ afterEach(() => {
 });
 
 describe('runOwnerDrafts', () => {
+  it('starts no further candidate once the run budget is used up', async () => {
+    const t = makeDb({
+      candidates: [candidate(1), candidate(2), candidate(3)],
+    });
+    let clock = Date.parse('2026-12-14T10:30:00Z');
+    // The first draft takes longer than the whole budget.
+    const rpc = t.db.rpc.bind(t.db);
+    t.db.rpc = ((name: string, args: Record<string, unknown>) => {
+      if (name === 'ai_owner_draft_store') clock += 61_000;
+      return rpc(name, args);
+    }) as typeof t.db.rpc;
+    const out = await runOwnerDrafts(t.db, {
+      now: () => new Date(clock),
+      runBudgetMs: 60_000,
+    });
+    expect(out).toMatchObject({ candidates: 1, drafted: 1 });
+    expect(t.rows('ai_reply_events')).toHaveLength(1);
+    expect(t.stores()).toHaveLength(1);
+  });
+
   it('stores the draft, rings the owner once and records one event', async () => {
     const t = makeDb();
     const out = await runOwnerDrafts(t.db, {

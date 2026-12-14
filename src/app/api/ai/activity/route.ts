@@ -33,6 +33,8 @@ export async function GET(request: Request) {
         .from('ai_reply_events')
         .select('outcome, tier, model, route_source, escalated')
         .eq('account_id', accountId)
+        // Owner drafts (432) are not bot dispatches; keep them out of the cap.
+        .not('outcome', 'like', 'owner_draft_%')
         .gte('created_at', since)
         .order('created_at', { ascending: false })
         .limit(MAX_ROWS + 1),
