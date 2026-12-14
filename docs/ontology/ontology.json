@@ -3857,7 +3857,8 @@
         { "name": "answered_at", "type": "timestamptz" },
         { "name": "notified_at", "type": "timestamptz" },
         { "name": "created_at", "type": "timestamptz" },
-        { "name": "notify_attempts", "type": "integer" }
+        { "name": "notify_attempts", "type": "integer" },
+        { "name": "superseded_at", "type": "timestamptz" }
       ]
     },
     {
