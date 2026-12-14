@@ -261,3 +261,49 @@ each one on `/agent-work`.
   racing second run fail with 23505: `ALREADY_PROPOSED`, counted as
   `skipped`, never `failed`. Cron: `scheduleCaseAgents` (5 min,
   single-flight). `verify-case-agents.sql`.
+
+## Phase 3: banks and team chat
+
+The hard rule for this phase: **nothing an agent proposes or runs may
+reach a bank guest or a customer.** So no queue tool may call
+`sendRoomMessage`, write `group_messages`, add to `deal_files`, or post
+in a `chat_channels` row a guest can read (a `team` or `private` channel
+with a guest member, `chat_channels_with_guests`). Staff-only places an
+agent may write: the case file (`case_file_builds`), a bank workspace
+(126: `bank_ws_access` gives a guest no path in), and a deal room's Team
+notes. Built in two parts, one PR each.
+
+### Phase 3a: the bank pack agent (rule-based, no AI)
+
+- **New queue tool `case_file_build`** (WRITE): `{caseId}`, exact keys.
+  Builds the case's bank file (182's one PDF: cover, index and every
+  passed document) as the approver, through the same
+  `assembleCaseFile` the `POST /api/cases/[id]/build` route uses, after
+  the same tenancy load (`loadCaseForCaller`). 182 decides who may build
+  (coordinator, team leader, admin) and when (`FILE_NOT_READY`,
+  `CASE_CLOSED`); the handler also refuses a live withdrawal request.
+  It never sends the file anywhere: Compass and the coordinator still
+  submit. Result row `case_file_builds`. In the case Assistant registry,
+  `QUEUE_EXECUTABLE` and `system.ts`.
+- **`bank_pack` agent:** for each open case in stage `Review` whose
+  Ready check passes (`desk_case_ready_eval` / `case_file_build_gate`,
+  366) and that has no ready build yet, proposes one `case_file_build`
+  ("The case file is ready to build for <bank code>"). Assignee: the
+  case's coordinator while they still hold that bank and can build,
+  else the case's team leader; none → skipped (counted). Same shared
+  rule as phase 2 (`screenCandidates`: tenancy, closed, live
+  withdrawal, de-dup, `MAX_OPEN_PER_CASE`), its own switch
+  (`agent_keys()` gains `bank_pack`, ON by default like the case
+  agents), `TRIGGER_MAX` reads per workspace, run from the automations
+  cron with the case agents.
+- **Guest guard, pinned by test:** a catalogue test fails if any
+  `QUEUE_EXECUTABLE` handler module imports the deal-room send path or
+  a team-chat post function.
+
+### Phase 3b (next PR): deal room summaries and staff updates
+
+A deal room summary needs AI over the group's messages (customer and
+bank guest text): masked, its own `assertAiTransfer` purpose, posted
+only into the room's Team notes as a proposal a manager approves. Staff
+updates go to the bank workspace (case thread posts). Specified when
+3a is merged.
