@@ -978,8 +978,11 @@ recorded by Compass, oldest first, at most 50:
 Scope `submission_groups:write`. Compass's answer for one pulled
 withdrawal: `{ "applied": true }` when it recorded Customer Withdrawn (the
 request is done), or `{ "applied": false, "error": "why" }` when it refused
-(the error is kept and the withdrawal is listed again). `404 not_found` for
-an unknown id, another workspace's, or one no longer waiting.
+(the error is kept and the withdrawal is listed again). A repeated
+`{ "applied": true }` for a withdrawal already applied answers success
+(the ack is idempotent). `404 not_found` for an unknown id, another
+workspace's, or one no longer waiting (an `applied: false` for one
+already applied included).
 
 ### `GET /api/v1/submission-groups/{submission_id}/case-file`
 
