@@ -157,7 +157,7 @@ BEGIN
       (4, 'BP432-4', u_coord, u_agent), (5, 'BP432-5', u_coord, u_agent), (6, 'BP432-6', u_coord, u_agent),
       (7, 'BP432-7', NULL::uuid, u_agent2)) v(i, ref, coord, agent) LOOP
     INSERT INTO contacts (account_id, user_id, phone, name)
-    VALUES (a_acct, u_owner, '97150043210' || q.i::text, q.ref) RETURNING id INTO ca;
+    VALUES (a_acct, q.agent, '97150043210' || q.i::text, q.ref) RETURNING id INTO ca;  -- the agent's own contact: 130 needs the agent to see it
     kx := case_open_lead(u_owner, a_acct, ca, 'ADCB', 'Loan', q.agent, 1000, q.coord);
     IF kx IS NULL OR NOT EXISTS (SELECT 1 FROM cases WHERE id = kx AND agent_id = q.agent
                                    AND coordinator_id IS NOT DISTINCT FROM q.coord) THEN
