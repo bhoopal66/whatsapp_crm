@@ -16822,6 +16822,33 @@
           "hint": "A case file passed although it had already expired."
         }
       }
+    },
+    "strip": {
+      "title": "Change checks",
+      "hint": "A rule check found a problem with a change on this case. Put it right, or dismiss it if it is fine.",
+      "problem": {
+        "case_stage_docs_missing": "Moved to {stage} with {count, plural, one {# document} other {# documents}} still requested or rejected.",
+        "case_final_open_tasks": "Moved to {stage} with {count, plural, one {# task} other {# tasks}} still open or blocked.",
+        "case_file_wrong_contact": "A {doc} file filed to this case belongs to a different customer.",
+        "case_file_expired_passed": "A {doc} file passed on {passed} although it expired on {expires}."
+      },
+      "missingList": "Missing: {list}{more, plural, =0 {} other { and # more}}",
+      "aLaterStage": "a later stage",
+      "aDocument": "document",
+      "madeBy": "Changed by {who}, {when}",
+      "checkedBy": "checked by {who}",
+      "noChecker": "no checker",
+      "viaAgent": "through agent work",
+      "someone": "Someone",
+      "system": "the system",
+      "dismiss": "Dismiss",
+      "dismissFailed": "Couldn't dismiss it. Try again.",
+      "dismissRefused": "You can't dismiss this finding.",
+      "alreadyResolved": "This finding was already resolved.",
+      "showClosed": "Show {count, plural, one {# closed finding} other {# closed findings}}",
+      "hideClosed": "Hide closed findings",
+      "resolvedAt": "Resolved {when}",
+      "dismissedBy": "Dismissed by {who}, {when}"
     }
   },
   "AgentWork": {

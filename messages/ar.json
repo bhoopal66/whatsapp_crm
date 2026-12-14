@@ -16822,6 +16822,33 @@
           "hint": "اجتاز مستند في الملف الفحص رغم أن صلاحيته كانت قد انتهت."
         }
       }
+    },
+    "strip": {
+      "title": "فحوص التغييرات",
+      "hint": "وجد فحص قواعد مشكلة في تغيير على هذا الملف. صحّحه، أو تجاهله إن كان سليمًا.",
+      "problem": {
+        "case_stage_docs_missing": "نُقل إلى {stage} بينما {count, plural, one {مستند واحد لا يزال} two {مستندان لا يزالان} other {# مستندات لا تزال}} مطلوبة أو مرفوضة.",
+        "case_final_open_tasks": "نُقل إلى {stage} بينما {count, plural, one {مهمة واحدة لا تزال} two {مهمتان لا تزالان} other {# مهام لا تزال}} مفتوحة أو متوقفة.",
+        "case_file_wrong_contact": "ملف {doc} أُضيف إلى هذا الملف يخص عميلًا مختلفًا.",
+        "case_file_expired_passed": "اجتاز ملف {doc} الفحص في {passed} رغم أن صلاحيته انتهت في {expires}."
+      },
+      "missingList": "الناقص: {list}{more, plural, =0 {} other { و# أخرى}}",
+      "aLaterStage": "مرحلة لاحقة",
+      "aDocument": "مستند",
+      "madeBy": "غيّره {who}، {when}",
+      "checkedBy": "ويراجعه {who}",
+      "noChecker": "دون مراجع",
+      "viaAgent": "عبر عمل الوكلاء",
+      "someone": "شخص ما",
+      "system": "النظام",
+      "dismiss": "تجاهل",
+      "dismissFailed": "تعذّر التجاهل. حاول مرة أخرى.",
+      "dismissRefused": "لا يمكنك تجاهل هذه النتيجة.",
+      "alreadyResolved": "حُلّت هذه النتيجة من قبل.",
+      "showClosed": "عرض {count, plural, one {نتيجة مغلقة واحدة} two {نتيجتين مغلقتين} other {# نتائج مغلقة}}",
+      "hideClosed": "إخفاء النتائج المغلقة",
+      "resolvedAt": "حُلّت {when}",
+      "dismissedBy": "تجاهلها {who}، {when}"
     }
   },
   "AgentWork": {

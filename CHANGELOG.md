@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Added: change-check findings on the case page
+
+- A case's **Overview** tab now shows a **Change checks** strip when a rule check found a problem with a change on the case: which check, what was wrong (the stage, the missing documents by their checklist names, the open-task count, the file's dates), who made the change and when, and who checks it. The maker, the checker, a Superadmin or an admin can **Dismiss** an open finding. Findings resolved or dismissed in the last 30 days are folded under a toggle. Cases with no findings look as before.
+- No migration (uses 427).
+
 ### Added: the Agent work screen and Agent tools settings
 
 - **Agent work** (new in the sidebar, agents and up): the changes agents propose on your cases, waiting for you to approve or reject. Each row shows the agent, a link to the case, what it would do in words (move the case from one stage to another, or add an internal note), why, and how long is left before it expires. Approving runs it at once, as you, through the same safety check as the case Assistant; the result shows under the row. Team leaders and up also get a **My team** tab. A tool set to *Suggest only* shows "Suggestion only" instead of Approve: make the change by hand. Proposals decided in the last 7 days stay on the list. If you approved one and the safety check stopped it before anything ran, its row shows **Run again** (only to you) until it expires.
