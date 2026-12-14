@@ -1130,6 +1130,8 @@
       "assignedText": "AI is off while this chat is assigned",
       "draftTitle": "AI draft held for review",
       "draftReason": "Why it was held: {reason}",
+      "ownerDraftTitle": "AI draft for a waiting customer",
+      "ownerDraftExplain": "The customer is still waiting for a reply, so the AI wrote this draft for you. Nothing is sent until you press Send.",
       "showMore": "Show more",
       "showLess": "Show less",
       "sendDraft": "Send draft",
@@ -4028,7 +4030,10 @@
         "error": "An error stopped the reply",
         "replied": "Replied",
         "handed_off": "Handed off",
-        "held_for_review": "Held for review"
+        "held_for_review": "Held for review",
+        "owner_draft_written": "AI wrote a draft for the chat's assignee",
+        "owner_draft_skipped": "No draft written (reason in detail)",
+        "owner_draft_failed": "Writing the draft failed"
       },
       "tokensByModel": "Auto-reply tokens by model",
       "tokens": "{tokens} tokens · {calls} calls",

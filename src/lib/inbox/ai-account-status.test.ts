@@ -24,11 +24,33 @@ describe('parseAiAccountStatus', () => {
     expect(parseAiAccountStatus(live)).toEqual({
       autoReplyOn: true,
       autoResumeMinutes: 30,
+      ownerDraftsOn: false,
     });
     expect(
       parseAiAccountStatus({ ...live, auto_reply_enabled: false }).autoReplyOn
     ).toBe(false);
     expect(parseAiAccountStatus(null)).toEqual(AI_STATUS_OFF);
+  });
+
+  it('reads owner drafts as on only for a minutes value in 5..1440', () => {
+    const on = (v: unknown) =>
+      parseAiAccountStatus({ ...live, owner_draft_minutes: v }).ownerDraftsOn;
+    expect(on(30)).toBe(true);
+    expect(on(5)).toBe(true);
+    expect(on(1440)).toBe(true);
+    expect(on(null)).toBe(false);
+    expect(on(4)).toBe(false);
+    expect(on(1441)).toBe(false);
+    expect(on('30')).toBe(false);
+    // Independent of the auto-reply switches.
+    expect(
+      parseAiAccountStatus({
+        configured: true,
+        is_active: true,
+        auto_reply_enabled: false,
+        owner_draft_minutes: 30,
+      })
+    ).toMatchObject({ autoReplyOn: false, ownerDraftsOn: true });
   });
 });
 

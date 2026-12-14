@@ -68,6 +68,7 @@ const HELD = {
   id: CONV,
   ai_pending_draft: 'Your card ships tomorrow.',
   ai_pending_draft_at: DRAFT_AT,
+  ai_pending_draft_source: 'owner_wait',
   ai_attention_at: '2026-10-09T05:59:00.000Z',
 };
 
@@ -325,6 +326,20 @@ describe('POST /api/ai/pending-draft/[conversationId]', () => {
     }
   );
 
+  // 432: the caller has no UPDATE on the source; its trigger clears it
+  // with the claim, so a restored owner draft comes back unlabelled.
+  it('never writes the draft source, claim or restore', async () => {
+    setup(HELD);
+    mocks.send.mockRejectedValue(
+      new SendMessageError('whatsapp_error', 'WhatsApp refused it', 502, true)
+    );
+    await post({ action: 'send' });
+    expect(updates()).toHaveLength(2);
+    for (const u of updates()) {
+      expect(u.args[0]).not.toHaveProperty('ai_pending_draft_source');
+    }
+  });
+
   it('a hard restriction restores the draft', async () => {
     setup(HELD);
     mocks.send.mockRejectedValue(
@@ -355,6 +370,8 @@ describe('POST /api/ai/pending-draft/[conversationId]', () => {
         code: 'draft_changed',
         ai_pending_draft: HELD.ai_pending_draft,
         ai_pending_draft_at: DRAFT_AT,
+        // Read only (432): the banner words an owner draft its own way.
+        ai_pending_draft_source: 'owner_wait',
       });
       expect(updates()).toHaveLength(0);
       expect(mocks.send).not.toHaveBeenCalled();
@@ -381,6 +398,7 @@ describe('POST /api/ai/pending-draft/[conversationId]', () => {
     const newer = {
       ai_pending_draft: 'A newer answer.',
       ai_pending_draft_at: '2026-10-09T06:01:00.000Z',
+      ai_pending_draft_source: 'owner_wait',
     };
     setup(HELD, { data: [], error: null });
     results.push({ data: newer, error: null });

@@ -1130,6 +1130,8 @@
       "assignedText": "이 대화가 배정되어 있는 동안 AI는 꺼져 있습니다",
       "draftTitle": "검토를 위해 보류된 AI 초안",
       "draftReason": "보류된 이유: {reason}",
+      "ownerDraftTitle": "기다리는 고객을 위한 AI 초안",
+      "ownerDraftExplain": "고객이 아직 답장을 기다리고 있어 AI가 이 초안을 작성했습니다. 보내기를 누르기 전에는 아무것도 전송되지 않습니다.",
       "showMore": "더 보기",
       "showLess": "접기",
       "sendDraft": "초안 보내기",
@@ -4028,7 +4030,10 @@
         "error": "오류로 답장하지 못함",
         "replied": "답장함",
         "handed_off": "사람에게 넘김",
-        "held_for_review": "검토 대기"
+        "held_for_review": "검토 대기",
+        "owner_draft_written": "담당자를 위해 AI가 초안을 작성함",
+        "owner_draft_skipped": "초안을 작성하지 않음(사유는 상세 내용 참고)",
+        "owner_draft_failed": "초안 작성 실패"
       },
       "tokensByModel": "모델별 자동 응답 토큰",
       "tokens": "토큰 {tokens}개 · 호출 {calls}회",

@@ -2,7 +2,11 @@ import type { SharedContact } from '@/lib/whatsapp/contact-card';
 import type { AccountRole } from '@/lib/auth/roles';
 import type { Department } from '@/lib/auth/departments';
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
-import type { AiDispatchOutcome, AiPausedReason } from '@/lib/ai/outcomes';
+import type {
+  AiDispatchOutcome,
+  AiDraftSource,
+  AiPausedReason,
+} from '@/lib/ai/outcomes';
 import type { LeadSource } from '@/lib/leads/lead-source';
 
 export type {
@@ -336,6 +340,12 @@ export interface Conversation {
   ai_paused_at?: string | null;
   ai_pending_draft?: string | null;
   ai_pending_draft_at?: string | null;
+  /**
+   * Migration 432: who wrote the draft. 'owner_wait' = the chat's owner
+   * left the customer waiting; 'hold' or null (pre-432, or restored by
+   * the draft route) = TypeSafe held the bot's reply. Read only.
+   */
+  ai_pending_draft_source?: AiDraftSource | null;
   ai_last_outcome?: AiDispatchOutcome | null;
   ai_last_outcome_detail?: string | null;
   ai_last_outcome_at?: string | null;

@@ -26,6 +26,16 @@
 //
 // Everything runs on the caller's RLS client: a chat they cannot see is
 // a 404, and the send core's own checks (role, number allocation) apply.
+//
+// The same route acts on an owner draft (432, `ai_pending_draft_source`
+// 'owner_wait'), and never writes the source: the caller has no UPDATE
+// on it, and 432's trigger clears it whenever the claim or a discard
+// clears the draft. So a restored owner draft comes back unlabelled
+// (read as held), which the banner still shows while owner drafts are
+// on. 432's other trigger clears an owner draft when a staff or bot
+// message is inserted; the claim has emptied the draft by then, so it
+// finds nothing, and a send that certainly failed inserts no message.
+// The source is only read, for the 409 that hands back the held draft.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -58,6 +68,7 @@ function draftConflict(held: DraftFields | null): NextResponse {
           code: DRAFT_CHANGED,
           ai_pending_draft: held.ai_pending_draft,
           ai_pending_draft_at: held.ai_pending_draft_at,
+          ai_pending_draft_source: held.ai_pending_draft_source ?? null,
         },
         { status: 409 }
       )
@@ -116,7 +127,9 @@ export async function POST(request: Request, { params }: Params) {
 
     const { data: conv, error: convErr } = await supabase
       .from('conversations')
-      .select('id, ai_pending_draft, ai_pending_draft_at, ai_attention_at')
+      .select(
+        'id, ai_pending_draft, ai_pending_draft_at, ai_pending_draft_source, ai_attention_at'
+      )
       .eq('id', conversationId)
       .eq('account_id', accountId)
       .maybeSingle();
@@ -148,6 +161,7 @@ export async function POST(request: Request, { params }: Params) {
       return draftConflict({
         ai_pending_draft: draft,
         ai_pending_draft_at: draftAt,
+        ai_pending_draft_source: conv.ai_pending_draft_source ?? null,
       });
     }
 
@@ -188,7 +202,9 @@ export async function POST(request: Request, { params }: Params) {
       // Gone, or replaced between the read and the claim.
       const { data: now } = await supabase
         .from('conversations')
-        .select('ai_pending_draft, ai_pending_draft_at')
+        .select(
+          'ai_pending_draft, ai_pending_draft_at, ai_pending_draft_source'
+        )
         .eq('id', conversationId)
         .eq('account_id', accountId)
         .maybeSingle();

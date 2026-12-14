@@ -22,11 +22,17 @@ export interface AiAccountStatus {
   autoReplyOn: boolean;
   /** `ai_configs.auto_resume_minutes`; null = never. */
   autoResumeMinutes: number | null;
+  /**
+   * `ai_configs.owner_draft_minutes` is set (432): the AI drafts for a
+   * chat's owner, so a stored draft shows with the auto-reply off.
+   */
+  ownerDraftsOn: boolean;
 }
 
 export const AI_STATUS_OFF: AiAccountStatus = {
   autoReplyOn: false,
   autoResumeMinutes: null,
+  ownerDraftsOn: false,
 };
 
 const statusCache = new Map<string, AiAccountStatus>();
@@ -43,6 +49,12 @@ export function parseAiAccountStatus(j: unknown): AiAccountStatus {
     autoReplyOn: !!(o.configured && o.is_active && o.auto_reply_enabled),
     autoResumeMinutes:
       typeof o.auto_resume_minutes === 'number' ? o.auto_resume_minutes : null,
+    // The member-readable column (432 grants it); a value outside the
+    // CHECK's 5..1440 is off, as loadAiConfig reads it.
+    ownerDraftsOn:
+      Number.isInteger(o.owner_draft_minutes) &&
+      (o.owner_draft_minutes as number) >= 5 &&
+      (o.owner_draft_minutes as number) <= 1440,
   };
 }
 

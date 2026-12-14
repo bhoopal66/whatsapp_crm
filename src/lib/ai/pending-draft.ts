@@ -4,6 +4,8 @@
 // on. Pure.
 // ============================================================
 
+import type { AiDraftSource } from './outcomes';
+
 /** 409: the stored draft is not the one the person was shown. */
 export const DRAFT_CHANGED = 'draft_changed';
 /** 409: nothing is held any more (someone else sent or discarded it). */
@@ -31,6 +33,8 @@ export function sameDraftTime(
 export interface DraftFields {
   ai_pending_draft: string | null;
   ai_pending_draft_at: string | null;
+  /** 432: who wrote it; null reads as 'hold'. Read only, never written. */
+  ai_pending_draft_source: AiDraftSource | null;
 }
 
 /** What the banner does with a refused send or discard. */
@@ -62,6 +66,11 @@ export function draftFailure(status: number, body: unknown): DraftFailure {
       draft: {
         ai_pending_draft: held,
         ai_pending_draft_at: text(b.ai_pending_draft_at),
+        ai_pending_draft_source:
+          b.ai_pending_draft_source === 'owner_wait' ||
+          b.ai_pending_draft_source === 'hold'
+            ? b.ai_pending_draft_source
+            : null,
       },
     };
   }

@@ -12,18 +12,26 @@
 // ============================================================
 
 import { needsAttention } from '@/lib/inbox/attention';
-import type { AiDispatchOutcome, AiPausedReason } from './outcomes';
+import type {
+  AiDispatchOutcome,
+  AiDraftSource,
+  AiPausedReason,
+} from './outcomes';
 
 export interface AiBannerInput {
   /** The account's bot is configured, on, and answering inbound. */
   autoReplyOn: boolean;
   /** `ai_configs.auto_resume_minutes`; null = an agent_reply pause never lifts. */
   autoResumeMinutes: number | null;
+  /** The account's `ai_configs.owner_draft_minutes` is set (432). */
+  ownerDraftsOn: boolean;
   conversation: {
     ai_autoreply_disabled?: boolean | null;
     ai_paused_reason?: AiPausedReason | null;
     ai_handoff_summary?: string | null;
     ai_pending_draft?: string | null;
+    /** 432: who wrote the draft; null (a pre-432 or restored draft) is 'hold'. */
+    ai_pending_draft_source?: AiDraftSource | null;
     ai_last_outcome?: AiDispatchOutcome | string | null;
     ai_last_outcome_detail?: string | null;
     ai_last_outcome_at?: string | null;
@@ -46,7 +54,13 @@ export type AiOutcomeWarning =
 
 export type AiBannerState =
   | { kind: 'hidden' }
-  | { kind: 'draft'; draft: string; reason: string | null; attention: boolean }
+  | {
+      kind: 'draft';
+      draft: string;
+      source: AiDraftSource;
+      reason: string | null;
+      attention: boolean;
+    }
   | {
       kind: 'paused';
       attention: boolean;
@@ -121,17 +135,27 @@ function pausedReason(c: AiBannerInput['conversation']): AiPausedReason {
 
 export function aiBannerState(input: AiBannerInput): AiBannerState {
   const { conversation: c } = input;
-  if (!input.autoReplyOn) return { kind: 'hidden' };
   const attention = needsAttention(c);
 
+  // A stored draft shows whenever someone may be meant to act on it, not
+  // only while the bot is on: an owner draft (432) is written with the
+  // auto-reply off. And while owner drafts are on, a draft with no source
+  // shows too: 432's trigger clears the source with the draft, so an
+  // owner draft the route restores after a failed send comes back
+  // unlabelled (the route may not write the source) and reads as held.
   if (c.ai_pending_draft) {
-    return {
-      kind: 'draft',
-      draft: c.ai_pending_draft,
-      reason: c.ai_handoff_summary || null,
-      attention,
-    };
+    const source: AiDraftSource = c.ai_pending_draft_source ?? 'hold';
+    if (input.autoReplyOn || input.ownerDraftsOn || source === 'owner_wait') {
+      return {
+        kind: 'draft',
+        draft: c.ai_pending_draft,
+        source,
+        reason: c.ai_handoff_summary || null,
+        attention,
+      };
+    }
   }
+  if (!input.autoReplyOn) return { kind: 'hidden' };
 
   if (c.ai_autoreply_disabled) {
     const reason = pausedReason(c);
@@ -219,6 +243,7 @@ const SNAPSHOT_FIELDS = [
   'ai_handoff_summary',
   'ai_pending_draft',
   'ai_pending_draft_at',
+  'ai_pending_draft_source',
   'ai_last_outcome',
   'ai_last_outcome_detail',
   'ai_last_outcome_at',
