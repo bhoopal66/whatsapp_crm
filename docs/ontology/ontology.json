@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "428_agent_work.sql", "tables": 343 },
+  "source": { "lastMigration": "429_case_withdrawal_agents.sql", "tables": 347 },
   "domains": [
     {
       "id": "tenancy",
@@ -199,6 +199,7 @@
         "bank_ws_posts",
         "bank_ws_threads",
         "case_account_settings",
+        "case_agent_questions",
         "case_bank_commission",
         "case_bank_contacts",
         "case_bank_stages",
@@ -217,6 +218,8 @@
         "case_file_ready_marks",
         "case_file_spec_audit",
         "case_file_specs",
+        "case_followup_checks",
+        "case_followup_settings",
         "case_intake_prompts",
         "case_intake_template_audit",
         "case_intake_templates",
@@ -243,6 +246,7 @@
         "case_task_templates",
         "case_tasks",
         "case_view_audit",
+        "case_withdrawal_requests",
         "cases",
         "coordinator_banks",
         "coordinator_phones",
@@ -3835,6 +3839,27 @@
       ]
     },
     {
+      "name": "case_agent_questions",
+      "domain": "cases",
+      "createdIn": "429_case_withdrawal_agents.sql",
+      "personal": { "link": "case", "class": "content", "erase": "retain" },
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "case_id", "type": "uuid", "references": "cases.id" },
+        { "name": "request_id", "type": "uuid", "references": "case_withdrawal_requests.id" },
+        { "name": "check_id", "type": "uuid", "references": "case_followup_checks.id" },
+        { "name": "purpose", "type": "text" },
+        { "name": "asked_user", "type": "uuid", "references": "auth.users.id" },
+        { "name": "asked_role", "type": "text" },
+        { "name": "question", "type": "text" },
+        { "name": "answer", "type": "text" },
+        { "name": "answered_at", "type": "timestamptz" },
+        { "name": "notified_at", "type": "timestamptz" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
       "name": "case_bank_commission",
       "domain": "cases",
       "createdIn": "411_bank_commission_rates.sql",
@@ -4142,6 +4167,45 @@
         },
         { "name": "min_valid_days", "type": "integer" },
         { "name": "merged", "type": "boolean" }
+      ]
+    },
+    {
+      "name": "case_followup_checks",
+      "domain": "cases",
+      "createdIn": "429_case_withdrawal_agents.sql",
+      "personal": { "link": "case", "class": "identifier", "erase": "retain" },
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "case_id", "type": "uuid", "references": "cases.id" },
+        { "name": "check_date", "type": "date" },
+        { "name": "idle_days", "type": "integer" },
+        { "name": "contact_kind", "type": "text" },
+        { "name": "call_id", "type": "uuid" },
+        { "name": "recording_state", "type": "text" },
+        { "name": "verified_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "verified_at", "type": "timestamptz" },
+        { "name": "verify_note", "type": "text" },
+        { "name": "customer_abroad", "type": "boolean" },
+        { "name": "expected_return_on", "type": "date" },
+        { "name": "abroad_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "case_followup_settings",
+      "domain": "cases",
+      "createdIn": "429_case_withdrawal_agents.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "enabled", "type": "boolean" },
+        { "name": "run_at", "type": "time" },
+        { "name": "idle_days", "type": "integer" },
+        { "name": "channel_id", "type": "uuid" },
+        { "name": "digest_user_id", "type": "uuid", "references": "auth.users.id" },
+        { "name": "last_run_on", "type": "date" },
+        { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "updated_at", "type": "timestamptz" }
       ]
     },
     {
@@ -4554,6 +4618,30 @@
         { "name": "viewer_id", "type": "uuid" },
         { "name": "viewer_role", "type": "text" },
         { "name": "viewed_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "case_withdrawal_requests",
+      "domain": "cases",
+      "createdIn": "429_case_withdrawal_agents.sql",
+      "personal": { "link": "case", "class": "content", "erase": "retain" },
+      "columns": [
+        { "name": "id", "type": "uuid" },
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "case_id", "type": "uuid", "references": "cases.id" },
+        { "name": "state", "type": "text" },
+        { "name": "reason", "type": "text" },
+        { "name": "requested_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "requested_at", "type": "timestamptz" },
+        { "name": "decided_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "decided_at", "type": "timestamptz" },
+        { "name": "decision_note", "type": "text" },
+        { "name": "submitted_by", "type": "uuid", "references": "auth.users.id" },
+        { "name": "submitted_at", "type": "timestamptz" },
+        { "name": "applied_at", "type": "timestamptz" },
+        { "name": "sync_error", "type": "text" },
+        { "name": "agent_error", "type": "text" },
+        { "name": "updated_at", "type": "timestamptz" }
       ]
     },
     {
