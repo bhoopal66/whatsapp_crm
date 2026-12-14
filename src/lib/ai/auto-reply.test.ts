@@ -473,6 +473,7 @@ function aiConfig(overrides: Partial<AiConfig> = {}): AiConfig {
     answerMode: 'generate',
     approvedMinScore: 0.8,
     sensitiveDataReply: null,
+    ownerDraftMinutes: null,
     ...overrides,
   };
 }

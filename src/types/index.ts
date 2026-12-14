@@ -426,6 +426,10 @@ export type NotificationType =
   | 'team_activity_unlock_decided'
   // AI agent v2 (077): the bot handed this chat to a person.
   | 'ai_handoff'
+  // Owner drafts (432): the customer has waited in a chat this person
+  // owns, and the AI wrote a draft for them to send, edit or discard.
+  // The row carries conversation_id.
+  | 'ai_owner_draft'
   // Tasks (085): a task was assigned to you (the tasks trigger); the
   // row carries the task's contact and conversation. task_due is sent
   // 15 minutes before due by 108's reminder sweep, meta = {task_id}.

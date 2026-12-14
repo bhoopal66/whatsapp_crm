@@ -75,6 +75,8 @@ export interface AiAgentV2Settings {
   sensitive_data_reply?: string | null;
   /** Migration 396: null = a keyword hand-over sends the hand-off message. */
   escalation_message?: string | null;
+  /** Migration 432: null = off, else 5..1440 minutes of waiting. */
+  owner_draft_minutes?: number | null;
 }
 
 /** Longest sensitive-data reply accepted (migration 081). */
@@ -95,7 +97,8 @@ const V2_BOOLEANS = [
  * an absent key is left out of `values`, so a partial save leaves the
  * stored value alone. Tier models are trimmed and blank means null
  * ("use `model`"); auto_resume_minutes is null or an integer in the
- * 5..10080 the database CHECK allows.
+ * 5..10080 the database CHECK allows, owner_draft_minutes (432) null
+ * or an integer in 5..1440.
  */
 export function parseAiAgentV2Settings(
   body: Record<string, unknown>
@@ -144,6 +147,26 @@ export function parseAiAgentV2Settings(
       };
     } else {
       values.auto_resume_minutes = raw;
+    }
+  }
+
+  if ('owner_draft_minutes' in body) {
+    const raw = body.owner_draft_minutes;
+    if (raw === null) {
+      values.owner_draft_minutes = null;
+    } else if (
+      typeof raw !== 'number' ||
+      !Number.isInteger(raw) ||
+      raw < 5 ||
+      raw > 1440
+    ) {
+      return {
+        ok: false,
+        error:
+          'owner_draft_minutes must be a whole number of minutes from 5 to 1440, or null for off',
+      };
+    } else {
+      values.owner_draft_minutes = raw;
     }
   }
 

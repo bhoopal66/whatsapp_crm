@@ -4,7 +4,8 @@
  * type's writer stores:
  *
  * - `conversation_assigned` (027 trigger), `ai_handoff`
- *   (`lib/ai/auto-reply.ts`) and `conversation_shared` (133's
+ *   (`lib/ai/auto-reply.ts`), `ai_owner_draft` (432, the owner-draft
+ *   job) and `conversation_shared` (133's
  *   `share_conversation_with_coordinator`) and `insight_attention`
  *   (153, `notifyInsightAttention`) and the response-time bells
  *   `response_target_missed` / `response_escalated` /
@@ -98,6 +99,8 @@ function hrefFor(
   switch (n.type) {
     case 'conversation_assigned':
     case 'ai_handoff':
+    // Owner drafts (432): a draft waits in the owner's chat.
+    case 'ai_owner_draft':
     case 'conversation_shared':
     case 'insight_attention':
     // Response times (237's escalation sweep): a customer waiting past

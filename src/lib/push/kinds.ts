@@ -24,6 +24,8 @@ export const PUSH_KINDS = [
   'response_unassigned',
   'chat_note_mention',
   'ai_handoff',
+  // Owner drafts (432): a draft waits for the chat's owner.
+  'ai_owner_draft',
   'task_assigned',
   'task_due',
   'call_missed',

@@ -158,6 +158,7 @@ function aiConfig(overrides: Partial<AiConfig> = {}): AiConfig {
     answerMode: 'approved',
     approvedMinScore: 0.8,
     sensitiveDataReply: null,
+    ownerDraftMinutes: null,
     ...overrides,
   };
 }

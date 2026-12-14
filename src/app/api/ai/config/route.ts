@@ -54,7 +54,7 @@ export async function GET() {
     const { data, error } = await supabase
       .from('ai_configs')
       .select(
-        'provider, model, system_prompt, is_active, auto_reply_enabled, auto_reply_campaign_only, auto_reply_max_per_conversation, handoff_agent_id, escalation_keywords, retrieval_min_score, strict_grounding, handoff_message, model_small, model_large, model_routing, pause_on_agent_reply, auto_resume_minutes, guardrail_retry, reply_on_all_numbers, answer_mode, approved_min_score, sensitive_data_reply, escalation_message, embeddings_provider, updated_at'
+        'provider, model, system_prompt, is_active, auto_reply_enabled, auto_reply_campaign_only, auto_reply_max_per_conversation, handoff_agent_id, escalation_keywords, retrieval_min_score, strict_grounding, handoff_message, model_small, model_large, model_routing, pause_on_agent_reply, auto_resume_minutes, guardrail_retry, reply_on_all_numbers, answer_mode, approved_min_score, sensitive_data_reply, escalation_message, owner_draft_minutes, embeddings_provider, updated_at'
       )
       .eq('account_id', accountId)
       .maybeSingle();
@@ -340,6 +340,7 @@ export async function POST(request: Request) {
           answerMode: 'generate',
           approvedMinScore: 0.8,
           sensitiveDataReply: null,
+          ownerDraftMinutes: null,
         });
       } catch (err) {
         if (err instanceof AiError) {

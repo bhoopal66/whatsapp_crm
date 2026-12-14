@@ -28,6 +28,7 @@ const restating = readdirSync(DIR)
 const APPENDING: Record<string, string> = {
   '290_': 'kb_learn',
   '429_': 'case_withdrawal',
+  '432_': 'owner_draft',
 };
 
 describe('ai_usage_log mode list restatements', () => {

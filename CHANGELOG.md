@@ -12,6 +12,10 @@ and polish.
 
 ## [Unreleased]
 
+### Added: AI drafts a reply when a chat's owner hasn't answered (**Migration required: 432**)
+
+- **Migration required:** `432_ai_owner_drafts.sql` (apply after 431, before the new build is started): the waiting-time setting, the draft's source, the `owner_draft` usage mode, the `ai_owner_draft` bell, and the service-role functions that find waiting chats and store a draft.
+
 ### Added: the first case agents (**Migration required: 431**)
 
 - **Two case agents now propose work on Agent work**, every 5 minutes, for the case's agent (else its coordinator) to approve. **Missing documents:** when the change checker finds a case moved to Approved or Funded with checklist documents still missing, it proposes one internal task per document still missing ("Collect Passport copy"). **SLA at risk:** when a running SLA timer has less than a quarter of its time left, it proposes a task "Act before the SLA is missed: customer reply", due when the timer is. Approving creates the task on the case, as you. They never message a customer, move a stage or touch a closed case or one with a withdrawal under way; they skip a document that already has an open task (the case's own or the desk's), never propose the same thing twice for the same finding or timer, and keep at most 3 open proposals per case each. No AI is used.
