@@ -147,17 +147,18 @@ BEGIN
   -- no bank). k3: not File ready. k4: File ready, not in Review. k5: a
   -- ready build. k6: a live withdrawal request. k7: agent u_agent2, no
   -- coordinator, in no team.
+  -- Review is a pre-submission stage, so these are leads (no submission
+  -- group; 130's cases_presub_group). One open lead per contact and bank,
+  -- so each case has its own contact.
+  INSERT INTO case_banks (account_id, code, name) VALUES (a_acct, 'ADCB', 'ADCB Bank'), (b_acct, 'ADCB', 'ADCB Bank')
+  ON CONFLICT DO NOTHING;
   FOR q IN SELECT * FROM (VALUES
       (1, 'BP432-1', u_coord, u_agent), (2, 'BP432-2', u_coord2, u_agent), (3, 'BP432-3', u_coord, u_agent),
       (4, 'BP432-4', u_coord, u_agent), (5, 'BP432-5', u_coord, u_agent), (6, 'BP432-6', u_coord, u_agent),
       (7, 'BP432-7', NULL::uuid, u_agent2)) v(i, ref, coord, agent) LOOP
-    kx := (SELECT x.case_id FROM case_open(
-      (SELECT x.group_id FROM sg_open(a_acct, q.ref, ca, wa, 'bank pack', NULL,
-         CASE WHEN q.coord IS NULL
-              THEN jsonb_build_array(jsonb_build_object('user_id', q.agent, 'label', 'agent'))
-              ELSE jsonb_build_array(jsonb_build_object('user_id', q.coord, 'label', 'coordinator'),
-                                     jsonb_build_object('user_id', q.agent, 'label', 'agent')) END, NULL) x),
-      'ADCB', 'ADCB Bank', 'Loan', 1000, NULL) x);
+    INSERT INTO contacts (account_id, user_id, phone, name)
+    VALUES (a_acct, u_owner, '97150043210' || q.i::text, q.ref) RETURNING id INTO ca;
+    kx := case_open_lead(u_owner, a_acct, ca, 'ADCB', 'Loan', q.agent, 1000, q.coord);
     IF kx IS NULL OR NOT EXISTS (SELECT 1 FROM cases WHERE id = kx AND agent_id = q.agent
                                    AND coordinator_id IS NOT DISTINCT FROM q.coord) THEN
       RAISE EXCEPTION 'fixture: case % was not opened with its agent and coordinator', q.ref;
@@ -165,10 +166,7 @@ BEGIN
     CASE q.i WHEN 1 THEN k1 := kx; WHEN 2 THEN k2 := kx; WHEN 3 THEN k3 := kx; WHEN 4 THEN k4 := kx;
              WHEN 5 THEN k5 := kx; WHEN 6 THEN k6 := kx; ELSE k7 := kx; END CASE;
   END LOOP;
-  kb := (SELECT x.case_id FROM case_open(
-    (SELECT x.group_id FROM sg_open(b_acct, 'BP432-B', cb, wb, 'bank pack', NULL,
-       jsonb_build_array(jsonb_build_object('user_id', u_bown, 'label', 'agent')), NULL) x),
-    'ADCB', 'ADCB Bank', 'Loan', 1000, NULL) x);
+  kb := case_open_lead(u_bown, b_acct, cb, 'ADCB', 'Loan', u_bown, 1000, NULL);
   INSERT INTO case_doc_requirements (account_id, bank_code, product, doc_key, label, position) VALUES
     (a_acct, 'ADCB', 'Loan', 'passport', 'Passport', 1),
     (a_acct, 'ADCB', 'Loan', 'emirates_id', 'Emirates ID', 2),
