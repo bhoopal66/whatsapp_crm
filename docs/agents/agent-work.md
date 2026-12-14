@@ -45,6 +45,10 @@ product owner's decisions (2026-12-13):
   past 1,000 characters, is refused `BAD_NOTE`. Never message or
   document text beyond that note.
 - Bank guests see nothing (`current_account_id()` is NULL for them).
+- A customer's access request exports the proposals on their cases
+  (`privacy_agent_proposals_export`, registered in `privacy_extensions`;
+  staff ids and the hash stripped by `privacy_strip`). Kept on erasure
+  with the case: no erase function (`data-map.ts`: KYC, exported).
 
 ## Raise rule (`auto`)
 
@@ -66,10 +70,14 @@ FILTERs and `RAISE_DECIDED_STATUSES` / `RAISE_APPROVED_STATUSES`
 `proposed` → `rejected` | `expired`, and `approved` → `expired` (an
 approval that never ran: after 7 days, swept by the automations cron).
 `running` is the executor's claim
-(`agent_proposal_claim`, service role: approved → running in one
-`UPDATE … WHERE status = 'approved' AND expires_at > now()`), so a
+(`agent_proposal_claim`, service role: it locks the row with
+`SELECT … WHERE status = 'approved' AND expires_at > now() FOR UPDATE`,
+false if there is none, then approved → running), so a
 proposal runs at most once however many requests race for it, and
-never after its time; `agent_proposal_mark` moves only
+never after its time. In the same locked read it refuses a proposal
+whose tool is now at `suggest` (lowered after the approval):
+`AGENT_TRUST_SUGGEST` (55000), and the proposal stays `approved`, so it
+runs only if the tool is raised again before it expires; `agent_proposal_mark` moves only
 `running` → `executed` | `failed`; `agent_proposal_release` gives a
 claim back (running → approved). An expired proposal may carry a
 decider (approved, then swept).
@@ -94,7 +102,8 @@ parser refuses) are marked `failed` (`HASH_MISMATCH`, `BAD_ARGS`) and
 nothing runs; a handler's refusal is marked `failed` with its code in
 upper case (`CHANGED`, `REFUSED`, `NOT_FOUND`, `BAD_ARGS`, `FAILED`). It
 claims the proposal after those reads and before anything else; a claim
-that fails is `NOT_APPROVED` and nothing runs (a second run of the same
+that fails is `NOT_APPROVED`, one refused for `suggest` is
+`TRUST_SUGGEST`, and nothing runs (a second run of the same
 proposal never reaches the handler; pinned by a test). A gate refusal
 before the handler ran (the hold `denied`: rate limit, pending cap; a
 missing nonce; a refused confirm; a refused consume) releases the
@@ -114,7 +123,8 @@ On `executed`, the proposal records the row it produced
 (`result_table`, `result_id`): `case_notes` for `case_add_note`,
 `case_stage_history` for `case_move_stage` (`case_set_stage` does not
 return it, so the handler reads the approver's newest move of the case
-to that stage right after the move; a failed read records no row). The change checker's runner adds
+to that stage right after the move, one row: `CaseStore.lastStageMoveId`,
+not the case's history; a failed read records no row). The change checker's runner adds
 `agent_proposal_id` and the agent key to a finding's `evidence` when an
 executed proposal produced the checked row; the maker stays the person
 who approved. The link is read when the finding is made, and the
@@ -125,7 +135,10 @@ approver as maker), and so does one for a run whose mark failed.
 
 ## Screen
 
-`/agent-work` (nav: "Agent work", agent and up, `AgentOnlyLayout`):
+`/agent-work` (nav: "Agent work", agent and up, `AgentOnlyLayout`; a
+sales area, `SalesOnlyLayout` and `RESTRICTED_PATHS`, and its three
+proposal routes call `assertSalesAccess`, so a restricted department
+(192) gets 403):
 proposals for me, then (team leader and up) for my team. Each row: the
 agent, the record, the action in words, the reason, the time left,
 Approve / Reject. `suggest` tools show no Approve ("Suggestion only").
@@ -157,7 +170,9 @@ Routes (internal, `{ error, code }` on refusal):
   `runApprovedProposal` only, so only the proposal's decider, in their
   active workspace, runs an `approved` one again. Answers `{run}` for an
   executed, failed or gate-refused run; `NOT_FOUND` 404, `NOT_DECIDER`
-  403, `NOT_APPROVED` / `NOT_EXECUTABLE` 409, `UNAVAILABLE` 503.
+  403, `NOT_APPROVED` / `NOT_EXECUTABLE` / `TRUST_SUGGEST` 409,
+  `UNAVAILABLE` 503. The screen shows `TRUST_SUGGEST` as "set to
+  suggest, make the change by hand", from either route.
 - `GET|POST /api/agent-work/trust` (`requireRole('admin')`) — each
   catalogue tool's level, record over the window (counted as
   `agent_tool_trust_set` counts, `trackRecords`) and `raiseBlock`
