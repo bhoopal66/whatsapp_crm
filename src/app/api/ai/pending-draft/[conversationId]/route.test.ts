@@ -272,6 +272,7 @@ describe('POST /api/ai/pending-draft/[conversationId]', () => {
             ai_pending_draft_at: DRAFT_AT,
             // The claim took the pin with it.
             ai_attention_at: HELD.ai_attention_at,
+            ai_pending_draft_source: 'owner_wait',
           },
         ],
       },
@@ -326,19 +327,32 @@ describe('POST /api/ai/pending-draft/[conversationId]', () => {
     }
   );
 
-  // 432: the caller has no UPDATE on the source; its trigger clears it
-  // with the claim, so a restored owner draft comes back unlabelled.
-  it('never writes the draft source, claim or restore', async () => {
+  // 432: the claim's trigger clears the source, so the claim leaves it
+  // alone; the restore puts back the one read before the claim.
+  it('the claim does not write the draft source', async () => {
     setup(HELD);
     mocks.send.mockRejectedValue(
       new SendMessageError('whatsapp_error', 'WhatsApp refused it', 502, true)
     );
     await post({ action: 'send' });
-    expect(updates()).toHaveLength(2);
-    for (const u of updates()) {
-      expect(u.args[0]).not.toHaveProperty('ai_pending_draft_source');
-    }
+    expect(updates()[0].args[0]).not.toHaveProperty('ai_pending_draft_source');
   });
+
+  it.each(['owner_wait', 'hold'])(
+    'a certainly-failed send restores a %s draft with its source',
+    async (source) => {
+      setup({ ...HELD, ai_pending_draft_source: source });
+      mocks.send.mockRejectedValue(
+        new SendMessageError('whatsapp_error', 'WhatsApp refused it', 502, true)
+      );
+      await post({ action: 'send' });
+      expect(updates()).toHaveLength(2);
+      expect(updates()[1].args[0]).toHaveProperty(
+        'ai_pending_draft_source',
+        source
+      );
+    }
+  );
 
   it('a hard restriction restores the draft', async () => {
     setup(HELD);
@@ -356,6 +370,7 @@ describe('POST /api/ai/pending-draft/[conversationId]', () => {
       ai_pending_draft: HELD.ai_pending_draft,
       ai_pending_draft_at: DRAFT_AT,
       ai_attention_at: HELD.ai_attention_at,
+      ai_pending_draft_source: 'owner_wait',
     });
   });
 

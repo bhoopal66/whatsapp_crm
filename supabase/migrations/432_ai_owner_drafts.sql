@@ -18,8 +18,8 @@
 --     draft route's claim, a discard and the privacy erasures clear only
 --     the draft, and a stale 'owner_wait' left behind would label the
 --     next held bot draft as an owner draft. So a draft the route
---     restores after a send that certainly failed comes back with no
---     source (read as 'hold'); restoring the label is the caller's job.
+--     restores after a send that certainly failed must put its label
+--     back itself: authenticated has UPDATE on the column for that.
 --  3. Usage mode 'owner_draft' in ai_usage_log_mode_check, added as 429
 --     adds its mode (never a restated list). LogAiUsageArgs.mode and the
 --     usage route's byMode change with it.
@@ -166,6 +166,11 @@ END $$;
 
 COMMENT ON COLUMN public.conversations.ai_pending_draft_source IS
   'Migration 432: who wrote ai_pending_draft: hold (TypeSafe held the bot reply, 077) or owner_wait (the owner had not answered). NULL = before 432, read as hold. Cleared with the draft.';
+
+-- Like the other draft columns (077), so the draft route can put back
+-- the label of a draft it claimed when the send certainly failed; the
+-- CHECK keeps it to hold / owner_wait.
+GRANT UPDATE (ai_pending_draft_source) ON TABLE public.conversations TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.ai_pending_draft_source_clear()
 RETURNS trigger

@@ -2,7 +2,7 @@
 --
 -- ai_configs.owner_draft_minutes takes NULL or 5..1440 and members read
 -- it; conversations.ai_pending_draft_source takes NULL, 'hold' or
--- 'owner_wait', members read it and no client writes it; usage mode
+-- 'owner_wait', members read and write it (the draft route restores it); usage mode
 -- 'owner_draft' and bell type 'ai_owner_draft' are accepted, and the
 -- bell opens the chat. ai_owner_draft_candidates (service role only)
 -- answers an owned chat whose customer waited from their FIRST
@@ -14,7 +14,8 @@
 -- the limit clamped to 1..100, bad arguments give nothing.
 -- ai_owner_draft_store (service role only) gives each of its answers
 -- and never overwrites a held draft; a staff message clears an
--- 'owner_wait' draft and no other; clearing a draft clears its source.
+-- 'owner_wait' draft and no other; clearing a draft clears its source, and a restore
+-- that sets it back keeps it until a staff message clears it.
 --
 -- ONE statement, as verify-case-agents.sql: the fixtures (aod432-) are
 -- rolled back by a sentinel exception and the collected results
@@ -361,13 +362,28 @@ BEGIN
     (SELECT ai_pending_draft_source FROM conversations WHERE id = c_hold) = 'owner_wait',
     'setting a draft with a source lost the source');
 
+  -- ---------- 8b. the draft route's claim, restore and a later reply ----------
+  UPDATE conversations SET ai_pending_draft = 'R', ai_pending_draft_at = t0, ai_pending_draft_source = 'owner_wait' WHERE id = c_s4;
+  UPDATE conversations SET ai_pending_draft = NULL, ai_pending_draft_at = NULL WHERE id = c_s4;
+  n := n + 1; failed := failed || pg_temp.od_ok(
+    (SELECT ai_pending_draft_source IS NULL FROM conversations WHERE id = c_s4),
+    'the claim left the draft source');
+  UPDATE conversations SET ai_pending_draft = 'R', ai_pending_draft_at = t0, ai_pending_draft_source = 'owner_wait' WHERE id = c_s4;
+  n := n + 1; failed := failed || pg_temp.od_ok(
+    (SELECT ai_pending_draft = 'R' AND ai_pending_draft_source = 'owner_wait' FROM conversations WHERE id = c_s4),
+    'the restore lost the draft source');
+  PERFORM pg_temp.od_msg(c_s4, 'agent', t0 + interval '1 minute');
+  n := n + 1; failed := failed || pg_temp.od_ok(
+    (SELECT ai_pending_draft IS NULL AND ai_pending_draft_source IS NULL FROM conversations WHERE id = c_s4),
+    'a staff reply left the restored owner draft');
+
   -- ---------- 9. grants ----------
   n := n + 1; failed := failed || pg_temp.od_ok(
     has_column_privilege('authenticated', 'public.conversations', 'ai_pending_draft_source', 'SELECT')
-    AND NOT has_column_privilege('authenticated', 'public.conversations', 'ai_pending_draft_source', 'UPDATE')
+    AND has_column_privilege('authenticated', 'public.conversations', 'ai_pending_draft_source', 'UPDATE')
     AND NOT has_column_privilege('anon', 'public.conversations', 'ai_pending_draft_source', 'UPDATE')
     AND has_column_privilege('authenticated', 'public.ai_configs', 'owner_draft_minutes', 'SELECT'),
-    'members cannot read the new columns, or a client can write the draft source');
+    'members cannot read the new columns, or a member cannot write the draft source');
   n := n + 1; failed := failed || pg_temp.od_ok(
     NOT has_function_privilege('anon', 'public.ai_owner_draft_candidates(uuid, timestamptz, integer, integer)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.ai_owner_draft_candidates(uuid, timestamptz, integer, integer)', 'EXECUTE')
