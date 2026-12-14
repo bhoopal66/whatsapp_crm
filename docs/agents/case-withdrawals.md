@@ -47,6 +47,22 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
 - **Moves:** answering the last feedback question moves feedback →
   awaiting_leader in SQL; interview → feedback happens only when the agent
   writes the feedback questions (one transaction).
+- **Re-ask:** an OPEN question is one neither answered nor superseded
+  (`superseded_at`), everywhere (completion, `case_my_questions`, the
+  claim, the pile-up rule). `case_withdrawal_agent_work` (plpgsql,
+  VOLATILE, every minute) first supersedes a feedback question whose person
+  can no longer read the case or is deactivated and puts the same question
+  to the case's current RO (agent) or team leader (`cwa_leader_of`), if
+  there is one, someone else, live and able to read the case; then moves
+  a feedback request whose questions are all answered or superseded to
+  awaiting_leader. Locks question then request (as `case_question_answer`),
+  `SKIP LOCKED`, conditions re-read under the lock. Interview questions are
+  not re-asked.
+- **Deactivated staff:** `cwa_leader_of` returns only a live leader;
+  `case_followup_record` asks only a live member who can read the case;
+  `case_questions_claim_notify` claims no question to a deactivated member
+  or someone who cannot read the case (414 numbers stay on deactivation):
+  no WhatsApp, the question stays on screen.
 - **Daily run:** the run's day (`private.cwa_run_day`, Dubai wall clock)
   is today once `run_at` has passed, else yesterday (a late `run_at` runs
   past midnight); due until that day's `run_at` + 3 h, unless
@@ -68,7 +84,9 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   WhatsApp per person per run (case labels via `questionLabel`, at most
   `QUESTION_LIST_MAX`, never question or customer text); a send that is
   not `sent` gives the claim back through `case_questions_notify_failed`
-  (clears `notified_at`, counts the attempt). A person without a number
+  (clears `notified_at`, counts the attempt); a WhatsApp the gateway
+  reported as failed but that went out may so be resent (at most 5 tries).
+  A person without a number
   is skipped, not given back. Sent through `sendStaffAlert` (free text, no
   template) on the workspace's `channel_id`, which
   `case_followup_settings_set` accepts only as a company, non-Meta

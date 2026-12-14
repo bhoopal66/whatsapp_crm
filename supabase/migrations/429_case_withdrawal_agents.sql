@@ -152,6 +152,12 @@ CREATE INDEX IF NOT EXISTS case_agent_questions_notify_idx
 -- gives the claim back and counts it; the claim skips a question after 5.
 ALTER TABLE public.case_agent_questions
   ADD COLUMN IF NOT EXISTS notify_attempts integer NOT NULL DEFAULT 0;
+-- A feedback question whose person can no longer read the case (moved off
+-- it, or deactivated) is superseded by case_withdrawal_agent_work and put
+-- to the case's current RO or team leader instead. An OPEN question is
+-- one neither answered nor superseded, everywhere in this file.
+ALTER TABLE public.case_agent_questions
+  ADD COLUMN IF NOT EXISTS superseded_at timestamptz NULL;
 
 -- Per workspace; off until an owner/admin switches it on.
 CREATE TABLE IF NOT EXISTS public.case_followup_settings (
@@ -187,11 +193,15 @@ REVOKE ALL ON public.case_withdrawal_requests, public.case_followup_checks,
 -- ------------------------------------------------------------
 CREATE SCHEMA IF NOT EXISTS private;
 
--- The team leader of the case's agent (first team, by name), or NULL.
+-- The team leader of the case's agent (first team, by name, whose leader
+-- is a live member of the account: a deactivated leader is never asked),
+-- or NULL.
 CREATE OR REPLACE FUNCTION private.cwa_leader_of(p_account uuid, p_agent uuid)
 RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT t.leader_user_id
     FROM public.team_members m JOIN public.teams t ON t.id = m.team_id
+    JOIN public.profiles lp ON lp.user_id = t.leader_user_id AND lp.account_id = p_account
+                           AND lp.deactivated_at IS NULL
    WHERE m.account_id = p_account AND t.account_id = p_account
      AND m.user_id = p_agent AND t.leader_user_id IS NOT NULL AND t.leader_user_id <> p_agent
    ORDER BY t.name LIMIT 1
@@ -285,7 +295,7 @@ BEGIN
                'id', q.id, 'purpose', q.purpose, 'asked_role', q.asked_role,
                'asked_user', q.asked_user, 'asked_name', p.full_name,
                'question', q.question, 'answer', q.answer, 'answered_at', q.answered_at,
-               'created_at', q.created_at) ORDER BY q.created_at)
+               'superseded_at', q.superseded_at, 'created_at', q.created_at) ORDER BY q.created_at)
         FROM public.case_agent_questions q
         LEFT JOIN public.profiles p ON p.user_id = q.asked_user AND p.account_id = q.account_id
        WHERE q.request_id = r.id), '[]'::jsonb),
@@ -295,7 +305,7 @@ BEGIN
                ORDER BY f.check_date DESC LIMIT 14) f), '[]'::jsonb));
 END $$;
 
--- Every unanswered question put to the caller in their active workspace.
+-- Every open question put to the caller in their active workspace.
 CREATE OR REPLACE FUNCTION public.case_my_questions(p_actor uuid, p_account uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -309,7 +319,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
     JOIN public.cases c ON c.id = q.case_id
     LEFT JOIN public.submission_groups g ON g.id = c.group_id
     LEFT JOIN public.case_followup_checks f ON f.id = q.check_id
-   WHERE q.account_id = p_account AND q.asked_user = p_actor AND q.answered_at IS NULL
+   WHERE q.account_id = p_account AND q.asked_user = p_actor
+     AND q.answered_at IS NULL AND q.superseded_at IS NULL
      AND coalesce(public.case_can_read(q.case_id, p_actor), false)
 $$;
 
@@ -323,8 +334,9 @@ DECLARE
   r public.case_withdrawal_requests%ROWTYPE;
 BEGIN
   SELECT * INTO q FROM public.case_agent_questions x WHERE x.id = p_question FOR UPDATE;
-  -- Asked, and still able to read the case (someone taken off it cannot answer).
-  IF q.id IS NULL OR q.asked_user <> p_actor
+  -- Asked, still able to read the case (someone taken off it cannot
+  -- answer) and not superseded (put to someone else since).
+  IF q.id IS NULL OR q.asked_user <> p_actor OR q.superseded_at IS NOT NULL
      OR NOT coalesce(public.case_can_read(q.case_id, p_actor), false) THEN
     RAISE EXCEPTION 'question % not found', p_question USING ERRCODE = 'no_data_found', HINT = 'QUESTION_NOT_FOUND';
   END IF;
@@ -338,7 +350,8 @@ BEGIN
   END IF;
   UPDATE public.case_agent_questions x SET answer = btrim(p_answer), answered_at = now() WHERE x.id = q.id;
   IF r.id IS NOT NULL AND r.state = 'feedback' AND NOT EXISTS (
-       SELECT 1 FROM public.case_agent_questions y WHERE y.request_id = r.id AND y.answered_at IS NULL) THEN
+       SELECT 1 FROM public.case_agent_questions y WHERE y.request_id = r.id
+          AND y.answered_at IS NULL AND y.superseded_at IS NULL) THEN
     UPDATE public.case_withdrawal_requests x SET state = 'awaiting_leader', updated_at = now() WHERE x.id = r.id;
   END IF;
 END $$;
@@ -512,11 +525,88 @@ $$;
 -- Requests the agents still have to work on: interview without questions,
 -- interview with every coordinator question answered, feedback without
 -- questions.
+--
+-- First (the cron calls this every minute) the re-ask sweep: a feedback
+-- question whose person can no longer read the case or is deactivated is
+-- superseded and the same question put to the case's CURRENT RO (agent) or
+-- team leader for that role, when there is one, it is someone else, and
+-- they are a live member who can read the case. Then a feedback request
+-- whose questions are all answered or superseded moves to awaiting_leader
+-- (no answer would ever move it). Locks as case_question_answer: the
+-- question, then its request; a row another transaction holds is left to
+-- the next run (SKIP LOCKED), and each condition is read again under the
+-- lock.
 CREATE OR REPLACE FUNCTION public.case_withdrawal_agent_work(p_limit integer DEFAULT 20)
 RETURNS TABLE (request_id uuid, account_id uuid, case_id uuid, state text, step text,
                reason text, agent_id uuid, coordinator_id uuid, leader_id uuid,
                requested_by uuid, contact_id uuid)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+#variable_conflict use_column
+DECLARE
+  v_qid uuid;
+  v_rid uuid;
+  v_q public.case_agent_questions%ROWTYPE;
+  v_c public.cases%ROWTYPE;
+  v_new uuid;
+BEGIN
+  FOR v_qid IN
+    SELECT x.id FROM public.case_agent_questions x
+      JOIN public.case_withdrawal_requests y ON y.id = x.request_id
+     WHERE y.state = 'feedback' AND x.purpose = 'withdrawal_feedback'
+       AND x.answered_at IS NULL AND x.superseded_at IS NULL
+       AND (NOT coalesce(public.case_can_read(x.case_id, x.asked_user), false)
+            OR NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.user_id = x.asked_user
+                            AND p.account_id = x.account_id AND p.deactivated_at IS NULL))
+     ORDER BY x.created_at
+     LIMIT 200
+  LOOP
+    SELECT * INTO v_q FROM public.case_agent_questions x WHERE x.id = v_qid FOR UPDATE SKIP LOCKED;
+    CONTINUE WHEN v_q.id IS NULL OR v_q.answered_at IS NOT NULL OR v_q.superseded_at IS NOT NULL;
+    PERFORM 1 FROM public.case_withdrawal_requests y
+     WHERE y.id = v_q.request_id AND y.state = 'feedback' FOR UPDATE SKIP LOCKED;
+    CONTINUE WHEN NOT FOUND;
+    CONTINUE WHEN coalesce(public.case_can_read(v_q.case_id, v_q.asked_user), false)
+              AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.user_id = v_q.asked_user
+                           AND p.account_id = v_q.account_id AND p.deactivated_at IS NULL);
+    UPDATE public.case_agent_questions x SET superseded_at = now() WHERE x.id = v_q.id;
+    SELECT * INTO v_c FROM public.cases x WHERE x.id = v_q.case_id;
+    v_new := CASE v_q.asked_role
+               WHEN 'agent' THEN v_c.agent_id
+               WHEN 'team_lead' THEN private.cwa_leader_of(v_c.account_id, v_c.agent_id)
+             END;
+    IF v_new IS NOT NULL AND v_new <> v_q.asked_user
+       AND coalesce(public.case_can_read(v_q.case_id, v_new), false)
+       AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.user_id = v_new
+                    AND p.account_id = v_q.account_id AND p.deactivated_at IS NULL)
+       AND NOT EXISTS (SELECT 1 FROM public.case_agent_questions o
+                        WHERE o.request_id = v_q.request_id AND o.asked_user = v_new
+                          AND o.asked_role = v_q.asked_role
+                          AND o.answered_at IS NULL AND o.superseded_at IS NULL) THEN
+      INSERT INTO public.case_agent_questions (account_id, case_id, request_id, purpose, asked_user, asked_role, question)
+      VALUES (v_q.account_id, v_q.case_id, v_q.request_id, v_q.purpose, v_new, v_q.asked_role, v_q.question);
+    END IF;
+    UPDATE public.case_withdrawal_requests y SET updated_at = now() WHERE y.id = v_q.request_id;
+  END LOOP;
+
+  FOR v_rid IN
+    SELECT y.id FROM public.case_withdrawal_requests y
+     WHERE y.state = 'feedback'
+       AND EXISTS (SELECT 1 FROM public.case_agent_questions x
+                    WHERE x.request_id = y.id AND x.purpose = 'withdrawal_feedback')
+       AND NOT EXISTS (SELECT 1 FROM public.case_agent_questions x
+                        WHERE x.request_id = y.id AND x.answered_at IS NULL AND x.superseded_at IS NULL)
+     LIMIT 200
+  LOOP
+    PERFORM 1 FROM public.case_withdrawal_requests y
+     WHERE y.id = v_rid AND y.state = 'feedback' FOR UPDATE SKIP LOCKED;
+    CONTINUE WHEN NOT FOUND;
+    UPDATE public.case_withdrawal_requests y SET state = 'awaiting_leader', updated_at = now()
+     WHERE y.id = v_rid AND y.state = 'feedback'
+       AND NOT EXISTS (SELECT 1 FROM public.case_agent_questions x
+                        WHERE x.request_id = y.id AND x.answered_at IS NULL AND x.superseded_at IS NULL);
+  END LOOP;
+
+  RETURN QUERY
   SELECT r.id, r.account_id, r.case_id, r.state,
          CASE
            WHEN r.state = 'interview' AND NOT EXISTS (SELECT 1 FROM public.case_agent_questions q WHERE q.request_id = r.id)
@@ -531,12 +621,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
     LEFT JOIN public.submission_groups g ON g.id = c.group_id
    WHERE (r.state = 'interview'
           AND (NOT EXISTS (SELECT 1 FROM public.case_agent_questions q WHERE q.request_id = r.id)
-               OR NOT EXISTS (SELECT 1 FROM public.case_agent_questions q WHERE q.request_id = r.id AND q.answered_at IS NULL)))
+               OR NOT EXISTS (SELECT 1 FROM public.case_agent_questions q WHERE q.request_id = r.id
+                               AND q.answered_at IS NULL AND q.superseded_at IS NULL)))
       OR (r.state = 'feedback' AND NOT EXISTS (SELECT 1 FROM public.case_agent_questions q
                                                 WHERE q.request_id = r.id AND q.purpose = 'withdrawal_feedback'))
    ORDER BY r.updated_at
-   LIMIT greatest(1, least(coalesce(p_limit, 20), 100))
-$$;
+   LIMIT greatest(1, least(coalesce(p_limit, 20), 100));
+END $$;
 
 -- The coordinator's recent chat with the case's customer (text only, oldest
 -- first, at most 60): messages in the contact's conversations, from the
@@ -590,7 +681,8 @@ BEGIN
   ELSIF p_step = 'ask_feedback' THEN
     IF r.state NOT IN ('interview', 'feedback')
        OR EXISTS (SELECT 1 FROM public.case_agent_questions q WHERE q.request_id = r.id AND q.purpose = 'withdrawal_feedback')
-       OR EXISTS (SELECT 1 FROM public.case_agent_questions q WHERE q.request_id = r.id AND q.answered_at IS NULL) THEN
+       OR EXISTS (SELECT 1 FROM public.case_agent_questions q WHERE q.request_id = r.id
+                   AND q.answered_at IS NULL AND q.superseded_at IS NULL) THEN
       RETURN 0;
     END IF;
     v_purpose := 'withdrawal_feedback';
@@ -758,12 +850,18 @@ BEGIN
   SELECT p_account, p_case, v_id, e->>'purpose', (e->>'user')::uuid, e->>'role', left(btrim(e->>'question'), 1000)
     FROM jsonb_array_elements(coalesce(p_questions, '[]'::jsonb)) e
    WHERE e->>'user' IS NOT NULL AND char_length(btrim(coalesce(e->>'question', ''))) >= 5
+     -- Only a live member who can read the case is asked (a deactivated RO
+     -- or leader gets no new question; their number is not removed).
+     AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.user_id = (e->>'user')::uuid
+                  AND p.account_id = p_account AND p.deactivated_at IS NULL)
+     AND coalesce(public.case_can_read(p_case, (e->>'user')::uuid), false)
      -- No pile-up: a person who still has an unanswered daily question on
      -- this case is not asked again until they answer it.
      AND NOT (e->>'purpose' IN ('daily_followup', 'no_contact') AND EXISTS (
            SELECT 1 FROM public.case_agent_questions o
             WHERE o.account_id = p_account AND o.case_id = p_case
-              AND o.asked_user = (e->>'user')::uuid AND o.answered_at IS NULL
+              AND o.asked_user = (e->>'user')::uuid
+              AND o.answered_at IS NULL AND o.superseded_at IS NULL
               AND o.purpose IN ('daily_followup', 'no_contact')));
   RETURN QUERY SELECT v_id, true;
 END $$;
@@ -772,18 +870,25 @@ END $$;
 -- and the name; marked notified by the claim (at most once per question).
 -- Only questions of the last 24 hours (switching the follow-up on later
 -- does not send a backlog) and with fewer than 5 failed sends; a send that
--- did not go out is given back by case_questions_notify_failed.
+-- did not go out is given back by case_questions_notify_failed. Never to a
+-- deactivated member (414 numbers stay on deactivation) or someone who can
+-- no longer read the case: such a question is not claimed (no WhatsApp; it
+-- stays on screen), nor a superseded one.
 CREATE OR REPLACE FUNCTION public.case_questions_claim_notify(p_account uuid, p_limit integer DEFAULT 50)
 RETURNS TABLE (question_id uuid, asked_user uuid, full_name text, phone text, purpose text,
                question text, case_id uuid, submission_ref text)
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
   WITH picked AS (
     SELECT q.id FROM public.case_agent_questions q
-     WHERE q.account_id = p_account AND q.notified_at IS NULL AND q.answered_at IS NULL
+     WHERE q.account_id = p_account AND q.notified_at IS NULL
+       AND q.answered_at IS NULL AND q.superseded_at IS NULL
        AND q.created_at > now() - interval '24 hours' AND q.notify_attempts < 5
+       AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.user_id = q.asked_user
+                    AND p.account_id = q.account_id AND p.deactivated_at IS NULL)
+       AND coalesce(public.case_can_read(q.case_id, q.asked_user), false)
      ORDER BY q.created_at
      LIMIT greatest(1, least(coalesce(p_limit, 50), 200))
-     FOR UPDATE SKIP LOCKED
+     FOR UPDATE OF q SKIP LOCKED
   ), marked AS (
     UPDATE public.case_agent_questions q SET notified_at = now()
       FROM picked WHERE q.id = picked.id
