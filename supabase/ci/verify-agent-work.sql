@@ -61,7 +61,7 @@ DECLARE
   p7       UUID;
   p8       UUID;
   p9       UUID;
-  hx       TEXT := repeat('ab', 32);
+  hx       TEXT := repeat('ab', 32);  -- p1's hash; every other open proposal on case k has its own (430: one open per agent, case and hash)
   r        TEXT;
   j        JSONB;
   n        INT := 0;
@@ -138,7 +138,7 @@ BEGIN
                                           case_id, reason, assignee_user_id, status, created_at, expires_at,
                                           decided_by, decided_at)
       SELECT p_account, 'case_agent', p_tool, jsonb_build_object('u', g),
-             encode(sha256(convert_to(p_tool || 'u' || g::text, 'UTF8')), 'hex'), 'case', p_case, p_case,
+             encode(sha256(convert_to(p_tool || 'u' || p_status || g::text, 'UTF8')), 'hex'), 'case', p_case, p_case,
              'aw428 seed unrun', p_who, p_status,
              now() - p_ago - interval '1 hour', now() - p_ago + interval '1 day', p_who, now() - p_ago
         FROM generate_series(1, p_n) g
@@ -277,15 +277,15 @@ BEGIN
     a_acct, hx, k, k, u_amk));
   n := n + 1; failed := failed || pg_temp.aw_ok(r LIKE 'ERROR 23514%', 'args that are not an object were taken (' || r || ')');
 
-  p2 := agent_proposal_create(a_acct, 'case_agent', 'case_move_stage', '{}'::jsonb, hx, 'case', k, k, 'p2', u_amk);
-  p3 := agent_proposal_create(a_acct, 'case_agent', 'case_move_stage', '{}'::jsonb, hx, 'case', k, k, 'p3', u_amk);
-  p4 := agent_proposal_create(a_acct, 'case_agent', 'case_add_note', '{}'::jsonb, hx, 'case', k, k, 'p4', u_amk);
+  p2 := agent_proposal_create(a_acct, 'case_agent', 'case_move_stage', '{}'::jsonb, repeat('c2', 32), 'case', k, k, 'p2', u_amk);
+  p3 := agent_proposal_create(a_acct, 'case_agent', 'case_move_stage', '{}'::jsonb, repeat('c3', 32), 'case', k, k, 'p3', u_amk);
+  p4 := agent_proposal_create(a_acct, 'case_agent', 'case_add_note', '{}'::jsonb, repeat('c4', 32), 'case', k, k, 'p4', u_amk);
   -- No case, assigned to the other agent: only they (and admins) see it.
-  p5 := agent_proposal_create(a_acct, 'contact_agent', 'chat_set_tag', '{}'::jsonb, hx, 'contact', ct, NULL, 'p5', u_aoth);
+  p5 := agent_proposal_create(a_acct, 'contact_agent', 'chat_set_tag', '{}'::jsonb, repeat('c5', 32), 'contact', ct, NULL, 'p5', u_aoth);
   -- Proposed a week and a day ago, expired yesterday, never swept.
   INSERT INTO agent_proposals (account_id, agent, tool, args, action_hash, concept, record_id, case_id, reason,
                                assignee_user_id, created_at, expires_at)
-  VALUES (a_acct, 'case_agent', 'case_move_stage', '{}', hx, 'case', k, k, 'p6', u_amk,
+  VALUES (a_acct, 'case_agent', 'case_move_stage', '{}', repeat('c6', 32), 'case', k, k, 'p6', u_amk,
           now() - interval '8 days', now() - interval '1 day')
   RETURNING id INTO p6;
 
@@ -429,7 +429,7 @@ BEGIN
   -- claimable past its time, and the sweep expires it, decider kept.
   INSERT INTO agent_proposals (account_id, agent, tool, args, action_hash, concept, record_id, case_id, reason,
                                assignee_user_id, status, created_at, expires_at, decided_by, decided_at)
-  VALUES (a_acct, 'case_agent', 'case_add_note', '{}', hx, 'case', k, k, 'p7', u_amk, 'approved',
+  VALUES (a_acct, 'case_agent', 'case_add_note', '{}', repeat('c7', 32), 'case', k, k, 'p7', u_amk, 'approved',
           now() - interval '8 days', now() - interval '1 day', u_amk, now() - interval '2 days')
   RETURNING id INTO p7;
   r := pg_temp.aw_try('service_role', NULL, format('SELECT public.agent_proposal_claim(%L)::text', p7));
@@ -447,7 +447,7 @@ BEGIN
   -- ---------- 7c. an assignee who cannot read the case ----------
   -- u_aoth is a live agent of A who cannot read case k (section 5): as
   -- the assignee of a proposal on it they neither see nor decide it.
-  p8 := agent_proposal_create(a_acct, 'case_agent', 'case_move_stage', '{}'::jsonb, hx, 'case', k, k, 'p8', u_aoth);
+  p8 := agent_proposal_create(a_acct, 'case_agent', 'case_move_stage', '{}'::jsonb, repeat('c8', 32), 'case', k, k, 'p8', u_aoth);
   r := pg_temp.aw_try('authenticated', u_aoth, format(
     'SELECT count(*)::text FROM public.agent_proposals WHERE id = %L', p8));
   n := n + 1; failed := failed || pg_temp.aw_ok(r = '0', 'an assignee who cannot read the case sees its proposal (' || r || ')');
@@ -511,7 +511,7 @@ BEGIN
   -- active: A's proposals and trust are out of reach until A is active.
   INSERT INTO profiles (user_id, account_id, account_role, full_name, email, is_active)
   VALUES (u_bown, a_acct, 'admin', 'AW428 bown in A', 'aw428-bown@example.invalid', false);
-  p9 := agent_proposal_create(a_acct, 'case_agent', 'case_move_stage', '{}'::jsonb, hx, 'case', k, k, 'p9', u_amk);
+  p9 := agent_proposal_create(a_acct, 'case_agent', 'case_move_stage', '{}'::jsonb, repeat('c9', 32), 'case', k, k, 'p9', u_amk);
   r := pg_temp.aw_try('authenticated', u_bown, format(
     'SELECT count(*)::text FROM public.agent_proposals WHERE account_id = %L', a_acct));
   n := n + 1; failed := failed || pg_temp.aw_ok(r = '0', 'with B active, A''s proposals are read (' || r || ')');
