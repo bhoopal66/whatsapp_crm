@@ -6,6 +6,7 @@ const m = vi.hoisted(() => ({
   from: vi.fn(),
   rpc: vi.fn(),
   own: { data: null as unknown, error: null as unknown },
+  eqs: [] as [string, unknown][],
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => ({
@@ -21,13 +22,15 @@ const F = '22222222-2222-4222-8222-222222222222';
 
 const chain = () => {
   const q: Record<string, unknown> = {};
-  for (const k of ['select', 'eq']) q[k] = () => q;
+  q.select = () => q;
+  q.eq = (col: string, val: unknown) => (m.eqs.push([col, val]), q);
   q.maybeSingle = async () => m.own;
   return q;
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  m.eqs = [];
   m.own = { data: { id: F }, error: null };
   m.from.mockImplementation(chain);
   m.rpc.mockResolvedValue({
@@ -77,6 +80,18 @@ describe('POST /api/cases/[id]/change-checks/[findingId]/dismiss', () => {
     expect((await call()).status).toBe(404);
     expect(m.from).not.toHaveBeenCalled();
     expect(m.rpc).not.toHaveBeenCalled();
+  });
+
+  it('reads the finding only on this case of this workspace', async () => {
+    await call();
+    expect(m.from).toHaveBeenCalledWith('change_check_findings');
+    expect(m.eqs).toEqual(
+      expect.arrayContaining([
+        ['id', F],
+        ['account_id', 'a1'],
+        ['case_id', ID],
+      ])
+    );
   });
 
   it('is 404 for a finding that is not on this case', async () => {
