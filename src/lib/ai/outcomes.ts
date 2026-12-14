@@ -16,6 +16,13 @@ export type AiRouteSource = 'jev' | 'heuristic' | 'fixed';
 /** Why `conversations.ai_autoreply_disabled` is set. */
 export type AiPausedReason = 'take_over' | 'agent_reply' | 'handoff';
 
+/**
+ * `conversations.ai_pending_draft_source` (432, CHECKed there): TypeSafe
+ * held the bot's reply (077), or the chat's owner left the customer
+ * waiting. NULL in the row (a pre-432 or restored draft) reads as 'hold'.
+ */
+export type AiDraftSource = 'hold' | 'owner_wait';
+
 export const AI_DISPATCH_OUTCOMES = [
   /** The bot sent a reply. */
   'replied',
@@ -43,6 +50,12 @@ export const AI_DISPATCH_OUTCOMES = [
   'skipped_nothing',
   /** The dispatch failed. */
   'error',
+  /** 432: the AI wrote a draft for a chat's owner. */
+  'owner_draft_written',
+  /** 432: no owner draft was written (the reason is in the detail). */
+  'owner_draft_skipped',
+  /** 432: writing the owner draft failed. */
+  'owner_draft_failed',
 ] as const;
 
 /** The result of one auto-reply dispatch. */

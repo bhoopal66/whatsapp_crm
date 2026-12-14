@@ -51,6 +51,7 @@ export type AiBannerConversation = Pick<
   | 'ai_paused_at'
   | 'ai_pending_draft'
   | 'ai_pending_draft_at'
+  | 'ai_pending_draft_source'
   | 'ai_last_outcome'
   | 'ai_last_outcome_detail'
   | 'ai_last_outcome_at'
@@ -82,12 +83,15 @@ const RESUME_PATCH: AiBannerPatch = {
   ai_handoff_summary: null,
   ai_pending_draft: null,
   ai_pending_draft_at: null,
+  // 432's trigger clears the source with the draft.
+  ai_pending_draft_source: null,
   ai_attention_at: null,
 };
 // Acting on a held draft is acting on the chat: attention clears too.
 const DRAFT_CLEARED: AiBannerPatch = {
   ai_pending_draft: null,
   ai_pending_draft_at: null,
+  ai_pending_draft_source: null,
   ai_attention_at: null,
 };
 // Nobody knows whether it was sent: the route pins the chat again.
@@ -125,12 +129,15 @@ interface AiThreadBannerProps {
  * Inbox banner that surfaces + controls the AI auto-reply bot per
  * conversation (AI agent v2, migration 077). `aiBannerState()` picks
  * what it shows:
- *   - a held draft → the draft + [Send draft] [Edit] [Discard]
+ *   - a held draft, or one written for a waiting customer in a chat
+ *     its owner has not answered (432) → the draft + [Send draft]
+ *     [Edit] [Discard]
  *   - paused here → why (take over / agent reply / hand-off) + [Resume]
  *   - assigned → "AI is off while assigned" + [Resume AI]
  *   - active → "AI is replying" + [Take over], and a warning when its
  *     last dispatch left the customer unanswered
- * Renders nothing when the account has no auto-reply configured.
+ * Renders nothing when the account has no auto-reply configured, bar a
+ * stored draft while owner drafts are on (see `aiBannerState`).
  */
 export function AiThreadBanner({
   conversation: server,
@@ -204,16 +211,19 @@ export function AiThreadBanner({
     async (paused: boolean, replyNow = false) => {
       setBusy({ conv: conversationId, action: 'toggle' });
       try {
-        const res = await fetch(`/api/ai/autoreply/${encodeURIComponent(conversationId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          // "Take over" also assigns the thread to the acting agent.
-          body: JSON.stringify(
-            paused
-              ? { paused: true, assign_to_me: true }
-              : { paused: false, reply_now: replyNow }
-          ),
-        });
+        const res = await fetch(
+          `/api/ai/autoreply/${encodeURIComponent(conversationId)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            // "Take over" also assigns the thread to the acting agent.
+            body: JSON.stringify(
+              paused
+                ? { paused: true, assign_to_me: true }
+                : { paused: false, reply_now: replyNow }
+            ),
+          }
+        );
         const j = await res.json().catch(() => ({}));
         if (!res.ok) {
           toast.error(j?.error ?? t('updateError'));
@@ -253,17 +263,20 @@ export function AiThreadBanner({
           text: action === 'send' ? (text ?? serverDraft ?? '') : '',
         });
       try {
-        const res = await fetch(`/api/ai/pending-draft/${encodeURIComponent(conversationId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          // Which draft this is: the one on screen, not whichever is
-          // stored by the time the click arrives.
-          body: JSON.stringify({
-            action,
-            draft_at: draftAt,
-            ...(text ? { text } : {}),
-          }),
-        });
+        const res = await fetch(
+          `/api/ai/pending-draft/${encodeURIComponent(conversationId)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            // Which draft this is: the one on screen, not whichever is
+            // stored by the time the click arrives.
+            body: JSON.stringify({
+              action,
+              draft_at: draftAt,
+              ...(text ? { text } : {}),
+            }),
+          }
+        );
         const j = await res.json().catch(() => ({}));
         if (!res.ok) {
           const failure = draftFailure(res.status, j);
@@ -323,6 +336,7 @@ export function AiThreadBanner({
   const state = aiBannerState({
     autoReplyOn: !!status?.autoReplyOn,
     autoResumeMinutes: status?.autoResumeMinutes ?? null,
+    ownerDraftsOn: !!status?.ownerDraftsOn,
     conversation,
     lastAiReplyAt,
     lastMessageFromCustomer,
@@ -400,17 +414,25 @@ export function AiThreadBanner({
               {important}
               <ShieldAlert className="text-wa-teal h-3.5 w-3.5 flex-shrink-0" />
               <span className="text-wa-text font-medium">
-                {t('draftTitle')}
+                {state.source === 'owner_wait'
+                  ? t('ownerDraftTitle')
+                  : t('draftTitle')}
               </span>
             </div>
-            {state.reason && (
-              <ExpandableText
-                text={t('draftReason', { reason: state.reason })}
-                expanded={expanded}
-                onToggle={() => setExpandedKey(expanded ? null : textKey)}
-                moreLabel={t('showMore')}
-                lessLabel={t('showLess')}
-              />
+            {state.source === 'owner_wait' ? (
+              <p className="text-wa-text-secondary text-start">
+                {t('ownerDraftExplain')}
+              </p>
+            ) : (
+              state.reason && (
+                <ExpandableText
+                  text={t('draftReason', { reason: state.reason })}
+                  expanded={expanded}
+                  onToggle={() => setExpandedKey(expanded ? null : textKey)}
+                  moreLabel={t('showMore')}
+                  lessLabel={t('showLess')}
+                />
+              )
             )}
             {editText === null ? (
               <blockquote className="border-wa-teal bg-wa-panel text-wa-text max-h-48 overflow-y-auto rounded-e border-s-2 px-2.5 py-1.5 break-words whitespace-pre-wrap">

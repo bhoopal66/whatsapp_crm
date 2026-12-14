@@ -22,6 +22,7 @@ function input(
   return {
     autoReplyOn: true,
     autoResumeMinutes: null,
+    ownerDraftsOn: false,
     lastAiReplyAt: null,
     lastMessageFromCustomer: false,
     ...rest,
@@ -57,6 +58,7 @@ describe('aiBannerState', () => {
       kind: 'draft',
       attention: false,
       draft: 'Your card ships tomorrow.',
+      source: 'hold',
       reason: 'Mentions a refund amount not in the knowledge base',
     });
   });
@@ -66,7 +68,85 @@ describe('aiBannerState', () => {
       kind: 'draft',
       attention: false,
       draft: 'Hi',
+      source: 'hold',
       reason: null,
+    });
+  });
+
+  describe('owner drafts (432)', () => {
+    const off = { autoReplyOn: false, ownerDraftsOn: false };
+
+    it('shows an owner draft with the auto-reply and owner drafts both off', () => {
+      expect(
+        aiBannerState(
+          input(
+            {
+              ai_pending_draft: 'Still with us?',
+              ai_pending_draft_source: 'owner_wait',
+              assigned_agent_id: 'agent-1',
+            },
+            off
+          )
+        )
+      ).toEqual({
+        kind: 'draft',
+        attention: false,
+        draft: 'Still with us?',
+        source: 'owner_wait',
+        reason: null,
+      });
+    });
+
+    it('shows a draft with no source while owner drafts are on, as a held draft', () => {
+      // The route's restore after a failed send: 432's trigger took the
+      // source with the claim, and the route may not write it back.
+      expect(
+        aiBannerState(
+          input(
+            { ai_pending_draft: 'Hi', ai_pending_draft_source: null },
+            { autoReplyOn: false, ownerDraftsOn: true }
+          )
+        )
+      ).toMatchObject({ kind: 'draft', draft: 'Hi', source: 'hold' });
+    });
+
+    it('keeps a held draft hidden with both off', () => {
+      expect(
+        aiBannerState(
+          input(
+            { ai_pending_draft: 'Hi', ai_pending_draft_source: 'hold' },
+            off
+          )
+        )
+      ).toEqual({ kind: 'hidden' });
+    });
+
+    it('reads a NULL source as a held draft', () => {
+      expect(
+        aiBannerState(
+          input({ ai_pending_draft: 'Hi', ai_pending_draft_source: null })
+        )
+      ).toMatchObject({ kind: 'draft', source: 'hold' });
+    });
+
+    it('keeps the rest of the banner on the auto-reply switch', () => {
+      expect(
+        aiBannerState(
+          input(
+            { ai_autoreply_disabled: true, assigned_agent_id: 'agent-1' },
+            { autoReplyOn: false, ownerDraftsOn: true }
+          )
+        )
+      ).toEqual({ kind: 'hidden' });
+    });
+
+    it('notices a change of source in the snapshot', () => {
+      expect(
+        bannerSnapshot({
+          ai_pending_draft: 'Hi',
+          ai_pending_draft_source: 'owner_wait',
+        })
+      ).not.toBe(bannerSnapshot({ ai_pending_draft: 'Hi' }));
     });
   });
 
@@ -263,7 +343,13 @@ describe('aiBannerState attention (migration 078)', () => {
   it('flags a held draft, which keeps its own state', () => {
     expect(
       aiBannerState(input({ ai_attention_at: at, ai_pending_draft: 'Hi' }))
-    ).toEqual({ kind: 'draft', draft: 'Hi', reason: null, attention: true });
+    ).toEqual({
+      kind: 'draft',
+      draft: 'Hi',
+      source: 'hold',
+      reason: null,
+      attention: true,
+    });
   });
 
   it('flags the assigned and active states too', () => {

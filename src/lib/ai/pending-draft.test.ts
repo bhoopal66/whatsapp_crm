@@ -44,7 +44,27 @@ describe('draftFailure', () => {
       draft: {
         ai_pending_draft: 'Newer',
         ai_pending_draft_at: '2026-10-09T07:00:00Z',
+        ai_pending_draft_source: null,
       },
+    });
+  });
+
+  it('carries the held draft’s source through, and nothing else (432)', () => {
+    const changed = (source: unknown) =>
+      draftFailure(409, {
+        code: 'draft_changed',
+        ai_pending_draft: 'Newer',
+        ai_pending_draft_at: '2026-10-09T07:00:00Z',
+        ai_pending_draft_source: source,
+      });
+    expect(changed('owner_wait')).toMatchObject({
+      draft: { ai_pending_draft_source: 'owner_wait' },
+    });
+    expect(changed('hold')).toMatchObject({
+      draft: { ai_pending_draft_source: 'hold' },
+    });
+    expect(changed('bogus')).toMatchObject({
+      draft: { ai_pending_draft_source: null },
     });
   });
 
