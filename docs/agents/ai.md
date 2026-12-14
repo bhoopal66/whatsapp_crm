@@ -116,7 +116,9 @@ panel. The list, as 420 last restated it: `auto_reply`, `draft`,
 minute into `cost_usd` by `TRANSCRIBE_PRICES` in `lib/pbx/transcribe.ts`),
 `brain_test`, `call_review` (automatic call reviews), `staff_assist`
 (the staff assistant in the command bar, its own switch
-`inbox_assistant_settings.staff_assistant_enabled`). The bubble text never gets `dir="auto"`, because the time overlay
+`inbox_assistant_settings.staff_assistant_enabled`); 429 appends
+`case_withdrawal` (the withdrawal interview's questions, with no
+conversation id). The bubble text never gets `dir="auto"`, because the time overlay
 reserves room at the end of the last line; the composer textarea does
 get it. Anything under a bubble goes after the reactions chip, which
 overlaps the bubble (`-mt-1.5`).
