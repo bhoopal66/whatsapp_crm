@@ -18,8 +18,19 @@
 -- RLS with no client grant, every 429 function is the service role's
 -- only, the private helpers nobody's.
 --
--- The settings row is written directly, not through
--- case_followup_settings_set, whose checks change separately.
+-- The notifier and the settings: case_followup_settings_set refuses a Meta
+-- number, a personal number and a bank-guest digest person and takes a
+-- company linked-device number; case_followup_record does not put a second
+-- daily_followup / no_contact question to a person with one open on the
+-- case (abroad_return still asked) and asks no deactivated member;
+-- case_followup_due names no deactivated leader; case_questions_claim_notify
+-- skips a question 25 h old, one with 5 attempts, one to a person moved off
+-- the case and one to a deactivated member, and claims a fresh one once;
+-- case_questions_notify_failed gives the claim back and counts it. Re-ask:
+-- case_withdrawal_agent_work supersedes the feedback question of an RO or
+-- leader moved off the case and puts it to the current one, and moves a
+-- request whose questions are all answered or superseded to
+-- awaiting_leader.
 --
 -- ONE statement, as verify-change-checks.sql: the fixtures (verify-cw-)
 -- are rolled back by a sentinel exception and the collected results
@@ -34,6 +45,24 @@ DECLARE
   u_agent  UUID := '00000000-0000-4000-8000-000000429004';
   u_coord  UUID := '00000000-0000-4000-8000-000000429005';
   u_agent2 UUID := '00000000-0000-4000-8000-000000429006';
+  u_lead2  UUID := '00000000-0000-4000-8000-000000429007';
+  u_guest  UUID := '00000000-0000-4000-8000-000000429008';
+  w_meta   UUID;
+  ct2      UUID;
+  grp2     UUID;
+  k2       UUID;
+  tm2      UUID;
+  req2     UUID;
+  q_a2     UUID;
+  q_l2     UUID;
+  q_n      UUID;
+  ck       UUID;
+  q_f1     UUID;
+  q_f2     UUID;
+  q_f3     UUID;
+  q_mv     UUID;
+  q_gone   UUID;
+  v_today  DATE := (now() AT TIME ZONE 'Asia/Dubai')::date;
   a_acct   UUID;
   w1       UUID;
   w_pn     UUID;
@@ -87,12 +116,14 @@ BEGIN
   INSERT INTO auth.users (id, email) VALUES
     (u_own, 'verify-cw-own@example.invalid'), (u_adm, 'verify-cw-adm@example.invalid'),
     (u_lead, 'verify-cw-lead@example.invalid'), (u_agent, 'verify-cw-agent@example.invalid'),
-    (u_coord, 'verify-cw-coord@example.invalid'), (u_agent2, 'verify-cw-agent2@example.invalid')
+    (u_coord, 'verify-cw-coord@example.invalid'), (u_agent2, 'verify-cw-agent2@example.invalid'),
+    (u_lead2, 'verify-cw-lead2@example.invalid'), (u_guest, 'verify-cw-guest@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_own;
   IF a_acct IS NULL THEN RAISE EXCEPTION 'fixture: auth.users trigger did not provision an account'; END IF;
   UPDATE profiles SET account_id = a_acct, account_role = 'admin' WHERE user_id = u_adm;
-  UPDATE profiles SET account_id = a_acct, account_role = 'team_leader' WHERE user_id = u_lead;
+  UPDATE profiles SET account_id = a_acct, account_role = 'team_leader' WHERE user_id IN (u_lead, u_lead2);
+  UPDATE profiles SET account_id = a_acct, account_role = 'bank_guest', bank_code = 'ENBD' WHERE user_id = u_guest;
   UPDATE profiles SET account_id = a_acct, account_role = 'agent' WHERE user_id IN (u_agent, u_coord, u_agent2);
   INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'verify-cw team', u_lead) RETURNING id INTO tm;
   INSERT INTO team_members (team_id, user_id, account_id) VALUES (tm, u_agent, a_acct);
@@ -298,6 +329,172 @@ BEGIN
   n := n + 1; failed := failed || pg_temp.cw_ok(
     NOT EXISTS (SELECT 1 FROM case_followup_claim_runs() c WHERE c.account_id = a_acct),
     'a finished day was claimed again');
+
+
+  -- ---------- the settings, through case_followup_settings_set ----------
+  INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
+  VALUES (u_own, a_acct, 'meta', 'VERIFY-CW-M1', 'x', 'connected', false) RETURNING id INTO w_meta;
+  r := pg_temp.cw_try(format('SELECT public.case_followup_settings_set(%L, %L, true, ''09:00'', 7, %L, NULL)::text',
+         u_own, a_acct, w_meta));
+  n := n + 1; failed := failed || pg_temp.cw_ok(r LIKE 'ERROR 23514: CHANNEL_NOT_USABLE%',
+    'settings took a Meta number (' || r || ')');
+  r := pg_temp.cw_try(format('SELECT public.case_followup_settings_set(%L, %L, true, ''09:00'', 7, %L, NULL)::text',
+         u_own, a_acct, w_pn));
+  n := n + 1; failed := failed || pg_temp.cw_ok(r LIKE 'ERROR 23514: CHANNEL_NOT_USABLE%',
+    'settings took a personal number (' || r || ')');
+  r := pg_temp.cw_try(format('SELECT public.case_followup_settings_set(%L, %L, true, ''09:00'', 7, %L, %L)::text',
+         u_own, a_acct, w1, u_guest));
+  n := n + 1; failed := failed || pg_temp.cw_ok(r LIKE 'ERROR 23514: DIGEST_NOT_MEMBER%',
+    'settings took a bank guest as the digest person (' || r || ')');
+  r := pg_temp.cw_try(format('SELECT public.case_followup_settings_set(%L, %L, true, ''09:00'', 7, %L, %L)::text',
+         u_own, a_acct, w1, u_lead));
+  n := n + 1; failed := failed || pg_temp.cw_ok(r NOT LIKE 'ERROR%',
+    'settings refused a company linked-device number (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    (SELECT channel_id = w1 AND digest_user_id = u_lead AND enabled FROM case_followup_settings WHERE account_id = a_acct),
+    'settings_set did not store the number and the digest person');
+
+  -- ---------- re-ask: a feedback question of someone moved off the case ----------
+  INSERT INTO teams (account_id, name, leader_user_id) VALUES (a_acct, 'verify-cw team 2', u_lead2) RETURNING id INTO tm2;
+  INSERT INTO team_members (team_id, user_id, account_id) VALUES (tm2, u_agent2, a_acct);
+  INSERT INTO contacts (account_id, user_id, phone, name)
+  VALUES (a_acct, u_agent, '971500429002', 'verify-cw 2') RETURNING id INTO ct2;
+  grp2 := (SELECT x.group_id FROM sg_open(a_acct, 'VERIFY-CW-2', ct2, w1, 'case 2', NULL,
+             jsonb_build_array(jsonb_build_object('user_id', u_agent, 'label', 'agent')), NULL) x);
+  k2 := (SELECT x.case_id FROM case_open(grp2, 'ENBD', NULL, 'Card', NULL, NULL) x);
+  IF k2 IS NULL THEN RAISE EXCEPTION 'fixture: the second case was not opened'; END IF;
+  UPDATE cases SET coordinator_id = u_coord WHERE id = k2;
+  req2 := public.case_withdrawal_open(u_adm, k2, 'customer moved abroad for good');
+  PERFORM public.case_withdrawal_agent_ask(req2, 'ask_coordinator',
+    jsonb_build_array(jsonb_build_object('role', 'coordinator', 'user', u_coord, 'question', 'Why does the customer withdraw?')));
+  PERFORM public.case_question_answer(u_coord,
+    (SELECT id FROM case_agent_questions WHERE request_id = req2 AND asked_user = u_coord), 'they moved abroad');
+  PERFORM public.case_withdrawal_agent_ask(req2, 'ask_feedback', jsonb_build_array(
+    jsonb_build_object('role', 'agent', 'user', u_agent, 'question', 'Did you speak to the customer (2)?'),
+    jsonb_build_object('role', 'team_lead', 'user', u_lead, 'question', 'Do you agree with the withdrawal (2)?')));
+  SELECT id INTO q_a2 FROM case_agent_questions WHERE request_id = req2 AND asked_user = u_agent;
+  SELECT id INTO q_l2 FROM case_agent_questions WHERE request_id = req2 AND asked_user = u_lead;
+  r := pg_temp.cw_try('SELECT count(*)::text FROM public.case_withdrawal_agent_work(100)');
+  n := n + 1; failed := failed || pg_temp.cw_ok(r NOT LIKE 'ERROR%', 'agent_work failed (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    NOT EXISTS (SELECT 1 FROM case_agent_questions WHERE request_id = req2 AND superseded_at IS NOT NULL),
+    'agent_work superseded a question whose person can still read the case');
+
+  UPDATE cases SET agent_id = u_agent2 WHERE id = k2;
+  r := pg_temp.cw_try('SELECT count(*)::text FROM public.case_withdrawal_agent_work(100)');
+  n := n + 1; failed := failed || pg_temp.cw_ok(r NOT LIKE 'ERROR%', 'agent_work failed after the move (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    (SELECT superseded_at IS NOT NULL FROM case_agent_questions WHERE id = q_a2)
+    AND (SELECT superseded_at IS NOT NULL FROM case_agent_questions WHERE id = q_l2),
+    'the feedback questions of an RO and a leader moved off the case were not superseded');
+  SELECT id INTO q_n FROM case_agent_questions
+   WHERE request_id = req2 AND asked_user = u_agent2 AND asked_role = 'agent'
+     AND answered_at IS NULL AND superseded_at IS NULL;
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    q_n IS NOT NULL AND (SELECT question FROM case_agent_questions WHERE id = q_n) = 'Did you speak to the customer (2)?',
+    'the RO''s feedback question was not put to the case''s current RO');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    EXISTS (SELECT 1 FROM case_agent_questions WHERE request_id = req2 AND asked_user = u_lead2
+             AND asked_role = 'team_lead' AND answered_at IS NULL AND superseded_at IS NULL),
+    'the leader''s feedback question was not put to the current RO''s team leader');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    (SELECT state FROM case_withdrawal_requests WHERE id = req2) = 'feedback',
+    'the request left feedback with questions open');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    (SELECT public.case_my_questions(u_agent2, a_acct)) @> jsonb_build_array(jsonb_build_object('id', q_n)),
+    'the current RO does not see the re-asked question');
+  PERFORM public.case_withdrawal_agent_work(100);
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    (SELECT count(*) FROM case_agent_questions WHERE request_id = req2
+       AND answered_at IS NULL AND superseded_at IS NULL) = 2,
+    'a second sweep asked again');
+  r := pg_temp.cw_try(format('SELECT public.case_question_answer(%L, %L, %L)::text', u_agent2, q_n, 'yes, yesterday'));
+  n := n + 1; failed := failed || pg_temp.cw_ok(r NOT LIKE 'ERROR%', 'the current RO could not answer (' || r || ')');
+  -- The leader asked now leaves: superseded with nobody to ask (the team's
+  -- leader is the one deactivated), so the sweep moves the request on.
+  UPDATE profiles SET deactivated_at = now() WHERE user_id = u_lead2;
+  r := pg_temp.cw_try('SELECT count(*)::text FROM public.case_withdrawal_agent_work(100)');
+  n := n + 1; failed := failed || pg_temp.cw_ok(r NOT LIKE 'ERROR%', 'agent_work failed after the leader left (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    NOT EXISTS (SELECT 1 FROM case_agent_questions WHERE request_id = req2
+                 AND answered_at IS NULL AND superseded_at IS NULL),
+    'a deactivated leader''s feedback question is still open');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    (SELECT state FROM case_withdrawal_requests WHERE id = req2) = 'awaiting_leader',
+    'a request with every question answered or superseded is stuck in feedback');
+
+  -- ---------- follow-up: no deactivated leader, no pile-up ----------
+  UPDATE cases SET agent_id = u_agent2 WHERE id = k;
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    EXISTS (SELECT 1 FROM case_followup_due(a_acct, 0, v_today) d WHERE d.case_id = k AND d.leader_id IS NULL),
+    'case_followup_due named a deactivated team leader');
+  UPDATE cases SET agent_id = u_agent WHERE id = k;
+  r := pg_temp.cw_try(format('SELECT x.check_id::text FROM public.case_followup_record(%L, %L, %L, 9, ''none'', NULL, %L::jsonb) x',
+         a_acct, k, date '2030-01-01', jsonb_build_array(
+           jsonb_build_object('purpose', 'daily_followup', 'role', 'agent', 'user', u_agent, 'question', 'What have you done on this case?'),
+           jsonb_build_object('purpose', 'daily_followup', 'role', 'team_lead', 'user', u_lead, 'question', 'What has the RO done on this case?'),
+           jsonb_build_object('purpose', 'no_contact', 'role', 'agent', 'user', u_agent, 'question', 'Why was there no contact?'))));
+  n := n + 1; failed := failed || pg_temp.cw_ok(r NOT LIKE 'ERROR%', 'the first check was not recorded (' || r || ')');
+  ck := CASE WHEN r LIKE 'ERROR%' THEN NULL ELSE r::uuid END;
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    (SELECT count(*) FROM case_agent_questions WHERE check_id = ck) = 3, 'the first check did not ask its three questions');
+  r := pg_temp.cw_try(format('SELECT x.check_id::text FROM public.case_followup_record(%L, %L, %L, 10, ''none'', NULL, %L::jsonb) x',
+         a_acct, k, date '2030-01-02', jsonb_build_array(
+           jsonb_build_object('purpose', 'daily_followup', 'role', 'agent', 'user', u_agent, 'question', 'What have you done on this case?'),
+           jsonb_build_object('purpose', 'daily_followup', 'role', 'team_lead', 'user', u_lead, 'question', 'What has the RO done on this case?'),
+           jsonb_build_object('purpose', 'no_contact', 'role', 'agent', 'user', u_agent, 'question', 'Why was there no contact?'),
+           jsonb_build_object('purpose', 'abroad_return', 'role', 'agent', 'user', u_agent, 'question', 'The customer is back today: call them.'),
+           jsonb_build_object('purpose', 'abroad_return', 'role', 'team_lead', 'user', u_lead2, 'question', 'The customer is back today: check.'))));
+  n := n + 1; failed := failed || pg_temp.cw_ok(r NOT LIKE 'ERROR%', 'the second check was not recorded (' || r || ')');
+  ck := CASE WHEN r LIKE 'ERROR%' THEN NULL ELSE r::uuid END;
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    NOT EXISTS (SELECT 1 FROM case_agent_questions WHERE check_id = ck AND purpose IN ('daily_followup', 'no_contact')),
+    'case_followup_record asked a daily question of someone with one open on the case');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    EXISTS (SELECT 1 FROM case_agent_questions WHERE check_id = ck AND purpose = 'abroad_return' AND asked_user = u_agent),
+    'case_followup_record did not ask the abroad_return question');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    NOT EXISTS (SELECT 1 FROM case_agent_questions WHERE check_id = ck AND asked_user = u_lead2),
+    'case_followup_record asked a deactivated member');
+
+  -- ---------- the notifier's claim ----------
+  SELECT q.id INTO q_f1 FROM case_agent_questions q JOIN case_followup_checks f ON f.id = q.check_id
+   WHERE f.case_id = k AND f.check_date = '2030-01-01' AND q.asked_user = u_agent AND q.purpose = 'daily_followup';
+  SELECT q.id INTO q_f2 FROM case_agent_questions q JOIN case_followup_checks f ON f.id = q.check_id
+   WHERE f.case_id = k AND f.check_date = '2030-01-01' AND q.asked_user = u_lead;
+  SELECT q.id INTO q_f3 FROM case_agent_questions q JOIN case_followup_checks f ON f.id = q.check_id
+   WHERE f.case_id = k AND f.check_date = '2030-01-01' AND q.purpose = 'no_contact';
+  UPDATE case_agent_questions SET created_at = now() - interval '25 hours' WHERE id = q_f2;
+  UPDATE case_agent_questions SET notify_attempts = 5 WHERE id = q_f3;
+  -- Written directly: one to an active member moved off the case, one to a
+  -- deactivated member (414 numbers stay on deactivation).
+  INSERT INTO case_agent_questions (account_id, case_id, check_id, purpose, asked_user, asked_role, question)
+  VALUES (a_acct, k, ck, 'daily_followup', u_agent2, 'agent', 'What have you done on this case?') RETURNING id INTO q_mv;
+  INSERT INTO case_agent_questions (account_id, case_id, check_id, purpose, asked_user, asked_role, question)
+  VALUES (a_acct, k, ck, 'daily_followup', u_lead2, 'team_lead', 'What has the RO done on this case?') RETURNING id INTO q_gone;
+  r := pg_temp.cw_try(format('SELECT coalesce(string_agg(x.question_id::text, '',''), ''none'') FROM public.case_questions_claim_notify(%L, 200) x', a_acct));
+  n := n + 1; failed := failed || pg_temp.cw_ok(r NOT LIKE 'ERROR%' AND position(q_f1::text IN r) > 0,
+    'a fresh question was not claimed (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.cw_ok(position(q_f2::text IN r) = 0,
+    'a question 25 hours old was claimed');
+  n := n + 1; failed := failed || pg_temp.cw_ok(position(q_f3::text IN r) = 0,
+    'a question with 5 failed sends was claimed');
+  n := n + 1; failed := failed || pg_temp.cw_ok(position(q_mv::text IN r) = 0,
+    'a question to someone moved off the case was claimed');
+  n := n + 1; failed := failed || pg_temp.cw_ok(position(q_gone::text IN r) = 0,
+    'a question to a deactivated member was claimed');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    (SELECT notified_at IS NULL FROM case_agent_questions WHERE id = q_gone)
+    AND (SELECT notified_at IS NULL FROM case_agent_questions WHERE id = q_mv),
+    'an unclaimable question was marked notified');
+  r := pg_temp.cw_try(format('SELECT coalesce(string_agg(x.question_id::text, '',''), ''none'') FROM public.case_questions_claim_notify(%L, 200) x', a_acct));
+  n := n + 1; failed := failed || pg_temp.cw_ok(r NOT LIKE 'ERROR%' AND position(q_f1::text IN r) = 0,
+    'a question was claimed twice (' || r || ')');
+  r := pg_temp.cw_try(format('SELECT public.case_questions_notify_failed(%L, ARRAY[%L]::uuid[])::text', a_acct, q_f1));
+  n := n + 1; failed := failed || pg_temp.cw_ok(r = '1', 'notify_failed did not give one claim back (' || r || ')');
+  n := n + 1; failed := failed || pg_temp.cw_ok(
+    (SELECT notified_at IS NULL AND notify_attempts = 1 FROM case_agent_questions WHERE id = q_f1),
+    'notify_failed did not clear notified_at and count the attempt');
 
   -- ---------- grants ----------
   n := n + 1; failed := failed || pg_temp.cw_ok(

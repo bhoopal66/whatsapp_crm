@@ -2,9 +2,9 @@
 
 From 12 Dec 2026 a customer withdrawal goes through the CRM first.
 
-1. **Coordinator** opens the case, Overview → *Customer withdrawal* → **Ask to withdraw**, with the reason.
-2. **Interview agent** reads the coordinator's WhatsApp chat with the customer and asks the coordinator up to three questions (sidebar → *Case questions*, and a WhatsApp nudge).
-3. **Feedback agent** then asks the RO handling the case and the RO's team leader.
+1. **Coordinator** opens the case, Overview → _Customer withdrawal_ → **Ask to withdraw**, with the reason.
+2. **Interview agent** reads the coordinator's WhatsApp chat with the customer and asks the coordinator up to three questions (sidebar → _Case questions_, and a WhatsApp nudge).
+3. **Feedback agent** then asks the RO handling the case and the RO's team leader. If one of them is moved off the case or leaves before answering, the question goes to the case's current RO or team leader instead (within a minute); with nobody to ask, it is dropped and the request goes on to the team leader's decision.
 4. **Team leader** approves, or rejects with a note, on the case's Overview.
 5. **Coordinator** presses **Submit to Compass**. Compass records Customer Withdrawn within a few minutes. A Customer Withdrawn set directly in Compass is refused.
 
@@ -27,6 +27,6 @@ As owner/admin: `PUT /api/withdrawals/settings` with
 `{ "enabled": true, "runAt": "09:00", "idleDays": 7, "channelId": "<number id>", "digestUserId": "<user id>" }`.
 Staff need their WhatsApp number under Settings → Members. The number must be one of the workspace's company numbers on a linked device: a personal number or a Meta number can't be chosen, and nor can a digest person who is not a member of the workspace.
 
-Each person gets one WhatsApp per run listing the cases their new questions are on (up to 10, then "and N more"), with a link to *Case questions*. Only questions from the last 24 hours are sent, so switching the follow-up on later does not send a backlog. A message that did not go out (number down) is tried again on later runs, up to 5 times; the questions stay on *Case questions* either way.
+Each person gets one WhatsApp per run listing the cases their new questions are on (up to 10, then "and N more"), with a link to _Case questions_. Only questions from the last 24 hours are sent, so switching the follow-up on later does not send a backlog. A message that did not go out (number down) is tried again on later runs, up to 5 times; the questions stay on _Case questions_ either way. A WhatsApp the gateway reported as failed but that did go out may be resent (at most 5 tries). Nobody who has been deactivated, or who can no longer open the case, gets a WhatsApp or a new question.
 
-The interview agent uses AI only while the workspace's AI is switched on (Settings → AI); otherwise it asks the fixed questions. Its calls show on the AI usage screen as *case_withdrawal*.
+The interview agent uses AI only while the workspace's AI is switched on (Settings → AI); otherwise it asks the fixed questions. Its calls show on the AI usage screen as _case_withdrawal_.
