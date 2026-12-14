@@ -3856,7 +3856,8 @@
         { "name": "answer", "type": "text" },
         { "name": "answered_at", "type": "timestamptz" },
         { "name": "notified_at", "type": "timestamptz" },
-        { "name": "created_at", "type": "timestamptz" }
+        { "name": "created_at", "type": "timestamptz" },
+        { "name": "notify_attempts", "type": "integer" }
       ]
     },
     {
@@ -4205,7 +4206,8 @@
         { "name": "digest_user_id", "type": "uuid", "references": "auth.users.id" },
         { "name": "last_run_on", "type": "date" },
         { "name": "updated_by", "type": "uuid", "references": "auth.users.id" },
-        { "name": "updated_at", "type": "timestamptz" }
+        { "name": "updated_at", "type": "timestamptz" },
+        { "name": "claimed_at", "type": "timestamptz" }
       ]
     },
     {
