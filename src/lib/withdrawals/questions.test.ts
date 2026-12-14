@@ -9,7 +9,9 @@ import {
   digestMessage,
   feedbackQuestions,
   parseModelQuestions,
+  QUESTION_LIST_MAX,
   QUESTION_PURPOSES,
+  questionsMessage,
   REFUSAL_CODES,
   WITHDRAWAL_STATES,
   type DueCase,
@@ -122,5 +124,56 @@ describe('digestMessage', () => {
     expect(text).toContain('30 stalled case(s), 15 with no contact');
     expect(text).toContain('and 5 more');
     expect(digestMessage('2026-12-13', [])).toContain('Nothing to chase');
+  });
+});
+
+describe('429 notification and follow-up rules', () => {
+  const fn = (name: string) => {
+    const at = SQL.indexOf(`FUNCTION public.${name}(`);
+    if (at < 0) throw new Error(`no ${name}`);
+    return SQL.slice(at, SQL.indexOf('$$;', at));
+  };
+
+  it('the claim takes only the last 24 hours and stops after 5 failed sends', () => {
+    const claim = fn('case_questions_claim_notify');
+    expect(claim).toContain("q.created_at > now() - interval '24 hours'");
+    expect(claim).toContain('q.notify_attempts < 5');
+  });
+
+  it('a failed send is given back and counted', () => {
+    const back = fn('case_questions_notify_failed');
+    expect(back).toMatch(
+      /SET notified_at = NULL, notify_attempts = q\.notify_attempts \+ 1/
+    );
+    expect(back).toContain('q.account_id = p_account');
+  });
+
+  it('a person with an open daily question on the case is not asked again', () => {
+    const rec = fn('case_followup_record');
+    expect(rec).toContain('pg_advisory_xact_lock');
+    expect(rec).toMatch(
+      /NOT \(e->>'purpose' IN \('daily_followup', 'no_contact'\) AND EXISTS/
+    );
+  });
+
+  it('settings refuse a personal, Meta or foreign number and a non-member', () => {
+    const set = fn('case_followup_settings_set');
+    expect(set).toContain('NOT coalesce(w.is_personal, false)');
+    expect(set).toContain("w.provider <> 'meta'");
+    expect(set).toContain('w.account_id = p_account');
+    expect(set).toContain("cwa_refuse('CHANNEL_NOT_USABLE'");
+    expect(set).toContain("cwa_refuse('DIGEST_NOT_MEMBER'");
+  });
+});
+
+describe('questionsMessage', () => {
+  it('lists at most QUESTION_LIST_MAX cases, then how many more', () => {
+    const labels = Array.from({ length: 13 }, (_, i) => `case S-${i}`);
+    const text = questionsMessage({ firstName: 'Ali', labels, link: 'L' });
+    expect(text).toContain('Hi Ali, 13 questions wait');
+    expect(text).toContain(`case S-${QUESTION_LIST_MAX - 1}`);
+    expect(text).not.toContain(`case S-${QUESTION_LIST_MAX}\n`);
+    expect(text).toContain('...and 3 more');
+    expect(text).toContain('Case questions screen: L');
   });
 });

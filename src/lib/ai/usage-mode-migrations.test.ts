@@ -24,6 +24,12 @@ const restating = readdirSync(DIR)
     )
   );
 
+// Files that append their mode to the list they find (no restatement).
+const APPENDING: Record<string, string> = {
+  '290_': 'kb_learn',
+  '429_': 'case_withdrawal',
+};
+
 describe('ai_usage_log mode list restatements', () => {
   it('finds them all', () => {
     expect(restating.length).toBeGreaterThanOrEqual(9);
@@ -31,12 +37,13 @@ describe('ai_usage_log mode list restatements', () => {
 
   it.each(restating)('%s never narrows a later list', (f) => {
     const sql = readFileSync(path.join(DIR, f), 'utf8');
-    if (f.startsWith('290_')) {
-      // Adds 'kb_learn' to the modes the current CHECK already names.
+    const appends = APPENDING[f.slice(0, 4)];
+    if (appends) {
+      // Adds its mode to the modes the current CHECK already names.
       expect(sql).toMatch(/regexp_matches\(v_def/);
-      expect(sql).toContain("UNION ALL SELECT 'kb_learn'");
+      expect(sql).toContain(`UNION ALL SELECT '${appends}'`);
       expect(sql).toMatch(
-        /BEGIN\s+(--[^\n]*\n\s*)*IF v_def LIKE '%''kb_learn''%' THEN\s+RETURN;/
+        new RegExp(`IF v_def LIKE '%''${appends}''%' THEN\\s+RETURN;`)
       );
       return;
     }

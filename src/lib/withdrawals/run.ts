@@ -17,11 +17,14 @@
  * Nothing here contacts a customer, changes a stage or decides anything.
  * Never logs a phone number, a question or a message: ids and codes only.
  */
+import { createHash } from 'node:crypto';
+
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { loadAiConfig } from '@/lib/ai/config';
 import { generateReply } from '@/lib/ai/generate';
-import type { AiConfig } from '@/lib/ai/types';
+import { AiError, type AiConfig } from '@/lib/ai/types';
+import { logAiUsage, type LogAiUsageArgs } from '@/lib/ai/usage';
 import { redact } from '@/lib/memory/redact';
 import {
   sendStaffAlert,
@@ -42,7 +45,8 @@ import {
   INTERVIEW_SYSTEM_PROMPT,
   interviewPrompt,
   parseModelQuestions,
-  questionMessage,
+  questionLabel,
+  questionsMessage,
   type AskedQuestion,
   type ContactKind,
   type DigestRow,
@@ -50,6 +54,10 @@ import {
 } from './questions';
 
 export const AGENT_PURPOSE = 'case_withdrawal_interview';
+/** ai_usage_log.mode of the interview call (429 adds it to the CHECK). */
+export const USAGE_MODE = 'case_withdrawal';
+/** A question's send is given back this many times at most (429's claim). */
+export const MAX_NOTIFY_ATTEMPTS = 5;
 
 export interface WithdrawalRunDeps {
   now: () => Date;
@@ -58,6 +66,7 @@ export interface WithdrawalRunDeps {
     accountId: string
   ) => Promise<AiConfig | null>;
   generate: typeof generateReply;
+  logUsage: (db: SupabaseClient, args: LogAiUsageArgs) => Promise<void>;
   loadChannels: (
     db: SupabaseClient,
     accountId: string
@@ -71,8 +80,10 @@ export function defaultWithdrawalDeps(
 ): WithdrawalRunDeps {
   return {
     now: () => new Date(),
-    loadConfig: (d, a) => loadAiConfig(d, a, { requireActive: false }),
+    // The workspace's AI master switch holds: AI off = the fixed questions.
+    loadConfig: (d, a) => loadAiConfig(d, a, { requireActive: true }),
     generate: generateReply,
+    logUsage: logAiUsage,
     loadChannels,
     send: (req) =>
       sendStaffAlert(
@@ -132,6 +143,13 @@ export async function interviewQuestions(
     if (!r.ok) return fixed; // fail closed
     lines.push({ sender: m.sender, body: r.text, sentAt: String(m.sent_at) });
   }
+  const usageArgs = {
+    accountId: row.account_id,
+    conversationId: null,
+    mode: USAGE_MODE,
+    provider: config.provider,
+    model: config.model,
+  } as const;
   try {
     const out = await deps.generate({
       config,
@@ -142,9 +160,17 @@ export async function interviewQuestions(
       model: config.model,
       purpose: AGENT_PURPOSE,
     });
+    await deps
+      .logUsage(admin, { ...usageArgs, usage: out.usage })
+      .catch(() => undefined);
     const qs = parseModelQuestions(out.text);
     return qs ? { questions: qs, source: 'model' } : fixed;
-  } catch {
+  } catch (err) {
+    // A billed call that failed (cut off, unsafe) is logged all the same.
+    if (err instanceof AiError && err.usage)
+      await deps
+        .logUsage(admin, { ...usageArgs, usage: err.usage })
+        .catch(() => undefined);
     return fixed;
   }
 }
@@ -381,51 +407,79 @@ async function sendToMember(
   return out.outcome === 'sent';
 }
 
-/** Sends each new question once to its person (claimed = marked, never resent). */
+interface ClaimedQuestion {
+  question_id: string;
+  asked_user: string;
+  full_name: string | null;
+  phone: string | null;
+  purpose: string;
+  submission_ref: string | null;
+}
+
+/**
+ * Sends each person ONE WhatsApp per run listing their new questions
+ * (claimed = marked, so at most once per question). A send that did not
+ * go out gives the claim back (case_questions_notify_failed counts it; the
+ * claim stops after MAX_NOTIFY_ATTEMPTS). A person without a number is
+ * skipped: their questions stay on the Case questions screen.
+ */
 export async function runQuestionNotifications(
   admin: SupabaseClient,
   deps: WithdrawalRunDeps = defaultWithdrawalDeps(admin)
-): Promise<{ sent: number; skipped: number }> {
+): Promise<{ sent: number; skipped: number; givenBack: number }> {
   const accounts = await rpc<
     Array<{ account_id: string; channel_id: string | null }>
   >(admin, 'case_followup_enabled_accounts', {});
   let sent = 0;
   let skipped = 0;
+  let givenBack = 0;
   for (const a of accounts ?? []) {
     if (!a.channel_id) continue;
-    const rows = await rpc<
-      Array<{
-        question_id: string;
-        asked_user: string;
-        full_name: string | null;
-        phone: string | null;
-        question: string;
-      }>
-    >(admin, 'case_questions_claim_notify', {
-      p_account: a.account_id,
-      p_limit: 50,
-    });
+    const rows = await rpc<ClaimedQuestion[]>(
+      admin,
+      'case_questions_claim_notify',
+      { p_account: a.account_id, p_limit: 50 }
+    );
+    const byPerson = new Map<string, ClaimedQuestion[]>();
     for (const q of rows ?? []) {
-      if (!q.phone) {
-        skipped += 1;
+      const list = byPerson.get(q.asked_user) ?? [];
+      list.push(q);
+      byPerson.set(q.asked_user, list);
+    }
+    for (const [userId, qs] of byPerson) {
+      const first = qs[0];
+      if (!first.phone) {
+        skipped += qs.length;
         continue;
       }
+      const ids = qs.map((q) => q.question_id).sort();
       const ok = await sendToMember(admin, deps, {
         accountId: a.account_id,
         channelId: a.channel_id,
-        userId: q.asked_user,
-        phone: q.phone,
-        name: q.full_name,
-        key: `case-question:${q.question_id}`,
-        text: questionMessage({
-          firstName: (q.full_name ?? '').trim().split(/\s+/)[0] ?? '',
-          question: q.question,
+        userId,
+        phone: first.phone,
+        name: first.full_name,
+        key: `case-questions:${createHash('sha256').update(ids.join(',')).digest('hex').slice(0, 32)}`,
+        text: questionsMessage({
+          firstName: (first.full_name ?? '').trim().split(/\s+/)[0] ?? '',
+          labels: qs.map((q) => questionLabel(q.submission_ref, q.purpose)),
           link: `${deps.appUrl}/withdrawals`,
         }),
       }).catch(() => false);
-      if (ok) sent += 1;
-      else skipped += 1;
+      if (ok) {
+        sent += qs.length;
+        continue;
+      }
+      skipped += qs.length;
+      const back = await rpc<number>(admin, 'case_questions_notify_failed', {
+        p_account: a.account_id,
+        p_questions: ids,
+      }).catch(() => {
+        console.error('[withdrawals] could not give back a failed send');
+        return 0;
+      });
+      givenBack += back ?? 0;
     }
   }
-  return { sent, skipped };
+  return { sent, skipped, givenBack };
 }

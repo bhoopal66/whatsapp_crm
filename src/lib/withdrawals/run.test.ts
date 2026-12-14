@@ -1,7 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 
-import { dubaiDay, runWithdrawalAgents, type WithdrawalRunDeps } from './run';
+import { AiError } from '@/lib/ai/types';
+
+import {
+  defaultWithdrawalDeps,
+  dubaiDay,
+  runQuestionNotifications,
+  runWithdrawalAgents,
+  type WithdrawalRunDeps,
+} from './run';
+
+const loadAiConfig = vi.hoisted(() => vi.fn(async () => null));
+vi.mock('@/lib/ai/config', () => ({ loadAiConfig }));
 
 function fakeAdmin(work: unknown[], chat: unknown[] = []) {
   const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
@@ -21,6 +32,7 @@ const deps = (over: Partial<WithdrawalRunDeps> = {}): WithdrawalRunDeps => ({
   now: () => new Date('2026-12-13T05:00:00Z'),
   loadConfig: async () => null,
   generate: vi.fn(),
+  logUsage: vi.fn(async () => undefined),
   loadChannels: async () => [],
   send: vi.fn(),
   appUrl: 'https://crm.example',
@@ -112,6 +124,159 @@ describe('runWithdrawalAgents', () => {
     expect(calls.some((c) => c.fn === 'case_withdrawal_agent_error')).toBe(
       true
     );
+  });
+});
+
+describe('the interview model call', () => {
+  const chat = [
+    { sender: 'customer', body: 'not now', sent_at: '2026-12-12T10:00:00Z' },
+  ];
+  const config = { model: 'm', provider: 'openai' } as never;
+
+  it("respects the workspace's AI master switch", async () => {
+    const d = defaultWithdrawalDeps({} as SupabaseClient);
+    await d.loadConfig({} as SupabaseClient, 'acc');
+    expect(loadAiConfig).toHaveBeenCalledWith({}, 'acc', {
+      requireActive: true,
+    });
+  });
+
+  it('records one usage row per call, mode case_withdrawal', async () => {
+    const usage = { promptTokens: 5, completionTokens: 3, totalTokens: 8 };
+    const logUsage = vi.fn(async () => undefined);
+    const { admin } = fakeAdmin([{ ...row, step: 'ask_coordinator' }], chat);
+    await runWithdrawalAgents(
+      admin,
+      deps({
+        loadConfig: async () => config,
+        generate: (async () => ({
+          text: '{"questions":["Why?"]}',
+          handoff: false,
+          usage,
+        })) as never,
+        logUsage,
+      })
+    );
+    expect(logUsage).toHaveBeenCalledTimes(1);
+    expect(logUsage).toHaveBeenCalledWith(admin, {
+      accountId: 'acc',
+      conversationId: null,
+      mode: 'case_withdrawal',
+      provider: 'openai',
+      model: 'm',
+      usage,
+    });
+  });
+
+  it('records a billed call that failed, and falls back to the fixed questions', async () => {
+    const usage = { promptTokens: 5, completionTokens: 0, totalTokens: 5 };
+    const logUsage = vi.fn(async () => undefined);
+    const err = new AiError('cut off', { code: 'truncated', usage });
+    const { admin, calls } = fakeAdmin(
+      [{ ...row, step: 'ask_coordinator' }],
+      chat
+    );
+    await runWithdrawalAgents(
+      admin,
+      deps({
+        loadConfig: async () => config,
+        generate: (async () => {
+          throw err;
+        }) as never,
+        logUsage,
+      })
+    );
+    expect(logUsage).toHaveBeenCalledTimes(1);
+    expect(
+      (logUsage.mock.calls[0] as unknown as [unknown, { usage: unknown }])[1]
+        .usage
+    ).toBe(usage);
+    const ask = calls.find((c) => c.fn === 'case_withdrawal_agent_ask')!;
+    expect((ask.args.p_questions as unknown[]).length).toBe(3);
+  });
+});
+
+describe('runQuestionNotifications', () => {
+  const q = (id: string, user: string, phone: string | null, ref: string) => ({
+    question_id: id,
+    asked_user: user,
+    full_name: `Name ${user}`,
+    phone,
+    purpose: 'daily_followup',
+    submission_ref: ref,
+  });
+
+  function notifyAdmin(claimed: unknown[]) {
+    const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+    const admin = {
+      rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
+        calls.push({ fn, args });
+        if (fn === 'case_followup_enabled_accounts')
+          return {
+            data: [{ account_id: 'acc', channel_id: 'ch' }],
+            error: null,
+          };
+        if (fn === 'case_questions_claim_notify')
+          return { data: claimed, error: null };
+        if (fn === 'case_questions_notify_failed')
+          return { data: (args.p_questions as unknown[]).length, error: null };
+        return { data: null, error: null };
+      }),
+    } as unknown as SupabaseClient;
+    return { admin, calls };
+  }
+
+  it('sends one WhatsApp per person listing their questions', async () => {
+    const send = vi.fn(async () => ({
+      outcome: 'sent' as const,
+      text: 'x',
+      messageId: 'm',
+    }));
+    const { admin } = notifyAdmin([
+      q('q1', 'u1', '+971500000001', 'S-1'),
+      q('q2', 'u1', '+971500000001', 'S-2'),
+      q('q3', 'u2', '+971500000002', 'S-3'),
+    ]);
+    const out = await runQuestionNotifications(
+      admin,
+      deps({ send, loadChannels: async () => [{ id: 'ch' }] as never })
+    );
+    expect(send).toHaveBeenCalledTimes(2);
+    const first = (
+      send.mock.calls[0] as unknown as [{ messageText: string }]
+    )[0].messageText;
+    expect(first).toContain('2 questions wait');
+    expect(first).toContain('case S-1: daily follow-up');
+    expect(first).toContain('case S-2: daily follow-up');
+    expect(first).toContain('https://crm.example/withdrawals');
+    expect(out).toEqual({ sent: 3, skipped: 0, givenBack: 0 });
+  });
+
+  it('gives the claim back when the send did not go out', async () => {
+    const send = vi.fn(async () => ({
+      outcome: 'retry' as const,
+      text: null,
+      error: 'gateway_unavailable',
+    }));
+    const { admin, calls } = notifyAdmin([
+      q('q2', 'u1', '+971500000001', 'S-2'),
+      q('q1', 'u1', '+971500000001', 'S-1'),
+      q('q3', 'u2', null, 'S-3'),
+    ]);
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await runQuestionNotifications(
+      admin,
+      deps({ send, loadChannels: async () => [{ id: 'ch' }] as never })
+    );
+    const back = calls.filter((c) => c.fn === 'case_questions_notify_failed');
+    expect(back).toHaveLength(1);
+    expect(back[0].args).toEqual({
+      p_account: 'acc',
+      p_questions: ['q1', 'q2'],
+    });
+    expect(out).toEqual({ sent: 0, skipped: 3, givenBack: 2 });
+    expect(JSON.stringify(err.mock.calls)).not.toContain('97150');
+    err.mockRestore();
   });
 });
 
