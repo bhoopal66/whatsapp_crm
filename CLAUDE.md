@@ -176,6 +176,7 @@ module gets its own file and one line here; don't grow this file.
 - **Second brain** (`lib/brain/*`, 194–196, 392–393) → `second-brain.md`. Off by default; TS redaction must cover what the SQL guard refuses.
 - **Cases** (`lib/cases/*`, 122–130, 134, 179–187, 214, 225, 356, 423–425) → `cases.md`. Check the case's account against the ACTIVE account before any service-role call.
 - **Change checker** (`lib/change-checks/*`, 427) → `change-checks.md`. Rule checks only, no customer text in a finding or bell; a missing switch is on; findings written by the service role, people only dismiss (`change_check_dismiss`); `change_check_keys()` ↔ both table CHECKs.
+- **Agent work** (`lib/agent-work/*`, 428) → `agent-work.md`. Nothing runs without a person (`auto` behaves as `ask` until phase 6); trust set only through `agent_tool_trust_set`, people decide only through `agent_proposal_decide`; `agent_tool_never_auto()` ↔ `NEVER_AUTO`, `agent_trust_raise_rule()` ↔ `RAISE_RULE`.
 - **Case desk** (`lib/desk/*`, 220, 229–235, 248) → `case-desk.md`. Check character lives in SQL and TS; `DESK_REFUSALS` read from the migration.
 - **Health and metrics** (`lib/metrics/*`, 228) → `health-metrics.md`. `/api/healthz` never touches the database; edge-refusal counting never changes the answer.
 - **Server monitor** (`lib/server-monitor/*`, `scripts/server-monitor.mjs`) → `server-monitor.md`. The app only reads the collector's snapshot file, as untrusted input; two gates, admin and `SERVER_MONITOR_ACCOUNT_IDS`; no gateway session id leaves `buildView`.
@@ -183,7 +184,7 @@ module gets its own file and one line here; don't grow this file.
 - **OpenDesk / Taamul sales** (`lib/taamul-sales/*`, 139) → `opendesk.md`. HMAC before parsing; synchronous on purpose; never log a payload.
 - **Coordinators** (`lib/coordinators/*`, 133) → `coordinators.md`. Not a role; `can_view_conversation`/`can_view_contact` deliberately unchanged.
 - **CRM memory and vault** (`lib/memory/*`, `lib/vault/*`, 121, 129) → `memory-vault.md`. Redact (and tokenise) before storing; the app encrypts, never the DB.
-- **Assistant safety** (`lib/assist/*`, `lib/chat-assist/*`, `lib/case-assist/*`, `lib/call-assist/*`, 120, 132, 343) → `assistant-safety.md`. Called only by the inbox, case and call-transcript Assistant panels and the read-only staff assistant, always supervised (every WRITE waits for the person); no tool sends to a customer; fail closed; the model never sees the nonce.
+- **Assistant safety** (`lib/assist/*`, `lib/chat-assist/*`, `lib/case-assist/*`, `lib/call-assist/*`, 120, 132, 343) → `assistant-safety.md`. Called only by the inbox, case and call-transcript Assistant panels, the read-only staff assistant and the agent work queue (an approver's own run), always supervised (every WRITE waits for the person); no tool sends to a customer; fail closed; the model never sees the nonce.
 - **Staff assistant** (`lib/staff-assist/*`, `/api/assist/staff`, 420) → `staff-assistant.md`. Eight READ tools and nothing else (unknown names denied); each reads the way its screen does; one `generateReply` per round (`staff_assist`), at most 6 rounds and 50 s; its own switch, off by default; nothing stored but audit counts.
 - **Copilot** (`copilot/`, `lib/copilot/*`, `/api/copilot/*`) → `copilot.md`. A separate eve service on a read-only v1 key; owners/admins only; the app mints every token and seals each session to its person; every message passes `assertAiTransfer`.
 - **Meeting note taker** (`lib/notetaker/*`, 359) → `notetaker.md`. A self-hosted Vexa bot for Google Meet; settings have no client grant (the key never leaves the server); read the session through RLS before any service-role step; notes claimed once.
@@ -358,6 +359,6 @@ after a merge; a back/forward icon needs `rtl:rotate-180` by hand. Don't add
   `recycle.md`, `funnel-report.md`, `chat-tag-report.md`, `copilot.md`,
   `call-transcripts.md`, `notetaker.md`, `brain-sync.md`,
   `agent-reviews.md`, `wa-history.md`, `server-monitor.md`,
-  `staff-alerts.md`, `agent-results.md`, `change-checks.md`.
+  `staff-alerts.md`, `agent-results.md`, `change-checks.md`, `agent-work.md`.
 - Comments here carry the history of a bug — when a comment explains why code is
   shaped oddly, treat it as a constraint, not noise.

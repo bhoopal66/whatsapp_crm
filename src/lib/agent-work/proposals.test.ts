@@ -1,0 +1,857 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The case Assistant's real handlers run behind the real gate; only the
+// case stores (and the brain sink) below them are stand-ins, as in
+// lib/case-assist/handlers.test.ts.
+const m = vi.hoisted(() => ({
+  load: vi.fn(),
+  setStage: vi.fn(),
+  addNote: vi.fn(),
+  history: vi.fn(),
+  record: vi.fn(),
+  /** One answer for the next hold (the first router.execute), then real. */
+  holdAnswer: null as RouterResult | null,
+}));
+
+vi.mock('@/lib/cases/http', () => {
+  class CaseHttpError extends Error {
+    constructor(
+      readonly status: number,
+      msg: string
+    ) {
+      super(msg);
+    }
+  }
+  return { CaseHttpError, loadCaseForCaller: m.load };
+});
+vi.mock('@/lib/cases/server', () => ({
+  caseStore: () => ({
+    setStage: m.setStage,
+    history: m.history,
+    stagesFor: async () => [],
+  }),
+  caseNotesStore: () => ({ add: m.addNote }),
+  caseSlaStore: () => ({ timers: async () => [] }),
+  caseToolsStore: () => ({
+    checklist: async () => ({ items: [], missing: [] }),
+  }),
+}));
+// The real case Assistant router, except that a test may script what the
+// hold (its first execute) answers: a stand-in for a broken layer.
+vi.mock('@/lib/case-assist/router', async (orig) => {
+  const real = await orig<typeof import('@/lib/case-assist/router')>();
+  return {
+    ...real,
+    createCaseAssistRouter: (
+      ...a: Parameters<typeof real.createCaseAssistRouter>
+    ) => {
+      const r = real.createCaseAssistRouter(...a);
+      const answer = m.holdAnswer;
+      m.holdAnswer = null;
+      if (!answer) return r;
+      let first = true;
+      return {
+        ...r,
+        router: {
+          execute: async (...e: Parameters<typeof r.router.execute>) => {
+            if (!first) return r.router.execute(...e);
+            first = false;
+            return answer;
+          },
+        },
+      };
+    },
+  };
+});
+vi.mock('@/lib/brain/sink', () => ({
+  brainSink: () => ({ record: m.record }),
+  stageChangedEvent: () => null,
+}));
+
+import { actionHash } from '@/lib/assist/canonical';
+import type { RateLimiter } from '@/lib/assist/rate';
+import type { RouterResult } from '@/lib/assist/router';
+import { CaseHttpError } from '@/lib/cases/http';
+
+import {
+  decideProposal,
+  expireProposals,
+  proposeCaseAction,
+  runApprovedProposal,
+  setTrust,
+  storedReason,
+  trustLevel,
+  REASON_MAX,
+} from './proposals';
+import { TRUST_LEVELS } from './trust';
+
+// ---------- a stand-in supabase-js client ----------
+
+type Row = Record<string, unknown>;
+type Answer = {
+  data?: unknown;
+  error?: { message: string; code?: string; hint?: string };
+};
+
+class FakeClient {
+  readonly calls: { fn: string; args: Row }[] = [];
+  readonly reads: string[] = [];
+  readonly inserts: { table: string; row: Row }[] = [];
+  tables: Record<string, Row[]> = {};
+  constructor(public script: Record<string, Answer | Answer[]> = {}) {}
+
+  get client(): SupabaseClient {
+    return this as unknown as SupabaseClient;
+  }
+
+  async rpc(fn: string, args: Row = {}) {
+    this.calls.push({ fn, args });
+    const s = this.script[fn];
+    const a = Array.isArray(s) ? s.shift() : s;
+    if (a === undefined) throw new Error(`unscripted rpc ${fn}`);
+    return { data: a.data ?? null, error: a.error ?? null };
+  }
+
+  from(table: string) {
+    this.reads.push(table);
+    const filters: ((r: Row) => boolean)[] = [];
+    const hit = () =>
+      (this.tables[table] ?? []).filter((r) => filters.every((f) => f(r)));
+    const b = {
+      select: () => b,
+      insert: async (row: Row) => {
+        this.inserts.push({ table, row });
+        return { error: null };
+      },
+      eq: (k: string, v: unknown) => (filters.push((r) => r[k] === v), b),
+      neq: (k: string, v: unknown) => (filters.push((r) => r[k] !== v), b),
+      is: (k: string, v: unknown) => (
+        filters.push((r) => (r[k] ?? null) === v),
+        b
+      ),
+      in: (k: string, vs: unknown[]) => (
+        filters.push((r) => vs.includes(r[k])),
+        b
+      ),
+      maybeSingle: async () => ({ data: hit()[0] ?? null, error: null }),
+      then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
+        Promise.resolve({ data: hit(), error: null }).then(ok, ko),
+    };
+    return b;
+  }
+
+  rpcNames(): string[] {
+    return this.calls.map((c) => c.fn);
+  }
+
+  rpcArgs(fn: string): Row[] {
+    return this.calls.filter((c) => c.fn === fn).map((c) => c.args);
+  }
+}
+
+// ---------- fixture ----------
+
+const ACCOUNT = '22222222-2222-4222-8222-222222222222';
+const OTHER_ACCOUNT = '99999999-9999-4999-8999-999999999999';
+const CASE = '33333333-3333-4333-8333-333333333333';
+const OTHER_CASE = '55555555-5555-4555-8555-555555555555';
+const AGENT = '11111111-1111-4111-8111-111111111111';
+const COORD = '44444444-4444-4444-8444-444444444444';
+const PROPOSAL = '66666666-6666-4666-8666-666666666666';
+const PENDING = '77777777-7777-4777-8777-777777777777';
+const NONCE = 'abcdef0123456789abcd';
+
+const noteArgs = { caseId: CASE, body: 'Chase the passport copy' };
+const moveArgs = { caseId: CASE, from: 'Interested', to: 'Submitted' };
+
+const kase = {
+  id: CASE,
+  accountId: ACCOUNT,
+  stage: 'Interested',
+  closedAt: null,
+  contactId: null,
+  bankCode: 'ADCB',
+};
+
+function adminFor(script: Record<string, Answer | Answer[]> = {}) {
+  const db = new FakeClient({
+    agent_proposal_create: { data: PROPOSAL },
+    ...script,
+  });
+  db.tables = {
+    cases: [
+      {
+        id: CASE,
+        account_id: ACCOUNT,
+        agent_id: AGENT,
+        coordinator_id: COORD,
+      },
+    ],
+    profiles: [
+      {
+        user_id: AGENT,
+        account_id: ACCOUNT,
+        deactivated_at: null,
+        account_role: 'agent',
+      },
+      {
+        user_id: COORD,
+        account_id: ACCOUNT,
+        deactivated_at: null,
+        account_role: 'team_leader',
+      },
+    ],
+  };
+  return db;
+}
+
+const propose = (db: FakeClient, over: Partial<Record<string, unknown>> = {}) =>
+  proposeCaseAction(db.client, {
+    accountId: ACCOUNT,
+    agent: 'case_agent',
+    tool: 'case_add_note',
+    args: noteArgs,
+    caseId: CASE,
+    reason: 'Passport copy missing; call +971 50 123 4567',
+    ...over,
+  } as Parameters<typeof proposeCaseAction>[1]);
+
+const anyHandlerTouched = () =>
+  m.load.mock.calls.length +
+    m.setStage.mock.calls.length +
+    m.addNote.mock.calls.length >
+  0;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.holdAnswer = null;
+  m.load.mockResolvedValue({ case: kase, role: 'agent' });
+  m.setStage.mockResolvedValue({
+    moved: true,
+    fromStage: 'Interested',
+    toStage: 'Submitted',
+  });
+  m.addNote.mockResolvedValue({ noteId: 'note-1' });
+  m.history.mockResolvedValue({ stages: [], reassignments: [], details: [] });
+});
+
+// ---------- propose ----------
+
+describe('proposeCaseAction', () => {
+  it('stores the exact action, its gate hash, a redacted reason and the case agent', async () => {
+    const db = adminFor();
+    await expect(propose(db)).resolves.toEqual({ ok: true, id: PROPOSAL });
+    const [args] = db.rpcArgs('agent_proposal_create');
+    expect(args).toMatchObject({
+      p_account: ACCOUNT,
+      p_agent: 'case_agent',
+      p_tool: 'case_add_note',
+      p_args: noteArgs,
+      p_action_hash: actionHash('case_add_note', noteArgs),
+      p_concept: 'case',
+      p_record_id: CASE,
+      p_case_id: CASE,
+      p_assignee: AGENT,
+    });
+    expect(args.p_reason).toContain('Passport copy missing');
+    expect(args.p_reason).not.toContain('123 4567');
+  });
+
+  it('stores the note redacted, and hashes what is stored', async () => {
+    const db = adminFor();
+    const body = 'Call him on +971 50 123 4567 or mail a.b@example.com';
+    await expect(
+      propose(db, { args: { caseId: CASE, body } })
+    ).resolves.toEqual({ ok: true, id: PROPOSAL });
+    const [args] = db.rpcArgs('agent_proposal_create');
+    const stored = args.p_args as { caseId: string; body: string };
+    expect(stored.caseId).toBe(CASE);
+    expect(stored.body).toContain('Call him on');
+    expect(stored.body).not.toContain('123 4567');
+    expect(stored.body).not.toContain('example.com');
+    expect(args.p_action_hash).toBe(actionHash('case_add_note', stored));
+  });
+
+  it('refuses a note that redaction pushes past the note limit', async () => {
+    const db = adminFor();
+    // 142 addresses of 7 characters ('a@b.co ' less one space at the end)
+    // fit in 1,000; each becomes '[EMAIL]', one character longer.
+    const body = Array.from({ length: 142 }, () => 'a@b.co').join(' ');
+    expect(body.length).toBeLessThanOrEqual(1_000);
+    await expect(
+      propose(db, { args: { caseId: CASE, body } })
+    ).resolves.toEqual({ ok: false, code: 'BAD_NOTE' });
+    expect(db.rpcNames()).toEqual([]);
+  });
+
+  it('falls back to the coordinator, and refuses a case with no live person or in another workspace', async () => {
+    const off = adminFor();
+    off.tables.profiles[0].deactivated_at = '2026-12-01T00:00:00Z';
+    await propose(off);
+    expect(off.rpcArgs('agent_proposal_create')[0].p_assignee).toBe(COORD);
+
+    const guest = adminFor();
+    guest.tables.profiles[0].account_role = 'bank_guest';
+    guest.tables.profiles[1].account_id = OTHER_ACCOUNT;
+    await expect(propose(guest)).resolves.toEqual({
+      ok: false,
+      code: 'NO_ASSIGNEE',
+    });
+
+    const foreign = adminFor();
+    foreign.tables.cases[0].account_id = OTHER_ACCOUNT;
+    await expect(propose(foreign)).resolves.toEqual({
+      ok: false,
+      code: 'CASE_NOT_FOUND',
+    });
+    expect(guest.rpcNames()).toEqual([]);
+    expect(foreign.rpcNames()).toEqual([]);
+  });
+
+  it('refuses unknown, non-queue and malformed actions before any database call', async () => {
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [{ tool: 'nope' }, 'UNKNOWN_TOOL'],
+      [{ tool: 'send_message' }, 'UNKNOWN_TOOL'],
+      [{ tool: 'case_read', args: { caseId: CASE } }, 'NOT_EXECUTABLE'],
+      [{ tool: 'chat_add_note' }, 'NOT_EXECUTABLE'],
+      [{ agent: 'Bad Agent' }, 'BAD_AGENT'],
+      [{ args: { caseId: OTHER_CASE, body: 'x' } }, 'BAD_ARGS'],
+      [{ args: { ...noteArgs, extra: 1 } }, 'BAD_ARGS'],
+      [
+        { tool: 'case_move_stage', args: { ...moveArgs, to: 'Funded' } },
+        'BAD_ARGS',
+      ],
+      [{ caseId: 'not-a-uuid' }, 'BAD_ARGS'],
+      [{ reason: '   ' }, 'BAD_REASON'],
+      [{ reason: 42 }, 'BAD_REASON'],
+    ];
+    for (const [over, code] of cases) {
+      const db = adminFor();
+      await expect(propose(db, over), JSON.stringify(over)).resolves.toEqual({
+        ok: false,
+        code,
+      });
+      expect(db.rpcNames()).toEqual([]);
+      expect(db.reads).toEqual([]);
+    }
+  });
+
+  it("maps the database's refusal", async () => {
+    const db = adminFor({
+      agent_proposal_create: {
+        error: {
+          message: 'AGENT_PROPOSAL_INVALID: the case is not in the workspace',
+          hint: 'AGENT_PROPOSAL_INVALID',
+        },
+      },
+    });
+    await expect(propose(db)).resolves.toEqual({ ok: false, code: 'INVALID' });
+    const down = adminFor({
+      agent_proposal_create: { error: { message: 'boom' } },
+    });
+    await expect(propose(down)).resolves.toEqual({ ok: false, code: 'FAILED' });
+  });
+
+  it.each(TRUST_LEVELS)(
+    "at trust level '%s' only proposes: no handler runs and nothing is held",
+    async (level) => {
+      const db = adminFor({ agent_tool_trust_level: { data: level } });
+      for (const [tool, args] of [
+        ['case_add_note', noteArgs],
+        ['case_move_stage', moveArgs],
+      ] as const) {
+        await expect(propose(db, { tool, args })).resolves.toEqual({
+          ok: true,
+          id: PROPOSAL,
+        });
+      }
+      expect(anyHandlerTouched()).toBe(false);
+      expect(
+        db.rpcNames().filter((n) => n !== 'agent_proposal_create')
+      ).toEqual(db.rpcNames().filter((n) => n === 'agent_tool_trust_level'));
+      expect(db.rpcNames().some((n) => n.startsWith('assist_'))).toBe(false);
+      expect(db.inserts).toEqual([]);
+    }
+  );
+});
+
+describe('storedReason', () => {
+  it('masks identifiers and clips to 280', () => {
+    expect(storedReason('mail a.b@example.com')).not.toContain('example.com');
+    expect([...storedReason('x'.repeat(400))!]).toHaveLength(REASON_MAX);
+    expect(storedReason('')).toBeNull();
+  });
+});
+
+// ---------- decide ----------
+
+describe('decideProposal', () => {
+  it('decides as the signed-in person and maps refusals', async () => {
+    const user = new FakeClient({
+      agent_proposal_decide: [
+        { data: 'approved' },
+        {
+          error: {
+            message: 'AGENT_PROPOSAL_EXPIRED: the proposal has expired',
+            hint: 'AGENT_PROPOSAL_EXPIRED',
+          },
+        },
+        {
+          error: {
+            message: 'AGENT_TRUST_SUGGEST: make the change by hand',
+            hint: 'AGENT_TRUST_SUGGEST',
+          },
+        },
+        { error: { message: 'network' } },
+      ],
+    });
+    await expect(decideProposal(user.client, PROPOSAL, true)).resolves.toEqual({
+      ok: true,
+      status: 'approved',
+    });
+    expect(user.rpcArgs('agent_proposal_decide')[0]).toEqual({
+      p_id: PROPOSAL,
+      p_approve: true,
+    });
+    await expect(decideProposal(user.client, PROPOSAL, false)).resolves.toEqual(
+      { ok: false, code: 'AGENT_PROPOSAL_EXPIRED' }
+    );
+    await expect(decideProposal(user.client, PROPOSAL, true)).resolves.toEqual({
+      ok: false,
+      code: 'AGENT_TRUST_SUGGEST',
+    });
+    await expect(decideProposal(user.client, PROPOSAL, true)).resolves.toEqual({
+      ok: false,
+      code: 'FAILED',
+    });
+    await expect(decideProposal(user.client, 'x', true)).resolves.toEqual({
+      ok: false,
+      code: 'AGENT_PROPOSAL_INVALID',
+    });
+    expect(user.calls).toHaveLength(4);
+  });
+});
+
+// ---------- run ----------
+
+const GATE_OK: Record<string, Answer | Answer[]> = {
+  agent_proposal_claim: { data: true },
+  agent_proposal_release: { data: true },
+  assist_pending_cancel: { data: true },
+  assist_pending_request: { data: [{ id: PENDING, nonce: NONCE }] },
+  assist_pending_confirm: { data: true },
+  assist_pending_consume: { data: true },
+  agent_proposal_mark: { data: 'executed' },
+};
+
+function proposal(over: Row = {}): Row {
+  return {
+    id: PROPOSAL,
+    account_id: ACCOUNT,
+    tool: 'case_add_note',
+    args: noteArgs,
+    action_hash: actionHash('case_add_note', noteArgs),
+    case_id: CASE,
+    status: 'approved',
+    decided_by: AGENT,
+    ...over,
+  };
+}
+
+function runWith(
+  row: Row | null,
+  script: Record<string, Answer | Answer[]> = GATE_OK
+) {
+  const user = new FakeClient();
+  user.tables.agent_proposals = row ? [row] : [];
+  const admin = new FakeClient({ ...script });
+  const rate = {
+    check: async () => ({ allowed: true }),
+  } as unknown as RateLimiter;
+  const run = () =>
+    runApprovedProposal({
+      userClient: user.client,
+      admin: admin.client,
+      userId: AGENT,
+      accountId: ACCOUNT,
+      proposalId: PROPOSAL,
+      defer: () => {},
+      deps: { rate },
+    });
+  return { user, admin, run };
+}
+
+describe('runApprovedProposal', () => {
+  it('holds, confirms as the approver and runs through the gate, then marks executed with the note', async () => {
+    const { user, admin, run } = runWith(proposal());
+    await expect(run()).resolves.toEqual({
+      status: 'executed',
+      result: { table: 'case_notes', id: 'note-1' },
+      recorded: true,
+    });
+    expect(user.reads).toEqual(['agent_proposals']);
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'assist_pending_request',
+      'assist_pending_confirm',
+      'assist_pending_consume',
+      'agent_proposal_mark',
+    ]);
+    expect(admin.rpcArgs('assist_pending_request')[0]).toMatchObject({
+      p_account: ACCOUNT,
+      p_user: AGENT,
+      p_tool: 'case_add_note',
+      p_args: noteArgs,
+      p_action_hash: actionHash('case_add_note', noteArgs),
+    });
+    expect(admin.rpcArgs('assist_pending_confirm')[0]).toMatchObject({
+      p_id: PENDING,
+      p_user: AGENT,
+      p_account: ACCOUNT,
+      p_nonce: NONCE,
+      p_actor: `human:${AGENT}@dashboard`,
+    });
+    expect(m.addNote).toHaveBeenCalledWith(CASE, AGENT, noteArgs.body);
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toEqual({
+      p_id: PROPOSAL,
+      p_status: 'executed',
+      p_error_code: null,
+      p_result_table: 'case_notes',
+      p_result_id: 'note-1',
+    });
+  });
+
+  it('records the stage move as its case_stage_history row', async () => {
+    m.history.mockResolvedValue({
+      stages: [
+        {
+          id: '77',
+          fromStage: 'Interested',
+          toStage: 'Submitted',
+          outcome: null,
+          actorId: AGENT,
+          actorRole: 'agent',
+          changedAt: new Date(),
+        },
+      ],
+      reassignments: [],
+      details: [],
+    });
+    const { admin, run } = runWith(
+      proposal({
+        tool: 'case_move_stage',
+        args: moveArgs,
+        action_hash: actionHash('case_move_stage', moveArgs),
+      })
+    );
+    await expect(run()).resolves.toMatchObject({
+      status: 'executed',
+      result: { table: 'case_stage_history', id: '77' },
+    });
+    expect(m.setStage).toHaveBeenCalledWith(CASE, AGENT, 'Submitted', null);
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
+      p_result_table: 'case_stage_history',
+      p_result_id: '77',
+    });
+  });
+
+  it('runs nothing when the stored arguments no longer hash to the approved action', async () => {
+    const { admin, run } = runWith(
+      proposal({ args: { ...noteArgs, body: 'Something else entirely' } }),
+      { ...GATE_OK, agent_proposal_mark: { data: 'failed' } }
+    );
+    await expect(run()).resolves.toEqual({
+      status: 'failed',
+      errorCode: 'HASH_MISMATCH',
+      recorded: true,
+    });
+    expect(anyHandlerTouched()).toBe(false);
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'agent_proposal_mark',
+    ]);
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
+      p_status: 'failed',
+      p_error_code: 'HASH_MISMATCH',
+    });
+  });
+
+  it.each([
+    ['missing', null, 'NOT_FOUND'],
+    [
+      'in another workspace',
+      proposal({ account_id: OTHER_ACCOUNT }),
+      'NOT_FOUND',
+    ],
+    [
+      'still proposed',
+      proposal({ status: 'proposed', decided_by: null }),
+      'NOT_APPROVED',
+    ],
+    ['already executed', proposal({ status: 'executed' }), 'NOT_APPROVED'],
+    [
+      'approved by someone else',
+      proposal({ decided_by: COORD }),
+      'NOT_DECIDER',
+    ],
+    [
+      'of a tool the queue does not run',
+      proposal({ tool: 'chat_add_note' }),
+      'NOT_EXECUTABLE',
+    ],
+  ])('refuses a proposal %s and runs nothing', async (_n, row, code) => {
+    const { admin, run } = runWith(row);
+    await expect(run()).resolves.toEqual({ status: 'refused', code });
+    expect(admin.calls).toEqual([]);
+    expect(anyHandlerTouched()).toBe(false);
+  });
+
+  it("marks a handler's refusal failed with its code", async () => {
+    m.load.mockRejectedValueOnce(new CaseHttpError(409, 'moved'));
+    const { admin, run } = runWith(proposal(), {
+      ...GATE_OK,
+      agent_proposal_mark: { data: 'failed' },
+    });
+    await expect(run()).resolves.toEqual({
+      status: 'failed',
+      errorCode: 'CHANGED',
+      recorded: true,
+    });
+    expect(m.addNote).not.toHaveBeenCalled();
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
+      p_status: 'failed',
+      p_error_code: 'CHANGED',
+      p_result_table: null,
+    });
+  });
+
+  it('leaves the proposal approved when the gate refuses before anything ran', async () => {
+    const { admin, run } = runWith(proposal(), {
+      ...GATE_OK,
+      assist_pending_confirm: { data: false },
+    });
+    await expect(run()).resolves.toEqual({
+      status: 'refused',
+      code: 'GATE_REFUSED',
+      reason: 'NOT_FOUND',
+    });
+    expect(anyHandlerTouched()).toBe(false);
+    expect(admin.rpcNames()).not.toContain('agent_proposal_mark');
+    // The held action is cancelled through the gate, then the claim is
+    // given back (running -> approved), so the decider can try again.
+    expect(admin.rpcArgs('assist_pending_cancel')).toEqual([
+      { p_id: PENDING, p_reason: 'CONFIRM_REFUSED' },
+    ]);
+    expect(admin.rpcArgs('agent_proposal_release')).toEqual([
+      { p_id: PROPOSAL },
+    ]);
+    const names = admin.rpcNames();
+    expect(names.indexOf('assist_pending_cancel')).toBeLessThan(
+      names.indexOf('agent_proposal_release')
+    );
+  });
+
+  it('cancels a held action whose nonce is missing, then gives the claim back', async () => {
+    m.holdAnswer = { status: 'needs_confirmation', pendingId: PENDING };
+    const { admin, run } = runWith(proposal());
+    await expect(run()).resolves.toEqual({
+      status: 'refused',
+      code: 'GATE_REFUSED',
+      reason: 'NOT_HELD',
+    });
+    expect(anyHandlerTouched()).toBe(false);
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'assist_pending_cancel',
+      'agent_proposal_release',
+    ]);
+    expect(admin.rpcArgs('assist_pending_cancel')).toEqual([
+      { p_id: PENDING, p_reason: 'NO_NONCE' },
+    ]);
+  });
+
+  it('gives the claim back on a refused hold', async () => {
+    m.holdAnswer = { status: 'denied', reason: 'RATE_LIMITED' };
+    const { admin, run } = runWith(proposal());
+    await expect(run()).resolves.toEqual({
+      status: 'refused',
+      code: 'GATE_REFUSED',
+      reason: 'RATE_LIMITED',
+    });
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'agent_proposal_release',
+    ]);
+  });
+
+  it('never gives the claim back when the hold answered an error: it may have run', async () => {
+    m.holdAnswer = { status: 'error', message: 'failed' };
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { admin, run } = runWith(proposal(), {
+      ...GATE_OK,
+      agent_proposal_mark: { data: 'failed' },
+    });
+    await expect(run()).resolves.toEqual({
+      status: 'failed',
+      errorCode: 'UNEXPECTED_RUN',
+      recorded: true,
+    });
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'agent_proposal_mark',
+    ]);
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toEqual({
+      p_id: PROPOSAL,
+      p_status: 'failed',
+      p_error_code: 'UNEXPECTED_RUN',
+      p_result_table: null,
+      p_result_id: null,
+    });
+    err.mockRestore();
+  });
+
+  it('never gives the claim back when the hold answered ok: it ran', async () => {
+    m.holdAnswer = { status: 'ok', result: { noteId: 'note-9' } };
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { admin, run } = runWith(proposal());
+    await expect(run()).resolves.toEqual({
+      status: 'executed',
+      result: null,
+      recorded: true,
+    });
+    expect(admin.rpcNames()).toEqual([
+      'agent_proposal_claim',
+      'agent_proposal_mark',
+    ]);
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
+      p_status: 'executed',
+      p_error_code: null,
+      p_result_table: null,
+    });
+    err.mockRestore();
+  });
+
+  it('claims before the gate: a second run of the same proposal never reaches the handler', async () => {
+    // Both runs read the row as approved (as two concurrent requests
+    // would); the claim (approved -> running) lets only one through.
+    const { admin, run } = runWith(proposal(), {
+      ...GATE_OK,
+      agent_proposal_claim: [{ data: true }, { data: false }],
+    });
+    const outcomes = await Promise.all([run(), run()]);
+    expect(outcomes).toContainEqual({
+      status: 'executed',
+      result: { table: 'case_notes', id: 'note-1' },
+      recorded: true,
+    });
+    expect(outcomes).toContainEqual({
+      status: 'refused',
+      code: 'NOT_APPROVED',
+    });
+    expect(m.addNote).toHaveBeenCalledTimes(1);
+    expect(admin.rpcArgs('agent_proposal_claim')).toEqual([
+      { p_id: PROPOSAL },
+      { p_id: PROPOSAL },
+    ]);
+    expect(
+      admin.rpcNames().filter((n) => n === 'assist_pending_request')
+    ).toHaveLength(1);
+    expect(admin.rpcNames()).not.toContain('agent_proposal_release');
+  });
+
+  it('runs nothing when the claim cannot be made', async () => {
+    const { admin, run } = runWith(proposal(), {
+      ...GATE_OK,
+      agent_proposal_claim: { error: { message: 'down' } },
+    });
+    await expect(run()).resolves.toEqual({
+      status: 'refused',
+      code: 'UNAVAILABLE',
+    });
+    expect(anyHandlerTouched()).toBe(false);
+    expect(admin.rpcNames()).toEqual(['agent_proposal_claim']);
+  });
+
+  it('says so when the run happened but could not be recorded', async () => {
+    const { run } = runWith(proposal(), {
+      ...GATE_OK,
+      agent_proposal_mark: { error: { message: 'down' } },
+    });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(run()).resolves.toMatchObject({
+      status: 'executed',
+      recorded: false,
+    });
+    err.mockRestore();
+  });
+});
+
+// ---------- trust and expiry ----------
+
+describe('trustLevel and setTrust', () => {
+  it('refuses an unknown tool before any call', async () => {
+    const c = new FakeClient();
+    await expect(
+      trustLevel(c.client, ACCOUNT, 'send_message')
+    ).resolves.toEqual({ ok: false, code: 'UNKNOWN_TOOL' });
+    await expect(setTrust(c.client, 'nope', 'ask')).resolves.toEqual({
+      ok: false,
+      code: 'UNKNOWN_TOOL',
+    });
+    expect(c.calls).toEqual([]);
+  });
+
+  it('reads and sets through the RPCs, mapping refusals', async () => {
+    const c = new FakeClient({
+      agent_tool_trust_level: { data: 'auto' },
+      agent_tool_trust_set: [
+        {
+          data: {
+            tool: 'case_add_note',
+            level: 'suggest',
+            set_at: '2026-12-13T10:00:00Z',
+          },
+        },
+        {
+          error: {
+            message: 'AGENT_TRUST_TRACK_RECORD: 3 decided',
+            hint: 'AGENT_TRUST_TRACK_RECORD',
+          },
+        },
+      ],
+    });
+    await expect(
+      trustLevel(c.client, ACCOUNT, 'case_add_note')
+    ).resolves.toEqual({ ok: true, level: 'auto' });
+    expect(c.rpcArgs('agent_tool_trust_level')[0]).toEqual({
+      p_account: ACCOUNT,
+      p_tool: 'case_add_note',
+    });
+    await expect(
+      setTrust(c.client, 'case_add_note', 'suggest')
+    ).resolves.toEqual({
+      ok: true,
+      tool: 'case_add_note',
+      level: 'suggest',
+      setAt: '2026-12-13T10:00:00Z',
+    });
+    await expect(setTrust(c.client, 'case_add_note', 'auto')).resolves.toEqual({
+      ok: false,
+      code: 'AGENT_TRUST_TRACK_RECORD',
+    });
+  });
+});
+
+describe('expireProposals', () => {
+  it('returns how many expired, and throws when the sweep fails', async () => {
+    const ok = new FakeClient({ agent_proposal_expire: { data: 4 } });
+    await expect(expireProposals(ok.client)).resolves.toBe(4);
+    const down = new FakeClient({
+      agent_proposal_expire: { error: { message: 'boom' } },
+    });
+    await expect(expireProposals(down.client)).rejects.toThrow(
+      'agent_proposal_expire failed'
+    );
+  });
+});

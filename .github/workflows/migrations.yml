@@ -2266,3 +2266,17 @@ jobs:
       # opens the case. Rolled back.
       - name: Verify change checks (427)
         run: supabase db query --local --file supabase/ci/verify-change-checks.sql
+
+      # Migration 428: agent work. A missing trust row is 'ask'; an owner
+      # or admin of the active workspace lowers a tool any time through
+      # agent_tool_trust_set() (a team leader, an agent, anon and another
+      # workspace cannot) and raises it to 'auto' only with 20 decided
+      # proposals in 90 days, 95% approved, and never a never-auto tool;
+      # proposals are created, claimed (approved -> running, once),
+      # released, marked (only from running) and expired by the service
+      # role only, decided through agent_proposal_decide() by the assignee, an
+      # admin or a team leader who reads the case (no approve on
+      # 'suggest', nothing once decided or expired), and read by those
+      # people only, never a bank guest or another workspace. Rolled back.
+      - name: Verify agent work (428)
+        run: supabase db query --local --file supabase/ci/verify-agent-work.sql

@@ -1,0 +1,177 @@
+# Agent work (phase 1 of the agentic plan)
+
+The rails that let agents do CRM work with a person in the loop. The
+product owner's decisions (2026-12-13):
+
+- **Ask every time at the start.** Every agent WRITE waits for a person.
+- **Trust is per tool, per workspace.** Three levels: `suggest` (shown
+  only; the person makes the change by hand), `ask` (default: a person
+  approves the exact action), `auto` ("do it and report").
+- **Owners (shown as Superadmin) and admins** may raise a tool to `auto`,
+  only once it has a track record; any admin may lower a tool.
+- **Cases and documents first.** Phase 1 executes only the case
+  Assistant's WRITE tools (`case_move_stage`, `case_add_note`).
+- The agent is the maker, the approving person is the maker of record,
+  and the change checker (427, `change-checks`) checks the result.
+
+## Invariants
+
+- No agent action ever runs without a person in phase 1. `auto` is
+  stored and its raise rules are enforced, but nothing executes on
+  `auto` yet: an `auto` tool behaves as `ask` until phase 6 adds an
+  executor with a named actor. Pinned by a test.
+- Approving a proposal runs the tool through the existing assistant
+  safety gate (`lib/assist`, 120): a pending action is held and
+  confirmed with a HumanOrigin minted from the approver's session, so
+  the confirm, its audit row and the hash check are the gate's own. The
+  handler acts as the approver: the case Assistant's own handlers
+  (`caseAssistHandlers`, scope = the approver), which load the case as
+  the case routes do and write through the actor-checked `case_*` RPCs,
+  exactly as the person's own click (`runApprovedProposal` in
+  `lib/agent-work/proposals.ts`).
+- A proposal binds one exact `{tool, args}` (the gate's `action_hash`).
+  Editing means rejecting and proposing again; approval never takes new
+  arguments.
+- DANGEROUS tools and any tool not in the catalogue can never be `auto`
+  (`agent_tool_never_auto()` in SQL mirrors `NEVER_AUTO` in TS; a test
+  compares them).
+- Nothing sends to a customer. Proposals hold ids, codes, a short
+  reason (at most 280 characters) and the tool's arguments: a stage
+  move's case id and two stage names, and for `case_add_note` the
+  proposed note itself (at most 1,000 characters). The reason and the
+  note both go through `lib/memory/redact` before they are stored, so
+  what is stored and hashed is the redacted text (`storedReason`,
+  `storedArgs`); a note the redactor refuses, or that redaction pushes
+  past 1,000 characters, is refused `BAD_NOTE`. Never message or
+  document text beyond that note.
+- Bank guests see nothing (`current_account_id()` is NULL for them).
+
+## Raise rule (`auto`)
+
+`agent_tool_trust_set(p_tool, p_level)`, caller an owner or admin of the
+ACTIVE workspace. Lowering (`ask`, `suggest`) is always allowed. Raising
+to `auto` needs, for that tool in that workspace over the last 90 days,
+at least 20 decided proposals and at least 95% of them approved. Only a
+settled outcome counts: decided = `rejected`, `executed`, `failed`;
+approved = `executed`, `failed` (a failed run was still approved). An
+approval that has not run (`approved`, `running`) or never ran
+(`expired`) counts neither way. The numbers live in one SQL function and
+one TS constant, and the two status lists in `agent_tool_trust_set`'s
+FILTERs and `RAISE_DECIDED_STATUSES` / `RAISE_APPROVED_STATUSES`
+(`trust.ts`), compared by test.
+
+## Proposal lifecycle
+
+`proposed` → `approved` → `running` → `executed` | `failed`;
+`proposed` → `rejected` | `expired`, and `approved` → `expired` (an
+approval that never ran: after 7 days, swept by the automations cron).
+`running` is the executor's claim
+(`agent_proposal_claim`, service role: approved → running in one
+`UPDATE … WHERE status = 'approved' AND expires_at > now()`), so a
+proposal runs at most once however many requests race for it, and
+never after its time; `agent_proposal_mark` moves only
+`running` → `executed` | `failed`; `agent_proposal_release` gives a
+claim back (running → approved). An expired proposal may carry a
+decider (approved, then swept).
+Written by the service role (agents run server-side) through
+`agent_proposal_create`; people decide only through
+`agent_proposal_decide`. Readable by the assignee while they can still
+read the case (`case_id IS NULL OR case_rls_can_read(case_id)`: an
+assignee moved off the case sees and decides it no more), owners/admins,
+and anyone who can read the record (`case_rls_can_read` for a case);
+the assignee may decide on the same terms. The
+assignee is the case's agent, else its coordinator (`cases.agent_id`,
+`cases.coordinator_id`), each only while a live staff member of the
+workspace (not deactivated, not a bank guest: the change checker's
+rule); with neither, `proposeCaseAction` refuses `NO_ASSIGNEE`. The
+record of a phase-1 proposal is the case (`concept` 'case') for both
+tools. The expiry sweep runs every 5 minutes on the automations cron.
+
+Running an approved proposal (`runApprovedProposal`): only its
+decider, in their active workspace, loaded through their own client.
+Stored arguments that no longer hash to `action_hash` (or that the
+parser refuses) are marked `failed` (`HASH_MISMATCH`, `BAD_ARGS`) and
+nothing runs; a handler's refusal is marked `failed` with its code in
+upper case (`CHANGED`, `REFUSED`, `NOT_FOUND`, `BAD_ARGS`, `FAILED`). It
+claims the proposal after those reads and before anything else; a claim
+that fails is `NOT_APPROVED` and nothing runs (a second run of the same
+proposal never reaches the handler; pinned by a test). A gate refusal
+before the handler ran (the hold `denied`: rate limit, pending cap; a
+missing nonce; a refused confirm; a refused consume) releases the
+claim, so it is `approved` again and the decider can run it again
+(`POST …/run`, "Run again") until it expires. When the gate had already
+held a pending action (missing nonce, refused confirm), that action is
+cancelled first through the gate's own `cancelPending` (pending →
+denied, audited `DENY:NO_NONCE` / `DENY:CONFIRM_REFUSED`). Only a
+`denied` hold is released: a hold that answers `ok` or `error` means the
+handler ran without a confirm (a broken layer), so it is never released:
+`ok` is marked `executed` with no result row, `error` `failed`
+`UNEXPECTED_RUN`, both logged. A run that breaks after the claim in an
+unexpected way (`UNAVAILABLE`) leaves it `running`: it may have reached
+the handler, so it never runs again.
+
+On `executed`, the proposal records the row it produced
+(`result_table`, `result_id`): `case_notes` for `case_add_note`,
+`case_stage_history` for `case_move_stage` (`case_set_stage` does not
+return it, so the handler reads the approver's newest move of the case
+to that stage right after the move; a failed read records no row). The change checker's runner adds
+`agent_proposal_id` and the agent key to a finding's `evidence` when an
+executed proposal produced the checked row; the maker stays the person
+who approved. The link is read when the finding is made, and the
+proposal is marked `executed` (with its row) only after the handler's
+write has committed: a finding the change checker creates in between
+lacks the agent link (the change itself is still checked, with the
+approver as maker), and so does one for a run whose mark failed.
+
+## Screen
+
+`/agent-work` (nav: "Agent work", agent and up, `AgentOnlyLayout`):
+proposals for me, then (team leader and up) for my team. Each row: the
+agent, the record, the action in words, the reason, the time left,
+Approve / Reject. `suggest` tools show no Approve ("Suggestion only").
+A proposal I approved that is still `approved` (its run was stopped by
+the gate before anything ran) shows Run again.
+Settings → AI → Agent tools (`agent-tools`, an `EDITOR_TAB`: owners and
+admins) lists each catalogue tool with its level, its approval rate and
+the raise rule's state. Display logic is pure, in `view.ts`
+(`proposalAction`, `timeLeft`, `effectiveLevel`, `trackRecords`,
+`raiseBlock`); `PROPOSAL_STATUSES` ↔ 428's status CHECK (`view.test.ts`).
+
+Routes (internal, `{ error, code }` on refusal):
+
+- `GET /api/agent-work/proposals?scope=mine|team` — through the
+  caller's RLS client. `mine` = assigned to the caller (agent and up);
+  `team` = everything else RLS gives them (`requireRole('team_leader')`).
+  Open first (soonest expiry), then decided or expired in the last 7
+  days, at most 100. Display fields only: never `args`, the hash or the
+  assignee; the action comes as `action` (`proposalAction`), the case
+  display ref as `case_ref` (case number, else ref number, read through
+  RLS), `canApprove` (false at `suggest`) and `decidedByMe` (whether the
+  caller decided it; never who did). A `proposed` or `approved` row past
+  its time reads `expired`, as the sweep will make it.
+- `POST /api/agent-work/proposals/[id]/decide` `{approve}` (agent and
+  up, as the list) — `decideProposal`, then on approve
+  `runApprovedProposal` at once with `after()` as its defer; answers
+  `{status, run}`.
+- `POST /api/agent-work/proposals/[id]/run` (agent and up; no body) —
+  `runApprovedProposal` only, so only the proposal's decider, in their
+  active workspace, runs an `approved` one again. Answers `{run}` for an
+  executed, failed or gate-refused run; `NOT_FOUND` 404, `NOT_DECIDER`
+  403, `NOT_APPROVED` / `NOT_EXECUTABLE` 409, `UNAVAILABLE` 503.
+- `GET|POST /api/agent-work/trust` (`requireRole('admin')`) — each
+  catalogue tool's level, record over the window (counted as
+  `agent_tool_trust_set` counts, `trackRecords`) and `raiseBlock`
+  (mirrors `canSetTrust`); POST is `setTrust`. The database decides.
+
+## Catalogue
+
+`lib/agent-work/catalogue.ts` is the one list of agent tools, built from
+`lib/ontology/system.ts` (`TOOLS`) and the assistant registries' risk:
+name, concept, effect, risk, and whether it can execute in the queue
+(phase 1: the two case WRITE tools). Only the assistant surfaces
+(staff, inbox, case, call Assistants) count; the MCP server and the
+Copilot are public-API clients, not agent tools. No `NEVER_AUTO` name
+is in the catalogue today and no catalogue tool is DANGEROUS
+(`catalogue.test.ts`). Every function that takes a tool name refuses
+one the catalogue does not know before any database call. Nothing in
+`lib/agent-work` sends to an AI provider, so no `assertAiTransfer`.

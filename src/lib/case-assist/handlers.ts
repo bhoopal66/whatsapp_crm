@@ -79,6 +79,30 @@ function coded(err: unknown): CaseAssistActionError {
   return new CaseAssistActionError('failed');
 }
 
+/**
+ * The case_stage_history row a move just wrote (case_set_stage does not
+ * return it): the caller's newest move of the case to that stage. Agent
+ * work records it as the proposal's result, for the change checker's
+ * evidence. The move has happened, so a failed read is null, never a
+ * refusal.
+ */
+async function movedHistoryId(
+  store: ReturnType<typeof caseStore>,
+  caseId: string,
+  actor: string,
+  toStage: string
+): Promise<string | null> {
+  try {
+    const { stages } = await store.history(caseId);
+    return (
+      stages.findLast((h) => h.actorId === actor && h.toStage === toStage)
+        ?.id ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
 export function caseAssistHandlers(
   scope: CaseHandlerScope
 ): Record<CaseAssistTool, ToolHandler> {
@@ -137,7 +161,13 @@ export function caseAssistHandlers(
           result
         );
         if (moved) scope.defer(() => brainSink().record(moved));
-        return { moved: result.moved, stage: args.to };
+        return {
+          moved: result.moved,
+          stage: args.to,
+          historyId: result.moved
+            ? await movedHistoryId(store, c.id, scope.userId, result.toStage)
+            : null,
+        };
       } catch (err) {
         throw coded(err);
       }

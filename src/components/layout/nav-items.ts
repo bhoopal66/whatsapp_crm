@@ -12,6 +12,7 @@ import {
   Landmark,
   LayoutDashboard,
   ListChecks,
+  ListTodo,
   ListOrdered,
   MessageSquare,
   MessagesSquare,
@@ -221,6 +222,16 @@ export const NAV_GROUPS: NavGroup[] = [
         href: '/my-activity',
         labelKey: 'myActivity',
         icon: UserCheck,
+        minRole: 'agent',
+        guarded: true,
+      },
+      // Agent work (428): what agents propose for a person to approve.
+      // Agent and up (the route's AgentOnlyLayout); which proposals come
+      // back is RLS's call, the Team tab is team leader and up.
+      {
+        href: '/agent-work',
+        labelKey: 'agentWork',
+        icon: ListTodo,
         minRole: 'agent',
         guarded: true,
       },

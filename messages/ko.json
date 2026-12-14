@@ -307,6 +307,7 @@
     "compass": "Compass",
     "teamActivity": "팀 활동",
     "myActivity": "내 활동",
+    "agentWork": "에이전트 작업",
     "groups": {
       "conversations": "대화",
       "customers": "고객",
@@ -383,6 +384,7 @@
     "menuSignOut": "로그아웃",
     "teamActivity": "팀 활동",
     "myActivity": "내 활동",
+    "agentWork": "에이전트 작업",
     "chat": "팀 채팅",
     "meetings": "회의",
     "calendar": "캘린더",
@@ -6235,7 +6237,8 @@
       "brain": "브레인",
       "safety": "안전 검사",
       "playground": "플레이그라운드",
-      "usage": "사용량"
+      "usage": "사용량",
+      "agent-tools": "에이전트 도구"
     },
     "desc": {
       "assistant": "AI 공급자, 키와 모델, 그리고 어시스턴트가 알고 있는 비즈니스 정보입니다.",
@@ -16764,6 +16767,120 @@
           "hint": "이미 만료된 케이스 서류가 통과되었습니다."
         }
       }
+    }
+  },
+  "AgentWork": {
+    "intro": "에이전트가 내 케이스에 제안한 변경입니다. 사람이 승인하기 전에는 아무 일도 일어나지 않으며, 승인하면 즉시 내 이름으로 실행됩니다.",
+    "loading": "불러오는 중…",
+    "loadFailed": "에이전트 작업을 불러오지 못했습니다.",
+    "noAccess": "이 목록에 접근할 권한이 없습니다.",
+    "tabs": {
+      "mine": "나에게",
+      "team": "내 팀"
+    },
+    "empty": {
+      "mine": {
+        "title": "기다리는 항목이 없습니다",
+        "hint": "에이전트가 내 케이스에 변경을 제안하면 여기에 표시되어 승인하거나 거절할 수 있습니다."
+      },
+      "team": {
+        "title": "팀에 기다리는 항목이 없습니다",
+        "hint": "팀 케이스에 대한 제안이 여기에 표시됩니다."
+      }
+    },
+    "openHeading": "결정 대기 중",
+    "recentHeading": "최근 7일 동안 결정됨",
+    "caseRef": "케이스 {ref}",
+    "openCase": "케이스 열기",
+    "action": {
+      "moveStage": "케이스를 {from}에서 {to}(으)로 이동",
+      "addNote": "내부 메모 추가: “{note}”",
+      "other": "이 레코드에 대한 작업"
+    },
+    "reason": "이유: {reason}",
+    "timeLeft": {
+      "days": "{n, plural, other {#일 남음}}",
+      "hours": "{n, plural, other {#시간 남음}}",
+      "minutes": "{n, plural, other {#분 남음}}"
+    },
+    "status": {
+      "proposed": "대기 중",
+      "approved": "승인됨",
+      "running": "실행 중",
+      "rejected": "거절됨",
+      "expired": "만료됨",
+      "executed": "완료",
+      "failed": "실패"
+    },
+    "errorCode": "실행하지 못했습니다: {code}",
+    "approve": "승인",
+    "reject": "거절",
+    "runAgain": "다시 실행",
+    "runAgainHint": "승인했지만 안전 검사가 실행 전에 중단했습니다.",
+    "suggestionOnly": "제안만",
+    "suggestionHint": "이 도구는 제안만 합니다. 케이스에서 직접 변경하세요.",
+    "notice": {
+      "executed": "승인되어 완료되었습니다.",
+      "rejected": "거절되었습니다.",
+      "refused": "승인되었지만 안전 검사가 실행 전에 중단했습니다. 승인 상태로 유지되니 목록에서 다시 실행하세요.",
+      "failed": "승인되었지만 실행하지 못했습니다 ({code}).",
+      "runExecuted": "완료되었습니다.",
+      "runRefused": "안전 검사가 실행 전에 다시 중단했습니다. 승인 상태로 남아 있으니 나중에 다시 시도하세요."
+    },
+    "errors": {
+      "AGENT_PROPOSAL_INVALID": "결정을 읽을 수 없습니다. 다시 시도하세요.",
+      "AGENT_PROPOSAL_NOT_ALLOWED": "이 제안을 결정할 수 없습니다.",
+      "AGENT_PROPOSAL_DECIDED": "다른 사람이 이미 이 제안을 결정했습니다.",
+      "AGENT_PROPOSAL_EXPIRED": "이 제안은 만료되었습니다.",
+      "AGENT_TRUST_SUGGEST": "이 도구는 제안만 합니다. 직접 변경하세요.",
+      "FAILED": "결정을 저장하지 못했습니다. 다시 시도하세요."
+    },
+    "runErrors": {
+      "NOT_FOUND": "이 제안을 찾을 수 없습니다.",
+      "NOT_DECIDER": "승인한 사람만 실행할 수 있습니다.",
+      "NOT_APPROVED": "이 제안은 더 이상 실행 대기 중이 아닙니다.",
+      "NOT_EXECUTABLE": "이 작업은 여기에서 실행할 수 없습니다.",
+      "UNAVAILABLE": "실행할 수 없습니다. 다시 시도하세요.",
+      "FAILED": "실행할 수 없습니다. 다시 시도하세요."
+    }
+  },
+  "AgentTools": {
+    "title": "에이전트 도구",
+    "intro": "이 워크스페이스에서 각 에이전트 도구를 얼마나 신뢰할지 정합니다. 단계를 낮추는 것은 언제나 가능합니다.",
+    "rule": "“실행 후 보고”에는 최근 {days}일 동안 결정된 제안이 {min}건 이상이고 그중 {rate}% 이상이 승인되어야 합니다.",
+    "autoNote": "현재 “실행 후 보고”는 “매번 묻기”처럼 동작합니다. 사람 없이 실행되는 것은 없습니다.",
+    "truncated": "실적 기록이 너무 많아 최근 일부만 집계했습니다.",
+    "loading": "불러오는 중…",
+    "loadFailed": "에이전트 도구를 불러오지 못했습니다.",
+    "noAccess": "슈퍼관리자 또는 관리자만 에이전트 도구를 볼 수 있습니다.",
+    "levelFor": "{tool}의 단계",
+    "level": {
+      "suggest": "제안만",
+      "ask": "매번 묻기",
+      "auto": "실행 후 보고"
+    },
+    "surface": {
+      "staff_assistant": "직원 어시스턴트",
+      "inbox_assistant": "받은편지함 어시스턴트",
+      "case_assistant": "케이스 어시스턴트",
+      "call_assistant": "통화 어시스턴트"
+    },
+    "runsOnApproval": "제안이 승인되면 실행됨",
+    "record": "{days}일 동안 {decided, plural, other {#건 결정}}",
+    "approvalRate": "{rate}% 승인",
+    "block": {
+      "never": "“실행 후 보고”는 허용되지 않습니다. 이 도구는 항상 사람을 기다립니다.",
+      "role": "슈퍼관리자 또는 관리자만 단계를 올릴 수 있습니다.",
+      "needDecided": "“실행 후 보고”는 아직 사용할 수 없습니다: {n, plural, other {결정된 제안이 #건 더 필요합니다}}.",
+      "rateTooLow": "“실행 후 보고”를 사용할 수 없습니다: 승인 비율이 {rate}% 미만입니다."
+    },
+    "errors": {
+      "UNKNOWN_TOOL": "알 수 없는 도구입니다.",
+      "AGENT_TRUST_INVALID": "알 수 없는 단계입니다.",
+      "AGENT_TRUST_ROLE": "슈퍼관리자 또는 관리자만 도구의 단계를 바꿀 수 있습니다.",
+      "AGENT_TRUST_NEVER_AUTO": "이 도구는 항상 사람을 기다립니다.",
+      "AGENT_TRUST_TRACK_RECORD": "이 도구는 아직 “실행 후 보고” 자격이 없습니다.",
+      "FAILED": "단계를 저장하지 못했습니다. 다시 시도하세요."
     }
   }
 }

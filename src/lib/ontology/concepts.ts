@@ -290,8 +290,11 @@ export const DOMAINS: readonly Domain[] = [
       'docs/agents/assistant-safety.md',
       'docs/agents/smart-insights.md',
       'docs/agents/typesafe.md',
+      'docs/agents/agent-work.md',
     ],
     tables: [
+      'agent_tool_trust',
+      'agent_proposals',
       'ai_configs',
       'ai_insight_settings',
       'ai_knowledge_*',
@@ -1088,6 +1091,29 @@ export const CONCEPTS: readonly Concept[] = [
     definition: 'Text the AI agent answers from, split into embedded chunks.',
     table: 'ai_knowledge_documents',
     attributes: ['title', 'managed_by'],
+  },
+
+  {
+    id: 'agent_proposal',
+    name: 'Agent proposal',
+    synonyms: ['agent work', 'pending agent action'],
+    domain: 'ai',
+    definition:
+      'One exact action an agent proposes on a record (for a case: move its stage or add a note), with a short reason, waiting for a person to approve or reject it. Expires after 7 days.',
+    table: 'agent_proposals',
+    attributes: ['agent', 'tool', 'status', 'reason', 'assignee_user_id'],
+    access:
+      'The assignee, Superadmins and admins, and anyone who can read the case.',
+  },
+  {
+    id: 'agent_tool_trust',
+    name: 'Agent tool trust',
+    domain: 'ai',
+    definition:
+      'How far an agent tool is trusted in a workspace: suggest, ask (the default) or auto, which needs a track record and is never allowed for tools that send or are dangerous.',
+    table: 'agent_tool_trust',
+    attributes: ['tool', 'level', 'set_by'],
+    access: 'Every member reads it; only Superadmins and admins change it.',
   },
 
   // Knowledge
@@ -1946,6 +1972,29 @@ export const RELATIONS: readonly Relation[] = [
     to: 'whatsapp_number',
     cardinality: '1:1',
     via: 'hr_lines.channel_id',
+  },
+
+  // Agent work
+  {
+    from: 'agent_proposal',
+    verb: 'is about',
+    to: 'case',
+    cardinality: 'N:1',
+    via: 'agent_proposals.case_id',
+  },
+  {
+    from: 'agent_proposal',
+    verb: 'waits for',
+    to: 'login',
+    cardinality: 'N:1',
+    via: 'agent_proposals.assignee_user_id',
+  },
+  {
+    from: 'agent_proposal',
+    verb: 'was decided by',
+    to: 'login',
+    cardinality: 'N:1',
+    via: 'agent_proposals.decided_by',
   },
 
   // Change checks
