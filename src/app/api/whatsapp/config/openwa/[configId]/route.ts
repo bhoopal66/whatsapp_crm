@@ -35,7 +35,14 @@ export async function DELETE(
 
   let row;
   try {
-    row = await loadOpenWARow(supabase, { accountId, configId });
+    // A personal number too: an admin disconnects a leaver's, or one whose
+    // permission is being withdrawn (Members: "Disconnect their WhatsApp
+    // first").
+    row = await loadOpenWARow(supabase, {
+      accountId,
+      configId,
+      includePersonal: true,
+    });
   } catch (err) {
     console.error('Error loading OpenWA number:', err);
     return NextResponse.json(

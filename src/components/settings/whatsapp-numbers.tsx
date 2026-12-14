@@ -360,11 +360,14 @@ export function WhatsAppNumbers() {
   ): Promise<boolean> {
     setBusyId(row.id);
     try {
-      const res = await fetch(`/api/whatsapp/channels/${encodeURIComponent(row.id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
-      });
+      const res = await fetch(
+        `/api/whatsapp/channels/${encodeURIComponent(row.id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        }
+      );
       const body = await res.json().catch(() => ({}));
       if (res.status === 409 && body?.code === 'access_changed') {
         // Another admin saved meanwhile: the dialog keeps the draft and
@@ -855,11 +858,13 @@ export function WhatsAppNumbers() {
                     <span className="min-w-0">
                       {inboundMissing
                         ? t('inboundMissing')
-                        : isOpenwa
-                          ? t('openwa.loggedOut')
-                          : rowHealth?.message || t('notLive')}
+                        : isPersonal
+                          ? t('openwa.personalLoggedOut')
+                          : isOpenwa
+                            ? t('openwa.loggedOut')
+                            : rowHealth?.message || t('notLive')}
                     </span>
-                    {isOpenwa && !inboundMissing && (
+                    {isOpenwa && !isPersonal && !inboundMissing && (
                       <Button
                         variant="outline"
                         size="sm"

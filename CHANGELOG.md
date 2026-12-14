@@ -15,11 +15,10 @@ and polish.
 ### Security: four fixes from the 2026-12-14 security check
 
 - **Note taker:** saving a new Vexa server address now removes the saved key; type the key again with the new address. Before, the key stayed and the next *Test connection* or bot call sent it to whatever address was saved. The settings screen warns before you save.
-- **WhatsApp numbers:** the company number actions (start, status, remove) no longer reach a staff member's personal number, even through a hand-made request. Personal numbers are managed only by their owner, as before.
+- **WhatsApp numbers:** a staff member's personal number is linked again only by that person, from their own Settings → Profile. The company *Scan again* no longer restarts a personal number, even through a hand-made request, and Settings → WhatsApp numbers never shows its QR code. Admins still see whether it is connected and can still remove it (a leaver's number, or before withdrawing the permission).
 - **Public API:** the customer-withdrawal sync (`GET /api/v1/case-withdrawals`, `POST /api/v1/case-withdrawals/{id}`) needs a new scope of its own, **`case_withdrawals:sync`**, instead of `submission_groups:read` / `submission_groups:write`. Give it only to Compass's key: a key with it can mark a withdrawal done. A key's scopes cannot be changed, so make a new key for Compass with this scope added (then revoke the old one) when Compass starts reading withdrawals.
 - **Contact search:** a search text over 100 characters now finds nothing in the database search, and the screens cut what they send at 100 characters, so a long pasted text can no longer keep the database busy.
 - **Migration required:** `430_contact_search_term_cap.sql` (restates the contact search function from 350 with the limit; apply in order, once).
-
 
 ### Added: change-check findings on the case page
 

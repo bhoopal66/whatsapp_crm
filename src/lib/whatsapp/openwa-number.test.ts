@@ -154,6 +154,28 @@ describe('probeOpenWANumber — per-number cache', () => {
   });
 });
 
+describe('probeOpenWANumber — withoutQr (an admin reading a personal number)', () => {
+  it('drops the QR code and keeps the state', async () => {
+    getSession.mockResolvedValueOnce({ status: 'qr_ready' });
+    getQr.mockResolvedValueOnce({ qrCode: 'data:qr' });
+    const res = await probeOpenWANumber(db, 'acct-1', row, {
+      withoutQr: true,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'qr_ready' });
+  });
+
+  it('leaves the shared read whole for the owner’s own poll', async () => {
+    // One gateway read serves both; only the admin's answer loses the code.
+    getSession.mockResolvedValueOnce({ status: 'qr_ready' });
+    getQr.mockResolvedValueOnce({ qrCode: 'data:qr' });
+    await probeOpenWANumber(db, 'acct-1', row, { withoutQr: true });
+    const own = await probeOpenWANumber(db, 'acct-1', row);
+    expect(await own.json()).toEqual({ status: 'qr_ready', qrCode: 'data:qr' });
+    expect(getSession).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('loadOpenWARow — a failed read', () => {
   it('throws instead of reading as an absent number', async () => {
     const chain: Record<string, unknown> = {};
@@ -197,6 +219,17 @@ describe('loadOpenWARow — company and personal numbers', () => {
     await loadOpenWARow(db, { accountId: 'acct-1', configId: 'cfg-1' });
     expect(eqs).toContainEqual(['is_personal', false]);
     expect(eqs).not.toContainEqual(['is_personal', true]);
+    expect(eqs.some(([col]) => col === 'user_id')).toBe(false);
+  });
+
+  it('matches company and personal numbers for the admin’s remove and status', async () => {
+    const { db, eqs } = recording();
+    await loadOpenWARow(db, {
+      accountId: 'acct-1',
+      configId: 'cfg-1',
+      includePersonal: true,
+    });
+    expect(eqs.some(([col]) => col === 'is_personal')).toBe(false);
     expect(eqs.some(([col]) => col === 'user_id')).toBe(false);
   });
 

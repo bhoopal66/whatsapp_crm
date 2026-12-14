@@ -27,7 +27,13 @@ export async function GET(
 
   let row;
   try {
-    row = await loadOpenWARow(supabase, { accountId, configId });
+    // A personal number too, for its connected / logged-out badge, but
+    // never its QR code: only its owner links it (withoutQr below).
+    row = await loadOpenWARow(supabase, {
+      accountId,
+      configId,
+      includePersonal: true,
+    });
   } catch (err) {
     console.error('Error loading OpenWA number:', err);
     return NextResponse.json(
@@ -40,5 +46,6 @@ export async function GET(
   }
   return probeOpenWANumber(personalNumbersAdmin(), accountId, row, {
     fresh: wantsFreshStatus(request.url),
+    withoutQr: row.is_personal === true,
   });
 }
