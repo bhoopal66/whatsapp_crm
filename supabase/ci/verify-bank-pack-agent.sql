@@ -28,6 +28,7 @@ DECLARE
   u_agent2 UUID := '00000000-0000-4000-8000-000000432005';  -- in no team
   u_lead   UUID := '00000000-0000-4000-8000-000000432006';
   u_bown   UUID := '00000000-0000-4000-8000-000000432007';
+  u_bcoord UUID := '00000000-0000-4000-8000-000000432008';  -- an agent of B, holds ADCB there
   sha      TEXT := repeat('a', 64);
   spec     JSONB := '[{"doc_key": "passport", "name_pattern": "{{doc}}", "position": 1, "merged": false},
                       {"doc_key": "emirates_id", "name_pattern": "{{doc}}", "position": 2, "merged": false}]';
@@ -119,7 +120,7 @@ BEGIN
     (u_owner, 'bp432-owner@example.invalid'), (u_coord, 'bp432-coord@example.invalid'),
     (u_coord2, 'bp432-coord2@example.invalid'), (u_agent, 'bp432-agent@example.invalid'),
     (u_agent2, 'bp432-agent2@example.invalid'), (u_lead, 'bp432-lead@example.invalid'),
-    (u_bown, 'bp432-bown@example.invalid')
+    (u_bown, 'bp432-bown@example.invalid'), (u_bcoord, 'bp432-bcoord@example.invalid')
   ON CONFLICT DO NOTHING;
   SELECT account_id INTO a_acct FROM profiles WHERE user_id = u_owner;
   SELECT account_id INTO b_acct FROM profiles WHERE user_id = u_bown;
@@ -129,6 +130,7 @@ BEGIN
   UPDATE profiles SET account_id = a_acct, account_role = 'agent'
    WHERE user_id IN (u_coord, u_coord2, u_agent, u_agent2);
   UPDATE profiles SET account_id = a_acct, account_role = 'team_leader' WHERE user_id = u_lead;
+  UPDATE profiles SET account_id = b_acct, account_role = 'agent' WHERE user_id = u_bcoord;
   DELETE FROM public.agent_settings WHERE account_id IN (a_acct, b_acct);
   INSERT INTO whatsapp_config (user_id, account_id, provider, phone_number_id, access_token, status, is_primary)
   VALUES (u_owner, a_acct, 'whapi', 'BP432-A1', 'x', 'connected', true) RETURNING id INTO wa;
@@ -166,7 +168,11 @@ BEGIN
     CASE q.i WHEN 1 THEN k1 := kx; WHEN 2 THEN k2 := kx; WHEN 3 THEN k3 := kx; WHEN 4 THEN k4 := kx;
              WHEN 5 THEN k5 := kx; WHEN 6 THEN k6 := kx; ELSE k7 := kx; END CASE;
   END LOOP;
-  kb := case_open_lead(u_bown, b_acct, cb, 'ADCB', 'Loan', u_bown, 1000, NULL);
+  -- B's case has a coordinator who holds the bank, so it has someone to
+  -- build it (432 answers only cases with an assignee).
+  INSERT INTO coordinator_banks (account_id, user_id, bank_code) VALUES (b_acct, u_bcoord, 'ADCB')
+  ON CONFLICT DO NOTHING;
+  kb := case_open_lead(u_bown, b_acct, cb, 'ADCB', 'Loan', u_bown, 1000, u_bcoord);
   INSERT INTO case_doc_requirements (account_id, bank_code, product, doc_key, label, position) VALUES
     (a_acct, 'ADCB', 'Loan', 'passport', 'Passport', 1),
     (a_acct, 'ADCB', 'Loan', 'emirates_id', 'Emirates ID', 2),
