@@ -1050,6 +1050,7 @@ What the CRM announces through outbound webhooks (`WEBHOOK_EVENTS`).
 | `calls:coaching` | Call |
 | `cases:read` | Case, Case document |
 | `members:read` | Member |
+| `case_withdrawals:sync` | Case |
 
 ## Glossary
 

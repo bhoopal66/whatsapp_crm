@@ -1,6 +1,8 @@
 // ============================================================
 // POST /api/v1/case-withdrawals/{id} — Compass's answer for one pulled
-// withdrawal (migration 429; scope submission_groups:write):
+// withdrawal (migration 429; scope case_withdrawals:sync, so only the
+// key given to Compass can mark a withdrawal done, not any key that can
+// write submission groups):
 //   { "applied": true }                     recorded: the request is done
 //   { "applied": false, "error": "..." }    refused: kept, pulled again
 // 404 `not_found` for an unknown id, another workspace's, or one no
@@ -15,7 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(request: Request, { params }: Params) {
   try {
-    const ctx = await requireApiKey(request, 'submission_groups:write');
+    const ctx = await requireApiKey(request, 'case_withdrawals:sync');
     const id = (await params).requestId;
     if (!UUID.test(id)) return fail('not_found', 'Withdrawal not found', 404);
     let body: unknown;

@@ -2693,6 +2693,12 @@
       "concepts": [
         "member"
       ]
+    },
+    {
+      "scope": "case_withdrawals:sync",
+      "concepts": [
+        "case"
+      ]
     }
   ],
   "tables": [

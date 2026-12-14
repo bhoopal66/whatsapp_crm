@@ -73,6 +73,7 @@ it. Grant the minimum.
 | `templates:read`             | List message templates and whether they can be sent      |
 | `members:read`               | List the team: names, roles and teams (no emails or phone numbers) |
 | `cases:read`                 | Read bank application cases the key's creator can open: stage, outcome, missing documents (no notes or files) |
+| `case_withdrawals:sync`      | Compass's key only: read submitted customer withdrawals and report whether Compass recorded them |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -962,7 +963,9 @@ The rules, reason codes and document handling are in
 
 ### `GET /api/v1/case-withdrawals`
 
-Scope `submission_groups:read` (migration 429). Customer withdrawals that a
+Scope `case_withdrawals:sync` (migration 429; before 2026-12-14
+`submission_groups:read`). Give this scope only to Compass's key: with it a
+key also marks withdrawals done. Customer withdrawals that a
 team leader approved and a coordinator submitted in the CRM, not yet
 recorded by Compass, oldest first, at most 50:
 
@@ -975,7 +978,9 @@ recorded by Compass, oldest first, at most 50:
 
 ### `POST /api/v1/case-withdrawals/{id}`
 
-Scope `submission_groups:write`. Compass's answer for one pulled
+Scope `case_withdrawals:sync` (before 2026-12-14 `submission_groups:write`,
+which let any key able to write submission groups mark a withdrawal done).
+Compass's answer for one pulled
 withdrawal: `{ "applied": true }` when it recorded Customer Withdrawn (the
 request is done), or `{ "applied": false, "error": "why" }` when it refused
 (the error is kept and the withdrawal is listed again). A repeated

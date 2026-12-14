@@ -66,6 +66,11 @@ export const API_SCOPES = [
   // read as the key's creator (only the cases they can open; no notes
   // or files). GET /api/v1/cases.
   'cases:read',
+  // Customer withdrawals for Compass's sync alone (429): pull the ones a
+  // coordinator submitted and report whether Compass recorded them
+  // (GET /api/v1/case-withdrawals, POST /api/v1/case-withdrawals/{id}).
+  // Its own scope so no other key can mark a withdrawal done.
+  'case_withdrawals:sync',
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -106,6 +111,8 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
     'List the team: names, roles and teams (no emails or phone numbers)',
   'cases:read':
     "Read bank application cases the key's creator can open: stage, outcome, missing documents (no notes or files)",
+  'case_withdrawals:sync':
+    'Taamul Compass only: read submitted customer withdrawals and report whether Compass recorded them',
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */
