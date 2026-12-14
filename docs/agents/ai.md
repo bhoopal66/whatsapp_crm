@@ -211,3 +211,24 @@ becomes a case in `corpus.ts`.
   a turn to a small model of its own and that model does write the
   marker, the account's model is still asked once more (rule b of
   `generateOnRoute`); the hand-over holds either way.
+
+#### Owner drafts (432)
+
+`lib/ai/owner-drafts.ts`, run every minute by the automations cron
+(`scheduleOwnerDrafts`). In an owned chat whose customer has waited
+`ai_configs.owner_draft_minutes` it writes a draft through
+`simulateBotReply` (purpose `owner_draft`).
+
+- **Never sends.** It only stores `ai_pending_draft` with source
+  `owner_wait`; the auto-reply still never answers an owned chat.
+- **One `ai_reply_events` row per candidate, on every path** (written
+  directly, not via `recordOutcome`, which would overwrite the chat's
+  `ai_last_outcome`). `ai_owner_draft_candidates` skips a chat with an
+  `owner_draft%` row since its waiting began: drop the row on a path and
+  the job pays for the same waiting period every minute. The detail is a
+  reason code, a store answer or an error: never customer text.
+- **`ai_owner_draft_store` is the only atomic check** that the chat is
+  still unanswered and still the same person's; only `'stored'` rings.
+- Usage mode `owner_draft` (↔ `LogAiUsageArgs` ↔ `byMode`); bell type
+  `ai_owner_draft`. The guardrail hold sets source `'hold'`
+  (NULL reads as `'hold'`).

@@ -198,6 +198,28 @@ blocked draft is quoted in the hand-off note for context. If two people
 press **Send draft** at once, only one send goes out; the other gets
 "already sent or discarded".
 
+## Drafts for chats a person owns (migration 432)
+
+The AI never answers a chat that a person owns. With **Settings → AI →
+Draft a reply for the chat's owner** set to a waiting time (5 minutes to
+24 hours; _Off_ by default), it helps them instead: once a customer in
+an owned chat has waited that long with no answer, the AI writes a
+**draft** reply, and the owner gets a bell, "The AI drafted a reply for
+…". The draft waits in the chat with **Send**, **Edit** and **Discard**.
+**Nothing is sent** until the owner sends it.
+
+- The draft is written the way the bot would answer: the same knowledge,
+  prompt, escalation keywords and sensitive-data warning. When the bot
+  would hand the chat over instead, no draft is written.
+- One try per waiting period: if no draft could be written, the AI tries
+  again only after someone replies and the customer writes again.
+- Not for personal chats, HR, IT or accounts chats, opted-out or
+  do-not-contact customers, or a customer whose last message is older
+  than 24 hours.
+- Any reply in the chat (by anyone, or the bot) removes a draft that is
+  no longer needed. The AI spend for these drafts is counted in the
+  usage panel as _Drafts for chat owners_.
+
 ## Pause and resume
 
 **A person replying pauses the bot in that chat.** Settings → AI Agents → Auto-reply → _Pause the

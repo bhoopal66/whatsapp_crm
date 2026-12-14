@@ -59,6 +59,7 @@ import { runReconnectReminders } from '@/lib/whatsapp/reconnect-reminders';
 import { runStaffAlerts } from '@/lib/staff-alerts/runner';
 import { runChangeChecks } from '@/lib/change-checks/runner';
 import { runCaseAgents } from '@/lib/agent-work/agents/runner';
+import { runOwnerDrafts } from '@/lib/ai/owner-drafts';
 import { expireProposals } from '@/lib/agent-work/proposals';
 import {
   runDailyFollowups,
@@ -1451,6 +1452,45 @@ function scheduleCaseAgents() {
 }
 
 /**
+ * Owner drafts (432): in a chat a person owns, a customer who has waited
+ * the account's set time unanswered gets an AI DRAFT for that person to
+ * send, edit or discard; nothing is sent. Every minute per process, one
+ * run at a time (an overlapping run would draft the same chat twice:
+ * the one-event-per-waiting-period mark lands only after the model
+ * call). The runner never throws; a failure here is only logged.
+ */
+const ownerDraftsDue = everyInterval(60_000);
+const ownerDraftsOnce = singleFlight(
+  () => runOwnerDrafts(supabaseAdmin()),
+  null,
+  { staleAfterMs: 10 * 60_000 }
+);
+
+function scheduleOwnerDrafts() {
+  try {
+    if (!ownerDraftsDue()) return;
+    after(async () => {
+      try {
+        const out = await ownerDraftsOnce();
+        if (out && (out.drafted > 0 || out.skipped > 0 || out.failed > 0)) {
+          console.log('[automations-cron] owner drafts:', out);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] owner drafts failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the owner drafts:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * Agent work (428): proposals still waiting at their expiry become
  * 'expired', at most once per 5 minutes per process, inside after().
  * Only a tidy-up: agent_proposal_decide refuses an expired proposal on
@@ -1888,6 +1928,7 @@ export async function GET(request: Request) {
   scheduleStaffAlerts();
   scheduleChangeChecks();
   scheduleCaseAgents();
+  scheduleOwnerDrafts();
   scheduleAgentProposalExpiry();
   scheduleWithdrawals();
   scheduleWaHistoryHousekeeping();

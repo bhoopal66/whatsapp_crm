@@ -2948,6 +2948,17 @@ describe('dispatchInboundToAiReply — a held draft is rewritten once, then queu
     expect(sentTexts()).toEqual([HANDOFF_MSG]);
     expect(lastOutcome()).toBe('held_for_review');
   });
+
+  it("marks the held draft as the hold's (432), not an owner draft", async () => {
+    h.runGuardrailGate.mockResolvedValue(
+      held('held (approval)', { retryable: false })
+    );
+    expect(await dispatchInboundToAiReply(ARGS)).toBe('handed_off');
+    expect(h.state.updatePayload).toMatchObject({
+      ai_pending_draft: expect.any(String),
+      ai_pending_draft_source: 'hold',
+    });
+  });
 });
 
 describe('dispatchInboundToAiReply — dispatch review fixes', () => {
