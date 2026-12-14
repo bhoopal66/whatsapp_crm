@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { WhatsAppChannel } from '@/lib/whatsapp/channels';
+
 import {
   dubaiDay,
   runDailyFollowups,
@@ -160,6 +162,46 @@ describe('runDailyFollowups', () => {
       p_account: 'acc',
       p_run_on: '2026-12-13',
     });
+  });
+
+  it('sends the digest only from the run that marked the day', async () => {
+    for (const first of [true, false]) {
+      const calls: string[] = [];
+      const admin = {
+        rpc: vi.fn(async (fn: string) => {
+          calls.push(fn);
+          if (fn === 'case_followup_claim_runs')
+            return {
+              data: [{ ...claimed, channel_id: 'ch', digest_user_id: 'u1' }],
+              error: null,
+            };
+          if (fn === 'case_followup_due') return { data: [], error: null };
+          if (fn === 'case_followup_person')
+            return {
+              data: [{ full_name: 'Lead', phone: '971500000000' }],
+              error: null,
+            };
+          if (fn === 'case_followup_finish_run')
+            return { data: first, error: null };
+          return { data: null, error: null };
+        }),
+      } as unknown as SupabaseClient;
+      const send = vi.fn(async () => ({
+        outcome: 'sent' as const,
+        text: 'x',
+        messageId: 'm',
+      }));
+      const out = await runDailyFollowups(
+        admin,
+        deps({
+          send,
+          loadChannels: async () => [{ id: 'ch' } as WhatsAppChannel],
+        })
+      );
+      expect(calls).toContain('case_followup_finish_run');
+      expect(send).toHaveBeenCalledTimes(first ? 1 : 0);
+      expect(out.digests).toBe(first ? 1 : 0);
+    }
   });
 
   it('leaves a crashed run unfinished, to be claimed again', async () => {

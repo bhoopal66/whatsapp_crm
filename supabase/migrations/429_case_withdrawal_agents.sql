@@ -505,9 +505,9 @@ $$;
 -- customer or sent by the coordinator. Redacted in TS before any model.
 -- Never a personal chat (191: personal_owner_id, or a conversation or
 -- message on a whatsapp_config.is_personal number, 190) and never an HR
--- chat, by the rule the sales bot follows (lib/ai/not-sales-chat.ts): the
--- HR inbox (inbox_department, 192), an hr_conversations row (200), or a
--- number that is an HR line (213).
+-- chat, by the rule the sales bot follows (lib/ai/not-sales-chat.ts): any
+-- department inbox other than sales (inbox_department, 192), an
+-- hr_conversations row (200), or a number that is an HR line (213).
 CREATE OR REPLACE FUNCTION public.case_withdrawal_chat(p_request uuid, p_limit integer DEFAULT 60)
 RETURNS TABLE (sender text, body text, sent_at timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -522,7 +522,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
      WHERE r.id = p_request AND m.content_type = 'text' AND m.content_text IS NOT NULL
        AND (m.sender_type = 'customer' OR (m.sender_type = 'agent' AND m.sender_id = c.coordinator_id))
        AND v.personal_owner_id IS NULL
-       AND v.inbox_department IS DISTINCT FROM 'hr'
+       AND coalesce(v.inbox_department, 'sales') = 'sales'
        AND NOT EXISTS (SELECT 1 FROM public.whatsapp_config w
                         WHERE w.id IN (v.channel_id, v.send_channel_id, m.channel_id) AND w.is_personal)
        AND NOT EXISTS (SELECT 1 FROM public.hr_conversations h WHERE h.conversation_id = v.id)
@@ -620,16 +620,23 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 $$;
 
 -- The run for p_run_on finished: the day is done and the lease released.
+-- True only for the call that marked the day: a run that outlived its
+-- lease and was claimed again finishes twice, and run.ts sends the digest
+-- only on true (the staff-alert key dedupes on OpenWA alone; Whapi and
+-- Meta ignore it), so the digest goes at most once per workspace and day.
 CREATE OR REPLACE FUNCTION public.case_followup_finish_run(p_account uuid, p_run_on date)
 RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_n integer;
+  v_last date;
 BEGIN
+  IF p_run_on IS NULL THEN RETURN false; END IF;
+  SELECT s.last_run_on INTO v_last FROM public.case_followup_settings s
+   WHERE s.account_id = p_account FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
   UPDATE public.case_followup_settings s
      SET last_run_on = greatest(coalesce(s.last_run_on, p_run_on), p_run_on), claimed_at = NULL
-   WHERE s.account_id = p_account AND p_run_on IS NOT NULL;
-  GET DIAGNOSTICS v_n = ROW_COUNT;
-  RETURN v_n = 1;
+   WHERE s.account_id = p_account;
+  RETURN v_last IS NULL OR v_last < p_run_on;
 END $$;
 
 -- Open cases to chase today: idle (no stage change since opening) for

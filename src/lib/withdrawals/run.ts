@@ -304,7 +304,20 @@ export async function runDailyFollowups(
         );
       }
     }
-    if (run.digest_user_id && run.channel_id) {
+    // Only now is the day done: a run that crashed above is claimed again
+    // once its lease runs out (case_followup_claim_runs). Only the run that
+    // marked the day sends the digest: one that outlived its lease and was
+    // claimed again finishes twice, and the staff-alert key dedupes on
+    // OpenWA alone.
+    const firstToFinish = await rpc<boolean>(
+      admin,
+      'case_followup_finish_run',
+      {
+        p_account: run.account_id,
+        p_run_on: day,
+      }
+    );
+    if (firstToFinish === true && run.digest_user_id && run.channel_id) {
       const sent = await sendToMember(admin, deps, {
         accountId: run.account_id,
         channelId: run.channel_id,
@@ -314,12 +327,6 @@ export async function runDailyFollowups(
       });
       if (sent) digests += 1;
     }
-    // Only now is the day done: a run that crashed above is claimed again
-    // once its lease runs out (case_followup_claim_runs).
-    await rpc<boolean>(admin, 'case_followup_finish_run', {
-      p_account: run.account_id,
-      p_run_on: day,
-    });
   }
   return { workspaces: runs?.length ?? 0, checked, digests };
 }
