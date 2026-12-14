@@ -224,7 +224,8 @@ each one on `/agent-work`.
   exact keys; title one line, trimmed, at most 120 characters
   (`CASE_TASK_TITLE_MAX`); `dueAt` exactly as `toISOString` writes it (a
   stable hash). The handler loads the case as a writer, refuses a closed
-  case, and calls `CaseToolsStore.createTitledTask` → 430's
+  case or one with a live withdrawal request (`hasLiveWithdrawal`; 430's
+  function refuses both too: `CASE_CLOSED`, `WITHDRAWAL_LIVE`), and calls `CaseToolsStore.createTitledTask` → 430's
   `case_task_create_titled` (service role, the approver as `p_actor`;
   `case_task_create` takes only a bank template, so the titled task is
   its own function: template_key `agent_task`, owner the case's agent,
@@ -243,7 +244,12 @@ each one on `/agent-work`.
   timer's `started_at`), then `MAX_OPEN_PER_CASE` counting open
   (proposed, approved, running) plus planned. `missing-docs.ts` and
   `sla-risk.ts` plan; `runner.ts` (`runCaseAgents`) reads with the
-  service role per workspace and calls `proposeCaseAction`. SLA timers at
-  risk come from 430's `agent_sla_risk_timers(now, SLA_RISK_SHARE, 500)`;
-  the share lives only in TS. Cron: `scheduleCaseAgents` (5 min,
+  service role per workspace (at most `TRIGGER_MAX` = 100 findings and
+  timers each, so one busy workspace never starves another) and calls
+  `proposeCaseAction`. SLA timers at risk come from 430's
+  `agent_sla_risk_timers(account, now, SLA_RISK_SHARE, 100)`; the share
+  lives only in TS. 430's unique index `agent_proposals_one_open` (one
+  open proposal per workspace, agent, case and action hash) makes a
+  racing second run fail with 23505: `ALREADY_PROPOSED`, counted as
+  `skipped`, never `failed`. Cron: `scheduleCaseAgents` (5 min,
   single-flight). `verify-case-agents.sql`.

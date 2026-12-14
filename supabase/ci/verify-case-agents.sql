@@ -10,10 +10,14 @@
 -- workspace read none. case_task_create_titled (service role only)
 -- creates an open task with its own title as a case writer, owned by
 -- the case's agent and logged, and refuses someone who cannot write the
--- case, a bad title and an infinite due date. agent_sla_risk_timers
--- (service role only) answers a running timer with time left under the
--- share of its budget, and not one with more time left, a stopped one,
--- or a share outside (0, 1).
+-- case, a bad title, an infinite due date, a closed case and a case with
+-- a withdrawal request in a live state (a settled one does not refuse).
+-- agent_sla_risk_timers (service role only) answers a running timer of
+-- the given workspace with time left under the share of its budget, and
+-- not one with more time left, a stopped one, another workspace's, or a
+-- share outside (0, 1). agent_proposals_one_open refuses a second open
+-- proposal of the same action on a case (23505) and lets a settled one
+-- be proposed again.
 --
 -- ONE statement, as verify-agent-work.sql: the fixtures (ca430-) are
 -- rolled back by a sentinel exception and the collected results
@@ -36,6 +40,8 @@ DECLARE
   grp      UUID;
   k        UUID;
   t1       UUID;
+  w2       UUID;
+  p1       UUID;
   r        TEXT;
   n        INT := 0;
   failed   TEXT[] := '{}';
@@ -220,6 +226,47 @@ BEGIN
     (SELECT count(*) FROM case_tasks WHERE case_id = k AND template_key = 'agent_task') = 3,
     'a refused call left a task behind');
 
+  -- A withdrawal request in a live state: no new task; a settled one: fine.
+  INSERT INTO case_withdrawal_requests (account_id, case_id, state, reason, requested_by)
+  VALUES (a_acct, k, 'feedback', 'the customer withdraws', u_amk) RETURNING id INTO w2;
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT public.case_task_create_titled(%L, %L, ''During a withdrawal'')', k, u_amk));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 23514%WITHDRAWAL_LIVE%',
+    'a task was made on a case with a live withdrawal request (' || r || ')');
+  UPDATE case_withdrawal_requests SET state = 'cancelled' WHERE id = w2;
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT public.case_task_create_titled(%L, %L, ''After a withdrawal'')', k, u_amk));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r ~ '^[0-9a-f-]{36}$',
+    'a cancelled withdrawal request still refused a task (' || r || ')');
+  DELETE FROM case_tasks WHERE case_id = k AND title = 'After a withdrawal';
+
+  -- ---------- 4b. one open proposal per action ----------
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT public.agent_proposal_create(%L, ''missing_docs'', ''case_task_create'', %L::jsonb, %L, ''case'', %L, %L, ''Docs are missing'', %L)',
+    a_acct, jsonb_build_object('caseId', k, 'title', 'Collect Passport copy'), repeat('a', 64), k, k, u_amk));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r ~ '^[0-9a-f-]{36}$', 'the first proposal of an action was refused (' || r || ')');
+  p1 := CASE WHEN r ~ '^[0-9a-f-]{36}$' THEN r::uuid END;
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT public.agent_proposal_create(%L, ''missing_docs'', ''case_task_create'', %L::jsonb, %L, ''case'', %L, %L, ''Docs are missing'', %L)',
+    a_acct, jsonb_build_object('caseId', k, 'title', 'Collect Passport copy'), repeat('a', 64), k, k, u_amk));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 23505%agent_proposals_one_open%',
+    'a second open proposal of the same action was taken (' || r || ')');
+  -- Another agent, another action, another workspace's hash: not the same.
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT public.agent_proposal_create(%L, ''sla_risk'', ''case_task_create'', %L::jsonb, %L, ''case'', %L, %L, ''Docs are missing'', %L)',
+    a_acct, jsonb_build_object('caseId', k, 'title', 'Collect Passport copy'), repeat('a', 64), k, k, u_amk));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r ~ '^[0-9a-f-]{36}$', 'another agent''s proposal of the same action was refused (' || r || ')');
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT public.agent_proposal_create(%L, ''missing_docs'', ''case_task_create'', %L::jsonb, %L, ''case'', %L, %L, ''Docs are missing'', %L)',
+    a_acct, jsonb_build_object('caseId', k, 'title', 'Collect Salary letter'), repeat('b', 64), k, k, u_amk));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r ~ '^[0-9a-f-]{36}$', 'another action of the same agent was refused (' || r || ')');
+  -- A settled proposal no longer holds the action.
+  UPDATE agent_proposals SET status = 'expired' WHERE id = p1;
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT public.agent_proposal_create(%L, ''missing_docs'', ''case_task_create'', %L::jsonb, %L, ''case'', %L, %L, ''Docs are missing'', %L)',
+    a_acct, jsonb_build_object('caseId', k, 'title', 'Collect Passport copy'), repeat('a', 64), k, k, u_amk));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r ~ '^[0-9a-f-]{36}$', 'an action could not be proposed again after the first expired (' || r || ')');
+
   -- ---------- 5. SLA timers at risk ----------
   DELETE FROM case_sla_timers WHERE case_id = k;
   -- 100 hours of budget, 20 left: at risk under a quarter.
@@ -233,21 +280,29 @@ BEGIN
          (k, a_acct, 'document_chase', 'Submitted', now() - interval '99 hours', now() - interval '2 hours',
           now() + interval '1 hour', now() - interval '1 hour', NULL);
   r := pg_temp.ca_try('service_role', NULL, format(
-    'SELECT string_agg(x.timer, '','') FROM public.agent_sla_risk_timers(now(), 0.25, 500) x WHERE x.case_id = %L', k));
+    'SELECT string_agg(x.timer, '','') FROM public.agent_sla_risk_timers(%L, now(), 0.25, 500) x WHERE x.case_id = %L', a_acct, k));
   n := n + 1; failed := failed || pg_temp.ca_ok(r = 'customer_reply', 'the timers at risk are not just customer_reply (' || r || ')');
   r := pg_temp.ca_try('service_role', NULL, format(
-    'SELECT string_agg(x.timer, '','' ORDER BY x.timer) FROM public.agent_sla_risk_timers(now(), 0.8, 500) x WHERE x.case_id = %L', k));
+    'SELECT string_agg(x.timer, '','' ORDER BY x.timer) FROM public.agent_sla_risk_timers(%L, now(), 0.8, 500) x WHERE x.case_id = %L', a_acct, k));
   n := n + 1; failed := failed || pg_temp.ca_ok(r = 'bank_response,customer_reply', 'a wider share did not take both running timers (' || r || ')');
   r := pg_temp.ca_try('service_role', NULL, format(
-    'SELECT string_agg(x.timer, '','') FROM public.agent_sla_risk_timers(now() + interval ''21 hours'', 0.25, 500) x WHERE x.case_id = %L', k));
+    'SELECT string_agg(x.timer, '','') FROM public.agent_sla_risk_timers(%L, now() + interval ''21 hours'', 0.25, 500) x WHERE x.case_id = %L', a_acct, k));
   -- customer_reply is out by then; bank_response has 9 of its 40 hours left.
   n := n + 1; failed := failed || pg_temp.ca_ok(r = 'bank_response', 'a timer already out was answered, or one at risk was not (' || r || ')');
-  r := pg_temp.ca_try('service_role', NULL,
-    'SELECT (SELECT count(*) FROM public.agent_sla_risk_timers(now(), 0, 500))
-          + (SELECT count(*) FROM public.agent_sla_risk_timers(now(), 1, 500))
-          + (SELECT count(*) FROM public.agent_sla_risk_timers(NULL, 0.25, 500))');
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT (SELECT count(*) FROM public.agent_sla_risk_timers(%1$L, now(), 0, 500))
+          + (SELECT count(*) FROM public.agent_sla_risk_timers(%1$L, now(), 1, 500))
+          + (SELECT count(*) FROM public.agent_sla_risk_timers(%1$L, NULL, 0.25, 500))', a_acct));
   n := n + 1; failed := failed || pg_temp.ca_ok(r = '0', 'a share outside (0, 1) or no clock answered rows (' || r || ')');
-  r := pg_temp.ca_try('authenticated', u_aadm, 'SELECT count(*)::text FROM public.agent_sla_risk_timers(now(), 0.25, 500)');
+  -- Another workspace's call never answers this workspace's timers.
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT count(*)::text FROM public.agent_sla_risk_timers(%L, now(), 0.8, 500)', b_acct));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r = '0', 'a workspace was answered another one''s timers (' || r || ')');
+  -- The limit applies to the one workspace.
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT count(*)::text FROM public.agent_sla_risk_timers(%L, now(), 0.8, 1)', a_acct));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r = '1', 'the limit did not cap the workspace''s timers (' || r || ')');
+  r := pg_temp.ca_try('authenticated', u_aadm, format('SELECT count(*)::text FROM public.agent_sla_risk_timers(%L, now(), 0.25, 500)', a_acct));
   n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 42501%', 'a signed-in person read the timers at risk (' || r || ')');
 
   -- ---------- 6. grants ----------
@@ -262,13 +317,22 @@ BEGIN
       'public.case_task_create_titled(uuid, uuid, text, timestamptz, timestamptz)', 'EXECUTE')
     AND has_function_privilege('service_role',
       'public.case_task_create_titled(uuid, uuid, text, timestamptz, timestamptz)', 'EXECUTE')
-    AND NOT has_function_privilege('authenticated', 'public.agent_sla_risk_timers(timestamptz, numeric, integer)', 'EXECUTE')
-    AND has_function_privilege('service_role', 'public.agent_sla_risk_timers(timestamptz, numeric, integer)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'public.agent_sla_risk_timers(uuid, timestamptz, numeric, integer)', 'EXECUTE')
+    AND has_function_privilege('service_role', 'public.agent_sla_risk_timers(uuid, timestamptz, numeric, integer)', 'EXECUTE')
     AND NOT has_table_privilege('authenticated', 'public.agent_settings', 'INSERT')
     AND NOT has_table_privilege('authenticated', 'public.agent_settings', 'UPDATE')
     AND NOT has_table_privilege('anon', 'public.agent_settings', 'SELECT')
     AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.agent_settings'::regclass),
     'grants: a client may write the switches or call a service-role function, anon may read, or RLS is off');
+
+  -- ---------- 7. a closed case takes no new task ----------
+  -- Last: it closes the case. (Rolled back with every fixture.)
+  r := pg_temp.ca_try(NULL, NULL, format(
+    'UPDATE cases SET stage = ''Closed'', closed_at = now() WHERE id = %L', k));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r = 'ok', 'the fixture case could not be closed (' || r || ')');
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT public.case_task_create_titled(%L, %L, ''On a closed case'')', k, u_amk));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 23514%CASE_CLOSED%', 'a task was made on a closed case (' || r || ')');
 
   -- Undo every fixture; `failed` and `n` survive the rollback.
   RAISE EXCEPTION USING ERRCODE = 'ZT430', MESSAGE = 'verify-case-agents rollback';

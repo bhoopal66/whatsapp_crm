@@ -141,6 +141,13 @@ describe('agent activity', () => {
 });
 
 describe('agent activity tool names', () => {
+  it("has words for the case agents' tool, case_task_create", () => {
+    expect(isKnownAgentTool('case_task_create')).toBe(true);
+    expect(
+      (en.AgentActivity.tools as Record<string, string>).case_task_create
+    ).toBeTruthy();
+  });
+
   it('has words for every staff assistant tool (messages.test.ts keeps ar and ko in step)', () => {
     const tools = en.AgentActivity.tools as Record<string, string>;
     for (const name of Object.keys(STAFF_ASSIST_TOOL_SPECS)) {

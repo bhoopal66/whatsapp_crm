@@ -446,10 +446,12 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
   },
   // Agent work (428): an action an agent proposed on a case for a person
   // to approve. Mostly ids and codes with a short redacted reason, but
-  // its args are the exact tool arguments, and case_add_note's carry the
+  // its args are the exact tool arguments: case_add_note's carry the
   // proposed note's text (at most 1,000 characters, redacted with
-  // lib/memory/redact before it is stored, as the reason is): content
-  // about the customer of the case, so personal. Kept with the case as its
+  // lib/memory/redact before it is stored, as the reason is) and
+  // case_task_create's the proposed task's title (at most 120 characters,
+  // from a checklist label or a timer's name): content about the customer
+  // of the case, so personal. Kept with the case as its
   // decision trail (who approved which change), as case_notes are, and
   // exported as they are: a proposed note that never ran (rejected,
   // expired) exists nowhere else (428's privacy_agent_proposals_export).

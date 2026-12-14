@@ -75,6 +75,18 @@ describe('LIVE_WITHDRAWAL_STATES', () => {
   });
 });
 
+describe('the sla_risk hint', () => {
+  it('names the share as an ICU {percent}, in every language', () => {
+    for (const lang of ['en', 'ar', 'ko']) {
+      const msgs = JSON.parse(
+        readFileSync(join(process.cwd(), `messages/${lang}.json`), 'utf8')
+      );
+      expect(msgs.AgentTools.agents.sla_risk.hint, lang).toContain('{percent}');
+    }
+    expect(Math.round(SLA_RISK_SHARE * 100)).toBe(25);
+  });
+});
+
 describe('switchesFromRows', () => {
   it('has every agent on with no row', () => {
     expect(switchesFromRows(null)).toEqual({

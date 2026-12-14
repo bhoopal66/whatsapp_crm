@@ -11,7 +11,8 @@
  *                    never on a closed case (`closedAt`, not the stage:
  *                    a legacy approval is closed at the open Approved)
  *   case_add_note    POST /api/cases/[id]/notes's path: case writers
- *   case_task_create case writers, never on a closed case; a task with its
+ *   case_task_create case writers, never on a closed case or one with a live
+ *                    withdrawal request; a task with its
  *                    own title (430's case_task_create_titled, as the
  *                    caller), owned by the case's agent, else the caller
  *
@@ -213,7 +214,12 @@ export function caseAssistHandlers(
         );
         // A closed case takes no new work (as a stage move: closedAt).
         if (c.closedAt !== null) throw new CaseAssistActionError('refused');
-        const taskId = await caseToolsStore().createTitledTask({
+        // A case with a withdrawal request in progress is left alone (the
+        // agents skip it at proposal time; the rule holds at approval too).
+        const tools = caseToolsStore();
+        if (await tools.hasLiveWithdrawal(c.id, scope.accountId))
+          throw new CaseAssistActionError('refused');
+        const taskId = await tools.createTitledTask({
           caseId: c.id,
           actor: scope.userId,
           title: args.title,

@@ -37,6 +37,7 @@ vi.mock('@/lib/cases/server', () => ({
   caseToolsStore: () => ({
     checklist: async () => ({ items: [], missing: [] }),
     createTitledTask: m.createTask,
+    hasLiveWithdrawal: async () => false,
   }),
 }));
 // The real case Assistant router, except that a test may script what the
@@ -391,6 +392,22 @@ describe('proposeCaseAction', () => {
       agent_proposal_create: { error: { message: 'boom' } },
     });
     await expect(propose(down)).resolves.toEqual({ ok: false, code: 'FAILED' });
+  });
+
+  it('answers ALREADY_PROPOSED for the unique index (430), not a failure', async () => {
+    const db = adminFor({
+      agent_proposal_create: {
+        error: {
+          code: '23505',
+          message:
+            'duplicate key value violates unique constraint "agent_proposals_one_open"',
+        },
+      },
+    });
+    await expect(propose(db)).resolves.toEqual({
+      ok: false,
+      code: 'ALREADY_PROPOSED',
+    });
   });
 
   it.each(TRUST_LEVELS)(

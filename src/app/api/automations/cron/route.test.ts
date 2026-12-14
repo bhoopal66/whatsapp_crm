@@ -261,7 +261,13 @@ const NO_CHECKS = {
   skipped: 0,
   failed: 0,
 };
-const NO_AGENTS = { workspaces: 0, proposed: 0, refused: 0, failed: 0 };
+const NO_AGENTS = {
+  workspaces: 0,
+  proposed: 0,
+  refused: 0,
+  skipped: 0,
+  failed: 0,
+};
 
 beforeEach(() => {
   process.env.AUTOMATION_CRON_SECRET = 's3cret';

@@ -7,7 +7,7 @@ vi.mock('../proposals', () => ({ proposeCaseAction: m.propose }));
 import { actionHash } from '@/lib/assist/canonical';
 
 import { SLA_RISK_SHARE } from './keys';
-import { runCaseAgents } from './runner';
+import { runCaseAgents, TRIGGER_MAX } from './runner';
 
 // ---------- a stand-in service-role client ----------
 
@@ -105,6 +105,7 @@ const SLA_DUE = '2026-12-14T12:00:00.000Z';
 function world(): FakeDb {
   const db = new FakeDb();
   db.tables = {
+    accounts: [{ id: A }, { id: B }],
     change_check_findings: [
       {
         id: 'f1',
@@ -243,7 +244,13 @@ describe('runCaseAgents', () => {
       [A, 'sla_risk', K2, SLA_TITLE],
       [B, 'missing_docs', KB, 'Collect passport'],
     ]);
-    expect(out).toEqual({ workspaces: 2, proposed: 4, refused: 0, failed: 0 });
+    expect(out).toEqual({
+      workspaces: 2,
+      proposed: 4,
+      refused: 0,
+      skipped: 0,
+      failed: 0,
+    });
     // The service role, the one tool, a fixed reason.
     const [client, input] = m.propose.mock.calls[2];
     expect(client).toBe(db.client);
@@ -256,7 +263,12 @@ describe('runCaseAgents', () => {
       reason: `The bank response SLA timer has less than 25% of its time left; it is due at ${SLA_DUE}.`,
     });
     expect(db.rpcs.find((r) => r.fn === 'agent_sla_risk_timers')?.args).toEqual(
-      { p_now: NOW.toISOString(), p_share: SLA_RISK_SHARE, p_limit: 500 }
+      {
+        p_account_id: A,
+        p_now: NOW.toISOString(),
+        p_share: SLA_RISK_SHARE,
+        p_limit: TRIGGER_MAX,
+      }
     );
   });
 
@@ -375,7 +387,13 @@ describe('runCaseAgents', () => {
       .mockRejectedValueOnce(new Error('db down'));
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const out = await runCaseAgents(db.client, NOW);
-    expect(out).toEqual({ workspaces: 2, proposed: 1, refused: 1, failed: 1 });
+    expect(out).toEqual({
+      workspaces: 2,
+      proposed: 1,
+      refused: 1,
+      skipped: 0,
+      failed: 1,
+    });
     expect(proposedFor().at(-1)).toEqual([
       B,
       'missing_docs',
@@ -389,11 +407,13 @@ describe('runCaseAgents', () => {
     const db = world();
     db.failTable = 'change_check_findings';
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Each workspace's read fails on its own; none stops the other.
     await expect(runCaseAgents(db.client, NOW)).resolves.toEqual({
       workspaces: 0,
       proposed: 0,
       refused: 0,
-      failed: 1,
+      skipped: 0,
+      failed: 2,
     });
     expect(m.propose).not.toHaveBeenCalled();
     err.mockRestore();
@@ -402,9 +422,79 @@ describe('runCaseAgents', () => {
   it('filters every workspace read by its account', async () => {
     const db = world();
     await runCaseAgents(db.client, NOW);
-    for (const r of db.reads.filter(
-      (x) => !['change_check_findings'].includes(x.table)
-    ))
+    for (const r of db.reads.filter((x) => !['accounts'].includes(x.table)))
       expect(r.filters, r.table).toContain('eq:account_id');
+  });
+
+  it('counts an open proposal made since the finding once, so the cap of 3 holds', async () => {
+    const db = world();
+    db.tables.change_check_findings[0].evidence = {
+      to_stage: 'Approved',
+      doc_count: 5,
+      doc_keys: ['passport', 'salary_letter', 'visa', 'eid', 'statement'],
+    };
+    for (const doc_key of ['visa', 'eid', 'statement'])
+      db.tables.case_documents.push({
+        account_id: A,
+        case_id: K1,
+        doc_key,
+        status: 'requested',
+      });
+    const hash = (title: string) =>
+      actionHash('case_task_create', { caseId: K1, title });
+    // Open AND made after the finding: both reads return them.
+    db.tables.agent_proposals = [
+      'Collect Passport copy',
+      'Collect Salary letter',
+    ].map((title, i) => ({
+      id: `p${i}`,
+      account_id: A,
+      case_id: K1,
+      agent: 'missing_docs',
+      action_hash: hash(title),
+      status: 'proposed',
+      created_at: '2026-12-14T09:00:00Z',
+    }));
+    await runCaseAgents(db.client, NOW);
+    expect(
+      proposedFor().filter((p) => p[0] === A && p[1] === 'missing_docs')
+    ).toHaveLength(1);
+  });
+
+  it('counts a duplicate (already open) proposal as skipped, not failed', async () => {
+    const db = world();
+    m.propose
+      .mockResolvedValueOnce({ ok: false, code: 'ALREADY_PROPOSED' })
+      .mockResolvedValue({ ok: true, id: 'p' });
+    const out = await runCaseAgents(db.client, NOW);
+    expect(out).toEqual({
+      workspaces: 2,
+      proposed: 3,
+      refused: 0,
+      skipped: 1,
+      failed: 0,
+    });
+  });
+
+  it("a workspace with many triggers does not use up another's budget", async () => {
+    const db = world();
+    // A has far more findings than one run reads, all newer than B's.
+    const many = Array.from({ length: TRIGGER_MAX * 6 }, (_, i) => ({
+      id: `fa${i}`,
+      account_id: A,
+      case_id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(i).padStart(12, '0')}`,
+      check_key: 'case_stage_docs_missing',
+      status: 'open',
+      created_at: '2026-12-14T09:30:00.000Z',
+      evidence: { to_stage: 'Approved', doc_count: 1, doc_keys: ['passport'] },
+    }));
+    db.tables.change_check_findings = [
+      ...many,
+      ...db.tables.change_check_findings,
+    ];
+    await runCaseAgents(db.client, NOW);
+    expect(proposedFor().filter((p) => p[0] === B)).toEqual([
+      [B, 'missing_docs', KB, 'Collect passport'],
+    ]);
   });
 });

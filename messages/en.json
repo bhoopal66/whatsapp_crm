@@ -16026,6 +16026,7 @@
       "case_read": "Read the case",
       "case_move_stage": "Move the case to another stage",
       "case_add_note": "Add an internal case note",
+      "case_task_create": "Create an internal case task",
       "call_read": "Read a call's transcript",
       "call_create_task": "Create a follow-up task from a call",
       "search_contacts": "Search customers",
@@ -16950,7 +16951,7 @@
       },
       "sla_risk": {
         "label": "SLA at risk",
-        "hint": "When a running SLA timer has less than a quarter of its time left, proposes a task to act before it is missed."
+        "hint": "When a running SLA timer has less than {percent}% of its time left, proposes a task to act before it is missed."
       }
     },
     "truncated": "The track record is very large; only the most recent part was counted.",

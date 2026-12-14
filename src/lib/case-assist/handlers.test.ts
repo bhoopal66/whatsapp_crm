@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   setStage: vi.fn(),
   addNote: vi.fn(),
   createTask: vi.fn(),
+  liveWithdrawal: vi.fn(),
   record: vi.fn(),
   history: vi.fn(),
   lastMove: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('@/lib/cases/server', () => ({
   caseToolsStore: () => ({
     checklist: async () => ({ items: [], missing: [] }),
     createTitledTask: m.createTask,
+    hasLiveWithdrawal: m.liveWithdrawal,
   }),
 }));
 vi.mock('@/lib/brain/sink', () => ({
@@ -94,6 +96,7 @@ describe('case assist handlers', () => {
     });
     m.addNote.mockResolvedValue({ noteId: 'n1' });
     m.createTask.mockResolvedValue('t1');
+    m.liveWithdrawal.mockResolvedValue(false);
     m.history.mockResolvedValue({ stages: [], reassignments: [], details: [] });
     m.lastMove.mockResolvedValue(null);
   });
@@ -288,6 +291,20 @@ describe('case assist handlers', () => {
     await expect(
       h.case_task_create({ caseId: CASE, title: 'x' }, CTX)
     ).rejects.toThrow('refused');
+    expect(m.createTask).not.toHaveBeenCalled();
+  });
+
+  it('refuses a task on a case with a live withdrawal request, and when that cannot be read', async () => {
+    const { h } = handlers();
+    m.liveWithdrawal.mockResolvedValueOnce(true);
+    await expect(
+      h.case_task_create({ caseId: CASE, title: 'x' }, CTX)
+    ).rejects.toThrow('refused');
+    expect(m.liveWithdrawal).toHaveBeenCalledWith(CASE, 'acct');
+    m.liveWithdrawal.mockRejectedValueOnce(new Error('read failed'));
+    await expect(
+      h.case_task_create({ caseId: CASE, title: 'x' }, CTX)
+    ).rejects.toThrow();
     expect(m.createTask).not.toHaveBeenCalled();
   });
 });

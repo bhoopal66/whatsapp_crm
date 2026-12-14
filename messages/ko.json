@@ -16026,6 +16026,7 @@
       "case_read": "케이스 읽기",
       "case_move_stage": "케이스를 다른 단계로 이동",
       "case_add_note": "케이스 내부 메모 추가",
+      "case_task_create": "케이스 내부 작업 생성",
       "call_read": "통화 녹취록 읽기",
       "call_create_task": "통화에서 후속 작업 만들기",
       "search_contacts": "고객 검색",
@@ -16950,7 +16951,7 @@
       },
       "sla_risk": {
         "label": "SLA 위험",
-        "hint": "진행 중인 SLA 타이머의 남은 시간이 4분의 1 미만이면, 기한을 놓치기 전에 조치할 작업을 제안합니다."
+        "hint": "진행 중인 SLA 타이머의 남은 시간이 {percent}% 미만이면, 기한을 놓치기 전에 조치할 작업을 제안합니다."
       }
     },
     "truncated": "실적 기록이 너무 많아 최근 일부만 집계했습니다.",

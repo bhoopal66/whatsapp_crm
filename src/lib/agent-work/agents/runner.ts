@@ -2,10 +2,12 @@
  * The case agents' cron runner (phase 2, migration 430). Each run, with
  * the service-role client:
  *
- *  1. Reads the trigger rows: open `case_stage_docs_missing` findings
- *     (427), newest first, and the running SLA timers at risk
+ *  1. Per workspace (so one busy workspace never uses up the run's
+ *     budget for the others): reads at most TRIGGER_MAX open
+ *     `case_stage_docs_missing` findings (427), newest first, and the
+ *     running SLA timers at risk of that workspace
  *     (`agent_sla_risk_timers`, with the one constant SLA_RISK_SHARE).
- *  2. Per workspace, per agent: `agent_enabled` (a missing row is on; an
+ *  2. Per agent: `agent_enabled` (a missing row is on; an
  *     error is off, so nothing is proposed on a switch it could not read).
  *     Then reads only that workspace's rows (every read filtered by its
  *     account_id, and again in TS): the cases, their live withdrawal
@@ -44,8 +46,10 @@ import type {
 } from './plan';
 import { planSlaRisk, type SlaTimerRow } from './sla-risk';
 
-/** Open findings and timers one run reads at most. */
-export const TRIGGER_MAX = 500;
+/** Open findings, and timers, one run reads at most per workspace. */
+export const TRIGGER_MAX = 100;
+/** Workspaces one run visits at most. */
+export const ACCOUNTS_MAX = 1000;
 /** The most ids one `in` filter carries. */
 const IN_MAX = 100;
 /** Unfinished case tasks: 123's statuses other than done. */
@@ -57,6 +61,8 @@ export interface CaseAgentsSummary {
   proposed: number;
   /** Planned but refused by proposeCaseAction (no assignee, ...). */
   refused: number;
+  /** Planned, but the same action was already open (the unique index). */
+  skipped: number;
   /** Workspaces whose run failed. */
   failed: number;
 }
@@ -124,25 +130,47 @@ interface Triggers {
   timers: (SlaTimerRow & { account_id: string })[];
 }
 
-async function readTriggers(db: Db, now: Date): Promise<Triggers> {
+async function readTriggers(
+  db: Db,
+  accountId: string,
+  now: Date
+): Promise<Triggers> {
   const f = (await db
     .from('change_check_findings')
     .select('id, account_id, case_id, created_at, evidence')
+    .eq('account_id', accountId)
     .eq('check_key', MISSING_DOCS_CHECK)
     .eq('status', 'open')
     .order('created_at', { ascending: false })
     .limit(TRIGGER_MAX)) as { data: unknown; error: DbError };
   if (f.error) throw fail('findings not read', f.error);
   const t = (await db.rpc('agent_sla_risk_timers', {
+    p_account_id: accountId,
     p_now: now.toISOString(),
     p_share: SLA_RISK_SHARE,
     p_limit: TRIGGER_MAX,
   })) as { data: unknown; error: DbError };
   if (t.error) throw fail('timers not read', t.error);
+  // Tenancy: whatever came back, only this workspace's rows count.
+  const mine = <T extends { account_id: unknown }>(rows: unknown) =>
+    ((rows ?? []) as T[]).filter((r) => r.account_id === accountId);
   return {
-    findings: (f.data ?? []) as Triggers['findings'],
-    timers: (t.data ?? []) as Triggers['timers'],
+    findings: mine<Triggers['findings'][number]>(f.data),
+    timers: mine<Triggers['timers'][number]>(t.data),
   };
+}
+
+/** The workspaces one run visits. */
+async function readAccounts(db: Db): Promise<string[]> {
+  const { data, error } = (await db
+    .from('accounts')
+    .select('id')
+    .order('id', { ascending: true })
+    .limit(ACCOUNTS_MAX)) as { data: unknown; error: DbError };
+  if (error) throw fail('workspaces not read', error);
+  return ((data ?? []) as { id: unknown }[])
+    .map((a) => a.id)
+    .filter((id): id is string => typeof id === 'string' && id !== '');
 }
 
 async function enabled(
@@ -166,7 +194,8 @@ async function readProposals(
   caseIds: readonly string[],
   since: string
 ): Promise<ProposalRow[]> {
-  const cols = 'account_id, case_id, agent, action_hash, status, created_at';
+  const cols =
+    'id, account_id, case_id, agent, action_hash, status, created_at';
   const open = await byIds<ProposalRow>(
     db,
     'agent_proposals',
@@ -185,7 +214,11 @@ async function readProposals(
     caseIds,
     { eq: { agent }, gte: ['created_at', since] }
   );
-  return [...open, ...recent];
+  // An open proposal made since the trigger is in both reads: once each
+  // (by id), or the per-case cap would count it twice.
+  const byId = new Map<string | ProposalRow, ProposalRow>();
+  for (const p of [...open, ...recent]) byId.set(p.id ?? p, p);
+  return [...byId.values()];
 }
 
 const earliest = (times: readonly string[]) =>
@@ -360,33 +393,31 @@ export async function runCaseAgents(
     workspaces: 0,
     proposed: 0,
     refused: 0,
+    skipped: 0,
     failed: 0,
   };
-  let triggers: Triggers;
+  let accounts: string[];
   try {
-    triggers = await readTriggers(db, now);
+    accounts = await readAccounts(db);
   } catch (err) {
     console.error(
-      '[case-agents] triggers not read:',
+      '[case-agents] workspaces not read:',
       err instanceof Error ? err.message : 'error'
     );
     summary.failed += 1;
     return summary;
   }
-  const accounts = uniq([
-    ...triggers.findings.map((f) => f.account_id),
-    ...triggers.timers.map((t) => t.account_id),
-  ]).filter((a): a is string => typeof a === 'string' && a !== '');
-  summary.workspaces = accounts.length;
 
   for (const accountId of accounts) {
     try {
+      const triggers = await readTriggers(db, accountId, now);
+      if (triggers.findings.length === 0 && triggers.timers.length === 0)
+        continue;
+      summary.workspaces += 1;
       const planned: PlannedProposal[] = [];
       for (const agent of AGENT_KEYS) {
         const rows =
-          agent === 'missing_docs'
-            ? triggers.findings.filter((f) => f.account_id === accountId)
-            : triggers.timers.filter((t) => t.account_id === accountId);
+          agent === 'missing_docs' ? triggers.findings : triggers.timers;
         if (rows.length === 0) continue;
         if (!(await enabled(db, accountId, agent))) continue;
         planned.push(
@@ -414,6 +445,8 @@ export async function runCaseAgents(
           reason: p.reason,
         });
         if (out.ok) summary.proposed += 1;
+        // Another run (or an approval since the read) got there first.
+        else if (out.code === 'ALREADY_PROPOSED') summary.skipped += 1;
         else summary.refused += 1;
       }
     } catch (err) {

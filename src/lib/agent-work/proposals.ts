@@ -73,6 +73,8 @@ export type ProposeRefusal =
   | 'CASE_NOT_FOUND'
   | 'NO_ASSIGNEE'
   | 'INVALID'
+  /** 430's unique index: the same action is already open on the case. */
+  | 'ALREADY_PROPOSED'
   | 'FAILED';
 
 export type ProposeOutcome =
@@ -179,12 +181,16 @@ export async function proposeCaseAction(
       p_reason: reason,
       p_assignee: assignee.userId,
     });
-    if (error)
+    if (error) {
+      // unique_violation: 430's agent_proposals_one_open index.
+      if (error.code === '23505')
+        return { ok: false, code: 'ALREADY_PROPOSED' };
       return {
         ok: false,
         code:
           sqlCode(error) === 'AGENT_PROPOSAL_INVALID' ? 'INVALID' : 'FAILED',
       };
+    }
     return typeof data === 'string'
       ? { ok: true, id: data }
       : { ok: false, code: 'FAILED' };

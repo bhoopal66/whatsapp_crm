@@ -18,16 +18,24 @@
 --  2. case_task_create_titled: the queue tool case_task_create's write.
 --     An internal case task with a title of its own (case_task_create
 --     takes only a bank's template), on 123's rules: the actor must be
---     able to write the case (case_tools_lock_for_write), the owner is
---     the case's agent, else the actor, and must be able to write it
---     too; a due date, when given, is finite. Logged in
+--     able to write the case (case_tools_lock_for_write), the case is
+--     open and has no withdrawal request in a live state (429; a
+--     proposal made earlier may be approved later), the owner is the
+--     case's agent, else the actor, and must be able to write it too; a
+--     due date, when given, is finite. Logged in
 --     case_task_status_log as every task is. Never sends anything.
 --     Service role only: the case Assistant's handler calls it as the
 --     approving person (p_actor).
---  3. agent_sla_risk_timers(now, share, limit): the running SLA timers
---     of open cases whose time left is under `share` of the timer's
---     budget and not yet out (service role; the share is the app's one
---     constant SLA_RISK_SHARE, passed in, never restated here).
+--  3. agent_sla_risk_timers(account, now, share, limit): the running SLA
+--     timers of one workspace's open cases whose time left is under
+--     `share` of the timer's budget and not yet out (service role; the
+--     share is the app's one constant SLA_RISK_SHARE, passed in, never
+--     restated here; per workspace, so one busy workspace cannot use up
+--     the cron run's read for the others).
+--  4. agent_proposals_one_open: at most one OPEN proposal (proposed,
+--     approved, running) per workspace, agent, case and action hash, so
+--     two runs of the cron can never propose the same action twice
+--     (the app reads that as ALREADY_PROPOSED).
 --
 -- Apply after 429. Additive for the previous build. Re-runnable.
 -- docs/agents/agent-work.md, verify-case-agents.sql.
@@ -43,6 +51,7 @@ SET lock_timeout = '5s';
 DO $$
 DECLARE
   v_refusal text := '';
+  v_dup     boolean := false;
 BEGIN
   -- to_regclass / to_regprocedure, not casts: a cast to a missing object
   -- throws while the statement is planned, before the refusal is stored.
@@ -58,6 +67,23 @@ BEGIN
      OR to_regprocedure('public.case_tools_lock_for_write(uuid, uuid)') IS NULL
      OR to_regprocedure('public.case_can_write(uuid, uuid)') IS NULL THEN
     v_refusal := '430: accounts, cases, case_tasks, case_task_status_log, case_sla_timers, agent_proposals (428), case_withdrawal_requests (429), current_account_id, is_account_member, case_tools_lock_for_write or case_can_write is missing';
+  END IF;
+  -- Section 4's unique index would fail on existing duplicates: refuse
+  -- before the first DDL, not half-way. (Read only once the table is
+  -- known to exist; EXECUTE, so the table is not planned before that.)
+  IF v_refusal = '' AND EXISTS (
+       SELECT 1 FROM pg_attribute a
+        WHERE a.attrelid = to_regclass('public.agent_proposals') AND a.attname = 'case_id' AND NOT a.attisdropped) THEN
+    EXECUTE $q$
+      SELECT EXISTS (
+        SELECT 1 FROM public.agent_proposals p
+         WHERE p.case_id IS NOT NULL AND p.status IN ('proposed', 'approved', 'running')
+         GROUP BY p.account_id, p.agent, p.case_id, p.action_hash
+        HAVING count(*) > 1)
+    $q$ INTO v_dup;
+    IF v_dup THEN
+      v_refusal := '430: agent_proposals holds two open proposals of the same action on one case (same workspace, agent and action_hash); reject or expire the extra ones, then apply again';
+    END IF;
   END IF;
   PERFORM set_config('ca430.refusal', v_refusal, false);
   IF v_refusal <> '' THEN
@@ -166,7 +192,10 @@ GRANT EXECUTE ON FUNCTION public.agent_set_enabled(text, boolean) TO authenticat
 -- (template_key 'agent_task'). The actor must be able to write the case;
 -- the owner is the case's agent, else the actor, and must be able to
 -- write it; the title is 1-120 characters, trimmed, with no control
--- characters; a due date may be NULL, never infinite. Returns the id.
+-- characters; a due date may be NULL, never infinite. The case must be
+-- open (closed_at) and have no withdrawal request in a live state (429's
+-- case_withdrawal_requests_one_live): a proposal made earlier may be
+-- approved after either changed. Returns the id.
 CREATE OR REPLACE FUNCTION public.case_task_create_titled(p_case uuid, p_actor uuid, p_title text,
   p_due_at timestamptz DEFAULT NULL, p_now timestamptz DEFAULT NULL)
 RETURNS uuid
@@ -192,6 +221,16 @@ BEGIN
   END IF;
   v_role := public.case_tools_lock_for_write(p_case, p_actor);
   SELECT * INTO c FROM public.cases x WHERE x.id = p_case;
+  IF c.closed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'CASE_CLOSED: case % is closed', p_case
+      USING ERRCODE = 'check_violation', HINT = 'CASE_CLOSED';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.case_withdrawal_requests w
+              WHERE w.case_id = p_case AND w.account_id = c.account_id
+                AND w.state IN ('interview', 'feedback', 'awaiting_leader', 'approved', 'submitted')) THEN
+    RAISE EXCEPTION 'WITHDRAWAL_LIVE: case % has a withdrawal request in progress', p_case
+      USING ERRCODE = 'check_violation', HINT = 'WITHDRAWAL_LIVE';
+  END IF;
   v_owner := coalesce(c.agent_id, p_actor);
   IF NOT public.case_can_write(p_case, v_owner) THEN
     RAISE EXCEPTION 'user % may not own a task of case %', v_owner, p_case
@@ -215,11 +254,12 @@ GRANT EXECUTE ON FUNCTION public.case_task_create_titled(uuid, uuid, text, times
 
 -- ---------- 3: SLA timers at risk ----------
 
--- The running SLA timers of open cases with time left, but less than
--- p_share of the timer's budget (due_at - started_at), soonest due first,
--- at most p_limit (1 .. 2000). The share is the app's SLA_RISK_SHARE.
-CREATE OR REPLACE FUNCTION public.agent_sla_risk_timers(p_now timestamptz, p_share numeric,
-  p_limit integer DEFAULT 500)
+-- The running SLA timers of one workspace's open cases with time left,
+-- but less than p_share of the timer's budget (due_at - started_at),
+-- soonest due first, at most p_limit (1 .. 2000). The share is the app's
+-- SLA_RISK_SHARE.
+CREATE OR REPLACE FUNCTION public.agent_sla_risk_timers(p_account_id uuid, p_now timestamptz,
+  p_share numeric, p_limit integer DEFAULT 100)
 RETURNS TABLE (account_id uuid, case_id uuid, timer text, started_at timestamptz, due_at timestamptz)
 LANGUAGE sql
 STABLE
@@ -229,20 +269,32 @@ AS $$
   SELECT t.account_id, t.case_id, t.timer, t.started_at, t.due_at
     FROM public.case_sla_timers t
     JOIN public.cases c ON c.id = t.case_id AND c.account_id = t.account_id
-   WHERE t.stopped_at IS NULL
+   WHERE t.account_id = p_account_id
+     AND t.stopped_at IS NULL
      AND c.closed_at IS NULL
      AND p_now IS NOT NULL AND p_share > 0 AND p_share < 1
      AND t.due_at > p_now
      AND t.due_at > t.started_at
      AND (t.due_at - p_now) < (t.due_at - t.started_at) * p_share
    ORDER BY t.due_at, t.case_id, t.timer
-   LIMIT least(greatest(coalesce(p_limit, 500), 1), 2000)
+   LIMIT least(greatest(coalesce(p_limit, 100), 1), 2000)
 $$;
 
-REVOKE ALL ON FUNCTION public.agent_sla_risk_timers(timestamptz, numeric, integer)
+REVOKE ALL ON FUNCTION public.agent_sla_risk_timers(uuid, timestamptz, numeric, integer)
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.agent_sla_risk_timers(timestamptz, numeric, integer)
+GRANT EXECUTE ON FUNCTION public.agent_sla_risk_timers(uuid, timestamptz, numeric, integer)
   TO service_role;
+
+-- ---------- 4: one open proposal per action ----------
+
+-- A partial unique index (case_id is NULL for a proposal on no case, and
+-- NULLs never collide): the app's cron reads open proposals and then
+-- inserts, so two overlapping runs could both propose the same action;
+-- this makes the second insert fail (23505). Re-runnable; the refusal
+-- scan above checked that no duplicate would break it.
+CREATE UNIQUE INDEX IF NOT EXISTS agent_proposals_one_open
+  ON public.agent_proposals (account_id, agent, case_id, action_hash)
+  WHERE status IN ('proposed', 'approved', 'running');
 
 RESET lock_timeout;
 

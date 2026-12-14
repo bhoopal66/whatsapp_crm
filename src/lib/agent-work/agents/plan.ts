@@ -40,6 +40,8 @@ export interface WithdrawalRow {
 
 /** One of the agent's proposals on a case (open ones, and recent ones). */
 export interface ProposalRow {
+  /** Set by the runner's reads (to read a proposal once); planners ignore it. */
+  id?: string;
   case_id: string;
   agent: string;
   action_hash: string;

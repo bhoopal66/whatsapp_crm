@@ -19,11 +19,15 @@ import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import {
   AGENT_KEYS,
+  SLA_RISK_SHARE,
   switchesFromRows,
   type AgentKey,
   type AgentSwitches,
 } from '@/lib/agent-work/agents/keys';
 import { createClient } from '@/lib/supabase/client';
+
+/** The share of an SLA timer's budget below which sla_risk proposes, as a percent. */
+const SLA_RISK_PERCENT = Math.round(SLA_RISK_SHARE * 100);
 
 export function AgentSwitchesCard() {
   const t = useTranslations('AgentTools.agents');
@@ -107,7 +111,7 @@ export function AgentSwitchesCard() {
             <div className="min-w-0">
               <Label htmlFor={`${id}-${agent}`}>{t(`${agent}.label`)}</Label>
               <p className="text-muted-foreground text-xs">
-                {t(`${agent}.hint`)}
+                {t(`${agent}.hint`, { percent: SLA_RISK_PERCENT })}
               </p>
             </div>
             <Switch
