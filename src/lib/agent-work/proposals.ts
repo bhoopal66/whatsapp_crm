@@ -35,6 +35,7 @@ import {
   createCaseAssistRouter,
   runConfirmedCaseAction,
 } from '@/lib/case-assist/router';
+import { hasMinRole, isAccountRole } from '@/lib/auth/roles';
 import { parseCaseToolArgs } from '@/lib/case-assist/tools';
 
 import { catalogueTool, isQueueTool, type QueueTool } from './catalogue';
@@ -93,9 +94,12 @@ export interface ProposeCaseActionInput {
 
 /**
  * Who decides a case proposal: the case's agent, else its coordinator
- * (auth user ids on `cases`), each only while a live staff member of the
- * workspace (as change_check_checker and the change checker's bells
- * count people: not deactivated, not a bank guest).
+ * (auth user ids on `cases`), each only while they can write the case: a
+ * live staff member of the workspace (not deactivated, not a bank guest,
+ * as the change checker counts people) and at least an agent, as 161's
+ * case_role requires (a viewer could neither read the proposal nor run
+ * it). 431's case_task_create_titled gives the task to the approver when
+ * the case's agent can no longer write it.
  */
 async function caseAssignee(
   admin: SupabaseClient,
@@ -123,16 +127,19 @@ async function caseAssignee(
   if (candidates.length === 0) return { ok: false, code: 'NO_ASSIGNEE' };
   const { data: people, error: peopleError } = await admin
     .from('profiles')
-    .select('user_id')
+    .select('user_id, account_role')
     .eq('account_id', accountId)
     .in('user_id', candidates)
     .is('deactivated_at', null)
     .neq('account_role', 'bank_guest');
   if (peopleError) return { ok: false, code: 'FAILED' };
   const live = new Set(
-    ((people ?? []) as Array<{ user_id: unknown }>).map((p) =>
-      String(p.user_id)
-    )
+    ((people ?? []) as Array<{ user_id: unknown; account_role: unknown }>)
+      .filter(
+        (p) =>
+          isAccountRole(p.account_role) && hasMinRole(p.account_role, 'agent')
+      )
+      .map((p) => String(p.user_id))
   );
   const pick = candidates.find((u) => live.has(u));
   return pick ? { ok: true, userId: pick } : { ok: false, code: 'NO_ASSIGNEE' };

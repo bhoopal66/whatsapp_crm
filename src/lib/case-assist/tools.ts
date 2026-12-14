@@ -82,8 +82,12 @@ const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 const isText = (v: unknown, max: number): v is string =>
   typeof v === 'string' && v.trim() !== '' && v === v.trim() && v.length <= max;
 
-/** One line: 431 refuses a control character in a task title. */
-const oneLine = (v: string) => !/[\p{Cc}]/u.test(v);
+/**
+ * One line: 431 refuses a control character in a task title
+ * ([[:cntrl:]], which in a UTF-8 database also matches the line and
+ * paragraph separators U+2028 and U+2029).
+ */
+const oneLine = (v: string) => !/[\p{Cc}\u2028\u2029]/u.test(v);
 
 /** A UTC time exactly as toISOString writes it, so the hash is stable. */
 const isIsoTime = (v: unknown): v is string => {

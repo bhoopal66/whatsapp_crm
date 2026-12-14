@@ -332,6 +332,12 @@ describe('proposeCaseAction', () => {
     await propose(off);
     expect(off.rpcArgs('agent_proposal_create')[0].p_assignee).toBe(COORD);
 
+    // A viewer cannot write (or read) a case: the coordinator decides.
+    const viewer = adminFor();
+    viewer.tables.profiles[0].account_role = 'viewer';
+    await propose(viewer);
+    expect(viewer.rpcArgs('agent_proposal_create')[0].p_assignee).toBe(COORD);
+
     const guest = adminFor();
     guest.tables.profiles[0].account_role = 'bank_guest';
     guest.tables.profiles[1].account_id = OTHER_ACCOUNT;

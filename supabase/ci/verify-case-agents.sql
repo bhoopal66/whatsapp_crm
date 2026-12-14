@@ -9,7 +9,8 @@
 -- members of the workspace read its rows, a bank guest and another
 -- workspace read none. case_task_create_titled (service role only)
 -- creates an open task with its own title as a case writer, owned by
--- the case's agent and logged, and refuses someone who cannot write the
+-- the case's agent (by the actor once the agent is deactivated) and
+-- logged, and refuses someone who cannot write the
 -- case, a bad title, an infinite due date, a closed case and a case with
 -- a withdrawal request in a live state (a settled one does not refuse).
 -- agent_sla_risk_timers (service role only) answers a running timer of
@@ -40,6 +41,7 @@ DECLARE
   grp      UUID;
   k        UUID;
   t1       UUID;
+  t2       UUID;
   w2       UUID;
   p1       UUID;
   r        TEXT;
@@ -325,13 +327,31 @@ BEGIN
     AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.agent_settings'::regclass),
     'grants: a client may write the switches or call a service-role function, anon may read, or RLS is off');
 
+  -- ---------- 6b. the case's agent left: the actor owns the task ----------
+  -- An agent deactivated after a proposal was made cannot write the case
+  -- any more; the proposal went to the coordinator, and the person who
+  -- approves it (here an admin) owns the task. Before 7, which then acts
+  -- as the admin.
+  r := pg_temp.ca_try(NULL, NULL, format(
+    'UPDATE profiles SET deactivated_at = now() WHERE user_id = %L AND account_id = %L', u_amk, a_acct));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r = 'ok', 'the case agent could not be deactivated (' || r || ')');
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT public.case_task_create_titled(%L, %L, ''After the agent left'')', k, u_aadm));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r ~ '^[0-9a-f-]{36}$',
+    'a task on a case whose agent left was refused (' || r || ')');
+  t2 := CASE WHEN r ~ '^[0-9a-f-]{36}$' THEN r::uuid END;
+  n := n + 1; failed := failed || pg_temp.ca_ok(
+    coalesce((SELECT t.owner_id = u_aadm AND t.created_by = u_aadm FROM case_tasks t WHERE t.id = t2), false),
+    'the task on a case whose agent left is not the approver''s');
+
   -- ---------- 7. a closed case takes no new task ----------
-  -- Last: it closes the case. (Rolled back with every fixture.)
+  -- Last: it closes the case. (Rolled back with every fixture.) The case's
+  -- agent left in 6b, so the admin acts.
   r := pg_temp.ca_try(NULL, NULL, format(
     'UPDATE cases SET stage = ''Closed'', closed_at = now() WHERE id = %L', k));
   n := n + 1; failed := failed || pg_temp.ca_ok(r = 'ok', 'the fixture case could not be closed (' || r || ')');
   r := pg_temp.ca_try('service_role', NULL, format(
-    'SELECT public.case_task_create_titled(%L, %L, ''On a closed case'')', k, u_amk));
+    'SELECT public.case_task_create_titled(%L, %L, ''On a closed case'')', k, u_aadm));
   n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 23514%CASE_CLOSED%', 'a task was made on a closed case (' || r || ')');
 
   -- Undo every fixture; `failed` and `n` survive the rollback.

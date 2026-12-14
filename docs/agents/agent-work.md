@@ -89,9 +89,11 @@ assignee moved off the case sees and decides it no more), owners/admins,
 and anyone who can read the record (`case_rls_can_read` for a case);
 the assignee may decide on the same terms. The
 assignee is the case's agent, else its coordinator (`cases.agent_id`,
-`cases.coordinator_id`), each only while a live staff member of the
-workspace (not deactivated, not a bank guest: the change checker's
-rule); with neither, `proposeCaseAction` refuses `NO_ASSIGNEE`. The
+`cases.coordinator_id`), each only while they can write the case: a
+live staff member of the workspace (not deactivated, not a bank guest:
+the change checker's rule) and at least an agent (161's `case_role`; a
+viewer could neither read nor run it); with neither, `proposeCaseAction`
+refuses `NO_ASSIGNEE`. The
 record of a phase-1 proposal is the case (`concept` 'case') for both
 tools. The expiry sweep runs every 5 minutes on the automations cron.
 
@@ -117,7 +119,11 @@ handler ran without a confirm (a broken layer), so it is never released:
 `ok` is marked `executed` with no result row, `error` `failed`
 `UNEXPECTED_RUN`, both logged. A run that breaks after the claim in an
 unexpected way (`UNAVAILABLE`) leaves it `running`: it may have reached
-the handler, so it never runs again.
+the handler, so it never runs again. Since 431 such a row also holds its
+action on the case (`agent_proposals_one_open` counts `running`, as
+`OPEN_PROPOSAL_STATUSES` does): the agent does not propose that action
+there again, and the row counts toward `MAX_OPEN_PER_CASE`; only a
+manual database fix releases it.
 
 On `executed`, the proposal records the row it produced
 (`result_table`, `result_id`): `case_notes` for `case_add_note`,
@@ -228,8 +234,10 @@ each one on `/agent-work`.
   function refuses both too: `CASE_CLOSED`, `WITHDRAWAL_LIVE`), and calls `CaseToolsStore.createTitledTask` → 431's
   `case_task_create_titled` (service role, the approver as `p_actor`;
   `case_task_create` takes only a bank template, so the titled task is
-  its own function: template_key `agent_task`, owner the case's agent,
-  else the actor). Result row `case_tasks`. The title is redacted like a
+  its own function: template_key `agent_task`, owner the case's agent
+  while they can still write the case, else the actor: an agent
+  deactivated or demoted since the proposal leaves the task to whoever
+  approves it). Result row `case_tasks`. The title is redacted like a
   note (`storedArgs`); `stored.ts` holds the pure store helpers
   (`storedAction`: the args and hash an agent would store).
 - Switches: `agent_settings` + `agent_keys()` + `agent_enabled` +

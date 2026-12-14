@@ -2308,9 +2308,12 @@ jobs:
       # through agent_set_enabled() (a team leader, an agent, a bank
       # guest, anon and another workspace cannot), and no client writes
       # the table; case_task_create_titled() (service role) makes an open,
-      # logged task as a case writer and refuses anyone else, a bad title
-      # and an infinite due date; agent_sla_risk_timers() (service role)
-      # answers only running timers under the share of their budget.
-      # Rolled back.
+      # logged task as a case writer, owned by the case's agent while they
+      # can write the case and else by the actor, and refuses anyone else,
+      # a bad title, an infinite due date, a closed case and a live
+      # withdrawal; agent_sla_risk_timers() (service role) answers only
+      # running timers under the share of their budget; the index
+      # agent_proposals_one_open refuses a second open proposal of the
+      # same action on a case. Rolled back.
       - name: Verify case agents (431)
         run: supabase db query --local --file supabase/ci/verify-case-agents.sql

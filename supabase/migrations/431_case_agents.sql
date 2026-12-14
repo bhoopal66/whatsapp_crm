@@ -21,7 +21,9 @@
 --     able to write the case (case_tools_lock_for_write), the case is
 --     open and has no withdrawal request in a live state (429; a
 --     proposal made earlier may be approved later), the owner is the
---     case's agent, else the actor, and must be able to write it too; a
+--     case's agent while they can still write the case (not deactivated
+--     or demoted below agent since), else the actor, and must be able
+--     to write it too; a
 --     due date, when given, is finite. Logged in
 --     case_task_status_log as every task is. Never sends anything.
 --     Service role only: the case Assistant's handler calls it as the
@@ -190,8 +192,10 @@ GRANT EXECUTE ON FUNCTION public.agent_set_enabled(text, boolean) TO authenticat
 
 -- 123's case_task_create, with a title instead of a bank template
 -- (template_key 'agent_task'). The actor must be able to write the case;
--- the owner is the case's agent, else the actor, and must be able to
--- write it; the title is 1-120 characters, trimmed, with no control
+-- the owner is the case's agent while they can still write the case,
+-- else the actor (an agent deactivated or demoted since the proposal:
+-- it went to the coordinator, who then owns the task), and must be able
+-- to write it; the title is 1-120 characters, trimmed, with no control
 -- characters; a due date may be NULL, never infinite. The case must be
 -- open (closed_at) and have no withdrawal request in a live state (429's
 -- case_withdrawal_requests_one_live): a proposal made earlier may be
@@ -231,7 +235,8 @@ BEGIN
     RAISE EXCEPTION 'WITHDRAWAL_LIVE: case % has a withdrawal request in progress', p_case
       USING ERRCODE = 'check_violation', HINT = 'WITHDRAWAL_LIVE';
   END IF;
-  v_owner := coalesce(c.agent_id, p_actor);
+  v_owner := CASE WHEN c.agent_id IS NOT NULL AND public.case_can_write(p_case, c.agent_id)
+                  THEN c.agent_id ELSE p_actor END;
   IF NOT public.case_can_write(p_case, v_owner) THEN
     RAISE EXCEPTION 'user % may not own a task of case %', v_owner, p_case
       USING ERRCODE = 'check_violation', HINT = 'OWNER_INVALID';

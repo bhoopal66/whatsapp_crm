@@ -133,6 +133,7 @@ describe('case assist tools', () => {
       { ...task, title: ' Collect' },
       { ...task, title: '' },
       { ...task, title: 'Collect\nthe passport' },
+      { ...task, title: 'Collect\u2028the passport' },
       { ...task, title: 7 },
       // Not as toISOString writes it: the hash must be stable.
       { ...task, dueAt: '2026-12-14T12:00:00Z' },
