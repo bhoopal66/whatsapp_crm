@@ -70,6 +70,7 @@ const RUN_ERRORS = new Set([
   'NOT_DECIDER',
   'NOT_APPROVED',
   'NOT_EXECUTABLE',
+  'TRUST_SUGGEST',
   'UNAVAILABLE',
 ]);
 
@@ -149,7 +150,7 @@ function ProposalList({ scope }: { scope: ProposalScope }) {
       const body = (await res.json().catch(() => ({}))) as {
         status?: string;
         code?: string;
-        run?: { status?: string; errorCode?: string };
+        run?: { status?: string; code?: string; errorCode?: string };
       };
       if (!res.ok) {
         notice = {
@@ -163,6 +164,9 @@ function ProposalList({ scope }: { scope: ProposalScope }) {
         notice = { kind: 'executed' };
       } else if (body.run?.status === 'failed') {
         notice = { kind: 'failed', code: body.run.errorCode ?? 'FAILED' };
+      } else if (body.run?.code === 'TRUST_SUGGEST') {
+        // Lowered to suggest after the approval: nothing ran.
+        notice = { kind: 'runError', code: 'TRUST_SUGGEST' };
       } else {
         notice = { kind: 'refused' };
       }

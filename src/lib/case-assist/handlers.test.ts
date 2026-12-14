@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   addNote: vi.fn(),
   record: vi.fn(),
   history: vi.fn(),
+  lastMove: vi.fn(),
 }));
 
 vi.mock('@/lib/cases/http', () => {
@@ -29,6 +30,7 @@ vi.mock('@/lib/cases/server', () => ({
     setStage: m.setStage,
     stagesFor: async () => ['Interested', 'Submitted', 'Approved'],
     history: m.history,
+    lastStageMoveId: m.lastMove,
   }),
   caseNotesStore: () => ({ add: m.addNote }),
   caseSlaStore: () => ({ timers: async () => [] }),
@@ -90,6 +92,7 @@ describe('case assist handlers', () => {
     });
     m.addNote.mockResolvedValue({ noteId: 'n1' });
     m.history.mockResolvedValue({ stages: [], reassignments: [], details: [] });
+    m.lastMove.mockResolvedValue(null);
   });
 
   it('reads the facts as the caller, for the case of the request only', async () => {
@@ -119,27 +122,8 @@ describe('case assist handlers', () => {
     expect(deferred).toHaveLength(1);
   });
 
-  it("returns the caller's newest move to that stage as historyId", async () => {
-    const at = new Date('2026-11-29T00:00:00Z');
-    const row = (id: string, actorId: string, toStage: string) => ({
-      id,
-      fromStage: 'Interested',
-      toStage,
-      outcome: null,
-      actorId,
-      actorRole: 'agent',
-      changedAt: at,
-    });
-    m.history.mockResolvedValue({
-      stages: [
-        row('40', 'user-1', 'Submitted'),
-        row('41', 'user-1', 'Submitted'),
-        row('42', 'someone-else', 'Submitted'),
-        row('43', 'user-1', 'Approved'),
-      ],
-      reassignments: [],
-      details: [],
-    });
+  it("returns the caller's newest move to that stage as historyId, from one row", async () => {
+    m.lastMove.mockResolvedValue('41');
     const { h } = handlers();
     await expect(
       h.case_move_stage(
@@ -147,9 +131,12 @@ describe('case assist handlers', () => {
         CTX
       )
     ).resolves.toEqual({ moved: true, stage: 'Submitted', historyId: '41' });
+    expect(m.lastMove).toHaveBeenCalledWith(CASE, 'user-1', 'Submitted');
+    // Not the whole history (three tables) for one id.
+    expect(m.history).not.toHaveBeenCalled();
 
     // The move happened: a failed read is no id, never a refusal.
-    m.history.mockRejectedValue(new Error('down'));
+    m.lastMove.mockRejectedValue(new Error('down'));
     await expect(
       h.case_move_stage(
         { caseId: CASE, from: 'Interested', to: 'Submitted' },
@@ -158,7 +145,7 @@ describe('case assist handlers', () => {
     ).resolves.toEqual({ moved: true, stage: 'Submitted', historyId: null });
 
     // Nothing moved: nothing to read.
-    m.history.mockClear();
+    m.lastMove.mockClear();
     m.setStage.mockResolvedValue({
       moved: false,
       fromStage: 'Interested',
@@ -170,7 +157,7 @@ describe('case assist handlers', () => {
         CTX
       )
     ).resolves.toEqual({ moved: false, stage: 'Submitted', historyId: null });
-    expect(m.history).not.toHaveBeenCalled();
+    expect(m.lastMove).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -17,6 +17,7 @@
 import { NextResponse } from 'next/server';
 
 import {
+  assertSalesAccess,
   getCurrentAccount,
   requireRole,
   toErrorResponse,
@@ -58,10 +59,12 @@ export async function GET(request: Request) {
     const scope = parseScope(new URL(request.url).searchParams.get('scope'));
     if (!scope)
       return NextResponse.json({ error: 'Unknown scope' }, { status: 400 });
-    const ctx =
+    // A sales area: a restricted department is refused (192).
+    const ctx = assertSalesAccess(
       scope === 'team'
         ? await requireRole('team_leader')
-        : await getCurrentAccount();
+        : await getCurrentAccount()
+    );
     if (!hasMinRole(ctx.role, 'agent'))
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const { supabase, accountId, userId } = ctx;

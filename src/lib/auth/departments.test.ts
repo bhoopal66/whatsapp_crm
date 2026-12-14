@@ -71,6 +71,7 @@ describe('isRestrictedPath', () => {
     '/flows/1',
     '/journeys',
     '/agents',
+    '/agent-work',
     '/compass',
     '/opendesk',
     '/team-contacts',

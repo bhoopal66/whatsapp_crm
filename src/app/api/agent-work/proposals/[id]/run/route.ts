@@ -14,7 +14,11 @@
 import { NextResponse, after } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/ai/admin-client';
-import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import {
+  assertSalesAccess,
+  getCurrentAccount,
+  toErrorResponse,
+} from '@/lib/auth/account';
 import { hasMinRole } from '@/lib/auth/roles';
 import {
   runApprovedProposal,
@@ -36,12 +40,19 @@ const REFUSALS: Partial<Record<RunRefusal, { status: number; error: string }>> =
     },
     NOT_APPROVED: { status: 409, error: 'This proposal is not waiting to run' },
     NOT_EXECUTABLE: { status: 409, error: 'This action cannot run here' },
+    TRUST_SUGGEST: {
+      status: 409,
+      error: 'This tool is set to suggest; make the change by hand',
+    },
     UNAVAILABLE: { status: 503, error: 'It could not be run. Try again.' },
   };
 
 export async function POST(_request: Request, { params }: Params) {
   try {
-    const { supabase, accountId, userId, role } = await getCurrentAccount();
+    // A sales area: a restricted department is refused (192).
+    const { supabase, accountId, userId, role } = assertSalesAccess(
+      await getCurrentAccount()
+    );
     if (!hasMinRole(role, 'agent'))
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const { id } = await params;

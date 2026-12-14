@@ -11,16 +11,16 @@ vi.mock('next/server', async (orig) => ({
   ...(await orig<typeof import('next/server')>()),
   after: mocks.after,
 }));
-vi.mock('@/lib/auth/account', () => ({
+vi.mock('@/lib/auth/account', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth/account')>()),
   getCurrentAccount: mocks.getCurrentAccount,
-  toErrorResponse: vi.fn(() =>
-    Response.json({ error: 'auth failed' }, { status: 401 })
-  ),
 }));
 vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: () => mocks.admin }));
 vi.mock('@/lib/agent-work/proposals', () => ({
   runApprovedProposal: mocks.runApprovedProposal,
 }));
+
+import { UnauthorizedError } from '@/lib/auth/account';
 
 import { POST } from './route';
 
@@ -100,6 +100,7 @@ describe('POST /api/agent-work/proposals/[id]/run', () => {
     ['NOT_DECIDER', 403],
     ['NOT_APPROVED', 409],
     ['NOT_EXECUTABLE', 409],
+    ['TRUST_SUGGEST', 409],
     ['UNAVAILABLE', 503],
   ])('maps %s to %i with a plain message', async (code, status) => {
     mocks.runApprovedProposal.mockResolvedValue({ status: 'refused', code });
@@ -119,8 +120,20 @@ describe('POST /api/agent-work/proposals/[id]/run', () => {
     expect(mocks.runApprovedProposal).not.toHaveBeenCalled();
   });
 
+  it('refuses a sales-restricted department before running anything', async () => {
+    mocks.getCurrentAccount.mockResolvedValue({
+      supabase: user,
+      accountId: 'account-1',
+      userId: 'user-1',
+      role: 'agent',
+      salesRestricted: true,
+    });
+    expect((await post()).status).toBe(403);
+    expect(mocks.runApprovedProposal).not.toHaveBeenCalled();
+  });
+
   it('answers the auth refusal', async () => {
-    mocks.getCurrentAccount.mockRejectedValue(new Error('no session'));
+    mocks.getCurrentAccount.mockRejectedValue(new UnauthorizedError());
     expect((await post()).status).toBe(401);
     expect(mocks.runApprovedProposal).not.toHaveBeenCalled();
   });

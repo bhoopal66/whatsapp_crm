@@ -450,15 +450,15 @@ export const PERSONAL: Readonly<Record<string, PersonalTable>> = {
   // proposed note's text (at most 1,000 characters, redacted with
   // lib/memory/redact before it is stored, as the reason is): content
   // about the customer of the case, so personal. Kept with the case as its
-  // decision trail (who approved which change), as case_notes are; not
-  // exported: a note it added is exported as a case note.
+  // decision trail (who approved which change), as case_notes are, and
+  // exported as they are: a proposed note that never ran (rejected,
+  // expired) exists nowhere else (428's privacy_agent_proposals_export).
   agent_proposals: {
     link: 'case',
     class: 'content',
     erase: 'retain',
-    reason:
-      'record of which agent action a person approved on a KYC case: kept with the case (Federal Decree-Law 20/2018); an executed note is exported as a case note',
-    exported: false,
+    reason: KYC,
+    exported: true,
   },
   call_access_log: {
     link: 'call',

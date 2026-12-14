@@ -15,7 +15,11 @@
 import { NextResponse, after } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/ai/admin-client';
-import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import {
+  assertSalesAccess,
+  getCurrentAccount,
+  toErrorResponse,
+} from '@/lib/auth/account';
 import { hasMinRole } from '@/lib/auth/roles';
 import {
   decideProposal,
@@ -48,7 +52,10 @@ const REFUSALS: Record<DecideRefusal, { status: number; error: string }> = {
 
 export async function POST(request: Request, { params }: Params) {
   try {
-    const { supabase, accountId, userId, role } = await getCurrentAccount();
+    // A sales area: a restricted department is refused (192).
+    const { supabase, accountId, userId, role } = assertSalesAccess(
+      await getCurrentAccount()
+    );
     // As the list: agent and up (428 decides who may decide).
     if (!hasMinRole(role, 'agent'))
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

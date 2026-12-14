@@ -290,6 +290,7 @@ export type RunRefusal =
   | 'NOT_APPROVED'
   | 'NOT_DECIDER'
   | 'NOT_EXECUTABLE'
+  | 'TRUST_SUGGEST'
   | 'GATE_REFUSED'
   | 'UNAVAILABLE';
 
@@ -363,14 +364,17 @@ function resultRow(
 
 /**
  * Claim an approved proposal (agent_proposal_claim: approved -> running
- * in one statement). true only for the one call that moved it.
+ * in one statement). true only for the one call that moved it. 'suggest':
+ * the tool was lowered to suggest after the approval, so the claim
+ * refused it (AGENT_TRUST_SUGGEST) and the proposal stays 'approved'.
  */
 async function claim(
   admin: SupabaseClient,
   id: string
-): Promise<'claimed' | 'taken' | 'error'> {
+): Promise<'claimed' | 'taken' | 'suggest' | 'error'> {
   const { data, error } = await admin.rpc('agent_proposal_claim', { p_id: id });
-  if (error) return 'error';
+  if (error)
+    return sqlCode(error) === 'AGENT_TRUST_SUGGEST' ? 'suggest' : 'error';
   return data === true ? 'claimed' : 'taken';
 }
 
@@ -491,6 +495,8 @@ export async function runApprovedProposal(
     // Claimed before anything is held or run: of two runs, one goes on.
     const claimed = await claim(admin, p.id);
     if (claimed === 'error') return { status: 'refused', code: 'UNAVAILABLE' };
+    if (claimed === 'suggest')
+      return { status: 'refused', code: 'TRUST_SUGGEST' };
     if (claimed === 'taken') return { status: 'refused', code: 'NOT_APPROVED' };
 
     // The exact action the person approved, before anything is held or run.

@@ -1003,3 +1003,31 @@ describe('setStages against the loaded list (309)', () => {
     });
   });
 });
+
+describe('lastStageMoveId (agent work)', () => {
+  it("reads one row: the actor's newest move of the case to that stage", async () => {
+    const calls: [string, ...unknown[]][] = [];
+    const b = {
+      select: (c: string) => (calls.push(['select', c]), b),
+      eq: (k: string, v: unknown) => (calls.push(['eq', k, v]), b),
+      order: (k: string, o: unknown) => (calls.push(['order', k, o]), b),
+      limit: (n: number) => (calls.push(['limit', n]), b),
+      maybeSingle: async () => ({ data: { id: 41 }, error: null }),
+    };
+    const db = {
+      from: (t: string) => (calls.push(['from', t]), b),
+    } as unknown as SupabaseClient;
+    await expect(
+      new CaseStore(db).lastStageMoveId(CASE, ACTOR, 'Submitted')
+    ).resolves.toBe('41');
+    expect(calls).toEqual([
+      ['from', 'case_stage_history'],
+      ['select', 'id'],
+      ['eq', 'case_id', CASE],
+      ['eq', 'actor_id', ACTOR],
+      ['eq', 'to_stage', 'Submitted'],
+      ['order', 'id', { ascending: false }],
+      ['limit', 1],
+    ]);
+  });
+});

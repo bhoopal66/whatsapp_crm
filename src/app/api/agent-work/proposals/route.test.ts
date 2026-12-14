@@ -5,16 +5,13 @@ const mocks = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
 }));
 
-vi.mock('@/lib/auth/account', () => ({
+vi.mock('@/lib/auth/account', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth/account')>()),
   requireRole: mocks.requireRole,
   getCurrentAccount: mocks.getCurrentAccount,
-  toErrorResponse: vi.fn((err: unknown) =>
-    Response.json(
-      { error: err instanceof Error ? err.message : 'failed' },
-      { status: 500 }
-    )
-  ),
 }));
+
+import { ForbiddenError } from '@/lib/auth/account';
 
 import { GET } from './route';
 
@@ -181,9 +178,23 @@ describe('GET /api/agent-work/proposals', () => {
 
   it('team scope answers the guard’s refusal', async () => {
     setup({});
-    mocks.requireRole.mockRejectedValue(new Error('Forbidden'));
+    mocks.requireRole.mockRejectedValue(new ForbiddenError());
     const res = await get('team');
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(403);
+  });
+
+  it('refuses a sales-restricted department in both scopes, before any read', async () => {
+    for (const scope of ['mine', 'team'] as const) {
+      const { from } = setup({ role: 'team_leader' });
+      const restricted = {
+        ...(await mocks.getCurrentAccount()),
+        salesRestricted: true,
+      };
+      mocks.getCurrentAccount.mockResolvedValue(restricted);
+      mocks.requireRole.mockResolvedValue(restricted);
+      expect((await get(scope)).status).toBe(403);
+      expect(from).not.toHaveBeenCalled();
+    }
   });
 
   it('refuses a viewer and an unknown scope', async () => {

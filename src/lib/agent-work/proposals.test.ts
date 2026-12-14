@@ -8,7 +8,7 @@ const m = vi.hoisted(() => ({
   load: vi.fn(),
   setStage: vi.fn(),
   addNote: vi.fn(),
-  history: vi.fn(),
+  lastStageMoveId: vi.fn(),
   record: vi.fn(),
   /** One answer for the next hold (the first router.execute), then real. */
   holdAnswer: null as RouterResult | null,
@@ -28,7 +28,7 @@ vi.mock('@/lib/cases/http', () => {
 vi.mock('@/lib/cases/server', () => ({
   caseStore: () => ({
     setStage: m.setStage,
-    history: m.history,
+    lastStageMoveId: m.lastStageMoveId,
     stagesFor: async () => [],
   }),
   caseNotesStore: () => ({ add: m.addNote }),
@@ -233,7 +233,7 @@ beforeEach(() => {
     toStage: 'Submitted',
   });
   m.addNote.mockResolvedValue({ noteId: 'note-1' });
-  m.history.mockResolvedValue({ stages: [], reassignments: [], details: [] });
+  m.lastStageMoveId.mockResolvedValue(null);
 });
 
 // ---------- propose ----------
@@ -523,21 +523,7 @@ describe('runApprovedProposal', () => {
   });
 
   it('records the stage move as its case_stage_history row', async () => {
-    m.history.mockResolvedValue({
-      stages: [
-        {
-          id: '77',
-          fromStage: 'Interested',
-          toStage: 'Submitted',
-          outcome: null,
-          actorId: AGENT,
-          actorRole: 'agent',
-          changedAt: new Date(),
-        },
-      ],
-      reassignments: [],
-      details: [],
-    });
+    m.lastStageMoveId.mockResolvedValue('77');
     const { admin, run } = runWith(
       proposal({
         tool: 'case_move_stage',
@@ -550,6 +536,7 @@ describe('runApprovedProposal', () => {
       result: { table: 'case_stage_history', id: '77' },
     });
     expect(m.setStage).toHaveBeenCalledWith(CASE, AGENT, 'Submitted', null);
+    expect(m.lastStageMoveId).toHaveBeenCalledWith(CASE, AGENT, 'Submitted');
     expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
       p_result_table: 'case_stage_history',
       p_result_id: '77',
@@ -768,6 +755,28 @@ describe('runApprovedProposal', () => {
     await expect(run()).resolves.toEqual({
       status: 'refused',
       code: 'UNAVAILABLE',
+    });
+    expect(anyHandlerTouched()).toBe(false);
+    expect(admin.rpcNames()).toEqual(['agent_proposal_claim']);
+  });
+
+  it('runs nothing when the tool was lowered to suggest after the approval', async () => {
+    // 428's claim raises AGENT_TRUST_SUGGEST (HINT) and leaves the
+    // proposal approved: nothing to release, nothing held.
+    const { admin, run } = runWith(proposal(), {
+      ...GATE_OK,
+      agent_proposal_claim: {
+        error: {
+          code: '55000',
+          message:
+            'AGENT_TRUST_SUGGEST: this tool is set to suggest; make the change by hand',
+          hint: 'AGENT_TRUST_SUGGEST',
+        },
+      },
+    });
+    await expect(run()).resolves.toEqual({
+      status: 'refused',
+      code: 'TRUST_SUGGEST',
     });
     expect(anyHandlerTouched()).toBe(false);
     expect(admin.rpcNames()).toEqual(['agent_proposal_claim']);
