@@ -2137,6 +2137,24 @@
     },
     {
       "surface": "mcp_server",
+      "name": "list_cases",
+      "effect": "read",
+      "concepts": [
+        "case",
+        "case_document"
+      ]
+    },
+    {
+      "surface": "mcp_server",
+      "name": "get_case",
+      "effect": "read",
+      "concepts": [
+        "case",
+        "case_document"
+      ]
+    },
+    {
+      "surface": "mcp_server",
       "name": "list_templates",
       "effect": "read",
       "concepts": [
@@ -2657,6 +2675,13 @@
       "scope": "calls:coaching",
       "concepts": [
         "call"
+      ]
+    },
+    {
+      "scope": "cases:read",
+      "concepts": [
+        "case",
+        "case_document"
       ]
     },
     {

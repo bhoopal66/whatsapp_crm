@@ -274,6 +274,8 @@ export const TOOLS: Readonly<Record<ToolSurface, readonly Tool[]>> = {
     r('list_members', 'member'),
     r('list_tasks', 'task'),
     r('get_task', 'task'),
+    r('list_cases', 'case', 'case_document'),
+    r('get_case', 'case', 'case_document'),
     r('list_templates', 'message_template'),
     w('send_message', 'message', 'conversation'),
     w('send_broadcast', 'broadcast'),
@@ -418,5 +420,6 @@ export const SCOPES: Readonly<Record<string, readonly string[]>> = {
   'calls:read': ['call'],
   'calls:transcripts': ['call_transcript'],
   'calls:coaching': ['call'],
+  'cases:read': ['case', 'case_document'],
   'members:read': ['member'],
 };

@@ -889,9 +889,9 @@ concept no AI caller can reach yet.
 | Broadcast | RW |  |  |  |  |  |
 | Bank |  |  |  |  |  |  |
 | Submission group |  | R |  |  |  |  |
-| Case |  | R | R |  | RW |  |
+| Case | R | R | R |  | RW |  |
 | Case task |  |  |  |  |  |  |
-| Case document |  | R | R |  |  |  |
+| Case document | R | R | R |  |  |  |
 | Case file |  |  |  |  |  |  |
 | Case note |  |  |  |  | W |  |
 | SLA timer |  |  |  |  |  |  |
@@ -957,6 +957,8 @@ concept no AI caller can reach yet.
 | MCP server | `list_members` | read |  | Member |
 | MCP server | `list_tasks` | read |  | Task |
 | MCP server | `get_task` | read |  | Task |
+| MCP server | `list_cases` | read |  | Case, Case document |
+| MCP server | `get_case` | read |  | Case, Case document |
 | MCP server | `list_templates` | read |  | Message template |
 | MCP server | `send_message` | write |  | Message, Conversation |
 | MCP server | `send_broadcast` | write |  | Broadcast |
@@ -1046,6 +1048,7 @@ What the CRM announces through outbound webhooks (`WEBHOOK_EVENTS`).
 | `calls:read` | Call |
 | `calls:transcripts` | Call transcript |
 | `calls:coaching` | Call |
+| `cases:read` | Case, Case document |
 | `members:read` | Member |
 
 ## Glossary
