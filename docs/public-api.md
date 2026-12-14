@@ -118,12 +118,12 @@ an archived workspace) in a row, or 20 in 10 minutes, gets the same
 key it sends. This needs the
 deployment's client-IP header; see `docs/security.md`.
 
-> The limiter is in-memory and **per process**. A single-instance
-> deploy (the common case for a self-hosted fork) is fine as-is. If
-> you scale to multiple instances, swap the limiter for a shared
-> store (Redis/Upstash) — see the note at the top of
-> `src/lib/rate-limit.ts`. The limit is otherwise unenforced across
-> instances.
+The per-key count is kept in the database (the edge store of migration
+084, scope `api.key`), so every instance of the app spends the same 120 a
+minute, however many run (Vercel, replicas). It is a sliding window: a
+refused request's `Retry-After` says when the oldest request in the last
+minute leaves it. If that store cannot be reached, each instance falls
+back to counting on its own until it can.
 
 ## Endpoints
 

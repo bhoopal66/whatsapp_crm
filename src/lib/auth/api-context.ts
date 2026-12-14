@@ -39,7 +39,11 @@ import {
   unauthorized,
   unavailable,
 } from '@/lib/api/v1/respond';
-import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  type RateLimitResult,
+} from '@/lib/rate-limit';
 import { edgeAuthGuards } from '@/lib/auth/edge-guards';
 import { clientIp, consoleLogger, ipKey } from '@/lib/edge';
 
@@ -126,10 +130,7 @@ export async function requireApiKey(
     // lock itself out of the live ones by retrying it. It keeps its
     // per-key rate limit instead, so holding one buys no free requests.
     if (archived && archivedKeyId) {
-      const limit = checkRateLimit(
-        `apikey:${archivedKeyId}`,
-        RATE_LIMITS.publicApi
-      );
+      const limit = await checkKeyLimit(archivedKeyId);
       if (!limit.success) throw rateLimited(limit);
     } else if (lockKey) await recordKey(lockKey, false);
     throw unauthorized();
@@ -137,7 +138,7 @@ export async function requireApiKey(
 
   // Rate-limit per key, before the scope check, so an unauthorized-
   // scope caller still can't hammer the endpoint for free.
-  const limit = checkRateLimit(`apikey:${row.id}`, RATE_LIMITS.publicApi);
+  const limit = await checkKeyLimit(row.id);
   if (!limit.success) {
     throw rateLimited(limit);
   }
@@ -157,6 +158,35 @@ export async function requireApiKey(
     keyId: row.id,
     scopes: row.scopes,
     createdBy: row.created_by,
+  };
+}
+
+/**
+ * The per-key budget (RATE_LIMITS.publicApi), counted in the shared edge
+ * store (migration 084, scope `api.key`) so every instance and replica
+ * spends the same 120 a minute; an in-process count let each one grant
+ * its own. While the store is down (a degraded decision, or no store at
+ * all) it falls back to the in-process count, so a key is still held to
+ * the limit on each instance rather than to none.
+ */
+async function checkKeyLimit(keyId: string): Promise<RateLimitResult> {
+  const { limit, windowMs } = RATE_LIMITS.publicApi;
+  let decision;
+  try {
+    decision = await edgeAuthGuards().limiter.check('api.key', keyId);
+  } catch (err) {
+    consoleLogger.warn('api-key rate store unreachable; counting in process', {
+      err: String(err),
+    });
+    decision = null;
+  }
+  if (!decision || decision.degraded)
+    return checkRateLimit(`apikey:${keyId}`, RATE_LIMITS.publicApi);
+  return {
+    success: decision.allowed,
+    remaining: decision.remaining,
+    reset: Date.now() + (decision.allowed ? windowMs : decision.retryAfterMs),
+    limit,
   };
 }
 
