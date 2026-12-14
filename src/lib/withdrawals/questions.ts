@@ -52,6 +52,8 @@ export const REFUSAL_CODES = [
   'RETURN_DATE_INVALID',
   'NOTHING_TO_VERIFY',
   'NO_QUESTIONS',
+  'CHANNEL_NOT_USABLE',
+  'DIGEST_NOT_MEMBER',
 ] as const;
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
 
@@ -76,6 +78,9 @@ export const REFUSAL_TEXT: Record<RefusalCode, string> = {
   RETURN_DATE_INVALID: 'The return date must be today or within a year',
   NOTHING_TO_VERIFY: 'There is no call to verify on this check',
   NO_QUESTIONS: 'No questions were written',
+  CHANNEL_NOT_USABLE:
+    "Choose one of this workspace's company numbers on a linked device (not a personal number and not a Meta number)",
+  DIGEST_NOT_MEMBER: 'The digest person is not a member of this workspace',
 };
 
 export const NOT_FOUND_CODES: readonly RefusalCode[] = [
@@ -265,14 +270,45 @@ export function caseLabel(c: {
   return c.bankCode ? `${ref} (${c.bankCode})` : ref;
 }
 
-/** The WhatsApp text that tells a person a question waits for them. */
-export function questionMessage(args: {
+const PURPOSE_WORDS: Record<QuestionPurpose, string> = {
+  withdrawal_interview: 'withdrawal request',
+  withdrawal_feedback: 'withdrawal request',
+  daily_followup: 'daily follow-up',
+  no_contact: 'no contact with the customer',
+  abroad_return: 'customer due back',
+};
+
+/** One line of the person's WhatsApp: the case and what the question is about. */
+export function questionLabel(
+  submissionRef: string | null,
+  purpose: string
+): string {
+  const words = PURPOSE_WORDS[purpose as QuestionPurpose] ?? 'question';
+  return `${caseLabel({ submissionRef, bankCode: null })}: ${words}`;
+}
+
+export const QUESTION_LIST_MAX = 10;
+
+/**
+ * One WhatsApp per person per run: the cases their new questions are on
+ * (labels only, never the question or customer text), at most
+ * QUESTION_LIST_MAX lines, pointing to the Case questions screen.
+ */
+export function questionsMessage(args: {
   firstName: string;
-  question: string;
+  labels: readonly string[];
   link: string;
 }): string {
   const hi = args.firstName ? `Hi ${args.firstName}, ` : '';
-  return `${hi}a question waits for you in the Taamul CRM:\n\n${args.question}\n\nAnswer here: ${args.link}`;
+  const n = args.labels.length;
+  const head =
+    n === 1
+      ? 'a question waits for you in the Taamul CRM:'
+      : `${n} questions wait for you in the Taamul CRM:`;
+  const shown = args.labels.slice(0, QUESTION_LIST_MAX).map((l) => `- ${l}`);
+  const more =
+    n > QUESTION_LIST_MAX ? `\n...and ${n - QUESTION_LIST_MAX} more` : '';
+  return `${hi}${head}\n${shown.join('\n')}${more}\n\nAnswer them on the Case questions screen: ${args.link}`;
 }
 
 export interface DigestRow {

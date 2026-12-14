@@ -42,6 +42,33 @@ BEGIN
   END IF;
 END $$;
 
+-- Usage mode 'case_withdrawal' (the interview agent's model call): added
+-- to the list ai_usage_log_mode_check has now, only while it is missing
+-- (as 290; never a restated list, so a re-run cannot narrow a later
+-- file's). LogAiUsageArgs.mode and the usage route's byMode change with it.
+DO $$
+DECLARE
+  v_def text := (SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                  WHERE conrelid = 'public.ai_usage_log'::regclass
+                    AND conname = 'ai_usage_log_mode_check');
+  v_modes text;
+BEGIN
+  IF v_def IS NULL THEN
+    RAISE EXCEPTION '429: ai_usage_log_mode_check is missing; look at it first';
+  END IF;
+  IF v_def LIKE '%''case_withdrawal''%' THEN
+    RETURN;
+  END IF;
+  SELECT string_agg(quote_literal(x.mode), ', ' ORDER BY x.n) INTO v_modes
+    FROM (SELECT m[1] AS mode, n
+            FROM regexp_matches(v_def, '''([^'']+)''', 'g') WITH ORDINALITY AS r(m, n)
+          UNION ALL SELECT 'case_withdrawal', 1000000) x;
+  EXECUTE format('ALTER TABLE public.ai_usage_log
+    DROP CONSTRAINT ai_usage_log_mode_check,
+    ADD CONSTRAINT ai_usage_log_mode_check CHECK (mode IN (%s)) NOT VALID', v_modes);
+END $$;
+ALTER TABLE public.ai_usage_log VALIDATE CONSTRAINT ai_usage_log_mode_check;
+
 CREATE TABLE IF NOT EXISTS public.case_withdrawal_requests (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id     uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
@@ -121,6 +148,10 @@ CREATE INDEX IF NOT EXISTS case_agent_questions_open_idx
 CREATE INDEX IF NOT EXISTS case_agent_questions_request_idx ON public.case_agent_questions (request_id);
 CREATE INDEX IF NOT EXISTS case_agent_questions_notify_idx
   ON public.case_agent_questions (created_at) WHERE notified_at IS NULL;
+-- Sends that did not go out (gateway down, number refused): the notifier
+-- gives the claim back and counts it; the claim skips a question after 5.
+ALTER TABLE public.case_agent_questions
+  ADD COLUMN IF NOT EXISTS notify_attempts integer NOT NULL DEFAULT 0;
 
 -- Per workspace; off until an owner/admin switches it on.
 CREATE TABLE IF NOT EXISTS public.case_followup_settings (
@@ -439,9 +470,16 @@ BEGIN
     PERFORM private.cwa_refuse('NOT_ALLOWED');
   END IF;
   IF p_idle_days IS NULL OR p_idle_days NOT BETWEEN 1 AND 60 THEN PERFORM private.cwa_refuse('INVALID', 'idle days 1-60'); END IF;
+  -- The number staff WhatsApps go out on: this workspace's, a company
+  -- number (never someone's personal one) and not Meta (staff messages
+  -- here are free text; Meta would need an approved template).
+  IF p_channel IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.whatsapp_config w WHERE w.id = p_channel
+       AND w.account_id = p_account AND NOT coalesce(w.is_personal, false) AND w.provider <> 'meta') THEN
+    PERFORM private.cwa_refuse('CHANNEL_NOT_USABLE', 'the number is not a company linked-device number of this workspace');
+  END IF;
   IF p_digest_user IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.user_id = p_digest_user
-       AND p.account_id = p_account AND p.deactivated_at IS NULL) THEN
-    PERFORM private.cwa_refuse('INVALID', 'the digest person is not a member');
+       AND p.account_id = p_account AND p.deactivated_at IS NULL AND p.account_role::text <> 'bank_guest') THEN
+    PERFORM private.cwa_refuse('DIGEST_NOT_MEMBER', 'the digest person is not a member of this workspace');
   END IF;
   INSERT INTO public.case_followup_settings AS s (account_id, enabled, run_at, idle_days, channel_id, digest_user_id, updated_by, updated_at)
   VALUES (p_account, coalesce(p_enabled, false), coalesce(p_run_at, '09:00'), p_idle_days, p_channel, p_digest_user, p_actor, now())
@@ -634,6 +672,8 @@ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_id uuid;
 BEGIN
+  -- One recorder per case at a time, so the open-question test below holds.
+  PERFORM pg_advisory_xact_lock(hashtext('case_followup_record'), hashtext(p_case::text));
   INSERT INTO public.case_followup_checks (account_id, case_id, check_date, idle_days, contact_kind, call_id, recording_state)
   VALUES (p_account, p_case, p_day, greatest(p_idle, 0), p_kind, p_call,
           CASE WHEN p_kind = 'call' THEN 'pending' ELSE 'not_needed' END)
@@ -647,12 +687,22 @@ BEGIN
   INSERT INTO public.case_agent_questions (account_id, case_id, check_id, purpose, asked_user, asked_role, question)
   SELECT p_account, p_case, v_id, e->>'purpose', (e->>'user')::uuid, e->>'role', left(btrim(e->>'question'), 1000)
     FROM jsonb_array_elements(coalesce(p_questions, '[]'::jsonb)) e
-   WHERE e->>'user' IS NOT NULL AND char_length(btrim(coalesce(e->>'question', ''))) >= 5;
+   WHERE e->>'user' IS NOT NULL AND char_length(btrim(coalesce(e->>'question', ''))) >= 5
+     -- No pile-up: a person who still has an unanswered daily question on
+     -- this case is not asked again until they answer it.
+     AND NOT (e->>'purpose' IN ('daily_followup', 'no_contact') AND EXISTS (
+           SELECT 1 FROM public.case_agent_questions o
+            WHERE o.account_id = p_account AND o.case_id = p_case
+              AND o.asked_user = (e->>'user')::uuid AND o.answered_at IS NULL
+              AND o.purpose IN ('daily_followup', 'no_contact')));
   RETURN QUERY SELECT v_id, true;
 END $$;
 
 -- Questions not yet sent to their person's WhatsApp, with the number (414)
 -- and the name; marked notified by the claim (at most once per question).
+-- Only questions of the last 24 hours (switching the follow-up on later
+-- does not send a backlog) and with fewer than 5 failed sends; a send that
+-- did not go out is given back by case_questions_notify_failed.
 CREATE OR REPLACE FUNCTION public.case_questions_claim_notify(p_account uuid, p_limit integer DEFAULT 50)
 RETURNS TABLE (question_id uuid, asked_user uuid, full_name text, phone text, purpose text,
                question text, case_id uuid, submission_ref text)
@@ -660,6 +710,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
   WITH picked AS (
     SELECT q.id FROM public.case_agent_questions q
      WHERE q.account_id = p_account AND q.notified_at IS NULL AND q.answered_at IS NULL
+       AND q.created_at > now() - interval '24 hours' AND q.notify_attempts < 5
      ORDER BY q.created_at
      LIMIT greatest(1, least(coalesce(p_limit, 50), 200))
      FOR UPDATE SKIP LOCKED
@@ -675,6 +726,21 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
     LEFT JOIN public.profiles p ON p.user_id = m.asked_user AND p.account_id = m.account_id
     LEFT JOIN public.member_whatsapp_numbers w ON w.user_id = m.asked_user AND w.account_id = m.account_id
 $$;
+
+-- A send that did not go out: the claim is given back (sent again on a
+-- later run) and the attempt counted. Returns how many were given back.
+CREATE OR REPLACE FUNCTION public.case_questions_notify_failed(p_account uuid, p_questions uuid[])
+RETURNS integer LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_n integer;
+BEGIN
+  UPDATE public.case_agent_questions q
+     SET notified_at = NULL, notify_attempts = q.notify_attempts + 1
+   WHERE q.account_id = p_account AND q.id = ANY (coalesce(p_questions, '{}'))
+     AND q.notified_at IS NOT NULL AND q.answered_at IS NULL;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  RETURN v_n;
+END $$;
 
 -- For the v1 pull (taamul-connect): submitted requests not yet applied,
 -- with the Compass case id and the submitter's login e-mail (Compass maps
@@ -724,7 +790,7 @@ REVOKE ALL ON FUNCTION
   public.case_followup_claim_runs(), public.case_followup_due(uuid, integer, date),
   public.case_followup_contact(uuid, uuid, timestamptz),
   public.case_followup_record(uuid, uuid, date, integer, text, uuid, jsonb),
-  public.case_questions_claim_notify(uuid, integer),
+  public.case_questions_claim_notify(uuid, integer), public.case_questions_notify_failed(uuid, uuid[]),
   public.case_withdrawal_pending_sync(uuid, integer), public.case_withdrawal_mark_synced(uuid, uuid, boolean, text),
   public.case_followup_enabled_accounts(), public.case_followup_person(uuid, uuid),
   public.case_withdrawal_account(text, uuid)
@@ -742,7 +808,7 @@ GRANT EXECUTE ON FUNCTION
   public.case_followup_claim_runs(), public.case_followup_due(uuid, integer, date),
   public.case_followup_contact(uuid, uuid, timestamptz),
   public.case_followup_record(uuid, uuid, date, integer, text, uuid, jsonb),
-  public.case_questions_claim_notify(uuid, integer),
+  public.case_questions_claim_notify(uuid, integer), public.case_questions_notify_failed(uuid, uuid[]),
   public.case_withdrawal_pending_sync(uuid, integer), public.case_withdrawal_mark_synced(uuid, uuid, boolean, text),
   public.case_followup_enabled_accounts(), public.case_followup_person(uuid, uuid),
   public.case_withdrawal_account(text, uuid)

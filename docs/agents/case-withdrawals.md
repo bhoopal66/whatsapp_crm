@@ -32,7 +32,11 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   The interview chat is `case_withdrawal_chat` (customer + coordinator
   text, 60 messages), **redacted** with `redact()`; any refusal falls back
   to `fallbackCoordinatorQuestions()` (fail closed). The model call uses
-  purpose `case_withdrawal_interview` through `generateReply`.
+  purpose `case_withdrawal_interview` through `generateReply`, only with
+  the AI master switch on (`requireActive: true`; off = fixed questions),
+  and logs one `ai_usage_log` row, mode `case_withdrawal` (429 appends it
+  to the CHECK it finds, as 290; `LogAiUsageArgs` and `byMode` with it),
+  a billed failure included.
 - **Moves:** answering the last feedback question moves feedback →
   awaiting_leader in SQL; interview → feedback happens only when the agent
   writes the feedback questions (one transaction).
@@ -43,11 +47,21 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   whose return day is today. `case_followup_record` is idempotent per case
   and day. Contact = latest answered non-internal call with the case's
   contact, else a message from us (`sender_type = 'agent'`), else none.
-- **Notifications:** `case_questions_claim_notify` marks before sending:
-  each question is sent at most once (a failed send is not retried; the
-  question stays on /withdrawals). Sent through `sendStaffAlert` on the
-  workspace's `channel_id`; a Meta channel needs a template, so use a
-  linked-device number until one exists.
+- **Notifications:** `case_questions_claim_notify` marks before sending
+  (at most once per question) and takes only questions of the last 24 h
+  with `notify_attempts < 5`. `runQuestionNotifications` sends ONE
+  WhatsApp per person per run (case labels via `questionLabel`, at most
+  `QUESTION_LIST_MAX`, never question or customer text); a send that is
+  not `sent` gives the claim back through `case_questions_notify_failed`
+  (clears `notified_at`, counts the attempt). A person without a number
+  is skipped, not given back. Sent through `sendStaffAlert` (free text, no
+  template) on the workspace's `channel_id`, which
+  `case_followup_settings_set` accepts only as a company, non-Meta
+  number of the account (`CHANNEL_NOT_USABLE`); the digest person must be
+  a live member (`DIGEST_NOT_MEMBER`).
+- **No pile-up:** `case_followup_record` (per-case advisory lock) skips a
+  `daily_followup` / `no_contact` question to a person who still has one
+  unanswered on the case; `abroad_return` is always asked.
 - **Compass:** taamul-connect pulls `GET /api/v1/case-withdrawals` and acks
   with `POST /api/v1/case-withdrawals/{id}`. Compass applies the status
   as the submitter (mapped by e-mail) and refuses a direct Customer
