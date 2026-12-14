@@ -190,3 +190,30 @@ is in the catalogue today and no catalogue tool is DANGEROUS
 (`catalogue.test.ts`). Every function that takes a tool name refuses
 one the catalogue does not know before any database call. Nothing in
 `lib/agent-work` sends to an AI provider, so no `assertAiTransfer`.
+
+## Phase 2: the first case agents (cases and documents)
+
+Two rule-based agents (no AI, so no `assertAiTransfer`) that run from the
+automations cron and only PROPOSE into `agent_proposals`; a person approves
+each one on `/agent-work`.
+
+- **New queue tool `case_task_create`** (WRITE): creates an internal case
+  task through `CaseToolsStore.createTask` (RPC `case_task_create`) as the
+  approver. Never messages a customer. Added to the case Assistant registry
+  and to `QUEUE_EXECUTABLE`; the ontology `system.ts` lists it.
+- **`missing_docs` agent:** for each OPEN `case_stage_docs_missing` finding
+  (427), proposes one `case_task_create` per doc key ("Collect <document
+  label>"), skipping a key that already has an open task for it (case tasks
+  and the desk's own doc tasks, `runDeskDocTasks`), and any key already
+  proposed and still open.
+- **`sla_risk` agent:** for each running SLA timer whose time left is under
+  a set share of its budget (one constant, pinned by test), proposes one
+  `case_task_create` ("Act before the SLA is missed: <timer>"), once per
+  timer per breach window.
+- **Both agents:** never touch a closed case or a case with a live
+  withdrawal request (429); never propose stage moves; never run "Request
+  missing documents" (it messages the customer); at most N open proposals
+  per case per agent (one constant); a per-workspace switch per agent in
+  Settings → AI → Agent tools (owner/admin; default per the product owner);
+  proposals carry ids and codes and a fixed reason sentence, no customer
+  text. The assignee is the case's agent, else its coordinator.
