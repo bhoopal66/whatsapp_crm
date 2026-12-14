@@ -15,7 +15,7 @@ import { GET } from './route';
 function query(result: { data: unknown; error: unknown }) {
   const calls: [string, unknown[]][] = [];
   const builder: Record<string, unknown> = {};
-  for (const m of ['select', 'eq', 'gte', 'order', 'limit']) {
+  for (const m of ['select', 'eq', 'not', 'gte', 'order', 'limit']) {
     builder[m] = (...args: unknown[]) => {
       calls.push([m, args]);
       return builder;
@@ -83,6 +83,10 @@ describe('GET /api/ai/activity', () => {
     expect(q.ai_reply_events.calls).toContainEqual([
       'eq',
       ['account_id', 'account-1'],
+    ]);
+    expect(q.ai_reply_events.calls).toContainEqual([
+      'not',
+      ['outcome', 'like', 'owner_draft_%'],
     ]);
     expect(q.ai_reply_events.calls).toContainEqual(['limit', [5001]]);
     expect(q.ai_usage_log.calls).toContainEqual(['eq', ['mode', 'auto_reply']]);

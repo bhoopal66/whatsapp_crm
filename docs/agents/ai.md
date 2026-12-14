@@ -232,3 +232,16 @@ becomes a case in `corpus.ts`.
 - Usage mode `owner_draft` (↔ `LogAiUsageArgs` ↔ `byMode`); bell type
   `ai_owner_draft`. The guardrail hold sets source `'hold'`
   (NULL reads as `'hold'`).
+- Members may update `ai_pending_draft_source`, like the other draft
+  columns. When a send certainly fails, the draft route puts back the
+  label of the draft it claimed, so a restored owner draft is still
+  cleared by the next reply.
+- A staff or bot message counts as the answer when it is written, even if
+  its send later fails: the reply trigger and `ai_owner_draft_store` look
+  at the sender type only.
+- Each run stops starting new chats after 4 minutes (`RUN_BUDGET_MS`) and
+  leaves the rest, with no event row, for the next minute.
+- Owner-draft events are kept out of the AI activity screen's bot counts
+  (`isOwnerDraftOutcome`, in `summarizeAiActivity` and the route's
+  query). Their number is on the AI usage screen ("Drafts for chat
+  owners").
