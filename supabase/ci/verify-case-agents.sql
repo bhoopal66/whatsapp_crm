@@ -238,7 +238,7 @@ BEGIN
     'SELECT public.case_task_create_titled(%L, %L, ''After a withdrawal'')', k, u_amk));
   n := n + 1; failed := failed || pg_temp.ca_ok(r ~ '^[0-9a-f-]{36}$',
     'a cancelled withdrawal request still refused a task (' || r || ')');
-  DELETE FROM case_tasks WHERE case_id = k AND title = 'After a withdrawal';
+  -- The task stays: case_task_status_log keeps its history (append-only).
 
   -- ---------- 4b. one open proposal per action ----------
   r := pg_temp.ca_try('service_role', NULL, format(
