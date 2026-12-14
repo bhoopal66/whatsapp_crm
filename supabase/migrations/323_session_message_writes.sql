@@ -126,6 +126,14 @@ DO $$ BEGIN
                 ai_reply_count, ai_handoff_summary, ai_handoff_reason,
                 ai_pending_draft, ai_pending_draft_at)
     ON TABLE public.conversations TO authenticated;
+  -- 432 adds the draft's source to these (the draft route puts back the
+  -- label of a draft it restores). A re-run of this file after 432 must
+  -- not take it away: the REVOKE above drops every column grant.
+  IF EXISTS (SELECT 1 FROM pg_attribute
+              WHERE attrelid = 'public.conversations'::regclass
+                AND attname = 'ai_pending_draft_source' AND NOT attisdropped) THEN
+    GRANT UPDATE (ai_pending_draft_source) ON TABLE public.conversations TO authenticated;
+  END IF;
 END $$;
 
 RESET lock_timeout;

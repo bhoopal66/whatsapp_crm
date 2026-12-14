@@ -49,12 +49,13 @@ BEGIN
   ASSERT (SELECT customer_waiting_since FROM conversations WHERE id = cv) IS NOT NULL, 'the wait was cleared by a session';
   RESET ROLE;
 
-  -- Exactly the columns the screens and routes write.
+  -- Exactly the columns the screens and routes write. 432 adds the draft's
+  -- source: the draft route puts back the label of a draft it restores.
   SELECT string_agg(attname, ',' ORDER BY attname) INTO q FROM pg_attribute
    WHERE attrelid = 'public.conversations'::regclass AND attnum > 0 AND NOT attisdropped
      AND has_column_privilege('authenticated', attrelid, attnum, 'UPDATE');
   ASSERT q = 'ai_attention_at,ai_autoreply_disabled,ai_handoff_reason,ai_handoff_summary,ai_paused_at,ai_paused_reason,'
-    || 'ai_pending_draft,ai_pending_draft_at,ai_reply_count,assigned_agent_id,chat_sub_tag_id,chat_tag_id,unread_count',
+    || 'ai_pending_draft,ai_pending_draft_at,ai_pending_draft_source,ai_reply_count,assigned_agent_id,chat_sub_tag_id,chat_tag_id,unread_count',
     'a session updates other columns: ' || q;
   SELECT string_agg(attname, ',' ORDER BY attname) INTO q FROM pg_attribute
    WHERE attrelid = 'public.conversations'::regclass AND attnum > 0 AND NOT attisdropped
