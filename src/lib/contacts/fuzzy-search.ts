@@ -19,10 +19,23 @@ export interface SearchHit {
   exact: boolean;
 }
 
+/**
+ * The RPC answers nothing past this many characters (migration 430:
+ * every word of the term costs index lookups), so a longer term is cut
+ * to it here and a screen still searches its start.
+ */
+export const SEARCH_RPC_MAX_CHARS = 100;
+
 /** The term to send, or null when it is too short for the RPC. */
 export function searchRpcTerm(term: string): string | null {
   const clean = sanitizeContactSearch(term);
-  return clean.length >= SEARCH_RPC_MIN_CHARS ? clean : null;
+  // Cut by characters, not UTF-16 units, so an emoji is never split.
+  const chars = Array.from(clean);
+  const cut =
+    chars.length > SEARCH_RPC_MAX_CHARS
+      ? chars.slice(0, SEARCH_RPC_MAX_CHARS).join('').trimEnd()
+      : clean;
+  return cut.length >= SEARCH_RPC_MIN_CHARS ? cut : null;
 }
 
 /**

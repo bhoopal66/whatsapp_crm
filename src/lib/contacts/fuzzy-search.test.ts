@@ -6,6 +6,7 @@ import {
   isMissingSearchRpc,
   parseSearchHits,
   rankByHits,
+  SEARCH_RPC_MAX_CHARS,
   searchRpcTerm,
 } from './fuzzy-search';
 
@@ -14,6 +15,36 @@ describe('searchRpcTerm', () => {
     expect(searchRpcTerm('  Acme, Inc ')).toBe('Acme  Inc');
     expect(searchRpcTerm('a')).toBeNull();
     expect(searchRpcTerm(' ( ')).toBeNull();
+  });
+});
+
+describe('searchRpcTerm — the 100-character limit (430)', () => {
+  const lone =
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+  it('sends a term up to the limit unchanged', () => {
+    const term = 'a'.repeat(SEARCH_RPC_MAX_CHARS);
+    expect(searchRpcTerm(term)).toBe(term);
+  });
+
+  it('cuts a longer term to the limit, which the RPC still answers', () => {
+    const out = searchRpcTerm('Acme Trading '.repeat(20));
+    expect(out).not.toBeNull();
+    expect(Array.from(out!).length).toBeLessThanOrEqual(SEARCH_RPC_MAX_CHARS);
+    expect(out!.startsWith('Acme Trading Acme')).toBe(true);
+  });
+
+  it('never splits an emoji at the cut', () => {
+    const out = searchRpcTerm(
+      'x'.repeat(SEARCH_RPC_MAX_CHARS - 1) + '😀😀 more'
+    );
+    expect(out).not.toBeNull();
+    expect(lone.test(out!)).toBe(false);
+    expect(Array.from(out!).length).toBe(SEARCH_RPC_MAX_CHARS);
+  });
+
+  it('answers null when the cut leaves too little to search', () => {
+    expect(searchRpcTerm('a' + ' '.repeat(150) + 'bcd')).toBeNull();
   });
 });
 

@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 347 tables, migrations up to `429_case_withdrawal_agents.sql`.
+Built from 347 tables, migrations up to `430_contact_search_term_cap.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 

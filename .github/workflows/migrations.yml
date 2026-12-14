@@ -2293,3 +2293,11 @@ jobs:
       # service role's only. Rolled back.
       - name: Verify case withdrawals (429)
         run: supabase db query --local --file supabase/ci/verify-case-withdrawals.sql
+
+      # Migration 430: the contact search answers nothing for a term over
+      # 100 characters (search_contact_candidates, both overloads, and
+      # search_contacts) and still answers one of exactly 100. The terms
+      # are a number behind leading zeros, so the 101-character one would
+      # find the contact without 430. Rolled back.
+      - name: Verify contact search term cap (430)
+        run: supabase db query --local --file supabase/ci/verify-contact-search-term-cap.sql

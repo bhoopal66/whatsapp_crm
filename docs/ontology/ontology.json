@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "429_case_withdrawal_agents.sql", "tables": 347 },
+  "source": { "lastMigration": "430_contact_search_term_cap.sql", "tables": 347 },
   "domains": [
     {
       "id": "tenancy",
