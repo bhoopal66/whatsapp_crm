@@ -13,7 +13,8 @@ vi.mock('@/lib/cases/server', () => ({
   caseToolsStore: () => ({ checklist: m.checklist }),
 }));
 
-import { readCaseForKey } from './case-read';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { creatorSalesRestricted, readCaseForKey } from './case-read';
 import { CaseHttpError } from '@/lib/cases/http';
 
 const reader = { accountId: 'acct', userId: 'creator' };
@@ -43,5 +44,74 @@ describe('readCaseForKey', () => {
   it('throws anything else', async () => {
     m.load.mockRejectedValue(new Error('db down'));
     await expect(readCaseForKey(reader, 'c1')).rejects.toThrow('db down');
+  });
+});
+
+describe('creatorSalesRestricted', () => {
+  // The profile read (filters recorded) and the department_restricted call.
+  function fakeDb(
+    profile: { data: unknown; error: unknown },
+    rpc: { data: unknown; error: unknown } = { data: false, error: null }
+  ) {
+    const eq = vi.fn();
+    const q = {
+      select: () => q,
+      eq: (col: string, val: string) => (eq(col, val), q),
+      maybeSingle: async () => profile,
+    };
+    const db = { from: vi.fn(() => q), rpc: vi.fn(async () => rpc) };
+    return { db: db as unknown as SupabaseClient, eq, rpc: db.rpc };
+  }
+  const agent = (department: string) => ({
+    data: { account_role: 'agent', department },
+    error: null,
+  });
+
+  it("reads the creator's profile in the key's workspace and asks for their department", async () => {
+    const f = fakeDb(agent('hr'), { data: true, error: null });
+    expect(await creatorSalesRestricted(f.db, reader)).toBe(true);
+    expect(f.eq).toHaveBeenCalledWith('user_id', 'creator');
+    expect(f.eq).toHaveBeenCalledWith('account_id', 'acct');
+    expect(f.rpc).toHaveBeenCalledWith('department_restricted', {
+      p_account: 'acct',
+      p_department: 'hr',
+    });
+  });
+
+  it('is false when the department is not kept out', async () => {
+    const f = fakeDb(agent('sales'), { data: false, error: null });
+    expect(await creatorSalesRestricted(f.db, reader)).toBe(false);
+  });
+
+  it.each(['owner', 'admin'])(
+    'never restricts an %s, asking nothing',
+    async (role) => {
+      const f = fakeDb({
+        data: { account_role: role, department: 'hr' },
+        error: null,
+      });
+      expect(await creatorSalesRestricted(f.db, reader)).toBe(false);
+      expect(f.rpc).not.toHaveBeenCalled();
+    }
+  );
+
+  it('is false for a creator with no profile here (the case reads refuse them)', async () => {
+    const f = fakeDb({ data: null, error: null });
+    expect(await creatorSalesRestricted(f.db, reader)).toBe(false);
+    expect(f.rpc).not.toHaveBeenCalled();
+  });
+
+  it('is false when department_restricted fails, as in the app', async () => {
+    const f = fakeDb(agent('hr'), { data: null, error: { message: 'boom' } });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await creatorSalesRestricted(f.db, reader)).toBe(false);
+    err.mockRestore();
+  });
+
+  it('throws when the profile cannot be read', async () => {
+    const f = fakeDb({ data: null, error: new Error('db down') });
+    await expect(creatorSalesRestricted(f.db, reader)).rejects.toThrow(
+      'db down'
+    );
   });
 });

@@ -1296,7 +1296,9 @@ created the key:** only the cases that person can open in the app today
 (their case role: Superadmin, admin, the agent's team leader, the
 named coordinator or the named agent), through the case inbox's own
 read. A key whose creator was removed answers `403 forbidden`; so does
-one whose creator holds no case role in the workspace (a viewer).
+one whose creator's department is kept out of the sales areas
+(Settings → Departments; a Superadmin or admin never is), and one whose
+creator holds no case role in the workspace (a viewer).
 
 Open cases only (`closed_at` is null) unless `include_closed=true`.
 Ordered as the case inbox orders them, most overdue first. Paginated
@@ -1348,7 +1350,10 @@ or the audit trail.
 ### `GET /api/v1/cases/{id}`
 
 Scope: `cases:read`. One case, read as the key's creator (a case they
-cannot open, or of another workspace, is `404 not_found`): the list
+cannot open, or of another workspace, is `404 not_found`; so is every
+case for a creator with no case role, a viewer; a creator who was
+removed, or whose department is kept out of the sales areas, gets
+`403 forbidden`): the list
 item's fields (without `documents_missing`, `customer_waiting`,
 `bank_query_open` and `last_activity_at`) plus:
 
