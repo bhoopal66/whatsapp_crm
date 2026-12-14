@@ -217,3 +217,33 @@ each one on `/agent-work`.
   Settings → AI → Agent tools (owner/admin; ON by default, the product owner's call 2026-12-14: an agent only proposes);
   proposals carry ids and codes and a fixed reason sentence, no customer
   text. The assignee is the case's agent, else its coordinator.
+
+### Phase 2 as built (430)
+
+- `case_task_create` (`lib/case-assist/tools.ts`): `{caseId, title, dueAt?}`,
+  exact keys; title one line, trimmed, at most 120 characters
+  (`CASE_TASK_TITLE_MAX`); `dueAt` exactly as `toISOString` writes it (a
+  stable hash). The handler loads the case as a writer, refuses a closed
+  case, and calls `CaseToolsStore.createTitledTask` → 430's
+  `case_task_create_titled` (service role, the approver as `p_actor`;
+  `case_task_create` takes only a bank template, so the titled task is
+  its own function: template_key `agent_task`, owner the case's agent,
+  else the actor). Result row `case_tasks`. The title is redacted like a
+  note (`storedArgs`); `stored.ts` holds the pure store helpers
+  (`storedAction`: the args and hash an agent would store).
+- Switches: `agent_settings` + `agent_keys()` + `agent_enabled` +
+  `agent_set_enabled` (427's pattern; `AGENT_SETTING_INVALID` 22023,
+  `AGENT_SETTING_ROLE` 42501). `AGENT_KEYS` ↔ `agent_keys()` ↔ the CHECK
+  (`agents/keys.test.ts`); `LIVE_WITHDRAWAL_STATES` ↔ 429's one-live
+  index. A switch read that errors counts as off for that run.
+- `agents/plan.ts` (`screenCandidates`) is the shared rule: tenancy,
+  closed, live withdrawal, then de-duplication by the stored args' hash
+  (blocked by any open proposal of the agent on the case, or any
+  proposal since the trigger began: the finding's `created_at`, the
+  timer's `started_at`), then `MAX_OPEN_PER_CASE` counting open
+  (proposed, approved, running) plus planned. `missing-docs.ts` and
+  `sla-risk.ts` plan; `runner.ts` (`runCaseAgents`) reads with the
+  service role per workspace and calls `proposeCaseAction`. SLA timers at
+  risk come from 430's `agent_sla_risk_timers(now, SLA_RISK_SHARE, 500)`;
+  the share lives only in TS. Cron: `scheduleCaseAgents` (5 min,
+  single-flight). `verify-case-agents.sql`.

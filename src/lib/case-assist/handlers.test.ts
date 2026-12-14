@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   load: vi.fn(),
   setStage: vi.fn(),
   addNote: vi.fn(),
+  createTask: vi.fn(),
   record: vi.fn(),
   history: vi.fn(),
   lastMove: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('@/lib/cases/server', () => ({
   caseSlaStore: () => ({ timers: async () => [] }),
   caseToolsStore: () => ({
     checklist: async () => ({ items: [], missing: [] }),
+    createTitledTask: m.createTask,
   }),
 }));
 vi.mock('@/lib/brain/sink', () => ({
@@ -91,6 +93,7 @@ describe('case assist handlers', () => {
       toStage: 'Submitted',
     });
     m.addNote.mockResolvedValue({ noteId: 'n1' });
+    m.createTask.mockResolvedValue('t1');
     m.history.mockResolvedValue({ stages: [], reassignments: [], details: [] });
     m.lastMove.mockResolvedValue(null);
   });
@@ -235,5 +238,56 @@ describe('case assist handlers', () => {
     expect(m.record).not.toHaveBeenCalled();
     await deferred[0]!();
     expect(m.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates an internal task as the caller, a case writer, and returns its id', async () => {
+    const { h, deferred } = handlers();
+    await expect(
+      h.case_task_create(
+        {
+          caseId: CASE,
+          title: 'Collect Passport copy',
+          dueAt: '2026-12-14T12:00:00.000Z',
+        },
+        CTX
+      )
+    ).resolves.toEqual({ taskId: 't1' });
+    expect(m.load).toHaveBeenCalledWith(
+      { accountId: 'acct', userId: 'user-1' },
+      CASE,
+      expect.anything(),
+      { write: true }
+    );
+    expect(m.createTask).toHaveBeenCalledWith({
+      caseId: CASE,
+      actor: 'user-1',
+      title: 'Collect Passport copy',
+      dueAt: new Date('2026-12-14T12:00:00.000Z'),
+    });
+    await h.case_task_create({ caseId: CASE, title: 'Call the bank' }, CTX);
+    expect(m.createTask).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Call the bank', dueAt: null })
+    );
+    // Nothing is deferred: no note, no message.
+    expect(deferred).toEqual([]);
+  });
+
+  it('refuses a task on a closed case, for another case, or for a reader', async () => {
+    const { h } = handlers();
+    await expect(
+      h.case_task_create({ caseId: OTHER, title: 'x' }, CTX)
+    ).rejects.toThrow('bad_args');
+    m.load.mockResolvedValueOnce({
+      case: { ...kase, closedAt: new Date('2026-12-01') },
+      role: 'agent',
+    });
+    await expect(
+      h.case_task_create({ caseId: CASE, title: 'x' }, CTX)
+    ).rejects.toThrow('refused');
+    m.load.mockRejectedValueOnce(new CaseHttpError(403, 'Not allowed'));
+    await expect(
+      h.case_task_create({ caseId: CASE, title: 'x' }, CTX)
+    ).rejects.toThrow('refused');
+    expect(m.createTask).not.toHaveBeenCalled();
   });
 });

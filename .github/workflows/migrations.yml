@@ -2293,3 +2293,16 @@ jobs:
       # service role's only. Rolled back.
       - name: Verify case withdrawals (429)
         run: supabase db query --local --file supabase/ci/verify-case-withdrawals.sql
+
+      # Migration 430: the case agents. agent_keys() and the switch
+      # table's CHECK agree; a missing switch is on and an unknown key
+      # off; an owner or admin of the active workspace switches an agent
+      # through agent_set_enabled() (a team leader, an agent, a bank
+      # guest, anon and another workspace cannot), and no client writes
+      # the table; case_task_create_titled() (service role) makes an open,
+      # logged task as a case writer and refuses anyone else, a bad title
+      # and an infinite due date; agent_sla_risk_timers() (service role)
+      # answers only running timers under the share of their budget.
+      # Rolled back.
+      - name: Verify case agents (430)
+        run: supabase db query --local --file supabase/ci/verify-case-agents.sql

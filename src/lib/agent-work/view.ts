@@ -59,13 +59,14 @@ export function daysBefore(now: Date, days: number): string {
 export type ProposalAction =
   | { kind: 'move_stage'; from: string; to: string }
   | { kind: 'add_note'; note: string }
+  | { kind: 'create_task'; title: string; dueAt: string | null }
   | { kind: 'other' };
 
 const text = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 
 /**
- * The action a proposal's {tool, args} describes. A shape the phase-1
+ * The action a proposal's {tool, args} describes. A shape the queue
  * tools do not have reads as 'other' (the screen says "an action").
  */
 export function proposalAction(tool: unknown, args: unknown): ProposalAction {
@@ -81,6 +82,16 @@ export function proposalAction(tool: unknown, args: unknown): ProposalAction {
   if (tool === 'case_add_note') {
     const note = text(a.body);
     if (note) return { kind: 'add_note', note };
+  }
+  if (tool === 'case_task_create') {
+    const title = text(a.title);
+    const due = text(a.dueAt);
+    if (title)
+      return {
+        kind: 'create_task',
+        title,
+        dueAt: due && Number.isFinite(Date.parse(due)) ? due : null,
+      };
   }
   return { kind: 'other' };
 }

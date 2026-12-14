@@ -62,6 +62,26 @@ describe('proposalAction', () => {
     ).toEqual({ kind: 'add_note', note: 'Chase it' });
   });
 
+  it('reads a task with its title and due time, if any', () => {
+    expect(
+      proposalAction('case_task_create', {
+        caseId: CASE,
+        title: 'Collect Passport copy',
+        dueAt: '2026-12-14T12:00:00.000Z',
+      })
+    ).toEqual({
+      kind: 'create_task',
+      title: 'Collect Passport copy',
+      dueAt: '2026-12-14T12:00:00.000Z',
+    });
+    expect(
+      proposalAction('case_task_create', { caseId: CASE, title: 'Call' })
+    ).toEqual({ kind: 'create_task', title: 'Call', dueAt: null });
+    expect(
+      proposalAction('case_task_create', { caseId: CASE, title: ' ' })
+    ).toEqual({ kind: 'other' });
+  });
+
   it('says nothing more than "an action" for any other shape', () => {
     expect(proposalAction('case_move_stage', { caseId: CASE })).toEqual({
       kind: 'other',

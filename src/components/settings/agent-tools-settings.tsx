@@ -6,13 +6,15 @@
 // (Superadmin) and admins only: the tab is an EDITOR_TAB and both API
 // routes require admin. Lowering is always allowed; raising to 'auto' is
 // offered only when the record meets the rule, and the database checks
-// it again (agent_tool_trust_set).
+// it again (agent_tool_trust_set). Above the tools, the case agents'
+// on/off switches (430, `AgentSwitchesCard`).
 
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 
 import { ErrorState } from '@/components/dashboard/error-state';
+import { AgentSwitchesCard } from '@/components/settings/agent-switches-card';
 import {
   Select,
   SelectContent,
@@ -134,6 +136,7 @@ export function AgentToolsSettings() {
           <p className="text-warning text-sm">{t('truncated')}</p>
         ) : null}
       </div>
+      <AgentSwitchesCard />
       <ul className="bg-card divide-y rounded-lg border">
         {data.tools.map((tool) => {
           const rate = percent(tool.approvedRatio);

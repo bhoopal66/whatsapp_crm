@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 347 tables, migrations up to `429_case_withdrawal_agents.sql`.
+Built from 348 tables, migrations up to `430_case_agents.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -81,7 +81,7 @@ erDiagram
 | [Phone system](#phone-system) | 4 | 21 |
 | [Tasks, calendar and meetings](#tasks-calendar-and-meetings) | 4 | 16 |
 | [Automations, flows and journeys](#automations-flows-and-journeys) | 5 | 18 |
-| [AI agent and assistants](#ai-agent-and-assistants) | 4 | 26 |
+| [AI agent and assistants](#ai-agent-and-assistants) | 4 | 27 |
 | [Memory, vault and second brain](#memory-vault-and-second-brain) | 3 | 16 |
 | [HR](#hr) | 2 | 15 |
 | [API and integrations](#api-and-integrations) | 3 | 9 |
@@ -642,7 +642,7 @@ Rules: [`ai.md`](../../docs/agents/ai.md), [`assistant-safety.md`](../../docs/ag
 | --- | --- | --- | --- | --- |
 | **AI agent** | `ai_configs` | The workspace’s AI reply agent: provider, model, prompt, auto-reply and hand-off rules. | `provider`, `model`, `is_active`, `auto_reply_enabled` |  |
 | **Knowledge document** | `ai_knowledge_documents` | Text the AI agent answers from, split into embedded chunks. | `title`, `managed_by` |  |
-| **Agent proposal** | `agent_proposals` | One exact action an agent proposes on a record (for a case: move its stage or add a note), with a short reason, waiting for a person to approve or reject it. Expires after 7 days. | `agent`, `tool`, `status`, `reason`, `assignee_user_id` | The assignee, Superadmins and admins, and anyone who can read the case. |
+| **Agent proposal** | `agent_proposals` | One exact action an agent proposes on a record (for a case: move its stage, add a note or create an internal task), with a short reason, waiting for a person to approve or reject it. Expires after 7 days. | `agent`, `tool`, `status`, `reason`, `assignee_user_id` | The assignee, Superadmins and admins, and anyone who can read the case. |
 | **Agent tool trust** | `agent_tool_trust` | How far an agent tool is trusted in a workspace: suggest, ask (the default) or auto, which needs a track record and is never allowed for tools that send or are dangerous. | `tool`, `level`, `set_by` | Every member reads it; only Superadmins and admins change it. |
 
 ```mermaid
@@ -660,9 +660,9 @@ erDiagram
 | Agent proposal | waits for | Login | N:1 | `agent_proposals.assignee_user_id` | convention |  |
 | Agent proposal | was decided by | Login | N:1 | `agent_proposals.decided_by` | convention |  |
 
-<details><summary>26 tables (6 hold customer personal data)</summary>
+<details><summary>27 tables (6 hold customer personal data)</summary>
 
-`agent_proposals` ●, `agent_tool_trust`, `ai_configs`, `ai_insight_settings`, `ai_knowledge_chunks`, `ai_knowledge_documents`, `ai_knowledge_gaps` ●, `ai_reply_events` ●, `ai_usage_log` ●, `assist_audit`, `assist_pending_actions`, `assist_rate_events`, `conversation_insight_events` ●, `inbox_assistant_settings`, `kb_entries`, `kb_gap_topic_members`, `kb_gap_topics`, `kb_imports`, `kb_learn_looks`, `kb_learn_settings`, `kb_learn_skills`, `kb_learned_drafts`, `ts_account_settings`, `ts_decision_log` ●, `ts_label`, `ts_policy`
+`agent_proposals` ●, `agent_settings`, `agent_tool_trust`, `ai_configs`, `ai_insight_settings`, `ai_knowledge_chunks`, `ai_knowledge_documents`, `ai_knowledge_gaps` ●, `ai_reply_events` ●, `ai_usage_log` ●, `assist_audit`, `assist_pending_actions`, `assist_rate_events`, `conversation_insight_events` ●, `inbox_assistant_settings`, `kb_entries`, `kb_gap_topic_members`, `kb_gap_topics`, `kb_imports`, `kb_learn_looks`, `kb_learn_settings`, `kb_learn_skills`, `kb_learned_drafts`, `ts_account_settings`, `ts_decision_log` ●, `ts_label`, `ts_policy`
 
 ● personal data under the PDPL data map (`src/lib/privacy/data-map.ts`).
 
@@ -890,7 +890,7 @@ concept no AI caller can reach yet.
 | Bank |  |  |  |  |  |  |
 | Submission group |  | R |  |  |  |  |
 | Case | R | R | R |  | RW |  |
-| Case task |  |  |  |  |  |  |
+| Case task |  |  |  |  | W |  |
 | Case document | R | R | R |  |  |  |
 | Case file |  |  |  |  |  |  |
 | Case note |  |  |  |  | W |  |
@@ -998,6 +998,7 @@ concept no AI caller can reach yet.
 | Case Assistant | `case_read` | read | READ | Case |
 | Case Assistant | `case_move_stage` | write | WRITE | Case |
 | Case Assistant | `case_add_note` | write | WRITE | Case note |
+| Case Assistant | `case_task_create` | write | WRITE | Case task |
 | Call Assistant | `call_read` | read | READ | Call, Call transcript |
 | Call Assistant | `call_create_task` | write | WRITE | Task |
 

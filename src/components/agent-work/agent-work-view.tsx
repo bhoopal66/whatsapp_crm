@@ -388,6 +388,17 @@ function ActionText({ action }: { action: ProposalAction }) {
       return <>{t('action.moveStage', { from: action.from, to: action.to })}</>;
     case 'add_note':
       return <>{t('action.addNote', { note: action.note })}</>;
+    case 'create_task':
+      return action.dueAt ? (
+        <>
+          {t('action.createTaskDue', {
+            title: action.title,
+            due: new Date(action.dueAt),
+          })}
+        </>
+      ) : (
+        <>{t('action.createTask', { title: action.title })}</>
+      );
     default:
       return <>{t('action.other')}</>;
   }

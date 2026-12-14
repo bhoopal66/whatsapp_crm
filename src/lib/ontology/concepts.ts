@@ -295,6 +295,7 @@ export const DOMAINS: readonly Domain[] = [
     tables: [
       'agent_tool_trust',
       'agent_proposals',
+      'agent_settings',
       'ai_configs',
       'ai_insight_settings',
       'ai_knowledge_*',
@@ -1099,7 +1100,7 @@ export const CONCEPTS: readonly Concept[] = [
     synonyms: ['agent work', 'pending agent action'],
     domain: 'ai',
     definition:
-      'One exact action an agent proposes on a record (for a case: move its stage or add a note), with a short reason, waiting for a person to approve or reject it. Expires after 7 days.',
+      'One exact action an agent proposes on a record (for a case: move its stage, add a note or create an internal task), with a short reason, waiting for a person to approve or reject it. Expires after 7 days.',
     table: 'agent_proposals',
     attributes: ['agent', 'tool', 'status', 'reason', 'assignee_user_id'],
     access:

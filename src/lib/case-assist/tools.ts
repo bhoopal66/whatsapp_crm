@@ -7,6 +7,9 @@
  *   case_move_stage  WRITE  to a stage that is not final, from the stage
  *                           the person saw (409 when it moved meanwhile)
  *   case_add_note    WRITE  an internal case note (never to the customer)
+ *   case_task_create WRITE  an internal case task with its own title and an
+ *                           optional due date (never to the customer;
+ *                           the agent work queue's case agents propose it)
  *
  * Nothing here sends to a customer: "Request missing documents" messages
  * the customer in the case's group, so it stays the person's own button.
@@ -34,6 +37,7 @@ export const CASE_ASSIST_READ_TOOL = 'case_read';
 export const CASE_ASSIST_WRITE_TOOLS = [
   'case_move_stage',
   'case_add_note',
+  'case_task_create',
 ] as const;
 export type CaseAssistWriteTool = (typeof CASE_ASSIST_WRITE_TOOLS)[number];
 export type CaseAssistTool = CaseAssistWriteTool | typeof CASE_ASSIST_READ_TOOL;
@@ -51,23 +55,42 @@ export interface CaseNoteArgs {
   caseId: string;
   body: string;
 }
+export interface CaseTaskArgs {
+  caseId: string;
+  title: string;
+  /** ISO 8601 in UTC, exactly as `Date#toISOString` writes it. */
+  dueAt?: string;
+}
 
 export type CaseToolArgs = {
   case_read: CaseReadArgs;
   case_move_stage: MoveStageArgs;
   case_add_note: CaseNoteArgs;
+  case_task_create: CaseTaskArgs;
 };
 
 /** A note the Assistant proposes: far shorter than a person's (10000). */
 export const CASE_ASSIST_NOTE_MAX = 1_000;
 /** Stage names are short labels; anything longer is not one. */
 export const CASE_STAGE_MAX = 80;
+/** A task title (430's case_task_create_titled takes 1-120 characters). */
+export const CASE_TASK_TITLE_MAX = 120;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 const isText = (v: unknown, max: number): v is string =>
   typeof v === 'string' && v.trim() !== '' && v === v.trim() && v.length <= max;
+
+/** One line: 430 refuses a control character in a task title. */
+const oneLine = (v: string) => !/[\p{Cc}]/u.test(v);
+
+/** A UTC time exactly as toISOString writes it, so the hash is stable. */
+const isIsoTime = (v: unknown): v is string => {
+  if (typeof v !== 'string') return false;
+  const t = Date.parse(v);
+  return Number.isFinite(t) && new Date(t).toISOString() === v;
+};
 
 function exactKeys(
   v: unknown,
@@ -107,6 +130,15 @@ export function parseCaseToolArgs<T extends CaseAssistTool>(
         isText(raw.body, CASE_ASSIST_NOTE_MAX)
         ? (raw as unknown as CaseToolArgs[T])
         : null;
+    case 'case_task_create':
+      return (exactKeys(raw, ['caseId', 'title']) ||
+        (exactKeys(raw, ['caseId', 'title', 'dueAt']) &&
+          isIsoTime(raw.dueAt))) &&
+        isId(raw.caseId) &&
+        isText(raw.title, CASE_TASK_TITLE_MAX) &&
+        oneLine(raw.title)
+        ? (raw as unknown as CaseToolArgs[T])
+        : null;
     default:
       return null;
   }
@@ -142,6 +174,14 @@ export const CASE_ASSIST_TOOL_SPECS: Readonly<
     risk: 'WRITE',
     displayName: 'Add an internal case note',
     describeArgs: (a) => [field('note', (a as Partial<CaseNoteArgs>).body)],
+  },
+  case_task_create: {
+    risk: 'WRITE',
+    displayName: 'Create an internal case task',
+    describeArgs: (a) => {
+      const x = a as Partial<CaseTaskArgs>;
+      return [field('title', x.title), field('due', x.dueAt)];
+    },
   },
 };
 

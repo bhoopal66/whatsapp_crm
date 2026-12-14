@@ -35,14 +35,13 @@ import {
   createCaseAssistRouter,
   runConfirmedCaseAction,
 } from '@/lib/case-assist/router';
-import { parseCaseToolArgs, type CaseToolArgs } from '@/lib/case-assist/tools';
-import { redact } from '@/lib/memory/redact';
+import { parseCaseToolArgs } from '@/lib/case-assist/tools';
 
 import { catalogueTool, isQueueTool, type QueueTool } from './catalogue';
+import { storedArgs, storedReason } from './stored';
 import { isTrustLevel, type TrustLevel, type TrustRefusal } from './trust';
 
-/** 428's agent_proposals_reason_check. */
-export const REASON_MAX = 280;
+export { REASON_MAX, storedAction, storedArgs, storedReason } from './stored';
 
 /** 428's name CHECKs (agent, tool). */
 const NAME = /^[a-z][a-z0-9_]{0,63}$/;
@@ -88,37 +87,6 @@ export interface ProposeCaseActionInput {
   caseId: string;
   /** Why: free text from the agent; redacted and clipped before storing. */
   reason: string;
-}
-
-/**
- * The reason as stored: the assistants' redactor (`lib/memory/redact`:
- * ID, card, IBAN, account, passport, OTP, phone, e-mail masked), then
- * clipped to REASON_MAX. Text the redactor refuses is never stored.
- */
-export function storedReason(reason: unknown): string | null {
-  if (typeof reason !== 'string') return null;
-  const r = redact(reason.trim());
-  if (!r.ok) return null;
-  const clipped = [...r.text].slice(0, REASON_MAX).join('').trim();
-  return clipped === '' ? null : clipped;
-}
-
-/**
- * The arguments as stored. A note (`case_add_note`'s body, at most
- * CASE_ASSIST_NOTE_MAX characters) goes through the same redactor as the
- * reason, so the stored note and the hash the person approves are over
- * the redacted text; a note the redactor refuses, or that redaction
- * pushes past the parser's limits, is never stored (null). A stage move
- * holds only the case id and two stage names.
- */
-export function storedArgs(
-  tool: QueueTool,
-  args: CaseToolArgs[QueueTool]
-): CaseToolArgs[QueueTool] | null {
-  if (tool !== 'case_add_note' || !('body' in args)) return args;
-  const r = redact(args.body);
-  if (!r.ok) return null;
-  return parseCaseToolArgs(tool, { ...args, body: r.text });
 }
 
 /**
@@ -204,7 +172,7 @@ export async function proposeCaseAction(
       p_tool: tool.name,
       p_args: args,
       p_action_hash: actionHash(tool.name, args),
-      // The record the action is on: the case, for both phase-1 tools.
+      // The record the action is on: the case, for every queue tool.
       p_concept: 'case',
       p_record_id: input.caseId,
       p_case_id: input.caseId,
@@ -340,26 +308,25 @@ const HANDLER_ERRORS = new Set([
 const errorCodeOf = (res: Extract<RouterResult, { status: 'error' }>) =>
   HANDLER_ERRORS.has(res.message) ? res.message.toUpperCase() : 'FAILED';
 
-/** The row a phase-1 handler produced, from its return value. */
+/** Where each queue tool's handler reports the row it produced. */
+const RESULT_ROW: Record<QueueTool, { table: string; key: string }> = {
+  case_add_note: { table: 'case_notes', key: 'noteId' },
+  case_move_stage: { table: 'case_stage_history', key: 'historyId' },
+  case_task_create: { table: 'case_tasks', key: 'taskId' },
+};
+
+/** The row a queue handler produced, from its return value. */
 function resultRow(
   tool: QueueTool,
   result: unknown
 ): { table: string; id: string } | null {
-  const r = (result ?? {}) as { noteId?: unknown; historyId?: unknown };
-  const id =
-    tool === 'case_add_note'
-      ? r.noteId
-      : tool === 'case_move_stage'
-        ? r.historyId
-        : null;
+  const where = RESULT_ROW[tool];
+  const id = ((result ?? {}) as Record<string, unknown>)[where.key];
   if (typeof id !== 'string' && typeof id !== 'number') return null;
   const s = String(id);
   if (s === '' || s === 'undefined' || s === 'null' || s.length > 200)
     return null;
-  return {
-    table: tool === 'case_add_note' ? 'case_notes' : 'case_stage_history',
-    id: s,
-  };
+  return { table: where.table, id: s };
 }
 
 /**

@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   load: vi.fn(),
   setStage: vi.fn(),
   addNote: vi.fn(),
+  createTask: vi.fn(),
   lastStageMoveId: vi.fn(),
   record: vi.fn(),
   /** One answer for the next hold (the first router.execute), then real. */
@@ -35,6 +36,7 @@ vi.mock('@/lib/cases/server', () => ({
   caseSlaStore: () => ({ timers: async () => [] }),
   caseToolsStore: () => ({
     checklist: async () => ({ items: [], missing: [] }),
+    createTitledTask: m.createTask,
   }),
 }));
 // The real case Assistant router, except that a test may script what the
@@ -80,6 +82,7 @@ import {
   proposeCaseAction,
   runApprovedProposal,
   setTrust,
+  storedAction,
   storedReason,
   trustLevel,
   REASON_MAX,
@@ -220,7 +223,8 @@ const propose = (db: FakeClient, over: Partial<Record<string, unknown>> = {}) =>
 const anyHandlerTouched = () =>
   m.load.mock.calls.length +
     m.setStage.mock.calls.length +
-    m.addNote.mock.calls.length >
+    m.addNote.mock.calls.length +
+    m.createTask.mock.calls.length >
   0;
 
 beforeEach(() => {
@@ -233,6 +237,7 @@ beforeEach(() => {
     toStage: 'Submitted',
   });
   m.addNote.mockResolvedValue({ noteId: 'note-1' });
+  m.createTask.mockResolvedValue('task-1');
   m.lastStageMoveId.mockResolvedValue(null);
 });
 
@@ -271,6 +276,41 @@ describe('proposeCaseAction', () => {
     expect(stored.body).not.toContain('123 4567');
     expect(stored.body).not.toContain('example.com');
     expect(args.p_action_hash).toBe(actionHash('case_add_note', stored));
+  });
+
+  it('takes an internal case task, its title redacted and hashed as stored', async () => {
+    const db = adminFor();
+    const task = {
+      caseId: CASE,
+      title: 'Call +971 50 123 4567 for the passport',
+      dueAt: '2026-12-14T12:00:00.000Z',
+    };
+    await expect(
+      propose(db, { agent: 'sla_risk', tool: 'case_task_create', args: task })
+    ).resolves.toEqual({ ok: true, id: PROPOSAL });
+    const [args] = db.rpcArgs('agent_proposal_create');
+    const stored = args.p_args as typeof task;
+    expect(stored.title).toContain('for the passport');
+    expect(stored.title).not.toContain('123 4567');
+    expect(stored.dueAt).toBe(task.dueAt);
+    expect(args).toMatchObject({
+      p_agent: 'sla_risk',
+      p_tool: 'case_task_create',
+      p_concept: 'case',
+      p_record_id: CASE,
+      p_assignee: AGENT,
+      p_action_hash: actionHash('case_task_create', stored),
+    });
+    expect(storedAction('case_task_create', task)).toEqual({
+      args: stored,
+      hash: args.p_action_hash,
+    });
+    await expect(
+      propose(adminFor(), {
+        tool: 'case_task_create',
+        args: { caseId: CASE, title: 'x'.repeat(121) },
+      })
+    ).resolves.toEqual({ ok: false, code: 'BAD_ARGS' });
   });
 
   it('refuses a note that redaction pushes past the note limit', async () => {
@@ -540,6 +580,31 @@ describe('runApprovedProposal', () => {
     expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
       p_result_table: 'case_stage_history',
       p_result_id: '77',
+    });
+  });
+
+  it('records the task as its case_tasks row, created as the approver', async () => {
+    const task = { caseId: CASE, title: 'Collect Passport copy' };
+    const { admin, run } = runWith(
+      proposal({
+        tool: 'case_task_create',
+        args: task,
+        action_hash: actionHash('case_task_create', task),
+      })
+    );
+    await expect(run()).resolves.toMatchObject({
+      status: 'executed',
+      result: { table: 'case_tasks', id: 'task-1' },
+    });
+    expect(m.createTask).toHaveBeenCalledWith({
+      caseId: CASE,
+      actor: AGENT,
+      title: 'Collect Passport copy',
+      dueAt: null,
+    });
+    expect(admin.rpcArgs('agent_proposal_mark')[0]).toMatchObject({
+      p_result_table: 'case_tasks',
+      p_result_id: 'task-1',
     });
   });
 

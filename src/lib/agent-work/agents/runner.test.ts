@@ -1,0 +1,410 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const m = vi.hoisted(() => ({ propose: vi.fn() }));
+vi.mock('../proposals', () => ({ proposeCaseAction: m.propose }));
+
+import { actionHash } from '@/lib/assist/canonical';
+
+import { SLA_RISK_SHARE } from './keys';
+import { runCaseAgents } from './runner';
+
+// ---------- a stand-in service-role client ----------
+
+type Row = Record<string, unknown>;
+
+const field = (r: Row, k: string): unknown => {
+  const path = /^(\w+)->>(\w+)$/.exec(k);
+  if (!path) return r[k];
+  const v = (r[path[1]] as Row | null | undefined)?.[path[2]];
+  return v === undefined || v === null ? null : String(v);
+};
+
+class FakeDb {
+  tables: Record<string, Row[]> = {};
+  switches: Record<string, boolean | 'error'> = {};
+  timers: Row[] = [];
+  readonly rpcs: { fn: string; args: Row }[] = [];
+  readonly reads: { table: string; filters: string[] }[] = [];
+  failTable: string | null = null;
+
+  get client(): SupabaseClient {
+    return this as unknown as SupabaseClient;
+  }
+
+  async rpc(fn: string, args: Row) {
+    this.rpcs.push({ fn, args });
+    if (fn === 'agent_enabled') {
+      const s = this.switches[`${args.p_account_id}:${args.p_agent}`] ?? true;
+      return s === 'error'
+        ? { data: null, error: { message: 'boom' } }
+        : { data: s, error: null };
+    }
+    if (fn === 'agent_sla_risk_timers')
+      return { data: this.timers, error: null };
+    throw new Error(`unscripted rpc ${fn}`);
+  }
+
+  from(table: string) {
+    const read = { table, filters: [] as string[] };
+    this.reads.push(read);
+    const preds: ((r: Row) => boolean)[] = [];
+    let limit = Infinity;
+    const b = {
+      select: () => b,
+      eq: (k: string, v: unknown) => (
+        read.filters.push(`eq:${k}`),
+        preds.push((r) => field(r, k) === v),
+        b
+      ),
+      in: (k: string, vs: unknown[]) => (
+        read.filters.push(`in:${k}`),
+        preds.push((r) => vs.includes(field(r, k))),
+        b
+      ),
+      gte: (k: string, v: string) => (
+        read.filters.push(`gte:${k}`),
+        preds.push((r) => Date.parse(String(r[k])) >= Date.parse(v)),
+        b
+      ),
+      like: (k: string, v: string) => (
+        read.filters.push(`like:${k}`),
+        preds.push((r) => String(r[k]).startsWith(v.replace(/%$/, ''))),
+        b
+      ),
+      order: () => b,
+      limit: (n: number) => ((limit = n), b),
+      then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
+        Promise.resolve(
+          this.failTable === table
+            ? { data: null, error: { message: 'read failed' } }
+            : {
+                data: (this.tables[table] ?? [])
+                  .filter((r) => preds.every((p) => p(r)))
+                  .slice(0, limit),
+                error: null,
+              }
+        ).then(ok, ko),
+    };
+    return b;
+  }
+}
+
+// ---------- fixtures ----------
+
+const A = '11111111-1111-4111-8111-111111111111';
+const B = '22222222-2222-4222-8222-222222222222';
+const K1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+const K2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
+const KB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+const NOW = new Date('2026-12-14T10:00:00.000Z');
+const FOUND = '2026-12-14T08:00:00.000Z';
+const SLA_TITLE = 'Act before the SLA is missed: bank response';
+const SLA_DUE = '2026-12-14T12:00:00.000Z';
+
+function world(): FakeDb {
+  const db = new FakeDb();
+  db.tables = {
+    change_check_findings: [
+      {
+        id: 'f1',
+        account_id: A,
+        case_id: K1,
+        check_key: 'case_stage_docs_missing',
+        status: 'open',
+        created_at: FOUND,
+        evidence: {
+          to_stage: 'Approved',
+          doc_count: 2,
+          doc_keys: ['passport', 'salary_letter'],
+        },
+      },
+      {
+        id: 'f2',
+        account_id: B,
+        case_id: KB,
+        check_key: 'case_stage_docs_missing',
+        status: 'open',
+        created_at: FOUND,
+        evidence: {
+          to_stage: 'Approved',
+          doc_count: 1,
+          doc_keys: ['passport'],
+        },
+      },
+      // Not open, and not this check: never read as a trigger.
+      {
+        id: 'f3',
+        account_id: A,
+        case_id: K2,
+        check_key: 'case_stage_docs_missing',
+        status: 'resolved',
+        created_at: FOUND,
+        evidence: {
+          to_stage: 'Approved',
+          doc_count: 1,
+          doc_keys: ['passport'],
+        },
+      },
+    ],
+    cases: [
+      {
+        id: K1,
+        account_id: A,
+        closed_at: null,
+        bank_code: 'ENBD',
+        product: 'Card',
+      },
+      {
+        id: K2,
+        account_id: A,
+        closed_at: null,
+        bank_code: 'ENBD',
+        product: 'Card',
+      },
+      {
+        id: KB,
+        account_id: B,
+        closed_at: null,
+        bank_code: 'ENBD',
+        product: 'Card',
+      },
+    ],
+    case_documents: [
+      { account_id: A, case_id: K1, doc_key: 'passport', status: 'requested' },
+      {
+        account_id: A,
+        case_id: K1,
+        doc_key: 'salary_letter',
+        status: 'rejected',
+      },
+      { account_id: B, case_id: KB, doc_key: 'passport', status: 'requested' },
+    ],
+    case_doc_requirements: [
+      {
+        account_id: A,
+        bank_code: 'ENBD',
+        product: ' card ',
+        doc_key: 'passport',
+        label: 'Passport copy',
+      },
+      {
+        account_id: A,
+        bank_code: 'ENBD',
+        product: 'Card',
+        doc_key: 'salary_letter',
+        label: 'Salary letter',
+      },
+      {
+        account_id: A,
+        bank_code: 'ENBD',
+        product: 'Loan',
+        doc_key: 'passport',
+        label: 'Wrong product',
+      },
+    ],
+    case_withdrawal_requests: [],
+    agent_proposals: [],
+    case_tasks: [],
+    tasks: [],
+    case_document_files: [],
+  };
+  db.timers = [
+    {
+      account_id: A,
+      case_id: K2,
+      timer: 'bank_response',
+      started_at: '2026-12-13T12:00:00.000Z',
+      due_at: SLA_DUE,
+    },
+  ];
+  return db;
+}
+
+const proposedFor = () =>
+  m.propose.mock.calls.map(([, input]) => [
+    input.accountId,
+    input.agent,
+    input.caseId,
+    input.args.title,
+  ]);
+
+beforeEach(() => {
+  m.propose.mockReset().mockResolvedValue({ ok: true, id: 'p' });
+});
+
+describe('runCaseAgents', () => {
+  it('proposes for each workspace with the agent on, through proposeCaseAction', async () => {
+    const db = world();
+    const out = await runCaseAgents(db.client, NOW);
+    expect(proposedFor()).toEqual([
+      [A, 'missing_docs', K1, 'Collect Passport copy'],
+      [A, 'missing_docs', K1, 'Collect Salary letter'],
+      [A, 'sla_risk', K2, SLA_TITLE],
+      [B, 'missing_docs', KB, 'Collect passport'],
+    ]);
+    expect(out).toEqual({ workspaces: 2, proposed: 4, refused: 0, failed: 0 });
+    // The service role, the one tool, a fixed reason.
+    const [client, input] = m.propose.mock.calls[2];
+    expect(client).toBe(db.client);
+    expect(input).toEqual({
+      accountId: A,
+      agent: 'sla_risk',
+      tool: 'case_task_create',
+      args: { caseId: K2, title: SLA_TITLE, dueAt: SLA_DUE },
+      caseId: K2,
+      reason: `The bank response SLA timer has less than 25% of its time left; it is due at ${SLA_DUE}.`,
+    });
+    expect(db.rpcs.find((r) => r.fn === 'agent_sla_risk_timers')?.args).toEqual(
+      { p_now: NOW.toISOString(), p_share: SLA_RISK_SHARE, p_limit: 500 }
+    );
+  });
+
+  it('proposes nothing for an agent switched off in a workspace, and asks per workspace', async () => {
+    const db = world();
+    db.switches[`${A}:missing_docs`] = false;
+    db.switches[`${B}:sla_risk`] = false; // B has no timer: never asked
+    await runCaseAgents(db.client, NOW);
+    expect(proposedFor()).toEqual([
+      [A, 'sla_risk', K2, SLA_TITLE],
+      [B, 'missing_docs', KB, 'Collect passport'],
+    ]);
+    expect(
+      db.rpcs
+        .filter((r) => r.fn === 'agent_enabled')
+        .map((r) => `${r.args.p_account_id}:${r.args.p_agent}`)
+    ).toEqual([`${A}:missing_docs`, `${A}:sla_risk`, `${B}:missing_docs`]);
+  });
+
+  it('proposes nothing in a workspace whose switch could not be read (fail closed)', async () => {
+    const db = world();
+    db.switches[`${A}:missing_docs`] = 'error';
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await runCaseAgents(db.client, NOW);
+    expect(proposedFor()).toEqual([
+      [B, 'missing_docs', KB, 'Collect passport'],
+    ]);
+    expect(out.failed).toBe(1);
+    err.mockRestore();
+  });
+
+  it('skips a case with a live withdrawal request, read for that workspace', async () => {
+    const db = world();
+    db.tables.case_withdrawal_requests = [
+      { account_id: A, case_id: K1, state: 'awaiting_leader' },
+      // Another workspace's row naming the case: never counted.
+      { account_id: B, case_id: K2, state: 'feedback' },
+    ];
+    await runCaseAgents(db.client, NOW);
+    expect(proposedFor()).toEqual([
+      [A, 'sla_risk', K2, SLA_TITLE],
+      [B, 'missing_docs', KB, 'Collect passport'],
+    ]);
+  });
+
+  it('skips a closed case', async () => {
+    const db = world();
+    db.tables.cases[0].closed_at = '2026-12-14T09:00:00Z';
+    await runCaseAgents(db.client, NOW);
+    expect(proposedFor().map((p) => p[2])).not.toContain(K1);
+  });
+
+  it('does not propose again what is still open, or was decided since the trigger', async () => {
+    const db = world();
+    const hash = (args: object) => actionHash('case_task_create', args);
+    db.tables.agent_proposals = [
+      {
+        account_id: A,
+        case_id: K1,
+        agent: 'missing_docs',
+        action_hash: hash({ caseId: K1, title: 'Collect Passport copy' }),
+        status: 'proposed',
+        created_at: '2026-12-01T00:00:00Z',
+      },
+      {
+        account_id: A,
+        case_id: K2,
+        agent: 'sla_risk',
+        action_hash: hash({ caseId: K2, title: SLA_TITLE, dueAt: SLA_DUE }),
+        status: 'rejected',
+        created_at: '2026-12-14T09:00:00Z',
+      },
+    ];
+    await runCaseAgents(db.client, NOW);
+    expect(proposedFor()).toEqual([
+      [A, 'missing_docs', K1, 'Collect Salary letter'],
+      [B, 'missing_docs', KB, 'Collect passport'],
+    ]);
+  });
+
+  it("skips a key the case already has a task for: its own or the desk's", async () => {
+    const db = world();
+    db.tables.case_tasks = [
+      {
+        account_id: A,
+        case_id: K1,
+        title: 'Collect Salary letter',
+        status: 'blocked',
+      },
+      // Done: does not count.
+      { account_id: A, case_id: K2, title: SLA_TITLE, status: 'done' },
+    ];
+    db.tables.tasks = [
+      {
+        account_id: B,
+        source: 'automation',
+        status: 'open',
+        source_ref: 'desk_doc:file-b:expired',
+        meta: { desk_case_id: KB, desk_file_id: 'file-b' },
+      },
+    ];
+    db.tables.case_document_files = [
+      { account_id: B, id: 'file-b', case_id: KB, doc_key: 'passport' },
+    ];
+    await runCaseAgents(db.client, NOW);
+    expect(proposedFor()).toEqual([
+      [A, 'missing_docs', K1, 'Collect Passport copy'],
+      [A, 'sla_risk', K2, SLA_TITLE],
+    ]);
+  });
+
+  it('counts a refusal and goes on; a failed workspace never stops the next', async () => {
+    const db = world();
+    m.propose
+      .mockResolvedValueOnce({ ok: false, code: 'NO_ASSIGNEE' })
+      .mockRejectedValueOnce(new Error('db down'));
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await runCaseAgents(db.client, NOW);
+    expect(out).toEqual({ workspaces: 2, proposed: 1, refused: 1, failed: 1 });
+    expect(proposedFor().at(-1)).toEqual([
+      B,
+      'missing_docs',
+      KB,
+      'Collect passport',
+    ]);
+    err.mockRestore();
+  });
+
+  it('never throws when the triggers cannot be read', async () => {
+    const db = world();
+    db.failTable = 'change_check_findings';
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(runCaseAgents(db.client, NOW)).resolves.toEqual({
+      workspaces: 0,
+      proposed: 0,
+      refused: 0,
+      failed: 1,
+    });
+    expect(m.propose).not.toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it('filters every workspace read by its account', async () => {
+    const db = world();
+    await runCaseAgents(db.client, NOW);
+    for (const r of db.reads.filter(
+      (x) => !['change_check_findings'].includes(x.table)
+    ))
+      expect(r.filters, r.table).toContain('eq:account_id');
+  });
+});

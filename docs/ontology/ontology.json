@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "429_case_withdrawal_agents.sql", "tables": 347 },
+  "source": { "lastMigration": "430_case_agents.sql", "tables": 348 },
   "domains": [
     {
       "id": "tenancy",
@@ -518,6 +518,7 @@
       ],
       "tables": [
         "agent_proposals",
+        "agent_settings",
         "agent_tool_trust",
         "ai_configs",
         "ai_insight_settings",
@@ -1570,7 +1571,7 @@
         "pending agent action"
       ],
       "domain": "ai",
-      "definition": "One exact action an agent proposes on a record (for a case: move its stage or add a note), with a short reason, waiting for a person to approve or reject it. Expires after 7 days.",
+      "definition": "One exact action an agent proposes on a record (for a case: move its stage, add a note or create an internal task), with a short reason, waiting for a person to approve or reject it. Expires after 7 days.",
       "table": "agent_proposals",
       "attributes": [
         "agent",
@@ -2499,6 +2500,15 @@
       "risk": "WRITE"
     },
     {
+      "surface": "case_assistant",
+      "name": "case_task_create",
+      "effect": "write",
+      "concepts": [
+        "case_task"
+      ],
+      "risk": "WRITE"
+    },
+    {
       "surface": "call_assistant",
       "name": "call_read",
       "effect": "read",
@@ -2835,6 +2845,18 @@
         { "name": "reviewer_notes", "type": "text" },
         { "name": "words_removed_at", "type": "timestamptz" },
         { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "name": "agent_settings",
+      "domain": "ai",
+      "createdIn": "430_case_agents.sql",
+      "columns": [
+        { "name": "account_id", "type": "uuid", "references": "accounts.id" },
+        { "name": "agent", "type": "text" },
+        { "name": "enabled", "type": "boolean" },
+        { "name": "set_by", "type": "uuid" },
+        { "name": "set_at", "type": "timestamptz" }
       ]
     },
     {

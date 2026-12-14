@@ -1,0 +1,428 @@
+/**
+ * The case agents' cron runner (phase 2, migration 430). Each run, with
+ * the service-role client:
+ *
+ *  1. Reads the trigger rows: open `case_stage_docs_missing` findings
+ *     (427), newest first, and the running SLA timers at risk
+ *     (`agent_sla_risk_timers`, with the one constant SLA_RISK_SHARE).
+ *  2. Per workspace, per agent: `agent_enabled` (a missing row is on; an
+ *     error is off, so nothing is proposed on a switch it could not read).
+ *     Then reads only that workspace's rows (every read filtered by its
+ *     account_id, and again in TS): the cases, their live withdrawal
+ *     requests, the agent's proposals on them (open ones, and any since
+ *     the oldest trigger), unfinished case tasks, and for missing_docs the
+ *     checklist (status and labels) and the desk's open document tasks.
+ *  3. Plans with the pure planners (`missing-docs.ts`, `sla-risk.ts`) and
+ *     proposes each through `proposeCaseAction`, which picks the assignee
+ *     (the case's agent, else its coordinator) and runs nothing.
+ *
+ * Never throws: a failed workspace is counted and logged by id only, and
+ * the run goes on. Rule-based: nothing here reaches an AI provider.
+ * Server-only. docs/agents/agent-work.md.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+import { proposeCaseAction } from '../proposals';
+
+import {
+  AGENT_KEYS,
+  LIVE_WITHDRAWAL_STATES,
+  OPEN_PROPOSAL_STATUSES,
+  SLA_RISK_SHARE,
+  type AgentKey,
+} from './keys';
+import {
+  MISSING_DOCS_CHECK,
+  planMissingDocs,
+  type MissingDocsFinding,
+} from './missing-docs';
+import type {
+  CaseRow,
+  PlannedProposal,
+  ProposalRow,
+  WithdrawalRow,
+} from './plan';
+import { planSlaRisk, type SlaTimerRow } from './sla-risk';
+
+/** Open findings and timers one run reads at most. */
+export const TRIGGER_MAX = 500;
+/** The most ids one `in` filter carries. */
+const IN_MAX = 100;
+/** Unfinished case tasks: 123's statuses other than done. */
+const UNFINISHED_TASKS = ['open', 'blocked'] as const;
+
+export interface CaseAgentsSummary {
+  /** Workspaces with at least one trigger row. */
+  workspaces: number;
+  proposed: number;
+  /** Planned but refused by proposeCaseAction (no assignee, ...). */
+  refused: number;
+  /** Workspaces whose run failed. */
+  failed: number;
+}
+
+type Db = SupabaseClient;
+type DbError = { message: string } | null;
+
+const uniq = <T>(xs: readonly T[]) => [...new Set(xs)];
+
+function chunks<T>(xs: readonly T[], size = IN_MAX): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += size) out.push(xs.slice(i, i + size));
+  return out;
+}
+
+const fail = (what: string, err: { message: string }) =>
+  new Error(`${what}: ${err.message}`);
+
+/** More filters on a workspace read. */
+interface Narrow {
+  eq?: Record<string, string>;
+  in?: Record<string, readonly string[]>;
+  gte?: readonly [string, string];
+  like?: readonly [string, string];
+}
+
+/** Rows of one workspace's table whose `column` is one of `ids`. */
+async function byIds<T>(
+  db: Db,
+  table: string,
+  columns: string,
+  accountId: string,
+  column: string,
+  ids: readonly string[],
+  extra: Narrow = {}
+): Promise<T[]> {
+  const out: T[] = [];
+  for (const part of chunks(uniq(ids))) {
+    let q = db
+      .from(table)
+      .select(columns)
+      .eq('account_id', accountId)
+      .in(column, part);
+    for (const [k, v] of Object.entries(extra.eq ?? {})) q = q.eq(k, v);
+    for (const [k, v] of Object.entries(extra.in ?? {})) q = q.in(k, [...v]);
+    if (extra.gte) q = q.gte(extra.gte[0], extra.gte[1]);
+    if (extra.like) q = q.like(extra.like[0], extra.like[1]);
+    const { data, error } = (await q) as { data: unknown; error: DbError };
+    if (error) throw fail(`${table} not read`, error);
+    out.push(...((data ?? []) as T[]));
+  }
+  // Tenancy: whatever came back, only this workspace's rows count.
+  return out.filter(
+    (r) => (r as { account_id?: unknown }).account_id === accountId
+  );
+}
+
+interface CaseInfo extends CaseRow {
+  bank_code: string | null;
+  product: string | null;
+}
+
+interface Triggers {
+  findings: (MissingDocsFinding & { account_id: string })[];
+  timers: (SlaTimerRow & { account_id: string })[];
+}
+
+async function readTriggers(db: Db, now: Date): Promise<Triggers> {
+  const f = (await db
+    .from('change_check_findings')
+    .select('id, account_id, case_id, created_at, evidence')
+    .eq('check_key', MISSING_DOCS_CHECK)
+    .eq('status', 'open')
+    .order('created_at', { ascending: false })
+    .limit(TRIGGER_MAX)) as { data: unknown; error: DbError };
+  if (f.error) throw fail('findings not read', f.error);
+  const t = (await db.rpc('agent_sla_risk_timers', {
+    p_now: now.toISOString(),
+    p_share: SLA_RISK_SHARE,
+    p_limit: TRIGGER_MAX,
+  })) as { data: unknown; error: DbError };
+  if (t.error) throw fail('timers not read', t.error);
+  return {
+    findings: (f.data ?? []) as Triggers['findings'],
+    timers: (t.data ?? []) as Triggers['timers'],
+  };
+}
+
+async function enabled(
+  db: Db,
+  accountId: string,
+  agent: AgentKey
+): Promise<boolean> {
+  const { data, error } = await db.rpc('agent_enabled', {
+    p_account_id: accountId,
+    p_agent: agent,
+  });
+  if (error) throw fail('switch not read', error);
+  return data === true;
+}
+
+/** The agent's proposals on the cases: open ones, and any since `since`. */
+async function readProposals(
+  db: Db,
+  accountId: string,
+  agent: AgentKey,
+  caseIds: readonly string[],
+  since: string
+): Promise<ProposalRow[]> {
+  const cols = 'account_id, case_id, agent, action_hash, status, created_at';
+  const open = await byIds<ProposalRow>(
+    db,
+    'agent_proposals',
+    cols,
+    accountId,
+    'case_id',
+    caseIds,
+    { eq: { agent }, in: { status: OPEN_PROPOSAL_STATUSES } }
+  );
+  const recent = await byIds<ProposalRow>(
+    db,
+    'agent_proposals',
+    cols,
+    accountId,
+    'case_id',
+    caseIds,
+    { eq: { agent }, gte: ['created_at', since] }
+  );
+  return [...open, ...recent];
+}
+
+const earliest = (times: readonly string[]) =>
+  new Date(Math.min(...times.map((t) => Date.parse(t)))).toISOString();
+
+/** The shared reads of one workspace for one agent. */
+async function caseContext(
+  db: Db,
+  accountId: string,
+  agent: AgentKey,
+  caseIds: readonly string[],
+  since: string
+) {
+  const cases = await byIds<CaseInfo>(
+    db,
+    'cases',
+    'id, account_id, closed_at, bank_code, product',
+    accountId,
+    'id',
+    caseIds
+  );
+  const open = cases.filter((c) => c.closed_at === null).map((c) => c.id);
+  const withdrawals = await byIds<WithdrawalRow>(
+    db,
+    'case_withdrawal_requests',
+    'account_id, case_id, state',
+    accountId,
+    'case_id',
+    open,
+    { in: { state: LIVE_WITHDRAWAL_STATES } }
+  );
+  const proposals = await readProposals(db, accountId, agent, open, since);
+  const openTasks = await byIds<{ case_id: string; title: string }>(
+    db,
+    'case_tasks',
+    'account_id, case_id, title',
+    accountId,
+    'case_id',
+    open,
+    { in: { status: UNFINISHED_TASKS } }
+  );
+  return { accountId, cases, open, withdrawals, proposals, openTasks };
+}
+
+async function planMissingDocsFor(
+  db: Db,
+  accountId: string,
+  findings: Triggers['findings']
+): Promise<PlannedProposal[]> {
+  const caseIds = uniq(findings.map((f) => f.case_id));
+  const ctx = await caseContext(
+    db,
+    accountId,
+    'missing_docs',
+    caseIds,
+    earliest(findings.map((f) => f.created_at))
+  );
+  const docs = await byIds<{
+    case_id: string;
+    doc_key: string;
+    status: string;
+  }>(
+    db,
+    'case_documents',
+    'account_id, case_id, doc_key, status',
+    accountId,
+    'case_id',
+    ctx.open
+  );
+  // The checklist labels: the case's bank and product (product matched
+  // as 123 does, trimmed and case-insensitive).
+  const product = (p: unknown) =>
+    String(p ?? '')
+      .trim()
+      .toLowerCase();
+  const banks = uniq(
+    ctx.cases.map((c) => c.bank_code).filter((b): b is string => !!b)
+  );
+  const reqs = await byIds<{
+    bank_code: string;
+    product: string;
+    doc_key: string;
+    label: string;
+  }>(
+    db,
+    'case_doc_requirements',
+    'account_id, bank_code, product, doc_key, label',
+    accountId,
+    'bank_code',
+    banks
+  );
+  const labels = ctx.cases.flatMap((c) =>
+    reqs
+      .filter(
+        (r) =>
+          r.bank_code === c.bank_code &&
+          c.product !== null &&
+          product(r.product) === product(c.product)
+      )
+      .map((r) => ({ case_id: c.id, doc_key: r.doc_key, label: r.label }))
+  );
+  // The desk's open document tasks (`runDeskDocTasks`): a `tasks` row per
+  // file, its case and file in meta; the file names the doc key.
+  const desk = await byIds<{ meta: unknown }>(
+    db,
+    'tasks',
+    'account_id, meta',
+    accountId,
+    'meta->>desk_case_id',
+    ctx.open,
+    {
+      eq: { source: 'automation', status: 'open' },
+      like: ['source_ref', 'desk_doc:%'],
+    }
+  );
+  const fileIds = desk
+    .map((t) => (t.meta as { desk_file_id?: unknown } | null)?.desk_file_id)
+    .filter((id): id is string => typeof id === 'string');
+  const files = await byIds<{ case_id: string; doc_key: string | null }>(
+    db,
+    'case_document_files',
+    'account_id, id, case_id, doc_key',
+    accountId,
+    'id',
+    fileIds
+  );
+  return planMissingDocs({
+    accountId,
+    cases: ctx.cases,
+    withdrawals: ctx.withdrawals,
+    proposals: ctx.proposals,
+    findings,
+    docs,
+    labels,
+    openTasks: ctx.openTasks,
+    deskDocTasks: files
+      .filter((f): f is { case_id: string; doc_key: string } => !!f.doc_key)
+      .map((f) => ({ case_id: f.case_id, doc_key: f.doc_key })),
+  });
+}
+
+async function planSlaRiskFor(
+  db: Db,
+  accountId: string,
+  timers: Triggers['timers'],
+  now: Date
+): Promise<PlannedProposal[]> {
+  const ctx = await caseContext(
+    db,
+    accountId,
+    'sla_risk',
+    uniq(timers.map((t) => t.case_id)),
+    earliest(timers.map((t) => t.started_at))
+  );
+  return planSlaRisk({
+    accountId,
+    cases: ctx.cases,
+    withdrawals: ctx.withdrawals,
+    proposals: ctx.proposals,
+    timers,
+    openTasks: ctx.openTasks,
+    now,
+  });
+}
+
+/** One run over every workspace with a trigger row. Never throws. */
+export async function runCaseAgents(
+  db: Db,
+  now: Date = new Date()
+): Promise<CaseAgentsSummary> {
+  const summary: CaseAgentsSummary = {
+    workspaces: 0,
+    proposed: 0,
+    refused: 0,
+    failed: 0,
+  };
+  let triggers: Triggers;
+  try {
+    triggers = await readTriggers(db, now);
+  } catch (err) {
+    console.error(
+      '[case-agents] triggers not read:',
+      err instanceof Error ? err.message : 'error'
+    );
+    summary.failed += 1;
+    return summary;
+  }
+  const accounts = uniq([
+    ...triggers.findings.map((f) => f.account_id),
+    ...triggers.timers.map((t) => t.account_id),
+  ]).filter((a): a is string => typeof a === 'string' && a !== '');
+  summary.workspaces = accounts.length;
+
+  for (const accountId of accounts) {
+    try {
+      const planned: PlannedProposal[] = [];
+      for (const agent of AGENT_KEYS) {
+        const rows =
+          agent === 'missing_docs'
+            ? triggers.findings.filter((f) => f.account_id === accountId)
+            : triggers.timers.filter((t) => t.account_id === accountId);
+        if (rows.length === 0) continue;
+        if (!(await enabled(db, accountId, agent))) continue;
+        planned.push(
+          ...(agent === 'missing_docs'
+            ? await planMissingDocsFor(
+                db,
+                accountId,
+                rows as Triggers['findings']
+              )
+            : await planSlaRiskFor(
+                db,
+                accountId,
+                rows as Triggers['timers'],
+                now
+              ))
+        );
+      }
+      for (const p of planned) {
+        const out = await proposeCaseAction(db, {
+          accountId,
+          agent: p.agent,
+          tool: p.tool,
+          args: p.args,
+          caseId: p.caseId,
+          reason: p.reason,
+        });
+        if (out.ok) summary.proposed += 1;
+        else summary.refused += 1;
+      }
+    } catch (err) {
+      summary.failed += 1;
+      console.error(
+        `[case-agents] workspace ${accountId} failed:`,
+        err instanceof Error ? err.message : 'error'
+      );
+    }
+  }
+  return summary;
+}

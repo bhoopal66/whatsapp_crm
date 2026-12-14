@@ -35,6 +35,7 @@ import {
   CASE_ASSIST_NOTE_MAX,
   CASE_ASSIST_TOOL_SPECS,
   CASE_ASSIST_WRITE_TOOLS,
+  CASE_TASK_TITLE_MAX,
   parseCaseToolArgs,
   type CaseAssistTool,
 } from './tools';
@@ -105,14 +106,47 @@ const input = (over: Partial<CaseFactsInput['case']> = {}): CaseFactsInput => ({
 });
 
 describe('case assist tools', () => {
-  it('registers one READ and two WRITEs, nothing that sends', () => {
+  it('registers one READ and three WRITEs, nothing that sends', () => {
     expect(
       Object.entries(CASE_ASSIST_TOOL_SPECS).map(([k, v]) => [k, v.risk])
     ).toEqual([
       ['case_read', 'READ'],
       ['case_move_stage', 'WRITE'],
       ['case_add_note', 'WRITE'],
+      ['case_task_create', 'WRITE'],
     ]);
+  });
+
+  it('parses a task: a one-line title of at most 120 characters, an optional exact UTC due time', () => {
+    const task = { caseId: CASE, title: 'Collect Passport copy' };
+    expect(parseCaseToolArgs('case_task_create', task)).toEqual(task);
+    const due = { ...task, dueAt: '2026-12-14T12:00:00.000Z' };
+    expect(parseCaseToolArgs('case_task_create', due)).toEqual(due);
+    expect(
+      parseCaseToolArgs('case_task_create', {
+        ...task,
+        title: 'x'.repeat(CASE_TASK_TITLE_MAX),
+      })
+    ).not.toBeNull();
+    for (const bad of [
+      { ...task, title: 'x'.repeat(CASE_TASK_TITLE_MAX + 1) },
+      { ...task, title: ' Collect' },
+      { ...task, title: '' },
+      { ...task, title: 'Collect\nthe passport' },
+      { ...task, title: 7 },
+      // Not as toISOString writes it: the hash must be stable.
+      { ...task, dueAt: '2026-12-14T12:00:00Z' },
+      { ...task, dueAt: '2026-12-14' },
+      { ...task, dueAt: 'soon' },
+      { ...task, dueAt: null },
+      { ...task, extra: 1 },
+      { caseId: 'nope', title: 'Collect' },
+      { title: 'Collect' },
+    ])
+      expect(
+        parseCaseToolArgs('case_task_create', bad),
+        JSON.stringify(bad)
+      ).toBeNull();
   });
 
   it('parses exact shapes only; never a final stage or a move in place', () => {

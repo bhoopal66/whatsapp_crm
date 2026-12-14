@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the first case agents (**Migration required: 430**)
+
+- **Two case agents now propose work on Agent work**, every 5 minutes, for the case's agent (else its coordinator) to approve. **Missing documents:** when the change checker finds a case moved to Approved or Funded with checklist documents still missing, it proposes one internal task per document still missing ("Collect Passport copy"). **SLA at risk:** when a running SLA timer has less than a quarter of its time left, it proposes a task "Act before the SLA is missed: customer reply", due when the timer is. Approving creates the task on the case, as you. They never message a customer, move a stage or touch a closed case or one with a withdrawal under way; they skip a document that already has an open task (the case's own or the desk's), never propose the same thing twice for the same finding or timer, and keep at most 3 open proposals per case each. No AI is used.
+- **Settings → AI → Agent tools** has a **Case agents** card: a Superadmin or admin can switch each agent off and on for the workspace. Both start on. A new agent tool, `case_task_create` (create an internal case task), is listed there with its level.
+- **Migration required:** `430_case_agents.sql` (apply after 429, before the new build is started). It is safe to run twice. It adds the agents' switches (`agent_settings`, written only through `agent_set_enabled`), `case_task_create_titled` (a case task with its own title, service role only) and `agent_sla_risk_timers` (service role only).
+
 ### Added: change-check findings on the case page
 
 - A case's **Overview** tab now shows a **Change checks** strip when a rule check found a problem with a change on the case: which check, what was wrong (the stage, the missing documents by their checklist names, the open-task count, the file's dates), who made the change and when, and who checks it. The maker, the checker, a Superadmin or an admin can **Dismiss** an open finding. Findings resolved or dismissed in the last 30 days are folded under a toggle. Cases with no findings look as before.

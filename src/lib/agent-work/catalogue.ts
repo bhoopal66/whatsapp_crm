@@ -7,8 +7,8 @@
  *
  * A tool name not in this list is refused by every agent-work function
  * that takes one (`catalogueTool` answers null), before any database
- * call. Phase 1 executes only `QUEUE_EXECUTABLE`: the case Assistant's
- * two WRITE tools. docs/agents/agent-work.md.
+ * call. Only `QUEUE_EXECUTABLE` executes: the case Assistant's WRITE
+ * tools. docs/agents/agent-work.md.
  */
 import {
   TOOLS,
@@ -26,8 +26,15 @@ export const AGENT_SURFACES = [
 ] as const satisfies readonly ToolSurface[];
 export type AgentSurface = (typeof AGENT_SURFACES)[number];
 
-/** The tools an approved proposal can run in phase 1. */
-export const QUEUE_EXECUTABLE = ['case_move_stage', 'case_add_note'] as const;
+/**
+ * The tools an approved proposal can run: the case Assistant's WRITE
+ * tools (phase 1: a stage move and a note; phase 2: an internal task).
+ */
+export const QUEUE_EXECUTABLE = [
+  'case_move_stage',
+  'case_add_note',
+  'case_task_create',
+] as const;
 export type QueueTool = (typeof QUEUE_EXECUTABLE)[number];
 
 export interface AgentTool {
@@ -37,7 +44,7 @@ export interface AgentTool {
   effect: Effect;
   /** The assistant registry's risk; a tool listed without one is DANGEROUS (the registry's own default). */
   risk: Risk;
-  /** Can an approved proposal of this tool run (phase 1: QUEUE_EXECUTABLE)? */
+  /** Can an approved proposal of this tool run (QUEUE_EXECUTABLE)? */
   queueExecutable: boolean;
 }
 

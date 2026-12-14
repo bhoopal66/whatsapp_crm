@@ -11,6 +11,9 @@
  *                    never on a closed case (`closedAt`, not the stage:
  *                    a legacy approval is closed at the open Approved)
  *   case_add_note    POST /api/cases/[id]/notes's path: case writers
+ *   case_task_create case writers, never on a closed case; a task with its
+ *                    own title (430's case_task_create_titled, as the
+ *                    caller), owned by the case's agent, else the caller
  *
  * A handler runs only when the router's guard allowed it: the READ
  * directly, a WRITE only after the person's confirmation was consumed.
@@ -194,6 +197,29 @@ export function caseAssistHandlers(
           })
         );
         return { noteId: added.noteId };
+      } catch (err) {
+        throw coded(err);
+      }
+    },
+
+    case_task_create: async (raw) => {
+      const args = argsFor('case_task_create', raw, scope);
+      try {
+        const { case: c } = await loadCaseForCaller(
+          ctx,
+          args.caseId,
+          caseStore(scope.accountId),
+          { write: true }
+        );
+        // A closed case takes no new work (as a stage move: closedAt).
+        if (c.closedAt !== null) throw new CaseAssistActionError('refused');
+        const taskId = await caseToolsStore().createTitledTask({
+          caseId: c.id,
+          actor: scope.userId,
+          title: args.title,
+          dueAt: args.dueAt ? new Date(args.dueAt) : null,
+        });
+        return { taskId };
       } catch (err) {
         throw coded(err);
       }

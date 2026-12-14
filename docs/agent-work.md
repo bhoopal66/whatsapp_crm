@@ -1,9 +1,9 @@
 # Agent work
 
-Agents can propose changes on a case for a person to approve. In this
-release they propose two things only: **move a case to another stage**
-and **add an internal note to a case**. Nothing is sent to a customer,
-and nothing runs without a person.
+Agents can propose changes on a case for a person to approve. They
+propose three things only: **move a case to another stage**, **add an
+internal note to a case** and **create an internal case task**. Nothing
+is sent to a customer, and nothing runs without a person.
 
 ## Who decides
 
@@ -53,10 +53,31 @@ ending groups) can never be set to it. The page shows each tool's
 decided count, approval rate and why _Do it and report_ is not
 available.
 
+## Case agents
+
+Two rule-based agents (no AI) run every 5 minutes from the automations
+cron and only propose internal case tasks:
+
+- **Missing documents** (`missing_docs`): for each open change-check
+  finding "stage reached with documents missing", one task per document
+  still requested or rejected: "Collect <checklist label>".
+- **SLA at risk** (`sla_risk`): for each running SLA timer with less than
+  a quarter of its time left (and not yet out), one task "Act before the
+  SLA is missed: <timer>", due when the timer is.
+
+Both leave alone a closed case and a case with a withdrawal under way,
+skip a task the case already has open (its own task of the same title,
+or the desk's document task for the same document), never propose the
+same task twice for the same finding or timer window (even after a
+rejection), and keep at most 3 open proposals per case each. A case
+with no live agent or coordinator gets no proposal. Each agent has a
+switch on the **Case agents** card of Settings → AI → Agent tools
+(Superadmins and admins); both start on.
+
 ## Operating notes
 
 - Migration 428 must be applied before the build that ships these
-  screens.
+  screens, and 430 before the build that runs the case agents.
 - A run that breaks unexpectedly after it started stays **Running** and
   is never run again; check the case and, if needed, make the change by
   hand.

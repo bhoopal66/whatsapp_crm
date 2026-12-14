@@ -163,6 +163,28 @@ export class CaseToolsStore extends CaseRpc {
     return String(data);
   }
 
+  /**
+   * A task with a title of its own, not from a template (430's
+   * case_task_create_titled): the case Assistant's `case_task_create`,
+   * which the agent work queue runs as the approving person. Owner: the
+   * case's agent, else the actor (SQL decides). Returns the new task's id.
+   */
+  async createTitledTask(input: {
+    caseId: string;
+    actor: string;
+    title: string;
+    dueAt?: Date | null;
+  }): Promise<string> {
+    const data = await this.rpc('case_task_create_titled', {
+      p_case: input.caseId,
+      p_actor: input.actor,
+      p_title: input.title,
+      p_due_at: input.dueAt ? input.dueAt.toISOString() : null,
+      p_now: this.now(),
+    });
+    return String(data);
+  }
+
   async setTaskStatus(
     taskId: string,
     actor: string,

@@ -16879,6 +16879,8 @@
     "action": {
       "moveStage": "Move the case from {from} to {to}",
       "addNote": "Add an internal note: “{note}”",
+      "createTask": "Create an internal case task: “{title}”",
+      "createTaskDue": "Create an internal case task: “{title}”, due {due, date, medium} {due, time, short}",
       "other": "An action on this record"
     },
     "reason": "Why: {reason}",
@@ -16934,6 +16936,23 @@
     "intro": "How far each agent tool is trusted in this workspace. Lowering a tool is always allowed.",
     "rule": "“Do it and report” needs at least {min} proposals decided in the last {days} days, at least {rate}% of them approved.",
     "autoNote": "For now “Do it and report” works as “Ask every time”: nothing runs without a person.",
+    "agents": {
+      "title": "Case agents",
+      "hint": "Agents that watch your cases and propose internal tasks. They never message a customer or move a stage, and nothing happens until a person approves the proposal on Agent work.",
+      "loadFailed": "The case agents could not be loaded.",
+      "retry": "Try again",
+      "saveFailed": "The switch could not be saved. Try again.",
+      "turnedOn": "Agent turned on.",
+      "turnedOff": "Agent turned off.",
+      "missing_docs": {
+        "label": "Missing documents",
+        "hint": "When the change checker finds a case moved on with checklist documents still missing, proposes a task to collect each one."
+      },
+      "sla_risk": {
+        "label": "SLA at risk",
+        "hint": "When a running SLA timer has less than a quarter of its time left, proposes a task to act before it is missed."
+      }
+    },
     "truncated": "The track record is very large; only the most recent part was counted.",
     "loading": "Loading…",
     "loadFailed": "The agent tools could not be loaded.",

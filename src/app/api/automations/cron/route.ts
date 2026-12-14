@@ -58,6 +58,7 @@ import { runPersonalGroupImportTick } from '@/lib/groups/personal-group-import';
 import { runReconnectReminders } from '@/lib/whatsapp/reconnect-reminders';
 import { runStaffAlerts } from '@/lib/staff-alerts/runner';
 import { runChangeChecks } from '@/lib/change-checks/runner';
+import { runCaseAgents } from '@/lib/agent-work/agents/runner';
 import { expireProposals } from '@/lib/agent-work/proposals';
 import {
   runDailyFollowups,
@@ -1411,6 +1412,45 @@ function scheduleChangeChecks() {
 }
 
 /**
+ * Case agents (430, agent work phase 2): the missing_docs and sla_risk
+ * agents read open findings and SLA timers at risk and only PROPOSE
+ * internal case tasks for a person to approve. Every 5 minutes per
+ * process, one run at a time (an overlapping run would plan the same
+ * proposals: the de-duplication reads what is already proposed). The
+ * runner never throws; a failure here is only logged.
+ */
+const caseAgentsDue = everyInterval(5 * 60_000);
+const caseAgentsOnce = singleFlight(
+  () => runCaseAgents(supabaseAdmin()),
+  null,
+  { staleAfterMs: 10 * 60_000 }
+);
+
+function scheduleCaseAgents() {
+  try {
+    if (!caseAgentsDue()) return;
+    after(async () => {
+      try {
+        const out = await caseAgentsOnce();
+        if (out && (out.proposed > 0 || out.refused > 0 || out.failed > 0)) {
+          console.log('[automations-cron] case agents:', out);
+        }
+      } catch (err) {
+        console.error(
+          '[automations-cron] case agents failed:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    });
+  } catch (err) {
+    console.error(
+      '[automations-cron] could not schedule the case agents:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+/**
  * Agent work (428): proposals still waiting at their expiry become
  * 'expired', at most once per 5 minutes per process, inside after().
  * Only a tidy-up: agent_proposal_decide refuses an expired proposal on
@@ -1847,6 +1887,7 @@ export async function GET(request: Request) {
   scheduleReconnectReminders();
   scheduleStaffAlerts();
   scheduleChangeChecks();
+  scheduleCaseAgents();
   scheduleAgentProposalExpiry();
   scheduleWithdrawals();
   scheduleWaHistoryHousekeeping();
