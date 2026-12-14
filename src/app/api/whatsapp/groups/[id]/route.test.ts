@@ -165,6 +165,58 @@ describe('GET /api/whatsapp/groups/[id]', () => {
   });
 });
 
+// 388: a group on a personal number is sent in by the number's owner and
+// their team leader. It has no managers, and its creator (a sync: usually
+// nobody) grants nothing. The send block once left the owner out of their
+// own group while the send route let them in.
+describe('GET: who may send in a group', () => {
+  const sendBlock = async () => {
+    const res = await GET(new Request('http://x'), params);
+    expect(res.status).toBe(200);
+    return (await res.json()).blocks.send;
+  };
+  const personalGroup = () => {
+    mocks.group = {
+      ...mocks.group,
+      created_by: null,
+      personal_owner_id: 'agent-1',
+      our_role: 'member',
+      settings: { send_messages: 'anyone' },
+    };
+  };
+  const asLeader = () =>
+    mocks.getCurrentAccount.mockResolvedValue({
+      supabase: rlsClient,
+      userId: 'leader-1',
+      accountId: 'acct-1',
+      role: 'team_leader',
+    });
+
+  it("lets a personal number's owner send in its group", async () => {
+    personalGroup();
+    expect(await sendBlock()).toBeNull();
+  });
+
+  it("lets the owner's team leader send, on the database's word", async () => {
+    personalGroup();
+    asLeader();
+    expect(await sendBlock()).toBeNull();
+  });
+
+  it('keeps out a team leader the database does not let in', async () => {
+    personalGroup();
+    asLeader();
+    mocks.canManage = false;
+    expect(await sendBlock()).toBe('not_allowed');
+  });
+
+  it('keeps a company group to its creator and managers', async () => {
+    // The database's answer stands in for leading a personal number's
+    // owner only: it never opens a company group to someone else.
+    expect(await sendBlock()).toBe('not_allowed');
+  });
+});
+
 describe('GET: the people in a group', () => {
   let rls: FakeDb;
   const uuid = (n: number) =>

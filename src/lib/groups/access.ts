@@ -184,6 +184,9 @@ export function groupActionBlock(args: {
   userId: string;
   group: GroupManageFacts & { ourRole: 'admin' | 'member' | 'left' };
   adminOnly?: boolean;
+  /** Does the caller lead `group.personalOwnerId`? (388's leader branch,
+   *  passed on to `canManageGroup`.) */
+  leadsOwner?: boolean;
 }): GroupActionBlock | null {
   const { role, group, adminOnly = false } = args;
   if (!canViewAllGroups(role) && role !== 'agent' && role !== 'team_leader') {
