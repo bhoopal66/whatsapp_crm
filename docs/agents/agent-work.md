@@ -214,6 +214,6 @@ each one on `/agent-work`.
   withdrawal request (429); never propose stage moves; never run "Request
   missing documents" (it messages the customer); at most N open proposals
   per case per agent (one constant); a per-workspace switch per agent in
-  Settings → AI → Agent tools (owner/admin; default per the product owner);
+  Settings → AI → Agent tools (owner/admin; ON by default, the product owner's call 2026-12-14: an agent only proposes);
   proposals carry ids and codes and a fixed reason sentence, no customer
   text. The assignee is the case's agent, else its coordinator.
