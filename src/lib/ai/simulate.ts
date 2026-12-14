@@ -37,6 +37,9 @@ export interface SimulateArgs {
   purpose: string;
   /** Extra per-reply instructions for the system prompt. */
   notes?: string[];
+  /** The campaign a real chat is replying to (`loadCampaignContext`),
+   *  as live passes it to the prompt. A test chat has none. */
+  campaign?: { name: string; body: string | null } | null;
 }
 
 /**
@@ -110,7 +113,7 @@ export type SimulatedReply =
 export async function simulateBotReply(
   args: SimulateArgs
 ): Promise<SimulatedReply> {
-  const { db, accountId, config, messages, purpose, notes } = args;
+  const { db, accountId, config, messages, purpose, notes, campaign } = args;
   // A test has no burst: the newest customer message is the turn.
   const question = latestUserMessage(messages);
   // An opt-out word (`opt-out-word.ts`): a hand-over at whichever gate
@@ -204,7 +207,8 @@ export async function simulateBotReply(
   }
 
   // The account-level prompt lines live adds. Conversation-only context
-  // (campaign, flow step, triage notes) has no equivalent in a test.
+  // (flow step, triage notes) has no equivalent in a test; a caller
+  // drafting for a real chat passes its campaign.
   const promptNotes = [
     ...autoReplyPromptNotes({
       partners: await enforcedPartnerBanks(accountId),
@@ -220,6 +224,7 @@ export async function simulateBotReply(
       knowledge: retrieval?.excerpts ?? [],
       strictGrounding: config.strictGrounding,
       notes: promptNotes,
+      campaign: campaign ?? null,
     });
   let systemPrompt = promptFor();
 

@@ -14,6 +14,10 @@ and polish.
 
 ### Added: AI drafts a reply when a chat's owner hasn't answered (**Migration required: 432**)
 
+- **The AI can draft a reply for a chat's owner.** In Settings → AI, set _Draft a reply for the chat's owner_ to a waiting time (off by default). When a customer in a chat someone owns has waited that long with no answer, the AI writes a draft and the owner gets a bell: "The AI drafted a reply for …".
+- **Nothing is sent by the AI.** The draft waits in the chat for the owner to send, edit or discard; any reply in the chat removes a draft that is no longer needed.
+- **The draft answers the way the bot would**, from the same knowledge and instructions. When the bot would hand the chat to a person instead (an escalation word, no matching knowledge), no draft is written.
+- **One try per wait.** Personal, HR, IT and accounts chats, opted-out customers and messages older than 24 hours are left alone. Their AI spend is counted as _Drafts for chat owners_ in the AI usage panel.
 - **Migration required:** `432_ai_owner_drafts.sql` (apply after 431, before the new build is started): the waiting-time setting, the draft's source, the `owner_draft` usage mode, the `ai_owner_draft` bell, and the service-role functions that find waiting chats and store a draft.
 
 ### Added: the first case agents (**Migration required: 431**)

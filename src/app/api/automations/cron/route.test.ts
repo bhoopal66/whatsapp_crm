@@ -44,6 +44,7 @@ const h = vi.hoisted(() => ({
   staffAlerts: vi.fn(),
   changeChecks: vi.fn(),
   caseAgents: vi.fn(),
+  ownerDrafts: vi.fn(),
   groupRetry: vi.fn(),
   personalHistory: vi.fn(),
   personalGroups: vi.fn(),
@@ -201,6 +202,9 @@ vi.mock('@/lib/staff-alerts/runner', () => ({
 vi.mock('@/lib/agent-work/agents/runner', () => ({
   runCaseAgents: h.caseAgents,
 }));
+vi.mock('@/lib/ai/owner-drafts', () => ({
+  runOwnerDrafts: h.ownerDrafts,
+}));
 vi.mock('@/lib/change-checks/runner', () => ({
   runChangeChecks: h.changeChecks,
 }));
@@ -261,6 +265,13 @@ const NO_CHECKS = {
   skipped: 0,
   failed: 0,
 };
+const NO_DRAFTS = {
+  accounts: 0,
+  candidates: 0,
+  drafted: 0,
+  skipped: 0,
+  failed: 0,
+};
 const NO_AGENTS = {
   workspaces: 0,
   proposed: 0,
@@ -309,6 +320,7 @@ beforeEach(() => {
   h.staffAlerts.mockReset().mockResolvedValue(NO_ALERTS);
   h.changeChecks.mockReset().mockResolvedValue(NO_CHECKS);
   h.caseAgents.mockReset().mockResolvedValue(NO_AGENTS);
+  h.ownerDrafts.mockReset().mockResolvedValue(NO_DRAFTS);
   h.automsgNudges.mockReset().mockResolvedValue(0);
   h.personalHistory.mockReset().mockResolvedValue(undefined);
   h.personalGroups.mockReset().mockResolvedValue(undefined);
@@ -2298,6 +2310,84 @@ describe('GET /api/automations/cron — case agents', () => {
     await tick('10');
     expect(error).toHaveBeenCalledWith(
       '[automations-cron] case agents failed:',
+      'db down'
+    );
+    log.mockRestore();
+    error.mockRestore();
+  });
+});
+
+describe('GET /api/automations/cron — owner drafts (432)', () => {
+  it('runs after the response, at most once a minute', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    vi.setSystemTime(new Date('2026-12-14T10:00:00Z'));
+    await GET(req());
+    expect(h.ownerDrafts).not.toHaveBeenCalled();
+    await runAfter();
+    expect(h.ownerDrafts).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-12-14T10:00:30Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.ownerDrafts).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date('2026-12-14T10:01:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.ownerDrafts).toHaveBeenCalledTimes(2);
+  });
+
+  it('never starts a second run while one is still going', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    let finish!: () => void;
+    h.ownerDrafts.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          finish = () => done(NO_DRAFTS);
+        })
+    );
+    vi.setSystemTime(new Date('2026-12-14T10:00:00Z'));
+    await GET(req());
+    h.afterCallbacks.splice(0).forEach((cb) => void cb());
+    await vi.advanceTimersByTimeAsync(0);
+
+    vi.setSystemTime(new Date('2026-12-14T10:01:00Z'));
+    await GET(req());
+    h.afterCallbacks.splice(0).forEach((cb) => void cb());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.ownerDrafts).toHaveBeenCalledTimes(1);
+
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(new Date('2026-12-14T10:02:00Z'));
+    await GET(req());
+    await runAfter();
+    expect(h.ownerDrafts).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs only when something happened, and never throws', async () => {
+    vi.resetModules();
+    const { GET } = await import('./route');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const lines = () =>
+      log.mock.calls.filter((c) => String(c[0]).includes('owner drafts'));
+    const tick = async (minute: string) => {
+      vi.setSystemTime(new Date(`2026-12-14T10:${minute}:00Z`));
+      expect((await GET(req())).status).toBe(200);
+      await runAfter();
+    };
+    await tick('00');
+    expect(lines()).toHaveLength(0);
+    h.ownerDrafts.mockResolvedValueOnce({ ...NO_DRAFTS, skipped: 1 });
+    await tick('01');
+    expect(lines()).toHaveLength(1);
+    h.ownerDrafts.mockRejectedValueOnce(new Error('db down'));
+    await tick('02');
+    expect(error).toHaveBeenCalledWith(
+      '[automations-cron] owner drafts failed:',
       'db down'
     );
     log.mockRestore();

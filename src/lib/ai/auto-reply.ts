@@ -1133,6 +1133,9 @@ export async function dispatchInboundToAiReply(
       if (heldDraft) {
         update.ai_pending_draft = heldDraft;
         update.ai_pending_draft_at = now;
+        // Migration 432: the chat card tells a held draft from an owner
+        // draft by this (NULL reads as 'hold'); set so none goes stale.
+        update.ai_pending_draft_source = 'hold';
       }
       // Only set the assignee when a target is configured AND the thread
       // isn't already owned — never stomp an existing human assignment.

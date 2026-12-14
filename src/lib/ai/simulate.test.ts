@@ -146,6 +146,15 @@ describe('simulateBotReply', () => {
     expect(call.systemPrompt).toContain('You sell business accounts.');
   });
 
+  it("puts a real chat's campaign in the prompt, as live does", async () => {
+    await simulateBotReply(
+      args({ campaign: { name: 'Spring offer', body: 'Zero fees in May.' } })
+    );
+    const call = mocks.generateReply.mock.calls[0][0];
+    expect(call.systemPrompt).toContain('"Spring offer"');
+    expect(call.systemPrompt).toContain('Zero fees in May.');
+  });
+
   it('reports a model hand-over', async () => {
     mocks.generateReply.mockResolvedValue({
       text: 'Let me get a colleague.',
