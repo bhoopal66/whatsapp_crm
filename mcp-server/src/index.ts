@@ -20,7 +20,7 @@ import { registerTools } from './tools/index.js';
 
 // package.json version, kept in sync manually with package.json and
 // server.json (and rebuilt into the plugin bundle by `npm run bundle`).
-const VERSION = '0.12.0';
+const VERSION = '0.13.0';
 
 async function main(): Promise<void> {
   const config = loadConfig();

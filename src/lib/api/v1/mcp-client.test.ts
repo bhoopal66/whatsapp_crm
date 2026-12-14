@@ -166,6 +166,16 @@ describe('the MCP client', () => {
     expect(init.method).toBe('GET');
   });
 
+  it('lists cases with booleans as text and only the filters given', async () => {
+    answer('{"data":[],"meta":{"next_cursor":null}}');
+    await client.listCases({ stage: 'Approved', include_closed: false });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(
+      'http://crm/api/v1/cases?stage=Approved&include_closed=false'
+    );
+    expect(init.method).toBe('GET');
+  });
+
   describe('path segments', () => {
     const calls: [string, () => Promise<unknown>][] = [
       ['getContact', () => client.getContact('..')],
@@ -175,6 +185,7 @@ describe('the MCP client', () => {
       ['recordOptOut', () => client.recordOptOut('..')],
       ['getDeal', () => client.getDeal('.')],
       ['getCall', () => client.getCall('..')],
+      ['getCase', () => client.getCase('.')],
       ['getTask', () => client.getTask('')],
       ['getBroadcast', () => client.getBroadcast('..')],
     ];

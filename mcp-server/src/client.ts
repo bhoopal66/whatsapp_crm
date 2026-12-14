@@ -445,6 +445,28 @@ export class TaamulClient {
     });
   }
 
+  listCases(query: {
+    limit?: number;
+    cursor?: string;
+    contact_id?: string;
+    bank?: string;
+    stage?: string;
+    agent?: string;
+    include_closed?: boolean;
+    documents_missing?: boolean;
+  }): Promise<Paginated<unknown>> {
+    const { include_closed, documents_missing, ...rest } = query;
+    return this.list('/cases', {
+      ...rest,
+      include_closed: include_closed === undefined ? undefined : String(include_closed),
+      documents_missing: documents_missing === undefined ? undefined : String(documents_missing),
+    });
+  }
+
+  getCase(id: string): Promise<{ data: unknown }> {
+    return this.request('GET', `/cases/${segment(id)}`);
+  }
+
   getCall(id: string): Promise<{ data: unknown }> {
     return this.request('GET', `/calls/${segment(id)}`);
   }

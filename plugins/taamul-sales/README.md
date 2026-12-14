@@ -43,6 +43,10 @@ Give the key only the scopes you want used:
 - `conversations:assign` so lead routing can hand a chat to its owner;
 - `members:read` so skills can find a rep, their team and its leader
   by name (names, roles and teams only, no contact details);
+- `cases:read` so skills see bank application cases: stage, outcome
+  (Funded, Unfunded, Declined…) and which documents are still missing.
+  A key reads only the cases its creator can open in Taamul, so create
+  it as the person (or a leader or admin) whose cases the skills should see;
 - `calls:read` for phone calls, and `calls:transcripts` (only if you
   want skills to read what was said on a call) for transcripts and
   Taamul's saved call analyses; a key must be created by an owner,
@@ -102,6 +106,12 @@ changed the deal meanwhile, the change is refused and shown again.
 With `members:read` it reads the team roster, so **team-pipeline** and
 **rep-context** know who is in a leader's team, and **route-lead** finds
 the new owner by name, instead of guessing from deal owners.
+
+With `cases:read` it reads bank application cases, so **forecast**,
+**pipeline-review**, **deal-signals** and **win-loss-review** count
+what actually earns: applications waiting at the bank, approved but not
+yet funded, and funded or unfunded at the end; **account-context** and
+**call-prep** show a customer's case and its missing documents.
 
 With `calls:read` it reads your phone calls (who called, when, missed
 or answered, the outcome), and with `calls:transcripts` a call's
