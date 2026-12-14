@@ -1,7 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 
-import { dubaiDay, runWithdrawalAgents, type WithdrawalRunDeps } from './run';
+import {
+  dubaiDay,
+  runDailyFollowups,
+  runWithdrawalAgents,
+  type WithdrawalRunDeps,
+} from './run';
 
 function fakeAdmin(work: unknown[], chat: unknown[] = []) {
   const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
@@ -119,5 +124,49 @@ describe('dubaiDay', () => {
   it('is UTC+4', () => {
     expect(dubaiDay(new Date('2026-12-12T20:30:00Z'))).toBe('2026-12-13');
     expect(dubaiDay(new Date('2026-12-12T19:30:00Z'))).toBe('2026-12-12');
+  });
+});
+
+describe('runDailyFollowups', () => {
+  const claimed = {
+    account_id: 'acc',
+    idle_days: 7,
+    channel_id: null,
+    digest_user_id: null,
+    run_on: '2026-12-13',
+  };
+  function followupAdmin(dueFails: boolean) {
+    const calls: string[] = [];
+    const admin = {
+      rpc: vi.fn(async (fn: string) => {
+        calls.push(fn);
+        if (fn === 'case_followup_claim_runs')
+          return { data: [claimed], error: null };
+        if (fn === 'case_followup_due')
+          return dueFails
+            ? { data: null, error: { code: '57014' } }
+            : { data: [], error: null };
+        return { data: true, error: null };
+      }),
+    } as unknown as SupabaseClient;
+    return { admin, calls };
+  }
+
+  it('marks the day done after the workspace ran', async () => {
+    const { admin, calls } = followupAdmin(false);
+    await runDailyFollowups(admin, deps());
+    expect(calls.at(-1)).toBe('case_followup_finish_run');
+    expect(admin.rpc).toHaveBeenLastCalledWith('case_followup_finish_run', {
+      p_account: 'acc',
+      p_run_on: '2026-12-13',
+    });
+  });
+
+  it('leaves a crashed run unfinished, to be claimed again', async () => {
+    const { admin, calls } = followupAdmin(true);
+    await expect(runDailyFollowups(admin, deps())).rejects.toThrow(
+      'case_followup_due'
+    );
+    expect(calls).not.toContain('case_followup_finish_run');
   });
 });

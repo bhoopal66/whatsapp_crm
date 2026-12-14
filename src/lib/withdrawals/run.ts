@@ -314,6 +314,12 @@ export async function runDailyFollowups(
       });
       if (sent) digests += 1;
     }
+    // Only now is the day done: a run that crashed above is claimed again
+    // once its lease runs out (case_followup_claim_runs).
+    await rpc<boolean>(admin, 'case_followup_finish_run', {
+      p_account: run.account_id,
+      p_run_on: day,
+    });
   }
   return { workspaces: runs?.length ?? 0, checked, digests };
 }

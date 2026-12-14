@@ -134,6 +134,10 @@ CREATE TABLE IF NOT EXISTS public.case_followup_settings (
   updated_by      uuid NULL REFERENCES auth.users(id) ON DELETE SET NULL,
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
+-- The daily run's lease: set by case_followup_claim_runs, cleared by
+-- case_followup_finish_run (which also sets last_run_on). A claim older
+-- than 30 minutes is taken as a crashed run and may be claimed again.
+ALTER TABLE public.case_followup_settings ADD COLUMN IF NOT EXISTS claimed_at timestamptz NULL;
 
 ALTER TABLE public.case_withdrawal_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.case_withdrawal_requests FORCE ROW LEVEL SECURITY;
@@ -288,7 +292,9 @@ DECLARE
   r public.case_withdrawal_requests%ROWTYPE;
 BEGIN
   SELECT * INTO q FROM public.case_agent_questions x WHERE x.id = p_question FOR UPDATE;
-  IF q.id IS NULL OR q.asked_user <> p_actor THEN
+  -- Asked, and still able to read the case (someone taken off it cannot answer).
+  IF q.id IS NULL OR q.asked_user <> p_actor
+     OR NOT coalesce(public.case_can_read(q.case_id, p_actor), false) THEN
     RAISE EXCEPTION 'question % not found', p_question USING ERRCODE = 'no_data_found', HINT = 'QUESTION_NOT_FOUND';
   END IF;
   IF q.answered_at IS NOT NULL THEN PERFORM private.cwa_refuse('ALREADY_ANSWERED'); END IF;
@@ -307,7 +313,8 @@ BEGIN
 END $$;
 
 -- The team leader of the case's agent (or an admin) approves or rejects.
--- Never the person who asked for the withdrawal.
+-- Never the person who asked for the withdrawal, nor the case's own RO
+-- (agent) or coordinator, whatever their role.
 CREATE OR REPLACE FUNCTION public.case_withdrawal_decide(p_actor uuid, p_request uuid, p_approve boolean, p_note text)
 RETURNS text LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -323,6 +330,10 @@ BEGIN
     PERFORM private.cwa_refuse('NOT_ALLOWED', 'only the agent''s team leader or an admin decides');
   END IF;
   IF r.requested_by = p_actor THEN PERFORM private.cwa_refuse('SAME_PERSON', 'the person who asked cannot decide'); END IF;
+  IF EXISTS (SELECT 1 FROM public.cases c WHERE c.id = r.case_id
+              AND p_actor IN (c.agent_id, c.coordinator_id)) THEN
+    PERFORM private.cwa_refuse('OWN_CASE', 'the case''s own RO or coordinator cannot decide');
+  END IF;
   IF r.state <> 'awaiting_leader' THEN PERFORM private.cwa_refuse('NOT_READY', 'questions are still open'); END IF;
   IF p_approve IS NULL THEN PERFORM private.cwa_refuse('INVALID'); END IF;
   IF NOT p_approve AND char_length(btrim(coalesce(p_note, ''))) < 10 THEN
@@ -492,6 +503,11 @@ $$;
 -- The coordinator's recent chat with the case's customer (text only, oldest
 -- first, at most 60): messages in the contact's conversations, from the
 -- customer or sent by the coordinator. Redacted in TS before any model.
+-- Never a personal chat (191: personal_owner_id, or a conversation or
+-- message on a whatsapp_config.is_personal number, 190) and never an HR
+-- chat, by the rule the sales bot follows (lib/ai/not-sales-chat.ts): the
+-- HR inbox (inbox_department, 192), an hr_conversations row (200), or a
+-- number that is an HR line (213).
 CREATE OR REPLACE FUNCTION public.case_withdrawal_chat(p_request uuid, p_limit integer DEFAULT 60)
 RETURNS TABLE (sender text, body text, sent_at timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -505,6 +521,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
       JOIN public.messages m ON m.conversation_id = v.id
      WHERE r.id = p_request AND m.content_type = 'text' AND m.content_text IS NOT NULL
        AND (m.sender_type = 'customer' OR (m.sender_type = 'agent' AND m.sender_id = c.coordinator_id))
+       AND v.personal_owner_id IS NULL
+       AND v.inbox_department IS DISTINCT FROM 'hr'
+       AND NOT EXISTS (SELECT 1 FROM public.whatsapp_config w
+                        WHERE w.id IN (v.channel_id, v.send_channel_id, m.channel_id) AND w.is_personal)
+       AND NOT EXISTS (SELECT 1 FROM public.hr_conversations h WHERE h.conversation_id = v.id)
+       AND NOT EXISTS (SELECT 1 FROM public.hr_lines l
+                        WHERE l.channel_id IN (v.channel_id, v.send_channel_id, m.channel_id))
      ORDER BY m.created_at DESC
      LIMIT greatest(1, least(coalesce(p_limit, 60), 200))) x
   ORDER BY x.sent_at
@@ -555,19 +578,59 @@ RETURNS void LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
   UPDATE public.case_withdrawal_requests x SET agent_error = left(p_error, 300), updated_at = now() WHERE x.id = p_request
 $$;
 
--- Workspaces whose 9 o'clock run is due now (Dubai) and not yet done today;
--- the call that marks a workspace is the one that runs it.
+-- The day a workspace's run is for, when it is due at p_local_now (Dubai
+-- wall clock), else NULL. Pure, so verify-case-withdrawals.sql can try it
+-- at any hour.
+CREATE OR REPLACE FUNCTION private.cwa_run_day(p_local_now timestamp, p_run_at time, p_last_run_on date)
+RETURNS date LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT d.run_day
+    FROM (SELECT CASE WHEN p_local_now >= p_local_now::date + p_run_at
+                      THEN p_local_now::date ELSE p_local_now::date - 1 END AS run_day) d
+   WHERE p_local_now < d.run_day + p_run_at + interval '3 hours'
+     AND (p_last_run_on IS NULL OR p_last_run_on < d.run_day)
+$$;
+REVOKE ALL ON FUNCTION private.cwa_run_day(timestamp, time, date) FROM PUBLIC, anon, authenticated, service_role;
+
+-- Workspaces whose run is due now (Dubai) and not done for its day. The
+-- run's day is today once run_at has passed, else yesterday (a 23:00 run
+-- may still be running after midnight); due within 3 hours of that day's
+-- run_at, compared as Dubai timestamps so a window past midnight works.
+-- The claim is a lease (claimed_at): a workspace whose run is under way is
+-- skipped for 30 minutes, after which a crashed run is claimed again.
+-- case_followup_finish_run marks the day done after the loop;
+-- case_followup_record is idempotent per case and day, so a re-run asks
+-- nothing twice.
 CREATE OR REPLACE FUNCTION public.case_followup_claim_runs()
 RETURNS TABLE (account_id uuid, idle_days integer, channel_id uuid, digest_user_id uuid, run_on date)
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+  WITH due AS (
+    SELECT s.account_id,
+           private.cwa_run_day(now() AT TIME ZONE 'Asia/Dubai', s.run_at, s.last_run_on) AS run_day
+      FROM public.case_followup_settings s
+     WHERE s.enabled
+       AND private.cwa_run_day(now() AT TIME ZONE 'Asia/Dubai', s.run_at, s.last_run_on) IS NOT NULL
+       AND (s.claimed_at IS NULL OR s.claimed_at < now() - interval '30 minutes')
+     FOR UPDATE OF s SKIP LOCKED
+  )
   UPDATE public.case_followup_settings s
-     SET last_run_on = (now() AT TIME ZONE 'Asia/Dubai')::date
-   WHERE s.enabled
-     AND (s.last_run_on IS NULL OR s.last_run_on < (now() AT TIME ZONE 'Asia/Dubai')::date)
-     AND (now() AT TIME ZONE 'Asia/Dubai')::time >= s.run_at
-     AND (now() AT TIME ZONE 'Asia/Dubai')::time < s.run_at + interval '3 hours'
-  RETURNING s.account_id, s.idle_days, s.channel_id, s.digest_user_id, s.last_run_on
+     SET claimed_at = now()
+    FROM due
+   WHERE s.account_id = due.account_id
+  RETURNING s.account_id, s.idle_days, s.channel_id, s.digest_user_id, due.run_day
 $$;
+
+-- The run for p_run_on finished: the day is done and the lease released.
+CREATE OR REPLACE FUNCTION public.case_followup_finish_run(p_account uuid, p_run_on date)
+RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_n integer;
+BEGIN
+  UPDATE public.case_followup_settings s
+     SET last_run_on = greatest(coalesce(s.last_run_on, p_run_on), p_run_on), claimed_at = NULL
+   WHERE s.account_id = p_account AND p_run_on IS NOT NULL;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  RETURN v_n = 1;
+END $$;
 
 -- Open cases to chase today: idle (no stage change since opening) for
 -- p_idle_days or more and not paused by an expected return day in the
@@ -695,7 +758,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
 $$;
 
 -- Compass's answer: applied (state applied) or refused (the error is kept,
--- the request stays submitted and is pulled again).
+-- the request stays submitted and is pulled again). A repeated "applied"
+-- for a request already applied is a success (the ack is idempotent).
 CREATE OR REPLACE FUNCTION public.case_withdrawal_mark_synced(p_account uuid, p_request uuid, p_ok boolean, p_error text)
 RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -708,6 +772,10 @@ BEGIN
          updated_at = now()
    WHERE x.id = p_request AND x.account_id = p_account AND x.state = 'submitted';
   GET DIAGNOSTICS v_n = ROW_COUNT;
+  IF v_n = 0 AND p_ok THEN
+    RETURN EXISTS (SELECT 1 FROM public.case_withdrawal_requests x
+                    WHERE x.id = p_request AND x.account_id = p_account AND x.state = 'applied');
+  END IF;
   RETURN v_n = 1;
 END $$;
 
@@ -721,7 +789,8 @@ REVOKE ALL ON FUNCTION
   public.case_followup_settings_get(uuid),
   public.case_withdrawal_agent_work(integer), public.case_withdrawal_chat(uuid, integer),
   public.case_withdrawal_agent_ask(uuid, text, jsonb), public.case_withdrawal_agent_error(uuid, text),
-  public.case_followup_claim_runs(), public.case_followup_due(uuid, integer, date),
+  public.case_followup_claim_runs(), public.case_followup_finish_run(uuid, date),
+  public.case_followup_due(uuid, integer, date),
   public.case_followup_contact(uuid, uuid, timestamptz),
   public.case_followup_record(uuid, uuid, date, integer, text, uuid, jsonb),
   public.case_questions_claim_notify(uuid, integer),
@@ -739,7 +808,8 @@ GRANT EXECUTE ON FUNCTION
   public.case_followup_settings_get(uuid),
   public.case_withdrawal_agent_work(integer), public.case_withdrawal_chat(uuid, integer),
   public.case_withdrawal_agent_ask(uuid, text, jsonb), public.case_withdrawal_agent_error(uuid, text),
-  public.case_followup_claim_runs(), public.case_followup_due(uuid, integer, date),
+  public.case_followup_claim_runs(), public.case_followup_finish_run(uuid, date),
+  public.case_followup_due(uuid, integer, date),
   public.case_followup_contact(uuid, uuid, timestamptz),
   public.case_followup_record(uuid, uuid, date, integer, text, uuid, jsonb),
   public.case_questions_claim_notify(uuid, integer),
