@@ -36,6 +36,12 @@ contract; `verify-edge-security.sql` asserts the SQL.
 - **API keys.** `requireApiKey` locks per client IP before the key lookup and
   answers the ordinary 429 `rate_limited`; it fails open, and is off when no
   client IP is known.
+- **A key that reads as its creator** (`cases:read`: `ctx.createdBy`)
+  re-applies every per-person gate the app's own route applies, not only
+  the SQL role function: the creator's profile in the KEY's workspace,
+  deactivation, and the department restriction (`assertSalesAccess` is
+  API-side, not RLS; `creatorSalesRestricted` in
+  `lib/api/v1/case-read.ts`).
 - **Client IP.** `clientIp` trusts only the header named by
   `EDGE_CLIENT_IP_HEADER` (`cf-connecting-ip`, `x-real-ip` or
   `x-forwarded-for`; unset means no IP) and, for `x-forwarded-for`,

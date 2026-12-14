@@ -50,6 +50,11 @@ operator doc is `docs/staff-alerts.md`.
   moment is at or after the rule's `updated_at`: a rule saved after
   today's check starts the next day.
 - **At most once per message.**
+  - `sendStaffAlert`'s idempotency key travels only as the gateway's
+    `Idempotency-Key`, which OpenWA honours and Whapi and Meta ignore. A
+    job that can repeat a send (a cron run claimed twice, a retry) needs
+    its own once-only claim in SQL; the key alone is not one (429's
+    digest: `case_followup_finish_run` answers true once).
   - A claimed send with no outcome after `sendingStaleMinutes` is failed
     `interrupted`, never resent.
   - An unclear gateway answer is failed `uncertain`.

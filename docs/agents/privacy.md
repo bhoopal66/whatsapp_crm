@@ -9,7 +9,10 @@ Port of package 033h-k. `docs/privacy.md` is the contract.
   exported) or NOT_PERSONAL. `data-map.test.ts` fails on a table in
   neither, and checks 221's export and 222's erase name every table the
   map says they cover: a new table joins the map, and the SQL if it is
-  personal.
+  personal. A table added after 221 that the map marks `exported` needs
+  an export function registered in `privacy_extensions` (229) whose body
+  names `public.<table>` (`registeredExtensions()` in the test reads
+  them), e.g. 428's `privacy_agent_proposals_export`.
 - **Export / erase / hold** (`privacy_subject_export`,
   `privacy_subject_erase`, `privacy_legal_hold_set`): owner/admin,
   active account, service role. Erase previews by running inside a
