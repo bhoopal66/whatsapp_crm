@@ -179,6 +179,11 @@ export async function GET(request: Request, { params }: Params) {
       managerIds,
       channelId: group.channel_id,
       ourRole: group.our_role,
+      // A group on a personal number (388) is sent in by the number's
+      // owner and their team leader, never by its creator or managers (it
+      // has none). Without it the owner's send box was blocked as
+      // 'not_allowed' while the send route itself let them in.
+      personalOwnerId: group.personal_owner_id,
     };
     const blocks: Record<string, GroupActionBlock | null> = {};
     for (const [action, adminOnly] of Object.entries(
@@ -189,6 +194,11 @@ export async function GET(request: Request, { params }: Params) {
         userId: ctx.userId,
         group: facts,
         adminOnly,
+        // Whether the caller leads a personal number's owner is a team
+        // lookup this route does not make: the database's answer above
+        // (whatsapp_group_can_manage) already includes it. It counts only
+        // on a personal-number group (canManageGroup).
+        leadsOwner: canManage,
       });
     }
     // Adding people is wider than managing (groupAddBlock).
