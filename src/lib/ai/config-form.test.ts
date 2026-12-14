@@ -13,6 +13,7 @@ import {
   embeddingsSwitchNeedsKey,
   emptyAiConfigForm,
   isAiConfigFormDirty,
+  ownerDraftChoices,
   switchAiProvider,
   switchEmbeddingsProvider,
   toggleSensitiveReply,
@@ -65,6 +66,7 @@ const other: { [K in keyof AiConfigFormValues]: AiConfigFormValues[K] } = {
   sensitiveReplyOn: true,
   sensitiveDataReply: 'careful',
   escalationMessage: 'Sorry to hear that.',
+  ownerDraftMinutes: 60,
 };
 
 describe('aiConfigFormFromResponse', () => {
@@ -667,5 +669,27 @@ describe('embeddings provider', () => {
       true
     );
     expect(embeddingsSwitchNeedsKey(removed, 'openrouter')).toBe(false);
+  });
+});
+
+describe('owner drafts (432)', () => {
+  it('loads the minutes, absent or null as off, and saves them back', () => {
+    const on = aiConfigFormFromResponse({ owner_draft_minutes: 30 });
+    expect(on.ownerDraftMinutes).toBe(30);
+    expect(aiConfigRequestBody(on).owner_draft_minutes).toBe(30);
+    for (const off of [
+      aiConfigFormFromResponse({ owner_draft_minutes: null }),
+      aiConfigFormFromResponse({}),
+      emptyAiConfigForm('openai'),
+    ]) {
+      expect(off.ownerDraftMinutes).toBeNull();
+      expect(aiConfigRequestBody(off).owner_draft_minutes).toBeNull();
+    }
+  });
+
+  it('offers off, 15, 30, 60 and 120, and a stored other value as itself', () => {
+    expect(ownerDraftChoices(null)).toEqual([null, 15, 30, 60, 120]);
+    expect(ownerDraftChoices(60)).toEqual([null, 15, 30, 60, 120]);
+    expect(ownerDraftChoices(45)).toEqual([null, 15, 30, 60, 120, 45]);
   });
 });

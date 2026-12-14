@@ -34,12 +34,23 @@ interface AiConfigRow {
   sensitive_data_reply?: string | null;
   embeddings_provider?: string | null;
   escalation_message?: string | null;
+  owner_draft_minutes?: number | null;
 }
 
 /** Migration 395's column; absent (a pre-395 database) or unknown =
  *  'openai', the column's default. */
 function embeddingsProviderOf(value: unknown): EmbeddingsProvider {
   return isEmbeddingsProvider(value) ? value : 'openai';
+}
+
+/** Migration 432's setting: an integer 5..1440, else null (off). */
+function ownerDraftMinutesOf(value: unknown): number | null {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 5 &&
+    value <= 1440
+    ? value
+    : null;
 }
 
 /** A tier model id, or null when unset/blank ("use `model`"). */
@@ -52,7 +63,8 @@ const CONFIG_COLUMNS_078 =
 const CONFIG_COLUMNS_079 = `${CONFIG_COLUMNS_078}, reply_on_all_numbers`;
 const CONFIG_COLUMNS_081 = `${CONFIG_COLUMNS_079}, answer_mode, approved_min_score, sensitive_data_reply`;
 const CONFIG_COLUMNS_395 = `${CONFIG_COLUMNS_081}, embeddings_provider`;
-const CONFIG_COLUMNS = `${CONFIG_COLUMNS_395}, escalation_message`;
+const CONFIG_COLUMNS_396 = `${CONFIG_COLUMNS_395}, escalation_message`;
+const CONFIG_COLUMNS = `${CONFIG_COLUMNS_396}, owner_draft_minutes`;
 
 /**
  * True when the read failed only because a column from `names` is not
@@ -95,9 +107,12 @@ export async function loadAiConfig(
       .eq('account_id', accountId)
       .maybeSingle();
   let { data, error } = await read(CONFIG_COLUMNS);
-  // Migration 396's column, then 395's, 081's and 079's: each step drops
-  // to the column list of the migration before it. A database missing
-  // both 395 and 396 names either column first; the steps cascade.
+  // Migration 432's column, then 396's, 395's, 081's and 079's: each step
+  // drops to the column list of the migration before it. A database
+  // missing several names any of them first; the steps cascade.
+  if (missingColumn(error, ['owner_draft_minutes'])) {
+    ({ data, error } = await read(CONFIG_COLUMNS_396));
+  }
   if (missingColumn(error, ['escalation_message'])) {
     ({ data, error } = await read(CONFIG_COLUMNS_395));
   }
@@ -210,6 +225,8 @@ export async function loadAiConfig(
       row.escalation_message.trim()
         ? row.escalation_message.trim()
         : null,
+    // Migration 432; absent (a pre-432 database) or out of range = off.
+    ownerDraftMinutes: ownerDraftMinutesOf(row.owner_draft_minutes),
   };
 }
 

@@ -75,6 +75,7 @@ const TYPE_ICON: Record<Notification['type'], typeof Bell> = {
   team_activity_unlock_request: ShieldAlert,
   team_activity_unlock_decided: ShieldAlert,
   ai_handoff: Bot,
+  ai_owner_draft: Bot,
   task_assigned: ListTodo,
   task_due: CalendarClock,
   chat_mention: AtSign,

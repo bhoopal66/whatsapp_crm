@@ -51,6 +51,7 @@ import {
 import {
   APPROVED_MIN_SCORE_RANGE,
   aiProviderHints,
+  ownerDraftChoices,
   toggleSensitiveReply,
   willHaveEmbeddingsKey,
 } from '@/lib/ai/config-form';
@@ -63,6 +64,7 @@ import type { AiConfigForm } from './use-ai-config-form';
 // Select can't use an empty-string item value: sentinels map to null.
 const HANDOFF_QUEUE = '__queue__';
 const RESUME_NEVER = '__never__';
+const OWNER_DRAFT_OFF = '__off__';
 
 const PROVIDER_LABEL: Record<AiProvider, string> = {
   openai: 'OpenAI',
@@ -456,6 +458,10 @@ export function AutoReplySection({
   const resumeChoices = AUTO_RESUME_CHOICES.includes(v.autoResumeMinutes)
     ? AUTO_RESUME_CHOICES
     : [...AUTO_RESUME_CHOICES, v.autoResumeMinutes];
+  const ownerDraftLabel = (minutes: number | null) =>
+    minutes === null
+      ? t('ownerDraftOff')
+      : t('ownerDraftMinutes', { count: minutes });
 
   // "Only on" always names one number: with no explicit route saved the
   // default number is preselected, and saving pins it (buildAiSavePlan).
@@ -847,6 +853,45 @@ export function AutoReplySection({
                     value={m === null ? RESUME_NEVER : String(m)}
                   >
                     {resumeLabel(m)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <Label htmlFor="ai-owner-draft">{t('ownerDraft')}</Label>
+              <p className="text-muted-foreground text-xs">
+                {t('ownerDraftDesc')}
+              </p>
+            </div>
+            <Select
+              value={
+                v.ownerDraftMinutes === null
+                  ? OWNER_DRAFT_OFF
+                  : String(v.ownerDraftMinutes)
+              }
+              onValueChange={(x) =>
+                set(
+                  'ownerDraftMinutes',
+                  !x || x === OWNER_DRAFT_OFF ? null : Number(x)
+                )
+              }
+              disabled={disabled}
+            >
+              <SelectTrigger id="ai-owner-draft" className="w-32">
+                <SelectValue>
+                  {ownerDraftLabel(v.ownerDraftMinutes)}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {ownerDraftChoices(v.ownerDraftMinutes).map((m) => (
+                  <SelectItem
+                    key={m ?? OWNER_DRAFT_OFF}
+                    value={m === null ? OWNER_DRAFT_OFF : String(m)}
+                  >
+                    {ownerDraftLabel(m)}
                   </SelectItem>
                 ))}
               </SelectContent>

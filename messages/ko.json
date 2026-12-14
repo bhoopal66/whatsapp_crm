@@ -3935,6 +3935,10 @@
       "autoResumeNever": "안 함",
       "autoResumeMinutes": "{count}분",
       "autoResumeHours": "{count}시간",
+      "ownerDraft": "채팅 담당자를 위한 답장 초안 작성",
+      "ownerDraftDesc": "담당자가 있는 채팅에서 고객이 이 시간만큼 기다리면, AI가 그 담당자가 보내거나 수정하거나 버릴 수 있는 초안을 작성합니다. 담당자 없이는 아무것도 보내지 않습니다.",
+      "ownerDraftOff": "끄기",
+      "ownerDraftMinutes": "{count}분",
       "guardrailRetry": "보류된 초안을 사람이 검토하기 전에 한 번 다시 쓰기",
       "guardrailRetryDesc": "AI 안전 검사가 초안을 보류하면 대형 모델이 검사 사유를 반영해 한 번 다시 씁니다. 그것도 보류되면 채팅은 보내기, 수정 또는 삭제할 수 있는 초안과 함께 사람에게 넘어갑니다.",
       "stale": "다른 사람이 이 설정을 변경했습니다. 설정을 다시 불러왔습니다."
@@ -9443,6 +9447,7 @@
       "response_escalated": "고객이 응답 목표의 두 배를 기다림",
       "response_unassigned": "담당자 없는 채팅이 목표를 넘겨 기다림",
       "ai_handoff": "AI가 채팅을 담당자에게 넘김",
+      "ai_owner_draft": "고객이 기다리는 내 채팅에 AI가 답장 초안을 작성함",
       "task_assigned": "나에게 작업이 배정됨",
       "task_due": "작업 마감",
       "call_missed": "부재중 전화",
@@ -15722,6 +15727,7 @@
     "brainTests": "채팅 테스트",
     "callReviews": "통화 평가",
     "staffAssistant": "직원 어시스턴트",
+    "ownerDrafts": "채팅 담당자용 초안",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {

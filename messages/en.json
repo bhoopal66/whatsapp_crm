@@ -3935,6 +3935,10 @@
       "autoResumeNever": "Never",
       "autoResumeMinutes": "{count} min",
       "autoResumeHours": "{count} h",
+      "ownerDraft": "Draft a reply for the chat's owner",
+      "ownerDraftDesc": "When a customer has waited this long in a chat a person owns, the AI writes a draft for that person to send, edit or discard. Nothing is sent without them.",
+      "ownerDraftOff": "Off",
+      "ownerDraftMinutes": "{count} min",
       "guardrailRetry": "Rewrite a held draft once before a person reviews it",
       "guardrailRetryDesc": "When the AI safety check holds a draft, the large model rewrites it once using the check's reasons. If that is held too, the chat goes to a person with the draft ready to send, edit or discard.",
       "stale": "Someone else changed these settings. They have been reloaded."
@@ -9443,6 +9447,7 @@
       "response_escalated": "A customer waits twice the response target",
       "response_unassigned": "An unassigned chat waits past the target",
       "ai_handoff": "The AI hands a chat to a person",
+      "ai_owner_draft": "The AI drafts a reply in a chat of mine where a customer is waiting",
       "task_assigned": "A task is assigned to me",
       "task_due": "A task is due",
       "call_missed": "Missed calls",
@@ -15722,6 +15727,7 @@
     "brainTests": "Chat tests",
     "callReviews": "Call reviews",
     "staffAssistant": "Staff assistant",
+    "ownerDrafts": "Drafts for chat owners",
     "callsAndCost": "{calls} · {cost}"
   },
   "ChatAssist": {

@@ -170,3 +170,25 @@ describe('parseAiAgentV2Settings approved answers (migration 081)', () => {
     ).toBe(true);
   });
 });
+
+describe('parseAiAgentV2Settings owner drafts (migration 432)', () => {
+  it('takes null (off) or 5..1440 whole minutes, and leaves it out when absent', () => {
+    for (const ok of [null, 5, 30, 1440]) {
+      expect(parseAiAgentV2Settings({ owner_draft_minutes: ok })).toEqual({
+        ok: true,
+        values: { owner_draft_minutes: ok },
+      });
+    }
+    expect(parseAiAgentV2Settings({})).toEqual({ ok: true, values: {} });
+  });
+
+  it('refuses what the CHECK would refuse, and a number sent as text', () => {
+    for (const bad of [4, 1441, 2.5, '30', -1, true]) {
+      const parsed = parseAiAgentV2Settings({ owner_draft_minutes: bad });
+      expect(parsed).toEqual({
+        ok: false,
+        error: expect.stringContaining('owner_draft_minutes'),
+      });
+    }
+  });
+});

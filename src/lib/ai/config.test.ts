@@ -439,3 +439,65 @@ describe('embeddings provider (395)', () => {
     ).toEqual({ key: 'plain:enc-emb', provider: 'openrouter', corrupt: false });
   });
 });
+
+describe('loadAiConfig owner drafts (migration 432)', () => {
+  const opts = { requireActive: false };
+
+  it('reads the minutes, absent or out of range as off', async () => {
+    for (const [stored, read] of [
+      [30, 30],
+      [1440, 1440],
+      [null, null],
+      [undefined, null],
+      [4, null],
+      [2.5, null],
+    ] as const) {
+      expect(
+        await loadAiConfig(
+          dbReturning({ ...ROW, owner_draft_minutes: stored }),
+          'acct',
+          opts
+        )
+      ).toMatchObject({ ownerDraftMinutes: read });
+    }
+  });
+
+  it('on a database without 432, drops only that column and reads off', async () => {
+    const selects: string[] = [];
+    const chain = {
+      from: () => chain,
+      select: (cols: string) => {
+        selects.push(cols);
+        return chain;
+      },
+      eq: () => chain,
+      maybeSingle: () =>
+        Promise.resolve(
+          selects.at(-1)!.includes('owner_draft_minutes')
+            ? {
+                data: null,
+                error: {
+                  code: '42703',
+                  message:
+                    'column ai_configs.owner_draft_minutes does not exist',
+                },
+              }
+            : {
+                data: { ...ROW, escalation_message: 'Sorry.' },
+                error: null,
+              }
+        ),
+    };
+    const config = await loadAiConfig(
+      chain as unknown as SupabaseClient,
+      'acct',
+      opts
+    );
+    expect(selects).toHaveLength(2);
+    expect(selects[1]).toContain('escalation_message');
+    expect(config).toMatchObject({
+      ownerDraftMinutes: null,
+      escalationMessage: 'Sorry.',
+    });
+  });
+});

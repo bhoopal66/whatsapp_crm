@@ -414,3 +414,28 @@ describe('the embeddings provider', () => {
     expect(table.row?.embeddings_api_key).toBe(theirs);
   });
 });
+
+describe('the owner-draft wait (432)', () => {
+  it('saves the minutes, and null to switch it off', async () => {
+    const { table, client } = settingsTable(STORED);
+    ctx.client = client;
+    expect(
+      (await save({ expectedUpdatedAt: 'v2', owner_draft_minutes: 30 })).status
+    ).toBe(200);
+    expect(table.row?.owner_draft_minutes).toBe(30);
+    const next = table.row?.updated_at;
+    expect(
+      (await save({ expectedUpdatedAt: next, owner_draft_minutes: null }))
+        .status
+    ).toBe(200);
+    expect(table.row?.owner_draft_minutes).toBeNull();
+  });
+
+  it('refuses minutes the database would refuse, and writes nothing', async () => {
+    const { table, client } = settingsTable(STORED);
+    ctx.client = client;
+    const res = await save({ expectedUpdatedAt: 'v2', owner_draft_minutes: 4 });
+    expect(res.status).toBe(400);
+    expect(table.writes).toEqual([]);
+  });
+});

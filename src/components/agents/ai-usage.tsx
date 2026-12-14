@@ -15,6 +15,7 @@ import {
   AudioLines,
   ClipboardCheck,
   Command,
+  UserPen,
   FlaskConical,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
@@ -76,6 +77,9 @@ interface UsageResponse {
     // The staff assistant in the command bar (migration 420); absent
     // from older servers.
     staff_assist?: { calls: number; tokens: number };
+    // Drafts for a chat's owner after the customer has waited (migration
+    // 432); absent from older servers.
+    owner_draft?: { calls: number; tokens: number };
   };
   by_model: {
     model: string;
@@ -267,6 +271,13 @@ export function AiUsageCard() {
                   data.by_mode.staff_assist?.tokens ?? 0
                 )}
                 icon={Command}
+              />
+              <Stat
+                label={t('ownerDrafts')}
+                value={formatCompactNumber(
+                  data.by_mode.owner_draft?.tokens ?? 0
+                )}
+                icon={UserPen}
               />
             </div>
 

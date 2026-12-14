@@ -18,6 +18,7 @@ describe('notificationTarget', () => {
   it.each([
     'conversation_assigned',
     'ai_handoff',
+    'ai_owner_draft',
     'conversation_shared',
     'insight_attention',
     'response_target_missed',

@@ -55,6 +55,27 @@ export interface AiConfigFormValues {
   sensitiveDataReply: string;
   /** '' = a keyword hand-over sends the hand-off message (396). */
   escalationMessage: string;
+  /** null = off; else minutes a customer waits before the chat's owner
+   *  gets an AI draft (432). */
+  ownerDraftMinutes: number | null;
+}
+
+/** The owner-draft waits the settings offer (432); null = off. */
+export const OWNER_DRAFT_CHOICES: readonly (number | null)[] = [
+  null,
+  15,
+  30,
+  60,
+  120,
+];
+
+/** The choices to show: a stored value that is not one shows as itself. */
+export function ownerDraftChoices(
+  current: number | null
+): readonly (number | null)[] {
+  return OWNER_DRAFT_CHOICES.includes(current)
+    ? OWNER_DRAFT_CHOICES
+    : [...OWNER_DRAFT_CHOICES, current];
 }
 
 export const APPROVED_MIN_SCORE_RANGE = { min: 0.5, max: 0.99 } as const;
@@ -118,6 +139,7 @@ export function emptyAiConfigForm(
     sensitiveReplyOn: false,
     sensitiveDataReply: '',
     escalationMessage: '',
+    ownerDraftMinutes: null,
   };
 }
 
@@ -179,6 +201,10 @@ export function aiConfigFormFromResponse(data: Row): AiConfigFormValues {
       data.sensitive_data_reply.trim() !== '',
     sensitiveDataReply: str(data.sensitive_data_reply),
     escalationMessage: str(data.escalation_message),
+    ownerDraftMinutes:
+      typeof data.owner_draft_minutes === 'number'
+        ? data.owner_draft_minutes
+        : null,
   };
 }
 
@@ -436,6 +462,7 @@ export function aiConfigRequestBody(values: AiConfigFormValues) {
       ? values.sensitiveDataReply.trim() || null
       : null,
     escalation_message: values.escalationMessage.trim() || null,
+    owner_draft_minutes: values.ownerDraftMinutes,
   };
 }
 

@@ -151,6 +151,13 @@ export interface AiConfig {
    * `handoffMessage`. `null` (or absent) = the hand-off message.
    */
   escalationMessage?: string | null;
+  /**
+   * Migration 432: minutes a customer waits, from their first unanswered
+   * message, in a chat a person owns before the AI writes that person a
+   * draft to send, edit or discard (5..1440). `null` (or a database
+   * without the column) = off.
+   */
+  ownerDraftMinutes: number | null;
 }
 
 /** A single conversation turn in the shape both providers accept. */
