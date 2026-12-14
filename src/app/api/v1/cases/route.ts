@@ -28,8 +28,13 @@ import {
   serializeCase,
   serializeCaseRow,
 } from '@/lib/api/v1/cases';
-import { NO_CREATOR } from '@/lib/api/v1/case-read';
-import { contactCaseIds, readCaseForKey } from '@/lib/api/v1/case-read';
+import {
+  DEPARTMENT_RESTRICTED,
+  NO_CREATOR,
+  contactCaseIds,
+  creatorSalesRestricted,
+  readCaseForKey,
+} from '@/lib/api/v1/case-read';
 import { caseInbox } from '@/lib/cases/server';
 import { CaseInboxRefusedError } from '@/lib/cases/inbox';
 
@@ -38,6 +43,8 @@ export async function GET(request: Request) {
     const ctx = await requireApiKey(request, 'cases:read');
     if (!ctx.createdBy) return fail('forbidden', NO_CREATOR, 403);
     const reader = { accountId: ctx.accountId, userId: ctx.createdBy };
+    if (await creatorSalesRestricted(ctx.supabase, reader))
+      return fail('forbidden', DEPARTMENT_RESTRICTED, 403);
     const url = new URL(request.url);
     const parsed = parseCaseFilters(url.searchParams);
     if (!parsed.ok) return fail('bad_request', parsed.message, 400);

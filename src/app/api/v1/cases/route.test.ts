@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   inboxList: vi.fn(),
   readCaseForKey: vi.fn(),
   contactCaseIds: vi.fn(),
+  restricted: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/api-context', () => ({ requireApiKey: m.requireApiKey }));
@@ -18,6 +19,7 @@ vi.mock('@/lib/api/v1/case-read', async (orig) => ({
   ...(await orig<typeof import('@/lib/api/v1/case-read')>()),
   readCaseForKey: m.readCaseForKey,
   contactCaseIds: m.contactCaseIds,
+  creatorSalesRestricted: m.restricted,
 }));
 vi.mock('@/lib/api/v1/deals', () => ({
   loadPeople: async () => ({
@@ -75,6 +77,7 @@ beforeEach(() => {
     supabase: {},
   });
   m.inboxList.mockResolvedValue({ rows: [inboxRow], nextCursor: null });
+  m.restricted.mockResolvedValue(false);
 });
 
 describe('GET /api/v1/cases', () => {
@@ -133,6 +136,21 @@ describe('GET /api/v1/cases', () => {
     const res = await list();
     expect(res.status).toBe(403);
     expect(m.inboxList).not.toHaveBeenCalled();
+  });
+
+  it('refuses a creator whose department is kept out of cases, reading nothing', async () => {
+    m.restricted.mockResolvedValue(true);
+    const res = await list();
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.code).toBe('forbidden');
+    expect(m.restricted).toHaveBeenCalledWith(
+      {},
+      { accountId: 'acct', userId: CREATOR }
+    );
+    expect(m.inboxList).not.toHaveBeenCalled();
+    expect((await list(`?contact_id=${K}`)).status).toBe(403);
+    expect(m.contactCaseIds).not.toHaveBeenCalled();
+    expect(m.readCaseForKey).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -212,6 +230,16 @@ describe('GET /api/v1/cases/{id}', () => {
   it('refuses a key whose creator was removed', async () => {
     m.requireApiKey.mockResolvedValue({ accountId: 'acct', createdBy: null });
     expect((await one(CASE)).status).toBe(403);
+    expect(m.readCaseForKey).not.toHaveBeenCalled();
+  });
+
+  it('refuses a creator whose department is kept out of cases, reading nothing', async () => {
+    m.restricted.mockResolvedValue(true);
+    expect((await one(CASE)).status).toBe(403);
+    expect(m.restricted).toHaveBeenCalledWith(
+      {},
+      { accountId: 'acct', userId: CREATOR }
+    );
     expect(m.readCaseForKey).not.toHaveBeenCalled();
   });
 });

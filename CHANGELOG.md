@@ -51,7 +51,7 @@ and polish.
 ### Added: bank application cases for the sales plugin, through the public API and the MCP server
 
 - `GET /api/v1/cases` lists cases (bank, product, amount, stage, open or closed, agent, SLA, how many required documents are missing), open only unless `include_closed=true`, filtered by bank, stage, agent or `documents_missing`; with `contact_id`, a customer's cases in full. `GET /api/v1/cases/{id}` adds the outcome and the document checklist: which required documents are still missing.
-- A new **`cases:read`** scope. **A key reads cases as the member who created it**: only the cases that person can open in the app today, through the case screens' own reads. A key whose creator was removed reads none. Never notes, the bank contact log, document files or the audit trail.
+- A new **`cases:read`** scope. **A key reads cases as the member who created it**: only the cases that person can open in the app today, through the case screens' own reads. A key whose creator was removed reads none, and neither does one whose creator's department is kept out of the sales areas (as the case screens refuse them). Never notes, the bank contact log, document files or the audit trail.
 - The MCP server (0.13.0) gains `list_cases` and `get_case`. In the `taamul-sales` plugin, **forecast**, **pipeline-review**, **deal-signals** and **win-loss-review** count bank applications as well as deals (Approved waiting for funding, Funded, Unfunded), and **account-context** and **call-prep** show a customer's case and its missing documents.
 - No migration. A key cannot gain a scope: create a new key with `cases:read`.
 
