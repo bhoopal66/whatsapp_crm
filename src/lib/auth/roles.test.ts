@@ -37,6 +37,7 @@ import {
   isBankGuest,
   isAccountRole,
   roleRank,
+  canDismissAnyChangeCheck,
 } from './roles';
 
 describe('roleRank', () => {
@@ -119,6 +120,15 @@ describe('capability predicates', () => {
     expect(canManageMembers('admin')).toBe(true);
     expect(canManageMembers('agent')).toBe(false);
     expect(canManageMembers('viewer')).toBe(false);
+  });
+
+  it('canDismissAnyChangeCheck: admin+ only', () => {
+    expect(canDismissAnyChangeCheck('owner')).toBe(true);
+    expect(canDismissAnyChangeCheck('admin')).toBe(true);
+    expect(canDismissAnyChangeCheck('team_leader')).toBe(false);
+    expect(canDismissAnyChangeCheck('agent')).toBe(false);
+    expect(canDismissAnyChangeCheck('viewer')).toBe(false);
+    expect(canDismissAnyChangeCheck('bank_guest')).toBe(false);
   });
 
   it('canEditSettings: admin+ only', () => {

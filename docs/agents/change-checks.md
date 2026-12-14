@@ -88,6 +88,14 @@ customer text goes anywhere (the owner's decision, 2026-12-13).
   counted in `failed` and logged by id only. The resolve pass re-reads up
   to 2,000 open findings (newest first) and sets `resolved` with a
   compare-and-set on `status = 'open'`.
+- **The case page strip** (`ChangeChecksStrip` on the Overview tab,
+  `view.ts`): `GET /api/cases/[id]/change-checks` and `POST
+  /api/cases/[id]/change-checks/[findingId]/dismiss`, both after
+  `loadCaseForCaller` (ACTIVE workspace), both on the caller's RLS client,
+  never the service role: the select policy decides who sees what and the
+  RPC who dismisses (42501 → 403, 55000 RESOLVED → 409, 22023 → 400).
+  Open findings plus 30 days of closed ones, capped; `canDismiss` is a UI
+  hint. Renders nothing with no findings; shows no text but evidence.
 - The bell type is in `PUSH_KINDS` (group "Team & system"; labels in
   `messages/*.json` → `PushSettings.kinds`). Operator doc:
   `docs/change-checks.md`.

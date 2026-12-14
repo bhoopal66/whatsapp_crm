@@ -504,3 +504,12 @@ export function canSetHrLines(role: AccountRole): boolean {
 export function canReceiveBroadcastReplies(role: AccountRole): boolean {
   return hasMinRole(role, 'agent');
 }
+
+/**
+ * Owner / admin: dismiss any open change-check finding in the workspace
+ * (`change_check_dismiss`, migration 427); the maker and the checker may
+ * dismiss their own. UI only: the RPC decides.
+ */
+export function canDismissAnyChangeCheck(role: AccountRole): boolean {
+  return hasMinRole(role, 'admin');
+}
