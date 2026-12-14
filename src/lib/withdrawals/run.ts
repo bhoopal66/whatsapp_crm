@@ -270,88 +270,103 @@ export async function runDailyFollowups(
   let digests = 0;
   for (const run of runs ?? []) {
     const day = String(run.run_on);
-    const due = await rpc<DueRow[]>(admin, 'case_followup_due', {
-      p_account: run.account_id,
-      p_idle_days: run.idle_days,
-      p_today: day,
-    });
-    const digest: DigestRow[] = [];
-    for (const d of due ?? []) {
-      try {
-        const since = new Date(
-          deps.now().getTime() - Math.max(d.idle_days, 1) * 86_400_000
-        );
-        const contact = (
-          await rpc<
-            Array<{
-              kind: ContactKind;
-              call_id: string | null;
-              at: string | null;
-            }>
-          >(admin, 'case_followup_contact', {
-            p_account: run.account_id,
-            p_contact: d.contact_id,
-            p_since: since.toISOString(),
-          })
-        )?.[0] ?? { kind: 'none' as const, call_id: null, at: null };
-        const c: DueCase = {
-          caseId: d.case_id,
-          agentId: d.agent_id,
-          leaderId: d.leader_id,
-          submissionRef: d.submission_ref,
-          bankCode: d.bank_code,
-          idleDays: d.idle_days,
-          returningToday: d.returning_today,
-        };
-        await rpc(admin, 'case_followup_record', {
-          p_account: run.account_id,
-          p_case: d.case_id,
-          p_day: day,
-          p_idle: d.idle_days,
-          p_kind: contact.kind,
-          p_call: contact.call_id,
-          p_questions: dailyQuestions(c, {
-            kind: contact.kind,
-            at: contact.at,
-          }),
-        });
-        checked += 1;
-        digest.push({
-          label: caseLabel(c),
-          idleDays: d.idle_days,
-          contact: contact.kind,
-          returningToday: d.returning_today,
-        });
-      } catch (err) {
-        console.error(
-          '[withdrawals] follow-up check failed:',
-          d.case_id,
-          err instanceof Error ? err.message.slice(0, 200) : 'error'
-        );
-      }
-    }
-    // Only now is the day done: a run that crashed above is claimed again
-    // once its lease runs out (case_followup_claim_runs). Only the run that
-    // marked the day sends the digest: one that outlived its lease and was
-    // claimed again finishes twice, and the staff-alert key dedupes on
-    // OpenWA alone.
-    const firstToFinish = await rpc<boolean>(
-      admin,
-      'case_followup_finish_run',
-      {
+    // One workspace failing must not stall the others, already leased.
+    try {
+      const due = await rpc<DueRow[]>(admin, 'case_followup_due', {
         p_account: run.account_id,
-        p_run_on: day,
-      }
-    );
-    if (firstToFinish === true && run.digest_user_id && run.channel_id) {
-      const sent = await sendToMember(admin, deps, {
-        accountId: run.account_id,
-        channelId: run.channel_id,
-        userId: run.digest_user_id,
-        text: digestMessage(day, digest),
-        key: `case-followup-digest:${run.account_id}:${day}`,
+        p_idle_days: run.idle_days,
+        p_today: day,
       });
-      if (sent) digests += 1;
+      const digest: DigestRow[] = [];
+      let ranHere = 0;
+      for (const d of due ?? []) {
+        try {
+          const since = new Date(
+            deps.now().getTime() - Math.max(d.idle_days, 1) * 86_400_000
+          );
+          const contact = (
+            await rpc<
+              Array<{
+                kind: ContactKind;
+                call_id: string | null;
+                at: string | null;
+              }>
+            >(admin, 'case_followup_contact', {
+              p_account: run.account_id,
+              p_contact: d.contact_id,
+              p_since: since.toISOString(),
+            })
+          )?.[0] ?? { kind: 'none' as const, call_id: null, at: null };
+          const c: DueCase = {
+            caseId: d.case_id,
+            agentId: d.agent_id,
+            leaderId: d.leader_id,
+            submissionRef: d.submission_ref,
+            bankCode: d.bank_code,
+            idleDays: d.idle_days,
+            returningToday: d.returning_today,
+          };
+          await rpc(admin, 'case_followup_record', {
+            p_account: run.account_id,
+            p_case: d.case_id,
+            p_day: day,
+            p_idle: d.idle_days,
+            p_kind: contact.kind,
+            p_call: contact.call_id,
+            p_questions: dailyQuestions(c, {
+              kind: contact.kind,
+              at: contact.at,
+            }),
+          });
+          ranHere += 1;
+          digest.push({
+            label: caseLabel(c),
+            idleDays: d.idle_days,
+            contact: contact.kind,
+            returningToday: d.returning_today,
+          });
+        } catch (err) {
+          console.error(
+            '[withdrawals] follow-up check failed:',
+            d.case_id,
+            err instanceof Error ? err.message.slice(0, 200) : 'error'
+          );
+        }
+      }
+      // Every case failed: the day is not done. Leave the lease to lapse so
+      // the next claim retries it.
+      if ((due ?? []).length > 0 && ranHere === 0) continue;
+      checked += ranHere;
+      // Only now is the day done: a run that crashed above is claimed again
+      // once its lease runs out (case_followup_claim_runs). Only the run that
+      // marked the day sends the digest: one that outlived its lease and was
+      // claimed again finishes twice, and the staff-alert key dedupes on
+      // OpenWA alone.
+      const firstToFinish = await rpc<boolean>(
+        admin,
+        'case_followup_finish_run',
+        {
+          p_account: run.account_id,
+          p_run_on: day,
+        }
+      );
+      if (firstToFinish === true && run.digest_user_id && run.channel_id) {
+        const sent = await sendToMember(admin, deps, {
+          accountId: run.account_id,
+          channelId: run.channel_id,
+          userId: run.digest_user_id,
+          text: digestMessage(day, digest),
+          key: `case-followup-digest:${run.account_id}:${day}`,
+          day,
+        });
+        if (sent) digests += 1;
+      }
+    } catch (err) {
+      console.error(
+        '[withdrawals] follow-up run failed:',
+        run.account_id,
+        err instanceof Error ? err.message.slice(0, 200) : 'error'
+      );
     }
   }
   return { workspaces: runs?.length ?? 0, checked, digests };
@@ -382,6 +397,8 @@ async function sendToMember(
     key: string;
     phone?: string | null;
     name?: string | null;
+    /** The date the message carries; the send day when omitted. */
+    day?: string;
   }
 ): Promise<boolean> {
   let phone = args.phone ?? null;
@@ -412,7 +429,7 @@ async function sendToMember(
     phone,
     messageText: args.text,
     templateParams: [],
-    vars: vars(name ?? '', dubaiDay(deps.now())),
+    vars: vars(name ?? '', args.day ?? dubaiDay(deps.now())),
     idempotencyKey: args.key,
   });
   if (out.outcome !== 'sent')
