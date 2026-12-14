@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "431_case_agents.sql", "tables": 348 },
+  "source": { "lastMigration": "432_ai_owner_drafts.sql", "tables": 348 },
   "domains": [
     {
       "id": "tenancy",
@@ -2917,7 +2917,8 @@
         { "name": "approved_min_score", "type": "real" },
         { "name": "sensitive_data_reply", "type": "text" },
         { "name": "embeddings_provider", "type": "text" },
-        { "name": "escalation_message", "type": "text" }
+        { "name": "escalation_message", "type": "text" },
+        { "name": "owner_draft_minutes", "type": "integer" }
       ]
     },
     {
@@ -5289,7 +5290,8 @@
         { "name": "insight_attention_reason", "type": "text" },
         { "name": "personal_owner_id", "type": "uuid", "references": "auth.users.id" },
         { "name": "inbox_department", "type": "text" },
-        { "name": "customer_waiting_since", "type": "timestamptz" }
+        { "name": "customer_waiting_since", "type": "timestamptz" },
+        { "name": "ai_pending_draft_source", "type": "text" }
       ]
     },
     {
