@@ -66,7 +66,10 @@ The second call answers a `token` (it starts with `vxa_`), shown once.
    you run automations); it refreshes live bots every 2 minutes.
 
 The CRM server must reach the Vexa address. The key is encrypted by the app
-(`ENCRYPTION_KEY`) and is never sent back to a browser.
+(`ENCRYPTION_KEY`) and is never sent back to a browser. The key belongs to the
+address it was entered with: saving a new address without typing the key
+again removes the saved key, so the key is never sent to a server it was not
+entered for. Enter the key again whenever you change the address.
 
 ## Good to know
 

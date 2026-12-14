@@ -16193,6 +16193,7 @@
       "apiKey": "API 키",
       "keyHint": "Vexa 서버의 사용자 키(vxa_로 시작).",
       "keySaved": "저장된 키가 있습니다. 바꾸려면 새 키를 입력하세요.",
+      "keyDropsOnNewAddress": "새 서버 주소를 저장하면 저장된 키가 삭제됩니다. 키를 다시 입력하세요.",
       "keySavedPlaceholder": "저장됨 — 바꾸려면 입력",
       "removeKey": "키 삭제",
       "keyRemoved": "키를 삭제했습니다",
