@@ -16,7 +16,10 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   (`questions.test.ts` reads the migration): change both.
 - **Who:** ask / submit = case role coordinator, admin, super_admin;
   decide = team_lead (of the case's agent), admin, super_admin, never the
-  asker (`SAME_PERSON`); answer = only the person asked; abroad date = agent,
+  asker (`SAME_PERSON`) and never the case's own `agent_id` or
+  `coordinator_id`, whatever their role (`OWN_CASE`, 403); answer = only
+  the person asked, while they can still read the case (else
+  `QUESTION_NOT_FOUND`); abroad date = agent,
   team_lead, admins; call verification = team_lead, admins. Roles come from
   `case_role`, live.
 - **Writers.** Tables are FORCE RLS with no client grant. People's writes
@@ -30,7 +33,11 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   (`case_withdrawal_agent_ask`, `case_followup_record`), sends staff
   WhatsApps and the digest. No customer is contacted, no stage changes.
   The interview chat is `case_withdrawal_chat` (customer + coordinator
-  text, 60 messages), **redacted** with `redact()`; any refusal falls back
+  text, 60 messages), **redacted** with `redact()`. It never includes a
+  personal chat (`personal_owner_id`, or an `is_personal` number on the
+  chat or the message), an HR chat (`hr_conversations` row, HR line) or a
+  chat in any department inbox other than sales: the sales bot's rule
+  (`lib/ai/not-sales-chat.ts`); change both. Any refusal falls back
   to `fallbackCoordinatorQuestions()` (fail closed). The model call uses
   purpose `case_withdrawal_interview` through `generateReply`, only with
   the AI master switch on (`requireActive: true`; off = fixed questions),
@@ -40,8 +47,16 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
 - **Moves:** answering the last feedback question moves feedback →
   awaiting_leader in SQL; interview → feedback happens only when the agent
   writes the feedback questions (one transaction).
-- **Daily run:** `case_followup_claim_runs` marks a workspace once a day,
-  within 3 h after `run_at` (Dubai). `case_followup_due` = open cases
+- **Daily run:** the run's day (`private.cwa_run_day`, Dubai wall clock)
+  is today once `run_at` has passed, else yesterday (a late `run_at` runs
+  past midnight); due until that day's `run_at` + 3 h, unless
+  `last_run_on` already holds it. `case_followup_claim_runs` takes a
+  30-minute lease (`claimed_at`, `FOR UPDATE SKIP LOCKED`): a workspace
+  under lease is skipped, a lapsed one (a crashed run) is claimed again.
+  After the loop `run.ts` calls `case_followup_finish_run`, which sets
+  `last_run_on`, clears the lease and answers true only for the call that
+  marked the day; the digest is sent only on true (its staff-alert key
+  dedupes on OpenWA alone), so at most once per workspace and day. `case_followup_due` = open cases
   without a live request, idle ≥ `idle_days` since opening or the last
   stage change, not paused by a future `expected_return_on`, plus those
   whose return day is today. `case_followup_record` is idempotent per case

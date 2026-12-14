@@ -2280,3 +2280,16 @@ jobs:
       # people only, never a bank guest or another workspace. Rolled back.
       - name: Verify agent work (428)
         run: supabase db query --local --file supabase/ci/verify-agent-work.sql
+
+      # Migration 429: customer withdrawals and the daily follow-up. The
+      # interview chat holds a sales chat's customer and coordinator text,
+      # never a personal chat, a personal number, an HR chat or line, or
+      # any inbox other than sales; the run day is today after run_at,
+      # else yesterday, due 3 hours, once; a claim is a 30-minute lease
+      # and finish_run marks the day (true once); someone taken off the
+      # case cannot answer; neither the opener nor the case's own RO or
+      # coordinator decides; a repeated applied ack succeeds; the tables
+      # are FORCE RLS with no client grant and every function is the
+      # service role's only. Rolled back.
+      - name: Verify case withdrawals (429)
+        run: supabase db query --local --file supabase/ci/verify-case-withdrawals.sql

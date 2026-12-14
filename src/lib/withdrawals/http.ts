@@ -51,7 +51,8 @@ export function check(
 
 export function refusalStatus(code: RefusalCode): number {
   if (NOT_FOUND_CODES.includes(code)) return 404;
-  if (code === 'NOT_ALLOWED' || code === 'SAME_PERSON') return 403;
+  if (code === 'NOT_ALLOWED' || code === 'SAME_PERSON' || code === 'OWN_CASE')
+    return 403;
   if (
     code === 'ALREADY_OPEN' ||
     code === 'ALREADY_ANSWERED' ||
