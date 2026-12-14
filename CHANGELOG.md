@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Added: the bank pack agent (**Migration required: 432**)
+
+- **A new case agent, Bank pack, proposes building a case's bank file** on Agent work, every 5 minutes: when an open case in **Review** passes its Ready check (every required document passed and still valid for the bank, and, with the case file reviewer on, a person's sign-off) and has no case file yet, it proposes "Build the case file" to the case's coordinator while they still hold that bank, else to the case's team leader. Approving builds the one PDF (cover, index and every passed document) as you, exactly as the case page's build does, with the same rules on who may build and when. The file is stored on the case and **never sent anywhere**: you or Compass still submit it. It leaves alone a closed case and one with a withdrawal under way, proposes once per case until the case changes (a new stage entry or a newly passed file), and a ready case with no coordinator or team leader who could build it gets no proposal. No AI is used.
+- **Settings → AI → Agent tools → Case agents** has a **Bank pack** switch (on by default). A new agent tool, `case_file_build` (build the case file), is listed with its level.
+- **Migration required:** `432_bank_pack_agent.sql` (apply after 431, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds `bank_pack` to the agents' switches and `agent_bank_pack_cases` (service role only). It restates 431's `agent_keys()`: if you ever re-apply 431, apply 432 again after it.
+
 ### Added: the first case agents (**Migration required: 431**)
 
 - **Two case agents now propose work on Agent work**, every 5 minutes, for the case's agent (else its coordinator) to approve. **Missing documents:** when the change checker finds a case moved to Approved or Funded with checklist documents still missing, it proposes one internal task per document still missing ("Collect Passport copy"). **SLA at risk:** when a running SLA timer has less than a quarter of its time left, it proposes a task "Act before the SLA is missed: customer reply", due when the timer is. Approving creates the task on the case, as you. They never message a customer, move a stage or touch a closed case or one with a withdrawal under way; they skip a document that already has an open task (the case's own or the desk's), never propose the same thing twice for the same finding or timer, and keep at most 3 open proposals per case each. No AI is used.

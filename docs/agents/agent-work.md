@@ -300,6 +300,59 @@ notes. Built in two parts, one PR each.
   `QUEUE_EXECUTABLE` handler module imports the deal-room send path or
   a team-chat post function.
 
+### Phase 3a as built (432)
+
+- `case_file_build` (`lib/case-assist/tools.ts`): `{caseId}`, exact keys.
+  The handler loads the case as `POST /api/cases/[id]/build` does
+  (`loadCaseForCaller`, no write flag: 182's gate decides who builds),
+  refuses a live withdrawal request (`hasLiveWithdrawal`: `refused`), then
+  calls `assembleCaseFile` with the approver as `actor` and the service
+  role's storage. It returns `{buildId, version}` (never the object
+  path); result row `case_file_builds`. 182's refusals are its error
+  codes, lower case in the handler and upper case on the proposal
+  (`BUILD_REFUSAL_CODES`: `NOT_ALLOWED`, `CASE_CLOSED`, `FILE_NOT_READY`,
+  `READY_CHECK_FAILED`, `BUILD_INVALID`, `BUILD_STALE`, `BUILD_TOO_LARGE`,
+  `FORM_NOT_FLATTENED`, `FILE_INTEGRITY`); `CASE_NOT_FOUND` is
+  `NOT_FOUND`, `STORAGE_UNAVAILABLE` `FAILED`, any other 182 refusal
+  `REFUSED`. `CASE_ASSIST_ERROR_CODES` (handlers.ts) is the one list
+  `runApprovedProposal` reads. The case Assistant's model never proposes
+  it (`actions.ts` plans stage moves and notes only), so the panel's run
+  route never sees these codes.
+- `432_bank_pack_agent.sql`: `agent_keys()` and the CHECK gain
+  `bank_pack` (restates 431's `agent_keys()`: apply in order, once; a
+  re-run of 431 drops the key, which turns the agent off, until 432 runs
+  again). `agent_bank_pack_cases(account, now, limit)` (service role,
+  SECURITY DEFINER, applied as a superuser or BYPASSRLS role): open
+  cases in stage `Review`, no `ready` build, no live withdrawal request,
+  `case_file_ready` and `desk_case_ready_eval(...).ready` (applied to
+  every case, desk or not, so with the reviewer on a sign-off is
+  needed); per row the bank code, `since` = latest of the case's
+  opening, its last entry into its stage and its newest passed file, and
+  the assignee: the coordinator while `case_holds_bank` and their
+  `case_role` is a builder (coordinator, team_lead, admin, super_admin),
+  else the lowest-id leader of a team the case's agent is in whose
+  `case_role` is a builder, else NULL. Oldest case first, at most
+  `TRIGGER_MAX` per workspace. `verify-bank-pack-agent.sql`.
+- `agents/bank-pack.ts` (`planBankPack`): a NULL assignee is counted
+  (`unassigned`), never planned; the reason is "The case file is ready
+  to build for <bank code>." (the code only when it matches 122's
+  `case_banks_code_check`). `screenCandidates` is generic over the two
+  agent tools; a candidate may carry its `assignee`, which
+  `proposeCaseAction` takes instead of the case's agent/coordinator and
+  still checks as live staff, at least an agent (a named person who is
+  not is `NO_ASSIGNEE`, never someone else). The runner reads
+  `agent_bank_pack_cases` with the other triggers, does not read case
+  tasks for this agent, and the summary gains `unassigned` (the cron
+  logs a run with any).
+- Guest guard (`lib/agent-work/guest-guard.test.ts`): finds every module
+  that defines a `QUEUE_EXECUTABLE` tool's handler (`<tool>: async`
+  under `src/lib`) and fails if one imports `lib/deal-rooms/operations`
+  or `lib/automations/team-chat-post`, or names `sendRoomMessage` or a
+  `chat_post_*` RPC. Direct imports only: the handler module's own
+  wiring (`lib/cases/server` → … → the automations engine) reaches
+  team-chat-post transitively today, so a transitive walk would fail on
+  code no queue tool calls.
+
 ### Phase 3b (next PR): deal room summaries and staff updates
 
 A deal room summary needs AI over the group's messages (customer and

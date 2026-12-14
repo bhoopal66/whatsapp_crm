@@ -55,8 +55,9 @@ available.
 
 ## Case agents
 
-Two rule-based agents (no AI) run every 5 minutes from the automations
-cron and only propose internal case tasks:
+Three rule-based agents (no AI) run every 5 minutes from the automations
+cron and only propose: two propose internal case tasks, one a case file
+build:
 
 - **Missing documents** (`missing_docs`): for each open change-check
   finding "stage reached with documents missing", one task per document
@@ -64,20 +65,34 @@ cron and only propose internal case tasks:
 - **SLA at risk** (`sla_risk`): for each running SLA timer with less than
   a quarter of its time left (and not yet out), one task "Act before the
   SLA is missed: <timer>", due when the timer is.
+- **Bank pack** (`bank_pack`): for each open case in stage Review whose
+  Ready check passes (every required document passed and valid for the
+  bank's minimum; with the case file reviewer on, a person's sign-off)
+  and that has no case file build yet, one "Build the case file"
+  (`case_file_build`), for the case's coordinator while they still hold
+  that bank, else the case's team leader. Approving builds the case's
+  one PDF as the approver, with the build's own rules (coordinator,
+  team leader or admin; File ready; not closed). The file is never sent
+  anywhere. Proposed once per case until the case enters its stage
+  again or a file passes; a ready case with nobody who could build it
+  gets no proposal (counted in the cron's log line).
 
-Both leave alone a closed case and a case with a withdrawal under way,
-skip a task the case already has open (its own task of the same title,
-or the desk's document task for the same document), never propose the
-same task twice for the same finding or timer window (even after a
-rejection), and keep at most 3 open proposals per case each. A case
-with no live agent or coordinator gets no proposal. Each agent has a
+All three leave alone a closed case and a case with a withdrawal under
+way, and keep at most 3 open proposals per case each. The two task
+agents skip a task the case already has open (its own task of the same
+title, or the desk's document task for the same document), never
+propose the same task twice for the same finding or timer window (even
+after a rejection), and give a case with no live agent or coordinator
+no proposal. Each agent has a
 switch on the **Case agents** card of Settings → AI → Agent tools
-(Superadmins and admins); both start on.
+(Superadmins and admins); all start on.
 
 ## Operating notes
 
 - Migration 428 must be applied before the build that ships these
-  screens, and 431 before the build that runs the case agents.
+  screens, 431 before the build that runs the case agents, and 432
+  before the build that runs the bank pack agent (re-applying 431 later
+  needs 432 again after it).
 - A run that breaks unexpectedly after it started stays **Running** and
   is never run again; check the case and, if needed, make the change by
   hand.
