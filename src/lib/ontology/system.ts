@@ -328,6 +328,11 @@ export const TOOLS: Readonly<Record<ToolSurface, readonly Tool[]>> = {
     { ...w('case_move_stage', 'case'), risk: 'WRITE' },
     { ...w('case_add_note', 'case_note'), risk: 'WRITE' },
     { ...w('case_task_create', 'case_task'), risk: 'WRITE' },
+    {
+      ...w('case_file_build', 'case', 'case_file'),
+      risk: 'WRITE',
+      tables: ['case_file_builds'],
+    },
   ],
   call_assistant: [
     { ...r('call_read', 'call', 'call_transcript'), risk: 'READ' },

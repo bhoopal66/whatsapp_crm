@@ -10,6 +10,8 @@ const m = vi.hoisted(() => ({
   setStage: vi.fn(),
   addNote: vi.fn(),
   createTask: vi.fn(),
+  assemble: vi.fn(),
+  storage: { from: () => null },
   liveWithdrawal: vi.fn(),
   record: vi.fn(),
   history: vi.fn(),
@@ -42,12 +44,17 @@ vi.mock('@/lib/cases/server', () => ({
     hasLiveWithdrawal: m.liveWithdrawal,
   }),
 }));
+vi.mock('@/lib/case-files/assembly', () => ({ assembleCaseFile: m.assemble }));
+vi.mock('@/lib/submission-groups/server', () => ({
+  supabaseAdmin: () => ({ storage: m.storage }),
+}));
 vi.mock('@/lib/brain/sink', () => ({
   brainSink: () => ({ record: m.record }),
   stageChangedEvent: (_ref: unknown, r: { moved: boolean }) =>
     r.moved ? { kind: 'stage' } : null,
 }));
 
+import { CaseFilesRefusedError } from '@/lib/case-files/store';
 import { CaseHttpError } from '@/lib/cases/http';
 
 import { caseAssistHandlers } from './handlers';
@@ -306,5 +313,90 @@ describe('case assist handlers', () => {
       h.case_task_create({ caseId: CASE, title: 'x' }, CTX)
     ).rejects.toThrow();
     expect(m.createTask).not.toHaveBeenCalled();
+  });
+});
+
+describe('case_file_build', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    m.load.mockResolvedValue({ case: kase, role: 'coordinator' });
+    m.liveWithdrawal.mockResolvedValue(false);
+  });
+
+  it("builds as the caller through 182's assembly, after the build route's load", async () => {
+    const { h, deferred } = handlers();
+    m.assemble.mockResolvedValueOnce({
+      buildId: 'b1',
+      version: 3,
+      objectPath: 'cases/x/bundle-y.pdf',
+      merged: true,
+    });
+    await expect(h.case_file_build({ caseId: CASE }, CTX)).resolves.toEqual({
+      buildId: 'b1',
+      version: 3,
+    });
+    // As POST /api/cases/[id]/build: no write flag; 182 decides who builds.
+    expect(m.load).toHaveBeenCalledWith(
+      { accountId: 'acct', userId: 'user-1' },
+      CASE,
+      expect.anything()
+    );
+    expect(m.assemble).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: 'user-1',
+        caseId: CASE,
+        deps: { storage: m.storage },
+      })
+    );
+    // Nothing is deferred: nothing is sent.
+    expect(deferred).toEqual([]);
+  });
+
+  it('refuses another case, and a case with a live withdrawal request, before building', async () => {
+    const { h } = handlers();
+    await expect(h.case_file_build({ caseId: OTHER }, CTX)).rejects.toThrow(
+      'bad_args'
+    );
+    await expect(
+      h.case_file_build({ caseId: CASE, merged: true }, CTX)
+    ).rejects.toThrow('bad_args');
+    m.liveWithdrawal.mockResolvedValueOnce(true);
+    await expect(h.case_file_build({ caseId: CASE }, CTX)).rejects.toThrow(
+      'refused'
+    );
+    expect(m.liveWithdrawal).toHaveBeenCalledWith(CASE, 'acct');
+    m.load.mockRejectedValueOnce(new CaseHttpError(404, 'Case not found'));
+    await expect(h.case_file_build({ caseId: CASE }, CTX)).rejects.toThrow(
+      'not_found'
+    );
+    expect(m.assemble).not.toHaveBeenCalled();
+  });
+
+  it("reports 182's refusals as its own codes", async () => {
+    const { h } = handlers();
+    for (const [reason, code] of [
+      ['NOT_ALLOWED', 'not_allowed'],
+      ['FILE_NOT_READY', 'file_not_ready'],
+      ['CASE_CLOSED', 'case_closed'],
+      ['READY_CHECK_FAILED', 'ready_check_failed'],
+      ['BUILD_INVALID', 'build_invalid'],
+      ['BUILD_STALE', 'build_stale'],
+      ['BUILD_TOO_LARGE', 'build_too_large'],
+      ['FORM_NOT_FLATTENED', 'form_not_flattened'],
+      ['FILE_INTEGRITY', 'file_integrity'],
+      ['CASE_NOT_FOUND', 'not_found'],
+      ['STORAGE_UNAVAILABLE', 'failed'],
+      ['SPEC_INVALID', 'refused'],
+    ] as const) {
+      m.assemble.mockRejectedValueOnce(new CaseFilesRefusedError(reason));
+      await expect(
+        h.case_file_build({ caseId: CASE }, CTX),
+        reason
+      ).rejects.toThrow(new RegExp(`^${code}$`));
+    }
+    m.assemble.mockRejectedValueOnce(new Error('storage down'));
+    await expect(h.case_file_build({ caseId: CASE }, CTX)).rejects.toThrow(
+      /^failed$/
+    );
   });
 });

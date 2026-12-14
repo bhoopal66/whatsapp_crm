@@ -71,7 +71,7 @@ export function atRisk(t: SlaTimerRow, now: Date): boolean {
 /** The proposals the agent makes in one workspace: soonest due first. */
 export function planSlaRisk(input: SlaRiskInput) {
   const tasks = new Set(input.openTasks.map((t) => `${t.case_id}:${t.title}`));
-  const candidates: Candidate[] = [];
+  const candidates: Candidate<'case_task_create'>[] = [];
   const timers = [...input.timers].sort(
     (a, b) => Date.parse(a.due_at) - Date.parse(b.due_at)
   );
@@ -83,6 +83,7 @@ export function planSlaRisk(input: SlaRiskInput) {
     const dueAt = new Date(Date.parse(t.due_at)).toISOString();
     candidates.push({
       caseId: t.case_id,
+      tool: 'case_task_create',
       args: { caseId: t.case_id, title, dueAt },
       reason: slaRiskReason(label, dueAt),
       since: new Date(Date.parse(t.started_at)).toISOString(),

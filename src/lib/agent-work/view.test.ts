@@ -82,6 +82,13 @@ describe('proposalAction', () => {
     ).toEqual({ kind: 'other' });
   });
 
+  it('reads a case file build, which carries nothing but the case', () => {
+    expect(proposalAction('case_file_build', { caseId: CASE })).toEqual({
+      kind: 'build_file',
+    });
+    expect(proposalAction('case_file_build', {})).toEqual({ kind: 'other' });
+  });
+
   it('says nothing more than "an action" for any other shape', () => {
     expect(proposalAction('case_move_stage', { caseId: CASE })).toEqual({
       kind: 'other',

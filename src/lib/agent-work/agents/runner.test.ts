@@ -24,6 +24,7 @@ class FakeDb {
   tables: Record<string, Row[]> = {};
   switches: Record<string, boolean | 'error'> = {};
   timers: Row[] = [];
+  bankPack: Row[] = [];
   readonly rpcs: { fn: string; args: Row }[] = [];
   readonly reads: { table: string; filters: string[] }[] = [];
   failTable: string | null = null;
@@ -42,6 +43,8 @@ class FakeDb {
     }
     if (fn === 'agent_sla_risk_timers')
       return { data: this.timers, error: null };
+    if (fn === 'agent_bank_pack_cases')
+      return { data: this.bankPack, error: null };
     throw new Error(`unscripted rpc ${fn}`);
   }
 
@@ -249,6 +252,7 @@ describe('runCaseAgents', () => {
       proposed: 4,
       refused: 0,
       skipped: 0,
+      unassigned: 0,
       failed: 0,
     });
     // The service role, the one tool, a fixed reason.
@@ -392,6 +396,7 @@ describe('runCaseAgents', () => {
       proposed: 1,
       refused: 1,
       skipped: 0,
+      unassigned: 0,
       failed: 1,
     });
     expect(proposedFor().at(-1)).toEqual([
@@ -413,6 +418,7 @@ describe('runCaseAgents', () => {
       proposed: 0,
       refused: 0,
       skipped: 0,
+      unassigned: 0,
       failed: 2,
     });
     expect(m.propose).not.toHaveBeenCalled();
@@ -472,6 +478,7 @@ describe('runCaseAgents', () => {
       proposed: 3,
       refused: 0,
       skipped: 1,
+      unassigned: 0,
       failed: 0,
     });
   });
@@ -496,5 +503,110 @@ describe('runCaseAgents', () => {
     expect(proposedFor().filter((p) => p[0] === B)).toEqual([
       [B, 'missing_docs', KB, 'Collect passport'],
     ]);
+  });
+
+  it('proposes a case file build for a ready case, to the person the row names', async () => {
+    const db = world();
+    const LEAD = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    db.bankPack = [
+      {
+        account_id: A,
+        case_id: K2,
+        bank_code: 'ENBD',
+        since: '2026-12-14T07:00:00.000Z',
+        assignee: LEAD,
+      },
+      // Nobody could build it: counted, never proposed.
+      {
+        account_id: A,
+        case_id: K1,
+        bank_code: 'ENBD',
+        since: '2026-12-14T07:00:00.000Z',
+        assignee: null,
+      },
+      // B's row: the stand-in answers every workspace with every row, so
+      // each run must keep only its own (A's run drops it, B's uses it).
+      {
+        account_id: B,
+        case_id: KB,
+        bank_code: 'ENBD',
+        since: '2026-12-14T07:00:00.000Z',
+        assignee: LEAD,
+      },
+    ];
+    const out = await runCaseAgents(db.client, NOW);
+    const builds = m.propose.mock.calls
+      .map(([, input]) => input)
+      .filter((i) => i.agent === 'bank_pack');
+    expect(builds).toEqual([
+      {
+        accountId: A,
+        agent: 'bank_pack',
+        tool: 'case_file_build',
+        args: { caseId: K2 },
+        caseId: K2,
+        reason: 'The case file is ready to build for ENBD.',
+        assignee: LEAD,
+      },
+      {
+        accountId: B,
+        agent: 'bank_pack',
+        tool: 'case_file_build',
+        args: { caseId: KB },
+        caseId: KB,
+        reason: 'The case file is ready to build for ENBD.',
+        assignee: LEAD,
+      },
+    ]);
+    expect(out).toMatchObject({ proposed: 6, unassigned: 1, failed: 0 });
+    expect(
+      db.rpcs.filter((r) => r.fn === 'agent_bank_pack_cases').map((r) => r.args)
+    ).toEqual([
+      { p_account_id: A, p_now: NOW.toISOString(), p_limit: TRIGGER_MAX },
+      { p_account_id: B, p_now: NOW.toISOString(), p_limit: TRIGGER_MAX },
+    ]);
+  });
+
+  it('runs the bank pack alone in a workspace with no other trigger, and never reads its tasks', async () => {
+    const db = world();
+    db.tables.change_check_findings = [];
+    db.timers = [];
+    db.bankPack = [
+      {
+        account_id: A,
+        case_id: K1,
+        bank_code: 'ENBD',
+        since: '2026-12-14T07:00:00.000Z',
+        assignee: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      },
+    ];
+    const out = await runCaseAgents(db.client, NOW);
+    expect(out).toMatchObject({ workspaces: 1, proposed: 1 });
+    expect(db.reads.map((r) => r.table)).not.toContain('case_tasks');
+    // Switched off: asked, and nothing proposed.
+    m.propose.mockClear();
+    db.switches[`${A}:bank_pack`] = false;
+    await runCaseAgents(db.client, NOW);
+    expect(m.propose).not.toHaveBeenCalled();
+  });
+
+  it('skips a ready case with a live withdrawal request read since the answer', async () => {
+    const db = world();
+    db.tables.change_check_findings = [];
+    db.timers = [];
+    db.bankPack = [
+      {
+        account_id: A,
+        case_id: K1,
+        bank_code: 'ENBD',
+        since: '2026-12-14T07:00:00.000Z',
+        assignee: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      },
+    ];
+    db.tables.case_withdrawal_requests = [
+      { account_id: A, case_id: K1, state: 'interview' },
+    ];
+    await runCaseAgents(db.client, NOW);
+    expect(m.propose).not.toHaveBeenCalled();
   });
 });

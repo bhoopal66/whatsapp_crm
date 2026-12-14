@@ -60,6 +60,7 @@ export type ProposalAction =
   | { kind: 'move_stage'; from: string; to: string }
   | { kind: 'add_note'; note: string }
   | { kind: 'create_task'; title: string; dueAt: string | null }
+  | { kind: 'build_file' }
   | { kind: 'other' };
 
 const text = (v: unknown): string | null =>
@@ -93,6 +94,8 @@ export function proposalAction(tool: unknown, args: unknown): ProposalAction {
         dueAt: due && Number.isFinite(Date.parse(due)) ? due : null,
       };
   }
+  if (tool === 'case_file_build' && text(a.caseId))
+    return { kind: 'build_file' };
   return { kind: 'other' };
 }
 

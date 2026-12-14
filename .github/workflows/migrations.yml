@@ -2317,3 +2317,13 @@ jobs:
       # same action on a case. Rolled back.
       - name: Verify case agents (431)
         run: supabase db query --local --file supabase/ci/verify-case-agents.sql
+
+      # Migration 432: the bank pack agent. agent_keys() lists bank_pack
+      # and its switch works; agent_bank_pack_cases() (service role)
+      # answers only a workspace's open Review cases that are File ready,
+      # pass the Ready check (not without a sign-off while the reviewer
+      # is on) and have no ready build or live withdrawal request, each
+      # with its coordinator while they hold the bank, else the team
+      # leader, else nobody. Rolled back.
+      - name: Verify bank pack agent (432)
+        run: supabase db query --local --file supabase/ci/verify-bank-pack-agent.sql

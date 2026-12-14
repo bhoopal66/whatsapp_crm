@@ -399,6 +399,8 @@ function ActionText({ action }: { action: ProposalAction }) {
       ) : (
         <>{t('action.createTask', { title: action.title })}</>
       );
+    case 'build_file':
+      return <>{t('action.buildFile')}</>;
     default:
       return <>{t('action.other')}</>;
   }

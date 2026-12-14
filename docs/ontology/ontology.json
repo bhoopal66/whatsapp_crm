@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "431_case_agents.sql", "tables": 348 },
+  "source": { "lastMigration": "432_bank_pack_agent.sql", "tables": 348 },
   "domains": [
     {
       "id": "tenancy",
@@ -1571,7 +1571,7 @@
         "pending agent action"
       ],
       "domain": "ai",
-      "definition": "One exact action an agent proposes on a record (for a case: move its stage, add a note or create an internal task), with a short reason, waiting for a person to approve or reject it. Expires after 7 days.",
+      "definition": "One exact action an agent proposes on a record (for a case: move its stage, add a note, create an internal task or build its case file), with a short reason, waiting for a person to approve or reject it. Expires after 7 days.",
       "table": "agent_proposals",
       "attributes": [
         "agent",
@@ -2507,6 +2507,19 @@
         "case_task"
       ],
       "risk": "WRITE"
+    },
+    {
+      "surface": "case_assistant",
+      "name": "case_file_build",
+      "effect": "write",
+      "concepts": [
+        "case",
+        "case_file"
+      ],
+      "risk": "WRITE",
+      "tables": [
+        "case_file_builds"
+      ]
     },
     {
       "surface": "call_assistant",

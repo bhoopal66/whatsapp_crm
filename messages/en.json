@@ -16028,6 +16028,7 @@
       "case_move_stage": "Move the case to another stage",
       "case_add_note": "Add an internal case note",
       "case_task_create": "Create an internal case task",
+      "case_file_build": "Build the case file",
       "call_read": "Read a call's transcript",
       "call_create_task": "Create a follow-up task from a call",
       "search_contacts": "Search customers",
@@ -16884,6 +16885,7 @@
       "addNote": "Add an internal note: “{note}”",
       "createTask": "Create an internal case task: “{title}”",
       "createTaskDue": "Create an internal case task: “{title}”, due {due, date, medium} {due, time, short}",
+      "buildFile": "Build the case file: one PDF of every passed document, not sent anywhere",
       "other": "An action on this record"
     },
     "reason": "Why: {reason}",
@@ -16941,12 +16943,16 @@
     "autoNote": "For now “Do it and report” works as “Ask every time”: nothing runs without a person.",
     "agents": {
       "title": "Case agents",
-      "hint": "Agents that watch your cases and propose internal tasks. They never message a customer or move a stage, and nothing happens until a person approves the proposal on Agent work.",
+      "hint": "Agents that watch your cases and propose internal tasks or a case file build. They never message a customer or a bank or move a stage, and nothing happens until a person approves the proposal on Agent work.",
       "loadFailed": "The case agents could not be loaded.",
       "retry": "Try again",
       "saveFailed": "The switch could not be saved. Try again.",
       "turnedOn": "Agent turned on.",
       "turnedOff": "Agent turned off.",
+      "bank_pack": {
+        "label": "Bank pack",
+        "hint": "When a case in Review passes its Ready check and has no case file yet, proposes building it to the case's coordinator (else its team leader). The file is not sent anywhere."
+      },
       "missing_docs": {
         "label": "Missing documents",
         "hint": "When the change checker finds a case moved on with checklist documents still missing, proposes a task to collect each one."

@@ -15,6 +15,12 @@
  *                    withdrawal request; a task with its
  *                    own title (431's case_task_create_titled, as the
  *                    caller), owned by the case's agent, else the caller
+ *   case_file_build  POST /api/cases/[id]/build's path: the case loaded as
+ *                    that route loads it, never with a live withdrawal
+ *                    request, then 182's `assembleCaseFile` as the caller
+ *                    (182 decides who and when: its refusals are this
+ *                    tool's error codes, `BUILD_REFUSAL_CODES`). The file
+ *                    is stored and recorded, never sent anywhere
  *
  * A handler runs only when the router's guard allowed it: the READ
  * directly, a WRITE only after the person's confirmation was consumed.
@@ -23,6 +29,11 @@
  */
 import type { ToolHandler } from '@/lib/assist/router';
 import { brainSink, stageChangedEvent } from '@/lib/brain/sink';
+import { assembleCaseFile } from '@/lib/case-files/assembly';
+import {
+  CaseFilesRefusedError,
+  type CaseFilesRefusal,
+} from '@/lib/case-files/store';
 import { CaseHttpError, loadCaseForCaller } from '@/lib/cases/http';
 import {
   caseNotesStore,
@@ -31,12 +42,48 @@ import {
   caseToolsStore,
 } from '@/lib/cases/server';
 import { CaseRefusedError } from '@/lib/cases/store';
+import { supabaseAdmin } from '@/lib/submission-groups/server';
 
 import { buildCaseFacts, factText, type CaseFacts } from './facts';
 import { parseCaseToolArgs, type CaseAssistTool } from './tools';
 
+/**
+ * 182's build refusals (`CaseFilesRefusedError`) that case_file_build
+ * reports as its own codes, in lower case: who may build (NOT_ALLOWED),
+ * when (CASE_CLOSED, FILE_NOT_READY, READY_CHECK_FAILED) and what the
+ * build itself refused. Any other refusal is 'refused'.
+ */
+export const BUILD_REFUSAL_CODES = [
+  'NOT_ALLOWED',
+  'CASE_CLOSED',
+  'FILE_NOT_READY',
+  'READY_CHECK_FAILED',
+  'BUILD_INVALID',
+  'BUILD_STALE',
+  'BUILD_TOO_LARGE',
+  'FORM_NOT_FLATTENED',
+  'FILE_INTEGRITY',
+] as const satisfies readonly CaseFilesRefusal[];
+type BuildRefusalCode = Lowercase<(typeof BUILD_REFUSAL_CODES)[number]>;
+
+/** Every code a handler throws (the router's error message). */
+export const CASE_ASSIST_ERROR_CODES = [
+  'bad_args',
+  'not_found',
+  'refused',
+  'changed',
+  'failed',
+  ...BUILD_REFUSAL_CODES.map((c) => c.toLowerCase() as BuildRefusalCode),
+] as const;
 export type CaseAssistErrorCode =
-  'bad_args' | 'not_found' | 'refused' | 'changed' | 'failed';
+  | 'bad_args'
+  | 'not_found'
+  | 'refused'
+  | 'changed'
+  | 'failed'
+  | BuildRefusalCode;
+
+const BUILD_REFUSALS: ReadonlySet<string> = new Set(BUILD_REFUSAL_CODES);
 
 /** A refusal the panel words; the message is ours, never the database's. */
 export class CaseAssistActionError extends Error {
@@ -80,6 +127,18 @@ function coded(err: unknown): CaseAssistActionError {
     );
   if (err instanceof CaseRefusedError)
     return new CaseAssistActionError('refused');
+  if (err instanceof CaseFilesRefusedError) {
+    if (BUILD_REFUSALS.has(err.reason))
+      return new CaseAssistActionError(
+        err.reason.toLowerCase() as BuildRefusalCode
+      );
+    if (err.reason === 'CASE_NOT_FOUND')
+      return new CaseAssistActionError('not_found');
+    // Storage did not answer: nothing was built, try again.
+    if (err.reason === 'STORAGE_UNAVAILABLE')
+      return new CaseAssistActionError('failed');
+    return new CaseAssistActionError('refused');
+  }
   return new CaseAssistActionError('failed');
 }
 
@@ -226,6 +285,35 @@ export function caseAssistHandlers(
           dueAt: args.dueAt ? new Date(args.dueAt) : null,
         });
         return { taskId };
+      } catch (err) {
+        throw coded(err);
+      }
+    },
+
+    case_file_build: async (raw) => {
+      const args = argsFor('case_file_build', raw, scope);
+      try {
+        // As POST /api/cases/[id]/build loads it: the ACTIVE account and a
+        // case role; 182's gate then decides who may build and when.
+        const { case: c } = await loadCaseForCaller(
+          ctx,
+          args.caseId,
+          caseStore(scope.accountId)
+        );
+        // A case with a withdrawal request in progress is left alone (the
+        // agent skips it at proposal time; the rule holds at approval too).
+        if (await caseToolsStore().hasLiveWithdrawal(c.id, scope.accountId))
+          throw new CaseAssistActionError('refused');
+        const admin = supabaseAdmin();
+        const built = await assembleCaseFile({
+          admin,
+          actor: scope.userId,
+          caseId: c.id,
+          deps: { storage: admin.storage },
+          now: now(),
+        });
+        // Ids and a number only: never the object path.
+        return { buildId: built.buildId, version: built.version };
       } catch (err) {
         throw coded(err);
       }

@@ -7,7 +7,7 @@ concepts, the area each lives in, the relationships between them, and
 the database tables behind them. The same model is in
 [`ontology.json`](./ontology.json) for tools and AI features.
 
-Built from 348 tables, migrations up to `431_case_agents.sql`.
+Built from 348 tables, migrations up to `432_bank_pack_agent.sql`.
 Views (such as `deal_room_roster` and `whatsapp_cost_monthly`) are out of
 scope: they read the tables listed here.
 
@@ -642,7 +642,7 @@ Rules: [`ai.md`](../../docs/agents/ai.md), [`assistant-safety.md`](../../docs/ag
 | --- | --- | --- | --- | --- |
 | **AI agent** | `ai_configs` | The workspace’s AI reply agent: provider, model, prompt, auto-reply and hand-off rules. | `provider`, `model`, `is_active`, `auto_reply_enabled` |  |
 | **Knowledge document** | `ai_knowledge_documents` | Text the AI agent answers from, split into embedded chunks. | `title`, `managed_by` |  |
-| **Agent proposal** | `agent_proposals` | One exact action an agent proposes on a record (for a case: move its stage, add a note or create an internal task), with a short reason, waiting for a person to approve or reject it. Expires after 7 days. | `agent`, `tool`, `status`, `reason`, `assignee_user_id` | The assignee, Superadmins and admins, and anyone who can read the case. |
+| **Agent proposal** | `agent_proposals` | One exact action an agent proposes on a record (for a case: move its stage, add a note, create an internal task or build its case file), with a short reason, waiting for a person to approve or reject it. Expires after 7 days. | `agent`, `tool`, `status`, `reason`, `assignee_user_id` | The assignee, Superadmins and admins, and anyone who can read the case. |
 | **Agent tool trust** | `agent_tool_trust` | How far an agent tool is trusted in a workspace: suggest, ask (the default) or auto, which needs a track record and is never allowed for tools that send or are dangerous. | `tool`, `level`, `set_by` | Every member reads it; only Superadmins and admins change it. |
 
 ```mermaid
@@ -892,7 +892,7 @@ concept no AI caller can reach yet.
 | Case | R | R | R |  | RW |  |
 | Case task |  |  |  |  | W |  |
 | Case document | R | R | R |  |  |  |
-| Case file |  |  |  |  |  |  |
+| Case file |  |  |  |  | W |  |
 | Case note |  |  |  |  | W |  |
 | SLA timer |  |  |  |  |  |  |
 | Coordinator |  |  |  |  |  |  |
@@ -999,6 +999,7 @@ concept no AI caller can reach yet.
 | Case Assistant | `case_move_stage` | write | WRITE | Case |
 | Case Assistant | `case_add_note` | write | WRITE | Case note |
 | Case Assistant | `case_task_create` | write | WRITE | Case task |
+| Case Assistant | `case_file_build` | write | WRITE | Case, Case file, `case_file_builds` |
 | Call Assistant | `call_read` | read | READ | Call, Call transcript |
 | Call Assistant | `call_create_task` | write | WRITE | Task |
 

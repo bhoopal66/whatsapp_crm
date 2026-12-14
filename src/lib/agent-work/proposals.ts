@@ -29,7 +29,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { actionHash } from '@/lib/assist/canonical';
 import { ConfirmationGate, humanOriginFromChannel } from '@/lib/assist/confirm';
 import type { RouterResult } from '@/lib/assist/router';
-import { caseAssistHandlers } from '@/lib/case-assist/handlers';
+import {
+  CASE_ASSIST_ERROR_CODES,
+  caseAssistHandlers,
+} from '@/lib/case-assist/handlers';
 import {
   caseAssistContext,
   createCaseAssistRouter,
@@ -90,6 +93,13 @@ export interface ProposeCaseActionInput {
   caseId: string;
   /** Why: free text from the agent; redacted and clipped before storing. */
   reason: string;
+  /**
+   * The person the agent chose (bank_pack: the case's coordinator, else
+   * its team leader). Still checked here as a live staff member of the
+   * workspace, at least an agent; without it the case's agent, else its
+   * coordinator.
+   */
+  assignee?: string;
 }
 
 /**
@@ -99,12 +109,14 @@ export interface ProposeCaseActionInput {
  * as the change checker counts people) and at least an agent, as 161's
  * case_role requires (a viewer could neither read the proposal nor run
  * it). 431's case_task_create_titled gives the task to the approver when
- * the case's agent can no longer write it.
+ * the case's agent can no longer write it. An agent that names the
+ * person (`named`) gets that person, on the same live-staff terms.
  */
 async function caseAssignee(
   admin: SupabaseClient,
   accountId: string,
-  caseId: string
+  caseId: string,
+  named?: string
 ): Promise<{ ok: true; userId: string } | { ok: false; code: ProposeRefusal }> {
   const { data: kase, error } = await admin
     .from('cases')
@@ -121,9 +133,9 @@ async function caseAssignee(
   // Tenancy: whatever came back, only this workspace's case counts.
   if (!c || !sameId(c.account_id, accountId))
     return { ok: false, code: 'CASE_NOT_FOUND' };
-  const candidates = [c.agent_id, c.coordinator_id].filter(
-    (u): u is string => typeof u === 'string' && u !== ''
-  );
+  const candidates = (
+    named !== undefined ? [named] : [c.agent_id, c.coordinator_id]
+  ).filter((u): u is string => typeof u === 'string' && u !== '');
   if (candidates.length === 0) return { ok: false, code: 'NO_ASSIGNEE' };
   const { data: people, error: peopleError } = await admin
     .from('profiles')
@@ -171,8 +183,18 @@ export async function proposeCaseAction(
     if (!args) return { ok: false, code: 'BAD_NOTE' };
     const reason = storedReason(input.reason);
     if (!reason) return { ok: false, code: 'BAD_REASON' };
+    if (
+      input.assignee !== undefined &&
+      (typeof input.assignee !== 'string' || !UUID.test(input.assignee))
+    )
+      return { ok: false, code: 'NO_ASSIGNEE' };
 
-    const assignee = await caseAssignee(admin, input.accountId, input.caseId);
+    const assignee = await caseAssignee(
+      admin,
+      input.accountId,
+      input.caseId,
+      input.assignee
+    );
     if (!assignee.ok) return assignee;
 
     const { data, error } = await admin.rpc('agent_proposal_create', {
@@ -310,13 +332,7 @@ export interface RunApprovedProposalInput {
 }
 
 /** The case Assistant handlers' error codes (`CaseAssistErrorCode`). */
-const HANDLER_ERRORS = new Set([
-  'bad_args',
-  'not_found',
-  'refused',
-  'changed',
-  'failed',
-]);
+const HANDLER_ERRORS: ReadonlySet<string> = new Set(CASE_ASSIST_ERROR_CODES);
 
 const errorCodeOf = (res: Extract<RouterResult, { status: 'error' }>) =>
   HANDLER_ERRORS.has(res.message) ? res.message.toUpperCase() : 'FAILED';
@@ -326,6 +342,7 @@ const RESULT_ROW: Record<QueueTool, { table: string; key: string }> = {
   case_add_note: { table: 'case_notes', key: 'noteId' },
   case_move_stage: { table: 'case_stage_history', key: 'historyId' },
   case_task_create: { table: 'case_tasks', key: 'taskId' },
+  case_file_build: { table: 'case_file_builds', key: 'buildId' },
 };
 
 /** The row a queue handler produced, from its return value. */

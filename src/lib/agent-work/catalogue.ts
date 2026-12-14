@@ -28,12 +28,15 @@ export type AgentSurface = (typeof AGENT_SURFACES)[number];
 
 /**
  * The tools an approved proposal can run: the case Assistant's WRITE
- * tools (phase 1: a stage move and a note; phase 2: an internal task).
+ * tools (phase 1: a stage move and a note; phase 2: an internal task;
+ * phase 3a: the case's bank file). None may reach a bank guest or a
+ * customer (`guest-guard.test.ts` reads their handlers' imports).
  */
 export const QUEUE_EXECUTABLE = [
   'case_move_stage',
   'case_add_note',
   'case_task_create',
+  'case_file_build',
 ] as const;
 export type QueueTool = (typeof QUEUE_EXECUTABLE)[number];
 
