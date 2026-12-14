@@ -141,6 +141,7 @@ export const RESTRICTED_PATHS = [
   '/flows',
   '/journeys',
   '/agents',
+  '/agent-work',
   '/compass',
   '/opendesk',
   '/team-contacts',
