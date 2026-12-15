@@ -12,6 +12,11 @@ and polish.
 
 ## [Unreleased]
 
+### Added: deal room summaries, groundwork (**Migration required: 435**)
+
+- **Groundwork for a Deal room summaries agent** (phase 3b of Agent work): the database can now tell which open deal rooms have enough new group messages since their last summary, and who among the room's managers would be asked. Nothing is proposed or summarised yet, and **Settings → AI → Agent tools → Case agents** shows its **Deal room summaries** switch (on by default) with no effect until the agent ships.
+- **Migration required:** `435_deal_room_summary_agent.sql` (apply after 434, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds `deal_room_summary` to the agents' switches and to the AI usage modes, and `agent_deal_room_summary_since` / `agent_deal_room_summary_rooms` (service role only; ids, counts and times, never message text). It restates 433's `agent_keys()`: if you ever re-apply 431 or 433, apply 435 again after it.
+
 ### Added: the bank pack agent (**Migration required: 433**)
 
 - **A new case agent, Bank pack, proposes building a case's bank file** on Agent work, every 5 minutes: when an open case in **Review** passes its Ready check (every required document passed and still valid for the bank, and, with the case file reviewer on, a person's sign-off) and has no case file yet, it proposes "Build the case file" to the case's coordinator while they still hold that bank, else to the case's team leader. Approving builds the case file (the required documents that passed their checks, as one PDF or an index, as the bank's file list says) as you, exactly as _Assemble case file_ on the case page does, with the same rules on who may build and when. The file is stored on the case and **never sent anywhere**: you or Compass still submit it. It leaves alone a closed case and one with a withdrawal under way, proposes once per case until the case changes (a new stage entry or a newly passed file), and a ready case with no coordinator or team leader who could build it gets no proposal. No AI is used.

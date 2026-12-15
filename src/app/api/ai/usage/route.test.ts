@@ -50,6 +50,7 @@ describe('GET /api/ai/usage', () => {
         row('staff_assist', 11),
         row('case_withdrawal', 12),
         row('owner_draft', 13),
+        row('deal_room_summary', 14),
       ]),
       accountId: 'account-1',
     });
@@ -70,8 +71,9 @@ describe('GET /api/ai/usage', () => {
       staff_assist: { calls: 1, tokens: 11 },
       case_withdrawal: { calls: 1, tokens: 12 },
       owner_draft: { calls: 1, tokens: 13 },
+      deal_room_summary: { calls: 1, tokens: 14 },
     });
-    expect(body.totals.total_tokens).toBe(91);
+    expect(body.totals.total_tokens).toBe(105);
   });
 
   it('adds up the cost of transcription calls, given as a number or a string', async () => {

@@ -107,6 +107,7 @@ export async function GET(request: Request) {
       staff_assist: { calls: 0, tokens: 0 },
       case_withdrawal: { calls: 0, tokens: 0 },
       owner_draft: { calls: 0, tokens: 0 },
+      deal_room_summary: { calls: 0, tokens: 0 },
     };
     const modelMap = new Map<
       string,

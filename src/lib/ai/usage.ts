@@ -19,7 +19,8 @@ export interface LogAiUsageArgs {
     | 'call_review'
     | 'staff_assist'
     | 'case_withdrawal'
-    | 'owner_draft';
+    | 'owner_draft'
+    | 'deal_room_summary';
   provider: AiProvider;
   model: string;
   /** Provider usage; a no-op when null (nothing worth recording). */

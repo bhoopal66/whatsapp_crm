@@ -16982,6 +16982,10 @@
         "label": "Bank pack",
         "hint": "When a case in Review passes its Ready check and has no case file yet, proposes building it to the case's coordinator (else its team leader). The file is not sent anywhere."
       },
+      "deal_room_summary": {
+        "label": "Deal room summaries",
+        "hint": "When an open deal room has at least 20 new group messages since its last summary, proposes a summary to a manager of the room. Only once they approve are the messages masked and summarised by AI, into the room's Team notes, which bank guests never see."
+      },
       "missing_docs": {
         "label": "Missing documents",
         "hint": "When the change checker finds a case moved on with checklist documents still missing, proposes a task to collect each one."

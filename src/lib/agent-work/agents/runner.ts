@@ -500,6 +500,9 @@ export async function runCaseAgents(
       summary.workspaces += 1;
       const planned: PlannedProposal[] = [];
       for (const agent of AGENT_KEYS) {
+        // Phase 3b's deal_room_summary (435) has no planner here yet: it
+        // must never read the case agents' triggers.
+        if (agent === 'deal_room_summary') continue;
         const rows =
           agent === 'bank_pack'
             ? bankPack
