@@ -406,3 +406,58 @@ notes. Built in two parts, one PR each.
   that it refuses a `team`, `private` or `dm` channel.
 - **Staff updates in bank workspaces** are left out of this PR; added
   later only if asked for.
+
+### Phase 3b as built (435)
+
+- `435_deal_room_summary_agent.sql`: `agent_keys()` and the CHECK gain
+  `deal_room_summary` (restates 433's `agent_keys()`: apply in order,
+  once). `agent_deal_room_summary_since(account, room)`: the room's
+  opening (`opened_at`, else `created_at`), or later the `upto` of the
+  newest system post in its Team notes with meta `source =
+  'deal_room_summary'` (read only when it looks like a time).
+  `agent_deal_room_summary_rooms(account, now, min, limit)`: open rooms
+  with at least `min` non-system group messages after `since`, with the
+  assignee (the lowest-id live staff admin of the room's channel, else
+  the contact's live staff owner; at least an agent; nobody: left out).
+  A room is hidden while a `deal_room_summary` proposal on it is open
+  (proposed, approved, running), and for 24 hours after one decided
+  without a summary (rejected, failed, expired; measured from the
+  proposal's `created_at`): `SUMMARY_RETRY_HOURS` in `keys.ts`, pinned to
+  the SQL by `keys.test.ts`. An executed one needs no rule: its note
+  moved `since`. Both functions service role only. Ids, counts, times.
+- `agent_proposals_one_open_record` (435): unique on (account_id, agent,
+  record_id, action_hash) where `case_id IS NULL` and the status is
+  open; 431's `agent_proposals_one_open` never collides on a NULL
+  case_id. The precondition refuses the file on existing duplicates
+  before any DDL (as 431). `proposeDealRoomSummary` maps its 23505 to
+  `ALREADY_PROPOSED`; the runner counts that as skipped.
+- `agents/deal-room-summary.ts` (`planDealRoomSummary`): restates the
+  answer's rules on each row (this workspace's room, an assignee, at
+  least `SUMMARY_MIN_MESSAGES`, one per room) and plans
+  `{roomId, newMessages, assignee}`. Not a case agent: no
+  `screenCandidates`, no case reads.
+- `runner.ts`: the case agents loop over `CASE_AGENT_KEYS` (`keys.ts`;
+  `keys.test.ts` holds that they plus `deal_room_summary` are
+  `AGENT_KEYS`, so a new key is never silently skipped). Per workspace,
+  after the case agents' block and in its own try/catch:
+  `agent_enabled(deal_room_summary)`, then the rooms read
+  (`TRIGGER_MAX`), then one `proposeDealRoomSummary` per planned room.
+  A throw there is one failure for this agent only; a case agents'
+  failure never stops it. The cron's summary keeps its shape (the
+  counts include the summaries); `workspaces` counts a workspace with
+  a room as with a case trigger.
+- Agent work screen: `proposalAction` reads `deal_room_summarise` as
+  `{kind: 'summarise_room', roomId}` ("Summarise the deal room into Team
+  notes"), and `proposalHref` links a caseless proposal to
+  `/chat/rooms/<roomId>` (a case's to `/cases/<id>`). RLS on the room
+  still decides what opens.
+- Privacy: 435 registers `deal_room_summaries` in `privacy_extensions`.
+  The customer's rooms are those whose `contact_id` is theirs or that
+  have them as a participant (not our number's row); the export lists
+  their summary notes, the erase empties them (`'[erased]'`,
+  `erased_at`, as `chat_erase_person`) and keeps the meta, so `since`
+  does not move back and the erased history is not summarised again.
+  `internal_messages` stays NOT_PERSONAL in `data-map.ts`, with a note.
+- `verify-deal-room-summary-agent.sql` (CI step after the bank pack's):
+  rooms made through 088's real path; only their opening is moved back.
+  The participant branch of the privacy match is not exercised there.
