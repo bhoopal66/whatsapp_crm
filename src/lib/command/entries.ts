@@ -8,8 +8,8 @@ import {
 } from 'lucide-react';
 
 import {
-  BOTTOM_NAV_ITEMS,
   isNavItemVisible,
+  SETTINGS_NAV_ITEM,
   visibleNavGroups,
   type NavContext,
   type NavItem,
@@ -55,7 +55,7 @@ export interface CommandRoleContext {
   nav: NavContext;
 }
 
-/** The sidebar's own rows for this person, flattened, in order. */
+/** The sidebar's own rows for this person, flattened, in order, then Settings. */
 export function visibleNavEntries(ctx: CommandRoleContext): CommandEntry[] {
   const out: CommandEntry[] = [];
   const seen = new Set<string>();
@@ -74,9 +74,8 @@ export function visibleNavEntries(ctx: CommandRoleContext): CommandEntry[] {
   for (const group of visibleNavGroups(ctx.role, ctx.nav)) {
     for (const item of group.items) push(item, group.labelKey ?? undefined);
   }
-  for (const item of BOTTOM_NAV_ITEMS) {
-    if (isNavItemVisible(item, ctx.role, ctx.nav)) push(item);
-  }
+  if (isNavItemVisible(SETTINGS_NAV_ITEM, ctx.role, ctx.nav))
+    push(SETTINGS_NAV_ITEM);
   return out;
 }
 

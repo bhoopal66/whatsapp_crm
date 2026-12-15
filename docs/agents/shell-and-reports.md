@@ -11,7 +11,11 @@
   narrowed and which route is their wide list, and every link that counts
   other people's chats goes through `wideInboxPath`); HR is
   one row (`/hr`) over `HR_TABS`. The page title is the top bar's `<h1>`
-  only. Fold state is localStorage (try/catch). The phone drawer traps focus
+  only. Settings is no nav row and no entry in the profile menus: it is the
+  gear (`settings-link.tsx`, `SETTINGS_NAV_ITEM`) in the top bar and on the
+  profile card at the foot of the sidebar (the product owner's call,
+  2026-12-15); the Ctrl+K bar still lists it. A bank guest gets no gear but
+  Workspaces in those menus. Fold state is localStorage (try/catch). The phone drawer traps focus
   (`trapTabTarget`); the chat header's action buttons stay mounted inside
   the Chat actions menu because their dialogs live in them.
 - **Funnel (254, `docs/funnel-report.md`).** `funnel_report()` (DEFINER,

@@ -12,6 +12,12 @@ and polish.
 
 ## [Unreleased]
 
+### Changed: Settings opens from a gear icon
+
+- **Settings is one click from every screen:** a gear in the top right corner, beside your name, and the same gear on your profile card at the bottom left. It is no longer the last row of the side menu, below everything else, or an entry inside the two profile menus. Those keep Profile and Sign out (for a bank guest: Workspaces and Sign out).
+- Ctrl+K still finds Settings and each of its sections.
+- No migration.
+
 ### Added: the bank pack agent (**Migration required: 433**)
 
 - **A new case agent, Bank pack, proposes building a case's bank file** on Agent work, every 5 minutes: when an open case in **Review** passes its Ready check (every required document passed and still valid for the bank, and, with the case file reviewer on, a person's sign-off) and has no case file yet, it proposes "Build the case file" to the case's coordinator while they still hold that bank, else to the case's team leader. Approving builds the case file (the required documents that passed their checks, as one PDF or an index, as the bank's file list says) as you, exactly as _Assemble case file_ on the case page does, with the same rules on who may build and when. The file is stored on the case and **never sent anywhere**: you or Compass still submit it. It leaves alone a closed case and one with a withdrawal under way, proposes once per case until the case changes (a new stage entry or a newly passed file), and a ready case with no coordinator or team leader who could build it gets no proposal. No AI is used.

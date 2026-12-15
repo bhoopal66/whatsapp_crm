@@ -628,10 +628,17 @@ export function canUseTeamView(
   return isNavItemVisible(TEAM_VIEW_ITEMS[screen], role, ctx);
 }
 
-/** Set apart at the foot of the nav, below every group. */
-export const BOTTOM_NAV_ITEMS: NavItem[] = [
-  { href: '/settings', labelKey: 'settings', icon: Settings },
-];
+/**
+ * Settings is not a sidebar row: at the foot of a list that scrolls it
+ * was hard to reach (2026-12-15). It opens from a gear of its own
+ * (settings-link.tsx) in the top bar and on the profile card at the foot
+ * of the sidebar. The Ctrl+K bar still lists it after the sidebar's rows.
+ */
+export const SETTINGS_NAV_ITEM: NavItem = {
+  href: '/settings',
+  labelKey: 'settings',
+  icon: Settings,
+};
 
 /**
  * The groups `role` may see, each cut down to the items it may open; a
@@ -662,11 +669,6 @@ export function visibleNavItems<T extends { href: string }>(
   return items.filter(
     (item) => !(salesRestricted && isRestrictedPath(item.href))
   );
-}
-
-/** The foot-of-nav rows `role` may see (Settings is staff-only). */
-export function visibleBottomNavItems(role: AccountRole | null): NavItem[] {
-  return BOTTOM_NAV_ITEMS.filter((item) => isNavItemVisible(item, role));
 }
 
 /**

@@ -35,7 +35,6 @@ import {
   ChevronDown,
   Crown,
   LogOut,
-  Settings,
   Shield,
   Landmark,
   User,
@@ -58,10 +57,10 @@ import {
   canUseTeamView,
   isNavRowActive,
   NAV_PREFETCH,
-  visibleBottomNavItems,
   visibleNavGroups,
   type NavItem,
 } from './nav-items';
+import { SettingsLink } from './settings-link';
 
 // Per-role chip metadata used in the sidebar's account strip + the
 // Members tab roster. Keeping this near both consumers in a single
@@ -512,9 +511,8 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             </button>
           </div>
 
-          {/* Main navigation: headed groups (nav-items.ts), then Settings
-            set apart at the foot — below everything while the groups
-            fit, after them once the nav scrolls. */}
+          {/* Main navigation: headed groups (nav-items.ts). Settings is
+            the gear on the profile card below, not a row here. */}
           {/* The foot fades out (the bottom padding is what fades, so a
             fully scrolled list loses nothing): a row cut off by the account
             footer reads as "more below", not as a clipped item. */}
@@ -586,14 +584,6 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                   </div>
                 );
               })}
-            </div>
-
-            <div className="mt-auto pt-4">
-              <ul className="border-border flex flex-col gap-0.5 border-t pt-4">
-                {visibleBottomNavItems(profileLoading ? null : accountRole).map(
-                  renderNavItem
-                )}
-              </ul>
             </div>
           </nav>
 
@@ -687,92 +677,90 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
-            <DropdownMenu>
-              <DropdownMenuTrigger className="hover:bg-muted/60 focus:bg-muted/60 data-popup-open:bg-muted/60 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start transition-colors focus:outline-none">
-                <Avatar className="size-8 shrink-0">
-                  {profile?.avatar_url ? (
-                    <AvatarImage
-                      src={profile.avatar_url}
-                      alt={profile.full_name ?? t('defaultAvatar')}
-                    />
-                  ) : null}
-                  <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
-                    {profile?.full_name?.charAt(0)?.toUpperCase() ??
-                      profile?.email?.charAt(0)?.toUpperCase() ??
-                      'U'}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="min-w-0 flex-1">
-                  <p className="text-foreground truncate text-sm font-medium">
-                    {profile?.full_name ?? t('defaultUser')}
-                  </p>
-                  <p className="text-muted-foreground truncate text-xs">
-                    {profile?.email ?? ''}
-                  </p>
-                </div>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                side="top"
-                sideOffset={6}
-                className="bg-popover text-popover-foreground ring-border min-w-56"
-              >
-                {/* A guest's Settings is Workspaces alone (the shell keeps
-                  them on /chat and /settings): switching lives there. */}
-                {isBankGuest ? (
-                  <>
-                    <DropdownMenuItem
-                      render={
-                        <Link
-                          href="/settings?tab=workspaces"
-                          onClick={onClose}
-                          className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                        />
-                      }
+            {/* The profile card: the person (a menu: Profile, Sign out) and
+              the gear that opens Settings in one click. */}
+            <div className="flex items-center gap-1">
+              <DropdownMenu>
+                <DropdownMenuTrigger className="hover:bg-muted/60 focus:bg-muted/60 data-popup-open:bg-muted/60 flex min-w-0 flex-1 items-center gap-2 rounded-lg p-2 text-start transition-colors focus:outline-none">
+                  <Avatar className="size-8 shrink-0">
+                    {profile?.avatar_url ? (
+                      <AvatarImage
+                        src={profile.avatar_url}
+                        alt={profile.full_name ?? t('defaultAvatar')}
+                      />
+                    ) : null}
+                    <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
+                      {profile?.full_name?.charAt(0)?.toUpperCase() ??
+                        profile?.email?.charAt(0)?.toUpperCase() ??
+                        'U'}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-foreground truncate text-sm font-medium">
+                      {profile?.full_name ?? t('defaultUser')}
+                    </p>
+                    {/* `title=` for the full address: the gear takes some
+                      of the line. */}
+                    <p
+                      className="text-muted-foreground truncate text-xs"
+                      title={profile?.email ?? undefined}
                     >
-                      <ArrowLeftRight className="size-4" />
-                      {t('menuWorkspaces')}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator className="bg-border" />
-                  </>
-                ) : (
-                  <>
-                    <DropdownMenuItem
-                      render={
-                        <Link
-                          href="/settings?tab=profile"
-                          onClick={onClose}
-                          className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                        />
-                      }
-                    >
-                      <User className="size-4" />
-                      {t('menuProfile')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      render={
-                        <Link
-                          href="/settings"
-                          onClick={onClose}
-                          className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                        />
-                      }
-                    >
-                      <Settings className="size-4" />
-                      {t('menuSettings')}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator className="bg-border" />
-                  </>
-                )}
-                <DropdownMenuItem
-                  onClick={signOut}
-                  className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+                      {profile?.email ?? ''}
+                    </p>
+                  </div>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  side="top"
+                  sideOffset={6}
+                  className="bg-popover text-popover-foreground ring-border min-w-56"
                 >
-                  <LogOut className="size-4 rtl:rotate-180" />
-                  {t('menuSignOut')}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  {/* A guest's Settings is Workspaces alone (the shell keeps
+                    them on /chat and /settings): switching lives there. */}
+                  {isBankGuest ? (
+                    <>
+                      <DropdownMenuItem
+                        render={
+                          <Link
+                            href="/settings?tab=workspaces"
+                            onClick={onClose}
+                            className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+                          />
+                        }
+                      >
+                        <ArrowLeftRight className="size-4" />
+                        {t('menuWorkspaces')}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator className="bg-border" />
+                    </>
+                  ) : (
+                    <>
+                      <DropdownMenuItem
+                        render={
+                          <Link
+                            href="/settings?tab=profile"
+                            onClick={onClose}
+                            className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+                          />
+                        }
+                      >
+                        <User className="size-4" />
+                        {t('menuProfile')}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator className="bg-border" />
+                    </>
+                  )}
+                  <DropdownMenuItem
+                    onClick={signOut}
+                    className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+                  >
+                    <LogOut className="size-4 rtl:rotate-180" />
+                    {t('menuSignOut')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <SettingsLink onClick={onClose} className="lg:size-9" />
+            </div>
           </div>
         </div>
       </aside>

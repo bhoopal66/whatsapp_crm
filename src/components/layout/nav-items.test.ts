@@ -5,15 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { ACCOUNT_ROLES, type AccountRole } from '@/lib/auth/roles';
 import { HR_TABS, hrLandingPath, visibleHrTabs } from '@/lib/hr/tabs';
 import {
-  BOTTOM_NAV_ITEMS,
   NAV_GROUPS,
   NAV_PREFETCH,
+  SETTINGS_NAV_ITEM,
   TEAM_VIEW_ITEMS,
   canUseTeamView,
   isNavItemActive,
   isNavItemVisible,
   isNavRowActive,
-  visibleBottomNavItems,
   visibleNavGroups,
   visibleNavItems,
   type NavGroup,
@@ -42,7 +41,13 @@ const AGENT = {
   ...VIEWER,
   // My activity sits right after My worklist; Agent work (428) after it;
   // Case questions (429) between My worklist and My activity.
-  main: ['/dashboard', '/worklist', '/withdrawals', '/my-activity', '/agent-work'],
+  main: [
+    '/dashboard',
+    '/worklist',
+    '/withdrawals',
+    '/my-activity',
+    '/agent-work',
+  ],
   groups: ['/groups', '/group-wall', '/submission-groups'],
   customers: [...VIEWER.customers, '/journeys'],
   submissions: ['/cases', '/desk', '/banks'],
@@ -80,7 +85,7 @@ function routeLayout(appDir: string, href: string): string {
 const ALL_ITEMS = [
   ...NAV_GROUPS.flatMap((g) => g.items),
   ...Object.values(TEAM_VIEW_ITEMS),
-  ...BOTTOM_NAV_ITEMS,
+  SETTINGS_NAV_ITEM,
 ];
 
 describe('visibleNavGroups', () => {
@@ -190,7 +195,7 @@ describe('visibleNavGroups', () => {
     expect(layout(visibleNavGroups('bank_guest'))).toEqual({
       collaboration: ['/chat'],
     });
-    expect(visibleBottomNavItems('bank_guest')).toEqual([]);
+    expect(isNavItemVisible(SETTINGS_NAV_ITEM, 'bank_guest')).toBe(false);
   });
 
   it('adds Calls after the inbox for staff once the phone system is in use', () => {
@@ -499,10 +504,9 @@ describe('visibleNavGroups', () => {
       'admin',
       'owner',
     ] as const) {
-      expect(
-        visibleBottomNavItems(role).map((i) => i.href),
-        String(role)
-      ).toEqual(['/settings']);
+      expect(isNavItemVisible(SETTINGS_NAV_ITEM, role), String(role)).toBe(
+        true
+      );
     }
   });
 

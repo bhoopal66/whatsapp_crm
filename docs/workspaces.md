@@ -58,7 +58,7 @@ staff. A guest:
   address goes back to `/chat`, Settings shows a guest the Workspaces
   section and nothing else (any other `?tab=` lands there), the sidebar
   shows no other screen, and the account menu offers Workspaces and
-  Sign out. A guest's notifications still open team chat only. Team chat itself is still being set
+  Sign out (there is no Settings gear for a guest). A guest's notifications still open team chat only. Team chat itself is still being set
   up, so for now the screen says so.
 - reads none of the inbox, contacts, deals, tasks, numbers, members or
   settings. This is enforced by the database, not by the screens: a
