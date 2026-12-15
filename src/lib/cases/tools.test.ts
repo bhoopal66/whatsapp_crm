@@ -80,6 +80,39 @@ const refusal = (hint: string): Answer => ({
 });
 
 describe('CaseToolsStore', () => {
+  it('asks 434 whether the case has a live withdrawal, never the table', async () => {
+    const live = { account_id: ACCOUNT, case_id: CASE, state: 'feedback' };
+    const db = new FakeDb({ case_live_withdrawals: { data: [live] } });
+    // 429 closes the table to the service role too.
+    db.from = () => {
+      throw new Error('permission denied for table case_withdrawal_requests');
+    };
+    const tools = new CaseToolsStore(db.client, clock);
+    expect(await tools.hasLiveWithdrawal(CASE, ACCOUNT)).toBe(true);
+    expect(db.args('case_live_withdrawals')).toEqual({
+      p_account_id: ACCOUNT,
+      p_case_ids: [CASE],
+    });
+    const none = new FakeDb({ case_live_withdrawals: { data: [] } });
+    expect(
+      await new CaseToolsStore(none.client, clock).hasLiveWithdrawal(
+        CASE,
+        ACCOUNT
+      )
+    ).toBe(false);
+  });
+
+  it('never reads a failed withdrawal check as "none"', async () => {
+    const db = new FakeDb({
+      case_live_withdrawals: { error: { message: 'x', code: '57014' } },
+    });
+    const err = await new CaseToolsStore(db.client, clock)
+      .hasLiveWithdrawal(CASE, ACCOUNT)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(CaseStoreError);
+    expect(err).toMatchObject({ fn: 'case_live_withdrawals', code: '57014' });
+  });
+
   it('createTask sends every argument snake_case, the owner and due included', async () => {
     const db = new FakeDb({ case_task_create: { data: 'task-1' } });
     const id = await new CaseToolsStore(db.client, clock).createTask({

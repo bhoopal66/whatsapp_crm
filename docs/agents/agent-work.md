@@ -244,7 +244,15 @@ each one on `/agent-work`.
   `agent_set_enabled` (427's pattern; `AGENT_SETTING_INVALID` 22023,
   `AGENT_SETTING_ROLE` 42501). `AGENT_KEYS` ↔ `agent_keys()` ↔ the CHECK
   (`agents/keys.test.ts`); `LIVE_WITHDRAWAL_STATES` ↔ 429's one-live
-  index. A switch read that errors counts as off for that run.
+  index ↔ 434. A switch read that errors counts as off for that run.
+- **A live withdrawal is asked of 434's `case_live_withdrawals`** (runner
+  and `hasLiveWithdrawal`), never read from `case_withdrawal_requests`:
+  429 closes its tables to the service role too. Until 434 both read the
+  table, every unit test passed and every real run failed. So the
+  stand-in database in `runner.test.ts` refuses any table it was not
+  given, and `verify-case-agents.sql` reads each table the runner reads,
+  as the service role (the test compares the two lists: a new direct read
+  goes into both).
 - `agents/plan.ts` (`screenCandidates`) is the shared rule: tenancy,
   closed, live withdrawal, then de-duplication by the stored args' hash
   (blocked by any open proposal of the agent on the case, or any

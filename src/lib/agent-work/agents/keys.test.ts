@@ -16,6 +16,7 @@ import { PROPOSAL_STATUSES } from '../view';
 const read = (f: string) =>
   readFileSync(join(process.cwd(), 'supabase/migrations', f), 'utf8');
 const SQL_433 = read('433_bank_pack_agent.sql');
+const SQL_434 = read('434_case_live_withdrawals.sql');
 const SQL_429 = read('429_case_withdrawal_agents.sql');
 
 const quoted = (s: string) => [...s.matchAll(/'([^']*)'/g)].map((m) => m[1]);
@@ -73,6 +74,12 @@ describe('LIVE_WITHDRAWAL_STATES', () => {
       );
     expect(idx, 'the one-live index not found in 429').not.toBeNull();
     expect([...LIVE_WITHDRAWAL_STATES]).toEqual(quoted(idx![1]));
+  });
+
+  it("equals the states 434's case_live_withdrawals answers", () => {
+    const states = /w\.state IN \(([^)]*)\)/.exec(SQL_434);
+    expect(states, "434's list of states not found").not.toBeNull();
+    expect([...LIVE_WITHDRAWAL_STATES]).toEqual(quoted(states![1]));
   });
 });
 

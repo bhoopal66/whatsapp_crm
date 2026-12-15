@@ -19,8 +19,6 @@
  * caller's active one before calling a method that takes an actor, and its
  * read right before a listing (the listings decide nothing).
  */
-import { LIVE_WITHDRAWAL_STATES } from '@/lib/agent-work/agents/keys';
-
 import { CaseRpc, type Row } from './rpc';
 import { CaseStoreError, date, rows, str } from './store';
 
@@ -188,22 +186,18 @@ export class CaseToolsStore extends CaseRpc {
   }
 
   /**
-   * Does the case have a withdrawal request in a live state (429's
-   * `case_withdrawal_requests_one_live`)? The case Assistant's task
-   * refuses then, as the case agents leave such a case alone. Throws on
-   * a read error (the caller fails closed).
+   * Does the case have a withdrawal request in a live state? Asked of
+   * 434's `case_live_withdrawals`: 429 leaves its table closed to the
+   * service role too. The case Assistant's task and build refuse then, as
+   * the case agents leave such a case alone. Throws when it could not be
+   * read (the caller fails closed).
    */
   async hasLiveWithdrawal(caseId: string, accountId: string): Promise<boolean> {
-    const { data, error } = await this.db
-      .from('case_withdrawal_requests')
-      .select('case_id')
-      .eq('account_id', accountId)
-      .eq('case_id', caseId)
-      .in('state', [...LIVE_WITHDRAWAL_STATES])
-      .limit(1);
-    if (error)
-      throw new CaseStoreError('case_withdrawal_requests', error.code ?? null);
-    return rows(data).length > 0;
+    const live = await this.rpc('case_live_withdrawals', {
+      p_account_id: accountId,
+      p_case_ids: [caseId],
+    });
+    return rows(live).length > 0;
   }
 
   async setTaskStatus(

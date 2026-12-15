@@ -34,7 +34,6 @@ import { proposeCaseAction } from '../proposals';
 import { planBankPack, type BankPackRow } from './bank-pack';
 import {
   AGENT_KEYS,
-  LIVE_WITHDRAWAL_STATES,
   OPEN_PROPOSAL_STATUSES,
   SLA_RISK_SHARE,
   type AgentKey,
@@ -253,6 +252,27 @@ async function readProposals(
 const earliest = (times: readonly string[]) =>
   new Date(Math.min(...times.map((t) => Date.parse(t)))).toISOString();
 
+/**
+ * The cases among `caseIds` with a live withdrawal request. Through 434's
+ * function: 429 leaves its table closed, to the service role too.
+ */
+async function liveWithdrawals(
+  db: Db,
+  accountId: string,
+  caseIds: readonly string[]
+): Promise<WithdrawalRow[]> {
+  if (caseIds.length === 0) return [];
+  const { data, error } = (await db.rpc('case_live_withdrawals', {
+    p_account_id: accountId,
+    p_case_ids: [...caseIds],
+  })) as { data: unknown; error: DbError };
+  if (error) throw fail('live withdrawals not read', error);
+  // Tenancy: whatever came back, only this workspace's rows count.
+  return ((data ?? []) as (WithdrawalRow & { account_id: string })[]).filter(
+    (r) => r.account_id === accountId
+  );
+}
+
 /** The shared reads of one workspace for one agent. */
 async function caseContext(
   db: Db,
@@ -271,15 +291,7 @@ async function caseContext(
     caseIds
   );
   const open = cases.filter((c) => c.closed_at === null).map((c) => c.id);
-  const withdrawals = await byIds<WithdrawalRow>(
-    db,
-    'case_withdrawal_requests',
-    'account_id, case_id, state',
-    accountId,
-    'case_id',
-    open,
-    { in: { state: LIVE_WITHDRAWAL_STATES } }
-  );
+  const withdrawals = await liveWithdrawals(db, accountId, open);
   const proposals = await readProposals(db, accountId, agent, open, since);
   const openTasks = tasks
     ? await byIds<{ case_id: string; title: string }>(

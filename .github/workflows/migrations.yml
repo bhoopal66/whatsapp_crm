@@ -2314,8 +2314,10 @@ jobs:
       # withdrawal; agent_sla_risk_timers() (service role) answers only
       # running timers under the share of their budget; the index
       # agent_proposals_one_open refuses a second open proposal of the
-      # same action on a case. Rolled back.
-      - name: Verify case agents (431)
+      # same action on a case; case_live_withdrawals() (434, service role)
+      # answers a case whose withdrawal request is live, and the service
+      # role can read every table the agents' runner reads. Rolled back.
+      - name: Verify case agents (431, 434)
         run: supabase db query --local --file supabase/ci/verify-case-agents.sql
 
       # Migration 432: owner drafts. owner_draft_minutes takes NULL or

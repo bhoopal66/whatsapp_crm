@@ -19,6 +19,11 @@ and polish.
 - **Agent work says in words why an approved action could not be done**, for every agent tool, instead of a code such as `FORM_NOT_FLATTENED`.
 - **Migration required:** `433_bank_pack_agent.sql` (apply after 431, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds `bank_pack` to the agents' switches and `agent_bank_pack_cases` (service role only). It restates 431's `agent_keys()`: if you ever re-apply 431, apply 433 again after it.
 
+### Fixed: case agents, and approving a case task, failed on their withdrawal check (**Migration required: 434**)
+
+- **The case agents (Missing documents, SLA at risk, Bank pack) and the tasks you approve on Agent work now run.** Before they act they check whether the case has a customer withdrawal under way, and the database refused that check: an agent with something to propose logged an error and proposed nothing, and an approved task could only answer "Something went wrong". A case with a withdrawal under way is left alone, as before.
+- **Migration required:** `434_case_live_withdrawals.sql` (apply after 433, as a superuser or BYPASSRLS role, before the new build is started). It is safe to run twice. It adds `case_live_withdrawals` (service role only): which cases have a live withdrawal request, never why.
+
 ### Added: AI drafts a reply when a chat's owner hasn't answered (**Migration required: 432**)
 
 - **The AI can draft a reply for a chat's owner.** In Settings → AI, set _Draft a reply for the chat's owner_ to a waiting time (off by default). When a customer in a chat someone owns has waited that long with no answer, the AI writes a draft and the owner gets a bell: "The AI drafted a reply for …".

@@ -92,9 +92,10 @@ switch on the **Case agents** card of Settings → AI → Agent tools
 ## Operating notes
 
 - Migration 428 must be applied before the build that ships these
-  screens, 431 before the build that runs the case agents, and 433
-  before the build that runs the bank pack agent (re-applying 431 later
-  needs 433 again after it).
+  screens, 431 before the build that runs the case agents, and 433 and
+  434 before the build that runs the bank pack agent (re-applying 431
+  later needs 433 again after it). Without 434 no case agent can
+  propose anything, and an approved task or build fails.
 - A run that breaks unexpectedly after it started (the server was
   restarted during it, say) stays **Running** and is never run again;
   check the case and, if needed, make the change by hand. While it stays

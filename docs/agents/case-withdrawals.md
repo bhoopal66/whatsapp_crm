@@ -22,6 +22,9 @@ idle for 7 days is chased daily at 9:00 Dubai. Operator doc:
   `QUESTION_NOT_FOUND`); abroad date = agent,
   team_lead, admins; call verification = team_lead, admins. Roles come from
   `case_role`, live.
+- **Reading from elsewhere.** Nobody reads these tables directly, the
+  service role included (`permission denied`). Whether a case has a live
+  request is `case_live_withdrawals` (434: ids and state, service role).
 - **Writers.** Tables are FORCE RLS with no client grant. People's writes
   are `case_withdrawal_open/decide/submit/cancel`, `case_question_answer`,
   `case_followup_report_abroad/verify_call`, granted to service_role and

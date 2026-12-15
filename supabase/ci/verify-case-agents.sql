@@ -13,6 +13,11 @@
 -- logged, and refuses someone who cannot write the
 -- case, a bad title, an infinite due date, a closed case and a case with
 -- a withdrawal request in a live state (a settled one does not refuse).
+-- case_live_withdrawals (434, service role only) answers a case of the
+-- given workspace while its withdrawal request is live, and 429's table
+-- stays closed to the service role; the service role can read every
+-- table the agents' runner reads directly (runner.test.ts compares the
+-- list with runner.ts).
 -- agent_sla_risk_timers (service role only) answers a running timer of
 -- the given workspace with time left under the share of its budget, and
 -- not one with more time left, a stopped one, another workspace's, or a
@@ -45,6 +50,7 @@ DECLARE
   w2       UUID;
   p1       UUID;
   r        TEXT;
+  t        TEXT;
   n        INT := 0;
   failed   TEXT[] := '{}';
 BEGIN
@@ -236,7 +242,30 @@ BEGIN
     'SELECT public.case_task_create_titled(%L, %L, ''During a withdrawal'')', k, u_amk));
   n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 23514%WITHDRAWAL_LIVE%',
     'a task was made on a case with a live withdrawal request (' || r || ')');
+  -- 434: how the agents and the case Assistant learn of it.
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT string_agg(x.account_id || '' '' || x.case_id || '' '' || x.state, '','')
+       FROM public.case_live_withdrawals(%L, ARRAY[%L]::uuid[]) x', a_acct, k));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r = a_acct || ' ' || k || ' feedback',
+    'a live withdrawal request was not answered to the service role (' || r || ')');
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT (SELECT count(*) FROM public.case_live_withdrawals(%1$L, ARRAY[%2$L]::uuid[]))
+          + (SELECT count(*) FROM public.case_live_withdrawals(%3$L, ARRAY[%1$L]::uuid[]))
+          + (SELECT count(*) FROM public.case_live_withdrawals(%3$L, ''{}''))', b_acct, k, a_acct));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r = '0',
+    'a withdrawal request was answered for another workspace or another case (' || r || ')');
+  r := pg_temp.ca_try('authenticated', u_aadm, format(
+    'SELECT count(*)::text FROM public.case_live_withdrawals(%L, ARRAY[%L]::uuid[])', a_acct, k));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 42501%',
+    'a signed-in person called case_live_withdrawals (' || r || ')');
+  r := pg_temp.ca_try('service_role', NULL, 'SELECT count(*)::text FROM public.case_withdrawal_requests');
+  n := n + 1; failed := failed || pg_temp.ca_ok(r LIKE 'ERROR 42501%',
+    'the service role read case_withdrawal_requests directly (429 closes it) (' || r || ')');
   UPDATE case_withdrawal_requests SET state = 'cancelled' WHERE id = w2;
+  r := pg_temp.ca_try('service_role', NULL, format(
+    'SELECT count(*)::text FROM public.case_live_withdrawals(%L, ARRAY[%L]::uuid[])', a_acct, k));
+  n := n + 1; failed := failed || pg_temp.ca_ok(r = '0',
+    'a cancelled withdrawal request still counts as live (' || r || ')');
   r := pg_temp.ca_try('service_role', NULL, format(
     'SELECT public.case_task_create_titled(%L, %L, ''After a withdrawal'')', k, u_amk));
   n := n + 1; failed := failed || pg_temp.ca_ok(r ~ '^[0-9a-f-]{36}$',
@@ -327,6 +356,18 @@ BEGIN
     AND NOT has_table_privilege('anon', 'public.agent_settings', 'SELECT')
     AND (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.agent_settings'::regclass),
     'grants: a client may write the switches or call a service-role function, anon may read, or RLS is off');
+
+  -- ---------- 6a. what the runner reads directly ----------
+  -- As the service role, one row at most. A table it may not read stops
+  -- the agent that needs it, in a real database only.
+  FOREACH t IN ARRAY ARRAY['accounts', 'agent_proposals', 'case_doc_requirements',
+    'case_document_files', 'case_documents', 'case_tasks', 'cases',
+    'change_check_findings', 'tasks'] LOOP
+    r := pg_temp.ca_try('service_role', NULL, format(
+      'SELECT count(*)::text FROM (SELECT 1 FROM public.%I LIMIT 1) x', t));
+    n := n + 1; failed := failed || pg_temp.ca_ok(r IN ('0', '1'),
+      'the service role cannot read ' || t || ' (' || r || ')');
+  END LOOP;
 
   -- ---------- 6b. the case's agent left: the actor owns the task ----------
   -- An agent deactivated after a proposal was made cannot write the case

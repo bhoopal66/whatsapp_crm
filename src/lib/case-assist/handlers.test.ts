@@ -414,14 +414,14 @@ describe('case_file_build', () => {
       /^failed$/
     );
     m.liveWithdrawal.mockRejectedValueOnce(
-      new CaseStoreError('case_withdrawal_requests', '57014')
+      new CaseStoreError('case_live_withdrawals', '57014')
     );
     await expect(h.case_file_build({ caseId: CASE }, CTX)).rejects.toThrow(
       /^failed$/
     );
     expect(err.mock.calls).toEqual([
       ['[case-assist] store failure:', 'case_file_build_reserve', '57014'],
-      ['[case-assist] store failure:', 'case_withdrawal_requests', '57014'],
+      ['[case-assist] store failure:', 'case_live_withdrawals', '57014'],
     ]);
     err.mockRestore();
   });

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,7 +24,12 @@ const field = (r: Row, k: string): unknown => {
 };
 
 class FakeDb {
+  /** What the service role may read; any other table is refused, as the
+   *  real one refuses case_withdrawal_requests (429). */
   tables: Record<string, Row[]> = {};
+  /** What 434's case_live_withdrawals answers from (live states only). */
+  withdrawals: Row[] = [];
+  withdrawalsError = false;
   switches: Record<string, boolean | 'error'> = {};
   timers: Row[] = [];
   bankPack: Row[] = [];
@@ -49,6 +57,15 @@ class FakeDb {
     if (fn === 'agent_bank_pack_cases') {
       if (this.bankPackError) throw new Error('bank pack read down');
       return { data: this.bankPack, error: null };
+    }
+    if (fn === 'case_live_withdrawals') {
+      if (this.withdrawalsError)
+        return { data: null, error: { message: 'withdrawals down' } };
+      const ids = args.p_case_ids as unknown[];
+      return {
+        data: this.withdrawals.filter((r) => ids.includes(r.case_id)),
+        error: null,
+      };
     }
     throw new Error(`unscripted rpc ${fn}`);
   }
@@ -91,12 +108,17 @@ class FakeDb {
         Promise.resolve(
           this.failTable === table || failed
             ? { data: null, error: { message: 'read failed' } }
-            : {
-                data: (this.tables[table] ?? [])
-                  .filter((r) => preds.every((p) => p(r)))
-                  .slice(0, limit),
-                error: null,
-              }
+            : !(table in this.tables)
+              ? {
+                  data: null,
+                  error: { message: `permission denied for table ${table}` },
+                }
+              : {
+                  data: this.tables[table]
+                    .filter((r) => preds.every((p) => p(r)))
+                    .slice(0, limit),
+                  error: null,
+                }
         ).then(ok, ko),
     };
     return b;
@@ -217,7 +239,6 @@ function world(): FakeDb {
         label: 'Wrong product',
       },
     ],
-    case_withdrawal_requests: [],
     agent_proposals: [],
     case_tasks: [],
     tasks: [],
@@ -322,7 +343,7 @@ describe('runCaseAgents', () => {
 
   it('skips a case with a live withdrawal request, read for that workspace', async () => {
     const db = world();
-    db.tables.case_withdrawal_requests = [
+    db.withdrawals = [
       { account_id: A, case_id: K1, state: 'awaiting_leader' },
       // Another workspace's row naming the case: never counted.
       { account_id: B, case_id: K2, state: 'feedback' },
@@ -332,6 +353,25 @@ describe('runCaseAgents', () => {
       [A, 'sla_risk', K2, SLA_TITLE],
       [B, 'missing_docs', KB, 'Collect passport'],
     ]);
+    // Asked of 434's function, once per agent and workspace; the table is
+    // closed to the service role (429).
+    expect(
+      db.rpcs.filter((r) => r.fn === 'case_live_withdrawals').map((r) => r.args)
+    ).toEqual([
+      { p_account_id: A, p_case_ids: [K1] },
+      { p_account_id: A, p_case_ids: [K2] },
+      { p_account_id: B, p_case_ids: [KB] },
+    ]);
+  });
+
+  it('proposes nothing when the live withdrawals could not be read (fail closed)', async () => {
+    const db = world();
+    db.withdrawalsError = true;
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await runCaseAgents(db.client, NOW);
+    err.mockRestore();
+    expect(m.propose).not.toHaveBeenCalled();
+    expect(out.failed).toBeGreaterThan(0);
   });
 
   it('skips a closed case', async () => {
@@ -664,10 +704,33 @@ describe('runCaseAgents', () => {
         assignee: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
       },
     ];
-    db.tables.case_withdrawal_requests = [
-      { account_id: A, case_id: K1, state: 'interview' },
-    ];
+    db.withdrawals = [{ account_id: A, case_id: K1, state: 'interview' }];
     await runCaseAgents(db.client, NOW);
     expect(m.propose).not.toHaveBeenCalled();
+  });
+});
+
+describe('the tables the runner reads directly', () => {
+  // A stand-in database cannot say what the real one refuses: the read of
+  // case_withdrawal_requests passed every test here and failed in every
+  // real run until 434. verify-case-agents.sql reads each table as the
+  // service role, in a real database.
+  it('are the ones verify-case-agents.sql reads as the service role', () => {
+    const root = process.cwd();
+    const src = readFileSync(
+      join(root, 'src/lib/agent-work/agents/runner.ts'),
+      'utf8'
+    );
+    const direct = [
+      ...src.matchAll(/\.from\('(\w+)'\)/g),
+      ...src.matchAll(/byIds<[^(]*>\(\s*db,\s*'(\w+)'/g),
+    ].map((x) => x[1]);
+    const list =
+      /FOREACH t IN ARRAY ARRAY\[([^\]]*)\]/.exec(
+        readFileSync(join(root, 'supabase/ci/verify-case-agents.sql'), 'utf8')
+      )?.[1] ?? '';
+    const checked = [...list.matchAll(/'(\w+)'/g)].map((x) => x[1]);
+    expect(direct.length).toBeGreaterThan(5);
+    expect(checked).toEqual([...new Set(direct)].sort());
   });
 });
