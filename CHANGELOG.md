@@ -18,6 +18,11 @@ and polish.
 - Ctrl+K still finds Settings and each of its sections.
 - No migration.
 
+### Fixed: Case questions was offered to departments that cannot open it
+
+- **People in a restricted department (HR, unless you changed it) no longer see _Case questions_ in the menu.** The screen could only show them an error, because its questions are refused to them. Its address now takes them to their own inbox.
+- No migration.
+
 ### Added: the bank pack agent (**Migration required: 433**)
 
 - **A new case agent, Bank pack, proposes building a case's bank file** on Agent work, every 5 minutes: when an open case in **Review** passes its Ready check (every required document passed and still valid for the bank, and, with the case file reviewer on, a person's sign-off) and has no case file yet, it proposes "Build the case file" to the case's coordinator while they still hold that bank, else to the case's team leader. Approving builds the case file (the required documents that passed their checks, as one PDF or an index, as the bank's file list says) as you, exactly as _Assemble case file_ on the case page does, with the same rules on who may build and when. The file is stored on the case and **never sent anywhere**: you or Compass still submit it. It leaves alone a closed case and one with a withdrawal under way, proposes once per case until the case changes (a new stage entry or a newly passed file), and a ready case with no coordinator or team leader who could build it gets no proposal. No AI is used.

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { RESTRICTED_PATHS } from '@/lib/auth/departments';
 import { ACCOUNT_ROLES, type AccountRole } from '@/lib/auth/roles';
 import { HR_TABS, hrLandingPath, visibleHrTabs } from '@/lib/hr/tabs';
 import {
@@ -578,6 +579,16 @@ describe('nav model', () => {
       expect(!!item.guarded, item.href).toBe(guarded);
     }
   });
+
+  // The list only hides the row; the layout turns the person away. Case
+  // questions had neither, so HR opened a screen that could only fail.
+  it.each(RESTRICTED_PATHS)(
+    'sends a restricted department away from %s on the server',
+    (path) => {
+      const appDir = join(process.cwd(), 'src', 'app', '(dashboard)');
+      expect(routeLayout(appDir, path)).toContain('SalesOnlyLayout');
+    }
+  );
 
   // /calls had no guard: a bank guest who typed the URL got the screen
   // (its API answered 403, but the page was theirs to open).

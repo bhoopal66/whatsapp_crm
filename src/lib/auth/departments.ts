@@ -128,6 +128,7 @@ export function isSalesRestricted({
 export const RESTRICTED_PATHS = [
   '/pipelines',
   '/cases',
+  '/withdrawals',
   '/desk',
   '/recycle',
   '/banks',

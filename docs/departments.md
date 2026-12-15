@@ -27,7 +27,7 @@ inbox (for HR, the "HR inbox"), which only owners and admins can open.
 ## Restricted from sales areas
 
 When **Restricted** is on, the department's people cannot open: pipelines,
-cases, Agent work (proposals on cases), broadcasts, automations, Team contacts (everyone's contacts),
+cases, Case questions, Agent work (proposals on cases), broadcasts, automations, Team contacts (everyone's contacts),
 groups, and Compass / OpenDesk. A team leader among them still opens the
 **Team inbox**, which shows only their own and their team's chats. They keep their own chats, their
 own Contacts list (only the contacts they own or chat with, as for any
