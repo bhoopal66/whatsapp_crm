@@ -260,6 +260,7 @@ const chatOnMeta = (agoMs: number, channelId = 'cfg-meta') => ({
 const HOUR = 3600_000;
 
 beforeEach(() => {
+  vi.useRealTimers();
   resolveSendChannel.mockReset().mockResolvedValue(META);
   findExistingContact.mockReset().mockResolvedValue(null);
   resolveConversationByPhone.mockReset().mockResolvedValue({
@@ -1180,6 +1181,24 @@ describe('sendCompassNotification', () => {
       const again = await sendCompassNotification(db, 'acct', baseRequest());
       expect(again.duplicate).toBe(true);
       expect(sendMessageToConversation).toHaveBeenCalledTimes(1);
+    });
+
+    // Its stamp is then the winner's: matched on that, the sent row became
+    // A's failure, and a retry sent the message a second time.
+    it("nor does one in the millisecond of the winner's last write", async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { db, tables } = makeDb();
+      const row = () => tables.compass_notifications[0];
+      resolveConversationByPhone.mockImplementationOnce(async () => {
+        stall(row());
+        await sendCompassNotification(db, 'acct', baseRequest());
+        vi.setSystemTime(new Date(row().updated_at as string));
+        throw new Error('A fails late');
+      });
+      await expect(
+        sendCompassNotification(db, 'acct', baseRequest())
+      ).rejects.toThrow('A fails late');
+      expect(row()).toMatchObject({ status: 'sent', error_code: null });
     });
 
     it("does not hand over on the winner's claim, nor write to its row", async () => {

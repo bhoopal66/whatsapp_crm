@@ -27,6 +27,11 @@ and polish.
 - **Typing @ in a direct message offers only the people in it**, not the whole company.
 - **New message no longer lists everyone when it can't check the rules.** It says so and offers _Try again_.
 
+### Fixed: a Compass message that was sent could be marked failed
+
+- When a first try had stalled for two minutes and a second one sent the message, the first could still mark it **failed** if both finished in the same millisecond, and the next retry from Compass would have sent the customer the same message again. Very rare; it no longer can.
+- No migration.
+
 ### Changed: Settings opens from a gear icon
 
 - **Settings is one click from every screen:** a gear in the top right corner, beside your name, and the same gear on your profile card at the bottom left. It is no longer the last row of the side menu, below everything else, or an entry inside the two profile menus. Those keep Profile and Sign out (for a bank guest: Workspaces and Sign out).

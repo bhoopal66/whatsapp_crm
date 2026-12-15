@@ -980,8 +980,10 @@ export async function sendCompassNotification(
         .from('compass_notifications')
         .update({ ...fields, updated_at: stamp })
         .eq('id', notificationId)
-        // `stamp` too: a first attempt may be stored and its answer lost.
-        .in('updated_at', [token, stamp])
+        // `stamp` too on the second attempt: the first may be stored and
+        // its answer lost. Not on the first: the request that took the row
+        // over may have written it in this very millisecond.
+        .in('updated_at', attempt === 1 ? [token] : [token, stamp])
         .select('id');
       if (!error) {
         if (!data || data.length === 0) {
