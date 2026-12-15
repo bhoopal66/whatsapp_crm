@@ -16873,7 +16873,7 @@
     }
   },
   "AgentWork": {
-    "intro": "Changes agents propose on your cases. Nothing happens until a person approves it; approving runs it at once, as you.",
+    "intro": "Changes agents propose on your cases and deal rooms. Nothing happens until a person approves it; approving runs it at once, as you.",
     "loading": "Loading…",
     "loadFailed": "Agent work could not be loaded.",
     "noAccess": "You do not have access to this list.",
