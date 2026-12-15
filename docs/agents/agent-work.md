@@ -124,9 +124,9 @@ While it is, it holds its action on the record
 (`agent_proposals_one_open` and 436's `_one_open_record` count
 `running`, as `OPEN_PROPOSAL_STATUSES` does) and counts toward
 `MAX_OPEN_PER_CASE`. 437's sweep (`agent_proposal_expire`) ends it an
-hour after its claim (`claimed_at`; its decision, if claimed before 437)
-as `failed`, `RUN_LOST`: never back to `approved`, so a person looks at
-the record first, and the agent may propose again. Re-running 428 puts
+hour after its claim (`claimed_at`) as `failed`, `RUN_LOST`: never back
+to `approved`, so a person looks at the record first, and the agent may
+propose again. Re-running 428 puts
 its own `agent_proposal_claim` and `agent_proposal_expire` back: re-run
 437 after it. `verify-agent-run-lost.sql`.
 
@@ -474,7 +474,12 @@ notes. Built in two parts, one PR each.
   `internal_message_edits`' owner: 087's guard lets nobody else delete
   history). Deleting a customer deletes their closed rooms but not the
   channels: the statement trigger `deal_rooms_empty_summaries` empties
-  those summaries the same way, since nothing finds them afterwards.
+  those summaries the same way, since nothing finds them afterwards. A
+  participant's deletion empties nothing (the room is another
+  customer's, and stays): erase them first. The handler looks at the
+  messages again after the AI call and posts nothing when one lost its
+  words meanwhile, so an erase during the call is not undone by the
+  note.
   `internal_messages` stays NOT_PERSONAL in `data-map.ts`, with a note.
 - The handler re-checks before its AI call (`roomOpenRefusal` in
   `team-notes.ts`, service role, active account): the room still `open`

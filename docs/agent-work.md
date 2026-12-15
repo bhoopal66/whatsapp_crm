@@ -99,8 +99,10 @@ A fourth agent works on deal rooms, not cases:
   summary reads the newest 200 messages; with more, its first line says
   how many it left out. A room is not proposed again while its proposal
   is open, nor for 24 hours after one was rejected, failed or expired.
-  Erasing or deleting a customer empties the summaries in their rooms'
-  Team notes, and every copy someone forwarded.
+  Erasing a customer empties the summaries of every room they are in,
+  and every copy someone forwarded. Deleting one empties only those of
+  the rooms opened for them: erase a person who was only a participant
+  (a partner, say) before you delete them.
 
 All three case agents leave alone a closed case and a case with a withdrawal under
 way, and keep at most 3 open proposals per case each. The two task

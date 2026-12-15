@@ -39,6 +39,8 @@ class Fake {
   readonly queries: { table: string; ops: [string, unknown[]][] }[] = [];
   /** PostgREST's exact count of a list read, when it answers one. */
   counts: Record<string, number> = {};
+  /** What a count-only read answers; by default the rows with words. */
+  kept: number | null | undefined;
   constructor(
     readonly name: string,
     public tables: Record<string, Row[]> = {},
@@ -59,15 +61,26 @@ class Fake {
     this.queries.push(q);
     const rows = () => this.tables[table] ?? [];
     const b: Record<string, unknown> = {};
-    for (const op of ['select', 'eq', 'neq', 'gt', 'order', 'limit'])
+    for (const op of [
+      ...['select', 'eq', 'neq', 'gt', 'gte', 'lte', 'not'],
+      ...['order', 'limit'],
+    ])
       b[op] = (...a: unknown[]) => (q.ops.push([op, a]), b);
+    const headOnly = () =>
+      q.ops.some(([, a]) => (a[1] as { head?: boolean } | undefined)?.head);
+    const withWords = () =>
+      rows().filter((r) => (r as { body?: unknown }).body != null).length;
     b.maybeSingle = async () => ({ data: rows()[0] ?? null, error: null });
     b.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
-      Promise.resolve({
-        data: rows(),
-        error: null,
-        count: this.counts[table] ?? null,
-      }).then(ok, ko);
+      Promise.resolve(
+        headOnly()
+          ? {
+              data: null,
+              error: null,
+              count: this.kept === undefined ? withWords() : this.kept,
+            }
+          : { data: rows(), error: null, count: this.counts[table] ?? null }
+      ).then(ok, ko);
     return b;
   }
 }
@@ -137,11 +150,14 @@ beforeEach(() => {
       return { ok: true, text: real };
     }),
     loadConfig: vi.fn(async () => config),
-    generate: vi.fn(async () => ({
-      text: '- The bank wants payslips',
-      handoff: false,
-      usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
-    })),
+    generate: vi.fn(async () => {
+      log.push('ai');
+      return {
+        text: '- The bank wants payslips',
+        handoff: false,
+        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+      };
+    }),
     logUsage: vi.fn(async () => undefined),
     post: vi.fn(async () => ({ ok: true, messageId: 'msg-1' })),
   };
@@ -297,6 +313,37 @@ describe('deal_room_summarise', () => {
     expect(sent.split('\n\n')[1]).toBe(
       `Bank: ${'😀'.repeat(SUMMARY_MESSAGE_MAX_CHARS - 1)}[…`
     );
+  });
+
+  it('posts nothing when a message it read lost its words meanwhile', async () => {
+    // A message without words (a photo) never counted.
+    user.tables.group_messages = [
+      ...groupRows,
+      { ...groupRows[0], type: 'image', body: null, created_at: SINCE },
+    ];
+    await run();
+    expect(deps.post).toHaveBeenCalledTimes(1);
+    // Looked at again after the AI answered, not before.
+    expect(log.lastIndexOf('user.from:group_messages')).toBeGreaterThan(
+      log.indexOf('ai')
+    );
+    const again = user.queries.filter((q) => q.table === 'group_messages')[1];
+    expect(again.ops).toEqual([
+      ['select', ['id', { count: 'exact', head: true }]],
+      ['eq', ['room_id', ROOM]],
+      ['neq', ['type', 'system']],
+      ['gte', ['created_at', SINCE]],
+      ['lte', ['created_at', groupRows[0].created_at]],
+      ['not', ['body', 'is', null]],
+    ]);
+
+    // One of the two with words was erased during the call; or no answer.
+    for (const kept of [1, null]) {
+      user.kept = kept;
+      await expect(run()).rejects.toThrow('summary_failed');
+    }
+    expect(deps.generate).toHaveBeenCalledTimes(3);
+    expect(deps.post).toHaveBeenCalledTimes(1);
   });
 
   it('refuses another room, a room in another workspace, and a non-manager', async () => {

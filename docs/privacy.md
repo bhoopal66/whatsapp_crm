@@ -67,8 +67,9 @@ What erase does:
   and the copy a Team chat card keeps of their chat (406: the card stays
   and says the details were erased; the copy is also emptied when the
   chat is deleted, and deleting the customer deletes the chat), and the
-  AI summaries of their deal rooms in Team notes, with every copy someone
-  forwarded (436; also when the customer is deleted).
+  AI summaries of the deal rooms they are in, in Team notes, with every
+  copy someone forwarded (436; deleting a customer empties those of their
+  own rooms).
 - **Kept, by your decision (KYC/AML):** bank cases and everything filed
   to them (stage history, notes, documents, files, tasks), the case's
   WhatsApp group and its messages, desk uploads and company records.

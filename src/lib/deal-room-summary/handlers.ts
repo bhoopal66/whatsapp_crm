@@ -24,7 +24,9 @@
  *      asks `assertAiTransfer` with it); AI off: AI_OFF, any provider
  *      failure: AI_FAILED;
  *   7. its usage logged under mode `deal_room_summary`;
- *   8. posted into the room's Team notes through `team-notes.ts`, the
+ *   8. the messages it read must still have their words (a customer may
+ *      have been erased during the call): else SUMMARY_FAILED;
+ *   9. posted into the room's Team notes through `team-notes.ts`, the
  *      only poster. Never the group, never a deal file.
  *
  * Each refusal is thrown as its code (the router audits the error).
@@ -274,7 +276,9 @@ export function dealRoomSummaryHandlers(
       const newest = (rows ?? []) as GroupMessageRow[];
       if (newest.length === 0) throw fail('nothing_new');
       const upto = newest[0].created_at;
-      if (typeof upto !== 'string') throw fail('summary_failed');
+      const from = newest[newest.length - 1].created_at;
+      if (typeof upto !== 'string' || typeof from !== 'string')
+        throw fail('summary_failed');
       const messages = [...newest].reverse();
 
       const { data: roster, error: rosterError } = await userClient
@@ -380,7 +384,22 @@ export function dealRoomSummaryHandlers(
       }
       if (summary.trim() === '') throw fail('ai_failed');
 
-      // 8. Into the room's Team notes, through the one poster. `upto`
+      // 8. Still there? The call takes most of a minute: a customer erased
+      //    meanwhile (222 empties their messages) must not come back in a
+      //    note that the erase has already gone past.
+      const { count: kept, error: keptError } = await userClient
+        .from('group_messages')
+        .select('id', { count: 'exact', head: true })
+        .eq('room_id', args.roomId)
+        .neq('type', 'system')
+        .gte('created_at', from)
+        .lte('created_at', upto)
+        .not('body', 'is', null);
+      const read = newest.filter((m) => m.body !== null).length;
+      if (keptError || typeof kept !== 'number' || kept < read)
+        throw fail('summary_failed');
+
+      // 9. Into the room's Team notes, through the one poster. `upto`
       //    moves past the older messages it did not read: the note says so.
       const n = masked.length;
       const left = typeof count === 'number' ? count - n : 0;

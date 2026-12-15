@@ -365,31 +365,34 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  v_copies uuid[];
-  v_all    uuid[];
-  v_n      integer := 0;
-  v_c      integer := 0;
+  v_next uuid[] := p_notes;
+  v_all  uuid[] := '{}';
+  v_rows integer;
+  v_n    integer := 0;
+  v_c    integer := 0;
 BEGIN
-  IF cardinality(p_notes) > 0 THEN
-    WITH RECURSIVE src(id) AS (
-      SELECT unnest(p_notes)
-      UNION
-      SELECT f.id FROM public.internal_messages f
-        JOIN src ON f.meta -> 'forwarded' ->> 'message_id' = src.id::text
-       WHERE f.account_id = p_account AND f.meta ? 'forwarded'
-    )
-    SELECT coalesce(array_agg(s.id), '{}') INTO v_copies FROM src s WHERE s.id <> ALL (p_notes);
-    v_all := p_notes || v_copies;
-
-    -- Bodies first (156): the UPDATE waits for a change in flight, so the
-    -- history DELETE below sees what that change stored.
+  -- The notes, then their copies, then the copies of those. Each round is
+  -- emptied before its copies are looked for (156): the UPDATE waits for a
+  -- change in flight, so a copy made meanwhile is found, and the history
+  -- DELETE below sees what that change stored.
+  WHILE cardinality(v_next) > 0 LOOP
     UPDATE public.internal_messages m SET body = '[erased]', erased_at = now()
-     WHERE m.id = ANY (p_notes) AND m.erased_at IS NULL;
-    GET DIAGNOSTICS v_n = ROW_COUNT;
-    UPDATE public.internal_messages m SET body = '[erased]', erased_at = now()
-     WHERE m.id = ANY (v_copies) AND m.erased_at IS NULL;
-    GET DIAGNOSTICS v_c = ROW_COUNT;
+     WHERE m.id = ANY (v_next) AND m.erased_at IS NULL;
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    IF cardinality(v_all) = 0 THEN
+      v_n := v_rows;
+    ELSE
+      v_c := v_c + v_rows;
+    END IF;
+    v_all := v_all || v_next;
+    SELECT coalesce(array_agg(f.id), '{}') INTO v_next
+      FROM public.internal_messages f
+     WHERE f.account_id = p_account AND f.meta ? 'forwarded'
+       AND f.meta -> 'forwarded' ->> 'message_id' = ANY (v_next::text[])
+       AND f.id <> ALL (v_all);
+  END LOOP;
 
+  IF cardinality(v_all) > 0 THEN
     PERFORM set_config('chat.erase', 'on', true);
     DELETE FROM public.internal_message_edits x WHERE x.message_id = ANY (v_all);
     PERFORM set_config('chat.erase', 'off', true);
