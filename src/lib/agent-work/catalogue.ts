@@ -8,7 +8,7 @@
  * A tool name not in this list is refused by every agent-work function
  * that takes one (`catalogueTool` answers null), before any database
  * call. Only `QUEUE_EXECUTABLE` executes: the case Assistant's WRITE
- * tools. docs/agents/agent-work.md.
+ * tools and the deal room summary's one. docs/agents/agent-work.md.
  */
 import {
   TOOLS,
@@ -23,20 +23,34 @@ export const AGENT_SURFACES = [
   'inbox_assistant',
   'case_assistant',
   'call_assistant',
+  'deal_room_summary',
 ] as const satisfies readonly ToolSurface[];
 export type AgentSurface = (typeof AGENT_SURFACES)[number];
 
 /**
- * The tools an approved proposal can run: the case Assistant's WRITE
- * tools (phase 1: a stage move and a note; phase 2: an internal task;
- * phase 3a: the case's bank file). None may reach a bank guest or a
- * customer (`guest-guard.test.ts` reads their handlers' imports).
+ * The case Assistant's WRITE tools an approved proposal can run (phase
+ * 1: a stage move and a note; phase 2: an internal task; phase 3a: the
+ * case's bank file): each on one case, through the case Assistant's
+ * registry and handlers.
  */
-export const QUEUE_EXECUTABLE = [
+export const CASE_QUEUE_TOOLS = [
   'case_move_stage',
   'case_add_note',
   'case_task_create',
   'case_file_build',
+] as const;
+export type CaseQueueTool = (typeof CASE_QUEUE_TOOLS)[number];
+
+/**
+ * The tools an approved proposal can run: the case tools above, and
+ * phase 3b's `deal_room_summarise` (a deal room's new group messages,
+ * masked and summarised into its Team notes, through its own registry
+ * and handlers, `lib/deal-room-summary`). None may reach a bank guest or
+ * a customer (`guest-guard.test.ts` reads their handlers' imports).
+ */
+export const QUEUE_EXECUTABLE = [
+  ...CASE_QUEUE_TOOLS,
+  'deal_room_summarise',
 ] as const;
 export type QueueTool = (typeof QUEUE_EXECUTABLE)[number];
 
@@ -84,4 +98,11 @@ export function catalogueTool(name: unknown): AgentTool | null {
 
 export function isQueueTool(name: unknown): name is QueueTool {
   return catalogueTool(name)?.queueExecutable === true;
+}
+
+/** A queue tool that runs on one case (`proposeCaseAction`). */
+export function isCaseQueueTool(name: unknown): name is CaseQueueTool {
+  return (
+    isQueueTool(name) && (CASE_QUEUE_TOOLS as readonly string[]).includes(name)
+  );
 }

@@ -8,7 +8,7 @@ import { actionHash } from '@/lib/assist/canonical';
 import { parseCaseToolArgs, type CaseToolArgs } from '@/lib/case-assist/tools';
 import { redact } from '@/lib/memory/redact';
 
-import type { QueueTool } from './catalogue';
+import type { CaseQueueTool } from './catalogue';
 
 /** 428's agent_proposals_reason_check. */
 export const REASON_MAX = 280;
@@ -35,9 +35,9 @@ export function storedReason(reason: unknown): string | null {
  * stored (null). A stage move holds only the case id and two stage names.
  */
 export function storedArgs(
-  tool: QueueTool,
-  args: CaseToolArgs[QueueTool]
-): CaseToolArgs[QueueTool] | null {
+  tool: CaseQueueTool,
+  args: CaseToolArgs[CaseQueueTool]
+): CaseToolArgs[CaseQueueTool] | null {
   if (tool === 'case_add_note' && 'body' in args) {
     const r = redact(args.body);
     if (!r.ok) return null;
@@ -57,9 +57,9 @@ export function storedArgs(
  * stores and hashes, so an agent can tell an action it already proposed.
  */
 export function storedAction(
-  tool: QueueTool,
+  tool: CaseQueueTool,
   raw: unknown
-): { args: CaseToolArgs[QueueTool]; hash: string } | null {
+): { args: CaseToolArgs[CaseQueueTool]; hash: string } | null {
   const parsed = parseCaseToolArgs(tool, raw);
   const args = parsed ? storedArgs(tool, parsed) : null;
   return args ? { args, hash: actionHash(tool, args) } : null;

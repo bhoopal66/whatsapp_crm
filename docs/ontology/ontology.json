@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": { "lastMigration": "434_case_live_withdrawals.sql", "tables": 348 },
+  "source": { "lastMigration": "435_deal_room_summary_agent.sql", "tables": 348 },
   "domains": [
     {
       "id": "tenancy",
@@ -1976,6 +1976,15 @@
       ]
     },
     {
+      "id": "deal_room_summary",
+      "kind": "ai",
+      "name": "Deal room summaries",
+      "summary": "Agent work queue: once a room manager approves, summarises the masked new group messages into the room’s Team notes.",
+      "docs": [
+        "docs/agents/agent-work.md"
+      ]
+    },
+    {
       "id": "ai_bot",
       "kind": "ai",
       "name": "AI bot",
@@ -2539,6 +2548,19 @@
         "task"
       ],
       "risk": "WRITE"
+    },
+    {
+      "surface": "deal_room_summary",
+      "name": "deal_room_summarise",
+      "effect": "write",
+      "concepts": [
+        "deal_room",
+        "chat_message"
+      ],
+      "risk": "WRITE",
+      "tables": [
+        "group_messages"
+      ]
     }
   ],
   "events": [

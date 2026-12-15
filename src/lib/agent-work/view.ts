@@ -103,7 +103,8 @@ export function proposalAction(tool: unknown, args: unknown): ProposalAction {
 
 /**
  * Every code a failed run can store on a proposal (`error_code`): the
- * case Assistant handlers' (`CASE_ASSIST_ERROR_CODES`, upper case) and
+ * case Assistant handlers' (`CASE_ASSIST_ERROR_CODES`, upper case), the
+ * deal room summary's (`DEAL_ROOM_SUMMARY_ERROR_CODES`, upper case) and
  * `runApprovedProposal`'s own. Each has its words under
  * `AgentWork.failures` in every catalogue (view.test.ts compares).
  */
@@ -124,6 +125,13 @@ export const FAILURE_CODES = [
   'BUILD_TOO_LARGE',
   'FORM_NOT_FLATTENED',
   'FILE_INTEGRITY',
+  'ROOM_NOT_FOUND',
+  'NOT_ROOM_MANAGER',
+  'NOTHING_NEW',
+  'MASKING_FAILED',
+  'AI_OFF',
+  'AI_FAILED',
+  'SUMMARY_FAILED',
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];
 

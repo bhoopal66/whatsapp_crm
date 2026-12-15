@@ -7,7 +7,9 @@
  *
  * No assertAiTransfer here: nothing in this file sends anything to an
  * AI provider. Proposals are written from what an agent already
- * produced, and running one calls the case Assistant's handlers only.
+ * produced, and running one calls the case Assistant's handlers or the
+ * deal room summary's (`lib/deal-room-summary`, whose one AI call goes
+ * through `callProvider`, which asks it).
  *
  * Invariants kept here:
  *  - `proposeCaseAction` never runs anything, whatever the tool's trust
@@ -21,7 +23,9 @@
  *    the approver's session (as POST /api/assist/pending/[id] does), and
  *    run with its pending id (`runConfirmedCaseAction`), so the confirm,
  *    its audit row and the gate's own hash check all happen. The handler
- *    acts as the approver (`caseAssistHandlers` scope.userId).
+ *    acts as the approver (`caseAssistHandlers` scope.userId). A
+ *    `deal_room_summarise` goes the same way through its own registry
+ *    and handlers, with the approver's own client.
  *  - Nothing here throws to the caller: every path is a typed outcome.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -40,8 +44,26 @@ import {
 } from '@/lib/case-assist/router';
 import { hasMinRole, isAccountRole } from '@/lib/auth/roles';
 import { parseCaseToolArgs } from '@/lib/case-assist/tools';
+import {
+  DEAL_ROOM_SUMMARY_ERROR_CODES,
+  dealRoomSummaryHandlers,
+} from '@/lib/deal-room-summary/handlers';
+import {
+  createDealRoomSummaryRouter,
+  dealRoomSummaryContext,
+  runConfirmedDealRoomSummary,
+} from '@/lib/deal-room-summary/router';
+import {
+  DEAL_ROOM_SUMMARY_TOOL,
+  parseDealRoomSummaryArgs,
+} from '@/lib/deal-room-summary/tools';
 
-import { catalogueTool, isQueueTool, type QueueTool } from './catalogue';
+import {
+  catalogueTool,
+  isCaseQueueTool,
+  isQueueTool,
+  type QueueTool,
+} from './catalogue';
 import { storedArgs, storedReason } from './stored';
 import { isTrustLevel, type TrustLevel, type TrustRefusal } from './trust';
 
@@ -75,6 +97,7 @@ export type ProposeRefusal =
   | 'BAD_REASON'
   | 'BAD_NOTE'
   | 'CASE_NOT_FOUND'
+  | 'ROOM_NOT_FOUND'
   | 'NO_ASSIGNEE'
   | 'INVALID'
   /** 431's unique index: the same action is already open on the case. */
@@ -136,12 +159,24 @@ async function caseAssignee(
   const candidates = (
     named !== undefined ? [named] : [c.agent_id, c.coordinator_id]
   ).filter((u): u is string => typeof u === 'string' && u !== '');
+  return liveStaff(admin, accountId, candidates);
+}
+
+/**
+ * The first of `candidates` who is a live staff member of the
+ * workspace (not deactivated, not a bank guest) and at least an agent.
+ */
+async function liveStaff(
+  admin: SupabaseClient,
+  accountId: string,
+  candidates: readonly string[]
+): Promise<{ ok: true; userId: string } | { ok: false; code: ProposeRefusal }> {
   if (candidates.length === 0) return { ok: false, code: 'NO_ASSIGNEE' };
   const { data: people, error: peopleError } = await admin
     .from('profiles')
     .select('user_id, account_role')
     .eq('account_id', accountId)
-    .in('user_id', candidates)
+    .in('user_id', [...candidates])
     .is('deactivated_at', null)
     .neq('account_role', 'bank_guest');
   if (peopleError) return { ok: false, code: 'FAILED' };
@@ -171,7 +206,9 @@ export async function proposeCaseAction(
   try {
     const tool = catalogueTool(input.tool);
     if (!tool) return { ok: false, code: 'UNKNOWN_TOOL' };
-    if (!isQueueTool(tool.name)) return { ok: false, code: 'NOT_EXECUTABLE' };
+    // A case action only: a deal room summary is proposeDealRoomSummary's.
+    if (!isCaseQueueTool(tool.name))
+      return { ok: false, code: 'NOT_EXECUTABLE' };
     if (typeof input.agent !== 'string' || !NAME.test(input.agent))
       return { ok: false, code: 'BAD_AGENT' };
     if (typeof input.caseId !== 'string' || !UUID.test(input.caseId))
@@ -218,6 +255,92 @@ export async function proposeCaseAction(
         ok: false,
         code:
           sqlCode(error) === 'AGENT_PROPOSAL_INVALID' ? 'INVALID' : 'FAILED',
+      };
+    }
+    return typeof data === 'string'
+      ? { ok: true, id: data }
+      : { ok: false, code: 'FAILED' };
+  } catch {
+    return { ok: false, code: 'FAILED' };
+  }
+}
+
+export interface ProposeDealRoomSummaryInput {
+  accountId: string;
+  roomId: string;
+  /** New group messages since the last summary (435's count). */
+  newMessages: number;
+  /** The room's manager 435 chose; still checked as live staff here. */
+  assignee: string;
+}
+
+/** The deal room summary agent's key (AGENT_KEYS). */
+const DEAL_ROOM_SUMMARY_AGENT = 'deal_room_summary';
+
+/**
+ * The deal room summary agent proposes one `deal_room_summarise` on a
+ * room (service role): `{roomId}` only, on the record `deal_room`, no
+ * case, with a reason that holds the count and nothing else. Refuses a
+ * room not in the workspace and an assignee who is not live staff. Runs
+ * nothing: the proposal waits for `decideProposal` +
+ * `runApprovedProposal`.
+ */
+export async function proposeDealRoomSummary(
+  admin: SupabaseClient,
+  input: ProposeDealRoomSummaryInput
+): Promise<ProposeOutcome> {
+  try {
+    const args = parseDealRoomSummaryArgs({ roomId: input.roomId });
+    if (!args) return { ok: false, code: 'BAD_ARGS' };
+    if (!Number.isSafeInteger(input.newMessages) || input.newMessages < 1)
+      return { ok: false, code: 'BAD_REASON' };
+    if (typeof input.assignee !== 'string' || !UUID.test(input.assignee))
+      return { ok: false, code: 'NO_ASSIGNEE' };
+
+    const { data: room, error } = await admin
+      .from('deal_rooms')
+      .select('id, account_id')
+      .eq('id', args.roomId)
+      .eq('account_id', input.accountId)
+      .maybeSingle();
+    if (error) return { ok: false, code: 'FAILED' };
+    const r = room as { account_id?: unknown } | null;
+    // Tenancy: whatever came back, only this workspace's room counts.
+    if (!r || !sameId(r.account_id, input.accountId))
+      return { ok: false, code: 'ROOM_NOT_FOUND' };
+
+    const assignee = await liveStaff(admin, input.accountId, [input.assignee]);
+    if (!assignee.ok) return assignee;
+
+    const reason = storedReason(
+      `Summarise the deal room: ${input.newMessages} new ${input.newMessages === 1 ? 'message' : 'messages'}`
+    );
+    if (!reason) return { ok: false, code: 'BAD_REASON' };
+
+    const { data, error: createError } = await admin.rpc(
+      'agent_proposal_create',
+      {
+        p_account: input.accountId,
+        p_agent: DEAL_ROOM_SUMMARY_AGENT,
+        p_tool: DEAL_ROOM_SUMMARY_TOOL,
+        p_args: args,
+        p_action_hash: actionHash(DEAL_ROOM_SUMMARY_TOOL, args),
+        p_concept: 'deal_room',
+        p_record_id: args.roomId,
+        p_case_id: null,
+        p_reason: reason,
+        p_assignee: assignee.userId,
+      }
+    );
+    if (createError) {
+      if (createError.code === '23505')
+        return { ok: false, code: 'ALREADY_PROPOSED' };
+      return {
+        ok: false,
+        code:
+          sqlCode(createError) === 'AGENT_PROPOSAL_INVALID'
+            ? 'INVALID'
+            : 'FAILED',
       };
     }
     return typeof data === 'string'
@@ -332,10 +455,25 @@ export interface RunApprovedProposalInput {
 }
 
 /** The case Assistant handlers' error codes (`CaseAssistErrorCode`). */
-const HANDLER_ERRORS: ReadonlySet<string> = new Set(CASE_ASSIST_ERROR_CODES);
+const CASE_HANDLER_ERRORS: ReadonlySet<string> = new Set(
+  CASE_ASSIST_ERROR_CODES
+);
+/** The deal room summary handler's (`DealRoomSummaryErrorCode`). */
+const ROOM_HANDLER_ERRORS: ReadonlySet<string> = new Set(
+  DEAL_ROOM_SUMMARY_ERROR_CODES
+);
 
-const errorCodeOf = (res: Extract<RouterResult, { status: 'error' }>) =>
-  HANDLER_ERRORS.has(res.message) ? res.message.toUpperCase() : 'FAILED';
+/** A handler's own code, upper case; anything else is 'FAILED'. */
+const errorCodeOf = (
+  tool: QueueTool,
+  res: Extract<RouterResult, { status: 'error' }>
+) =>
+  (tool === DEAL_ROOM_SUMMARY_TOOL
+    ? ROOM_HANDLER_ERRORS
+    : CASE_HANDLER_ERRORS
+  ).has(res.message)
+    ? res.message.toUpperCase()
+    : 'FAILED';
 
 /** Where each queue tool's handler reports the row it produced. */
 const RESULT_ROW: Record<QueueTool, { table: string; key: string }> = {
@@ -343,6 +481,7 @@ const RESULT_ROW: Record<QueueTool, { table: string; key: string }> = {
   case_move_stage: { table: 'case_stage_history', key: 'historyId' },
   case_task_create: { table: 'case_tasks', key: 'taskId' },
   case_file_build: { table: 'case_file_builds', key: 'buildId' },
+  deal_room_summarise: { table: 'internal_messages', key: 'messageId' },
 };
 
 /** The row a queue handler produced, from its return value. */
@@ -445,9 +584,77 @@ interface ProposalRow {
   tool: unknown;
   args: unknown;
   action_hash: unknown;
+  concept: unknown;
+  record_id: unknown;
   case_id: unknown;
   status: unknown;
   decided_by: unknown;
+}
+
+/**
+ * The router, context and arguments a stored proposal runs with, by
+ * tool, or null when its stored arguments do not name its record: a
+ * case action through the case Assistant's registry and handlers, on
+ * its case; a deal room summary through its own, on its room (concept
+ * `deal_room`, no case), with the approver's own client.
+ */
+function prepareRun(
+  input: RunApprovedProposalInput,
+  p: ProposalRow,
+  tool: QueueTool
+): {
+  assist: ReturnType<typeof createCaseAssistRouter>;
+  ctx: ReturnType<typeof caseAssistContext>;
+  args: unknown;
+  runConfirmed: (pendingId: string) => Promise<RouterResult>;
+} | null {
+  const { admin, userClient, userId, accountId } = input;
+  const runId = `agent-work:${p.id}`;
+  if (tool === DEAL_ROOM_SUMMARY_TOOL) {
+    const args = parseDealRoomSummaryArgs(p.args);
+    if (
+      !args ||
+      p.concept !== 'deal_room' ||
+      p.case_id !== null ||
+      !sameId(p.record_id, args.roomId)
+    )
+      return null;
+    const assist = createDealRoomSummaryRouter(
+      admin,
+      dealRoomSummaryHandlers({
+        accountId,
+        userId,
+        roomId: args.roomId,
+        userClient,
+        admin,
+      }),
+      input.deps
+    );
+    const ctx = dealRoomSummaryContext({ userId, accountId, runId });
+    return {
+      assist,
+      ctx,
+      args,
+      runConfirmed: (pendingId) =>
+        runConfirmedDealRoomSummary(assist, ctx, { tool, args, pendingId }),
+    };
+  }
+  const caseId = typeof p.case_id === 'string' ? p.case_id : null;
+  const args = parseCaseToolArgs(tool, p.args);
+  if (!caseId || !args || args.caseId !== caseId) return null;
+  const assist = createCaseAssistRouter(
+    admin,
+    caseAssistHandlers({ accountId, userId, caseId, defer: input.defer }),
+    input.deps
+  );
+  const ctx = caseAssistContext({ userId, accountId, runId });
+  return {
+    assist,
+    ctx,
+    args,
+    runConfirmed: (pendingId) =>
+      runConfirmedCaseAction(assist, ctx, { tool, args, pendingId }),
+  };
 }
 
 /**
@@ -473,7 +680,7 @@ export async function runApprovedProposal(
     const { data, error } = await userClient
       .from('agent_proposals')
       .select(
-        'id, account_id, tool, args, action_hash, case_id, status, decided_by'
+        'id, account_id, tool, args, action_hash, concept, record_id, case_id, status, decided_by'
       )
       .eq('id', proposalId)
       .maybeSingle();
@@ -504,26 +711,15 @@ export async function runApprovedProposal(
         recorded: await mark(admin, p.id, 'failed', 'HASH_MISMATCH', null),
       };
     }
-    const caseId = typeof p.case_id === 'string' ? p.case_id : null;
-    const args = parseCaseToolArgs(tool, p.args);
-    if (!caseId || !args || args.caseId !== caseId) {
+    const run = prepareRun(input, p, tool);
+    if (!run) {
       return {
         status: 'failed',
         errorCode: 'BAD_ARGS',
         recorded: await mark(admin, p.id, 'failed', 'BAD_ARGS', null),
       };
     }
-
-    const assist = createCaseAssistRouter(
-      admin,
-      caseAssistHandlers({ accountId, userId, caseId, defer: input.defer }),
-      input.deps
-    );
-    const ctx = caseAssistContext({
-      userId,
-      accountId,
-      runId: `agent-work:${p.id}`,
-    });
+    const { assist, ctx, args } = run;
 
     // 1. Held: the gate records a pending action; nothing runs.
     const held = await assist.router.execute(ctx, { tool, args });
@@ -583,11 +779,7 @@ export async function runApprovedProposal(
 
     // 3. Run with the pending id: the gate consumes it (same person,
     //    workspace, tool and argument hash, once) before the handler runs.
-    const res = await runConfirmedCaseAction(assist, ctx, {
-      tool,
-      args,
-      pendingId: held.pendingId,
-    });
+    const res = await run.runConfirmed(held.pendingId);
     if (res.status === 'ok') {
       const row = resultRow(tool, res.result);
       return {
@@ -597,7 +789,7 @@ export async function runApprovedProposal(
       };
     }
     if (res.status === 'error') {
-      const code = errorCodeOf(res);
+      const code = errorCodeOf(tool, res);
       return {
         status: 'failed',
         errorCode: code,

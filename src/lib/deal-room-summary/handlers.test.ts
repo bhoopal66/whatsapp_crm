@@ -1,0 +1,307 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AiError, type AiConfig } from '@/lib/ai/types';
+
+import {
+  DEAL_ROOM_SUMMARY_ERROR_CODES,
+  dealRoomSummaryHandlers,
+  SUMMARY_MAX_MESSAGES,
+  SUMMARY_PURPOSE,
+  SUMMARY_USAGE_MODE,
+  type DealRoomSummaryDeps,
+} from './handlers';
+import { parseDealRoomSummaryArgs } from './tools';
+
+const ACCOUNT = '22222222-2222-4222-8222-222222222222';
+const OTHER_ACCOUNT = '99999999-9999-4999-8999-999999999999';
+const ROOM = '33333333-3333-4333-8333-333333333333';
+const CHANNEL = '44444444-4444-4444-8444-444444444444';
+const USER = '11111111-1111-4111-8111-111111111111';
+const BANKER = '55555555-5555-4555-8555-555555555555';
+const SINCE = '2026-12-14T00:00:00+00:00';
+
+type Row = Record<string, unknown>;
+type Answer = { data?: unknown; error?: { message: string } | null };
+
+/** One log of every call, both clients, in order. */
+let log: string[] = [];
+
+class Fake {
+  readonly queries: { table: string; ops: [string, unknown[]][] }[] = [];
+  constructor(
+    readonly name: string,
+    public tables: Record<string, Row[]> = {},
+    public rpcs: Record<string, Answer> = {}
+  ) {}
+  get client(): SupabaseClient {
+    return this as unknown as SupabaseClient;
+  }
+  async rpc(fn: string) {
+    log.push(`${this.name}.rpc:${fn}`);
+    const a = this.rpcs[fn];
+    if (!a) throw new Error(`unscripted rpc ${fn}`);
+    return { data: a.data ?? null, error: a.error ?? null };
+  }
+  from(table: string) {
+    log.push(`${this.name}.from:${table}`);
+    const q = { table, ops: [] as [string, unknown[]][] };
+    this.queries.push(q);
+    const rows = () => this.tables[table] ?? [];
+    const b: Record<string, unknown> = {};
+    for (const op of ['select', 'eq', 'neq', 'gt', 'order', 'limit'])
+      b[op] = (...a: unknown[]) => (q.ops.push([op, a]), b);
+    b.maybeSingle = async () => ({ data: rows()[0] ?? null, error: null });
+    b.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
+      Promise.resolve({ data: rows(), error: null }).then(ok, ko);
+    return b;
+  }
+}
+
+const config = {
+  provider: 'openai',
+  model: 'gpt-x',
+  apiKey: 'k',
+  accountId: ACCOUNT,
+} as unknown as AiConfig;
+
+/** Newest first, as the read orders them. */
+const groupRows = [
+  {
+    direction: 'in',
+    sender_participant_id: BANKER,
+    type: 'text',
+    body: 'Please send payslips; call me on +971 50 123 4567',
+    template_name: null,
+    created_at: '2026-12-15T08:31:10.123456+00:00',
+  },
+  {
+    direction: 'out',
+    sender_participant_id: null,
+    type: 'document',
+    body: 'Salary certificate',
+    template_name: null,
+    created_at: '2026-12-15T08:00:00+00:00',
+  },
+];
+
+let user: Fake;
+let admin: Fake;
+let deps: {
+  mask: ReturnType<typeof vi.fn>;
+  loadConfig: ReturnType<typeof vi.fn>;
+  generate: ReturnType<typeof vi.fn>;
+  logUsage: ReturnType<typeof vi.fn>;
+  post: ReturnType<typeof vi.fn>;
+};
+
+beforeEach(() => {
+  log = [];
+  user = new Fake(
+    'user',
+    {
+      deal_rooms: [{ id: ROOM, account_id: ACCOUNT, channel_id: CHANNEL }],
+      group_messages: groupRows,
+      deal_room_roster: [{ id: BANKER, role: 'bank_guest' }],
+    },
+    { deal_room_can_manage: { data: true } }
+  );
+  admin = new Fake(
+    'admin',
+    {},
+    {
+      agent_deal_room_summary_since: { data: SINCE },
+    }
+  );
+  deps = {
+    mask: vi.fn((text: string) => {
+      const real = text.replace(/\+971 50 123 4567/, '[PHONE:567]');
+      return { ok: true, text: real };
+    }),
+    loadConfig: vi.fn(async () => config),
+    generate: vi.fn(async () => ({
+      text: '- The bank wants payslips',
+      handoff: false,
+      usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+    })),
+    logUsage: vi.fn(async () => undefined),
+    post: vi.fn(async () => ({ ok: true, messageId: 'msg-1' })),
+  };
+});
+
+const run = (raw: unknown = { roomId: ROOM }) =>
+  dealRoomSummaryHandlers({
+    accountId: ACCOUNT,
+    userId: USER,
+    roomId: ROOM,
+    userClient: user.client,
+    admin: admin.client,
+    deps: deps as unknown as Partial<DealRoomSummaryDeps>,
+  }).deal_room_summarise(raw, {} as never);
+
+const nothingSent = () => {
+  expect(deps.generate).not.toHaveBeenCalled();
+  expect(deps.post).not.toHaveBeenCalled();
+};
+
+describe('parseDealRoomSummaryArgs', () => {
+  it('takes {roomId} exactly', () => {
+    expect(parseDealRoomSummaryArgs({ roomId: ROOM })).toEqual({
+      roomId: ROOM,
+    });
+    for (const bad of [
+      null,
+      [],
+      {},
+      { roomId: 'x' },
+      { roomId: ROOM, extra: 1 },
+      { caseId: ROOM },
+    ])
+      expect(parseDealRoomSummaryArgs(bad)).toBeNull();
+  });
+});
+
+describe('deal_room_summarise', () => {
+  it('reads as the approver, masks, calls the AI once and posts the note', async () => {
+    await expect(run()).resolves.toEqual({ messageId: 'msg-1' });
+
+    // The room (active account) and the manager check come first, on
+    // the approver's client, before any service-role call.
+    expect(log.slice(0, 3)).toEqual([
+      'user.from:deal_rooms',
+      'user.rpc:deal_room_can_manage',
+      'admin.rpc:agent_deal_room_summary_since',
+    ]);
+    // The messages after `since`, newest first, capped, through RLS.
+    const read = user.queries.find((q) => q.table === 'group_messages')!;
+    expect(read.ops).toEqual(
+      expect.arrayContaining([
+        ['eq', ['room_id', ROOM]],
+        ['neq', ['type', 'system']],
+        ['gt', ['created_at', SINCE]],
+        ['order', ['created_at', { ascending: false }]],
+        ['limit', [SUMMARY_MAX_MESSAGES]],
+      ])
+    );
+
+    expect(deps.mask).toHaveBeenCalledTimes(2);
+    expect(deps.generate).toHaveBeenCalledTimes(1);
+    const call = deps.generate.mock.calls[0][0];
+    expect(call.purpose).toBe(SUMMARY_PURPOSE);
+    const sent = call.messages[0].content as string;
+    // Oldest first, by fixed labels, masked; no name, no number.
+    expect(sent.indexOf('Our team: [document]')).toBeLessThan(
+      sent.indexOf('Bank: Please send payslips')
+    );
+    expect(sent).toContain('[PHONE:567]');
+    expect(sent).not.toContain('123 4567');
+
+    expect(deps.logUsage).toHaveBeenCalledWith(admin.client, {
+      accountId: ACCOUNT,
+      conversationId: null,
+      mode: SUMMARY_USAGE_MODE,
+      provider: 'openai',
+      model: 'gpt-x',
+      usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+    });
+    expect(deps.post).toHaveBeenCalledWith(admin.client, {
+      accountId: ACCOUNT,
+      roomId: ROOM,
+      channelId: CHANNEL,
+      body: 'AI summary of 2 group messages\n\n- The bank wants payslips',
+      // The newest message's time, exactly as read.
+      upto: '2026-12-15T08:31:10.123456+00:00',
+    });
+  });
+
+  it('refuses another room, a room in another workspace, and a non-manager', async () => {
+    await expect(
+      run({ roomId: '66666666-6666-4666-8666-666666666666' })
+    ).rejects.toThrow('bad_args');
+
+    user.tables.deal_rooms[0].account_id = OTHER_ACCOUNT;
+    await expect(run()).rejects.toThrow('room_not_found');
+    // Refused before any service-role call.
+    expect(log.some((l) => l.startsWith('admin.'))).toBe(false);
+
+    user.tables.deal_rooms = [];
+    await expect(run()).rejects.toThrow('room_not_found');
+
+    user.tables.deal_rooms = [
+      { id: ROOM, account_id: ACCOUNT, channel_id: CHANNEL },
+    ];
+    user.rpcs.deal_room_can_manage = { data: false };
+    log = [];
+    await expect(run()).rejects.toThrow('not_room_manager');
+    expect(log.some((l) => l.startsWith('admin.'))).toBe(false);
+    nothingSent();
+  });
+
+  it('answers NOTHING_NEW when no message came after the last summary', async () => {
+    user.tables.group_messages = [];
+    await expect(run()).rejects.toThrow('nothing_new');
+    nothingSent();
+  });
+
+  it('fails closed when masking refuses or throws: no AI call, no post', async () => {
+    deps.mask.mockImplementationOnce(() => ({ ok: false }));
+    await expect(run()).rejects.toThrow('masking_failed');
+    nothingSent();
+
+    deps.mask.mockReset();
+    deps.mask.mockImplementation(() => {
+      throw new Error('redactor broke');
+    });
+    await expect(run()).rejects.toThrow('masking_failed');
+    nothingSent();
+    expect(deps.loadConfig).not.toHaveBeenCalled();
+  });
+
+  it('answers AI_OFF with the AI off, and AI_FAILED on a provider error', async () => {
+    deps.loadConfig.mockResolvedValueOnce(null);
+    await expect(run()).rejects.toThrow('ai_off');
+    nothingSent();
+
+    deps.generate.mockRejectedValueOnce(
+      new AiError('cut off', {
+        code: 'truncated',
+        status: 502,
+        usage: { promptTokens: 3, completionTokens: 1, totalTokens: 4 },
+      })
+    );
+    await expect(run()).rejects.toThrow('ai_failed');
+    expect(deps.post).not.toHaveBeenCalled();
+    // A billed failure is logged all the same.
+    expect(deps.logUsage).toHaveBeenCalledWith(
+      admin.client,
+      expect.objectContaining({
+        mode: SUMMARY_USAGE_MODE,
+        usage: { promptTokens: 3, completionTokens: 1, totalTokens: 4 },
+      })
+    );
+
+    deps.generate.mockResolvedValueOnce({ text: '  ', usage: null });
+    await expect(run()).rejects.toThrow('ai_failed');
+    expect(deps.post).not.toHaveBeenCalled();
+  });
+
+  it('answers SUMMARY_FAILED when the poster refuses', async () => {
+    deps.post.mockResolvedValueOnce({ ok: false, code: 'NOT_TEAM_NOTES' });
+    await expect(run()).rejects.toThrow('summary_failed');
+  });
+
+  it('throws only its own codes', () => {
+    expect([...DEAL_ROOM_SUMMARY_ERROR_CODES].sort()).toEqual(
+      [
+        'ai_failed',
+        'ai_off',
+        'bad_args',
+        'masking_failed',
+        'not_room_manager',
+        'nothing_new',
+        'room_not_found',
+        'summary_failed',
+      ].sort()
+    );
+  });
+});

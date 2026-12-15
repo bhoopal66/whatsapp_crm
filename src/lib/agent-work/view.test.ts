@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { CASE_ASSIST_ERROR_CODES } from '@/lib/case-assist/handlers';
+import { DEAL_ROOM_SUMMARY_ERROR_CODES } from '@/lib/deal-room-summary/handlers';
 
 import ar from '../../../messages/ar.json';
 import en from '../../../messages/en.json';
@@ -46,6 +47,7 @@ describe('FAILURE_CODES', () => {
       [
         ...new Set([
           ...CASE_ASSIST_ERROR_CODES.map((c) => c.toUpperCase()),
+          ...DEAL_ROOM_SUMMARY_ERROR_CODES.map((c) => c.toUpperCase()),
           ...own,
         ]),
       ].sort()
@@ -69,6 +71,7 @@ describe('FAILURE_CODES', () => {
   });
   it('reads an unknown or missing code as FAILED', () => {
     expect(failureCode('FORM_NOT_FLATTENED')).toBe('FORM_NOT_FLATTENED');
+    expect(failureCode('MASKING_FAILED')).toBe('MASKING_FAILED');
     expect(failureCode('SOMETHING_NEW')).toBe('FAILED');
     expect(failureCode(null)).toBe('FAILED');
   });

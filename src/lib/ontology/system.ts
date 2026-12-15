@@ -208,6 +208,14 @@ export const SURFACES: readonly Surface[] = [
     docs: ['docs/agents/assistant-safety.md'],
   },
   {
+    id: 'deal_room_summary',
+    kind: 'ai',
+    name: 'Deal room summaries',
+    summary:
+      'Agent work queue: once a room manager approves, summarises the masked new group messages into the room’s Team notes.',
+    docs: ['docs/agents/agent-work.md'],
+  },
+  {
     id: 'ai_bot',
     kind: 'ai',
     name: 'AI bot',
@@ -239,7 +247,8 @@ export type ToolSurface =
   | 'staff_assistant'
   | 'inbox_assistant'
   | 'case_assistant'
-  | 'call_assistant';
+  | 'call_assistant'
+  | 'deal_room_summary';
 
 const r = (name: string, ...concepts: string[]): Tool => ({
   name,
@@ -337,6 +346,13 @@ export const TOOLS: Readonly<Record<ToolSurface, readonly Tool[]>> = {
   call_assistant: [
     { ...r('call_read', 'call', 'call_transcript'), risk: 'READ' },
     { ...w('call_create_task', 'task'), risk: 'WRITE' },
+  ],
+  deal_room_summary: [
+    {
+      ...w('deal_room_summarise', 'deal_room', 'chat_message'),
+      risk: 'WRITE',
+      tables: ['group_messages'],
+    },
   ],
 };
 

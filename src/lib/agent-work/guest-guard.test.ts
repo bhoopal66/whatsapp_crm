@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -12,6 +12,11 @@ import { QUEUE_EXECUTABLE } from './catalogue';
 // (lib/automations/team-chat-post, lib/chat/api, lib/automations/engine,
 // or a `chat_post_*` RPC by name). The handler modules are found from the
 // source, so a new queue tool's module is read without a change here.
+// The modules a handler module imports from the app are read too, under
+// the same rules, with one exception, by exact module name: phase 3b's
+// Team notes poster (ALLOWED_POSTERS) may name chat_post_system_message,
+// and nothing else of the list; it is itself held to every forbidden
+// module.
 
 const ROOT = process.cwd();
 const LIB = join(ROOT, 'src/lib');
@@ -28,6 +33,16 @@ const FORBIDDEN_MODULES = [
 ];
 /** Names that are the send or post itself, wherever they come from. */
 const FORBIDDEN_NAMES = [/\bsendRoomMessage\b/, /\bchat_post_[a-z_]+/];
+
+/**
+ * The one module (repo-relative, no extension) allowed to post, and the
+ * one name it may use: a deal room's Team notes, which a bank guest never
+ * reads, through the system post. Its own test refuses any channel that
+ * is not that room's `deal_room` channel (team-notes.test.ts).
+ */
+const ALLOWED_POSTERS: ReadonlyMap<string, string> = new Map([
+  ['src/lib/deal-room-summary/team-notes', 'chat_post_system_message'],
+]);
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -59,6 +74,14 @@ function resolved(file: string, spec: string): string | null {
   return p.replace(/\.(tsx?|jsx?)$/, '').replace(/\/index$/, '');
 }
 
+/** A file as a repo-relative module path without extension. */
+const moduleOf = (file: string) =>
+  relative(ROOT, file)
+    .split('\\')
+    .join('/')
+    .replace(/\.(tsx?|jsx?)$/, '')
+    .replace(/\/index$/, '');
+
 /** What a module's source reaches that it must not. */
 function guestViolations(file: string, src: string): string[] {
   const bad: string[] = [];
@@ -66,11 +89,27 @@ function guestViolations(file: string, src: string): string[] {
     const p = resolved(file, spec);
     if (p && FORBIDDEN_MODULES.includes(p)) bad.push(`imports ${spec}`);
   }
+  // The allowed poster, by its exact module name, may name its one post.
+  const allowed = ALLOWED_POSTERS.get(moduleOf(file));
   for (const name of FORBIDDEN_NAMES) {
-    const hit = name.exec(src);
-    if (hit) bad.push(`names ${hit[0]}`);
+    for (const hit of src.matchAll(new RegExp(name.source, 'g')))
+      if (hit[0] !== allowed) bad.push(`names ${hit[0]}`);
   }
   return bad;
+}
+
+/** The source file of an app module a file imports, if there is one. */
+function importedFiles(file: string, src: string): string[] {
+  const out: string[] = [];
+  for (const spec of specifiers(src)) {
+    const p = resolved(file, spec);
+    if (!p) continue;
+    const hit = ['.ts', '.tsx', '/index.ts', '/index.tsx']
+      .map((ext) => join(ROOT, p + ext))
+      .find((f) => existsSync(f));
+    if (hit) out.push(hit);
+  }
+  return out;
 }
 
 /** The modules that define a handler for `tool` (`<tool>: async`). */
@@ -100,18 +139,49 @@ describe('the guest guard', () => {
         files.length,
         `no handler module found for ${tool}`
       ).toBeGreaterThan(0);
-    expect(
-      [...new Set([...modules.values()].flat())].map((f) => relative(ROOT, f))
-    ).toContain('src/lib/case-assist/handlers.ts');
+    const found = [...new Set([...modules.values()].flat())].map((f) =>
+      relative(ROOT, f)
+    );
+    expect(found).toContain('src/lib/case-assist/handlers.ts');
+    expect(found).toContain('src/lib/deal-room-summary/handlers.ts');
   });
 
-  it('no queue handler module imports a deal-room send or a team-chat post', () => {
-    const files = [...new Set([...modules.values()].flat())];
+  it('no queue handler module, or app module it imports, imports a deal-room send or a team-chat post', () => {
+    const handlers = [...new Set([...modules.values()].flat())];
+    const files = new Set(handlers);
+    for (const f of handlers)
+      for (const g of importedFiles(f, readFileSync(f, 'utf8'))) files.add(g);
+    // The poster is reached, and read, through the summary's handler.
+    expect([...files].map(moduleOf)).toContain(
+      'src/lib/deal-room-summary/team-notes'
+    );
     for (const f of files)
       expect(
         guestViolations(f, readFileSync(f, 'utf8')),
         relative(ROOT, f)
       ).toEqual([]);
+  });
+
+  it('allows only the Team notes poster, by exact name, and only its one post', () => {
+    const poster = join(LIB, 'deal-room-summary/team-notes.ts');
+    const post = "await db.rpc('chat_post_system_message', {});";
+    expect(guestViolations(poster, post)).toEqual([]);
+    // Any other post, or any forbidden module, is still refused there.
+    for (const src of [
+      "await db.rpc('chat_post_message', {});",
+      "import { sendRoomMessage } from '@/lib/deal-rooms/operations';",
+      "import { postMessage } from '@/lib/chat/api';",
+      "import { runAutomations } from '@/lib/automations/engine';",
+    ])
+      expect(guestViolations(poster, src), src).not.toEqual([]);
+    // A module of another name, even beside it, may not post.
+    for (const other of [
+      'deal-room-summary/handlers.ts',
+      'deal-room-summary/team-notes-2.ts',
+      'deal-room-summary/team.ts',
+      'case-assist/team-notes.ts',
+    ])
+      expect(guestViolations(join(LIB, other), post), other).not.toEqual([]);
   });
 
   it('bites: each way in is caught', () => {
